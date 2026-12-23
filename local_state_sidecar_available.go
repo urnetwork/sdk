@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // local_state_sidecar_available.go — the account whose network last had the

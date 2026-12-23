@@ -1,7 +1,7 @@
 // Optional fixed-size native-loop observations, readable only after both owners join.
 // No packet, route, address, or native descriptor is retained in the scalar result.
 
-//go:build !windows
+//go:build !windows && !sidecar_page
 
 package sdk
 

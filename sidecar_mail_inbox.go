@@ -205,17 +205,22 @@ func (self *SidecarMailInbox) State() (string, error) {
 		}
 		ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.CallTimeout)
 		defer cancel()
-		encoded, err := json.Marshal(self.read(ctx))
-		if err != nil {
-			return "", err
-		}
-		func() {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			self.stateSha256 = sha256.Sum256(encoded)
-		}()
-		return string(encoded), nil
+		_, encoded, err := self.answered(ctx)
+		return string(encoded), err
 	})
+}
+
+// The counts now, and as JSON. They are the last ones answered, so the refresh tells what changes from them.
+func (self *SidecarMailInbox) answered(ctx context.Context) (*sidecarMailInboxState, []byte, error) {
+	state := self.read(ctx)
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.stateSha256 = sha256.Sum256(encoded)
+	return state, encoded, nil
 }
 
 // Reads the counts, a refusal named in Unavailable rather than failing the state.

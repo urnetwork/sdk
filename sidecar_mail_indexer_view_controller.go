@@ -1,0 +1,1052 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_mail_indexer_view_controller.go -- the mail indexer (DESIGN-UI.md B10
+// and B11): how one is set up where none stands, and the one that stands, with
+// its machine, its month, its keeper, who searches with it, and Stop.
+//
+// Whether one stands decides which of the two shows, and only an answer decides
+// it: while that is not known nothing offers another, which a person could buy.
+//
+// An enclave is bought in the plan sheets (sidecar_compute_plans_launch.go) and a
+// cloud's machine made in its own wizard: this says only which ways there are.
+//
+// What changes an enclave is reviewed first. The device says what it would do,
+// the person confirms that review by its number, and the device is given back the
+// review as it came. A review is confirmed once.
+
+import (
+	"context"
+	"errors"
+	"math"
+	"slices"
+	"strings"
+	"time"
+)
+
+// The ways to have an indexer, or to get at the mail without one
+// (SidecarMailIndexerOption.Id), in the order they show. Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	// the always-on computer that receives the network's mail holds its storage
+	SidecarMailIndexerComputer = "computer"
+	// a machine in the person's own cloud
+	SidecarMailIndexerCloud = "cloud"
+	// an enclave of URnetwork's sellers: the enclave sheet, which has the prices
+	SidecarMailIndexerSellers = "sellers"
+	// pair this device with the one that has the mail
+	SidecarMailIndexerPair = "pair"
+	// move the mail to another device
+	SidecarMailIndexerMove = "move"
+)
+
+// What a review is of (SidecarMailIndexerReview.Kind). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarMailIndexerStop   = "stop"
+	SidecarMailIndexerDelete = "delete"
+	SidecarMailIndexerKeeper = "keeper"
+	// it may read this member's mailbox, or no longer
+	SidecarMailIndexerMailbox = "mailbox"
+)
+
+// Why a review cannot be confirmed as it is (SidecarMailIndexerReview.ErrorId),
+// beside the core's codes. Keep these untyped so gomobile exports them on every
+// app platform.
+const (
+	// it changed since it was shown, and is to be reviewed again
+	SidecarMailErrorIndexerChanged = "indexer_changed"
+	// the provider's disclosure is to be read and accepted first
+	SidecarMailErrorIndexerDisclosure = "indexer_disclosure"
+	// the device cannot be the keeper
+	SidecarMailErrorIndexerKeeper = "indexer_keeper"
+	// the balance does not pay for the month: open the credits' sheet
+	SidecarMailErrorIndexerUnfunded = "indexer_unfunded"
+	// it was done, and another device is still to follow: the grant is not read
+	// yet, the mailbox not withdrawn yet, or the machine not removed yet
+	SidecarMailErrorIndexerPending = "indexer_pending"
+)
+
+// Called when the indexer's screen changed. Read GetSnapshot; the call says
+// nothing more, and comes on a Go thread.
+type SidecarMailIndexerListener interface {
+	MailIndexerChanged()
+}
+
+// A way to set one up.
+type SidecarMailIndexerOption struct {
+	// a SidecarMailIndexer* way
+	Id string `json:"id"`
+}
+
+type SidecarMailIndexerOptionList struct {
+	exportedList[*SidecarMailIndexerOption]
+}
+
+func NewSidecarMailIndexerOptionList() *SidecarMailIndexerOptionList {
+	return &SidecarMailIndexerOptionList{
+		exportedList: *newExportedList[*SidecarMailIndexerOption](),
+	}
+}
+
+// The computer that can hold the network's storage.
+type SidecarMailStoreOffer struct {
+	Read *SidecarReadState `json:"read"`
+	// what SetUpStore is given, "" while it is not known
+	SidecarId string `json:"sidecar_id"`
+	Name      string `json:"name"`
+	FreeBytes int64  `json:"free_bytes"`
+	// what became of it. A refused or unknown one is read again, never sent again
+	Task *SidecarMailTask `json:"task"`
+}
+
+// An enclave that is the indexer.
+type SidecarMailIndexerMachine struct {
+	EnclaveId string `json:"enclave_id"`
+	Name      string `json:"name"`
+	// requested, provisioning, running, stopping, stopped, failed or another of
+	// the core's; "" for one it could not say, which is never running
+	State string `json:"state"`
+	// it runs as far as is known, and does not answer
+	Unreachable bool `json:"unreachable"`
+	// person, run, balance or loss; "" for none
+	StopCause string `json:"stop_cause"`
+	Shape     string `json:"shape"`
+	Provider  string `json:"provider"`
+	Label     string `json:"label"`
+	Badge     string `json:"badge"`
+	// the provider's one line, always shown with the machine; "" for none read
+	Disclosure string `json:"disclosure"`
+	// 0 for not known. A month is 720 hours, as the reserve counts it
+	HourNanoUsd  int64 `json:"hour_nano_usd"`
+	MonthNanoUsd int64 `json:"month_nano_usd"`
+	// the device that keeps it, "" for none
+	KeeperId   string `json:"keeper_id"`
+	KeeperName string `json:"keeper_name"`
+	// the month set aside for it ends then; 0 for none, or none read
+	ReservedUntilMillis int64 `json:"reserved_until_millis"`
+	// the next month is set aside too. With ReserveKnown false neither is said
+	ReserveRenews bool `json:"reserve_renews"`
+	ReserveKnown  bool `json:"reserve_known"`
+	// what became of the last change of it
+	Task *SidecarMailTask `json:"task"`
+}
+
+type SidecarMailIndexerMachineList struct {
+	exportedList[*SidecarMailIndexerMachine]
+}
+
+func NewSidecarMailIndexerMachineList() *SidecarMailIndexerMachineList {
+	return &SidecarMailIndexerMachineList{
+		exportedList: *newExportedList[*SidecarMailIndexerMachine](),
+	}
+}
+
+// A device that answers searches.
+type SidecarMailIndexerSearch struct {
+	SidecarId string `json:"sidecar_id"`
+	Name      string `json:"name"`
+	// online, unreachable or busy; "" for not known
+	State string `json:"state"`
+	// a device of the person's own, which is asked without a question
+	Own bool `json:"own"`
+	// whose it is otherwise, and whether the person let it be asked
+	MemberId string `json:"member_id"`
+	Member   string `json:"member"`
+	Allowed  bool   `json:"allowed"`
+	// what became of the last answer to that
+	Task *SidecarMailTask `json:"task"`
+}
+
+type SidecarMailIndexerSearchList struct {
+	exportedList[*SidecarMailIndexerSearch]
+}
+
+func NewSidecarMailIndexerSearchList() *SidecarMailIndexerSearchList {
+	return &SidecarMailIndexerSearchList{
+		exportedList: *newExportedList[*SidecarMailIndexerSearch](),
+	}
+}
+
+// What the device says it would do. Confirm takes its Number.
+type SidecarMailIndexerReview struct {
+	// 0 until the device answered
+	Number int64 `json:"number"`
+	// a SidecarMailIndexer* review
+	Kind      string `json:"kind"`
+	EnclaveId string `json:"enclave_id"`
+	Name      string `json:"name"`
+	Provider  string `json:"provider"`
+	Label     string `json:"label"`
+	Shape     string `json:"shape"`
+	// it is given the mailbox, or a keeper; false takes it away
+	On       bool   `json:"on"`
+	KeeperId string `json:"keeper_id"`
+	// the core's own words for a keeper, in English only; "" for none
+	Terms             string `json:"terms"`
+	CommitmentKnown   bool   `json:"commitment_known"`
+	CommitmentNanoUsd int64  `json:"commitment_nano_usd"`
+	DisclosureVersion int64  `json:"disclosure_version"`
+	CanConfirm        bool   `json:"can_confirm"`
+	// why there is no review, or it cannot be confirmed; "" for no reason
+	ErrorId string `json:"error_id"`
+	// what became of the confirmation
+	Task *SidecarMailTask `json:"task"`
+}
+
+type SidecarMailIndexerSnapshot struct {
+	Version int64             `json:"version"`
+	Read    *SidecarReadState `json:"read"`
+	// a SidecarMailIndexer* value (sidecar_mail_desk_data.go): none shows the
+	// ways to set one up, standing the one there is, unknown Retry alone
+	Indexer string `json:"indexer"`
+	// a SidecarBurnerAsk* value where none stands: who can set one up
+	Ask string `json:"ask"`
+
+	// the ways, all known at once so none moves: with OptionsRead content alone
+	OptionsRead *SidecarReadState             `json:"options_read"`
+	Options     *SidecarMailIndexerOptionList `json:"options"`
+	// nil where this device cannot offer it
+	Store *SidecarMailStoreOffer `json:"store"`
+
+	// the device that has the mail where this one does not, "" for this one or not
+	// known
+	Receiver           string `json:"receiver"`
+	ReceiverOnline     bool   `json:"receiver_online"`
+	OfflineSinceMillis int64  `json:"offline_since_millis"`
+	// this device receives mail, and it answers
+	Receiving bool `json:"receiving"`
+	Serving   bool `json:"serving"`
+	// it cannot
+	ReceiverProblem bool `json:"receiver_problem"`
+	StorageFull     bool `json:"storage_full"`
+	// the domains mail is received for, and the inboxes in them
+	Domains    *StringList `json:"domains"`
+	InboxCount int         `json:"inbox_count"`
+
+	// the enclaves that are the indexer: none where a computer is, with
+	// MachineRead content or empty
+	MachineRead *SidecarReadState              `json:"machine_read"`
+	Machines    *SidecarMailIndexerMachineList `json:"machines"`
+	// what is shown is as the device has it, so its acts work
+	CanChange bool `json:"can_change"`
+	// what became of the last grant of this member's mailbox, or its withdrawal
+	MailboxTask *SidecarMailTask `json:"mailbox_task"`
+	// who answers searches. A device that is not told says so by its read, which is
+	// then unavailable, never by an empty list
+	SearchRead *SidecarReadState             `json:"search_read"`
+	Search     *SidecarMailIndexerSearchList `json:"search"`
+
+	// what is to be confirmed, nil for nothing
+	Review *SidecarMailIndexerReview `json:"review"`
+}
+
+// A saved enclave that reads mail, as the core lists it.
+type sidecarDeskMachine struct {
+	enclaveId   string
+	name        string
+	state       string
+	unreachable bool
+	stopCause   string
+	shape       string
+	provider    string
+	label       string
+	badge       string
+	disclosure  string
+	hourNanoUsd int64
+	keeperId    string
+}
+
+// The month set aside for an enclave.
+type sidecarDeskReserve struct {
+	enclaveId       string
+	periodEndMillis int64
+	renews          bool
+	open            bool
+}
+
+type sidecarDeskSearchIndexer struct {
+	sidecarId string
+	name      string
+	state     string
+	own       bool
+	memberId  string
+	member    string
+	allowed   bool
+}
+
+// The computer that can hold the storage.
+type sidecarDeskStore struct {
+	sidecarId string
+	name      string
+	freeBytes int64
+}
+
+// What to review of an enclave.
+type sidecarDeskIndexerAct struct {
+	kind      string
+	enclaveId string
+	name      string
+	on        bool
+	// the device asked to keep it
+	keeperId string
+}
+
+// The core's answer to it, which alone confirms it.
+type sidecarDeskIndexerReview struct {
+	act               sidecarDeskIndexerAct
+	name              string
+	provider          string
+	label             string
+	shape             string
+	eligible          bool
+	terms             string
+	commitmentKnown   bool
+	commitmentNanoUsd int64
+	disclosureVersion int64
+	needsDisclosure   bool
+	origin            any
+}
+
+type sidecarMailIndexerSource interface {
+	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
+	// Whether this device can make a computer the network's storage: a Community
+	// network's Owner with none.
+	canSetUpStore(ctx context.Context) (bool, error)
+	readStore(ctx context.Context) (*sidecarDeskStore, error)
+	// Exactly the computer that was shown.
+	setStore(ctx context.Context, sidecarId string) error
+	readMachines(ctx context.Context) ([]*sidecarDeskMachine, error)
+	readReserves(ctx context.Context) ([]*sidecarDeskReserve, error)
+	// Sets the month aside, or gives it back: whether the balance paid for it.
+	setReserve(ctx context.Context, enclaveId string, on bool) (funded bool, err error)
+	readSearchIndexers(ctx context.Context) ([]*sidecarDeskSearchIndexer, error)
+	allowSearch(ctx context.Context, memberId string, allow bool) error
+	// Changes nothing.
+	reviewIndexer(ctx context.Context, act sidecarDeskIndexerAct) (*sidecarDeskIndexerReview, error)
+	// Exactly the review, after the person's confirmation.
+	confirmIndexer(ctx context.Context, review *sidecarDeskIndexerReview) error
+}
+
+// The mailbox's own key among the tasks: no id is "".
+const sidecarMailIndexerMailboxTask = ""
+
+type sidecarMailIndexerSettings struct {
+	View *sidecarViewSettings
+	// The hours a month has, as a reserve counts them: 720.
+	MonthHourCount int64
+	// How often what shows is read again, since no source tells when an enclave
+	// changed: 60 s.
+	RefreshInterval time.Duration
+}
+
+func defaultSidecarMailIndexerSettings() *sidecarMailIndexerSettings {
+	return &sidecarMailIndexerSettings{
+		View:            defaultSidecarViewSettings(),
+		MonthHourCount:  720,
+		RefreshInterval: 60 * time.Second,
+	}
+}
+
+type sidecarMailIndexerState struct {
+	read    sidecarRead
+	status  *sidecarDeskStatus
+	indexer string
+
+	bookRead    sidecarRead
+	book        *sidecarDeskBook
+	bookCurrent bool
+
+	// whether a store can be set up here
+	allowRead    sidecarRead
+	storeAllowed bool
+	storeRead    sidecarRead
+	store        *sidecarDeskStore
+	storeTask    sidecarMailTask
+
+	machineRead sidecarRead
+	machines    []*sidecarDeskMachine
+	// nil until read
+	reserves    []*sidecarDeskReserve
+	reserveRead bool
+	searchRead  sidecarRead
+	search      []*sidecarDeskSearchIndexer
+	// by enclave id, by member id, and the mailbox's
+	tasks map[string]sidecarMailTask
+
+	review       *sidecarDeskIndexerReview
+	reviewNumber int64
+	reviewError  string
+	reviewTask   sidecarMailTask
+}
+
+// The mail indexer's screen. Its methods return at once and are safe for
+// concurrent use.
+type SidecarMailIndexerViewController struct {
+	*sidecarView[sidecarMailIndexerState]
+	source   sidecarMailIndexerSource
+	desk     *sidecarMailDesk
+	settings *sidecarMailIndexerSettings
+
+	// the view's goroutine's own
+	storeReader   *sidecarReader[sidecarMailIndexerState, *sidecarDeskStore]
+	machineReader *sidecarReader[sidecarMailIndexerState, []*sidecarDeskMachine]
+	searchReader  *sidecarReader[sidecarMailIndexerState, []*sidecarDeskSearchIndexer]
+	statusAsks    sidecarViewAsks
+	statusReadAt  time.Time
+	refreshWaits  sidecarViewAsks
+	allowAsks     sidecarViewAsks
+	allowReadAt   time.Time
+	reserveAsks   sidecarViewAsks
+	reviewAsks    sidecarViewAsks
+	sends         sidecarViewSends
+}
+
+func newSidecarMailIndexerViewController(
+	ctx context.Context,
+	source sidecarMailIndexerSource,
+	desk *sidecarMailDesk,
+	settings *sidecarMailIndexerSettings,
+) *SidecarMailIndexerViewController {
+	self := &SidecarMailIndexerViewController{
+		source:   source,
+		desk:     desk,
+		settings: settings,
+	}
+	self.sidecarView = newSidecarView(ctx, settings.View, sidecarMailIndexerState{
+		indexer: SidecarMailIndexerLoading,
+	}, sidecarViewHooks[sidecarMailIndexerState]{
+		member: desk.source,
+		left: func(state *sidecarMailIndexerState) {
+			state.read.hidden = SidecarReadNotAllowed
+			state.indexer = SidecarMailIndexerUnknown
+		},
+		start: self.start,
+		forget: func(state *sidecarMailIndexerState) {
+			// what was to be confirmed is reviewed again by the one who comes back
+			state.closeReview()
+		},
+	})
+	self.storeReader = &sidecarReader[sidecarMailIndexerState, *sidecarDeskStore]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarMailIndexerState) *sidecarRead { return &state.storeRead },
+		read:   source.readStore,
+		set: func(state *sidecarMailIndexerState, store *sidecarDeskStore) bool {
+			state.store = store
+			return false
+		},
+	}
+	self.machineReader = &sidecarReader[sidecarMailIndexerState, []*sidecarDeskMachine]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarMailIndexerState) *sidecarRead { return &state.machineRead },
+		read:   source.readMachines,
+		set: func(state *sidecarMailIndexerState, machines []*sidecarDeskMachine) bool {
+			state.machines = machines
+			return len(machines) == 0
+		},
+	}
+	self.searchReader = &sidecarReader[sidecarMailIndexerState, []*sidecarDeskSearchIndexer]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarMailIndexerState) *sidecarRead { return &state.searchRead },
+		read:   source.readSearchIndexers,
+		set: func(state *sidecarMailIndexerState, indexers []*sidecarDeskSearchIndexer) bool {
+			state.search = nil
+			if sidecarSearchIndexersTold(indexers) {
+				state.search = indexers
+			}
+			return state.search == nil
+		},
+	}
+	return self
+}
+
+// Whether a list says who answers searches. A device that is not told gets an
+// empty one, and one that names a device twice, or without a name, says nothing
+// certain of any.
+func sidecarSearchIndexersTold(indexers []*sidecarDeskSearchIndexer) bool {
+	ids := map[string]bool{}
+	for _, indexer := range indexers {
+		if indexer.sidecarId == "" || strings.TrimSpace(indexer.name) == "" || ids[indexer.sidecarId] {
+			return false
+		}
+		ids[indexer.sidecarId] = true
+	}
+	return len(indexers) != 0
+}
+
+func (self *SidecarMailIndexerViewController) AddListener(listener SidecarMailIndexerListener) Sub {
+	return self.listen(listener.MailIndexerChanged)
+}
+
+// Reads what failed again, or everything where nothing did.
+func (self *SidecarMailIndexerViewController) Refresh() {
+	self.do(func() {
+		if self.desk.current().bookRead.failed {
+			self.desk.retry()
+		}
+		self.readAll(true)
+	})
+}
+
+// The person confirmed that the computer that shows holds the network's storage.
+// sidecarId is the one it was drawn with.
+func (self *SidecarMailIndexerViewController) SetUpStore(sidecarId string) {
+	self.do(func() {
+		state := self.current()
+		if state.store == nil || state.store.sidecarId != sidecarId || !state.canSetUpStore() {
+			return
+		}
+		self.change(func(state *sidecarMailIndexerState) {
+			state.storeTask = sidecarMailTask{state: SidecarMailTaskRunning}
+		})
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
+			return true, self.source.setStore(ctx, sidecarId)
+		}, func(answered bool, err error) {
+			if errors.Is(err, errSidecarViewLeft) {
+				return
+			}
+			self.change(func(state *sidecarMailIndexerState) {
+				state.storeTask = sidecarMailTaskOf(err)
+				// the next one is read anew, whatever became of this
+				state.store = nil
+				state.storeRead = sidecarRead{}
+			})
+			self.readAll(false)
+		})
+	})
+}
+
+// Asks the device what stopping the enclave, or deleting it, would do.
+func (self *SidecarMailIndexerViewController) ReviewStop(enclaveId string) {
+	self.reviewMachine(enclaveId, sidecarDeskIndexerAct{kind: SidecarMailIndexerStop})
+}
+
+func (self *SidecarMailIndexerViewController) ReviewDelete(enclaveId string) {
+	self.reviewMachine(enclaveId, sidecarDeskIndexerAct{kind: SidecarMailIndexerDelete})
+}
+
+// Asks what it means that the device keeps the enclave; "" for no keeper.
+func (self *SidecarMailIndexerViewController) ReviewKeeper(enclaveId string, sidecarId string) {
+	self.reviewMachine(enclaveId, sidecarDeskIndexerAct{kind: SidecarMailIndexerKeeper, on: sidecarId != "", keeperId: sidecarId})
+}
+
+// Asks what it means that the indexer reads this member's mailbox, or that it no
+// longer does.
+func (self *SidecarMailIndexerViewController) ReviewMailbox(on bool) {
+	self.do(func() {
+		state := self.current()
+		task := state.tasks[sidecarMailIndexerMailboxTask]
+		if state.canChange() && len(state.machines) != 0 && !task.running() {
+			self.review(sidecarDeskIndexerAct{kind: SidecarMailIndexerMailbox, on: on})
+		}
+	})
+}
+
+func (self *SidecarMailIndexerViewController) reviewMachine(enclaveId string, act sidecarDeskIndexerAct) {
+	self.do(func() {
+		state := self.current()
+		machine := state.machine(enclaveId)
+		task := state.tasks[enclaveId]
+		if machine == nil || !state.canChange() || task.running() {
+			return
+		}
+		act.enclaveId = enclaveId
+		act.name = machine.name
+		self.review(act)
+	})
+}
+
+func (self *SidecarMailIndexerViewController) review(act sidecarDeskIndexerAct) {
+	self.change(func(state *sidecarMailIndexerState) {
+		state.closeReview()
+		state.review = &sidecarDeskIndexerReview{act: act, name: act.name}
+	})
+	sidecarViewAsk(self.sidecarView, &self.reviewAsks, func(ctx context.Context) (*sidecarDeskIndexerReview, error) {
+		return self.source.reviewIndexer(ctx, act)
+	}, func(review *sidecarDeskIndexerReview, err error) {
+		self.change(func(state *sidecarMailIndexerState) {
+			switch {
+			case err != nil:
+				state.reviewError = sidecarMailErrorIdOf(err)
+				if state.reviewError == "" {
+					state.reviewError = SidecarMailErrorIndexerChanged
+				}
+				return
+			case review.act != act:
+				state.reviewError = SidecarMailErrorIndexerChanged
+				return
+			case act.kind == SidecarMailIndexerKeeper && !review.eligible:
+				state.reviewError = SidecarMailErrorIndexerKeeper
+			case act.on && review.needsDisclosure:
+				state.reviewError = SidecarMailErrorIndexerDisclosure
+			}
+			state.reviewNumber += 1
+			state.review = review
+		})
+	})
+}
+
+// The person confirmed the review with number.
+func (self *SidecarMailIndexerViewController) Confirm(number int64) {
+	self.do(func() {
+		state := self.current()
+		review := state.review
+		if !state.canConfirm() || state.reviewNumber != number {
+			return
+		}
+		key := review.act.enclaveId
+		if review.act.kind == SidecarMailIndexerMailbox {
+			key = sidecarMailIndexerMailboxTask
+		}
+		setTask := func(task sidecarMailTask) {
+			self.change(func(state *sidecarMailIndexerState) {
+				if state.review == review {
+					// spent, whatever becomes of it
+					state.reviewTask = task
+				}
+				state.setTask(key, task)
+			})
+		}
+		setTask(sidecarMailTask{state: SidecarMailTaskRunning})
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
+			return true, self.source.confirmIndexer(ctx, review)
+		}, func(answered bool, err error) {
+			if errors.Is(err, errSidecarViewLeft) {
+				return
+			}
+			setTask(sidecarMailTaskOf(err))
+			self.readAll(false)
+		})
+	})
+}
+
+// Leaves the review. One that was confirmed goes on, and its enclave says what
+// became of it.
+func (self *SidecarMailIndexerViewController) CloseReview() {
+	self.do(func() {
+		self.reviewAsks.drop()
+		self.change(func(state *sidecarMailIndexerState) {
+			state.closeReview()
+		})
+	})
+}
+
+// Sets the enclave's next month aside, or gives what is left back.
+func (self *SidecarMailIndexerViewController) SetReserve(enclaveId string, on bool) {
+	self.do(func() {
+		state := self.current()
+		task := state.tasks[enclaveId]
+		if state.machine(enclaveId) == nil || !state.canChange() || !state.reserveRead || task.running() {
+			return
+		}
+		self.setTask(enclaveId, sidecarMailTask{state: SidecarMailTaskRunning})
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
+			return self.source.setReserve(ctx, enclaveId, on)
+		}, func(funded bool, err error) {
+			if errors.Is(err, errSidecarViewLeft) {
+				return
+			}
+			task := sidecarMailTaskOf(err)
+			if err == nil && !funded {
+				task = sidecarMailTask{state: SidecarMailTaskRefused, errorId: SidecarMailErrorIndexerUnfunded}
+			}
+			self.setTask(enclaveId, task)
+			self.readReserves()
+		})
+	})
+}
+
+// Lets another member's devices be asked when this person searches, or not.
+func (self *SidecarMailIndexerViewController) AllowSearch(memberId string, allow bool) {
+	self.do(func() {
+		state := self.current()
+		task := state.tasks[memberId]
+		if memberId == "" || task.running() || state.searchRead.failed || !slices.ContainsFunc(state.search, func(indexer *sidecarDeskSearchIndexer) bool {
+			return !indexer.own && indexer.memberId == memberId && indexer.allowed != allow
+		}) {
+			return
+		}
+		self.setTask(memberId, sidecarMailTask{state: SidecarMailTaskRunning})
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
+			return true, self.source.allowSearch(ctx, memberId, allow)
+		}, func(answered bool, err error) {
+			if errors.Is(err, errSidecarViewLeft) {
+				return
+			}
+			self.setTask(memberId, sidecarMailTaskOf(err))
+			self.searchReader.ask(false)
+		})
+	})
+}
+
+func (self *SidecarMailIndexerViewController) setTask(key string, task sidecarMailTask) {
+	self.change(func(state *sidecarMailIndexerState) {
+		state.setTask(key, task)
+	})
+}
+
+func (self *SidecarMailIndexerViewController) start() {
+	self.keep(self.desk.follow(func() {
+		self.do(self.followDesk)
+	}))
+	self.takeBook()
+	self.readAll(false)
+}
+
+func (self *SidecarMailIndexerViewController) followDesk() {
+	before := self.current().book
+	self.takeBook()
+	if before != nil && before != self.current().book {
+		// who may do what, and whether an indexer stands, can have changed with it
+		self.readAll(false)
+	}
+}
+
+func (self *SidecarMailIndexerViewController) takeBook() {
+	desk := self.desk.current()
+	self.change(func(state *sidecarMailIndexerState) {
+		state.bookRead = desk.bookRead
+		state.book = desk.book
+		state.bookCurrent = desk.bookCurrent
+	})
+}
+
+// Reads whether one stands, then what its screen shows. asked is whether the
+// person asked.
+func (self *SidecarMailIndexerViewController) readAll(asked bool) {
+	self.refreshWaits.drop()
+	self.change(func(state *sidecarMailIndexerState) {
+		state.read.begin(asked)
+	})
+	sidecarViewAsk(self.sidecarView, &self.statusAsks, self.source.readStatus, func(status *sidecarDeskStatus, err error) {
+		now := time.Now()
+		self.change(func(state *sidecarMailIndexerState) {
+			if err != nil {
+				state.read.fail(err, self.statusReadAt)
+				return
+			}
+			sidecarReadAnswered(state, func(state *sidecarMailIndexerState) *sidecarRead { return &state.read }, now, func() bool {
+				state.status = status
+				state.indexer = status.indexer
+				return false
+			})
+		})
+		if err == nil {
+			self.statusReadAt = now
+			switch status.indexer {
+			case SidecarMailIndexerNone:
+				self.readAllowed(asked)
+			case SidecarMailIndexerStanding:
+				self.machineReader.ask(asked)
+				self.searchReader.ask(asked)
+				self.readReserves()
+			}
+		}
+		sidecarViewAsk(self.sidecarView, &self.refreshWaits, func(ctx context.Context) (bool, error) {
+			return true, sidecarViewWait(ctx, self.settings.RefreshInterval)
+		}, func(passed bool, err error) {
+			if err == nil {
+				self.readAll(false)
+			}
+		})
+	})
+}
+
+// Reads whether a computer can hold the storage, and which.
+func (self *SidecarMailIndexerViewController) readAllowed(asked bool) {
+	self.change(func(state *sidecarMailIndexerState) {
+		state.allowRead.begin(asked)
+	})
+	sidecarViewAsk(self.sidecarView, &self.allowAsks, self.source.canSetUpStore, func(allowed bool, err error) {
+		now := time.Now()
+		self.change(func(state *sidecarMailIndexerState) {
+			if err != nil {
+				state.allowRead.fail(err, self.allowReadAt)
+				return
+			}
+			sidecarReadAnswered(state, func(state *sidecarMailIndexerState) *sidecarRead { return &state.allowRead }, now, func() bool {
+				state.storeAllowed = allowed
+				return false
+			})
+		})
+		if err != nil {
+			return
+		}
+		self.allowReadAt = now
+		task := self.current().storeTask
+		if allowed && !task.running() {
+			self.storeReader.ask(asked)
+		}
+	})
+}
+
+func (self *SidecarMailIndexerViewController) readReserves() {
+	sidecarViewAsk(self.sidecarView, &self.reserveAsks, self.source.readReserves, func(reserves []*sidecarDeskReserve, err error) {
+		self.change(func(state *sidecarMailIndexerState) {
+			state.reserveRead = err == nil
+			state.reserves = reserves
+		})
+	})
+}
+
+func (self *sidecarMailIndexerState) closeReview() {
+	self.review = nil
+	self.reviewError = ""
+	self.reviewTask = sidecarMailTask{}
+}
+
+func (self *sidecarMailIndexerState) setTask(key string, task sidecarMailTask) {
+	tasks := map[string]sidecarMailTask{}
+	for each, other := range self.tasks {
+		tasks[each] = other
+	}
+	tasks[key] = task
+	self.tasks = tasks
+}
+
+func (self *sidecarMailIndexerState) machine(enclaveId string) *sidecarDeskMachine {
+	for _, machine := range self.machines {
+		if machine.enclaveId == enclaveId {
+			return machine
+		}
+	}
+	return nil
+}
+
+// The machines are as the device has them.
+func (self *sidecarMailIndexerState) canChange() bool {
+	return self.indexer == SidecarMailIndexerStanding && !self.read.failed && !self.read.offline &&
+		self.machineRead.answered && !self.machineRead.failed && !self.machineRead.offline
+}
+
+func (self *sidecarMailIndexerState) canConfirm() bool {
+	return self.review != nil && self.review.origin != nil && self.reviewError == "" && self.reviewTask.state == SidecarMailTaskNone && self.canChange()
+}
+
+func (self *sidecarMailIndexerState) canSetUpStore() bool {
+	return self.standing() == SidecarMailIndexerNone && self.storeAllowed && self.storeRead.answered && !self.storeRead.failed &&
+		!self.storeRead.offline && !self.storeTask.running()
+}
+
+// Whether one stands, as far as may be said: that there is none, only while the
+// last read said so.
+func (self *sidecarMailIndexerState) standing() string {
+	switch {
+	case self.read.hidden != "":
+		return SidecarMailIndexerUnknown
+	case self.indexer != SidecarMailIndexerStanding && (self.read.failed || self.read.offline):
+		return SidecarMailIndexerUnknown
+	}
+	return self.indexer
+}
+
+// Who can set one up, by a book read since it last changed.
+func (self *sidecarMailIndexerState) ask() string {
+	if self.standing() != SidecarMailIndexerNone || self.book == nil || !self.bookCurrent {
+		return SidecarBurnerAskNone
+	}
+	return self.book.indexerAsk()
+}
+
+func (self *sidecarMailIndexerState) owner() bool {
+	return slices.ContainsFunc(self.book.people, func(person *sidecarDeskPerson) bool {
+		return person.me && person.role == "owner"
+	})
+}
+
+// The ways, and the read they are of.
+func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) {
+	switch {
+	case self.standing() != SidecarMailIndexerNone:
+		return nil, sidecarRead{}
+	case !self.allowRead.answered:
+		return nil, self.allowRead
+	case self.book == nil:
+		return nil, self.bookRead
+	case self.book.misses(sidecarDeskPartPlace):
+		return nil, sidecarRead{failed: true, errorId: self.book.unavailable[sidecarDeskPartPlace]}
+	}
+	mode := ""
+	if self.book.place != nil {
+		mode = self.book.place.mode
+	}
+	elsewhere := mode == sidecarDeskPlaceElsewhere
+	// the network's mail is on a device of its own, not in the network's store
+	community := self.storeAllowed || elsewhere || mode == sidecarDeskPlacePaired
+	if self.ask() == SidecarBurnerAskSetUp {
+		if self.storeAllowed {
+			ids = append(ids, SidecarMailIndexerComputer)
+		}
+		ids = append(ids, SidecarMailIndexerCloud)
+		if !community {
+			// no seller has a disk that outlives the enclave, which a store needs
+			ids = append(ids, SidecarMailIndexerSellers)
+		}
+	}
+	if elsewhere {
+		ids = append(ids, SidecarMailIndexerPair)
+	}
+	if community && self.ask() == SidecarBurnerAskSetUp && self.owner() {
+		ids = append(ids, SidecarMailIndexerMove)
+	}
+	return ids, self.allowRead
+}
+
+func (self *sidecarMailIndexerState) reserveOf(enclaveId string) (reserve *sidecarDeskReserve, known bool) {
+	if !self.reserveRead {
+		return nil, false
+	}
+	for _, each := range self.reserves {
+		if each.enclaveId == enclaveId && each.open {
+			if reserve != nil {
+				// two say it: neither is certain
+				return nil, false
+			}
+			reserve = each
+		}
+	}
+	return reserve, true
+}
+
+// GetSnapshot is the screen as it is now.
+func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerSnapshot {
+	state, version, _ := self.since(0)
+	options, optionsRead := state.options()
+	mailboxTask := state.tasks[sidecarMailIndexerMailboxTask]
+	snapshot := &SidecarMailIndexerSnapshot{
+		Version:     version,
+		Read:        state.read.snapshot(),
+		Indexer:     state.standing(),
+		Ask:         state.ask(),
+		OptionsRead: optionsRead.snapshot(),
+		Options:     NewSidecarMailIndexerOptionList(),
+		MailboxTask: mailboxTask.snapshot(),
+		Domains:     NewStringList(),
+		MachineRead: state.machineRead.snapshot(),
+		Machines:    NewSidecarMailIndexerMachineList(),
+		CanChange:   state.canChange(),
+		SearchRead:  state.searchSnapshot(),
+		Search:      NewSidecarMailIndexerSearchList(),
+	}
+	if state.read.hidden != "" {
+		return snapshot
+	}
+	for _, id := range options {
+		snapshot.Options.Add(&SidecarMailIndexerOption{Id: id})
+	}
+	if state.storeAllowed && snapshot.Ask == SidecarBurnerAskSetUp {
+		snapshot.Store = state.storeOffer()
+	}
+	if status := state.status; status != nil {
+		snapshot.Receiving = status.receiving
+		snapshot.Serving = status.serving
+		snapshot.ReceiverProblem = status.receiverProblem
+		snapshot.StorageFull = status.storageFull
+	}
+	if book := state.book; book != nil {
+		if place := book.place; place != nil {
+			snapshot.Receiver = sidecarMailLine(place.receiver)
+			snapshot.ReceiverOnline = place.receiverOnline
+			snapshot.OfflineSinceMillis = place.offlineSinceMillis
+		}
+		domains := map[string]bool{}
+		for _, address := range book.addresses {
+			_, domain, ok := strings.Cut(strings.ToLower(address.address), "@")
+			if ok && address.known {
+				snapshot.InboxCount += 1
+				domains[domain] = true
+			}
+		}
+		names := []string{}
+		for domain := range domains {
+			names = append(names, domain)
+		}
+		slices.Sort(names)
+		for _, domain := range names {
+			snapshot.Domains.Add(domain)
+		}
+	}
+	for _, machine := range state.machines {
+		snapshot.Machines.Add(self.machineOf(state, machine))
+	}
+	for _, indexer := range state.search {
+		task := state.tasks[indexer.memberId]
+		row := &SidecarMailIndexerSearch{
+			SidecarId: indexer.sidecarId, Name: sidecarMailLine(indexer.name), Own: indexer.own, MemberId: indexer.memberId,
+			Member: sidecarMailLine(indexer.member), Allowed: indexer.allowed, Task: task.snapshot(),
+		}
+		switch indexer.state {
+		case "online", "unreachable", "busy":
+			row.State = indexer.state
+		}
+		snapshot.Search.Add(row)
+	}
+	snapshot.Review = state.reviewSnapshot()
+	return snapshot
+}
+
+// An answer that names nobody is of a device that is not told, not of none.
+func (self *sidecarMailIndexerState) searchSnapshot() *SidecarReadState {
+	if self.searchRead.answered && self.search == nil {
+		return (&sidecarRead{hidden: SidecarReadUnavailable}).snapshot()
+	}
+	return self.searchRead.snapshot()
+}
+
+func (self *sidecarMailIndexerState) storeOffer() *SidecarMailStoreOffer {
+	offer := &SidecarMailStoreOffer{Read: self.storeRead.snapshot(), Task: self.storeTask.snapshot()}
+	if self.store != nil {
+		offer.SidecarId = self.store.sidecarId
+		offer.Name = sidecarMailLine(self.store.name)
+		offer.FreeBytes = self.store.freeBytes
+	}
+	return offer
+}
+
+func (self *SidecarMailIndexerViewController) machineOf(state *sidecarMailIndexerState, machine *sidecarDeskMachine) *SidecarMailIndexerMachine {
+	task := state.tasks[machine.enclaveId]
+	row := &SidecarMailIndexerMachine{
+		EnclaveId: machine.enclaveId, Name: sidecarMailLine(machine.name), Unreachable: machine.unreachable, StopCause: machine.stopCause,
+		Shape: machine.shape, Provider: machine.provider, Label: sidecarMailLine(machine.label), Badge: machine.badge,
+		Disclosure: machine.disclosure, KeeperId: machine.keeperId, Task: task.snapshot(),
+	}
+	if machine.state != "unavailable" {
+		row.State = machine.state
+	}
+	if 0 < machine.hourNanoUsd && machine.hourNanoUsd <= math.MaxInt64/self.settings.MonthHourCount {
+		row.HourNanoUsd = machine.hourNanoUsd
+		row.MonthNanoUsd = machine.hourNanoUsd * self.settings.MonthHourCount
+	}
+	for _, indexer := range state.search {
+		if machine.keeperId != "" && indexer.sidecarId == machine.keeperId {
+			row.KeeperName = sidecarMailLine(indexer.name)
+		}
+	}
+	reserve, known := state.reserveOf(machine.enclaveId)
+	row.ReserveKnown = known
+	if reserve != nil {
+		row.ReserveRenews = reserve.renews
+		if machine.state == "running" {
+			row.ReservedUntilMillis = reserve.periodEndMillis
+		}
+	}
+	return row
+}
+
+func (self *sidecarMailIndexerState) reviewSnapshot() *SidecarMailIndexerReview {
+	review := self.review
+	if review == nil {
+		return nil
+	}
+	snapshot := &SidecarMailIndexerReview{
+		Kind: review.act.kind, EnclaveId: review.act.enclaveId, Name: sidecarMailLine(review.name), Provider: review.provider,
+		Label: sidecarMailLine(review.label), Shape: review.shape, On: review.act.on, KeeperId: review.act.keeperId,
+		Terms: review.terms, CommitmentKnown: review.commitmentKnown, CommitmentNanoUsd: review.commitmentNanoUsd,
+		DisclosureVersion: review.disclosureVersion, CanConfirm: self.canConfirm(), ErrorId: self.reviewError, Task: self.reviewTask.snapshot(),
+	}
+	if review.origin != nil {
+		snapshot.Number = self.reviewNumber
+	}
+	return snapshot
+}

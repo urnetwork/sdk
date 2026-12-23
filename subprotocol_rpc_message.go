@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Private gob messages for the companion-device subprotocol service.
 package sdk
 

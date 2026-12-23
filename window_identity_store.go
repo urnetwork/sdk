@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Window identity persistence for the apps (PACKETRESEARCH1 §12).

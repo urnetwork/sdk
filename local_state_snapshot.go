@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Immutable auth observations carry their originating in-process owner as
 // well as the complete durable envelope. No claim accessor rereads storage.
 package sdk

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The settings a DeviceRemote shows its listeners besides its connect state:
 // the provide mode, the provide control mode, provide paused, offline (the
 // offline listeners also hear the vpn interface while offline), the vpn

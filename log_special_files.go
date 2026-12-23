@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The files an upload and an export carry beside the glog files, and how.

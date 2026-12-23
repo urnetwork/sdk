@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The mobile carriers the Advanced editor's Carrier row offers

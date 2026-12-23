@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Checked identity reads distinguish a missing or legacy-empty record from
 // observation failure. The compatibility getter and storage format stay unchanged.
 package sdk
