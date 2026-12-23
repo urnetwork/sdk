@@ -597,6 +597,7 @@ func TestSidecarTeamStateNamesRefusedParts(t *testing.T) {
 func TestSidecarTeamInviteAnswersThisDevicesLink(t *testing.T) {
 	server := newTeamTestServer()
 	teamTestServeTeam(server)
+	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"ur-invite-testbearer","expire_time":"2026-12-07T12:00:00Z"}`)
 	core := &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true, invites: true}
 	_, api := newTestApi(t, server)
 	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
