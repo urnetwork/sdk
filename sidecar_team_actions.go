@@ -50,8 +50,10 @@
 //	                          (QD-1763), from which the state names the key on every device that reads the config; the
 //	                          key stands where filing it failed, name_unsaved saying so. Over ur daemon a name answers
 //	                          not_built and makes no key
-//	RevokeAuthKey(json)       {"auth_key_id"}: POST /network/auth-key-revoke, with whether a copy of a pre-approved key's
-//	                          bundle still admits until its Delegation ends; the key's name goes from the config too
+//	RevokeAuthKey(json)       {"auth_key_id", "delegation_id"}, one at least: POST /network/auth-key-revoke, with whether a
+//	                          copy of a pre-approved key's bundle still admits until its Delegation ends; the key's name
+//	                          goes from the config too. delegation_id, which the state names beside the key, ends that
+//	                          Delegation as well, a DelegationRevoke this device signs (D-TEAM-31), so no copy admits
 //	CreateOauthClient(json)   {"scopes"}: POST /network/oauth-clients (TM2), its client_secret shown once
 //	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
 //	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
@@ -77,6 +79,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -794,6 +797,8 @@ type sidecarTeamAuthKeyAnswer struct {
 	// ur-authkey-<id>-<secret>, with a pre-approved key's #<bundle>, shown once.
 	AuthKey      string `json:"auth_key,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
+	// A pre-approved key's Delegation, 64 lowercase hex characters, which RevokeAuthKey ends.
+	DelegationId string `json:"delegation_id,omitempty"`
 	// Why the key has no name although the request gave one: the key was made and stands.
 	NameUnsaved string `json:"name_unsaved,omitempty"`
 }
@@ -867,11 +872,11 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 		}
 		answer.AuthKeyId, answer.AuthKey, answer.ExpireMillis = result.AuthKeyId, result.AuthKey, sidecarTeamMillis(result.ExpireTime)
 		if request.PreApproved {
-			authKey, refusal := self.preApproveAuthKey(tagIds, request.MaxUses, result.AuthKeyId, result.AuthKey, result.ExpireTime)
+			authKey, delegationId, refusal := self.preApproveAuthKey(tagIds, request.MaxUses, result.AuthKeyId, result.AuthKey, result.ExpireTime)
 			if refusal != nil {
 				return self.answer(&sidecarTeamAuthKeyAnswer{}, refusal)
 			}
-			answer.AuthKey = authKey
+			answer.AuthKey, answer.DelegationId = authKey, hex.EncodeToString(delegationId)
 		}
 		if name != "" && result.AuthKeyId != nil {
 			if err := self.nameAuthKey(result.AuthKeyId, name); err != nil {
@@ -882,16 +887,16 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 	})
 }
 
-// The key the server made with the bundle this device's Delegation gives it. One whose Delegation failed is revoked, since
-// nobody is given it, and so nothing usable is left.
-func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, authKeyId *Id, bearer string, expireTime *time.Time) (string, *sidecarTeamRefusal) {
+// The key the server made with the bundle this device's Delegation gives it, and the Delegation's id. One whose Delegation
+// failed is revoked, since nobody is given it, and so nothing usable is left.
+func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, authKeyId *Id, bearer string, expireTime *time.Time) (string, []byte, *sidecarTeamRefusal) {
 	if authKeyId == nil || expireTime == nil {
-		return "", &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
+		return "", nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
 	}
 	settings := sidecar.DefaultPreApprovalSettings()
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+settings.LandTimeout+settings.DeliverTimeout)
 	defer cancel()
-	authKey, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
+	authKey, delegationId, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
 		AuthKey:  bearer,
 		TagIds:   tagIds,
 		MaxUses:  maxUses,
@@ -899,7 +904,7 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, aut
 		Settings: settings,
 	})
 	if err == nil {
-		return authKey, nil
+		return authKey, delegationId, nil
 	}
 	refusal := self.preApprovalRefusal(err)
 	if body, err := sidecarTeamBody(&struct {
@@ -912,7 +917,7 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, aut
 			return api.teamAuthKeyRevoke(ctx, body)
 		}, &struct{}{})
 	}
-	return "", refusal
+	return "", nil, refusal
 }
 
 // The refusal of a pre-approved key this device did not sign.
@@ -939,21 +944,45 @@ type sidecarTeamAuthKeyRevokeAnswer struct {
 	sidecarTeamRefusal
 	BundleStillAdmits bool   `json:"bundle_still_admits,omitempty"`
 	Note              string `json:"note,omitempty"`
+	// The Delegation's end is signed and kept, and goes to the log again.
+	Pending bool `json:"pending,omitempty"`
 }
 
-// Revokes an auth key's bearer (sidecar_team_actions.go's comment).
+// Revokes an auth key's bearer, and a pre-approved one's Delegation (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		request := &struct {
-			AuthKeyId *Id `json:"auth_key_id"`
+		named := &struct {
+			AuthKeyId    *Id    `json:"auth_key_id"`
+			DelegationId string `json:"delegation_id"`
 		}{}
-		if err := sidecarTeamDecode(requestJson, request); err != nil {
+		if err := sidecarTeamDecode(requestJson, named); err != nil {
 			return "", err
 		}
 		answer := &sidecarTeamAuthKeyRevokeAnswer{}
-		if request.AuthKeyId == nil {
+		delegationId, err := hex.DecodeString(named.DelegationId)
+		if err != nil || (len(delegationId) != 0 && len(delegationId) != sha256.Size) {
+			return self.answer(answer, sidecarTeamRequestRefusal("a delegation_id is 64 hex characters"))
+		}
+		if named.AuthKeyId == nil && len(delegationId) == 0 {
 			return self.answer(answer, sidecarTeamRequestRefusal("a revoke names its auth_key_id"))
 		}
+		if len(delegationId) != 0 {
+			// the authority every copy of the key carries ends first: the key's bearer alone admits nobody
+			ctx, cancel := self.callCtx()
+			defer cancel()
+			pending, err := self.core.endPreApproval(ctx, delegationId)
+			if err != nil {
+				return self.answer(answer, self.preApprovalRefusal(err))
+			}
+			if answer.Pending = pending; named.AuthKeyId == nil {
+				answer.BundleStillAdmits = pending
+				return self.answer(answer, nil)
+			}
+		}
+		// the route's body is the key's id alone
+		request := &struct {
+			AuthKeyId *Id `json:"auth_key_id"`
+		}{AuthKeyId: named.AuthKeyId}
 		body, err := sidecarTeamBody(request)
 		if err != nil {
 			return "", err
@@ -973,7 +1002,11 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 		if result.Error != nil {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
-		answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		if len(delegationId) == 0 {
+			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		} else {
+			answer.BundleStillAdmits = answer.Pending
+		}
 		if _, ok := self.core.authKeyNames()[sidecar.Id(request.AuthKeyId.id)]; ok {
 			// the key is ended either way; a name left behind labels nothing, and the config's bound drops it in time
 			_ = self.nameAuthKey(request.AuthKeyId, "")

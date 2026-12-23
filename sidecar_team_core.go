@@ -24,6 +24,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -51,8 +52,14 @@ type sidecarTeamCore interface {
 	// errSidecarTeamPreApproval where this backend signs none.
 	preApprovalRefusal(tagIds []sidecar.Id) error
 	// Signs the Delegation of a key the server made, the person having confirmed it in the app's UI, and answers the key
-	// with its client-only bundle, a secret for the person alone.
-	preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error)
+	// with its client-only bundle, a secret for the person alone, and the Delegation's id.
+	preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error)
+	// The Delegations that may still admit a device by a copy of their key's bundle, at the newest verified state; none
+	// where this backend reads no verified config.
+	preApprovals() []*sidecar.DelegationState
+	// Ends a Delegation's admissions (§7.9's DelegationRevoke), the person having confirmed it in the app's UI. True where
+	// it was signed and kept, its post going again.
+	endPreApproval(ctx context.Context, delegationId []byte) (bool, error)
 }
 
 // The members of one verified config state.
@@ -231,7 +238,14 @@ type sidecarTeamRemoteCore struct {
 const (
 	sidecarControlMethodAdminMemberPlan = "admin.members.plan"
 	sidecarControlMethodAdminMemberAct  = "admin.members.act"
+	// ur admin delegations revoke's (sidecar/cli/cmd_admin_delegations.go)
+	sidecarControlMethodAdminDelegationRevoke = "admin.delegations.revoke"
 )
+
+// admin.delegations.revoke's params, as urDelegationRevokeParams names them, for one that parks nothing.
+type sidecarControlDelegationRevokeParams struct {
+	DelegationId string `json:"delegation_id"`
+}
 
 // admin.members.plan's and admin.members.act's params, as urMemberRevokeParams names them; the daemon reads params
 // strictly.
@@ -272,8 +286,41 @@ func (self *sidecarTeamLocalCore) preApprovalRefusal(tagIds []sidecar.Id) error 
 }
 
 // See sidecarTeamCore: confirmed, as signMemberRevoke is, with the app's presence signer where the log covers the act.
-func (self *sidecarTeamLocalCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
-	return self.local.PreApproveAuthKey(ctx, args, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+func (self *sidecarTeamLocalCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
+	authKey, err := self.local.PreApproveAuthKey(ctx, args, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+	if err != nil {
+		return "", nil, err
+	}
+	parsed, err := sidecar.ParseAuthKey(authKey, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	defer parsed.Erase()
+	return authKey, slices.Clone(parsed.Bundle().DelegationId), nil
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamLocalCore) preApprovals() []*sidecar.DelegationState {
+	states, err := self.local.DelegationStates()
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(states, func(state *sidecar.DelegationState) bool {
+		return len(state.ForwardSidecarId) != 0 || state.EndedAt != 0 || state.AdmissionsLeft == 0
+	})
+}
+
+// See sidecarTeamCore: confirmed, as preApproveAuthKey is.
+func (self *sidecarTeamLocalCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
+	_, err := self.local.SignDelegationRevoke(ctx, delegationId, false, 0, time.Time{}, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+	if errors.Is(err, sidecar.ErrSidecarActPending) {
+		return true, nil
+	}
+	if errors.Is(err, sidecar.ErrAgentPlanNothing) {
+		// already ended, as on a second try after the server failed to revoke the key's bearer
+		return false, nil
+	}
+	return false, err
 }
 
 // admin.members.act's reply, as urMemberRevokeActReply names it.
@@ -376,8 +423,19 @@ func (self *sidecarTeamRemoteCore) preApprovalRefusal(tagIds []sidecar.Id) error
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamRemoteCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
-	return "", errSidecarTeamPreApproval
+func (self *sidecarTeamRemoteCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
+	return "", nil, errSidecarTeamPreApproval
+}
+
+// See sidecarTeamCore: ur daemon answers no verified config here.
+func (self *sidecarTeamRemoteCore) preApprovals() []*sidecar.DelegationState {
+	return nil
+}
+
+// See sidecarTeamCore: the Confirm method of ur admin delegations revoke, sent confirmed, as signMemberRevoke's is.
+func (self *sidecarTeamRemoteCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
+	params := &sidecarControlDelegationRevokeParams{DelegationId: hex.EncodeToString(delegationId)}
+	return false, self.remote.call(ctx, sidecarControlMethodAdminDelegationRevoke, params, true, nil)
 }
 
 // A closed Sidecar's side: it knows no network and signs nothing.
@@ -424,6 +482,16 @@ func (self *sidecarTeamNoCore) preApprovalRefusal(tagIds []sidecar.Id) error {
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
-	return "", errSidecarTeamNoCore
+func (self *sidecarTeamNoCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
+	return "", nil, errSidecarTeamNoCore
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) preApprovals() []*sidecar.DelegationState {
+	return nil
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
+	return false, errSidecarTeamNoCore
 }
