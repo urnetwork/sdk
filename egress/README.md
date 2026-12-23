@@ -34,9 +34,9 @@ The egress refuses a key given as an argument. With Docker, pass
 rather than from its own command line.
 
 URnetwork's servers hold the key to the locations its proxies may use, its
-expiry and its revoke, not the egress: a revoked agent key's proxies end within
-a minute (DESIGN-COMPUTE §51.5). The egress doesn't know those locations, so
-with a key limited to some of them, name one with `--location-id`.
+expiry and its revoke, not the egress: a revoked agent key's proxies end shortly
+after. The egress doesn't know those locations, so with a key limited to some of
+them, name one with `--location-id`.
 
 ## What runs
 
