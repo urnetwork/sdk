@@ -41575,6 +41575,7 @@ public:
 	void decideEvents(const std::string& approval_id, const std::optional<Int64List>& events, SidecarResultCallback callback) const;
 	std::optional<SidecarDeviceList> getDevices() const;
 	std::optional<SidecarApprovalList> getPending() const;
+	void nameDevice(const std::string& sidecar_id, const std::string& name, SidecarResultCallback callback) const;
 	void previewRevokeDevice(const std::string& sidecar_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n, SidecarRevokePlanCallback callback) const;
 	std::optional<SidecarApprovalFile> readFile(const std::string& approval_id, int64_t index) const;
 	void revokeDevice(const std::string& plan_id, const std::optional<SidecarRevokeItemList>& revoke_keys, SidecarResultCallback callback) const;
@@ -63570,6 +63571,10 @@ inline std::optional<SidecarApprovalList> SidecarApprovals::getPending() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<SidecarApprovalList>(r_s->c_str());
+}
+inline void SidecarApprovals::nameDevice(const std::string& sidecar_id, const std::string& name, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_approvals_name_device(handle(), sidecar_id.c_str(), name.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarApprovals::previewRevokeDevice(const std::string& sidecar_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n, SidecarRevokePlanCallback callback) const {
 	auto* callback_fn = callback ? new SidecarRevokePlanCallback(std::move(callback)) : nullptr;

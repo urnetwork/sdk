@@ -447,6 +447,8 @@ type sidecarApprovalsBackend interface {
 	// write's events left on, which only an approval of one carries.
 	decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error)
 	devices(ctx context.Context) ([]*SidecarDevice, error)
+	// The name the network shows for the device once it is named, empty for a name taken back.
+	nameDevice(ctx context.Context, sidecarId sidecar.Id, name string) (string, error)
 	// The plan, or a refusal in it.
 	previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error)
 	revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error)
@@ -869,6 +871,30 @@ func (self *SidecarApprovals) GetDevices() *SidecarDeviceList {
 	return list
 }
 
+// Names one of the network's devices for everyone who reads its config, or takes its name back with an empty one
+// (§7.7): the person's confirmed act on an Owner's or Admin's device, answered once the config that holds it is
+// published. The device's private name comes from it. The result's Value is the name the network shows, which has a
+// suffix where a device admitted earlier has the same. INVALID_ARGUMENT for a name that is no label a device may have
+// and for a device the network does not hold. No server is sent a name.
+func (self *SidecarApprovals) NameDevice(sidecarId *Id, name string, callback SidecarResultCallback) {
+	trace(func() {
+		var id sidecar.Id
+		named := sidecarId != nil
+		if named {
+			id = sidecar.Id(sidecarId.id)
+		}
+		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+			if err := self.callErr(); err != nil {
+				return sidecarApprovalsResultOf("", err)
+			}
+			if !named {
+				return sidecarApprovalsResultOf("", errSidecarApprovalsArgument)
+			}
+			return sidecarApprovalsResultOf(self.backend.nameDevice(ctx, id, name))
+		}, connect.ApiCallback[*SidecarResult](callback))
+	})
+}
+
 // §5.6's plan of revoking sidecarId, another of this member's devices: reason lost or compromise; for compromise,
 // lostAtMillis the loss time the person gave, whose first entry at or after it is the proposed since_n, and sinceN a
 // position the person moved it to, 0 for the proposed one; lost ignores both. Signs nothing. A refusal answers a plan
@@ -967,7 +993,9 @@ func sidecarApprovalsCodeOf(err error) string {
 		return SidecarCodeFailedPrecondition
 	case errors.Is(err, errSidecarApprovalsArgument), errors.Is(err, sidecar.ErrSidecarRevokeReason),
 		errors.Is(err, sidecar.ErrSidecarRevokeKey), errors.Is(err, errSidecarApprovalEvents),
-		errors.Is(err, sidecar.ErrApprovalSelected), errors.Is(err, errSidecarApprovalFiles):
+		errors.Is(err, sidecar.ErrApprovalSelected), errors.Is(err, errSidecarApprovalFiles),
+		errors.Is(err, sidecar.ErrConfigClientNameInvalid), errors.Is(err, sidecar.ErrConfigClientNameReserved),
+		errors.Is(err, sidecar.ErrConfigDeviceNameUnknown):
 		return SidecarCodeInvalidArgument
 	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner),
 		errors.Is(err, errSidecarPresenceRefused), errors.Is(err, errSidecarPresenceEvidence):
@@ -981,7 +1009,8 @@ func sidecarApprovalsCodeOf(err error) string {
 		return SidecarCodeApprovalUnknown
 	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
 		errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrApprovalOwnRequest),
-		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly):
+		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly),
+		errors.Is(err, sidecar.ErrServiceSettingsSigner):
 		return SidecarCodeApprovalNotEligible
 	case errors.Is(err, sidecar.ErrSidecarApprovalAuthority):
 		return SidecarCodeApprovalAuthority
@@ -1015,6 +1044,10 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrSidecarActPresence, SidecarCodeRevokeCancelled},
 		{sidecar.ErrSidecarActRefused, SidecarCodeRevokeRefused},
 		{sidecar.ErrSidecarActNoAuthority, SidecarCodeUnavailable},
+		{sidecar.ErrConfigClientNameInvalid, SidecarCodeInvalidArgument},
+		{sidecar.ErrConfigClientNameReserved, SidecarCodeInvalidArgument},
+		{sidecar.ErrConfigDeviceNameUnknown, SidecarCodeInvalidArgument},
+		{sidecar.ErrServiceSettingsSigner, SidecarCodeApprovalNotEligible},
 	}
 	for _, text := range texts {
 		if strings.Contains(message, text.err.Error()) {
@@ -1286,6 +1319,11 @@ func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*Sideca
 }
 
 // See sidecarApprovalsBackend.
+func (self *sidecarApprovalsCoreBackend) nameDevice(ctx context.Context, sidecarId sidecar.Id, name string) (string, error) {
+	return self.local.SetDeviceName(ctx, sidecarId, name, sidecar.SidecarActConfirmed)
+}
+
+// See sidecarApprovalsBackend.
 func (self *sidecarApprovalsCoreBackend) previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error) {
 	plan, err := self.local.PreviewDeviceRevoke(ctx, sidecarId, reason, lostAt, sinceN)
 	if err != nil {
@@ -1340,6 +1378,7 @@ const (
 	sidecarControlMethodApprovalsAppRequests  = "approvals.app.requests"
 	sidecarControlMethodApprovalsAppRequest   = "approvals.app.request"
 	sidecarControlMethodDevicesList           = "devices.list"
+	sidecarControlMethodDevicesName           = "devices.name"
 	sidecarControlMethodDevicesPreview        = "devices.preview"
 	sidecarControlMethodDevicesRevoke         = "devices.revoke"
 	sidecarControlMethodDevicesRevokeBegin    = "devices.revoke.begin"
@@ -1477,6 +1516,18 @@ type sidecarControlDevice struct {
 // devices.list's reply.
 type sidecarControlDevicesListReply struct {
 	Devices []*sidecarControlDevice `json:"devices"`
+}
+
+// devices.name's params: an empty name takes the device's name back.
+type sidecarControlDevicesNameParams struct {
+	Network string `json:"network,omitempty"`
+	Device  string `json:"device"`
+	Name    string `json:"name,omitempty"`
+}
+
+// devices.name's reply.
+type sidecarControlDevicesNameReply struct {
+	Name string `json:"name,omitempty"`
 }
 
 // devices.preview's params.
@@ -1710,6 +1761,16 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 		})
 	}
 	return devices, nil
+}
+
+// See sidecarApprovalsBackend.
+func (self *sidecarApprovalsRemoteBackend) nameDevice(ctx context.Context, sidecarId sidecar.Id, name string) (string, error) {
+	reply := &sidecarControlDevicesNameReply{}
+	params := &sidecarControlDevicesNameParams{Network: self.network(), Device: sidecarId.String(), Name: name}
+	if err := self.remote.call(ctx, sidecarControlMethodDevicesName, params, true, reply); err != nil {
+		return "", err
+	}
+	return reply.Name, nil
 }
 
 // See sidecarApprovalsBackend.

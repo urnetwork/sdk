@@ -32966,6 +32966,20 @@ func urnet_sidecar_approvals_get_pending(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_sidecar_approvals_get_pending")
 }
 
+//export urnet_sidecar_approvals_name_device
+func urnet_sidecar_approvals_name_device(self C.uint64_t, sidecarId *C.char, name *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_approvals_name_device")
+	self_, ok := resolveHandle[*sdk.SidecarApprovals](uint64(self), "urnet_sidecar_approvals_name_device")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.NameDevice(goId(sidecarId, "urnet_sidecar_approvals_name_device"), goString(name), callback_)
+}
+
 //export urnet_sidecar_approvals_preview_revoke_device
 func urnet_sidecar_approvals_preview_revoke_device(self C.uint64_t, sidecarId *C.char, reason *C.char, lostAtMillis C.int64_t, sinceN C.int64_t, callback_result C.urnet_sidecar_revoke_plan_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_approvals_preview_revoke_device")
