@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // platform_auth.go — the space's post-quantum check of the platform's servers

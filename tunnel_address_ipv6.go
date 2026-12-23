@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // tunnel_address_ipv6.go — the IPv6 address the platform assigns to the TUN

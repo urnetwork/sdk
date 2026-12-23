@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The forwarding role's clock for the apps (sidecar §17.8's after sleep or a clock step, owner decision 789, QD-1404):
 // each role's device.Bridge acts on its rules' wall-clock times, a map's or reach row's expires, a drain's end and the
 // previous block's drain, by waiting on runtime timers, which stop while the device sleeps, so a phone that slept past

@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // The legacy private extender (EXTENDER.md F1, K6: it stays as an advanced
 // field with its exclusive override) as the account screen's Extenders section

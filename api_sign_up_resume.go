@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // A sign-up whose answer was lost resumes with its idempotency key (owner

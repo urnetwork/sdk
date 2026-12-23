@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Checked optional reads need a nonnil success envelope at native boundaries.
 // Swift treats a nullable Objective-C result plus NSError as nil-on-failure;
 // an error-free getter preserves successful absence without suppressing errors.

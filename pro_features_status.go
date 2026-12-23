@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // pro_features_status.go -- the "Pro features in use" notice: a network

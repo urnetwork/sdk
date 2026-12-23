@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The Api's calls of the team routes the server serves (DESIGN.md §7.5-§7.11, §7.17's Network, role-gated list;

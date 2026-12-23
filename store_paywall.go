@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // What a store-billed app shows where its paywall would be: the onboarding

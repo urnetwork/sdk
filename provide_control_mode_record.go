@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The saved provide control mode record, which the app's local state
 // (LocalState.SetProvideControlMode) and the device's preference catalog
 // ("provide-control-mode") both write as `.provide_control_mode`, and the

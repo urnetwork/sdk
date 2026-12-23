@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Reads the signed-in network's rollout before a sidecar is enrolled.
 package sdk
 

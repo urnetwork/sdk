@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // provide_share.go -- the owner's limits on how much this device shares, and
