@@ -81,7 +81,8 @@ func (self *sidecarAppPhone) claim(account *sidecarAppAccount) (sidecarAppPlace,
 	case err == nil && memberId == account.memberId:
 		return sidecarAppPlace{instance: shared, enrolledUnder: self.enrolledUnder(shared)}, nil
 	case err == nil, errors.Is(err, sidecar.ErrSidecarStoreAbsent), errors.Is(err, sidecar.ErrSidecarKeystoreLost):
-		// another person's, nobody's, or lost for good, when nobody can tell
+		// another person's, nobody's, or lost for good, when nobody can tell. A recovery code no longer reaches a lost
+		// one from here, though UnlockWithRecoveryCode accepts its name: no released app made such a directory
 		return self.ownPlace(account), nil
 	}
 	return sidecarAppPlace{}, err
