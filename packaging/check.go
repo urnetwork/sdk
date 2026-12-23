@@ -92,6 +92,7 @@ func checkPackage(language, out string) {
 if e.VERSION != m.version("urnetwork"): raise SystemExit("the egress says version " + e.VERSION)`
 		command(temp, e, python, "-c", egress)
 	case "java":
+		validateJars(artifacts)
 		// Maven may select a different JDK from PATH, including its wrapper default.
 		// Keep its JAVA_HOME semantics; validate the selected JVM against the package.
 		java := func() string {
@@ -227,4 +228,22 @@ Raw.urnet_network_space_manager_close(handle.Value);
 	}
 	markChecked(out)
 	fmt.Println("Packaged", language, "runtime passed")
+}
+
+// The JAR carries the license beside the libraries it covers. The sources JAR
+// carries sources: with the libraries it is as large as the package itself.
+func validateJars(artifacts []string) {
+	for _, file := range artifacts {
+		name := filepath.Base(file)
+		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") || strings.HasPrefix(name, androidPackageName+"-") {
+			continue
+		}
+		files := zipFiles(file)
+		for _, legal := range []string{"META-INF/LICENSE", "META-INF/NOTICE"} {
+			require(len(files[legal]) != 0, "%s lacks %s", name, legal)
+		}
+		for entry := range files {
+			require(!strings.HasSuffix(name, "-sources.jar") || !strings.HasPrefix(entry, "native/") || entry == "native/manifest.json", "%s carries the native library %s", name, entry)
+		}
+	}
 }
