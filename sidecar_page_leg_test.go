@@ -13,6 +13,9 @@ package sdk
 // writes !sidecar_page into its build line, in this directory, without building the package: run it after a merge that
 // brings such files. No other leg has the tag, so no other build changes. This file therefore uses the standard library
 // alone.
+//
+// Test files are not in the Worker's program and keep their build lines, so the leg builds and is not tested here: its
+// tests are js/cmd/sidecarwasm's.
 
 import (
 	"flag"
@@ -63,7 +66,7 @@ func sidecarPageLegExtra(t *testing.T) []string {
 	extra := []string{}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || sidecarPageLegHas(name) {
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || sidecarPageLegHas(name) {
 			continue
 		}
 		built, err := leg.MatchFile(".", name)
