@@ -29,6 +29,12 @@
     ],
     "lists": {"items.list": "items.rows"}
   },
+  "templateChecks": {
+    "unversioned": ["refresh"]
+  },
+  "templateReport": {
+    "unversioned": ["refresh"]
+  },
   "storage": {
     "unversioned": ["dismissNotice", "refresh"],
     "left_out": {

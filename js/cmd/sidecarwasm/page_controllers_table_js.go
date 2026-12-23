@@ -45,6 +45,8 @@ func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
 
+func (self pageControllerListener) TemplateResultsChanged() { self() }
+
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
 	"burnerHome": {
@@ -1112,6 +1114,66 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetFilter(args.text("status_id"))
 					case "showNewest":
 						controller.ShowNewest()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateChecks": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"mark":    {{"checks_version", pageControllerArgInteger}, {"finding_key", pageControllerArgText}},
+			"refresh": nil,
+			"resume":  {{"checks_version", pageControllerArgInteger}, {"row_key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateChecksViewController(nil, args.text("program_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "mark":
+						controller.Mark(args.integer("checks_version"), args.text("finding_key"))
+					case "refresh":
+						controller.Refresh()
+					case "resume":
+						controller.Resume(args.integer("checks_version"), args.text("row_key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateReport": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"mark":    {{"checks_version", pageControllerArgInteger}, {"finding_key", pageControllerArgText}},
+			"refresh": nil,
+			"resume":  {{"checks_version", pageControllerArgInteger}, {"row_key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateReportViewController(nil, args.text("program_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "mark":
+						controller.Mark(args.integer("checks_version"), args.text("finding_key"))
+					case "refresh":
+						controller.Refresh()
+					case "resume":
+						controller.Resume(args.integer("checks_version"), args.text("row_key"))
 					}
 					return nil, nil
 				},
