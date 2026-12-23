@@ -2381,6 +2381,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_RUN_CHOICE_PAID_MODEL "paid_model"
 #define URNET_SIDECAR_RUN_CHOICE_RAISE_BUDGET "raise_budget"
 #define URNET_SIDECAR_RUN_CHOICE_RETRY "retry"
+#define URNET_SIDECAR_RUN_CHOICE_SEND_ANYWAY "send_anyway"
 #define URNET_SIDECAR_RUN_CHOICE_STEER "steer"
 #define URNET_SIDECAR_RUN_CHOICE_STOP "stop"
 #define URNET_SIDECAR_RUN_CHOICE_WAIT_FOR_RESET "wait_for_reset"
@@ -2397,6 +2398,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_RUN_FURTHER_OFFER "offer"
 #define URNET_SIDECAR_RUN_LATER "later"
 #define URNET_SIDECAR_RUN_OVERDUE "overdue"
+#define URNET_SIDECAR_RUN_PURPOSE_DELIVERY_REVIEW "delivery_review"
 #define URNET_SIDECAR_RUN_PURPOSE_MODEL "model"
 #define URNET_SIDECAR_RUN_PURPOSE_MODEL_FAILURE "model_failure"
 #define URNET_SIDECAR_RUN_PURPOSE_NONE ""
@@ -2590,6 +2592,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_SHELL_SCREEN_EARNINGS_KEY "earnings_key"
 #define URNET_SIDECAR_SHELL_SCREEN_LEADERBOARD "leaderboard"
 #define URNET_SIDECAR_SHELL_SCREEN_NEEDS_YOU "needs_you"
+#define URNET_SIDECAR_SHELL_SCREEN_PROGRAM "program"
 #define URNET_SIDECAR_SHELL_SCREEN_PROVIDER_LOCATIONS "provider_locations"
 #define URNET_SIDECAR_SHELL_SCREEN_SETTINGS "settings"
 #define URNET_SIDECAR_SHELL_SCREEN_STORAGE "storage"
@@ -2666,6 +2669,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_STORAGE_MOVE_ACT_PAUSE "pause"
 #define URNET_SIDECAR_STORAGE_MOVE_ACT_RESUME "resume"
 #define URNET_SIDECAR_STORAGE_MOVE_ACT_START "start"
+#define URNET_SIDECAR_STORAGE_MOVE_NOT_HERE_DEVICE "device"
+#define URNET_SIDECAR_STORAGE_MOVE_NOT_HERE_NONE ""
+#define URNET_SIDECAR_STORAGE_MOVE_NOT_HERE_PHONE "phone"
 #define URNET_SIDECAR_STORAGE_MOVE_REPO_CLASH "clash"
 #define URNET_SIDECAR_STORAGE_MOVE_REPO_ELSEWHERE "elsewhere"
 #define URNET_SIDECAR_STORAGE_MOVE_REPO_FREEING "freeing"
@@ -18667,6 +18673,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   always_wait: boolean
  *   always_wait_failed: boolean
  *   plan_revision: number
+ *   review: SidecarDeliveryReview | null
  *   disclosure: SidecarDisclosureText | null
  *   disclosure_read: SidecarReadState | null
  *   can_answer: boolean
@@ -18934,6 +18941,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   session_count: number
  *   devices: SidecarSessionDeviceList | null
  *   device_id: string
+ *   can_filter: boolean
  *   query: string
  *   search: string
  *   can_retry_search: boolean
@@ -18989,6 +18997,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   tap: boolean
  *   screen_ids: StringList | null
  *   once: boolean
+ *   item_id: string
  */
 
 /* SidecarShellRow (json):
@@ -19404,6 +19413,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   can_pause: boolean
  *   can_resume: boolean
  *   not_here: boolean
+ *   not_here_id: string
  *   error_id: string
  *   error_text: string
  */
