@@ -209,6 +209,9 @@ type sidecarSharedReader[S any, T any] struct {
 	read   func(ctx context.Context) (T, error)
 	// sets the answer in the state, and says whether it is empty
 	set func(state S, answer T) (empty bool)
+	// runs once an answer, or a failure, is in the state, before a read that was
+	// asked for meanwhile; nil for nothing. Not for an answer that was dropped
+	done func(err error)
 
 	asks sidecarViewAsks
 	// asked again quietly while a read was out
@@ -232,9 +235,22 @@ func (self *sidecarSharedReader[S, T]) ask(asked bool) {
 	})
 	sidecarViewAsk(self.view, &self.asks, self.read, func(answer T, err error) {
 		self.answered(answer, err)
+		if self.done != nil {
+			self.done(err)
+		}
 		if self.askNext {
 			self.ask(false)
 		}
+	})
+}
+
+// Drops the read that is out, and one asked for after it, as when what they are
+// about is no longer shown.
+func (self *sidecarSharedReader[S, T]) drop() {
+	self.asks.drop()
+	self.askNext = false
+	self.view.change(func(state S) {
+		self.readOf(state).refreshing = false
 	})
 }
 
