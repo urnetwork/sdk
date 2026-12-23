@@ -417,6 +417,8 @@ func (self *sidecarThreadLive) addNoteWithLock(row *SidecarThreadRow, group *sid
 	self.place += 1
 	row.Key = fmt.Sprintf("n%d", self.place)
 	row.RunId = self.runId
+	// it is in no entry, and the record is read on from the one before it
+	row.node.runId = self.runId
 	row.order = sidecarThreadOrder{isLive: true, place: self.place}
 	if group != nil {
 		row.order.place, row.order.sub = group.place, sub
@@ -1184,6 +1186,7 @@ func (self *sidecarThreadLive) awaitWithLock(row *SidecarThreadRow) {
 	self.place += 1
 	row.Key = fmt.Sprintf("n%d", self.place)
 	row.RunId = self.runId
+	row.node.runId = self.runId
 	row.order = sidecarThreadOrder{isLive: true, place: self.place}
 	self.statusKey = ""
 	self.waiting = append(slices.Clone(self.waiting), row)
@@ -1388,6 +1391,12 @@ func (self *sidecarThreadLive) dropGroupsWithLock(end int) {
 	self.floorItemId = self.groups[end-1].lastItemId
 	self.floorPlace = self.groups[end-1].place
 	self.groups = slices.Clone(self.groups[end:])
+	if self.noRecord {
+		// the messages these stand among are gone for good
+		self.notes = slices.DeleteFunc(slices.Clone(self.notes), func(note *SidecarThreadRow) bool {
+			return note.order.place <= self.floorPlace
+		})
+	}
 }
 
 // The rows of the events as they are at one moment, beside which a page reads the

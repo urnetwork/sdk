@@ -8,6 +8,7 @@ package sdk
 // what an app has not seen yet is read out without the rest.
 
 import (
+	"strings"
 	"unicode/utf8"
 )
 
@@ -49,7 +50,11 @@ func (self sidecarText) appended(text string) sidecarText {
 		text = self.partial + text
 	}
 	wholeByteCount := sidecarTextWholeByteCount(text)
-	self.partial = text[wholeByteCount:]
+	self.partial = ""
+	if wholeByteCount < len(text) {
+		// a part of a string, an empty one too, keeps all of it in memory
+		self.partial = strings.Clone(text[wholeByteCount:])
+	}
 	text = text[:wholeByteCount]
 	if text == "" {
 		return self

@@ -25,7 +25,6 @@ package sdk
 import (
 	"context"
 	"math"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -556,7 +555,7 @@ func (self *sidecarSharedList[S, R]) accepted(rows []R, row R) R {
 			sameText = given.byteCount == heldText.byteCount && given.extends(heldText) && given.partial == heldText.partial
 			*text = *heldText
 		}
-		same := reflect.DeepEqual(row, held)
+		same := sidecarViewEqual(row, held)
 		if text != nil {
 			*text = given
 		}

@@ -253,8 +253,9 @@ func TestSidecarThreadReadsOnAfterMissedEvents(t *testing.T) {
 		}
 		thread.set(func(thread *sidecarTestThread) { thread.goneCount = int(thread.start.after) })
 		sidecarViewSettle()
-		if !slices.Equal(app.messages(), held) {
-			t.Fatalf("the rows changed from %q to %q", held, app.messages())
+		// the lines of cost among them went, so that there is room for more after them
+		if shown := app.messages(); len(shown) < len(held) || !slices.Equal(shown[:len(held)], held) {
+			t.Fatalf("the rows changed from %q to %q", held, shown)
 		}
 		for i, key := range keys {
 			if at := slices.IndexFunc(app.holder.rows, func(row *SidecarThreadRow) bool { return row.Key == key }); at < 0 {
