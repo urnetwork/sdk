@@ -72,9 +72,9 @@
 // error is for a request that does not parse alone, and State's for a mail that has closed.
 //
 // What the screens still lack (sdk-mail-read's report, the Archive folder and B12's Archive button served since
-// QD-1477, a category's earlier addresses since sdk-ui-mail-rotate): a spam message's model and
-// whether it was reported (B20, the mail tools' model and spam reports are unbuilt), and an unsure call's "maybe",
-// which no threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone;
+// QD-1477, a category's earlier addresses since sdk-ui-mail-rotate, the person's own spam reports since QD-1819:
+// sidecar_mail_spam_report.go's ReportSpam, and "reported" on a message): a spam message's model (B20, the mail tools'
+// model is unbuilt, and with it a report no person made), and an unsure call's "maybe", which no threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone;
 // the indexer's own status at B1's top (COMPUTE §7.6's enclave_status). Nothing here logs an
 // address, a subject or a code (I-13). Safe for concurrent use.
 
