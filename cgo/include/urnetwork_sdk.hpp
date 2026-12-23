@@ -2144,6 +2144,7 @@ struct SidecarMailRecords;
 struct SidecarMigration;
 struct SidecarMigrationClash;
 struct SidecarMigrationRepo;
+struct SidecarMigrationReviewItem;
 struct SidecarNetworkDisclosure;
 struct SidecarOneTimeCode;
 struct SidecarOneTimeCodes;
@@ -2437,6 +2438,7 @@ using SidecarMailRecordList = std::vector<SidecarMailRecord>;
 using SidecarMigrationClashList = std::vector<SidecarMigrationClash>;
 using SidecarMigrationList = std::vector<SidecarMigration>;
 using SidecarMigrationRepoList = std::vector<SidecarMigrationRepo>;
+using SidecarMigrationReviewItemList = std::vector<SidecarMigrationReviewItem>;
 using SidecarNetworkDisclosureList = std::vector<SidecarNetworkDisclosure>;
 using SidecarOneTimeCodeList = std::vector<SidecarOneTimeCode>;
 using SidecarPairingList = std::vector<SidecarPairing>;
@@ -6947,6 +6949,7 @@ struct SidecarMigrationClash {
 	std::optional<std::string> choice;
 	std::optional<int32_t> order;
 	std::optional<bool> review;
+	std::optional<SidecarMigrationReviewItemList> review_items;
 	bool open{};
 	std::optional<std::string> message;
 };
@@ -6964,6 +6967,12 @@ struct SidecarMigrationRepo {
 	std::optional<bool> finished;
 	std::optional<std::string> clash_id;
 	std::optional<std::string> message;
+};
+
+struct SidecarMigrationReviewItem {
+	std::string item_id{};
+	std::string kind{};
+	std::string label{};
 };
 
 struct SidecarNetworkDisclosure {
@@ -9449,6 +9458,8 @@ inline void to_json(nlohmann::json& j, const SidecarMigrationClash& v);
 inline void from_json(const nlohmann::json& j, SidecarMigrationClash& v);
 inline void to_json(nlohmann::json& j, const SidecarMigrationRepo& v);
 inline void from_json(const nlohmann::json& j, SidecarMigrationRepo& v);
+inline void to_json(nlohmann::json& j, const SidecarMigrationReviewItem& v);
+inline void from_json(const nlohmann::json& j, SidecarMigrationReviewItem& v);
 inline void to_json(nlohmann::json& j, const SidecarNetworkDisclosure& v);
 inline void from_json(const nlohmann::json& j, SidecarNetworkDisclosure& v);
 inline void to_json(nlohmann::json& j, const SidecarOneTimeCode& v);
@@ -31338,6 +31349,9 @@ inline void to_json(nlohmann::json& j, const SidecarMigrationClash& v) {
 	if (v.review) {
 		j["review"] = *v.review;
 	}
+	if (v.review_items) {
+		j["review_items"] = *v.review_items;
+	}
 	j["open"] = v.open;
 	if (v.message) {
 		j["message"] = *v.message;
@@ -31404,6 +31418,11 @@ inline void from_json(const nlohmann::json& j, SidecarMigrationClash& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.review = std::move(tmp);
+	}
+	if (auto it = j.find("review_items"); it != j.end() && !it->is_null()) {
+		SidecarMigrationReviewItemList tmp{};
+		it->get_to(tmp);
+		v.review_items = std::move(tmp);
 	}
 	if (auto it = j.find("open"); it != j.end() && !it->is_null()) {
 		it->get_to(v.open);
@@ -31505,6 +31524,27 @@ inline void from_json(const nlohmann::json& j, SidecarMigrationRepo& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.message = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarMigrationReviewItem& v) {
+	j = nlohmann::json::object();
+	j["item_id"] = v.item_id;
+	j["kind"] = v.kind;
+	j["label"] = v.label;
+}
+inline void from_json(const nlohmann::json& j, SidecarMigrationReviewItem& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("item_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.item_id);
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
 	}
 }
 
@@ -41719,6 +41759,8 @@ public:
 	void history(const std::string& repo_id, const std::string& path, SidecarHistoryCallback callback) const;
 	void readHead(const std::string& repo_id, const std::string& path, SidecarBytesCallback callback) const;
 	void readVersion(const std::string& repo_id, const std::string& path, int64_t version, SidecarBytesCallback callback) const;
+	std::string repoName(const std::string& repo_id) const;
+	void setRepoName(const std::string& repo_id, const std::string& name, SidecarResultCallback callback) const;
 	int64_t verifiedSince(const std::string& repo_id, const std::string& ref_id) const;
 	void write(const std::string& repo_id, const std::string& path, const uint8_t* data, int32_t data_len, const std::string& versioning, SidecarResultCallback callback) const;
 };
@@ -41963,6 +42005,7 @@ class SidecarMigrations final : public detail::Handle {
 public:
 	SidecarMigrations() = default;
 	explicit SidecarMigrations(uint64_t h) : detail::Handle(h) {}
+	void approveSettings(const std::string& clash_id, const std::optional<StringList>& item_ids, SidecarResultCallback callback) const;
 	void list(SidecarMigrationListCallback callback) const;
 	void pause(const std::string& migration_id, SidecarResultCallback callback) const;
 	void resolve(const std::string& clash_id, const std::string& choice, SidecarResultCallback callback) const;
@@ -64484,6 +64527,14 @@ inline void SidecarEvs::readVersion(const std::string& repo_id, const std::strin
 	auto* callback_fn = callback ? new SidecarBytesCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_evs_read_version(handle(), repo_id.c_str(), path.c_str(), version, callback_fn ? &detail::oneshot_sidecar_bytes : nullptr, callback_fn);
 }
+inline std::string SidecarEvs::repoName(const std::string& repo_id) const {
+	char* r_c = urnet_sidecar_evs_repo_name(handle(), repo_id.c_str());
+	return detail::takeString(r_c);
+}
+inline void SidecarEvs::setRepoName(const std::string& repo_id, const std::string& name, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_evs_set_repo_name(handle(), repo_id.c_str(), name.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline int64_t SidecarEvs::verifiedSince(const std::string& repo_id, const std::string& ref_id) const {
 	int64_t r = urnet_sidecar_evs_verified_since(handle(), repo_id.c_str(), ref_id.c_str());
 	return r;
@@ -65874,6 +65925,16 @@ inline std::string SidecarMailInbox::unsubscribe(const std::string& message_id) 
 inline void SidecarMailInbox::wake(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_mail_inbox_wake(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarMigrations::approveSettings(const std::string& clash_id, const std::optional<StringList>& item_ids, SidecarResultCallback callback) const {
+	std::string item_ids_json;
+	const char* item_ids_c = nullptr;
+	if (item_ids) {
+		item_ids_json = nlohmann::json(*item_ids).dump();
+		item_ids_c = item_ids_json.c_str();
+	}
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_migrations_approve_settings(handle(), clash_id.c_str(), item_ids_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarMigrations::list(SidecarMigrationListCallback callback) const {
 	auto* callback_fn = callback ? new SidecarMigrationListCallback(std::move(callback)) : nullptr;
