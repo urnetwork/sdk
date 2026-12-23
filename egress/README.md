@@ -2,8 +2,7 @@
 
 A one-line local egress for agents with no `ur` (DESIGN-COMPUTE §51.13,
 D-AG-20). Signed in with an agent key, it starts an HTTP proxy and a SOCKS5
-proxy on localhost whose connections leave through URnetwork, at the key's
-location and under its caps.
+proxy on localhost whose connections leave through URnetwork.
 
 Three artifacts, one behaviour:
 
@@ -34,9 +33,10 @@ The egress refuses a key given as an argument. With Docker, pass
 `-e UR_AGENT_KEY` with no value, so `docker` copies it from your environment
 rather than from its own command line.
 
-URnetwork's servers enforce the key's caps, allowed locations, expiry and
-revoke, not the egress: a revoked agent key's proxies end within a minute
-(DESIGN-COMPUTE §51.5).
+URnetwork's servers hold the key to the locations its proxies may use, its
+expiry and its revoke, not the egress: a revoked agent key's proxies end within
+a minute (DESIGN-COMPUTE §51.5). The egress doesn't know those locations, so
+with a key limited to some of them, name one with `--location-id`.
 
 ## What runs
 
