@@ -479,15 +479,15 @@ func (self *Sidecar) startForwardingSetup() {
 	forwarding.settingUp = true
 	go func() {
 		err := self.runForwardingSetup(false)
-		// another signer's revocation waits for the person, not for a repeat
-		failed := err != nil && !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm)
+		// another signer's revocation waits for the person, and a device that hosts no component for another one, not for a repeat
+		failed := err != nil && !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) && !errors.Is(err, errDeviceBridgeOff)
 		forwarding.stateLock.Lock()
 		forwarding.settingUp, forwarding.setupFailed = false, failed
 		if err == nil {
 			forwarding.communityUndone = true
 		}
 		forwarding.stateLock.Unlock()
-		if failed && self.ctx.Err() == nil {
+		if failed && self.ctx.Err() == nil && !errors.Is(err, errDeviceForwardingUnreachable) {
 			connect.DefaultLogger().Warningf("[bridge]the VPN component is not set up yet: %v", err)
 		}
 		select {
@@ -623,7 +623,8 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 		forwarding.stateLock.Lock()
 		defer forwarding.stateLock.Unlock()
 		if forwarding.device == device {
-			forwarding.communityUndone = err != nil
+			// a device that hosts no component takes no page however often it is asked
+			forwarding.communityUndone = err != nil && !errors.Is(err, errDeviceBridgeOff)
 		}
 		cause := ""
 		if err != nil {
