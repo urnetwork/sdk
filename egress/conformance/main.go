@@ -35,7 +35,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/urnetwork/sdk/egress/internal/fake"
+	"github.com/urnetwork/sdk/v2026/egress/internal/fake"
 )
 
 const testKey = "urn_conformancekeyconformancekeyconformancekeyconforAB"
