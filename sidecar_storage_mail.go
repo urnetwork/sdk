@@ -12,18 +12,34 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Only the in-process app has this capability. Every operation uses its current sign-in and local signer.
+// The in-process core and ur daemon (sidecar_storage_mail_remote.go) both do this. Every operation uses the current
+// sign-in and the app's own signer.
 type sidecarStorageMailSetup interface {
-	mailStoreOwner() bool
+	mailStoreOwner(context.Context) (bool, error)
 	mailStoreReceiver(context.Context) (*sidecar.MailStoreCandidate, error)
 	designateMailStoreReceiver(context.Context, sidecar.Id, SidecarPresenceSigner) error
 }
 
 // Whether this local device may offer setup. No receiver call.
-func (self *sidecarStorageLocalBackend) mailStoreOwner() bool {
+func (self *sidecarStorageLocalBackend) mailStoreOwner(ctx context.Context) (bool, error) {
 	ok := false
 	err := self.work(func() error { ok = self.local.CanSetUpMailStore(); return nil })
-	return err == nil && ok
+	return err == nil && ok, nil
+}
+
+// The setup an Owner may use now, else the refusal or the fault. No receiver call.
+func (self *SidecarStorage) mailSetup(ctx context.Context) (sidecarStorageMailSetup, error) {
+	refused := &sidecarStorageRefusal{code: sidecarStorageRefused, message: "store setup unavailable"}
+	backend, ok := self.backend.(sidecarStorageMailSetup)
+	if !ok || ctx.Err() != nil {
+		return nil, refused
+	}
+	if owner, err := backend.mailStoreOwner(ctx); err != nil {
+		return nil, err
+	} else if !owner {
+		return nil, refused
+	}
+	return backend, nil
 }
 
 // The verified receiver, freshly challenged over this device's own pairing.
@@ -44,15 +60,12 @@ func (self *sidecarStorageLocalBackend) designateMailStoreReceiver(ctx context.C
 	}))
 }
 
-// Check the current Owner's eligibility for the local store setup entry without contacting a peer.
+// Check the current Owner's eligibility for the store setup entry without contacting a peer. A daemon without the
+// setup answers the code SidecarErrorUnsupported, here and in the two calls below.
 func (self *SidecarStorage) CanSetUpMailStore(callback SidecarResultCallback) {
 	self.run1(func(ctx context.Context) error {
-		backend, ok := self.backend.(sidecarStorageMailSetup)
-		if !ok || ctx.Err() != nil || !backend.mailStoreOwner() {
-			self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: "store setup unavailable"})
-		} else {
-			self.answer(callback, "", nil)
-		}
+		_, err := self.mailSetup(ctx)
+		self.answer(callback, "", err)
 		return nil
 	})
 }
@@ -61,13 +74,17 @@ func (self *SidecarStorage) CanSetUpMailStore(callback SidecarResultCallback) {
 // There is no cached or manually entered target.
 func (self *SidecarStorage) GetMailStoreReceiver(callback SidecarResultCallback) {
 	self.run1(func(ctx context.Context) error {
-		backend, ok := self.backend.(sidecarStorageMailSetup)
-		if !ok || ctx.Err() != nil || !backend.mailStoreOwner() {
-			self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: "store setup unavailable"})
+		backend, err := self.mailSetup(ctx)
+		if err != nil {
+			self.answer(callback, "", err)
 			return nil
 		}
 		candidate, err := backend.mailStoreReceiver(ctx)
-		if err == nil && (candidate == nil || candidate.SidecarId == (sidecar.Id{}) || candidate.FreeBytes <= 0 || !backend.mailStoreOwner()) {
+		if err == nil {
+			// the role may have changed while the receiver answered
+			_, err = self.mailSetup(ctx)
+		}
+		if err == nil && (candidate == nil || candidate.SidecarId == (sidecar.Id{}) || candidate.FreeBytes <= 0) {
 			err = &sidecarStorageRefusal{code: sidecarStorageRefused, message: "no eligible receiver"}
 		}
 		var raw []byte
@@ -79,7 +96,8 @@ func (self *SidecarStorage) GetMailStoreReceiver(callback SidecarResultCallback)
 	})
 }
 
-// The Owner confirmed the displayed receiver on this device. Pairing, migration and any approvals remain separate.
+// The Owner confirmed the displayed receiver on this device, and proves it with the app's own presence key.
+// Pairing, migration and any approvals remain separate.
 func (self *SidecarStorage) SetMailStoreReceiver(expected *Id, callback SidecarResultCallback) {
 	if expected == nil || expected.id == ([16]byte{}) {
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a receiver is required"})
@@ -87,12 +105,12 @@ func (self *SidecarStorage) SetMailStoreReceiver(expected *Id, callback SidecarR
 	}
 	target := sidecar.Id(expected.id)
 	self.run1(func(ctx context.Context) error {
-		backend, ok := self.backend.(sidecarStorageMailSetup)
-		if !ok || ctx.Err() != nil || !backend.mailStoreOwner() {
-			self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: "store setup unavailable"})
+		backend, err := self.mailSetup(ctx)
+		if err != nil {
+			self.answer(callback, "", err)
 			return nil
 		}
-		err := backend.designateMailStoreReceiver(ctx, target, self.signer)
+		err = backend.designateMailStoreReceiver(ctx, target, self.signer)
 		self.answer(callback, "", err)
 		if err == nil {
 			self.Refresh()
