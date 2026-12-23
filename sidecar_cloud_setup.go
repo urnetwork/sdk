@@ -886,7 +886,11 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 		resource.State, resource.Reason = status.Vm.State, status.Vm.Reason
 	}
 	if status.Code != "" {
-		resource.State, resource.Code, resource.Message = sidecarCloudStateFailed, status.Code, status.Message
+		resource.Code, resource.Message = status.Code, status.Message
+		// a refused restart or image update leaves the machine it was to replace, which keeps its own state
+		if resource.State == sidecarCloudStateCreating || status.Vm == nil {
+			resource.State = sidecarCloudStateFailed
+		}
 	}
 	return resource
 }
