@@ -88,6 +88,10 @@ type SidecarComputePlansSnapshot struct {
 	// Asking those who may buy (SidecarComputeRequest*).
 	RequestState   string `json:"request_state"`
 	RequestErrorId string `json:"request_error_id"`
+	// What it is for, as the person named it: the enclave they were about to
+	// start, "" where Action is all there is to say. It is on this screen alone
+	// and never in the request.
+	RequestName string `json:"request_name"`
 	// What members asked for, for one who may buy.
 	Requests *SidecarComputeRequestRowList `json:"requests"`
 
@@ -197,6 +201,8 @@ type SidecarComputePurchase struct {
 	// Credits then has, or, with 0, when something works again. 0 when not known.
 	LimitCredits int64 `json:"limit_credits"`
 	LimitMillis  int64 `json:"limit_millis"`
+	// Why the last check of it did not answer (SidecarComputeError*).
+	CheckErrorId string `json:"check_error_id"`
 }
 
 // A coin's invoice, shown exactly as given: the amount and the address are what
@@ -443,7 +449,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Purchase: &SidecarComputePurchase{
 			PurchaseId: purchase.purchaseId, State: purchaseState, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
 			Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, Url: purchase.url,
-			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis,
+			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis, CheckErrorId: self.checkErrorId,
 		},
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,
@@ -463,6 +469,9 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	if sidecarComputeRoleOf(self.sheet) != "" {
 		self.addLaunch(snapshot)
 	}
+	if self.sheet == SidecarComputeSheetRequest && sidecarComputeRoleOf(self.launch.returnSheet) != "" {
+		snapshot.RequestName = self.launch.draft().Name
+	}
 	if storage := self.storage; storage != nil {
 		snapshot.StorageByteCount = storage.byteCount
 		snapshot.StorageRetentionNanoUsd = storage.retentionNanoUsd
@@ -480,11 +489,18 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	}
 	snapshot.NetworkPlan = catalog.networkPlan
 	snapshot.CurrentPlan = catalog.currentPlan()
+	// paid for, also where the plans were read before it
+	paidFor := purchase.state == SidecarComputePurchaseDone && purchase.plan != ""
+	if paidFor {
+		snapshot.CurrentPlan = purchase.plan
+	}
 	snapshot.MayBuy = catalog.mayBuy
 	snapshot.SalesOpen = catalog.salesOpen
-	snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.build, self.chosen)
-	if catalog.planReason(self.build, self.chosen) == SidecarComputeReasonNone {
-		snapshot.TakesOver = catalog.otherPlanRow(catalog.takesOver(self.build))
+	if !paidFor {
+		snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.build, self.chosen)
+		if catalog.planReason(self.build, self.chosen) == SidecarComputeReasonNone {
+			snapshot.TakesOver = catalog.otherPlanRow(catalog.takesOver(self.build))
+		}
 	}
 	if catalog.mayBuy {
 		snapshot.OtherPlan = catalog.otherPlanRow(catalog.other)
@@ -517,7 +533,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		}
 		snapshot.Plans.Add(row)
 	}
-	if creditRange := catalog.creditRange(self.build, self.method); creditRange != nil {
+	if creditRange := self.creditRange(self.method); creditRange != nil {
 		snapshot.CreditsMin = creditRange.min
 		snapshot.CreditsMax = creditRange.max
 		snapshot.CreditsStep = creditRange.step

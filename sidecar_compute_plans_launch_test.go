@@ -479,6 +479,37 @@ func TestSidecarComputeReservePaysAndComesBack(t *testing.T) {
 	})
 }
 
+// A member who may not buy asks for the enclave they were about to start by its
+// name. The request itself has the action alone.
+func TestSidecarComputeRequestNamesTheEnclave(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := testComputeEnclaveSource()
+		source.catalog = source.catalog.testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false })
+		source.amounts = &sidecarComputeAmounts{}
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.openTask()
+		holder.vc.ChooseSeller("tee-a")
+		holder.vc.SetReserve(true)
+		holder.settle()
+		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
+		snapshot := holder.ready(SidecarComputeActRequest)
+		connect.AssertEqual(t, []string{snapshot.Sheet, snapshot.Action, snapshot.RequestName}, []string{SidecarComputeSheetRequest, "enclave", "studio"})
+		holder.vc.Proceed("")
+		holder.await("sent", func(snapshot *SidecarComputePlansSnapshot) bool {
+			return snapshot.RequestState == SidecarComputeRequestSent
+		})
+		connect.AssertEqual(t, source.counted("request:enclave"), 1)
+
+		// one that no enclave led to has no name
+		holder.vc.Dismiss()
+		holder.vc.Open(SidecarComputeSheetNone, "model")
+		snapshot = holder.await("a request", func(snapshot *SidecarComputePlansSnapshot) bool {
+			return snapshot.Sheet == SidecarComputeSheetRequest && snapshot.Action == "model"
+		})
+		connect.AssertEqual(t, snapshot.RequestName, "")
+	})
+}
+
 // An indexer that is there already goes on where it was, with nothing more read.
 // Its month is set aside unless the person says no.
 func TestSidecarComputeSavedIndexerGoesOnWhereItWas(t *testing.T) {

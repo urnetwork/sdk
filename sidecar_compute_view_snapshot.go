@@ -21,8 +21,10 @@ type SidecarComputeViewSnapshot struct {
 	State            string `json:"state"`
 	BalanceNanoUsd   int64  `json:"balance_nano_usd"`
 	AvailableNanoUsd int64  `json:"available_nano_usd"`
-	// Held for work under way, and credit that pays no web search.
-	HeldNanoUsd        int64 `json:"held_nano_usd"`
+	// Held for work under way, apart from the available.
+	HeldNanoUsd int64 `json:"held_nano_usd"`
+	// The part of the balance that is promotional and pays no web search. It is
+	// in the amounts above, never beside them.
 	PromoNanoUsd       int64 `json:"promo_nano_usd"`
 	CreditExpireMillis int64 `json:"credit_expire_millis"`
 	// The settlement time the amounts are exact to, for "As of 14:02".
@@ -37,7 +39,9 @@ type SidecarComputeViewSnapshot struct {
 	StorageDaysLeft     int64 `json:"storage_days_left"`
 	StorageAddCredit    bool  `json:"storage_add_credit"`
 
-	// The month set aside for each enclave, and what keeps the hosted files.
+	// The month set aside for each enclave, and for the hosted files: what is set
+	// aside for keeping deleted data its last days, not what they cost a month,
+	// and how much it is to be.
 	Reserves             *SidecarComputeReserveRowList `json:"reserves"`
 	StorageKeptNanoUsd   int64                         `json:"storage_kept_nano_usd"`
 	StorageTargetNanoUsd int64                         `json:"storage_target_nano_usd"`
@@ -254,7 +258,7 @@ func (self *sidecarComputeViewState) addAccount(snapshot *SidecarComputeViewSnap
 	snapshot.BalanceNanoUsd = account.balanceNanoUsd
 	snapshot.AvailableNanoUsd = account.availableNanoUsd
 	snapshot.HeldNanoUsd = account.heldNanoUsd
-	snapshot.PromoNanoUsd = account.promoNanoUsd
+	snapshot.PromoNanoUsd = min(account.promoNanoUsd, max(account.balanceNanoUsd, 0))
 	snapshot.CreditExpireMillis = account.creditExpireMillis
 	snapshot.UpdateMillis = account.updateMillis
 	snapshot.AtRiskEnclaveCount = account.atRiskEnclaveCount
