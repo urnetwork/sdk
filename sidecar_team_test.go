@@ -11,6 +11,7 @@ package sdk
 // still signed and a failed signature owed; the listener told once a read moved; the daemon's member methods.
 
 import (
+	"bytes"
 	"context"
 	"encoding/base32"
 	"encoding/hex"
@@ -167,6 +168,11 @@ type testTeamCore struct {
 	bundle         string
 	preApproveErr  error
 	preApproved    []*sidecar.PreApprovalArgs
+	// the Delegations that still admit, the ones ended, and what ending one answers
+	delegations   []*sidecar.DelegationState
+	ended         []string
+	endPending    bool
+	endApprovalOf error
 	// the server whose requests a signature counts, so a test sees the denial came first
 	server             *teamTestServer
 	requestsBeforeSign int
@@ -248,14 +254,35 @@ func (self *testTeamCore) preApprovalRefusal(tagIds []sidecar.Id) error {
 	return self.preApprovalErr
 }
 
-func (self *testTeamCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, error) {
+func (self *testTeamCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.preApproved = append(self.preApproved, args)
 	if self.preApproveErr != nil {
-		return "", self.preApproveErr
+		return "", nil, self.preApproveErr
 	}
-	return args.AuthKey + "#" + self.bundle, nil
+	return args.AuthKey + "#" + self.bundle, teamTestDelegationId(1), nil
+}
+
+func (self *testTeamCore) preApprovals() []*sidecar.DelegationState {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.delegations)
+}
+
+func (self *testTeamCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.endApprovalOf != nil {
+		return false, self.endApprovalOf
+	}
+	self.ended = append(self.ended, hex.EncodeToString(delegationId))
+	return self.endPending, nil
+}
+
+// A Delegation's 32-byte id of one byte.
+func teamTestDelegationId(value byte) []byte {
+	return bytes.Repeat([]byte{value}, 32)
 }
 
 func (self *testTeamCore) taken() []string {
@@ -1073,6 +1100,7 @@ func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
 	answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer#"+bundle)
+	connect.AssertEqual(t, answer["delegation_id"], hex.EncodeToString(teamTestDelegationId(1)))
 	connect.AssertEqual(t, posts(), []string{"/network/auth-keys " + create})
 	connect.AssertEqual(t, len(core.preApproved), 1)
 	args := core.preApproved[0]
@@ -1107,6 +1135,124 @@ func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
 	}
 	connect.AssertEqual(t, len(posts()), 0)
 	connect.AssertEqual(t, len(core.preApproved), 2)
+}
+
+// The state names the Delegations that still admit a device, each on the key of its tags and expiry where no other has
+// both, and RevokeAuthKey ends one before the key's bearer: alone, or with a key; a failed end revokes nothing.
+func TestSidecarTeamRevokesAPreApprovedKeysDelegation(t *testing.T) {
+	expire := teamTestNow.Add(24 * time.Hour)
+	key := func(authKeyId string, tag string, expire time.Time, preApproved bool) string {
+		return fmt.Sprintf(`{"auth_key_id":%q,"tags":[%q],"create_time":"2026-12-01T12:00:00Z","expire_time":%q,"uses":0,"max_uses":1,"pre_approved":%t}`,
+			authKeyId, tag, expire.Format(time.RFC3339Nano), preApproved)
+	}
+	otherTag := strings.Repeat("ab", 16)
+	tagId := func(tag string) sidecar.Id {
+		data, err := hex.DecodeString(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := sidecar.IdFromBytes(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	delegation := func(value byte, tag string, notAfter time.Time) *sidecar.DelegationState {
+		return &sidecar.DelegationState{DelegationId: teamTestDelegationId(value), TagIds: []sidecar.Id{tagId(tag)}, NotAfter: notAfter, AdmissionsLeft: 1}
+	}
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("GET /network/auth-keys", 0, `{"auth_keys":[`+key(teamTestAuthKeyId, teamTestTagId, expire, true)+`,`+
+		key(teamTestOtherKeyId, otherTag, expire, false)+`]}`)
+	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":true,"note":"a copy still admits"}`)
+	core := &testTeamCore{delegations: []*sidecar.DelegationState{
+		delegation(1, teamTestTagId, expire),
+		delegation(2, otherTag, expire),
+		delegation(3, teamTestTagId, teamTestNow),
+	}}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	state := teamTestRead(t, team)
+	first, second := hex.EncodeToString(teamTestDelegationId(1)), hex.EncodeToString(teamTestDelegationId(2))
+	connect.AssertEqual(t, len(state.PreApprovals), 2)
+	connect.AssertEqual(t, *state.PreApprovals[0], sidecarTeamPreApproval{
+		DelegationId: first, Tags: []string{teamTestTagId}, AdmissionsLeft: 1, ExpireMillis: expire.UnixMilli(),
+	})
+	connect.AssertEqual(t, state.PreApprovals[1].DelegationId, second)
+	connect.AssertEqual(t, state.AuthKeys[0].DelegationId, first)
+	connect.AssertEqual(t, state.AuthKeys[1].DelegationId, "")
+
+	// two of the same tags and expiry are no key's for certain: the state lists both and names neither on the key
+	core.delegations = append(core.delegations, delegation(4, teamTestTagId, expire))
+	state = teamTestRead(t, team)
+	connect.AssertEqual(t, len(state.PreApprovals), 3)
+	connect.AssertEqual(t, state.AuthKeys[0].DelegationId, "")
+
+	posts := func() []string {
+		sent := []string{}
+		for _, request := range server.take() {
+			if request.method == "POST" {
+				sent = append(sent, request.path+" "+request.body)
+			}
+		}
+		return sent
+	}
+	posts()
+	revoked := []string{`/network/auth-key-revoke {"auth_key_id":"` + teamTestAuthKeyId + `"}`}
+	revoke := func(request string) map[string]any {
+		return teamTestAnswerOf(t)(team.RevokeAuthKey(request))
+	}
+
+	// the key alone: the server's own answer on its bundle, and no Delegation ended
+	answer := revoke(`{"auth_key_id":"` + teamTestAuthKeyId + `"}`)
+	connect.AssertEqual(t, answer["bundle_still_admits"], true)
+	connect.AssertEqual(t, len(core.ended), 0)
+	connect.AssertEqual(t, posts(), revoked)
+
+	// with its Delegation: no copy admits, and the server is told the key alone
+	answer = revoke(`{"auth_key_id":"` + teamTestAuthKeyId + `","delegation_id":"` + first + `"}`)
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["bundle_still_admits"], nil)
+	connect.AssertEqual(t, answer["note"], nil)
+	connect.AssertEqual(t, core.ended, []string{first})
+	connect.AssertEqual(t, posts(), revoked)
+
+	// a Delegation alone asks the server nothing, and one still on its way to the log says that a copy admits
+	core.endPending = true
+	answer = revoke(`{"delegation_id":"` + second + `"}`)
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["pending"], true)
+	connect.AssertEqual(t, answer["bundle_still_admits"], true)
+	connect.AssertEqual(t, core.ended, []string{first, second})
+
+	// one this device cannot end leaves the key standing, and a malformed one is refused
+	core.endApprovalOf = fmt.Errorf("%w: not yours to end", sidecar.ErrPreApprovalRefused)
+	answer = revoke(`{"auth_key_id":"` + teamTestAuthKeyId + `","delegation_id":"` + first + `"}`)
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRefused)
+	for _, malformed := range []string{"ab", "not hex", first + "00"} {
+		connect.AssertEqual(t, revoke(`{"delegation_id":"` + malformed + `"}`)["code"], sidecarTeamCodeRequest)
+	}
+	connect.AssertEqual(t, len(posts()), 0)
+}
+
+// Over ur daemon a Delegation ends by the Confirm method ur admin delegations revoke calls, naming it alone.
+func TestSidecarTeamRemoteCoreEndsADelegation(t *testing.T) {
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{sidecarControlMethodAdminDelegationRevoke: map[string]any{}}}
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	connect.AssertEqual(t, len(core.preApprovals()), 0)
+	pending, err := core.endPreApproval(context.Background(), teamTestDelegationId(1))
+	if err != nil || pending {
+		t.Fatal(pending, err)
+	}
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 1)
+	connect.AssertEqual(t, calls[0].method, sidecarControlMethodAdminDelegationRevoke)
+	connect.AssertEqual(t, calls[0].confirmed, true)
+	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin_delegations.go"))
+	if !strings.Contains(cli["urMethodAdminDelegationRevoke"], strconv.Quote(sidecarControlMethodAdminDelegationRevoke)) ||
+		!strings.Contains(cli["urDelegationRevokeParams"], `json:"delegation_id"`) {
+		t.Error("ur admin delegations revoke's method or params moved")
+	}
 }
 
 // An invite with its link's client-only fragment: only the bearer is sent, and nothing of the fragment, whose join
