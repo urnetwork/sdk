@@ -144,6 +144,8 @@ type sidecarSharedView[S any] struct {
 	// the goroutine's own
 	subs []Sub
 	asks map[*sidecarViewAsks]bool
+	// it was stopped, and has not started since
+	stopped bool
 }
 
 // A view that runs until it closes or its owner's ctx ends.
@@ -188,6 +190,7 @@ func (self *sidecarSharedView[S]) Start() {
 		}
 		self.started = true
 		self.actions = append(self.actions, func() {
+			self.stopped = false
 			if self.hooks.start != nil {
 				self.hooks.start()
 			}
@@ -293,6 +296,7 @@ func (self *sidecarSharedView[S]) run() {
 
 // The goroutine's part of Stop, and the last action of a closed view.
 func (self *sidecarSharedView[S]) stopFollowing() {
+	self.stopped = true
 	subs := self.subs
 	self.subs = nil
 	for _, sub := range subs {
@@ -316,6 +320,14 @@ func (self *sidecarSharedView[S]) forgetState() {
 	self.held = nil
 	if self.hooks.forget != nil {
 		self.changeWithLock(self.hooks.forget)
+	}
+}
+
+// Clears what forget clears, in a change that hides what is held: no app sees the
+// reason with what it hides. forgetState lets go of the states remembered.
+func (self *sidecarSharedView[S]) forgetIn(state S) {
+	if self.hooks.forget != nil {
+		self.hooks.forget(state)
 	}
 }
 
@@ -474,8 +486,9 @@ func (self *sidecarViewAsks) asking() bool {
 // Reads a source off the view's goroutine, then runs done with the answer on
 // it. A later ask of asks, a Stop or a Close cancels the read's ctx and drops
 // its answer: done is not run for it, nor for one that was read before or after
-// the member changed. A read must end when its ctx does. Called on the view's
-// goroutine.
+// the member changed. A read must end when its ctx does. While the view is
+// stopped, as when a write ends then, nothing is read: start asks for all that
+// the screen shows. Called on the view's goroutine.
 func sidecarViewAsk[S any, T any](
 	view *sidecarSharedView[S],
 	asks *sidecarViewAsks,
@@ -483,7 +496,7 @@ func sidecarViewAsk[S any, T any](
 	done func(answer T, err error),
 ) {
 	asks.drop()
-	if !view.checkMember() {
+	if view.stopped || !view.checkMember() {
 		return
 	}
 	generation := asks.generation
@@ -496,6 +509,9 @@ func sidecarViewAsk[S any, T any](
 		view.do(func() {
 			if generation != asks.generation {
 				// a later ask replaced it, or the view stopped
+				if !asks.asking() {
+					delete(view.asks, asks)
+				}
 				return
 			}
 			asks.cancel = nil
@@ -570,9 +586,10 @@ func (self *sidecarViewSends) run() {
 // Writes to a source off the view's goroutine, after the writes of sends made
 // before it, then runs done with the answer on the goroutine. The person asked
 // for it, so Stop and Close do not cancel it: ctx ends with the owner alone,
-// and done is not run once the view closed. Once the member changed nothing is
-// written, and done has errSidecarViewLeft; the answer of a write already made
-// still reaches it.
+// and done is not run once the view closed. It is run while the view is stopped,
+// when it keeps nothing that stop let go of (view.stopped). Once the member
+// changed nothing is written, and done has errSidecarViewLeft; the answer of a
+// write already made still reaches it.
 func sidecarViewSend[S any, T any](
 	view *sidecarSharedView[S],
 	sends *sidecarViewSends,
