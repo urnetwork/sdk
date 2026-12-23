@@ -4313,6 +4313,8 @@ void urnet_sidecar_evs_file_erase_preview(uint64_t self, const char* repo_id, co
 void urnet_sidecar_evs_history(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_history_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_head(uint64_t self, const char* repo_id, const char* path, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
 void urnet_sidecar_evs_read_version(uint64_t self, const char* repo_id, const char* path, int64_t version, urnet_sidecar_bytes_cb callback_result, void* callback_user_data);
+char* urnet_sidecar_evs_repo_name(uint64_t self, const char* repo_id);
+void urnet_sidecar_evs_set_repo_name(uint64_t self, const char* repo_id, const char* name, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 int64_t urnet_sidecar_evs_verified_since(uint64_t self, const char* repo_id, const char* ref_id);
 void urnet_sidecar_evs_write(uint64_t self, const char* repo_id, const char* path, const uint8_t* data, int32_t data_len, const char* versioning, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
@@ -4527,6 +4529,7 @@ void urnet_sidecar_mail_inbox_wake(uint64_t self, urnet_sidecar_result_cb callba
 
 /* ----- SidecarMigrations ----- */
 
+void urnet_sidecar_migrations_approve_settings(uint64_t self, const char* clash_id, const char* item_ids_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_migrations_list(uint64_t self, urnet_sidecar_migration_list_cb callback_result, void* callback_user_data);
 void urnet_sidecar_migrations_pause(uint64_t self, const char* migration_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_migrations_resolve(uint64_t self, const char* clash_id, const char* choice, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -10254,6 +10257,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   choice?: string
  *   order?: number
  *   review?: boolean
+ *   review_items?: SidecarMigrationReviewItemList | null
  *   open: boolean
  *   message?: string
  */
@@ -10283,6 +10287,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarMigrationRepoList (json):
  *   = SidecarMigrationRepo | null[]
+ */
+
+/* SidecarMigrationReviewItem (json):
+ *   item_id: string
+ *   kind: string
+ *   label: string
+ */
+
+/* SidecarMigrationReviewItemList (json):
+ *   = SidecarMigrationReviewItem | null[]
  */
 
 /* SidecarNetworkDisclosure (json):

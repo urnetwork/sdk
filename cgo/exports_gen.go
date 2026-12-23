@@ -34810,6 +34810,31 @@ func urnet_sidecar_evs_read_version(self C.uint64_t, repoId *C.char, path *C.cha
 	self_.ReadVersion(goId(repoId, "urnet_sidecar_evs_read_version"), goString(path), int64(version), callback_)
 }
 
+//export urnet_sidecar_evs_repo_name
+func urnet_sidecar_evs_repo_name(self C.uint64_t, repoId *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_evs_repo_name")
+	self_, ok := resolveHandle[*sdk.SidecarEvs](uint64(self), "urnet_sidecar_evs_repo_name")
+	if !ok {
+		return nil
+	}
+	r0 := self_.RepoName(goId(repoId, "urnet_sidecar_evs_repo_name"))
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_evs_set_repo_name
+func urnet_sidecar_evs_set_repo_name(self C.uint64_t, repoId *C.char, name *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_evs_set_repo_name")
+	self_, ok := resolveHandle[*sdk.SidecarEvs](uint64(self), "urnet_sidecar_evs_set_repo_name")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SetRepoName(goId(repoId, "urnet_sidecar_evs_set_repo_name"), goString(name), callback_)
+}
+
 //export urnet_sidecar_evs_verified_since
 func urnet_sidecar_evs_verified_since(self C.uint64_t, repoId *C.char, refId *C.char) C.int64_t {
 	defer cgoGuard("urnet_sidecar_evs_verified_since")
@@ -37455,6 +37480,27 @@ func urnet_sidecar_mail_inbox_wake(self C.uint64_t, callback_result C.urnet_side
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Wake(callback_)
+}
+
+//export urnet_sidecar_migrations_approve_settings
+func urnet_sidecar_migrations_approve_settings(self C.uint64_t, clashId *C.char, itemIds *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_migrations_approve_settings")
+	self_, ok := resolveHandle[*sdk.SidecarMigrations](uint64(self), "urnet_sidecar_migrations_approve_settings")
+	if !ok {
+		return
+	}
+	var itemIds_ *sdk.StringList
+	if itemIds != nil {
+		itemIds_ = &sdk.StringList{}
+		if !goJson(itemIds, itemIds_, "urnet_sidecar_migrations_approve_settings") {
+			return
+		}
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.ApproveSettings(goId(clashId, "urnet_sidecar_migrations_approve_settings"), itemIds_, callback_)
 }
 
 //export urnet_sidecar_migrations_list
