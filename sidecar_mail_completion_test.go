@@ -39,6 +39,10 @@ type testMailCompletionBackend struct {
 	id     sidecar.Id
 	answer chan bool
 	once   sync.Once
+
+	unsubscribeResult *sidecar.MailUnsubscribeResult
+	unsubscribeErr    error
+	unsubscribed      []sidecar.MailMessageRef
 }
 
 // A bounded local wait.
@@ -87,6 +91,74 @@ func (self *testMailCompletionBackend) createAddressOnApproval(ctx context.Conte
 		return "", err
 	}
 	return created.Address, nil
+}
+
+// The one request the person approved.
+func (self *testMailCompletionBackend) unsubscribeOnApproval(ctx context.Context, ref sidecar.MailMessageRef, pending func(sidecar.Id)) (*sidecar.MailUnsubscribeResult, error) {
+	if err := self.wait(ctx, pending); err != nil {
+		return nil, err
+	}
+	self.unsubscribed = append(self.unsubscribed, ref)
+	return self.unsubscribeResult, self.unsubscribeErr
+}
+
+// An unsubscribe answers its list's state after the pending notice, or its own refusal's code. A withdrawal sends nothing.
+func TestSidecarMailUnsubscribeOnApproval(t *testing.T) {
+	message := testMailInboxMessage(1).Id
+	for _, c := range []struct {
+		name     string
+		result   *sidecar.MailUnsubscribeResult
+		err      error
+		withdraw bool
+		value    string
+		code     string
+	}{
+		{name: "sent", result: &sidecar.MailUnsubscribeResult{State: sidecar.MailUnsubscribeStateSent, Status: 200}, value: "sent"},
+		{name: "refused by the list", result: &sidecar.MailUnsubscribeResult{State: sidecar.MailUnsubscribeStateRefused, Status: 404}, value: "refused"},
+		{name: "changed destination", err: sidecar.ErrMailUnsubscribeTarget, code: "MAIL_UNSUBSCRIBE_TARGET"},
+		{name: "no answer", code: "MAIL_UNSUBSCRIBE_UNCERTAIN"},
+		{name: "withdrawn", withdraw: true},
+	} {
+		backend := newTestMailCompletionBackend()
+		backend.unsubscribeResult, backend.unsubscribeErr = c.result, c.err
+		mail := newTestSidecarMail(t, backend)
+		listener, callback := make(testMailApprovalListener, 2), newTestEvsCallback[*SidecarResult]()
+		mail.UnsubscribeOnApproval(message, listener, callback)
+		id := listener.pending(t)
+		if c.withdraw {
+			if !mail.WithdrawApproval(id) {
+				t.Errorf("%s: not withdrawn", c.name)
+			}
+		} else {
+			backend.answer <- true
+		}
+		result, err := callback.await(t)
+		if err != nil || result == nil || result.Ok != (c.value != "") || result.Value != c.value || (c.code != "" && result.Code != c.code) {
+			t.Errorf("%s: %+v, %v", c.name, result, err)
+		}
+		if sent := len(backend.unsubscribed); (sent == 0) != c.withdraw || (sent == 1 && backend.unsubscribed[0].String() != message) {
+			t.Errorf("%s: the backend was asked %v", c.name, backend.unsubscribed)
+		}
+	}
+
+	// an older or remote backend keeps its ordinary pending answer, and an id out of shape reaches none
+	id := sidecar.NewId()
+	backend := &testMailUnsubscribeBackend{testMailReadBackend: newTestMailReadBackend()}
+	backend.set(nil, &sidecar.ApprovalPendingError{ApprovalId: id})
+	mail, listener := newTestSidecarMail(t, backend), make(testMailApprovalListener, 2)
+	for _, c := range []struct{ message, value, code string }{
+		{message: message, value: sidecarApprovalPendingPrefix + id.String()},
+		{message: "not a message", code: sidecarMailCodeInvalid},
+	} {
+		callback := newTestEvsCallback[*SidecarResult]()
+		mail.UnsubscribeOnApproval(c.message, listener, callback)
+		if result, err := callback.await(t); err != nil || result == nil || result.Ok || result.Value != c.value || result.Code != c.code || len(listener) != 0 {
+			t.Errorf("%q through an ordinary backend: %+v, %v", c.message, result, err)
+		}
+	}
+	if backend.calls() != 1 {
+		t.Errorf("the ordinary backend was asked %d times", backend.calls())
+	}
 }
 
 // A list in each header.

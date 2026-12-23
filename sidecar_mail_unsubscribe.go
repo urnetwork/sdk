@@ -10,6 +10,9 @@
 //	                  for 48 hours from the first attempt. A signed mailto request queues one reply.
 //	                  Pending approval carries its id. Queued means a request awaits delivery or retry.
 //	                  Sent and refused are terminal answers. No choice here blocks a sender.
+//	                  On a device whose host installed no approval gate, as in a phone's app, it is
+//	                  refused: SidecarMail.UnsubscribeOnApproval waits for the approval in its one
+//	                  call and has a gate for that call alone (sidecar_mail_completion.go; QD-2025).
 //
 // A refusal answers {"ok": false, "code", "message"}. The code belongs to this file's MAIL_UNSUBSCRIBE_
 // set or SidecarMail's. An invalid message reference answers MAIL_INVALID.
@@ -95,6 +98,22 @@ func sidecarMailUnsubscribeCodeOf(err error) string {
 		}
 	}
 	return sidecarMailCodeOf(err)
+}
+
+// UnsubscribeOnApproval's result (sidecar_mail_completion.go): the state, a pending approval's id as every mail act names
+// it, or a refusal by its code here.
+func sidecarMailUnsubscribeResultOf(result *sidecar.MailUnsubscribeResult, err error) *SidecarResult {
+	if err == nil && result == nil {
+		err = sidecar.ErrMailUnsubscribeUncertain
+	}
+	if err == nil {
+		return sidecarMailResultOf(result.State, nil)
+	}
+	answer := sidecarMailResultOf("", err)
+	if answer.Code != "" {
+		answer.Code = sidecarMailUnsubscribeCodeOf(err)
+	}
+	return answer
 }
 
 // One unsubscribe from the list that sent the message (the file's comment). Changes nothing the inbox shows, so

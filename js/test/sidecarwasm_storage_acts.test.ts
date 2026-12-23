@@ -2,7 +2,8 @@
 // wasm in Node on the fake browser disk and a page at the other end of a MessagePort. An export fills the picked folder,
 // or tar parts of a bound size staged one at a time; an import reads either back; an ended export leaves nothing; and
 // each act is the admitted device's person's alone. The browser's store counts its record's journal, which its island's
-// caps ask of it (sidecar DESIGN-COMPUTE §24.10).
+// caps ask of it (sidecar DESIGN-COMPUTE §24.10). A browser that joined another device's store reads that store, and its
+// approval gate follows.
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runSidecarWasmGoTests} from "./sidecarwasm_go_tests.ts";
@@ -18,6 +19,8 @@ const names = [
   "TestPageStoresAreAMemberDevicesAlone",
   "TestStorageMovesAreListedAndThePersons",
   "TestIndexedDbCountsTheJournal",
+  "TestPageApprovalGateFollowsAJoin",
+  "TestPageLetsGoOfARetiredReplica",
 ];
 
 test("a browser's island exports, imports and joins by its person's acts", {timeout: 900000}, () => {
