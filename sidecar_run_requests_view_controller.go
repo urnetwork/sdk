@@ -91,11 +91,13 @@ const (
 
 // One option of a select.
 type SidecarRunRequestOption struct {
-	// what Choose takes, and the words to show where Choice is ""
+	// what Choose takes. Never shown: see Label
 	Option string `json:"option"`
+	// the words to show where Choice is ""
+	Label string `json:"label"`
 	// a SidecarRunChoice* value
 	Choice string `json:"choice"`
-	// of a paid model, for a million tokens of each kind. HasPrice says there is one, a price of nothing included
+	// of a paid model with its shown name, for a million tokens of each kind. HasPrice says there is one, a price of nothing included
 	HasPrice                     bool   `json:"has_price"`
 	Model                        string `json:"model"`
 	InputNanoUsdPerMillion       int64  `json:"input_nano_usd_per_million"`

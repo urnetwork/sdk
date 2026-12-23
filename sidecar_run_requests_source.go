@@ -1,32 +1,26 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
-// sidecar_run_requests_source.go -- what a run of the harness the bot opened on this Sidecar waits for the person to
-// answer.
+// sidecar_run_requests_source.go -- what a run of the harness that is open here (sidecar_run_harness.go) waits for the
+// person to answer.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
 
 // See sidecarRunRequestsSource.
 type sidecarRunRequestsHarnessSource struct {
-	owner *Sidecar
+	harness func() (sidecarRunHarness, error)
 }
 
 func newSidecarRunRequestsSource(owner *Sidecar) sidecarRunRequestsSource {
-	return &sidecarRunRequestsHarnessSource{owner: owner}
-}
-
-func (self *sidecarRunRequestsHarnessSource) harness() (*SidecarHarness, error) {
-	if harness := self.owner.botHarness(); harness != nil {
-		return harness, nil
-	}
-	return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	return &sidecarRunRequestsHarnessSource{harness: func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) }}
 }
 
 // See sidecarRunRequestsSource. A daemon has no list of what waits: it tells the events it still holds to one who
@@ -36,21 +30,15 @@ func (self *sidecarRunRequestsHarnessSource) read(ctx context.Context, agentId s
 	if err != nil {
 		return nil, err
 	}
-	read := &sidecarRunRequestsRead{}
-	for _, state := range harness.agentStates() {
-		if state.Agent == agentId {
-			read.runId = state.Run
-		}
-	}
-	if harness.harness == nil {
+	read := &sidecarRunRequestsRead{runId: harness.runIdOf(agentId)}
+	requests, listed := harness.requests(read.runId)
+	if !listed {
 		return read, nil
 	}
 	read.waiting = []*sidecarRunRequestAsked{}
-	if runId, err := sidecar.ParseId(read.runId); err == nil && runId != (sidecar.Id{}) {
-		for _, request := range harness.harness.UiBroker().Pending(runId) {
-			if asked := sidecarRunRequestAskedOf(request); asked != nil {
-				read.waiting = append(read.waiting, asked)
-			}
+	for _, request := range requests {
+		if asked := sidecarRunRequestAskedOf(request); asked != nil {
+			read.waiting = append(read.waiting, asked)
 		}
 	}
 	return read, nil
@@ -58,11 +46,11 @@ func (self *sidecarRunRequestsHarnessSource) read(ctx context.Context, agentId s
 
 // See sidecarRunRequestsSource.
 func (self *sidecarRunRequestsHarnessSource) watch(agentId string, watch *sidecarRunRequestsWatch) Sub {
-	harness := self.owner.botHarness()
-	if harness == nil {
+	harness, err := self.harness()
+	if err != nil {
 		return newSub(func() {})
 	}
-	return harness.watchEvents(agentId, false, func(event *sidecar.HarnessEvent) {
+	return harness.watch(agentId, func(event *sidecar.HarnessEvent) {
 		switch event.Type {
 		case sidecar.HarnessEventUiRequest:
 			if asked := sidecarRunRequestAskedOf(event.UiRequest()); asked != nil {
@@ -86,25 +74,29 @@ func (self *sidecarRunRequestsHarnessSource) answer(ctx context.Context, id stri
 	if err != nil {
 		return err
 	}
-	response := &sidecarHarnessUiAnswer{Value: answer.option, Confirmed: answer.confirmed, Cancelled: answer.canceled}
+	response := &sidecar.HarnessUiResponse{Id: id, Value: answer.option, Confirmed: answer.confirmed, Cancelled: answer.canceled}
 	if answer.text != nil {
 		response.Value = answer.text
 	}
-	responseJson, err := json.Marshal(response)
-	if err != nil {
-		return err
-	}
-	return harness.RespondUi(id, string(responseJson))
+	return harness.answerRequest(response)
 }
 
 // See sidecarRunRequestsSource.
 func (self *sidecarRunRequestsHarnessSource) disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error) {
-	return readSidecarDisclosureText(ctx, self.owner, id)
+	harness, err := self.harness()
+	if err != nil {
+		return nil, err
+	}
+	return harness.disclosure(ctx, id)
 }
 
 // See sidecarRunRequestsSource.
 func (self *sidecarRunRequestsHarnessSource) acknowledge(ctx context.Context, shown *SidecarDisclosureText) error {
-	err := self.owner.AckDisclosureShown(shown.Id, shown.TextVersion, shown.TextRevision, shown.Locale)
+	harness, err := self.harness()
+	if err != nil {
+		return err
+	}
+	err = harness.acknowledge(ctx, shown)
 	if errors.Is(err, sidecar.ErrDisclosureChanged) {
 		return errSidecarRunRequestChanged
 	}
@@ -113,26 +105,20 @@ func (self *sidecarRunRequestsHarnessSource) acknowledge(ctx context.Context, sh
 
 // See sidecarRunRequestsSource.
 func (self *sidecarRunRequestsHarnessSource) alwaysWaits(ctx context.Context) (map[string]bool, error) {
-	plansJson, err := self.owner.Plans().List()
+	harness, err := self.harness()
 	if err != nil {
 		return nil, err
 	}
-	plans := []*sidecar.PlanView{}
-	if err := json.Unmarshal([]byte(plansJson), &plans); err != nil {
-		return nil, err
-	}
-	waits := map[string]bool{}
-	for _, plan := range plans {
-		if plan != nil {
-			waits[plan.Id] = plan.WaitAtLimit
-		}
-	}
-	return waits, nil
+	return harness.alwaysWaits(ctx)
 }
 
 // See sidecarRunRequestsSource.
 func (self *sidecarRunRequestsHarnessSource) setAlwaysWait(ctx context.Context, plan string, wait bool) error {
-	return self.owner.Plans().SetLimitWait(plan, wait)
+	harness, err := self.harness()
+	if err != nil {
+		return err
+	}
+	return harness.setAlwaysWait(ctx, plan, wait)
 }
 
 // What each of the harness's own options does, by what the question is about.
@@ -189,9 +175,9 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	}
 	asked := &sidecarRunRequestAsked{
 		id:                request.Id,
-		title:             sidecarSessionLine(request.Title),
-		message:           sidecarShownText(request.Message),
-		placeholder:       sidecarSessionLine(request.Placeholder),
+		title:             sidecarAskedLine(request.Title),
+		message:           sidecarAskedText(request.Message),
+		placeholder:       sidecarAskedLine(request.Placeholder),
 		disclosureId:      request.DisclosureId,
 		disclosureVersion: int64(request.DisclosureVersion),
 	}
@@ -235,12 +221,13 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 			asked.message = question.Title
 		}
 	}
-	for _, option := range request.Options {
-		// one that shows as something else than it is sent as is not one to choose
-		if option == "" || sidecarSessionLine(option) != option {
+	labels := sidecar.ApprovalUntrustedChoices(request.Options)
+	for i, option := range request.Options {
+		// one with no words is not one to choose
+		if strings.TrimSpace(option) == "" {
 			return nil
 		}
-		offered := &SidecarRunRequestOption{Option: option, Choice: choices[option]}
+		offered := &SidecarRunRequestOption{Option: option, Label: labels[i], Choice: choices[option]}
 		for _, price := range facts.Prices {
 			if price.Option == option {
 				offered.HasPrice = true

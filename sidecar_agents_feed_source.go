@@ -137,9 +137,9 @@ func sidecarFeedAgentEntryOf(entry *sidecar.AgentListEntry, now time.Time) sidec
 		model:         sidecarSessionLine(entry.Model),
 		parentName:    sidecarSessionLine(entry.Parent),
 		state:         SidecarAgentStateUnknown,
-		activity:      sidecarSessionLine(entry.Activity),
-		task:          sidecarSessionLine(entry.Task),
-		summary:       sidecarShownText(entry.Summary),
+		activity:      sidecarAskedLine(entry.Activity),
+		task:          sidecarAskedLine(entry.Task),
+		summary:       sidecarAskedText(entry.Summary),
 		startedMillis: sidecarFeedMillisOf(entry.Started),
 		updatedMillis: sidecarFeedMillisOf(entry.Updated),
 		retired:       entry.Retired != "",
@@ -239,7 +239,7 @@ func sidecarFeedInboxMessageOf(thread *sidecar.AgentPersonThread, read *sidecar.
 		person:        read.From == sidecarFeedMessageFromPerson,
 		trust:         string(read.Trust),
 		verified:      read.FromVerified,
-		subject:       sidecarSessionLine(read.Subject),
+		subject:       sidecarAskedLine(read.Subject),
 		withheld:      read.Withheld,
 		createdMillis: sidecarFeedMillisOf(read.Created),
 	}
@@ -250,7 +250,7 @@ func sidecarFeedInboxMessageOf(thread *sidecar.AgentPersonThread, read *sidecar.
 		message.toName = sidecarSessionLine(read.To)
 	}
 	if !read.Withheld {
-		message.body = sidecarShownText(read.Body)
+		message.body = sidecarMessageText(read.Body)
 	}
 	if message.createdMillis == 0 {
 		message.createdMillis = sidecarFeedMillisOf(thread.Latest)
@@ -267,8 +267,8 @@ func sidecarFeedHeardMessageOf(read *sidecar.AgentThreadMessage) (sidecarFeedMes
 		fromName:      sidecarSessionLine(string(read.SenderName)),
 		person:        read.SenderPerson,
 		trust:         string(read.Trust),
-		subject:       sidecarSessionLine(read.Subject),
-		body:          sidecarShownText(read.Body),
+		subject:       sidecarAskedLine(read.Subject),
+		body:          sidecarMessageText(read.Body),
 		createdMillis: read.Created.UnixMilli(),
 	}
 	if message.person {

@@ -19,7 +19,7 @@ func TestSidecarRunRequestOfTheCore(t *testing.T) {
 	}
 	asked := sidecarRunRequestAskedOf(request)
 	if asked == nil || asked.kind != SidecarRunRequestSelect || asked.purpose != SidecarRunPurposePlanLimit || asked.plan != "claude-max" ||
-		asked.resetMillis != 1000 || asked.message != "Pick one" || len(asked.options) != 3 || asked.options[0].Choice != SidecarRunChoiceWaitForReset ||
+		asked.resetMillis != 1000 || asked.message != `Pick\u{202E} one` || len(asked.options) != 3 || asked.options[0].Choice != SidecarRunChoiceWaitForReset ||
 		asked.options[1].Choice != SidecarRunChoiceLocalModel || asked.options[2].Choice != SidecarRunChoicePaidModel || asked.options[2].HasPrice {
 		t.Fatalf("it is %+v", asked)
 	}
@@ -40,21 +40,42 @@ func TestSidecarRunRequestPricesAreTheOptions(t *testing.T) {
 			{Option: "c", Model: "engy-c", InputNanoUsdPerMillion: 9},
 		}},
 	})
-	want := SidecarRunRequestOption{Option: "b", HasPrice: true, Model: "engy-b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3}
+	want := SidecarRunRequestOption{Option: "b", Label: "b", HasPrice: true, Model: "engy-b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3}
 	if asked == nil || len(asked.options) != 2 || asked.options[0].HasPrice || *asked.options[1] != want {
 		t.Fatalf("it is %+v", asked)
 	}
 }
 
-// A request that a view would show as something else than it answers is not one to answer.
+// T22 and every request of a tool: its words have what a screen would not show written out and what a language spells
+// with kept. An answer is sent as it was offered, whatever is shown for it.
+func TestSidecarRunRequestWordsAreSafe(t *testing.T) {
+	const persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+	asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
+		Id: "1", Method: sidecar.HarnessUiDisclosure, Title: "Read\u200b this\n" + persian, Message: "One\ntwo\u202e " + persian,
+	})
+	if asked == nil || asked.title != `Read\u{200B} this `+persian || asked.message != "One\ntwo\\u{202E} "+persian {
+		t.Fatalf("a disclosure is %+v", asked)
+	}
+	options := []string{"yes\u202e", "yes", "yes\nno", persian}
+	asked = sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{Id: "1", Method: sidecar.HarnessUiSelect, Options: options})
+	if asked == nil || len(asked.options) != len(options) {
+		t.Fatalf("the options are %+v", asked)
+	}
+	for i, label := range []string{`yes\u{202E}`, "yes", `yes\u{000A}no`, persian} {
+		if option := asked.options[i]; option.Label != label || option.Option != options[i] {
+			t.Errorf("%+q is shown as %+q and sent as %+q", options[i], option.Label, option.Option)
+		}
+	}
+}
+
+// A request that a view could not show is not one to answer.
 func TestSidecarRunRequestThatNoViewCanAnswer(t *testing.T) {
 	for name, request := range map[string]*sidecar.HarnessUiRequest{
-		"none":             nil,
-		"no id":            {Method: sidecar.HarnessUiConfirm},
-		"another kind":     {Id: "1", Method: "draw"},
-		"a turned option":  {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{"yes\u202e"}},
-		"an empty option":  {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{""}},
-		"a two-line label": {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{"yes\nno"}},
+		"none":            nil,
+		"no id":           {Method: sidecar.HarnessUiConfirm},
+		"another kind":    {Id: "1", Method: "draw"},
+		"an empty option": {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{""}},
+		"a blank option":  {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{" \n"}},
 	} {
 		if asked := sidecarRunRequestAskedOf(request); asked != nil {
 			t.Fatalf("%s is %+v", name, *asked)

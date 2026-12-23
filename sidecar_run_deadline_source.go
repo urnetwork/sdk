@@ -207,7 +207,7 @@ func sidecarRunCardOf(card *sidecar.HarnessRunCard, names map[string]string) *Si
 	if shown.ReadyMillis == 0 && 0 < shown.WorkRevision && shown.Phase != SidecarRunStopped && shown.Phase != SidecarRunOverdue && shown.Phase != SidecarRunWrapUp {
 		for _, step := range card.Steps {
 			if step.Later && step.State == sidecar.AgentWorkTodo && step.Id != "" {
-				shown.Movable.Add(&SidecarRunStep{StepId: step.Id, Title: sidecarSessionLine(step.Title), Minutes: step.Estimate})
+				shown.Movable.Add(&SidecarRunStep{StepId: step.Id, Title: sidecarAskedLine(step.Title), Minutes: step.Estimate})
 				movable[step.Id] = true
 			}
 		}
@@ -223,8 +223,8 @@ func sidecarRunCardOf(card *sidecar.HarnessRunCard, names map[string]string) *Si
 		}
 		shown.Cuts.Add(&SidecarRunCut{
 			StepId:      cut.Step,
-			Title:       sidecarSessionLine(title),
-			Why:         sidecarSessionLine(cut.Why),
+			Title:       sidecarAskedLine(title),
+			Why:         sidecarAskedLine(cut.Why),
 			CanMoveBack: movable[cut.Step],
 		})
 	}
@@ -285,9 +285,9 @@ func sidecarRunHostOf(sample *sidecar.HarnessHostSample) (*SidecarRunHost, float
 // What the agent understood; nil when it said nothing, or what it said cannot be shown as it means it.
 func sidecarRunIntentOf(card *sidecar.HarnessRunCard) *SidecarRunIntent {
 	intent := &SidecarRunIntent{
-		Goal:             sidecarRunText(card.Goal),
-		Ask:              sidecarRunText(card.Ask),
-		Done:             sidecarRunText(card.Done),
+		Goal:             sidecarAskedText(card.Goal),
+		Ask:              sidecarAskedText(card.Ask),
+		Done:             sidecarAskedText(card.Done),
 		Asks:             NewSidecarRunAskList(),
 		FirstPass:        NewStringList(),
 		FirstPassMinutes: card.Estimate,
@@ -299,17 +299,17 @@ func sidecarRunIntentOf(card *sidecar.HarnessRunCard) *SidecarRunIntent {
 		return nil
 	}
 	for _, ask := range card.Asks {
-		intent.Asks.Add(&SidecarRunAsk{Text: sidecarRunText(ask.Text), Answered: sidecarRunText(ask.Answered)})
+		intent.Asks.Add(&SidecarRunAsk{Text: sidecarAskedText(ask.Text), Answered: sidecarAskedText(ask.Answered)})
 	}
 	for _, step := range card.FirstPass {
-		intent.FirstPass.Add(sidecarRunText(step))
+		intent.FirstPass.Add(sidecarAskedText(step))
 	}
 	further := func(list *SidecarRunFurtherList, text string, why string, kind string) bool {
-		text = sidecarRunText(text)
+		text = sidecarAskedText(text)
 		if text == "" || kind != SidecarRunFurtherDo && kind != SidecarRunFurtherOffer {
 			return false
 		}
-		list.Add(&SidecarRunFurther{Text: text, Why: sidecarRunText(why), Kind: kind})
+		list.Add(&SidecarRunFurther{Text: text, Why: sidecarAskedText(why), Kind: kind})
 		return true
 	}
 	for _, later := range card.Later {
@@ -323,7 +323,7 @@ func sidecarRunIntentOf(card *sidecar.HarnessRunCard) *SidecarRunIntent {
 		}
 	}
 	for _, issue := range card.Unclear {
-		unclear := &SidecarRunUnclear{Text: sidecarRunText(issue.Text), Takes: sidecarRunText(issue.Default), Question: sidecarRunText(issue.Question)}
+		unclear := &SidecarRunUnclear{Text: sidecarAskedText(issue.Text), Takes: sidecarAskedText(issue.Default), Question: sidecarAskedText(issue.Question)}
 		if unclear.Text == "" || (unclear.Takes == "") == (unclear.Question == "") {
 			return nil
 		}
