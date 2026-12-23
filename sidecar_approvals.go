@@ -166,6 +166,9 @@ type SidecarApprovalItem struct {
 	// admission and admission_alarm: the 60-digit safety number the person compares with the other device's, shown
 	// as 12 groups of 5 in three lines of 4 groups (QD-039); empty where none is known.
 	SafetyNumber string `json:"safety_number,omitempty"`
+	// admission: the first device of a person this device invited to the Team. Approving it also signs the person in at
+	// this role, member, billing_admin or auditor (sidecar §7.5), which the screen says before it asks; empty otherwise.
+	JoinsAs string `json:"joins_as,omitempty"`
 	// request: the action's kind as record.proto names it, such as dns_set or mail_send.
 	Action string `json:"action,omitempty"`
 	// request: a multi-use template, each use's action matching its fields.
@@ -1120,6 +1123,7 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			Position:     int64(coreItem.Position),
 			RaisedMillis: sidecarMillisOf(coreItem.RaisedAt),
 			SafetyNumber: coreItem.SafetyNumber,
+			JoinsAs:      coreItem.JoinsAs,
 			Decisions:    newSidecarDecisionList(coreItem.Decisions),
 			source:       sidecarApprovalSourceAuthority,
 		}
@@ -1353,6 +1357,7 @@ type sidecarControlApprovalItem struct {
 	MemberId     *Id      `json:"member_id,omitempty"`
 	Position     uint64   `json:"position,omitempty"`
 	SafetyNumber string   `json:"safety_number,omitempty"`
+	JoinsAs      string   `json:"joins_as,omitempty"`
 	Decisions    []string `json:"decisions"`
 }
 
@@ -1561,6 +1566,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			MemberId:     sidecarControlIdOf(replyItem.MemberId),
 			Position:     int64(replyItem.Position),
 			SafetyNumber: replyItem.SafetyNumber,
+			JoinsAs:      replyItem.JoinsAs,
 			Decisions:    newSidecarDecisionList(replyItem.Decisions),
 			source:       sidecarApprovalSourceAuthority,
 		}
