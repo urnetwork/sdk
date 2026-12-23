@@ -2865,7 +2865,7 @@ export interface SidecarPlanStep {
   state: string;
   title: string;
   note: string;
-  after: IntList | null;
+  after: number[] | null;
   critical: boolean;
   blocked_by: string;
   later: boolean;
@@ -6283,7 +6283,7 @@ export interface SidecarRunRequestsSnapshot {
   read: SidecarReadState | null;
   agent_id: string;
   requests: SidecarRunRequest[] | null;
-  disclosures: SidecarRunDisclosure[] | null;
+  disclosures: SidecarDisclosureText[] | null;
 }
 
 export interface SidecarRunRequest {
