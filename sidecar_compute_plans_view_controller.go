@@ -1,0 +1,1663 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_compute_plans_view_controller.go -- the plan sheets of the signed-in
+// shell (DESIGN-UI T63 to T68): the compute plans, a larger plan, credits and a
+// coin's invoice, asking those who may buy, starting an enclave
+// (sidecar_compute_plans_launch.go), and the first suggestions. One controller
+// serves the shell, so a payment outlives the screen that began it, and what
+// needed paying for goes on after it.
+//
+// The sheet has one button, and the snapshot says what it does or why it can't
+// be pressed (Button). A press hands back the offer it was drawn with
+// (OfferId), so a payment is only ever for what was on the screen.
+//
+// What only an app can do comes as a handoff: read the store, open the store's
+// sheet or a page, add a sign-in, finish a transaction. An app takes each one
+// once (TakeHandoff) and says how it went (HandoffDone).
+//
+// A store's purchase survives a restart: the app keeps the store's proof on
+// disk before it says anything here, hands it over at each start
+// (ReportPurchase), and forgets it when the finish or acknowledge handoff says
+// so. This controller reports it until the server's answer is final. The proof
+// and the app's Api stay in memory, out of the snapshot, and are dropped at
+// Stop. A page or an invoice survives one too
+// (sidecar_compute_plans_saved.go).
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+)
+
+type SidecarComputePlansListener interface {
+	// The snapshot changed. Called on a Go thread.
+	ComputePlansChanged()
+}
+
+// The tunables of the plan sheets.
+type sidecarComputePlansSettings struct {
+	view *sidecarViewSettings
+	// How long a press waits for the app to know whether the network is a
+	// guest's, and for the store to answer a read. Past it the press failed and
+	// can be made again. The store's answer comes over the network, so this is a
+	// request's timeout.
+	HandoffTimeout time.Duration
+	// How long a payment is waited for after a restart. A checkout page is good
+	// for a day, and one finished later shows in the plans by itself.
+	SavedPaymentAge time.Duration
+	// How long its sheet opens again after a restart: the person was away to pay
+	// it. Later it would open over something else.
+	SavedSheetAge time.Duration
+}
+
+func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
+	return &sidecarComputePlansSettings{
+		view:            defaultSidecarViewSettings(),
+		HandoffTimeout:  30 * time.Second,
+		SavedPaymentAge: 24 * time.Hour,
+		SavedSheetAge:   30 * time.Minute,
+	}
+}
+
+// Where the plan sheets read and write. Its errors are sidecarReadError for a
+// read, sidecarComputeActError for a refusal, and any other for a lost answer.
+type sidecarComputePlansSource interface {
+	sidecarViewMember
+	sidecarComputeEnclaveSource
+	tiers(ctx context.Context) (*sidecarComputeCatalog, error)
+	balance(ctx context.Context) (*sidecarComputeAmounts, error)
+	// Which sheet the action needs. From memory. asked is whether the person
+	// opened it: something then always opens, also while pay as you go covers it.
+	prompt(catalog *sidecarComputeCatalog, build sidecarComputeBuild, action string, asked bool) sidecarComputePrompt
+	// Opens a checkout for the plan as shown has it. A page with no url is a plan
+	// changed in place, which charges.
+	subscribe(ctx context.Context, shown *sidecarComputeCatalog, plan string) (*sidecarComputePage, error)
+	// Opens a checkout page, or a coin's invoice, the other nil. Neither takes a
+	// payment.
+	buyCredits(ctx context.Context, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error)
+	request(ctx context.Context, action string) error
+	notNow(ctx context.Context, action string) error
+	// What keeping the bytes costs, nil when it is too little to say. From
+	// memory.
+	storage(byteCount int64) *sidecarComputeStorageCost
+	// Reports a store's proof with the app's own Api. Making it again is safe.
+	report(ctx context.Context, api *Api, market string, purchaseJson string) (status string, finalize string, err error)
+	// Calls changed when the balance or the plan may have, needed when an action
+	// was refused for the balance, and kept with the bytes a file adds.
+	listen(changed func(), needed func(action string), kept func(byteCount int64)) Sub
+}
+
+// A checkout page, good until it expires; 0 when it does not say.
+type sidecarComputePage struct {
+	url           string
+	expiresMillis int64
+}
+
+// What keeping a file costs, before it is kept.
+type sidecarComputeStorageCost struct {
+	byteCount        int64
+	retentionNanoUsd int64
+	monthNanoUsd     int64
+}
+
+// What the button does (SidecarComputeButton.Act). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarComputeActNone = ""
+	// buy the chosen plan
+	SidecarComputeActPlan = "buy_plan"
+	// buy the credits: a checkout page or a coin's invoice
+	SidecarComputeActCredits = "buy_credits"
+	// a new invoice in place of one that expired
+	SidecarComputeActQuote = "new_quote"
+	// ask those who may buy
+	SidecarComputeActRequest = "request"
+	// add a way to sign in, after which the payment goes on
+	SidecarComputeActSignIn = "add_sign_in"
+	// open the checkout page again
+	SidecarComputeActPage = "open_page"
+	// read what is missing again
+	SidecarComputeActRetry = "retry"
+)
+
+// Whether the button can be pressed (SidecarComputeButton.State).
+const (
+	SidecarComputeButtonReady = "ready"
+	// it was pressed and its work runs
+	SidecarComputeButtonBusy = "busy"
+	// it can't be, and Reason says why
+	SidecarComputeButtonOff = "off"
+)
+
+// More reasons of the button, beside those of a plan (SidecarComputeReason*).
+const (
+	// the plans or the store's prices are being read
+	SidecarComputeReasonLoading = "loading"
+	// paid, and being added
+	SidecarComputeReasonCrediting = "crediting"
+	// the store is finishing it
+	SidecarComputeReasonStorePending = "store_pending"
+	// the request was sent
+	SidecarComputeReasonSent = "sent"
+	// no amount of credits is on sale here
+	SidecarComputeReasonNoCredits = "no_credits"
+)
+
+// What an app is asked to do (SidecarComputeHandoff.Kind).
+const (
+	// read every plan's product and the account's subscriptions: StoreProduct
+	// and StoreSubscription for each, then HandoffDone
+	SidecarComputeHandoffReadStore = "read_store"
+	// open the store's sheet for the product, for the account id given
+	SidecarComputeHandoffBuyInStore = "buy_in_store"
+	SidecarComputeHandoffOpenUrl    = "open_url"
+	SidecarComputeHandoffAddSignIn  = "add_sign_in"
+	// read again whether the network is a guest's, then SetGuest
+	SidecarComputeHandoffCheckGuest = "check_guest"
+	// the server is done with the proof: finish the App Store's transaction, or
+	// acknowledge Play's subscription, and then forget the proof
+	SidecarComputeHandoffFinish      = "finish"
+	SidecarComputeHandoffAcknowledge = "acknowledge"
+	// the server is done with the proof: only forget it
+	SidecarComputeHandoffForget = "forget"
+)
+
+// How a handoff went (HandoffDone).
+const (
+	SidecarComputeOutcomeDone      = "done"
+	SidecarComputeOutcomeFailed    = "failed"
+	SidecarComputeOutcomeCancelled = "cancelled"
+	// the store will finish it later, as with a purchase someone must approve
+	SidecarComputeOutcomePending = "pending"
+	// the store's sheet went away without an answer
+	SidecarComputeOutcomeUnknown = "unknown"
+)
+
+// Whether the network is a guest's, which a store purchase would strand
+// (SetGuest).
+const (
+	SidecarComputeGuestUnknown = ""
+	SidecarComputeGuestYes     = "yes"
+	SidecarComputeGuestNo      = "no"
+)
+
+// The state of asking those who may buy (SidecarComputePlansSnapshot.RequestState).
+const (
+	SidecarComputeRequestNone    = ""
+	SidecarComputeRequestSending = "sending"
+	SidecarComputeRequestSent    = "sent"
+	SidecarComputeRequestFailed  = "failed"
+)
+
+// What the plan sheets are, as the snapshot is made from. Immutable once set.
+type sidecarComputePlansState struct {
+	build sidecarComputeBuild
+	guest string
+	// the store that renews UR Pro for the network, as the server names it
+	proStore string
+	// where UR Pro renews, one for each market
+	proRenewals []sidecarComputeProRenewal
+
+	read    sidecarRead
+	catalog *sidecarComputeCatalog
+
+	sheet  string
+	action string
+	// the sheet waits for the catalog to settle what it shows, and for one opened
+	// by an action, which sheet it is
+	resolving bool
+	byAction  bool
+	// it was asked for by a refusal and not by the person, who can silence it
+	prompted bool
+	raiseCap bool
+	chosen   string
+	storage  *sidecarComputeStorageCost
+
+	// the store's own price of each product, nil until it answered
+	storePrices map[string]string
+	storeFailed bool
+
+	credits int64
+	method  string
+	// the method sells less at once, so the amount was lowered
+	creditsLowered bool
+
+	purchase sidecarComputePurchase
+	// the balance before the credits were bought, nil when it could not be read
+	before  *sidecarComputeAmounts
+	invoice *sidecarComputeInvoice
+	// when the page or the invoice expires, 0 for never
+	expiresMillis int64
+	expired       bool
+
+	requestState   string
+	requestErrorId string
+
+	launch sidecarComputeLaunchState
+
+	suggestion string
+	handoffs   []sidecarComputeHandoff
+}
+
+type sidecarComputeHandoff struct {
+	handoffId        int64
+	kind             string
+	productId        string
+	accountId        string
+	replaceProductId string
+	replaceMode      string
+	url              string
+	proofId          string
+}
+
+// The button of the open sheet.
+type sidecarComputeButton struct {
+	act        string
+	state      string
+	reason     string
+	offerId    string
+	nanoUsd    int64
+	storePrice string
+	// pressing it charges at once, with no page or store sheet between
+	chargesNow bool
+}
+
+// The plan sheets of the signed-in shell. It is safe for concurrent use.
+type SidecarComputePlansViewController struct {
+	*sidecarView[sidecarComputePlansState]
+
+	settings *sidecarComputePlansSettings
+	source   sidecarComputePlansSource
+
+	// the handoffs no app has taken yet
+	handoffLock sync.Mutex
+	untaken     map[int64]bool
+
+	// the rest is for the view's goroutine
+	handoffId  int64
+	purchaseId int64
+
+	refreshAsks sidecarViewAsks
+	// a change came while a read was out, which may have been before it
+	refreshAgain bool
+	neededAsks   sidecarViewAsks
+	answeredAt   time.Time
+
+	// a purchase's steps before anything opened
+	purchaseAsks  sidecarViewAsks
+	purchaseSends sidecarViewSends
+	// the end of the page or the invoice shown
+	expireAsks sidecarViewAsks
+	otherSends sidecarViewSends
+
+	store     *sidecarComputeStoreRead
+	storeAsks sidecarViewAsks
+	// a payment waits for the store's read, or to know whether the network is a
+	// guest's
+	storeWaits bool
+	guestWaits bool
+
+	proofs map[string]*sidecarComputeProof
+
+	enclaveAsks        sidecarViewAsks
+	enclavesAnsweredAt time.Time
+	launchAsks         sidecarViewAsks
+	launchSends        sidecarViewSends
+	// the terms in review, which are started exactly as they came
+	plan   *sidecarComputeLaunchPlan
+	member sidecarComputeMember
+}
+
+// What the app read from its store so far, for one handoff.
+type sidecarComputeStoreRead struct {
+	handoffId int64
+	prices    map[string]string
+	owned     []sidecarComputeStoreOwned
+}
+
+// A store's proof of a purchase, reported until the answer is final.
+type sidecarComputeProof struct {
+	api          *Api
+	market       string
+	purchaseJson string
+	purchaseId   int64
+	attempt      int
+	asks         sidecarViewAsks
+}
+
+// Opens the plan sheets. One serves the whole signed-in shell.
+func (self *Sidecar) OpenComputePlansViewController(api *Api) *SidecarComputePlansViewController {
+	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansSource(self, api), defaultSidecarComputePlansSettings())
+}
+
+func newSidecarComputePlansViewController(
+	ctx context.Context,
+	source sidecarComputePlansSource,
+	settings *sidecarComputePlansSettings,
+) *SidecarComputePlansViewController {
+	self := &SidecarComputePlansViewController{
+		settings: settings,
+		source:   source,
+		untaken:  map[int64]bool{},
+		proofs:   map[string]*sidecarComputeProof{},
+	}
+	self.sidecarView = newSidecarView(ctx, settings.view, sidecarComputePlansState{
+		method: sidecarComputeMethodCard,
+	}, sidecarViewHooks[sidecarComputePlansState]{
+		member: source,
+		left: func(state *sidecarComputePlansState) {
+			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+		},
+		start: self.start,
+		stop:  self.stop,
+	})
+	return self
+}
+
+func (self *SidecarComputePlansViewController) AddListener(listener SidecarComputePlansListener) Sub {
+	return self.listen(listener.ComputePlansChanged)
+}
+
+func (self *SidecarComputePlansViewController) start() {
+	self.keep(self.source.listen(
+		func() {
+			self.do(self.changed)
+		},
+		func(action string) {
+			self.do(func() {
+				self.needed(action)
+			})
+		},
+		func(byteCount int64) {
+			self.do(func() {
+				self.kept(byteCount)
+			})
+		},
+	))
+	self.waitExpire()
+	state := self.current()
+	enclave := sidecarComputeRoleOf(state.sheet) != ""
+	switch {
+	case enclave:
+		self.readEnclaves(false)
+	case state.sheet != SidecarComputeSheetNone:
+		self.readStore(false)
+	}
+	if state.sheet != SidecarComputeSheetNone && !enclave || state.purchase.waits() {
+		self.refresh(false)
+	}
+}
+
+func (self *SidecarComputePlansViewController) stop() {
+	// the app hands every proof over again at the next start
+	clear(self.proofs)
+	self.refreshAgain = false
+	// a read of the store answered to a screen that is gone is not used
+	self.store = nil
+	self.storeWaits = false
+	self.guestWaits = false
+	self.change(func(state *sidecarComputePlansState) {
+		if state.purchase.state == SidecarComputePurchaseChecking && state.build.store() {
+			// nothing had opened, so nothing was bought
+			state.purchase = sidecarComputePurchase{}
+		}
+		if state.launch.state == SidecarComputeLaunchChecking {
+			state.launch.clearReview()
+		}
+	})
+}
+
+// Whether the source or the store can still say that the payment went through.
+func (self *sidecarComputePurchase) waits() bool {
+	switch self.state {
+	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice, SidecarComputePurchaseStorePending, SidecarComputePurchaseCrediting:
+		return true
+	case SidecarComputePurchaseFailed:
+		return self.money == SidecarComputeMoneyUnknown
+	}
+	return false
+}
+
+// -- the app's facts
+
+// How this build reached the device (ClientDistribution*), and whether it is a
+// store's test build. Called once, before Start.
+func (self *SidecarComputePlansViewController) SetBuild(distribution string, beta bool) {
+	self.do(func() {
+		self.change(func(state *sidecarComputePlansState) {
+			state.build = sidecarComputeBuildOf(distribution, beta)
+		})
+	})
+}
+
+// Whether the network is a guest's (SidecarComputeGuest*), at each change.
+func (self *SidecarComputePlansViewController) SetGuest(guest string) {
+	self.do(func() {
+		self.change(func(state *sidecarComputePlansState) {
+			state.guest = guest
+		})
+		waited := self.guestWaits || self.current().purchase.state == SidecarComputePurchaseSignIn
+		if waited && guest != SidecarComputeGuestUnknown {
+			self.passGuest()
+		}
+	})
+}
+
+// The store that renews UR Pro for the network, as the subscription balance
+// names it ("google", "apple"), "" for none. The compute plan takes its place.
+func (self *SidecarComputePlansViewController) SetProStore(store string) {
+	self.do(func() {
+		self.change(func(state *sidecarComputePlansState) {
+			state.proStore = store
+		})
+	})
+}
+
+// When UR Pro renews in a store ("google", "apple", "stripe"), 0 when it does
+// not. Set for each one of the subscription details.
+func (self *SidecarComputePlansViewController) SetProRenewal(store string, renewMillis int64) {
+	self.do(func() {
+		market := sidecarComputeProMarket(store)
+		if market == "" {
+			return
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			// a new list: the one a snapshot was made of stays as it is
+			renewals := slices.DeleteFunc(slices.Clone(state.proRenewals), func(renewal sidecarComputeProRenewal) bool {
+				return renewal.market == market
+			})
+			if 0 < renewMillis {
+				renewals = append(renewals, sidecarComputeProRenewal{market: market, renewMillis: renewMillis})
+			}
+			state.proRenewals = renewals
+		})
+	})
+}
+
+// -- the sheets
+
+// Opens a sheet (SidecarComputeSheetPlans or SidecarComputeSheetCredits), or
+// with "" the one the action needs. It opens at once, before anything is read.
+func (self *SidecarComputePlansViewController) Open(sheet string, action string) {
+	self.do(func() {
+		switch sheet {
+		case SidecarComputeSheetNone, SidecarComputeSheetPlans, SidecarComputeSheetCredits:
+			self.open(sheet, action, "")
+		}
+	})
+}
+
+// Opens what a member asked for (SidecarComputeRequestRow.Key), for one who may
+// buy. It shows a plan and buys nothing.
+func (self *SidecarComputePlansViewController) OpenRequest(key string) {
+	self.do(func() {
+		state := self.current()
+		if state.catalog == nil {
+			return
+		}
+		for _, request := range state.catalog.requests {
+			if request.key() != key {
+				continue
+			}
+			prompt := state.catalog.requestPrompt(state.build, request)
+			if prompt.sheet == SidecarComputeSheetNone {
+				// the network's plan covers it now
+				self.refresh(true)
+				return
+			}
+			self.open(prompt.sheet, request.action, prompt.plan)
+			return
+		}
+	})
+}
+
+func (self *SidecarComputePlansViewController) open(sheet string, action string, plan string) {
+	if self.current().purchase.running() {
+		return
+	}
+	if !slices.Contains(sidecarComputeActions, action) {
+		action = "enclave"
+	}
+	self.change(func(state *sidecarComputePlansState) {
+		state.closeSheet()
+		state.launch.returnSheet = SidecarComputeSheetNone
+		state.byAction = sheet == SidecarComputeSheetNone
+		if state.byAction {
+			sheet = SidecarComputeSheetPlans
+		}
+		state.sheet = sheet
+		state.action = action
+		state.chosen = plan
+		state.resolving = true
+		self.resolve(state)
+	})
+	self.refresh(false)
+	self.readStore(false)
+}
+
+// Settles which sheet is shown once the catalog says who may buy and what.
+// Called in a change.
+func (self *SidecarComputePlansViewController) resolve(state *sidecarComputePlansState) {
+	catalog := state.catalog
+	if catalog == nil || !state.resolving {
+		return
+	}
+	state.resolving = false
+	prompt := self.source.prompt(catalog, state.build, state.action, true)
+	switch {
+	case !catalog.mayBuy:
+		state.sheet = SidecarComputeSheetRequest
+	case prompt.sheet == SidecarComputeSheetNone:
+	case state.byAction,
+		// a store sells no credits by themselves
+		state.sheet == SidecarComputeSheetCredits && catalog.creditRange(state.build, sidecarComputeMethodCard) == nil:
+		state.sheet = prompt.sheet
+	}
+	state.raiseCap = prompt.raiseCap
+	if plan := catalog.plan(state.chosen); plan == nil || plan.tier == "" {
+		state.chosen = catalog.suggested(state.build, prompt.plan)
+	}
+	state.setCredits(state.credits)
+	if state.suggestion == SidecarComputeSuggestionCompute && state.sheet != SidecarComputeSheetNone {
+		// the last suggestion is used once it has shown the plans, and not by a
+		// press that led nowhere
+		state.suggestion = SidecarComputeSuggestionDone
+	}
+}
+
+// The plan to show first: the one named when it can be bought, else the
+// smallest that can, else the named one with its reason.
+func (self *sidecarComputeCatalog) suggested(build sidecarComputeBuild, named string) string {
+	if self.planReason(build, named) == SidecarComputeReasonNone {
+		return named
+	}
+	for _, tier := range sidecarComputeTiers {
+		if self.planReason(build, tier) == SidecarComputeReasonNone {
+			return tier
+		}
+	}
+	if plan := self.plan(named); plan != nil && plan.tier != "" {
+		return named
+	}
+	return self.currentPlan()
+}
+
+// Chooses a plan of the sheet.
+func (self *SidecarComputePlansViewController) Choose(plan string) {
+	self.do(func() {
+		self.change(func(state *sidecarComputePlansState) {
+			if state.purchase.running() || state.catalog == nil {
+				return
+			}
+			if chosen := state.catalog.plan(plan); chosen == nil || chosen.tier == "" {
+				return
+			}
+			state.chosen = plan
+			if state.purchase.plan != plan {
+				state.payAnotherWay()
+			} else {
+				state.clearFailure()
+			}
+		})
+	})
+}
+
+// Sets how many credits to buy, in dollars, lowered to an amount on sale.
+func (self *SidecarComputePlansViewController) SetCredits(credits int64) {
+	self.do(func() {
+		self.change(func(state *sidecarComputePlansState) {
+			if state.purchase.running() {
+				return
+			}
+			state.creditsLowered = false
+			state.setCredits(credits)
+			state.payAnotherWay()
+		})
+	})
+}
+
+// Sets how credits are paid: a card, or one of the coins of the snapshot. The
+// amount stays, lowered when the method sells less at once.
+func (self *SidecarComputePlansViewController) SetMethod(method string) {
+	self.do(func() {
+		self.change(func(state *sidecarComputePlansState) {
+			if state.purchase.running() || method != sidecarComputeMethodCard && !slices.Contains(sidecarComputeCoins, method) {
+				return
+			}
+			credits := state.credits
+			state.method = method
+			state.setCredits(credits)
+			state.creditsLowered = state.credits < credits
+			state.payAnotherWay()
+		})
+	})
+}
+
+func (self *sidecarComputePlansState) setCredits(credits int64) {
+	if self.catalog == nil {
+		// kept until the catalog says what can be bought
+		self.credits = max(credits, 0)
+		return
+	}
+	if creditRange := self.catalog.creditRange(self.build, self.method); creditRange != nil {
+		self.credits = creditRange.lowered(credits)
+	}
+}
+
+// Leaves a page or an invoice that was opened for another plan, amount or
+// method. A payment already sent for it still counts: the service credits it by
+// itself.
+func (self *sidecarComputePlansState) payAnotherWay() {
+	self.clearFailure()
+	switch self.purchase.state {
+	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice:
+		self.clearPurchase()
+	}
+}
+
+func (self *sidecarComputePlansState) clearPurchase() {
+	self.purchase = sidecarComputePurchase{}
+	self.before = nil
+	self.invoice = nil
+	self.expired = false
+	self.expiresMillis = 0
+}
+
+// Clears what an earlier press said, when nothing hangs on it.
+func (self *sidecarComputePlansState) clearFailure() {
+	switch self.purchase.state {
+	case SidecarComputePurchaseFailed, SidecarComputePurchaseNotPaid:
+		if self.purchase.money == SidecarComputeMoneyNo {
+			self.clearPurchase()
+		}
+	}
+	if self.requestState == SidecarComputeRequestFailed {
+		self.requestState = SidecarComputeRequestNone
+		self.requestErrorId = ""
+	}
+}
+
+// Closes the sheet. A payment on its way stays in the snapshot. A sheet that a
+// refusal opened is then not opened by the same kind of action for a day.
+func (self *SidecarComputePlansViewController) Dismiss() {
+	self.do(func() {
+		state := self.current()
+		if state.purchase.holdsSheet() {
+			return
+		}
+		returnSheet := SidecarComputeSheetNone
+		if state.purchase.state == SidecarComputePurchaseDone {
+			returnSheet = state.launch.returnSheet
+		}
+		silenced := ""
+		if state.prompted && state.sheet != SidecarComputeSheetStorage {
+			silenced = state.action
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			state.closeSheet()
+			state.launch.returnSheet = SidecarComputeSheetNone
+		})
+		if returnSheet != SidecarComputeSheetNone {
+			// it is paid for: back to what needed it, as it was left
+			self.openEnclave(returnSheet)
+			return
+		}
+		if silenced != "" {
+			sidecarViewSend(self.sidecarView, &self.otherSends, func(ctx context.Context) (bool, error) {
+				return true, self.source.notNow(ctx, silenced)
+			}, func(bool, error) {})
+		}
+	})
+}
+
+// Clears the sheet, and what a payment that is over said on it.
+func (self *sidecarComputePlansState) closeSheet() {
+	self.sheet = SidecarComputeSheetNone
+	self.action = ""
+	self.resolving = false
+	self.byAction = false
+	self.prompted = false
+	self.raiseCap = false
+	self.chosen = ""
+	self.storage = nil
+	if self.launch.state != SidecarComputeLaunchStarting {
+		self.launch.clearReview()
+	}
+	self.requestState = SidecarComputeRequestNone
+	self.requestErrorId = ""
+	switch self.purchase.state {
+	case SidecarComputePurchaseDone, SidecarComputePurchaseNotPaid, SidecarComputePurchaseFailed, SidecarComputePurchaseStore:
+		// a store's sheet that is still open tells of its purchase with its proof
+		self.clearPurchase()
+	}
+}
+
+// Reads again, as the person asked. After a return from the browser it is how
+// the sheet learns of the payment.
+func (self *SidecarComputePlansViewController) Refresh() {
+	self.do(func() {
+		state := self.current()
+		enclave := sidecarComputeRoleOf(state.sheet) != ""
+		if enclave {
+			self.readEnclaves(true)
+		}
+		if !enclave || state.purchase.waits() {
+			self.refresh(true)
+		}
+	})
+}
+
+// -- the sources
+
+func (self *SidecarComputePlansViewController) changed() {
+	state := self.current()
+	if state.sheet == SidecarComputeSheetNone && !state.purchase.waits() {
+		// nothing shows it
+		return
+	}
+	self.refresh(false)
+}
+
+// Reads the catalog, and the balance with it while credits are waited for. A
+// change that comes while a read is out is read once after it.
+func (self *SidecarComputePlansViewController) refresh(asked bool) {
+	if self.refreshAsks.asking() && !asked {
+		self.refreshAgain = true
+		return
+	}
+	self.refreshAgain = false
+	self.change(func(state *sidecarComputePlansState) {
+		state.read.begin(asked)
+	})
+	asking := self.current()
+	purchase, before := asking.purchase, asking.before
+	type answer struct {
+		catalog *sidecarComputeCatalog
+		amounts *sidecarComputeAmounts
+	}
+	sidecarViewAsk(self.sidecarView, &self.refreshAsks, func(ctx context.Context) (answer, error) {
+		catalog, err := self.source.tiers(ctx)
+		if err != nil {
+			return answer{}, err
+		}
+		read := answer{catalog: catalog.readable()}
+		if purchase.credits != 0 && purchase.waits() && before != nil {
+			// without it the credits are still waited for, and the plans still show
+			read.amounts, _ = self.source.balance(ctx)
+		}
+		return read, nil
+	}, func(read answer, err error) {
+		if err != nil {
+			self.change(func(state *sidecarComputePlansState) {
+				if state.read.fail(err, self.answeredAt) {
+					state.catalog = nil
+				}
+			})
+		} else {
+			self.setCatalog(read.catalog)
+			self.settle(purchase.purchaseId, read.amounts, asking.expired)
+		}
+		if self.refreshAgain {
+			self.refresh(false)
+		}
+	})
+}
+
+func (self *SidecarComputePlansViewController) setCatalog(catalog *sidecarComputeCatalog) {
+	self.answeredAt = time.Now()
+	self.change(func(state *sidecarComputePlansState) {
+		sidecarReadAnswered(state, func(state *sidecarComputePlansState) *sidecarRead {
+			return &state.read
+		}, self.answeredAt, func() bool {
+			state.catalog = catalog
+			if state.purchase.networkId != "" && state.purchase.networkId != catalog.networkId {
+				// one kept from another network's sign-in
+				state.clearPurchase()
+				state.closeSheet()
+			}
+			self.resolve(state)
+			return false
+		})
+	})
+}
+
+// Says that a payment went through once the catalog or the balance shows it.
+// expired is whether its page had expired before they were read: one that they
+// don't show by then was not paid.
+func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts *sidecarComputeAmounts, expired bool) {
+	state := self.current()
+	purchase := state.purchase
+	if purchase.purchaseId != purchaseId || !purchase.waits() {
+		return
+	}
+	paid := state.catalog.paid()
+	switch {
+	case purchase.plan != "" && paid != nil && paid.tier == purchase.plan,
+		purchase.credits != 0 && amounts.credited(state.before, purchase.credits):
+		self.finishPurchase(purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+	case !expired || purchase.state != SidecarComputePurchaseBrowser:
+	case purchase.credits != 0 && (amounts == nil || state.before == nil):
+		// the balance can't say it, before or now
+		self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyUnknown, SidecarComputeErrorUnanswered)
+	default:
+		self.finishPurchase(purchaseId, SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, SidecarComputeErrorNone)
+	}
+}
+
+// An action was refused for the balance. It opens a sheet only when the person
+// is in none, and only when the plans say one helps.
+func (self *SidecarComputePlansViewController) needed(action string) {
+	if !slices.Contains(sidecarComputeActions, action) || !self.acceptsEvent(action) || self.neededAsks.asking() {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.neededAsks, self.source.tiers, func(catalog *sidecarComputeCatalog, err error) {
+		if err != nil || !self.acceptsEvent(action) {
+			return
+		}
+		self.setCatalog(catalog.readable())
+		state := self.current()
+		prompt := self.source.prompt(state.catalog, state.build, action, false)
+		if prompt.sheet == SidecarComputeSheetNone {
+			return
+		}
+		storage := state.storage
+		self.change(func(state *sidecarComputePlansState) {
+			state.closeSheet()
+			state.sheet = prompt.sheet
+			state.action = action
+			state.prompted = true
+			state.raiseCap = prompt.raiseCap
+			state.chosen = state.catalog.suggested(state.build, prompt.plan)
+			state.setCredits(state.credits)
+			if action == "storage" {
+				// what the file costs stays beside what would pay for it
+				state.storage = storage
+			}
+		})
+		self.readStore(false)
+	})
+}
+
+// Keeping a file costs enough to say so first.
+func (self *SidecarComputePlansViewController) kept(byteCount int64) {
+	if byteCount <= 0 || !self.acceptsEvent("storage") {
+		return
+	}
+	cost := self.source.storage(byteCount)
+	if cost == nil {
+		return
+	}
+	self.change(func(state *sidecarComputePlansState) {
+		state.closeSheet()
+		state.sheet = SidecarComputeSheetStorage
+		state.action = "storage"
+		state.storage = cost
+	})
+}
+
+// A refusal can follow its own estimate. Nothing else takes a sheet's place.
+func (self *SidecarComputePlansViewController) acceptsEvent(action string) bool {
+	state := self.current()
+	return !state.purchase.running() &&
+		(state.sheet == SidecarComputeSheetNone || state.sheet == SidecarComputeSheetStorage && action == "storage")
+}
+
+// -- the button
+
+// Does what the button says. offerId is the button's own as it was shown: when
+// what it stands for moved since, nothing is bought and the new offer is shown.
+func (self *SidecarComputePlansViewController) Proceed(offerId string) {
+	self.do(func() {
+		state := self.current()
+		button := state.button()
+		if button.state != SidecarComputeButtonReady {
+			return
+		}
+		if button.offerId != offerId && sidecarComputeRoleOf(state.sheet) != "" {
+			if button.offerId != "" && offerId != "" {
+				self.change(func(state *sidecarComputePlansState) {
+					state.launch.errorId = SidecarComputeErrorTermsChanged
+				})
+			}
+			return
+		}
+		if button.offerId != offerId {
+			if button.offerId != "" && offerId != "" {
+				self.purchaseId += 1
+				self.change(func(state *sidecarComputePlansState) {
+					state.purchase = sidecarComputePurchase{
+						purchaseId: self.purchaseId, state: SidecarComputePurchaseFailed,
+						money: SidecarComputeMoneyNo, errorId: SidecarComputeErrorOfferChanged,
+					}
+				})
+			}
+			return
+		}
+		switch button.act {
+		case SidecarComputeActReview:
+			self.reviewLaunch()
+		case SidecarComputeActAcknowledge:
+			self.markDisclosure(state.launch.disclosure, true)
+		case SidecarComputeActStart:
+			self.startEnclave()
+		case SidecarComputeActRetry:
+			if sidecarComputeRoleOf(state.sheet) != "" {
+				self.readEnclaves(true)
+				return
+			}
+			if state.catalog == nil || state.purchase.waits() {
+				self.refresh(true)
+			}
+			self.readStore(true)
+		case SidecarComputeActRequest:
+			if state.sheet != SidecarComputeSheetRequest {
+				self.change(func(state *sidecarComputePlansState) {
+					state.sheet = SidecarComputeSheetRequest
+				})
+				return
+			}
+			self.sendRequest()
+		case SidecarComputeActSignIn:
+			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffAddSignIn})
+		case SidecarComputeActPage:
+			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: state.purchase.url})
+		case SidecarComputeActPlan:
+			self.buyPlan(state.chosen, offerId)
+		case SidecarComputeActCredits, SidecarComputeActQuote:
+			self.buyCredits(state.credits, state.method, offerId)
+		}
+	})
+}
+
+// What the button of the open sheet does, or why it does nothing.
+func (self *sidecarComputePlansState) button() sidecarComputeButton {
+	ready := func(act string) sidecarComputeButton {
+		return sidecarComputeButton{act: act, state: SidecarComputeButtonReady}
+	}
+	off := func(act string, reason string) sidecarComputeButton {
+		return sidecarComputeButton{act: act, state: SidecarComputeButtonOff, reason: reason}
+	}
+	act := SidecarComputeActPlan
+	switch self.sheet {
+	case SidecarComputeSheetPlans, SidecarComputeSheetUpgrade:
+	case SidecarComputeSheetCredits:
+		act = SidecarComputeActCredits
+	case SidecarComputeSheetRequest:
+		switch self.requestState {
+		case SidecarComputeRequestSending:
+			return sidecarComputeButton{act: SidecarComputeActRequest, state: SidecarComputeButtonBusy}
+		case SidecarComputeRequestSent:
+			return off(SidecarComputeActRequest, SidecarComputeReasonSent)
+		}
+		return ready(SidecarComputeActRequest)
+	case SidecarComputeSheetIndexer, SidecarComputeSheetTask:
+		return self.launchButton()
+	default:
+		return sidecarComputeButton{}
+	}
+	// what was already paid or is being paid comes before what could be bought
+	switch self.purchase.state {
+	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore:
+		return sidecarComputeButton{act: act, state: SidecarComputeButtonBusy}
+	case SidecarComputePurchaseSignIn:
+		return ready(SidecarComputeActSignIn)
+	case SidecarComputePurchaseBrowser:
+		if self.expired {
+			// the page is gone, and whether it was paid is still to be read
+			return ready(SidecarComputeActRetry)
+		}
+		return ready(SidecarComputeActPage)
+	case SidecarComputePurchaseInvoice:
+		if !self.expired {
+			return sidecarComputeButton{}
+		}
+		act = SidecarComputeActQuote
+	case SidecarComputePurchaseStorePending:
+		return off(act, SidecarComputeReasonStorePending)
+	case SidecarComputePurchaseCrediting:
+		return off(act, SidecarComputeReasonCrediting)
+	case SidecarComputePurchaseDone:
+		return sidecarComputeButton{}
+	}
+	if self.catalog == nil {
+		if self.read.failed || self.read.offline || self.read.hidden != "" {
+			return ready(SidecarComputeActRetry)
+		}
+		return off(act, SidecarComputeReasonLoading)
+	}
+	if act != SidecarComputeActPlan {
+		creditRange := self.catalog.creditRange(self.build, self.method)
+		switch {
+		case !self.catalog.salesOpen:
+			return off(act, SidecarComputeReasonSalesClosed)
+		case !creditRange.contains(self.credits):
+			return off(act, SidecarComputeReasonNoCredits)
+		}
+		button := ready(act)
+		button.nanoUsd = sidecarComputeCreditsNanoUsd(self.credits)
+		button.offerId = self.catalog.creditsOfferId(self.credits, self.method)
+		return button
+	}
+	switch reason := self.catalog.planReason(self.build, self.chosen); reason {
+	case SidecarComputeReasonNone:
+	case SidecarComputeReasonMayNotBuy:
+		return ready(SidecarComputeActRequest)
+	default:
+		return off(act, reason)
+	}
+	plan := self.catalog.plan(self.chosen)
+	button := ready(act)
+	button.nanoUsd = plan.monthNanoUsd
+	if self.build.store() {
+		price, listed := self.storePrices[self.build.productId(self.catalog, plan)]
+		switch {
+		case self.storeFailed:
+			return ready(SidecarComputeActRetry)
+		case self.storePrices == nil:
+			return off(act, SidecarComputeReasonLoading)
+		case !listed:
+			return off(act, SidecarComputeReasonStoreMissing)
+		}
+		button.storePrice = price
+	} else {
+		button.chargesNow = self.catalog.paid() != nil
+	}
+	button.offerId = self.catalog.planOfferId(self.chosen, button.storePrice)
+	return button
+}
+
+// -- a payment
+
+func (self *SidecarComputePlansViewController) beginPurchase(purchase sidecarComputePurchase) int64 {
+	self.purchaseId += 1
+	purchase.purchaseId = self.purchaseId
+	purchase.state = SidecarComputePurchaseChecking
+	purchase.money = SidecarComputeMoneyNo
+	purchase.startMillis = time.Now().UnixMilli()
+	if catalog := self.current().catalog; catalog != nil {
+		purchase.networkId = catalog.networkId
+	}
+	self.change(func(state *sidecarComputePlansState) {
+		state.clearPurchase()
+		state.purchase = purchase
+	})
+	return purchase.purchaseId
+}
+
+// Moves the payment on, when it is still the one shown. Id 0 is a payment that
+// is not shown.
+func (self *SidecarComputePlansViewController) movePurchase(purchaseId int64, move func(state *sidecarComputePlansState, purchase *sidecarComputePurchase)) {
+	self.change(func(state *sidecarComputePlansState) {
+		if purchaseId != 0 && state.purchase.purchaseId == purchaseId {
+			purchase := state.purchase
+			move(state, &purchase)
+			state.purchase = purchase
+		}
+	})
+}
+
+func (self *SidecarComputePlansViewController) finishPurchase(purchaseId int64, purchaseState string, money string, errorId string) {
+	self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+		if purchase.state == SidecarComputePurchaseDone {
+			// it went through, and a later answer does not undo it
+			return
+		}
+		purchase.state = purchaseState
+		purchase.money = money
+		purchase.errorId = errorId
+		purchase.url = ""
+		state.invoice = nil
+		state.expiresMillis = 0
+		state.expired = false
+	})
+}
+
+func (self *SidecarComputePlansViewController) buyPlan(plan string, offerId string) {
+	purchaseId := self.beginPurchase(sidecarComputePurchase{plan: plan, offerId: offerId})
+	state := self.current()
+	if state.build.store() {
+		self.passGuest()
+		return
+	}
+	shown := state.catalog
+	// a plan in force is changed at once and charged for, where a first one is
+	// paid on a page that opens
+	inPlace := shown.paid() != nil
+	if inPlace {
+		// until it answers, no one knows
+		self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+			purchase.money = SidecarComputeMoneyUnknown
+		})
+	}
+	sidecarViewSend(self.sidecarView, &self.purchaseSends, func(ctx context.Context) (*sidecarComputePage, error) {
+		return self.source.subscribe(ctx, shown, plan)
+	}, func(page *sidecarComputePage, err error) {
+		switch {
+		case err == nil && page.url != "":
+			self.openPage(purchaseId, page)
+		case err == nil:
+			self.finishPurchase(purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+			self.refresh(false)
+		default:
+			errorId, refused := sidecarComputeActErrorOf(err)
+			if inPlace && !refused {
+				self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyUnknown, SidecarComputeErrorUnanswered)
+			} else {
+				self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
+			}
+			// what is true now, before the next press
+			self.refresh(false)
+		}
+	})
+}
+
+func (self *SidecarComputePlansViewController) buyCredits(credits int64, method string, offerId string) {
+	purchaseId := self.beginPurchase(sidecarComputePurchase{credits: credits, method: method, offerId: offerId})
+	state := self.current()
+	networkId, build := state.catalog.networkId, state.build
+	type answer struct {
+		catalog *sidecarComputeCatalog
+		before  *sidecarComputeAmounts
+		page    *sidecarComputePage
+		invoice *sidecarComputeInvoice
+	}
+	sidecarViewSend(self.sidecarView, &self.purchaseSends, func(ctx context.Context) (answer, error) {
+		read, err := self.source.tiers(ctx)
+		if err != nil {
+			return answer{}, err
+		}
+		bought := answer{catalog: read.readable()}
+		if bought.catalog.networkId != networkId || !bought.catalog.creditRange(build, method).contains(credits) {
+			return bought, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
+		}
+		// only to know the credits when they come: buying goes on without it
+		bought.before, _ = self.source.balance(ctx)
+		page, invoice, err := self.source.buyCredits(ctx, credits, method)
+		if err != nil {
+			return bought, err
+		}
+		if method == sidecarComputeMethodCard {
+			bought.page = page
+		} else if invoice != nil {
+			bought.invoice = sidecarComputeInvoiceOf(*invoice, credits, method, bought.catalog.credits.stepNanoUsd)
+		}
+		return bought, nil
+	}, func(bought answer, err error) {
+		if bought.catalog != nil {
+			self.setCatalog(bought.catalog)
+		}
+		if err != nil {
+			// an invoice or a page that no one has seen can't have been paid
+			errorId, _ := sidecarComputeActErrorOf(err)
+			self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
+			return
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			state.before = bought.before
+		})
+		switch {
+		case bought.page != nil:
+			self.openPage(purchaseId, bought.page)
+		case bought.invoice != nil:
+			self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+				purchase.state = SidecarComputePurchaseInvoice
+				state.invoice = bought.invoice
+				state.expiresMillis = bought.invoice.expiresMillis
+			})
+			self.waitExpire()
+		default:
+			self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorFailed)
+		}
+	})
+}
+
+func (self *SidecarComputePlansViewController) openPage(purchaseId int64, page *sidecarComputePage) {
+	if !sidecarComputeUrlOpens(page.url) {
+		self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorFailed)
+		return
+	}
+	self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+		purchase.state = SidecarComputePurchaseBrowser
+		purchase.url = page.url
+		state.expiresMillis = page.expiresMillis
+	})
+	if self.current().purchase.purchaseId == purchaseId {
+		self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: page.url})
+		self.waitExpire()
+	}
+}
+
+// Says when the page or the invoice has expired. An invoice's amount is not
+// good after that, and a page no longer opens, so the next press makes another.
+func (self *SidecarComputePlansViewController) waitExpire() {
+	state := self.current()
+	if state.expiresMillis <= 0 || state.expired {
+		return
+	}
+	purchaseId := state.purchase.purchaseId
+	expireTime := time.UnixMilli(state.expiresMillis)
+	sidecarViewAsk(self.sidecarView, &self.expireAsks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, time.Until(expireTime))
+	}, func(bool, error) {
+		self.movePurchase(purchaseId, func(state *sidecarComputePlansState, _ *sidecarComputePurchase) {
+			state.expired = true
+		})
+		if self.current().purchase.state == SidecarComputePurchaseBrowser {
+			// it may have been paid at the last moment: that is read first
+			self.refresh(false)
+		}
+	})
+}
+
+// Asks those who may buy. No one is named, and nothing of the work is sent.
+func (self *SidecarComputePlansViewController) sendRequest() {
+	action := self.current().action
+	self.change(func(state *sidecarComputePlansState) {
+		state.requestState = SidecarComputeRequestSending
+		state.requestErrorId = ""
+	})
+	sidecarViewSend(self.sidecarView, &self.otherSends, func(ctx context.Context) (*sidecarComputeCatalog, error) {
+		catalog, err := self.source.tiers(ctx)
+		if err != nil || catalog.mayBuy {
+			return catalog, err
+		}
+		return catalog, self.source.request(ctx, action)
+	}, func(catalog *sidecarComputeCatalog, err error) {
+		if catalog != nil {
+			self.setCatalog(catalog.readable())
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			if state.sheet != SidecarComputeSheetRequest || state.requestState != SidecarComputeRequestSending {
+				return
+			}
+			switch {
+			case err != nil:
+				state.requestState = SidecarComputeRequestFailed
+				state.requestErrorId, _ = sidecarComputeActErrorOf(err)
+			case catalog.mayBuy:
+				// the person was allowed meanwhile, and sees the plans
+				state.requestState = SidecarComputeRequestNone
+				state.sheet = SidecarComputeSheetPlans
+				state.resolving = true
+				self.resolve(state)
+			default:
+				state.requestState = SidecarComputeRequestSent
+			}
+		})
+	})
+}
+
+// -- a store's payment
+
+// Lets a store's payment go on when the network is not a guest's. A guest's
+// purchase could not be found again, so a sign-in comes first.
+func (self *SidecarComputePlansViewController) passGuest() {
+	purchaseId := self.current().purchase.purchaseId
+	self.guestWaits = false
+	self.purchaseAsks.drop()
+	switch self.current().guest {
+	case SidecarComputeGuestNo:
+		self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+			purchase.state = SidecarComputePurchaseChecking
+		})
+		self.storeWaits = true
+		self.readStore(true)
+	case SidecarComputeGuestYes:
+		signIn := self.current().purchase.state == SidecarComputePurchaseSignIn
+		self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+			purchase.state = SidecarComputePurchaseSignIn
+		})
+		if !signIn {
+			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffAddSignIn})
+		}
+	default:
+		self.guestWaits = true
+		self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffCheckGuest})
+		sidecarViewAsk(self.sidecarView, &self.purchaseAsks, self.waitHandoff, func(bool, error) {
+			// nothing had opened, and the next press asks again
+			self.guestWaits = false
+			self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorGuestUnknown)
+		})
+	}
+}
+
+func (self *SidecarComputePlansViewController) waitHandoff(ctx context.Context) (bool, error) {
+	return true, sidecarViewWait(ctx, self.settings.HandoffTimeout)
+}
+
+// Asks the app for the store's prices and subscriptions: for the sheet, and
+// anew for a payment.
+func (self *SidecarComputePlansViewController) readStore(again bool) {
+	state := self.current()
+	if !state.build.store() || !again && (state.storePrices != nil || self.store != nil) {
+		return
+	}
+	self.change(func(state *sidecarComputePlansState) {
+		state.storeFailed = false
+	})
+	handoffId := self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffReadStore})
+	store := &sidecarComputeStoreRead{handoffId: handoffId, prices: map[string]string{}}
+	self.store = store
+	sidecarViewAsk(self.sidecarView, &self.storeAsks, self.waitHandoff, func(bool, error) {
+		self.storeRead(store, SidecarComputeOutcomeFailed)
+	})
+}
+
+// A product the store sells, with its price in the store's own words. Only one
+// that renews each month, at one price, is given.
+func (self *SidecarComputePlansViewController) StoreProduct(handoffId int64, productId string, price string) {
+	self.do(func() {
+		if self.store != nil && self.store.handoffId == handoffId && price != "" {
+			self.store.prices[productId] = price
+		}
+	})
+}
+
+// A subscription the store's account holds. accountId is the network it was
+// bought for, "" when the store does not say.
+func (self *SidecarComputePlansViewController) StoreSubscription(handoffId int64, productId string, accountId string, pending bool) {
+	self.do(func() {
+		if self.store != nil && self.store.handoffId == handoffId {
+			self.store.owned = append(self.store.owned, sidecarComputeStoreOwned{productId: productId, accountId: accountId, pending: pending})
+		}
+	})
+}
+
+// The store answered, or did not in time.
+func (self *SidecarComputePlansViewController) storeRead(store *sidecarComputeStoreRead, outcome string) {
+	waits := self.storeWaits
+	self.storeAsks.drop()
+	self.store = nil
+	self.storeWaits = false
+	read := outcome == SidecarComputeOutcomeDone
+	self.change(func(state *sidecarComputePlansState) {
+		state.storeFailed = !read
+		if read {
+			state.storePrices = store.prices
+		}
+	})
+	purchase := self.current().purchase
+	if !waits || purchase.state != SidecarComputePurchaseChecking {
+		return
+	}
+	if !read {
+		self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorStore)
+		return
+	}
+	shown := self.current().catalog
+	// the store has its answer: now the server's, the last thing before it opens
+	sidecarViewAsk(self.sidecarView, &self.purchaseAsks, self.source.tiers, func(catalog *sidecarComputeCatalog, err error) {
+		if err != nil {
+			errorId, _ := sidecarComputeActErrorOf(err)
+			self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
+			return
+		}
+		self.setCatalog(catalog.readable())
+		self.buyInStore(purchase, shown, store)
+	})
+}
+
+func (self *SidecarComputePlansViewController) buyInStore(purchase sidecarComputePurchase, shown *sidecarComputeCatalog, store *sidecarComputeStoreRead) {
+	state := self.current()
+	catalog, build := state.catalog, state.build
+	fail := func(errorId string) {
+		self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
+	}
+	if reason := catalog.planReason(build, purchase.plan); reason != SidecarComputeReasonNone {
+		fail(sidecarComputeReasonError(reason))
+		return
+	}
+	productId := build.productId(catalog, catalog.plan(purchase.plan))
+	price, listed := store.prices[productId]
+	if !listed {
+		fail(SidecarComputeErrorStoreMissing)
+		return
+	}
+	if !catalog.matchesReview(shown, purchase.plan) || catalog.planOfferId(purchase.plan, price) != purchase.offerId {
+		fail(SidecarComputeErrorOfferChanged)
+		return
+	}
+	replaceProductId, replaceMode, errorId := catalog.replacement(store.owned, build.renewsPro(state.proStore))
+	if errorId != SidecarComputeErrorNone {
+		fail(errorId)
+		return
+	}
+	self.movePurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+		purchase.state = SidecarComputePurchaseStore
+		purchase.money = SidecarComputeMoneyUnknown
+	})
+	self.handOff(sidecarComputeHandoff{
+		kind: SidecarComputeHandoffBuyInStore, productId: productId, accountId: catalog.networkId,
+		replaceProductId: replaceProductId, replaceMode: replaceMode,
+	})
+}
+
+// The error a reason becomes when it is found after the press.
+func sidecarComputeReasonError(reason string) string {
+	switch reason {
+	case SidecarComputeReasonMayNotBuy:
+		return SidecarComputeErrorMayNotBuy
+	case SidecarComputeReasonSalesClosed:
+		return SidecarComputeErrorSalesClosed
+	case SidecarComputeReasonCurrentPlan:
+		return SidecarComputeErrorCurrentPlan
+	case SidecarComputeReasonOtherStore:
+		return SidecarComputeErrorOtherStore
+	case SidecarComputeReasonStoreMissing:
+		return SidecarComputeErrorStoreMissing
+	}
+	return SidecarComputeErrorOfferChanged
+}
+
+// Reports a store's proof of a purchase until the answer is final. The app
+// keeps the proof on disk first, and hands every one it still has over again at
+// each start. purchaseJson is StorePurchase's. The Api is the app's own, with
+// the credential of the network signed in to.
+func (self *SidecarComputePlansViewController) ReportPurchase(api *Api, market string, proofId string, productId string, purchaseJson string) {
+	self.do(func() {
+		if proofId == "" || self.proofs[proofId] != nil {
+			return
+		}
+		proof := &sidecarComputeProof{api: api, market: market, purchaseJson: purchaseJson}
+		self.proofs[proofId] = proof
+		state := self.current()
+		purchase := state.purchase
+		plan := ""
+		for _, tier := range sidecarComputeTiers {
+			if productId == "compute."+tier+".monthly" {
+				plan = tier
+			}
+		}
+		switch {
+		case plan != "" && purchase.plan == plan && purchase.state != SidecarComputePurchaseChecking && purchase.state != SidecarComputePurchaseDone:
+			proof.purchaseId = purchase.purchaseId
+		case !purchase.running() && !purchase.waits():
+			// one of an earlier run, or one the store finished by itself
+			proof.purchaseId = self.beginPurchase(sidecarComputePurchase{plan: plan})
+		}
+		self.finishPurchase(proof.purchaseId, SidecarComputePurchaseCrediting, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+		self.report(proofId, proof)
+	})
+}
+
+func (self *SidecarComputePlansViewController) report(proofId string, proof *sidecarComputeProof) {
+	type answer struct {
+		status   string
+		finalize string
+	}
+	attempt := proof.attempt
+	sidecarViewAsk(self.sidecarView, &proof.asks, func(ctx context.Context) (answer, error) {
+		if 0 < attempt {
+			if err := sidecarViewWait(ctx, time.Duration(PurchaseReportBackoffMillis(int32(attempt-1)))*time.Millisecond); err != nil {
+				return answer{}, err
+			}
+		}
+		status, finalize, err := self.source.report(ctx, proof.api, proof.market, proof.purchaseJson)
+		return answer{status: status, finalize: finalize}, err
+	}, func(reported answer, err error) {
+		if err != nil || !IsPurchaseReportTerminal(reported.status) {
+			// the store charged, so this is never a failure: it is paid and being
+			// added, and the next report follows
+			errorId := SidecarComputeErrorNone
+			if err != nil {
+				errorId, _ = sidecarComputeActErrorOf(err)
+			}
+			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseCrediting, SidecarComputeMoneyYes, errorId)
+			proof.attempt += 1
+			self.report(proofId, proof)
+			return
+		}
+		delete(self.proofs, proofId)
+		switch reported.status {
+		case PurchaseReportStatusCredited, PurchaseReportStatusAlreadyCredited:
+			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+		case PurchaseReportStatusWrongNetwork:
+			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidOtherNetwork)
+		default:
+			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidNotAccepted)
+		}
+		kind := SidecarComputeHandoffForget
+		switch reported.finalize {
+		case SidecarComputeHandoffFinish, SidecarComputeHandoffAcknowledge:
+			kind = reported.finalize
+		}
+		self.handOff(sidecarComputeHandoff{kind: kind, proofId: proofId})
+		self.refresh(false)
+	})
+}
+
+// -- handoffs
+
+func (self *SidecarComputePlansViewController) handOff(handoff sidecarComputeHandoff) int64 {
+	self.handoffId += 1
+	handoff.handoffId = self.handoffId
+	func() {
+		self.handoffLock.Lock()
+		defer self.handoffLock.Unlock()
+		self.untaken[handoff.handoffId] = true
+	}()
+	self.change(func(state *sidecarComputePlansState) {
+		// one of a kind waits at a time, but each proof has its own
+		handoffs := []sidecarComputeHandoff{}
+		for _, other := range state.handoffs {
+			if other.kind != handoff.kind || other.proofId != handoff.proofId {
+				handoffs = append(handoffs, other)
+			}
+		}
+		state.handoffs = append(handoffs, handoff)
+	})
+	return handoff.handoffId
+}
+
+// Whether the caller is the one to do the handoff: true once, for the first
+// that asks, so two windows never open two sheets.
+func (self *SidecarComputePlansViewController) TakeHandoff(handoffId int64) bool {
+	taken := func() bool {
+		self.handoffLock.Lock()
+		defer self.handoffLock.Unlock()
+		if !self.untaken[handoffId] {
+			return false
+		}
+		delete(self.untaken, handoffId)
+		return true
+	}()
+	if taken {
+		self.do(func() {
+			self.change(func(state *sidecarComputePlansState) {
+				state.handoffs = slices.DeleteFunc(slices.Clone(state.handoffs), func(handoff sidecarComputeHandoff) bool {
+					return handoff.handoffId == handoffId
+				})
+			})
+		})
+	}
+	return taken
+}
+
+// How a handoff the app took went (SidecarComputeOutcome*). A purchase the
+// store finished is told with ReportPurchase first, and then here.
+func (self *SidecarComputePlansViewController) HandoffDone(handoffId int64, kind string, outcome string) {
+	self.do(func() {
+		purchase := self.current().purchase
+		switch kind {
+		case SidecarComputeHandoffReadStore:
+			if store := self.store; store != nil && store.handoffId == handoffId {
+				self.storeRead(store, outcome)
+			}
+		case SidecarComputeHandoffOpenUrl:
+			if outcome == SidecarComputeOutcomeFailed && purchase.state == SidecarComputePurchaseBrowser {
+				self.movePurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+					purchase.errorId = SidecarComputeErrorNoBrowser
+				})
+			}
+		case SidecarComputeHandoffAddSignIn:
+			if outcome == SidecarComputeOutcomeCancelled && purchase.state == SidecarComputePurchaseSignIn {
+				self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, SidecarComputeErrorNone)
+			}
+		case SidecarComputeHandoffBuyInStore:
+			if purchase.state != SidecarComputePurchaseStore {
+				// the proof came first, or the sheet was closed
+				return
+			}
+			switch outcome {
+			case SidecarComputeOutcomeCancelled:
+				self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, SidecarComputeErrorNone)
+			case SidecarComputeOutcomePending:
+				self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseStorePending, SidecarComputeMoneyUnknown, SidecarComputeErrorNone)
+			case SidecarComputeOutcomeDone:
+				// paid with no proof yet: the store or the next start brings it
+				self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseCrediting, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+			case SidecarComputeOutcomeFailed:
+				self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorStore)
+			default:
+				self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyUnknown, SidecarComputeErrorUnanswered)
+				self.refresh(false)
+			}
+		}
+	})
+}
+
+// -- the first suggestions
+
+// Sets the suggestion the app kept for this member, "" for one it has none for.
+func (self *SidecarComputePlansViewController) SetSuggestion(suggestion string) {
+	self.do(func() {
+		self.change(func(state *sidecarComputePlansState) {
+			switch suggestion {
+			case SidecarComputeSuggestionBurner, SidecarComputeSuggestionBot, SidecarComputeSuggestionCompute, SidecarComputeSuggestionDone:
+				state.suggestion = suggestion
+			default:
+				state.suggestion = SidecarComputeSuggestionBurner
+			}
+		})
+	})
+}
+
+// The person used the suggestion shown, or dismissed it. The app keeps the
+// snapshot's next one. The last opens the plans, and is used once they show.
+func (self *SidecarComputePlansViewController) AdvanceSuggestion(suggestion string, used bool) {
+	self.do(func() {
+		state := self.current()
+		if state.suggestion != suggestion || suggestion == SidecarComputeSuggestionNone {
+			return
+		}
+		if suggestion == SidecarComputeSuggestionCompute && used {
+			self.open(SidecarComputeSheetPlans, "enclave", "")
+			return
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			state.suggestion = sidecarComputeSuggestionAfter(suggestion, used)
+		})
+	})
+}
+
+// The request by a name that says nothing of who made it.
+func (self sidecarComputeRequest) key() string {
+	digest := sha256.Sum256([]byte(self.memberId + "\n" + self.action + "\n" + self.plan + "\n" + strconv.FormatInt(self.requestedMillis, 10)))
+	return hex.EncodeToString(digest[:16])
+}

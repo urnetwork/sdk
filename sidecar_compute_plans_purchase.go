@@ -1,0 +1,376 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_compute_plans_purchase.go -- where a payment of the plan sheets stands
+// (DESIGN-UI T63 to T65), what is told of it, and what a store must be asked to
+// take the place of.
+//
+// Three rules hold for every payment:
+//   - A payment is never made again by the sdk. After an answer that was lost,
+//     what is true is read, and the person decides.
+//   - What is told is whether money moved, first. Once a store charged, there are
+//     two answers: it is on, or it is paid and being added. A read that fails
+//     afterwards changes neither.
+//   - A failure says which it was, so the next press can work.
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+)
+
+// Where a payment stands (SidecarComputePurchase.State). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarComputePurchaseNone = ""
+	// the price is read once more, and the checkout asked for. Nothing opened
+	SidecarComputePurchaseChecking = "checking"
+	// the store's own sheet has it
+	SidecarComputePurchaseStore = "store"
+	// a guest adds a way to sign in first, and the payment goes on after it
+	SidecarComputePurchaseSignIn = "sign_in"
+	// the checkout page is open in the browser
+	SidecarComputePurchaseBrowser = "browser"
+	// a coin's invoice is shown and waits for its payment
+	SidecarComputePurchaseInvoice = "invoice"
+	// the store has not finished it, as with a purchase someone must approve
+	SidecarComputePurchaseStorePending = "store_pending"
+	// paid, and being added
+	SidecarComputePurchaseCrediting = "crediting"
+	// the plan is on, or the credits are there
+	SidecarComputePurchaseDone = "done"
+	// the person closed the store's sheet or came back without paying
+	SidecarComputePurchaseNotPaid = "not_paid"
+	// it did not go through: ErrorId says why
+	SidecarComputePurchaseFailed = "failed"
+)
+
+// Whether the payment took money (SidecarComputePurchase.MoneyMoved).
+const (
+	SidecarComputeMoneyNo      = "no"
+	SidecarComputeMoneyYes     = "yes"
+	SidecarComputeMoneyUnknown = "unknown"
+)
+
+// Why a payment, a request or a launch did not go through (ErrorId). An app has
+// one line of words for each, and SidecarComputeErrorFailed's for one it does
+// not know.
+const (
+	SidecarComputeErrorNone = ""
+	// the price, the plan or the period is not what was shown. The sheet has the
+	// new one, and the next press takes it
+	SidecarComputeErrorOfferChanged = "offer_changed"
+	SidecarComputeErrorOffline      = "offline"
+	// the service answered with nothing usable
+	SidecarComputeErrorFailed = "failed"
+	SidecarComputeErrorBusy   = "rate_limited"
+	// the answer to a change that may have charged was lost. The plan shown is
+	// the one read after it
+	SidecarComputeErrorUnanswered = "unanswered"
+
+	SidecarComputeErrorMayNotBuy   = "may_not_buy"
+	SidecarComputeErrorSalesClosed = "sales_closed"
+	SidecarComputeErrorOtherStore  = "other_store"
+	SidecarComputeErrorCurrentPlan = "current_plan"
+	// the network may hold no more credits, or buy no more today
+	SidecarComputeErrorBalanceCap = "balance_cap"
+	SidecarComputeErrorDailyLimit = "daily_limit"
+	// a guest network, which nothing can sign back in to
+	SidecarComputeErrorGuest = "guest_sign_in_required"
+	// whether the network is a guest's could not be read
+	SidecarComputeErrorGuestUnknown = "guest_unknown"
+
+	// no browser opened. The page's address is there to copy
+	SidecarComputeErrorNoBrowser = "no_browser"
+
+	// the store did not answer, or refused to open the purchase
+	SidecarComputeErrorStore = "store_failed"
+	// the store has no such plan for this account
+	SidecarComputeErrorStoreMissing = "store_missing"
+	// the store is still finishing an earlier purchase
+	SidecarComputeErrorStorePending = "store_purchase_pending"
+	// the store's account pays for another network's plan
+	SidecarComputeErrorStoreOtherNetwork = "store_other_network"
+	// the plan in force was bought with another account of the store
+	SidecarComputeErrorStoreOtherAccount = "store_other_account"
+	// the store's account pays for two plans of this network, and one must end
+	// in the store first
+	SidecarComputeErrorStoreTwoPlans = "store_two_plans"
+
+	// after a charge: the purchase belongs to another network, which gets it
+	SidecarComputeErrorPaidOtherNetwork = "paid_other_network"
+	// after a charge: the store's proof was not accepted. Support can look it up
+	SidecarComputeErrorPaidNotAccepted = "paid_not_accepted"
+
+	// T67: the enclave's terms are not the ones chosen
+	SidecarComputeErrorTermsChanged = "terms_changed"
+)
+
+// A refusal's code as the sdk or the server names it, as the id an app has
+// words for.
+func sidecarComputeErrorIdOf(code string) string {
+	switch code {
+	case "manage_in_store", "store_tier":
+		return SidecarComputeErrorOtherStore
+	case "monthly_on":
+		return SidecarComputeErrorCurrentPlan
+	case "may_not_buy", "role_required", "credential_refused":
+		return SidecarComputeErrorMayNotBuy
+	case SidecarComputeErrorSalesClosed, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
+		SidecarComputeErrorBusy, SidecarComputeErrorGuest:
+		return code
+	}
+	return SidecarComputeErrorFailed
+}
+
+// Why a source of the plan sheets could not do what was asked. A source
+// returns it for what a sheet tells apart; any other error is a failure whose
+// request may have arrived.
+type sidecarComputeActError struct {
+	// a SidecarComputeError* value
+	id string
+	// the request was refused, or never left, so nothing was done
+	refused bool
+}
+
+func (self *sidecarComputeActError) Error() string {
+	return "compute: " + self.id
+}
+
+// What an error of a source tells: its id, and whether nothing was done.
+func sidecarComputeActErrorOf(err error) (id string, refused bool) {
+	var actError *sidecarComputeActError
+	if errors.As(err, &actError) {
+		return actError.id, actError.refused
+	}
+	var readError *sidecarReadError
+	if errors.As(err, &readError) {
+		switch {
+		case readError.offline:
+			return SidecarComputeErrorOffline, false
+		case readError.id != "":
+			return readError.id, false
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return SidecarComputeErrorOffline, false
+	}
+	return SidecarComputeErrorFailed, false
+}
+
+// A payment as the sheet tells it. Compared by value.
+type sidecarComputePurchase struct {
+	// which one it is: 0 for none, a later one for each press
+	purchaseId int64
+	state      string
+	money      string
+	errorId    string
+	// the plan bought, or the credits and how they are paid
+	plan    string
+	credits int64
+	method  string
+	// the offer the person saw and agreed to
+	offerId string
+	// the checkout page while the browser has it, to copy when none opened
+	url string
+	// the network it is for, and when the person began it
+	networkId   string
+	startMillis int64
+}
+
+// Whether something is on its way that a second press must not repeat.
+func (self *sidecarComputePurchase) running() bool {
+	switch self.state {
+	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore:
+		return true
+	}
+	return false
+}
+
+// Whether the sheet must stay until it is known how the store answered.
+func (self *sidecarComputePurchase) holdsSheet() bool {
+	return self.running()
+}
+
+// Whether the money is known to have moved, after which nothing may say the
+// payment failed.
+func (self *sidecarComputePurchase) paid() bool {
+	return self.money == SidecarComputeMoneyYes
+}
+
+// A subscription the store's account holds, as the app read it from the store.
+// Its token stays with the app.
+type sidecarComputeStoreOwned struct {
+	productId string
+	// the network it was bought for, "" when the store does not say
+	accountId string
+	pending   bool
+}
+
+// The product of UR Pro in the stores.
+const sidecarComputeStoreProProductId = "supporter"
+
+// How a store charges for a plan that takes another's place
+// (SidecarComputeHandoff.ReplaceMode).
+const (
+	SidecarComputeReplaceNone = ""
+	// a compute plan's: the difference for what is left of the month
+	SidecarComputeReplaceProrated = "prorated"
+	// UR Pro's: the compute plan's whole price, from now
+	SidecarComputeReplaceFullPrice = "full_price"
+)
+
+// Which subscription of the store's account the new one takes the place of, ""
+// for none, or why it can't be told. One of another network's is never touched.
+// expectsPro is whether the server says Pro renews in this store.
+func (self *sidecarComputeCatalog) replacement(owned []sidecarComputeStoreOwned, expectsPro bool) (productId string, mode string, errorId string) {
+	if self.networkId == "" {
+		return "", "", SidecarComputeErrorFailed
+	}
+	group := []sidecarComputeStoreOwned{}
+	others := 0
+	for _, subscription := range owned {
+		// a compute plan this version does not know is still one that is paid for
+		if !strings.HasPrefix(subscription.productId, "compute.") && subscription.productId != sidecarComputeStoreProProductId {
+			continue
+		}
+		if subscription.pending {
+			return "", "", SidecarComputeErrorStorePending
+		}
+		if subscription.accountId != self.networkId {
+			others += 1
+			continue
+		}
+		group = append(group, subscription)
+	}
+	paid := self.paid()
+	switch {
+	case 0 < others:
+		return "", "", SidecarComputeErrorStoreOtherNetwork
+	case 1 < len(group):
+		return "", "", SidecarComputeErrorStoreTwoPlans
+	case len(group) == 0 && (paid != nil || expectsPro):
+		return "", "", SidecarComputeErrorStoreOtherAccount
+	case len(group) == 0:
+		return "", "", SidecarComputeErrorNone
+	}
+	old := group[0]
+	if paid == nil {
+		if old.productId != sidecarComputeStoreProProductId {
+			// the store has a compute plan the server does not know of yet: its
+			// proof is on its way, and a second one would be paid twice
+			return "", "", SidecarComputeErrorStorePending
+		}
+		return old.productId, SidecarComputeReplaceFullPrice, SidecarComputeErrorNone
+	}
+	if old.productId != "compute."+paid.tier+".monthly" {
+		return "", "", SidecarComputeErrorStoreOtherAccount
+	}
+	return old.productId, SidecarComputeReplaceProrated, SidecarComputeErrorNone
+}
+
+// A coin's invoice as it is shown. It has no token of the payment's status: a
+// device is not given one (QD-1957).
+type sidecarComputeInvoice struct {
+	credits        int64
+	asset          string
+	network        string
+	networkWarning string
+	amount         string
+	address        string
+	memo           string
+	// what a wallet opens and what the code shows, each "" when the sdk's check
+	// does not pass
+	walletUri     string
+	qrText        string
+	expiresMillis int64
+}
+
+// The invoice when every part of it that a payment needs is there and it is for
+// what was asked; quantity is in the catalog's steps.
+func sidecarComputeInvoiceOf(invoice sidecarComputeInvoiceAnswer, credits int64, method string, stepNanoUsd int64) *sidecarComputeInvoice {
+	if stepNanoUsd <= 0 || invoice.intentId == "" || invoice.asset != method || invoice.network == "" || invoice.networkWarning == "" ||
+		invoice.amount == "" || invoice.address == "" || invoice.expiresMillis <= 0 ||
+		invoice.quantity != sidecarComputeCreditsNanoUsd(credits)/stepNanoUsd {
+		return nil
+	}
+	shown := &sidecarComputeInvoice{
+		credits: credits, asset: invoice.asset, network: invoice.network, networkWarning: invoice.networkWarning,
+		amount: invoice.amount, address: invoice.address, memo: invoice.memo, expiresMillis: invoice.expiresMillis,
+		qrText: CryptoPaymentQrText(invoice.asset, invoice.uri, invoice.address),
+	}
+	if CheckCryptoPaymentUri(invoice.asset, invoice.uri, invoice.address) {
+		shown.walletUri = invoice.uri
+	}
+	return shown
+}
+
+// Whether a checkout page may be handed to the browser: https with a host. The
+// core has checked the host against the ones it knows.
+func sidecarComputeUrlOpens(text string) bool {
+	page, err := url.Parse(text)
+	return err == nil && page.Scheme == "https" && page.Hostname() != ""
+}
+
+// An invoice as the service answered it.
+type sidecarComputeInvoiceAnswer struct {
+	intentId       string
+	asset          string
+	quantity       int64
+	network        string
+	networkWarning string
+	amount         string
+	address        string
+	memo           string
+	uri            string
+	expiresMillis  int64
+}
+
+// The balance as the plan sheets read it: to know whether a month can be set
+// aside, and whether credits came.
+type sidecarComputeAmounts struct {
+	availableNanoUsd int64
+	balanceNanoUsd   int64
+	// a year after the last credits were added, 0 when the rule is not in force
+	creditExpireMillis int64
+	reserves           []sidecarComputeReserve
+}
+
+// Whether credits were added between before and this. Work goes on meanwhile and
+// takes from the balance, so a rise smaller than what was bought proves nothing
+// by itself, while the credits' one expiry moves only when some are added.
+// Saying no too long costs a line on a sheet. Saying yes wrongly would tell a
+// person they were paid for.
+func (self *sidecarComputeAmounts) credited(before *sidecarComputeAmounts, credits int64) bool {
+	if self == nil || before == nil {
+		return false
+	}
+	if before.creditExpireMillis < self.creditExpireMillis {
+		return true
+	}
+	return sidecarComputeCreditsNanoUsd(credits) <= self.balanceNanoUsd-before.balanceNanoUsd
+}
+
+// The first suggestions (DESIGN-UI T68), in order. Neither of the first two
+// names a price or a plan.
+const (
+	SidecarComputeSuggestionNone    = ""
+	SidecarComputeSuggestionBurner  = "burner"
+	SidecarComputeSuggestionBot     = "bot"
+	SidecarComputeSuggestionCompute = "compute"
+	SidecarComputeSuggestionDone    = "done"
+)
+
+// What is suggested after stage: using either of the first two, or dismissing
+// both, leads to the third, and the third ends it.
+func sidecarComputeSuggestionAfter(stage string, used bool) string {
+	switch {
+	case stage == SidecarComputeSuggestionBurner && !used:
+		return SidecarComputeSuggestionBot
+	case stage == SidecarComputeSuggestionBurner, stage == SidecarComputeSuggestionBot:
+		return SidecarComputeSuggestionCompute
+	}
+	return SidecarComputeSuggestionDone
+}
