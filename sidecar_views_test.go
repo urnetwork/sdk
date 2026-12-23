@@ -12,6 +12,9 @@ var _ = []ViewController{
 	(*SidecarConnectionsViewController)(nil),
 	(*SidecarDisclosuresViewController)(nil),
 	(*SidecarOtherDevicesViewController)(nil),
+	(*SidecarStorageMoveViewController)(nil),
+	(*SidecarStoragePairingViewController)(nil),
+	(*SidecarStorageViewController)(nil),
 }
 
 // Does again until the window, which grows by a page each time it is read again,

@@ -23,6 +23,9 @@ func TestSidecarScreenControllersBind(t *testing.T) {
 		{name: "SidecarOtherDevicesViewController", openedBy: "Sidecar", open: "OpenOtherDevicesViewController"},
 		{name: "SidecarDisclosuresViewController", openedBy: "Sidecar", open: "OpenDisclosuresViewController"},
 		{name: "SidecarConnectionsViewController", openedBy: "Sidecar", open: "OpenConnectionsViewController"},
+		{name: "SidecarStorageViewController", openedBy: "Sidecar", open: "OpenStorageViewController"},
+		{name: "SidecarStoragePairingViewController", openedBy: "Sidecar", open: "OpenStoragePairingViewController"},
+		{name: "SidecarStorageMoveViewController", openedBy: "Sidecar", open: "OpenStorageMoveViewController"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			controller := testingPreferenceType(t, g, c.name)

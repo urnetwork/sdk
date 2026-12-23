@@ -313,7 +313,10 @@ public interface Raw extends Library {
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_storage_bar_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_storage_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_storage_move_view_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_storage_pairing_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_storage_status_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_storage_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_support_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_notification_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_send_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -2067,6 +2070,9 @@ public interface Raw extends Library {
   long urnet_sidecar_open_privacy_view_controller(long a0);
   long urnet_sidecar_open_run_privacy_view_controller(long a0, String a1);
   long urnet_sidecar_open_ssh(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_ssh_cb a5, Pointer a6, PointerByReference a7);
+  long urnet_sidecar_open_storage_move_view_controller(long a0, long a1);
+  long urnet_sidecar_open_storage_pairing_view_controller(long a0, long a1);
+  long urnet_sidecar_open_storage_view_controller(long a0, long a1);
   long urnet_sidecar_plans(long a0);
   Pointer urnet_sidecar_preview_root_ssh(long a0, String a1, long a2, long a3, PointerByReference a4);
   long urnet_sidecar_programs(long a0);
@@ -2659,6 +2665,50 @@ public interface Raw extends Library {
   void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_storage_state(long a0);
   void urnet_sidecar_storage_status(long a0, urnet_sidecar_storage_status_cb a1, Pointer a2);
+  long urnet_sidecar_storage_move_view_controller_add_listener(long a0, urnet_sidecar_storage_move_view_cb a1, Pointer a2);
+  void urnet_sidecar_storage_move_view_controller_answer(long a0, long a1, String a2);
+  void urnet_sidecar_storage_move_view_controller_choose(long a0, String a1);
+  void urnet_sidecar_storage_move_view_controller_close(long a0);
+  void urnet_sidecar_storage_move_view_controller_dismiss_notice(long a0);
+  Pointer urnet_sidecar_storage_move_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_storage_move_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_storage_move_view_controller_load_newer(long a0);
+  void urnet_sidecar_storage_move_view_controller_load_older(long a0);
+  void urnet_sidecar_storage_move_view_controller_pause(long a0, String a1);
+  void urnet_sidecar_storage_move_view_controller_refresh(long a0);
+  void urnet_sidecar_storage_move_view_controller_resume(long a0, String a1);
+  void urnet_sidecar_storage_move_view_controller_start(long a0);
+  void urnet_sidecar_storage_move_view_controller_start_move(long a0, long a1, String a2);
+  void urnet_sidecar_storage_move_view_controller_stop(long a0);
+  long urnet_sidecar_storage_pairing_view_controller_add_listener(long a0, urnet_sidecar_storage_pairing_view_cb a1, Pointer a2);
+  void urnet_sidecar_storage_pairing_view_controller_close(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_close_number(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_compare(long a0, String a1);
+  void urnet_sidecar_storage_pairing_view_controller_confirm(long a0, long a1, byte a2);
+  void urnet_sidecar_storage_pairing_view_controller_dismiss_notice(long a0);
+  Pointer urnet_sidecar_storage_pairing_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_storage_pairing_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_storage_pairing_view_controller_load_newer(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_load_older(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_offer(long a0, String a1);
+  void urnet_sidecar_storage_pairing_view_controller_open_pairing(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_refresh(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_start(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_stop(long a0);
+  void urnet_sidecar_storage_pairing_view_controller_unpair(long a0, String a1);
+  long urnet_sidecar_storage_view_controller_add_listener(long a0, urnet_sidecar_storage_view_cb a1, Pointer a2);
+  void urnet_sidecar_storage_view_controller_close(long a0);
+  void urnet_sidecar_storage_view_controller_dismiss_notice(long a0);
+  Pointer urnet_sidecar_storage_view_controller_get_cap_effect(long a0, long a1);
+  Pointer urnet_sidecar_storage_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_storage_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_storage_view_controller_refresh(long a0);
+  void urnet_sidecar_storage_view_controller_resume_export(long a0);
+  void urnet_sidecar_storage_view_controller_save_cap(long a0, String a1, long a2);
+  void urnet_sidecar_storage_view_controller_set_backup_on(long a0, byte a1);
+  void urnet_sidecar_storage_view_controller_start(long a0);
+  void urnet_sidecar_storage_view_controller_start_export(long a0, String a1);
+  void urnet_sidecar_storage_view_controller_stop(long a0);
   long urnet_sidecar_support_add_listener(long a0, urnet_sidecar_support_cb a1, Pointer a2, PointerByReference a3);
   long urnet_sidecar_support_add_notification_listener(long a0, urnet_sidecar_support_notification_cb a1, Pointer a2, PointerByReference a3);
   long urnet_sidecar_support_add_state_listener(long a0, urnet_sidecar_support_state_cb a1, Pointer a2, PointerByReference a3);

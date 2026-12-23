@@ -282,9 +282,21 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarConnectService{},
 		sdk.SidecarConnectionEnding{},
 		// storage, pairing and a move (ST2 to ST18)
+		sdk.SidecarStorageSnapshot{},
 		sdk.SidecarStorageWhere{},
 		sdk.SidecarStoragePart{},
 		sdk.SidecarStorageSync{},
+		sdk.SidecarStorageBackup{},
+		sdk.SidecarStorageExport{},
+		sdk.SidecarStoragePairingSnapshot{},
+		sdk.SidecarStoragePairingRow{},
+		sdk.SidecarStoragePairingNumber{},
+		sdk.SidecarStorageMoveSnapshot{},
+		sdk.SidecarStorageMoveRow{},
+		sdk.SidecarStorageMove{},
+		sdk.SidecarStorageMovePlace{},
+		sdk.SidecarStorageMoveClash{},
+		sdk.SidecarStorageMoveRepoRow{},
 	}
 
 	for _, t := range types {

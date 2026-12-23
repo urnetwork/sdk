@@ -2088,6 +2088,28 @@ export interface SidecarConnectionEnding {
   not_revoked: boolean;
 }
 
+export interface SidecarStorageSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  where: SidecarStorageWhere | null;
+  part: SidecarStoragePart | null;
+  sync: SidecarStorageSync | null;
+  full_holder_name: string;
+  backup: SidecarStorageBackup | null;
+  keys_missing: boolean;
+  can_pair: boolean;
+  paired_count: number;
+  can_choose_indexer: boolean;
+  can_export: boolean;
+  export_waits_for_name: string;
+  export: SidecarStorageExport | null;
+  unread_part_ids: string[] | null;
+  act_id: string;
+  notice_id: string;
+  notice_act_id: string;
+  notice_text: string;
+}
+
 export interface SidecarStorageWhere {
   id: string;
   holder_name: string;
@@ -2113,5 +2135,147 @@ export interface SidecarStorageSync {
   state_id: string;
   holder_name: string;
   queued_count: number;
+}
+
+export interface SidecarStorageBackup {
+  on: boolean;
+  applied: boolean;
+}
+
+export interface SidecarStorageExport {
+  state_id: string;
+  object_count: number;
+  byte_count: number;
+  written_byte_count: number;
+  kept_byte_count: number;
+  error_id: string;
+  error_text: string;
+}
+
+export interface SidecarStoragePairingSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  can_pair: boolean;
+  reason_id: string;
+  open: boolean;
+  open_until_millis: number;
+  opening: boolean;
+  list: SidecarListWindow | null;
+  rows: SidecarStoragePairingRow[] | null;
+  acting_key: string;
+  number: SidecarStoragePairingNumber | null;
+  notice_id: string;
+  notice_text: string;
+}
+
+export interface SidecarStoragePairingRow {
+  key: string;
+  version: number;
+  group_id: string;
+  device_name: string;
+  state_id: string;
+  action_id: string;
+  since_millis: number;
+  confirmed: boolean;
+  peer_confirmed: boolean;
+  receives_mail: boolean;
+  ending_waits: boolean;
+  unpair_again: boolean;
+}
+
+export interface SidecarStoragePairingNumber {
+  version: number;
+  key: string;
+  device_name: string;
+  number_text: string;
+}
+
+export interface SidecarStorageMoveSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  moves: SidecarStorageMoveRow[] | null;
+  move: SidecarStorageMove | null;
+  clash: SidecarStorageMoveClash | null;
+  list: SidecarListWindow | null;
+  rows: SidecarStorageMoveRepoRow[] | null;
+  act_id: string;
+  notice_id: string;
+  notice_text: string;
+}
+
+export interface SidecarStorageMoveRow {
+  key: string;
+  step_id: string;
+  from: SidecarStorageMovePlace | null;
+  to: SidecarStorageMovePlace | null;
+  byte_count: number;
+}
+
+export interface SidecarStorageMove {
+  key: string;
+  step_id: string;
+  reason_id: string;
+  from: SidecarStorageMovePlace | null;
+  to: SidecarStorageMovePlace | null;
+  places: SidecarStorageMovePlace[] | null;
+  plan_version: number;
+  repo_count: number;
+  byte_count: number;
+  object_count: number;
+  room_byte_count: number;
+  no_room: boolean;
+  remaining_millis: number;
+  moved_repo_count: number;
+  moved_byte_count: number;
+  now_repo_name: string;
+  now_repo_state: string;
+  skipped_repo_count: number;
+  skipped_byte_count: number;
+  elsewhere_repo_count: number;
+  clash_count: number;
+  open_clash_count: number;
+  readmit_count: number;
+  done_by_name: string;
+  waits: boolean;
+  grace_ends_at_millis: number;
+  can_start: boolean;
+  can_pause: boolean;
+  can_resume: boolean;
+  not_here: boolean;
+  error_id: string;
+  error_text: string;
+}
+
+export interface SidecarStorageMovePlace {
+  key: string;
+  store_id: string;
+  name: string;
+}
+
+export interface SidecarStorageMoveClash {
+  version: number;
+  number: number;
+  count: number;
+  repo_name: string;
+  kind_id: string;
+  reason_id: string;
+  byte_count: number;
+  object_count: number;
+  choice_ids: string[] | null;
+  keep_both_name: string;
+  text: string;
+}
+
+export interface SidecarStorageMoveRepoRow {
+  key: string;
+  version: number;
+  name: string;
+  kind_id: string;
+  state_id: string;
+  object_count: number;
+  byte_count: number;
+  history: boolean;
+  choice_id: string;
+  text: string;
 }
 
