@@ -414,6 +414,7 @@ func TestSidecarAppHostAnotherMembersStateUnderThisName(t *testing.T) {
 	if result := <-unlocked; result == nil || !result.Ok {
 		t.Fatalf("the keychain stays locked: %+v", result)
 	}
+	awaitTestSidecarStateMoved(t, role.sidecar(), sidecar.SidecarStateLocked)
 	if _, err := role.sidecar().enrollWithDeviceApi(t.Context(), signedIn.api); !errors.Is(err, sidecar.ErrSidecarOtherMember) {
 		t.Fatalf("another member's enrollment answered %v", err)
 	}
@@ -500,6 +501,7 @@ func TestSidecarAppHostAnotherMembersLostState(t *testing.T) {
 			before = phone.sealedFiles(testAppOtherMembersInstance)
 			signedIn := other()
 			phone.openAs(signedIn, testAppOtherMembersInstance, func(owner *Sidecar) {
+				awaitTestSidecarState(t, owner, sidecar.SidecarStateUnenrolled, "")
 				if _, err := owner.enrollWithDeviceApi(t.Context(), signedIn.api); !errors.Is(err, sidecar.ErrSidecarOtherMember) {
 					t.Errorf("another member's enrollment answered %v", err)
 				}
