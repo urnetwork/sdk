@@ -92,7 +92,7 @@ func TestPagePartsFailClosed(t *testing.T) {
 	refusingConfigure := &pageComponentRegistration{name: "misconfigures", configure: func(settings *sidecar.SidecarSettings) error {
 		return sidecar.ErrSidecarClosed
 	}}
-	if err := configurePageComponents([]*pageComponentRegistration{refusingConfigure}, sidecar.DefaultSidecarSettings()); err == nil {
+	if err := configurePageComponents([]*pageComponentRegistration{refusingConfigure}, sidecar.DefaultSidecarSettings(), false); err == nil {
 		t.Fatal("a part that does not configure let the open go on")
 	}
 }

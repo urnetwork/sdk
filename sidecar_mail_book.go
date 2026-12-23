@@ -47,6 +47,8 @@
 //	                         (the core's MailBurnerSettings.RotationKeep), or stops now, and then burns, its mail
 //	                         kept; answers the new address and label, previous_address and ends_at_ms. The same
 //	                         rotation asked again answers the one that stands
+//	CreateAdminInbox()       the network's admin@, made, finished, moved to a Team or repaired, a person's confirmed act
+//	                         (sidecar_mail_admin.go); State's admin_inbox says how far it is and whether it may be here
 //	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card),
 //	                         and its passkey's public parts, {"credential_id", "rp_id", "user_handle", "user_name",
 //	                         "created_millis"}, never its private key
@@ -201,12 +203,14 @@ func sidecarMailBookPlaceOf(place *SidecarMailPlace) *sidecarMailBookPlace {
 // unavailable.
 type sidecarMailBookState struct {
 	// Where the mail lives; nil on a backend that cannot tell, which predates remote mail.
-	Place        *sidecarMailBookPlace      `json:"place,omitempty"`
-	Coverage     string                     `json:"coverage"`
-	CoverageCopy string                     `json:"coverage_copy,omitempty"`
-	Addresses    []*sidecarMailBookAddress  `json:"addresses"`
-	Groups       []*sidecarMailBookGroup    `json:"groups"`
-	Categories   []*sidecarMailBookCategory `json:"categories"`
+	Place        *sidecarMailBookPlace     `json:"place,omitempty"`
+	Coverage     string                    `json:"coverage"`
+	CoverageCopy string                    `json:"coverage_copy,omitempty"`
+	Addresses    []*sidecarMailBookAddress `json:"addresses"`
+	// The network's admin@ inbox (sidecar_mail_admin.go); nil on a backend that cannot tell and in a network without mail.
+	AdminInbox *sidecarMailBookAdminInbox `json:"admin_inbox,omitempty"`
+	Groups     []*sidecarMailBookGroup    `json:"groups"`
+	Categories []*sidecarMailBookCategory `json:"categories"`
 	// The vault entries under no burner: an id's or a group's (R-MAIL-4).
 	Entries     []*sidecarMailBookSite        `json:"entries"`
 	People      []*sidecarMailBookPerson      `json:"people"`
@@ -220,7 +224,8 @@ type sidecarMailBookAddress struct {
 	Kind string `json:"kind"`
 	// A receiver takes its mail: its creator's grant stands.
 	Known bool `json:"known"`
-	// It delivers to this device's member's mailbox, so it is one of the person's inboxes.
+	// It delivers to this device's member's mailbox, or it is a Team's admin@, which this device reads: it is one of the
+	// person's inboxes.
 	Mine bool `json:"mine"`
 	*sidecar.MailInboxPreference
 }
@@ -304,7 +309,7 @@ type sidecarMailBookPerson struct {
 
 // A part of the state that could not be read.
 type sidecarMailBookUnavailable struct {
-	// coverage, addresses, groups, categories, vault or people.
+	// coverage, addresses, admin_inbox, groups, categories, vault or people.
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
@@ -550,6 +555,11 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 			continue
 		}
 		state.Addresses = append(state.Addresses, &sidecarMailBookAddress{Address: alias.Address, Kind: alias.Kind, Known: alias.Known, Mine: mine[alias.Address]})
+	}
+	if err == nil {
+		if err := readSidecarMailBookAdminInbox(ctx, backend, state); err != nil {
+			unavailable("admin_inbox", err)
+		}
 	}
 
 	groups, err := backend.groups(ctx)
