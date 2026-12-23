@@ -1353,6 +1353,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_STRIPE_ITEM_PRO_MONTHLY "pro_monthly"
 #define URNET_STRIPE_ITEM_PRO_YEARLY "pro_yearly"
 #define URNET_STRIPE_REDIRECT_ON_COMPLETION_NEVER "never"
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_NONE ""
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_ROOM "room"
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_SHOWN "shown"
 #define URNET_STRIPE_TRIAL_ANSWER_STATUS_CLOSED "closed"
 #define URNET_STRIPE_TRIAL_ANSWER_STATUS_CONFIRM "confirm"
 #define URNET_STRIPE_TRIAL_ANSWER_STATUS_SUBSCRIBED "subscribed"
@@ -1393,6 +1396,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_TRANSPORT_TYPE_UNKNOWN "unknown"
 #define URNET_TRIAL_QUESTION_PHASE_ANSWERING "answering"
 #define URNET_TRIAL_QUESTION_PHASE_ASKING "asking"
+#define URNET_TRIAL_QUESTION_PHASE_CHECKOUT "checkout"
 #define URNET_TRIAL_QUESTION_PHASE_CLOSED "closed"
 #define URNET_TRIAL_QUESTION_PHASE_CONFIRM "confirm"
 #define URNET_TRIAL_QUESTION_PHASE_NONE "none"
@@ -4046,6 +4050,7 @@ bool urnet_trial_question_view_controller_open(uint64_t self, const char* report
 void urnet_trial_question_view_controller_start(uint64_t self);
 void urnet_trial_question_view_controller_stop(uint64_t self);
 void urnet_trial_question_view_controller_subscribe(uint64_t self);
+void urnet_trial_question_view_controller_take_other_way(uint64_t self);
 
 /* ----- Tunnel ----- */
 
@@ -4515,6 +4520,7 @@ bool urnet_split_tunnel_app_outside(const char* plan_json, const char* app_id);
 bool urnet_split_tunnel_app_resolves_natively(const char* plan_json, const char* app_id);
 char* urnet_split_tunnel_default_bypass_apps(const char* app_id_kind);
 char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable, const char* billing_country);
+char* urnet_stripe_skip_trial_button(const char* prices_json, const char* plan, bool pay_by_card);
 char* urnet_stripe_trial_note_key(const char* prices_json);
 char* urnet_stripe_trial_refusal_key(const char* report_json);
 int64_t urnet_stripe_yearly_trial_days(const char* prices_json);
@@ -9603,6 +9609,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ui_mode?: string
  *   redirect_on_completion?: string
  *   storefront_country?: string
+ *   skip_trial?: boolean
  */
 
 /* StripeCreateCheckoutSessionError (json):
@@ -9662,6 +9669,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   plan: string
  *   storefront_country?: string
  *   stripe_version?: string
+ *   skip_trial?: boolean
  */
 
 /* StripePaymentSheetResult (json):
@@ -9693,6 +9701,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   publishable_key: string
  *   yearly_trial_days: number
  *   yearly_trial_used: boolean
+ *   yearly_skip_trial: boolean
  *   onboarding_coupon_id?: string
  *   offer_eligible: boolean
  *   error?: OnboardingError | null
@@ -9988,7 +9997,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   terms_key: string
  *   amount_due: SubscriptionPrice | null
  *   renew_price: SubscriptionPrice | null
+ *   other_way_key: string
  *   confirm_url: string
+ *   skip_trial: boolean
  */
 
 /* TrialReminder (json):

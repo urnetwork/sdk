@@ -31888,6 +31888,20 @@ func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.boo
 	return cString(string(r0))
 }
 
+//export urnet_stripe_skip_trial_button
+func urnet_stripe_skip_trial_button(prices *C.char, plan *C.char, payByCard C.bool) *C.char {
+	defer cgoGuard("urnet_stripe_skip_trial_button")
+	var prices_ *sdk.StripePricesResult
+	if prices != nil {
+		prices_ = &sdk.StripePricesResult{}
+		if !goJson(prices, prices_, "urnet_stripe_skip_trial_button") {
+			return nil
+		}
+	}
+	r0 := sdk.StripeSkipTrialButton(prices_, goString(plan), bool(payByCard))
+	return cString(string(r0))
+}
+
 //export urnet_stripe_trial_note_key
 func urnet_stripe_trial_note_key(prices *C.char) *C.char {
 	defer cgoGuard("urnet_stripe_trial_note_key")
@@ -32891,6 +32905,16 @@ func urnet_trial_question_view_controller_subscribe(self C.uint64_t) {
 		return
 	}
 	self_.Subscribe()
+}
+
+//export urnet_trial_question_view_controller_take_other_way
+func urnet_trial_question_view_controller_take_other_way(self C.uint64_t) {
+	defer cgoGuard("urnet_trial_question_view_controller_take_other_way")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_take_other_way")
+	if !ok {
+		return
+	}
+	self_.TakeOtherWay()
 }
 
 //export urnet_trial_reminder_keys

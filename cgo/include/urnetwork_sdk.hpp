@@ -1407,6 +1407,9 @@ inline constexpr const char* StripeItemData1Tib = "data_1tib";
 inline constexpr const char* StripeItemProMonthly = "pro_monthly";
 inline constexpr const char* StripeItemProYearly = "pro_yearly";
 inline constexpr const char* StripeRedirectOnCompletionNever = "never";
+inline constexpr const char* StripeSkipTrialButtonNone = "";
+inline constexpr const char* StripeSkipTrialButtonRoom = "room";
+inline constexpr const char* StripeSkipTrialButtonShown = "shown";
 inline constexpr const char* StripeTrialAnswerStatusClosed = "closed";
 inline constexpr const char* StripeTrialAnswerStatusConfirm = "confirm";
 inline constexpr const char* StripeTrialAnswerStatusSubscribed = "subscribed";
@@ -1447,6 +1450,7 @@ inline constexpr const char* TransportTypeP2p = "p2p";
 inline constexpr const char* TransportTypeUnknown = "unknown";
 inline constexpr const char* TrialQuestionPhaseAnswering = "answering";
 inline constexpr const char* TrialQuestionPhaseAsking = "asking";
+inline constexpr const char* TrialQuestionPhaseCheckout = "checkout";
 inline constexpr const char* TrialQuestionPhaseClosed = "closed";
 inline constexpr const char* TrialQuestionPhaseConfirm = "confirm";
 inline constexpr const char* TrialQuestionPhaseNone = "none";
@@ -7016,6 +7020,7 @@ struct StripeCreateCheckoutSessionArgs {
 	std::optional<std::string> ui_mode;
 	std::optional<std::string> redirect_on_completion;
 	std::optional<std::string> storefront_country;
+	std::optional<bool> skip_trial;
 };
 
 struct StripeCreateCheckoutSessionError {
@@ -7071,6 +7076,7 @@ struct StripePaymentSheetArgs {
 	std::string plan{};
 	std::optional<std::string> storefront_country;
 	std::optional<std::string> stripe_version;
+	std::optional<bool> skip_trial;
 };
 
 struct StripePaymentSheetResult {
@@ -7102,6 +7108,7 @@ struct StripePricesResult {
 	std::string publishable_key{};
 	int64_t yearly_trial_days{};
 	bool yearly_trial_used{};
+	bool yearly_skip_trial{};
 	std::optional<std::string> onboarding_coupon_id;
 	bool offer_eligible{};
 	std::optional<OnboardingError> error;
@@ -7367,7 +7374,9 @@ struct TrialQuestionState {
 	std::string terms_key{};
 	std::optional<SubscriptionPrice> amount_due;
 	std::optional<SubscriptionPrice> renew_price;
+	std::string other_way_key{};
 	std::string confirm_url{};
+	bool skip_trial{};
 };
 
 struct TrialReminder {
@@ -30313,6 +30322,9 @@ inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionArgs& v)
 	if (v.storefront_country) {
 		j["storefront_country"] = *v.storefront_country;
 	}
+	if (v.skip_trial) {
+		j["skip_trial"] = *v.skip_trial;
+	}
 }
 inline void from_json(const nlohmann::json& j, StripeCreateCheckoutSessionArgs& v) {
 	if (!j.is_object()) {
@@ -30335,6 +30347,11 @@ inline void from_json(const nlohmann::json& j, StripeCreateCheckoutSessionArgs& 
 		std::string tmp{};
 		it->get_to(tmp);
 		v.storefront_country = std::move(tmp);
+	}
+	if (auto it = j.find("skip_trial"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.skip_trial = std::move(tmp);
 	}
 }
 
@@ -30584,6 +30601,9 @@ inline void to_json(nlohmann::json& j, const StripePaymentSheetArgs& v) {
 	if (v.stripe_version) {
 		j["stripe_version"] = *v.stripe_version;
 	}
+	if (v.skip_trial) {
+		j["skip_trial"] = *v.skip_trial;
+	}
 }
 inline void from_json(const nlohmann::json& j, StripePaymentSheetArgs& v) {
 	if (!j.is_object()) {
@@ -30601,6 +30621,11 @@ inline void from_json(const nlohmann::json& j, StripePaymentSheetArgs& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.stripe_version = std::move(tmp);
+	}
+	if (auto it = j.find("skip_trial"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.skip_trial = std::move(tmp);
 	}
 }
 
@@ -30736,6 +30761,7 @@ inline void to_json(nlohmann::json& j, const StripePricesResult& v) {
 	j["publishable_key"] = v.publishable_key;
 	j["yearly_trial_days"] = v.yearly_trial_days;
 	j["yearly_trial_used"] = v.yearly_trial_used;
+	j["yearly_skip_trial"] = v.yearly_skip_trial;
 	if (v.onboarding_coupon_id) {
 		j["onboarding_coupon_id"] = *v.onboarding_coupon_id;
 	}
@@ -30774,6 +30800,9 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 	}
 	if (auto it = j.find("yearly_trial_used"); it != j.end() && !it->is_null()) {
 		it->get_to(v.yearly_trial_used);
+	}
+	if (auto it = j.find("yearly_skip_trial"); it != j.end() && !it->is_null()) {
+		it->get_to(v.yearly_skip_trial);
 	}
 	if (auto it = j.find("onboarding_coupon_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -31993,7 +32022,9 @@ inline void to_json(nlohmann::json& j, const TrialQuestionState& v) {
 	if (v.renew_price) {
 		j["renew_price"] = *v.renew_price;
 	}
+	j["other_way_key"] = v.other_way_key;
 	j["confirm_url"] = v.confirm_url;
+	j["skip_trial"] = v.skip_trial;
 }
 inline void from_json(const nlohmann::json& j, TrialQuestionState& v) {
 	if (!j.is_object()) {
@@ -32021,8 +32052,14 @@ inline void from_json(const nlohmann::json& j, TrialQuestionState& v) {
 		it->get_to(tmp);
 		v.renew_price = std::move(tmp);
 	}
+	if (auto it = j.find("other_way_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.other_way_key);
+	}
 	if (auto it = j.find("confirm_url"); it != j.end() && !it->is_null()) {
 		it->get_to(v.confirm_url);
+	}
+	if (auto it = j.find("skip_trial"); it != j.end() && !it->is_null()) {
+		it->get_to(v.skip_trial);
 	}
 }
 
@@ -35724,6 +35761,7 @@ public:
 	void start() const;
 	void stop() const;
 	void subscribe() const;
+	void takeOtherWay() const;
 };
 
 class Tunnel final : public detail::Handle {
@@ -54952,6 +54990,9 @@ inline void TrialQuestionViewController::stop() const {
 inline void TrialQuestionViewController::subscribe() const {
 	urnet_trial_question_view_controller_subscribe(handle());
 }
+inline void TrialQuestionViewController::takeOtherWay() const {
+	urnet_trial_question_view_controller_take_other_way(handle());
+}
 inline void Tunnel::cancel() const {
 	urnet_tunnel_cancel(handle());
 }
@@ -58402,6 +58443,16 @@ inline std::optional<StringList> splitTunnelDefaultBypassApps(const std::string&
 }
 inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string stripeSkipTrialButton(const std::optional<StripePricesResult>& prices, const std::string& plan, bool pay_by_card) {
+	std::string prices_json;
+	const char* prices_c = nullptr;
+	if (prices) {
+		prices_json = nlohmann::json(*prices).dump();
+		prices_c = prices_json.c_str();
+	}
+	char* r_c = urnet_stripe_skip_trial_button(prices_c, plan.c_str(), pay_by_card);
 	return detail::takeString(r_c);
 }
 inline std::string stripeTrialNoteKey(const std::optional<StripePricesResult>& prices) {

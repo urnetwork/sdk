@@ -2066,6 +2066,7 @@ EXPORTS
 	urnet_split_tunnel_enforcement_start
 	urnet_split_tunnel_enforcement_stop
 	urnet_store_paywall_for
+	urnet_stripe_skip_trial_button
 	urnet_stripe_trial_note_key
 	urnet_stripe_trial_refusal_key
 	urnet_stripe_yearly_trial_days
@@ -2148,6 +2149,7 @@ EXPORTS
 	urnet_trial_question_view_controller_start
 	urnet_trial_question_view_controller_stop
 	urnet_trial_question_view_controller_subscribe
+	urnet_trial_question_view_controller_take_other_way
 	urnet_trial_reminder_keys
 	urnet_trial_reminder_notification_plan
 	urnet_trial_reminder_plan_for
