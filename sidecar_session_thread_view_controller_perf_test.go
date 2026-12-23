@@ -76,14 +76,25 @@ func TestSidecarThreadDeltaCost(t *testing.T) {
 			delta := string(thread.json(sidecarTestDelta(0, "text_delta", word)))
 			// the source's own list grows before the measure
 			thread.set(func(thread *sidecarTestThread) { thread.events = slices.Grow(thread.events, 1000) })
-			rowCount, byteCount, crossed := app.holder.addedRowCount, app.holder.textByteCount, 0
+			// what crosses is counted and not kept: the app here joins its texts as strings, which copies all of a
+			// row's for each word, and its bill is not the thread's
+			rowCount, byteCount, crossed := 0, 0, 0
+			app.app.apply = func(snapshot *SidecarThreadSnapshot) {
+				rowCount += len(snapshot.Rows.getAll())
+				for _, edit := range snapshot.Texts.getAll() {
+					if !edit.Append {
+						t.Errorf("a text crosses whole again, %d bytes", len(edit.Text))
+					}
+					byteCount += len(edit.Text)
+				}
+			}
 			cost = measureSidecarUpdate(t, func(i int) {
 				thread.emit(delta)
 				sidecarViewSettle()
 				crossed += len(word)
 			})
-			if app.holder.textByteCount-byteCount != crossed || app.holder.addedRowCount != rowCount {
-				t.Errorf("%d bytes and %d rows crossed for %d bytes", app.holder.textByteCount-byteCount, app.holder.addedRowCount-rowCount, crossed)
+			if byteCount != crossed || rowCount != 0 {
+				t.Errorf("%d bytes and %d rows crossed for %d bytes", byteCount, rowCount, crossed)
 			}
 			app.Close()
 		})
