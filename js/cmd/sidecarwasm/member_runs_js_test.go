@@ -149,6 +149,15 @@ func TestPageMemberViewsAttachedOperations(t *testing.T) {
 	}
 }
 
+// The page shows what a run waits on that nobody here can end, in the card's own words (DESIGN-COMPUTE §34.5).
+func TestPageMemberViewsAttachedWaits(t *testing.T) {
+	fixture := newPageRunFixture(t)
+	fixture.card["waits"] = "host, which is away"
+	if raw := fixture.send(t, `"op":"app_runs_list"`, true); !strings.Contains(raw, `"waits":"host, which is away"`) {
+		t.Fatalf("the page was not told what the run waits on: %s", raw)
+	}
+}
+
 // A current list cannot be replaced by page-supplied authority or stale review data.
 func TestPageMemberViewsAttachedReview(t *testing.T) {
 	start := `"op":"app_runs_start","offer":"` + strings.Repeat("b", 64) + `","text":"seed","when_busy":"queue","disclosure":"harness:fixture","version":"7"`
