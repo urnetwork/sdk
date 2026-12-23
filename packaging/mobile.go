@@ -163,12 +163,12 @@ func validateXCFramework(artifact string) {
 	defer z.Close()
 	headers := 0
 	for _, f := range z.File {
-		require(filepath.IsLocal(f.Name), "unsafe archive path: %s", f.Name)
-		if f.FileInfo().IsDir() {
+		name := archivePath(f.Name)
+		if f.FileInfo().IsDir() || archiveDirectory(f.Name) {
 			continue
 		}
 		isLink := f.Mode()&os.ModeSymlink != 0
-		isHeader := strings.HasSuffix(f.Name, "/Headers/Sdk.objc.h")
+		isHeader := strings.HasSuffix(name, "/Headers/Sdk.objc.h")
 		if !isLink && !isHeader {
 			continue
 		}
@@ -180,7 +180,7 @@ func validateXCFramework(artifact string) {
 		if isLink {
 			// Versioned macOS frameworks contain standard Headers, Resources,
 			// Modules and Versions/Current links. Keep every target in the bundle.
-			target := filepath.Clean(filepath.Join(filepath.Dir(f.Name), string(b)))
+			target := filepath.Clean(filepath.Join(filepath.Dir(name), string(b)))
 			require(!filepath.IsAbs(string(b)) && filepath.IsLocal(target) && strings.HasPrefix(target, "URnetworkSdk.xcframework/"), "unsafe framework symlink: %s", f.Name)
 		} else if isHeader {
 			headers++
