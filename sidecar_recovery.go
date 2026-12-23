@@ -8,8 +8,8 @@
 // Absent is refused and writes nothing. The SDK names the outcome with a fixed
 // code and never passes error text, so neither the words nor anything derived from them reaches the app.
 //
-// Local only, as Unlock is: a daemon opens its own keychain (§5.9), and the words never go to a daemon, as
-// RecoverWithCode's never do. Starting over as a new device is not this call (question
+// Local only, as Unlock is: a daemon opens its own keychain (§5.9), and these words do not go to it.
+// Starting over as a new device is not this call (question
 // sdk-ui-plan-keystore-lost-new-device, QD-1764).
 
 package sdk

@@ -615,6 +615,10 @@ func (self *SidecarDaemon) open(identity sidecarDaemonIdentity) (*Sidecar, *side
 	owner, err := newSidecarRemote(self.ctx, self.presenceSigner, settings, &sidecarRemoteOptions{
 		menuNetworkId: newId(identity.networkId),
 		dial:          self.dial,
+		memberOf: func() sidecar.Id {
+			memberId, _ := credentialMemberId(self.api.GetByJwt())
+			return sidecar.Id(memberId)
+		},
 	})
 	if err != nil {
 		return nil, nil, err

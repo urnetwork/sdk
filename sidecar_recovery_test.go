@@ -10,9 +10,11 @@ package sdk
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +23,17 @@ import (
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
+
+// A daemon that must not be asked.
+type testSidecarRecoveryRemote struct {
+	sidecarBackend
+	calls atomic.Int64
+}
+
+func (self *testSidecarRecoveryRemote) call(context.Context, string, any, bool, any) error {
+	self.calls.Add(1)
+	return errors.New("a recovery submission must not reach control mode")
+}
 
 // Calls UnlockWithRecoveryCode, clears the caller's words as soon as it returns, and waits for its one answer.
 func testSidecarUnlockWithRecoveryCode(t *testing.T, app *Sidecar, input []byte) *SidecarResult {
