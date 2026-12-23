@@ -376,7 +376,8 @@ func (self *SidecarPrograms) runWithDeadline(programId, inputsJson string, deadl
 		}
 		if enclave != "" {
 			var started sidecar.ProgramRunResult
-			if json.Unmarshal(result, &started) != nil || started.Program != id || started.Run == (sidecar.Id{}) || started.Agent == (sidecar.Id{}) {
+			// an installed template's run names its schedule, since its checks come before any agent
+			if json.Unmarshal(result, &started) != nil || started.Program != id || started.Run == (sidecar.Id{}) || started.Agent == (sidecar.Id{}) && started.Schedule == nil {
 				return "", errSidecarProgramsRequest
 			}
 		}
