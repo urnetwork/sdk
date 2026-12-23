@@ -3789,6 +3789,8 @@ def bind(lib):
     lib.urnet_sidecar_approvals_get_devices.restype = c_void_p
     lib.urnet_sidecar_approvals_get_pending.argtypes = [c_uint64]
     lib.urnet_sidecar_approvals_get_pending.restype = c_void_p
+    lib.urnet_sidecar_approvals_name_device.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_approvals_name_device.restype = None
     lib.urnet_sidecar_approvals_preview_revoke_device.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, c_int64, urnet_sidecar_revoke_plan_cb, c_void_p]
     lib.urnet_sidecar_approvals_preview_revoke_device.restype = None
     lib.urnet_sidecar_approvals_read_file.argtypes = [c_uint64, c_char_p, c_int64, POINTER(c_void_p)]
@@ -4031,6 +4033,10 @@ def bind(lib):
     lib.urnet_sidecar_evs_read_head.restype = None
     lib.urnet_sidecar_evs_read_version.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, urnet_sidecar_bytes_cb, c_void_p]
     lib.urnet_sidecar_evs_read_version.restype = None
+    lib.urnet_sidecar_evs_repo_name.argtypes = [c_uint64, c_char_p]
+    lib.urnet_sidecar_evs_repo_name.restype = c_void_p
+    lib.urnet_sidecar_evs_set_repo_name.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_evs_set_repo_name.restype = None
     lib.urnet_sidecar_evs_verified_since.argtypes = [c_uint64, c_char_p, c_char_p]
     lib.urnet_sidecar_evs_verified_since.restype = c_int64
     lib.urnet_sidecar_evs_write.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_uint8), c_int32, c_char_p, urnet_sidecar_result_cb, c_void_p]
@@ -4389,6 +4395,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_inbox_unsubscribe.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_wake.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_mail_inbox_wake.restype = None
+    lib.urnet_sidecar_migrations_approve_settings.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_migrations_approve_settings.restype = None
     lib.urnet_sidecar_migrations_list.argtypes = [c_uint64, urnet_sidecar_migration_list_cb, c_void_p]
     lib.urnet_sidecar_migrations_list.restype = None
     lib.urnet_sidecar_migrations_pause.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
