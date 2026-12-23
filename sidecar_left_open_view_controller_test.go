@@ -640,6 +640,14 @@ func TestSidecarLeftOpenOneChangeCrossesAlone(t *testing.T) {
 		if _, byteCount := screen.app.lastSnapshot(); 64*1024 < byteCount {
 			t.Errorf("the first page is %d bytes", byteCount)
 		}
+		// a read again takes in a page more, until the window is full
+		for len(screen.rows.rows) < defaultSidecarListSettings().RowLimit {
+			rowCount := len(screen.rows.rows)
+			source.changes(itemsAt(0)...)
+			if screen.settled(); len(screen.rows.rows) == rowCount {
+				t.Fatalf("the window stays at %d rows", rowCount)
+			}
+		}
 		for revision := range 10 {
 			added := screen.rows.addedRowCount
 			source.changes(itemsAt(1 + revision)...)
