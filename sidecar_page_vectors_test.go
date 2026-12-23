@@ -4,13 +4,16 @@ package sdk
 
 // sidecar_page_vectors_test.go -- a windowed list's answers to a holder, step by step, for the holders that are not Go:
 // ur.io's page lays them over what it holds (mmm's ur.io/react, tests/sidecar/app-snapshot.test.mjs, whose copy of the
-// file is this one). -update-app-goldens writes the file again after a change of the list's answers.
+// file is this one). Beside it, what ur.io's page gets of the two controllers that its Account and sidebar draw, for the
+// tests and the captures of that page. -update-app-goldens writes the files again after a change of the answers.
 
 import (
 	"context"
 	"encoding/json"
 	"path/filepath"
 	"testing"
+
+	"github.com/urnetwork/connect"
 )
 
 // One read of a holder: GetSnapshotSince(From)'s answer, and the rows and texts the list then holds.
@@ -74,4 +77,36 @@ func TestSidecarPageListVectors(t *testing.T) {
 		view.Close()
 	})
 	checkAppGolden(t, "a windowed list", filepath.Join("testdata", "app", "views", "list_steps.json"), sidecarTestJson(t, vectors))
+}
+
+// The shell and Account's rows on ur.io/app, whose sdk attaches no Sidecar.
+func TestSidecarPageShellVectors(t *testing.T) {
+	vectors := map[string]json.RawMessage{}
+	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
+		vc.Start()
+		source.answer(t, false, nil)
+		vectors["shell_closed"] = json.RawMessage(sidecarTestJson(t, vc.GetSnapshot()))
+		vc.RefreshAvailability()
+		source.answer(t, true, nil)
+		vectors["shell_open"] = json.RawMessage(sidecarTestJson(t, vc.GetSnapshot()))
+	})
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAccountRowsSource()
+		hold := make(chan struct{})
+		source.set(func() { source.hold, source.placed = hold, 173 })
+		view := newSidecarAccountRowsViewController(ownerCtx, SidecarAccountAppWeb, source, &testAccountRowsMember{}, defaultSidecarAccountRowsSettings())
+		read := func(name string) {
+			sidecarViewSettle()
+			vectors[name] = json.RawMessage(sidecarTestJson(t, view.GetSnapshot()))
+		}
+		view.Start()
+		read("account_loading")
+		close(hold)
+		read("account")
+		connect.AssertEqual(t, view.GetSnapshot().Rows.Get(1).Count, int64(173))
+		view.SetBeta(true)
+		read("account_beta")
+		view.Close()
+	})
+	checkAppGolden(t, "the shell and Account's rows", filepath.Join("testdata", "app", "views", "web_shell.json"), sidecarTestJson(t, vectors))
 }
