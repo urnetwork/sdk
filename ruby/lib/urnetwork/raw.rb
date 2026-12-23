@@ -2591,10 +2591,12 @@ module URnetwork
       attach_function :urnet_sidecar_team_add_idp, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_add_listener, [:uint64, :urnet_sidecar_team_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_team_admin_events, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_approve_seats, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_audit_webhooks, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_change_mail_domain, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_change_personal_mail_domain, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_checkout, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_checkout_seats, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_team, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2607,13 +2609,16 @@ module URnetwork
       attach_function :urnet_sidecar_team_members_for_member_with_api, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_networks, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_quote_seats, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_remove_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_remove_domain, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_remove_seats, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_revoke_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_revoke_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_scim_changes, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_seats, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_set_api, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_set_scim_token, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_set_sso_required, [:uint64, :string, :pointer], :pointer, blocking: true

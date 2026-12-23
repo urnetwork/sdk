@@ -176,10 +176,12 @@ func teamMemberInviteAttemptRefusal(err error) *sidecarTeamRefusal {
 // The server receipt contains a canonical bearer tied to the returned ID.
 func decodeTeamMemberInviteReceipt(body []byte, byJwt string) *sidecarTeamInviteAnswer {
 	result := &struct {
-		InviteId     *Id                    `json:"invite_id,omitempty"`
-		InviteBearer string                 `json:"invite_bearer,omitempty"`
-		ExpireTime   *time.Time             `json:"expire_time,omitempty"`
-		Error        *sidecarTeamRouteError `json:"error,omitempty"`
+		InviteId      *Id                    `json:"invite_id,omitempty"`
+		InviteBearer  string                 `json:"invite_bearer,omitempty"`
+		ExpireTime    *time.Time             `json:"expire_time,omitempty"`
+		SeatsFull     bool                   `json:"seats_full,omitempty"`
+		ApproverRoles []string               `json:"approver_roles,omitempty"`
+		Error         *sidecarTeamRouteError `json:"error,omitempty"`
 	}{}
 	ambiguous := &sidecarTeamInviteAnswer{sidecarTeamRefusal: *teamMemberInviteAmbiguous()}
 	if decodeClientControlJson(body, result) != nil || teamMemberInviteReflectsCredential(body, byJwt) {
@@ -207,6 +209,7 @@ func decodeTeamMemberInviteReceipt(body []byte, byJwt string) *sidecarTeamInvite
 	}
 	return &sidecarTeamInviteAnswer{
 		sidecarTeamRefusal: sidecarTeamRefusal{Ok: true}, InviteId: result.InviteId, Invite: result.InviteBearer, ExpireMillis: expires,
+		SeatsFull: result.SeatsFull, ApproverRoles: result.ApproverRoles,
 	}
 }
 
