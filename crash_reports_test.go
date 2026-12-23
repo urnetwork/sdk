@@ -354,7 +354,9 @@ func TestCrashReportPromptShowsOnlyWhenACrashReportWaits(t *testing.T) {
 		sessionLock.Lock()
 		session = true
 		sessionLock.Unlock()
-		poll <- time.Time{}
+		// closed and not sent: a controller that first looks for the session
+		// after this no longer waits for the poll
+		close(poll)
 		waitForCrashReportSnapshot(t, vc, func(s *CrashReportSnapshot) bool { return s.ShowPrompt })
 	})
 

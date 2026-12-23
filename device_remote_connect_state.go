@@ -197,16 +197,16 @@ func (self *DeviceRemote) deliverConnectState() {
 }
 
 // The device's report of its connect location (reverse rpc).
-func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRemoteConnectLocation) {
+func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRemoteConnectLocation, arrival deviceRemoteReportArrival) {
 	if deviceRemoteLocation == nil {
 		deviceRemoteLocation = newDeviceRemoteConnectLocation(nil)
 	}
 	deliver := func() bool {
 		defer self.lockCommand()()
 
-		if self.hasPendingConnectStateWithLock() {
-			// made before the device had the pending write, which tells its
-			// own state as it ends
+		if self.hasPendingConnectStateWithLock() || self.reportPredatesWriteWithLock(arrival, "Destination") {
+			// made before the device had the pending write, or the one sent
+			// since the report arrived, which tells its own state as it ends
 			return false
 		}
 		self.lastKnownState.Location.Set(deviceRemoteLocation)
@@ -220,13 +220,13 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 }
 
 // The device's report of whether connect is enabled (reverse rpc).
-func (self *DeviceRemote) connectEnabledReported(connectEnabled bool) {
+func (self *DeviceRemote) connectEnabledReported(connectEnabled bool, arrival deviceRemoteReportArrival) {
 	deliver := func() bool {
 		defer self.lockCommand()()
 
-		if self.hasPendingConnectStateWithLock() {
-			// made before the device had the pending write, which tells its
-			// own state as it ends
+		if self.hasPendingConnectStateWithLock() || self.reportPredatesWriteWithLock(arrival, "Destination") {
+			// made before the device had the pending write, or the one sent
+			// since the report arrived, which tells its own state as it ends
 			return false
 		}
 		self.lastKnownState.ConnectEnabled.Set(connectEnabled)
