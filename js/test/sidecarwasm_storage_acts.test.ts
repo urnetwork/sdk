@@ -20,6 +20,7 @@ const names = [
   "TestStorageMovesAreListedAndThePersons",
   "TestIndexedDbCountsTheJournal",
   "TestPageApprovalGateFollowsAJoin",
+  "TestWaitingPageTellsOfItsStores",
   "TestPageLetsGoOfARetiredReplica",
 ];
 

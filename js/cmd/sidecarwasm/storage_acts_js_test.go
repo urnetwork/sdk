@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 // The export's directory the fake core writes, as a store names one.
@@ -502,6 +503,41 @@ func TestStorageActsAreThePersons(t *testing.T) {
 	call(`"op":"app_storage_cap","cap":"none","confirmed":true`, "unavailable", "")
 	if code := exportCode(request); code != "unavailable" {
 		t.Errorf("an export by a waiting browser: %s", code)
+	}
+}
+
+// A waiting page is told of the stores it may join, and where its browser keeps no store, of that; one that awaits no
+// store is told of neither.
+func TestWaitingPageTellsOfItsStores(t *testing.T) {
+	told := func(network *pageNetwork) string {
+		view := &sidecarworker.AdmissionView{State: "waiting"}
+		network.waiting(view)
+		text, err := json.Marshal(view)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	stores, none := pageWaitingStores, pageKeepsNoIsland
+	defer func() { pageWaitingStores, pageKeepsNoIsland = stores, none }()
+	network := &pageNetwork{memberDevice: true}
+	pageWaitingStores = func(asked *pageNetwork) []*sidecarworker.AdmissionStore {
+		if asked != network {
+			t.Error("another network's stores were asked for")
+		}
+		return []*sidecarworker.AdmissionStore{{Number: "11111"}}
+	}
+	pageKeepsNoIsland = func(asked *pageNetwork) bool { return asked == network }
+	if got := told(network); got != `{"state":"waiting","stores":[{"number":"11111"}],"no_island":true}` {
+		t.Error(got)
+	}
+	pageWaitingStores, pageKeepsNoIsland = stores, none
+	if got := told(&pageNetwork{local: &sidecar.Sidecar{}}); got != `{"state":"waiting"}` {
+		t.Error(got)
+	}
+	pageWaitingStores, pageKeepsNoIsland = nil, nil
+	if got := told(network); got != `{"state":"waiting"}` {
+		t.Error(got)
 	}
 }
 
