@@ -86,8 +86,10 @@ func releaseStage(phase string) {
 	case "plan":
 		out := path("packaging/release")
 		mkdir(out)
-		// Old assets must never be uploaded by a later nullglob loop.
+		// Old assets must never be uploaded by a later nullglob loop, and the
+		// library list of an earlier release names bytes this one replaces.
 		must(os.RemoveAll(filepath.Join(out, "assets")))
+		must(os.RemoveAll(filepath.Join(out, "native.json")))
 		state := releasePlan{Version: packageVersion(), StartedAt: time.Now(), Registries: map[string]bool{}}
 		for _, r := range registryOrder {
 			enabled := hasCredential(r)
