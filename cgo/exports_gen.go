@@ -36902,6 +36902,24 @@ func urnet_sidecar_mail_unblock(self C.uint64_t, key *C.char, callback_result C.
 	self_.Unblock(goString(key), callback_)
 }
 
+//export urnet_sidecar_mail_unsubscribe_on_approval
+func urnet_sidecar_mail_unsubscribe_on_approval(self C.uint64_t, messageId *C.char, listener_on_mail_approval C.urnet_sidecar_mail_approval_cb, listener_user_data unsafe.Pointer, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_unsubscribe_on_approval")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_unsubscribe_on_approval")
+	if !ok {
+		return
+	}
+	var listener_ sdk.SidecarMailApprovalListener
+	if listener_on_mail_approval != nil {
+		listener_ = &cAdapterSidecarMailApprovalListener{cbOnMailApproval: listener_on_mail_approval, userData: listener_user_data}
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.UnsubscribeOnApproval(goString(messageId), listener_, callback_)
+}
+
 //export urnet_sidecar_mail_withdraw_approval
 func urnet_sidecar_mail_withdraw_approval(self C.uint64_t, approvalId *C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_mail_withdraw_approval")

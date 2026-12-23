@@ -614,7 +614,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
 		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
-		"SidecarMail.SendOnApproval", "SidecarMail.CreateAddressOnApproval", "SidecarMail.WithdrawApproval",
+		"SidecarMail.SendOnApproval", "SidecarMail.CreateAddressOnApproval", "SidecarMail.UnsubscribeOnApproval", "SidecarMail.WithdrawApproval",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
 		"SidecarSearchHandle.Cancel",
@@ -705,7 +705,7 @@ func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 func TestSidecarMailApprovalBindings(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	g.emitType(testingPreferenceType(t, g, "SidecarMail"))
-	for _, name := range []string{"SendOnApproval", "CreateAddressOnApproval"} {
+	for _, name := range []string{"SendOnApproval", "CreateAddressOnApproval", "UnsubscribeOnApproval"} {
 		method := testingPreferenceExport(t, g, "SidecarMail", name)
 		var output strings.Builder
 		g.hppCallable(&output, method, "SidecarMail")

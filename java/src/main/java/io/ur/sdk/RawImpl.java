@@ -1976,6 +1976,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_mail_send_on_approval(long a0, String a1, Raw.urnet_sidecar_mail_approval_cb a2, Pointer a3, Raw.urnet_sidecar_result_cb a4, Pointer a5);
     void urnet_sidecar_mail_set_receiver_enabled(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_mail_unblock(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
+    void urnet_sidecar_mail_unsubscribe_on_approval(long a0, String a1, Raw.urnet_sidecar_mail_approval_cb a2, Pointer a3, Raw.urnet_sidecar_result_cb a4, Pointer a5);
     byte urnet_sidecar_mail_withdraw_approval(long a0, String a1);
     Pointer urnet_sidecar_mail_book_add_group_members(long a0, String a1, PointerByReference a2);
     long urnet_sidecar_mail_book_add_listener(long a0, Raw.urnet_sidecar_mail_book_cb a1, Pointer a2);
@@ -4800,6 +4801,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_mail_send_on_approval(long a0, String a1, Raw.urnet_sidecar_mail_approval_cb a2, Pointer a3, Raw.urnet_sidecar_result_cb a4, Pointer a5) { part6.urnet_sidecar_mail_send_on_approval(a0, a1, a2, a3, a4, a5); }
   public void urnet_sidecar_mail_set_receiver_enabled(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part6.urnet_sidecar_mail_set_receiver_enabled(a0, a1, a2, a3); }
   public void urnet_sidecar_mail_unblock(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part6.urnet_sidecar_mail_unblock(a0, a1, a2, a3); }
+  public void urnet_sidecar_mail_unsubscribe_on_approval(long a0, String a1, Raw.urnet_sidecar_mail_approval_cb a2, Pointer a3, Raw.urnet_sidecar_result_cb a4, Pointer a5) { part6.urnet_sidecar_mail_unsubscribe_on_approval(a0, a1, a2, a3, a4, a5); }
   public byte urnet_sidecar_mail_withdraw_approval(long a0, String a1) { return part6.urnet_sidecar_mail_withdraw_approval(a0, a1); }
   public Pointer urnet_sidecar_mail_book_add_group_members(long a0, String a1, PointerByReference a2) { return part6.urnet_sidecar_mail_book_add_group_members(a0, a1, a2); }
   public long urnet_sidecar_mail_book_add_listener(long a0, Raw.urnet_sidecar_mail_book_cb a1, Pointer a2) { return part6.urnet_sidecar_mail_book_add_listener(a0, a1, a2); }

@@ -2310,6 +2310,7 @@ EXPORTS
 	urnet_sidecar_mail_send_on_approval
 	urnet_sidecar_mail_set_receiver_enabled
 	urnet_sidecar_mail_unblock
+	urnet_sidecar_mail_unsubscribe_on_approval
 	urnet_sidecar_mail_withdraw_approval
 	urnet_sidecar_migrations_approve_settings
 	urnet_sidecar_migrations_list
