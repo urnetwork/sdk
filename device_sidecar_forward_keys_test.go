@@ -418,7 +418,7 @@ func TestForwardPromotionSurvivesAKill(t *testing.T) {
 // answer.
 func TestForwardFloorRoundTrips(t *testing.T) {
 	store := newTestingForwardKeyStore()
-	floor := newDeviceForwardKeys(&deviceForwardSecrets{store: store}, connect.NewId()).floor()
+	floor := newDeviceForwardKeys(&deviceForwardSecrets{store: store}, connect.NewId()).floor(deviceForwardFloorItem)
 	if n, chain, err := floor.Load(); n != 0 || chain != nil || err != nil {
 		t.Errorf("an absent floor read %d, %x, %v", n, chain, err)
 	}
