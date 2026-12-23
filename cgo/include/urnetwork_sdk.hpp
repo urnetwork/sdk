@@ -2306,6 +2306,7 @@ inline constexpr const char* SidecarPlanMachineTooOld = "too_old";
 inline constexpr const char* SidecarPlanMachineUnavailable = "unavailable";
 inline constexpr const char* SidecarPlanNext = "next";
 inline constexpr const char* SidecarPlanNow = "now";
+inline constexpr const char* SidecarPlanRunNotHere = "run_not_here";
 inline constexpr const char* SidecarPlanSkipped = "skipped";
 inline constexpr const char* SidecarPlanTodo = "todo";
 inline constexpr const char* SidecarPlanUnknown = "unknown";
