@@ -4480,6 +4480,7 @@ void urnet_sidecar_mail_receive_network_mail_here(uint64_t self, urnet_sidecar_r
 void urnet_sidecar_mail_replace_mail_record_key(uint64_t self, const char* replacement, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_send(uint64_t self, const char* draft_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_send_on_approval(uint64_t self, const char* draft_json, urnet_sidecar_mail_approval_cb listener_on_mail_approval, void* listener_user_data, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_mail_set_contact_addresses(uint64_t self, const char* addresses_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_set_receiver_enabled(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_unblock(uint64_t self, const char* key, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_unsubscribe_on_approval(uint64_t self, const char* message_id, urnet_sidecar_mail_approval_cb listener_on_mail_approval, void* listener_user_data, urnet_sidecar_result_cb callback_result, void* callback_user_data);

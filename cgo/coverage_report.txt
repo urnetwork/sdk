@@ -2277,6 +2277,7 @@ urnet_sidecar_mail_receive_network_mail_here <- SidecarMail.ReceiveNetworkMailHe
 urnet_sidecar_mail_replace_mail_record_key <- SidecarMail.ReplaceMailRecordKey
 urnet_sidecar_mail_send <- SidecarMail.Send
 urnet_sidecar_mail_send_on_approval <- SidecarMail.SendOnApproval
+urnet_sidecar_mail_set_contact_addresses <- SidecarMail.SetContactAddresses
 urnet_sidecar_mail_set_receiver_enabled <- SidecarMail.SetReceiverEnabled
 urnet_sidecar_mail_unblock <- SidecarMail.Unblock
 urnet_sidecar_mail_unsubscribe_on_approval <- SidecarMail.UnsubscribeOnApproval

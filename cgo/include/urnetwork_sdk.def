@@ -2309,6 +2309,7 @@ EXPORTS
 	urnet_sidecar_mail_replace_mail_record_key
 	urnet_sidecar_mail_send
 	urnet_sidecar_mail_send_on_approval
+	urnet_sidecar_mail_set_contact_addresses
 	urnet_sidecar_mail_set_receiver_enabled
 	urnet_sidecar_mail_unblock
 	urnet_sidecar_mail_unsubscribe_on_approval
