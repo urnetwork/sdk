@@ -198,6 +198,8 @@ type sidecarThreadLive struct {
 	callIds []string
 	waiting []*SidecarThreadRow
 	waits   []*SidecarThreadWait
+	// of the rows in waiting, which no window counts
+	waitingVersion int64
 
 	// facts of the run the notes take up
 	running          bool
@@ -1213,6 +1215,8 @@ func (self *sidecarThreadLive) awaitWithLock(row *SidecarThreadRow) {
 	row.node.runId = self.runId
 	row.order = sidecarThreadOrder{isLive: true, place: self.place}
 	self.statusKey = ""
+	self.waitingVersion += 1
+	row.Version = self.waitingVersion
 	self.waiting = append(slices.Clone(self.waiting), row)
 }
 
@@ -1224,6 +1228,8 @@ func (self *sidecarThreadLive) waitingWithLock(is func(row *SidecarThreadRow) bo
 }
 
 func (self *sidecarThreadLive) setWaitingWithLock(held *SidecarThreadRow, row *SidecarThreadRow) {
+	self.waitingVersion += 1
+	row.Version = self.waitingVersion
 	self.waiting = slices.Clone(self.waiting)
 	self.waiting[slices.Index(self.waiting, held)] = row
 }

@@ -60,14 +60,18 @@ type sidecarComputePlansSettings struct {
 	// How long its sheet opens again after a restart: the person was away to pay
 	// it. Later it would open over something else.
 	SavedSheetAge time.Duration
+	// How long after a payment's answer was lost it can't be made again, however
+	// often it is checked. A store or a bank can take minutes to send a charge.
+	UnknownPaymentHold time.Duration
 }
 
 func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
 	return &sidecarComputePlansSettings{
-		view:            defaultSidecarViewSettings(),
-		HandoffTimeout:  30 * time.Second,
-		SavedPaymentAge: 24 * time.Hour,
-		SavedSheetAge:   30 * time.Minute,
+		view:               defaultSidecarViewSettings(),
+		HandoffTimeout:     30 * time.Second,
+		SavedPaymentAge:    24 * time.Hour,
+		SavedSheetAge:      30 * time.Minute,
+		UnknownPaymentHold: 10 * time.Minute,
 	}
 }
 
@@ -133,8 +137,8 @@ const (
 	// read what is missing again
 	SidecarComputeActRetry = "retry"
 	// read whether a payment that was begun went through. It never pays, and
-	// nothing is sold on the sheet until it is known: a quiet button, with Done
-	// as the main one
+	// nothing is sold on the sheet until it is known or PayAgain: a quiet button,
+	// with Done as the main one
 	SidecarComputeActCheck = "check"
 )
 
@@ -242,16 +246,23 @@ type sidecarComputePlansState struct {
 	creditsLowered bool
 
 	purchase sidecarComputePurchase
+	// the payments the sheets went on from, for as long as they are looked for
+	earlier []sidecarComputeEarlier
 	// it is being read whether the purchase went through, as the person asked, or
 	// why the last such read did not answer
 	checking     bool
 	checkErrorId string
 	// the balance before the credits were bought, nil when it could not be read
-	before  *sidecarComputeAmounts
+	before *sidecarComputeAmounts
+	// the balance as last read while credits are waited for, nil before that
+	amounts *sidecarComputeAmounts
 	invoice *sidecarComputeInvoice
 	// when the page or the invoice expires, 0 for never
 	expiresMillis int64
 	expired       bool
+	// from when a payment that no one can tell of may be paid again, 0 once that
+	// is past and for any other
+	againMillis int64
 
 	requestState   string
 	requestErrorId string
@@ -313,6 +324,8 @@ type SidecarComputePlansViewController struct {
 	purchaseSends sidecarViewSends
 	// the end of the page or the invoice shown
 	expireAsks sidecarViewAsks
+	// the time until a payment that no one can tell of may be paid again
+	againAsks  sidecarViewAsks
 	otherSends sidecarViewSends
 
 	store     *sidecarComputeStoreRead
@@ -331,8 +344,7 @@ type SidecarComputePlansViewController struct {
 	launchAsks         sidecarViewAsks
 	launchSends        sidecarViewSends
 	// the terms in review, which are started exactly as they came
-	plan   *sidecarComputeLaunchPlan
-	member sidecarComputeMember
+	plan *sidecarComputeLaunchPlan
 }
 
 // What the app read from its store so far, for one handoff.
@@ -403,6 +415,7 @@ func (self *SidecarComputePlansViewController) start() {
 		},
 	))
 	self.waitExpire()
+	self.waitAgain()
 	state := self.current()
 	enclave := sidecarComputeRoleOf(state.sheet) != ""
 	switch {
@@ -446,7 +459,9 @@ func (self *sidecarComputePurchase) waits() bool {
 	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice, SidecarComputePurchaseStorePending, SidecarComputePurchaseCrediting:
 		return true
 	case SidecarComputePurchaseFailed:
-		return self.money == SidecarComputeMoneyUnknown
+		// one that took money too: support can put it right. That is a plan's
+		// today, as no store sells credits, and credits would be read for as well
+		return self.unsettled()
 	}
 	return false
 }
@@ -550,6 +565,17 @@ func (self *SidecarComputePlansViewController) Open(sheet string, action string)
 		switch sheet {
 		case SidecarComputeSheetNone, SidecarComputeSheetPlans, SidecarComputeSheetCredits:
 			self.open(sheet, action, "")
+		}
+	})
+}
+
+// Opens the plans with one of them chosen (SidecarComputePlanRow.Plan), for a
+// link that names it. It buys nothing. One that can't be bought here stays chosen
+// and says why, and an id of no compute plan opens nothing.
+func (self *SidecarComputePlansViewController) OpenPlan(plan string) {
+	self.do(func() {
+		if slices.Contains(sidecarComputeTiers, plan) {
+			self.open(SidecarComputeSheetPlans, "enclave", plan)
 		}
 	})
 }
@@ -727,8 +753,14 @@ func (self *sidecarComputePlansState) payAnotherWay() {
 	self.clearFailure()
 	switch self.purchase.state {
 	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice, SidecarComputePurchaseSignIn:
-		self.clearPurchase()
+		self.leavePurchase()
 	}
+}
+
+// Goes on from the payment, which is still looked for.
+func (self *sidecarComputePlansState) leavePurchase() {
+	self.keepEarlier()
+	self.clearPurchase()
 }
 
 func (self *sidecarComputePlansState) clearPurchase() {
@@ -739,6 +771,8 @@ func (self *sidecarComputePlansState) clearPurchase() {
 	self.invoice = nil
 	self.expired = false
 	self.expiresMillis = 0
+	self.againMillis = 0
+	self.amounts = nil
 }
 
 // Clears what an earlier press said, when nothing hangs on it.
@@ -807,7 +841,7 @@ func (self *sidecarComputePlansState) closeSheet() {
 	switch self.purchase.state {
 	case SidecarComputePurchaseDone, SidecarComputePurchaseNotPaid, SidecarComputePurchaseFailed, SidecarComputePurchaseStore,
 		SidecarComputePurchaseSignIn:
-		if self.purchase.unsettled() && !self.purchase.paid() {
+		if self.purchase.unsettled() {
 			// the next sheet must not sell it again as if nothing had been pressed
 			break
 		}
@@ -843,7 +877,7 @@ func (self *SidecarComputePlansViewController) changed() {
 	self.refresh(false)
 }
 
-// Reads the catalog, and the balance with it while credits are waited for. A
+// Reads the catalog, and the balance with it while credits are looked for. A
 // change that comes while a read is out is read once after it.
 func (self *SidecarComputePlansViewController) refresh(asked bool) {
 	if self.refreshAsks.asking() && !asked {
@@ -855,10 +889,13 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 		state.read.begin(asked)
 	})
 	asking := self.current()
-	purchase, before, checking := asking.purchase, asking.before, asking.checking
+	purchase, checking, askTime := asking.purchase, asking.checking, time.Now()
+	waits := purchase.credits != 0 && purchase.waits()
+	looks := waits || slices.ContainsFunc(asking.earlier, func(earlier sidecarComputeEarlier) bool { return earlier.credits != 0 })
 	type answer struct {
-		catalog *sidecarComputeCatalog
-		amounts *sidecarComputeAmounts
+		catalog    *sidecarComputeCatalog
+		amounts    *sidecarComputeAmounts
+		amountsErr error
 	}
 	sidecarViewAsk(self.sidecarView, &self.refreshAsks, func(ctx context.Context) (answer, error) {
 		catalog, err := self.source.tiers(ctx)
@@ -866,9 +903,13 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 			return answer{}, err
 		}
 		read := answer{catalog: catalog.readable()}
-		if purchase.credits != 0 && purchase.waits() && before != nil {
+		if looks {
 			// without it the credits are still waited for, and the plans still show
-			read.amounts, _ = self.source.balance(ctx)
+			read.amounts, read.amountsErr = self.source.balance(ctx)
+		}
+		if !waits {
+			// the payment on the sheet has nothing to do with it
+			read.amountsErr = nil
 		}
 		return read, nil
 	}, func(read answer, err error) {
@@ -885,8 +926,21 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 		} else {
 			self.setCatalog(read.catalog)
 			self.settle(purchase.purchaseId, read.amounts, asking.expired)
+			if read.amountsErr == nil {
+				if waits {
+					self.movePurchase(purchase.purchaseId, func(state *sidecarComputePlansState, _ *sidecarComputePurchase) {
+						state.amounts = read.amounts
+					})
+				}
+				self.release(purchase.purchaseId, askTime)
+			}
 			if checking {
-				self.checked(purchase.purchaseId)
+				self.change(func(state *sidecarComputePlansState) {
+					state.checking = false
+					if read.amountsErr != nil {
+						state.checkErrorId, _ = sidecarComputeActErrorOf(read.amountsErr)
+					}
+				})
 			}
 		}
 		if self.refreshAgain {
@@ -902,6 +956,9 @@ func (self *SidecarComputePlansViewController) setCatalog(catalog *sidecarComput
 			return &state.read
 		}, self.answeredAt, func() bool {
 			state.catalog = catalog
+			state.earlier = slices.DeleteFunc(slices.Clone(state.earlier), func(earlier sidecarComputeEarlier) bool {
+				return earlier.networkId != catalog.networkId
+			})
 			if state.purchase.networkId != "" && state.purchase.networkId != catalog.networkId {
 				// one kept from another network's sign-in
 				state.clearPurchase()
@@ -914,37 +971,169 @@ func (self *SidecarComputePlansViewController) setCatalog(catalog *sidecarComput
 }
 
 // Says that a payment went through once the catalog or the balance shows it.
-// expired is whether its page had expired before they were read: one that they
-// don't show by then was not paid.
+// expired is whether its page had expired before they were read. One that they
+// don't show by then may still have been paid at the last moment, which the
+// service can take minutes to hear of: no one can tell yet.
+//
+// An earlier payment that they show is told of first, on the sheet: what is
+// there may be from it, and the page of the one after it can still take money. A
+// press that did not go through ends here too, since that may be why.
 func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts *sidecarComputeAmounts, expired bool) {
+	now := time.Now()
+	self.change(func(state *sidecarComputePlansState) {
+		state.earlier = slices.DeleteFunc(slices.Clone(state.earlier), func(earlier sidecarComputeEarlier) bool {
+			return self.settings.SavedPaymentAge <= sidecarComputeElapsed(earlier.leftTime, now)
+		})
+	})
 	state := self.current()
 	purchase := state.purchase
-	if purchase.purchaseId != purchaseId || !purchase.waits() && !purchase.unsettled() {
+	if purchase.purchaseId != purchaseId {
 		return
 	}
-	paid := state.catalog.paid()
+	shown := purchase.waits() && state.shows(purchase.plan, purchase.credits, state.before, amounts)
+	earlier := state.earlierShown(amounts)
+	// one payment came, and it may be either's
+	either := shown && earlier != nil && earlier.plan == purchase.plan
+	if either && purchase.credits != 0 && amounts.off(state.before, purchase.credits) < amounts.off(earlier.before, earlier.credits) {
+		earlier = nil
+	}
 	switch {
-	case purchase.plan != "" && paid != nil && paid.tier == purchase.plan,
-		purchase.credits != 0 && amounts.credited(state.before, purchase.credits):
+	case earlier != nil && purchase.givesWay() && (!shown || either):
+		if state.sheet != SidecarComputeSheetNone && sidecarComputeRoleOf(state.sheet) == "" {
+			self.showEarlier(earlier)
+			if earlier.credits != 0 {
+				self.countFrom(amounts)
+			}
+		}
+	case shown:
+		pageOpen := either && purchase.state == SidecarComputePurchaseBrowser && !state.expired
 		self.finishPurchase(purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
-	case !expired || purchase.state != SidecarComputePurchaseBrowser:
-	case purchase.credits != 0 && (amounts == nil || state.before == nil):
-		// the balance can't say it, before or now
+		if pageOpen {
+			self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+				purchase.pageOpen = true
+			})
+		}
+		if purchase.credits != 0 {
+			self.countFrom(amounts)
+		}
+	case expired && purchase.state == SidecarComputePurchaseBrowser:
 		self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyUnknown, SidecarComputeErrorUnanswered)
-	default:
-		self.finishPurchase(purchaseId, SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, SidecarComputeErrorNone)
 	}
 }
 
-// The person asked whether a payment went through, and the plans answered. Where
-// they still don't show one that no one can tell of, the person may pay again,
-// and is told to wait first.
-func (self *SidecarComputePlansViewController) checked(purchaseId int64) {
+// Says that an earlier payment went through, in the place of what the sheet has.
+func (self *SidecarComputePlansViewController) showEarlier(earlier *sidecarComputeEarlier) {
+	self.purchaseId += 1
+	purchase := sidecarComputePurchase{
+		purchaseId: self.purchaseId, plan: earlier.plan, credits: earlier.credits, method: earlier.method,
+		networkId: earlier.networkId, startTime: earlier.leftTime,
+	}
 	self.change(func(state *sidecarComputePlansState) {
-		state.checking = false
-		if state.purchase.purchaseId == purchaseId && state.purchase.state == SidecarComputePurchaseFailed {
-			state.purchase.checked = true
+		state.earlier = slices.DeleteFunc(slices.Clone(state.earlier), func(other sidecarComputeEarlier) bool {
+			return other == *earlier
+		})
+		state.leavePurchase()
+		state.purchase = purchase
+	})
+	self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+}
+
+// The credits that came are told of: the ones still looked for come on top.
+func (self *SidecarComputePlansViewController) countFrom(amounts *sidecarComputeAmounts) {
+	if amounts == nil {
+		return
+	}
+	self.change(func(state *sidecarComputePlansState) {
+		state.earlier = slices.Clone(state.earlier)
+		for i := range state.earlier {
+			state.earlier[i].before = amounts
 		}
+	})
+}
+
+// What was read does not show a payment that no one can tell of. Long enough
+// after it, one whose page expired was not paid, and any other may be paid again
+// if the person says so. After a day it is not waited for any more. askTime is
+// when it was read: a slow answer says nothing of the time since.
+func (self *SidecarComputePlansViewController) release(purchaseId int64, askTime time.Time) {
+	state := self.current()
+	purchase := state.purchase
+	since := sidecarComputeElapsed(purchase.startTime, askTime)
+	if purchase.purchaseId != purchaseId || !purchase.unsettled() || purchase.paid() || since < self.settings.UnknownPaymentHold {
+		return
+	}
+	if purchase.pageEnded && (purchase.credits == 0 || state.before != nil) {
+		// credits can't be seen without the balance from before them
+		self.change((*sidecarComputePlansState).keepEarlier)
+		self.finishPurchase(purchaseId, SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, SidecarComputeErrorNone)
+		return
+	}
+	self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+		purchase.released = true
+		state.againMillis = 0
+		if self.settings.SavedPaymentAge <= since {
+			state.clearPurchase()
+			*purchase = state.purchase
+		}
+	})
+}
+
+// Says from when a payment that no one can tell of may be paid again, and reads
+// at that time whether it went through.
+func (self *SidecarComputePlansViewController) waitAgain() {
+	purchase := self.current().purchase
+	if !purchase.unsettled() || purchase.paid() {
+		return
+	}
+	left := self.settings.UnknownPaymentHold - sidecarComputeElapsed(purchase.startTime, time.Now())
+	againMillis := int64(0)
+	if 0 < left {
+		againMillis = sidecarComputeFullMinute(time.Now().Add(left))
+	}
+	self.change(func(state *sidecarComputePlansState) {
+		state.againMillis = againMillis
+	})
+	if left <= 0 {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.againAsks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, left)
+	}, func(bool, error) {
+		if self.current().purchase.purchaseId != purchase.purchaseId {
+			return
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			state.againMillis = 0
+		})
+		self.refresh(false)
+	})
+}
+
+// How long from start to end, by the device's own count or by its clock, whichever
+// says more: the count stands still while a device sleeps, and a clock can be set
+// back.
+func sidecarComputeElapsed(start time.Time, end time.Time) time.Duration {
+	return max(end.Sub(start), end.Round(0).Sub(start.Round(0)))
+}
+
+// The first full minute that is not before at: an app shows a time without its
+// seconds, and what was waited for must be true then.
+func sidecarComputeFullMinute(at time.Time) int64 {
+	const minuteMillis = int64(time.Minute / time.Millisecond)
+	return (at.UnixMilli() + minuteMillis - 1) / minuteMillis * minuteMillis
+}
+
+// The person says to pay again, for a payment that took money or may have
+// (SidecarComputePurchase.CanPayAgain). This buys nothing: the sheet then sells,
+// at its own price and with its own button. A payment that shows up later is
+// still told of.
+func (self *SidecarComputePlansViewController) PayAgain(purchaseId int64) {
+	self.do(func() {
+		purchase := self.current().purchase
+		if purchase.purchaseId != purchaseId || !purchase.canPayAgain() {
+			return
+		}
+		self.change((*sidecarComputePlansState).leavePurchase)
 	})
 }
 
@@ -1167,6 +1356,9 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 	case SidecarComputeReasonNone:
 	case SidecarComputeReasonMayNotBuy:
 		return ready(SidecarComputeActRequest)
+	case SidecarComputeReasonNoPrice:
+		// no button: the plan's row says that its price isn't available
+		return sidecarComputeButton{reason: reason}
 	default:
 		return off(act, reason)
 	}
@@ -1199,12 +1391,12 @@ func (self *SidecarComputePlansViewController) beginPurchase(purchase sidecarCom
 	purchase.purchaseId = self.purchaseId
 	purchase.state = SidecarComputePurchaseChecking
 	purchase.money = SidecarComputeMoneyNo
-	purchase.startMillis = time.Now().UnixMilli()
+	purchase.startTime = time.Now()
 	if catalog := self.current().catalog; catalog != nil {
 		purchase.networkId = catalog.networkId
 	}
 	self.change(func(state *sidecarComputePlansState) {
-		state.clearPurchase()
+		state.leavePurchase()
 		state.purchase = purchase
 	})
 	return purchase.purchaseId
@@ -1228,14 +1420,37 @@ func (self *SidecarComputePlansViewController) finishPurchase(purchaseId int64, 
 			// it went through, and a later answer does not undo it
 			return
 		}
+		pageEnded, expireTime := purchase.state == SidecarComputePurchaseBrowser && state.expired, time.UnixMilli(state.expiresMillis)
 		purchase.state = purchaseState
 		purchase.money = money
 		purchase.errorId = errorId
 		purchase.url = ""
+		purchase.released = false
+		purchase.pageEnded = false
+		if purchaseState == SidecarComputePurchaseDone {
+			now := time.Now()
+			purchase.pageOpen = slices.ContainsFunc(state.earlier, func(earlier sidecarComputeEarlier) bool { return earlier.pageOpen(now) })
+			state.earlier = slices.DeleteFunc(slices.Clone(state.earlier), func(earlier sidecarComputeEarlier) bool {
+				// its plan is on, whichever of them paid for it
+				return earlier.plan != "" && earlier.plan == purchase.plan
+			})
+		}
 		state.invoice = nil
 		state.expiresMillis = 0
 		state.expired = false
+		state.againMillis = 0
+		if purchase.unsettled() && !purchase.paid() {
+			// a store's sheet can be open for long, and charge at its end. A page
+			// takes nothing after its own
+			now := time.Now()
+			purchase.startTime = now
+			if pageEnded {
+				purchase.pageEnded = true
+				purchase.startTime = now.Add(-max(0, now.Sub(expireTime)))
+			}
+		}
 	})
+	self.waitAgain()
 }
 
 func (self *SidecarComputePlansViewController) buyPlan(plan string, offerId string) {
@@ -1309,6 +1524,7 @@ func (self *SidecarComputePlansViewController) resume() {
 		}
 		if errorId != SidecarComputeErrorNone {
 			self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
+			self.settle(purchase.purchaseId, nil, false)
 			return
 		}
 		self.movePurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
@@ -1427,6 +1643,12 @@ func (self *SidecarComputePlansViewController) payCredits(purchaseId int64, cred
 		}
 		// only to know the credits when they come: buying goes on without it
 		bought.before, _ = self.source.balance(ctx)
+		fresh := *state
+		fresh.catalog = bought.catalog
+		if fresh.earlierShown(bought.before) != nil {
+			// an earlier payment went through: that is told before another opens
+			return bought, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
+		}
 		page, invoice, err := self.source.buyCredits(ctx, credits, method)
 		if err != nil {
 			return bought, err
@@ -1449,6 +1671,7 @@ func (self *SidecarComputePlansViewController) payCredits(purchaseId int64, cred
 			errorId, _ := sidecarComputeActErrorOf(err)
 			self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
 			self.offerLess(purchaseId, err)
+			self.settle(purchaseId, bought.before, false)
 			return
 		}
 		self.change(func(state *sidecarComputePlansState) {
@@ -1648,6 +1871,7 @@ func (self *SidecarComputePlansViewController) buyInStore(purchase sidecarComput
 	catalog, build := state.catalog, state.build
 	fail := func(errorId string) {
 		self.finishPurchase(purchase.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, errorId)
+		self.settle(purchase.purchaseId, nil, false)
 	}
 	if reason := catalog.planReason(build, purchase.plan); reason != SidecarComputeReasonNone {
 		fail(sidecarComputeReasonError(reason))
@@ -1752,13 +1976,22 @@ func (self *SidecarComputePlansViewController) report(proofId string, proof *sid
 			return
 		}
 		delete(self.proofs, proofId)
+		refusedId := SidecarComputeErrorNone
 		switch reported.status {
 		case PurchaseReportStatusCredited, PurchaseReportStatusAlreadyCredited:
 			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
 		case PurchaseReportStatusWrongNetwork:
-			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidOtherNetwork)
+			refusedId = SidecarComputeErrorPaidOtherNetwork
 		default:
-			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidNotAccepted)
+			refusedId = SidecarComputeErrorPaidNotAccepted
+		}
+		if refusedId != SidecarComputeErrorNone {
+			if proof.purchaseId == 0 {
+				// another payment is on the sheets. The app keeps the proof, and
+				// the next start tells of it: paid for nothing is never kept quiet
+				return
+			}
+			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, refusedId)
 		}
 		kind := SidecarComputeHandoffForget
 		switch reported.finalize {

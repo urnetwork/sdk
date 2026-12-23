@@ -326,6 +326,18 @@ func TestSidecarStorageMoveClashes(t *testing.T) {
 		page.Answer(clash.Version, SidecarMigrationMerge)
 		page.settled()
 		connect.AssertEqual(t, len(page.source.acts), 1)
+
+		// a device that may not answer is told of it and not asked
+		elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver = false })
+		for _, phone := range []bool{false, true} {
+			page.source.set(func() {
+				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}, phone: phone}
+			})
+			page.Refresh()
+			snapshot := page.settled()
+			connect.AssertEqual(t, snapshot.Clash == nil, true)
+			connect.AssertEqual(t, []any{snapshot.Move.StepId, snapshot.Move.OpenClashCount}, []any{SidecarStorageMoveStepClash, int64(1)})
+		}
 	}, migration)
 }
 
@@ -370,7 +382,20 @@ func TestSidecarStorageMoveElsewhere(t *testing.T) {
 		page.source.show(pending)
 		move = page.settled().Move
 		connect.AssertEqual(t, move.NotHere, true)
+		connect.AssertEqual(t, move.NotHereId, SidecarStorageMoveNotHereDevice)
 		connect.AssertEqual(t, move.CanStart, false)
+		page.StartMove(move.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+
+		// a phone's own store waits: the page says so, and offers nothing
+		page.source.set(func() {
+			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{pending}, phone: true}
+		})
+		page.Refresh()
+		move = page.settled().Move
+		connect.AssertEqual(t, move.NotHereId, SidecarStorageMoveNotHerePhone)
+		connect.AssertEqual(t, move.CanStart || move.CanPause || move.CanResume, false)
 		page.StartMove(move.PlanVersion, "")
 		page.settled()
 		connect.AssertEqual(t, len(page.source.acts), 0)

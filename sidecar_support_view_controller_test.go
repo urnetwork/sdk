@@ -485,6 +485,10 @@ func TestSidecarSupportViewDropsEverythingOnceThePersonLeft(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ComposerId, SidecarSupportComposerHidden)
 		connect.AssertEqual(t, len(tab.holder.rows), 0)
 		connect.AssertEqual(t, tab.Save(), "")
+		// and nothing typed after that is kept
+		tab.SetDraft("typed too late")
+		connect.AssertEqual(t, tab.typedNow(), "")
+		connect.AssertEqual(t, tab.settled().CanSend, false)
 		tab.write("mine")
 		tab.settled()
 		connect.AssertEqual(t, len(tab.source.sent), 0)

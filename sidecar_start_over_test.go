@@ -25,6 +25,8 @@ import (
 	"testing"
 	"time"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -80,6 +82,11 @@ func newTestStartOverWorld(t *testing.T) *testStartOverWorld {
 	})
 	world.ctx, world.deviceApi = newTestApi(t, device)
 	world.deviceApi.SetByJwt(deviceToken)
+	state := NewAsyncLocalState(t.TempDir())
+	t.Cleanup(state.Close)
+	world.space.asyncLocalState = state
+	// the person whose device client that is
+	world.signIn(t, credentialTestUserId)
 	return world
 }
 
@@ -113,6 +120,17 @@ func (self *testStartOverWorld) enroll(t *testing.T, local *Sidecar) string {
 		t.Fatalf("GetSidecarId %v for %s", sidecarId, result.Value)
 	}
 	return result.Value
+}
+
+func testStartOverId(text string) sidecar.Id {
+	id, _ := sidecar.ParseId(text)
+	return id
+}
+
+// The app is signed in as memberId, "" for a sign-in that names nobody.
+func (self *testStartOverWorld) signIn(t *testing.T, memberId string) {
+	t.Helper()
+	signInTestSidecarWorld(t, self.testSidecarWorld, testStartOverId(credentialTestNetworkId), memberId)
 }
 
 // Calls the bound StartOverAsNewDevice and answers its one result.
@@ -244,6 +262,66 @@ func TestSidecarStartOverAsNewDeviceThenEnrollsANewDevice(t *testing.T) {
 	world.requireNewDevice(t, local, oldSidecarId)
 }
 
+// A lost sidecar is started over for its own person alone, and so is its new device enrolled.
+func TestSidecarStartOverAsNewDeviceIsForThePersonSignedIn(t *testing.T) {
+	world := newTestStartOverWorld(t)
+	local, oldSidecarId := world.lose(t)
+	for _, memberId := range []string{sidecar.NewId().String(), ""} {
+		world.signIn(t, memberId)
+		requireTestStartOverRefused(t, world, local, SidecarErrorOtherMember)
+	}
+	world.signIn(t, credentialTestUserId)
+	if result := world.startOver(t, local); !result.Ok || result.Value != oldSidecarId {
+		t.Fatalf("its own person's start over: %+v", result)
+	}
+
+	own := world.deviceApi
+	_, world.deviceApi = newTestApi(t, newTestSessionServer(func(request testSessionRequest) (int, any) {
+		t.Errorf("%s was asked for another member", request.path)
+		return http.StatusNotFound, nil
+	}))
+	world.deviceApi.SetByJwt(credentialTestJwt(t, gojwt.MapClaims{
+		"network_id": credentialTestNetworkId, "user_id": sidecar.NewId().String(), "client_id": sidecar.NewId().String(),
+		"device_id": credentialTestDeviceId,
+	}))
+	before := world.startOverFiles(t)
+	if _, err := local.enrollWithDeviceApi(t.Context(), world.deviceApi); !errors.Is(err, sidecar.ErrSidecarOtherMember) {
+		t.Fatalf("another member's enrollment answered %v", err)
+	}
+	requireSameTestStateFiles(t, before, world.startOverFiles(t))
+	world.requireWaiting(t, local, oldSidecarId)
+
+	world.deviceApi = own
+	world.requireNewDevice(t, local, oldSidecarId)
+}
+
+// The core asks for the client beside the person, and takes a client of no other sign-in.
+func TestSidecarSignedInPersonHoldsItsOwnClient(t *testing.T) {
+	world := newTestStartOverWorld(t)
+	state := world.space.GetAsyncLocalState().GetLocalState()
+	for _, c := range []struct {
+		networkId string
+		clientId  string
+	}{
+		{networkId: credentialTestNetworkId, clientId: credentialTestClientId},
+		{networkId: sidecar.NewId().String()},
+	} {
+		if err := state.SetByClientJwt(credentialTestJwt(t, gojwt.MapClaims{
+			"network_id": c.networkId, "user_id": credentialTestUserId, "client_id": credentialTestClientId, "device_id": credentialTestDeviceId,
+		})); err != nil {
+			t.Fatal(err)
+		}
+		networkId, signIn := sidecarSignedInPerson(world.space)
+		want := sidecar.SidecarSignIn{MemberId: testStartOverId(credentialTestUserId)}
+		if c.clientId != "" {
+			want.ClientId = testStartOverId(c.clientId)
+		}
+		if networkId.String() != credentialTestNetworkId || signIn != want {
+			t.Errorf("signed in as %+v of %s, not %+v", signIn, networkId, want)
+		}
+	}
+}
+
 // An app closed between the confirmation and the new enrollment reopens on the network that waits for its new device,
 // whose enrollment then commits.
 func TestSidecarStartOverAsNewDeviceSurvivesARestartBeforeEnrolling(t *testing.T) {
@@ -367,6 +445,7 @@ func TestSidecarStartOverResultCodes(t *testing.T) {
 		{sidecar.ErrSidecarKeystoreLost, SidecarCodeStartOverInstanceLost},
 		{sidecar.ErrSidecarRevoked, SidecarCodeStartOverRevoked},
 		{sidecar.ErrSidecarActMode, SidecarCodeStartOverRefused},
+		{fmt.Errorf("start over: %w", sidecar.ErrSidecarOtherMember), SidecarErrorOtherMember},
 		{sidecar.ErrSidecarClosed, SidecarCodeStartOverNotReady},
 		{fmt.Errorf("moving the network: %w", sidecar.ErrSidecarRevoked), SidecarCodeStartOverRevoked},
 		{context.Canceled, SidecarCodeStartOverRetry},

@@ -231,7 +231,7 @@ func (self *sidecarComputeCatalog) readable() *sidecarComputeCatalog {
 		switch {
 		case plan.name == "" || plan.monthNanoUsd < 0:
 			continue
-		case compute && (plan.tier != id || plan.monthNanoUsd == 0 || plan.computeCredits <= 0):
+		case compute && (plan.tier != id || plan.computeCredits <= 0):
 			continue
 		case !compute && plan.tier != "":
 			continue
@@ -485,6 +485,9 @@ const (
 	SidecarComputeReasonNotSoldHere = "not_sold_here"
 	// the store does not have the plan
 	SidecarComputeReasonStoreMissing = "store_missing"
+	// the service did not say the plan's price, or that of the plan in force, which
+	// it must be larger than. Its row says so (SidecarComputePriceMissing)
+	SidecarComputeReasonNoPrice = "no_price"
 )
 
 // Why the plan can't be bought here now, "" when it can. A plan another store
@@ -505,13 +508,17 @@ func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId 
 		return SidecarComputeReasonBetaBuild
 	case build.market == "":
 		return SidecarComputeReasonNotSoldHere
+	case plan.monthNanoUsd == 0:
+		return SidecarComputeReasonNoPrice
 	}
 	if paid != nil {
 		current := self.plan(paid.tier)
-		if current == nil {
+		switch {
+		case current == nil:
 			return SidecarComputeReasonNoPlan
-		}
-		if plan.monthNanoUsd <= current.monthNanoUsd {
+		case current.monthNanoUsd == 0:
+			return SidecarComputeReasonNoPrice
+		case plan.monthNanoUsd <= current.monthNanoUsd:
 			return SidecarComputeReasonSmallerPlan
 		}
 	}
@@ -531,7 +538,7 @@ func (self *sidecarComputeCatalog) changeNanoUsd(build sidecarComputeBuild, plan
 		return 0
 	}
 	plan, current := self.plan(planId), self.plan(paid.tier)
-	if plan == nil || current == nil {
+	if plan == nil || current == nil || plan.monthNanoUsd == 0 || current.monthNanoUsd == 0 {
 		return 0
 	}
 	return max(0, plan.monthNanoUsd-current.monthNanoUsd)
@@ -683,7 +690,7 @@ func (self *sidecarComputeCatalog) requestPrompt(build sidecarComputeBuild, requ
 	case paid == nil:
 		return sidecarComputePrompt{sheet: SidecarComputeSheetPlans, plan: plan.tier}
 	}
-	if current := self.plan(paid.tier); current == nil || plan.monthNanoUsd <= current.monthNanoUsd {
+	if current := self.plan(paid.tier); current == nil || plan.monthNanoUsd != 0 && plan.monthNanoUsd <= current.monthNanoUsd {
 		return none
 	}
 	return sidecarComputePrompt{sheet: SidecarComputeSheetUpgrade, plan: plan.tier}

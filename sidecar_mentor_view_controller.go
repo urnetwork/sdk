@@ -98,10 +98,10 @@ type SidecarMentorSnapshot struct {
 	// of the choice below, for Choose
 	Revision int64 `json:"revision"`
 	// the mentor's model, "none" where there is none by choice, "" for an agent
-	// that has none of its own and follows Default
+	// that has none of its own and follows DefaultMentor
 	Mentor string `json:"mentor"`
 	// the member's default, "none" for none
-	Default string `json:"default"`
+	DefaultMentor string `json:"default"`
 	// nil for no suggestion, and where it is the mentor already
 	Suggestion *SidecarMentorSuggestion `json:"suggestion"`
 	// the choice that waits to be accepted, nil for none
@@ -200,14 +200,14 @@ func (self *SidecarMentorViewController) AddListener(listener SidecarMentorListe
 func (self *SidecarMentorViewController) GetSnapshot() *SidecarMentorSnapshot {
 	state, version, _ := self.since(0)
 	snapshot := &SidecarMentorSnapshot{
-		Version: version, Read: state.read.snapshot(), Revision: state.revision, Default: SidecarMentorNone, Terms: state.review.shown,
+		Version: version, Read: state.read.snapshot(), Revision: state.revision, DefaultMentor: SidecarMentorNone, Terms: state.review.shown,
 		Review: state.review.snapshot(state.read.answered, true),
 	}
 	if held := state.held; held != nil {
 		if held.agent != nil {
 			snapshot.Agent, snapshot.Worker = sidecarShownText(held.agent.name), sidecarShownText(held.agent.model)
 		}
-		snapshot.Default = held.defaultMentor()
+		snapshot.DefaultMentor = held.defaultMentor()
 		snapshot.Mentor = held.mentor()
 		snapshot.Suggestion = held.suggestion()
 	}

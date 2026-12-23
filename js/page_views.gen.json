@@ -128,6 +128,533 @@
       "rows.text_byte_limit"
     ]
   },
+  "privacy": {
+    "params": [],
+    "actions": {
+      "decide": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
+          }
+        ]
+      },
+      "erase": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSection": {
+        "params": [
+          {
+            "name": "section_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "loading",
+      "busy",
+      "device_only",
+      "list_unavailable",
+      "saved_unavailable",
+      "rewrite_pending",
+      "rescan_pending",
+      "team_delivery_pending",
+      "note_id",
+      "question_count",
+      "decided_count",
+      "kept_count",
+      "saved_count",
+      "split",
+      "entries",
+      "entries.key",
+      "entries.index",
+      "entries.section_id",
+      "entries.kind",
+      "entries.state",
+      "entries.label",
+      "entries.masked_context",
+      "entries.tail",
+      "entries.run",
+      "entries.place",
+      "entries.decided_by",
+      "entries.decided_ms",
+      "entries.destination",
+      "entries.first_seen_ms",
+      "entries.last_used_ms",
+      "entries.kept",
+      "entries.can_redact",
+      "entries.can_keep",
+      "entries.can_redact_all",
+      "entries.can_erase",
+      "entries.recommended",
+      "entries.note_id",
+      "entries.caveats",
+      "entries.caveats.kind",
+      "entries.caveats.provider",
+      "entries.caveats.model",
+      "entries.caveats.label",
+      "entries.caveats.at_ms",
+      "entries.caveats.possible",
+      "entries.caveats.rotate",
+      "saved",
+      "saved.key",
+      "saved.index",
+      "saved.section_id",
+      "saved.kind",
+      "saved.state",
+      "saved.label",
+      "saved.masked_context",
+      "saved.tail",
+      "saved.run",
+      "saved.place",
+      "saved.decided_by",
+      "saved.decided_ms",
+      "saved.destination",
+      "saved.first_seen_ms",
+      "saved.last_used_ms",
+      "saved.kept",
+      "saved.can_redact",
+      "saved.can_keep",
+      "saved.can_redact_all",
+      "saved.can_erase",
+      "saved.recommended",
+      "saved.note_id",
+      "saved.caveats",
+      "saved.caveats.kind",
+      "saved.caveats.provider",
+      "saved.caveats.model",
+      "saved.caveats.label",
+      "saved.caveats.at_ms",
+      "saved.caveats.possible",
+      "saved.caveats.rotate"
+    ]
+  },
+  "runPlan": {
+    "params": [
+      {
+        "name": "agent_id",
+        "kind": "text"
+      },
+      {
+        "name": "run_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "closeStep": {
+        "params": []
+      },
+      "loadEarlier": {
+        "params": []
+      },
+      "loadNextItems": {
+        "params": []
+      },
+      "loadPreviousItems": {
+        "params": []
+      },
+      "openStep": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "refreshItems": {
+        "params": []
+      },
+      "setItemsAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setItemsCell": {
+        "params": [
+          {
+            "name": "cell",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setItemsCellCount": {
+        "params": [
+          {
+            "name": "count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setItemsSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      },
+      "setItemsState": {
+        "params": [
+          {
+            "name": "items_state",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "agent",
+      "run",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "status",
+      "status.state",
+      "status.goal",
+      "status.kind",
+      "status.finished",
+      "status.total",
+      "status.failed",
+      "status.unit",
+      "status.added",
+      "status.has_open",
+      "status.open",
+      "status.has_done_24h",
+      "status.done_24h",
+      "status.has_agents_running",
+      "status.agents_running",
+      "status.time_left_seconds",
+      "status.bar",
+      "status.fraction",
+      "status.failed_fraction",
+      "status.segments",
+      "status.segments.state",
+      "status.segments.fraction",
+      "status.outcome",
+      "status.activity",
+      "status.activity_text",
+      "status.last_active_at_millis",
+      "status.running_count",
+      "status.waits",
+      "status.waits.key",
+      "status.waits.cause",
+      "status.waits.on",
+      "status.waits.started_at_millis",
+      "status.needs_you",
+      "status.devices_offline",
+      "status.extra_runs",
+      "size",
+      "has_plan",
+      "goal_revision",
+      "batch_key",
+      "steps",
+      "steps.key",
+      "steps.version",
+      "steps.group",
+      "steps.number",
+      "steps.state",
+      "steps.title",
+      "steps.note",
+      "steps.after",
+      "steps.critical",
+      "steps.blocked_by",
+      "steps.later",
+      "steps.skeleton",
+      "steps.estimate_minutes",
+      "steps.fraction",
+      "steps.has_count",
+      "steps.finished",
+      "steps.total",
+      "steps.unit",
+      "steps.has_items",
+      "steps.items",
+      "steps.items.todo",
+      "steps.items.doing",
+      "steps.items.blocked",
+      "steps.items.done",
+      "steps.items.failed",
+      "steps.items.skipped",
+      "groups",
+      "groups.id",
+      "groups.count",
+      "truncated",
+      "omitted_count",
+      "needs_you_kind",
+      "needs_you_key",
+      "holds",
+      "holds.key",
+      "holds.parked",
+      "holds.tool",
+      "holds.on",
+      "closed",
+      "end_unknown",
+      "changes",
+      "changes.key",
+      "changes.revision",
+      "changes.at_millis",
+      "changes.goal",
+      "changes.new_goal",
+      "changes.done",
+      "changes.failed",
+      "changes.skipped",
+      "changes.blocked",
+      "changes.added",
+      "changes.removed",
+      "changes.running_count",
+      "changes.whole",
+      "changes.steps",
+      "changes.steps.key",
+      "changes.steps.version",
+      "changes.steps.group",
+      "changes.steps.number",
+      "changes.steps.state",
+      "changes.steps.title",
+      "changes.steps.note",
+      "changes.steps.after",
+      "changes.steps.critical",
+      "changes.steps.blocked_by",
+      "changes.steps.later",
+      "changes.steps.skeleton",
+      "changes.steps.estimate_minutes",
+      "changes.steps.fraction",
+      "changes.steps.has_count",
+      "changes.steps.finished",
+      "changes.steps.total",
+      "changes.steps.unit",
+      "changes.steps.has_items",
+      "changes.steps.items",
+      "changes.steps.items.todo",
+      "changes.steps.items.doing",
+      "changes.steps.items.blocked",
+      "changes.steps.items.done",
+      "changes.steps.items.failed",
+      "changes.steps.items.skipped",
+      "changes.changed_keys",
+      "earlier_goals",
+      "earlier_goals.key",
+      "earlier_goals.goal",
+      "earlier_goals.closed_at_millis",
+      "earlier_goals.counts",
+      "earlier_goals.counts.todo",
+      "earlier_goals.counts.doing",
+      "earlier_goals.counts.blocked",
+      "earlier_goals.counts.done",
+      "earlier_goals.counts.failed",
+      "earlier_goals.counts.skipped",
+      "has_earlier",
+      "earlier_read",
+      "items",
+      "items.step_key",
+      "items.read",
+      "items.read.state",
+      "items.read.stale",
+      "items.read.can_retry",
+      "items.read.refreshing",
+      "items.read.updated_at_millis",
+      "items.read.error_id",
+      "items.state",
+      "items.search",
+      "items.cells",
+      "items.cells.state",
+      "items.cells.count",
+      "items.cell",
+      "items.list",
+      "items.list.count",
+      "items.list.total_count",
+      "items.list.has_older",
+      "items.list.has_newer",
+      "items.list.older",
+      "items.list.newer",
+      "items.list.reset",
+      "items.list.edits",
+      "items.list.edits.start",
+      "items.list.edits.removed",
+      "items.list.edits.added",
+      "items.rows",
+      "items.rows.key",
+      "items.rows.version",
+      "items.rows.state",
+      "items.rows.name",
+      "items.rows.note",
+      "items.elsewhere"
+    ],
+    "lists": {
+      "items.list": "items.rows"
+    }
+  },
+  "runPrivacy": {
+    "params": [
+      {
+        "name": "run",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "decide": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSection": {
+        "params": [
+          {
+            "name": "section_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "loading",
+      "busy",
+      "device_only",
+      "list_unavailable",
+      "saved_unavailable",
+      "rewrite_pending",
+      "rescan_pending",
+      "team_delivery_pending",
+      "note_id",
+      "question_count",
+      "decided_count",
+      "kept_count",
+      "saved_count",
+      "split",
+      "entries",
+      "entries.key",
+      "entries.index",
+      "entries.section_id",
+      "entries.kind",
+      "entries.state",
+      "entries.label",
+      "entries.masked_context",
+      "entries.tail",
+      "entries.run",
+      "entries.place",
+      "entries.decided_by",
+      "entries.decided_ms",
+      "entries.destination",
+      "entries.first_seen_ms",
+      "entries.last_used_ms",
+      "entries.kept",
+      "entries.can_redact",
+      "entries.can_keep",
+      "entries.can_redact_all",
+      "entries.can_erase",
+      "entries.recommended",
+      "entries.note_id",
+      "entries.caveats",
+      "entries.caveats.kind",
+      "entries.caveats.provider",
+      "entries.caveats.model",
+      "entries.caveats.label",
+      "entries.caveats.at_ms",
+      "entries.caveats.possible",
+      "entries.caveats.rotate",
+      "saved",
+      "saved.key",
+      "saved.index",
+      "saved.section_id",
+      "saved.kind",
+      "saved.state",
+      "saved.label",
+      "saved.masked_context",
+      "saved.tail",
+      "saved.run",
+      "saved.place",
+      "saved.decided_by",
+      "saved.decided_ms",
+      "saved.destination",
+      "saved.first_seen_ms",
+      "saved.last_used_ms",
+      "saved.kept",
+      "saved.can_redact",
+      "saved.can_keep",
+      "saved.can_redact_all",
+      "saved.can_erase",
+      "saved.recommended",
+      "saved.note_id",
+      "saved.caveats",
+      "saved.caveats.kind",
+      "saved.caveats.provider",
+      "saved.caveats.model",
+      "saved.caveats.label",
+      "saved.caveats.at_ms",
+      "saved.caveats.possible",
+      "saved.caveats.rotate"
+    ]
+  },
   "storage": {
     "params": [],
     "actions": {
@@ -164,6 +691,7 @@
       "part.cap_byte_count",
       "part.disk_byte_count",
       "part.disk_free_byte_count",
+      "part.cap_choices",
       "sync",
       "sync.state_id",
       "sync.holder_name",

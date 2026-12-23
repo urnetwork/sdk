@@ -42,6 +42,30 @@ func sidecarThreadRowsOf(live *sidecarThreadLive, kind string) []*SidecarThreadR
 	return slices.DeleteFunc(live.view().rows, func(row *SidecarThreadRow) bool { return row.Kind != kind })
 }
 
+// An app keeps the words of an approval by its row's key and version, and the
+// person approves those words: no two approvals may share both, whatever run or
+// start of the events they are of.
+func TestSidecarThreadNoTwoWaitingRowsShareAKeyAndAVersion(t *testing.T) {
+	live := newSidecarThreadLive(defaultSidecarThreadSettings())
+	texts := map[string]string{}
+	for i, runId := range []string{sidecarTestThreadRunId, sidecarTestThreadRunId, "another run"} {
+		start := &sidecarThreadStart{agentId: sidecarTestThreadAgentId, runId: runId}
+		start.standing = append(start.standing, sidecarThreadEventOf(fmt.Appendf(nil, `{"type":"approval_pending","approvalId":"p%d","kind":"send","text":"send %d"}`, i, i)))
+		live.begin(start)
+		waiting := foldSidecarThreadOn(live, fmt.Sprintf(`{"type":"approval_pending","approvalId":"q%d","kind":"send","text":"send more %d"}`, i, i)).facts.waiting
+		if len(waiting) != 2 {
+			t.Fatalf("%d wait in start %d", len(waiting), i)
+		}
+		for _, row := range waiting {
+			held := fmt.Sprintf("%s at %d", row.Key, row.Version)
+			if text, ok := texts[held]; ok || row.Version == 0 {
+				t.Errorf("%s is of %q and of %q", held, text, row.Approval.Text)
+			}
+			texts[held] = row.Approval.Text
+		}
+	}
+}
+
 func TestSidecarThreadOneAnswerIsItsTextAndItsStatus(t *testing.T) {
 	live := foldSidecarThread(
 		`{"type":"agent_start","agent":"a1"}`,

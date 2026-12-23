@@ -606,6 +606,8 @@ typedef void (*urnet_sidecar_mail_compose_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_compose(urnet_sidecar_mail_compose_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_group_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_group(urnet_sidecar_mail_group_cb cb, void* user_data);
+typedef void (*urnet_sidecar_mail_inbox_edit_cb)(void* user_data);
+void urnet_invoke_sidecar_mail_inbox_edit(urnet_sidecar_mail_inbox_edit_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_inbox(urnet_sidecar_mail_inbox_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_indexer_cb)(void* user_data);
@@ -760,6 +762,8 @@ typedef void (*urnet_sidecar_team_deleted_cb)(void* user_data, const char* netwo
 void urnet_invoke_sidecar_team_deleted(urnet_sidecar_team_deleted_cb cb, void* user_data, const char* network_id);
 typedef void (*urnet_sidecar_team_domains_view_cb)(void* user_data);
 void urnet_invoke_sidecar_team_domains_view(urnet_sidecar_team_domains_view_cb cb, void* user_data);
+typedef void (*urnet_sidecar_team_join_view_cb)(void* user_data);
+void urnet_invoke_sidecar_team_join_view(urnet_sidecar_team_join_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
 void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data);
 typedef void (*urnet_sidecar_team_people_view_cb)(void* user_data);

@@ -26,6 +26,8 @@ package sdk
 //	          while it is not at the newest.
 //	waiting   Snapshot.Waiting has the approvals and dialogs that wait on the
 //	          person, whole. Show them apart from the rows, such as over the prompt.
+//	          They come with each snapshot: one with the Key and Version of the last
+//	          is the same, so an app reads its text again only when it changed.
 //	          Once answered they are rows, at the place where they were asked.
 //	          Answer them with SidecarHarness.RespondUi and Sidecar's approvals.
 //	output    A tool's row has the end of its output. ReadOutput reads any part of

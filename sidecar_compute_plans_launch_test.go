@@ -331,7 +331,7 @@ func (self *testComputePlansSource) launch(ctx context.Context, plan *sidecarCom
 	return self.launchErr
 }
 
-func (self *testComputePlansSource) disclosure(ctx context.Context, member sidecarComputeMember, provider string, version int64) (*sidecarComputeDisclosure, error) {
+func (self *testComputePlansSource) disclosure(ctx context.Context, provider string, version int64) (*sidecarComputeDisclosure, error) {
 	return &sidecarComputeDisclosure{id: "enclave:" + provider, version: version, summary: "Whoever holds it could read it."}, nil
 }
 

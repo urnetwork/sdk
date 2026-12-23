@@ -128,7 +128,9 @@ type SidecarProgramRow struct {
 	Kind   string `json:"kind"`
 	Source string `json:"source"`
 
-	Favorite      bool                     `json:"favorite"`
+	Favorite bool `json:"favorite"`
+	// with none running, the list's row says neither the agents nor a spend of 0;
+	// and of Source it says an import's alone (DESIGN-UI T13)
 	AgentsRunning int64                    `json:"agents_running"`
 	AgentsTotal   int64                    `json:"agents_total"`
 	Places        *SidecarProgramPlaceList `json:"places"`

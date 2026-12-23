@@ -794,3 +794,21 @@ func newSidecarPlanGoals(encoded []byte, before int64) (goals []*SidecarPlanGoal
 	}
 	return goals, next, true
 }
+
+// A cell of the strip over a step's items: one, or a run of them in the order of
+// the list. Immutable.
+type SidecarPlanCell struct {
+	// a SidecarWorkStep* value: the most urgent among its items
+	State string `json:"state"`
+	Count int64  `json:"count"`
+}
+
+type SidecarPlanCellList struct {
+	exportedList[*SidecarPlanCell]
+}
+
+func NewSidecarPlanCellList() *SidecarPlanCellList {
+	return &SidecarPlanCellList{
+		exportedList: *newExportedList[*SidecarPlanCell](),
+	}
+}

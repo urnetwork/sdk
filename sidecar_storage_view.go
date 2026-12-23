@@ -24,13 +24,15 @@ type sidecarStorageView struct {
 	// that way was used since, for a store in the backup or out of it as
 	// BackupApplied says
 	backupTold bool
-	nowMillis  int64
+	// the device is a phone
+	phone     bool
+	nowMillis int64
 }
 
 // The part that could not be read, nil where it was.
 func (self *sidecarStorageView) unread(part string) *sidecarStorageUnavailable {
 	for _, unavailable := range self.Unavailable {
-		if unavailable.Part == part {
+		if unavailable.Part == part && !unavailable.isAnswer() {
 			return unavailable
 		}
 	}
@@ -56,6 +58,7 @@ func (self *SidecarStorage) view() *sidecarStorageView {
 		sidecarStorageState: self.toldWithLock(),
 		backupHosted:        self.backupHost != nil,
 		backupTold:          self.backupApplied,
+		phone:               self.phone,
 		nowMillis:           self.now().UnixMilli(),
 	}
 	if self.export != nil {

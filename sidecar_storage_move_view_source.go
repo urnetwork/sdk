@@ -38,6 +38,7 @@ func (self *sidecarStorageMoveSource) reading() (*sidecarMovesReading, error) {
 		migrations:      view.Migrations,
 		holderName:      sidecarShownName(view.Status.Holder),
 		holderReachable: view.Status.HolderThis || view.Status.HolderReachable,
+		phone:           view.phone,
 	}, err
 }
 

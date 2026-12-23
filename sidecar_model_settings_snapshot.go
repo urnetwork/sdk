@@ -268,6 +268,10 @@ type SidecarModelSettingsSnapshot struct {
 	// the choice is not saved, and can be
 	ResidencyChanged bool `json:"residency_changed"`
 	CanSaveResidency bool `json:"can_save_residency"`
+	// every place that a rule can name, empty while there is no Residency:
+	// EU/EEA, then the countries by their two letters, which an app names and
+	// searches in the person's language
+	Places *StringList `json:"places"`
 	// the team's own rule, which holds beside the person's, nil for none
 	TeamResidency *SidecarModelResidency `json:"team_residency"`
 	// what any rule but anywhere turns off: the providers whose machines no
@@ -301,7 +305,7 @@ func (self *SidecarModelSettingsViewController) GetSnapshotSince(heldVersion int
 func (self *sidecarModelSettingsState) snapshot(version int64, held *sidecarModelSettingsState, allowMaxCount int) *SidecarModelSettingsSnapshot {
 	snapshot := &SidecarModelSettingsSnapshot{
 		Version: version, Read: self.rules.read.snapshot(), ModelsRead: self.catalogRead.snapshot(), Picks: NewSidecarModelPickRowList(),
-		CacheRows: NewSidecarModelCacheRowList(), UnnamedHolders: NewStringList(), NoTeeProviders: NewStringList(), Exits: NewSidecarModelExitList(),
+		CacheRows: NewSidecarModelCacheRowList(), Places: NewStringList(), UnnamedHolders: NewStringList(), NoTeeProviders: NewStringList(), Exits: NewSidecarModelExitList(),
 		ErrorAct: self.errorAct, ErrorId: self.errorId,
 	}
 	rules := self.rules.now()
@@ -428,6 +432,7 @@ func (self *sidecarModelSettingsState) showResidency(rules *sidecar.InferModelsS
 	if saved == nil {
 		return
 	}
+	snapshot.Places.addAll(sidecarModelPlaces()...)
 	snapshot.ResidencySaved = newSidecarModelResidency(saved)
 	snapshot.Residency = snapshot.ResidencySaved
 	if draft := self.residency; draft != nil {

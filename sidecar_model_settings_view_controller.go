@@ -403,7 +403,8 @@ func (self *SidecarModelSettingsViewController) SetResidencyRule(rule string) {
 	})
 }
 
-// Adds a place of GetPlaces to the rule, or takes it off, for SaveResidency.
+// Adds a place of the snapshot's Places to the rule, or takes it off, for
+// SaveResidency.
 func (self *SidecarModelSettingsViewController) SetResidencyPlace(place string, on bool) {
 	self.draftResidency(func(draft *sidecarModelResidency) {
 		if slices.Contains(draft.places, place) != on && (!on || slices.Contains(sidecarModelPlaces(), place)) {
@@ -449,15 +450,6 @@ func (self *SidecarModelSettingsViewController) SaveResidency() {
 			}
 		})
 	})
-}
-
-// Every place that a rule of where models may run can name: EU/EEA, then the
-// countries by their two letters, which an app names and searches in the
-// person's language.
-func (self *SidecarModelSettingsViewController) GetPlaces() *StringList {
-	places := NewStringList()
-	places.addAll(sidecarModelPlaces()...)
-	return places
 }
 
 // -- the allowed models

@@ -290,6 +290,7 @@ func TestSidecarModelSettingsResidency(t *testing.T) {
 		// what a rule turns off, each company once
 		connect.AssertEqual(t, snapshot.UnnamedHolders.getAll(), []string{"Chutes", "nearai"})
 		connect.AssertEqual(t, snapshot.NoTeeProviders.getAll(), []string{"openrouter"})
+		connect.AssertEqual(t, snapshot.Places.getAll(), sidecarModelPlaces())
 
 		vc.SetResidencyRule(SidecarModelResidencyAllow)
 		vc.SaveResidency()

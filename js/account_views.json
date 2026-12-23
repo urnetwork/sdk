@@ -4,8 +4,8 @@
   },
   "computePlans": {
     "unversioned": [
-      "advanceSuggestion", "choose", "dismiss", "handoffDone", "manageRenewal", "open", "openRequest", "proceed", "refresh", "restoreState",
-      "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
+      "advanceSuggestion", "choose", "dismiss", "handoffDone", "manageRenewal", "open", "openPlan", "openRequest", "payAgain", "proceed", "refresh",
+      "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
     ],
     "left_out": {
       "chooseEnclave": "an enclave is started by a device the network approved",
@@ -17,10 +17,12 @@
       "searchSellers": "an enclave is started by a device the network approved",
       "setEnclaveName": "an enclave is started by a device the network approved",
       "setEnclaveShape": "an enclave is started by a device the network approved",
-      "setMember": "for the terms of an enclave, which a browser does not start",
       "setReserve": "an enclave is started by a device the network approved",
       "storeProduct": "a browser has no store",
       "storeSubscription": "a browser has no store"
     }
+  },
+  "teamJoin": {
+    "unversioned": ["join", "openTeam", "refresh", "setInvite"]
   }
 }
