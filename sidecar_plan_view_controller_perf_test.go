@@ -86,6 +86,32 @@ func TestPlanScrollingTenThousandItemsReadsEachPageOnce(t *testing.T) {
 	})
 }
 
+// The strip of 10,000 items comes with their first page, and scrolling them reads
+// it no more.
+func TestPlanAStripOfTenThousandItemsIsOneRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPlanBatchSource(10000)
+		app := newTestPlanApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.keepNone = true
+		app.vc.Start()
+		app.vc.SetItemsCellCount(48)
+		sidecarViewSettle()
+		app.vc.OpenStep("batch")
+		sidecarViewSettle()
+		if reads, cells := len(source.queries()), app.read().Items.Cells.Len(); reads != 1 || cells != 48 {
+			t.Fatalf("%d reads for %d cells", reads, cells)
+		}
+		for range 5 {
+			app.vc.LoadNextItems()
+			sidecarViewSettle()
+		}
+		if reads := len(source.queries()); reads != 6 {
+			t.Fatalf("%d reads", reads)
+		}
+	})
+}
+
 // A report costs the same with 200 items to a step and with 10,000.
 func TestPlanAReportCostsTheSameWithAnyItems(t *testing.T) {
 	measure := func(itemCount int) (cost sidecarUpdateCost) {

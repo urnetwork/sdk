@@ -349,6 +349,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarPlanItem{},
 		sdk.SidecarPlanGoal{},
 		sdk.SidecarPlanItems{},
+		sdk.SidecarPlanCell{},
 		sdk.SidecarPlanSnapshot{},
 		sdk.SidecarProgramCount{},
 		sdk.SidecarProgramFileAgent{},
