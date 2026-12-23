@@ -64,6 +64,8 @@ type subscriptionStateVector struct {
 		} `json:"other_plan"`
 		// OtherPlanNoticeShows
 		OtherPlanShows bool `json:"other_plan_shows"`
+		// GuestSignIn*, left out for ""
+		GuestSignIn string `json:"guest_sign_in"`
 	} `json:"want"`
 }
 
@@ -106,7 +108,7 @@ func TestSubscriptionStateVectors(t *testing.T) {
 		}
 		// as in a build sold in no app store, on any platform this test runs on
 		// (TestOtherPlanNoticeInAppStoreBuilds has the others)
-		state := subscriptionStateFor(balance, details, vector.CryptoPaySupported, "", now.UnixMilli())
+		state := subscriptionStateFor(balance, details, vector.CryptoPaySupported, "", vector.ClosedOtherPlanId, now.UnixMilli())
 
 		want := vector.Want
 		if state.TrialKnown != want.TrialKnown {
@@ -172,6 +174,9 @@ func TestSubscriptionStateVectors(t *testing.T) {
 		if got := OtherPlanNoticeShows(state.OtherPlan, vector.ClosedOtherPlanId); got != want.OtherPlanShows {
 			t.Errorf("%s: other plan shows %t, want %t", vector.Name, got, want.OtherPlanShows)
 		}
+		if state.GuestSignIn != want.GuestSignIn {
+			t.Errorf("%s: guest sign-in %q, want %q", vector.Name, state.GuestSignIn, want.GuestSignIn)
+		}
 	}
 }
 
@@ -206,6 +211,31 @@ func TestSubscriptionDetailAutoRenewWire(t *testing.T) {
 		}
 		if back.AutoRenew != c.wantRenew || back.AutoRenewKnown != c.wantKnown {
 			t.Errorf("%s round trip %s: renew %t known %t", c.wire, encoded, back.AutoRenew, back.AutoRenewKnown)
+		}
+	}
+}
+
+// A month bought beside other paid time says so (paid_ahead), also after this
+// sdk encodes the detail for the c abi. An older server sends no field.
+func TestSubscriptionDetailPaidAheadWire(t *testing.T) {
+	for wire, want := range map[string]bool{
+		`{"store":"stripe","cadence":"monthly","paid_ahead":true}`: true,
+		`{"store":"stripe","cadence":"monthly"}`:                   false,
+	} {
+		var detail SubscriptionDetail
+		if err := json.Unmarshal([]byte(wire), &detail); err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(&detail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back SubscriptionDetail
+		if err := json.Unmarshal(encoded, &back); err != nil {
+			t.Fatal(err)
+		}
+		if detail.PaidAhead != want || back.PaidAhead != want {
+			t.Errorf("%s: paid ahead %t, after a round trip %t, want %t", wire, detail.PaidAhead, back.PaidAhead, want)
 		}
 	}
 }

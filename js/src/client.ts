@@ -15,6 +15,11 @@ export * from "./api_error_kind";
 export * from "./idempotent_operation";
 // a sign-up that resumes with its key after its answer was lost (SDK-W2)
 export * from "./sign_up_resume";
+// what is said about hosted proxies once they are part of Pro, for the browser
+// extension's service worker, whose proxy is one
+export * from "./utils/hosted_proxies";
+// what it shows between a sign-in and Connect then, and what Pro costs
+export * from "./utils/pro_step";
 export {
   URNetworkApiClient,
   createURNetworkApiClient,

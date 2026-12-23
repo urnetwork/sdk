@@ -68,7 +68,7 @@ func TestOtherPlanNoticeInAppStoreBuilds(t *testing.T) {
 	for _, appStore := range []string{"apple", "google"} {
 		for store, manageUrl := range manageUrls {
 			balance := otherPlanTestBalance(store, false, otherPlanTestCreditTime, manageUrl)
-			notice := subscriptionStateFor(balance, nil, false, appStore, now).OtherPlan
+			notice := subscriptionStateFor(balance, nil, false, appStore, "", now).OtherPlan
 			if notice == nil || notice.RenewalOff || notice.MessageKey != otherPlanRenewsMessage(store) {
 				t.Fatalf("%s plan in the %s build: %+v", store, appStore, notice)
 			}

@@ -617,6 +617,31 @@ func TestSnFleetDeviceRunWaitsADayAfterAFailure(t *testing.T) {
 	}
 }
 
+// A device that was heard from is asked again as often as the server said, also after a
+// failure: a whole day more, and the server counts it as gone.
+func TestSnFleetDeviceFailureKeepsTheServersInterval(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	server := &testingFleetServer{work: &snFleetDeviceWork{NextCheckSeconds: 6 * 3600}}
+	device := newTestingFleetDevice(t, server, newTestingFleetSigner(t), &testingFleetMemoryStore{})
+	delays := []time.Duration{}
+	device.sleep = func(ctx context.Context, delay time.Duration) bool {
+		delays = append(delays, delay)
+		if len(delays) == 2 {
+			server.workErr = &connect.HttpStatusError{StatusCode: 503}
+		}
+		if len(delays) == 4 {
+			cancel()
+			return false
+		}
+		return true
+	}
+	device.RunWithContext(ctx, nil)
+	if len(delays) != 4 || delays[1] != 6*time.Hour || delays[2] != 6*time.Hour || delays[3] != 6*time.Hour {
+		t.Fatalf("delays %v", delays)
+	}
+}
+
 type testingFleetListener func(*SnFleetDeviceCheckResult)
 
 func (self testingFleetListener) SnFleetDeviceChecked(result *SnFleetDeviceCheckResult) {
@@ -685,6 +710,118 @@ func TestSnFleetDeviceLeaveStopsSigningEvenIfTheRelayFails(t *testing.T) {
 	}
 }
 
+// A device that left before it ever saw a consent doesn't ask for one: the server takes
+// that as coming back.
+func TestSnFleetDeviceThatLeftDoesNotAskToComeBack(t *testing.T) {
+	ctx := context.Background()
+	server := &testingFleetServer{}
+	device := newTestingFleetDevice(t, server, newTestingFleetSigner(t), &testingFleetMemoryStore{})
+	if _, err := device.LeaveSync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := device.CheckSync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(server.workAsked) != 1 || server.workAsked[0] {
+		t.Fatalf("asked %v", server.workAsked)
+	}
+	// a person who lets it back in is one who asks
+	if err := device.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := device.CheckSync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !server.workAsked[1] {
+		t.Fatalf("asked %v", server.workAsked)
+	}
+}
+
+// Leaving works on a state that can't be read: nothing in it is needed to leave, and a
+// device that can't leave would be stuck in the spot.
+func TestSnFleetDeviceLeavesWithAnUnreadableState(t *testing.T) {
+	store := &testingFleetMemoryStore{saved: "not a state"}
+	server := &testingFleetServer{binding: &snFleetDeviceBinding{Bound: true, ChainId: 964, Netuid: 25, Coordinator: testingFleetCoordinatorHex(), Generation: 3, ValidFromEpoch: 5, ValidToEpoch: 16, CurrentEpoch: 7}}
+	device := newTestingFleetDevice(t, server, newTestingFleetSigner(t), store)
+	outcome, err := device.LeaveSync(context.Background())
+	if err != nil || !outcome.Left || outcome.EffectiveEpoch != 8 || !store.state(t).Left {
+		t.Fatalf("%+v %v, state %+v", outcome, err, store.state(t))
+	}
+}
+
+// A leave whose revocation never reached the chain is asked for again by the server, and
+// the device runs it with its check.
+func TestSnFleetDeviceLeavesAgainWhenAsked(t *testing.T) {
+	ctx := context.Background()
+	store := &testingFleetMemoryStore{}
+	server := &testingFleetServer{binding: &snFleetDeviceBinding{Bound: true, ChainId: 964, Netuid: 25, Coordinator: testingFleetCoordinatorHex(), Generation: 3, ValidFromEpoch: 5, ValidToEpoch: 16, CurrentEpoch: 7}}
+	signer := newTestingFleetSigner(t)
+	device := newTestingFleetDevice(t, server, signer, store)
+	server.work = &snFleetDeviceWork{NextCheckSeconds: 21600, LeaveAgain: true}
+
+	// one that didn't leave isn't taken out by the server's word
+	if result, err := device.CheckSync(ctx); err != nil || result.leftAgain != nil || len(server.leaves) != 0 || store.state(t).Left {
+		t.Fatalf("%+v %v, %d leaves", result, err, len(server.leaves))
+	}
+
+	if _, err := device.LeaveSync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	server.binding.CurrentEpoch = 8
+	result, err := device.CheckSync(ctx)
+	if err != nil || result.leftAgain == nil || result.leftAgain.EffectiveEpoch != 9 || result.NextCheckSeconds != 21600 {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if len(server.leaves) != 2 || server.leaves[1].EffectiveEpoch != 9 || signer.bindings != 0 {
+		t.Fatalf("leaves %+v, signed %d", server.leaves, signer.bindings)
+	}
+}
+
+// A device says which keys it pinned, so the server doesn't choose one that would refuse,
+// and the answer tells the device why it isn't chosen. That changes nothing it keeps.
+func TestSnFleetDeviceSaysItsPins(t *testing.T) {
+	ctx := context.Background()
+	store := &testingFleetMemoryStore{}
+	work := testingFleetWork(t, testingFleetColdkeySeed, testingFleetHotkeySeed, 3)
+	work.Consent = testingFleetConsent(t, testingFleetColdkeySeed, testingFleetNetworkId, 1)
+	server := &testingFleetServer{store: store, work: work}
+	device := newTestingFleetDevice(t, server, newTestingFleetSigner(t), store)
+	if _, err := device.CheckSync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	coldkey, hotkey := testingFleetPublic(t, testingFleetColdkeySeed), testingFleetPublic(t, testingFleetHotkeySeed)
+	for _, row := range []struct {
+		name        string
+		coldkeySeed [32]byte
+		hotkeySeed  [32]byte
+		want        string
+	}{
+		{"the same keys", testingFleetColdkeySeed, testingFleetHotkeySeed, ""},
+		{"another coldkey", testingFleetOtherColdkeySeed, testingFleetHotkeySeed, SnFleetRefusalColdkeyChanged},
+		{"another hotkey", testingFleetColdkeySeed, testingFleetOtherHotkeySeed, SnFleetRefusalHotkeyChanged},
+	} {
+		before := store.state(t)
+		signed := len(server.signatures)
+		server.work = &snFleetDeviceWork{NextCheckSeconds: 21600, Authorization: testingFleetAuthorization(t, row.coldkeySeed, testingFleetPublic(t, row.hotkeySeed), testingFleetNetworkId)}
+		result, err := device.CheckSync(ctx)
+		if err != nil || result.RefusalCode != row.want || result.NextCheckSeconds != 21600 {
+			t.Fatalf("%s: %+v %v", row.name, result, err)
+		}
+		if len(server.signatures) != signed || store.state(t).Coldkey != before.Coldkey || store.state(t).Hotkey != before.Hotkey {
+			t.Fatalf("%s: it posted or changed something", row.name)
+		}
+		asked := server.workArgs[len(server.workArgs)-1]
+		if asked != (snFleetDeviceWorkArgs{Coldkey: snFleetHex(coldkey[:]), Hotkey: snFleetHex(hotkey[:])}) {
+			t.Fatalf("%s: asked %+v", row.name, asked)
+		}
+	}
+	// an authorization that doesn't verify says nothing
+	server.work.Authorization.Signature = "0x" + strings.Repeat("11", 64)
+	if result, err := device.CheckSync(ctx); err != nil || result.RefusalCode != "" {
+		t.Fatalf("%+v %v", result, err)
+	}
+}
+
 // An epoch that turns over during the request gets a new signature, once.
 func TestSnFleetDeviceLeaveAcrossAnEpochBoundary(t *testing.T) {
 	binding := &snFleetDeviceBinding{Bound: true, ChainId: 964, Netuid: 25, Coordinator: testingFleetCoordinatorHex(), Generation: 3, ValidFromEpoch: 5, ValidToEpoch: 16, CurrentEpoch: 7}
@@ -719,7 +856,12 @@ func TestSnFleetDeviceLeaveWithNothingToRevoke(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if !result.Left || signer.revokes != 0 || server.leaves[0].ClientSignature != "" {
+		// the last epoch of a binding holds the device until it's over
+		back := int64(0)
+		if binding != nil {
+			back = 17
+		}
+		if !result.Left || result.EffectiveEpoch != back || signer.revokes != 0 || server.leaves[0].ClientSignature != "" {
 			t.Fatalf("%s: %+v, %d revokes", name, result, signer.revokes)
 		}
 	}

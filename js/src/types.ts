@@ -1277,6 +1277,55 @@ export interface AccountDeletionViewController {
   cancelPage(store: string): Promise<{ url: string; error_id: string }>;
 }
 
+/** An amount of money as the api sends it. */
+export interface PlanChangePrice {
+  /** millionths of the currency's unit (36.67 is 36670000) */
+  amount_micros: number;
+  /** ISO 4217, upper case */
+  currency: string;
+}
+
+/** What the change to yearly screen draws. The amounts and times are null or 0 before the first "ready". */
+export interface PlanChangeState {
+  /**
+   * none: nothing is open. loading: the amounts are being read. load_failed:
+   * they could not be read; open() tries again. ready: the amounts are shown,
+   * and pay() charges amount_due. paying: the payment is on its way. confirm:
+   * the bank asks for a confirmation at confirm_url. changed: the plan is
+   * yearly. past_due: the plan's last payment failed. unavailable: there is no
+   * monthly card plan to change. After the last three the screen closes and
+   * the balance is read again.
+   */
+  phase: "none" | "loading" | "load_failed" | "ready" | "paying" | "confirm" | "changed" | "past_due" | "unavailable";
+  /** what is paid today */
+  amount_due: PlanChangePrice | null;
+  /** what was taken off for the unused days of the month; null for no line */
+  credit: PlanChangePrice | null;
+  /** when the year ends and renews, unix milliseconds */
+  end_time_millis: number;
+  /** what is charged then */
+  renew_price: PlanChangePrice | null;
+  /** the page of the bank's confirmation, in "confirm" */
+  confirm_url: string;
+  /** what happened to the last try, a localizations key; "" for nothing to say */
+  message_key: string;
+}
+
+/** PlanChangeViewController — changes a monthly card plan to yearly; the customer pays the difference now. */
+export interface PlanChangeViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. A payment that was sent is not taken back. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  getState(): PlanChangeState;
+  addPlanChangeListener(cb: (state: PlanChangeState) => void): Unsubscribe;
+  /** reads what is to pay today: when the screen opens, and its Try again */
+  open(): void;
+  /** charges the amount shown; ignored in every phase but "ready", so a double click pays once */
+  pay(): void;
+}
+
 /** AccountPreferencesViewController — the product-updates preference and the epoch earnings email switch. */
 export interface AccountPreferencesViewController {
   /** Releases ownership once; await to join teardown without blocking browser events. */
@@ -1637,6 +1686,8 @@ export interface AccountHost {
   openSubscriptionBalanceViewController(): SubscriptionBalanceViewController;
   /** the delete-account sheet's warning about store subscriptions */
   openAccountDeletionViewController(): AccountDeletionViewController;
+  /** the screen that changes a monthly card plan to yearly */
+  openPlanChangeViewController(): PlanChangeViewController;
   openPointsLeaderboardViewController(): PointsLeaderboardViewController;
 
   getNetworkClients(): Promise<any>;

@@ -2890,6 +2890,44 @@
     }
   },
   {
+    "name": "other plan: two card plans: the failed payment of the one we turned off is not asked for",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "payment_past_due": {
+        "store": "stripe",
+        "fail_time": "2026-12-20T09:00:00Z",
+        "update_payment_url": "https://ur.io/app/subscription"
+      },
+      "card_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "stripe@1797951600000",
+        "store": "stripe",
+        "renewal_off": true,
+        "message_key": "other_plan_card_renewal_off",
+        "cancel_url": "",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
     "name": "other plan: no crypto payment beside a plan: nothing",
     "now": "2026-12-23T00:00:00Z",
     "crypto_pay_supported": true,
@@ -2906,6 +2944,489 @@
       "pro_ending_notification_due": false,
       "other_plan": null,
       "other_plan_shows": false
+    }
+  },
+  {
+    "name": "other plan: a card payment, we turned the other plan's renewal off: its own words",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "card_other_plan": {
+        "store": "gamma",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "gamma@1797951600000",
+        "store": "gamma",
+        "renewal_off": true,
+        "message_key": "other_plan_card_renewal_off",
+        "cancel_url": "",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: a card payment, an App Store plan still renews: its page",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "card_other_plan": {
+        "store": "apple",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://apps.apple.com/account/subscriptions"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "apple@1797951600000",
+        "store": "apple",
+        "renewal_off": false,
+        "message_key": "other_plan_card_renews_apple",
+        "cancel_url": "https://apps.apple.com/account/subscriptions",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: a card payment, a Google Play plan still renews: its page",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "card_other_plan": {
+        "store": "google",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://play.google.com/store/account/subscriptions"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "google@1797951600000",
+        "store": "google",
+        "renewal_off": false,
+        "message_key": "other_plan_card_renews_google",
+        "cancel_url": "https://play.google.com/store/account/subscriptions",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: a card payment, a Gamma plan still renews",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "card_other_plan": {
+        "store": "gamma",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://gamma.example/manage"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "gamma@1797951600000",
+        "store": "gamma",
+        "renewal_off": false,
+        "message_key": "other_plan_card_renews_gamma",
+        "cancel_url": "https://gamma.example/manage",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: a card payment beside a card plan has no words: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "card_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://ur.io/app/subscription"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": null,
+      "other_plan_shows": false
+    }
+  },
+  {
+    "name": "other plan: a Gamma payment's field says nothing yet",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "gamma_other_plan": {
+        "store": "apple",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://apps.apple.com/account/subscriptions"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": null,
+      "other_plan_shows": false
+    }
+  },
+  {
+    "name": "other plan: both payments: the plan that still renews comes before the one we turned off",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "crypto_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T18:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      },
+      "card_other_plan": {
+        "store": "apple",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://apps.apple.com/account/subscriptions"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "apple@1797951600000",
+        "store": "apple",
+        "renewal_off": false,
+        "message_key": "other_plan_card_renews_apple",
+        "cancel_url": "https://apps.apple.com/account/subscriptions",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: both payments: two that still renew: the newer payment's",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "crypto_other_plan": {
+        "store": "google",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T18:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://play.google.com/store/account/subscriptions"
+      },
+      "card_other_plan": {
+        "store": "apple",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://apps.apple.com/account/subscriptions"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "google@1797962400000",
+        "store": "google",
+        "renewal_off": false,
+        "message_key": "other_plan_renews_google",
+        "cancel_url": "https://play.google.com/store/account/subscriptions",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: both payments turned a renewal off: the older payment's first",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "crypto_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T18:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      },
+      "card_other_plan": {
+        "store": "gamma",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "gamma@1797951600000",
+        "store": "gamma",
+        "renewal_off": true,
+        "message_key": "other_plan_card_renewal_off",
+        "cancel_url": "",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: both payments turned a renewal off: closing the older shows the newer",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "crypto_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T18:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      },
+      "card_other_plan": {
+        "store": "gamma",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      }
+    },
+    "details": null,
+    "closed_other_plan_id": "gamma@1797951600000",
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "stripe@1797962400000",
+        "store": "stripe",
+        "renewal_off": true,
+        "message_key": "other_plan_renewal_off",
+        "cancel_url": "",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "other plan: both payments turned a renewal off: closing the newer closes both",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "crypto_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T18:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      },
+      "card_other_plan": {
+        "store": "gamma",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      }
+    },
+    "details": null,
+    "closed_other_plan_id": "stripe@1797962400000",
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "gamma@1797951600000",
+        "store": "gamma",
+        "renewal_off": true,
+        "message_key": "other_plan_card_renewal_off",
+        "cancel_url": "",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": false
+    }
+  },
+  {
+    "name": "other plan: both payments: the failed payment of either store is not asked for",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "crypto_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      },
+      "card_other_plan": {
+        "store": "apple",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T18:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://apps.apple.com/account/subscriptions"
+      },
+      "payment_past_due": {
+        "store": "stripe",
+        "fail_time": "2026-12-22T10:00:00Z"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": {
+        "id": "apple@1797962400000",
+        "store": "apple",
+        "renewal_off": false,
+        "message_key": "other_plan_card_renews_apple",
+        "cancel_url": "https://apps.apple.com/account/subscriptions",
+        "cancel_on_ur_io": false
+      },
+      "other_plan_shows": true
+    }
+  },
+  {
+    "name": "guest: paid, no sign-in yet: asked after the payment",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "paid_without_sign_in": true,
+      "guest": true,
+      "guest_can_pay": true
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": null,
+      "other_plan_shows": false,
+      "guest_sign_in": "after_payment"
+    }
+  },
+  {
+    "name": "guest: an older server: asked before a payment",
+    "now": "2026-12-23T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-23T00:00:00Z",
+      "guest": true
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false,
+      "other_plan": null,
+      "other_plan_shows": false,
+      "guest_sign_in": "before_payment"
     }
   }
 ]

@@ -60,6 +60,15 @@ func (self *snFleetClaimEngineChain) HotkeyUid(ctx context.Context, netuid uint1
 	return int64(uid), registered, err
 }
 
+func (self *snFleetClaimEngineChain) HotkeyOwned(ctx context.Context, hotkey [32]byte) (bool, error) {
+	engine, err := self.engine()
+	if err != nil {
+		return false, err
+	}
+	_, owned, err := engine.chain.ReadHotkeyOwner(ctx, hotkey)
+	return owned, err
+}
+
 // The codes that mean this key can't make the sale, not that something failed: the
 // flow goes on to the top-up.
 func snFleetClaimCannotConvert(code string) bool {
@@ -92,7 +101,7 @@ func (self *snFleetClaimEngineChain) BurnPlan(ctx context.Context, coldkey [32]b
 	if err != nil {
 		return nil, err
 	}
-	plan.Covered = plan.BurnRao+plan.FeeRao+deposit <= uint64(estimate.FreeTaoRao)
+	plan.cover(uint64(estimate.FreeTaoRao), deposit)
 	if !plan.Covered && estimate.CanConvert && !estimate.BurnAlreadyCovered {
 		plan.Convert = estimate
 	}
@@ -132,7 +141,17 @@ func (self *snFleetClaimEngineChain) burnPlanWithoutSale(ctx context.Context, en
 	if err != nil {
 		return nil, err
 	}
-	return &snFleetBurnPlan{BurnRao: burn, FeeRao: fee, Covered: burn+fee+deposit <= balance.FreeRao}, nil
+	plan := &snFleetBurnPlan{BurnRao: burn, FeeRao: fee}
+	plan.cover(balance.FreeRao, deposit)
+	return plan, nil
+}
+
+// Whether the key's TAO pays the burn and the fee with its deposit left over, and what
+// it is short of when it doesn't.
+func (self *snFleetBurnPlan) cover(freeRao uint64, depositRao uint64) {
+	needed := self.BurnRao + self.FeeRao + depositRao
+	self.Covered = needed <= freeRao
+	self.ShortRao = needed - min(needed, freeRao)
 }
 
 func (self *snFleetClaimEngineChain) FleetCommitment(ctx context.Context, netuid uint16, hotkey [32]byte) ([32]byte, bool, error) {
@@ -160,6 +179,9 @@ func (self *snFleetClaimEngineChain) ConvertForBurn(ctx context.Context, coldkey
 	}
 	submission := engine.convertSubmit(ctx, signer, plan.Convert)
 	if submission.Error != nil && submission.TxHash == "" {
+		if submission.Error.Code == BittensorConvertErrorPending {
+			return errSnFleetTransactionPending
+		}
 		return fmt.Errorf("%s: %s", submission.Error.Code, submission.Error.Message)
 	}
 	receipt := engine.convertWait(ctx, submission)
@@ -194,6 +216,11 @@ var (
 	errSnFleetRegisterCheckedFailed = errors.New("the registration can't be checked right now")
 )
 
+// A transaction of this key is in the pool or has just landed, as one sent before the app
+// was closed, and the pool takes no second one with its nonce. So nothing is done twice,
+// and there's something to wait for.
+var errSnFleetTransactionPending = errors.New("an earlier transaction of this key hasn't landed yet")
+
 // register_limit, once everything it checks that can be read says it would pass: the
 // burn within the limit, the key paying the burn and the fee and keeping its deposit,
 // the subnet taking registrations, and the hotkey free and not another coldkey's.
@@ -214,7 +241,14 @@ func (self *snFleetClaimEngineChain) RegisterLimit(ctx context.Context, coldkeyP
 	if err := self.registerWouldPass(ctx, engine, coldkey, netuid, hotkey, limitRao, call); err != nil {
 		return err
 	}
-	return snFleetClaimOutcome(engine.submitCall(ctx, signer, call, nil))
+	outcome, err := engine.submitCall(ctx, signer, call, nil)
+	var refusal *subtensor.SubmitRefusal
+	if errors.As(err, &refusal) {
+		if code, _ := bittensorConvertPoolRefusal(refusal); code == BittensorConvertErrorPending {
+			return errSnFleetTransactionPending
+		}
+	}
+	return snFleetClaimOutcome(outcome, err)
 }
 
 func (self *snFleetClaimEngineChain) registerWouldPass(ctx context.Context, engine *bittensorChainEngine, coldkey [32]byte, netuid uint16, hotkey [32]byte, limitRao uint64, call *subtensor.Call) error {

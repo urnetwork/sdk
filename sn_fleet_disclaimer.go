@@ -48,7 +48,7 @@ func (self *SnFleetClaim) keyOnDevice() bool {
 		return true
 	}
 	phrase := self.store.LoadSnFleetColdkeyPhrase(networkId.String())
-	if phrase == "" {
+	if phrase == "" || bittensorLocalKeyStoreCannotSay(phrase) {
 		return false
 	}
 	_, err := self.coldkey.Address(phrase)
@@ -73,9 +73,9 @@ func (self *SnFleetClaim) Leave(device *SnFleetDevice, callback SnFleetDeviceLea
 func (self *SnFleetClaim) LeaveSync(ctx context.Context, device *SnFleetDevice) (*SnFleetDeviceLeaveOutcome, error) {
 	outcome, err := device.LeaveSync(ctx)
 	if outcome != nil {
-		self.stateLock.Lock()
+		// not under the claim's lock: a step holds that until its transaction lands,
+		// and a device leaves without waiting for one
 		outcome.FundsDisclaimer = snFleetFundsDisclaimer(self.keyOnDevice())
-		self.stateLock.Unlock()
 	}
 	return outcome, err
 }
