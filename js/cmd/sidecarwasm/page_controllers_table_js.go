@@ -3046,13 +3046,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"sessionThread": {
 		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
-			"closeOutput": nil,
-			"goToNewest":  nil,
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"readOutput":  {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
-			"refresh":     nil,
-			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+			"closeOutput":    nil,
+			"goToNewest":     nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"readOutput":     {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
+			"refresh":        nil,
+			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
+			"stopAskingAway": nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSessionThreadViewController(nil, args.text("agent_id"), args.text("run_id"))
@@ -3082,6 +3083,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Refresh()
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					case "stopAskingAway":
+						controller.StopAskingAway()
 					}
 					return nil, nil
 				},
