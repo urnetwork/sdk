@@ -22,7 +22,8 @@
 //   - What must not reach the page is an action of the frame (page_views.json's frame): the frame draws the answer
 //     itself, after a person's tap in it, and its loader takes view_frame from no page.
 //   - worker.js takes these from its own frame alone and posts the changes to it alone: they are never relayed.
-//   - No action takes a presence proof. WebAuthn stays in the page, with the presence_* operations.
+//   - No action takes a presence proof. WebAuthn stays in the page, with the presence_* operations
+//     (page_controller_presence_js.go).
 package main
 
 import (
@@ -224,8 +225,14 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 	if network == nil || network.ctx == nil || network.local == nil || network.ephemeral || !network.memberDevice {
 		return nil, errPageView
 	}
+	presence := &pageControllerPresence{
+		approvals: func() (pageControllerApprovals, error) { return network.pageApprovals() },
+		post:      postPageController,
+	}
 	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, func(ctx context.Context) *sdk.Sidecar {
-		return sdk.NewSidecarOfPage(ctx, network.local)
+		owner := sdk.NewSidecarOfPage(ctx, network.local)
+		owner.SetPagePresence(presence)
+		return owner
 	}, postPageController), nil
 }
 

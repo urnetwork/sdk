@@ -58,6 +58,8 @@ const names = [
   "TestPageControllersKeepTheFramesActionsFromThePage",
   "TestPageControllersOpenBeforeTheAdmissionOnlyWhatIsMarked",
   "TestPageControllersOfTheTableOpen",
+  "TestPageControllerPresenceTellsThePageItsCeremonyAndItsEnd",
+  "TestPageControllerPresenceWithoutAKeyHasNoCheck",
 ];
 
 test("the page Worker opens, asks, tells and ends a member's view controllers", {timeout: 900000}, () => {
