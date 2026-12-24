@@ -143,6 +143,17 @@ const (
 	SidecarApprovalNoteInsteadDeviceKey = "instead_device_key"
 )
 
+// What a note says of a request that the approval key held on this computer approves, not the computer's unlock
+// (SidecarApprovalDetail.Meanings, with AsksKey).
+const (
+	// what it allows lasts, or is more than one act
+	SidecarApprovalNoteKeyLasting = "key_lasting"
+	// the network's rules take no unlock for it: an admin turned it off, or left it out
+	SidecarApprovalNoteKeyPolicy = "key_policy"
+	// neither is said
+	SidecarApprovalNoteKeyApproves = "key_approves"
+)
+
 // Why a request was not approved automatically (SidecarApprovalNote.Id): that it
 // was not, then a sentence for each rule that held and for the check's reason.
 // They come as warnings.

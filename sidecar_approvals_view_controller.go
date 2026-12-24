@@ -305,6 +305,10 @@ type SidecarApprovalDetail struct {
 	// it. The prompt shows UnlockCode too, so an app shows it beside Approve, for the person to compare
 	AsksUnlock bool   `json:"asks_unlock"`
 	UnlockCode string `json:"unlock_code"`
+	// with AsksUnlock: the system asks for this computer's approval key too, and that key approves the request, not the
+	// unlock. Meanings says so, and why. On a Mac the key's prompt is the only one; on Windows and Linux it follows the
+	// unlock's
+	AsksKey bool `json:"asks_key"`
 	// a device is let in only once the person says they compared the number
 	AsksCompare bool `json:"asks_compare"`
 	Compared    bool `json:"compared"`

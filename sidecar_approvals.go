@@ -198,8 +198,10 @@ type SidecarApprovalItem struct {
 	Channel string `json:"channel,omitempty"`
 	// request of this computer's own agent: approving asks the person for the computer's own unlock or its approval key, or
 	// for both, in the system's prompt, which shows Code too. Denying asks nothing.
-	AsksUnlock bool   `json:"asks_unlock,omitempty"`
-	Code       string `json:"code,omitempty"`
+	AsksUnlock bool `json:"asks_unlock,omitempty"`
+	// with AsksUnlock: the approval key held on this computer is what approves it, not the unlock. UnlockRefusedId says why
+	AsksKey bool   `json:"asks_key,omitempty"`
+	Code    string `json:"code,omitempty"`
 	// request of this computer's own agent: why its unlock can't approve it, a SidecarApprovalUnlockRefused* value, "" for
 	// none, and what the network takes in its place: another of the member's devices, or an approval key on this one.
 	UnlockRefusedId string `json:"unlock_refused_id,omitempty"`

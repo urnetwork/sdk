@@ -256,6 +256,42 @@ func TestSidecarApprovalsUnlockRefusalKeepsThePagesOwnWords(t *testing.T) {
 	connect.AssertEqual(t, ids(refused("policy", page())), []string{SidecarApprovalNoteRequestLong, SidecarApprovalNoteUnlockPolicy, SidecarApprovalNoteInsteadGitList})
 }
 
+// What the key held here approves is offered as what the unlock approves is, with the same code, and the page says that the
+// key does it and why the unlock doesn't: never as a reason against it. A key that no unlock goes with stays a phone's.
+func TestSidecarApprovalsUnlockSaysThatTheKeyApproves(t *testing.T) {
+	approved := func(channel string, review string, refusedId string) (*SidecarApprovalItem, *sidecarApprovalCard) {
+		item := testApprovalRequest("share one")
+		item.Channel = channel
+		item.Decisions = newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny})
+		item.setUnlock(review, testUnlockCode, refusedId, nil)
+		return item, sidecarApprovalCardOf(item, nil)
+	}
+	for refusedId, noteId := range map[string]string{
+		SidecarApprovalUnlockRefusedLasting: SidecarApprovalNoteKeyLasting,
+		SidecarApprovalUnlockRefusedPolicy:  SidecarApprovalNoteKeyPolicy,
+		"":                                  SidecarApprovalNoteKeyApproves,
+		"a_later_reason":                    SidecarApprovalNoteKeyApproves,
+	} {
+		_, card := approved("presence", testUnlockReview, refusedId)
+		detail := card.detail
+		if !detail.AsksUnlock || !detail.AsksKey || !detail.CanApprove || detail.UnlockCode != testUnlockCode || card.asksOwnKey() {
+			t.Errorf("%q: %+v", refusedId, detail)
+		}
+		if detail.Reasons.Len() != 0 || detail.Instead != nil || detail.row().Refused {
+			t.Errorf("%q reads as one that can't be approved here: %+v", refusedId, detail.Reasons.getAll())
+		}
+		if notes := detail.Meanings.getAll(); len(notes) != 1 || notes[0].Id != noteId || !strings.Contains(notes[0].Text, "approval key") {
+			t.Errorf("%q says %+v", refusedId, notes)
+		}
+	}
+	_, card := approved("unlock", testUnlockReview, "")
+	connect.AssertEqual(t, card.detail.AsksUnlock && !card.detail.AsksKey, true)
+	connect.AssertEqual(t, card.detail.Meanings.Len(), 0)
+	_, card = approved("presence", "", "")
+	connect.AssertEqual(t, card.detail.AsksUnlock || card.detail.AsksKey, false)
+	connect.AssertEqual(t, card.asksOwnKey(), true)
+}
+
 // A session over the test's daemon whose approval waits as a prompt does.
 type testUnlockChannel struct {
 	sidecarControlChannel

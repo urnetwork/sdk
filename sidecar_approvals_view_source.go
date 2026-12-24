@@ -295,6 +295,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 
 		AsksUnlock: item.AsksUnlock,
 		UnlockCode: item.Code,
+		AsksKey:    item.AsksKey,
 	}
 	if (item.Kind == SidecarApprovalKindAdmission || item.Kind == SidecarApprovalKindAdmissionAlarm) && detail.SafetyNumber == "" {
 		// a device is let in only by a number the person compared

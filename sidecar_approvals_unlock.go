@@ -61,9 +61,31 @@ var sidecarApprovalUnlockNotes = map[string]*SidecarApprovalNote{
 		Text: "This computer can’t show all of this request, so it can’t approve it."},
 }
 
-// Says where Approve would be why this computer's unlock can't approve item, and what the person can use, before they
-// try. What the page already says stays: a reason of its own that the request is not shown whole, and what to do instead.
+// The sentence for a request that the approval key held here approves in the unlock's place: why, and that the key does.
+// It is not to look as if the key went around an unlock that an admin turned off (owner decision 1288).
+var sidecarApprovalKeyNotes = map[string]*SidecarApprovalNote{
+	SidecarApprovalUnlockRefusedLasting: {Id: SidecarApprovalNoteKeyLasting,
+		Text: "An unlock on this computer approves one act at a time. This request allows more than that. Your approval key on this computer approves this request."},
+	SidecarApprovalUnlockRefusedPolicy: {Id: SidecarApprovalNoteKeyPolicy,
+		Text: "Your network’s rules don’t accept an unlock on this computer for this request. Your approval key on this computer approves this request."},
+}
+
+var sidecarApprovalKeyNote = &SidecarApprovalNote{Id: SidecarApprovalNoteKeyApproves, Text: "Your approval key on this computer approves this request."}
+
+// Says why this computer's unlock can't approve item, before the person tries: where the key held here approves it, among
+// what approving does, else where Approve would be, with what they can use. What the page already says stays: a reason of
+// its own that the request is not shown whole, and what to do instead.
 func (self *SidecarApprovalDetail) addUnlockRefusal(item *SidecarApprovalItem) {
+	if item.AsksUnlock {
+		if item.AsksKey {
+			note := sidecarApprovalKeyNotes[item.UnlockRefusedId]
+			if note == nil {
+				note = sidecarApprovalKeyNote
+			}
+			self.Meanings.Add(note.copied())
+		}
+		return
+	}
 	note := sidecarApprovalUnlockNotes[item.UnlockRefusedId]
 	if note != nil && (item.UnlockRefusedId != SidecarApprovalUnlockRefusedUnshown || self.Reasons.Len() == 0) {
 		self.Reasons.Add(note.copied())
@@ -94,12 +116,13 @@ type sidecarApprovalUnlocker interface {
 	approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32) error
 }
 
-// Takes what the core says of approving item with an unlock.
+// Takes what the core says of approving item with an unlock, or with the approval key held here.
 func (self *SidecarApprovalItem) setUnlock(review string, code string, refusedId string, instead []string) {
 	self.review = review
 	self.AsksUnlock = review != "" && self.Decisions.Contains(SidecarDecisionApprove)
 	if self.AsksUnlock {
 		self.Code = sidecarShownText(code)
+		self.AsksKey = self.Channel == sidecarApprovalPresenceChannel
 	}
 	if refusedId != "" {
 		self.UnlockRefusedId = refusedId
