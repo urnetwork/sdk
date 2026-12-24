@@ -43,6 +43,34 @@ func TestSidecarHarnessesAnswer(t *testing.T) {
 	}
 }
 
+// A page says why the person's own devices are kept apart, and nothing where it does not know the reason.
+func TestSidecarHarnessesAnswerSaysWhatDenies(t *testing.T) {
+	for deniedBy, says := range map[string]string{
+		sidecar.RemoteHarnessDeniedByFeature: SidecarHarnessDeniedByFeature,
+		sidecar.RemoteHarnessDeniedByPolicy:  SidecarHarnessDeniedByPolicy,
+		"device_not_standing":                SidecarHarnessDeniedByDevice,
+		"a later reason":                     "",
+		"":                                   "",
+	} {
+		answer, err := sidecarHarnessesAnswerOf(fmt.Sprintf(`{"harnesses":[{"id":"device:%s","name":"desk","kind":"device",`+
+			`"state":"unknown","reach":"denied","denied_by":%q}],"not_built":[]}`, testHarnessesDesktop, deniedBy))
+		if err != nil || len(answer.rows) != 1 || answer.rows[0].Status != SidecarHarnessDenied || answer.rows[0].DeniedBy != says {
+			t.Errorf("denied by %q: %+v, %v", deniedBy, answer, err)
+		}
+		// before a network turns on enclaves none of its devices is listed, and the empty list says why
+		answer, err = sidecarHarnessesAnswerOf(fmt.Sprintf(`{"harnesses":[],"not_built":[],"devices_denied_by":%q}`, deniedBy))
+		if err != nil || len(answer.rows) != 0 || answer.devicesDeniedBy != says || answer.facts().devicesDeniedBy != says {
+			t.Errorf("no device listed, for %q: %+v, %v", deniedBy, answer, err)
+		}
+	}
+	// a computer with no unlock opens none of the devices that it lists
+	answer, err := sidecarHarnessesAnswerOf(fmt.Sprintf(`{"harnesses":[{"id":"device:%s","name":"desk","kind":"device",`+
+		`"state":"reachable","reach":"allowed"}],"not_built":[],"devices_denied_by":%q}`, testHarnessesDesktop, sidecar.HarnessLinkUnlockUnsupported))
+	if err != nil || answer.devicesDeniedBy != SidecarUnlockUnsupported || len(answer.rows) != 1 || answer.rows[0].Status != SidecarHarnessReady {
+		t.Errorf("a computer with no unlock: %+v, %v", answer, err)
+	}
+}
+
 func TestSidecarHarnessesAnswerThatCannotBePlacedShowsNothing(t *testing.T) {
 	row := `{"id":"device:` + testHarnessesDesktop + `","name":"desk","kind":"device","state":"unknown","reach":"unknown"}`
 	agent := `{"id":"` + testHarnessesLaptop + `","name":"review","model":"local","run":"` + testHarnessesDesktop + `","status":"working"}`

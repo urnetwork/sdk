@@ -17,6 +17,9 @@ import (
 )
 
 // The model lines by the first word of their names, as their makers write them.
+// Whoever adds a model of a new line to the core's catalog adds its line here,
+// with a case in TestSidecarModelShownNames. Without it nothing is wrong or
+// lost: the title is the catalog's own name after the provider, as it is there.
 var sidecarModelLines = map[string]string{
 	"claude": "Claude", "deepseek": "DeepSeek", "devstral": "Devstral", "gemini": "Gemini", "gemma": "Gemma", "glm": "GLM", "gpt": "GPT",
 	"grok": "grok", "kimi": "Kimi", "llama": "Llama", "minimax": "MiniMax", "mistral": "Mistral", "nemotron": "Nemotron", "qwen": "Qwen",

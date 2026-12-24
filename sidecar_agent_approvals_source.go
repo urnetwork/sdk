@@ -25,13 +25,26 @@ func (self *sidecarAgentApprovalsCoreSource) pending(ctx context.Context) ([]*si
 	if err != nil {
 		return nil, err
 	}
+	return sidecarAgentApprovalCardsOf(cards), nil
+}
+
+// The agents' requests among cards. Each is keyed by its bare approval id, as a run's thread names it. A request without
+// one, and each after the first that has the same, keeps its row's own key, so that no two rows have one key.
+func sidecarAgentApprovalCardsOf(cards []*sidecarApprovalCard) []*sidecarAgentApprovalCard {
 	requests := []*sidecarAgentApprovalCard{}
+	isTaken := map[string]bool{}
 	for _, card := range cards {
-		if request := sidecarAgentApprovalCardOf(card); request != nil {
-			requests = append(requests, request)
+		request := sidecarAgentApprovalCardOf(card)
+		if request == nil {
+			continue
 		}
+		if approvalId := card.detail.ApprovalId; approvalId != "" && !isTaken[approvalId] {
+			isTaken[approvalId] = true
+			request.bareId = approvalId
+		}
+		requests = append(requests, request)
 	}
-	return requests, nil
+	return requests
 }
 
 // The agent's request card shows, nil for anything else.

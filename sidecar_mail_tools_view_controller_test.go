@@ -88,7 +88,7 @@ func TestMailToolsAreForWhatIsMine(t *testing.T) {
 		source := newTestMailTools()
 		view := source.start(ctx)
 		snapshot := view.GetSnapshot()
-		if snapshot.Inboxes.Len() != 3 || snapshot.Target != SidecarMailToolsNone || source.countReads != 0 {
+		if snapshot.Inboxes.Len() != 3 || snapshot.Target != SidecarMailToolsNone || testMailHeld(source, &source.countReads) != 0 {
 			t.Fatalf("the inboxes are %+v", snapshot.Inboxes.getAll())
 		}
 		for _, test := range []struct {
@@ -111,8 +111,8 @@ func TestMailToolsAreForWhatIsMine(t *testing.T) {
 				t.Errorf("%s of %q is %q, cleans %t", test.address, test.repoId, snapshot.Target, snapshot.CanClean)
 			}
 		}
-		if source.countReads != 1 || len(source.calendarReads) != 1 {
-			t.Errorf("it counted %d times and read the calendars %d times", source.countReads, len(source.calendarReads))
+		if testMailHeld(source, &source.countReads) != 1 || len(testMailHeld(source, &source.calendarReads)) != 1 {
+			t.Errorf("it counted %d times and read the calendars %d times", testMailHeld(source, &source.countReads), len(testMailHeld(source, &source.calendarReads)))
 		}
 		view.Close()
 	})
@@ -179,7 +179,7 @@ func TestMailToolsCount(t *testing.T) {
 		source.do(func() { source.countErr = nil })
 		view.Refresh()
 		time.Sleep(time.Second)
-		if snapshot := view.GetSnapshot(); snapshot.CleanupCount != 7 || snapshot.CleanupRead.State != SidecarReadContent || len(source.calendarReads) != 1 {
+		if snapshot := view.GetSnapshot(); snapshot.CleanupCount != 7 || snapshot.CleanupRead.State != SidecarReadContent || len(testMailHeld(source, &source.calendarReads)) != 1 {
 			t.Fatalf("counted it is %+v", snapshot)
 		}
 		source.do(func() { source.count = 13 })
@@ -258,8 +258,8 @@ func TestMailToolsSayHowEventsAreApproved(t *testing.T) {
 			view.Stop()
 			view.Start()
 			time.Sleep(time.Second)
-			if snapshot := view.GetSnapshot(); snapshot.EventsModeId != test.mode || source.approvalReads != 1 {
-				t.Errorf("%+v, %v says %q after %d reads", test.approvals, test.err, snapshot.EventsModeId, source.approvalReads)
+			if snapshot := view.GetSnapshot(); snapshot.EventsModeId != test.mode || testMailHeld(source, &source.approvalReads) != 1 {
+				t.Errorf("%+v, %v says %q after %d reads", test.approvals, test.err, snapshot.EventsModeId, testMailHeld(source, &source.approvalReads))
 			}
 		}
 		view.Close()
@@ -273,19 +273,19 @@ func TestMailToolsHearCalendars(t *testing.T) {
 		view.Show(testMailSam, "")
 		time.Sleep(time.Second)
 		source.do(func() { source.calendars = nil })
-		source.changed()
+		testMailHeld(source, &source.changed)()
 		time.Sleep(time.Second)
 		if snapshot := view.GetSnapshot(); snapshot.CalendarRead.State != SidecarReadEmpty || snapshot.Calendars.Len() != 0 {
 			t.Fatalf("with none it is %+v", snapshot.CalendarRead)
 		}
 		view.Stop()
 		time.Sleep(time.Second)
-		if source.changed != nil {
+		if testMailHeld(source, &source.changed) != nil {
 			t.Fatal("it is heard after a Stop")
 		}
 		view.Start()
 		time.Sleep(time.Second)
-		if reads := fmt.Sprint(source.calendarReads); reads != "[01 01 01]" {
+		if reads := fmt.Sprint(testMailHeld(source, &source.calendarReads)); reads != "[01 01 01]" {
 			t.Fatalf("the calendars were read %s", reads)
 		}
 		view.Close()

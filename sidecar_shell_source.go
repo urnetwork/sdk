@@ -45,7 +45,7 @@ func (self *sidecarShellApiSource) available(ctx context.Context, signInId int64
 }
 
 // Where the yes is kept and whose it is, while signInId is held: nil and "" for an Api with no local state, whose shell
-// remembers nothing over a restart, and for a credential that names no network.
+// remembers nothing over a restart, and for a credential that names no network or nobody in it.
 func (self *sidecarShellApiSource) kept(signInId int64) (sidecarShellKeep, string) {
 	target := self.api.captureNetworkTarget()
 	if target.byJwt == "" || int64(target.generation) != signInId {
@@ -55,9 +55,11 @@ func (self *sidecarShellApiSource) kept(signInId int64) (sidecarShellKeep, strin
 	if !ok {
 		return nil, ""
 	}
-	claims, _ := unverifiedCredentialClaims(target.byJwt)
-	userId, _ := claims["user_id"].(string)
-	account := networkId.String() + "/" + userId
+	memberId, ok := credentialMemberId(target.byJwt)
+	if !ok {
+		return nil, ""
+	}
+	account := networkId.String() + "/" + memberId.String()
 	if self.keep != nil {
 		return self.keep, account
 	}

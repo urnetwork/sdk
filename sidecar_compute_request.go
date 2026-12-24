@@ -2,8 +2,9 @@
 
 package sdk
 
-// sidecar_compute_request.go -- how the wrappers take an app's request, and
-// which pairing their calls to a daemon go to, for every build with the core.
+// sidecar_compute_request.go -- how the compute wrappers are made, how they take
+// an app's request, and which pairing their calls to a daemon go to, for every
+// build with the core.
 
 import (
 	"encoding/json"
@@ -11,6 +12,10 @@ import (
 	"fmt"
 	"strings"
 )
+
+// What a compute call answers where its area has not filled its sdk file yet (§15.3; CSURF-M11-01): never a nil, an
+// empty success or a default in its place. Each area's task fills its file, and its calls stop answering this.
+var ErrSidecarComputeNotBuilt = errors.New("not built in this sdk yet")
 
 // A request the method cannot take; the text names no value it held.
 var errSidecarComputeRequest = errors.New("compute: the request is malformed")
@@ -26,6 +31,18 @@ func sidecarComputeDecode(requestJson string, request any) error {
 		return fmt.Errorf("%w: %w", errSidecarComputeRequest, err)
 	}
 	return nil
+}
+
+// The wrapper in slot, made by newWrapper at the first call, under stateLock, and the same one at every call after,
+// the Sidecar open or closed: a compute accessor never answers nil. newWrapper runs under stateLock, so it only builds.
+func sidecarComputeWrapperOf[T any](self *Sidecar, slot **T, newWrapper func(args *sidecarComputeArgs) *T) *T {
+	args := self.computeArgs()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if *slot == nil {
+		*slot = newWrapper(args)
+	}
+	return *slot
 }
 
 // The network the remote backend's pairing bound, as a method's network argument.

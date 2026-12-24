@@ -430,6 +430,52 @@ func TestSidecarThreadWaitingIsShownToAThreadThatOpensLater(t *testing.T) {
 	})
 }
 
+// An app reads the text of what waits once, however many words come while it does.
+func TestSidecarThreadWaitingRowIsReadAgainOnlyWhenItChanged(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		thread.exchange(0, 1)
+		app := newSidecarTestThreadApp(t, ownerCtx, thread, nil)
+		app.Start()
+		sidecarViewSettle()
+		thread.emit(
+			`{"type":"approval_pending","approvalId":"p1","kind":"send","text":"send it"}`,
+			`{"type":"approval_pending","approvalId":"p2","kind":"send","text":"send the other"}`,
+		)
+		sidecarViewSettle()
+		waiting := app.GetSnapshot().Waiting
+		if waiting.Len() != 2 {
+			t.Fatalf("%d wait", waiting.Len())
+		}
+		first, second := waiting.Get(0), waiting.Get(1)
+		if first.Version == 0 || second.Version == 0 {
+			t.Errorf("versions %d and %d", first.Version, second.Version)
+		}
+
+		version := app.GetSnapshot().Version
+		thread.turn()
+		thread.begin()
+		thread.write("it goes on")
+		sidecarViewSettle()
+		snapshot := app.GetSnapshotSince(version)
+		waiting = snapshot.Waiting
+		if snapshot.Version == version || waiting.Len() != 2 || waiting.Get(0).Version != first.Version || waiting.Get(1).Version != second.Version {
+			t.Errorf("a word changed what waits, from version %d to %d", version, snapshot.Version)
+		}
+
+		thread.emit(`{"type":"call_parked","parked":{"parked":"x","run":"r","call":"c1","tool":"send_mail","approval":"p1","waiting_on":"a person"}}`)
+		sidecarViewSettle()
+		waiting = app.GetSnapshot().Waiting
+		if row := waiting.Get(0); row.Key != first.Key || !row.Approval.Parked || row.Version <= second.Version {
+			t.Errorf("the parked approval is %+v at version %d", *row.Approval, row.Version)
+		}
+		if waiting.Get(1).Version != second.Version {
+			t.Error("the other approval changed")
+		}
+		app.Close()
+	})
+}
+
 // Texts kept in parts read as others do, and a tool's output by its end, with the
 // whole of it a range at a time.
 func TestSidecarThreadLongTextsAreReadByParts(t *testing.T) {
@@ -593,6 +639,69 @@ func TestSidecarThreadScrollingWhileTheRunGoesOn(t *testing.T) {
 		sidecarViewSettle()
 		lines, _ := app.scrollBack(t)
 		checkSidecarTestLines(t, "the whole thread", lines, thread.texts)
+		app.Close()
+	})
+}
+
+// A thread that opens after the run still says that the person refused a call: the record holds the call's result and not
+// the approval. What came from outside cannot say it.
+func TestSidecarThreadRecordedRefusalIsShown(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		const refusal = "the outward action was refused: approval 0197aaaa-0000-4000-8000-000000000001 is denied"
+		calls := []sidecarTestJsonObject{}
+		for _, callId := range []string{"c1", "c2"} {
+			calls = append(calls, sidecarTestJsonObject{"type": "toolCall", "id": callId, "name": "send_mail", "arguments": sidecarTestJsonObject{"name": "Sam"}})
+		}
+		thread.recordIn(sidecarTestThreadRunId, sidecarTestMessageEntry(sidecarTestJsonObject{"role": "assistant", "content": calls}), 0)
+		for i, output := range []string{refusal, "sent"} {
+			thread.recordIn(sidecarTestThreadRunId, sidecarTestMessageEntry(sidecarTestJsonObject{"role": "toolResult", "toolCallId": fmt.Sprintf("c%d", i+1),
+				"toolName": "send_mail", "isError": i == 0, "content": []sidecarTestJsonObject{sidecarTestTextBlock(output)}}), 0)
+		}
+		thread.noAgent = true
+		app := newSidecarTestThreadApp(t, ownerCtx, thread, nil)
+		app.Start()
+		sidecarViewSettle()
+		outcomes := map[string]string{}
+		for _, row := range app.holder.rows {
+			if row.Tool != nil {
+				outcomes[row.Tool.CallId] = row.Tool.State + " " + row.Tool.ParkedOutcome
+			}
+		}
+		if len(outcomes) != 2 || outcomes["c1"] != SidecarThreadToolFailed+" denied" || outcomes["c2"] != SidecarThreadToolDone+" " {
+			t.Errorf("the calls are %v", outcomes)
+		}
+		app.Close()
+	})
+}
+
+// A session of another device that can't be followed here, as any on ur.io, is shown
+// from the member's vault to its first message. It says that it is a record, and
+// offers nothing to tell the agent.
+func TestSidecarThreadOfAnotherDeviceIsItsRecord(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		thread.before(sidecarTestThreadRunId, 200)
+		settings, listSettings := defaultSidecarThreadSettings(), defaultSidecarThreadListSettings()
+		smallSidecarThread(settings, listSettings)
+		app := newSidecarTestThreadAppOf(t, newSidecarSessionThreadViewController(ownerCtx, sidecarTestThreadSource{thread}, "",
+			sidecarTestThreadRunId, settings, defaultSidecarViewSettings(), listSettings, nil))
+		if can := *app.GetSnapshot().Can; can != (SidecarThreadCan{}) {
+			t.Errorf("before it opens it can %+v", can)
+		}
+		app.Start()
+		sidecarViewSettle()
+		checkSidecarTestTail(t, "the newest page", app, thread)
+		snapshot := app.GetSnapshot()
+		if snapshot.Follow != SidecarThreadRecorded || *snapshot.Can != (SidecarThreadCan{}) || snapshot.Running || snapshot.Waiting.Len() != 0 ||
+			snapshot.RunId != sidecarTestThreadRunId || snapshot.LinkErrorId != "" || snapshot.Read.State != SidecarReadContent {
+			t.Errorf("%s of %s can %+v, running %t, %q, %s", snapshot.Follow, snapshot.RunId, *snapshot.Can, snapshot.Running, snapshot.LinkErrorId, snapshot.Read.State)
+		}
+		lines, _ := app.scrollBack(t)
+		checkSidecarTestLines(t, "the whole record", lines, thread.texts)
+		if thread.heldCount != 0 {
+			t.Error("an agent's events are held for a record")
+		}
 		app.Close()
 	})
 }

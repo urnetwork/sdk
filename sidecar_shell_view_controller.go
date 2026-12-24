@@ -134,8 +134,10 @@ type SidecarShellLanding struct {
 	Tap bool `json:"tap"`
 	// the screens to put on it, in order
 	ScreenIds *StringList `json:"screen_ids"`
-	// where the last screen already shows, keep it rather than put a second on it
+	// where the last screen already shows, with the same ItemId, keep it rather than put a second on it
 	Once bool `json:"once"`
+	// what the last screen shows, "" for a screen that is one: the program's id
+	ItemId string `json:"item_id"`
 }
 
 // The bar as its source answers it; the zero value is no bar.
@@ -148,6 +150,8 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
+	// this device is a phone
+	phone bool
 }
 
 // What the snapshot is made of.
@@ -344,6 +348,15 @@ func (self *SidecarShellViewController) IsOpen() bool {
 		gate.beta = SidecarShellBetaNone
 	}
 	return gate.open()
+}
+
+// Whether the snapshot is the answer for the sign-in held now: the server's, or the one remembered. A read that failed
+// with none remembered settles as closed, and signed out nothing does. An app that opened at an address waits for it
+// before it asks where that lands, since the tabs are not known until then. The listeners hear it change, also where
+// nothing they can see does.
+func (self *SidecarShellViewController) IsSettled() bool {
+	state := self.current()
+	return state.signInId == self.source.signInId() && state.gate.settled
 }
 
 func (self *SidecarShellViewController) start() {
@@ -567,7 +580,7 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	// shared between snapshots; clipped, so that an app's Add never writes to it
 	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
 	bar.EndsAtMillis = self.endsAtMillis
-	bar.ActionId = sidecarShellBarAction(self.kindId)
+	bar.ActionId = sidecarShellBarAction(self.kindId, self.phone)
 	if bar.ActionId != SidecarShellBarActionNone {
 		bar.ScreenId = SidecarShellScreenStorageMove
 	}
@@ -590,7 +603,8 @@ func (self *SidecarShellViewController) TabForScreen(screenId string) string {
 	return sidecarShellTabForScreen(screenId)
 }
 
-// Where a link lands now: a home screen widget's, a notification's or a campaign email's name for a place.
+// Where a link lands now: a home screen widget's, a notification's or a campaign email's name for a place, or "open_" and
+// the section SidecarShellSectionForAddress names, asked once IsSettled.
 func (self *SidecarShellViewController) Land(link string) *SidecarShellLanding {
 	return self.current().gate.landing(link).landing()
 }
@@ -601,7 +615,7 @@ func (self *SidecarShellViewController) LandSurvey() *SidecarShellLanding {
 }
 
 func (self sidecarShellLanding) landing() *SidecarShellLanding {
-	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once}
+	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId}
 	landing.ScreenIds.addAll(self.screenIds...)
 	return landing
 }

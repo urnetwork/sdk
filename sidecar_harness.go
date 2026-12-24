@@ -73,14 +73,8 @@ const (
 )
 
 var (
-	// A spec or a response the method cannot take; the text names no value it held.
-	errSidecarHarnessRequest = errors.New("harness: the request is malformed")
 	// A response that acknowledges a disclosure: only AckDisclosure does, the person's own act (§2.8).
 	errSidecarHarnessAcknowledge = errors.New("harness: a disclosure is acknowledged only by the person's own act, AckDisclosure")
-	// No agent of that id is open in this Harness.
-	errSidecarHarnessAgent = errors.New("harness: no such agent is open")
-	// What a Harness answers with neither a local core nor a remote backend: a closed Sidecar.
-	errSidecarHarnessNoCore = errors.New("harness: this Sidecar has no core, local or remote")
 	// What the remote backend answers for a method ur daemon's harness methods do not serve yet.
 	errSidecarHarnessRemoteUnbuilt = errors.New("harness: the daemon's harness methods do not take this yet")
 )

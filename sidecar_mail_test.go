@@ -178,7 +178,7 @@ func (self *testMailBackend) updateVaultEntry(ctx context.Context, update *sidec
 		entry.Title = *update.Title
 	}
 	if update.Password != nil {
-		entry.Password = *update.Password
+		entry.Password, entry.HasPassword = *update.Password, *update.Password != ""
 	}
 	return entry, nil
 }

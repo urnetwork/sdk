@@ -53,7 +53,7 @@ func sidecarViewFollow[S any](view *sidecarSharedView[S], pace *sidecarViewPace,
 		view.do(func() {
 			sidecarViewPaced(view, pace, func() {
 				if following {
-					read()
+					view.asking(true, read)
 				}
 			})
 		})

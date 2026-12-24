@@ -10,6 +10,8 @@ package sdk
 //     follow one another, so an older page is asked for by number, and the newest
 //     event is found by halving once, and remembered.
 //     TODO ask for the newest page once the server takes that.
+//   - The window's events are grouped by the person's own days, which the app's
+//     time zone says.
 //   - An event names who and what by id. The Team's own people are named beside
 //     theirs, for who may read them.
 //   - A webhook's signing key is given once, in the snapshot of the change that
@@ -66,18 +68,26 @@ type SidecarTeamAuditRow struct {
 	Seq     int64  `json:"seq"`
 	// unix milliseconds
 	EventMillis int64 `json:"event_millis"`
-	// user, client, api_key, system or sidecar
+	// a SidecarTeamAuditActor* value
 	ActorKindId string `json:"actor_kind_id"`
 	ActorId     string `json:"actor_id"`
 	// their address, for one of the Team's people that is known
 	ActorName string `json:"actor_name"`
+	// what it was, a SidecarTeamAudit* value (sidecar_team_audit_words.go), or ""
+	// for one that is not known here, which shows ActionId
+	WordId string `json:"word_id"`
 	// the server's word for it, such as member.add
 	ActionId     string `json:"action_id"`
 	TargetKindId string `json:"target_kind_id"`
 	TargetId     string `json:"target_id"`
 	TargetName   string `json:"target_name"`
-	// ok, or why it was refused
+	// the row says what it was done to: not the network itself, which the page is
+	// about, and not who did it
+	TargetShown bool `json:"target_shown"`
+	// the server's word for how it ended, "ok" for most
 	ResultId string `json:"result_id"`
+	// the word says how it ended, so the row needn't
+	ResultTold bool `json:"result_told"`
 }
 
 func (self *SidecarTeamAuditRow) rowKey() string {
@@ -90,6 +100,19 @@ func (self *SidecarTeamAuditRow) rowVersion() *int64 {
 
 type SidecarTeamAuditRowList struct {
 	exportedList[*SidecarTeamAuditRow]
+}
+
+// One stretch of the window's events that were on the same day, or in the same
+// month. In the rows' order, and together they are all of them.
+type SidecarTeamAuditDay struct {
+	// a SidecarDay* value, or a month as "2026-11"
+	Day string `json:"day"`
+	// the events in it
+	Count int `json:"count"`
+}
+
+type SidecarTeamAuditDayList struct {
+	exportedList[*SidecarTeamAuditDay]
 }
 
 // One webhook the log is sent to.
@@ -135,6 +158,8 @@ type SidecarTeamAuditSnapshot struct {
 	List    *SidecarListWindow `json:"list"`
 	// the rows List's edits add, newest first
 	Rows *SidecarTeamAuditRowList `json:"rows"`
+	// the window's rows by day, from its first
+	Days *SidecarTeamAuditDayList `json:"days"`
 
 	// for an Owner: the webhooks
 	ShowWebhooks    bool                       `json:"show_webhooks"`
@@ -302,6 +327,9 @@ type sidecarTeamAuditState struct {
 
 	read   sidecarRead
 	window sidecarWindow[SidecarTeamAuditRow]
+	zone   sidecarZone
+	// when the day began that the events are grouped from
+	todayMillis int64
 
 	webhooksRead sidecarRead
 	webhooks     []SidecarTeamWebhookRow
@@ -319,6 +347,7 @@ type SidecarTeamAuditViewController struct {
 	list           *sidecarList[sidecarTeamAuditState, SidecarTeamAuditRow]
 	webhooksReader *sidecarReader[sidecarTeamAuditState, []SidecarTeamWebhookRow]
 	newAsks        sidecarViewAsks
+	dayAsks        sidecarViewAsks
 	sends          sidecarViewSends
 	nextId         int64
 	// the read of the Team that the log was read after last, zero for none since
@@ -342,6 +371,7 @@ func newSidecarTeamAuditViewController(ctx context.Context, source sidecarTeamAu
 		},
 		start: func() {
 			self.readAfter, self.webhooksReadAfter = time.Time{}, time.Time{}
+			self.followDay()
 			self.reading.start()
 		},
 		forget: func(state *sidecarTeamAuditState) {
@@ -410,6 +440,35 @@ func (self *SidecarTeamAuditViewController) readError(err error) error {
 // Listens for changes of the snapshot, until the answer closes.
 func (self *SidecarTeamAuditViewController) AddListener(listener SidecarTeamAuditViewListener) Sub {
 	return self.listen(listener.TeamAuditChanged)
+}
+
+// The person's time zone, by its IANA name and its offset from UTC now, which
+// counts where the name is not known. Set it before Start, and as it changes.
+func (self *SidecarTeamAuditViewController) SetTimeZone(name string, offsetSeconds int) {
+	zone := sidecarZoneOf(name, offsetSeconds)
+	self.do(func() {
+		self.change(func(state *sidecarTeamAuditState) {
+			state.zone = zone
+		})
+		self.followDay()
+	})
+}
+
+// Groups the events from today, and again as the next day begins.
+func (self *SidecarTeamAuditViewController) followDay() {
+	nowMillis := time.Now().UnixMilli()
+	zone := self.current().zone
+	self.change(func(state *sidecarTeamAuditState) {
+		state.todayMillis = sidecarStartOfDay(zone.at(nowMillis), 0).UnixMilli()
+	})
+	wait := zone.untilNextDay(nowMillis)
+	sidecarViewAsk(self.sidecarView, &self.dayAsks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, wait)
+	}, func(_ bool, err error) {
+		if err == nil {
+			self.followDay()
+		}
+	})
 }
 
 // Reads the log and the webhooks for who may, once for each read of the Team,
@@ -681,6 +740,7 @@ func (self *SidecarTeamAuditViewController) GetSnapshotSince(version int64) *Sid
 		Read:             state.logRead(),
 		List:             sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:             rows,
+		Days:             state.days(),
 		WebhooksRead:     sidecarTeamReadState(&state.webhooksRead),
 		Webhooks:         &SidecarTeamWebhookRowList{},
 		MaxWebhookCount:  self.settings.WebhookCount,
@@ -706,6 +766,21 @@ func (self *SidecarTeamAuditViewController) GetSnapshotSince(version int64) *Sid
 		}
 	}
 	return snapshot
+}
+
+// The window's events by day.
+func (self *sidecarTeamAuditState) days() *SidecarTeamAuditDayList {
+	days := &SidecarTeamAuditDayList{}
+	var last *SidecarTeamAuditDay
+	for _, row := range self.window.rows {
+		day := self.zone.day(row.EventMillis, self.todayMillis)
+		if last == nil || last.Day != day {
+			last = &SidecarTeamAuditDay{Day: day}
+			days.Add(last)
+		}
+		last.Count += 1
+	}
+	return days
 }
 
 // The log's own read once the Team says who may read it.

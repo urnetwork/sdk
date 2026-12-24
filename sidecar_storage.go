@@ -163,6 +163,12 @@ type sidecarStorageUnavailable struct {
 	offline bool
 }
 
+// Whether that is the part's answer rather than a failed read: a hosted or a network store refuses to list pairings,
+// for it has none.
+func (self *sidecarStorageUnavailable) isAnswer() bool {
+	return self.Part == sidecarStoragePartPairings && self.Code == sidecarStorageRefused
+}
+
 // State's JSON.
 type sidecarStorageState struct {
 	Status     *SidecarStorageStatus `json:"status"`

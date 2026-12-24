@@ -6,12 +6,16 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -25,27 +29,65 @@ func newSidecarAppPhone(settings *SidecarAppHostSettings, keyStore SidecarKeySto
 	return &sidecarAppPhone{settings: settings, keyStore: keyStore, signers: signers}
 }
 
-// The network the device is signed in to, nil while it holds no credential or its account asks for a new sign-in.
+// Who the device is signed in as, nil while it holds no credential or its account asks for a new sign-in.
 func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 	account, _ := traceWithReturn(func() *sidecarAppAccount {
 		if device == nil {
 			return nil
 		}
-		networkSpace, clientId := device.GetNetworkSpace(), device.GetClientId()
-		if networkSpace == nil || clientId == nil || networkSpace.GetAsyncLocalState() == nil {
+		clientId := device.GetClientId()
+		networkId, signIn := sidecarSignedInPerson(device.GetNetworkSpace())
+		if clientId == nil || networkId == (sidecar.Id{}) {
 			return nil
 		}
-		auth, err := networkSpace.GetAsyncLocalState().GetLocalState().GetAuthStateSnapshot()
-		if err != nil || auth.GetAccountSignInRequired() {
-			return nil
-		}
-		byJwt, err := auth.ParseByJwt()
-		if err != nil || byJwt == nil || byJwt.NetworkId == nil {
-			return nil
-		}
-		return &sidecarAppAccount{networkId: byJwt.NetworkId.String(), clientId: clientId.String(), device: device}
+		return &sidecarAppAccount{networkId: networkId, memberId: signIn.MemberId, clientId: clientId.String(), device: device}
 	})
 	return account
+}
+
+func (self *sidecarAppPhone) stateDir(instance string) string {
+	return filepath.Join(self.settings.StateRoot, instance)
+}
+
+// Each person has a state of their own. One that an earlier build named by the network alone goes on being used by the
+// person whose sidecar it holds, and stays closed and as it is for anybody else.
+func (self *sidecarAppPhone) place(account *sidecarAppAccount) sidecarAppPlace {
+	own, shared := self.ownPlace(account), sidecar.SidecarInstanceForNetwork(account.networkId)
+	if _, err := os.Stat(self.stateDir(own.instance)); err == nil {
+		return own
+	}
+	if _, err := os.Stat(self.stateDir(shared)); errors.Is(err, fs.ErrNotExist) {
+		return own
+	}
+	place := sidecarAppPlace{instance: shared, enrolledUnder: self.enrolledUnder(shared)}
+	// a device client is one sign-in's, so it is that person's without asking
+	place.unclaimed = place.enrolledUnder != account.clientId
+	return place
+}
+
+func (self *sidecarAppPhone) ownPlace(account *sidecarAppAccount) sidecarAppPlace {
+	instance := sidecar.SidecarInstanceForMember(account.networkId, account.memberId)
+	return sidecarAppPlace{instance: instance, enrolledUnder: self.enrolledUnder(instance)}
+}
+
+func (self *sidecarAppPhone) claim(account *sidecarAppAccount) (sidecarAppPlace, error) {
+	shared := sidecar.SidecarInstanceForNetwork(account.networkId)
+	backend, err := sidecar.NewSidecarOsBackend(self.stateDir(shared))
+	if err != nil {
+		return sidecarAppPlace{}, err
+	}
+	memberId, err := sidecar.SidecarStateMember(&sidecar.SidecarInstanceArgs{
+		Backend: backend, KeyStore: newSidecarKeyStoreAdapter(self.keyStore), MachineId: sidecar.SidecarMachineId(), Settings: sidecar.DefaultSidecarSettings(),
+	}, account.networkId)
+	switch {
+	case err == nil && memberId == account.memberId:
+		return sidecarAppPlace{instance: shared, enrolledUnder: self.enrolledUnder(shared)}, nil
+	case err == nil, errors.Is(err, sidecar.ErrSidecarStoreAbsent), errors.Is(err, sidecar.ErrSidecarKeystoreLost):
+		// another person's, nobody's, or lost for good, when nobody can tell. A recovery code no longer reaches a lost
+		// one from here, though UnlockWithRecoveryCode accepts its name: no released app made such a directory
+		return self.ownPlace(account), nil
+	}
+	return sidecarAppPlace{}, err
 }
 
 // The components of each kind's Sidecar. The app's has every one but the bridge, which is the VPN component's (§18.4). A
@@ -71,10 +113,11 @@ func sidecarAppComponents(kindId string) *StringList {
 func (self *sidecarAppPhone) sidecarSettings(instance string, kindId string) *SidecarSettings {
 	settings := DefaultSidecarSettings()
 	settings.Instance = instance
-	settings.StateDir = filepath.Join(self.settings.StateRoot, instance)
+	settings.StateDir = self.stateDir(instance)
 	settings.Components = sidecarAppComponents(kindId)
 	settings.HostClass = self.settings.HostClass
 	settings.MemoryBudgetByteCount = self.settings.MemoryBudgetByteCount
+	settings.SessionCopyByteCount = self.settings.SessionCopyByteCount
 	// both run once the host says for what: the app's when it is in front, a fill's under its grant
 	settings.InitiallyPaused = kindId == sidecarAppSessionApp || kindId == SidecarAppWindowFill
 	return settings
@@ -119,6 +162,20 @@ func (self *sidecarAppPhone) checkDeviceClock(device Device) {
 	}
 }
 
+func (self *sidecarAppPhone) readGuest(device Device, answer func(guest bool, err error)) {
+	api := device.GetApi()
+	if api == nil {
+		answer(false, errors.New("the device has no api"))
+		return
+	}
+	api.SubscriptionBalance(connect.NewApiCallback(func(result *SubscriptionBalanceResult, err error) {
+		if err == nil && result == nil {
+			err = errors.New("the plan was not read")
+		}
+		answer(err == nil && result.Guest, err)
+	}))
+}
+
 func (self *sidecarAppPhone) now() time.Time {
 	return time.Now()
 }
@@ -138,12 +195,17 @@ type sidecarAppLocal struct {
 
 func (self *sidecarAppLocal) core() sidecarAppCore {
 	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason()}
+	if local, _ := self.owner.backends(); local != nil {
+		// one read of all three, since they move together
+		status := local.Status()
+		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
+	}
 	if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
 		core.sidecarId = sidecarId.String()
 	}
 	var enrollment sidecar.SidecarEnrollment
-	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil && enrollment.Enrolled {
-		core.parentClientId = enrollment.ParentClientId
+	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil {
+		core.enrolled, core.parentClientId, core.memberId = enrollment.Enrolled, enrollment.ParentClientId, enrollment.MemberId
 	}
 	return core
 }
@@ -161,7 +223,36 @@ func (self *sidecarAppLocal) enroll(device Device, answer func(*SidecarResult, e
 }
 
 func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
-	self.owner.Unlock("", sidecarAppAnswer(answer))
+	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
+}
+
+func (self *sidecarAppLocal) use(answer func(*SidecarResult, error)) {
+	self.keychain(answer, func(local *sidecar.Sidecar) error {
+		ctx, cancel := context.WithTimeout(self.owner.ctx, sidecarUseTimeout)
+		defer cancel()
+		return local.Use(ctx)
+	})
+}
+
+// Runs open on the core, and names the one refusal that the host tells apart: the key store itself is locked, or didn't
+// answer in time.
+func (self *sidecarAppLocal) keychain(answer func(*SidecarResult, error), open func(local *sidecar.Sidecar) error) {
+	go func() {
+		result, err := traceWithReturnError(func() (*SidecarResult, error) {
+			local, _ := self.owner.backends()
+			if local == nil || !self.owner.beginLocalWork() {
+				return sidecarResultOf("", sidecar.ErrSidecarClosed), nil
+			}
+			defer self.owner.localWork.Done()
+			err := open(local)
+			result := sidecarResultOf("", err)
+			if errors.Is(err, sidecar.ErrSidecarStoreLocked) || errors.Is(err, context.DeadlineExceeded) {
+				result.Code = sidecarAppCodeLocked
+			}
+			return result, nil
+		})
+		answer(result, err)
+	}()
 }
 
 func (self *sidecarAppLocal) setForwardingDevice(device Device) {

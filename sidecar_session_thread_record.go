@@ -396,6 +396,9 @@ func (self *sidecarThreadPageRead) setResult(row *SidecarThreadRow, node *sideca
 	}
 	if !apart {
 		sidecarThreadSetOutput(row, tool, sidecarShownText(inline.String()))
+		if !node.untrusted {
+			sidecarThreadSetRefusal(tool, inline.String())
+		}
 	} else {
 		tail, err := self.outputEnd(node, texts)
 		if err != nil {

@@ -227,7 +227,7 @@ func TestSidecarThreadPerfDeltaDelay(t *testing.T) {
 	slices.Sort(delays)
 	at := func(share float64) time.Duration { return delays[int(share*float64(len(delays)-1))] }
 	bound := time.Second/time.Duration(sidecar.DefaultHarnessSettings().EventRate) + time.Second/60
-	t.Logf("delay p50 %s, p99 %s, most %s, bound %s; %d calls, %d allocations, %d bytes for %d deltas", at(0.5), at(0.99), at(1), bound,
+	t.Logf("delay p50 %s, p95 %s, p99 %s, most %s, bound %s; %d calls, %d allocations, %d bytes for %d deltas", at(0.5), at(0.95), at(0.99), at(1), bound,
 		calls, after.Mallocs-before.Mallocs, after.TotalAlloc-before.TotalAlloc, deltaCount+deltaCount*(agentCount-1)/10)
 	if os.Getenv("SIDECAR_PERF_IDLE") == "1" && bound < at(0.99) {
 		t.Errorf("the 99th percentile %s is over %s", at(0.99), bound)
@@ -277,5 +277,37 @@ func TestSidecarThreadReadsTheCoresOwnEvents(t *testing.T) {
 	}
 	if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.State != SidecarThreadToolParked || tool.ParkedOn != "the person" || tool.ApprovalId != approvalId.String() {
 		t.Errorf("the call is %+v", *tool)
+	}
+}
+
+// A call that a person refused says so on a thread that opens later too: the core's own words for it are in the call's
+// result, live and in the record. Words that only look like them, or that came with success, are the tool's.
+func TestSidecarThreadRefusedCallSaysSo(t *testing.T) {
+	approvalId := sidecar.NewId().String()
+	refused := sidecar.ErrHarnessApprovalRefused.Error()
+	for _, test := range []struct {
+		text       string
+		isError    bool
+		outcome    string
+		approvalId string
+	}{
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied), isError: true, outcome: "denied", approvalId: approvalId},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusExpired), isError: true, outcome: "expired", approvalId: approvalId},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusCancelled), isError: true, outcome: "withdrawn", approvalId: approvalId},
+		{text: fmt.Errorf("%w: %w", sidecar.ErrHarnessApprovalRefused, sidecar.ErrApprovalDenied).Error(), isError: true, outcome: "denied"},
+		{text: fmt.Errorf("%w: %w", sidecar.ErrHarnessApprovalRefused, sidecar.ErrApprovalCancelled).Error(), isError: true, outcome: "withdrawn"},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied)},
+		{text: "exit 1\n" + refused + ": approval " + approvalId + " is denied", isError: true},
+		{text: refused + ": approval " + approvalId + " is denied\nand more", isError: true},
+	} {
+		content, err := json.Marshal([]map[string]string{{"type": "text", "text": test.text}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := foldSidecarThread(`{"type":"tool_execution_start","toolCallId":"c1","toolName":"send_mail"}`,
+			fmt.Sprintf(`{"type":"tool_execution_end","toolCallId":"c1","toolName":"send_mail","isError":%t,"result":{"content":%s}}`, test.isError, content))
+		if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.ParkedOutcome != test.outcome || tool.ApprovalId != test.approvalId {
+			t.Errorf("%q is %+v", test.text, *tool)
+		}
 	}
 }

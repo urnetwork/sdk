@@ -94,7 +94,9 @@ type Sidecar struct {
 	cancel         context.CancelFunc
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
-	events         *sidecarEventDispatch
+	// the app's, which says who is signed in; nil on the remote backend
+	networkSpace *NetworkSpace
+	events       *sidecarEventDispatch
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
@@ -346,8 +348,9 @@ func newSidecarLocal(
 		socketsSettings = defaultSidecarSocketsSettings()
 	}
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                sidecarViewUseContext(cancelCtx, local),
 		cancel:             cancel,
+		networkSpace:       networkSpace,
 		settings:           settings,
 		presenceSigner:     presenceSigner,
 		events:             newSidecarEventDispatch(cancelCtx, eventSettings),
@@ -518,6 +521,7 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 		InitiallyPaused:            settings.InitiallyPaused,
 		Components:                 NewStringList(),
 		MemoryBudgetByteCount:      settings.MemoryBudgetByteCount,
+		SessionCopyByteCount:       settings.SessionCopyByteCount,
 		HostClass:                  settings.HostClass,
 		DaemonSocketDir:            settings.DaemonSocketDir,
 	}
@@ -546,6 +550,9 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 	}
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
+	}
+	if settings.SessionCopyByteCount < 0 {
+		return nil, errors.New("a sidecar's limit for the text of runs must not be negative")
 	}
 	if settings.Components != nil {
 		for _, name := range settings.Components.getAll() {
@@ -758,10 +765,6 @@ func (self *Sidecar) Core() *sidecar.Sidecar {
 	return local
 }
 
-// What a compute call answers where its area has not filled its sdk file yet (§15.3; CSURF-M11-01): never a nil, an
-// empty success or a default in its place. Each area's task fills its file, and its calls stop answering this.
-var ErrSidecarComputeNotBuilt = errors.New("not built in this sdk yet")
-
 // What a compute wrapper's constructor and an area's sdk function are given: the Sidecar's ctx, which ends at its
 // Close, and its backends, the core on the local backend or the daemon on the remote one, whose methods are each
 // area's (sidecarBackend.call). Read before stateLock is taken, since a wrapper's constructor runs under it and must
@@ -815,18 +818,6 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.threads, self.threads != nil)
 	add(self.cloudSetup, self.cloudSetup != nil)
 	return wrappers
-}
-
-// The wrapper in slot, made by newWrapper at the first call, under stateLock, and the same one at every call after,
-// the Sidecar open or closed: a compute accessor never answers nil. newWrapper runs under stateLock, so it only builds.
-func sidecarComputeWrapperOf[T any](self *Sidecar, slot **T, newWrapper func(args *sidecarComputeArgs) *T) *T {
-	args := self.computeArgs()
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if *slot == nil {
-		*slot = newWrapper(args)
-	}
-	return *slot
 }
 
 // A Harness on this Sidecar (§15.3, §7): its settings as JSON, the agents it launches and the events it emits

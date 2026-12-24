@@ -1,5 +1,6 @@
 // A small in-memory IndexedDB for sidecar.wasm's store tests in Node: the subset cmd/sidecarwasm calls (open with an
-// upgrade, transactions over one store, get, put, add, count, delete, a cursor over a key range), with the semantics
+// upgrade, which may be aborted, transactions over one store, get, put, add, count, delete, a cursor over a key range,
+// a connection's close), with the semantics
 // those tests lean on. A transaction's writes land together at its commit or not at all; it commits once no request
 // is pending after the task that made its last one, and a request made once it is no longer active throws, as a
 // browser's does. Readwrite transactions run one at a time, each starting once the one before it finished, as a
@@ -313,8 +314,6 @@ class FakeDatabase {
     this.name = name;
     this.version = version;
     this.stores = new Map();
-    this.closed = false;
-    this.objectStoreNames = {contains: (store) => this.stores.has(store)};
     this.lastWrite = Promise.resolve();
   }
 
@@ -326,11 +325,25 @@ class FakeDatabase {
     return {name};
   }
 
+}
+
+// One connection to a database: closing it leaves the others open.
+class FakeConnection {
+  constructor(database) {
+    this.database = database;
+    this.closed = false;
+    this.objectStoreNames = {contains: (store) => database.stores.has(store)};
+  }
+
+  createObjectStore(name) {
+    return this.database.createObjectStore(name);
+  }
+
   transaction(storeNames, mode = "readonly", options = undefined) {
-    if (this.closed || this.control.evicted.has(this)) {
+    if (this.closed || this.database.control.evicted.has(this.database)) {
       throw new FakeDomException("InvalidStateError");
     }
-    return new FakeTransaction(this.control, this, storeNames, mode);
+    return new FakeTransaction(this.database.control, this.database, storeNames, mode);
   }
 
   close() {
@@ -392,7 +405,7 @@ export function installFakeIndexedDb(target) {
   };
 
   const factory = {
-    open(name, version = 1) {
+    open(name, asked = undefined) {
       const request = new FakeRequest(null);
       request.onupgradeneeded = null;
       request.onblocked = null;
@@ -404,6 +417,7 @@ export function installFakeIndexedDb(target) {
           return;
         }
         let database = control.databases.get(name);
+        const version = asked ?? database?.version ?? 1;
         if (database && version < database.version) {
           request.error = new FakeDomException("VersionError");
           request.readyState = "done";
@@ -411,14 +425,25 @@ export function installFakeIndexedDb(target) {
           return;
         }
         if (!database || database.version < version) {
-          const upgraded = database ?? new FakeDatabase(control, name, version);
-          upgraded.version = version;
-          control.databases.set(name, upgraded);
-          database = upgraded;
-          request.result = database;
-          request.onupgradeneeded?.({target: request, oldVersion: 0, newVersion: version});
+          const oldVersion = database?.version ?? 0;
+          database ??= new FakeDatabase(control, name, version);
+          let aborted = false;
+          request.result = new FakeConnection(database);
+          request.transaction = {abort: () => { aborted = true; }};
+          request.onupgradeneeded?.({target: request, oldVersion, newVersion: version});
+          request.transaction = null;
+          if (aborted) {
+            // the database stays as it was before, or absent
+            request.result = undefined;
+            request.error = new FakeDomException("AbortError");
+            request.readyState = "done";
+            request.onerror?.({target: request});
+            return;
+          }
+          database.version = version;
+          control.databases.set(name, database);
         }
-        request.result = database;
+        request.result = new FakeConnection(database);
         request.readyState = "done";
         request.onsuccess?.({target: request});
       }, 0);

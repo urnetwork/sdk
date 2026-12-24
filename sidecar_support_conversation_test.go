@@ -159,7 +159,7 @@ func newTestSupportEnrolledSidecarWith(t *testing.T, adjust func(settings *sidec
 	}); err != nil {
 		t.Fatal(err)
 	}
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: parentId.String(), Generation: 1})
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, MemberId: credentialTestUserId, ParentClientId: parentId.String(), Generation: 1})
 	// the core adopts the identity a moment after Enroll answers, and Send's secret scan reads it
 	awaitTestSidecarStateMoved(t, local, sidecar.SidecarStateUnenrolled)
 	return local

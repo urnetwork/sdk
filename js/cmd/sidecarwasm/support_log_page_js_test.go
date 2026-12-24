@@ -32,7 +32,7 @@ func TestPageSupportWriterStaysLocalAndDeferredUntilVerifiedAdmission(t *testing
 
 	worker := testPageWorker(t)
 	networkId := sidecar.NewId()
-	status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls(), MemberDevice: true})
+	status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls(), MemberDevice: true})
 	if err != nil || !status.MemberDevice {
 		t.Fatalf("protected worker open: %+v %v", status, err)
 	}
@@ -56,7 +56,7 @@ func TestPageSupportWriterStaysLocalAndDeferredUntilVerifiedAdmission(t *testing
 	if err := worker.close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	databaseName := indexedDbNetworkName(worker.databaseNamePrefix, networkId)
+	databaseName := indexedDbMemberName(worker.databaseNamePrefix, networkId, testMemberId)
 	for key := range testDatabaseRecords(testFakeIndexedDb(t), databaseName) {
 		if strings.Contains(key, "/support-log/") {
 			t.Fatal("an unenrolled worker persisted a support record")
@@ -118,7 +118,7 @@ func testEnrolledPageSupportStore(t *testing.T) (*pageNetwork, string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return network, indexedDbNetworkName(worker.databaseNamePrefix, networkId)
+	return network, indexedDbMemberName(worker.databaseNamePrefix, networkId, testMemberId)
 }
 
 func testPageSupportSegmentKeys(t *testing.T, databaseName string) []string {

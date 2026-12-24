@@ -350,6 +350,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarPlanItem{},
 		sdk.SidecarPlanGoal{},
 		sdk.SidecarPlanItems{},
+		sdk.SidecarPlanCell{},
 		sdk.SidecarPlanSnapshot{},
 		sdk.SidecarProgramCount{},
 		sdk.SidecarProgramFileAgent{},
@@ -363,6 +364,10 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProgramImportSnapshot{},
 		sdk.SidecarProgramNode{},
 		sdk.SidecarProgramEdge{},
+		sdk.SidecarProgramGraphBox{},
+		sdk.SidecarProgramGraphPoint{},
+		sdk.SidecarProgramGraphLine{},
+		sdk.SidecarProgramGraph{},
 		sdk.SidecarProgramNotice{},
 		sdk.SidecarProgramNoticesSnapshot{},
 		sdk.SidecarProgramProblem{},
@@ -539,6 +544,9 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarApprovalDetail{},
 		sdk.SidecarApprovalField{},
 		sdk.SidecarApprovalEvent{},
+		sdk.SidecarApprovalPage{},
+		sdk.SidecarApprovalNote{},
+		sdk.SidecarApprovalNoteValue{},
 		sdk.SidecarApprovalWorker{},
 		sdk.SidecarAutoApprovalsSnapshot{},
 		sdk.SidecarAutoApprovalRow{},
@@ -564,8 +572,13 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageSync{},
 		sdk.SidecarAccountRowsSnapshot{},
 		sdk.SidecarAccountRow{},
+		sdk.SidecarTeamJoinSnapshot{},
+		sdk.SidecarTeamJoinOpening{},
 		sdk.SidecarStorageBackup{},
 		sdk.SidecarStorageExport{},
+		sdk.SidecarStorageRepositories{},
+		sdk.SidecarStorageRepository{},
+		sdk.SidecarStorageRepositoryAnswer{},
 		sdk.SidecarStoragePairingSnapshot{},
 		sdk.SidecarStoragePairingRow{},
 		sdk.SidecarStoragePairingNumber{},
@@ -577,6 +590,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageMoveRepoRow{},
 		// a run's thread
 		sdk.SidecarThreadSnapshot{},
+		sdk.SidecarThreadCan{},
 		sdk.SidecarThreadRow{},
 		sdk.SidecarThreadToolView{},
 		sdk.SidecarThreadDiff{},
@@ -817,7 +831,7 @@ func goTypeToTypeScript(t reflect.Type) string {
 			return "RegionGroup[]"
 		case "sdk.PublicAccountApiKeyList":
 			return "PublicAccountApiKey[]"
-		case "sdk.Int64List":
+		case "sdk.Int64List", "sdk.IntList":
 			return "number[]"
 		case "sdk.SnWalletList":
 			return "SnWallet[]"
@@ -874,9 +888,15 @@ func goTypeToTypeScript(t reflect.Type) string {
 			// ranked beside them
 			return "PointsLeaderboardRow & { points_leaderboard_public: boolean; ranked: boolean }"
 		default:
-			// the sidecar's lists, each named for its element
-			if element, ok := strings.CutSuffix(t.Name(), "List"); ok && strings.HasPrefix(element, "Sidecar") {
-				return element + "[]"
+			// the sidecar's lists, each by the element it holds, which its name need not say (SidecarRunDisclosureList)
+			if strings.HasPrefix(t.Name(), "Sidecar") && strings.HasSuffix(t.Name(), "List") && t.NumField() > 0 && t.Field(0).Anonymous {
+				if values, ok := t.Field(0).Type.FieldByName("values"); ok && values.Type.Kind() == reflect.Slice {
+					element := values.Type.Elem()
+					if element.Kind() == reflect.Pointer {
+						element = element.Elem()
+					}
+					return goTypeToTypeScript(element) + "[]"
+				}
 			}
 			return t.Name()
 		}

@@ -34,6 +34,9 @@ type Api struct {
 	clientStrategy *connect.ClientStrategy
 
 	apiUrl string
+	// the host of the links that open the apps, "" for an Api of no network
+	// space. Set once, before the Api is shared
+	linkHostName string
 
 	// the versions of the reliability windows it answers (GetNetworkReliability)
 	reliabilityWindowVersions snapshotVersions
@@ -41,9 +44,11 @@ type Api struct {
 	// Serializes credential mutations and non-streaming transport publications
 	// without holding mutex across I/O. Never held during callback delivery or joins.
 	// Lock order: authMutationLock -> LocalState.authStateLock -> mutex.
-	authMutationLock     sync.Mutex
-	mutex                sync.Mutex
+	authMutationLock sync.Mutex
+	mutex            sync.Mutex
+	// written by setByJwtWithLock alone, which notifies byJwtMonitor
 	byJwt                string
+	byJwtMonitor         *connect.Monitor
 	rejectedByJwt        string
 	deviceAuthGeneration uint64
 	log                  connect.Logger
@@ -215,6 +220,7 @@ func newApi(
 		clientStrategy: clientStrategy,
 		apiUrl:         apiUrl,
 		log:            connect.DefaultLogger(),
+		byJwtMonitor:   connect.NewMonitor(),
 		httpPostRaw:    nil,
 		httpGetRaw:     nil,
 
@@ -247,6 +253,7 @@ func (self *Api) newSession(ctx context.Context) *Api {
 // The session copies the transports, never this API's credential selection.
 func (self *Api) newSessionWithStrategy(ctx context.Context, strategy *connect.ClientStrategy) *Api {
 	session := newApi(ctx, strategy, self.apiUrl)
+	session.linkHostName = self.linkHostName
 	session.SetClientInfo(self.GetClientInfo())
 	session.setMailLocale(self.getMailLocale())
 	post := self.captureHttpPostInstallation()
@@ -275,7 +282,7 @@ func (self *Api) SetByJwt(byJwt string) {
 	self.mutex.Lock()
 	self.deviceAuthGeneration += 1
 	changed := self.byJwt != byJwt
-	self.byJwt = byJwt
+	self.setByJwtWithLock(byJwt)
 	self.setLoginNetworkByJwtWithLock(byJwt)
 	self.deviceAuthOwner = nil
 	self.rejectedByJwt = ""
@@ -302,11 +309,32 @@ func (self *Api) clearByJwt(byJwt string) bool {
 	if self.byJwt != byJwt {
 		return false
 	}
-	self.byJwt = ""
+	self.setByJwtWithLock("")
 	self.rejectedByJwt = ""
 	self.deviceAuthOwner = nil
 	self.deviceAuthGeneration += 1
 	return true
+}
+
+// Installs the current credential and tells whoever follows the sign-in
+// (byJwtChanged). Every write of byJwt is this one. Called with mutex held.
+func (self *Api) setByJwtWithLock(byJwt string) {
+	if self.byJwt == byJwt {
+		return
+	}
+	self.byJwt = byJwt
+	if self.byJwtMonitor != nil {
+		self.byJwtMonitor.NotifyAll()
+	}
+}
+
+// Closes once GetByJwt answers another credential: a sign-in, a sign-out or a
+// refresh. Take it before the read it follows.
+func (self *Api) byJwtChanged() <-chan struct{} {
+	if self.byJwtMonitor == nil {
+		return nil
+	}
+	return self.byJwtMonitor.NotifyChannel()
 }
 
 // GetByJwt is the current credential: the device's client token once a device
@@ -345,7 +373,7 @@ func (self *Api) setRefreshedByJwt(previousByJwt string, byJwt string, expectedG
 		self.authMutationLock.Unlock()
 		return false
 	}
-	self.byJwt = byJwt
+	self.setByJwtWithLock(byJwt)
 	self.rejectedByJwt = ""
 	self.deviceAuthGeneration += 1
 	self.mutex.Unlock()
@@ -374,7 +402,7 @@ func (self *Api) rejectByJwt(rejectedByJwt string, cause string, expectedGenerat
 		self.authMutationLock.Unlock()
 		return false
 	}
-	self.byJwt = ""
+	self.setByJwtWithLock("")
 	self.networkByJwt = ""
 	self.networkByJwtStore = nil
 	self.networkByJwtSessionOnly = false

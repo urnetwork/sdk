@@ -251,6 +251,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeamSignInViewController":    true,
 	"SidecarTeamDomainsViewController":   true,
 	"SidecarTeamAuditViewController":     true,
+	"SidecarTeamJoinViewController":      true,
 	"SidecarBridgeViewController":        true,
 	"SidecarBridgeSignInViewController":  true,
 	"SidecarConnectedAppsViewController": true,
@@ -367,6 +368,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorageMoveViewController":    true,
 	"SidecarStoragePairingViewController": true,
 	"SidecarStorageViewController":        true,
+	"SidecarSupportFormViewController":    true,
 	"SidecarSupportViewController":        true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,

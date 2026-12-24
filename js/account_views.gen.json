@@ -302,11 +302,27 @@
           }
         ]
       },
+      "openPlan": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          }
+        ]
+      },
       "openRequest": {
         "params": [
           {
             "name": "key",
             "kind": "text"
+          }
+        ]
+      },
+      "payAgain": {
+        "params": [
+          {
+            "name": "purchase_id",
+            "kind": "integer"
           }
         ]
       },
@@ -446,6 +462,7 @@
       "plans.plan",
       "plans.name",
       "plans.compute",
+      "plans.price_state",
       "plans.month_nano_usd",
       "plans.compute_credits",
       "plans.current",
@@ -453,6 +470,18 @@
       "plans.reason",
       "plans.product_id",
       "plans.store_price",
+      "choices",
+      "choices.plan",
+      "choices.name",
+      "choices.compute",
+      "choices.price_state",
+      "choices.month_nano_usd",
+      "choices.compute_credits",
+      "choices.current",
+      "choices.chosen",
+      "choices.reason",
+      "choices.product_id",
+      "choices.store_price",
       "chosen_plan",
       "change_nano_usd",
       "enclave_month_nano_usd",
@@ -478,6 +507,12 @@
       "purchase.url",
       "purchase.limit_credits",
       "purchase.limit_millis",
+      "purchase.check_error_id",
+      "purchase.again_millis",
+      "purchase.can_pay_again",
+      "purchase.has_balance",
+      "purchase.balance_nano_usd",
+      "purchase.page_open",
       "credits",
       "credits_min",
       "credits_max",
@@ -499,6 +534,7 @@
       "invoice.expired",
       "request_state",
       "request_error_id",
+      "request_name",
       "requests",
       "requests.key",
       "requests.member_name",
@@ -520,6 +556,7 @@
       "launch.shape",
       "launch.restart_id",
       "launch.provider",
+      "launch.provider_name",
       "launch.reserve",
       "launch.reserve_nano_usd",
       "launch.shape_more_nano_usd",
@@ -527,11 +564,13 @@
       "launch.layout",
       "launch.search",
       "launch.seller_count",
+      "launch.clouds_wait",
       "launch.terms",
       "launch.terms.name",
       "launch.terms.role",
       "launch.terms.shape",
       "launch.terms.provider",
+      "launch.terms.provider_name",
       "launch.terms.label",
       "launch.terms.region_claim",
       "launch.terms.egress",
@@ -559,6 +598,7 @@
       "sellers",
       "sellers.key",
       "sellers.provider",
+      "sellers.provider_name",
       "sellers.label",
       "sellers.region_claim",
       "sellers.hour_nano_usd",
@@ -581,6 +621,59 @@
       "handoffs.replace_mode",
       "handoffs.url",
       "handoffs.proof_id"
+    ]
+  },
+  "teamJoin": {
+    "params": [],
+    "actions": {
+      "join": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "openTeam": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setInvite": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "addresses",
+      "network_name",
+      "sign_in_reason_id",
+      "has_invite",
+      "invite_error_id",
+      "can_join",
+      "state_id",
+      "error_id",
+      "error_message",
+      "retry_after_seconds",
+      "role_id",
+      "opening",
+      "opening.state_id",
+      "opening.by_jwt",
+      "opening.error_id",
+      "opening.error_message"
     ]
   }
 }

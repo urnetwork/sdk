@@ -139,6 +139,51 @@ func TestMailDraftIsWholeAndWithinItsBounds(t *testing.T) {
 	}
 }
 
+// An answer names the message it answers and the thread before it, as a mail
+// program finds a thread: by the first id.
+func TestMailAnswerKeepsItsThread(t *testing.T) {
+	limits := defaultSidecarMailComposeLimits()
+	long := []string{}
+	for i := range 30 {
+		long = append(long, fmt.Sprintf("%d@x.example", i))
+	}
+	for name, vector := range map[string]struct {
+		headers    []*SidecarMailHeader
+		inReplyTo  string
+		references []string
+	}{
+		"the first answer": {[]*SidecarMailHeader{{Name: "Message-ID", Value: "<a@x.example>"}}, "a@x.example", nil},
+		"a later one": {[]*SidecarMailHeader{
+			{Name: "Message-ID", Value: "<c@x.example>"}, {Name: "In-Reply-To", Value: "<b@x.example>"}, {Name: "References", Value: "<a@x.example>\t<b@x.example> <a@x.example>"},
+		}, "c@x.example", []string{"a@x.example", "b@x.example"}},
+		"by In-Reply-To alone": {[]*SidecarMailHeader{
+			{Name: "Message-ID", Value: "<c@x.example>"}, {Name: "In-Reply-To", Value: "Your message <b@x.example>"},
+		}, "c@x.example", []string{"b@x.example"}},
+		"by more than one": {[]*SidecarMailHeader{
+			{Name: "Message-ID", Value: "<c@x.example>"}, {Name: "In-Reply-To", Value: "<a@x.example> <b@x.example>"},
+		}, "c@x.example", nil},
+		"no id": {[]*SidecarMailHeader{{Name: "References", Value: "<a@x.example>"}}, "", nil},
+		"no id to name": {[]*SidecarMailHeader{
+			{Name: "Message-ID", Value: "<a b@x.example> <noplace> <" + strings.Repeat("a", 256) + "@x.example> <\u202ea@x.example> <\u00e9@x.example> <a@x.example"},
+		}, "", nil},
+		"a long one": {[]*SidecarMailHeader{
+			{Name: "Message-ID", Value: "<z@x.example>"}, {Name: "References", Value: "<" + strings.Join(long, "> <") + "> <z@x.example>"},
+		}, "z@x.example", append([]string{long[0]}, long[11:]...)},
+	} {
+		message := &sidecarDeskMessage{mail: &sidecarDeskMail{from: "dana@x.example"}, replyFrom: testMailSam, text: "Hi", headers: vector.headers}
+		draft := limits.replyForm(message, "Dana wrote:").draft(limits)
+		if draft == nil || draft.inReplyTo != vector.inReplyTo || !slices.Equal(draft.references, vector.references) {
+			t.Errorf("%s: it is %+v", name, draft)
+		}
+		if limits.ReferenceMaxCount < len(draft.references) {
+			t.Errorf("%s: it names %d", name, len(draft.references))
+		}
+		if forward := limits.forwardForm(message, "Forwarded"); forward.inReplyTo != "" || forward.references != nil {
+			t.Errorf("%s: sent on it is in the thread", name)
+		}
+	}
+}
+
 func TestMailFormHoldsWhatThePersonWrote(t *testing.T) {
 	start := testMailForm("someone@plain.example")
 	start.from = ""

@@ -21,6 +21,10 @@ import (
 func requireTestSidecarEnrollment(t *testing.T, local *Sidecar, want sidecar.SidecarEnrollment) {
 	t.Helper()
 	want.Version = sidecar.SidecarEnrollmentVersion
+	if want.Enrolled {
+		// whose tokens these fixtures enroll with
+		want.MemberId = credentialTestUserId
+	}
 	encoded, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)
@@ -102,11 +106,11 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 		}
 	}
 	first := enroll(firstParentToken)
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: firstParent.String(), Generation: 1})
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, MemberId: credentialTestUserId, ParentClientId: firstParent.String(), Generation: 1})
 	if second := enroll(secondParentToken); second != first {
 		t.Fatal("the re-pair created a new sidecar identity")
 	}
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: secondParent.String(), Generation: 2})
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, MemberId: credentialTestUserId, ParentClientId: secondParent.String(), Generation: 2})
 	world.close(t, local)
 	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{})
 
@@ -120,7 +124,7 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 		})
 	}
 	local = reopen()
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: secondParent.String(), Generation: 2})
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, MemberId: credentialTestUserId, ParentClientId: secondParent.String(), Generation: 2})
 	world.close(t, local)
 	path := filepath.Join(world.stateDir, "sidecar.json")
 	encoded, err := os.ReadFile(path)
@@ -154,5 +158,5 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	local = reopen()
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, Generation: 2})
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, MemberId: credentialTestUserId, Generation: 2})
 }

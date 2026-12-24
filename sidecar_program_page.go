@@ -282,6 +282,8 @@ type SidecarProgramPage struct {
 	// a part of the page could not be read
 	Partial bool `json:"partial"`
 
+	// the first agent's name, "" where it is not known
+	entry  string
 	inputs []*SidecarProgramInput
 	status *sidecarProgramStatus
 	// the older first
@@ -363,7 +365,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 
 func (self *SidecarProgramPage) setNodes(object sidecarJsonObject) {
 	names := map[string]bool{}
-	entry, _ := object.text("entry")
+	self.entry = object.plainText("entry")
 	for _, one := range object.objects("nodes") {
 		node := &SidecarProgramNode{
 			Name: one.plainText("name"), Role: one.shownText("role"), Model: one.shownText("model"), Running: one.flag("running"),
@@ -378,7 +380,7 @@ func (self *SidecarProgramPage) setNodes(object sidecarJsonObject) {
 		case SidecarWorkActivityWorking, SidecarWorkActivityWaiting, SidecarWorkActivityIdle, SidecarWorkActivityOffline:
 			node.Activity = state
 		}
-		if node.Name == entry && node.Running && node.Place != nil && node.Place.Kind == SidecarProgramPlaceThisDevice {
+		if node.Name == self.entry && node.Running && node.Place != nil && node.Place.Kind == SidecarProgramPlaceThisDevice {
 			self.HereRunId = self.status.runId
 		}
 		self.Nodes.Add(node)
@@ -458,7 +460,7 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	state, _ := schedule.text("state")
 	saving, _ := schedule.count("saved_by_waiting_nano_usd")
 	_, spendRead := program.count("spend_today_nano_usd")
-	if !self.IsOwner || !self.Trusted || !spendRead || self.Times.Key == "" || self.Times.Paused || state != "active" || self.Times.When.Zone == "" ||
+	if !self.IsOwner || !self.Trusted || !spendRead || self.Times.Key == "" || self.Times.Paused || state != "active" || self.Times.When.TimeZone == "" ||
 		len(listed) != len(schedule)-1 {
 		return
 	}

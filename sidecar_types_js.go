@@ -52,6 +52,9 @@ type SidecarSettings struct {
 	// The process's budget for this Sidecar, §6's caps and search memory inside it (§18.4): 0 takes the host class's,
 	// and a negative value is refused.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
+	// The most this Sidecar keeps on disk of the text of runs, so that a thread opens without the network: the runs used
+	// longest ago go first. 0 takes the core's 512 MiB, more than that is taken as that, and a negative value is refused.
+	SessionCopyByteCount int64 `json:"session_copy_byte_count,omitempty"`
 	// §18.4's host class: ios, android or desktop. Empty is this build's platform's: ios and android on those, desktop
 	// everywhere else.
 	HostClass string `json:"host_class,omitempty"`
@@ -155,6 +158,8 @@ type SidecarEvent struct {
 	State string `json:"state,omitempty"`
 	// state: the reason of an unenrolled or revoked state.
 	Reason string `json:"reason,omitempty"`
+	// state locked: the idle time alone locked it, and the next thing the person does opens it.
+	IdleLocked bool `json:"idle_locked,omitempty"`
 	// member_added, member_removed: the group.
 	GroupId *Id `json:"group_id,omitempty"`
 	// The sidecar its kind names: a group's member, an admitted, recovered or rebinding device, key_changed's sidecar,
