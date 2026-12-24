@@ -203,29 +203,57 @@ func (self *sidecarEvsClientBackend) CreateRepo(ctx context.Context, args *sidec
 	return repo.RepoId(), nil
 }
 
+// A person's call on one repo through client. On a device that was given the repo a moment ago it waits for the repo's
+// first key, which another device delivers (sidecar.EvsClient.CallWithFirstKey).
+func sidecarEvsWithFirstKey[T any](ctx context.Context, client *sidecar.EvsClient, repoId sidecar.Id, call func(repo *sidecar.EvsRepo) (T, error)) (T, error) {
+	var answer T
+	err := client.CallWithFirstKey(ctx, repoId, func() error {
+		var err error
+		answer, err = call(client.Repo(repoId))
+		return err
+	})
+	return answer, err
+}
+
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) ReadHead(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error) {
-	return self.evs().Repo(repoId).ReadQueued(ctx, args, out)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileInfo, error) {
+		return repo.ReadQueued(ctx, args, out)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) ReadVersion(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error) {
-	return self.evs().Repo(repoId).ReadVersion(ctx, args, out)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileInfo, error) {
+		return repo.ReadVersion(ctx, args, out)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) History(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs) (*sidecar.EvsHistory, error) {
-	return self.evs().Repo(repoId).History(ctx, args)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsHistory, error) {
+		return repo.History(ctx, args)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Write(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsWriteArgs) (*sidecar.EvsWriteResult, error) {
-	return self.evs().Repo(repoId).Write(ctx, args)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsWriteResult, error) {
+		// a call made again starts over at the content's first byte
+		if content, ok := args.Content.(io.Seeker); ok {
+			if _, err := content.Seek(0, io.SeekStart); err != nil {
+				return nil, err
+			}
+		}
+		return repo.Write(ctx, args)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Erasures(ctx context.Context, repoId sidecar.Id) ([]*sidecar.SidecarErasure, error) {
-	return self.evs().Repo(repoId).Erasures(ctx)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) ([]*sidecar.SidecarErasure, error) {
+		return repo.Erasures(ctx)
+	})
 }
 
 // See sidecarEvsBackend.
@@ -254,27 +282,34 @@ func (self *sidecarEvsClientBackend) MayDrop(repoId sidecar.Id, act sidecarEvsDr
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) DropHistoryPreview(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsDropPreviewArgs) (*sidecar.EvsDropPreview, error) {
-	return self.evs().Repo(repoId).DropHistoryPreview(ctx, args)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsDropPreview, error) {
+		return repo.DropHistoryPreview(ctx, args)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) DropHistory(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsDropHistoryArgs) (*sidecar.EvsDropHistoryResult, error) {
-	return self.evs().Repo(repoId).DropHistory(ctx, args)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsDropHistoryResult, error) {
+		return repo.DropHistory(ctx, args)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) CancelDrop(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsCancelDropArgs) (*sidecar.EvsCancelDropResult, error) {
-	return self.evs().Repo(repoId).CancelDrop(ctx, args)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsCancelDropResult, error) {
+		return repo.CancelDrop(ctx, args)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) Drops(ctx context.Context, repoId sidecar.Id) ([]*sidecar.EvsDrop, error) {
-	repo := self.evs().Repo(repoId)
-	known, err := repo.KnownPaths(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	return repo.Drops(ctx, &sidecar.EvsDropsArgs{KnownPaths: known})
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) ([]*sidecar.EvsDrop, error) {
+		known, err := repo.KnownPaths(ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		return repo.Drops(ctx, &sidecar.EvsDropsArgs{KnownPaths: known})
+	})
 }
 
 // Uses the enrolled network's authenticated replica, deferring until the core has adopted its identity.
@@ -574,7 +609,7 @@ func sidecarEvsCodeOf(err error) string {
 	case err == nil:
 		return ""
 	case errors.Is(err, errSidecarEvsUnavailable), errors.Is(err, sidecar.ErrSidecarClosed),
-		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.Is(err, sidecar.ErrEvsFirstKeyWaits):
 		return sidecarEvsCodeUnavailable
 	}
 	if _, offline := sidecar.EvsHolderOfflineOf(err); offline {
@@ -616,6 +651,9 @@ func sidecarEvsCodeOf(err error) string {
 func sidecarEvsMessageOf(err error) string {
 	if errors.Is(err, sidecar.ErrEvsErased) {
 		return "this version was erased"
+	}
+	if errors.Is(err, sidecar.ErrEvsFirstKeyWaits) {
+		return "this device has no key of the repo yet, and waits for another of your network's devices to give it one; try again in a moment"
 	}
 	if offline, ok := sidecar.EvsHolderOfflineOf(err); ok && offline.Holder != "" {
 		// the holder's name alone, which the app shows as "on <holder>, offline" (D-SDK-37); never its id
@@ -704,7 +742,7 @@ func sidecarEvsResultOf(value string, err error) *SidecarResult {
 	if err != nil && result.Code == "" {
 		result.Code = sidecarEvsCodeOf(err)
 	}
-	if result.Code == sidecarEvsCodeErased || result.Code == sidecarEvsCodeHolderOffline {
+	if result.Code == sidecarEvsCodeErased || result.Code == sidecarEvsCodeHolderOffline || errors.Is(err, sidecar.ErrEvsFirstKeyWaits) {
 		result.Message = sidecarEvsMessageOf(err)
 	}
 	if err != nil && result.Code == sidecarEvsCodePrefixRule {
