@@ -3059,9 +3059,6 @@
           }
         ]
       },
-      "stopAskingAway": {
-        "params": []
-      },
       "stopTurn": {
         "params": []
       }
@@ -11111,9 +11108,6 @@
             "kind": "bool"
           }
         ]
-      },
-      "stopAskingAway": {
-        "params": []
       }
     },
     "fields": [
