@@ -18,6 +18,10 @@ import (
 // can't be used now, as its cause or as it is, or the screen would say another thing of it: that there is none, that the
 // person may not see it, or no more than that it failed. One that is in none of the lists fails, so that whoever writes
 // it decides.
+//
+// It is no complete check. It sees the package's functions that take an error and answer an error alone. A method, a
+// function that answers a value and an error, and an error made in the middle of another function are for whoever writes
+// or reads them.
 func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 	core := newTestSidecarWorld(t).open(t).Core()
 	keeping := map[string]func(err error) error{
@@ -30,37 +34,40 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarBotWriteError": func(err error) error {
 			return sidecarBotWriteError(&SidecarHarness{harness: &sidecar.Harness{}}, err)
 		},
-		"sidecarCloudReadErr":             sidecarCloudReadErr,
-		"sidecarCloudRefusalOf":           sidecarCloudRefusalOf,
-		"sidecarConnectedAppsChangeError": func(err error) error { return sidecarConnectedAppsChangeError("", err) },
-		"sidecarConnectionsReadErr":       sidecarConnectionsReadErr,
-		"sidecarDisclosureAckError":       sidecarDisclosureAckError,
-		"sidecarHarnessMemoryError":       sidecarHarnessMemoryError,
-		"sidecarHarnessWorkError":         sidecarHarnessWorkError,
-		"sidecarLeftOpenReadError":        sidecarLeftOpenReadError,
-		"sidecarEnclaveRefusalOf":         sidecarEnclaveRefusalOf,
-		"sidecarFixedError":               func(err error) error { return sidecarFixedError(errSidecarOtherDeviceUnavailable, err) },
-		"sidecarMailReadErrorOf":          sidecarMailReadErrorOf,
-		"sidecarMailRefusalOf":            sidecarMailRefusalOf,
-		"sidecarMailTeamReadErrorOf":      sidecarMailTeamReadErrorOf,
-		"sidecarMailTeamRefusalOf":        sidecarMailTeamRefusalOf,
-		"sidecarMailNotDone":              sidecarMailNotDone,
-		"sidecarMailRemoteErr":            func(err error) error { return sidecarMailRemoteErr(err, "list") },
-		"sidecarMailStoreError":           sidecarMailStoreError,
-		"sidecarPersonalPlanActError":     sidecarPersonalPlanActError,
-		"sidecarPersonalPlansReadError":   sidecarPersonalPlansReadError,
-		"sidecarPlanControlError":         sidecarPlanControlError,
-		"sidecarProgramsActed":            sidecarProgramsActed,
-		"sidecarProgramsReadError":        sidecarProgramsReadError,
-		"sidecarRemoteError":              sidecarRemoteError,
-		"sidecarRemoteKnown":              func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
-		"sidecarRemoteReviewError":        sidecarRemoteReviewError,
-		"sidecarSessionErrorOf":           sidecarSessionErrorOf,
-		"sidecarStorageLocalErr":          sidecarStorageLocalErr,
-		"sidecarStoragePairingErr":        sidecarStoragePairingErr,
-		"sidecarSupportReadError":         sidecarSupportReadError,
-		"sidecarThreadLocalError":         func(err error) error { return sidecarThreadLocalError(core, err) },
-		"sidecarThreadRemoteError":        sidecarThreadRemoteError,
+		"sidecarCloudReadErr":                 sidecarCloudReadErr,
+		"sidecarCloudRefusalOf":               sidecarCloudRefusalOf,
+		"sidecarConnectedAppsChangeError":     func(err error) error { return sidecarConnectedAppsChangeError("", err) },
+		"sidecarConnectionsReadErr":           sidecarConnectionsReadErr,
+		"sidecarDisclosureAckError":           sidecarDisclosureAckError,
+		"sidecarHarnessLinkError":             sidecarHarnessLinkError,
+		"sidecarStorageRepositoriesReadError": func(err error) error { return sidecarStorageRepositoriesReadError(nil, err) },
+		"sidecarHarnessMemoryError":           sidecarHarnessMemoryError,
+		"sidecarHarnessWorkError":             sidecarHarnessWorkError,
+		"sidecarLeftOpenReadError":            sidecarLeftOpenReadError,
+		"sidecarEnclaveRefusalOf":             sidecarEnclaveRefusalOf,
+		"sidecarFixedError":                   func(err error) error { return sidecarFixedError(errSidecarOtherDeviceUnavailable, err) },
+		"sidecarMailReadErrorOf":              sidecarMailReadErrorOf,
+		"sidecarMailReadErrorOfCode":          func(err error) error { return sidecarMailReadErrorOfCode("MAIL_FAILED", err) },
+		"sidecarMailRefusalOf":                sidecarMailRefusalOf,
+		"sidecarMailTeamReadErrorOf":          sidecarMailTeamReadErrorOf,
+		"sidecarMailTeamRefusalOf":            sidecarMailTeamRefusalOf,
+		"sidecarMailNotDone":                  sidecarMailNotDone,
+		"sidecarMailRemoteErr":                func(err error) error { return sidecarMailRemoteErr(err, "list") },
+		"sidecarMailStoreError":               sidecarMailStoreError,
+		"sidecarPersonalPlanActError":         sidecarPersonalPlanActError,
+		"sidecarPersonalPlansReadError":       sidecarPersonalPlansReadError,
+		"sidecarPlanControlError":             sidecarPlanControlError,
+		"sidecarProgramsActed":                sidecarProgramsActed,
+		"sidecarProgramsReadError":            sidecarProgramsReadError,
+		"sidecarRemoteError":                  sidecarRemoteError,
+		"sidecarRemoteKnown":                  func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
+		"sidecarRemoteReviewError":            sidecarRemoteReviewError,
+		"sidecarSessionErrorOf":               sidecarSessionErrorOf,
+		"sidecarStorageLocalErr":              sidecarStorageLocalErr,
+		"sidecarStoragePairingErr":            sidecarStoragePairingErr,
+		"sidecarSupportReadError":             sidecarSupportReadError,
+		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
+		"sidecarThreadRemoteError":            sidecarThreadRemoteError,
 	}
 	const server = "the server failed, and no store of the person's"
 	others := map[string]string{

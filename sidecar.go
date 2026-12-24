@@ -372,7 +372,7 @@ func newSidecarLocal(
 		supportLog:         supportLog,
 	}
 	self.deviceNames = newSidecarDeviceNameStore(self)
-	self.ctx = withSidecarStorageFailure(cancelCtx, local, self.deviceNames.nameOf)
+	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	ready := false
 	defer func() {

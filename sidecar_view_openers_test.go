@@ -36,12 +36,14 @@ func testSidecarSources(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 }
 
 var (
-	testOpenerPattern = regexp.MustCompile(`^newSidecar\w*ViewController$`)
+	testOpenerPattern = regexp.MustCompile(`^(newSidecar\w*ViewController|openSidecarLinkThread)$`)
 	// a Sidecar's own ctx, as its method or its support's has it. What tells of a failure is in it (sidecarViewFailureKey)
 	testOwnerCtxPattern = regexp.MustCompile(`^(self\.ctx|self\.Support\(\)\.ctx\(\)|source\.support\.ctx\(\))$`)
-	// openers with no Sidecar behind them, which have no storage to tell of
-	testOpenersWithoutASidecar = map[string]string{
-		"sidecar_shell_keep_js.go": "the extension's shell keep ends with the Api",
+	// the openers whose ctx is another, by file and argument, and why
+	testOpenersOfAnotherContext = map[string]string{
+		"sidecar_shell_keep_js.go api.ctx":               "the extension's shell keep ends with the Api, and no Sidecar is behind it",
+		"sidecar_connected_apps_view_api.go ctx":         "the page of an Api alone, and no Sidecar is behind it",
+		"sidecar_session_thread_source_link.go ownerCtx": "openSidecarLinkThread is given its Sidecar's ctx, which is checked where it is called",
 	}
 )
 
@@ -57,7 +59,7 @@ func TestEveryScreenIsOpenedWithItsSidecarsContext(t *testing.T) {
 				return true
 			}
 			called, ok := call.Fun.(*ast.Ident)
-			if !ok || !testOpenerPattern.MatchString(called.Name) || testOpenersWithoutASidecar[name] != "" {
+			if !ok || !testOpenerPattern.MatchString(called.Name) {
 				return true
 			}
 			text := &strings.Builder{}
@@ -65,7 +67,7 @@ func TestEveryScreenIsOpenedWithItsSidecarsContext(t *testing.T) {
 				t.Fatal(err)
 			}
 			openers += 1
-			if !testOwnerCtxPattern.MatchString(text.String()) {
+			if !testOwnerCtxPattern.MatchString(text.String()) && testOpenersOfAnotherContext[name+" "+text.String()] == "" {
 				t.Errorf("%s: %s is opened with %s, not with its Sidecar's ctx", fileSet.Position(call.Pos()), called.Name, text)
 			}
 			return true
