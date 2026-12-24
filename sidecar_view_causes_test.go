@@ -27,6 +27,7 @@ import (
 func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 	core := newTestSidecarWorld(t).open(t).Core()
 	keeping := map[string]func(err error) error{
+		"sidecarAgentInstructionsCoreError":  sidecarAgentInstructionsCoreError,
 		"sidecarAgentInstructionsWriteError": func(err error) error { return sidecarAgentInstructionsWriteError(err, true) },
 		"sidecarAgentSettingsReadError":      sidecarAgentSettingsReadError,
 		"sidecarAgentSettingsWriteError":     sidecarAgentSettingsWriteError,
@@ -36,6 +37,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarBotWriteError": func(err error) error {
 			return sidecarBotWriteError(&SidecarHarness{harness: &sidecar.Harness{}}, err)
 		},
+		"sidecarBridgePageError":              sidecarBridgePageError,
 		"sidecarCloudReadErr":                 sidecarCloudReadErr,
 		"sidecarCloudRefusalOf":               sidecarCloudRefusalOf,
 		"sidecarConnectedAppsChangeError":     func(err error) error { return sidecarConnectedAppsChangeError("", err) },
@@ -65,6 +67,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarRemoteKnown":                  func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
 		"sidecarRemoteReviewError":            sidecarRemoteReviewError,
 		"sidecarSessionErrorOf":               sidecarSessionErrorOf,
+		"sidecarSetUpAppFailure":              sidecarSetUpAppFailure,
 		"sidecarStorageLocalErr":              sidecarStorageLocalErr,
 		"sidecarStoragePairingErr":            sidecarStoragePairingErr,
 		"sidecarSupportReadError":             sidecarSupportReadError,

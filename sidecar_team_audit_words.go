@@ -112,6 +112,27 @@ const (
 // The result of an event that says nothing more.
 const sidecarTeamAuditResultOk = "ok"
 
+// The server's results that are failures. Every other one, a new one too, is no
+// failure to a person: a waiting renewal, for one, or a step that was replaced.
+var sidecarTeamAuditFailures = map[string]bool{
+	// the check of a web name was refused, or a later one of it failed
+	"custom_host_caa_operator_alias": true,
+	"custom_host_caa_exposed":        true,
+	// a certificate's order: the core's reasons of a custom certificate, and the
+	// certificate authority's own
+	"tls_custom_attestation":  true,
+	"tls_custom_csr":          true,
+	"tls_custom_ca_refused":   true,
+	"tls_custom_foreign":      true,
+	"tls_custom_no_route":     true,
+	"tls_custom_no_path":      true,
+	"tls_custom_caa":          true,
+	"tls_custom_dns":          true,
+	"tls_custom_connection":   true,
+	"tls_custom_tls":          true,
+	"tls_custom_unauthorized": true,
+}
+
 // By the server's word for the action. One with a result behind it is for that
 // result.
 var sidecarTeamAuditWords = map[string]string{

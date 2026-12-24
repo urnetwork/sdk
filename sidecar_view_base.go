@@ -707,6 +707,24 @@ func (self *sidecarViewSends) run() {
 	}
 }
 
+// The context key of the lifetime of the view that a send was made in.
+type sidecarViewOpenKey struct{}
+
+// ctx, ended also by the close of the view whose send it is: for what the person
+// does on the view's screen while the send is under way, and nothing else of it.
+func sidecarViewOpenCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	openCtx, cancel := context.WithCancel(ctx)
+	view, ok := ctx.Value(sidecarViewOpenKey{}).(context.Context)
+	if !ok {
+		return openCtx, cancel
+	}
+	stop := context.AfterFunc(view, cancel)
+	return openCtx, func() {
+		stop()
+		cancel()
+	}
+}
+
 // Writes to a source off the view's goroutine, after the writes of sends made
 // before it, then runs done with the answer on the goroutine. The person asked
 // for it, so Stop and Close do not cancel it: ctx ends with the owner alone,
@@ -721,7 +739,8 @@ func sidecarViewSend[S any, T any](
 	done func(answer T, err error),
 ) {
 	sends.add(func() {
-		answer, err := sidecarViewCall(view.ownerCtx, func(ctx context.Context) (answer T, err error) {
+		sendCtx := context.WithValue(view.ownerCtx, sidecarViewOpenKey{}, view.ctx)
+		answer, err := sidecarViewCall(sendCtx, func(ctx context.Context) (answer T, err error) {
 			if view.user != nil && view.checkMember() {
 				view.user.use(ctx, true)
 			}

@@ -103,6 +103,8 @@ type SidecarTeamPeopleSnapshot struct {
 
 // What removing a person signs, as the config has it now.
 type sidecarTeamRemovalPlan struct {
+	// names the plan for its confirmation, "" for one that signs nothing
+	planId         string
 	role           string
 	signatureCount int
 	deviceIds      []string
@@ -125,9 +127,9 @@ type sidecarTeamPeopleSource interface {
 	// One page of the Team's people, a checked one.
 	people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error)
 	planRemoval(ctx context.Context, memberId string) (*sidecarTeamRemovalPlan, error)
-	// Removes a person. An outcome comes with an error where the denial stands
-	// and the signature does not.
-	removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error)
+	// Removes a person as the plan of planId says. An outcome comes with an error
+	// where the denial stands and the signature does not.
+	removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error)
 }
 
 // A removal in the state. Immutable.
@@ -446,7 +448,7 @@ func (self *SidecarTeamPeopleViewController) ConfirmRemoval(id int64) {
 			if !reflect.DeepEqual(plan, sending.plan) {
 				return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
 			}
-			return self.source.removePerson(ctx, sending.memberId)
+			return self.source.removePerson(ctx, sending.memberId, sending.plan.planId)
 		}, func(outcome *sidecarTeamRemovalOutcome, err error) {
 			next := sending
 			next.step, next.outcome = SidecarTeamStepDone, outcome

@@ -52,6 +52,12 @@ const (
 	SidecarAppHostOffline    = "offline"
 	SidecarAppHostOnline     = "online"
 	SidecarAppHostRevoked    = "revoked"
+	// no device started the person's network yet: OpenSetUpViewController's page does, and nothing else runs before it.
+	// ReasonId is SidecarNetworkStartAsked while this device is starting it
+	SidecarAppHostSetUp = "set_up"
+	// the network runs, and another device, or the person's recovery code, has to let this one in:
+	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known
+	SidecarAppHostWaiting = "waiting"
 	// it can't run here: ReasonId
 	SidecarAppHostUnavailable = "unavailable"
 )
@@ -239,6 +245,11 @@ type sidecarAppCore struct {
 	parentClientId string
 	// the member whose sidecar it is, or who started over and hasn't finished; "" where nothing names one
 	memberId string
+	// where it stands with its network's first record, a SidecarNetworkStart* value or ""
+	start string
+	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy* value
+	waiting   bool
+	waitingBy string
 }
 
 // Whether what is here is for account's person: theirs, or nothing at all. known is false while the core can't tell yet.
@@ -1125,6 +1136,10 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 		if session.idle {
 			return
 		}
+		if core.start == SidecarNetworkStartReturn && (session.core == nil || session.core.start != SidecarNetworkStartReturn) {
+			// it started its network on a client of the account's, and the device's own takes over again
+			session.enrollTried, session.enrollRefusal = false, nil
+		}
 		session.core = &core
 		switch {
 		case mine:
@@ -1281,6 +1296,10 @@ func (self *SidecarAppHost) enrollLaterWithLock(session *sidecarAppSession) {
 // still another sign-in's.
 func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
 	otherSignIn := self.enrolled[session.instance] != session.account.clientId
+	if session.core.start == SidecarNetworkStartAsked {
+		// only a client of the account's own starts a network, and goes on with it whoever signed in again
+		otherSignIn = false
+	}
 	switch session.core.stateId {
 	case SidecarAppHostUnenrolled:
 		switch session.core.reasonId {
@@ -1293,7 +1312,7 @@ func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
 		// a lost key store waits for the person, and so does a reason this build doesn't know
 		return false
 	case SidecarAppHostOffline, SidecarAppHostOnline:
-		return otherSignIn
+		return otherSignIn || session.core.start == SidecarNetworkStartReturn
 	}
 	return false
 }
@@ -1481,6 +1500,15 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		return SidecarAppHostStarting, "", ""
 	case session.openRefusal != nil:
 		return SidecarAppHostUnavailable, SidecarAppHostOpenFailed, session.openRefusal.message
+	}
+	switch start := session.core.start; {
+	case session.core.stateId != SidecarAppHostOffline && session.core.stateId != SidecarAppHostOnline:
+	case start == SidecarNetworkStartAbsent:
+		return SidecarAppHostSetUp, "", ""
+	case start == SidecarNetworkStartAsked:
+		return SidecarAppHostSetUp, SidecarNetworkStartAsked, ""
+	case session.core.waiting:
+		return SidecarAppHostWaiting, session.core.waitingBy, ""
 	}
 	switch session.core.stateId {
 	case SidecarAppHostLocked:

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // A member's memory that a test holds, changes and breaks. Safe for concurrent
@@ -20,6 +22,7 @@ type sidecarTestMemory struct {
 	lock     sync.Mutex
 	version  int
 	disabled bool
+	noVault  bool
 	// the oldest first, each value never changed in place
 	rows      []*SidecarMemoryRow
 	readCount int
@@ -31,6 +34,8 @@ type sidecarTestMemory struct {
 	delay     time.Duration
 	// runs before an edit is made, as another device would
 	beforeEdit func()
+	// the core asked for the browser's key for each edit
+	asks bool
 }
 
 func newSidecarTestMemory(rowCount int) *sidecarTestMemory {
@@ -68,7 +73,7 @@ func (self *sidecarTestMemory) revisionWithLock() string {
 }
 
 func (self *sidecarTestMemory) answerWithLock() *sidecarMemoryAnswer {
-	return &sidecarMemoryAnswer{revision: self.revisionWithLock(), enabled: !self.disabled, rows: self.rows}
+	return &sidecarMemoryAnswer{revision: self.revisionWithLock(), enabled: !self.disabled, noVault: self.noVault, rows: self.rows}
 }
 
 func (self *sidecarTestMemory) read(ctx context.Context) (*sidecarMemoryAnswer, error) {
@@ -110,6 +115,7 @@ func (self *sidecarTestMemory) edit(ctx context.Context, edit *sidecarMemoryEdit
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.editCount += 1
+	edit.asked = self.asks
 	if self.beforeEdit != nil {
 		self.beforeEdit()
 		self.beforeEdit = nil
@@ -422,6 +428,45 @@ func TestSidecarMemorySwitch(t *testing.T) {
 	})
 }
 
+// One press asks for the browser's key at most once: an act that lost to another
+// device's change after it, or that the person didn't confirm, isn't made again.
+func TestSidecarMemoryAsksForTheKeyOnce(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		memory := newSidecarTestMemory(3)
+		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
+		page.Start()
+		page.settle()
+		meanwhile := func(memory *sidecarTestMemory) {
+			memory.asks = true
+			memory.beforeEdit = func() { memory.replaceWithLock("entry-000002", nil) }
+		}
+		memory.set(meanwhile)
+		shown := page.holder.rows[2]
+		page.ChangePreference(shown.Key, shown.Version, "another")
+		page.checkOutcome(SidecarMemoryActChange, SidecarMemoryChanged)
+		page.ChangePreference(shown.Key, page.holder.rows[1].Version, "another")
+		page.checkOutcome(SidecarMemoryActChange, "")
+		if memory.editCount != 2 {
+			t.Fatalf("%d edits", memory.editCount)
+		}
+		for err, reason := range map[error]string{
+			fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner): SidecarSaveNoKey,
+			fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, context.Canceled):           SidecarSaveNotConfirmed,
+		} {
+			editCount := memory.editCount
+			memory.set(func(memory *sidecarTestMemory) {
+				memory.editErr = err
+				memory.beforeEdit = func() { memory.version += 1 }
+			})
+			page.SetEnabled(false)
+			page.checkOutcome(SidecarMemoryActSetEnabled, reason)
+			if snapshot := page.settle(); !snapshot.Enabled || memory.editCount != editCount+1 {
+				t.Fatalf("%d edits, %+v", memory.editCount-editCount, *snapshot)
+			}
+		}
+	})
+}
+
 // The page tells apart a memory that is not here, one out of reach, and one with
 // nothing in it.
 func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
@@ -443,6 +488,16 @@ func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
 		check(nil, SidecarReadEmpty, SidecarStaleNone)
 		check(errSidecarRemoteOffline, SidecarReadEmpty, SidecarStaleOffline)
 		check(&sidecarReadError{state: SidecarReadUnavailable}, SidecarReadUnavailable, SidecarStaleNone)
+		// a new person's vault isn't made yet: nothing to see, and nothing to change
+		memory.set(func(memory *sidecarTestMemory) { memory.noVault, memory.readErr = true, nil })
+		page.Refresh()
+		if snapshot := page.settle(); snapshot.Read.State != SidecarReadEmpty || !snapshot.Enabled || snapshot.CanAct || !snapshot.NoVault {
+			t.Fatalf("before the vault: %+v, can act %t", *snapshot.Read, snapshot.CanAct)
+		}
+		page.SetEnabled(false)
+		if snapshot := page.settle(); snapshot.Act != "" || memory.editCount != 0 {
+			t.Fatalf("%q was sent before the vault", snapshot.Act)
+		}
 		page.Close()
 	})
 }

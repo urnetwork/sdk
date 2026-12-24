@@ -38,15 +38,6 @@ func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnections
 	)
 }
 
-// A refusal of a connection method, the daemon's as the core's.
-type sidecarConnectionRefusal struct {
-	*sidecar.DaemonConnectionRefusalReply
-}
-
-func (self *sidecarConnectionRefusal) Error() string {
-	return self.Refusal.Code
-}
-
 // One connection method of the daemon: its answer, or its refusal as the error.
 func sidecarConnectionsCall[T any](ctx context.Context, remote sidecarBackend, method string, confirmed bool, paramsOf func(network string) any) (T, error) {
 	var answer T
@@ -60,31 +51,6 @@ func sidecarConnectionsCall[T any](ctx context.Context, remote sidecarBackend, m
 		return answer, &sidecarConnectionRefusal{refusal}
 	}
 	return answer, json.Unmarshal(*data, &answer)
-}
-
-// err's refusal, nil for none.
-func sidecarConnectionRefusalOf(err error) *sidecar.DaemonConnectionRefusalReply {
-	var refused *sidecarConnectionRefusal
-	if errors.As(err, &refused) {
-		return refused.DaemonConnectionRefusalReply
-	}
-	return sidecar.NewDaemonConnectionRefusalReply(err)
-}
-
-// A read's error as the page shows it.
-func sidecarConnectionsReadErr(err error) error {
-	refusal := sidecarConnectionRefusalOf(err)
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrSidecarComputeNotBuilt):
-		return errSidecarViewUnavailable
-	case refusal == nil:
-		return err
-	case refusal.Refusal.Code == sidecar.DaemonConnectionCodeUnavailable, refusal.Refusal.Code == sidecar.DaemonConnectionCodeNotEnrolled:
-		return &sidecarReadError{state: SidecarReadUnavailable, id: refusal.Refusal.Code, cause: err}
-	}
-	return &sidecarReadError{id: refusal.Refusal.Code, cause: err}
 }
 
 // See sidecarConnectionsViewSource.
@@ -107,31 +73,6 @@ func (self *sidecarConnectionsCoreSource) connections(ctx context.Context) ([]*s
 	return sidecarConnectionsOf(views), nil
 }
 
-func sidecarConnectionsOf(views []*sidecar.ConnectionView) []*sidecarConnection {
-	connections := []*sidecarConnection{}
-	for _, view := range views {
-		if view == nil || view.RepoId == (sidecar.Id{}) {
-			continue
-		}
-		connection := &sidecarConnection{row: SidecarConnectionRow{
-			Key:               view.RepoId.String(),
-			Label:             sidecarShownName(view.Label),
-			ServiceId:         view.Service,
-			AccountName:       sidecarShownName(view.Account),
-			StateId:           string(view.State),
-			ReasonId:          string(view.Reason),
-			Direct:            view.Egress == sidecar.AclComputeEgressDirect,
-			ConnectedAtMillis: view.ConnectedAtMs,
-			RefreshedAtMillis: view.RefreshedAtMs,
-		}}
-		for _, feature := range view.Features {
-			connection.features = append(connection.features, SidecarConnectionFeature{Id: feature.Name, On: feature.On})
-		}
-		connections = append(connections, connection)
-	}
-	return connections
-}
-
 // See sidecarConnectionsViewSource.
 func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*SidecarConnectService, error) {
 	var listed []*sidecar.ConnectionServiceWithDisclosure
@@ -151,33 +92,6 @@ func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*Side
 		return nil, sidecarConnectionsReadErr(err)
 	}
 	return sidecarConnectServicesOf(listed), nil
-}
-
-// The services with what a person needs to choose one: its name and the words of
-// at least one feature.
-func sidecarConnectServicesOf(listed []*sidecar.ConnectionServiceWithDisclosure) []*SidecarConnectService {
-	services := []*SidecarConnectService{}
-	for _, service := range listed {
-		if service == nil || service.ServiceListedService == nil || service.Id == "" || service.Name == "" || sidecarConnectServiceOf(services, service.Id) != nil {
-			continue
-		}
-		shown := &SidecarConnectService{
-			Id:           service.Id,
-			Name:         sidecarShownName(service.Name),
-			Features:     NewSidecarConnectionFeatureList(),
-			Summary:      sidecarShownText(service.Disclosure.Summary),
-			DisclosureId: service.Disclosure.Id,
-		}
-		for _, feature := range service.Features {
-			if feature != nil && feature.Name != "" && feature.Words != "" {
-				shown.Features.Add(&SidecarConnectionFeature{Id: feature.Name, Words: sidecarShownName(feature.Words)})
-			}
-		}
-		if shown.Features.Len() != 0 {
-			services = append(services, shown)
-		}
-	}
-	return services
 }
 
 // See sidecarConnectionsViewSource.
@@ -271,45 +185,13 @@ func (self *sidecarConnectionsCoreSource) pickAccount(ctx context.Context, core 
 	return nil, errSidecarConnectNoPicker
 }
 
-// How an act that was refused ended; the error where that is not known.
-func sidecarConnectionRefused(err error) (*sidecarConnectionEnd, error) {
-	reply := sidecarConnectionRefusalOf(err)
-	if reply == nil {
-		return nil, err
-	}
-	refusal := reply.Refusal
-	ended := &sidecarConnectionEnd{refusalId: refusal.Code, text: refusal.Message, disclosureId: refusal.Disclosure}
-	if reply.Disconnected != nil {
-		ended.providerPageUrl = sidecarProviderPageOf(reply.Disconnected.Pages)
-	}
-	return ended, nil
-}
-
-// Where the person ends the app at a provider that keeps something, "" for none.
-func sidecarProviderPageOf(pages []*sidecar.ServiceRevocationPage) string {
-	for _, page := range pages {
-		if page != nil && page.Url != "" {
-			return page.Url
-		}
-	}
-	return ""
-}
-
 // See sidecarConnectionsViewSource.
 func (self *sidecarConnectionsCoreSource) plan(ctx context.Context, row *SidecarConnectionRow) (*sidecarConnectionPlan, error) {
 	var plan *sidecar.ConnectionDisconnectPlan
 	var err error
 	switch core, remote := self.owner.viewBackends(); {
 	case core != nil:
-		var repoId sidecar.Id
-		if repoId, err = sidecar.ParseId(row.Key); err != nil {
-			return nil, err
-		}
-		var disconnect *sidecar.ConnectionDisconnect
-		if disconnect, err = core.ConnectionDisconnect(); err != nil {
-			return nil, err
-		}
-		plan, err = disconnect.Plan(ctx, repoId)
+		return sidecarConnectionPlanOn(ctx, core, row.Key)
 	case remote != nil:
 		plan, err = sidecarConnectionsCall[*sidecar.ConnectionDisconnectPlan](ctx, remote, sidecar.DaemonMethodConnectionsDisconnectPlan, false, func(network string) any {
 			return &sidecar.DaemonConnectionLabelParams{Network: network, Label: row.Label}
@@ -323,44 +205,16 @@ func (self *sidecarConnectionsCoreSource) plan(ctx context.Context, row *Sidecar
 	return sidecarConnectionPlanOf(plan, row.Key)
 }
 
-// The daemon's plan is asked by label: one of another connection is none.
-func sidecarConnectionPlanOf(plan *sidecar.ConnectionDisconnectPlan, key string) (*sidecarConnectionPlan, error) {
-	if plan == nil || plan.RepoId.String() != key {
-		return nil, errors.New("connections: the plan is another connection's")
-	}
-	read := &sidecarConnectionPlan{key: key}
-	for _, link := range plan.Links {
-		if link != nil {
-			read.calendarNames = append(read.calendarNames, sidecarShownName(link.Label))
-			read.calendarIds = append(read.calendarIds, link.RepoId.String())
-		}
-	}
-	return read, nil
-}
-
 // See sidecarConnectionsViewSource.
 func (self *sidecarConnectionsCoreSource) disconnect(ctx context.Context, plan *sidecarConnectionPlan, anyway bool) (*sidecarConnectionEnd, error) {
-	repoId, err := sidecar.ParseId(plan.key)
+	repoId, linkRepoIds, err := plan.repoIds()
 	if err != nil {
 		return nil, err
-	}
-	linkRepoIds := []sidecar.Id{}
-	for _, calendarId := range plan.calendarIds {
-		linkRepoId, err := sidecar.ParseId(calendarId)
-		if err != nil {
-			return nil, err
-		}
-		linkRepoIds = append(linkRepoIds, linkRepoId)
 	}
 	var disconnected *sidecar.ConnectionDisconnected
 	switch core, remote := self.owner.viewBackends(); {
 	case core != nil:
-		var disconnect *sidecar.ConnectionDisconnect
-		if disconnect, err = core.ConnectionDisconnect(); err == nil {
-			disconnected, err = disconnect.Disconnect(ctx, &sidecar.ConnectionDisconnectRunArgs{
-				Origin: sidecar.SidecarActConfirmed, RepoId: repoId, LinkRepoIds: linkRepoIds, Anyway: anyway,
-			})
-		}
+		disconnected, err = sidecarConnectionDisconnectOn(ctx, core, repoId, linkRepoIds, anyway)
 	case remote != nil:
 		disconnected, err = sidecarConnectionsCall[*sidecar.ConnectionDisconnected](ctx, remote, sidecar.DaemonMethodConnectionsDisconnect, true, func(network string) any {
 			return &sidecar.DaemonConnectionDisconnectParams{Network: network, RepoId: repoId, LinkRepoIds: slices.Clone(linkRepoIds), Anyway: anyway}
@@ -368,14 +222,5 @@ func (self *sidecarConnectionsCoreSource) disconnect(ctx context.Context, plan *
 	default:
 		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeUnavailable}, nil
 	}
-	ended := &sidecarConnectionEnd{}
-	if err != nil {
-		if ended, err = sidecarConnectionRefused(err); err != nil {
-			return nil, err
-		}
-	}
-	if disconnected != nil {
-		ended.providerPageUrl = sidecarProviderPageOf(disconnected.Pages)
-	}
-	return ended, nil
+	return sidecarConnectionEnded(disconnected, err)
 }

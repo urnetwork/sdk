@@ -101,6 +101,33 @@ func TestBurnerHomeKeepsTheLoginsWithMailOff(t *testing.T) {
 	})
 }
 
+// Turning mail on broke off, so its addresses can't be read: the home says that mail
+// is off, which the network itself says, and not that it couldn't load. Where the
+// network's word was not read, or it has mail on, the failure stands.
+func TestBurnerHomeSaysMailIsOffWhereTurningItOnBrokeOff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailHome(0)
+		box.status = &sidecarDeskStatus{off: true, indexer: SidecarMailIndexerUnknown}
+		box.book = testMailOffBook()
+		box.book.unavailable = map[string]string{
+			sidecarDeskPartAddresses: "MAIL_REFUSED", sidecarDeskPartGroups: "MAIL_REFUSED", sidecarDeskPartCategories: "MAIL_REFUSED",
+			sidecarDeskPartVault: sidecarMailErrorNoMailbox,
+		}
+		home := newTestBurnerHome(t, ownerCtx, box)
+		defer home.Close()
+		now := home.act(home.Start)
+		if now.Body != SidecarBurnerHomeOff || !now.LoginsNeedMail || now.InboxesErrorId+now.GroupsErrorId+now.CategoriesErrorId+now.LoginsErrorId != "" {
+			t.Errorf("where the network says mail is off the home is %+v", now)
+		}
+		for name, status := range map[string]*sidecarDeskStatus{"not read": {}, "on": {enabled: true}} {
+			box.do(func() { box.status = status })
+			if now = home.act(home.Refresh); now.Body != SidecarBurnerHomeMail || now.InboxesErrorId != "MAIL_REFUSED" || now.Create != nil {
+				t.Errorf("where the network's word is %s the home is %+v", name, now)
+			}
+		}
+	})
+}
+
 func TestBurnerHomeWithMailOffAndNoLogins(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		box := newTestMailHome(0)

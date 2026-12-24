@@ -1,6 +1,6 @@
 // A small in-memory IndexedDB for sidecar.wasm's store tests in Node: the subset cmd/sidecarwasm calls (open with an
 // upgrade, which may be aborted, transactions over one store, get, put, add, count, delete, a cursor over a key range,
-// a connection's close), with the semantics
+// a connection's close, and deleting a database, which waits for its connections to close), with the semantics
 // those tests lean on. A transaction's writes land together at its commit or not at all; it commits once no request
 // is pending after the task that made its last one, and a request made once it is no longer active throws, as a
 // browser's does. Readwrite transactions run one at a time, each starting once the one before it finished, as a
@@ -315,6 +315,9 @@ class FakeDatabase {
     this.version = version;
     this.stores = new Map();
     this.lastWrite = Promise.resolve();
+    // the connections still open, and what waits for the last of them to close
+    this.connections = new Set();
+    this.whenClosed = [];
   }
 
   createObjectStore(name) {
@@ -332,6 +335,7 @@ class FakeConnection {
   constructor(database) {
     this.database = database;
     this.closed = false;
+    database.connections.add(this);
     this.objectStoreNames = {contains: (store) => database.stores.has(store)};
   }
 
@@ -348,6 +352,10 @@ class FakeConnection {
 
   close() {
     this.closed = true;
+    this.database.connections.delete(this);
+    if (this.database.connections.size === 0) {
+      for (const run of this.database.whenClosed.splice(0)) run();
+    }
   }
 }
 
@@ -363,6 +371,8 @@ export function installFakeIndexedDb(target) {
     abortNextCommit: false,
     // indexedDB.open fails with this error name while set
     openFault: null,
+    // the next indexedDB.deleteDatabase fails with this error name, then the fault clears
+    deleteFault: null,
 
     takeFault(kind) {
       const name = kind === "read" ? this.readFault : this.writeFault;
@@ -434,6 +444,7 @@ export function installFakeIndexedDb(target) {
           request.transaction = null;
           if (aborted) {
             // the database stays as it was before, or absent
+            request.result.close();
             request.result = undefined;
             request.error = new FakeDomException("AbortError");
             request.readyState = "done";
@@ -443,9 +454,37 @@ export function installFakeIndexedDb(target) {
           database.version = version;
           control.databases.set(name, database);
         }
-        request.result = new FakeConnection(database);
+        // an upgrade's connection is the one it opens
+        request.result ??= new FakeConnection(database);
         request.readyState = "done";
         request.onsuccess?.({target: request});
+      }, 0);
+      return request;
+    },
+
+    // A database that is not there deletes as one that is.
+    deleteDatabase(name) {
+      const request = new FakeRequest(null);
+      request.onblocked = null;
+      setTimeout(() => {
+        const database = control.databases.get(name);
+        const finish = () => {
+          request.readyState = "done";
+          if (control.deleteFault) {
+            request.error = new FakeDomException(control.deleteFault);
+            control.deleteFault = null;
+            request.onerror?.({target: request});
+            return;
+          }
+          if (control.databases.get(name) === database) control.databases.delete(name);
+          request.onsuccess?.({target: request});
+        };
+        if (!database || database.connections.size === 0) {
+          finish();
+          return;
+        }
+        request.onblocked?.({target: request});
+        database.whenClosed.push(finish);
       }, 0);
       return request;
     },
