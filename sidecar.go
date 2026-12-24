@@ -738,6 +738,8 @@ func (self *Sidecar) Close() {
 			close(self.closeDone)
 			return
 		}
+		// a tuning stops before what it runs on, so it says that the app ended it
+		tunings.cancel()
 		local.Close()
 		go func() {
 			defer self.finishClose()

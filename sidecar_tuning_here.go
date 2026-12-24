@@ -52,6 +52,13 @@ func (self *Sidecar) openTunings() *sidecarTuningHere {
 	return self.tunings
 }
 
+// Stops what runs, without waiting for its last write. For nil, nothing.
+func (self *sidecarTuningHere) cancel() {
+	if self != nil {
+		self.service.Cancel()
+	}
+}
+
 // Stops what runs, and waits until its last write is made. What it paid for is
 // kept. For nil, nothing.
 func (self *sidecarTuningHere) close() {
