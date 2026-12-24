@@ -7,6 +7,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -131,7 +132,7 @@ func previewSidecarSsh(args *sidecarComputeArgs, host, user string, cols, rows i
 	reply, err := control.call("ssh_preview", "", map[string]any{"host": host, "user": user, "cols": cols, "rows": rows})
 	if err != nil || reply == nil || reply.SshReview == nil {
 		control.stop()
-		return nil, nil, sidecar.ErrSshCommandRefused
+		return nil, nil, sidecarSshRefusal(control.local != nil, err)
 	}
 	r := reply.SshReview
 	if r.User != user || r.Host != host || r.Command != "" || int(r.Cols) != cols || int(r.Rows) != rows || r.EnclaveId == "" || r.Reference == "" ||
@@ -142,6 +143,16 @@ func previewSidecarSsh(args *sidecarComputeArgs, host, user string, cols, rows i
 	control.reference = r.Reference
 	control.expiry = time.AfterFunc(sidecar.DefaultSshSettings().CommandReviewTimeout, control.stop)
 	return control, r, nil
+}
+
+// What the app shows of a refused review. This device's own core words a
+// refusal for its person, with what they can do about it. Of a paired
+// host's nothing is passed on.
+func sidecarSshRefusal(local bool, err error) error {
+	if local && errors.Is(err, sidecar.ErrSshCommandRefused) {
+		return err
+	}
+	return sidecar.ErrSshCommandRefused
 }
 
 // OpenSsh is deliberately limited to a native agent shell. Even a
