@@ -8,6 +8,7 @@ import (
 	"errors"
 	"maps"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -292,7 +293,12 @@ func TestGoAppEnginePage(t *testing.T) {
 	if output, err := exec.Command(node, "goapp/build.mjs", "--check").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, output)
 	}
-	command := exec.Command(node, "--test", "goapp/test/")
+	// by name, since node's versions differ in what they make of a folder
+	tests, err := filepath.Glob("goapp/test/*.test.mjs")
+	if err != nil || len(tests) == 0 {
+		t.Fatalf("no tests of the page: %v", err)
+	}
+	command := exec.Command(node, append([]string{"--test"}, tests...)...)
 	// a machine's own flags for its Go must not reach the programs that the tests build
 	command.Env = append(command.Environ(), "GOOS=", "GOARCH=")
 	if output, err := command.CombinedOutput(); err != nil {
