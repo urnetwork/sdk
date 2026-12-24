@@ -20,13 +20,13 @@ const goMod = "module app\n\ngo 1.27\n";
 test("a program of net/http is built by the compiler in the engine, and runs there", { skip }, async () => {
   const main = readFileSync(new URL("../testdata/web/main.go", import.meta.url), "utf8");
   const kept = new Map();
-  const built = await build(folder, { "go.mod": goMod, "main.go": main }, kept);
+  const built = await build(folder, { "go.mod": goMod, "main.go": main }, { kept });
   assert.deepEqual([built.message, built.faults], [undefined, undefined]);
   assert.deepEqual(built.asked, ["compile", "link"]);
   const ended = await openEngine(folder).run({ type: "start", args: ["app"], areas: [] }, built.file);
   assert.deepEqual([ended.reason, ended.code, ended.printed[1]], ["exited", 0, "1000 requests, 7890 bytes\n"]);
   // nothing changed, so the second build only links, and gives the same file
-  const again = await build(folder, { "go.mod": goMod, "main.go": main }, kept);
+  const again = await build(folder, { "go.mod": goMod, "main.go": main }, { kept });
   assert.deepEqual(again.asked, ["link"]);
   assert.deepEqual(again.file, built.file);
 });

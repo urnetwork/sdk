@@ -53,13 +53,14 @@ export function openEngine(folder, call = async () => { throw new Error("no call
 }
 
 // Builds {path: text} as ur.io does: the driver in one engine, the compiler and the linker in another. `steps` has each call
-// of theirs with what it was given, for the measuring apps (measure/prepare.mjs).
-export async function build(folder, source, kept = new Map()) {
-  const tools = openEngine(folder);
+// of theirs with what it was given, for the measuring apps (measure/prepare.mjs). `open(call)` opens an engine as openEngine
+// does, where it isn't Node's: ur.io's browser test gives its own.
+export async function build(folder, source, { kept = new Map(), open = (call) => openEngine(folder, call) } = {}) {
+  const tools = await open();
   const steps = [];
   const asked = [];
   let end;
-  const driver = openEngine(folder, async ({ name }, bytes) => {
+  const driver = await open(async ({ name }, bytes) => {
     const request = decodeMessage(bytes.buffer);
     let at = 0;
     const contents = (request.head.files ?? []).map(({ byteCount, name: file, missing }) => (file || missing ? null : request.bytes.slice(at, (at += byteCount))));
