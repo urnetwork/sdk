@@ -20,9 +20,10 @@
   "harnessThread": {
     "unversioned": [
       "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest",
-      "stopAskingAway", "stopTurn"
+      "stopTurn"
     ],
     "left_out": {
+      "stopAskingAway": "it lets a standing grant count again, and names nothing the person saw: an app does it",
       "abort": "stopTurn says in the snapshot what became of it",
       "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
@@ -31,8 +32,9 @@
     }
   },
   "sessionThread": {
-    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest", "stopAskingAway"],
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
     "left_out": {
+      "stopAskingAway": "it lets a standing grant count again, and names nothing the person saw: an app does it",
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
       "followUp": "this browser's agents are told by the harness operations",
