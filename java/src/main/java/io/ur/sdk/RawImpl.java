@@ -2427,6 +2427,8 @@ public final class RawImpl implements Raw {
   }
   public interface Part8 extends Library {
     void urnet_bittensor_convert_estimate(String a0, String a1, long a2, Raw.urnet_bittensor_convert_estimate_cb a3, Pointer a4);
+  }
+  public interface Part8 extends Library {
     void urnet_bittensor_convert_estimate_for_burn(String a0, String a1, Raw.urnet_bittensor_convert_estimate_cb a2, Pointer a3);
     void urnet_bittensor_convert_submit(String a0, String a1, String a2, Raw.urnet_bittensor_convert_submit_cb a3, Pointer a4);
     void urnet_bittensor_convert_wait(String a0, String a1, Raw.urnet_bittensor_convert_receipt_cb a2, Pointer a3);
@@ -2729,6 +2731,8 @@ public final class RawImpl implements Raw {
   }
   public interface Part9 extends Library {
     long urnet_points_to_nano_points(double a0);
+  }
+  public interface Part9 extends Library {
     Pointer urnet_presence_creation_from_web_authn(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5);
     Pointer urnet_presence_evidence_from_web_authn_assertion(String a0, String a1, String a2, String a3);
     byte urnet_presence_registration_origin_allowed(String a0);

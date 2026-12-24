@@ -229,6 +229,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSearchQuery{},
 		sdk.SidecarSearchHit{},
 		sdk.SidecarSearchProgress{},
+		sdk.SidecarSearchExclusion{},
 		sdk.SidecarSearchStatus{},
 		sdk.SidecarIndexer{},
 		// SidecarEvs's format 2 answers (sidecar §18.5's drop calls, SDK-M10-05): a path's version row with its state and
@@ -424,6 +425,8 @@ func goTypeToTypeScript(t reflect.Type) string {
 			return "SidecarSendDomain[]"
 		case "sdk.SidecarSearchHitList":
 			return "SidecarSearchHit[]"
+		case "sdk.SidecarSearchExclusionList":
+			return "SidecarSearchExclusion[]"
 		case "sdk.SidecarDropLineageList":
 			return "SidecarDropLineage[]"
 		case "sdk.SidecarDropList":

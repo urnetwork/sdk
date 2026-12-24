@@ -1191,6 +1191,13 @@ inline constexpr const char* SidecarSearchCodeFailed = "SEARCH_FAILED";
 inline constexpr const char* SidecarSearchCodeInvalid = "SEARCH_INVALID";
 inline constexpr const char* SidecarSearchCodeRefused = "SEARCH_REFUSED";
 inline constexpr const char* SidecarSearchCodeUnavailable = "SEARCH_UNAVAILABLE";
+inline constexpr const char* SidecarSearchExcludedConsentPending = "consent_pending";
+inline constexpr const char* SidecarSearchExcludedDepositOnly = "deposit_only";
+inline constexpr const char* SidecarSearchExcludedIndexOff = "index_off";
+inline constexpr const char* SidecarSearchExcludedNoIndex = "no_index";
+inline constexpr const char* SidecarSearchExcludedReceipt = "receipt";
+inline constexpr const char* SidecarSearchExcludedUnbuilt = "unbuilt";
+inline constexpr const char* SidecarSearchExcludedUpdate = "update";
 inline constexpr const char* SidecarSearchFallbackBusy = "busy";
 inline constexpr const char* SidecarSearchFallbackNone = "none";
 inline constexpr const char* SidecarSearchFallbackNotice = "notice";
@@ -2161,6 +2168,7 @@ struct SidecarRepoChange;
 struct SidecarResult;
 struct SidecarRevokeItem;
 struct SidecarRevokePlan;
+struct SidecarSearchExclusion;
 struct SidecarSearchHit;
 struct SidecarSearchProgress;
 struct SidecarSearchQuery;
@@ -2447,6 +2455,7 @@ using SidecarPrivacyCaveatList = std::vector<SidecarPrivacyCaveat>;
 using SidecarPrivacyRowList = std::vector<SidecarPrivacyRow>;
 using SidecarPrivacyStoreList = std::vector<SidecarPrivacyStore>;
 using SidecarRevokeItemList = std::vector<SidecarRevokeItem>;
+using SidecarSearchExclusionList = std::vector<SidecarSearchExclusion>;
 using SidecarSearchHitList = std::vector<SidecarSearchHit>;
 using SidecarSendDomainList = std::vector<SidecarSendDomain>;
 using SidecarUsedAtList = std::vector<SidecarUsedAt>;
@@ -7174,6 +7183,12 @@ struct SidecarRevokePlan {
 	std::optional<std::string> message;
 };
 
+struct SidecarSearchExclusion {
+	std::optional<std::string> repo_id;
+	std::optional<std::string> ref_id;
+	std::string reason{};
+};
+
 struct SidecarSearchHit {
 	std::optional<std::string> repo_id;
 	std::string path{};
@@ -7201,6 +7216,7 @@ struct SidecarSearchProgress {
 	std::optional<std::string> fallback_reason;
 	std::optional<std::string> code;
 	std::optional<std::string> message;
+	std::optional<SidecarSearchExclusionList> excluded;
 };
 
 struct SidecarSearchQuery {
@@ -9500,6 +9516,8 @@ inline void to_json(nlohmann::json& j, const SidecarRevokeItem& v);
 inline void from_json(const nlohmann::json& j, SidecarRevokeItem& v);
 inline void to_json(nlohmann::json& j, const SidecarRevokePlan& v);
 inline void from_json(const nlohmann::json& j, SidecarRevokePlan& v);
+inline void to_json(nlohmann::json& j, const SidecarSearchExclusion& v);
+inline void from_json(const nlohmann::json& j, SidecarSearchExclusion& v);
 inline void to_json(nlohmann::json& j, const SidecarSearchHit& v);
 inline void from_json(const nlohmann::json& j, SidecarSearchHit& v);
 inline void to_json(nlohmann::json& j, const SidecarSearchProgress& v);
@@ -32637,6 +32655,35 @@ inline void from_json(const nlohmann::json& j, SidecarRevokePlan& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarSearchExclusion& v) {
+	j = nlohmann::json::object();
+	if (v.repo_id) {
+		j["repo_id"] = *v.repo_id;
+	}
+	if (v.ref_id) {
+		j["ref_id"] = *v.ref_id;
+	}
+	j["reason"] = v.reason;
+}
+inline void from_json(const nlohmann::json& j, SidecarSearchExclusion& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("repo_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.repo_id = std::move(tmp);
+	}
+	if (auto it = j.find("ref_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ref_id = std::move(tmp);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarSearchHit& v) {
 	j = nlohmann::json::object();
 	if (v.repo_id) {
@@ -32748,6 +32795,9 @@ inline void to_json(nlohmann::json& j, const SidecarSearchProgress& v) {
 	if (v.message) {
 		j["message"] = *v.message;
 	}
+	if (v.excluded) {
+		j["excluded"] = *v.excluded;
+	}
 }
 inline void from_json(const nlohmann::json& j, SidecarSearchProgress& v) {
 	if (!j.is_object()) {
@@ -32808,6 +32858,11 @@ inline void from_json(const nlohmann::json& j, SidecarSearchProgress& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.message = std::move(tmp);
+	}
+	if (auto it = j.find("excluded"); it != j.end() && !it->is_null()) {
+		SidecarSearchExclusionList tmp{};
+		it->get_to(tmp);
+		v.excluded = std::move(tmp);
 	}
 }
 

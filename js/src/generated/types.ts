@@ -1421,6 +1421,8 @@ export interface SidecarStorageStatus {
   migration?: string;
   paired_count?: number;
   pairing_pending?: boolean;
+  restored?: string;
+  restored_export_millis?: number;
 }
 
 export interface SidecarDevice {
@@ -1530,6 +1532,13 @@ export interface SidecarSearchProgress {
   fallback_reason?: string;
   code?: string;
   message?: string;
+  excluded?: SidecarSearchExclusion[] | null;
+}
+
+export interface SidecarSearchExclusion {
+  repo_id: string | null;
+  ref_id?: string | null;
+  reason: string;
 }
 
 export interface SidecarSearchStatus {
@@ -1677,10 +1686,17 @@ export interface SidecarMigrationRepo {
   vault?: boolean;
   admin: boolean;
   admin_device_id?: string | null;
+  joins_admins?: boolean;
   step?: string;
   finished?: boolean;
   clash_id?: string | null;
   message?: string;
+}
+
+export interface SidecarMigrationReviewItem {
+  item_id: string;
+  kind: string;
+  label: string;
 }
 
 export interface SidecarMigrationClash {
@@ -1697,6 +1713,7 @@ export interface SidecarMigrationClash {
   choice?: string;
   order?: number;
   review?: boolean;
+  review_items?: SidecarMigrationReviewItem[] | null;
   open: boolean;
   message?: string;
 }

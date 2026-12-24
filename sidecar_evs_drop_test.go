@@ -956,6 +956,7 @@ func TestSidecarEvsFormat2Codes(t *testing.T) {
 		{err: sidecar.ErrEvsDropNotPending, code: "EVS_DROP_NOT_PENDING"},
 		{err: sidecar.ErrEvsDropState, code: "EVS_DROP_STATE"},
 		{err: sidecar.ErrEvsDropListMismatch, code: "EVS_DROP_LIST_MISMATCH"},
+		{err: sidecar.ErrEvsDropPreviewFailed, code: "EVS_DROP_PREVIEW_FAILED"},
 		{err: sidecar.ErrEvsDropUnlinked, code: "EVS_DROP_UNLINKED"},
 		{err: sidecar.ErrEvsDropTooLarge, code: "EVS_DROP_TOO_LARGE"},
 		{err: sidecar.ErrEvsDropPath, code: "EVS_DROP_PATH"},

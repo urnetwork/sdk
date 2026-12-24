@@ -532,13 +532,26 @@ func TestSidecarSearchMapsTheCoresTypes(t *testing.T) {
 	}
 	indexerId := sidecar.Id{0x1d}
 	progress := sidecarSearchProgressOf(&sidecar.SearchProgress{Searched: 2, Total: 4, FetchBytes: 10, FetchedBytes: 5, Waiting: "metered", CoveredFrom: at,
-		Remote: "asking", FallbackReason: "busy", RemoteBy: &indexerId}, func(sidecarId sidecar.Id) *SidecarIndexer {
+		Remote: "asking", FallbackReason: "busy", RemoteBy: &indexerId,
+		Excluded: []sidecar.SearchExclusion{{RepoId: repoId, Reason: sidecar.SearchExcludedUnbuilt}, {RepoId: repoId, RefId: &indexerId, Reason: sidecar.SearchExcludedIndexOff}},
+	}, func(sidecarId sidecar.Id) *SidecarIndexer {
 		return sidecarIndexerOf(&sidecar.SearchIndexer{SidecarId: sidecarId, Name: "nas", MemberId: &memberId, Own: true, State: "online", ServedRepoIds: []sidecar.Id{repoId}})
 	})
 	if progress.Searched != 2 || progress.Total != 4 || progress.FetchByteCount != 10 || progress.FetchedByteCount != 5 || progress.Waiting != "metered" ||
 		progress.CoveredFromMillis != at.UnixMilli() || progress.Remote != "asking" || progress.FallbackReason != "busy" ||
 		progress.RemoteBy == nil || progress.RemoteBy.Name != "nas" || progress.RemoteBy.ServedRepoIds.Len() != 1 || progress.RemoteBy.MemberId.Cmp(newId(memberId)) != 0 {
 		t.Errorf("the progress: %+v", progress)
+	}
+	if progress.Excluded == nil || progress.Excluded.Len() != 2 {
+		t.Fatalf("what the search left out: %+v", progress.Excluded)
+	}
+	whole, one := progress.Excluded.Get(0), progress.Excluded.Get(1)
+	if whole.RepoId.Cmp(newId(repoId)) != 0 || whole.RefId != nil || whole.Reason != SidecarSearchExcludedUnbuilt ||
+		one.RefId == nil || one.RefId.Cmp(newId(indexerId)) != 0 || one.Reason != SidecarSearchExcludedIndexOff {
+		t.Errorf("what the search left out: %+v, %+v", whole, one)
+	}
+	if bare := sidecarSearchProgressOf(&sidecar.SearchProgress{}, nil); bare.Excluded != nil {
+		t.Errorf("a search that left nothing out: %+v", bare.Excluded)
 	}
 	status := sidecarSearchStatusOf(&sidecar.SearchStatus{IndexOn: true, FormatSupported: true, Policy: "wifi_charging", Remote: "own", LatestFrom: at, Uncovered: 3})
 	if !status.IndexOn || status.Policy != "wifi_charging" || status.Remote != "own" || status.LatestFromMillis != at.UnixMilli() || status.AllCachedThroughMillis != 0 || status.Uncovered != 3 {

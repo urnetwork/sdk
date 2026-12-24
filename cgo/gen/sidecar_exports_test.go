@@ -385,7 +385,7 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarMailPlace",
 		// SidecarSearch's (SDK-M10-01), and its indexer list (SDK-M10-03)
 		"SidecarSearchQuery", "SidecarSearchHit", "SidecarSearchHitList", "SidecarSearchProgress", "SidecarSearchStatus", "SidecarIndexer",
-		"SidecarIndexerList",
+		"SidecarIndexerList", "SidecarSearchExclusion", "SidecarSearchExclusionList",
 		// SidecarEvs's format 2 answers (SDK-M10-05): a version's row, the dry run and its lineages, and the drops
 		"SidecarBytes", "SidecarHistory", "SidecarHistoryVersion", "SidecarHistoryVersionList",
 		"SidecarDropPreview", "SidecarDropLineage", "SidecarDropLineageList", "SidecarDrop", "SidecarDropList", "SidecarDrops",
@@ -402,12 +402,13 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		}
 	}
 	for name, list := range map[string]any{
-		"SidecarDeviceList":     sdk.NewSidecarDeviceList(),
-		"SidecarRevokeItemList": sdk.NewSidecarRevokeItemList(),
-		"SidecarApprovalList":   sdk.NewSidecarApprovalList(),
-		"SidecarSendDomainList": sdk.NewSidecarSendDomainList(),
-		"SidecarSearchHitList":  sdk.NewSidecarSearchHitList(),
-		"SidecarIndexerList":    sdk.NewSidecarIndexerList(),
+		"SidecarDeviceList":          sdk.NewSidecarDeviceList(),
+		"SidecarRevokeItemList":      sdk.NewSidecarRevokeItemList(),
+		"SidecarApprovalList":        sdk.NewSidecarApprovalList(),
+		"SidecarSendDomainList":      sdk.NewSidecarSendDomainList(),
+		"SidecarSearchHitList":       sdk.NewSidecarSearchHitList(),
+		"SidecarSearchExclusionList": sdk.NewSidecarSearchExclusionList(),
+		"SidecarIndexerList":         sdk.NewSidecarIndexerList(),
 		// SDK-M10-05's
 		"SidecarDropLineageList":    sdk.NewSidecarDropLineageList(),
 		"SidecarDropList":           sdk.NewSidecarDropList(),

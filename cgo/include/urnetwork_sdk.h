@@ -1153,6 +1153,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_SEARCH_CODE_INVALID "SEARCH_INVALID"
 #define URNET_SIDECAR_SEARCH_CODE_REFUSED "SEARCH_REFUSED"
 #define URNET_SIDECAR_SEARCH_CODE_UNAVAILABLE "SEARCH_UNAVAILABLE"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_CONSENT_PENDING "consent_pending"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_DEPOSIT_ONLY "deposit_only"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_INDEX_OFF "index_off"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_NO_INDEX "no_index"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_RECEIPT "receipt"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_UNBUILT "unbuilt"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_UPDATE "update"
 #define URNET_SIDECAR_SEARCH_FALLBACK_BUSY "busy"
 #define URNET_SIDECAR_SEARCH_FALLBACK_NONE "none"
 #define URNET_SIDECAR_SEARCH_FALLBACK_NOTICE "notice"
@@ -10539,6 +10546,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   message?: string
  */
 
+/* SidecarSearchExclusion (json):
+ *   repo_id: string (uuid) | null
+ *   ref_id?: string (uuid) | null
+ *   reason: string
+ */
+
+/* SidecarSearchExclusionList (json):
+ *   = SidecarSearchExclusion | null[]
+ */
+
 /* SidecarSearchHit (json):
  *   repo_id: string (uuid) | null
  *   path: string
@@ -10570,6 +10587,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   fallback_reason?: string
  *   code?: string
  *   message?: string
+ *   excluded?: SidecarSearchExclusionList | null
  */
 
 /* SidecarSearchQuery (json):

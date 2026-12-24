@@ -2774,7 +2774,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (2024) ==
+== skipped (2027) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -4047,6 +4047,7 @@ NewSidecarNetworkDisclosureList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarOneTimeCodeList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarPairingList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarRevokeItemList: skipped: pattern ^New[A-Za-z0-9]*List$
+NewSidecarSearchExclusionList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarSearchHitList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarSendDomainList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarUsedAtList: skipped: pattern ^New[A-Za-z0-9]*List$
@@ -4477,6 +4478,8 @@ SidecarRevokeItemList: data: crosses as json
 SidecarRevokePlan: data: crosses as json
 SidecarRevokePlanCallback: callback interface: crosses as c function pointer
 SidecarSafetyClassifierHost: skipped: an app's compute host; see Sidecar.SetSafetyClassifierHost
+SidecarSearchExclusion: data: crosses as json
+SidecarSearchExclusionList: data: crosses as json
 SidecarSearchHit: data: crosses as json
 SidecarSearchHitList: data: crosses as json
 SidecarSearchListener: callback interface: crosses as c function pointer
