@@ -4837,7 +4837,9 @@ char* urnet_sidecar_team_members(uint64_t self, const char* request_json, char**
 char* urnet_sidecar_team_members_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_networks(uint64_t self, char** out_error);
+char* urnet_sidecar_team_own_roles(uint64_t self, char** out_error);
 char* urnet_sidecar_team_plan_change_role(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_plan_own_role(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_quote_seats(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
@@ -4847,6 +4849,7 @@ char* urnet_sidecar_team_remove_member(uint64_t self, const char* request_json, 
 char* urnet_sidecar_team_remove_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_revoke_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_revoke_oauth_client(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_save_own_role(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_scim_changes(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_seats(uint64_t self, char** out_error);
 void urnet_sidecar_team_set_api(uint64_t self, uint64_t api);

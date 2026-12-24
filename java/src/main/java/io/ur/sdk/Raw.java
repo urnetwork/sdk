@@ -2635,7 +2635,9 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_members_for_member(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_team_members_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_team_networks(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_team_own_roles(long a0, PointerByReference a1);
   Pointer urnet_sidecar_team_plan_change_role(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_plan_own_role(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_quote_seats(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_team_refresh(long a0);
@@ -2645,6 +2647,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_remove_seats(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_save_own_role(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_seats(long a0, PointerByReference a1);
   void urnet_sidecar_team_set_api(long a0, long a1);

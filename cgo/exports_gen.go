@@ -41011,6 +41011,21 @@ func urnet_sidecar_team_networks(self C.uint64_t, outError **C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_own_roles
+func urnet_sidecar_team_own_roles(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_own_roles")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_own_roles")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.OwnRoles()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_plan_change_role
 func urnet_sidecar_team_plan_change_role(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_plan_change_role")
@@ -41019,6 +41034,21 @@ func urnet_sidecar_team_plan_change_role(self C.uint64_t, requestJson *C.char, o
 		return nil
 	}
 	r0, err := self_.PlanChangeRole(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_plan_own_role
+func urnet_sidecar_team_plan_own_role(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_plan_own_role")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_plan_own_role")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PlanOwnRole(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -41149,6 +41179,21 @@ func urnet_sidecar_team_revoke_oauth_client(self C.uint64_t, requestJson *C.char
 		return nil
 	}
 	r0, err := self_.RevokeOauthClient(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_save_own_role
+func urnet_sidecar_team_save_own_role(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_save_own_role")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_save_own_role")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SaveOwnRole(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

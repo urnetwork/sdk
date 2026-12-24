@@ -40,6 +40,8 @@ import (
 type sidecarTeamCore interface {
 	// the roles and the changes other admins sign (sidecar_team_roles.go)
 	sidecarTeamRoleCore
+	// the team's own roles (sidecar_team_own_roles.go)
+	sidecarTeamOwnRoleCore
 	// The network this Sidecar is a member device of, false while it knows none.
 	networkId() (connect.Id, bool)
 	// Where this device stands with that network's log (sidecar_team_join.go).
