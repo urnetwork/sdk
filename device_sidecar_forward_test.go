@@ -416,8 +416,8 @@ func (self testingHostedProjection) ReadConfigProjection(ctx context.Context, af
 }
 
 // Has role's feed hear api's local_store marker through its own reader, then stops the Forwarder, so nothing but the
-// test moves the posture.
-func testingForwardMarkLocal(t *testing.T, role *deviceLocalForwarding) {
+// test moves the posture. Answers the feed, which the stopped role no longer shows.
+func testingForwardMarkLocal(t *testing.T, role *deviceLocalForwarding) *sidecar.ForwarderCommunity {
 	t.Helper()
 	_, community := role.currentCommunity()
 	if community == nil {
@@ -428,6 +428,7 @@ func testingForwardMarkLocal(t *testing.T, role *deviceLocalForwarding) {
 		t.Fatal("CONTROL FAILED: the feed did not take api's marker")
 	}
 	role.stop()
+	return community
 }
 
 // The names under the network's directory that match pattern.
@@ -615,12 +616,11 @@ func TestForwardJoinsTheHostedLogAnotherStoreBecame(t *testing.T) {
 	}
 	testingForwardStarted(t, device, networkId)
 	role, _ := device.forwardingHost().role(networkId, false)
-	testingForwardMarkLocal(t, role)
+	community := testingForwardMarkLocal(t, role)
 	log := vectors.log(1, 3)
 	if err := role.sink.SetState(vectors.state(t, 3, testingBridgeRules()), &sidecar.BridgeStateLog{Entries: log.Entries, OpenRows: log.OpenRows}); err != nil {
 		t.Fatal(err)
 	}
-	_, community := role.currentCommunity()
 	if _, err := community.Projection(testingHostedProjection{}).ReadConfigProjection(context.Background(), 3); err != nil || community.Community() {
 		t.Fatalf("CONTROL FAILED: the feed did not take api's serving the log: %v", err)
 	}
