@@ -220,6 +220,8 @@ type Sidecar struct {
 	connectHost          SidecarConnectHost
 	localInferenceHost   SidecarLocalInferenceHost
 	safetyClassifierHost SidecarSafetyClassifierHost
+	// what opens a sign-in's page in a desktop app (sidecar_page_opener.go); nil until set
+	pageOpener SidecarPageOpener
 }
 
 // A Sidecar on the local backend: the instance under settings' StateDir, the app's keyStore wrapping U, networkSpace's

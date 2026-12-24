@@ -20,10 +20,13 @@ import (
 type sidecarPersonalPlansCoreSource struct {
 	*sidecarNetworkMember
 	login *SidecarPlans
+	// who is signed in to this app, zero while nobody is
+	memberId sidecar.Id
 }
 
 func newSidecarPersonalPlansSource(owner *Sidecar, api *Api) sidecarPersonalPlansSource {
-	return &sidecarPersonalPlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), login: owner.Plans()}
+	member := newSidecarNetworkMember(owner, api)
+	return &sidecarPersonalPlansCoreSource{sidecarNetworkMember: member, login: owner.Plans(), memberId: sidecarViewMemberId(member.signedIn)}
 }
 
 // The other apps that a plan can be allowed for, by the harness of their grant.
@@ -306,7 +309,9 @@ func (self *sidecarPersonalPlansCoreSource) signIn(ctx context.Context, plan str
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	host, _, _ := self.owner.computeHosts()
-	return sidecarPersonalPlanActError(self.login.signinPresented(ctx, plan, replace, true, func(page *sidecar.PlanPresentation) (string, error) {
+	opener := self.owner.pageOpenerNow()
+	ask := &sidecarPlanSignIn{plan: plan, replace: replace, accepted: true, memberId: self.memberId}
+	return sidecarPersonalPlanActError(self.login.signinPresented(ctx, ask, func(page *sidecar.PlanPresentation) (string, error) {
 		if page.Url == "" && page.Standing != "" && page.New != "" {
 			agreed, err := show(ctx, &sidecarPersonalPlanPage{account: sidecarShownText(page.Standing), newAccount: sidecarShownText(page.New)})
 			if err != nil || !agreed {
@@ -320,6 +325,14 @@ func (self *sidecarPersonalPlansCoreSource) signIn(ctx context.Context, plan str
 			}
 			// the company is asked for the answer meanwhile
 			_, err := show(ctx, &sidecarPersonalPlanPage{code: sidecarShownText(page.UserCode), address: page.Url, expireMillis: page.ExpiresAtMs})
+			return "", err
+		}
+		if self.remote != nil && opener != nil {
+			if !sidecarPlanAddress(page.Url) {
+				return "", sidecar.ErrPlanSigninRefused
+			}
+			// the daemon takes the company's answer on its own loopback, and waits for it from here
+			_, err := show(ctx, &sidecarPersonalPlanPage{openAgain: func() bool { return opener.OpenPage(page.Url) }})
 			return "", err
 		}
 		if host == nil {
@@ -408,6 +421,8 @@ func sidecarPersonalPlanActError(err error) error {
 		{err: sidecar.ErrPlanSigninDenied, id: SidecarPersonalPlanErrorDenied},
 		{err: sidecar.ErrPlanSigninFailed, id: SidecarPersonalPlanErrorDenied},
 		{err: sidecar.ErrConnectDeclined, id: SidecarPersonalPlanErrorClosed},
+		{err: sidecar.ErrConnectReplaced, id: SidecarPersonalPlanErrorReplaced},
+		{err: sidecar.ErrSidecarOtherMember, id: SidecarPersonalPlanErrorOtherMember},
 		{err: sidecar.ErrPlanNotRevoked, id: SidecarPersonalPlanErrorNotEnded},
 		{err: sidecar.ErrPlanEndNoCopy, id: SidecarPersonalPlanErrorNoCopy},
 		{err: sidecar.ErrPlanWaitingForDevice, id: SidecarPersonalPlanErrorNoCopy},

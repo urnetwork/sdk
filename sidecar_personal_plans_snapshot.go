@@ -148,6 +148,8 @@ type SidecarPersonalPlanStep struct {
 	ExpireMillis int64  `json:"expire_millis"`
 	Account      string `json:"account"`
 	NewAccount   string `json:"new_account"`
+	// A SidecarSignInPage* value, of a step of the kind browser on a desktop: OpenPageAgain opens the page once more.
+	SignInPageId string `json:"sign_in_page_id"`
 }
 
 // What the page draws.
@@ -308,7 +310,7 @@ func (self *sidecarPersonalPlansState) stepSnapshot() *SidecarPersonalPlanStep {
 	shown := &SidecarPersonalPlanStep{
 		Revision: self.stepRevision(), Kind: step.kind, Act: step.act, Plan: step.plan, MachineName: step.machine, Changed: step.changed,
 		ExposedLines: NewStringList(), PrivateLines: NewStringList(), Code: step.code, Address: step.address, ExpireMillis: step.expireMillis,
-		Account: step.account, NewAccount: step.newAccount,
+		Account: step.account, NewAccount: step.newAccount, SignInPageId: step.signInPageId,
 	}
 	shown.PlanName, shown.Company = sidecarPersonalPlanNames(step.plan)
 	plan := self.plan(step.plan)

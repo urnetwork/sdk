@@ -81,6 +81,16 @@ const (
 	SidecarCloudErrorDenied = "CLOUD_DENIED"
 	// no browser here to sign in with
 	SidecarCloudErrorNoBrowser = "no_browser"
+	// another sign-in was begun on this device, which ended this one
+	SidecarCloudErrorReplaced = "CLOUD_REPLACED"
+	// the app is signed in as another member than the one this computer's ur
+	// belongs to
+	SidecarCloudErrorOtherMember = "CLOUD_OTHER_MEMBER"
+	// ur would not sign in to it here
+	SidecarCloudErrorRefused = "refused"
+	// ur did not answer, and nothing was begun. SidecarErrorUnsupported is an ur
+	// that has no such sign-in yet
+	SidecarCloudErrorUnavailable = "unavailable"
 )
 
 // What a cloud can make here, with where.
