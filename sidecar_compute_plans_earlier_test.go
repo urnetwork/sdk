@@ -408,6 +408,8 @@ func TestSidecarComputeOpenPageIsKnownAfterARestart(t *testing.T) {
 
 				time.Sleep(10 * time.Hour)
 				second := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
+				// what was saved is taken on the controller's own goroutine
+				synctest.Wait()
 				connect.AssertEqual(t, second.vc.GetSnapshot().KeepsPayment, true)
 				open := func(paymentOnly bool, pageLeft bool) {
 					t.Helper()
