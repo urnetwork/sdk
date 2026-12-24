@@ -71,8 +71,14 @@ const (
 	NetworkMenuLineProgram        = "program"
 	NetworkMenuLineProgramsEmpty  = "programs_empty"
 	NetworkMenuLineProgramsFailed = "programs_failed"
-	// what waits in Left open: QuestionCount, WorkCount, ProblemCount, Amber
-	NetworkMenuLineLeftOpen            = "left_open"
+	// what waits in Left open: QuestionCount, WorkCount, ProblemCount, Amber,
+	// and beside them what KeptId says
+	NetworkMenuLineLeftOpen = "left_open"
+	// nothing waits there, and this device keeps unsaved work: KeptCount folders
+	NetworkMenuLineLeftOpenKept = "left_open_kept"
+	// nothing waits there, and whether there is unsaved work can't be read
+	NetworkMenuLineLeftOpenKeptUnread = "left_open_kept_unread"
+	// nothing is left behind: both were read
 	NetworkMenuLineLeftOpenNone        = "left_open_none"
 	NetworkMenuLineLeftOpenLoading     = "left_open_loading"
 	NetworkMenuLineLeftOpenUnavailable = "left_open_unavailable"
@@ -121,6 +127,9 @@ type NetworkMenuRow struct {
 	ProblemCount  int64
 	// something of it waits on the person for long
 	Amber bool
+	// Left open's: a SidecarLeftOpenKept* value, and how many folders
+	KeptId    string
+	KeptCount int64
 
 	CopyText string
 	// a NetworkMenuScreen constant
@@ -337,22 +346,36 @@ func (self *networkMenuRows) addPrograms(snapshot *NetworkMenuSnapshot) {
 	}
 }
 
-// Left open's words. A read that failed is not a count of nothing.
+// Left open's words. A read that failed is not a count of nothing, and unsaved work is said whatever was read.
 func (self *networkMenuRows) addLeftOpen(snapshot *NetworkMenuSnapshot) {
 	const sectionId = NetworkMenuSectionLeftOpen
-	switch {
-	case snapshot.ThreadsState == "":
-	case snapshot.ThreadsState == NetworkMenuThreadsLoading:
-		self.label(sectionId, NetworkMenuLineLeftOpenLoading)
-	case snapshot.ThreadsState != NetworkMenuThreadsReady, snapshot.ThreadVersion <= 0,
-		snapshot.ThreadQuestions < 0, snapshot.ThreadWork < 0, snapshot.ThreadProblems < 0:
-		self.label(sectionId, NetworkMenuLineLeftOpenUnavailable)
-	default:
-		row := NetworkMenuRow{LineId: NetworkMenuLineLeftOpenNone, ScreenId: NetworkMenuScreenThreads, ThreadVersion: snapshot.ThreadVersion}
-		if snapshot.ThreadQuestions != 0 || snapshot.ThreadWork != 0 || snapshot.ThreadProblems != 0 {
-			row.LineId, row.Amber = NetworkMenuLineLeftOpen, snapshot.ThreadAmber
+	open := func(lineId string) {
+		row := NetworkMenuRow{LineId: lineId, ScreenId: NetworkMenuScreenThreads, ThreadVersion: snapshot.ThreadVersion,
+			KeptId: snapshot.KeptId, KeptCount: int64(snapshot.KeptCount)}
+		if lineId == NetworkMenuLineLeftOpen {
+			row.Amber = snapshot.ThreadAmber
 			row.QuestionCount, row.WorkCount, row.ProblemCount = int64(snapshot.ThreadQuestions), int64(snapshot.ThreadWork), int64(snapshot.ThreadProblems)
 		}
 		self.add(sectionId, NetworkMenuRowOpen, row)
+	}
+	isRead := snapshot.ThreadsState == NetworkMenuThreadsReady && 0 < snapshot.ThreadVersion &&
+		0 <= snapshot.ThreadQuestions && 0 <= snapshot.ThreadWork && 0 <= snapshot.ThreadProblems
+	switch {
+	case snapshot.ThreadsState == "":
+	case isRead && 0 < snapshot.ThreadQuestions+snapshot.ThreadWork+snapshot.ThreadProblems:
+		open(NetworkMenuLineLeftOpen)
+	case snapshot.KeptId == SidecarLeftOpenKeptWork:
+		open(NetworkMenuLineLeftOpenKept)
+	case snapshot.ThreadsState == NetworkMenuThreadsLoading:
+		self.label(sectionId, NetworkMenuLineLeftOpenLoading)
+	case !isRead:
+		self.label(sectionId, NetworkMenuLineLeftOpenUnavailable)
+	case snapshot.KeptId == SidecarLeftOpenKeptUnread:
+		open(NetworkMenuLineLeftOpenKeptUnread)
+	case snapshot.NothingLeft:
+		open(NetworkMenuLineLeftOpenNone)
+	default:
+		// the folders aren't read yet
+		self.label(sectionId, NetworkMenuLineLeftOpenLoading)
 	}
 }

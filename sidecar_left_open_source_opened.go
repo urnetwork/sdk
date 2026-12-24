@@ -63,6 +63,11 @@ func (self *sidecarOpenedLeftOpenThreads) review(ctx context.Context) (*sidecar.
 }
 
 // See sidecarLeftOpenThreads.
+func (self *sidecarOpenedLeftOpenThreads) keptCount(ctx context.Context) (int, error) {
+	return (&sidecarKeptHarnessSource{owner: self.owner}).count(ctx)
+}
+
+// See sidecarLeftOpenThreads.
 func (self *sidecarOpenedLeftOpenThreads) deviceNames(ctx context.Context) map[string]string {
 	return sidecarDeviceNames(ctx, self.owner)
 }

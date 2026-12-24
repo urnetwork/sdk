@@ -173,8 +173,46 @@ func TestNetworkMenuRowsTop(t *testing.T) {
 	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsUnavailable, 1, 0, 0), []string{"label left_open_unavailable"})
 	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 0, 2, 0), []string{"label left_open_unavailable"})
 	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, -1, 0), []string{"label left_open_unavailable"})
-	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, 0, 0), []string{"open left_open_none > threads"})
+	// zero counts alone are no word that nothing is left behind
+	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, 0, 0), []string{"label left_open_loading"})
 	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, 2, 1), []string{"open left_open > threads"})
+}
+
+// The menu says that nothing is left behind only where the counts and the kept folders were read and there is nothing,
+// and tells of unsaved work whatever was read (owner decision 1273).
+func TestNetworkMenuRowsKeptWork(t *testing.T) {
+	for _, at := range []struct {
+		state     string
+		workCount int
+		kept      string
+		want      string
+	}{
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptNone, "open left_open_none > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptWork, "open left_open_kept > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptUnread, "open left_open_kept_unread > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptUnknown, "label left_open_loading"},
+		{NetworkMenuThreadsReady, 1, SidecarLeftOpenKeptNone, "open left_open > threads"},
+		{NetworkMenuThreadsReady, 1, SidecarLeftOpenKeptWork, "open left_open > threads"},
+		{NetworkMenuThreadsUnavailable, 0, SidecarLeftOpenKeptNone, "label left_open_unavailable"},
+		{NetworkMenuThreadsUnavailable, 0, SidecarLeftOpenKeptWork, "open left_open_kept > threads"},
+		{NetworkMenuThreadsLoading, 0, SidecarLeftOpenKeptNone, "label left_open_loading"},
+		{NetworkMenuThreadsLoading, 0, SidecarLeftOpenKeptWork, "open left_open_kept > threads"},
+	} {
+		threads := networkMenuThreads{state: at.state, work: at.workCount, keptId: at.kept}
+		if at.kept == SidecarLeftOpenKeptWork {
+			threads.keptCount = 2
+		}
+		snapshot := testNetworkMenuSnapshot(func(snapshot *NetworkMenuSnapshot) {
+			snapshot.ThreadsState, snapshot.ThreadVersion, snapshot.ThreadWork = threads.state, 1, threads.work
+			snapshot.KeptId, snapshot.KeptCount, snapshot.NothingLeft = threads.keptId, threads.keptCount, threads.nothingLeft()
+		})
+		connect.AssertEqual(t, testNetworkMenuLines(snapshot, NetworkMenuSectionLeftOpen), []string{at.want})
+		for _, row := range networkMenuRowsOf(snapshot) {
+			if row.SectionId == NetworkMenuSectionLeftOpen && row.KindId == NetworkMenuRowOpen && (row.KeptId != at.kept || row.KeptCount != int64(threads.keptCount)) {
+				t.Errorf("%v: the row says %q, %d", at, row.KeptId, row.KeptCount)
+			}
+		}
+	}
 }
 
 // A click on a row that is gone does nothing, whatever stands in its place.
@@ -182,6 +220,7 @@ func TestNetworkMenuRowKeys(t *testing.T) {
 	key := func(programId string, threadVersion int64) (programKey string, leftOpenKey string) {
 		rows := networkMenuRowsOf(testNetworkMenuSnapshot(func(snapshot *NetworkMenuSnapshot) {
 			snapshot.ProgramsState, snapshot.ThreadsState, snapshot.ThreadVersion = NetworkMenuProgramsShown, NetworkMenuThreadsReady, threadVersion
+			snapshot.NothingLeft = true
 			snapshot.Programs.Add(&NetworkMenuProgram{ProgramId: programId, Name: "nightly"})
 			for range 2 {
 				snapshot.Peers.Add(&NetworkMenuDevice{Name: "a", CopyText: "id", Online: true})

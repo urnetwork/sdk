@@ -22,6 +22,12 @@ type testLeftOpenSource struct {
 	applyErr  error
 	delay     time.Duration
 	watcher   func()
+
+	// the folders kept, or why they can't be read, and how often that was asked, which is not among the calls
+	kept      int
+	keptErr   error
+	keptDelay time.Duration
+	keptReads int
 }
 
 func newTestLeftOpenSource(items ...*sidecarLeftOpenItem) *testLeftOpenSource {
@@ -162,6 +168,19 @@ func (self *testLeftOpenSource) read(ctx context.Context) (*sidecarLeftOpenAnswe
 	}
 	answer := *self.answer
 	return &answer, nil
+}
+
+func (self *testLeftOpenSource) keptCount(ctx context.Context) (int, error) {
+	self.stateLock.Lock()
+	self.keptReads += 1
+	delay := self.keptDelay
+	self.stateLock.Unlock()
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return 0, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.kept, self.keptErr
 }
 
 func (self *testLeftOpenSource) acknowledge(ctx context.Context, notice string) error {
