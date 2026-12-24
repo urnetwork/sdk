@@ -7,8 +7,9 @@ package sdk
 // credential this Api keeps beside the device's client token (api_network_credential.go).
 //
 // Each call goes out as it always did. Only where api refuses a client token with a code that says it cannot tell the
-// person, and answers the same token that it takes the owner's sign-in (GET /compute/tiers' owner_sign_in), does the
-// call go once more, with the network credential. On a hosted network no call carries another credential than before,
+// person, and says that it takes the owner's sign-in (owner_sign_in: in the refusal itself for the app's own client,
+// which is no Sidecar's, else in the plan sheet, GET /compute/tiers, read with the same token), does the call go once
+// more, with the network credential. On a hosted network no call carries another credential than before,
 // and a refusal there costs an Api that holds the network credential that one more read. A refused call did nothing, so
 // an act is done once. The credential is sent by this Api alone: neither the Sidecar nor a daemon is given it (I-6).
 
@@ -48,8 +49,8 @@ func (self *Api) computeSignInFor(ctx context.Context, byJwt string, err error) 
 		return nil
 	}
 	session := self.computeSignInSession(networkId)
-	if session == nil {
-		return nil
+	if session == nil || refusal.ownerSignIn {
+		return session
 	}
 	body, err := self.getHttpGetRaw()(ctx, self.apiUrl+"/compute/tiers", byJwt)
 	tiers := struct {
