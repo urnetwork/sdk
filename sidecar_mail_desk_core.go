@@ -469,7 +469,7 @@ func (self *sidecarMailOwnerSource) createAddress(ctx context.Context, localPart
 		return "", sidecarMailRefusalOf(err)
 	}
 	address, err := func() (string, error) {
-		if backend, ok := mail.backend.(sidecarMailCompletionBackend); ok && pending != nil {
+		if backend := self.completion(mail); backend != nil && pending != nil {
 			// until the approval's own end, the withdrawal or the mail's close
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
@@ -542,6 +542,7 @@ func sidecarMailRefusalOf(err error) error {
 		// it was asked, and no answer came
 		unknown: errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 			errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
+			errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
 			errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout,
 	}
 }

@@ -168,9 +168,9 @@ func TestSidecarComputeClosedBeforeTheAnswerIsUnknown(t *testing.T) {
 	})
 }
 
-// A page that expired was not paid when the plans read after that don't show it.
-// One paid at the last moment is on, and credits that no balance can show are
-// left unknown.
+// A page that expired was not paid when what is read ten minutes later does not
+// show it. One paid at the last moment is on, and credits that no balance can
+// show are left unknown.
 func TestSidecarComputeExpiredPageIsReadBeforeItIsUnpaid(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		for _, test := range []struct {

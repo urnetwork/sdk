@@ -88,6 +88,10 @@ type SidecarComputePlansSnapshot struct {
 	// Asking those who may buy (SidecarComputeRequest*).
 	RequestState   string `json:"request_state"`
 	RequestErrorId string `json:"request_error_id"`
+	// What it is for, as the person named it: the enclave they were about to
+	// start, "" where Action is all there is to say. It is on this screen alone
+	// and never in the request.
+	RequestName string `json:"request_name"`
 	// What members asked for, for one who may buy.
 	Requests *SidecarComputeRequestRowList `json:"requests"`
 
@@ -135,12 +139,34 @@ func NewSidecarComputeProRenewalList() *SidecarComputeProRenewalList {
 	return &SidecarComputeProRenewalList{exportedList: *newExportedList[*SidecarComputeProRenewal]()}
 }
 
+// What a plan's price is (SidecarComputePlanRow.PriceState).
+const (
+	// StorePrice, or MonthNanoUsd where that is ""
+	SidecarComputePriceMonth = "month"
+	// the plan without a price: Community alone
+	SidecarComputePriceFree = "free"
+	// the service did not say it: it isn't available, and the plan isn't free
+	SidecarComputePriceMissing = "missing"
+)
+
+func (self *sidecarComputePlan) priceState() string {
+	switch {
+	case self.plan == "community":
+		return SidecarComputePriceFree
+	case self.monthNanoUsd == 0:
+		return SidecarComputePriceMissing
+	}
+	return SidecarComputePriceMonth
+}
+
 // A plan of T63. Reason says why it can't be bought here
 // (SidecarComputeReason*), "" when it can.
 type SidecarComputePlanRow struct {
-	Plan           string `json:"plan"`
-	Name           string `json:"name"`
-	Compute        bool   `json:"compute"`
+	Plan    string `json:"plan"`
+	Name    string `json:"name"`
+	Compute bool   `json:"compute"`
+	// SidecarComputePrice*. MonthNanoUsd is a price only for "month".
+	PriceState     string `json:"price_state"`
 	MonthNanoUsd   int64  `json:"month_nano_usd"`
 	ComputeCredits int64  `json:"compute_credits"`
 	Current        bool   `json:"current"`
@@ -197,6 +223,22 @@ type SidecarComputePurchase struct {
 	// Credits then has, or, with 0, when something works again. 0 when not known.
 	LimitCredits int64 `json:"limit_credits"`
 	LimitMillis  int64 `json:"limit_millis"`
+	// Why the last check of it did not answer (SidecarComputeError*).
+	CheckErrorId string `json:"check_error_id"`
+	// For one that no one can tell of (SidecarComputeMoneyUnknown): it can't be
+	// paid again before this time, a full minute, however often it is checked. 0
+	// once that is past.
+	AgainMillis int64 `json:"again_millis"`
+	// The person may say to pay again (PayAgain): beside the button, never in its
+	// place, and saying that it is a second payment.
+	CanPayAgain bool `json:"can_pay_again"`
+	// The balance as it is now, for credits that no one can tell of once they can
+	// be paid again: the person sees for themselves whether they came.
+	HasBalance     bool  `json:"has_balance"`
+	BalanceNanoUsd int64 `json:"balance_nano_usd"`
+	// For one that went through: the checkout page of another payment may still be
+	// open, and takes money again. Say to close it. No app can close it itself.
+	PageOpen bool `json:"page_open"`
 }
 
 // A coin's invoice, shown exactly as given: the amount and the address are what
@@ -446,7 +488,8 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Purchase: &SidecarComputePurchase{
 			PurchaseId: purchase.purchaseId, State: purchaseState, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
 			Plan: purchase.plan, Credits: purchase.credits, Method: purchase.method, Url: purchase.url,
-			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis,
+			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis, CheckErrorId: self.checkErrorId,
+			AgainMillis: self.againMillis, CanPayAgain: purchase.canPayAgain(), PageOpen: purchase.pageOpen,
 		},
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,
@@ -463,8 +506,15 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Invoice:        self.invoice.shown(self.expired),
 		Handoffs:       NewSidecarComputeHandoffList(),
 	}
+	if amounts := self.amounts; amounts != nil && purchase.canPayAgain() {
+		snapshot.Purchase.HasBalance = true
+		snapshot.Purchase.BalanceNanoUsd = amounts.balanceNanoUsd
+	}
 	if sidecarComputeRoleOf(self.sheet) != "" {
 		self.addLaunch(snapshot)
+	}
+	if self.sheet == SidecarComputeSheetRequest && sidecarComputeRoleOf(self.launch.returnSheet) != "" {
+		snapshot.RequestName = self.launch.draft().Name
 	}
 	if storage := self.storage; storage != nil {
 		snapshot.StorageByteCount = storage.byteCount
@@ -483,11 +533,18 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	}
 	snapshot.NetworkPlan = catalog.networkPlan
 	snapshot.CurrentPlan = catalog.currentPlan()
+	// paid for, also where the plans were read before it
+	paidFor := purchase.state == SidecarComputePurchaseDone && purchase.plan != ""
+	if paidFor {
+		snapshot.CurrentPlan = purchase.plan
+	}
 	snapshot.MayBuy = catalog.mayBuy
 	snapshot.SalesOpen = catalog.salesOpen
-	snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.build, self.chosen)
-	if catalog.planReason(self.build, self.chosen) == SidecarComputeReasonNone {
-		snapshot.TakesOver = catalog.otherPlanRow(catalog.takesOver(self.build))
+	if !paidFor {
+		snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.build, self.chosen)
+		if catalog.planReason(self.build, self.chosen) == SidecarComputeReasonNone {
+			snapshot.TakesOver = catalog.otherPlanRow(catalog.takesOver(self.build))
+		}
 	}
 	if catalog.mayBuy {
 		snapshot.OtherPlan = catalog.otherPlanRow(catalog.other)
@@ -509,7 +566,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	for i := range catalog.plans {
 		plan := &catalog.plans[i]
 		row := &SidecarComputePlanRow{
-			Plan: plan.plan, Name: plan.name, Compute: plan.tier != "", MonthNanoUsd: plan.monthNanoUsd,
+			Plan: plan.plan, Name: plan.name, Compute: plan.tier != "", PriceState: plan.priceState(), MonthNanoUsd: plan.monthNanoUsd,
 			ComputeCredits: plan.computeCredits, Current: plan.plan == snapshot.CurrentPlan, Chosen: plan.plan == self.chosen,
 			ProductId: self.build.productId(catalog, plan),
 		}
@@ -520,7 +577,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		}
 		snapshot.Plans.Add(row)
 	}
-	if creditRange := catalog.creditRange(self.build, self.method); creditRange != nil {
+	if creditRange := self.creditRange(self.method); creditRange != nil {
 		snapshot.CreditsMin = creditRange.min
 		snapshot.CreditsMax = creditRange.max
 		snapshot.CreditsStep = creditRange.step

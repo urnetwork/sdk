@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -34,11 +35,11 @@ func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 			return nil
 		}
 		clientId := device.GetClientId()
-		networkId, memberId := sidecarSignedInPerson(device.GetNetworkSpace())
+		networkId, signIn := sidecarSignedInPerson(device.GetNetworkSpace())
 		if clientId == nil || networkId == (sidecar.Id{}) {
 			return nil
 		}
-		return &sidecarAppAccount{networkId: networkId, memberId: memberId, clientId: clientId.String(), device: device}
+		return &sidecarAppAccount{networkId: networkId, memberId: signIn.MemberId, clientId: clientId.String(), device: device}
 	})
 	return account
 }
@@ -81,7 +82,8 @@ func (self *sidecarAppPhone) claim(account *sidecarAppAccount) (sidecarAppPlace,
 	case err == nil && memberId == account.memberId:
 		return sidecarAppPlace{instance: shared, enrolledUnder: self.enrolledUnder(shared)}, nil
 	case err == nil, errors.Is(err, sidecar.ErrSidecarStoreAbsent), errors.Is(err, sidecar.ErrSidecarKeystoreLost):
-		// another person's, nobody's, or lost for good, when nobody can tell
+		// another person's, nobody's, or lost for good, when nobody can tell. A recovery code no longer reaches a lost
+		// one from here, though UnlockWithRecoveryCode accepts its name: no released app made such a directory
 		return self.ownPlace(account), nil
 	}
 	return sidecarAppPlace{}, err
@@ -158,6 +160,20 @@ func (self *sidecarAppPhone) checkDeviceClock(device Device) {
 	}
 }
 
+func (self *sidecarAppPhone) readGuest(device Device, answer func(guest bool, err error)) {
+	api := device.GetApi()
+	if api == nil {
+		answer(false, errors.New("the device has no api"))
+		return
+	}
+	api.SubscriptionBalance(connect.NewApiCallback(func(result *SubscriptionBalanceResult, err error) {
+		if err == nil && result == nil {
+			err = errors.New("the plan was not read")
+		}
+		answer(err == nil && result.Guest, err)
+	}))
+}
+
 func (self *sidecarAppPhone) now() time.Time {
 	return time.Now()
 }
@@ -181,8 +197,8 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		core.sidecarId = sidecarId.String()
 	}
 	var enrollment sidecar.SidecarEnrollment
-	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil && enrollment.Enrolled {
-		core.parentClientId = enrollment.ParentClientId
+	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil {
+		core.enrolled, core.parentClientId, core.memberId = enrollment.Enrolled, enrollment.ParentClientId, enrollment.MemberId
 	}
 	return core
 }

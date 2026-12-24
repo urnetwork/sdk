@@ -8,7 +8,15 @@ package sdk
 //
 // Three rules hold for every payment:
 //   - A payment is never made again by the sdk. After an answer that was lost,
-//     what is true is read, and the person decides.
+//     what is true is read, and the person decides. One that took money, or may
+//     have, stays on the sheets until it is seen to have gone through or the
+//     person says to pay again (PayAgain): closing a sheet or the app does not
+//     forget it. While no one can tell, that can't be said before a read that
+//     answers UnknownPaymentHold later. Neither the sdk nor a store can be asked
+//     about one lost payment, so only an answer that the app got itself
+//     (cancelled, failed, refused) ends it sooner. One that the sheets went on
+//     from is still looked for, for a day: when it is heard of after all, that is
+//     said, and not that another one went through.
 //   - What is told is whether money moved, first. Once a store charged, there are
 //     two answers: it is on, or it is paid and being added. A read that fails
 //     afterwards changes neither.
@@ -18,7 +26,9 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
+	"time"
 )
 
 // Where a payment stands (SidecarComputePurchase.State). Keep these untyped so
@@ -200,9 +210,19 @@ type sidecarComputePurchase struct {
 	// something works again
 	limitCredits int64
 	limitMillis  int64
-	// the network it is for, and when the person began it
-	networkId   string
-	startMillis int64
+	// the network it is for
+	networkId string
+	// when the person began it, or when its answer was lost: until then the store
+	// or the bank could still have been asked for it. For one that an app closed
+	// on, when the app first found it open again
+	startTime time.Time
+	// no one can tell of it still, long enough after, and it may be paid again
+	released bool
+	// its checkout page expired before it was seen to be paid, and startTime is
+	// when: it can't be paid later, only be heard of later
+	pageEnded bool
+	// it went through, and a checkout page of another payment may still be open
+	pageOpen bool
 }
 
 // Whether something is on its way that a second press must not repeat.
@@ -223,6 +243,88 @@ func (self *sidecarComputePurchase) holdsSheet() bool {
 // payment failed.
 func (self *sidecarComputePurchase) paid() bool {
 	return self.money == SidecarComputeMoneyYes
+}
+
+// Whether money moved, or may have, for a payment that did not go through: it
+// can be checked, and nothing is sold in its place until PayAgain.
+func (self *sidecarComputePurchase) unsettled() bool {
+	return self.state == SidecarComputePurchaseFailed && self.money != SidecarComputeMoneyNo
+}
+
+// Whether the sheet can tell of an earlier payment in the place of this one:
+// nothing of it is on its way but a page or an invoice, which may never be paid.
+func (self *sidecarComputePurchase) givesWay() bool {
+	switch self.state {
+	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice:
+		return true
+	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore, SidecarComputePurchaseSignIn:
+		return false
+	}
+	return !self.waits()
+}
+
+// Whether the person can say to pay again: at once for one that is known to have
+// taken money, and once it is released for one that no one can tell of.
+func (self *sidecarComputePurchase) canPayAgain() bool {
+	return self.unsettled() && (self.paid() || self.released)
+}
+
+// A payment that the sheets went on from and that may still be heard of: one that
+// was said to be not paid, one the person paid again, and one whose page or
+// invoice was left for another choice. Never changed once set.
+type sidecarComputeEarlier struct {
+	plan      string
+	credits   int64
+	method    string
+	networkId string
+	// the balance before its credits, nil when it was not read
+	before *sidecarComputeAmounts
+	// it has a checkout page, which takes money until then, 0 for always
+	page          bool
+	expiresMillis int64
+	// when the sheets went on from it
+	leftTime time.Time
+}
+
+// Whether its checkout page can still be paid.
+func (self *sidecarComputeEarlier) pageOpen(now time.Time) bool {
+	return self.page && (self.expiresMillis <= 0 || now.UnixMilli() < self.expiresMillis)
+}
+
+// Keeps looking for the payment, when anything can still be heard of it.
+func (self *sidecarComputePlansState) keepEarlier() {
+	purchase := &self.purchase
+	if !purchase.waits() {
+		return
+	}
+	earlier := sidecarComputeEarlier{
+		plan: purchase.plan, credits: purchase.credits, method: purchase.method, networkId: purchase.networkId,
+		before: self.before, page: purchase.state == SidecarComputePurchaseBrowser, expiresMillis: self.expiresMillis, leftTime: time.Now(),
+	}
+	self.earlier = append(slices.Clone(self.earlier), earlier)
+}
+
+// Whether what was read shows that the plan is on or that the credits came.
+func (self *sidecarComputePlansState) shows(plan string, credits int64, before *sidecarComputeAmounts, amounts *sidecarComputeAmounts) bool {
+	paid := self.catalog.paid()
+	return plan != "" && paid != nil && paid.tier == plan || credits != 0 && amounts.credited(before, credits)
+}
+
+// The earlier payment that what was read shows to have gone through, nil for
+// none: of several for credits, the one nearest to what the balance rose by.
+func (self *sidecarComputePlansState) earlierShown(amounts *sidecarComputeAmounts) *sidecarComputeEarlier {
+	var shown *sidecarComputeEarlier
+	for i := range self.earlier {
+		earlier := &self.earlier[i]
+		switch {
+		case !self.shows(earlier.plan, earlier.credits, earlier.before, amounts):
+		case earlier.plan != "":
+			return earlier
+		case shown == nil || amounts.off(earlier.before, earlier.credits) < amounts.off(shown.before, shown.credits):
+			shown = earlier
+		}
+	}
+	return shown
 }
 
 // A subscription the store's account holds, as the app read it from the store.
@@ -382,6 +484,13 @@ func (self *sidecarComputeAmounts) credited(before *sidecarComputeAmounts, credi
 		return true
 	}
 	return sidecarComputeCreditsNanoUsd(credits) <= self.balanceNanoUsd-before.balanceNanoUsd
+}
+
+// How far what the balance rose by since before is from the credits, in nano
+// dollars: work goes on meanwhile and takes from it.
+func (self *sidecarComputeAmounts) off(before *sidecarComputeAmounts, credits int64) int64 {
+	off := self.balanceNanoUsd - before.balanceNanoUsd - sidecarComputeCreditsNanoUsd(credits)
+	return max(off, -off)
 }
 
 // The first suggestions (DESIGN-UI T68), in order. Neither of the first two

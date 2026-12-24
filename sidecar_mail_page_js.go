@@ -106,6 +106,12 @@ func (self *Sidecar) mailOutboxOf(api *Api, source sidecarMailOutboxSource) *sid
 	return outbox
 }
 
+// Nothing in the page's Worker finishes a send or an address once it is approved:
+// the person presses again.
+func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
+	return nil
+}
+
 // See sidecarMailDeskSource. Only a device that holds the gate can finish what a
 // person approves, and the page's is not asked to.
 func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {

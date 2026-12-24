@@ -39,16 +39,62 @@ type sidecarMailStored interface {
 	stored() (store *LocalState, networkId string, memberId string)
 }
 
+// The backend that finishes memberId's send or address on approval: the device's own core, or `ur daemon`, which holds
+// an action only for the member its app names. Nil where neither does.
+func sidecarMailCompletionOf(backend sidecarMailBackend, memberId sidecar.Id) sidecarMailCompletionBackend {
+	if own, ok := backend.(sidecarMailCompletionBackend); ok {
+		return own
+	}
+	if remote, ok := backend.(*sidecarMailRemoteBackend); ok {
+		return remote.completionFor(memberId)
+	}
+	return nil
+}
+
+// Whether memberId's send or address on backend finishes once it is approved. A screen offers the choice only then, so
+// not on a daemon from before the methods, or on another member's.
+func sidecarMailCompletesOnApproval(ctx context.Context, backend sidecarMailBackend, memberId sidecar.Id) (bool, error) {
+	if remote, ok := backend.(*sidecarMailRemoteBackend); ok {
+		return remote.completesOnApproval(ctx, memberId)
+	}
+	_, completes := backend.(sidecarMailCompletionBackend)
+	return completes, nil
+}
+
+// What finishes this view's member's send or address once it is approved, nil where nothing here does.
+func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
+	return sidecarMailCompletionOf(mail.backend, self.memberId())
+}
+
+// The member this view is signed in as, zero where it knows none.
+func (self *sidecarMailOwnerSource) memberId() sidecar.Id {
+	member, ok := self.sidecarViewMember.(sidecarMailStored)
+	if !ok {
+		return sidecar.Id{}
+	}
+	_, _, text := member.stored()
+	memberId, err := sidecar.ParseId(text)
+	if err != nil {
+		return sidecar.Id{}
+	}
+	return memberId
+}
+
 // See sidecarMailDeskSource. A device finishes what a person approves where it
-// holds the gate itself, and offers that where it can keep the choice.
+// or its daemon holds the action, and offers that where it can keep the choice.
 func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {
 	mail, err := self.mail(ctx)
 	if err != nil {
 		return nil, err
 	}
 	member, ok := self.sidecarViewMember.(sidecarMailStored)
-	if _, completes := mail.backend.(sidecarMailCompletionBackend); !ok || !completes {
+	if !ok {
 		return &sidecarDeskSendChoice{}, nil
+	}
+	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	defer cancel()
+	if completes, err := sidecarMailCompletesOnApproval(callCtx, mail.backend, self.memberId()); err != nil || !completes {
+		return &sidecarDeskSendChoice{}, err
 	}
 	store, networkId, memberId := member.stored()
 	if store == nil {

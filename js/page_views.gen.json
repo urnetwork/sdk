@@ -1,1654 +1,4 @@
 {
-  "burnerHome": {
-    "params": [],
-    "actions": {
-      "checkNameAgain": {
-        "params": []
-      },
-      "checkNewInboxAgain": {
-        "params": []
-      },
-      "closeNewInbox": {
-        "params": []
-      },
-      "createAddress": {
-        "params": []
-      },
-      "createInbox": {
-        "params": []
-      },
-      "editName": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
-      },
-      "editNewInbox": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
-      },
-      "loadMoreBurned": {
-        "params": []
-      },
-      "loadMoreCategories": {
-        "params": []
-      },
-      "openNewInbox": {
-        "params": []
-      },
-      "refresh": {
-        "params": []
-      },
-      "saveNewInboxSettings": {
-        "params": []
-      },
-      "search": {
-        "params": [
-          {
-            "name": "query",
-            "kind": "text"
-          }
-        ]
-      },
-      "setBurnedOpen": {
-        "params": [
-          {
-            "name": "open",
-            "kind": "bool"
-          }
-        ]
-      },
-      "setNewInboxSettings": {
-        "params": [
-          {
-            "name": "display_name",
-            "kind": "text"
-          },
-          {
-            "name": "in_all_inboxes",
-            "kind": "bool"
-          }
-        ]
-      },
-      "setProfileName": {
-        "params": [
-          {
-            "name": "name",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "body",
-      "receiver",
-      "receiver.mode",
-      "receiver.name",
-      "receiver.client_id",
-      "receiver.online",
-      "receiver.offline_since_millis",
-      "receiver.can_pair",
-      "receiver.can_store_indexer",
-      "indexer",
-      "indexer_ask",
-      "storage_full",
-      "create",
-      "create.text",
-      "create.fill_number",
-      "create.suffix",
-      "create.check",
-      "create.check_error_id",
-      "create.creating",
-      "create.result",
-      "create.result_error_id",
-      "create.can_create",
-      "new_inbox",
-      "new_inbox.form",
-      "new_inbox.form.text",
-      "new_inbox.form.fill_number",
-      "new_inbox.form.suffix",
-      "new_inbox.form.check",
-      "new_inbox.form.check_error_id",
-      "new_inbox.form.creating",
-      "new_inbox.form.result",
-      "new_inbox.form.result_error_id",
-      "new_inbox.form.can_create",
-      "new_inbox.display_name",
-      "new_inbox.in_all_inboxes",
-      "new_inbox.settings",
-      "new_inbox.settings_error_id",
-      "new_inbox.address",
-      "can_add_inbox",
-      "offers_send_when_approved",
-      "send_when_approved",
-      "can_write",
-      "query",
-      "inbox_count",
-      "group_count",
-      "category_count",
-      "burned_count",
-      "inbox_list",
-      "inbox_list.count",
-      "inbox_list.total_count",
-      "inbox_list.has_older",
-      "inbox_list.has_newer",
-      "inbox_list.older",
-      "inbox_list.newer",
-      "inbox_list.reset",
-      "inbox_list.edits",
-      "inbox_list.edits.start",
-      "inbox_list.edits.removed",
-      "inbox_list.edits.added",
-      "inboxes",
-      "inboxes.key",
-      "inboxes.version",
-      "inboxes.kind",
-      "inboxes.address",
-      "inboxes.name",
-      "inboxes.unread",
-      "inboxes.unread.count",
-      "inboxes.unread.more",
-      "inboxes.receives",
-      "inboxes.repo_id",
-      "inboxes.you",
-      "inboxes.people",
-      "inboxes.others_count",
-      "inboxes.manages",
-      "group_list",
-      "group_list.count",
-      "group_list.total_count",
-      "group_list.has_older",
-      "group_list.has_newer",
-      "group_list.older",
-      "group_list.newer",
-      "group_list.reset",
-      "group_list.edits",
-      "group_list.edits.start",
-      "group_list.edits.removed",
-      "group_list.edits.added",
-      "groups",
-      "groups.key",
-      "groups.version",
-      "groups.kind",
-      "groups.address",
-      "groups.name",
-      "groups.unread",
-      "groups.unread.count",
-      "groups.unread.more",
-      "groups.receives",
-      "groups.repo_id",
-      "groups.you",
-      "groups.people",
-      "groups.others_count",
-      "groups.manages",
-      "category_list",
-      "category_list.count",
-      "category_list.total_count",
-      "category_list.has_older",
-      "category_list.has_newer",
-      "category_list.older",
-      "category_list.newer",
-      "category_list.reset",
-      "category_list.edits",
-      "category_list.edits.start",
-      "category_list.edits.removed",
-      "category_list.edits.added",
-      "categories",
-      "categories.key",
-      "categories.version",
-      "categories.address",
-      "categories.sites",
-      "categories.more_sites_count",
-      "categories.site_count",
-      "categories.has_password",
-      "categories.has_passkey",
-      "categories.has_code",
-      "categories.has_notes",
-      "categories.paused",
-      "categories.burned",
-      "categories.unread",
-      "categories.unread.count",
-      "categories.unread.more",
-      "burned_open",
-      "burned_list",
-      "burned_list.count",
-      "burned_list.total_count",
-      "burned_list.has_older",
-      "burned_list.has_newer",
-      "burned_list.older",
-      "burned_list.newer",
-      "burned_list.reset",
-      "burned_list.edits",
-      "burned_list.edits.start",
-      "burned_list.edits.removed",
-      "burned_list.edits.added",
-      "burned",
-      "burned.key",
-      "burned.version",
-      "burned.address",
-      "burned.sites",
-      "burned.more_sites_count",
-      "burned.site_count",
-      "burned.has_password",
-      "burned.has_passkey",
-      "burned.has_code",
-      "burned.has_notes",
-      "burned.paused",
-      "burned.burned",
-      "burned.unread",
-      "burned.unread.count",
-      "burned.unread.more",
-      "codes",
-      "codes.category_key",
-      "codes.code",
-      "codes.code_text",
-      "inboxes_error_id",
-      "groups_error_id",
-      "categories_error_id",
-      "logins_error_id"
-    ],
-    "lists": {
-      "burned_list": "burned",
-      "category_list": "categories",
-      "group_list": "groups",
-      "inbox_list": "inboxes"
-    }
-  },
-  "mailCategory": {
-    "params": [],
-    "actions": {
-      "burn": {
-        "params": [
-          {
-            "name": "label",
-            "kind": "text"
-          }
-        ]
-      },
-      "closeAddressRotation": {
-        "params": []
-      },
-      "dismissTask": {
-        "params": []
-      },
-      "hideUses": {
-        "params": []
-      },
-      "loadMoreLogins": {
-        "params": []
-      },
-      "openAddressRotation": {
-        "params": []
-      },
-      "refresh": {
-        "params": []
-      },
-      "rotateAddress": {
-        "params": [
-          {
-            "name": "label",
-            "kind": "text"
-          }
-        ]
-      },
-      "searchLogins": {
-        "params": [
-          {
-            "name": "query",
-            "kind": "text"
-          }
-        ]
-      },
-      "setPaused": {
-        "params": [
-          {
-            "name": "paused",
-            "kind": "bool"
-          }
-        ]
-      },
-      "setStopNow": {
-        "params": [
-          {
-            "name": "stop_now",
-            "kind": "bool"
-          }
-        ]
-      },
-      "setTimeZone": {
-        "params": [
-          {
-            "name": "name",
-            "kind": "text"
-          },
-          {
-            "name": "offset_seconds",
-            "kind": "integer"
-          }
-        ]
-      },
-      "showCategory": {
-        "params": [
-          {
-            "name": "label",
-            "kind": "text"
-          }
-        ]
-      },
-      "showUses": {
-        "params": [
-          {
-            "name": "entry_id",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "label",
-      "name",
-      "state",
-      "created_millis",
-      "addresses",
-      "addresses.address",
-      "addresses.label",
-      "addresses.current",
-      "addresses.receives",
-      "addresses.rotated_millis",
-      "addresses.ends_millis",
-      "can_manage",
-      "task",
-      "task.state",
-      "task.approval_id",
-      "task.error_id",
-      "vault_error_id",
-      "login_list",
-      "login_list.count",
-      "login_list.total_count",
-      "login_list.has_older",
-      "login_list.has_newer",
-      "login_list.older",
-      "login_list.newer",
-      "login_list.reset",
-      "login_list.edits",
-      "login_list.edits.start",
-      "login_list.edits.removed",
-      "login_list.edits.added",
-      "logins",
-      "logins.key",
-      "logins.version",
-      "logins.name",
-      "logins.url",
-      "logins.username",
-      "logins.address",
-      "logins.group",
-      "logins.has_password",
-      "logins.has_notes",
-      "logins.has_code",
-      "logins.has_passkey",
-      "logins.can_rotate",
-      "logins.updated_millis",
-      "login_count",
-      "logins_by_group",
-      "login_days",
-      "login_days.day",
-      "login_days.count",
-      "can_search_logins",
-      "login_query",
-      "can_add_login",
-      "can_edit_logins",
-      "secrets_blocked",
-      "unlock",
-      "unlock.number",
-      "unlock.entry_id",
-      "unlock.name",
-      "unlock.secret",
-      "reveal",
-      "reveal.number",
-      "reveal.entry_id",
-      "reveal.secret",
-      "reveal.read",
-      "reveal.read.state",
-      "reveal.read.stale",
-      "reveal.read.can_retry",
-      "reveal.read.refreshing",
-      "reveal.read.updated_at_millis",
-      "reveal.read.error_id",
-      "reveal.expires_millis",
-      "form",
-      "form.entry_id",
-      "form.address",
-      "form.name",
-      "form.username",
-      "form.has_password",
-      "form.notes",
-      "form.notes.state",
-      "form.notes.stale",
-      "form.notes.can_retry",
-      "form.notes.refreshing",
-      "form.notes.updated_at_millis",
-      "form.notes.error_id",
-      "form.can_save",
-      "form.task",
-      "form.task.state",
-      "form.task.approval_id",
-      "form.task.error_id",
-      "address_rotation",
-      "address_rotation.can_rotate",
-      "address_rotation.mode_locked",
-      "address_rotation.stop_now",
-      "address_rotation.task",
-      "address_rotation.task.state",
-      "address_rotation.task.approval_id",
-      "address_rotation.task.error_id",
-      "address_rotation.previous_address",
-      "address_rotation.address",
-      "address_rotation.ends_millis",
-      "password_rotation",
-      "password_rotation.entry_id",
-      "password_rotation.name",
-      "password_rotation.drawn",
-      "password_rotation.drawn.state",
-      "password_rotation.drawn.stale",
-      "password_rotation.drawn.can_retry",
-      "password_rotation.drawn.refreshing",
-      "password_rotation.drawn.updated_at_millis",
-      "password_rotation.drawn.error_id",
-      "password_rotation.has_password",
-      "password_rotation.draw_number",
-      "password_rotation.length",
-      "password_rotation.capital",
-      "password_rotation.digits",
-      "password_rotation.symbols",
-      "password_rotation.can_draw",
-      "password_rotation.can_rotate",
-      "password_rotation.task",
-      "password_rotation.task.state",
-      "password_rotation.task.approval_id",
-      "password_rotation.task.error_id",
-      "used_entry_id",
-      "used_read",
-      "used_read.state",
-      "used_read.stale",
-      "used_read.can_retry",
-      "used_read.refreshing",
-      "used_read.updated_at_millis",
-      "used_read.error_id",
-      "used",
-      "used.domain",
-      "used.first_millis",
-      "used.last_millis",
-      "mail",
-      "mail.key",
-      "mail.version",
-      "mail.sender_name",
-      "mail.sender_address",
-      "mail.sender_initial",
-      "mail.sender_color",
-      "mail.subject",
-      "mail.snippet",
-      "mail.time_millis",
-      "mail.unread",
-      "mail.flagged",
-      "mail.attachment_count",
-      "mail.inbox_name",
-      "mail.label",
-      "mail.code",
-      "mail.code_text",
-      "mail.spam_reason",
-      "mail.spam_percent",
-      "mail.can_not_spam",
-      "mail_list",
-      "mail_list.count",
-      "mail_list.total_count",
-      "mail_list.has_older",
-      "mail_list.has_newer",
-      "mail_list.older",
-      "mail_list.newer",
-      "mail_list.reset",
-      "mail_list.edits",
-      "mail_list.edits.start",
-      "mail_list.edits.removed",
-      "mail_list.edits.added",
-      "mail_read",
-      "mail_read.state",
-      "mail_read.stale",
-      "mail_read.can_retry",
-      "mail_read.refreshing",
-      "mail_read.updated_at_millis",
-      "mail_read.error_id",
-      "mail_unread",
-      "mail_unread.count",
-      "mail_unread.more"
-    ],
-    "lists": {
-      "login_list": "logins",
-      "mail_list": "mail"
-    }
-  },
-  "mailCompose": {
-    "params": [],
-    "actions": {
-      "checkAgain": {
-        "params": []
-      },
-      "continue": {
-        "params": [
-          {
-            "name": "key",
-            "kind": "text"
-          }
-        ]
-      },
-      "discard": {
-        "params": []
-      },
-      "edit": {
-        "params": []
-      },
-      "enterRecipients": {
-        "params": [
-          {
-            "name": "field",
-            "kind": "text"
-          }
-        ]
-      },
-      "forward": {
-        "params": [
-          {
-            "name": "message_id",
-            "kind": "text"
-          }
-        ]
-      },
-      "refresh": {
-        "params": []
-      },
-      "removeRecipient": {
-        "params": [
-          {
-            "name": "field",
-            "kind": "text"
-          },
-          {
-            "name": "address",
-            "kind": "text"
-          }
-        ]
-      },
-      "reply": {
-        "params": [
-          {
-            "name": "message_id",
-            "kind": "text"
-          }
-        ]
-      },
-      "retryOutcomes": {
-        "params": []
-      },
-      "send": {
-        "params": []
-      },
-      "setFrom": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          }
-        ]
-      },
-      "setQuoteLine": {
-        "params": [
-          {
-            "name": "line",
-            "kind": "text"
-          }
-        ]
-      },
-      "setRecipientText": {
-        "params": [
-          {
-            "name": "field",
-            "kind": "text"
-          },
-          {
-            "name": "text",
-            "kind": "text"
-          },
-          {
-            "name": "number",
-            "kind": "integer"
-          }
-        ]
-      },
-      "setSubject": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          },
-          {
-            "name": "number",
-            "kind": "integer"
-          }
-        ]
-      },
-      "setText": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          },
-          {
-            "name": "number",
-            "kind": "integer"
-          }
-        ]
-      },
-      "write": {
-        "params": [
-          {
-            "name": "from",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "kind",
-      "key",
-      "state",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "quote",
-      "quote.kind",
-      "quote.sender_name",
-      "quote.sender_address",
-      "quote.time_millis",
-      "start_number",
-      "from",
-      "froms",
-      "to",
-      "to.entered",
-      "to.entered.address",
-      "to.entered.bad",
-      "to.typed",
-      "to.typed.text",
-      "to.typed.given",
-      "to.typed.number",
-      "cc",
-      "cc.entered",
-      "cc.entered.address",
-      "cc.entered.bad",
-      "cc.typed",
-      "cc.typed.text",
-      "cc.typed.given",
-      "cc.typed.number",
-      "bcc",
-      "bcc.entered",
-      "bcc.entered.address",
-      "bcc.entered.bad",
-      "bcc.typed",
-      "bcc.typed.text",
-      "bcc.typed.given",
-      "bcc.typed.number",
-      "subject",
-      "subject.text",
-      "subject.given",
-      "subject.number",
-      "text",
-      "text.text",
-      "text.given",
-      "text.number",
-      "bad_count",
-      "too_many",
-      "recipient_max_count",
-      "text_full",
-      "lines",
-      "lines.domain",
-      "lines.kind",
-      "lines.size",
-      "lines.size.tenths",
-      "lines.size.fraction_digit_count",
-      "lines.size.unit",
-      "lines.cap",
-      "lines.cap.tenths",
-      "lines.cap.fraction_digit_count",
-      "lines.cap.unit",
-      "lines.delay_hour_count",
-      "lines.delay_minute_count",
-      "check_failed",
-      "check_refused",
-      "check_error_id",
-      "locked",
-      "sending",
-      "offers_send_when_approved",
-      "send_when_approved",
-      "waiting",
-      "on_approval",
-      "refused",
-      "error_id",
-      "maybe_sent",
-      "can_send",
-      "can_edit",
-      "can_discard",
-      "leaves_files",
-      "sent",
-      "sent.state",
-      "sent.from",
-      "sent.recipients",
-      "sent.subject",
-      "sent.read",
-      "sent.read.state",
-      "sent.read.stale",
-      "sent.read.can_retry",
-      "sent.read.refreshing",
-      "sent.read.updated_at_millis",
-      "sent.read.error_id",
-      "sent.domains",
-      "sent.domains.domain",
-      "sent.domains.recipients",
-      "sent.domains.outcome",
-      "sent.domains.size",
-      "sent.domains.size.tenths",
-      "sent.domains.size.fraction_digit_count",
-      "sent.domains.size.unit",
-      "sent.domains.cap",
-      "sent.domains.cap.tenths",
-      "sent.domains.cap.fraction_digit_count",
-      "sent.domains.cap.unit",
-      "sent.domains.retry_at_millis",
-      "sent.domains.reply_code",
-      "sent.domains.readable",
-      "sent.inside",
-      "sent.inside_delivered"
-    ]
-  },
-  "mailGroup": {
-    "params": [],
-    "actions": {
-      "addChosen": {
-        "params": []
-      },
-      "choosePerson": {
-        "params": [
-          {
-            "name": "member_id",
-            "kind": "text"
-          },
-          {
-            "name": "chosen",
-            "kind": "bool"
-          }
-        ]
-      },
-      "closeAddPeople": {
-        "params": []
-      },
-      "delete": {
-        "params": [
-          {
-            "name": "repo_id",
-            "kind": "text"
-          }
-        ]
-      },
-      "dismissTask": {
-        "params": []
-      },
-      "loadMorePeople": {
-        "params": []
-      },
-      "loadMorePersons": {
-        "params": []
-      },
-      "openAddPeople": {
-        "params": []
-      },
-      "refresh": {
-        "params": []
-      },
-      "removePerson": {
-        "params": [
-          {
-            "name": "member_id",
-            "kind": "text"
-          },
-          {
-            "name": "repo_id",
-            "kind": "text"
-          }
-        ]
-      },
-      "searchPeople": {
-        "params": [
-          {
-            "name": "query",
-            "kind": "text"
-          }
-        ]
-      },
-      "searchPersons": {
-        "params": [
-          {
-            "name": "query",
-            "kind": "text"
-          }
-        ]
-      },
-      "showGroup": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "address",
-      "name",
-      "repo_id",
-      "receives",
-      "manages",
-      "can_manage",
-      "deleted",
-      "act",
-      "act_member_id",
-      "task",
-      "task.state",
-      "task.approval_id",
-      "task.error_id",
-      "person_list",
-      "person_list.count",
-      "person_list.total_count",
-      "person_list.has_older",
-      "person_list.has_newer",
-      "person_list.older",
-      "person_list.newer",
-      "person_list.reset",
-      "person_list.edits",
-      "person_list.edits.start",
-      "person_list.edits.removed",
-      "person_list.edits.added",
-      "persons",
-      "persons.key",
-      "persons.version",
-      "persons.name",
-      "persons.address",
-      "persons.role",
-      "persons.me",
-      "persons.can_remove",
-      "persons.chosen",
-      "persons.task",
-      "persons.task.state",
-      "persons.task.approval_id",
-      "persons.task.error_id",
-      "person_count",
-      "can_search_persons",
-      "person_query",
-      "people",
-      "people.scope",
-      "people.read",
-      "people.read.state",
-      "people.read.stale",
-      "people.read.can_retry",
-      "people.read.refreshing",
-      "people.read.updated_at_millis",
-      "people.read.error_id",
-      "people.can_invite",
-      "people.count",
-      "people.chosen_count",
-      "people.can_search",
-      "people.query",
-      "people_list",
-      "people_list.count",
-      "people_list.total_count",
-      "people_list.has_older",
-      "people_list.has_newer",
-      "people_list.older",
-      "people_list.newer",
-      "people_list.reset",
-      "people_list.edits",
-      "people_list.edits.start",
-      "people_list.edits.removed",
-      "people_list.edits.added",
-      "people_rows",
-      "people_rows.key",
-      "people_rows.version",
-      "people_rows.name",
-      "people_rows.address",
-      "people_rows.role",
-      "people_rows.me",
-      "people_rows.can_remove",
-      "people_rows.chosen",
-      "people_rows.task",
-      "people_rows.task.state",
-      "people_rows.task.approval_id",
-      "people_rows.task.error_id",
-      "can_add",
-      "mail",
-      "mail.key",
-      "mail.version",
-      "mail.sender_name",
-      "mail.sender_address",
-      "mail.sender_initial",
-      "mail.sender_color",
-      "mail.subject",
-      "mail.snippet",
-      "mail.time_millis",
-      "mail.unread",
-      "mail.flagged",
-      "mail.attachment_count",
-      "mail.inbox_name",
-      "mail.label",
-      "mail.code",
-      "mail.code_text",
-      "mail.spam_reason",
-      "mail.spam_percent",
-      "mail.can_not_spam",
-      "mail_list",
-      "mail_list.count",
-      "mail_list.total_count",
-      "mail_list.has_older",
-      "mail_list.has_newer",
-      "mail_list.older",
-      "mail_list.newer",
-      "mail_list.reset",
-      "mail_list.edits",
-      "mail_list.edits.start",
-      "mail_list.edits.removed",
-      "mail_list.edits.added",
-      "mail_read",
-      "mail_read.state",
-      "mail_read.stale",
-      "mail_read.can_retry",
-      "mail_read.refreshing",
-      "mail_read.updated_at_millis",
-      "mail_read.error_id",
-      "mail_unread",
-      "mail_unread.count",
-      "mail_unread.more"
-    ],
-    "lists": {
-      "mail_list": "mail",
-      "person_list": "persons"
-    }
-  },
-  "mailInboxEdit": {
-    "params": [],
-    "actions": {
-      "delete": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          }
-        ]
-      },
-      "dismissTask": {
-        "params": []
-      },
-      "editName": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
-      },
-      "refresh": {
-        "params": []
-      },
-      "save": {
-        "params": []
-      },
-      "setInAllInboxes": {
-        "params": [
-          {
-            "name": "in_all_inboxes",
-            "kind": "bool"
-          }
-        ]
-      },
-      "showInbox": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "address",
-      "kind",
-      "name",
-      "fill_number",
-      "in_all_inboxes",
-      "can_edit",
-      "settings_error_id",
-      "can_save",
-      "can_delete",
-      "only",
-      "deleted",
-      "act",
-      "task",
-      "task.state",
-      "task.approval_id",
-      "task.error_id"
-    ]
-  },
-  "mailList": {
-    "params": [],
-    "actions": {
-      "change": {
-        "params": [
-          {
-            "name": "change",
-            "kind": "text"
-          },
-          {
-            "name": "key",
-            "kind": "text"
-          }
-        ]
-      },
-      "dismissNotice": {
-        "params": [
-          {
-            "name": "number",
-            "kind": "integer"
-          }
-        ]
-      },
-      "goToNewest": {
-        "params": []
-      },
-      "loadNewer": {
-        "params": []
-      },
-      "loadOlder": {
-        "params": []
-      },
-      "lookFurther": {
-        "params": []
-      },
-      "narrow": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          }
-        ]
-      },
-      "neighborKey": {
-        "params": [
-          {
-            "name": "key",
-            "kind": "text"
-          },
-          {
-            "name": "older",
-            "kind": "bool"
-          }
-        ],
-        "answers": true
-      },
-      "refresh": {
-        "params": []
-      },
-      "setAtNewest": {
-        "params": [
-          {
-            "name": "at_newest",
-            "kind": "bool"
-          }
-        ]
-      },
-      "setTimeZone": {
-        "params": [
-          {
-            "name": "name",
-            "kind": "text"
-          },
-          {
-            "name": "offset_seconds",
-            "kind": "integer"
-          }
-        ]
-      },
-      "showAllInboxes": {
-        "params": []
-      },
-      "showCategory": {
-        "params": [
-          {
-            "name": "label",
-            "kind": "text"
-          }
-        ]
-      },
-      "showFolder": {
-        "params": [
-          {
-            "name": "folder",
-            "kind": "text"
-          }
-        ]
-      },
-      "showGroup": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          },
-          {
-            "name": "repo_id",
-            "kind": "text"
-          }
-        ]
-      },
-      "showInbox": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          }
-        ]
-      },
-      "undo": {
-        "params": [
-          {
-            "name": "number",
-            "kind": "integer"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "place",
-      "address",
-      "category",
-      "name",
-      "inbox_kind",
-      "receives",
-      "unread",
-      "unread.count",
-      "unread.more",
-      "folder",
-      "chips",
-      "chips.address",
-      "chips.name",
-      "chip",
-      "can_manage",
-      "can_edit_inbox",
-      "receiver",
-      "receiver.mode",
-      "receiver.name",
-      "receiver.client_id",
-      "receiver.online",
-      "receiver.offline_since_millis",
-      "receiver.can_pair",
-      "receiver.can_store_indexer",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "list",
-      "list.count",
-      "list.total_count",
-      "list.has_older",
-      "list.has_newer",
-      "list.older",
-      "list.newer",
-      "list.reset",
-      "list.edits",
-      "list.edits.start",
-      "list.edits.removed",
-      "list.edits.added",
-      "rows",
-      "rows.key",
-      "rows.version",
-      "rows.sender_name",
-      "rows.sender_address",
-      "rows.sender_initial",
-      "rows.sender_color",
-      "rows.subject",
-      "rows.snippet",
-      "rows.time_millis",
-      "rows.unread",
-      "rows.flagged",
-      "rows.attachment_count",
-      "rows.inbox_name",
-      "rows.label",
-      "rows.code",
-      "rows.code_text",
-      "rows.spam_reason",
-      "rows.spam_percent",
-      "rows.can_not_spam",
-      "days",
-      "days.day",
-      "days.count",
-      "paused",
-      "unreadable",
-      "notice",
-      "notice.number",
-      "notice.change",
-      "notice.state",
-      "notice.undoes",
-      "notice.can_undo",
-      "notice.not_learned",
-      "notice.error_id"
-    ]
-  },
-  "mailMessage": {
-    "params": [],
-    "actions": {
-      "change": {
-        "params": [
-          {
-            "name": "change",
-            "kind": "text"
-          }
-        ]
-      },
-      "dismissNotice": {
-        "params": [
-          {
-            "name": "number",
-            "kind": "integer"
-          }
-        ]
-      },
-      "loadMoreFiles": {
-        "params": []
-      },
-      "refresh": {
-        "params": []
-      },
-      "searchFiles": {
-        "params": [
-          {
-            "name": "query",
-            "kind": "text"
-          }
-        ]
-      },
-      "showMessage": {
-        "params": [
-          {
-            "name": "id",
-            "kind": "text"
-          }
-        ]
-      },
-      "undo": {
-        "params": [
-          {
-            "name": "number",
-            "kind": "integer"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "id",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "message",
-      "message.id",
-      "message.sender_name",
-      "message.sender_address",
-      "message.sender_initial",
-      "message.sender_color",
-      "message.subject",
-      "message.time_millis",
-      "message.address",
-      "message.inbox_name",
-      "message.category",
-      "message.category_name",
-      "message.unread",
-      "message.flagged",
-      "message.sent",
-      "message.in_trash",
-      "message.in_spam",
-      "message.spam_reason",
-      "message.spam_percent",
-      "message.label",
-      "message.label_statement",
-      "message.code",
-      "message.code_text",
-      "message.reply_from",
-      "message.reply_blocked",
-      "message.can_block_sender",
-      "content",
-      "content.parts",
-      "content.parts.block",
-      "content.parts.text",
-      "content.parts.url",
-      "content.parts.host",
-      "content.headers",
-      "content.headers.name",
-      "content.headers.value",
-      "keep_content",
-      "file_list",
-      "file_list.count",
-      "file_list.total_count",
-      "file_list.has_older",
-      "file_list.has_newer",
-      "file_list.older",
-      "file_list.newer",
-      "file_list.reset",
-      "file_list.edits",
-      "file_list.edits.start",
-      "file_list.edits.removed",
-      "file_list.edits.added",
-      "files",
-      "files.key",
-      "files.version",
-      "files.name",
-      "files.type",
-      "files.kind",
-      "files.byte_count",
-      "file_count",
-      "file_byte_count",
-      "files_by_kind",
-      "file_query",
-      "can_search_files",
-      "bar",
-      "bar.act",
-      "bar.leaves",
-      "menu",
-      "menu.act",
-      "menu.leaves",
-      "unsubscribe",
-      "unsubscribe.state",
-      "unsubscribe.can_send",
-      "unsubscribe.approval_id",
-      "unsubscribe.error_id",
-      "notice",
-      "notice.number",
-      "notice.change",
-      "notice.state",
-      "notice.undoes",
-      "notice.can_undo",
-      "notice.not_learned",
-      "notice.error_id"
-    ],
-    "lists": {
-      "file_list": "files"
-    }
-  },
-  "mailOutbox": {
-    "params": [],
-    "actions": {
-      "remove": {
-        "params": [
-          {
-            "name": "key",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "count",
-      "state",
-      "list",
-      "list.count",
-      "list.total_count",
-      "list.has_older",
-      "list.has_newer",
-      "list.older",
-      "list.newer",
-      "list.reset",
-      "list.edits",
-      "list.edits.start",
-      "list.edits.removed",
-      "list.edits.added",
-      "rows",
-      "rows.key",
-      "rows.version",
-      "rows.state",
-      "rows.kind",
-      "rows.recipients",
-      "rows.recipient_count",
-      "rows.subject",
-      "rows.can_remove"
-    ]
-  },
-  "mailSearch": {
-    "params": [],
-    "actions": {
-      "allowDownload": {
-        "params": [
-          {
-            "name": "number",
-            "kind": "integer"
-          },
-          {
-            "name": "byte_count",
-            "kind": "integer"
-          }
-        ]
-      },
-      "answerNotice": {
-        "params": [
-          {
-            "name": "number",
-            "kind": "integer"
-          },
-          {
-            "name": "allow",
-            "kind": "bool"
-          }
-        ]
-      },
-      "clear": {
-        "params": []
-      },
-      "loadMore": {
-        "params": []
-      },
-      "refresh": {
-        "params": []
-      },
-      "searchOlder": {
-        "params": []
-      },
-      "setScope": {
-        "params": [
-          {
-            "name": "address",
-            "kind": "text"
-          },
-          {
-            "name": "group_repo_id",
-            "kind": "text"
-          },
-          {
-            "name": "category",
-            "kind": "text"
-          }
-        ]
-      },
-      "setText": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
-      },
-      "setTime": {
-        "params": [
-          {
-            "name": "time",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "text",
-      "address",
-      "group_repo_id",
-      "category",
-      "scope_name",
-      "time",
-      "scope_list",
-      "scope_list.count",
-      "scope_list.total_count",
-      "scope_list.has_older",
-      "scope_list.has_newer",
-      "scope_list.older",
-      "scope_list.newer",
-      "scope_list.reset",
-      "scope_list.edits",
-      "scope_list.edits.start",
-      "scope_list.edits.removed",
-      "scope_list.edits.added",
-      "scopes",
-      "scopes.key",
-      "scopes.version",
-      "scopes.address",
-      "scopes.group_repo_id",
-      "scopes.category",
-      "scopes.name",
-      "categories",
-      "categories.key",
-      "categories.version",
-      "categories.address",
-      "categories.group_repo_id",
-      "categories.category",
-      "categories.name",
-      "list",
-      "list.count",
-      "list.total_count",
-      "list.has_older",
-      "list.has_newer",
-      "list.older",
-      "list.newer",
-      "list.reset",
-      "list.edits",
-      "list.edits.start",
-      "list.edits.removed",
-      "list.edits.added",
-      "matches",
-      "matches.key",
-      "matches.version",
-      "matches.message_id",
-      "matches.sender_name",
-      "matches.sender_address",
-      "matches.sender_initial",
-      "matches.sender_color",
-      "matches.subject",
-      "matches.snippet",
-      "matches.time_millis",
-      "matches.inbox_name",
-      "matches.state",
-      "matches.correction",
-      "matches.by",
-      "grouped",
-      "searching",
-      "done",
-      "can_load_more",
-      "older",
-      "can_search_older",
-      "limited",
-      "group_unavailable",
-      "waiting",
-      "download",
-      "download.number",
-      "download.byte_count",
-      "remote",
-      "remote_by",
-      "indexer_offline",
-      "indexer_offline_name",
-      "unmatched_by",
-      "notice",
-      "notice.number",
-      "notice.device",
-      "notice.member",
-      "notice.inbox",
-      "notice.can_allow",
-      "notice.task",
-      "notice.task.state",
-      "notice.task.approval_id",
-      "notice.task.error_id",
-      "error_id"
-    ],
-    "lists": {
-      "list": "matches",
-      "scope_list": "scopes"
-    }
-  },
   "memory": {
     "params": [],
     "actions": {
@@ -1778,300 +128,45 @@
       "rows.text_byte_limit"
     ]
   },
-  "modelSettings": {
+  "privacy": {
     "params": [],
     "actions": {
-      "allowEvery": {
-        "params": []
-      },
-      "cancelAllowed": {
-        "params": []
-      },
-      "cancelReset": {
-        "params": []
-      },
-      "cancelResidency": {
-        "params": []
-      },
-      "chooseExit": {
+      "decide": {
         "params": [
           {
-            "name": "key",
-            "kind": "text"
-          }
-        ]
-      },
-      "clearError": {
-        "params": []
-      },
-      "closeExits": {
-        "params": []
-      },
-      "confirmReset": {
-        "params": [
-          {
-            "name": "revision",
-            "kind": "text"
-          }
-        ]
-      },
-      "editAllowed": {
-        "params": []
-      },
-      "loadMoreAllowed": {
-        "params": []
-      },
-      "openExits": {
-        "params": [
-          {
-            "name": "provider",
-            "kind": "text"
+            "name": "version",
+            "kind": "integer"
           },
           {
-            "name": "away",
-            "kind": "text"
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
           }
         ]
       },
-      "openReset": {
-        "params": []
+      "erase": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          }
+        ]
       },
       "refresh": {
         "params": []
       },
-      "saveAllowed": {
-        "params": []
-      },
-      "saveResidency": {
-        "params": []
-      },
-      "setAllowed": {
-        "params": [
-          {
-            "name": "name",
-            "kind": "text"
-          },
-          {
-            "name": "allowed",
-            "kind": "bool"
-          }
-        ]
-      },
-      "setAllowedQuery": {
-        "params": [
-          {
-            "name": "query",
-            "kind": "text"
-          }
-        ]
-      },
-      "setCacheLonger": {
-        "params": [
-          {
-            "name": "mode",
-            "kind": "text"
-          }
-        ]
-      },
-      "setDefault": {
-        "params": [
-          {
-            "name": "name",
-            "kind": "text"
-          },
-          {
-            "name": "effort",
-            "kind": "text"
-          }
-        ]
-      },
-      "setResidencyPlace": {
-        "params": [
-          {
-            "name": "place",
-            "kind": "text"
-          },
-          {
-            "name": "on",
-            "kind": "bool"
-          }
-        ]
-      },
-      "setResidencyRule": {
-        "params": [
-          {
-            "name": "rule",
-            "kind": "text"
-          }
-        ]
-      },
-      "setTeeOnly": {
-        "params": [
-          {
-            "name": "tee_only",
-            "kind": "bool"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "models_read",
-      "models_read.state",
-      "models_read.stale",
-      "models_read.can_retry",
-      "models_read.refreshing",
-      "models_read.updated_at_millis",
-      "models_read.error_id",
-      "can_change",
-      "unreadable",
-      "unreadable_reason",
-      "picks",
-      "picks.task",
-      "picks.uses",
-      "picks.key",
-      "picks.worker",
-      "picks.mentor",
-      "picks.role",
-      "picks.local",
-      "picks.unavailable",
-      "default_model",
-      "default_model.uses",
-      "default_model.key",
-      "default_model.name",
-      "default_model.local",
-      "default_model.effort",
-      "default_model.efforts",
-      "default_model.unavailable",
-      "tee_only",
-      "team_tee_only",
-      "can_set_cache",
-      "cache_longer",
-      "cache_line",
-      "cache_rows",
-      "cache_rows.name",
-      "cache_rows.cached_basis_points",
-      "allows_every",
-      "allowed_count",
-      "model_count",
-      "allow",
-      "allow.query",
-      "allow.list",
-      "allow.list.count",
-      "allow.list.total_count",
-      "allow.list.has_older",
-      "allow.list.has_newer",
-      "allow.list.older",
-      "allow.list.newer",
-      "allow.list.reset",
-      "allow.list.edits",
-      "allow.list.edits.start",
-      "allow.list.edits.removed",
-      "allow.list.edits.added",
-      "allow.rows",
-      "allow.rows.key",
-      "allow.rows.version",
-      "allow.rows.name",
-      "allow.rows.provider",
-      "allow.rows.provider_name",
-      "allow.rows.label",
-      "allow.rows.local",
-      "allow.rows.allowed",
-      "allow.rows.name_count",
-      "allow.allowed_count",
-      "allow.name_count",
-      "allow.name_max_count",
-      "allow.can_save",
-      "allow.saving",
-      "residency",
-      "residency.rule",
-      "residency.places",
-      "residency_saved",
-      "residency_saved.rule",
-      "residency_saved.places",
-      "residency_changed",
-      "can_save_residency",
-      "team_residency",
-      "team_residency.rule",
-      "team_residency.places",
-      "unnamed_holders",
-      "no_tee_providers",
-      "exits",
-      "exits.provider",
-      "exits.provider_name",
-      "exits.plan",
-      "exits.tee",
-      "exits.key",
-      "exits.kind",
-      "exits.target",
-      "exits.own",
-      "exits_page",
-      "exits_page.read",
-      "exits_page.read.state",
-      "exits_page.read.stale",
-      "exits_page.read.can_retry",
-      "exits_page.read.refreshing",
-      "exits_page.read.updated_at_millis",
-      "exits_page.read.error_id",
-      "exits_page.now",
-      "exits_page.now.provider",
-      "exits_page.now.provider_name",
-      "exits_page.now.plan",
-      "exits_page.now.tee",
-      "exits_page.now.key",
-      "exits_page.now.kind",
-      "exits_page.now.target",
-      "exits_page.now.own",
-      "exits_page.rows",
-      "exits_page.rows.key",
-      "exits_page.rows.kind",
-      "exits_page.rows.target",
-      "exits_page.rows.chosen",
-      "exits_page.rows.away",
-      "exits_page.rows.can_choose",
-      "exits_page.rows.refused_by",
-      "exits_page.rows.refusal",
-      "reset",
-      "reset.read",
-      "reset.read.state",
-      "reset.read.stale",
-      "reset.read.can_retry",
-      "reset.read.refreshing",
-      "reset.read.updated_at_millis",
-      "reset.read.error_id",
-      "reset.rows",
-      "reset.rows.task",
-      "reset.rows.key",
-      "reset.rows.name",
-      "reset.rows.price",
-      "reset.rows.privacy",
-      "reset.rows.local",
-      "reset.rows.free",
-      "reset.rows.disclosures",
-      "reset.revision",
-      "reset.changed",
-      "reset.saving",
-      "error_act",
-      "error_id"
-    ],
-    "lists": {
-      "allow.list": "allow.rows"
-    }
-  },
-  "newCategory": {
-    "params": [],
-    "actions": {
-      "create": {
-        "params": []
-      },
-      "editSite": {
+      "setSearch": {
         "params": [
           {
             "name": "text",
@@ -2079,16 +174,10 @@
           }
         ]
       },
-      "loadMore": {
-        "params": []
-      },
-      "refresh": {
-        "params": []
-      },
-      "search": {
+      "setSection": {
         "params": [
           {
-            "name": "query",
+            "name": "section_id",
             "kind": "text"
           }
         ]
@@ -2096,192 +185,82 @@
     },
     "fields": [
       "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "receiver",
-      "receiver.mode",
-      "receiver.name",
-      "receiver.client_id",
-      "receiver.online",
-      "receiver.offline_since_millis",
-      "receiver.can_pair",
-      "receiver.can_store_indexer",
-      "vault_error_id",
-      "secrets_blocked",
-      "coverage",
-      "can_create",
-      "task",
-      "task.state",
-      "task.approval_id",
-      "task.error_id",
-      "created",
-      "created.label",
-      "created.address",
-      "created.login_missing",
-      "created.has_password",
-      "created.can_add_password",
-      "created.password_task",
-      "created.password_task.state",
-      "created.password_task.approval_id",
-      "created.password_task.error_id",
-      "choice_list",
-      "choice_list.count",
-      "choice_list.total_count",
-      "choice_list.has_older",
-      "choice_list.has_newer",
-      "choice_list.older",
-      "choice_list.newer",
-      "choice_list.reset",
-      "choice_list.edits",
-      "choice_list.edits.start",
-      "choice_list.edits.removed",
-      "choice_list.edits.added",
-      "choices",
-      "choices.key",
-      "choices.version",
-      "choices.name",
-      "choices.address",
-      "can_search",
-      "query"
-    ],
-    "lists": {
-      "choice_list": "choices"
-    }
-  },
-  "newGroup": {
-    "params": [],
-    "actions": {
-      "choosePerson": {
-        "params": [
-          {
-            "name": "member_id",
-            "kind": "text"
-          },
-          {
-            "name": "chosen",
-            "kind": "bool"
-          }
-        ]
-      },
-      "create": {
-        "params": []
-      },
-      "editAddress": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
-      },
-      "editName": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
-      },
-      "loadMorePeople": {
-        "params": []
-      },
-      "refresh": {
-        "params": []
-      },
-      "searchPeople": {
-        "params": [
-          {
-            "name": "query",
-            "kind": "text"
-          }
-        ]
-      },
-      "setPrivate": {
-        "params": [
-          {
-            "name": "private",
-            "kind": "bool"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "receiver",
-      "receiver.mode",
-      "receiver.name",
-      "receiver.client_id",
-      "receiver.online",
-      "receiver.offline_since_millis",
-      "receiver.can_pair",
-      "receiver.can_store_indexer",
-      "offered",
-      "form",
-      "form.text",
-      "form.fill_number",
-      "form.suffix",
-      "form.check",
-      "form.check_error_id",
-      "form.creating",
-      "form.result",
-      "form.result_error_id",
-      "form.can_create",
-      "private",
-      "people",
-      "people.scope",
-      "people.read",
-      "people.read.state",
-      "people.read.stale",
-      "people.read.can_retry",
-      "people.read.refreshing",
-      "people.read.updated_at_millis",
-      "people.read.error_id",
-      "people.can_invite",
-      "people.count",
-      "people.chosen_count",
-      "people.can_search",
-      "people.query",
-      "people_list",
-      "people_list.count",
-      "people_list.total_count",
-      "people_list.has_older",
-      "people_list.has_newer",
-      "people_list.older",
-      "people_list.newer",
-      "people_list.reset",
-      "people_list.edits",
-      "people_list.edits.start",
-      "people_list.edits.removed",
-      "people_list.edits.added",
-      "people_rows",
-      "people_rows.key",
-      "people_rows.version",
-      "people_rows.name",
-      "people_rows.address",
-      "people_rows.role",
-      "people_rows.me",
-      "people_rows.can_remove",
-      "people_rows.chosen",
-      "people_rows.task",
-      "people_rows.task.state",
-      "people_rows.task.approval_id",
-      "people_rows.task.error_id",
-      "can_create",
-      "created",
-      "created.address",
-      "created.failed_count"
+      "loading",
+      "busy",
+      "device_only",
+      "list_unavailable",
+      "saved_unavailable",
+      "rewrite_pending",
+      "rescan_pending",
+      "team_delivery_pending",
+      "note_id",
+      "question_count",
+      "decided_count",
+      "kept_count",
+      "saved_count",
+      "split",
+      "entries",
+      "entries.key",
+      "entries.index",
+      "entries.section_id",
+      "entries.kind",
+      "entries.state",
+      "entries.label",
+      "entries.masked_context",
+      "entries.tail",
+      "entries.run",
+      "entries.place",
+      "entries.decided_by",
+      "entries.decided_ms",
+      "entries.destination",
+      "entries.first_seen_ms",
+      "entries.last_used_ms",
+      "entries.kept",
+      "entries.can_redact",
+      "entries.can_keep",
+      "entries.can_redact_all",
+      "entries.can_erase",
+      "entries.recommended",
+      "entries.note_id",
+      "entries.caveats",
+      "entries.caveats.kind",
+      "entries.caveats.provider",
+      "entries.caveats.model",
+      "entries.caveats.label",
+      "entries.caveats.at_ms",
+      "entries.caveats.possible",
+      "entries.caveats.rotate",
+      "saved",
+      "saved.key",
+      "saved.index",
+      "saved.section_id",
+      "saved.kind",
+      "saved.state",
+      "saved.label",
+      "saved.masked_context",
+      "saved.tail",
+      "saved.run",
+      "saved.place",
+      "saved.decided_by",
+      "saved.decided_ms",
+      "saved.destination",
+      "saved.first_seen_ms",
+      "saved.last_used_ms",
+      "saved.kept",
+      "saved.can_redact",
+      "saved.can_keep",
+      "saved.can_redact_all",
+      "saved.can_erase",
+      "saved.recommended",
+      "saved.note_id",
+      "saved.caveats",
+      "saved.caveats.kind",
+      "saved.caveats.provider",
+      "saved.caveats.model",
+      "saved.caveats.label",
+      "saved.caveats.at_ms",
+      "saved.caveats.possible",
+      "saved.caveats.rotate"
     ]
   },
   "runPlan": {
@@ -2548,6 +527,134 @@
       "items.list": "items.rows"
     }
   },
+  "runPrivacy": {
+    "params": [
+      {
+        "name": "run",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "decide": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSection": {
+        "params": [
+          {
+            "name": "section_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "loading",
+      "busy",
+      "device_only",
+      "list_unavailable",
+      "saved_unavailable",
+      "rewrite_pending",
+      "rescan_pending",
+      "team_delivery_pending",
+      "note_id",
+      "question_count",
+      "decided_count",
+      "kept_count",
+      "saved_count",
+      "split",
+      "entries",
+      "entries.key",
+      "entries.index",
+      "entries.section_id",
+      "entries.kind",
+      "entries.state",
+      "entries.label",
+      "entries.masked_context",
+      "entries.tail",
+      "entries.run",
+      "entries.place",
+      "entries.decided_by",
+      "entries.decided_ms",
+      "entries.destination",
+      "entries.first_seen_ms",
+      "entries.last_used_ms",
+      "entries.kept",
+      "entries.can_redact",
+      "entries.can_keep",
+      "entries.can_redact_all",
+      "entries.can_erase",
+      "entries.recommended",
+      "entries.note_id",
+      "entries.caveats",
+      "entries.caveats.kind",
+      "entries.caveats.provider",
+      "entries.caveats.model",
+      "entries.caveats.label",
+      "entries.caveats.at_ms",
+      "entries.caveats.possible",
+      "entries.caveats.rotate",
+      "saved",
+      "saved.key",
+      "saved.index",
+      "saved.section_id",
+      "saved.kind",
+      "saved.state",
+      "saved.label",
+      "saved.masked_context",
+      "saved.tail",
+      "saved.run",
+      "saved.place",
+      "saved.decided_by",
+      "saved.decided_ms",
+      "saved.destination",
+      "saved.first_seen_ms",
+      "saved.last_used_ms",
+      "saved.kept",
+      "saved.can_redact",
+      "saved.can_keep",
+      "saved.can_redact_all",
+      "saved.can_erase",
+      "saved.recommended",
+      "saved.note_id",
+      "saved.caveats",
+      "saved.caveats.kind",
+      "saved.caveats.provider",
+      "saved.caveats.model",
+      "saved.caveats.label",
+      "saved.caveats.at_ms",
+      "saved.caveats.possible",
+      "saved.caveats.rotate"
+    ]
+  },
   "storage": {
     "params": [],
     "actions": {
@@ -2584,6 +691,7 @@
       "part.cap_byte_count",
       "part.disk_byte_count",
       "part.disk_free_byte_count",
+      "part.cap_choices",
       "sync",
       "sync.state_id",
       "sync.holder_name",

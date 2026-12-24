@@ -570,10 +570,10 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	return now
 }
 
-// Shows the clash that waits.
+// Shows the clash that waits, where this device may answer it.
 func (self *sidecarMoveReading) setClash(repos map[string]*SidecarMigrationRepo, clashCount int64) {
 	clash := self.openClash
-	if clash == nil || self.move.StepId != SidecarStorageMoveStepClash {
+	if clash == nil || self.move.StepId != SidecarStorageMoveStepClash || self.move.NotHere || self.move.Waits {
 		self.openClash = nil
 		self.clash = sidecarMoveClash{}
 		return

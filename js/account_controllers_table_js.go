@@ -34,6 +34,7 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputeViewController()
+
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -80,7 +81,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			"handoffDone":       {{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}},
 			"manageRenewal":     {{"market", accountControllerArgText}},
 			"open":              {{"sheet", accountControllerArgText}, {"action", accountControllerArgText}},
+			"openPlan":          {{"plan", accountControllerArgText}},
 			"openRequest":       {{"key", accountControllerArgText}},
+			"payAgain":          {{"purchase_id", accountControllerArgInteger}},
 			"proceed":           {{"offer_id", accountControllerArgText}},
 			"refresh":           nil,
 			"restoreState":      {{"text", accountControllerArgText}},
@@ -96,6 +99,7 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputePlansViewController()
+
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -117,8 +121,12 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.ManageRenewal(args.text("market"))
 					case "open":
 						controller.Open(args.text("sheet"), args.text("action"))
+					case "openPlan":
+						controller.OpenPlan(args.text("plan"))
 					case "openRequest":
 						controller.OpenRequest(args.text("key"))
+					case "payAgain":
+						controller.PayAgain(args.integer("purchase_id"))
 					case "proceed":
 						controller.Proceed(args.text("offer_id"))
 					case "refresh":
@@ -159,6 +167,7 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamJoinViewController()
+
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
