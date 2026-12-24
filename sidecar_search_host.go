@@ -180,12 +180,12 @@ func (self *SidecarSearch) SetPolicy(repoId *Id, policy string, callback Sidecar
 	sidecarSearchAnswer(func() *SidecarResult {
 		ctx, err := self.callCtx()
 		if err != nil {
-			return sidecarSearchResultOf(err)
+			return sidecarSearchResultOf(self.ctx, err)
 		}
 		if !isSidecarSearchPolicy(policy) {
-			return sidecarSearchResultOf(errSidecarSearchQuery)
+			return sidecarSearchResultOf(self.ctx, errSidecarSearchQuery)
 		}
-		return sidecarSearchResultOf(self.backend.setPolicy(ctx, sidecarSearchRepoIdOf(repoId), policy))
+		return sidecarSearchResultOf(self.ctx, self.backend.setPolicy(ctx, sidecarSearchRepoIdOf(repoId), policy))
 	}, callback)
 }
 
@@ -197,10 +197,10 @@ func (self *SidecarSearch) RunBackgroundSync(budgetMillis int64, callback Sideca
 	sidecarSearchAnswer(func() *SidecarResult {
 		ctx, err := self.callCtx()
 		if err != nil {
-			return sidecarSearchResultOf(err)
+			return sidecarSearchResultOf(self.ctx, err)
 		}
 		if budgetMillis <= 0 || math.MaxInt64/int64(time.Millisecond) < budgetMillis {
-			return sidecarSearchResultOf(errors.Join(errSidecarSearchQuery, errSidecarSearchBudget))
+			return sidecarSearchResultOf(self.ctx, errors.Join(errSidecarSearchQuery, errSidecarSearchBudget))
 		}
 		now := time.Now
 		if self.host != nil {
@@ -208,7 +208,7 @@ func (self *SidecarSearch) RunBackgroundSync(budgetMillis int64, callback Sideca
 			if self.host.core != nil {
 				_, release, err := self.host.core.OpenForegroundWindow(sidecar.SidecarWindowBackgroundSync, budgetMillis)
 				if err != nil {
-					return sidecarSearchResultOf(err)
+					return sidecarSearchResultOf(self.ctx, err)
 				}
 				if release != nil {
 					defer release()
@@ -219,7 +219,7 @@ func (self *SidecarSearch) RunBackgroundSync(budgetMillis int64, callback Sideca
 		}
 		windowCtx, cancel := context.WithDeadline(ctx, now().Add(time.Duration(budgetMillis)*time.Millisecond))
 		defer cancel()
-		return sidecarSearchResultOf(self.backend.runBackgroundSync(windowCtx))
+		return sidecarSearchResultOf(self.ctx, self.backend.runBackgroundSync(windowCtx))
 	}, callback)
 }
 

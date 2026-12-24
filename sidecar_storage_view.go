@@ -46,9 +46,9 @@ func (self *sidecarStorageView) readError(part string) error {
 	case unread == nil:
 		return nil
 	case unread.offline:
-		return &sidecarReadError{offline: true}
+		return &sidecarReadError{offline: true, cause: unread.cause}
 	}
-	return &sidecarReadError{id: unread.Code}
+	return &sidecarReadError{id: unread.Code, cause: unread.cause}
 }
 
 func (self *SidecarStorage) view() *sidecarStorageView {

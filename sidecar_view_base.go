@@ -641,13 +641,18 @@ func sidecarViewCall[T any](ctx context.Context, call func(ctx context.Context) 
 		err = panicErr
 	})
 	if err != nil {
-		if tell, ok := ctx.Value(sidecarViewFailureKey{}).(func(err error) error); ok {
-			failure := err
-			// after a panic of its own the failure stands as it was
-			connect.HandleError(func() {
-				err = tell(failure)
-			})
-		}
+		err = sidecarViewFailureOf(ctx, err)
+	}
+	return
+}
+
+// failure as what ctx has for it tells it, and as it was after a panic there.
+func sidecarViewFailureOf(ctx context.Context, failure error) (err error) {
+	err = failure
+	if tell, ok := ctx.Value(sidecarViewFailureKey{}).(func(err error) error); ok {
+		connect.HandleError(func() {
+			err = tell(failure)
+		})
 	}
 	return
 }
