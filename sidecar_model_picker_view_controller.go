@@ -46,6 +46,7 @@ const (
 
 // Why an act was not done (SidecarModelPickerSnapshot.ErrorId).
 const (
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
 	SidecarModelErrorFailed  = "failed"
 	SidecarModelErrorOffline = "offline"
 	// the row is not what was shown: it shows what it is now
@@ -947,6 +948,8 @@ func sidecarModelErrorOf(err error) string {
 		return reason
 	}
 	switch {
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarModelErrorOffline
 	case errors.Is(err, sidecar.ErrInferPickRequired), errors.Is(err, sidecar.ErrModelsKeyInvalid), errors.Is(err, sidecar.ErrComputeModelRefused),

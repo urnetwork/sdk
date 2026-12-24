@@ -29,6 +29,7 @@ type sidecarPageCore struct {
 	// each made at its first call (sidecarComputeWrapperOf)
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions
+	plans      *SidecarPlans
 	// the browser's own key, nil for none, set before a controller opens
 	presence SidecarPagePresence
 	// the Worker's remote control, nil where it has none, and this Sidecar's views by
@@ -59,7 +60,7 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	remoteSettings := defaultSidecarRemoteSettings()
 	self := &Sidecar{
-		ctx:             sidecarViewUseContext(cancelCtx, core),
+		ctx:             withSidecarStorageFailure(sidecarViewUseContext(cancelCtx, core), core, nil),
 		cancel:          cancel,
 		settings:        DefaultSidecarSettings(),
 		sidecarPageCore: sidecarPageCore{core: core, pageFiles: newSidecarPageFiles(defaultSidecarPageFilesSettings())},

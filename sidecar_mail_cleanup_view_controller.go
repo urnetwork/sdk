@@ -400,7 +400,7 @@ func (self *SidecarMailCleanupViewController) stage() {
 	self.staging = true
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarDeskBlockBatch, error) {
 		if err := self.source.decideBlock(ctx, way.key, way.choice); err != nil {
-			return nil, &sidecarReadError{id: sidecarMailErrorIdOf(err)}
+			return nil, &sidecarReadError{id: sidecarMailErrorIdOf(err), cause: err}
 		}
 		return self.source.readBlockBatch(ctx, false)
 	}, func(batch *sidecarDeskBlockBatch, err error) {

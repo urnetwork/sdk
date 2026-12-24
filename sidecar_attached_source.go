@@ -299,7 +299,7 @@ func (self *sidecarAttachedRunsSource) write(ctx context.Context, method string,
 
 func sidecarAttachedReadError(err error) error {
 	if errors.Is(err, sidecar.ErrAgentsUnavailable) {
-		return &sidecarReadError{state: SidecarReadUnavailable}
+		return &sidecarReadError{state: SidecarReadUnavailable, cause: err}
 	}
 	return err
 }

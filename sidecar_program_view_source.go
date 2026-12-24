@@ -13,6 +13,7 @@ import (
 
 type sidecarProgramCoreSource struct {
 	sidecarViewMember
+	owner     *Sidecar
 	programs  *SidecarPrograms
 	programId string
 }
@@ -20,6 +21,7 @@ type sidecarProgramCoreSource struct {
 func newSidecarProgramSource(owner *Sidecar, api *Api, programId string) sidecarProgramSource {
 	return &sidecarProgramCoreSource{
 		sidecarViewMember: newSidecarViewMember(owner, api),
+		owner:             owner,
 		programs:          owner.Programs(),
 		programId:         programId,
 	}
@@ -27,6 +29,13 @@ func newSidecarProgramSource(owner *Sidecar, api *Api, programId string) sidecar
 
 func (self *sidecarProgramCoreSource) page(ctx context.Context) ([]byte, error) {
 	return sidecarProgramsAnswer(self.programs.showWithCtx(ctx, self.programId))
+}
+
+func (self *sidecarProgramCoreSource) deviceId() string {
+	if id := self.owner.GetSidecarId(); id != nil {
+		return id.IdStr
+	}
+	return ""
 }
 
 func (self *sidecarProgramCoreSource) follow(changed func(), heard func(encoded []byte)) (Sub, error) {

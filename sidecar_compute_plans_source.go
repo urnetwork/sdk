@@ -9,8 +9,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"net"
 	"strconv"
 
 	"github.com/urnetwork/sidecar"
@@ -29,49 +27,6 @@ func newSidecarComputePlansSource(owner *Sidecar, api *Api) sidecarComputePlansS
 
 func newSidecarComputePlansCoreSource(owner *Sidecar, api *Api) *sidecarComputePlansCoreSource {
 	return &sidecarComputePlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), compute: owner.Compute(), api: api}
-}
-
-// What a read's error tells the sheet.
-func sidecarComputePlansReadError(err error) error {
-	var refusal *sidecarComputeRefusalError
-	var apiErr *sidecar.SidecarApiError
-	var netErr net.Error
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, errSidecarComputeNoCore), errors.Is(err, ErrSidecarComputeNotBuilt):
-		return &sidecarReadError{state: SidecarReadUnavailable}
-	case errors.As(err, &refusal):
-		return &sidecarReadError{id: sidecarComputeErrorIdOf(refusal.code)}
-	case errors.As(err, &apiErr) && apiErr.Code != "":
-		return &sidecarReadError{id: sidecarComputeErrorIdOf(apiErr.Code)}
-	case errors.Is(err, errSidecarRemoteOffline), errors.As(err, &netErr):
-		return &sidecarReadError{offline: true}
-	}
-	return err
-}
-
-// What the error of an act tells. sent is whether the request may have left:
-// one that did not, or that was refused, changed nothing.
-func sidecarComputePlansActError(err error, sent bool) error {
-	var refusal *sidecarComputeRefusalError
-	var apiErr *sidecar.SidecarApiError
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, errSidecarComputeReviewMoved):
-		return &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
-	case errors.As(err, &refusal):
-		return &sidecarComputeActError{
-			id: sidecarComputeErrorIdOf(refusal.code), refused: true, maxNanoUsd: refusal.maxNanoUsd, retryMillis: refusal.retryMillis,
-		}
-	case errors.As(err, &apiErr) && apiErr.Code != "":
-		return &sidecarComputeActError{
-			id: sidecarComputeErrorIdOf(apiErr.Code), refused: true, maxNanoUsd: apiErr.MaxNanoUsd, retryMillis: int64(apiErr.RetryAfterMs),
-		}
-	}
-	id, _ := sidecarComputeActErrorOf(sidecarComputePlansReadError(err))
-	return &sidecarComputeActError{id: id, refused: !sent}
 }
 
 func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarComputeCatalog, error) {

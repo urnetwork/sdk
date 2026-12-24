@@ -255,12 +255,24 @@ func sidecarSearchCodeOf(err error) string {
 }
 
 // A call's result from err: Ok, or its code with that code's fixed message.
-func sidecarSearchResultOf(err error) *SidecarResult {
+func sidecarSearchResultOf(ctx context.Context, err error) *SidecarResult {
 	if err == nil {
 		return &SidecarResult{Ok: true}
 	}
-	code := sidecarSearchCodeOf(err)
+	code := sidecarSearchCodeIn(ctx, err)
 	return &SidecarResult{Code: code, Message: sidecarSearchCodeMessages[code]}
+}
+
+// err's code, and where that says no more than that it can't search now, why, as ctx tells it: a SidecarVault* or
+// SidecarStorage* value.
+func sidecarSearchCodeIn(ctx context.Context, err error) string {
+	code := sidecarSearchCodeOf(err)
+	if code == SidecarSearchCodeUnavailable || code == SidecarSearchCodeFailed {
+		if reason := sidecarVaultWaitingIn(ctx, err); reason != "" {
+			return reason
+		}
+	}
+	return code
 }
 
 // The call's context: the SidecarSearch's, which close ends.
@@ -349,9 +361,9 @@ func (self *SidecarSearch) DropCache(repoId *Id, callback SidecarResultCallback)
 	sidecarSearchAnswer(func() *SidecarResult {
 		ctx, err := self.callCtx()
 		if err != nil {
-			return sidecarSearchResultOf(err)
+			return sidecarSearchResultOf(self.ctx, err)
 		}
-		return sidecarSearchResultOf(self.backend.dropCache(ctx, sidecarSearchRepoIdOf(repoId)))
+		return sidecarSearchResultOf(self.ctx, self.backend.dropCache(ctx, sidecarSearchRepoIdOf(repoId)))
 	}, callback)
 }
 
@@ -500,7 +512,7 @@ func (self *SidecarSearchHandle) finish() {
 
 // One refusal, the stream's last page: done set, the hits found before, and err's code with its fixed message.
 func (self *SidecarSearchHandle) refuse(hits []*SidecarSearchHit, err error) {
-	code := sidecarSearchCodeOf(err)
+	code := sidecarSearchCodeIn(self.ctx, err)
 	if code == "" {
 		code = SidecarSearchCodeFailed
 	}

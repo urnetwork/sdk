@@ -126,10 +126,10 @@ func (self *SidecarDiscovery) Share(device string, share bool, callback SidecarR
 	})
 }
 
-// One of ur bridge discovery's switches (the file's Set row); an unhide is the person's act in the app's UI.
+// One of ur bridge discovery's switches (the file's Set row), sent confirmed: the switch is the person's act in the
+// app's UI.
 func (self *SidecarDiscovery) Set(setting string, value string, callback SidecarResultCallback) {
 	method := sidecarControlMethodBridgeDiscovery
-	confirmed := false
 	params := map[string]any{"setting": setting, "value": value}
 	switch setting {
 	case SidecarDiscoveryOwn, SidecarDiscoveryProxy:
@@ -139,14 +139,14 @@ func (self *SidecarDiscovery) Set(setting string, value string, callback Sidecar
 		}
 	case SidecarDiscoveryHide:
 	case SidecarDiscoveryUnhide:
-		method, confirmed = sidecarControlMethodBridgeDiscoveryUnhide, true
+		method = sidecarControlMethodBridgeDiscoveryUnhide
 		params["setting"] = SidecarDiscoveryHide
 	default:
 		callback.Result(&SidecarResult{Ok: false, Code: SidecarCodeInvalidArgument, Message: errSidecarDiscoverySetting.Error()}, nil)
 		return
 	}
 	self.run(func(ctx context.Context) error {
-		return self.remote.call(ctx, method, params, confirmed, nil)
+		return self.remote.call(ctx, method, params, true, nil)
 	}, func(err error) {
 		if err != nil {
 			callback.Result(&SidecarResult{Ok: false, Message: err.Error()}, nil)

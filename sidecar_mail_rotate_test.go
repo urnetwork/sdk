@@ -3,8 +3,8 @@
 // The book's address rotation (AN-10, B13, B14; §15.9's Rotation): State folds a rotated category's labels into one
 // category under its current label, with its current address, its address history oldest first and the sites of
 // every address it had; RotateAddress answers the new address, the old one and its end, the approval it waits on, or
-// the core's refusal by its code, and tells the listeners; and on the remote backend it is burner.rotate,
-// unconfirmed as burner.create is, with burner.ls carrying the chain. Every name is synthetic.
+// the core's refusal by its code, and tells the listeners; and on the remote backend it is burner.rotate, sent
+// confirmed, with burner.ls carrying the chain. Every name is synthetic.
 
 package sdk
 
@@ -132,7 +132,7 @@ func TestSidecarMailRotateAddressAnswers(t *testing.T) {
 	}
 }
 
-// On the remote backend RotateAddress is burner.rotate, unconfirmed as burner.create is, its params the address and
+// On the remote backend RotateAddress is burner.rotate, sent confirmed, its params the address and
 // the mode, its hold the gate's; burner.ls's chain fields reach State.
 func TestSidecarMailRotateRemoteCallsMatchTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
@@ -189,8 +189,8 @@ func TestSidecarMailRotateRemoteCallsMatchTheDaemon(t *testing.T) {
 			continue
 		}
 		rotations += 1
-		if request.UrConfirmed {
-			t.Errorf("burner.rotate went confirmed")
+		if !request.UrConfirmed {
+			t.Errorf("burner.rotate went unconfirmed")
 		}
 		params := map[string]any{}
 		if err := json.Unmarshal(request.Params, &params); err != nil {
