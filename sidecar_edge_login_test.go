@@ -103,7 +103,12 @@ func (self *testEdgeLoginAuthority) AddEntryCallback(callback sidecar.SidecarAut
 // An enrolled local Sidecar that dials nothing but its test servers.
 func newTestEnrolledSidecar(t *testing.T) *Sidecar {
 	t.Helper()
-	world := newTestSidecarWorld(t)
+	return newTestSidecarWorld(t).enrolled(t, nil)
+}
+
+// The world's Sidecar, enrolled, whose core has the default settings after adjust, nil for none.
+func (self *testSidecarWorld) enrolled(t *testing.T, adjust func(settings *sidecar.SidecarSettings)) *Sidecar {
+	t.Helper()
 	childClientId := sidecar.NewId()
 	coreUrl := newTestTlsCoreServer(t, childClientId.String())
 	child := testSidecarChildToken(t, credentialTestNetworkId, childClientId.String(), 0)
@@ -118,10 +123,13 @@ func newTestEnrolledSidecar(t *testing.T) *Sidecar {
 	})
 	ctx, deviceApi := newTestApi(t, deviceServer)
 	deviceApi.SetByJwt(dpopTestClientToken(t))
-	local := world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+	local := self.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl = coreUrl
 			settings.PlatformUrl = "wss://127.0.0.1:1"
+			if adjust != nil {
+				adjust(settings)
+			}
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 			return nil

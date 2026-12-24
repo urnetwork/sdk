@@ -54,7 +54,7 @@ func newTestMailPasskeyBackend() *testMailPasskeyBackend {
 	}
 }
 
-func (self *testMailPasskeyBackend) createPasskey(ctx context.Context, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
+func (self *testMailPasskeyBackend) createPasskey(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
 	self.passkeyLock.Lock()
 	defer self.passkeyLock.Unlock()
 	self.created = append(self.created, args)
@@ -64,7 +64,7 @@ func (self *testMailPasskeyBackend) createPasskey(ctx context.Context, args *sid
 	return self.registration, nil
 }
 
-func (self *testMailPasskeyBackend) passkeyAssertion(ctx context.Context, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error) {
+func (self *testMailPasskeyBackend) passkeyAssertion(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error) {
 	self.passkeyLock.Lock()
 	defer self.passkeyLock.Unlock()
 	self.asserted = append(self.asserted, args)
@@ -217,17 +217,21 @@ func TestMailBookPasskeyRefusalsCarryTheirCodes(t *testing.T) {
 	}
 }
 
-// On the remote backend both calls go to their daemon methods sent confirmed, with the daemon's params, bytes as
-// JSON's base64, and the replies map back; a daemon's refusal naming a passkey error carries its code.
+// On the remote backend both calls go to their daemon methods sent confirmed, with the daemon's params, whose daemon it
+// must be among them and no word of the app's that it verified the person, bytes as JSON's base64, and the replies map
+// back; a daemon's refusal naming a passkey error carries its code, and one without the unlock says why.
 func TestMailBookPasskeyRemoteCallsAreConfirmed(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
-	refuse := false
+	refuse, reason := false, ""
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodMailPasskeyCreate:
 			if refuse {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrMailPasskeyStands.Error()}, true
+			}
+			if reason != "" {
+				return map[string]any{"refused": reason}, nil, true
 			}
 			return map[string]any{
 				"credential_id": sidecar.Id{0x61}.Bytes(), "rp_id": "shop.example", "user_handle": []byte("synthetic user handle"),
@@ -244,18 +248,25 @@ func TestMailBookPasskeyRemoteCallsAreConfirmed(t *testing.T) {
 		return nil, nil, false
 	}
 	daemon.start()
-	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
+		t.Fatal(err)
+	}
+	if err := backend.refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	book := remote.GetMail().Book()
 	entryId := sidecar.Id{0x21}.String()
+	member := `","member_id":"` + sidecar.Id{0x31}.String()
 
-	createRequest := `{"entry_id":"` + entryId + `","rp_id":"shop.example","user_handle":"` + testMailPasskeyText("synthetic user handle") +
+	createRequest := `{"entry_id":"` + entryId + member + `","rp_id":"shop.example","user_handle":"` + testMailPasskeyText("synthetic user handle") +
 		`","client_data_hash":"` + base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32)) + `","user_verified":true}`
 	answer, _ := testMailPasskeyAnswer(t, book.CreatePasskey, createRequest)
 	if !answer.Ok || answer.Registration == nil || answer.Registration.Response.ClientDataJson != "" ||
 		answer.Registration.Response.AttestationObject != testMailPasskeyText("synthetic attestation object") {
 		t.Fatalf("a remote creation %+v", answer)
 	}
-	assertRequest := `{"entry_id":"` + entryId + `","rp_id":"shop.example","challenge":"` + testMailPasskeyText("a synthetic challenge of 32 b...") +
+	assertRequest := `{"entry_id":"` + entryId + member + `","rp_id":"shop.example","challenge":"` + testMailPasskeyText("a synthetic challenge of 32 b...") +
 		`","origin":"https://shop.example","allow_credentials":["` + base64.RawURLEncoding.EncodeToString(sidecar.Id{0x61}.Bytes()) + `"]}`
 	answer, _ = testMailPasskeyAnswer(t, book.GetPasskeyAssertion, assertRequest)
 	if !answer.Ok || answer.Assertion == nil || answer.Assertion.Response.ClientDataJson != testMailPasskeyText(`{"type":"webauthn.get"}`) ||
@@ -266,11 +277,20 @@ func TestMailBookPasskeyRemoteCallsAreConfirmed(t *testing.T) {
 	if answer, _ := testMailPasskeyAnswer(t, book.CreatePasskey, createRequest); answer.Ok || answer.Code != "MAIL_PASSKEY_STANDS" {
 		t.Fatalf("a remote refusal %+v", answer)
 	}
+	refuse, reason = false, "no_agent"
+	if answer, _ := testMailPasskeyAnswer(t, book.CreatePasskey, createRequest); answer.Ok || answer.Code != SidecarUnlockNoAgent || answer.Registration != nil {
+		t.Fatalf("a creation without the unlock %+v", answer)
+	}
+	// an app that names no member of its own reaches no daemon
+	nobody := `{"entry_id":"` + entryId + `","rp_id":"shop.example","user_handle":"` + testMailPasskeyText("synthetic user handle") + `"}`
+	if answer, _ := testMailPasskeyAnswer(t, book.CreatePasskey, nobody); answer.Ok || answer.Registration != nil {
+		t.Fatalf("a creation for nobody %+v", answer)
+	}
 
-	// the daemon's params, as cli's daemon_mail_passkey.go reads them strictly
+	// the daemon's params, as the root's mail_passkey_daemon.go reads them strictly
 	wantKeys := map[string][]string{
-		sidecarControlMethodMailPasskeyCreate: {"client_data_hash", "entry_id", "rp_id", "user_handle", "user_verified"},
-		sidecarControlMethodMailPasskeyAssert: {"allow_credential_ids", "challenge", "entry_id", "origin", "rp_id"},
+		sidecarControlMethodMailPasskeyCreate: {"client_data_hash", "entry_id", "generation", "member_id", "network", "rp_id", "sidecar_id", "user_handle"},
+		sidecarControlMethodMailPasskeyAssert: {"allow_credential_ids", "challenge", "entry_id", "generation", "member_id", "network", "origin", "rp_id", "sidecar_id"},
 	}
 	seen := 0
 	for _, request := range daemon.seen() {
@@ -286,7 +306,6 @@ func TestMailBookPasskeyRemoteCallsAreConfirmed(t *testing.T) {
 		if err := json.Unmarshal(request.Params, &params); err != nil {
 			t.Fatal(err)
 		}
-		delete(params, "network")
 		keys := []string{}
 		for key := range params {
 			keys = append(keys, key)
@@ -302,7 +321,7 @@ func TestMailBookPasskeyRemoteCallsAreConfirmed(t *testing.T) {
 			}
 		}
 	}
-	if seen != 3 {
+	if seen != 4 {
 		t.Fatalf("%d passkey calls reached the daemon", seen)
 	}
 }

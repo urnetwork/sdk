@@ -26,6 +26,7 @@ type testMailIndexer struct {
 	status     *sidecarDeskStatus
 	statusErr  error
 	allowed    bool
+	allowErr   error
 	store      *sidecarDeskStore
 	storeErr   error
 	machines   []*sidecarDeskMachine
@@ -72,7 +73,7 @@ func (self *testMailIndexer) readStatus(ctx context.Context) (*sidecarDeskStatus
 func (self *testMailIndexer) canSetUpStore(ctx context.Context) (bool, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return self.allowed, nil
+	return self.allowed, self.allowErr
 }
 
 func (self *testMailIndexer) readStore(ctx context.Context) (*sidecarDeskStore, error) {
@@ -238,6 +239,25 @@ func TestMailIndexerWays(t *testing.T) {
 	}
 }
 
+// A member who may not read whether a store can be set up here is told once: whom
+// to ask. An Owner is told that it cannot be read.
+func TestMailIndexerTellsAMemberOnce(t *testing.T) {
+	for role, state := range map[string]string{"member": SidecarReadContent, "owner": SidecarReadNotAllowed} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			source := newTestMailIndexer(SidecarMailIndexerNone)
+			source.allowErr = &sidecarReadError{state: SidecarReadNotAllowed}
+			source.book.people = []*sidecarDeskPerson{{memberId: "01", role: role, me: true}}
+			source.book.place = &sidecarDeskPlace{mode: sidecarDeskPlaceStore}
+			view := source.start(ctx)
+			defer view.Close()
+			if snapshot := view.GetSnapshot(); snapshot.OptionsRead.State != state || snapshot.Options.Len() != 0 ||
+				(snapshot.Ask == SidecarBurnerAskAdmin) != (role == "member") {
+				t.Errorf("a %s is asked %q beside %+v", role, snapshot.Ask, snapshot.OptionsRead)
+			}
+		})
+	}
+}
+
 // The computer is set up once, as it was shown, and a refusal is not sent again.
 func TestMailIndexerStoreIsSetUpOnce(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
@@ -304,7 +324,7 @@ func TestMailIndexerMachine(t *testing.T) {
 		}
 		view.ReviewStop(testIndexerEnclave)
 		sidecarViewWaitABit()
-		if view.GetSnapshot().Review != nil || source.reviews != 0 {
+		if view.GetSnapshot().Review != nil || testMailHeld(source, &source.reviews) != 0 {
 			t.Fatal("an act was reviewed while offline")
 		}
 		view.Close()
@@ -424,6 +444,8 @@ func TestMailIndexerReserve(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		source := newTestMailIndexer(SidecarMailIndexerStanding)
 		source.unfunded = true
+		// the second press comes while the first is on its way
+		source.waiting = 100 * time.Millisecond
 		view := source.start(ctx)
 		view.SetReserve(testIndexerEnclave, true)
 		view.SetReserve(testIndexerEnclave, true)
@@ -445,8 +467,11 @@ func TestMailIndexerSearch(t *testing.T) {
 		if snapshot.Search.Len() != 2 || snapshot.Search.Get(0).State != "online" || snapshot.Search.Get(1).State != "" {
 			t.Fatalf("who answers is %+v", snapshot.Search.getAll())
 		}
+		// the second press comes while the first is on its way
+		source.do(func() { source.waiting = 100 * time.Millisecond })
 		view.AllowSearch(testIndexerMember, true)
 		view.AllowSearch(testIndexerMember, true)
+		sidecarViewWaitABit()
 		// a device of one's own needs no leave, and nothing changes what stands
 		view.AllowSearch("", true)
 		view.AllowSearch(testIndexerMember, false)
@@ -473,16 +498,16 @@ func TestMailIndexerRefreshes(t *testing.T) {
 		view := source.start(ctx)
 		version := view.GetSnapshot().Version
 		time.Sleep(3 * time.Minute)
-		if source.statusReads != 4 || source.machineReads != 4 {
-			t.Errorf("in three minutes it read the status %d times and the machines %d", source.statusReads, source.machineReads)
+		if testMailHeld(source, &source.statusReads) != 4 || testMailHeld(source, &source.machineReads) != 4 {
+			t.Errorf("in three minutes it read the status %d times and the machines %d", testMailHeld(source, &source.statusReads), testMailHeld(source, &source.machineReads))
 		}
 		if view.GetSnapshot().Version != version {
 			t.Error("a refresh that found nothing new is a change")
 		}
 		view.Stop()
 		time.Sleep(10 * time.Minute)
-		if source.statusReads != 4 {
-			t.Errorf("hidden it read the status %d times", source.statusReads)
+		if testMailHeld(source, &source.statusReads) != 4 {
+			t.Errorf("hidden it read the status %d times", testMailHeld(source, &source.statusReads))
 		}
 		view.Close()
 	})

@@ -100,6 +100,8 @@ const (
 	SidecarDaemonErrorPairRefused = "pair_refused"
 	// The network has as many devices as its plan holds.
 	SidecarDaemonErrorPairLimit = "pair_limit"
+	// The network's server did not answer. Pairing again can mend it.
+	SidecarDaemonErrorPairNoAnswer = SidecarErrorNoAnswer
 	// The daemon took the pairing, and its sidecar has not come up yet.
 	SidecarDaemonErrorPairUnready = "pair_unready"
 	// The restart could not be asked for.
@@ -245,6 +247,14 @@ type sidecarDaemonAttached struct {
 	carried bool
 }
 
+// The ur that started nothing, because it or the instance's state is of another release, and what the hold says of it.
+type sidecarDaemonRefusedStart struct {
+	path          string
+	stamp         string
+	daemonVersion string
+	action        string
+}
+
 // What one look found.
 type sidecarDaemonLook struct {
 	reason        string
@@ -288,8 +298,10 @@ type SidecarDaemon struct {
 	starter SidecarDaemonStarter
 
 	// the loop's own
-	startCount    int
-	startTime     time.Time
+	startCount int
+	startTime  time.Time
+	// kept while that ur stays as it is: asked at every look, it would show starting each time
+	refusedStart  *sidecarDaemonRefusedStart
 	pendingTime   time.Time
 	otherVersion  string
 	otherUrStamp  string
@@ -455,6 +467,8 @@ func sidecarDaemonPairErrorOf(err error) string {
 		return SidecarDaemonErrorPairRefused
 	case errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed):
 		return SidecarDaemonErrorDaemonLost
+	case sidecarGotNoAnswer(err):
+		return SidecarDaemonErrorPairNoAnswer
 	}
 	return SidecarDaemonErrorFailed
 }
@@ -654,9 +668,13 @@ func (self *SidecarDaemon) look() *sidecarDaemonLook {
 	}()
 	if retried {
 		self.startCount = 0
-		self.otherUrAnswer = nil
+		self.otherUrAnswer, self.refusedStart = nil, nil
 	}
 	look := self.lookAt(identity)
+	if look.reason != SidecarDaemonReasonNoDaemon {
+		// a daemon that ran meanwhile may have changed what the next start is told
+		self.refusedStart = nil
+	}
 	switch look.reason {
 	case SidecarDaemonReasonNoDaemon:
 		return self.startUr(identity, look)
@@ -762,8 +780,9 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 	run := func(ctx context.Context) (*sidecarDaemonUrAnswer, error) {
 		return self.startThroughApp(ctx, identity)
 	}
+	path, stamp := "", ""
 	if self.host.canStart() {
-		path, _ := self.host.findUr(self.settings.UrPath)
+		path, stamp = self.host.findUr(self.settings.UrPath)
 		if path == "" {
 			look.reason, look.action = SidecarDaemonReasonNotInstalled, SidecarDaemonActionInstall
 			return look
@@ -776,6 +795,10 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 		return look
 	}
 	if self.settings.NoStart {
+		return look
+	}
+	if refused := self.refusedStart; refused != nil && refused.path == path && refused.stamp == stamp {
+		look.reason, look.action, look.daemonVersion = SidecarDaemonReasonOtherVersion, refused.action, refused.daemonVersion
 		return look
 	}
 	now := self.now()
@@ -824,6 +847,7 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 			look.daemonVersion = answer.UrVersion
 		}
 		look.action = sidecarDaemonUpdateAction(self.host.version(), look.daemonVersion)
+		self.refusedStart = &sidecarDaemonRefusedStart{path: path, stamp: stamp, daemonVersion: look.daemonVersion, action: look.action}
 	default:
 		look.reason = SidecarDaemonReasonStartFailed
 	}

@@ -27,6 +27,16 @@ func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (
 	}
 }
 
+// See sidecarSessionsHarnessSource. The page opens such a session as a whole thread, which says why it can't.
+func sidecarSessionsDevicesDeniedByOf(owner *Sidecar, member sidecarViewMember) func() string {
+	return nil
+}
+
+// See sidecarSessionsHarnessSource. The page's harness is its own.
+func sidecarSessionsFilesElsewhereOf(owner *Sidecar) func() bool {
+	return nil
+}
+
 // See sidecarSessionsHarness.
 func (self *sidecarSessionsPageHarness) deviceId() string {
 	if identity := self.core.Identity(); identity != nil {

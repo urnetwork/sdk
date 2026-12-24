@@ -24,6 +24,7 @@ import (
 // Where the templates come from. Each method runs off the view's goroutine.
 type sidecarTemplatesSource interface {
 	sidecarViewMember
+	sidecarInstallSource
 	// the release's list, and the page of a program
 	templates(ctx context.Context) ([]byte, error)
 	page(ctx context.Context, programId string) ([]byte, error)
@@ -80,6 +81,9 @@ type SidecarTemplatesSnapshot struct {
 	// of the release's list, and of the program's page for an update
 	Read      *SidecarReadState    `json:"read"`
 	Templates *SidecarTemplateList `json:"templates"`
+	// SidecarInstallNotYet, or "". Then a template can be read, and the sentence stands
+	// where its form and its review would
+	InstallState string `json:"install_state"`
 	// nil on the list
 	Form   *SidecarTemplateForm `json:"form"`
 	Review *SidecarReview       `json:"review"`
@@ -93,12 +97,13 @@ type SidecarTemplatesSnapshot struct {
 
 // The snapshot's state. Immutable.
 type sidecarTemplatesState struct {
-	read      sidecarRead
-	templates *SidecarTemplateList
-	form      *SidecarTemplateForm
-	review    sidecarReviewState[SidecarTemplatePlan]
-	file      *SidecarTemplateFileText
-	receipt   *SidecarTemplateReceipt
+	read         sidecarRead
+	templates    *SidecarTemplateList
+	installState string
+	form         *SidecarTemplateForm
+	review       sidecarReviewState[SidecarTemplatePlan]
+	file         *SidecarTemplateFileText
+	receipt      *SidecarTemplateReceipt
 }
 
 // The choices as they are made. A value: a change makes another.
@@ -198,18 +203,23 @@ func (self *SidecarTemplatesViewController) AddListener(listener SidecarTemplate
 func (self *SidecarTemplatesViewController) GetSnapshot() *SidecarTemplatesSnapshot {
 	state, version, _ := self.since(0)
 	snapshot := &SidecarTemplatesSnapshot{
-		Version:   version,
-		Read:      state.read.snapshot(),
-		Templates: state.templates,
-		Form:      state.form,
-		Review:    state.review.snapshot(state.form != nil && state.form.Whole, state.review.shown != nil && state.review.shown.Blocked == ""),
-		Plan:      state.review.shown,
-		Receipt:   state.receipt,
+		Version:      version,
+		Read:         state.read.snapshot(),
+		Templates:    state.templates,
+		InstallState: state.installState,
+		Form:         state.form,
+		Review:       state.review.snapshot(state.canReview(), state.review.shown != nil && state.review.shown.Blocked == ""),
+		Plan:         state.review.shown,
+		Receipt:      state.receipt,
 	}
 	if snapshot.Plan != nil {
 		snapshot.File = state.file
 	}
 	return snapshot
+}
+
+func (self *sidecarTemplatesState) canReview() bool {
+	return self.form != nil && self.form.Whole && self.installState == ""
 }
 
 func (self *SidecarTemplatesViewController) start() {
@@ -237,6 +247,9 @@ func (self *SidecarTemplatesViewController) Refresh() {
 }
 
 func (self *SidecarTemplatesViewController) readTemplates(ctx context.Context) (*sidecarTemplatesAnswer, error) {
+	readSidecarInstallState(ctx, self.sidecarView, self.source, func(state *sidecarTemplatesState, installState string) {
+		state.installState = installState
+	})
 	encoded, err := self.source.templates(ctx)
 	if err != nil {
 		return nil, err
@@ -452,7 +465,7 @@ func (self *SidecarTemplatesViewController) choose(reviewVersion int64, choose f
 // nothing.
 func (self *SidecarTemplatesViewController) Review() {
 	self.do(func() {
-		if state := self.current(); state.form != nil && state.form.Whole && state.review.shown == nil && !state.review.reviewing && self.reviewer.open() {
+		if state := self.current(); state.canReview() && state.review.shown == nil && !state.review.reviewing && self.reviewer.open() {
 			self.reviewer.ask()
 		}
 	})
@@ -493,7 +506,7 @@ func (self *SidecarTemplatesViewController) request() sidecarJsonObject {
 }
 
 func (self *SidecarTemplatesViewController) readPlan() func(ctx context.Context, now time.Time) (*sidecarHeldReview[SidecarTemplatePlan], error) {
-	if form := self.current().form; form == nil || !form.Whole {
+	if !self.current().canReview() {
 		return nil
 	}
 	self.pendingId = ""

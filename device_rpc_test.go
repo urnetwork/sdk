@@ -584,6 +584,19 @@ func TestDeviceRemoteFull(t *testing.T) {
 			connect.AssertEqual(t, deviceRemote.GetVpnInterfaceWhileOffline(), true)
 			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
 
+			// each event comes on a goroutine of its own, and how soon depends on what else the machine does
+			for _, listener := range []*testing_listener{
+				&provideChangeListener.testing_listener,
+				&providePausedChangeListener.testing_listener,
+				&offlineChangeListener.testing_listener,
+				&connectChangeListener.testing_listener,
+				&routeLocalChangeListener.testing_listener,
+				&connectLocationChangeListener.testing_listener,
+				&provideSecretKeysListener.testing_listener,
+				&performanceProfileChangeListener.testing_listener,
+			} {
+				listener.await()
+			}
 			provideChangeListener.with(func() {
 				connect.AssertEqual(t, provideChangeListener.event, true)
 			})
@@ -2412,6 +2425,16 @@ func (self *testing_listener) with(c func()) {
 	defer self.stateLock.Unlock()
 
 	c()
+}
+
+// Waits until the listener has had an event. The bound only ends a test whose event never comes: the caller asserts it.
+func (self *testing_listener) await() bool {
+	return testing_waitFor(testingScaled(30*time.Second), func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+
+		return self.event
+	})
 }
 
 type testing_provideChangeListener struct {

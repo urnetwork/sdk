@@ -155,7 +155,12 @@ func (self *Sidecar) ConnectedApps() *SidecarConnectedApps {
 			if self.closed {
 				local = nil
 			}
-			apps := newSidecarConnectedApps(self.ctx, self, sidecarConnectedAppsLocalNetwork(local), defaultSidecarConnectedAppsSettings())
+			network := sidecarConnectedAppsLocalNetwork(local)
+			if self.remote != nil {
+				// the daemon has no part in it: the sites are those of the app's own sign-in
+				network = nil
+			}
+			apps := newSidecarConnectedApps(self.ctx, self, network, defaultSidecarConnectedAppsSettings())
 			if self.closed {
 				apps.cancel()
 			}
@@ -232,7 +237,8 @@ func (self *SidecarConnectedApps) watchLocalSelection(local *sidecar.Sidecar) {
 	})
 }
 
-// Starts the view's workers. network reads the selected network and revision without making an RPC.
+// Starts the view's workers. network reads the selected network and revision without making an RPC. Nil: the network
+// of the sign-in itself, where no local core selects one. owner may be nil.
 func newSidecarConnectedApps(ctx context.Context, owner *Sidecar, network func() (string, uint64), settings sidecarConnectedAppsSettings) *SidecarConnectedApps {
 	return newSidecarConnectedAppsWith(ctx, owner, network, settings, time.After)
 }
@@ -516,12 +522,24 @@ func (self *SidecarConnectedApps) scopeWithLock() sidecarConnectedAppsScope {
 	scope := sidecarConnectedAppsScope{api: self.api, apiRevision: self.apiRevision}
 	if self.network != nil {
 		scope.networkId, scope.networkRevision = self.network()
+	} else if self.api != nil {
+		scope.networkId = sidecarConnectedAppsSignInNetwork(self.api)
 	}
 	if self.api != nil {
 		scope.apiClosed = self.api.ctx == nil || self.api.ctx.Err() != nil
 		scope.credentialGeneration = self.api.sessionCredentialGeneration()
 	}
 	return scope
+}
+
+// The network of the person signed in to api, "" for none. A person signed in again has another credential generation.
+func sidecarConnectedAppsSignInNetwork(api *Api) string {
+	claims, _ := unverifiedCredentialClaims(api.captureNetworkTarget().byJwt)
+	text, _ := claims["network_id"].(string)
+	if networkId := parseConnectedAppsId(text); networkId != nil {
+		return networkId.String()
+	}
+	return ""
 }
 
 // Checks the owner's public close flag. The view takes its stateLock before the owner's stateLock.

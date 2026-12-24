@@ -48,7 +48,7 @@ func TestSidecarTeamViewHearsABurstAsAFew(t *testing.T) {
 		if burst := view.app.calls() - calls; 5 < burst {
 			t.Fatalf("%d calls for a burst", burst)
 		}
-		if devices := testTeamRow(t, snapshot, SidecarTeamRowDevices); devices.Count != 999 || testTeamRow(t, snapshot, SidecarTeamRowWaiting).Count != 999 {
+		if devices := testTeamRow(t, snapshot, SidecarTeamRowDevices); devices.Count != 999 || snapshot.Attention.Get(0).Count != 999 {
 			t.Fatalf("the last of the burst was lost: %+v", *devices)
 		}
 		t.Logf("a snapshot is %d B", byteCount)

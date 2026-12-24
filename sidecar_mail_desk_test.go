@@ -10,11 +10,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -61,6 +64,27 @@ type testMailbox struct {
 	// what a message holds beside its row, set before it is read; nil for a text
 	// alone
 	messageOf func(mail *sidecarDeskMail) *sidecarDeskMessage
+	// a message as it was sent, by its id, set before it is read; nil for one with
+	// no HTML
+	sentOf func(id string) (*sidecar.MailSentMessage, error)
+	// how long a picture takes, and the pictures read, by their numbers
+	pictureDelay time.Duration
+	pictureReads []int
+	// the messages whose pictures from the web were asked for, what the next load
+	// answers ("" a name of its own), and what came of each picture read by its
+	// number, how long each takes, and how many were read at once at most
+	pictureLoads []string
+	pictureLoad  func() (string, error)
+	loadedOf     func(number int) (*SidecarMailPictureCopy, error)
+	loadedDelay  time.Duration
+	loadedReads  []int
+	loadedNow    int
+	loadedAtOnce int
+	// what a file's reading waits for and answers with, and the files read, by their
+	// numbers
+	fileDelay time.Duration
+	fileErr   error
+	fileReads []int
 	// the messages read, by their numbers
 	messageReads []int
 	// what the next Unsubscribe comes to, and the messages it was asked for
@@ -150,6 +174,14 @@ func (self *testMailbox) do(change func()) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	change()
+}
+
+// What a double's field holds now, read under its lock: a call that comes later
+// may still write it, however long the test waited.
+func testMailHeld[T any](double interface{ do(change func()) }, field *T) T {
+	var held T
+	double.do(func() { held = *field })
+	return held
 }
 
 // Tells those that listen that the inbox changed, or the book.
@@ -352,6 +384,83 @@ func (self *testMailbox) readMessage(ctx context.Context, id string) (*sidecarDe
 	return message, err
 }
 
+func (self *testMailbox) readSent(ctx context.Context, id string) (*sidecarDeskSent, error) {
+	sentOf, delay := func() (func(id string) (*sidecar.MailSentMessage, error), time.Duration) {
+		self.lock.Lock()
+		defer self.lock.Unlock()
+		return self.sentOf, self.delay
+	}()
+	if err := sidecarViewWait(ctx, delay); err != nil || sentOf == nil {
+		return nil, err
+	}
+	message, err := sentOf(id)
+	return sidecarDeskSentOf(message), err
+}
+
+func (self *testMailbox) readSentPicture(ctx context.Context, id string, number int) (*SidecarMailPictureCopy, error) {
+	var delay time.Duration
+	self.do(func() {
+		self.pictureReads = append(self.pictureReads, number)
+		delay = self.pictureDelay
+	})
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return nil, err
+	}
+	return &SidecarMailPictureCopy{Number: number, Type: "image/png", Width: 2, Height: 1, Data: []byte{1, 2, 3}}, nil
+}
+
+func (self *testMailbox) loadPictures(ctx context.Context, id string) (string, error) {
+	var load func() (string, error)
+	self.do(func() {
+		self.pictureLoads = append(self.pictureLoads, id)
+		load = self.pictureLoad
+	})
+	if load != nil {
+		return load()
+	}
+	return "load of " + id, nil
+}
+
+func (self *testMailbox) readLoadedPicture(ctx context.Context, id string, load string, number int) (*SidecarMailPictureCopy, error) {
+	if load != "load of "+id {
+		return nil, errors.New("another message's load")
+	}
+	var loadedOf func(number int) (*SidecarMailPictureCopy, error)
+	var delay time.Duration
+	self.do(func() {
+		self.loadedReads = append(self.loadedReads, number)
+		self.loadedNow += 1
+		self.loadedAtOnce = max(self.loadedAtOnce, self.loadedNow)
+		loadedOf, delay = self.loadedOf, self.loadedDelay
+	})
+	err := sidecarViewWait(ctx, delay)
+	self.do(func() { self.loadedNow -= 1 })
+	if err != nil {
+		return nil, err
+	}
+	if loadedOf != nil {
+		return loadedOf(number)
+	}
+	return &SidecarMailPictureCopy{Number: number, Type: "image/jpeg", Width: 3, Height: 2, Data: []byte{byte(number)}}, nil
+}
+
+// A file's bytes are its message's id and its number.
+func (self *testMailbox) readSentFile(ctx context.Context, id string, number int, out io.Writer) error {
+	var delay time.Duration
+	var fileErr error
+	self.do(func() {
+		self.fileReads = append(self.fileReads, number)
+		delay, fileErr = self.fileDelay, self.fileErr
+	})
+	if _, err := fmt.Fprintf(out, "%s %d", id, number); err != nil {
+		return err
+	}
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return err
+	}
+	return fileErr
+}
+
 func (self *testMailbox) unsubscribe(ctx context.Context, id string) (string, error) {
 	var delay time.Duration
 	self.do(func() {
@@ -416,8 +525,8 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 			t.Error("a choice taken back counted on")
 		}
 		desk.setSendWhenApproved(true)
-		if sidecarViewSettle(); !slices.Equal(box.choices, []bool{true, false, true}) || !box.choice.on {
-			t.Errorf("the device was told %v", box.choices)
+		if sidecarViewSettle(); !slices.Equal(testMailHeld(box, &box.choices), []bool{true, false, true}) || !testMailHeld(box, &box.choice).on {
+			t.Errorf("the device was told %v", testMailHeld(box, &box.choices))
 		}
 		// one that the device could not keep shows as it was
 		box.do(func() { box.choiceErr = errors.New("full") })
@@ -428,7 +537,7 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 		box.do(func() { box.choiceErr = nil })
 		desk.setSendWhenApproved(false)
 		desk.setSendWhenApproved(true)
-		if sidecarViewSettle(); !desk.current().finishesOnApproval() || !box.choice.on {
+		if sidecarViewSettle(); !desk.current().finishesOnApproval() || !testMailHeld(box, &box.choice).on {
 			t.Error("a choice made again was not kept")
 		}
 		// a later visit has it, and another member nothing of it
@@ -444,7 +553,7 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 			box.choices = nil
 		})
 		desk.setSendWhenApproved(false)
-		if sidecarViewSettle(); len(box.choices) != 0 || desk.current().finishesOnApproval() {
+		if sidecarViewSettle(); len(testMailHeld(box, &box.choices)) != 0 || desk.current().finishesOnApproval() {
 			t.Error("another member has the choice, or changed it")
 		}
 	})
@@ -456,7 +565,7 @@ func TestMailDeskSendWhenApproved(t *testing.T) {
 		defer desk.Close()
 		defer sub.Close()
 		desk.setSendWhenApproved(true)
-		if sidecarViewSettle(); desk.current().finishesOnApproval() || desk.current().choice.offered || len(box.choices) != 0 {
+		if sidecarViewSettle(); desk.current().finishesOnApproval() || desk.current().choice.offered || len(testMailHeld(box, &box.choices)) != 0 {
 			t.Errorf("a device that cannot do it has %+v", desk.current().choice)
 		}
 	})

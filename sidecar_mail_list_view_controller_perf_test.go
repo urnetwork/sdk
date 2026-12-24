@@ -60,8 +60,8 @@ func TestMailListOpensWithOnePage(t *testing.T) {
 			if now.List.Count != 50 || !now.List.HasOlder {
 				t.Errorf("it opens with %+v", now.List)
 			}
-			if got := testMailRequestText(box.takeRequests()); got != "inbox 50" || box.bookReads != 1 || box.unreadReads != 1 {
-				t.Errorf("of %d messages it asks for %s, the book %d times and the counts %d times", count, got, box.bookReads, box.unreadReads)
+			if got := testMailRequestText(box.takeRequests()); got != "inbox 50" || testMailHeld(box, &box.bookReads) != 1 || testMailHeld(box, &box.unreadReads) != 1 {
+				t.Errorf("of %d messages it asks for %s, the book %d times and the counts %d times", count, got, testMailHeld(box, &box.bookReads), testMailHeld(box, &box.unreadReads))
 			}
 			// the page, the book and the counts may each be told of
 			if calls := list.app.calls(); 5 < calls {

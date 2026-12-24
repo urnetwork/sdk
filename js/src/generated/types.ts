@@ -1316,6 +1316,7 @@ export interface SidecarSettings {
   initially_paused?: boolean;
   components?: string[] | null;
   memory_budget_byte_count?: number;
+  session_copy_byte_count?: number;
   host_class?: string;
   daemon_socket_dir?: string;
 }
@@ -3811,6 +3812,7 @@ export interface SidecarTemplate {
   installs: string[] | null;
   when: SidecarProgramScheduleForm | null;
   task: string;
+  can_draft: boolean;
   sha256: string;
 }
 
@@ -5639,6 +5641,8 @@ export interface SidecarThreadSnapshot {
   run_id: string;
   read: SidecarReadState | null;
   follow: string;
+  link_error_id: string;
+  can: SidecarThreadCan | null;
   list: SidecarListWindow | null;
   rows: SidecarThreadRow[] | null;
   texts: SidecarTextEdit[] | null;
@@ -5654,6 +5658,13 @@ export interface SidecarThreadSnapshot {
   older_unavailable: boolean;
   incomplete: boolean;
   output: SidecarThreadOutput | null;
+}
+
+export interface SidecarThreadCan {
+  prompt: boolean;
+  steer: boolean;
+  stop: boolean;
+  answer: boolean;
 }
 
 export interface SidecarThreadRow {
@@ -5997,6 +6008,7 @@ export interface SidecarSessionsSnapshot {
   search: string;
   can_retry_search: boolean;
   switching: SidecarSessionSwitch | null;
+  join_denied_by: string;
   join: SidecarSessionJoin | null;
   join_list: SidecarListWindow | null;
   join_rows: SidecarSessionJoinRow[] | null;
@@ -6068,6 +6080,8 @@ export interface SidecarSessionJoin {
   device_id: string;
   device_name: string;
   state: string;
+  error_id: string;
+  files_elsewhere: boolean;
   sending: boolean;
   sent_count: number;
 }
