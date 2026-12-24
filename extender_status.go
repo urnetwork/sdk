@@ -361,16 +361,33 @@ func (self *NetworkSpace) AddExtenderStatusChangeListener(
 	})
 }
 
+// Tells the listeners the status as it is now. One caller at a time builds it and
+// hands it over, so the last one handed over is the newest: a call meanwhile, a
+// listener's own included, returns at once and has that caller build once more.
+// No lock is held across a listener.
+func (self *NetworkSpace) extenderStatusChanged() {
+	if self.extenderStatusChangeCount.Add(1) != 1 {
+		return
+	}
+	for {
+		changeCount := self.extenderStatusChangeCount.Load()
+		// a panic is contained, or no later call would tell anything
+		connect.HandleError(self.tellExtenderStatus)
+		if self.extenderStatusChangeCount.Add(-changeCount) == 0 {
+			return
+		}
+	}
+}
+
 // The status is built only for a listener: it sorts and copies every extender of
 // the directory, which changes up to once an epoch whether or not a panel that
-// shows it is open.
-func (self *NetworkSpace) extenderStatusChanged() {
-	listeners := self.extenderStatusChangeListeners.Get()
-	if len(listeners) == 0 {
+// shows it is open. A listener closed while it is built is not called.
+func (self *NetworkSpace) tellExtenderStatus() {
+	if len(self.extenderStatusChangeListeners.Get()) == 0 {
 		return
 	}
 	status := self.GetExtenderStatus()
-	for _, listener := range listeners {
+	for _, listener := range self.extenderStatusChangeListeners.Get() {
 		connect.HandleError(func() {
 			listener.ExtenderStatusChanged(status)
 		})
