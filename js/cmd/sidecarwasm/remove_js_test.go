@@ -21,10 +21,21 @@ type testSignOutSidecar struct {
 	pageUnopenedSidecar
 	err   error
 	count int
+	// whose the storage in this browser is, nil for none, and what the last sign-out was told
+	storage *sidecar.SidecarLogoutStorage
+	args    *sidecar.SidecarLogoutArgs
 }
 
-func (self *testSignOutSidecar) Logout(ctx context.Context) error {
+func (self *testSignOutSidecar) LogoutStorage(ctx context.Context) (*sidecar.SidecarLogoutStorage, error) {
+	if self.storage == nil {
+		return &sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageNone}, nil
+	}
+	return self.storage, nil
+}
+
+func (self *testSignOutSidecar) LogoutWith(ctx context.Context, args *sidecar.SidecarLogoutArgs) error {
 	self.count += 1
+	self.args = args
 	return self.err
 }
 
@@ -40,7 +51,7 @@ func testSignOutAnswers(t *testing.T, network *pageNetwork, err error) *testSign
 	if workerErr != nil {
 		t.Fatal(workerErr)
 	}
-	network.worker = worker
+	network.worker, network.signsOut = worker, signOut
 	return signOut
 }
 
@@ -79,7 +90,7 @@ func TestRemoveDeletesOnePersonsDatabase(t *testing.T) {
 			if !c.offline {
 				testSignOutAnswers(t, worker.current(), c.err)
 			}
-			view, err := worker.remove(t.Context())
+			view, err := worker.remove(t.Context(), false)
 			if err != nil || view.Listed != c.listed {
 				t.Fatalf("removed %+v, %v", view, err)
 			}
@@ -92,7 +103,7 @@ func TestRemoveDeletesOnePersonsDatabase(t *testing.T) {
 			if worker.current() != nil {
 				t.Fatal("the sidecar is still open")
 			}
-			if _, err := worker.remove(t.Context()); !errors.Is(err, sidecar.ErrSidecarClosed) {
+			if _, err := worker.remove(t.Context(), false); !errors.Is(err, sidecar.ErrSidecarClosed) {
 				t.Fatalf("a second removal: %v", err)
 			}
 			if clientId := testPersonClient(t, prefix, networkId, memberId); clientId != "" {
@@ -113,7 +124,7 @@ func TestRemoveDeletesTheDatabaseItOpened(t *testing.T) {
 	if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: memberId.String(), Urls: testPageServiceUrls()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := worker.remove(t.Context()); err != nil {
+	if _, err := worker.remove(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
 	if control.Get("databases").Call("has", indexedDbNetworkName(prefix, networkId)).Bool() {
@@ -132,13 +143,13 @@ func TestRemoveGoesOnFromADatabaseThatStayed(t *testing.T) {
 	signOut := testSignOutAnswers(t, worker.current(), errors.New("refused"))
 	name := indexedDbMemberName(worker.databaseNamePrefix, networkId, testMemberId)
 	control.Set("deleteFault", "UnknownError")
-	if view, err := worker.remove(t.Context()); err == nil {
+	if view, err := worker.remove(t.Context(), false); err == nil {
 		t.Fatalf("removed %+v", view)
 	}
 	if !control.Get("databases").Call("has", name).Bool() {
 		t.Fatal("the fault left no database")
 	}
-	view, err := worker.remove(t.Context())
+	view, err := worker.remove(t.Context(), false)
 	if err != nil || !view.Listed || signOut.count != 1 {
 		t.Fatalf("the second try: %+v, %v, after %d sign-outs", view, err, signOut.count)
 	}
@@ -169,12 +180,12 @@ func TestDeleteWaitsForOpenConnections(t *testing.T) {
 // Nothing open, and a quick burner, which keeps nothing: there is nothing to take out.
 func TestRemoveNeedsAnOpenSidecar(t *testing.T) {
 	testFakeIndexedDb(t)
-	if _, err := newPageWorker(context.Background()).remove(t.Context()); !errors.Is(err, sidecar.ErrSidecarClosed) {
+	if _, err := newPageWorker(context.Background()).remove(t.Context(), false); !errors.Is(err, sidecar.ErrSidecarClosed) {
 		t.Fatalf("before open: %v", err)
 	}
 	worker := newPageWorker(context.Background())
 	worker.opened = &pageNetwork{burner: &sidecarworker.QuickBurner{}}
-	if _, err := worker.remove(t.Context()); !errors.Is(err, sidecar.ErrSidecarClosed) || worker.opened == nil {
+	if _, err := worker.remove(t.Context(), false); !errors.Is(err, sidecar.ErrSidecarClosed) || worker.opened == nil {
 		t.Fatalf("a quick burner: %v", err)
 	}
 }
