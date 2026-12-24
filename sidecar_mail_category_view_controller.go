@@ -1390,7 +1390,11 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 		Mail:        NewSidecarMailRowList(),
 		MailRead:    self.mailRead.snapshot(),
 	}
-	if snapshot.Read.State == SidecarReadContent && !sidecarMailLoginsKeyed(self.label) {
+	if sidecarMailLoginsKeyed(self.label) {
+		// said before it is read, and after the login is gone; its key is no name
+		snapshot.Name = ""
+		snapshot.State = SidecarMailCategoryLogins
+	} else if snapshot.Read.State == SidecarReadContent {
 		if code, ok := self.book.unavailable[sidecarDeskPartCategories]; ok {
 			missing := sidecarRead{failed: true, errorId: code}
 			snapshot.Read = missing.snapshot()
