@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -72,7 +72,8 @@ const (
 	SidecarAgentSettingFolder      = "folder"
 )
 
-// Why the last change was not kept (SidecarAgentSettingsSnapshot.ErrorId).
+// Why the last change was not kept (SidecarAgentSettingsSnapshot.ErrorId),
+// beside SidecarSaveNoKey and SidecarSaveNotConfirmed.
 const (
 	// it was changed elsewhere meanwhile, and shows what it is now
 	SidecarAgentErrorChanged = "changed"
@@ -244,6 +245,10 @@ type sidecarAgentSettingsState struct {
 	errorId      string
 }
 
+func (self *sidecarAgentSettingsState) canChange() bool {
+	return self.defaults != nil && self.defaults.writable
+}
+
 // As the page shows it: what is on its way counts already.
 func (self *sidecarAgentSettingsState) parallelNow() *sidecarAgentParallel {
 	if self.nextParallel != nil {
@@ -270,6 +275,10 @@ func (self *sidecarAgentSettingsState) digestNow() *sidecarAgentDigest {
 		return self.nextDigest
 	}
 	return self.digest
+}
+
+func (self *sidecarAgentSettingsState) isSaving() bool {
+	return self.nextParallel != nil || self.nextDeadlines != nil || self.nextDigest != nil
 }
 
 func (self *sidecarAgentSettingsState) paths() []string {
@@ -440,8 +449,9 @@ func (self *SidecarAgentSettingsViewController) ClearError() {
 // both copies are paid for.
 func (self *SidecarAgentSettingsViewController) SetHedge(hedge string) {
 	self.do(func() {
-		now := self.current().parallelNow()
-		if now == nil || now.hedge == hedge {
+		state := self.current()
+		now := state.parallelNow()
+		if now == nil || now.hedge == hedge || !state.canChange() {
 			return
 		}
 		if hedge == SidecarAgentHedgeOn {
@@ -514,7 +524,7 @@ func (self *SidecarAgentSettingsViewController) SetDigest(on bool, day int, hour
 func (self *SidecarAgentSettingsViewController) setParallel(setting string, next sidecarAgentParallel, canUndo bool) {
 	state := self.current()
 	now := state.parallelNow()
-	if now == nil || !state.defaults.writable || *now == next || !next.valid() {
+	if now == nil || !state.canChange() || *now == next || !next.valid() {
 		return
 	}
 	before, vault := *now, state.defaults.vault
@@ -541,7 +551,7 @@ func (self *SidecarAgentSettingsViewController) setParallel(setting string, next
 func (self *SidecarAgentSettingsViewController) setDeadlines(setting string, next sidecarAgentDeadlines, canUndo bool) {
 	state := self.current()
 	now := state.deadlinesNow()
-	if now == nil || !state.defaults.writable || *now == next || !next.valid() {
+	if now == nil || !state.canChange() || *now == next || !next.valid() {
 		return
 	}
 	before, vault := *now, state.defaults.vault
@@ -589,7 +599,7 @@ func (self *SidecarAgentSettingsViewController) setDigest(next sidecarAgentDiges
 	})
 }
 
-// Shows a change as made, and that it can be put back for a while.
+// Shows a change as made, and that it can be put back.
 func (self *SidecarAgentSettingsViewController) beginChange(setting string, canUndo bool, undo sidecarAgentUndo, set func(state *sidecarAgentSettingsState)) {
 	self.undoWaits.drop()
 	self.change(func(state *sidecarAgentSettingsState) {
@@ -599,7 +609,12 @@ func (self *SidecarAgentSettingsViewController) beginChange(setting string, canU
 			state.undo = &undo
 		}
 	})
-	if !canUndo {
+}
+
+// Ends Undo a while after what it puts back was saved, which can take long where
+// a key confirms it.
+func (self *SidecarAgentSettingsViewController) waitForUndo() {
+	if state := self.current(); state.undo == nil || state.isSaving() {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.undoWaits, func(ctx context.Context) (bool, error) {
@@ -626,11 +641,15 @@ func (self *SidecarAgentSettingsViewController) write(setting string, write func
 				state.errorSetting, state.errorId = setting, errorId
 			}
 		})
+		self.waitForUndo()
 		read()
 	})
 }
 
 func sidecarAgentSettingsErrorOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var settingsError *sidecarAgentSettingsError
 	switch {
 	case err == nil, errors.Is(err, errSidecarViewLeft), errors.Is(err, context.Canceled):

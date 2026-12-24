@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -52,7 +53,7 @@ func testProgramPage() map[string]any {
 			map[string]any{"id": strings.Repeat("0", 31) + "3", "kind": "problem", "message": testProgramId(1), "state": "finished"},
 		},
 		"shares": []any{
-			map[string]any{"program_id": testProgramId(1), "share_id": "s1", "host": "studio"},
+			map[string]any{"program_id": testProgramId(1), "share_id": "s1", "host": "studio", "audience": "anyone", "audience_now": "team", "warning": "none"},
 			map[string]any{"program_id": testProgramVersion, "share_id": "s2", "host": "studio"},
 		},
 		"deadline_seconds": 600, "open_ended": false,
@@ -215,6 +216,10 @@ func (self *testProgramSource) revoke(ctx context.Context, shareId string) error
 	return self.act("revoke " + shareId)
 }
 
+func (self *testProgramSource) narrow(ctx context.Context, shareId string) error {
+	return self.act("narrow " + shareId)
+}
+
 func (self *testProgramSource) setSingleAttempt(ctx context.Context, version string, singleAttempt bool) error {
 	return self.act(fmt.Sprintf("single %s %t", version, singleAttempt))
 }
@@ -283,6 +288,31 @@ func (self *testProgramApp) settle() *SidecarProgramSnapshot {
 	return self.vc.GetSnapshot()
 }
 
+// A link is told of an audience that this version knows, now and as it was made, or
+// of none: no app then says who can open it, or offers to change that.
+func TestProgramPageNamesNoAudienceItDoesNotKnow(t *testing.T) {
+	for _, c := range []struct{ audience, now, wantAudience, wantNow string }{
+		{"anyone", "team", "anyone", "team"},
+		{"team", "team", "team", "team"},
+		{"anyone", "", "anyone", ""},
+		{"partners", "partners", "", ""},
+		{"partners", "team", "", ""},
+		{"anyone", "partners", "", ""},
+		{"", "team", "", ""},
+	} {
+		page := testProgramPage()
+		page["shares"] = []any{map[string]any{"program_id": testProgramId(1), "share_id": "s1", "host": "studio", "audience": c.audience, "audience_now": c.now}}
+		encoded, err := json.Marshal(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		links := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Links
+		if links.Len() != 1 || links.Get(0).Audience != c.wantAudience || links.Get(0).AudienceNow != c.wantNow {
+			t.Errorf("%q, now %q: %+v", c.audience, c.now, links.getAll())
+		}
+	}
+}
+
 // The page is of its program alone: the graph has the program's own agents, and a
 // problem or a link of another program is not shown.
 func TestProgramPageHoldsItsProgram(t *testing.T) {
@@ -300,6 +330,8 @@ func TestProgramPageHoldsItsProgram(t *testing.T) {
 		connect.AssertEqual(t, "No compiler", page.Problems.Get(0).Reason)
 		connect.AssertEqual(t, 1, page.Links.Len())
 		connect.AssertEqual(t, "s1", page.Links.Get(0).Key)
+		connect.AssertEqual(t, []string{SidecarShareAnyone, SidecarShareTeam, SidecarShareNone},
+			[]string{page.Links.Get(0).Audience, page.Links.Get(0).AudienceNow, page.Links.Get(0).Warning})
 		connect.AssertEqual(t, testProgramRunId, page.HereRunId)
 		connect.AssertEqual(t, []string{"small", "large", ""}, []string{page.Models.Worker, page.Models.Mentor, page.Models.Fallback})
 		connect.AssertEqual(t, []bool{true, true, true, false, false, true}, []bool{page.CanRun, page.CanStop, page.CanTrust, page.CanSchedule, page.CanUnschedule, page.CanRunBy})
@@ -449,6 +481,56 @@ func TestProgramActsAreMadeOnce(t *testing.T) {
 		connect.AssertEqual(t, SidecarReadNotAllowed, snapshot.Read.State)
 		connect.AssertEqual(t, true, snapshot.Page == nil)
 		connect.AssertEqual(t, 3, len(source.called()))
+	})
+}
+
+// An act that takes the browser's own key says why nothing was saved, and the next act clears it.
+func TestProgramActSaysThatTheKeyDidNotConfirmIt(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProgramSource()
+		app := newTestProgramApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		for _, current := range []struct {
+			err    error
+			reason string
+		}{
+			{fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner), SidecarSaveNoKey},
+			{sidecar.ErrSidecarActPresence, SidecarSaveNotConfirmed},
+			{errors.New("the connection was lost"), ""},
+		} {
+			source.set(func(source *testProgramSource) { source.actErr = current.err })
+			app.vc.SetParallelAttempts(testProgramVersion, false)
+			snapshot := app.settle()
+			connect.AssertEqual(t, SidecarProgramActAttempts, snapshot.Failed)
+			connect.AssertEqual(t, current.reason, snapshot.FailedReason)
+		}
+	})
+}
+
+// Only a link that is for any account can be left to the members, once.
+func TestProgramNarrowsALinkForAnyAccount(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProgramSource()
+		app := newTestProgramApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		app.vc.Narrow("s2")
+		app.settle()
+		connect.AssertEqual(t, 0, len(source.called()))
+		source.set(func(source *testProgramSource) {
+			source.pageNow["shares"].([]any)[0].(map[string]any)["audience"] = "team"
+		})
+		app.vc.Narrow("s1")
+		time.Sleep(time.Minute)
+		snapshot := app.settle()
+		connect.AssertEqual(t, []string{"narrow s1"}, source.called())
+		connect.AssertEqual(t, []string{"", SidecarShareTeam}, []string{snapshot.Making, snapshot.Page.Links.Get(0).Audience})
+		app.vc.Narrow("s1")
+		app.settle()
+		connect.AssertEqual(t, 1, len(source.called()))
 	})
 }
 

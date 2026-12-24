@@ -311,6 +311,40 @@ func TestSidecarApprovalsViewCalendarEvents(t *testing.T) {
 	})
 }
 
+// A name that a waiting device gave itself may come after its number was
+// compared: it is shown, and what was compared stays so. A number that changed
+// closes the item.
+func TestSidecarApprovalsViewShowsANameThatCameLater(t *testing.T) {
+	card := testApprovalCard("a", 0, 1, 0)
+	card.detail.KindId = SidecarApprovalKindAdmission
+	card.detail.SafetyNumber = "12345 67890"
+	testApprovalsShown(t, []*sidecarApprovalCard{card}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		page.SetCompared(page.settled().Detail.Version, true)
+		compared := page.settled().Detail
+		connect.AssertEqual(t, compared.Compared, true)
+		connect.AssertEqual(t, compared.ClaimedDeviceName, "")
+
+		named := *card
+		named.detail.ClaimedDeviceName = "Studio Mac"
+		page.source.say(func() { page.source.cards = []*sidecarApprovalCard{&named} })
+		detail := page.settled().Detail
+		if detail == nil {
+			t.Fatal("the item closed")
+		}
+		connect.AssertEqual(t, detail.ClaimedDeviceName, "Studio Mac")
+		connect.AssertEqual(t, detail.Compared, true)
+		connect.AssertEqual(t, detail.Version, compared.Version)
+
+		other := named
+		other.detail.SafetyNumber = "67890 12345"
+		page.source.say(func() { page.source.cards = []*sidecarApprovalCard{&other} })
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Detail == nil, true)
+		connect.AssertEqual(t, snapshot.ClosedId, SidecarApprovalsClosedChanged)
+	})
+}
+
 // A device is let in only once the person says they compared its number, and each
 // opening asks again.
 func TestSidecarApprovalsViewComparesFirst(t *testing.T) {

@@ -30,6 +30,10 @@ type testSessionsSource struct {
 	sendErr   error
 	joinErr   error
 	promptErr error
+	// what the member's other harnesses have open, asked apart from the calls above
+	open           []sidecarSessionElsewhere
+	openErr        error
+	elsewhereCount int
 	// an app attached to ur daemon
 	filesElsewhere bool
 	// how long each call takes, by its name
@@ -145,7 +149,14 @@ func (self *testSessionsSource) continueRun(ctx context.Context, runId string, m
 	return self.agentId, self.sendErr
 }
 
-func (self *testSessionsSource) join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
+func (self *testSessionsSource) elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.elsewhereCount += 1
+	return self.open, self.openErr
+}
+
+func (self *testSessionsSource) join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
 	if err := self.call(ctx, "join", runId); err != nil {
 		return nil, err
 	}
@@ -933,6 +944,39 @@ func TestSidecarSessionsJoin(t *testing.T) {
 		screen.LeaveJoined()
 		if screen.settled().Join != nil {
 			t.Fatal("it is still shown")
+		}
+		screen.Close()
+	})
+}
+
+func TestSidecarSessionsOfOtherHarnessesAreAskedAfterTheRecord(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource(testSessionRun("a", 1))
+		source.open = []sidecarSessionElsewhere{{harnessId: "enclave:build-box", harnessName: "build-box", deviceId: "enclave:build-box", agentId: "e1", name: "notes", runId: "z"}}
+		screen := openTestSessions(t, ownerCtx, source)
+		screen.Start()
+		if screen.settled(); screen.keys() != "z a" {
+			t.Fatalf("the rows are %s", screen.keys())
+		}
+		time.Sleep(24 * time.Hour)
+		if source.elsewhereCount != 1 {
+			t.Fatalf("the harnesses were asked %d times", source.elsewhereCount)
+		}
+		screen.choose("z")
+		join := screen.settled().Join
+		if join == nil || join.HarnessId != "enclave:build-box" || join.DeviceName != "build-box" || join.Label != "notes" || join.State != SidecarSessionJoinLive {
+			t.Fatalf("the enclave's session is %+v", join)
+		}
+		screen.LeaveJoined()
+		screen.settled()
+
+		// harnesses that do not answer take their rows with them, and none of the record's
+		source.set(func(source *testSessionsSource) {
+			source.openErr = errors.New("no answer")
+		})
+		screen.Retry()
+		if snapshot := screen.settled(); screen.keys() != "a" || snapshot.Read.State != SidecarReadContent {
+			t.Fatalf("the rows are %s: %+v", screen.keys(), *snapshot.Read)
 		}
 		screen.Close()
 	})

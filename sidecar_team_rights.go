@@ -42,6 +42,9 @@ const (
 	SidecarTeamNotTeam = "not_team"
 	// another action of the same kind is running
 	SidecarTeamNotBusy = "busy"
+	// it needs a signature, which a browser that is no device of the network
+	// cannot make: an app does it
+	SidecarTeamNotHere = "not_here"
 )
 
 // What a person can do with a team.
@@ -113,7 +116,9 @@ type sidecarTeamStanding struct {
 	// this device reads a verified config, so an unsigned role is one it has
 	// not verified yet
 	readsConfig bool
-	offline     bool
+	// this is a browser that signs nothing for the network
+	signsNothing bool
+	offline      bool
 }
 
 // The person's role as it may be told: one of the seven, and on a device that
@@ -149,6 +154,8 @@ func (self *sidecarTeamStanding) not(act sidecarTeamAct) string {
 		return SidecarTeamNotUnsigned
 	case !sidecarTeamRoleHas(self.role, act):
 		return SidecarTeamNotRole
+	case self.signsNothing && (act == sidecarTeamActRemovePeople || act == sidecarTeamActApproveDevices):
+		return SidecarTeamNotHere
 	case self.offline:
 		return SidecarTeamNotOffline
 	}

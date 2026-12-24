@@ -23,7 +23,6 @@ package sdk
 //   - A failure says which it was, so the next press can work.
 
 import (
-	"context"
 	"errors"
 	"net/url"
 	"slices"
@@ -64,94 +63,6 @@ const (
 	SidecarComputeMoneyUnknown = "unknown"
 )
 
-// Why a payment, a request or a launch did not go through (ErrorId). An app has
-// one line of words for each, and SidecarComputeErrorFailed's for one it does
-// not know.
-const (
-	SidecarComputeErrorNone = ""
-	// the price, the plan or the period is not what was shown. The sheet has the
-	// new one, and the next press takes it
-	SidecarComputeErrorOfferChanged = "offer_changed"
-	SidecarComputeErrorOffline      = "offline"
-	// the service answered with nothing usable
-	SidecarComputeErrorFailed = "failed"
-	SidecarComputeErrorBusy   = "rate_limited"
-	// the answer to a change that may have charged was lost. The plan shown is
-	// the one read after it
-	SidecarComputeErrorUnanswered = "unanswered"
-
-	SidecarComputeErrorMayNotBuy   = "may_not_buy"
-	SidecarComputeErrorSalesClosed = "sales_closed"
-	SidecarComputeErrorOtherStore  = "other_store"
-	SidecarComputeErrorCurrentPlan = "current_plan"
-	// the network may hold no more credits, or buy no more today
-	SidecarComputeErrorBalanceCap = "balance_cap"
-	SidecarComputeErrorDailyLimit = "daily_limit"
-	// a guest network, which nothing can sign back in to. It is asked to
-	// (SidecarComputePurchaseSignIn), so this is for a request alone
-	SidecarComputeErrorGuest = "guest_sign_in_required"
-	// whether the network is a guest's could not be read
-	SidecarComputeErrorGuestUnknown = "guest_unknown"
-
-	// no browser opened. The page's address is there to copy
-	SidecarComputeErrorNoBrowser = "no_browser"
-
-	// the store did not answer, or refused to open the purchase
-	SidecarComputeErrorStore = "store_failed"
-	// the store has no such plan for this account
-	SidecarComputeErrorStoreMissing = "store_missing"
-	// the store is still finishing an earlier purchase
-	SidecarComputeErrorStorePending = "store_purchase_pending"
-	// the store's account pays for another network's plan
-	SidecarComputeErrorStoreOtherNetwork = "store_other_network"
-	// the plan in force was bought with another account of the store
-	SidecarComputeErrorStoreOtherAccount = "store_other_account"
-	// the store's account pays for two plans of this network, and one must end
-	// in the store first
-	SidecarComputeErrorStoreTwoPlans = "store_two_plans"
-
-	// after a charge: the purchase belongs to another network, which gets it
-	SidecarComputeErrorPaidOtherNetwork = "paid_other_network"
-	// after a charge: the store's proof was not accepted. Support can look it up
-	SidecarComputeErrorPaidNotAccepted = "paid_not_accepted"
-
-	// T67: the enclave's terms are not the ones chosen
-	SidecarComputeErrorTermsChanged = "terms_changed"
-)
-
-// A refusal's code as the sdk or the server names it, as the id an app has
-// words for.
-func sidecarComputeErrorIdOf(code string) string {
-	switch code {
-	case "manage_in_store", "store_tier":
-		// a daemon or a service of before the rule that a payment is taken here
-		return SidecarComputeErrorOtherStore
-	case "monthly_on":
-		return SidecarComputeErrorCurrentPlan
-	case "may_not_buy", "role_required", "credential_refused":
-		return SidecarComputeErrorMayNotBuy
-	case SidecarComputeErrorSalesClosed, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
-		SidecarComputeErrorBusy, SidecarComputeErrorGuest:
-		return code
-	}
-	return SidecarComputeErrorFailed
-}
-
-// Why a source of the plan sheets could not do what was asked. A source
-// returns it for what a sheet tells apart; any other error is a failure whose
-// request may have arrived.
-type sidecarComputeActError struct {
-	// a SidecarComputeError* value
-	id string
-	// the request was refused, or never left, so nothing was done
-	refused bool
-	// past a limit (SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit):
-	// the most that can be bought now, or how long until something can. 0 when
-	// it was not said
-	maxNanoUsd  int64
-	retryMillis int64
-}
-
 // The most dollars that can be bought now after err refused an amount past a
 // limit, and how long until something can; 0 for either that was not said.
 func sidecarComputeLimitOf(err error) (credits int64, retryMillis int64) {
@@ -164,31 +75,6 @@ func sidecarComputeLimitOf(err error) (credits int64, retryMillis int64) {
 		return max(actError.maxNanoUsd, 0) / sidecarComputeNanoUsd, max(actError.retryMillis, 0)
 	}
 	return 0, 0
-}
-
-func (self *sidecarComputeActError) Error() string {
-	return "compute: " + self.id
-}
-
-// What an error of a source tells: its id, and whether nothing was done.
-func sidecarComputeActErrorOf(err error) (id string, refused bool) {
-	var actError *sidecarComputeActError
-	if errors.As(err, &actError) {
-		return actError.id, actError.refused
-	}
-	var readError *sidecarReadError
-	if errors.As(err, &readError) {
-		switch {
-		case readError.offline:
-			return SidecarComputeErrorOffline, false
-		case readError.id != "":
-			return readError.id, false
-		}
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return SidecarComputeErrorOffline, false
-	}
-	return SidecarComputeErrorFailed, false
 }
 
 // A payment as the sheet tells it. Compared by value.

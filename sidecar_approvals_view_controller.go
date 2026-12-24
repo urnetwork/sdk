@@ -252,6 +252,14 @@ type SidecarApprovalDetail struct {
 	DeviceName string `json:"device_name"`
 	DeviceId   string `json:"device_id"`
 	MemberId   string `json:"member_id"`
+	// what the request to let the device in says of it: the name the device gave
+	// itself, and whose it is said to be, by their address or as the person's own.
+	// Nobody has checked them, so they stand under a line that says so, and the
+	// number below is what is compared. "" and false where nothing is known,
+	// which shows no row
+	ClaimedDeviceName  string `json:"claimed_device_name"`
+	ClaimedMemberEmail string `json:"claimed_member_email"`
+	ClaimedMemberMine  bool   `json:"claimed_member_mine"`
 	// the row's
 	Subject  string `json:"subject"`
 	AtMillis int64  `json:"at_millis"`
@@ -338,6 +346,20 @@ type sidecarApprovalCard struct {
 	eventIndexes []int64
 	// what the source decides it by
 	proof any
+	// an agent's request: the names of the devices that can answer it (sidecarAnswerDevicesOf)
+	answerDevices sidecarAnswerDevices
+}
+
+// Each kind's place: what is about who may enter comes before what an agent
+// asks, and that before access.
+func sidecarApprovalRank(kind string) int {
+	switch kind {
+	case SidecarApprovalKindRequest:
+		return 1
+	case SidecarApprovalKindAccessRequest:
+		return 2
+	}
+	return 0
 }
 
 // What the source answers a decision with.
@@ -423,15 +445,22 @@ type sidecarApprovalsViewState struct {
 	outcomePresenceId string
 }
 
+// Without what the request says of its device, which no decision is about.
+func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
+	self.ClaimedDeviceName, self.ClaimedMemberEmail, self.ClaimedMemberMine = "", "", false
+	return self
+}
+
 // The items as they were read. One that is open and is not the same any more
-// closes: what the person reads is what they decide.
+// closes: what the person reads is what they decide. A device's name that came
+// later is shown, and what was compared stays so.
 func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprovalCard) {
 	self.cards = cards
 	if self.open == nil {
 		return
 	}
 	now := cards[self.open.row.Key]
-	if now != nil && reflect.DeepEqual(&now.detail, &self.open.detail) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
+	if now != nil && reflect.DeepEqual(now.detail.unclaimed(), self.open.detail.unclaimed()) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
 		self.open = now
 		return
 	}

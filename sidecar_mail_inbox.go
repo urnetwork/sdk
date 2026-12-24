@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's inbox (DESIGN-UI.md's Burner screens B1, B3, B4, B12, B14 and B20; DESIGN.md §15.7, §15.9, §18.5; R-MAIL-13,
 // R-MAIL-16; UI-HANDOFF.md section 5.4's sdk-mail-read): the view controller the mail screens bind, made once per

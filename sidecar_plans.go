@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Personal plans on A6 and T23. The SDK presents only the account view,
 // holds a one-use acknowledgment for the Grok warning and drives a system
@@ -151,7 +151,7 @@ func sidecarWithEither(ctx context.Context, other context.Context) (context.Cont
 // Guard a listing with the same owner lifetime as other connected accounts.
 func (self *SidecarPlans) listWithRead(read func(context.Context) ([]*sidecar.PlanView, error)) (string, error) {
 	var views []*sidecar.PlanView
-	raw, err := readSidecarConnectionMetadata(newSidecarConnections(self.args, self.owner), func(ctx context.Context) ([]*sidecar.PlanView, error) {
+	raw, err := readSidecarMetadata(self.owner, self.args.ctx, func(ctx context.Context) ([]*sidecar.PlanView, error) {
 		var err error
 		views, err = read(ctx)
 		if views == nil {
@@ -268,7 +268,7 @@ func (self *SidecarPlans) signin(id string, replace bool) error {
 // Shows the pages of a sign-in with the host Sidecar.SetConnectHost installed,
 // nil without one.
 func (self *SidecarPlans) hostPresenter() sidecar.PlanPresenter {
-	host, _, _ := self.owner.computeHosts()
+	host := self.owner.planConnectHost()
 	if host == nil {
 		return nil
 	}
@@ -280,7 +280,7 @@ func (self *SidecarPlans) hostPresenter() sidecar.PlanPresenter {
 // Whether a page of the company's own can come back to this app: a phone needs
 // its registered address for that, and a desktop's daemon has its own.
 func (self *SidecarPlans) canReturn() bool {
-	host, _, _ := self.owner.computeHosts()
+	host := self.owner.planConnectHost()
 	return host != nil && (self.args.remote != nil || self.scheme != "")
 }
 

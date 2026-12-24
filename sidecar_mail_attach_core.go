@@ -118,26 +118,6 @@ func (self *sidecarMailRemoteBackend) detachFile(ctx context.Context, draftId si
 	return nil
 }
 
-// Calls on a session of its own where the backend has them, so the app's other
-// calls do not wait for a file; leave closes it.
-func (self *sidecarMailRemoteBackend) ownCall(ctx context.Context) (call func(ctx context.Context, method string, params any, reply any) error, leave func(), err error) {
-	dialer, ok := self.remote.(interface {
-		dialOwn(ctx context.Context) (sidecarControlChannel, error)
-	})
-	if !ok {
-		return func(ctx context.Context, method string, params any, reply any) error {
-			return self.remote.call(ctx, method, params, false, reply)
-		}, func() {}, nil
-	}
-	channel, err := dialer.dialOwn(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	return func(ctx context.Context, method string, params any, reply any) error {
-		return channel.call(ctx, method, params, false, reply)
-	}, func() { channel.close() }, nil
-}
-
 func (self *sidecarMailOwnerSource) attachBackend(ctx context.Context) (sidecarMailAttachBackend, error) {
 	mail, err := self.mail(ctx)
 	if err != nil {

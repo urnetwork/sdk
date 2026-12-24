@@ -77,3 +77,47 @@ func TestMailOutboxIsKeptWithTheSignIn(t *testing.T) {
 	}
 	t.Fatal("the Outbox outlives its Api")
 }
+
+// A message counts as being sent until the core took it: not while its approval is asked for, nor once it is sent, and
+// for its own enrollment alone.
+func TestMailSendingIsTheMembersOwn(t *testing.T) {
+	world := newTestViewMember(t)
+	changed := make(chan struct{}, 1)
+	defer sidecarMailListenSending(func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})()
+	await := func(want bool, when string) {
+		t.Helper()
+		deadline := time.After(testSidecarTimeout)
+		for sidecarMailSendingUnder(&world.enrollment) != want {
+			select {
+			case <-changed:
+			case <-deadline:
+				t.Fatalf("%s: sending is not %t", when, want)
+			}
+		}
+	}
+	await(false, "no Outbox")
+	post := newTestMailPost()
+	outbox := sidecarMailOutboxOf(world.api, world.enrollment, post)
+	form := testMailWritten("words")
+	outbox.send(&sidecarMailSend{key: "1", kind: SidecarMailComposeNew, form: form}, form.draft(defaultSidecarMailComposeLimits()), false, func() {})
+	await(true, "sent")
+	other := world.enrollment
+	other.sidecarId = sidecar.NewId()
+	if sidecarMailSendingUnder(&other) {
+		t.Fatal("another device's enrollment sends it")
+	}
+	for post.sending() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	post.do(func() {
+		post.sends[0].answer <- nil
+		post.sends = post.sends[1:]
+	})
+	await(false, "the core took it")
+	world.api.Close()
+}

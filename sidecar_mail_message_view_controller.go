@@ -920,7 +920,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 		CodeText:       sidecarMailCodeText(mail.code),
 		ReplyFrom:      self.message.replyFrom,
 		ReplyBlocked:   self.replyBlocked(),
-		CanBlockSender: self.receivedByMe(),
+		CanBlockSender: self.receivedByMe() && !self.book.noTools,
 	}
 	if message.Category != "" {
 		message.CategoryName = message.Category

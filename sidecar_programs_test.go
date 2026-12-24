@@ -574,7 +574,8 @@ func TestProgramsPairsListedUnbuilt(t *testing.T) {
 		"SidecarPrograms.Unschedule":  "PROG-M13-11",
 		"SidecarPrograms.ReviewShare": "PROG-M13-15", "SidecarPrograms.Share": "PROG-M13-15",
 		"SidecarPrograms.Unshare": "PROG-M13-15", "SidecarPrograms.UnshareAll": "PROG-M13-15",
-		"SidecarPrograms.Run": "PROG-M13-05",
+		"SidecarPrograms.NarrowShare": "PROG-M13-15",
+		"SidecarPrograms.Run":         "PROG-M13-05",
 	}
 	declared := reflect.TypeOf(&SidecarPrograms{})
 	for key, owner := range pairs {
