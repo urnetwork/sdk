@@ -725,6 +725,7 @@ func sidecarTeamAuditRowOf(event *sidecarTeamAdminEvent, names map[[16]byte]stri
 		ActorKindId: event.ActorKind, ActionId: event.Action, TargetKindId: event.TargetKind, ResultId: event.Result,
 	}
 	row.WordId, row.ResultTold = sidecarTeamAuditWord(event.Action, event.Result)
+	row.ResultFailed = !row.ResultTold && sidecarTeamAuditFailures[event.Result]
 	if event.ActorId != nil {
 		row.ActorId = event.ActorId.String()
 		row.ActorName = names[event.ActorId.id]
