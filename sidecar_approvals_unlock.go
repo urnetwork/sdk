@@ -5,7 +5,9 @@ package sdk
 // sidecar_approvals_unlock.go -- approving what this computer's own agent asks
 // with the computer's own unlock (owner decisions 1151 and 1269), in ur daemon or in
 // the app's own process. The person presses Approve, the system asks them, and one
-// answer approves that one request.
+// answer approves that one request. What lasts and can be taken back goes the same way
+// where an approval key is held here (1272, 1277), which the system then asks for as
+// well: the core decides which prompts it takes.
 
 import (
 	"context"
@@ -84,9 +86,12 @@ func (self *SidecarApprovalDetail) addUnlockRefusal(item *SidecarApprovalItem) {
 	self.Instead.Values = NewSidecarApprovalNoteValueList()
 }
 
-// Approves one request once the person unlocked the computer.
+// How an app whose own process holds a computer's Sidecar approves what its agent asks.
 type sidecarApprovalUnlocker interface {
-	approve(ctx context.Context, params *sidecar.DaemonApprovalsUnlockParams) (*sidecar.DaemonApprovalsUnlockReply, error)
+	// the core's side that lists and denies for it
+	host(approver *sidecar.ApprovalApprover) *sidecar.ApprovalApprover
+	// approves one request once the person unlocked the computer, or confirmed with its key
+	approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32) error
 }
 
 // Takes what the core says of approving item with an unlock.
@@ -144,24 +149,25 @@ func (self *sidecarApprovalsRemoteBackend) approveUnlocking(ctx context.Context,
 		params.Selected = &selected
 	}
 	reply := &sidecarControlApprovalsUnlockReply{}
-	if err := self.callOnOwnSession(ctx, sidecarControlMethodApprovalsUnlock, params, reply); err != nil {
+	remote, ok := self.remote.(*sidecarRemoteBackend)
+	if !ok {
+		return errSidecarApprovalsUnavailable
+	}
+	if err := remote.callOnOwnSession(ctx, sidecarControlMethodApprovalsUnlock, params, reply); err != nil {
 		return err
 	}
 	lost := reply.LostNetworkId
 	return sidecarApprovalUnlockErrOf(reply.Approved, reply.Refused, lost != nil && strings.EqualFold(lost.String(), params.Network))
 }
 
-func (self *sidecarApprovalsRemoteBackend) callOnOwnSession(ctx context.Context, method string, params any, reply any) error {
-	remote, ok := self.remote.(*sidecarRemoteBackend)
-	if !ok {
-		return self.remote.call(ctx, method, params, true, reply)
-	}
+// Calls a method that has ur ask the person, on a session of its own until ctx ends.
+func (self *sidecarRemoteBackend) callOnOwnSession(ctx context.Context, method string, params any, reply any) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// a close of the app's Sidecar ends the prompt too
-	stop := context.AfterFunc(remote.ctx, cancel)
+	stop := context.AfterFunc(self.ctx, cancel)
 	defer stop()
-	channel, err := remote.dialOwn(ctx)
+	channel, err := self.dialOwn(ctx)
 	if err != nil {
 		return errors.Join(errSidecarRemoteOffline, err)
 	}

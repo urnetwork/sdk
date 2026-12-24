@@ -45,10 +45,11 @@
 //	          be reached
 //	unlock    what this computer's own agent asks, on a desktop (owner decisions 1151 and 1269): Approve asks the person
 //	          for the computer's own unlock, in the system's prompt, and nothing asks before that press. The remote
-//	          backend calls approvals.unlock on a session of its own, whose end takes the prompt away; a Mac app without
-//	          an approval key asks through its SidecarPersonUnlock (sidecar_approvals_unlock_mac.go). A refusal carries a
-//	          SidecarUnlock* value. Deny is signed as any other, with no prompt. What the unlock can't approve is
-//	          listed with UnlockRefusedId and deny alone
+//	          backend calls approvals.unlock on a session of its own, whose end takes the prompt away; a Mac app asks
+//	          through its SidecarPersonUnlock (sidecar_approvals_unlock_mac.go). A refusal carries a SidecarUnlock*
+//	          value. Deny is signed as any other, with no prompt. A shared link, a schedule and a repository, which last
+//	          and can be taken back, go the same way as channel presence where the computer holds an approval key (1272,
+//	          1277). What neither can approve is listed with UnlockRefusedId and deny alone
 //	presence  wherever the log covers an act, the app's SidecarPresenceSigner signs its countersigned bytes before any
 //	          statement is signed (sidecar_presence.go): in process on the local backend, and on the remote one by §5.8's
 //	          two calls, for RevokeDevice and for Decide of an authority item (approvals.decide.begin and .finish,
@@ -195,8 +196,8 @@ type SidecarApprovalItem struct {
 	// request: how this device signs it, device, or presence or unlock for this sidecar's own request; empty where it
 	// signs none.
 	Channel string `json:"channel,omitempty"`
-	// request of this computer's own agent: approving asks the person for the computer's own unlock, in the system's
-	// prompt, which shows Code too. Denying asks nothing.
+	// request of this computer's own agent: approving asks the person for the computer's own unlock or its approval key, or
+	// for both, in the system's prompt, which shows Code too. Denying asks nothing.
 	AsksUnlock bool   `json:"asks_unlock,omitempty"`
 	Code       string `json:"code,omitempty"`
 	// request of this computer's own agent: why its unlock can't approve it, a SidecarApprovalUnlockRefused* value, "" for
@@ -863,15 +864,15 @@ type sidecarApprovalsCoreBackend struct {
 	local *sidecar.Sidecar
 	// what holds the devices' names, nil for none
 	deviceNames *sidecarDeviceNameStore
-	// how a computer's app approves what its own agent asks, nil on a phone; its answer is nil while the app's own key does
+	// how a computer's app approves what its own agent asks; nil, or answers nil, on a phone, whose key does
 	unlocker func() sidecarApprovalUnlocker
 }
 
-// The core's row of §16.6's host table for this app, and what approves its own requests, nil for its key.
+// The core's row of §16.6's host table for this app, and what approves this computer's own requests, nil on a phone.
 func (self *sidecarApprovalsCoreBackend) host(approver *sidecar.ApprovalApprover) (*sidecar.ApprovalApprover, sidecarApprovalUnlocker) {
 	if self.unlocker != nil {
 		if unlocker := self.unlocker(); unlocker != nil {
-			return approver.ForHost(sidecar.ApprovalHostAppRemote), unlocker
+			return unlocker.host(approver), unlocker
 		}
 	}
 	return approver.ForHost(sidecar.ApprovalHostAppLocal), nil
@@ -1078,18 +1079,10 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 		host, unlocker := self.host(approver)
 		if item.AsksUnlock && decision == SidecarDecisionApprove {
 			if unlocker == nil {
-				// a key was made meanwhile: the person is shown the request again, to be approved with it
+				// no request of a phone's asks for an unlock
 				return "", sidecar.ErrApprovalNotShown
 			}
-			params := &sidecar.DaemonApprovalsUnlockParams{ApprovalId: id, Review: item.review}
-			if selected != nil {
-				params.Selected = &selected
-			}
-			reply, err := unlocker.approve(ctx, params)
-			if err != nil {
-				return "", err
-			}
-			return "", sidecarApprovalUnlockErrOf(reply.Approved, string(reply.Refused), true)
+			return "", unlocker.approve(ctx, id, item.review, selected)
 		}
 		return "", host.Decide(ctx, id, &sidecar.SidecarRequestDecision{Decision: decision,
 			RequestSha256: item.RequestSha256, Selected: selected, ReviewBinding: item.deliveryProof()}, sidecar.SidecarActConfirmed, check)

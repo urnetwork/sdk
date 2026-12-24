@@ -356,6 +356,8 @@ func TestSidecarApprovalsUnlockWireMatchesTheRoot(t *testing.T) {
 
 type testPersonUnlock struct {
 	words   string
+	name    string
+	message string
 	answer  *SidecarPersonUnlockAnswer
 	asks    chan struct{}
 	cancels chan struct{}
@@ -371,26 +373,37 @@ func (self *testPersonUnlock) Ask(words string, answer *SidecarPersonUnlockAnswe
 	return self
 }
 
+func (self *testPersonUnlock) AskKey(name string, message []byte, words string, answer *SidecarPersonUnlockAnswer) SidecarPersonUnlockPrompt {
+	self.name, self.message = name, string(message)
+	return self.Ask(words, answer)
+}
+
 func (self *testPersonUnlock) Cancel() {
 	close(self.cancels)
+}
+
+func newTestPersonUnlock() *testPersonUnlock {
+	return &testPersonUnlock{asks: make(chan struct{}), cancels: make(chan struct{})}
 }
 
 // An app that asks by itself: an unlock counts, a refusal carries the system's code, and one that is given up ends only
 // once its prompt is gone, with no unlock whatever that prompt still says.
 func TestSidecarPersonUnlockAsks(t *testing.T) {
-	ask := func(ctx context.Context, none bool) (*testPersonUnlock, chan error) {
-		host, result := &testPersonUnlock{asks: make(chan struct{}), cancels: make(chan struct{}), none: none}, make(chan error, 1)
+	ask := func(ctx context.Context, host *testPersonUnlock) chan error {
+		result := make(chan error, 1)
 		go func() { result <- sidecarAskPersonUnlock(ctx, host, "approve: a synthetic act") }()
-		return host, result
+		return result
 	}
-	host, result := ask(t.Context(), false)
+	host := newTestPersonUnlock()
+	result := ask(t.Context(), host)
 	testSecretWait(t, "the prompt", host.asks)
 	connect.AssertEqual(t, host.words, "approve: a synthetic act")
 	host.answer.Unlocked()
 	host.answer.NotUnlocked(-2)
 	connect.AssertEqual(t, <-result, nil)
 
-	host, result = ask(t.Context(), false)
+	host = newTestPersonUnlock()
+	result = ask(t.Context(), host)
 	testSecretWait(t, "the prompt", host.asks)
 	host.answer.NotUnlocked(-2)
 	host.answer.Unlocked()
@@ -399,8 +412,18 @@ func TestSidecarPersonUnlockAsks(t *testing.T) {
 		t.Errorf("a refusal reads as %v", err)
 	}
 
+	// a signature is no unlock
+	host = newTestPersonUnlock()
+	result = ask(t.Context(), host)
+	testSecretWait(t, "the prompt", host.asks)
+	host.answer.Signed([]byte("a signature"))
+	if err := <-result; err == nil {
+		t.Error("a signature reads as an unlock")
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
-	host, result = ask(ctx, false)
+	host = newTestPersonUnlock()
+	result = ask(ctx, host)
 	testSecretWait(t, "the prompt", host.asks)
 	cancel()
 	testSecretWait(t, "its end", host.cancels)
@@ -413,13 +436,50 @@ func TestSidecarPersonUnlockAsks(t *testing.T) {
 	if err := <-result; !errors.Is(err, context.Canceled) {
 		t.Errorf("a prompt that was given up reads as %v", err)
 	}
-
-	_, result = ask(t.Context(), true)
-	if err := <-result; !errors.Is(err, errSidecarPersonUnlockNone) {
-		t.Errorf("no prompt reads as %v", err)
-	}
-	_, result = ask(ctx, false)
-	if err := <-result; !errors.Is(err, context.Canceled) {
+	if err := <-ask(ctx, newTestPersonUnlock()); !errors.Is(err, context.Canceled) {
 		t.Errorf("a call that had ended reads as %v", err)
 	}
+	none := newTestPersonUnlock()
+	none.none = true
+	if err := <-ask(t.Context(), none); !errors.Is(err, errSidecarPersonUnlockNone) {
+		t.Errorf("no prompt reads as %v", err)
+	}
+}
+
+// The key is asked for by its name, over the very message, under the core's words, and only a signature is one.
+func TestSidecarPersonUnlockAsksForTheKey(t *testing.T) {
+	type answer struct {
+		signature []byte
+		err       error
+	}
+	ask := func(say func(host *testPersonUnlock)) (*testPersonUnlock, answer) {
+		host, answers := newTestPersonUnlock(), make(chan answer, 1)
+		go func() {
+			signature, err := sidecarAskPersonKey(t.Context(), host, "an-instance/0a", []byte("a message"), "approve: a synthetic act")
+			answers <- answer{signature, err}
+		}()
+		testSecretWait(t, "the prompt", host.asks)
+		say(host)
+		return host, <-answers
+	}
+	host, signed := ask(func(host *testPersonUnlock) { host.answer.Signed([]byte("a signature")) })
+	connect.AssertEqual(t, []string{host.name, host.message, host.words}, []string{"an-instance/0a", "a message", "approve: a synthetic act"})
+	if signed.err != nil || string(signed.signature) != "a signature" {
+		t.Errorf("signed %q, %v", signed.signature, signed.err)
+	}
+	for statusId, say := range map[string]func(host *testPersonUnlock){
+		SidecarPresenceKeyRefused: func(host *testPersonUnlock) { host.answer.NotSigned(SidecarPresenceKeyRefused) },
+		// an unlock is no signature, and neither is an empty one
+		SidecarPresenceKeyFailed: func(host *testPersonUnlock) { host.answer.Unlocked() },
+	} {
+		var status *sidecarPersonKeyStatus
+		if _, answered := ask(say); !errors.As(answered.err, &status) || status.statusId != statusId || answered.signature != nil {
+			t.Errorf("%s reads as %q, %v", statusId, answered.signature, answered.err)
+		}
+	}
+	if _, answered := ask(func(host *testPersonUnlock) { host.answer.Signed(nil) }); answered.err == nil {
+		t.Error("an empty signature is one")
+	}
+	// an answer that nobody waits for goes nowhere, as in an app's own tests
+	(&SidecarPersonUnlockAnswer{}).Unlocked()
 }
