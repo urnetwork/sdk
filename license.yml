@@ -4068,6 +4068,23 @@ entries:
     spdx: MIT
     copyright: Copyright (c) 2011 Alexander Shtuchkin
     text: f9c6da891840
+  - name: Inferno utilities, in the Go compiler and linker
+    kind: software
+    origin: extra
+    apps: [android, apple, windows, linux, web]
+    url: https://go.dev/src/cmd/internal/obj/
+    spdx: MIT
+    copyright: Copyright © 1994-1999 Lucent Technologies Inc. All rights reserved.
+    notice: |-
+      Portions Copyright © 1995-1997 C H Forsyth (forsyth@terzarima.net)
+      Portions Copyright © 1997-1999 Vita Nuova Limited
+      Portions Copyright © 2000-2008 Vita Nuova Holdings Limited (www.vitanuova.com)
+      Portions Copyright © 2004,2006 Bruce Ellis
+      Portions Copyright © 2005-2007 C H Forsyth (forsyth@terzarima.net)
+      Revisions Copyright © 2000-2007 Vita Nuova Holdings Limited (www.vitanuova.com). All rights reserved.
+      Revisions Copyright © 2000-2008 Lucent Technologies Inc. and others
+      Portions Copyright © 2009, 2016 The Go Authors. All rights reserved.
+    text: 25c4576db4a9
   - name: internmap
     version: 2.0.3
     kind: software
