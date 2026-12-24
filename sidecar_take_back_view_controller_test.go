@@ -108,6 +108,7 @@ func TestSidecarTakeBackThatIsRefused(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ErrorId, SidecarCodeRecoveryWords)
 		connect.AssertEqual(t, snapshot.CodeWordPosition, int64(4))
 		connect.AssertEqual(t, len(source.tried), 0)
+		connect.AssertEqual(t, snapshot.TryCount, 0)
 
 		// the last try for now
 		source.set(func() { source.read = &sidecarTakeBackRead{hasPassField: true, nextTryIn: 10 * time.Minute} })
@@ -117,6 +118,7 @@ func TestSidecarTakeBackThatIsRefused(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ErrorId, SidecarCodeTakeBackWrongPass)
 		connect.AssertEqual(t, snapshot.CodeWordPosition, int64(0))
 		connect.AssertEqual(t, snapshot.RetryAfterSeconds, int64(600))
+		connect.AssertEqual(t, snapshot.TryCount, 1)
 		view.TakeBackWithPass([]byte("a pass"))
 		sidecarViewSettle()
 		connect.AssertEqual(t, source.tried, []string{"pass a pass"})

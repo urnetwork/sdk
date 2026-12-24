@@ -28,3 +28,8 @@ func (self *Sidecar) waitsToBeLetIn() (waits bool, byId string) {
 	}
 	return false, ""
 }
+
+// Whether a start over kept a device here that can come back.
+func sidecarKeepsOldDevice(local *sidecar.Sidecar) bool {
+	return len(local.KeptDevices()) != 0
+}

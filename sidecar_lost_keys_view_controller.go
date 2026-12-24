@@ -103,6 +103,9 @@ type SidecarLostKeysSnapshot struct {
 	HasCodeField bool `json:"has_code_field"`
 	// a try is allowed now, with either
 	CanUnlock bool `json:"can_unlock"`
+	// grows with each try that went out: the page empties its fields then. A typing
+	// mistake is none, and stays to be corrected
+	TryCount int `json:"try_count"`
 	// starting new can be taken back until the network lets the new device in
 	CanComeBack bool `json:"can_come_back"`
 	// a SidecarCodeRecovery* value, "" for none
@@ -162,6 +165,7 @@ type sidecarLostKeysState struct {
 	lost *sidecarLostKeysAnswer
 	step string
 
+	tryCount         int
 	passError        string
 	codeError        string
 	codeWordPosition int
@@ -393,6 +397,7 @@ func (self *SidecarLostKeysViewController) open(
 	refused func(state *sidecarLostKeysState, code string),
 ) {
 	self.change(func(state *sidecarLostKeysState) {
+		state.tryCount += 1
 		state.step, state.passError, state.codeError, state.codeWordPosition, state.startError = SidecarLostKeysOpening, "", "", 0, ""
 	})
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarLostKeysEnd, error) {
@@ -478,6 +483,7 @@ func (self *SidecarLostKeysViewController) GetSnapshot() *SidecarLostKeysSnapsho
 		HasCodeField:     state.lost != nil && state.lost.hasCodeField,
 		CanComeBack:      state.lost != nil && (state.lost.hasPassField || state.lost.hasCodeField),
 		CanUnlock:        state.canUnlock(),
+		TryCount:         state.tryCount,
 		CodeErrorId:      state.codeError,
 		CodeWordPosition: int64(state.codeWordPosition),
 		Offline:          state.offline || state.unanswered,

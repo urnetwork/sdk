@@ -55,6 +55,9 @@ type SidecarTakeBackSnapshot struct {
 	HasCodeField bool `json:"has_code_field"`
 	// a try is allowed now, with either
 	CanTakeBack bool `json:"can_take_back"`
+	// grows with each try that went out: the page empties its fields then. A typing
+	// mistake is none, and stays to be corrected
+	TryCount int `json:"try_count"`
 	// how long until the next try, once they are used up; 0 for none to wait for
 	RetryAfterSeconds int64 `json:"retry_after_seconds"`
 	// Why the last try changed nothing, "" for none: a SidecarCodeTakeBack*, SidecarCodeRecovery*
@@ -87,6 +90,7 @@ type sidecarTakeBackState struct {
 	read         sidecarRead
 	kept         *sidecarTakeBackRead
 	step         string
+	tryCount     int
 	errorId      string
 	wordPosition int
 }
@@ -191,6 +195,7 @@ func (self *SidecarTakeBackViewController) takeBack(secret *sidecarTeamSecret, i
 			}
 		}
 		self.change(func(state *sidecarTakeBackState) {
+			state.tryCount += 1
 			state.step, state.errorId, state.wordPosition = SidecarTakeBackReturning, "", 0
 		})
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*SidecarResult, error) {
@@ -222,6 +227,7 @@ func (self *SidecarTakeBackViewController) GetSnapshot() *SidecarTakeBackSnapsho
 		Read:             state.read.snapshot(),
 		StateId:          state.step,
 		CanTakeBack:      state.canTakeBack(),
+		TryCount:         state.tryCount,
 		ErrorId:          state.errorId,
 		CodeWordPosition: int64(state.wordPosition),
 	}
