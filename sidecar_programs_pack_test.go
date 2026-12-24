@@ -145,7 +145,7 @@ func TestStorageImportAndLeftExportGoApart(t *testing.T) {
 			t.Errorf("%s went confirmed %t, bounded %t", method, confirmed, bounded)
 		}
 		// the shared session answers while this one runs
-		if err := storage.giveUpImport(ctx); err != nil {
+		if err := remote.call(ctx, sidecarControlMethodStatus, nil, false, nil); err != nil {
 			t.Errorf("another call during %s: %v", method, err)
 		}
 		if method == sidecarControlMethodStorageImport {
@@ -153,8 +153,11 @@ func TestStorageImportAndLeftExportGoApart(t *testing.T) {
 		}
 		return &sidecar.DaemonStorageLeftReply{Dir: "/x/kept"}, nil
 	}
-	remote.handle = func(context.Context, string, json.RawMessage, bool) (any, error) {
-		return &sidecar.DaemonStorageImportReply{}, nil
+	remote.handle = func(_ context.Context, method string, _ json.RawMessage, _ bool) (any, error) {
+		if method != sidecarControlMethodStatus {
+			t.Errorf("%s went over the shared session", method)
+		}
+		return true, nil
 	}
 	restored, importErr := storage.importExport(t.Context(), "/x", nil)
 	folder, leftErr := storage.exportLeft(t.Context(), "/x")
