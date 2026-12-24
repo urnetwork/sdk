@@ -179,6 +179,10 @@ func (self *testAppRole) serve(services sidecarAppServices) {
 	self.platform.set(func() { self.served = services })
 }
 
+func (self *testAppRole) askLog() {
+	self.call("log")
+}
+
 func (self *testAppRole) checkClock() {
 	self.call("clock")
 }
@@ -1920,6 +1924,54 @@ func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
 		core.start, core.waiting, core.stateId = "", false, "online"
 		role.saysAll(core)
 		connect.AssertEqual(t, host.state(), "online")
+	})
+}
+
+// A device that never read its network's log can't say where it stands: it is starting, for a while.
+func TestSidecarAppHostThatNeverReadItsLog(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.parentClientId, core.logUnread = testAppClientId, true
+		host.SetForeground(true)
+		role := host.openedWith(core)
+		role.called()
+		connect.AssertEqual(t, host.state(), "starting")
+		time.Sleep(sidecarAppLogWait - time.Second)
+		connect.AssertEqual(t, host.state(), "starting")
+		// more of the same starts no wait over
+		role.saysAll(core)
+		time.Sleep(time.Second)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		connect.AssertEqual(t, role.called(), "")
+
+		host.Retry()
+		connect.AssertEqual(t, host.state(), "starting")
+		connect.AssertEqual(t, role.called(), "log")
+		host.SetOffline(true)
+		time.Sleep(sidecarAppLogWaitOffline)
+		connect.AssertEqual(t, host.state(), "unavailable no_connection")
+		host.SetOffline(false)
+		connect.AssertEqual(t, host.state(), "starting")
+
+		// it was read: what it says stands, whatever the wait came to
+		core.logUnread, core.waiting = false, true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting")
+		core.waiting = false
+		role.saysAll(core)
+		time.Sleep(sidecarAppLogWait)
+		connect.AssertEqual(t, host.state(), "online")
+
+		// the person comes back to another wait
+		core.logUnread = true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "starting")
+		time.Sleep(sidecarAppLogWait)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		host.SetForeground(false)
+		host.SetForeground(true)
+		connect.AssertEqual(t, host.state(), "starting")
 	})
 }
 

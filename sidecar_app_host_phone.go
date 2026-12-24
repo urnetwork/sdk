@@ -201,6 +201,7 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
+	core.logUnread = self.owner.logUnread()
 	if core.waitingBy == SidecarWaitingRemoved && core.stateId != SidecarAppHostRevoked {
 		// the log says so before the core has verified it, which takes keys that never come
 		core.stateId, core.reasonId = SidecarAppHostRevoked, ""
@@ -276,6 +277,12 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
+	}
+}
+
+func (self *sidecarAppLocal) askLog() {
+	if local, _ := self.owner.backends(); local != nil {
+		local.AskNetworkLog()
 	}
 }
 

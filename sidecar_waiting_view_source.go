@@ -9,6 +9,12 @@ func (self *Sidecar) OpenWaitingViewController(api *Api) *SidecarWaitingViewCont
 	return newSidecarWaitingViewController(self.ctx, &sidecarWaitingCoreSource{owner: self}, newSidecarAccountRowsMember(api), defaultSidecarWaitingSettings())
 }
 
+// Whether this device is set up and can't tell yet where it stands. A daemon answers for itself.
+func (self *Sidecar) logUnread() bool {
+	local, _ := self.backends()
+	return local != nil && local.StandingUnread()
+}
+
 // Whether the page of a device that waits is the one to show, and who can let it in, as far as that is known. A device that
 // was let in while it recovers by code needs the code once more, and is SidecarWaitingRemoved where it was removed before
 // that. A daemon answers for itself.
