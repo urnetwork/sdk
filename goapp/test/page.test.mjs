@@ -136,6 +136,10 @@ test("an app that sends buffers gets buffers, and one that sends base64 gets bas
 test("ur.io's frame takes one port, and only from the page around it", async () => {
   const page = openPage("port");
   const { window } = page;
+  // a frame that shares the site's origin runs nothing
+  window.origin = "https://ur.io";
+  window.offer({ source: window.parent, data: "urEngine", ports: [window.offered] });
+  window.origin = "null";
   const port = new MessageChannel();
   window.offer({ source: {}, data: "urEngine", ports: [port.port1] });
   window.offer({ source: window.parent, data: "another", ports: [port.port1] });
@@ -146,5 +150,23 @@ test("ur.io's frame takes one port, and only from the page around it", async () 
   page.send({ type: "start", run: 1, args: [] }, ends);
   assert.equal((await page.next("ended")).reason, "exited");
   port.port1.close();
+  await page.close();
+});
+
+test("ur.io's frame asks the page for files on the second port alone", async () => {
+  const page = openPage("port");
+  const { window } = page;
+  window.origin = "null";
+  const files = new MessageChannel();
+  const wanted = new Promise((resolve) => {
+    files.port1.onmessage = ({ data }) => resolve(decodeMessage(data).head);
+  });
+  window.offer({ source: window.parent, data: "urEngine", ports: [window.offered, files.port2] });
+  await page.next("ready");
+  page.send({ type: "tool", run: 1, module: "go-tool.wasm", args: [], outputs: [] });
+  assert.deepEqual(await wanted, { type: "want", name: "go-tool.wasm", plain: false });
+  files.port1.postMessage(encodeMessage({ type: "file", name: "go-tool.wasm", missing: true }));
+  assert.deepEqual([(await page.next("ended")).code], ["no_file"]);
+  files.port1.close();
   await page.close();
 });

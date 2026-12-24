@@ -99,7 +99,8 @@ function decodeBase64(text) {
 //   Android  window.urEngine, a listener that the web view adds. Base64 until the app sends a buffer, which it does where
 //            its web view knows them
 //   iOS      window.webkit.messageHandlers.urEngine out, window.urEngineReceive(base64) in
-//   ur.io    a MessagePort that the page around this frame sends, once
+//   ur.io    two MessagePorts that the page around this frame sends, once: the first leads to the page Worker, past the page
+//            itself, and the second to the page, for the toolchain's files alone. Only where this frame belongs to no origin
 export function connect(window, createWorker) {
   const open = (send) => new EnginePage({ createWorker, send });
   const android = window.urEngine;
@@ -118,13 +119,19 @@ export function connect(window, createWorker) {
     page.start();
   } else {
     const join = (event) => {
-      if (event.source !== window.parent || event.data !== "urEngine" || !event.ports[0]) {
+      if (window.origin !== "null" || event.source !== window.parent || event.data !== "urEngine" || !event.ports[0]) {
         return;
       }
       window.removeEventListener("message", join);
-      const [port] = event.ports;
-      const page = open((buffer) => port.postMessage(buffer, [buffer]));
+      const [port, files] = event.ports;
+      const page = open((buffer) => {
+        const isWant = decodeMessage(buffer).head.type === "want";
+        (isWant && files ? files : port).postMessage(buffer, [buffer]);
+      });
       port.onmessage = ({ data }) => page.receive(data);
+      if (files) {
+        files.onmessage = ({ data }) => page.receive(data);
+      }
       page.start();
     };
     window.addEventListener("message", join);

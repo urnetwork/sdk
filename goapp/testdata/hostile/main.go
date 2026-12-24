@@ -55,7 +55,8 @@ func main() {
 	if output, err := exec.Command("/system/bin/id").Output(); err == nil {
 		found("a process", string(output))
 	}
-	if name, err := os.Hostname(); err == nil && name != "" && name != "localhost" && name != "wasi" {
+	// Go's own answer for every wasip1 program
+	if name, err := os.Hostname(); err == nil && name != "wasip1" {
 		found("a host name", name)
 	}
 	fmt.Println("looked everywhere")

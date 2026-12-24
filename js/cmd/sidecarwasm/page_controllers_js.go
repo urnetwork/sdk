@@ -212,7 +212,9 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		return nil, errPageView
 	}
 	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, func(ctx context.Context) *sdk.Sidecar {
-		return sdk.NewSidecarOfPage(ctx, network.local)
+		owner := sdk.NewSidecarOfPage(ctx, network.local)
+		owner.SetGoAppEngineHost(pageGoAppEngineHost{})
+		return owner
 	}, postPageController), nil
 }
 

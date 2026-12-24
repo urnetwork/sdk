@@ -1,9 +1,11 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
-// The web engines that phones build and run Go apps in (sidecar DESIGN-COMPUTE.md section 58, CO-194). An iPhone app may not
-// make machine code and Android has no wazero that does, so the system's web engine runs the compiler, the linker and the
-// Go app, each in a hidden web view that the app opens for it (GoAppEngineHost). The app holds the web view alone. The page
-// in it is ours, goapp/engine.html, and speaks by messages (goapp/worker.mjs lists them), which only this file reads.
+// The web engines that phones and ur.io build and run Go apps in (sidecar DESIGN-COMPUTE.md section 58, CO-194). An iPhone
+// app may not make machine code and Android has no wazero that does, so the system's web engine runs the compiler, the
+// linker and the Go app, each in a hidden web view that the app opens for it (GoAppEngineHost). On ur.io it is a frame that
+// belongs to no origin, beside the page Worker that this file then runs in. The app holds the web view or the frame alone.
+// The page in it is ours, goapp/engine.html, and speaks by messages (goapp/worker.mjs lists them), which only this file
+// reads.
 //
 // An engine does one thing at a time: a program of the toolchain (runTool), any number after one another, or one Go app
 // (runApp). Both take a context, and ending it ends the program at once, whatever it is doing: the page is asked, and where
@@ -14,7 +16,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	_ "embed"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -23,11 +24,6 @@ import (
 	"sync"
 	"time"
 )
-
-// The page that every engine loads, made by goapp/build.mjs.
-//
-//go:embed goapp/engine.html
-var goAppEnginePage []byte
 
 // The version of the messages that this file speaks.
 const goAppEngineVersion = 1
@@ -39,7 +35,8 @@ const goAppStopTimeout = 900 * time.Millisecond
 type GoAppEngineHost interface {
 	// Opens a hidden web view with an empty store of its own, loads page and nothing else in it, and passes messages on.
 	// Returns at once; messages sent before the page is ready wait for it. Only an engine opened to build, with toolchain
-	// set, answers the page's own requests for the toolchain's files (goapp/worker.mjs, want).
+	// set, answers the page's own requests for the toolchain's files (goapp/worker.mjs, want). On ur.io page is empty: the
+	// site serves it.
 	OpenGoAppEngine(page []byte, toolchain bool, listener GoAppEngineListener) GoAppEngine
 }
 

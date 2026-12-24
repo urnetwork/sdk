@@ -28,6 +28,8 @@ type sidecarPageCore struct {
 	// each made at its first call (sidecarComputeWrapperOf)
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions
+	// ur.io's frames for Go apps, as SetGoAppEngineHost last set them (sidecar_go_app_engine.go)
+	goAppEngineHost GoAppEngineHost
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")

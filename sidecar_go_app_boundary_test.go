@@ -72,6 +72,7 @@ func testingGoAppFilesOf(t *testing.T, leg messagingBoundaryLeg) []string {
 	return files
 }
 
+// Nor does ur.io's page Worker carry the engine's page, which the site serves to a frame of its own.
 func TestTheIosExtensionCompilesNothingOfGoApps(t *testing.T) {
 	appSeen := false
 	extensionLegCount := 0
@@ -81,6 +82,12 @@ func TestTheIosExtensionCompilesNothingOfGoApps(t *testing.T) {
 			extensionLegCount += 1
 			for _, file := range testingGoAppFilesOf(t, leg) {
 				t.Errorf("%s compiles %s", leg.name, file)
+			}
+		case slices.Contains(leg.environment, "GOOS=js"):
+			for _, file := range testingGoAppFilesOf(t, leg) {
+				if strings.Contains(file, "/goapp/") {
+					t.Errorf("%s embeds %s", leg.name, file)
+				}
 			}
 		case leg.name == "gomobile ios/arm64":
 			appSeen = slices.Contains(testingGoAppFilesOf(t, leg), "sdk/goapp/engine.html")

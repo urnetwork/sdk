@@ -78,7 +78,7 @@ test("a tool gets files of the toolchain and of the message, and its outputs com
     assert.ok(0 < ended.stats.memoryByteCount);
   }
   // the first run changed the file it was given, and the second still found it as it lies in the toolchain
-  assert.deepEqual(engine.wanted, ["files.wasm", "given.txt"], "a file was asked for twice");
+  assert.deepEqual(engine.wanted.toSorted(), ["files.wasm", "given.txt"], "a file was asked for twice");
 });
 
 test("a tool without its files is refused, and the next one runs", async () => {
