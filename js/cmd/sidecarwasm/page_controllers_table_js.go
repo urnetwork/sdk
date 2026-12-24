@@ -17,11 +17,23 @@ func (self pageControllerListener) AgentInstructionsChanged() { self() }
 
 func (self pageControllerListener) AgentsFeedChanged() { self() }
 
+func (self pageControllerListener) ApprovalsViewChanged() { self() }
+
 func (self pageControllerListener) AttachedRunsChanged() { self() }
+
+func (self pageControllerListener) AutoApprovalsViewChanged() { self() }
 
 func (self pageControllerListener) BotRunChanged() { self() }
 
+func (self pageControllerListener) BridgeChanged() { self() }
+
+func (self pageControllerListener) BridgeSignInChanged() { self() }
+
 func (self pageControllerListener) BurnerHomeChanged() { self() }
+
+func (self pageControllerListener) ConnectionsViewChanged() { self() }
+
+func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
 func (self pageControllerListener) HarnessesChanged() { self() }
 
@@ -264,6 +276,55 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"approvals": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"closeDetail":    nil,
+			"dismissOutcome": nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"open":           {{"key", pageControllerArgText}},
+			"refresh":        nil,
+			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
+			"setCompared":    {{"detail_version", pageControllerArgInteger}, {"compared", pageControllerArgBool}},
+			"setEventOn":     {{"index", pageControllerArgInteger}, {"on", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenApprovalsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeDetail":
+						controller.CloseDetail()
+					case "dismissOutcome":
+						controller.DismissOutcome()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "open":
+						controller.Open(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setCompared":
+						controller.SetCompared(args.integer("detail_version"), args.bool("compared"))
+					case "setEventOn":
+						controller.SetEventOn(args.integer("index"), args.bool("on"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"attachedRuns": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -334,6 +395,49 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SwitchTo(args.text("run_id"), args.text("when_busy"))
 					case "understand":
 						controller.Understand(args.integer("version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"autoApprovals": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelReview":  nil,
+			"dismissNotice": nil,
+			"loadNewer":     nil,
+			"loadOlder":     nil,
+			"refresh":       nil,
+			"save":          {{"review_version", pageControllerArgInteger}},
+			"setMode":       {{"mode_id", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAutoApprovalsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelReview":
+						controller.CancelReview()
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save(args.integer("review_version"))
+					case "setMode":
+						controller.SetMode(args.text("mode_id"))
 					}
 					return nil, nil
 				},
@@ -422,6 +526,103 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"bridge": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"closeEndpoints":       nil,
+			"closeEntry":           nil,
+			"closeUse":             {{"id", pageControllerArgInteger}},
+			"loadEarlierDevices":   nil,
+			"loadEarlierEndpoints": nil,
+			"loadMoreDevices":      nil,
+			"loadMoreEndpoints":    nil,
+			"openDevice":           {{"device_id", pageControllerArgText}},
+			"openEndpoints":        {{"filter_id", pageControllerArgText}},
+			"openEntry":            {{"key", pageControllerArgText}},
+			"refresh":              nil,
+			"retryRule":            nil,
+			"setAtStart":           {{"devices", pageControllerArgBool}, {"endpoints", pageControllerArgBool}},
+			"setDevicesQuery":      {{"query", pageControllerArgText}},
+			"setQuery":             {{"query", pageControllerArgText}},
+			"useEntry":             {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"act_id", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenBridgeViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeEndpoints":
+						controller.CloseEndpoints()
+					case "closeEntry":
+						controller.CloseEntry()
+					case "closeUse":
+						controller.CloseUse(args.integer("id"))
+					case "loadEarlierDevices":
+						controller.LoadEarlierDevices()
+					case "loadEarlierEndpoints":
+						controller.LoadEarlierEndpoints()
+					case "loadMoreDevices":
+						controller.LoadMoreDevices()
+					case "loadMoreEndpoints":
+						controller.LoadMoreEndpoints()
+					case "openDevice":
+						controller.OpenDevice(args.text("device_id"))
+					case "openEndpoints":
+						controller.OpenEndpoints(args.text("filter_id"))
+					case "openEntry":
+						controller.OpenEntry(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "retryRule":
+						controller.RetryRule()
+					case "setAtStart":
+						controller.SetAtStart(args.bool("devices"), args.bool("endpoints"))
+					case "setDevicesQuery":
+						controller.SetDevicesQuery(args.text("query"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "useEntry":
+						controller.UseEntry(args.text("key"), args.integer("version"), args.text("act_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"bridgeSignIn": {
+		params: pageControllerParams{{"host", pageControllerArgText}, {"port", pageControllerArgInteger}},
+		actions: map[string]pageControllerParams{
+			"refresh": nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenBridgeSignInViewController(nil, args.text("host"), args.integer("port"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"burnerHome": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -486,6 +687,97 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetNewInboxSettings(args.text("display_name"), args.bool("in_all_inboxes"))
 					case "setProfileName":
 						controller.SetProfileName(args.text("name"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"connections": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"askDisconnect":  {{"key", pageControllerArgText}},
+			"disconnect":     {{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}},
+			"dismissNotice":  nil,
+			"keepConnection": nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"refresh":        nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenConnectionsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askDisconnect":
+						controller.AskDisconnect(args.text("key"))
+					case "disconnect":
+						controller.Disconnect(args.integer("ending_version"), args.bool("anyway"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "keepConnection":
+						controller.KeepConnection()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"disclosures": {
+		params: pageControllerParams{{"locale", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"acknowledge":    {{"detail_version", pageControllerArgInteger}},
+			"closeDetail":    nil,
+			"dismissNotice":  nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"open":           {{"key", pageControllerArgText}},
+			"openDisclosure": {{"disclosure_id", pageControllerArgText}},
+			"refresh":        nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenDisclosuresViewController(nil, args.text("locale"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "acknowledge":
+						controller.Acknowledge(args.integer("detail_version"))
+					case "closeDetail":
+						controller.CloseDetail()
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "open":
+						controller.Open(args.text("key"))
+					case "openDisclosure":
+						controller.OpenDisclosure(args.text("disclosure_id"))
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},
