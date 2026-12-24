@@ -35,7 +35,7 @@ func sidecarDraftOf(draft *sidecarDeskDraft) *SidecarDraft {
 	}
 	return &SidecarDraft{
 		From: draft.from, To: list(draft.to), Cc: list(draft.cc), Bcc: list(draft.bcc), Subject: draft.subject, Body: draft.text,
-		InReplyTo: draft.inReplyTo, References: list(draft.references), key: draft.key, files: draft.files,
+		InReplyTo: draft.inReplyTo, References: list(draft.references), ReplySubject: draft.replySubject, key: draft.key, files: draft.files,
 	}
 }
 

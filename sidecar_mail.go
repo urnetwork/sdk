@@ -216,6 +216,9 @@ type SidecarDraft struct {
 	// each without its brackets, so mail programs keep the thread together. "" and none for a new message.
 	InReplyTo  string      `json:"in_reply_to,omitempty"`
 	References *StringList `json:"references,omitempty"`
+	// The subject of the message it answers, on one line, for the person who is asked before it goes; "" where it isn't
+	// known, and for a new message. It is no part of the message.
+	ReplySubject string `json:"reply_subject,omitempty"`
 
 	// the draft its files were attached to, and they (sidecar_mail_attach.go)
 	key   string

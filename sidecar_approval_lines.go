@@ -21,6 +21,14 @@ const (
 	SidecarApprovalFieldTo    = "to"
 	SidecarApprovalFieldFrom  = "from"
 	SidecarApprovalFieldGroup = "group"
+	// The conversation a mail goes into, by the subject of the message it answers, or
+	// that message's id where the subject is not known, and its files: how many and
+	// how large together, their names, and how many more there are than are named. Its
+	// subject is SidecarApprovalFieldSubject and its text is content.
+	SidecarApprovalFieldConversation = "conversation"
+	SidecarApprovalFieldFiles        = "files"
+	SidecarApprovalFieldFileNames    = "file_names"
+	SidecarApprovalFieldFilesUnnamed = "files_unnamed"
 	// The domain mail goes to.
 	SidecarApprovalFieldMailDomain = "mail_domain"
 	// The SHA-256 of what is sent, or of the message acted on.
