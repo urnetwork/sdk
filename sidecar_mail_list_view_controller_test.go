@@ -999,6 +999,33 @@ func TestMailReceiverIsDatedOnce(t *testing.T) {
 	}
 }
 
+// What Trash was asked shows in no list opened meanwhile, though the desk was not heard yet and nothing was read.
+func TestMailListTellsATrashInNoOtherFolder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		box := newTestMailbox(3)
+		box.trash = &sidecarDeskTrash{left: SidecarMailTrashClock, sinceMillis: 1_800_000_000_000}
+		box.delay, box.statusDelay = time.Hour, 5*time.Minute
+		list := newTestMailList(t, ctx, box)
+		defer list.Close()
+		list.ShowInbox(testMailSam)
+		list.ShowFolder(SidecarMailFolderTrash)
+		list.act(list.Start)
+		if reads := testMailHeld(box, &box.trashReads); reads != 0 {
+			t.Fatalf("the trash answered %d times at once", reads)
+		}
+		list.act(func() { list.ShowFolder(SidecarMailFolderArchive) })
+		time.Sleep(10 * time.Minute)
+		if snapshot := list.act(); snapshot.Folder != SidecarMailFolderArchive || snapshot.Trash != nil {
+			t.Fatalf("%s says %+v of the trash", snapshot.Folder, snapshot.Trash)
+		}
+		if reads := testMailHeld(box, &box.trashReads); reads != 1 {
+			t.Fatalf("the trash was asked %d times", reads)
+		}
+	})
+}
+
 // Trash says why its device does not empty it, since when and how many messages are left, and whose device it is. No
 // other folder says it or asks for it, a failed read leaves what it said, and once the trash is emptied it is over.
 func TestMailListTellsATrashThatIsNotEmptied(t *testing.T) {

@@ -51,6 +51,7 @@ type testMailbox struct {
 	mailErr     error
 	flagErr     error
 	flagDelay   time.Duration
+	statusDelay time.Duration
 	teachFailed int
 	unreadable  int
 	// a cursor that goes nowhere, for the next pages
@@ -272,6 +273,7 @@ func (self *testMailbox) readBook(ctx context.Context) (*sidecarDeskBook, error)
 }
 
 func (self *testMailbox) readStatus(ctx context.Context) (*sidecarDeskStatus, error) {
+	time.Sleep(testMailHeld(self, &self.statusDelay))
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.trashReads += 1

@@ -588,6 +588,8 @@ func (self *SidecarMailListViewController) open(place string, scope sidecarMailS
 	if self.list != nil {
 		self.list.asks.drop()
 	}
+	// asked again as the list is read; until then Trash's answer isn't this one's
+	self.trashAsks.drop()
 	self.change(func(state *sidecarMailListState) {
 		state.place = place
 		state.scope = scope
