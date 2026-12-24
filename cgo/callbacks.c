@@ -2297,6 +2297,13 @@ void urnet_invoke_sidecar_other_devices_view(urnet_sidecar_other_devices_view_cb
 	cb(user_data);
 }
 
+bool urnet_invoke_sidecar_page_opener(urnet_sidecar_page_opener_cb cb, void* user_data, const char* page_url) {
+	if (cb == 0) {
+		return 0;
+	}
+	return cb(user_data, page_url);
+}
+
 void urnet_invoke_sidecar_pairing(urnet_sidecar_pairing_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;

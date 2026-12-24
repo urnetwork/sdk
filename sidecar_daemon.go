@@ -134,6 +134,9 @@ type SidecarDaemonSettings struct {
 	// The app runs the daemon in its own process where none runs, and starts no ur (sidecar_in_app.go). Only where this
 	// build has the ur services in it, which Windows' and Linux's have; elsewhere it runs none.
 	InApp bool `json:"in_app,omitempty"`
+	// With InApp: the folder of what the app ships for its daemon, absolute: ur-engine, which runs local models, and
+	// go-apps, which builds Go apps. Empty is the app's own program's. What is not there, this computer does without.
+	HelperDirectory string `json:"helper_directory,omitempty"`
 }
 
 // The defaults: the default instance, this system's ur, and a daemon started where none runs.
@@ -271,7 +274,7 @@ type sidecarDaemonHost interface {
 	// answers the ur installed on this computer, "" for none.
 	hasInApp() bool
 	isInApp() bool
-	startInApp(ctx context.Context, instance string, urPath func() string) error
+	startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error
 }
 
 // Who the app is signed in as, and the client this sign-in registered.
@@ -1099,7 +1102,7 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 // Has this process run the daemon, and answers as `ur app-daemon start` does. One that another process started meanwhile
 // is looked at like any other.
 func (self *SidecarDaemon) startInApp(ctx context.Context) (*sidecarDaemonUrAnswer, error) {
-	err := self.host.startInApp(ctx, self.instance(), func() string {
+	err := self.host.startInApp(ctx, self.instance(), self.settings.HelperDirectory, func() string {
 		path, _ := self.host.findUr("")
 		return path
 	})

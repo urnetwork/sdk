@@ -664,6 +664,8 @@ typedef void (*urnet_sidecar_other_device_invalidation_cb)(void* user_data);
 void urnet_invoke_sidecar_other_device_invalidation(urnet_sidecar_other_device_invalidation_cb cb, void* user_data);
 typedef void (*urnet_sidecar_other_devices_view_cb)(void* user_data);
 void urnet_invoke_sidecar_other_devices_view(urnet_sidecar_other_devices_view_cb cb, void* user_data);
+typedef bool (*urnet_sidecar_page_opener_cb)(void* user_data, const char* page_url);
+bool urnet_invoke_sidecar_page_opener(urnet_sidecar_page_opener_cb cb, void* user_data, const char* page_url);
 typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_pairing(urnet_sidecar_pairing_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_pairing_list_cb)(void* user_data, const char* result_json, const char* err_param);

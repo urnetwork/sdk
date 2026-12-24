@@ -422,8 +422,9 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
-	// the phone apps' host of their own Sidecar (sidecar_app_host.go): a
-	// desktop app's runs in ur daemon
+	// the phone apps' and the Mac apps' host of their own Sidecar
+	// (sidecar_app_host.go): a Windows or Linux app's runs in ur's daemon, in
+	// its own process (sidecar_in_app.go)
 	"SidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostListener":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
