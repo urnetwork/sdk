@@ -18,6 +18,10 @@ import (
 // can't be used now, as its cause or as it is, or the screen would say another thing of it: that there is none, that the
 // person may not see it, or no more than that it failed. One that is in none of the lists fails, so that whoever writes
 // it decides.
+//
+// It is no complete check. It sees the package's functions that take an error and answer an error alone. A method, a
+// function that answers a value and an error, and an error made in the middle of another function are for whoever writes
+// or reads them.
 func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 	core := newTestSidecarWorld(t).open(t).Core()
 	keeping := map[string]func(err error) error{
