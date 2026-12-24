@@ -291,6 +291,9 @@ func TestRecoverWithCodeOverUr(t *testing.T) {
 		{"another code", func(ur *testRecoveryUr) {
 			ur.refusals[sidecar.DaemonMethodRecoveryRecover] = sidecar.ErrSidecarRecoveryUnbound
 		}, SidecarCodeRecoveryCodeNotCurrent, "", 1},
+		{"too many wrong codes", func(ur *testRecoveryUr) {
+			ur.refusals[sidecar.DaemonMethodRecoveryRecover] = sidecar.ErrSidecarPassLimited
+		}, SidecarCodeRecoveryTooMany, "", 1},
 		{"a lost answer", func(ur *testRecoveryUr) { ur.drops[sidecar.DaemonMethodRecoveryRecover] = true }, SidecarCodeRecoveryRetry, "", 1},
 		{"a stopped recovery", func(ur *testRecoveryUr) {
 			ur.replies[sidecar.DaemonMethodRecoveryRecover] = &sidecar.DaemonRecoverReply{

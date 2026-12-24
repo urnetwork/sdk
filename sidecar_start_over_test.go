@@ -439,8 +439,8 @@ func (self *testSidecarStartOverRemote) call(context.Context, string, any, bool,
 	return errors.New("a start over must not reach control mode")
 }
 
-// The remote backend refuses with its own code and sends nothing to the daemon.
-func TestSidecarStartOverAsNewDeviceRefusedOnTheRemoteBackend(t *testing.T) {
+// While nobody is signed in the daemon hears nothing.
+func TestSidecarStartOverOverADaemonNeedsAPerson(t *testing.T) {
 	remote := &testSidecarStartOverRemote{}
 	app := &Sidecar{ctx: t.Context(), remote: remote}
 	callback, results := testSidecarResultCallback()
@@ -451,7 +451,7 @@ func TestSidecarStartOverAsNewDeviceRefusedOnTheRemoteBackend(t *testing.T) {
 	case <-time.After(testSidecarTimeout):
 		t.Fatal("the start over did not answer")
 	}
-	if result.Ok || result.Value != "" || result.Code != SidecarCodeStartOverLocalOnly || result.Message != errSidecarRemoteStartOver.Error() {
+	if result.Ok || result.Value != "" || result.Code != SidecarCodeStartOverNotReady {
 		t.Fatalf("the remote start over: %+v", result)
 	}
 	if calls := remote.calls.Load(); calls != 0 {
