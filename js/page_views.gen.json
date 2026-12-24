@@ -5730,6 +5730,158 @@
       "created.failed_count"
     ]
   },
+  "otherDevices": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissOutcome": {
+        "params": []
+      },
+      "loadMorePlan": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "loadPlanBefore": {
+        "params": []
+      },
+      "preview": {
+        "params": [
+          {
+            "name": "reason_id",
+            "kind": "text"
+          },
+          {
+            "name": "held_at_millis",
+            "kind": "integer"
+          },
+          {
+            "name": "since_n",
+            "kind": "integer"
+          }
+        ]
+      },
+      "previewAgain": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "revoke": {
+        "params": [
+          {
+            "name": "revocation_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setKeyOn": {
+        "params": [
+          {
+            "name": "row_key",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.state_id",
+      "rows.read_only",
+      "rows.ephemeral",
+      "rows.admitted_at_millis",
+      "rows.changed_at_millis",
+      "rows.can_revoke",
+      "revocation",
+      "revocation.version",
+      "revocation.device_key",
+      "revocation.device_name",
+      "revocation.step_id",
+      "revocation.reason_id",
+      "revocation.held_at_millis",
+      "revocation.since_n",
+      "revocation.since_at_millis",
+      "revocation.list",
+      "revocation.list.count",
+      "revocation.list.total_count",
+      "revocation.list.has_older",
+      "revocation.list.has_newer",
+      "revocation.list.older",
+      "revocation.list.newer",
+      "revocation.list.reset",
+      "revocation.list.edits",
+      "revocation.list.edits.start",
+      "revocation.list.edits.removed",
+      "revocation.list.edits.added",
+      "revocation.rows",
+      "revocation.rows.key",
+      "revocation.rows.version",
+      "revocation.rows.effect_id",
+      "revocation.rows.kind_id",
+      "revocation.rows.name",
+      "revocation.rows.id_text",
+      "revocation.rows.can_choose",
+      "revocation.rows.on",
+      "revocation.void_count",
+      "revocation.park_count",
+      "revocation.reseal_count",
+      "revocation.stands_count",
+      "revocation.key_count",
+      "revocation.key_on_count",
+      "revocation.signature_count",
+      "revocation.asks_presence",
+      "revocation.no_presence",
+      "revocation.can_revoke",
+      "revocation.refusal_id",
+      "revocation.refusal_text",
+      "outcome_id",
+      "outcome_name"
+    ],
+    "lists": {
+      "revocation.list": "revocation.rows"
+    }
+  },
   "privacy": {
     "params": [],
     "actions": {

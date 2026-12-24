@@ -39,6 +39,7 @@ test("each action of a controller the page may open is accounted for", () => {
     [{memory: {unversioned: listed.slice(1), left_out: {loadOther: "gone"}}}, /memory: loadOther is listed/],
     [{memories: {unversioned: []}}, /no OpenMemoriesViewController/],
     [{memory: {unreviewed: listed}}, /unknown field/],
+    [{memory: {unversioned: listed, frame: {words: "a secret"}}}, /memory: words is listed/],
   ] as const) {
     const path = join(directory, "views.json");
     writeFileSync(path, JSON.stringify(views));
@@ -54,9 +55,13 @@ const names = [
   "TestPageControllersPushEachChangeOnce",
   "TestPageControllersEndWithTheirMember",
   "TestPageControllersAreBoundedAndEndAtSignOut",
+  "TestPageControllersKeepTheFramesActionsFromThePage",
+  "TestPageControllersOpenBeforeTheAdmissionOnlyWhatIsMarked",
   "TestPageControllersHarnessThread",
   "TestPageControllersSessionThreadReadsTheWorkersCore",
   "TestPageControllersOfTheTableOpen",
+  "TestPageControllerPresenceTellsThePageItsCeremonyAndItsEnd",
+  "TestPageControllerPresenceWithoutAKeyHasNoCheck",
 ];
 
 test("the page Worker opens, asks, tells and ends a member's view controllers", {timeout: 900000}, () => {

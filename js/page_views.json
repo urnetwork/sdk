@@ -288,6 +288,10 @@
       "resumeExport": "a browser has no folder to export into"
     }
   },
+  "otherDevices": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "lists": {"revocation.list": "revocation.rows"}
+  },
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",

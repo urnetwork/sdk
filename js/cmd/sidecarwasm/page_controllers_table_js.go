@@ -65,6 +65,8 @@ func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
 
+func (self pageControllerListener) OtherDevicesViewChanged() { self() }
+
 func (self pageControllerListener) PlanChanged() { self() }
 
 func (self pageControllerListener) PrivacyChanged() { self() }
@@ -1701,6 +1703,64 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SearchPeople(args.text("query"))
 					case "setPrivate":
 						controller.SetPrivate(args.bool("private"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"otherDevices": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"back":           nil,
+			"choose":         {{"key", pageControllerArgText}},
+			"dismissOutcome": nil,
+			"loadMorePlan":   nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"loadPlanBefore": nil,
+			"preview":        {{"reason_id", pageControllerArgText}, {"held_at_millis", pageControllerArgInteger}, {"since_n", pageControllerArgInteger}},
+			"previewAgain":   nil,
+			"refresh":        nil,
+			"revoke":         {{"revocation_version", pageControllerArgInteger}},
+			"setKeyOn":       {{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenOtherDevicesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "dismissOutcome":
+						controller.DismissOutcome()
+					case "loadMorePlan":
+						controller.LoadMorePlan()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "loadPlanBefore":
+						controller.LoadPlanBefore()
+					case "preview":
+						controller.Preview(args.text("reason_id"), args.integer("held_at_millis"), args.integer("since_n"))
+					case "previewAgain":
+						controller.PreviewAgain()
+					case "refresh":
+						controller.Refresh()
+					case "revoke":
+						controller.Revoke(args.integer("revocation_version"))
+					case "setKeyOn":
+						controller.SetKeyOn(args.text("row_key"), args.bool("on"))
 					}
 					return nil, nil
 				},
