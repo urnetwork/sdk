@@ -166,7 +166,10 @@ func (self *testAppRole) unlock(answer func(*SidecarResult, error)) {
 	self.platform.set(func() { self.unlocks = append(self.unlocks, answer) })
 }
 
-func (self *testAppRole) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+func (self *testAppRole) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	if networkId != testAppNetworkId {
+		self.call("of " + networkId)
+	}
 	self.call(fmt.Sprintf("sign-out:%t:%t", deleteStorage, keepUnreadableStorage))
 	self.platform.set(func() { self.signOuts = append(self.signOuts, answer) })
 }

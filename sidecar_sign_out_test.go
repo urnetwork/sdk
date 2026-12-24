@@ -88,7 +88,7 @@ func TestSignOutIsNotTheDaemonsApps(t *testing.T) {
 		t.Fatalf("%+v", *storage)
 	}
 	callback, results := testSidecarResultCallback()
-	owner.signOut(true, false, callback)
+	owner.signOut(testAppNetworkId, true, false, callback)
 	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
 		t.Fatalf("%+v", *result)
 	}

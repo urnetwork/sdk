@@ -204,6 +204,10 @@ func (self *Sidecar) SignOutStorage(callback SidecarSignOutStorageCallback) {
 			}
 			defer done()
 			held, err := core.LogoutStorage(self.ctx)
+			if errors.Is(err, sidecar.ErrSidecarNoIdentity) {
+				// not in the network yet, or its enrollment was cut off: a sign-out loses no storage
+				held, err = &sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageNone}, nil
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -223,10 +227,15 @@ func (self *Sidecar) SignOutStorage(callback SidecarSignOutStorageCallback) {
 // Signs this device out of its network and erases the network from it: its keys,
 // what its agents worked on here, and its storage where deleteStorage is the
 // person's yes to that. keepUnreadableStorage is their yes to leaving storage here
-// that can't be read. Neither stands for the other. SidecarAppHost.SignOut's alone.
-func (self *Sidecar) signOut(deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
+// that can't be read. Neither stands for the other. networkId is the network of the
+// app's sign-in: where this device never got into it, what its cut-off enrollment
+// left goes. SidecarAppHost.SignOut's alone.
+func (self *Sidecar) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
 	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
+		// the zero Id for one that doesn't parse, which names none
+		signedInId, _ := sidecar.ParseId(networkId)
 		return core.LogoutWith(ctx, &sidecar.SidecarLogoutArgs{
+			NetworkId:     signedInId,
 			DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage, Origin: sidecar.SidecarActConfirmed,
 		})
 	})
