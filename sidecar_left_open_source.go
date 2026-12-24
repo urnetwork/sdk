@@ -24,6 +24,7 @@ type sidecarLeftOpenThreads interface {
 	review(ctx context.Context) (*sidecar.ThreadReview, error)
 	// as sidecarLeftOpenSource has it
 	keptCount(ctx context.Context) (int, error)
+	watchNoneHeld(told func(none bool)) Sub
 	// the member's devices' names by their ids, those that can be read
 	deviceNames(ctx context.Context) map[string]string
 	// the names of the agents that are open here by their ids
@@ -88,6 +89,11 @@ func (self *sidecarLeftOpenThreadsSource) read(ctx context.Context) (*sidecarLef
 // See sidecarLeftOpenSource.
 func (self *sidecarLeftOpenThreadsSource) keptCount(ctx context.Context) (int, error) {
 	return self.threads.keptCount(ctx)
+}
+
+// See sidecarLeftOpenSource.
+func (self *sidecarLeftOpenThreadsSource) watchNoneHeld(told func(none bool)) Sub {
+	return self.threads.watchNoneHeld(told)
 }
 
 func sidecarLeftOpenReadError(err error) error {

@@ -28,6 +28,9 @@ type testLeftOpenSource struct {
 	keptErr   error
 	keptDelay time.Duration
 	keptReads int
+	// a message that a run would send waits
+	held     bool
+	heldTold func(none bool)
 }
 
 func newTestLeftOpenSource(items ...*sidecarLeftOpenItem) *testLeftOpenSource {
@@ -181,6 +184,28 @@ func (self *testLeftOpenSource) keptCount(ctx context.Context) (int, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.kept, self.keptErr
+}
+
+func (self *testLeftOpenSource) watchNoneHeld(told func(none bool)) Sub {
+	self.stateLock.Lock()
+	self.heldTold = told
+	held := self.held
+	self.stateLock.Unlock()
+	told(!held)
+	return newSub(func() {
+		self.set(func(source *testLeftOpenSource) { source.heldTold = nil })
+	})
+}
+
+// A message that a run would send waits for the person, or no more.
+func (self *testLeftOpenSource) holds(held bool) {
+	self.stateLock.Lock()
+	self.held = held
+	told := self.heldTold
+	self.stateLock.Unlock()
+	if told != nil {
+		told(!held)
+	}
 }
 
 func (self *testLeftOpenSource) acknowledge(ctx context.Context, notice string) error {

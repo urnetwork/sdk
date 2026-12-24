@@ -401,8 +401,9 @@ type NetworkMenuSnapshot struct {
 	// unsaved work, and how many, whatever ThreadsState says
 	KeptId    string
 	KeptCount int
-	// the one leave to say that nothing is left behind: the counts and the
-	// folders were read, and there is nothing (owner decision 1273)
+	// the one leave to say that nothing is left behind: the counts, the folders
+	// and the messages that wait for the person were read, and there is nothing
+	// (owner decision 1273)
 	NothingLeft bool
 	// Even an unchanged count can represent different work. Invalidate old clicks.
 	ThreadVersion int64
@@ -515,12 +516,14 @@ type networkMenuThreads struct {
 	// a SidecarLeftOpenKept* value, and how many
 	keptId    string
 	keptCount int
+	// no message that a run would send waits for the person
+	noneHeld bool
 }
 
 // Whether nothing is left behind, as NetworkMenuSnapshot.NothingLeft.
 func (self networkMenuThreads) nothingLeft() bool {
 	return self.state == NetworkMenuThreadsReady && self.questions == 0 && self.work == 0 && self.problems == 0 &&
-		self.keptId == SidecarLeftOpenKeptNone
+		self.keptId == SidecarLeftOpenKeptNone && self.noneHeld
 }
 
 // Only display data crosses from storage. No pairing numbers or credentials.

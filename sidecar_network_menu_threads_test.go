@@ -131,6 +131,7 @@ func TestNetworkMenuReadsKeptWork(t *testing.T) {
 		readout := &networkMenuThreadReadout{publish: func(now networkMenuThreads) { shown = now }, now: networkMenuThreads{state: NetworkMenuThreadsLoading}}
 		kept, keptErr, reads := 0, errors.New("not looked into yet"), 0
 		news := make(chan struct{}, 1)
+		readout.noneHeld(true)
 		go followNetworkMenuKept(ctx, func(ctx context.Context) (int, error) {
 			reads += 1
 			return kept, keptErr
@@ -139,6 +140,7 @@ func TestNetworkMenuReadsKeptWork(t *testing.T) {
 			t.Helper()
 			time.Sleep(wait)
 			synctest.Wait()
+			want.noneHeld = true
 			if shown != want || shown.nothingLeft() != nothingLeft {
 				t.Errorf("%s: %+v, nothing left %t", what, shown, shown.nothingLeft())
 			}
@@ -157,6 +159,12 @@ func TestNetworkMenuReadsKeptWork(t *testing.T) {
 		kept = 0
 		readout.counts(networkMenuThreads{state: NetworkMenuThreadsReady, work: 1})
 		says("gone, in a while", 16*time.Second, networkMenuThreads{state: NetworkMenuThreadsReady, work: 1, keptId: SidecarLeftOpenKeptNone}, false)
+		readout.counts(networkMenuThreads{state: NetworkMenuThreadsReady})
+		says("nothing", 0, networkMenuThreads{state: NetworkMenuThreadsReady, keptId: SidecarLeftOpenKeptNone}, true)
+		readout.noneHeld(false)
+		if shown.nothingLeft() {
+			t.Error("nothing left while a message waits")
+		}
 		cancel()
 		synctest.Wait()
 		reads = 0

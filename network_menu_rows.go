@@ -78,7 +78,10 @@ const (
 	NetworkMenuLineLeftOpenKept = "left_open_kept"
 	// nothing waits there, and whether there is unsaved work can't be read
 	NetworkMenuLineLeftOpenKeptUnread = "left_open_kept_unread"
-	// nothing is left behind: both were read
+	// Left open alone: no number, and no word that there is nothing. Something
+	// else waits there, or it isn't known yet
+	NetworkMenuLineLeftOpenOther = "left_open_other"
+	// nothing is left behind: NothingLeft
 	NetworkMenuLineLeftOpenNone        = "left_open_none"
 	NetworkMenuLineLeftOpenLoading     = "left_open_loading"
 	NetworkMenuLineLeftOpenUnavailable = "left_open_unavailable"
@@ -375,7 +378,6 @@ func (self *networkMenuRows) addLeftOpen(snapshot *NetworkMenuSnapshot) {
 	case snapshot.NothingLeft:
 		open(NetworkMenuLineLeftOpenNone)
 	default:
-		// the folders aren't read yet
-		self.label(sectionId, NetworkMenuLineLeftOpenLoading)
+		open(NetworkMenuLineLeftOpenOther)
 	}
 }

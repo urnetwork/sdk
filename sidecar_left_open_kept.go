@@ -43,13 +43,14 @@ func (self sidecarLeftOpenKept) after(count int, err error) sidecarLeftOpenKept 
 func (self *sidecarLeftOpenState) nothingLeft() bool {
 	answer := self.answer
 	return answer != nil && self.read.hidden == "" && self.read.answered && !self.read.failed && !self.read.offline &&
-		answer.questionCount+answer.workCount+answer.problemCount == 0 && self.kept.id == SidecarLeftOpenKeptNone
+		answer.questionCount+answer.workCount+answer.problemCount == 0 && self.kept.id == SidecarLeftOpenKeptNone && self.noneHeld
 }
 
 // Reads them anew for a page that starts. That nothing was there when it was left isn't said again before.
 func (self *SidecarLeftOpenViewController) startKept() {
 	self.keptReading = false
 	self.change(func(state *sidecarLeftOpenState) {
+		state.noneHeld = false
 		if state.kept.id == SidecarLeftOpenKeptNone {
 			state.kept = sidecarLeftOpenKept{}
 		}

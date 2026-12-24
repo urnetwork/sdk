@@ -27,6 +27,10 @@ func TestSidecarLeftOpenTellsOfKeptWork(t *testing.T) {
 		unread := errors.New("a folder doesn't read")
 
 		tells("nothing anywhere", `"none" 0 of 0 open, nothing left true`)
+		source.holds(true)
+		tells("a message that waits", `"none" 0 of 0 open, nothing left false`)
+		source.holds(false)
+		tells("no more message", `"none" 0 of 0 open, nothing left true`)
 		source.set(func(source *testLeftOpenSource) { source.kept = 2 })
 		tells("kept by itself, without news", `"kept" 2 of 0 open, nothing left false`)
 		source.changes(testLeftOpenItem("w1"))
