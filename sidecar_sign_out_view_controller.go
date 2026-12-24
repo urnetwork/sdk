@@ -7,7 +7,12 @@ package sdk
 // sign-out removes the device from the network and deletes the network's keys here,
 // so the page first says what else goes with it: sessions whose work is saved
 // nowhere else, and the network's storage where this device holds it. That storage
-// has a question of its own, and where others use it nobody signs out here.
+// has a question of its own, and where others use it this device stays in its network.
+//
+// Nobody is held in the app, though: where the device can't leave its network now, as
+// offline, with its keys gone or while others use its storage, SignOutAndLeave signs
+// the person out of the app alone. The device stays one of theirs, and everything here
+// stays with it until they sign in again.
 //
 // Ask begins it. A device that is in no network has nothing to ask, and the answer
 // is SidecarSignOutStepDone at once. At Done the app signs the person out of itself,
@@ -17,6 +22,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -33,18 +39,20 @@ const (
 	SidecarSignOutStepAsk = "ask"
 	// "Delete this network's storage?", after it: DeleteStorageAndSignOut
 	SidecarSignOutStepStorage = "storage"
-	// others use the storage on this device. No sign-out
+	// others use the storage on this device, so it stays in the network: SignOutAndLeave
 	SidecarSignOutStepShared = "shared"
-	// the storage is being moved. No sign-out until that is finished
+	// the storage is being moved, and the same until that is finished
 	SidecarSignOutStepMoving = "moving"
 	// the storage can't be read, so nobody can tell who uses it: TryAgain, or
 	// LeaveStorageAndSignOut
 	SidecarSignOutStepUnreadable = "unreadable"
 	SidecarSignOutStepSigningOut = "signing_out"
-	// it didn't go through, by ErrorId, and nothing changed here: TryAgain
+	// it didn't go through, by ErrorId, and nothing changed here: TryAgain, or
+	// SignOutAndLeave
 	SidecarSignOutStepFailed = "failed"
-	// this device is out of its network. The app signs the person out now, and asks
-	// for no second sign-out where something waits for the next start
+	// this device is out of its network, or stays in it with everything here. The app
+	// signs the person out now, and asks for no second sign-out where something waits for
+	// the next start
 	SidecarSignOutStepDone = "done"
 )
 
@@ -198,7 +206,11 @@ func (self *SidecarSignOutViewController) read() {
 	self.show(sidecarSignOutState{stepId: SidecarSignOutStepReading})
 	sidecarViewAsk(self.sidecarView, &self.reads, self.source.read, func(read *sidecarSignOutRead, err error) {
 		if err != nil || read == nil || read.storage == nil {
-			self.show(sidecarSignOutState{stepId: SidecarSignOutStepFailed, errorId: newSidecarSignOutResult(sidecarSignOutError(err)).Code})
+			errorId := newSidecarSignOutResult(sidecarSignOutError(err)).Code
+			if errors.Is(err, errSidecarSignOutNotOpen) {
+				errorId = SidecarSignOutNotOpen
+			}
+			self.show(sidecarSignOutState{stepId: SidecarSignOutStepFailed, errorId: errorId})
 			return
 		}
 		self.show(sidecarSignOutState{stepId: read.stepId(), read: *read})
@@ -249,6 +261,16 @@ func (self *SidecarSignOutViewController) DeleteStorageAndSignOut(version int64)
 // The person's yes to leaving a storage here that can't be read.
 func (self *SidecarSignOutViewController) LeaveStorageAndSignOut(version int64) {
 	self.answer(version, SidecarSignOutStepUnreadable, func(state *sidecarSignOutState) { self.signOut(state, false, true) })
+}
+
+// The person's yes to signing out of the app alone. The device stays in the network, and
+// everything stays here.
+func (self *SidecarSignOutViewController) SignOutAndLeave(version int64) {
+	for _, stepId := range []string{SidecarSignOutStepShared, SidecarSignOutStepMoving, SidecarSignOutStepFailed} {
+		self.answer(version, stepId, func(state *sidecarSignOutState) {
+			self.show(sidecarSignOutState{stepId: SidecarSignOutStepDone})
+		})
+	}
 }
 
 // Runs act for a yes that was given to what the page still shows.

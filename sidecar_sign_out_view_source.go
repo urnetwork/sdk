@@ -11,7 +11,11 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-var errSidecarSignOutUnread = errors.New("the storage here couldn't be read")
+var (
+	errSidecarSignOutUnread = errors.New("the storage here couldn't be read")
+	// SidecarSignOutNotOpen, of the look before it
+	errSidecarSignOutNotOpen = errors.New("the sidecar on this phone can't be opened now")
+)
 
 // Sign out, for an app that hosts its Sidecar. It ends with the host, not with the
 // Sidecar, which a sign-out closes.
@@ -30,20 +34,52 @@ func (self *sidecarAppSignOutSource) enrolled() bool {
 	return self.host.account != nil && self.host.enrolledHereWithLock()
 }
 
-// The Sidecar as it is open now, nil while it isn't: one that waits for the person's unlock says nothing of what it holds.
-func (self *sidecarAppSignOutSource) owner() *Sidecar {
-	self.host.stateLock.Lock()
-	defer self.host.stateLock.Unlock()
-	if session := self.host.session; session != nil && session.shown {
-		return session.role.sidecar()
+// The app's Sidecar once it has said whose it is, by the same rules as SidecarAppHost.SignOut: while it opens this waits.
+func (self *sidecarAppSignOutSource) owner(ctx context.Context) (*Sidecar, error) {
+	changed := make(chan struct{}, 1)
+	sub := self.host.AddListener(sidecarSignOutHostListener(func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}))
+	defer sub.Close()
+	for {
+		if owner, err := self.opened(); owner != nil || err != nil {
+			return owner, err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	return nil
 }
 
-func (self *sidecarAppSignOutSource) read(ctx context.Context) (*sidecarSignOutRead, error) {
-	owner := self.owner()
-	if owner == nil {
+// The Sidecar, or why there is none now. Neither while it opens.
+func (self *sidecarAppSignOutSource) opened() (*Sidecar, error) {
+	self.host.stateLock.Lock()
+	defer self.host.stateLock.Unlock()
+	session := self.host.session
+	switch {
+	case session == nil || session.openRefusal != nil:
+		return nil, errSidecarSignOutNotOpen
+	case !session.shown && (session.unlock == sidecarAppUnlockFailed || session.unlock == sidecarAppUnlockLate):
 		return nil, sidecar.ErrSidecarStoreLocked
+	case session.kindId == sidecarAppSessionApp && session.shown:
+		return session.role.sidecar(), nil
+	}
+	return nil, nil
+}
+
+type sidecarSignOutHostListener func()
+
+func (self sidecarSignOutHostListener) HostChanged() { self() }
+
+func (self *sidecarAppSignOutSource) read(ctx context.Context) (*sidecarSignOutRead, error) {
+	owner, err := self.owner(ctx)
+	if err != nil {
+		return nil, err
 	}
 	core, done, err := owner.signOutCore()
 	if err != nil {

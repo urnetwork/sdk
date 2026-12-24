@@ -327,3 +327,40 @@ func TestSidecarSignOutOverAPageThatGoesAway(t *testing.T) {
 		view.Close()
 	})
 }
+
+// A device that can't leave its network now never holds the person in the app, and leaving it asks nothing of it.
+func TestSidecarSignOutThatLeavesEverythingHere(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		moving := testSignOutRead(SidecarSignOutStorageOwn)
+		moving.storage.Moving = true
+		for _, source := range []*testSignOutSource{
+			{now: testSignOutRead(SidecarSignOutStorageShared)}, {now: moving},
+			{err: errSidecarSignOutNotOpen}, {err: sidecar.ErrSidecarStoreLocked},
+		} {
+			view := openTestSignOutView(t, ownerCtx, source)
+			view.Ask()
+			view.step()
+			version := view.GetSnapshot().Version
+			view.SignOutAndLeave(version - 1)
+			connect.AssertNotEqual(t, view.step(), SidecarSignOutStepDone)
+			view.SignOutAndLeave(version)
+			connect.AssertEqual(t, view.step(), SidecarSignOutStepDone)
+			connect.AssertEqual(t, source.called(), "read")
+			view.Close()
+		}
+
+		// where it can leave, the yes is to that
+		source := &testSignOutSource{now: testSignOutRead(SidecarSignOutStorageNone), results: []*SidecarResult{{Code: SidecarSignOutOffline}}}
+		view := openTestSignOutView(t, ownerCtx, source)
+		view.Ask()
+		view.step()
+		view.SignOutAndLeave(view.GetSnapshot().Version)
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepAsk)
+		view.SignOut(view.GetSnapshot().Version)
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepFailed)
+		view.SignOutAndLeave(view.GetSnapshot().Version)
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepDone)
+		connect.AssertEqual(t, source.called(), "read sign_out(false,false)")
+		view.Close()
+	})
+}
