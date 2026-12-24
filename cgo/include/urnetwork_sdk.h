@@ -4753,6 +4753,7 @@ void urnet_sidecar_storage_can_set_up_mail_store(uint64_t self, urnet_sidecar_re
 void urnet_sidecar_storage_confirm_store_join(uint64_t self, const char* holder_id, const char* safety_number, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_decline_store_join(uint64_t self, const char* holder_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_export(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_storage_export_left(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_get_mail_store_receiver(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_get_store_join(uint64_t self, bool refresh, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_give_up_import(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -10262,6 +10263,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   needs_review?: boolean
  *   reviewed?: boolean
  *   running?: boolean
+ *   notice?: string
  *   readmit: SidecarDeviceList | null
  *   grace_end_millis?: number
  *   code?: string
@@ -10700,6 +10702,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cache_byte_count?: number
  *   cache_cap_byte_count?: number
  *   queued_count?: number
+ *   left_count?: number
  *   holder_reachable?: boolean
  *   migration_pending?: boolean
  *   migration_byte_count?: number

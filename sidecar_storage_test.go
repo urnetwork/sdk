@@ -185,6 +185,10 @@ func (self *testStorageBackend) giveUpImport(ctx context.Context) error {
 	return self.record("give up")
 }
 
+func (self *testStorageBackend) exportLeft(ctx context.Context, dir string) (string, error) {
+	return dir + "/kept", self.record("export left " + dir)
+}
+
 func (self *testStorageBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
 	if err := self.record("migrations"); err != nil {
 		return nil, err

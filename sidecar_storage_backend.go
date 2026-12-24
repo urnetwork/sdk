@@ -37,6 +37,7 @@ const (
 	sidecarControlMethodStorageDesignate    = "storage.designate"
 	sidecarControlMethodStorageExport       = "storage.export"
 	sidecarControlMethodStorageImport       = "storage.import"
+	sidecarControlMethodStorageLeftExport   = "storage.left.export"
 	sidecarControlMethodStorageMigrations   = "storage.migrations"
 	sidecarControlMethodStorageMigrate      = "storage.migrate"
 	sidecarControlMethodStoragePause        = "storage.pause"
@@ -179,6 +180,12 @@ type sidecarControlStorageImportReply struct {
 	Import   *struct{}                     `json:"import,omitempty"`
 	Restored string                        `json:"restored,omitempty"`
 	Refusal  *sidecarControlStorageRefusal `json:"refusal,omitempty"`
+}
+
+// storage.left.export's reply: the folder it made, or a refusal.
+type sidecarControlStorageLeftReply struct {
+	Dir     string                        `json:"dir,omitempty"`
+	Refusal *sidecarControlStorageRefusal `json:"refusal,omitempty"`
 }
 
 // The core in this process.
@@ -401,6 +408,20 @@ func (self *sidecarStorageLocalBackend) giveUpImport(ctx context.Context) error 
 	})
 }
 
+// See sidecarStorageBackend.
+func (self *sidecarStorageLocalBackend) exportLeft(ctx context.Context, dir string) (string, error) {
+	folder := ""
+	err := self.work(func() error {
+		exported, err := self.local.ExportStorageLeft(ctx, dir, sidecar.SidecarActConfirmed)
+		if err != nil {
+			return sidecarStorageLocalErr(err)
+		}
+		folder = exported.Dir
+		return nil
+	})
+	return folder, err
+}
+
 // The core's id of id, nil for nil.
 func sidecarCoreIdOf(id *Id) *sidecar.Id {
 	if id == nil {
@@ -572,4 +593,17 @@ func (self *sidecarStorageRemoteBackend) giveUpImport(ctx context.Context) error
 		return err
 	}
 	return reply.Refusal.refusal()
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) exportLeft(ctx context.Context, dir string) (string, error) {
+	reply := &sidecarControlStorageLeftReply{}
+	params := &sidecarControlStorageFolderParams{Network: self.network(), Dir: dir}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageLeftExport, params, true, reply); err != nil {
+		return "", err
+	}
+	if err := reply.Refusal.refusal(); err != nil {
+		return "", err
+	}
+	return reply.Dir, nil
 }

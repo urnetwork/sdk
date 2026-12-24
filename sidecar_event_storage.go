@@ -38,6 +38,9 @@ type SidecarStorageStatus struct {
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
+	// Changes made for a store that left this device, which its own cannot take in: they stay on it, and ExportLeft
+	// writes them out.
+	LeftCount          int32  `json:"left_count,omitempty"`
 	HolderReachable    bool   `json:"holder_reachable,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
 	MigrationByteCount int64  `json:"migration_byte_count,omitempty"`
@@ -82,6 +85,7 @@ type sidecarControlEventStorage struct {
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
+	Left            int    `json:"left,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
@@ -124,6 +128,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		LeftCount:          int32(min(max(self.Left, 0), math.MaxInt32)),
 		HolderReachable:    self.HolderReachable,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,
