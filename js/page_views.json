@@ -37,7 +37,8 @@
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
-      "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "setVisible", "showUnread", "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "handOver",
       "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents"
     ],
     "left_out": {

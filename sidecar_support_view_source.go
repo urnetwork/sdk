@@ -226,6 +226,7 @@ func sidecarSupportCountsOf(stubs []*sidecar.SupportItemStub) SidecarSupportCoun
 		}
 		counts.MessageCount += stub.Messages + stub.Replies
 		counts.UnreadCount += stub.UnreadReplies
+		counts.sawUnread(sidecarSupportUnreadItem{entry: stub.Entry, updatedMillis: stub.UpdatedMillis, count: stub.UnreadReplies})
 		switch stub.Status {
 		case "received":
 			counts.ReceivedCount += 1
