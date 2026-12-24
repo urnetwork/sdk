@@ -302,11 +302,12 @@ func (self *Sidecar) signOut(networkId string, deleteStorage bool, keepUnreadabl
 
 // Which storage this device goes on in after it started over: SidecarStorageStartOwn or
 // SidecarStorageStartJoined, and "" where it never did, goes on in the old one, or it
-// isn't certain, when the page says nothing. "" too for an app paired with ur daemon.
+// isn't certain, when the page says nothing. A daemon's is as of its last status.
 func (self *Sidecar) StorageStartId() string {
-	core, _ := self.viewBackends()
+	core, remote := self.viewBackends()
 	if core == nil {
-		return ""
+		row, _ := sidecarNetworkRowOf(remote)
+		return row.StorageStart
 	}
 	return string(core.StorageStart())
 }
