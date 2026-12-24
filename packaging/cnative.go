@@ -23,6 +23,36 @@ type cNativeIndex struct {
 	Assets  []cNativeAsset `json:"assets"`
 }
 
+// The folder of an archive that has the library a program loads.
+func runtimeDirectory(system string) string {
+	if system == "windows" {
+		return "bin"
+	}
+	return "lib"
+}
+
+// The files with which CMake finds the library in an archive.
+func writeCMakePackage(dir, system string) {
+	config := `get_filename_component(_ur_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+if(NOT TARGET urnetwork::sdk)
+  add_library(urnetwork::sdk SHARED IMPORTED)
+  set_target_properties(urnetwork::sdk PROPERTIES
+    IMPORTED_LOCATION "${_ur_prefix}/` + runtimeDirectory(system) + "/" + files[system] + `"
+    INTERFACE_INCLUDE_DIRECTORIES "${_ur_prefix}/include")
+`
+	if system == "windows" {
+		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_IMPLIB "${_ur_prefix}/lib/URnetworkSdk.lib")
+`
+	}
+	config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
+  set_target_properties(urnetwork::sdk-cpp PROPERTIES INTERFACE_LINK_LIBRARIES urnetwork::sdk)
+endif()
+`
+	textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config.cmake"), config)
+	textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config-version.cmake"),
+		fmt.Sprintf("set(PACKAGE_VERSION %q)\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\n  set(PACKAGE_VERSION_EXACT TRUE)\n  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n", packageVersion()))
+}
+
 func packageCNative() {
 	out := packageOut("cgo")
 	must(os.RemoveAll(out))
@@ -34,11 +64,7 @@ func packageCNative() {
 		dir := filepath.Join(out, "runtime", lib.Platform)
 		system, arch, ok := strings.Cut(lib.Platform, "-")
 		require(ok && files[system] != "", "invalid C runtime platform")
-		libraryDir := "lib"
-		if system == "windows" {
-			libraryDir = "bin"
-		}
-		copyFile(lib.Path, filepath.Join(dir, libraryDir, files[system]))
+		copyFile(lib.Path, filepath.Join(dir, runtimeDirectory(system), files[system]))
 		for _, name := range []string{"urnetwork_sdk.h", "urnetwork_sdk.hpp", "urnetwork_sdk.def"} {
 			copyFile(path("cgo/include", name), filepath.Join(dir, "include", name))
 		}
@@ -50,24 +76,7 @@ func packageCNative() {
 			mkdir(filepath.Join(dir, "lib"))
 			command(root, nil, "zig", "dlltool", "-m", machine, "-D", "URnetworkSdk.dll", "-d", path("cgo/include/urnetwork_sdk.def"), "-l", filepath.Join(dir, "lib/URnetworkSdk.lib"))
 		}
-		config := `get_filename_component(_ur_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
-if(NOT TARGET urnetwork::sdk)
-  add_library(urnetwork::sdk SHARED IMPORTED)
-  set_target_properties(urnetwork::sdk PROPERTIES
-    IMPORTED_LOCATION "${_ur_prefix}/` + libraryDir + "/" + files[system] + `"
-    INTERFACE_INCLUDE_DIRECTORIES "${_ur_prefix}/include")
-`
-		if system == "windows" {
-			config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_IMPLIB "${_ur_prefix}/lib/URnetworkSdk.lib")
-`
-		}
-		config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
-  set_target_properties(urnetwork::sdk-cpp PROPERTIES INTERFACE_LINK_LIBRARIES urnetwork::sdk)
-endif()
-`
-		textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config.cmake"), config)
-		textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config-version.cmake"),
-			fmt.Sprintf("set(PACKAGE_VERSION %q)\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\n  set(PACKAGE_VERSION_EXACT TRUE)\n  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n", packageVersion()))
+		writeCMakePackage(dir, system)
 		archive := "URnetworkSdk-C-" + packageVersion() + "-" + lib.Platform + ".zip"
 		p := filepath.Join(artifacts, archive)
 		zipTree(dir, p)
