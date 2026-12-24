@@ -3106,8 +3106,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"storage": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"dismissNotice": nil,
-			"refresh":       nil,
+			"dismissNotice":           nil,
+			"dismissRepositoryAnswer": nil,
+			"makeRepository":          {{"name", pageControllerArgText}, {"for_team", pageControllerArgBool}},
+			"refresh":                 nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
@@ -3123,6 +3125,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "dismissNotice":
 						controller.DismissNotice()
+					case "dismissRepositoryAnswer":
+						controller.DismissRepositoryAnswer()
+					case "makeRepository":
+						controller.MakeRepository(args.text("name"), args.bool("for_team"))
 					case "refresh":
 						controller.Refresh()
 					}

@@ -109,12 +109,16 @@ func sidecarPageAgentApprovalCardOf(request *sidecar.SidecarRequestItem, names m
 		return id.String()
 	}
 	detail := SidecarApprovalDetail{
-		KindId:      SidecarApprovalKindRequest,
-		RefusedText: sidecarShownText(request.Refused),
-		Fields:      NewSidecarApprovalFieldList(),
-		Flags:       NewStringList(),
-		Events:      NewSidecarApprovalEventList(),
-		Workers:     NewSidecarApprovalWorkerList(),
+		KindId:        SidecarApprovalKindRequest,
+		RefusedText:   sidecarShownText(request.Refused),
+		Fields:        NewSidecarApprovalFieldList(),
+		SupportFields: NewSidecarApprovalFieldList(),
+		Reasons:       NewSidecarApprovalNoteList(),
+		Warnings:      NewSidecarApprovalNoteList(),
+		Meanings:      NewSidecarApprovalNoteList(),
+		Flags:         NewStringList(),
+		Events:        NewSidecarApprovalEventList(),
+		Workers:       NewSidecarApprovalWorkerList(),
 	}
 	card := &sidecarAgentApprovalCard{sidecarApprovalCard: &sidecarApprovalCard{}}
 	if render := request.Render; render != nil {
@@ -132,17 +136,11 @@ func sidecarPageAgentApprovalCardOf(request *sidecar.SidecarRequestItem, names m
 			card.reviewRunId = card.runId
 		}
 	}
+	detail.addPage(sidecarPageApprovalPageOf(request), names)
 	// one that this device shows refused has no id
 	detail.Key = detail.KindId + ":" + detail.ApprovalId
 	card.detail = detail
-	card.row = SidecarApprovalRow{
-		Key:        detail.Key,
-		KindId:     detail.KindId,
-		ActionId:   detail.ActionId,
-		DeviceName: detail.DeviceName,
-		Refused:    detail.RefusedText != "",
-		rank:       sidecarApprovalRank(detail.KindId),
-	}
+	card.row = detail.row()
 	return card
 }
 

@@ -43,7 +43,8 @@ func (self *Api) openNetworkMenuWithDaemon(localState *LocalState, daemonSetting
 }
 
 // Opens the app's sidecar for the signed-in device. Run off the UI thread.
-// The caller closes the handle with the app screen or a session change.
+// The caller closes the handle with the app screen; a sign-out, or a sign-in
+// as another person, closes it at once.
 // No enrollment or confirmation is performed here. The daemon can require
 // presence for a change, in which case a desktop without a signer refuses it.
 func (self *Api) OpenDesktopSidecar(localState *LocalState) *Sidecar {
@@ -57,12 +58,12 @@ func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState,
 		settings = DefaultSidecarSettings()
 	}
 	jwt := self.GetByJwt()
-	networkId, knownNetwork := credentialNetworkId(jwt)
-	clientId, knownClient := desktopClientId(jwt, localState)
-	if !knownNetwork || !knownClient || ctx.Err() != nil {
+	person, knownPerson := sidecarPersonOf(jwt)
+	_, knownClient := desktopClientId(jwt, localState)
+	if !knownPerson || !knownClient || ctx.Err() != nil {
 		return nil
 	}
-	options.menuNetworkId = newId(networkId)
+	options.menuNetworkId = newId(person.networkId)
 	owner, err := newSidecarRemote(ctx, nil, settings, &options)
 	if err != nil {
 		return nil
@@ -78,15 +79,33 @@ func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState,
 		owner.Close()
 		return nil
 	}
-	var enrollment sidecar.SidecarEnrollment
-	if json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment) != nil || !enrollment.Enrolled ||
-		(enrollment.ParentClientId != "" && enrollment.ParentClientId != clientId.String()) ||
-		self.GetByJwt() != jwt || ctx.Err() != nil {
+	// Another member of the team may have left a daemon of theirs here.
+	enrollment, read := owner.readEnrollment()
+	if !read || !person.owns(&enrollment) || self.GetByJwt() != jwt || ctx.Err() != nil {
 		owner.Close()
 		return nil
 	}
 	go connect.HandleError(backend.followEvents)
+	go connect.HandleError(func() {
+		self.awaitOtherPerson(owner.ctx, person)
+		owner.Close()
+	})
 	return owner
+}
+
+// Waits until the sign-in is another person's, or nobody's, or ctx ends.
+func (self *Api) awaitOtherPerson(ctx context.Context, person sidecarPerson) {
+	for {
+		changed := self.byJwtChanged()
+		if current, ok := sidecarPersonOf(self.GetByJwt()); !ok || current != person {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		}
+	}
 }
 
 // The app's Sidecar owns the sources. The menu only subscribes while open.

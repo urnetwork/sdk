@@ -57,6 +57,23 @@ var (
 	errSidecarPresenceEvidence = errors.New("the presence key's answer is no WebAuthnEvidence")
 )
 
+// An error that says why the person's check did not pass.
+type sidecarPresenceFailure interface {
+	error
+	// a SidecarPresenceKey* value
+	presenceId() string
+}
+
+// Why the check that ended in err did not pass, a SidecarPresenceKey* value; "" for an error of another kind, and where
+// the app's signer does not say.
+func sidecarPresenceIdOf(err error) string {
+	var failure sidecarPresenceFailure
+	if errors.As(err, &failure) {
+		return failure.presenceId()
+	}
+	return ""
+}
+
 // What a revocation did, as a result names it.
 type sidecarRevokeOutcome struct {
 	// The SidecarRevoke's position; 0 while a proposal pends or a post's answer is lost.
@@ -100,6 +117,8 @@ func sidecarApprovalsCodeOf(err error) string {
 	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, sidecar.ErrSidecarApprovalUnknown),
 		errors.Is(err, sidecar.ErrDirectoryRequestDecided), errors.Is(err, sidecar.ErrSidecarRevokeProposalUnknown):
 		return SidecarCodeApprovalUnknown
+	case errors.Is(err, sidecar.ErrApprovalNotShown):
+		return SidecarCodeApprovalChanged
 	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
 		errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrApprovalOwnRequest),
 		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly):
@@ -129,6 +148,7 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		code string
 	}{
 		{sidecar.ErrSidecarApprovalUnknown, SidecarCodeApprovalUnknown},
+		{sidecar.ErrApprovalNotShown, SidecarCodeApprovalChanged},
 		{sidecar.ErrSidecarApprovalDecision, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalNotEligible, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalAuthority, SidecarCodeApprovalAuthority},
@@ -167,6 +187,7 @@ func sidecarApprovalsResultOf(value string, err error) *SidecarResult {
 	if err != nil && !strings.HasPrefix(result.Value, sidecarApprovalPendingPrefix) {
 		result.Value = ""
 		result.Code = sidecarApprovalsCodeOf(err)
+		result.presenceId = sidecarPresenceIdOf(err)
 	}
 	return result
 }

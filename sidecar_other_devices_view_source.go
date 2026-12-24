@@ -68,5 +68,5 @@ func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *Sid
 // See sidecarOtherDevicesViewSource.
 func (self *sidecarOtherDevicesCoreSource) hasPresence() bool {
 	approvals := self.owner.GetApprovals()
-	return approvals != nil && approvals.signer != nil
+	return approvals != nil && approvals.signer != nil && self.owner.ownPresenceId() != SidecarPresenceKeyLost
 }

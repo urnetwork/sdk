@@ -11383,6 +11383,21 @@
       "dismissNotice": {
         "params": []
       },
+      "dismissRepositoryAnswer": {
+        "params": []
+      },
+      "makeRepository": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "for_team",
+            "kind": "bool"
+          }
+        ]
+      },
       "refresh": {
         "params": []
       }
@@ -11440,7 +11455,44 @@
       "act_id",
       "notice_id",
       "notice_act_id",
-      "notice_text"
+      "notice_text",
+      "repositories",
+      "repositories.read",
+      "repositories.read.state",
+      "repositories.read.stale",
+      "repositories.read.can_retry",
+      "repositories.read.refreshing",
+      "repositories.read.updated_at_millis",
+      "repositories.read.error_id",
+      "repositories.rows",
+      "repositories.rows.key",
+      "repositories.rows.name",
+      "repositories.rows.address",
+      "repositories.rows.folder_name",
+      "repositories.rows.own",
+      "repositories.rows.for_team",
+      "repositories.rows.access_id",
+      "repositories.rows.made_at_millis",
+      "repositories.rows.unfinished",
+      "repositories.rows.device_name",
+      "repositories.can_make",
+      "repositories.has_team",
+      "repositories.making",
+      "repositories.answer",
+      "repositories.answer.name",
+      "repositories.answer.refusal_id",
+      "repositories.answer.resumed",
+      "repositories.answer.repository",
+      "repositories.answer.repository.key",
+      "repositories.answer.repository.name",
+      "repositories.answer.repository.address",
+      "repositories.answer.repository.folder_name",
+      "repositories.answer.repository.own",
+      "repositories.answer.repository.for_team",
+      "repositories.answer.repository.access_id",
+      "repositories.answer.repository.made_at_millis",
+      "repositories.answer.repository.unfinished",
+      "repositories.answer.repository.device_name"
     ]
   },
   "support": {

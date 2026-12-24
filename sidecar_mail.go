@@ -802,6 +802,26 @@ func (self *sidecarMailRemoteBackend) aliases(ctx context.Context) ([]*SidecarAl
 	return aliases, nil
 }
 
+// Calls on a session of its own where the backend has them, so the app's other
+// calls do not wait for a file; leave closes it.
+func (self *sidecarMailRemoteBackend) ownCall(ctx context.Context) (call func(ctx context.Context, method string, params any, reply any) error, leave func(), err error) {
+	dialer, ok := self.remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if !ok {
+		return func(ctx context.Context, method string, params any, reply any) error {
+			return self.remote.call(ctx, method, params, false, reply)
+		}, func() {}, nil
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return func(ctx context.Context, method string, params any, reply any) error {
+		return channel.call(ctx, method, params, false, reply)
+	}, func() { channel.close() }, nil
+}
+
 // See sidecarMailBackend: ur daemon's mail.send on the pairing's network (the file's comment), sent unconfirmed: I-8's
 // approval is the daemon's gate's, which no word of the app's stands in for. A send the gate holds answers
 // *sidecar.ApprovalPendingError, approval_pending:<id> to the app, and one that went its send_id; a null answer, or one

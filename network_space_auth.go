@@ -141,7 +141,7 @@ func (self *NetworkSpace) ResetLocalStateIfCurrent(snapshot *LocalAuthStateSnaps
 			if api.byJwt != "" {
 				tokenManager = api.tokenManager
 			}
-			api.byJwt = ""
+			api.setByJwtWithLock("")
 			// Reset ends the whole sign-in, including the separate credential
 			// selected for admin calls and its outstanding renewal generation.
 			api.setLoginNetworkByJwtWithLock("")

@@ -502,7 +502,7 @@ func measureDeviceRpc(t testing.TB, framed bool, direction string, size, iterati
 		TLSSocketWritesPerRPC: float64(tlsWrites) / float64(rpcs), TLSSocketBytesPerRPC: float64(tlsBytes) / float64(rpcs),
 		GCCount: after.NumGC - before.NumGC, GCPauseNS: after.PauseTotalNs - before.PauseTotalNs,
 		Before: deviceRpcBenchMemoryAt(&before), After: deviceRpcBenchMemoryAt(&after),
-		ProcessPeakRSSBytes: usageAfter.Maxrss,
+		ProcessPeakRSSBytes: int64(usageAfter.Maxrss),
 		GoVersion:           runtime.Version(), GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, GOMAXPROCS: runtime.GOMAXPROCS(0),
 	}
 	if runtime.GOOS != "darwin" {
