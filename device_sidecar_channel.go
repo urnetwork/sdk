@@ -86,8 +86,8 @@ type deviceForwardingChannel interface {
 	forwardingKeys(networkId connect.Id) (*bridge.ForwardingKeys, error)
 	// C7: the hand-off, which the component checks itself.
 	forwardingHandOff(handOff *bridge.ForwardingHandOff) error
-	// The app's witnessed pin and fork for networkId.
-	forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error
+	// The app's witnessed pin and fork for networkId, and the base it refused where that is the fork, nil otherwise.
+	forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error
 }
 
 var (
@@ -139,12 +139,12 @@ func (self *DeviceLocal) forwardingHandOff(handOff *bridge.ForwardingHandOff) er
 }
 
 // See deviceForwardingChannel.
-func (self *DeviceLocal) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *DeviceLocal) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	host, err := self.forwardingChannelHost("forwardingWitness")
 	if err != nil {
 		return err
 	}
-	return host.witness(networkId, pin, fork)
+	return host.witness(networkId, pin, fork, refused)
 }
 
 // ForwardingKeys' argument and answer on the device RPC: the network, and the encoded bridge.ForwardingKeys. RPC
@@ -162,11 +162,13 @@ type DeviceRemoteForwardingHandOff struct {
 	HandOff []byte
 }
 
-// ForwardingWitness's argument: the network, the encoded bridge.AuthPin, and whether the sidecar role found a fork.
+// ForwardingWitness's argument: the network, the encoded bridge.AuthPin, whether the sidecar role found a fork, and the
+// encoded bridge.AuthPin of the base it refused, empty for any other fork.
 type DeviceRemoteForwardingWitness struct {
 	NetworkId connect.Id
 	Pin       []byte
 	Fork      bool
+	Refused   []byte
 }
 
 // The device RPC's ForwardingKeys (the file's comment).
@@ -207,7 +209,23 @@ func (self *DeviceLocalRpc) ForwardingWitness(args *DeviceRemoteForwardingWitnes
 	if err := proto.Unmarshal(args.Pin, pin); err != nil {
 		return errors.New("the witnessed pin does not decode")
 	}
-	return self.deviceLocal.forwardingWitness(args.NetworkId, pin, args.Fork)
+	refused, err := forwardingRefusedPin(args.Refused)
+	if err != nil {
+		return err
+	}
+	return self.deviceLocal.forwardingWitness(args.NetworkId, pin, args.Fork, refused)
+}
+
+// A witness's refused base, nil where it names none.
+func forwardingRefusedPin(encoded []byte) (*bridge.AuthPin, error) {
+	if len(encoded) == 0 {
+		return nil, nil
+	}
+	refused := &bridge.AuthPin{}
+	if err := proto.Unmarshal(encoded, refused); err != nil {
+		return nil, errors.New("the refused base does not decode")
+	}
+	return refused, nil
 }
 
 // One call to the VPN component, which an older peer answers unknown without the RPC closing.
@@ -264,12 +282,18 @@ func (self *DeviceRemote) forwardingHandOff(handOff *bridge.ForwardingHandOff) e
 }
 
 // See deviceForwardingChannel.
-func (self *DeviceRemote) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *DeviceRemote) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(pin)
 	if err != nil {
 		return err
 	}
-	_, err = deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.ForwardingWitness", &DeviceRemoteForwardingWitness{NetworkId: networkId, Pin: encoded, Fork: fork})
+	args := &DeviceRemoteForwardingWitness{NetworkId: networkId, Pin: encoded, Fork: fork}
+	if refused != nil {
+		if args.Refused, err = (proto.MarshalOptions{Deterministic: true}).Marshal(refused); err != nil {
+			return err
+		}
+	}
+	_, err = deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.ForwardingWitness", args)
 	return err
 }
 

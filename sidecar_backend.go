@@ -144,6 +144,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Pin       []byte `json:"pin"`
 	Witnessed bool   `json:"witnessed"`
 	Fork      bool   `json:"fork"`
+	// The bridge.AuthPin of the base the daemon's sidecar refused, encoded; absent for any other fork.
+	Refused []byte `json:"refused,omitempty"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
 }

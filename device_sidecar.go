@@ -89,6 +89,8 @@ type deviceBridgeOwned interface {
 	SetReceivePacket(receive connect.ReceivePacketFunction)
 	Close()
 	SetFork(fork bool) error
+	// The app's sidecar role refused the base at from: a state at or past it is dropped.
+	DropState(from uint64) error
 	Decision() sidecardevice.PostureDecision
 	// The posture's decision at the clock's now, where its overdue alarm is raised (device.Bridge.DecisionNow).
 	DecisionNow() sidecardevice.PostureDecision

@@ -434,6 +434,8 @@ type sidecarForwardingWitness struct {
 	Pin       *bridge.AuthPin
 	Witnessed bool
 	Fork      bool
+	// The base the daemon's sidecar refused, nil for any other fork.
+	Refused *bridge.AuthPin
 	// Why a setup is due, a sidecar.ForwardingSetupReason's text; empty when none is.
 	SetupDue string
 }
@@ -452,5 +454,9 @@ func (self *Sidecar) relayForwardingWitness(ctx context.Context) (*sidecarForwar
 	if err := proto.Unmarshal(reply.Pin, pin); err != nil {
 		return nil, errors.New("the daemon's witnessed pin does not read")
 	}
-	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, SetupDue: reply.SetupDue}, nil
+	refused, err := forwardingRefusedPin(reply.Refused)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, Refused: refused, SetupDue: reply.SetupDue}, nil
 }
