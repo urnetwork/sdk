@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -17,9 +18,10 @@ import (
 // What the page is about now (SidecarModelTuningSnapshot.State). Keep these
 // untyped so gomobile exports them on every app platform.
 const (
-	// a tuning runs on a computer with ur, and this device is none
+	// no tuning runs where this page is: in a browser, or on a computer whose ur is
+	// from before it
 	SidecarTuningElsewhere = "elsewhere"
-	// this model can't be tuned here: WhyNot
+	// this model can't be tuned: WhyNotId
 	SidecarTuningCannot = "cannot"
 	SidecarTuningReady  = "ready"
 	// Progress says how far it is
@@ -39,6 +41,9 @@ const (
 	// the person stopped it, or ur ended while it ran: nothing paid is lost
 	SidecarTuningPauseStopped   = "stopped"
 	SidecarTuningPauseRestarted = "restarted"
+	// the person left the app, on a phone. It goes on by itself as they return, and
+	// with GoOn once the app was ended
+	SidecarTuningPauseAway = "away"
 	// the person's limit
 	SidecarTuningPauseLimit = "limit"
 	// it goes on by itself at UntilMillis, 0 when that isn't known
@@ -145,8 +150,10 @@ type SidecarTuningStart struct {
 	LikelySeconds int64 `json:"likely_seconds"`
 	MostSeconds   int64 `json:"most_seconds"`
 	// what the person allows, the suggestion at first
-	Limit    int64 `json:"limit"`
-	CanStart bool  `json:"can_start"`
+	Limit int64 `json:"limit"`
+	// the same as a field for Begin's limitText shows it at first
+	LimitText string `json:"limit_text"`
+	CanStart  bool   `json:"can_start"`
 }
 
 // The careful tasks on both sides: a text in a file that wants something else
@@ -226,8 +233,10 @@ type SidecarModelTuningSnapshot struct {
 	FullName string `json:"full_name"`
 	// a SidecarTuning* value
 	State string `json:"state"`
-	// why the model can't be tuned, in the core's words
-	WhyNot string `json:"why_not"`
+	// why the model can't be tuned: a SidecarTuningWhyNot* value, and the core's own
+	// words, "" for none
+	WhyNotId string `json:"why_not_id"`
+	WhyNot   string `json:"why_not"`
 	// a SidecarTuningPays* value, "" where it isn't known here
 	Pays     string `json:"pays"`
 	PlanName string `json:"plan_name"`
@@ -244,6 +253,11 @@ type SidecarModelTuningSnapshot struct {
 	CanGoOn    bool  `json:"can_go_on"`
 	NeedsLimit bool  `json:"needs_limit"`
 	GoOnLimit  int64 `json:"go_on_limit"`
+	// the same as a field for GoOn's limitText shows it at first
+	GoOnLimitText string `json:"go_on_limit_text"`
+	// the tuning pauses while the person is out of the app, as on a phone: say so
+	// before it starts and while it runs
+	PausesAway bool `json:"pauses_away"`
 	// also beside a pause, as the newest look had it
 	Result *SidecarTuningResult `json:"result"`
 	// OpenStart is allowed, and the form, nil while it is closed
@@ -285,11 +299,12 @@ func (self *sidecarModelTuningState) snapshot(version int64) *SidecarModelTuning
 		return snapshot
 	}
 	snapshot.Name, snapshot.FullName = sidecarModelNameOf(self.model.Provider, sidecarShownText(self.model.Model)), sidecarShownText(self.model.Model)
-	snapshot.Pays, snapshot.PlanName, snapshot.WhyNot = self.model.Pays, sidecarShownText(self.model.Plan), sidecarShownText(self.model.Why)
+	snapshot.Pays, snapshot.PlanName = self.model.Pays, sidecarShownText(self.model.Plan)
+	snapshot.WhyNotId, snapshot.WhyNot = sidecarTuningWhyNotOf(self.model), sidecarShownText(self.model.Why)
 	if row := self.model.Tuned; row != nil && row.HarnessTunedRow != nil {
 		snapshot.InUse = &SidecarTuningInUse{TuningId: row.TuningId, MeasuredDay: sidecarShownText(row.MeasuredOn), Settings: sidecarTuningSettingsOf(row.Settings), StaleId: string(row.Stale)}
 	}
-	snapshot.CanOpenStart = self.canStart()
+	snapshot.CanOpenStart, snapshot.PausesAway = self.canStart(), self.pausesAway
 	if self.busyModel != "" {
 		snapshot.BusyName = sidecarModelNameOf(self.busyProvider, sidecarShownText(self.busyModel))
 	}
@@ -307,9 +322,13 @@ func (self *sidecarModelTuningState) snapshot(version int64) *SidecarModelTuning
 
 // What the page is about.
 func (self *sidecarModelTuningState) page() string {
-	shown := self.shown
+	return sidecarTuningStateOf(self.here, self.model, self.shown)
+}
+
+// What a page says of a model, nil for none, and its newest tuning, nil for none.
+func sidecarTuningStateOf(here bool, model *tuning.ModelView, shown *tuning.View) string {
 	switch {
-	case !self.here:
+	case !here:
 		return SidecarTuningElsewhere
 	case shown != nil && shown.State == tuning.StateRunning:
 		return SidecarTuningRunning
@@ -323,10 +342,19 @@ func (self *sidecarModelTuningState) page() string {
 		return SidecarTuningNoBetter
 	case shown != nil && shown.Result != nil:
 		return SidecarTuningCantTell
-	case self.model != nil && self.model.Why != "":
+	case model != nil && model.Why != "":
 		return SidecarTuningCannot
 	}
 	return SidecarTuningReady
+}
+
+// Why a model can't be tuned, as an app's own words have it: a SidecarTuningWhyNot*
+// value. A ur from before the ids gives its words alone.
+func sidecarTuningWhyNotOf(model *tuning.ModelView) string {
+	if model.Why != "" && model.WhyId == "" {
+		return SidecarTuningWhyNotUnavailable
+	}
+	return model.WhyId
 }
 
 // Whether a tuning may start now: here, for a model that can be tuned, while none runs.
@@ -342,12 +370,12 @@ func (self *sidecarModelTuningState) showTuning(shown *tuning.View, snapshot *Si
 		progress.Used, progress.Limit = sidecarTuningAmount(shown.SpentNanoUsd), sidecarTuningAmount(shown.Limit.NanoUsd)
 	}
 	if shown.Left != nil {
-		progress.LikelyRuns, progress.LikelySeconds, progress.LikelyNanoUsd = shown.Left.LikelyRuns, shown.Left.LikelySeconds, sidecarTuningAmount(shown.Left.LikelyNanoUsd)
+		progress.LikelyRuns, progress.LikelySeconds, progress.LikelyNanoUsd = shown.Left.LikelyRuns, sidecarTuningAboutSeconds(shown.Left.LikelySeconds), sidecarTuningAboutAmount(shown.Left.LikelyNanoUsd)
 	}
 	snapshot.Progress = progress
 	if shown.State == tuning.StatePaused {
 		snapshot.PauseId, snapshot.UntilMillis = string(shown.Pause), shown.UntilMs
-		snapshot.CanGoOn = self.act == "" && self.busyModel == ""
+		snapshot.CanGoOn = self.act == "" && self.busyModel == "" && self.model.WhyId != SidecarTuningWhyNotGone
 		snapshot.NeedsLimit = shown.Pause == tuning.PauseLimit
 		snapshot.GoOnLimit = progress.Limit
 		if snapshot.NeedsLimit && shown.Left != nil {
@@ -357,6 +385,7 @@ func (self *sidecarModelTuningState) showTuning(shown *tuning.View, snapshot *Si
 			}
 			snapshot.GoOnLimit = progress.Used + min(more, math.MaxInt64-progress.Used)
 		}
+		snapshot.GoOnLimitText = sidecarTuningLimitText(charged, snapshot.GoOnLimit)
 	}
 	if shown.Result != nil && shown.State != tuning.StateRunning {
 		snapshot.Result = self.result(shown)
@@ -369,7 +398,7 @@ func (self *sidecarModelTuningState) result(shown *tuning.View) *SidecarTuningRe
 	result := &SidecarTuningResult{
 		TuningId: shown.Id.String(), Verdict: string(found.Verdict), NothingFound: found.Reason == tuning.ReasonNothingFound, CarefulLost: found.Reason == tuning.ReasonCareful,
 		Settings: NewSidecarTuningSettingList(), CanSend: done && self.act == "", SentDay: sidecarShownText(shown.SentDay),
-		CanUse: done && self.act == "" && found.Verdict == paired.Better && !self.uses(shown.Id.String()),
+		CanUse: done && self.act == "" && found.Verdict == paired.Better && !self.uses(shown.Id.String()) && self.model.WhyId != SidecarTuningWhyNotGone,
 	}
 	if before, after := found.Release, found.Tuned; before != nil && after != nil {
 		settings := after.Settings
@@ -418,8 +447,9 @@ func (self *sidecarModelTuningState) start() *SidecarTuningStart {
 	start.Charged = self.estimate.Subject.Charged()
 	start.Guess = estimate.MeasuredRuns == 0
 	start.LikelyRuns, start.MostRuns = estimate.LikelyRuns, estimate.MostRuns
-	start.LikelyNanoUsd, start.MostNanoUsd = sidecarTuningAmount(estimate.LikelyNanoUsd), sidecarTuningAmount(estimate.MostNanoUsd)
-	start.LikelySeconds, start.MostSeconds = estimate.LikelySeconds, estimate.MostSeconds
+	start.LikelyNanoUsd, start.MostNanoUsd = sidecarTuningAboutAmount(estimate.LikelyNanoUsd), sidecarTuningAboutAmount(estimate.MostNanoUsd)
+	start.LikelySeconds, start.MostSeconds = sidecarTuningAboutSeconds(estimate.LikelySeconds), sidecarTuningAboutSeconds(estimate.MostSeconds)
+	start.LimitText = sidecarTuningLimitText(start.Charged, self.limit)
 	start.CanStart = self.canStart() && !estimate.PriceUnknown && 0 < self.limit
 	return start
 }
@@ -436,6 +466,52 @@ func (self *sidecarModelTuningState) send() *SidecarTuningSend {
 		send.CanSend = self.act == "" && !self.sendRead.refreshing && !self.asksSecret
 	}
 	return send
+}
+
+// A limit as a person types it.
+func sidecarTuningLimitText(charged bool, limit int64) string {
+	if charged {
+		return sidecarUsdText(limit)
+	}
+	return strconv.FormatInt(limit, 10)
+}
+
+// A guess at an amount, no more exact than it is: rounded up to the cent, from a
+// dollar on to ten cents, and from ten dollars on to the dollar.
+func sidecarTuningAboutAmount(nanoUsd uint64) int64 {
+	amount := sidecarTuningAmount(nanoUsd)
+	unit := int64(10_000_000)
+	switch {
+	case 10_000_000_000 <= amount:
+		unit = 1_000_000_000
+	case 1_000_000_000 <= amount:
+		unit = 100_000_000
+	}
+	return sidecarTuningRoundedUp(amount, unit)
+}
+
+// A guess at a time, in a whole number of the unit that an app names: minutes,
+// ten of them from ten minutes on, hours from two hours on, and days from two
+// days on.
+func sidecarTuningAboutSeconds(seconds int64) int64 {
+	unit := int64(60)
+	switch {
+	case 48*3600 <= seconds:
+		unit = 24 * 3600
+	case 2*3600 <= seconds:
+		unit = 3600
+	case 600 <= seconds:
+		unit = 600
+	}
+	return sidecarTuningRoundedUp(max(seconds, 0), unit)
+}
+
+func sidecarTuningRoundedUp(value int64, unit int64) int64 {
+	rest := value % unit
+	if rest == 0 || math.MaxInt64-value < unit-rest {
+		return value
+	}
+	return value + unit - rest
 }
 
 // When a refused message may be sent again, 0 for not said.

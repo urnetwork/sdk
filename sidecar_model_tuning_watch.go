@@ -2,8 +2,9 @@
 
 package sdk
 
-// sidecar_model_tuning_watch.go -- the long poll that follows the tunings of a
-// computer with ur, on a session of its own apart from the page's other calls.
+// sidecar_model_tuning_watch.go -- follows the tunings: those of a computer with
+// ur by a long poll, on a session of its own apart from the page's other calls,
+// and the app's own by the same wait without one.
 
 import (
 	"context"
@@ -25,17 +26,27 @@ func defaultSidecarTuningWatchSettings() *sidecarTuningWatchSettings {
 }
 
 func (self *sidecarTuningBackend) watch(ctx context.Context, tell func(status *tuning.StatusView)) {
-	if self.remote == nil {
+	if !self.runs() {
 		return
 	}
 	settings := defaultSidecarTuningWatchSettings()
-	poll := newSidecarHarnessRemotePoll(self.remote)
-	defer poll.close()
-	params := &tuning.Params{Network: sidecarBackendNetwork(self.remote)}
+	params := &tuning.Params{}
+	read := func() (*tuning.StatusView, error) {
+		return sidecarTuningCall[tuning.StatusView](ctx, self, tuning.MethodStatus, false, params)
+	}
+	if self.here == nil {
+		poll := newSidecarHarnessRemotePoll(self.remote)
+		defer poll.close()
+		params.Network = sidecarBackendNetwork(self.remote)
+		read = func() (*tuning.StatusView, error) {
+			status := &tuning.StatusView{}
+			return status, poll.call(ctx, tuning.MethodStatus, params, status)
+		}
+	}
 	failureCount := 0
 	for ctx.Err() == nil {
-		status := &tuning.StatusView{}
-		if err := poll.call(ctx, tuning.MethodStatus, params, status); err != nil {
+		status, err := read()
+		if err != nil {
 			failureCount += 1
 			wait := settings.RetryMinInterval
 			for i := 1; i < failureCount && wait < settings.RetryMaxInterval; i += 1 {

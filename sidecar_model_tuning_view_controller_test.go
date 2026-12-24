@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -24,7 +25,9 @@ const sidecarTestTunedModel = "engy-glm-5.2"
 type sidecarTestTuning struct {
 	lock      sync.Mutex
 	elsewhere bool
+	away      bool
 	view      *tuning.ModelView
+	listed    []*tuning.ModelView
 	status    *tuning.StatusView
 	watches   []chan struct{}
 	price     *tuning.EstimateView
@@ -35,9 +38,10 @@ type sidecarTestTuning struct {
 	sendErr   error
 	delay     time.Duration
 	// each act as its method and params
-	acts       []string
-	modelCount int
-	fileCount  int
+	acts        []string
+	modelCount  int
+	modelsCount int
+	fileCount   int
 }
 
 func newSidecarTestTuning() *sidecarTestTuning {
@@ -71,6 +75,17 @@ func (self *sidecarTestTuning) tell(tunings ...*tuning.View) {
 
 func (self *sidecarTestTuning) runs() bool {
 	return !self.elsewhere
+}
+
+func (self *sidecarTestTuning) pausesAway() bool {
+	return self.away
+}
+
+func (self *sidecarTestTuning) models(ctx context.Context) ([]*tuning.ModelView, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.modelsCount += 1
+	return self.listed, self.modelErr
 }
 
 func (self *sidecarTestTuning) model(ctx context.Context, name string) (*tuning.ModelView, error) {
@@ -231,6 +246,23 @@ func (self *sidecarTestTuningPage) checkFailed(act string, reason string) *Sidec
 	return snapshot
 }
 
+// A guess looks no more exact than it is, and is never less than what it stands
+// for.
+func TestSidecarTuningGuesses(t *testing.T) {
+	for amount, want := range map[uint64]int64{
+		0: 0, 1: 10_000_000, 234_000_000: 240_000_000, 1_010_000_000: 1_100_000_000, 5_300_000_000: 5_300_000_000, 16_230_000_000: 17_000_000_000, math.MaxUint64: math.MaxInt64,
+	} {
+		if about := sidecarTuningAboutAmount(amount); about != want {
+			t.Errorf("%d reads as %d, want %d", amount, about, want)
+		}
+	}
+	for seconds, want := range map[int64]int64{-1: 0, 0: 0, 61: 120, 601: 1200, 5400: 5400, 7201: 3 * 3600, 48*3600 + 1: 72 * 3600} {
+		if about := sidecarTuningAboutSeconds(seconds); about != want {
+			t.Errorf("%d s read as %d, want %d", seconds, about, want)
+		}
+	}
+}
+
 // The form shows what a tuning costs before it starts, and starts with the limit
 // that the person typed and no other.
 func TestSidecarTuningStartsWithTheTypedLimit(t *testing.T) {
@@ -248,7 +280,7 @@ func TestSidecarTuningStartsWithTheTypedLimit(t *testing.T) {
 		page.OpenStart()
 		start := page.settle().Start
 		if start == nil || start.Read.State != SidecarReadContent || !start.Charged || !start.Guess || !start.CanStart || start.Limit != 8_000_000_000 ||
-			start.LikelyRuns != 240 || start.MostRuns != 528 || start.LikelyNanoUsd != 5_300_000_000 || start.MostNanoUsd != 11_700_000_000 || start.LikelySeconds != 5400 {
+			start.LikelyRuns != 240 || start.MostRuns != 528 || start.LikelyNanoUsd != 5_300_000_000 || start.MostNanoUsd != 12_000_000_000 || start.LikelySeconds != 5400 || start.MostSeconds != 4*3600 || start.LimitText != "8" {
 			t.Fatalf("%+v", start)
 		}
 		for _, limit := range []string{"", "0", "-3", "eight", "1,50"} {

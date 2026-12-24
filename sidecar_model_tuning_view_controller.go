@@ -6,8 +6,9 @@ package sdk
 // (the core's DESIGN-THIRD-PASS.md, 55.9): what it costs, how far it is, what it
 // found, whether the person uses it, and the page that sends a result.
 //
-// A computer with ur runs the tuning, and its daemon tells every change. A phone
-// or a page in a browser shows the person's settings in use and can go back.
+// A computer with ur runs the tuning, and its daemon tells every change. An app
+// that hosts its own Sidecar, as a phone's does, runs it itself. A page in a
+// browser shows the person's settings in use and can go back.
 // Every act names what the person saw: a tuning by its id, the file by its
 // digest, the limit as it was typed.
 
@@ -58,9 +59,13 @@ type SidecarModelTuningListener interface {
 
 type sidecarModelTuningState struct {
 	read sidecarRead
-	// where a tuning can run
-	here  bool
-	model *tuning.ModelView
+	// where a tuning can run, and whether it pauses while the person is away
+	here       bool
+	pausesAway bool
+	// the model as the list of models had it last, nil once it isn't there, and as
+	// the page has it: one that is gone stands by its tuning here
+	listed *tuning.ModelView
+	model  *tuning.ModelView
 	// the computer told its tunings: the model's newest, nil for none, and the
 	// model of another one that runs, "" for none
 	told         bool
@@ -119,7 +124,7 @@ func (self *Sidecar) OpenModelTuningViewController(api *Api, model string) *Side
 
 func newSidecarModelTuningViewController(ownerCtx context.Context, member sidecarViewMember, source sidecarTuningSource, name string, settings *sidecarViewSettings) *SidecarModelTuningViewController {
 	self := &SidecarModelTuningViewController{source: source, name: name}
-	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarModelTuningState{here: source.runs()}, sidecarViewHooks[sidecarModelTuningState]{
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarModelTuningState{here: source.runs(), pausesAway: source.pausesAway()}, sidecarViewHooks[sidecarModelTuningState]{
 		member: member,
 		left: func(state *sidecarModelTuningState) {
 			state.read.hidden = SidecarReadNotAllowed
@@ -133,9 +138,9 @@ func newSidecarModelTuningViewController(ownerCtx context.Context, member sideca
 			return self.source.model(ctx, self.name)
 		},
 		set: func(state *sidecarModelTuningState, model *tuning.ModelView) bool {
-			state.model = model
-			state.place(self.status)
-			return model == nil
+			state.listed = model
+			state.place(self.name, self.status)
+			return state.model == nil
 		},
 	}
 	self.estimateReader = &sidecarReader[sidecarModelTuningState, *tuning.EstimateView]{
@@ -201,12 +206,27 @@ func (self *SidecarModelTuningViewController) follow() {
 
 func (self *SidecarModelTuningViewController) told(status *tuning.StatusView) {
 	self.status = status
-	self.change(func(state *sidecarModelTuningState) { state.place(status) })
+	self.change(func(state *sidecarModelTuningState) {
+		if !state.read.answered {
+			// the answer shows them
+			return
+		}
+		state.place(self.name, status)
+		state.read.empty = state.model == nil
+	})
 }
 
-// Takes what the page shows out of the computer's tunings, which come newest
-// first.
-func (self *sidecarModelTuningState) place(status *tuning.StatusView) {
+// Takes what the page of the model with this name shows out of the tunings where
+// they run, which come newest first.
+func (self *sidecarModelTuningState) place(name string, status *tuning.StatusView) {
+	self.model = self.listed
+	if self.listed == nil && status != nil {
+		if i := slices.IndexFunc(status.Tunings, func(view *tuning.View) bool {
+			return view != nil && view.Subject != nil && sidecarTunedModelIs(view.Subject.Model, name)
+		}); 0 <= i {
+			self.model = sidecarTuningGoneModel(status.Tunings[i])
+		}
+	}
 	self.told, self.shown, self.busyModel, self.busyProvider = status != nil, nil, "", ""
 	if status == nil || self.model == nil {
 		return

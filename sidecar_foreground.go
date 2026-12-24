@@ -70,6 +70,7 @@ func (self *Sidecar) SetForeground(on bool) {
 		if self.foregroundHarness != nil {
 			self.foregroundHarness.setForeground(on, true)
 		}
+		self.openTunings().setForeground(on)
 		if !on {
 			local.SetForeground(false)
 		}

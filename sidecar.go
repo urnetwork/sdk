@@ -190,6 +190,9 @@ type Sidecar struct {
 	autoApprovals *SidecarAutoApprovals
 	redactions    *SidecarRedactions
 
+	// the tunings this app runs itself (sidecar_tuning_here.go), made with the first page that shows them
+	tunings *sidecarTuningHere
+
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses    *SidecarRemoteHarnesses
 	harnessPreferences *SidecarHarnessPreferences
@@ -647,6 +650,7 @@ func (self *Sidecar) Close() {
 		var storage *SidecarStorage
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
+		var tunings *sidecarTuningHere
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -665,6 +669,7 @@ func (self *Sidecar) Close() {
 			storage = self.storage
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
+			tunings = self.tunings
 			return false
 		}()
 		if alreadyClosed {
@@ -732,6 +737,8 @@ func (self *Sidecar) Close() {
 		local.Close()
 		go func() {
 			defer self.finishClose()
+			// what a tuning paid for is written down while the core still can
+			tunings.close()
 			// the instance outlives the run loop, which seals its last writes through it
 			local.CloseAndWait(context.Background())
 			self.cancel()
