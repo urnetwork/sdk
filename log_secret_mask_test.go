@@ -137,7 +137,7 @@ func TestLogSecretsAreMaskedWhereverTheyAreWritten(t *testing.T) {
 			t.Errorf("%q\n  masked again %q", masked, again)
 		}
 		// what leaves the device
-		for name, mask := range map[string]func(string) string{"export": redactor.redactLine, "upload": redactor.maskLogLine} {
+		for name, mask := range map[string]func(string) string{"export": redactor.redactLine, "raw export": redactor.maskLineSecrets, "upload": redactor.maskLogLine} {
 			if out := mask(c.line); strings.Contains(out, c.secret) {
 				t.Errorf("%s: %q keeps the secret: %q", name, c.line, out)
 			}
@@ -264,22 +264,6 @@ func testingExportedEntry(t *testing.T, options *ExportOptions, name string) str
 		t.Fatal(err)
 	}
 	return string(content)
-}
-
-// The redacted export masks a platform's log, a log file and the README alike; the
-// raw one keeps every line as it was written.
-func TestLogSecretsLeaveTheRawExportAsItIs(t *testing.T) {
-	line := "I LoginActivity: createWithUri https://ur.io/c?auth_code=" + testingLogAuthCode
-	for _, redact := range []bool{false, true} {
-		options := NewExportOptions()
-		options.Redact = redact
-		options.IncludePlatformLogs = true
-		options.AddPlatformLog("logcat.txt", line+"\n")
-		content := testingExportedEntry(t, options, "platform/logcat.txt")
-		if kept := strings.Contains(content, line); kept == redact {
-			t.Errorf("redact %t: %q", redact, content)
-		}
-	}
 }
 
 // A line without a secret costs no allocation, and a line's cost follows its

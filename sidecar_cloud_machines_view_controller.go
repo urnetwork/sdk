@@ -65,8 +65,12 @@ type SidecarCloudMachinesSnapshot struct {
 	MachineRead *SidecarReadState    `json:"machine_read"`
 	// this device keeps no key for it, or the cloud took it away: SignInHere
 	NeedsSignIn bool `json:"needs_sign_in"`
-	// this app has a browser to sign in with
+	// this app has a browser to sign in with to the cloud of the machine that is
+	// open, or to one of them
 	CanSignIn bool `json:"can_sign_in"`
+	// the page of the sign-in that runs, in the person's own browser (a
+	// SidecarSignInPage* id): in a desktop app alone, which OpenSignInPageAgain is for
+	SignInPageId string `json:"sign_in_page_id"`
 
 	// the sizes it can have, and the size and disk that Price is of: at first
 	// those it has. The disk only grows
@@ -89,12 +93,13 @@ type SidecarCloudMachinesSnapshot struct {
 // concurrent use.
 type sidecarCloudMachinesViewSource interface {
 	reading(ctx context.Context) (*sidecarCloudSetupReading, error)
-	signsIn() bool
+	signInCloudIds() []string
 	machines(ctx context.Context) ([]*SidecarCloudMachine, error)
 	machine(ctx context.Context, key string) (*SidecarCloudMachine, error)
 	price(ctx context.Context, choice SidecarCloudChoice, services []string) (*sidecarCloudPriced, error)
-	// signs in to the cloud a machine is in; errSidecarCloudLeft when they left it
-	signInTo(ctx context.Context, key string) error
+	// signs in to the cloud a machine is in; errSidecarCloudLeft when they left it.
+	// paged as signIn's
+	signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error
 	start(ctx context.Context, key string) error
 	stop(ctx context.Context, key string) error
 	resize(ctx context.Context, key string, sizeId string, diskGib int64) error
@@ -104,7 +109,9 @@ type sidecarCloudMachinesViewSource interface {
 type sidecarCloudMachinesViewState struct {
 	read     sidecarRead
 	machines []*SidecarCloudMachine
-	signsIn  bool
+
+	signInCloudIds []string
+	signInPageId   string
 
 	key         string
 	machineRead sidecarRead
@@ -138,6 +145,13 @@ func (self *sidecarCloudMachinesViewState) dropMachine() {
 	self.dropPrice()
 }
 
+func (self *sidecarCloudMachinesViewState) canSignIn() bool {
+	if self.machine == nil {
+		return len(self.signInCloudIds) != 0
+	}
+	return slices.Contains(self.signInCloudIds, self.machine.CloudId)
+}
+
 func (self *sidecarCloudMachinesViewState) canResize() bool {
 	machine := self.machine
 	return machine != nil && self.priced != nil && (self.sizeId != machine.SizeId || self.diskGib != machine.DiskByteCount>>30)
@@ -153,6 +167,9 @@ type SidecarCloudMachinesViewController struct {
 	sizes  sidecarViewAsks
 	prices sidecarViewAsks
 	acts   sidecarViewSends
+	// ends the sign-in that runs, and opens its page again; nil when none does
+	cancelSignIn   context.CancelFunc
+	openSignInPage func() bool
 }
 
 func newSidecarCloudMachinesViewController(
@@ -189,8 +206,8 @@ func (self *SidecarCloudMachinesViewController) AddListener(listener SidecarClou
 }
 
 func (self *SidecarCloudMachinesViewController) refresh(asked bool) {
-	signsIn := self.source.signsIn()
-	self.change(func(state *sidecarCloudMachinesViewState) { state.signsIn = signsIn })
+	signInCloudIds := self.source.signInCloudIds()
+	self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
 	self.reader.ask(asked)
 	self.readMachine(asked, 0)
 }
@@ -374,9 +391,14 @@ func (self *SidecarCloudMachinesViewController) SetSize(sizeId string, diskGib i
 
 // Runs one act on the machine that is open, and reads it again.
 func (self *SidecarCloudMachinesViewController) act(key string, actId string, doneId string, act func(ctx context.Context) error) {
+	self.actThen(key, actId, doneId, act, func() {})
+}
+
+// act, with ended run before its answer shows; false where it did not begin.
+func (self *SidecarCloudMachinesViewController) actThen(key string, actId string, doneId string, act func(ctx context.Context) error, ended func()) bool {
 	state := self.current()
 	if state.machine == nil && actId != SidecarCloudMachineActSignIn || state.key != key || state.actId != "" {
-		return
+		return false
 	}
 	self.open.drop()
 	self.change(func(state *sidecarCloudMachinesViewState) {
@@ -386,6 +408,7 @@ func (self *SidecarCloudMachinesViewController) act(key string, actId string, do
 	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
 		return true, act(ctx)
 	}, func(_ bool, err error) {
+		ended()
 		self.change(func(state *sidecarCloudMachinesViewState) {
 			state.actId = ""
 			refusal, refused := err.(*sidecarCloudRefusal)
@@ -411,23 +434,79 @@ func (self *SidecarCloudMachinesViewController) act(key string, actId string, do
 		self.reader.ask(false)
 		self.readMachine(false, 0)
 	})
+	return true
 }
 
 // Signs in to the machine's cloud on this device, which then keeps a key of its
 // own for it.
 func (self *SidecarCloudMachinesViewController) SignInHere(key string) {
 	self.do(func() {
-		signsIn := self.source.signsIn()
-		self.change(func(state *sidecarCloudMachinesViewState) { state.signsIn = signsIn })
-		if !signsIn {
+		signInCloudIds := self.source.signInCloudIds()
+		self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
+		if !self.current().canSignIn() {
 			self.change(func(state *sidecarCloudMachinesViewState) {
 				state.noticeId, state.noticeErrorId = SidecarCloudMachineNoticeRefused, SidecarCloudErrorNoBrowser
 			})
 			return
 		}
-		self.act(key, SidecarCloudMachineActSignIn, SidecarCloudMachineNoticeSignedIn, func(ctx context.Context) error {
-			return self.source.signInTo(ctx, key)
-		})
+		if self.cancelSignIn != nil {
+			return
+		}
+		// ends when the page closes, not when it is hidden: the browser hides it
+		left, cancel := context.WithCancel(self.ctx)
+		self.cancelSignIn = cancel
+		paged := func(open func() bool, opened bool) {
+			self.do(func() {
+				if left.Err() != nil {
+					return
+				}
+				self.openSignInPage = open
+				self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+			})
+		}
+		done := func() {
+			cancel()
+			self.cancelSignIn, self.openSignInPage = nil, nil
+			self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = SidecarSignInPageNone })
+		}
+		if !self.actThen(key, SidecarCloudMachineActSignIn, SidecarCloudMachineNoticeSignedIn, func(ctx context.Context) error {
+			ctx, end := context.WithCancel(ctx)
+			defer end()
+			defer context.AfterFunc(left, end)()
+			err := self.source.signInTo(ctx, key, paged)
+			if err != nil && left.Err() != nil {
+				err = errSidecarCloudLeft
+			}
+			return err
+		}, done) {
+			done()
+		}
+	})
+}
+
+// Leaves the sign-in that runs.
+func (self *SidecarCloudMachinesViewController) CancelSignIn() {
+	self.do(func() {
+		if self.cancelSignIn != nil {
+			self.cancelSignIn()
+		}
+	})
+}
+
+// Opens the page of the sign-in that runs once more, for a person who closed it or
+// whose browser never showed it.
+func (self *SidecarCloudMachinesViewController) OpenSignInPageAgain() {
+	self.do(func() {
+		if open := self.openSignInPage; open != nil {
+			go func() {
+				opened := open()
+				self.do(func() {
+					if self.openSignInPage != nil {
+						self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+					}
+				})
+			}()
+		}
 	})
 }
 
@@ -507,7 +586,8 @@ func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int
 		MachineKey:    state.key,
 		MachineRead:   state.machineRead.snapshot(),
 		NeedsSignIn:   state.needsSignIn,
-		CanSignIn:     state.signsIn,
+		CanSignIn:     state.canSignIn(),
+		SignInPageId:  state.signInPageId,
 		SizeIds:       NewStringList(),
 		SizeId:        state.sizeId,
 		DiskGib:       state.diskGib,

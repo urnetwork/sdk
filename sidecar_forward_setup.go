@@ -99,7 +99,9 @@ type sidecarForwarding struct {
 	// the pin and fork last sent, so a witness goes only when either moved
 	sentPinVersion uint64
 	sentFork       bool
-	sentOnce       bool
+	// the refused base's position, 0 for none
+	sentRefused uint64
+	sentOnce    bool
 	// a hand-off the component did not take, held in memory alone and handed again at each witness until it is: the
 	// device RPC was down or the component's process restarting (§18.6's after row)
 	pendingHandOff *bridge.ForwardingHandOff
@@ -372,7 +374,7 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	var pin *bridge.AuthPin
+	var pin, refused *bridge.AuthPin
 	var fork bool
 	var due string
 	if core != nil {
@@ -380,13 +382,13 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 		if err != nil {
 			return false
 		}
-		pin, fork, due = witness.Pin, witness.Fork, string(witness.SetupDue)
+		pin, fork, refused, due = witness.Pin, witness.Fork, witness.Refused, string(witness.SetupDue)
 	} else {
 		witness, err := self.relayForwardingWitness(ctx)
 		if err != nil {
 			return false
 		}
-		pin, fork, due = witness.Pin, witness.Fork, witness.SetupDue
+		pin, fork, refused, due = witness.Pin, witness.Fork, witness.Refused, witness.SetupDue
 	}
 	if !fork && pin != nil {
 		if due == "" {
@@ -408,7 +410,8 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	moved := func() bool {
 		forwarding.stateLock.Lock()
 		defer forwarding.stateLock.Unlock()
-		if forwarding.sentOnce && forwarding.sentPinVersion == pin.GetVersion() && forwarding.sentFork == fork {
+		if forwarding.sentOnce && forwarding.sentPinVersion == pin.GetVersion() && forwarding.sentFork == fork &&
+			forwarding.sentRefused == refused.GetVersion() {
 			return false
 		}
 		return true
@@ -416,12 +419,12 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	if !moved || pin == nil {
 		return false
 	}
-	if err := device.forwardingWitness(connect.Id(networkId), pin, fork); err != nil {
+	if err := device.forwardingWitness(connect.Id(networkId), pin, fork, refused); err != nil {
 		return false
 	}
 	forwarding.stateLock.Lock()
 	if forwarding.device == device {
-		forwarding.sentOnce, forwarding.sentPinVersion, forwarding.sentFork = true, pin.GetVersion(), fork
+		forwarding.sentOnce, forwarding.sentPinVersion, forwarding.sentFork, forwarding.sentRefused = true, pin.GetVersion(), fork, refused.GetVersion()
 	}
 	forwarding.stateLock.Unlock()
 	return true

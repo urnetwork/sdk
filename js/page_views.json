@@ -23,6 +23,7 @@
       "respondUi", "setAtNewest", "steer"
     ],
     "left_out": {
+      "stopAskingAway": "it lets a standing grant count again, and names nothing the person saw: an app does it",
       "answerDialog": "respondUi answers the call itself",
       "say": "prompt, steer and followUp answer the call themselves",
       "stopTurn": "abort answers the call itself"
@@ -31,6 +32,7 @@
   "sessionThread": {
     "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
     "left_out": {
+      "stopAskingAway": "this browser's agents are told by the harness operations",
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
       "followUp": "this browser's agents are told by the harness operations",
@@ -57,6 +59,7 @@
   "connections": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
     "left_out": {
+      "openSignInPageAgain": "a page runs no sign-in to a service",
       "setAppLinkHeld": "a page runs no sign-in to a service",
       "chooseService": "a page runs no sign-in to a service",
       "closeService": "a page runs no sign-in to a service",
@@ -113,6 +116,23 @@
       "setItemsCellCount", "loadNextItems", "loadPreviousItems", "refreshItems", "setItemsAtStart"
     ],
     "lists": {"items.list": "items.rows"}
+  },
+  "git": {
+    "unversioned": ["cancelAsk", "dismissNotice", "refresh"],
+    "left_out": {
+      "addHost": "add keys in the app on a phone or computer",
+      "addRepository": "add keys in the app on a phone or computer",
+      "allowOwnConnection": "add keys in the app on a phone or computer",
+      "bringKey": "add keys in the app on a phone or computer",
+      "chooseKey": "add keys in the app on a phone or computer",
+      "confirmHost": "add keys in the app on a phone or computer",
+      "makeKey": "add keys in the app on a phone or computer",
+      "removeHost": "add keys in the app on a phone or computer",
+      "removeKey": "add keys in the app on a phone or computer",
+      "removeRepository": "add keys in the app on a phone or computer",
+      "setPerson": "add keys in the app on a phone or computer",
+      "setRepositoryKey": "add keys in the app on a phone or computer"
+    }
   },
   "botRun": {
     "unversioned": [
@@ -295,12 +315,25 @@
       "getCapEffect": "a browser's cap is the core's own",
       "saveCap": "a browser's cap is the core's own",
       "setBackupOn": "a phone's backup of the store it holds",
-      "startExport": "a browser has no folder to export into",
-      "resumeExport": "a browser has no folder to export into"
+      "startExport": "the page asks its Worker for an export part by part (storage_export)",
+      "resumeExport": "an export of a browser's starts again"
     }
   },
+  "storageRestore": {
+    "unversioned": [
+      "check",
+      "goOn",
+      "refresh",
+      "restore"
+    ],
+    "frame": {
+      "goOn": "the recovery words are typed in the frame's own field",
+      "restore": "the recovery words are typed in the frame's own field"
+    },
+    "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
+  },
   "otherDevices": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -315,6 +348,16 @@
       "wroteDown": "it starts the network, which only a person's tap in the frame does"
     },
     "before_admission": "it starts the network that admits this browser"
+  },
+  "waiting": {
+    "unversioned": ["enterWords", "lookAgain", "setOffline"],
+    "left_out": {
+      "enterCode": "takes the recovery code as bytes; the frame's enterWords is the page's"
+    },
+    "frame": {
+      "enterWords": "the recovery words are the person's alone"
+    },
+    "before_admission": "it shows how this browser is let in"
   },
   "support": {
     "unversioned": [
@@ -547,6 +590,8 @@
     ],
     "left_out": {
       "attachCopy": "a page has no path to a file: its files come through file_put",
+      "attachExpected": "a page has no path to a file: its files come through file_put",
+      "expectCopy": "a page has no path to a file: its files come through file_put",
       "attachFile": "a page has no path to a file: its files come through file_put",
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
     }
@@ -600,7 +645,7 @@
     "lists": {"window": "overruns"}
   },
   "personalPlans": {
-    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
+    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
     }

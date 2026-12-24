@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -439,7 +440,7 @@ type SidecarMailComposeViewController struct {
 	// copies the files one after another
 	attaches        sidecarViewSends
 	attaching       []*sidecarMailAttaching
-	attachCount     int
+	attachCount     atomic.Int64
 	attachErrorId   string
 	attachErrorName string
 
@@ -1145,7 +1146,7 @@ func (self *SidecarMailComposeViewController) askCheck(delay time.Duration) {
 		if err != nil {
 			self.checkedDraft = nil
 			self.checked = nil
-			self.checkErrorId = sidecarMailErrorIdOf(err)
+			self.checkErrorId = sidecarMailSendErrorIdOf(err)
 		}
 		self.workOut()
 	})

@@ -2,12 +2,11 @@
 
 package sdk
 
-// sidecar_go_apps_source.go -- the Go apps of the core in this process, or of
-// the daemon that owns it.
+// sidecar_go_apps_source.go -- the Go apps where no core answers for them.
 //
-// TODO This isn't available yet: the core has no Go apps. The bridge brings them
-// (DESIGN-COMPUTE.md §58.5 and §58.6), and this file is where its calls go. Until
-// then every read says so, and nothing can be asked for.
+// TODO This isn't available yet: a daemon answers nothing of Go apps. Once it does
+// (DESIGN-COMPUTE.md §58.5 and §58.6), its calls stand in for sidecarGoAppsCore's.
+// Until then every read says so, and nothing can be asked for.
 
 import (
 	"context"
@@ -17,12 +16,12 @@ type sidecarGoAppsNoSource struct {
 	sidecarViewMember
 }
 
-func newSidecarGoAppsSource(owner *Sidecar, api *Api) sidecarGoAppsSource {
-	return sidecarGoAppsNoSource{sidecarViewMember: newSidecarViewMember(owner, api)}
-}
-
 func (self sidecarGoAppsNoSource) apps(ctx context.Context) ([]*sidecarGoApp, error) {
 	return nil, errSidecarViewNotBuilt()
+}
+
+func (self sidecarGoAppsNoSource) makeApp(ctx context.Context, name string) (string, error) {
+	return "", errSidecarViewNotBuilt()
 }
 
 func (self sidecarGoAppsNoSource) follow(changed func(key string, logOnly bool)) Sub {
@@ -37,7 +36,7 @@ func (self sidecarGoAppsNoSource) logPage(ctx context.Context, key string, devic
 	return nil, errSidecarViewNotBuilt()
 }
 
-func (self sidecarGoAppsNoSource) build(ctx context.Context, key string, addImport string) error {
+func (self sidecarGoAppsNoSource) build(ctx context.Context, key string, addModules bool) error {
 	return errSidecarViewNotBuilt()
 }
 

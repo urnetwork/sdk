@@ -18,7 +18,7 @@ func TestSidecarGoAppsBindings(t *testing.T) {
 			name:    "SidecarGoAppViewController",
 			openers: []string{"OpenGoAppViewController"},
 			actions: []string{
-				"GetSnapshotSince", "Refresh", "DismissError", "Build", "AddModule", "CancelBuild", "Run", "KeepPermission",
+				"GetSnapshotSince", "Refresh", "DismissError", "Build", "AddModules", "CancelBuild", "Run", "KeepPermission",
 				"OpenChange", "ConfirmRun", "CancelRun", "SetPublish", "Answer", "Publish", "StopGoApp", "KeepRunning",
 				"Withdraw", "SetDayBudget", "OpenPlaces", "PickPlace", "RunOn", "FindFaults", "LoadMoreFaults",
 			},

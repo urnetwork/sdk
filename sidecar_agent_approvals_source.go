@@ -21,11 +21,15 @@ func (self *Sidecar) OpenAgentApprovalsViewController(api *Api) *SidecarAgentApp
 
 // See sidecarAgentApprovalsSource. The devices' own approvals are Settings'.
 func (self *sidecarAgentApprovalsCoreSource) pending(ctx context.Context) ([]*sidecarAgentApprovalCard, error) {
-	cards, err := self.sidecarApprovalsCoreSource.pending(ctx)
+	cards, requestsErr, err := self.read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return sidecarAgentApprovalCardsOf(cards), nil
+	requests := sidecarAgentApprovalCardsOf(cards)
+	if len(requests) == 0 && requestsErr != nil {
+		return nil, requestsErr
+	}
+	return requests, nil
 }
 
 // The agents' requests among cards. Each is keyed by its bare approval id, as a run's thread names it. A request without

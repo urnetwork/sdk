@@ -234,13 +234,15 @@ func TestMailDeskRecords(t *testing.T) {
 	if _, err := source.replaceKey(t.Context(), "explicit"); err != nil {
 		t.Fatal(err)
 	}
-	if mail, err := source.readNetworkMail(t.Context()); err != nil || mail != SidecarNetworkMailOff {
-		t.Fatalf("mail is %q, %v", mail, err)
+	if mail, err := source.readNetworkMail(t.Context()); err != nil || mail.state != SidecarNetworkMailOff {
+		t.Fatalf("mail is %+v, %v", mail, err)
 	}
-	if err := source.turnOnNetworkMail(t.Context()); err != nil {
-		t.Fatal(err)
+	for _, over := range []string{"", " over it"} {
+		if err := source.turnOnNetworkMail(t.Context(), over); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if !slices.Equal(backend.actions, []string{"refresh", "preview", "apply", "replace", "status", "enable"}) {
+	if !slices.Equal(backend.actions, []string{"refresh", "preview", "apply", "replace", "status", "enable", "enable over it"}) {
 		t.Fatalf("it asked %q", backend.actions)
 	}
 }

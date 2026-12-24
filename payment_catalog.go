@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -103,10 +104,10 @@ const (
 // web copy has a family for solana alone; here every one-time crypto market is
 // one family, the market of every coin this sdk knows (crypto_pay.go).
 var (
-	subscriptionStoreStripeRe = regexp.MustCompile(`stripe`)
-	subscriptionStoreAppleRe  = regexp.MustCompile(`apple|itunes|ios|app.?store`)
-	subscriptionStoreGoogleRe = regexp.MustCompile(`google|play|android`)
-	subscriptionStoreCryptoRe = func() *regexp.Regexp {
+	subscriptionStoreStripeRe = &lazyRegexp{expression: `stripe`}
+	subscriptionStoreAppleRe  = &lazyRegexp{expression: `apple|itunes|ios|app.?store`}
+	subscriptionStoreGoogleRe = &lazyRegexp{expression: `google|play|android`}
+	subscriptionStoreCryptoRe = sync.OnceValue(func() *regexp.Regexp {
 		markets := []string{}
 		for _, coin := range cryptoAssetCoins {
 			if market := regexp.QuoteMeta(coin.market); !slices.Contains(markets, market) {
@@ -115,7 +116,7 @@ var (
 		}
 		slices.Sort(markets)
 		return regexp.MustCompile(strings.Join(markets, "|"))
-	}()
+	})
 )
 
 // ClassifySubscriptionStore maps a raw Subscription.Store id to one of the
@@ -140,7 +141,7 @@ func ClassifySubscriptionStore(store string) string {
 		return SubscriptionStoreApple
 	case subscriptionStoreGoogleRe.MatchString(s):
 		return SubscriptionStoreGoogle
-	case subscriptionStoreCryptoRe.MatchString(s):
+	case subscriptionStoreCryptoRe().MatchString(s):
 		return SubscriptionStoreCrypto
 	default:
 		return SubscriptionStoreOther

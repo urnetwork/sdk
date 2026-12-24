@@ -41,6 +41,8 @@ func (self pageControllerListener) ConnectionsViewChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
+func (self pageControllerListener) GitViewChanged() { self() }
+
 func (self pageControllerListener) HarnessesChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
@@ -113,6 +115,8 @@ func (self pageControllerListener) SkillImportChanged() { self() }
 
 func (self pageControllerListener) SkillsChanged() { self() }
 
+func (self pageControllerListener) StorageRestoreViewChanged() { self() }
+
 func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
@@ -122,6 +126,8 @@ func (self pageControllerListener) TemplateResultsChanged() { self() }
 func (self pageControllerListener) TemplatesChanged() { self() }
 
 func (self pageControllerListener) ThreadChanged() { self() }
+
+func (self pageControllerListener) WaitingChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
@@ -947,6 +953,37 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Open(args.text("key"))
 					case "openDisclosure":
 						controller.OpenDisclosure(args.text("disclosure_id"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"git": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelAsk":     nil,
+			"dismissNotice": nil,
+			"refresh":       nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGitViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelAsk":
+						controller.CancelAsk()
+					case "dismissNotice":
+						controller.DismissNotice()
 					case "refresh":
 						controller.Refresh()
 					}
@@ -2019,6 +2056,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"otherDevices": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"answer":         {{"reason_id", pageControllerArgText}},
 			"back":           nil,
 			"choose":         {{"key", pageControllerArgText}},
 			"dismissOutcome": nil,
@@ -2026,10 +2064,11 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"loadNewer":      nil,
 			"loadOlder":      nil,
 			"loadPlanBefore": nil,
-			"preview":        {{"reason_id", pageControllerArgText}, {"held_at_millis", pageControllerArgInteger}, {"since_n", pageControllerArgInteger}},
+			"preview":        {{"since_n", pageControllerArgInteger}},
 			"previewAgain":   nil,
 			"refresh":        nil,
 			"revoke":         {{"revocation_version", pageControllerArgInteger}},
+			"setHeldAt":      {{"held_at_millis", pageControllerArgInteger}},
 			"setKeyOn":       {{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -2044,6 +2083,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "answer":
+						controller.Answer(args.text("reason_id"))
 					case "back":
 						controller.Back()
 					case "choose":
@@ -2059,13 +2100,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					case "loadPlanBefore":
 						controller.LoadPlanBefore()
 					case "preview":
-						controller.Preview(args.text("reason_id"), args.integer("held_at_millis"), args.integer("since_n"))
+						controller.Preview(args.integer("since_n"))
 					case "previewAgain":
 						controller.PreviewAgain()
 					case "refresh":
 						controller.Refresh()
 					case "revoke":
 						controller.Revoke(args.integer("revocation_version"))
+					case "setHeldAt":
+						controller.SetHeldAt(args.integer("held_at_millis"))
 					case "setKeyOn":
 						controller.SetKeyOn(args.text("row_key"), args.bool("on"))
 					}
@@ -2084,6 +2127,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"connect":          {{"plan", pageControllerArgText}},
 			"disconnect":       {{"plan", pageControllerArgText}},
 			"loadMoreMachines": nil,
+			"openPageAgain":    nil,
 			"proceed":          {{"revision", pageControllerArgText}},
 			"refresh":          nil,
 			"replace":          {{"plan", pageControllerArgText}},
@@ -2117,6 +2161,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Disconnect(args.text("plan"))
 					case "loadMoreMachines":
 						controller.LoadMoreMachines()
+					case "openPageAgain":
+						controller.OpenPageAgain()
 					case "proceed":
 						controller.Proceed(args.text("revision"))
 					case "refresh":
@@ -3380,6 +3426,43 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"storageRestore": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"check":   {{"file", pageControllerArgText}},
+			"refresh": nil,
+		},
+		frame: map[string]pageControllerParams{
+			"goOn":    {{"words", pageControllerArgText}},
+			"restore": {{"words", pageControllerArgText}},
+		},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStorageRestoreViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "check":
+						controller.Check(args.text("file"))
+					case "goOn":
+						return controller.GoOn(args.text("words")), nil
+					case "refresh":
+						controller.Refresh()
+					case "restore":
+						return controller.Restore(args.text("words")), nil
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"support": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -3793,6 +3876,40 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":
 						controller.SetZone(args.text("zone"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"waiting": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"lookAgain":  nil,
+			"setOffline": {{"offline", pageControllerArgBool}},
+		},
+		frame: map[string]pageControllerParams{
+			"enterWords": {{"words", pageControllerArgText}},
+		},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenWaitingViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "enterWords":
+						return controller.EnterWords(args.text("words")), nil
+					case "lookAgain":
+						controller.LookAgain()
+					case "setOffline":
+						controller.SetOffline(args.bool("offline"))
 					}
 					return nil, nil
 				},

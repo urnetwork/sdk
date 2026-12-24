@@ -128,7 +128,7 @@ func (self *sidecarMailRemoteCompletion) sendOnApproval(ctx context.Context, dra
 	reply, err := self.completeOnApproval(ctx, scope.Network, sidecar.DaemonMethodMailOnApprovalSend, startTimeout, &sidecar.DaemonMailOnApprovalSendParams{
 		DaemonMailOnApprovalParams: *scope,
 		From:                       drafted.From, To: drafted.To, Cc: drafted.Cc, Bcc: drafted.Bcc, Subject: drafted.Subject, Text: drafted.Text,
-		InReplyTo: drafted.InReplyTo, References: drafted.References, DraftId: drafted.DraftId, Files: drafted.Files,
+		InReplyTo: drafted.InReplyTo, References: drafted.References, ReplySubject: drafted.ReplySubject, DraftId: drafted.DraftId, Files: drafted.Files,
 	}, sidecar.ErrMailSendUncertain, pending)
 	if errors.Is(err, errSidecarRemoteNoMethod) {
 		return self.send(ctx, draft)

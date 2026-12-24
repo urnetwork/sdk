@@ -253,7 +253,7 @@ func TestSidecarApprovalsViewOutcomes(t *testing.T) {
 		// the person can try again
 		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomePresence}, outcomeId: SidecarApprovalsOutcomePresence, stays: true},
 		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeNotHere}, outcomeId: SidecarApprovalsOutcomeNotHere, stays: true},
-		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, text: "why"}, outcomeId: SidecarApprovalsOutcomeRefused, stays: true},
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, support: "why"}, outcomeId: SidecarApprovalsOutcomeRefused, stays: true},
 		// a lost answer is not asked again
 		{err: errors.New("the answer was lost"), outcomeId: SidecarApprovalsOutcomeUnknown},
 	} {
@@ -264,7 +264,8 @@ func TestSidecarApprovalsViewOutcomes(t *testing.T) {
 				page.Decide(page.settled().Detail.Version, "deny")
 				snapshot := page.settled()
 				connect.AssertEqual(t, snapshot.OutcomeId, test.outcomeId)
-				connect.AssertEqual(t, snapshot.OutcomeText, test.answer.text)
+				connect.AssertEqual(t, snapshot.OutcomeText, "")
+				connect.AssertEqual(t, snapshot.OutcomeSupportText, test.answer.support)
 				connect.AssertEqual(t, snapshot.Detail != nil, test.stays)
 				connect.AssertEqual(t, snapshot.DecidingId, "")
 				connect.AssertEqual(t, len(page.source.decided), 1)

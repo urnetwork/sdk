@@ -33,6 +33,22 @@ func TestEachModuleOncePasses(t *testing.T) {
 	}
 }
 
+// A program that links the wasm runtime fails, at its path today and at a later major version's; another module of its
+// owner passes.
+func TestAWasmRuntimeFails(t *testing.T) {
+	for _, module := range []string{"github.com/tetratelabs/wazero", "github.com/tetratelabs/wazero/v2026"} {
+		dir := buildProgram(t, []string{"example.com/glog", module})
+		err := checkDirs([]string{dir})
+		if err == nil || !strings.Contains(err.Error(), module+" is linked") {
+			t.Errorf("a program linking %s answered %v", module, err)
+		}
+	}
+	dir := buildProgram(t, []string{"github.com/tetratelabs/other"})
+	if err := checkDirs([]string{dir}); err != nil {
+		t.Errorf("a program linking another module failed: %v", err)
+	}
+}
+
 // A directory without a Go binary fails: the check looked in the wrong place.
 func TestNoGoBinaryFails(t *testing.T) {
 	dir := t.TempDir()

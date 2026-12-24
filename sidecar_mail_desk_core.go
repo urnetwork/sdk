@@ -661,16 +661,7 @@ func sidecarMailRefusalOf(err error) error {
 	if errors.As(err, &readError) {
 		return &sidecarMailRefusal{code: readError.id, cause: err}
 	}
-	var refusal *sidecarControlError
-	return &sidecarMailRefusal{
-		code:  sidecarMailCodeOf(err),
-		cause: err,
-		// it was asked, and no answer came
-		unknown: errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
-			errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
-			errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
-			errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout,
-	}
+	return &sidecarMailRefusal{code: sidecarMailCodeOf(err), cause: err, unknown: sidecarMailMayBeDone(err)}
 }
 
 func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
