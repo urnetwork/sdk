@@ -127,6 +127,28 @@ func TestGoAppToolsEngineCloses(t *testing.T) {
 	}
 }
 
+// An engine whose page writes what the sdk can't read is given up, and its web view is closed before another one opens.
+func TestGoAppToolsReplacesALostEngine(t *testing.T) {
+	host := &testingGoAppHost{page: func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		engine.listener.Received([]byte("no head"))
+	}}
+	tools := newGoAppTools(host, time.Hour)
+	if _, err := tools.readManifest(testingGoAppContext(t)); !errors.Is(err, errGoAppEngineLost) {
+		t.Fatalf("an unreadable page: %v", err)
+	}
+	lost := host.engine
+	_, release := tools.hold()
+	defer release()
+	if host.engine == lost {
+		t.Error("the lost engine is used again")
+	}
+	select {
+	case <-lost.closed:
+	default:
+		t.Error("the lost engine's web view stays")
+	}
+}
+
 func TestGoAppKeptFilesHaveACeiling(t *testing.T) {
 	kept := &goAppKeptFiles{maxByteCount: 10, nameFiles: map[string][]byte{}}
 	kept.put("a", make([]byte, 4))
@@ -150,6 +172,7 @@ func TestGoAppKeptFilesHaveACeiling(t *testing.T) {
 
 // ur.io's driver, played by this test: it sends each request once the answer to the one before is there.
 type testingGoAppDriver struct {
+	run      *int
 	requests []testingGoAppRequest
 	answers  []*goAppBuildHead
 	contents [][][]byte
@@ -166,6 +189,7 @@ func (self *testingGoAppDriver) page(t *testing.T, tools func(engine *testingGoA
 	return func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
 		switch head.Type {
 		case "start":
+			self.run = head.Run
 			if head.Module != "go-build.wasm" || !strings.Contains(string(head.Areas), `"ur.build"`) {
 				t.Errorf("the engine was asked to run %s with %s", head.Module, head.Areas)
 			}
@@ -177,7 +201,7 @@ func (self *testingGoAppDriver) page(t *testing.T, tools func(engine *testingGoA
 			}
 			self.answers, self.contents, self.rests = append(self.answers, answer), append(self.contents, contents), append(self.rests, rest)
 		case "stop":
-			engine.say(&goAppMessageHead{Type: "ended", Reason: "stopped"}, nil)
+			engine.say(&goAppMessageHead{Type: "ended", Run: self.run, Reason: "stopped"}, nil)
 			return
 		default:
 			tools(engine, head, content)

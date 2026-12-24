@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -83,13 +84,13 @@ type goAppTools struct {
 	host        GoAppEngineHost
 	idleTimeout time.Duration
 	kept        *goAppKeptFiles
+	// what the last engine said is still to be downloaded. Not under stateLock: the core asks with a lock of its own held
+	missingByteCount atomic.Int64
 
 	stateLock sync.Mutex
 	engine    *goAppWebEngine
 	holdCount int
 	idleTimer *time.Timer
-	// what the last engine said is still to be downloaded
-	missingByteCount int64
 }
 
 func newGoAppTools(host GoAppEngineHost, idleTimeout time.Duration) *goAppTools {
@@ -104,7 +105,12 @@ func (self *goAppTools) hold() (engine *goAppWebEngine, release func()) {
 		self.idleTimer.Stop()
 		self.idleTimer = nil
 	}
-	if self.engine == nil || self.engine.hasEnded() {
+	if self.engine != nil && self.engine.hasEnded() {
+		// it may be the sdk that gave it up, and then the app's web view is still there
+		self.engine.close()
+		self.engine = nil
+	}
+	if self.engine == nil {
 		self.engine = openGoAppWebEngine(self.host, true)
 	}
 	self.holdCount += 1
@@ -116,7 +122,7 @@ func (self *goAppTools) release(held *goAppWebEngine) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if held == self.engine && !held.hasEnded() {
-		self.missingByteCount = held.toolsByteCount()
+		self.missingByteCount.Store(held.toolsByteCount())
 	}
 	self.holdCount -= 1
 	if self.holdCount == 0 {
@@ -142,9 +148,7 @@ func (self *goAppTools) closeIdle() {
 
 // What is still to be downloaded before the first build, as the last engine said it; 0 before there was one.
 func (self *goAppTools) toolsByteCount() int64 {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.missingByteCount
+	return self.missingByteCount.Load()
 }
 
 // The toolchain's list of itself.
