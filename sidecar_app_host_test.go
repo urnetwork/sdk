@@ -95,6 +95,8 @@ type testAppRole struct {
 	unlocks []func(*SidecarResult, error)
 	uses    []func(*SidecarResult, error)
 	closed  func()
+	// each sign-out it was asked for, which the test answers
+	signOuts []func(*SidecarResult, error)
 }
 
 func (self *testAppRole) call(call string) {
@@ -162,6 +164,11 @@ func (self *testAppRole) enroll(device Device, answer func(*SidecarResult, error
 func (self *testAppRole) unlock(answer func(*SidecarResult, error)) {
 	self.call("unlock")
 	self.platform.set(func() { self.unlocks = append(self.unlocks, answer) })
+}
+
+func (self *testAppRole) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	self.call(fmt.Sprintf("sign-out:%t:%t", deleteStorage, keepUnreadableStorage))
+	self.platform.set(func() { self.signOuts = append(self.signOuts, answer) })
 }
 
 func (self *testAppRole) use(answer func(*SidecarResult, error)) {
@@ -249,6 +256,11 @@ type testAppPlatform struct {
 	unsaved      *sidecar.SidecarUnsavedWork
 	unsavedErr   error
 	countedCount int
+	// what going on with a sign-out finds, and how often it did
+	signOutEnded   bool
+	finishErr      error
+	finishedCount  int
+	keepSignOutErr error
 }
 
 type testAppErase struct {
@@ -372,6 +384,35 @@ func (self *testAppPlatform) keepDeletedNetwork(record sidecarAppDeletedNetwork)
 
 func (self *testAppPlatform) keepsState(instance string) bool {
 	return self.phone.keepsState(instance)
+}
+
+func (self *testAppPlatform) signOuts() []sidecarAppSignOutRecord {
+	return self.phone.signOuts()
+}
+
+func (self *testAppPlatform) keepSignOut(record sidecarAppSignOutRecord) error {
+	if self.keepSignOutErr != nil {
+		return self.keepSignOutErr
+	}
+	return self.phone.keepSignOut(record)
+}
+
+func (self *testAppPlatform) dropSignOut(instance string) error {
+	return self.phone.dropSignOut(instance)
+}
+
+func (self *testAppPlatform) finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error) {
+	self.set(func() {
+		self.finishedCount += 1
+		ended, err = self.signOutEnded, self.finishErr
+	})
+	return
+}
+
+// How often it went on with a sign-out.
+func (self *testAppPlatform) finished() (count int) {
+	self.settledSet(func() { count = self.finishedCount })
+	return
 }
 
 func (self *testAppPlatform) unsavedWork(ctx context.Context, record sidecarAppDeletedNetwork) (unsaved *sidecar.SidecarUnsavedWork, err error) {

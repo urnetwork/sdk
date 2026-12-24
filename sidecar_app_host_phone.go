@@ -1,7 +1,7 @@
 //go:build !ios_extension && !js
 
 // What the app's sidecar host (sidecar_app_host.go) drives on a phone: the sdk's local Sidecar, the device's sign-in and
-// two small files an instance.
+// a few small files an instance.
 
 package sdk
 
@@ -167,28 +167,11 @@ var errSidecarAppWorkspacesUnknown = errors.New("the app didn't say where its ag
 
 const sidecarAppDeletedSuffix = ".deleted_network"
 
-// The most such a file may hold: more is none of ours.
-const sidecarAppDeletedMaxByteCount = 4 * 1024
-
-func (self *sidecarAppPhone) deletedPath(instance string) string {
-	return filepath.Join(self.settings.StateRoot, instance+sidecarAppDeletedSuffix)
-}
-
 // One that doesn't read says nothing: the server's refusal of the next sign-in there would say it again.
 func (self *sidecarAppPhone) deletedNetworks() []sidecarAppDeletedNetwork {
 	records := []sidecarAppDeletedNetwork{}
-	entries, _ := os.ReadDir(self.settings.StateRoot)
-	for _, entry := range entries {
-		instance, ok := strings.CutSuffix(entry.Name(), sidecarAppDeletedSuffix)
-		if !ok || instance == "" {
-			continue
-		}
-		encoded, err := readCrashReportFile(self.deletedPath(instance), sidecarAppDeletedMaxByteCount)
-		if err != nil {
-			continue
-		}
-		record := sidecarAppDeletedNetwork{}
-		if err := json.Unmarshal(encoded, &record); err != nil || record.NetworkId == "" {
+	for instance, record := range readSidecarAppFiles[sidecarAppDeletedNetwork](self, sidecarAppDeletedSuffix) {
+		if record.NetworkId == "" {
 			continue
 		}
 		record.instance = instance
@@ -199,27 +182,7 @@ func (self *sidecarAppPhone) deletedNetworks() []sidecarAppDeletedNetwork {
 
 // On the disk before anything of the state goes.
 func (self *sidecarAppPhone) keepDeletedNetwork(record sidecarAppDeletedNetwork) error {
-	encoded, err := json.Marshal(&record)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(self.settings.StateRoot, 0o700); err != nil {
-		return err
-	}
-	path := self.deletedPath(record.instance)
-	file, err := os.CreateTemp(self.settings.StateRoot, record.instance+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(encoded)
-	err = errors.Join(err, file.Sync(), file.Close())
-	if err == nil {
-		err = os.Rename(file.Name(), path)
-	}
-	if err != nil {
-		os.Remove(file.Name())
-	}
-	return err
+	return self.keepFileBeside(record.instance, sidecarAppDeletedSuffix, &record)
 }
 
 func (self *sidecarAppPhone) keepsState(instance string) bool {
@@ -372,6 +335,10 @@ func (self *sidecarAppLocal) enroll(device Device, answer func(*SidecarResult, e
 
 func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
 	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
+}
+
+func (self *sidecarAppLocal) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	self.owner.SignOut(deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
 }
 
 func (self *sidecarAppLocal) use(answer func(*SidecarResult, error)) {
