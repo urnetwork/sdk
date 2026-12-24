@@ -6155,6 +6155,201 @@
       "error_id"
     ]
   },
+  "modelProviders": {
+    "params": [],
+    "actions": {
+      "answer": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "ask": {
+        "params": [
+          {
+            "name": "provider",
+            "kind": "text"
+          },
+          {
+            "name": "answer",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelAnswer": {
+        "params": []
+      },
+      "clearError": {
+        "params": []
+      },
+      "closeProvider": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openProvider": {
+        "params": [
+          {
+            "name": "provider",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "can_answer",
+      "rows",
+      "rows.key",
+      "rows.name",
+      "rows.state",
+      "rows.question",
+      "rows.can_keep",
+      "rows.can_stop",
+      "rows.can_resume",
+      "rows.sending",
+      "rows.stop_unknown",
+      "rows.answered_by",
+      "rows.answer_millis",
+      "rows.overrun_count",
+      "rows.overrun_nano_usd",
+      "rows.since_answer_count",
+      "rows.latest",
+      "rows.latest.key",
+      "rows.latest.version",
+      "rows.latest.provider",
+      "rows.latest.settle_millis",
+      "rows.latest.amount_nano_usd",
+      "rows.latest.overrun_nano_usd",
+      "rows.latest.left_nano_usd",
+      "rows.latest.budget",
+      "rows.latest.agent_name",
+      "rows.latest.model",
+      "rows.latest.asked_model",
+      "question_count",
+      "stopped_count",
+      "verified_hardware",
+      "open",
+      "open.key",
+      "open.name",
+      "open.state",
+      "open.question",
+      "open.can_keep",
+      "open.can_stop",
+      "open.can_resume",
+      "open.sending",
+      "open.stop_unknown",
+      "open.answered_by",
+      "open.answer_millis",
+      "open.overrun_count",
+      "open.overrun_nano_usd",
+      "open.since_answer_count",
+      "open.latest",
+      "open.latest.key",
+      "open.latest.version",
+      "open.latest.provider",
+      "open.latest.settle_millis",
+      "open.latest.amount_nano_usd",
+      "open.latest.overrun_nano_usd",
+      "open.latest.left_nano_usd",
+      "open.latest.budget",
+      "open.latest.agent_name",
+      "open.latest.model",
+      "open.latest.asked_model",
+      "overruns_read",
+      "overruns_read.state",
+      "overruns_read.stale",
+      "overruns_read.can_retry",
+      "overruns_read.refreshing",
+      "overruns_read.updated_at_millis",
+      "overruns_read.error_id",
+      "overruns",
+      "overruns.key",
+      "overruns.version",
+      "overruns.provider",
+      "overruns.settle_millis",
+      "overruns.amount_nano_usd",
+      "overruns.overrun_nano_usd",
+      "overruns.left_nano_usd",
+      "overruns.budget",
+      "overruns.agent_name",
+      "overruns.model",
+      "overruns.asked_model",
+      "window",
+      "window.count",
+      "window.total_count",
+      "window.has_older",
+      "window.has_newer",
+      "window.older",
+      "window.newer",
+      "window.reset",
+      "window.edits",
+      "window.edits.start",
+      "window.edits.removed",
+      "window.edits.added",
+      "review",
+      "review.revision",
+      "review.provider",
+      "review.name",
+      "review.answer",
+      "review.changed",
+      "review.sending",
+      "review.moves",
+      "review.moves.model",
+      "review.moves.destination",
+      "review.move_count",
+      "review.stop_count",
+      "error_provider",
+      "error_id",
+      "notices",
+      "notices.key",
+      "notices.provider",
+      "notices.name",
+      "notices.paused",
+      "notices.again",
+      "notices.can_stop",
+      "notices.can_answer",
+      "notices.overrun",
+      "notices.overrun.key",
+      "notices.overrun.version",
+      "notices.overrun.provider",
+      "notices.overrun.settle_millis",
+      "notices.overrun.amount_nano_usd",
+      "notices.overrun.overrun_nano_usd",
+      "notices.overrun.left_nano_usd",
+      "notices.overrun.budget",
+      "notices.overrun.agent_name",
+      "notices.overrun.model",
+      "notices.overrun.asked_model"
+    ],
+    "lists": {
+      "window": "overruns"
+    }
+  },
   "modelSettings": {
     "params": [],
     "actions": {
@@ -6815,6 +7010,205 @@
     "lists": {
       "revocation.list": "revocation.rows"
     }
+  },
+  "personalPlans": {
+    "params": [],
+    "actions": {
+      "askMachine": {
+        "params": [
+          {
+            "name": "machine_key",
+            "kind": "text"
+          },
+          {
+            "name": "act",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancel": {
+        "params": []
+      },
+      "clearError": {
+        "params": []
+      },
+      "closeMachines": {
+        "params": []
+      },
+      "connect": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          }
+        ]
+      },
+      "disconnect": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadMoreMachines": {
+        "params": []
+      },
+      "proceed": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "replace": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          }
+        ]
+      },
+      "sendCode": {
+        "params": [
+          {
+            "name": "code",
+            "kind": "text"
+          }
+        ]
+      },
+      "setLimitWait": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          },
+          {
+            "name": "wait",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setMachineQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "plans",
+      "plans.key",
+      "plans.name",
+      "plans.company",
+      "plans.state",
+      "plans.account",
+      "plans.reset_millis",
+      "plans.wait_at_limit",
+      "plans.can_connect",
+      "plans.can_replace",
+      "plans.can_disconnect",
+      "plans.connect_error",
+      "plans.apps",
+      "plans.apps.key",
+      "plans.apps.device_name",
+      "plans.apps.here",
+      "plans.apps.harness",
+      "plans.apps.name",
+      "plans.apps.allowed",
+      "plans.apps_warn",
+      "plans.machines",
+      "plans.machines.key",
+      "plans.machines.name",
+      "plans.machines.local",
+      "plans.machines.enclave",
+      "plans.machines.state",
+      "plans.machines.version",
+      "plans.machines.account",
+      "plans.machines.plan",
+      "plans.machines.can_sign_in",
+      "plans.machines.can_set_up",
+      "plans.machines.can_disconnect",
+      "plans.machines.can_set_sandbox",
+      "plans.machines.sandbox",
+      "plans.machines.updated_millis",
+      "plans.machines.models",
+      "plans.machines.limits",
+      "plans.machines.limits.group",
+      "plans.machines.limits.window",
+      "plans.machines.limits.left_basis_points",
+      "plans.machines.limits.reset_millis",
+      "plans.machines.credits",
+      "plans.machines.workspace",
+      "machines_open",
+      "machines_read",
+      "machines_read.state",
+      "machines_read.stale",
+      "machines_read.can_retry",
+      "machines_read.refreshing",
+      "machines_read.updated_at_millis",
+      "machines_read.error_id",
+      "machines",
+      "machines.key",
+      "machines.name",
+      "machines.local",
+      "machines.enclave",
+      "machines.state",
+      "machines.version",
+      "machines.account",
+      "machines.plan",
+      "machines.can_sign_in",
+      "machines.can_set_up",
+      "machines.can_disconnect",
+      "machines.can_set_sandbox",
+      "machines.sandbox",
+      "machines.updated_millis",
+      "machines.models",
+      "machines.limits",
+      "machines.limits.group",
+      "machines.limits.window",
+      "machines.limits.left_basis_points",
+      "machines.limits.reset_millis",
+      "machines.credits",
+      "machines.workspace",
+      "machine_count",
+      "more_machines",
+      "step",
+      "step.revision",
+      "step.kind",
+      "step.act",
+      "step.plan",
+      "step.plan_name",
+      "step.company",
+      "step.machine_name",
+      "step.changed",
+      "step.text",
+      "step.exposed_lines",
+      "step.private_lines",
+      "step.code",
+      "step.address",
+      "step.expire_millis",
+      "step.account",
+      "step.new_account",
+      "error_act",
+      "error_plan",
+      "error_machine",
+      "error_id"
+    ]
   },
   "privacy": {
     "params": [],
@@ -7710,6 +8104,7 @@
       "proposal_problem",
       "history",
       "audience",
+      "audiences",
       "review",
       "review.version",
       "review.stage",
@@ -8921,6 +9316,7 @@
       "proposal_problem",
       "history",
       "audience",
+      "audiences",
       "review",
       "review.version",
       "review.stage",

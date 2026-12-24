@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Managed Google AI connections on a selected machine. The listener
 // receives only the address or install instructions. A relay code is a
