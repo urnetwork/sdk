@@ -7,6 +7,8 @@ package sdk
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -116,6 +118,10 @@ func TestSidecarApprovalsSourceOffersNoUnsafeDecision(t *testing.T) {
 		connect.AssertEqual(t, card.detail.CanApprove || card.detail.CanDeny || card.detail.CanRevoke, false)
 	}
 	connect.AssertEqual(t, cards[2].detail.RefusedText, "too old")
+	// one this device could not read says so by id, and there is nothing else to draw
+	connect.AssertEqual(t, cards[2].detail.Reasons.Get(0).Id, SidecarApprovalNoteRequestUnread)
+	connect.AssertEqual(t, cards[2].detail.Reasons.Get(0).Text, "too old")
+	connect.AssertEqual(t, cards[2].detail.Worded, true)
 	connect.AssertEqual(t, cards[3].detail.CanApprove, false)
 	connect.AssertEqual(t, cards[3].detail.CanDeny, true)
 }
@@ -134,5 +140,25 @@ func TestSidecarApprovalAnswers(t *testing.T) {
 		{sidecarApprovalsResultOf("", sidecar.ErrSidecarActRefused), SidecarApprovalsOutcomeRefused},
 	} {
 		connect.AssertEqual(t, sidecarApprovalAnswerOf(test.result).outcomeId, test.outcomeId)
+	}
+}
+
+// What this device can no longer show, open or check since it showed the request decides nothing: the list is read again,
+// where the reason stands by its id. The same by ur's text, which is all a daemon's refusal carries. Only a refusal
+// without such a reason has the core's own line, for support.
+func TestSidecarApprovalAnswerReadsAgain(t *testing.T) {
+	for _, err := range []error{sidecar.ErrApprovalNotShown, sidecar.ErrApprovalUnshown, sidecar.ErrApprovalDetailSealed,
+		sidecar.ErrApprovalListenName, sidecar.ErrApprovalCalendarLinkChanged} {
+		remote := &sidecarControlError{Code: int(sidecar.DaemonRpcFailed), Message: "approvals: " + err.Error()}
+		for _, refused := range []error{fmt.Errorf("%w: more", err), remote} {
+			answer := sidecarApprovalAnswerOf(sidecarApprovalsResultOf("", refused))
+			if answer.outcomeId != SidecarApprovalsOutcomeChanged || answer.support != "" {
+				t.Errorf("%v: %+v", refused, answer)
+			}
+		}
+	}
+	answer := sidecarApprovalAnswerOf(sidecarApprovalsResultOf("", fmt.Errorf("%w: why", sidecar.ErrSidecarActRefused)))
+	if answer.outcomeId != SidecarApprovalsOutcomeRefused || !strings.Contains(answer.support, "why") {
+		t.Errorf("a refusal of the network: %+v", answer)
 	}
 }

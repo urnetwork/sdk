@@ -51,9 +51,11 @@ type SidecarAgentApproval struct {
 	ReviewRunId string `json:"review_run_id"`
 	// the decision that is on its way, a SidecarDecision* value, "" for none
 	DecidingId string `json:"deciding_id"`
-	// what came of the last one, a SidecarApprovalsOutcome* value, and the core's own line for one refused
+	// what came of the last one, a SidecarApprovalsOutcome* value, whose words say it all: OutcomeText is always empty
 	OutcomeId   string `json:"outcome_id"`
 	OutcomeText string `json:"outcome_text"`
+	// one refused: the core's own line in English, for support
+	OutcomeSupportText string `json:"outcome_support_text"`
 }
 
 type SidecarAgentApprovalList struct {
@@ -117,11 +119,11 @@ type sidecarAgentApprovalsSource interface {
 
 // A request and where its decision stands. Immutable: a change is another value.
 type sidecarAgentApprovalEntry struct {
-	card        *sidecarAgentApprovalCard
-	version     int64
-	decidingId  string
-	outcomeId   string
-	outcomeText string
+	card           *sidecarAgentApprovalCard
+	version        int64
+	decidingId     string
+	outcomeId      string
+	outcomeSupport string
 }
 
 type sidecarAgentApprovalsState struct {
@@ -249,16 +251,16 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	detail.CanDeny = detail.CanDeny && isFree
 	detail.CanRevoke = false
 	return &SidecarAgentApproval{
-		Key:         self.card.key(),
-		Version:     self.version,
-		AgentId:     self.card.agentId,
-		RunId:       self.card.runId,
-		Tainted:     self.card.tainted,
-		Detail:      &detail,
-		ReviewRunId: self.card.reviewRunId,
-		DecidingId:  self.decidingId,
-		OutcomeId:   self.outcomeId,
-		OutcomeText: self.outcomeText,
+		Key:                self.card.key(),
+		Version:            self.version,
+		AgentId:            self.card.agentId,
+		RunId:              self.card.runId,
+		Tainted:            self.card.tainted,
+		Detail:             &detail,
+		ReviewRunId:        self.card.reviewRunId,
+		DecidingId:         self.decidingId,
+		OutcomeId:          self.outcomeId,
+		OutcomeSupportText: self.outcomeSupport,
 	}
 }
 
@@ -293,7 +295,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 		self.set(key, func(entry *sidecarAgentApprovalEntry) {
 			entry.decidingId = decision
 			entry.outcomeId = SidecarApprovalsOutcomeNone
-			entry.outcomeText = ""
+			entry.outcomeSupport = ""
 		})
 		card := entry.card
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
@@ -313,7 +315,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			}
 			self.set(key, func(entry *sidecarAgentApprovalEntry) {
 				entry.outcomeId = answer.outcomeId
-				entry.outcomeText = answer.text
+				entry.outcomeSupport = answer.support
 				if answer.outcomeId != SidecarApprovalsOutcomeUnknown {
 					entry.decidingId = ""
 				}
