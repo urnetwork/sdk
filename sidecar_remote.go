@@ -55,6 +55,8 @@ type sidecarRemoteOptions struct {
 	// A tray opening selects only this network and starts its events after
 	// checking enrollment. It never falls back to the daemon's first network.
 	menuNetworkId *Id
+	// The person the app is signed in as, asked at each call that names them. Nil names nobody.
+	memberOf func() sidecar.Id
 	// Nil: the instance's control socket (sidecarDaemonControlDial).
 	dial sidecarControlDial
 	// Nil: defaultSidecarRemoteSettings.
@@ -147,6 +149,7 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		components:         map[string]sidecar.SidecarComponent{},
 		componentFactoryOf: noFactory,
 		disclosures:        disclosures,
+		memberOf:           options.memberOf,
 	}
 	self.deviceNames = newSidecarDeviceNameStore(self)
 	self.ctx = withSidecarStorageFailure(cancelCtx, nil, self.deviceNames.nameOf)
@@ -266,6 +269,9 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			Migration:       storage.Migration,
 			Paired:          storage.Paired,
 			PairingPending:  storage.PairingPending,
+			Switching:       storage.Switching,
+			SwitchingWaits:  storage.SwitchingWaits,
+			FinishingWrites: storage.FinishingWrites,
 		}
 	}
 	return core

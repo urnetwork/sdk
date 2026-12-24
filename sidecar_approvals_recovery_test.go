@@ -65,9 +65,16 @@ func (self *testRecoveryCodeAuthority) CurrentBinding(memberId sidecar.Id) *brid
 	return nil
 }
 
-// The local SDK signs exactly the binding of the returned words at the
-// network's anchor. The test keeps each secret in memory and prints none of it.
-func TestCreateRecoveryCodeBindsLocalAppWords(t *testing.T) {
+// The app that runs its core and the app of ur daemon each sign exactly the
+// binding of the returned words at the network's anchor, under the app's own
+// presence key. The test keeps each secret in memory and prints none of it.
+func TestCreateRecoveryCodeBindsTheAppsWordsOverBothBackends(t *testing.T) {
+	for _, over := range testRecoveryBackends {
+		t.Run(over, func(t *testing.T) { testCreateRecoveryCodeBindsTheAppsWords(t, over) })
+	}
+}
+
+func testCreateRecoveryCodeBindsTheAppsWords(t *testing.T, over string) {
 	signer := newTestPresenceSigner(t)
 	local, authority, api := newTestApprovalsSidecar(t, signer)
 	core := local.Core()
@@ -78,12 +85,12 @@ func TestCreateRecoveryCodeBindsLocalAppWords(t *testing.T) {
 	authority.covered[bridge.SignedType_SIGNED_RECOVERY_REBIND] = true
 	authority.stateLock.Unlock()
 	signer.postCount = api.postCount
-	approvals := local.GetApprovals()
+	approvals := testRecoveryApprovals(t, over, local, signer)
 
 	checkResult := func(result *SidecarResult, posted *bridge.Signed, typ bridge.SignedType, header *bridge.StatementHeader, sealed, keyHash []byte) {
 		t.Helper()
 		if result == nil || !result.Ok || result.Code != "" {
-			t.Fatal("the local SDK did not return a recovery code")
+			t.Fatal("the SDK did not return a recovery code")
 		}
 		code, err := sidecar.ParseRecoveryCode(result.Value)
 		if err != nil {
@@ -150,10 +157,16 @@ func TestCreateRecoveryCodeBindsLocalAppWords(t *testing.T) {
 }
 
 func TestCreateRecoveryCodeDoesNotSignWithoutPresence(t *testing.T) {
+	for _, over := range testRecoveryBackends {
+		t.Run(over, func(t *testing.T) { testCreateRecoveryCodeDoesNotSignWithoutPresence(t, over) })
+	}
+}
+
+func testCreateRecoveryCodeDoesNotSignWithoutPresence(t *testing.T, over string) {
 	signer := newTestPresenceSigner(t)
 	signer.mode = testPresenceRefuse
 	local, authority, api := newTestApprovalsSidecar(t, signer)
-	approvals := local.GetApprovals()
+	approvals := testRecoveryApprovals(t, over, local, signer)
 
 	unready := awaitTestApprovalsResult(t, approvals.CreateRecoveryCode)
 	if unready == nil || unready.Ok || unready.Value != "" || unready.Code != SidecarCodeFailedPrecondition {
@@ -182,27 +195,6 @@ func TestCreateRecoveryCodeDoesNotSignWithoutPresence(t *testing.T) {
 	}
 	if len(signer.asked()) != 1 || api.postCount() != 0 {
 		t.Fatal("nil callback or refused presence attempted a binding")
-	}
-}
-
-func TestCreateRecoveryCodeDoesNotUseRemoteControl(t *testing.T) {
-	socket := testRemoteSocketPath(t)
-	daemon := newTestRemoteDaemon(t, socket)
-	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-		if request.Method != sidecarControlMethodDevicesList {
-			return nil, nil, false
-		}
-		return map[string]any{"devices": []string{}}, nil, true
-	}
-	daemon.start()
-	approvals := openTestRemoteApprovals(t, socket, nil)
-	if devices := approvals.GetDevices(); devices == nil || devices.Len() != 0 {
-		t.Fatal("remote control did not establish a working connection")
-	}
-	before := len(daemon.seen())
-	denied := awaitTestApprovalsResult(t, approvals.CreateRecoveryCode)
-	if denied == nil || denied.Ok || denied.Value != "" || denied.Code != SidecarCodeFailedPrecondition || len(daemon.seen()) != before {
-		t.Fatal("remote mode did not refuse recovery code creation without a control request")
 	}
 }
 

@@ -118,14 +118,21 @@ func (self *testOtherDevices) settled() *SidecarOtherDevicesSnapshot {
 // The plan of the one device for ask, as it is shown.
 func (self *testOtherDevices) planned(reasonId string, heldAtMillis int64) *SidecarDeviceRevocation {
 	self.Choose(self.key)
-	self.Preview(reasonId, heldAtMillis, 0)
+	self.ask(reasonId, heldAtMillis, 0)
 	return self.settled().Revocation
+}
+
+// The person's answers and the plan for them.
+func (self *testOtherDevices) ask(reasonId string, heldAtMillis int64, sinceN int64) {
+	self.Answer(reasonId)
+	self.SetHeldAt(heldAtMillis)
+	self.Preview(sinceN)
 }
 
 func testOtherDevicesShown(t *testing.T, test func(t *testing.T, page *testOtherDevices)) {
 	t.Helper()
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		device := &SidecarDevice{SidecarId: NewId(), Name: "Old phone", State: SidecarDeviceLive, LastChangeMillis: 5}
+		device := &SidecarDevice{SidecarId: NewId(), Name: "Old phone", State: SidecarDeviceLive, AdmittedMillis: 5}
 		page := &testOtherDevices{
 			source: &testOtherDevicesSource{
 				list:     []*SidecarDevice{{SidecarId: NewId(), Name: "This one", This: true, State: SidecarDeviceLive}, device},
@@ -171,6 +178,19 @@ func TestSidecarOtherDevicesRows(t *testing.T) {
 	connect.AssertEqual(t, rows[0].Name, "a b")
 	connect.AssertEqual(t, rows[0].CanRevoke, false)
 	connect.AssertEqual(t, others.thisId, this.SidecarId.String())
+	for reason, canReport := range map[string]bool{
+		SidecarRevokeLost: true, sidecarRevokedRemoved: true, SidecarRevokeCompromise: false, "unpaired": false, "reaped": false, "": false,
+	} {
+		rows, _, err := sidecarOtherDeviceRowsOf([]*SidecarDevice{this, {SidecarId: NewId(), State: SidecarDeviceRevoked, RevokeReason: reason}})
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, rows[0].CanRevoke, canReport)
+	}
+	// the order is the day they were added: a key change says nothing
+	first := &SidecarOtherDeviceRow{Key: "first", StateId: SidecarDeviceLive, AdmittedAtMillis: 1}
+	second := &SidecarOtherDeviceRow{Key: "second", StateId: SidecarDeviceStale, AdmittedAtMillis: 2}
+	gone := &SidecarOtherDeviceRow{Key: "gone", StateId: SidecarDeviceRevoked, AdmittedAtMillis: 3}
+	connect.AssertEqual(t, compareSidecarOtherDeviceRows(first, second) < 0, true)
+	connect.AssertEqual(t, compareSidecarOtherDeviceRows(gone, first) < 0, true)
 	for name, devices := range map[string][]*SidecarDevice{
 		"without this device":       {other},
 		"nothing":                   {},
@@ -186,6 +206,142 @@ func TestSidecarOtherDevicesRows(t *testing.T) {
 	}
 }
 
+// Whether the person still has the device is their answer: no app can remove one
+// without it, and none finds an answer already given.
+func TestSidecarOtherDevicesNothingGoesWithoutAnAnswer(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		nothing := func(reasonId string) {
+			t.Helper()
+			page.Preview(0)
+			page.PreviewAgain()
+			asked := page.settled().Revocation
+			page.Revoke(asked.Version)
+			asked = page.settled().Revocation
+			connect.AssertEqual(t, asked.StepId, SidecarRevokeStepReason)
+			connect.AssertEqual(t, asked.ReasonId, reasonId)
+			connect.AssertEqual(t, asked.CanPreview, false)
+			connect.AssertEqual(t, asked.CanRevoke, false)
+			connect.AssertEqual(t, len(page.source.asks), 0)
+			connect.AssertEqual(t, len(page.source.revoked), 0)
+		}
+		page.Choose(page.key)
+		nothing("")
+		// a time is no answer, and neither is a word that isn't one
+		page.SetHeldAt(1000)
+		page.Answer("")
+		page.Answer("removed")
+		nothing("")
+		page.Back()
+
+		// lost or stolen needs to know since when
+		page.Choose(page.key)
+		page.Answer(SidecarRevokeCompromise)
+		page.SetHeldAt(0)
+		page.SetHeldAt(-1)
+		nothing(SidecarRevokeCompromise)
+
+		// the answer can be changed until there is a plan, and the plan is the last one's
+		page.SetHeldAt(1000)
+		page.Answer(SidecarRevokeLost)
+		connect.AssertEqual(t, page.settled().Revocation.CanPreview, true)
+		page.Preview(3)
+		plan := page.settled().Revocation
+		connect.AssertEqual(t, plan.StepId, SidecarRevokeStepPlan)
+		connect.AssertEqual(t, page.source.asks[0], sidecarRevokeAsk{reason: SidecarRevokeLost})
+		page.Answer(SidecarRevokeCompromise)
+		page.SetHeldAt(1000)
+		connect.AssertEqual(t, page.settled().Revocation.ReasonId, SidecarRevokeLost)
+
+		// one device's answer is not the next one's
+		page.Back()
+		connect.AssertEqual(t, page.settled().Revocation.ReasonId, SidecarRevokeLost)
+		page.Back()
+		page.Choose(page.key)
+		connect.AssertEqual(t, page.settled().Revocation.ReasonId, "")
+	})
+}
+
+// A device that went the ordinary way can still be reported as lost or stolen,
+// and as nothing else.
+func TestSidecarOtherDevicesReportsARemovedDevice(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() {
+			removed := *page.source.list[1]
+			removed.State, removed.RevokeReason = SidecarDeviceRevoked, SidecarRevokeLost
+			page.source.list = []*SidecarDevice{page.source.list[0], &removed}
+		})
+		page.Refresh()
+		page.settled()
+		connect.AssertEqual(t, page.devices.rows[0].CanRevoke, true)
+
+		page.Choose(page.key)
+		page.Answer(SidecarRevokeLost)
+		page.Preview(0)
+		asked := page.settled().Revocation
+		connect.AssertEqual(t, asked.Removed, true)
+		connect.AssertEqual(t, asked.ReasonId, SidecarRevokeCompromise)
+		connect.AssertEqual(t, asked.StepId, SidecarRevokeStepReason)
+		connect.AssertEqual(t, len(page.source.asks), 0)
+
+		page.SetHeldAt(1000)
+		page.Preview(0)
+		plan := page.settled().Revocation
+		connect.AssertEqual(t, plan.StepId, SidecarRevokeStepPlan)
+		connect.AssertEqual(t, plan.Removed, true)
+		page.Revoke(plan.Version)
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarRevokeOutcomeDone)
+
+		// reported once, there is nothing more to say of it
+		page.source.set(func() {
+			reported := *page.source.list[1]
+			reported.RevokeReason = SidecarRevokeCompromise
+			page.source.list = []*SidecarDevice{page.source.list[0], &reported}
+		})
+		page.Refresh()
+		page.settled()
+		connect.AssertEqual(t, page.devices.rows[0].CanRevoke, false)
+		page.Choose(page.key)
+		connect.AssertEqual(t, page.settled().Revocation == nil, true)
+	})
+}
+
+// Where the plan would hold this device back, the page names another device as
+// a way only where there is one that can.
+func TestSidecarOtherDevicesNamesAnotherDeviceOnlyWhereOneCan(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		third *SidecarDevice
+		can   bool
+	}{
+		{"none", nil, false},
+		{"one that can", &SidecarDevice{State: SidecarDeviceLive, CanApprove: true}, true},
+		{"one that can't approve", &SidecarDevice{State: SidecarDeviceLive}, false},
+		{"one that is paused", &SidecarDevice{State: SidecarDeviceParked, CanApprove: true}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+				page.source.set(func() {
+					target := *page.source.list[1]
+					target.CanApprove = true
+					page.source.list = []*SidecarDevice{page.source.list[0], &target}
+					if test.third != nil {
+						test.third.SidecarId = NewId()
+						page.source.list = append(page.source.list, test.third)
+					}
+					page.source.plan = func(*SidecarDevice, sidecarRevokeAsk) *SidecarRevokePlan {
+						return &SidecarRevokePlan{Code: SidecarCodeRevokeParksSelf}
+					}
+				})
+				page.Refresh()
+				page.settled()
+				refused := page.planned(SidecarRevokeCompromise, 1000)
+				connect.AssertEqual(t, refused.RefusalId, SidecarCodeRevokeParksSelf)
+				connect.AssertEqual(t, refused.AnotherCanRevoke, test.can)
+			})
+		})
+	}
+}
+
 func TestSidecarOtherDevicesRevokes(t *testing.T) {
 	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
 		connect.AssertEqual(t, len(page.devices.rows), 1)
@@ -197,7 +353,7 @@ func TestSidecarOtherDevicesRevokes(t *testing.T) {
 		page.settled()
 		connect.AssertEqual(t, len(page.source.revoked), 0)
 
-		page.Preview(SidecarRevokeLost, 0, 0)
+		page.ask(SidecarRevokeLost, 0, 0)
 		synctest.Wait()
 		connect.AssertEqual(t, page.app.read().Revocation.StepId, SidecarRevokeStepReading)
 		plan := page.settled().Revocation
@@ -272,29 +428,22 @@ func TestSidecarOtherDevicesOutcomes(t *testing.T) {
 	}
 }
 
-// Used by someone else asks when it was last held, and can start earlier than
+// Lost or stolen asks when it was last held, and can start earlier than
 // the plan proposes.
 func TestSidecarOtherDevicesCompromise(t *testing.T) {
 	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
-		page.Choose(page.key)
-		page.Preview(SidecarRevokeCompromise, 0, 0)
-		page.Preview(SidecarRevokeLost, 5, 0)
-		page.Preview("stolen", 0, 0)
-		connect.AssertEqual(t, page.settled().Revocation.StepId, SidecarRevokeStepReason)
-		connect.AssertEqual(t, len(page.source.asks), 0)
-
-		page.Preview(SidecarRevokeCompromise, 1000, 0)
-		connect.AssertEqual(t, page.settled().Revocation.SinceN, int64(7))
+		connect.AssertEqual(t, page.planned(SidecarRevokeCompromise, 1000).SinceN, int64(7))
 		page.Back()
 		reason := page.settled().Revocation
 		connect.AssertEqual(t, reason.StepId, SidecarRevokeStepReason)
 		connect.AssertEqual(t, reason.HeldAtMillis, int64(1000))
+		connect.AssertEqual(t, reason.CanPreview, true)
 		page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
 			plan := testRevokePlan(device, ask)
 			plan.SinceN = ask.sinceN
 			return plan
 		}
-		page.Preview(SidecarRevokeCompromise, 1000, 3)
+		page.Preview(3)
 		connect.AssertEqual(t, page.settled().Revocation.SinceN, int64(3))
 		page.Back()
 		page.Back()
@@ -380,14 +529,14 @@ func TestSidecarOtherDevicesPresence(t *testing.T) {
 func TestSidecarOtherDevicesLateAnswers(t *testing.T) {
 	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
 		page.Choose(page.key)
-		page.Preview(SidecarRevokeLost, 0, 0)
+		page.ask(SidecarRevokeLost, 0, 0)
 		synctest.Wait()
 		page.Stop()
 		page.Start()
 		connect.AssertEqual(t, page.settled().Revocation == nil, true)
 
 		page.Choose(page.key)
-		page.Preview(SidecarRevokeLost, 0, 0)
+		page.ask(SidecarRevokeLost, 0, 0)
 		page.Back()
 		connect.AssertEqual(t, page.settled().Revocation.StepId, SidecarRevokeStepReason)
 

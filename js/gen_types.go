@@ -592,6 +592,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageWhere{},
 		sdk.SidecarStoragePart{},
 		sdk.SidecarStorageSync{},
+		sdk.SidecarStorageMoving{},
 		sdk.SidecarAccountRowsSnapshot{},
 		sdk.SidecarAccountRow{},
 		sdk.SidecarTeamJoinSnapshot{},

@@ -104,17 +104,26 @@ func TestGetDevicesThisDeviceFirst(t *testing.T) {
 		return map[string]any{"devices": []map[string]any{
 			{"sidecar_id": thisId, "name": "phone", "this": true, "state": "live", "admitted_at_ms": int64(1700000000000)},
 			{"sidecar_id": laptopId, "name": "laptop", "state": "stale", "last_change_ms": int64(1700000009000)},
+			{"sidecar_id": sidecar.NewId(), "state": "revoked", "revoke_reason": "lost"},
 		}}, nil, true
 	}
 	daemon.start()
-	remoteDevices := openTestRemoteApprovals(t, socketPath, nil).GetDevices()
-	if remoteDevices == nil || remoteDevices.Len() != 2 {
+	remoteApprovals := openTestRemoteApprovals(t, socketPath, nil)
+	remoteDevices := remoteApprovals.GetDevices()
+	if remoteDevices == nil || remoteDevices.Len() != 3 {
 		t.Fatalf("the daemon's devices: %v", remoteDevices)
 	}
 	first, second := remoteDevices.Get(0), remoteDevices.Get(1)
 	if sidecar.Id(first.SidecarId.id) != thisId || !first.This || first.Name != "phone" || first.AdmittedMillis != 1700000000000 ||
 		sidecar.Id(second.SidecarId.id) != laptopId || second.This || second.State != SidecarDeviceStale || second.LastChangeMillis != 1700000009000 {
 		t.Errorf("the daemon's devices: %+v %+v", first, second)
+	}
+	if first.RevokeReason != "" || remoteDevices.Get(2).RevokeReason != SidecarRevokeLost {
+		t.Errorf("why the daemon's devices went: %+v %+v", first, remoteDevices.Get(2))
+	}
+	// no plan is made for a person who didn't say whether they still have the device
+	if plan := remoteApprovals.previewRevoke(t.Context(), laptopId, "", 0, 0); plan.Code == "" || plan.PlanId != nil {
+		t.Errorf("a plan without an answer: %+v", plan)
 	}
 }
 

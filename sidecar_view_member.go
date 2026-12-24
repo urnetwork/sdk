@@ -75,6 +75,14 @@ func newSidecarViewMember(owner *Sidecar, api *Api) sidecarViewMember {
 	})
 }
 
+// Who member is, which an act over a daemon names: zero for nobody.
+func sidecarViewMemberId(member sidecarViewMember) sidecar.Id {
+	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
+		return signedIn.person.memberId
+	}
+	return sidecar.Id{}
+}
+
 func newSidecarViewSignedIn(api *Api, enrollmentNow func() (sidecarViewEnrollment, bool)) *sidecarViewSignedIn {
 	self := &sidecarViewSignedIn{
 		api:           api,

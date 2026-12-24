@@ -215,9 +215,9 @@ func networkMenuStorageOf(stateJson string) networkMenuStorage {
 		return row
 	case SidecarStorageStoreNetwork:
 		if !status.HolderThis && status.Holder != "" && status.QueuedCount >= 0 &&
-			(!status.HolderReachable || status.QueuedCount > 0) {
+			(status.holderAway() || status.HolderReachable && status.QueuedCount > 0) {
 			return networkMenuStorage{showSync: true, holder: status.Holder,
-				offline: !status.HolderReachable, waitingCount: status.QueuedCount}
+				offline: status.holderAway(), waitingCount: status.QueuedCount}
 		}
 	}
 	return networkMenuStorage{}

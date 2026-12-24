@@ -79,6 +79,26 @@ func (self *sidecarDaemonDesktop) reasonOf(err error) (string, string) {
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) unlockErrorOf(err error) string {
+	err = sidecarRemoteKnown(err, sidecar.ErrDaemonUnlockRefused, sidecar.ErrSidecarPassRefused, sidecar.ErrSidecarPassLimited,
+		sidecar.ErrSidecarStoreLocked)
+	var refusal *sidecarControlError
+	switch {
+	case errors.Is(err, sidecar.ErrDaemonUnlockRefused):
+		return SidecarDaemonErrorUnlockRefused
+	case errors.Is(err, sidecar.ErrSidecarPassLimited):
+		return SidecarDaemonErrorTooManyTries
+	case errors.Is(err, sidecar.ErrSidecarPassRefused):
+		return SidecarDaemonErrorWrongPass
+	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
+		return SidecarDaemonErrorStillLocked
+	case errors.As(err, &refusal):
+		return SidecarDaemonErrorFailed
+	}
+	return SidecarDaemonErrorDaemonLost
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) canStart() bool {
 	switch runtime.GOOS {
 	case "darwin":

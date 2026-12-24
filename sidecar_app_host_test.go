@@ -181,6 +181,10 @@ func (self *testAppRole) serve(services sidecarAppServices) {
 	self.platform.set(func() { self.served = services })
 }
 
+func (self *testAppRole) askLog() {
+	self.call("log")
+}
+
 func (self *testAppRole) checkClock() {
 	self.call("clock")
 }
@@ -574,6 +578,38 @@ func TestSidecarAppHostOpensOnlyWithAllItNeeds(t *testing.T) {
 		host.SetForeground(false)
 		host.SetForeground(true)
 		connect.AssertEqual(t, host.openCount(), 1)
+	})
+}
+
+// A Sidecar that ended by itself, since its person took a start over back, makes room for another one, which is open once
+// the state directory is free.
+func TestSidecarAppHostOpensAnotherForOneThatEnded(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		first := host.front("online", "")
+		before := host.GetSnapshot()
+		first.platform.settledSet(func() {
+			first.said = newTestAppCore(testAppMemberId, "unenrolled", "")
+			first.said.closed = true
+		})
+		first.tells()
+		if !first.isClosed() || host.app() != nil || host.shell.shows() != nil {
+			t.Fatal("the one that ended is still shown")
+		}
+		connect.AssertEqual(t, host.openCount(), 1)
+		first.finishClose()
+		connect.AssertEqual(t, host.openCount(), 2)
+		second := host.opened("online", "")
+		connect.AssertEqual(t, host.state(), SidecarAppHostOnline)
+		after := host.GetSnapshot()
+		if host.app() != second.owner || after.SessionId <= before.SessionId || after.Instance != before.Instance {
+			t.Fatalf("%+v after %+v", *after, *before)
+		}
+		// neither is set up again: the network has the device it had
+		for _, role := range []*testAppRole{first, second} {
+			if calls := role.called(); strings.Contains(calls, "enroll") {
+				t.Errorf("the host asked %q", calls)
+			}
+		}
 	})
 }
 
@@ -1908,6 +1944,18 @@ func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
 		core.waitingBy = SidecarWaitingByAdmin
 		role.saysAll(core)
 		connect.AssertEqual(t, host.state(), "waiting admin")
+		// its code let it in, and another device removed it before it was used
+		core.stateId, core.waitingBy = "revoked", SidecarWaitingRemoved
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting removed")
+		_, answer := host.platform.guestRead()
+		answer(false, nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, SidecarAppHostActSignInAgain)
+		core.waiting, core.waitingBy = false, ""
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "revoked")
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+		core.stateId, core.waiting = "offline", true
 		// nobody started the network after all
 		core.start = SidecarNetworkStartAbsent
 		role.saysAll(core)
@@ -1915,6 +1963,54 @@ func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
 		core.start, core.waiting, core.stateId = "", false, "online"
 		role.saysAll(core)
 		connect.AssertEqual(t, host.state(), "online")
+	})
+}
+
+// A device that never read its network's log can't say where it stands: it is starting, for a while.
+func TestSidecarAppHostThatNeverReadItsLog(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.parentClientId, core.logUnread = testAppClientId, true
+		host.SetForeground(true)
+		role := host.openedWith(core)
+		role.called()
+		connect.AssertEqual(t, host.state(), "starting")
+		time.Sleep(sidecarAppLogWait - time.Second)
+		connect.AssertEqual(t, host.state(), "starting")
+		// more of the same starts no wait over
+		role.saysAll(core)
+		time.Sleep(time.Second)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		connect.AssertEqual(t, role.called(), "")
+
+		host.Retry()
+		connect.AssertEqual(t, host.state(), "starting")
+		connect.AssertEqual(t, role.called(), "log")
+		host.SetOffline(true)
+		time.Sleep(sidecarAppLogWaitOffline)
+		connect.AssertEqual(t, host.state(), "unavailable no_connection")
+		host.SetOffline(false)
+		connect.AssertEqual(t, host.state(), "starting")
+
+		// it was read: what it says stands, whatever the wait came to
+		core.logUnread, core.waiting = false, true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting")
+		core.waiting = false
+		role.saysAll(core)
+		time.Sleep(sidecarAppLogWait)
+		connect.AssertEqual(t, host.state(), "online")
+
+		// the person comes back to another wait
+		core.logUnread = true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "starting")
+		time.Sleep(sidecarAppLogWait)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		host.SetForeground(false)
+		host.SetForeground(true)
+		connect.AssertEqual(t, host.state(), "starting")
 	})
 }
 

@@ -58,7 +58,8 @@ type sidecarChildMintResult struct {
 }
 
 // Enrolls this sidecar as a child of device's client, and answers with its sidecar_id. A refusal's result carries
-// the API's code and message when minting was refused.
+// the API's code and message when minting was refused. The answer can come a moment before the state moves, which the
+// state listeners tell, so an app shows what they say and nothing on the answer alone.
 func (self *Sidecar) EnrollWithDevice(device Device, callback SidecarResultCallback) {
 	trace(func() {
 		go func() {
