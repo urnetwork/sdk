@@ -117,9 +117,10 @@ func TestSidecarErasesADeletedNetworkOfThePersonAlone(t *testing.T) {
 	member := func(memberId string) *sidecar.SidecarEnrollment {
 		return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: true, MemberId: memberId}
 	}
-	erase := `network.erase {"network":"` + testAppNetworkId + `","deleted_network_id":"` + testAppNetworkId + `"}`
+	// with the sign-in that deleted it, for the daemon to ask the server with
+	erase := `network.erase {"network":"` + testAppNetworkId + `","deleted_network_id":"` + testAppNetworkId + `","by_jwt":"SIGN-IN"}`
 	unenrolled := func(networkId string) string {
-		return `network.erase_unenrolled {"deleted_network_id":"` + networkId + `"}`
+		return `network.erase_unenrolled {"deleted_network_id":"` + networkId + `","by_jwt":"SIGN-IN"}`
 	}
 	for _, test := range []struct {
 		name    string
@@ -145,11 +146,16 @@ func TestSidecarErasesADeletedNetworkOfThePersonAlone(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			daemon := &testEraseDaemon{hosts: test.hosts}
-			result := testEraseAnswer(t, &Sidecar{ctx: t.Context(), remote: daemon}, testEraseApi(t, test.claims), test.deleted)
+			api := testEraseApi(t, test.claims)
+			result := testEraseAnswer(t, &Sidecar{ctx: t.Context(), remote: daemon}, api, test.deleted)
 			if result.Ok == test.refused || result.Code != test.code {
 				t.Fatalf("%+v", *result)
 			}
-			if erases := daemon.asked(); !slices.Equal(erases, test.erases) {
+			erases := daemon.asked()
+			for i := range erases {
+				erases[i] = strings.ReplaceAll(erases[i], api.GetByJwt(), "SIGN-IN")
+			}
+			if !slices.Equal(erases, test.erases) {
 				t.Fatalf("asked %v", erases)
 			}
 		})
@@ -158,6 +164,85 @@ func TestSidecarErasesADeletedNetworkOfThePersonAlone(t *testing.T) {
 	daemon := &testEraseDaemon{hosts: map[string]*sidecar.SidecarEnrollment{testAppNetworkId: member(testAppMemberId)}}
 	if result := testEraseAnswer(t, &Sidecar{ctx: t.Context(), remote: daemon}, nil, testAppNetworkId); result.Ok || len(daemon.asked()) != 0 {
 		t.Fatalf("%+v", *result)
+	}
+}
+
+func testErasePerson(t *testing.T) sidecarDeletionPerson {
+	t.Helper()
+	networkId, networkErr := sidecar.ParseId(testAppNetworkId)
+	memberId, memberErr := sidecar.ParseId(testAppMemberId)
+	if err := errors.Join(networkErr, memberErr); err != nil {
+		t.Fatal(err)
+	}
+	return sidecarDeletionPerson{networkId: networkId, memberId: memberId, byJwt: "the-sign-in"}
+}
+
+// The daemon asks the server itself. While the server can't be asked the app hears so once, and the same sign-in asks again
+// until there is an answer, this Sidecar closes, or the better part of an hour is over.
+func TestSidecarAsksAgainWhileTheDeletionIsUnheard(t *testing.T) {
+	unheard := &sidecarControlError{Message: "ask later", Reason: SidecarErrorDeletionUnheard}
+	for _, test := range []struct {
+		name string
+		// what becomes of it after the first word
+		then func(daemon *testEraseDaemon, closeOwner func())
+		// calls in all, whatever the time
+		asked int
+	}{
+		{name: "never heard", then: func(*testEraseDaemon, func()) {}, asked: 9},
+		{name: "heard", then: func(daemon *testEraseDaemon, _ func()) {
+			daemon.stateLock.Lock()
+			defer daemon.stateLock.Unlock()
+			daemon.refusal = nil
+		}, asked: 2},
+		{name: "closed", then: func(_ *testEraseDaemon, closeOwner func()) { closeOwner() }, asked: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				ctx, cancel := context.WithCancel(ownerCtx)
+				defer cancel()
+				daemon := &testEraseDaemon{refusal: unheard}
+				callback, results := testSidecarResultCallback()
+				go (&Sidecar{ctx: ctx, remote: daemon}).eraseUntilHeard(testErasePerson(t), callback)
+				if result := <-results; result.Ok || result.Code != SidecarErrorDeletionUnheard || result.Message != "ask later" {
+					t.Fatalf("%+v", *result)
+				}
+				test.then(daemon, cancel)
+				time.Sleep(3 * time.Hour)
+				asked := daemon.asked()
+				connect.AssertEqual(t, len(asked), test.asked)
+				for _, call := range asked {
+					connect.AssertEqual(t, call, `network.erase_unenrolled {"deleted_network_id":"`+testAppNetworkId+`","by_jwt":"the-sign-in"}`)
+				}
+				select {
+				case result := <-results:
+					t.Fatalf("a second answer: %+v", *result)
+				default:
+				}
+			})
+		})
+	}
+}
+
+// An app tells the refusals by their codes, and none repeats the sign-in.
+func TestSidecarEraseRefusals(t *testing.T) {
+	person := testErasePerson(t)
+	for _, test := range []struct {
+		refusal error
+		code    string
+		message string
+	}{
+		{refusal: &sidecarControlError{Message: "it stands", Reason: SidecarErrorAccountStands}, code: SidecarErrorAccountStands, message: "it stands"},
+		{refusal: &sidecarControlError{Message: "no sign-in", Reason: SidecarErrorDeletionNoSignIn}, code: SidecarErrorDeletionNoSignIn, message: "no sign-in"},
+		{refusal: &sidecarControlError{Message: "busy", Reason: "another"}, message: "busy"},
+		{refusal: errors.New("params the-sign-in do not decode"), message: errSidecarEraseRefused.Error()},
+	} {
+		daemon := &testEraseDaemon{refusal: test.refusal}
+		callback, results := testSidecarResultCallback()
+		(&Sidecar{ctx: t.Context(), remote: daemon}).eraseUntilHeard(person, callback)
+		if result := <-results; result.Ok || result.Code != test.code || result.Message != test.message {
+			t.Errorf("%v: %+v", test.refusal, *result)
+		}
+		connect.AssertEqual(t, len(daemon.asked()), 1)
 	}
 }
 
