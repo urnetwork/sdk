@@ -21,16 +21,24 @@
     "unversioned": [
       "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
       "respondUi", "setAtNewest", "steer"
-    ]
+    ],
+    "left_out": {
+      "answerDialog": "respondUi answers the call itself",
+      "say": "prompt, steer and followUp answer the call themselves",
+      "stopTurn": "abort answers the call itself"
+    }
   },
   "sessionThread": {
     "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
     "left_out": {
       "abort": "this browser's agents are told by the harness operations",
+      "answerDialog": "this browser's agents are told by the harness operations",
       "followUp": "this browser's agents are told by the harness operations",
       "prompt": "this browser's agents are told by the harness operations",
       "respondUi": "this browser's agents are told by the harness operations",
-      "steer": "this browser's agents are told by the harness operations"
+      "say": "this browser's agents are told by the harness operations",
+      "steer": "this browser's agents are told by the harness operations",
+      "stopTurn": "this browser's agents are told by the harness operations"
     }
   },
   "approvals": {

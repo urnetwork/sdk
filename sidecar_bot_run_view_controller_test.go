@@ -377,6 +377,18 @@ func TestSidecarBotRunKeepsWhatWasNotTaken(t *testing.T) {
 		if snapshot := screen.asked(""); snapshot.Notice != nil {
 			t.Fatalf("after an edit it still says %q", testBotNotice(snapshot))
 		}
+		// a cause that the apps have words for has an id: what the core says is for a log
+		for failedId, err := range map[string]error{
+			SidecarBotFailedNotReady: fmt.Errorf("%w: no config follower", sidecar.ErrHarnessConfigUnavailable),
+			SidecarBotFailedNoVault:  sidecar.ErrHarnessConfigNoVault,
+			"":                       errors.New("no credit"),
+		} {
+			screen.source.set(func(source *testBotRunSource) { source.errs["start"] = err })
+			screen.Send()
+			if snapshot := screen.now(); snapshot.Notice == nil || snapshot.Notice.Id != SidecarBotNoticeSendFailed || snapshot.Notice.FailedId != failedId || snapshot.Draft != "hello there" {
+				t.Fatalf("%v is said as %+v", err, snapshot.Notice)
+			}
+		}
 		screen.source.set(func(source *testBotRunSource) { source.errs["start"] = &sidecarReadError{offline: true} })
 		screen.Send()
 		if snapshot := screen.now(); testBotNotice(snapshot) != SidecarBotNoticeSendOffline {
@@ -560,7 +572,7 @@ func TestSidecarBotRunCompacts(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		screen := openTestBotRun(t, ownerCtx, func(source *testBotRunSource) {
 			source.agentList = []*sidecarBotRunAgent{testBotRunAgent("a", true)}
-			source.errs["compact"] = errors.New("nothing to cut")
+			source.errs["compact"] = sidecar.ErrHarnessNothingToCompact
 			source.delay = time.Second
 		})
 		screen.SetAgent("a")
@@ -579,7 +591,7 @@ func TestSidecarBotRunCompacts(t *testing.T) {
 		if compact := screen.app.read().Compact; compact.State != SidecarBotCompactCompacting {
 			t.Fatalf("it is %+v", *compact)
 		}
-		if compact := screen.asked(`compact a "the plan", agents`).Compact; compact.State != SidecarBotCompactReady || !compact.Failed || compact.FailedText != "nothing to cut" {
+		if compact := screen.asked(`compact a "the plan", agents`).Compact; compact.State != SidecarBotCompactReady || !compact.Failed || compact.FailedId != SidecarBotFailedNothingToCompact {
 			t.Fatalf("it is %+v", *compact)
 		}
 		screen.source.set(func(source *testBotRunSource) { delete(source.errs, "compact") })

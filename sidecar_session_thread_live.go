@@ -495,7 +495,7 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 		if event.Aborted {
 			self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineAborted})
 		} else if text := sidecarThreadWords(event.ErrorMessage); text != "" {
-			self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineFailed, Text: text})
+			self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineFailed, Text: text, FailedId: sidecarThreadFailedId(event.ErrorMessage)})
 		}
 	case sidecarThreadEventMessageStart:
 		self.messageStartedWithLock(event)
@@ -1330,7 +1330,7 @@ func (self *sidecarThreadLive) compactedWithLock(event *sidecarThreadEvent) {
 		return
 	}
 	if text := sidecarThreadWords(event.ErrorMessage); text != "" {
-		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineCompactFailed, Text: text})
+		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineCompactFailed, Text: text, FailedId: sidecarThreadFailedId(event.ErrorMessage)})
 		return
 	}
 	result := struct {
