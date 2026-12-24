@@ -833,12 +833,12 @@ func (self *SidecarGoAppViewController) showFaults(state *sidecarGoAppState) {
 		row := &SidecarGoAppFault{
 			// two faults can be at one place
 			Key:           key + "#" + strconv.Itoa(keyCounts[key]),
-			Path:          sidecarGoAppLine(fault.path),
+			Path:          sidecarViewLine(fault.path),
 			Address:       fault.address,
 			Line:          fault.line,
 			Column:        fault.column,
 			Message:       sidecarShownText(fault.message),
-			MissingImport: sidecarGoAppLine(fault.missingImport),
+			MissingImport: sidecarViewLine(fault.missingImport),
 		}
 		if !sidecarGoAppFinds(words, row.Path, row.Message) {
 			continue

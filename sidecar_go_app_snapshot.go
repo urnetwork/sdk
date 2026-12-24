@@ -48,9 +48,9 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	}
 	app := page.app
 	snapshot.Key = app.key
-	snapshot.Name = sidecarGoAppLine(app.name)
+	snapshot.Name = sidecarViewLine(app.name)
 	snapshot.Folder = app.folder
-	snapshot.AgentName = sidecarGoAppLine(app.agentName)
+	snapshot.AgentName = sidecarViewLine(app.agentName)
 	snapshot.StateId, snapshot.SinceMillis = app.state()
 
 	endsHere := false
@@ -61,7 +61,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 		if run.thisDevice {
 			endsHere = run.endsWithApp
 		} else if run.online {
-			snapshot.OtherNames.Add(sidecarGoAppLine(run.deviceName))
+			snapshot.OtherNames.Add(sidecarViewLine(run.deviceName))
 		}
 	}
 	snapshot.GoesOnWithout = endsHere && 0 < snapshot.OtherNames.Len()
@@ -71,17 +71,17 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	}
 	for _, name := range app.names() {
 		snapshot.Addresses.Add(&SidecarGoAppAddress{
-			Host: sidecarGoAppLine(name.host), Url: name.url, AudienceId: name.audienceId,
+			Host: sidecarViewLine(name.host), Url: name.url, AudienceId: name.audienceId,
 			Strangers: sidecarGoAppStrangers(name.audienceId), ExpiresAtMillis: name.expiresAtMillis,
 		})
 	}
 	snapshot.PublishRefused = page.inPage && page.publishRefused
 	for _, name := range page.publisherNames {
-		snapshot.PublisherNames.Add(sidecarGoAppLine(name))
+		snapshot.PublisherNames.Add(sidecarViewLine(name))
 	}
 
 	if run := app.logRun(); run != nil && !run.thisDevice {
-		snapshot.LogDeviceId, snapshot.LogDeviceName = run.deviceId, sidecarGoAppLine(run.deviceName)
+		snapshot.LogDeviceId, snapshot.LogDeviceName = run.deviceId, sidecarViewLine(run.deviceName)
 	}
 
 	active := app.isActive()
@@ -99,10 +99,10 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 		snapshot.Build.ToolsByteCount = build.toolsByteCount
 		snapshot.Build.Faulty = 0 < len(build.faults)
 		for _, name := range build.missingImports() {
-			snapshot.Build.MissingImports.Add(sidecarGoAppLine(name))
+			snapshot.Build.MissingImports.Add(sidecarViewLine(name))
 		}
 		for _, module := range build.missingModules {
-			snapshot.Build.MissingModules.Add(sidecarGoAppLine(module))
+			snapshot.Build.MissingModules.Add(sidecarViewLine(module))
 		}
 		snapshot.Build.ErrorText = sidecarShownText(build.errorText)
 	}
@@ -112,7 +112,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	}
 	if file := app.file; file != nil {
 		snapshot.File = &SidecarGoAppFile{
-			ByteCount: file.byteCount, GoVersion: sidecarGoAppLine(file.goVersion), BuiltAtMillis: file.builtAtMillis,
+			ByteCount: file.byteCount, GoVersion: sidecarViewLine(file.goVersion), BuiltAtMillis: file.builtAtMillis,
 			SourceMoved: page.build != nil && page.build.sourceMoved, HasHole: file.hasHole, IsOlderGo: file.isOlderGo,
 		}
 		snapshot.Spends = slices.ContainsFunc(file.areas, sidecarGoAppSpends)
@@ -120,7 +120,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	snapshot.SourceCount = len(page.files)
 	snapshot.NoSource = !page.hasSource()
 	for _, file := range page.files[:min(len(page.files), self.settings.SourceRowCount)] {
-		snapshot.Sources.Add(&SidecarGoAppSource{Path: sidecarGoAppLine(file.path), Address: file.address, ByteCount: file.byteCount})
+		snapshot.Sources.Add(&SidecarGoAppSource{Path: sidecarViewLine(file.path), Address: file.address, ByteCount: file.byteCount})
 	}
 
 	for _, question := range app.questions {
@@ -143,8 +143,8 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	snapshot.SpentTodayNanoUsd = page.spentTodayNanoUsd
 	for _, act := range page.acts {
 		snapshot.Acts.Add(&SidecarGoAppAct{
-			Key: act.key, AtMillis: act.atMillis, Area: newSidecarGoAppArea(act.area), Call: sidecarGoAppLine(act.call),
-			Thing: sidecarGoAppLine(act.thing), OutcomeId: act.outcomeId,
+			Key: act.key, AtMillis: act.atMillis, Area: newSidecarGoAppArea(act.area), Call: sidecarViewLine(act.call),
+			Thing: sidecarViewLine(act.thing), OutcomeId: act.outcomeId,
 		})
 	}
 	snapshot.HasMoreActs = page.hasMoreActs
@@ -181,7 +181,7 @@ func newSidecarGoAppArea(area string) *SidecarGoAppArea {
 
 func (self *sidecarGoAppRun) snapshot() *SidecarGoAppRun {
 	run := &SidecarGoAppRun{
-		DeviceId: self.deviceId, DeviceName: sidecarGoAppLine(self.deviceName), PlaceId: self.placeId, ThisDevice: self.thisDevice,
+		DeviceId: self.deviceId, DeviceName: sidecarViewLine(self.deviceName), PlaceId: self.placeId, ThisDevice: self.thisDevice,
 		StateId: self.stateId, SinceMillis: self.sinceMillis(), Idle: self.running() && self.idle,
 		// a device that is off ends it once it is back
 		CanStop: self.active(),
@@ -197,24 +197,24 @@ func (self *sidecarGoAppRun) snapshot() *SidecarGoAppRun {
 
 func (self *sidecarGoAppPermission) snapshot(kept bool) *SidecarGoAppPermission {
 	return &SidecarGoAppPermission{
-		Key: self.key, Area: newSidecarGoAppArea(self.area), Thing: sidecarGoAppLine(self.thing), AccessId: self.accessId,
-		DeviceName: sidecarGoAppLine(self.deviceName), ExpiresAtMillis: self.expiresAtMillis, Kept: kept,
+		Key: self.key, Area: newSidecarGoAppArea(self.area), Thing: sidecarViewLine(self.thing), AccessId: self.accessId,
+		DeviceName: sidecarViewLine(self.deviceName), ExpiresAtMillis: self.expiresAtMillis, Kept: kept,
 	}
 }
 
 func (self *sidecarGoAppState) questionSnapshot(question *sidecarGoAppQuestion, page *sidecarGoAppPage, settings *sidecarGoAppSettings) *SidecarGoAppQuestion {
 	snapshot := &SidecarGoAppQuestion{
 		Key: question.key, Digest: question.digest, KindId: question.kindId, Area: newSidecarGoAppArea(question.area),
-		Thing: sidecarGoAppLine(question.thing), AccessIds: NewStringList(), CanAnswer: question.approvalId == "" && page.app.hears(question),
+		Thing: sidecarViewLine(question.thing), AccessIds: NewStringList(), CanAnswer: question.approvalId == "" && page.app.hears(question),
 		ApprovalId:  question.approvalId,
 		AudienceIds: NewStringList(), DurationsMillis: NewInt64List(),
 	}
 	if !question.thisDevice {
-		snapshot.DeviceName = sidecarGoAppLine(question.deviceName)
+		snapshot.DeviceName = sidecarViewLine(question.deviceName)
 	}
 	snapshot.AccessIds.addAll(question.answers()...)
 	if question.kindId == SidecarGoAppAskPublish {
-		snapshot.Host = sidecarGoAppLine(question.host)
+		snapshot.Host = sidecarViewLine(question.host)
 		snapshot.AudienceIds.addAll(question.audienceIds...)
 		snapshot.DurationsMillis.addAll(settings.durationsMillis(question)...)
 		snapshot.AudienceId, snapshot.DurationMillis = self.choiceOf(question)
@@ -228,7 +228,7 @@ func (self *sidecarGoAppState) questionSnapshot(question *sidecarGoAppQuestion, 
 func (self *sidecarGoAppState) reviewSnapshot(page *sidecarGoAppPage) *SidecarGoAppReview {
 	review := self.reviewed.review
 	snapshot := &SidecarGoAppReview{
-		Digest: review.digest, Areas: NewSidecarGoAppAreaList(), AgentName: sidecarGoAppLine(page.app.agentName),
+		Digest: review.digest, Areas: NewSidecarGoAppAreaList(), AgentName: sidecarViewLine(page.app.agentName),
 		NeedsBudget: page.dayBudgetNanoUsd == 0 && slices.ContainsFunc(review.areas, sidecarGoAppSpends),
 		Rebuilt:     review.rebuilt, Changes: NewSidecarGoAppChangeList(), Permissions: NewSidecarGoAppPermissionList(),
 	}
@@ -236,7 +236,7 @@ func (self *sidecarGoAppState) reviewSnapshot(page *sidecarGoAppPage) *SidecarGo
 		snapshot.Areas.Add(newSidecarGoAppArea(area))
 	}
 	for i, change := range review.changes {
-		row := &SidecarGoAppChange{Path: sidecarGoAppLine(change.path), KindId: change.kindId}
+		row := &SidecarGoAppChange{Path: sidecarViewLine(change.path), KindId: change.kindId}
 		for _, line := range self.reviewed.lines[i].getAll() {
 			switch line.Kind {
 			case SidecarDiffAdded:
@@ -267,12 +267,12 @@ func (self *sidecarGoAppState) placesSnapshot(page *sidecarGoAppPage) *SidecarGo
 	snapshot.Digest = self.places.digest
 	for _, place := range self.places.places {
 		snapshot.Places.Add(&SidecarGoAppPlace{
-			DeviceId: place.deviceId, DeviceName: sidecarGoAppLine(place.deviceName), PlaceId: place.placeId, Online: place.online,
+			DeviceId: place.deviceId, DeviceName: sidecarViewLine(place.deviceName), PlaceId: place.placeId, Online: place.online,
 			Running: place.running, CanPick: place.canPick(), Picked: place.deviceId == self.pickedDeviceId,
 		})
 	}
 	for _, host := range self.places.hosts {
-		snapshot.Hosts.Add(sidecarGoAppLine(host))
+		snapshot.Hosts.Add(sidecarViewLine(host))
 	}
 	return snapshot
 }
