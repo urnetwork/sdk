@@ -104,6 +104,9 @@
       "confirmSave": "the sign-in is changed on the device that publishes the name"
     }
   },
+  "mailReceiving": {
+    "unversioned": ["ask", "refresh", "stopReceiving"]
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
@@ -537,6 +540,7 @@
   },
   "mailCompose": {
     "unversioned": [
+      "cancelSend",
       "checkAgain",
       "continue",
       "discard",
@@ -567,6 +571,7 @@
   },
   "mailOutbox": {
     "unversioned": [
+      "cancel",
       "remove"
     ]
   },

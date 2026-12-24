@@ -477,7 +477,7 @@ func TestSendCopyNamesNoIndexer(t *testing.T) {
 		}
 	}
 	result := &sidecar.SmtpSendResult{}
-	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeFailed+1; kind += 1 {
+	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeCancelled+1; kind += 1 {
 		for _, level := range []sidecar.SmtpTlsLevel{sidecar.SmtpTlsLevelUnreached, sidecar.SmtpTlsLevelDane, sidecar.SmtpTlsLevelUnauthenticated} {
 			result.Domains = append(result.Domains, &sidecar.SmtpDomainOutcome{
 				Domain: "plain.example", Mode: sidecar.SmtpModeData, ByteCount: testSendByteCount, CapByteCount: testSendCapByteCount,
@@ -870,6 +870,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemons := range map[string]string{
 		sidecarControlMethodMailCheckSend:  sidecar.DaemonMethodMailCheckSend,
 		sidecarControlMethodMailSendResult: sidecar.DaemonMethodMailSendResult,
+		sidecarControlMethodMailCancelSend: sidecar.DaemonMethodMailCancelSend,
 		sidecarControlMethodMailSend:       sidecar.DaemonMethodMailSend,
 	} {
 		if own != daemons {

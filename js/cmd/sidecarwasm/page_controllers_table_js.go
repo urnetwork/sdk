@@ -61,6 +61,8 @@ func (self pageControllerListener) MailMessageChanged() { self() }
 
 func (self pageControllerListener) MailOutboxChanged() { self() }
 
+func (self pageControllerListener) MailReceivingChanged() { self() }
+
 func (self pageControllerListener) MailSearchChanged() { self() }
 
 func (self pageControllerListener) MemoryChanged() { self() }
@@ -1259,6 +1261,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailCompose": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"cancelSend":       nil,
 			"checkAgain":       nil,
 			"continue":         {{"key", pageControllerArgText}},
 			"discard":          nil,
@@ -1291,6 +1294,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "cancelSend":
+						controller.CancelSend()
 					case "checkAgain":
 						controller.CheckAgain()
 					case "continue":
@@ -1564,6 +1569,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailOutbox": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"cancel": {{"key", pageControllerArgText}},
 			"remove": {{"key", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1578,8 +1584,41 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "cancel":
+						controller.Cancel(args.text("key"))
 					case "remove":
 						controller.Remove(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailReceiving": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"ask":           nil,
+			"refresh":       nil,
+			"stopReceiving": nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailReceivingViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "ask":
+						controller.Ask()
+					case "refresh":
+						controller.Refresh()
+					case "stopReceiving":
+						controller.StopReceiving()
 					}
 					return nil, nil
 				},

@@ -4444,6 +4444,9 @@
   "mailCompose": {
     "params": [],
     "actions": {
+      "cancelSend": {
+        "params": []
+      },
       "checkAgain": {
         "params": []
       },
@@ -4649,6 +4652,7 @@
       "too_many",
       "recipient_max_count",
       "text_full",
+      "needs_computer",
       "lines",
       "lines.domain",
       "lines.kind",
@@ -4724,7 +4728,11 @@
       "sent.domains.reply_code",
       "sent.domains.readable",
       "sent.inside",
-      "sent.inside_delivered"
+      "sent.inside_delivered",
+      "sent.can_cancel",
+      "sent.cancelling",
+      "sent.cancel_error_id",
+      "sent.can_remove"
     ]
   },
   "mailGroup": {
@@ -5442,6 +5450,14 @@
   "mailOutbox": {
     "params": [],
     "actions": {
+      "cancel": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "remove": {
         "params": [
           {
@@ -5476,7 +5492,46 @@
       "rows.recipients",
       "rows.recipient_count",
       "rows.subject",
-      "rows.can_remove"
+      "rows.can_remove",
+      "rows.can_cancel",
+      "rows.cancelling",
+      "rows.cancel_error_id"
+    ]
+  },
+  "mailReceiving": {
+    "params": [],
+    "actions": {
+      "ask": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "stopReceiving": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "state_id",
+      "can_ask",
+      "can_stop",
+      "approval_id",
+      "ends_at_millis",
+      "address",
+      "address_count",
+      "receiver_name",
+      "device_id",
+      "away_id",
+      "error_id"
     ]
   },
   "mailSearch": {
