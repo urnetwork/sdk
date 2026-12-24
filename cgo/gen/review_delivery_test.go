@@ -34,7 +34,7 @@ func TestDeliveryEvidenceStaysInTheSdk(t *testing.T) {
 			}
 		}
 		if name == "exports_gen.go" || name == filepath.Join("include", "urnetwork_sdk.h") || name == filepath.Join("include", "urnetwork_sdk.def") {
-			for _, existing := range []string{"urnet_sidecar_approvals_decide", "urnet_sidecar_approvals_decide_events",
+			for _, existing := range []string{"urnet_sidecar_approvals_decide", "urnet_sidecar_approvals_decide_request",
 				"urnet_sidecar_approvals_review_delivery", "urnet_sidecar_delivery_decision_get_item", "urnet_sidecar_delivery_decision_decide"} {
 				if filepath.Ext(name) == ".def" {
 					existing += "\n"
