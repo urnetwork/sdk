@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"hash"
 	"net/netip"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -33,9 +32,9 @@ const (
 // exactly as written, so a redacted bundle is still readable as a log.
 var (
 	// dotted-quad with an optional :port
-	redactIPv4Pattern = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d{1,5})?`)
+	redactIPv4Pattern = &lazyRegexp{expression: `\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d{1,5})?`}
 	// uuid, the shape of client, network, device and instance ids
-	redactUUIDPattern = regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`)
+	redactUUIDPattern = &lazyRegexp{expression: `\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`}
 	// ipv6, bracketed with an optional :port or bare, with an optional zone
 	// and an optional trailing dotted quad for the ipv4-mapped forms.
 	//
@@ -61,10 +60,11 @@ var (
 	// these anchors did to "dial 2001:db8::1: connection refused" and
 	// "{Ip:2001:db8::1 Port:443}", the two commonest address shapes in a Go
 	// network log.
-	redactIPv6Pattern = regexp.MustCompile(
-		`\[[0-9a-fA-F:.]{2,45}` + addrZone + `\](?::\d{1,5})?` +
+	redactIPv6Pattern = &lazyRegexp{
+		expression: `\[[0-9a-fA-F:.]{2,45}` + addrZone + `\](?::\d{1,5})?` +
 			`|\b` + addrGroup + `(?:(?::{1,2}` + addrPart + `){1,7}(?:::|\b)|::)` + addrZone +
-			`|::` + addrPart + `(?::{1,2}` + addrPart + `){0,6}\b` + addrZone)
+			`|::` + addrPart + `(?::{1,2}` + addrPart + `){0,6}\b` + addrZone,
+	}
 
 	// the byte-slice renderings, which carry neither a dot nor a colon and so
 	// are invisible to both patterns above.
@@ -106,7 +106,7 @@ var (
 	// is masked as an address rather than as an id. That is the safe
 	// direction, and a bundle where an id reads as <addr:...> is a labelling
 	// wart, not a leak.
-	redactAddrBytesPattern = regexp.MustCompile(`\[\d{1,3}(?: \d{1,3}){3,15}\]`)
+	redactAddrBytesPattern = &lazyRegexp{expression: `\[\d{1,3}(?: \d{1,3}){3,15}\]`}
 )
 
 // matchAddr resolves one candidate match to the address it renders, in any of
@@ -479,7 +479,7 @@ func replaceAddrs(line string, patterns logAddrPatterns, mask func(string) strin
 // start moves its start to, unless start is nil. The search goes on where the
 // text a match covered ends, as from the start of a text, so an address right
 // after one it grew over is found as the server's and the lb's scans find it.
-func replaceAddrMatches(line string, search string, pattern *regexp.Regexp, start func(line string, from int, start int, end int) int, mask func(string) string) string {
+func replaceAddrMatches(line string, search string, pattern *lazyRegexp, start func(line string, from int, start int, end int) int, mask func(string) string) string {
 	var replaced strings.Builder
 	copied := 0
 	for copied < len(line) {
