@@ -44,7 +44,7 @@ var sidecarRecoveryDaemonErrs = []error{
 	sidecar.ErrRecoveryBindingGated, sidecar.ErrRecoveryBindingNotReady, sidecar.ErrRecoveryBindingNotEligible, sidecar.ErrRecoveryKeys,
 	sidecar.ErrRecoveryCodeWords, sidecar.ErrRecoveryCodeChecksum,
 	sidecar.ErrSidecarRecoveryUnbound, sidecar.ErrSidecarRecoveryOtherCode, sidecar.ErrSidecarRecoveryAdmitted, sidecar.ErrSidecarRecoveryUnavailable,
-	sidecar.ErrSidecarRecoveryRefused, sidecar.ErrSidecarRecoveryStopped, sidecar.ErrSidecarPassLimited,
+	sidecar.ErrSidecarRecoveryRefused, sidecar.ErrSidecarRecoveryStopped, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarPassLimited,
 	sidecar.ErrSidecarNoIdentity, sidecar.ErrSidecarActNoAuthority, sidecar.ErrSidecarActPresence, sidecar.ErrSidecarActRefused, sidecar.ErrSidecarActMode,
 }
 

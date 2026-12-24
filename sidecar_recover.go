@@ -33,7 +33,10 @@ const (
 	SidecarCodeRecoveryNotReady        = "RECOVERY_NOT_READY"
 	SidecarCodeRecoveryRefused         = "RECOVERY_REFUSED"
 	SidecarCodeRecoveryStopped         = "RECOVERY_STOPPED"
-	SidecarCodeRecoveryRetry           = "RECOVERY_RETRY"
+	// This device was let in and removed since. No code lets it in again before the
+	// person signs in on it as a new device.
+	SidecarCodeRecoveryRemoved = "RECOVERY_REMOVED"
+	SidecarCodeRecoveryRetry   = "RECOVERY_RETRY"
 )
 
 const sidecarRecoveryCallTimeout = 30 * time.Second
@@ -231,6 +234,8 @@ func sidecarAppRecoveryCode(err error) string {
 		return SidecarCodeRecoveryRefused
 	case errors.Is(err, sidecar.ErrSidecarRecoveryStopped):
 		return SidecarCodeRecoveryStopped
+	case errors.Is(err, sidecar.ErrSidecarRevoked):
+		return SidecarCodeRecoveryRemoved
 	default:
 		return SidecarCodeRecoveryRetry
 	}
