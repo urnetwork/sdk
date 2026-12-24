@@ -25,6 +25,7 @@ package sdk
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -202,6 +203,8 @@ type sidecarMailMessageSettings struct {
 	// own copy of a picture can be larger than what came.
 	WebPictureAtOnceCount   int
 	WebPicturesMaxByteCount int
+	// the app is a page in a browser, which has no exit
+	InBrowser bool
 	// marks a file as one that came from outside
 	MarkFile func(path string) error
 }
@@ -215,6 +218,7 @@ func defaultSidecarMailMessageSettings() *sidecarMailMessageSettings {
 
 		WebPictureAtOnceCount:   sidecar.DefaultMailSentWebSettings().AtOnceMaxCount,
 		WebPicturesMaxByteCount: 32 * 1024 * 1024,
+		InBrowser:               runtime.GOOS == "js",
 		MarkFile:                sidecar.MarkFileFromInternet,
 	}
 }
@@ -337,7 +341,7 @@ func (self *SidecarMailMessageViewController) GetSnapshotSince(version int64) *S
 	snapshot := now.snapshot(self.settings)
 	snapshot.Version = nowVersion
 	_, canLoad := self.source.(sidecarMailWebPictureSource)
-	snapshot.WebPictures = now.shownWebPictures(canLoad)
+	snapshot.WebPictures = now.shownWebPictures(canLoad, self.settings.InBrowser)
 	var heldFiles *sidecarWindow[SidecarMailFile]
 	if held != nil {
 		heldFiles = &held.files
