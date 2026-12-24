@@ -171,7 +171,7 @@ func TestMailBookFillCategoriesNeedsReceiver(t *testing.T) {
 func TestMailBookFillCategoriesPages(t *testing.T) {
 	backend := &testMailFillSignup{
 		testMailFillBackend: &testMailFillBackend{testMailBackend: newTestMailBookBackend()},
-		place:               &sidecar.MailPlace{Kind: sidecar.MailPlaceOnReceiver, Online: true, Receiver: &sidecar.MailPlaceReceiver{SidecarId: sidecar.NewId(), Name: "test-receiver"}},
+		place:               &sidecar.MailPlace{Kind: sidecar.MailPlaceRemote, Online: true, Receiver: &sidecar.MailPlaceReceiver{SidecarId: sidecar.NewId(), Name: "test-receiver"}},
 	}
 	backend.aliasesAnswer = []*SidecarAlias{{Kind: "admin", Address: "admin@net.example"}}
 	want := []string{}
@@ -208,8 +208,8 @@ func TestMailBookFillCategoriesPages(t *testing.T) {
 			}
 		}
 	}
-	if pageCount != 3 || got[0] != "shop@otter-0129.net.example" {
-		t.Fatalf("%d pages, first %s", pageCount, got[0])
+	if pageCount != 3 || len(got) != len(want) || got[0] != "shop@otter-0129.net.example" {
+		t.Fatalf("%d pages of %.200v", pageCount, got)
 	}
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
