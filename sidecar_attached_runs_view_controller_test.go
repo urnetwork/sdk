@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 // The runs and sessions as a test says them. Safe for concurrent use.
@@ -314,6 +316,20 @@ func TestSidecarAttachedRunsInTheirOrder(t *testing.T) {
 			t.Fatal("no match", snapshot.NoMatch, snapshot.RunCount)
 		}
 	})
+}
+
+// Rule 3 of T19 to T22: a row names its model as a person knows it, and is found by that name and by the id.
+func TestSidecarAttachedRowsNameTheirModel(t *testing.T) {
+	run := (&sidecarAttachedRunRead{id: "r", state: SidecarAttachedWorking, model: "claude-sonnet-4-5"}).shown(nil, 0, 1)
+	connect.AssertEqual(t, run.Model, "claude-sonnet-4-5")
+	connect.AssertEqual(t, run.ModelName, "Sonnet 4.5")
+	connect.AssertEqual(t, run.has("sonnet 4.5"), true)
+	connect.AssertEqual(t, run.has("sonnet-4-5"), true)
+	connect.AssertEqual(t, run.has("opus"), false)
+
+	session := (&sidecarAttachedOffer{model: "harness/claude/claude-sonnet-4-5", modelName: "claude-sonnet-4-5"}).shown("s")
+	connect.AssertEqual(t, session.Model, "claude-sonnet-4-5")
+	connect.AssertEqual(t, session.ModelName, "Sonnet 4.5")
 }
 
 func TestSidecarAttachedPromptIsAnsweredOnce(t *testing.T) {

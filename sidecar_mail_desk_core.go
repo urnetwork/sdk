@@ -545,7 +545,9 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 		}
 		own := &sidecarDeskStatus{
 			enabled: status.Enabled, off: status.NetworkKnown && !status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
-			receiverProblem: status.ReceiverProblem != "", indexer: SidecarMailIndexerUnknown,
+			receiverProblem: status.ReceiverProblem != "" && !status.NotReceiver, receiverApprovalId: status.ReceiverApprovalId, receiverRefused: status.ReceiverRefused,
+			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere,
+			indexer: SidecarMailIndexerUnknown,
 		}
 		switch {
 		case status.MailIndexerKnown && status.MailIndexer:

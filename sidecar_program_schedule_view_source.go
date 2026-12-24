@@ -38,14 +38,22 @@ func (self *sidecarProgramScheduleCoreSource) runners(ctx context.Context) ([]*S
 	if devices == nil {
 		return nil, &sidecarReadError{}
 	}
-	_, remote := self.owner.backends()
+	hosted := self.owner.runsProgramSchedules()
 	runners := []*SidecarProgramRunner{}
 	for _, device := range devices.getAll() {
 		if device.SidecarId != nil {
-			runners = append(runners, newSidecarProgramRunner(device, remote != nil))
+			runners = append(runners, newSidecarProgramRunner(device, hosted))
 		}
 	}
 	return runners, nil
+}
+
+// Whether the device in hand starts its own schedules: a `ur daemon` that this
+// app is attached to does, and an app that runs the sidecar inside itself does
+// where it hosts them, as a desktop's may and a phone's never does.
+func (self *Sidecar) runsProgramSchedules() bool {
+	local, remote := self.backends()
+	return remote != nil || local != nil && local.RunsProgramSchedules()
 }
 
 func (self *sidecarProgramScheduleCoreSource) review(ctx context.Context, options []byte) ([]byte, error) {

@@ -6,8 +6,8 @@ package sdk
 // needs help most: the same field and Send, over the app's old feedback call, which needs a sign-in and no Sidecar.
 //
 //   - When to show it, and why, is the host's word (SidecarAppHostSnapshot.HelpReasonId).
-//   - With the text goes Attached and nothing else: the reason's id and the app's version. The page shows that line, as
-//     it goes out, above Send.
+//   - With the text goes Attached and nothing else: the reason's id, which app this is and its version, which the
+//     feedback itself has no field for. The page shows that line, as it goes out, above Send.
 //   - Nothing goes out without a press: a message sent later by itself might fail with nobody there to see it. Without a
 //     network the text stays, and Send waits.
 //   - The text moves on to the conversation once there is one, and back, by Save and Restore, for the same person alone.
@@ -16,6 +16,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -220,7 +221,24 @@ func (self *SidecarSupportFormViewController) sent(err error) {
 }
 
 func (self *SidecarSupportFormViewController) attached(state *sidecarSupportFormState) string {
-	return "start: " + state.reasonId + ", app: " + self.appVersion
+	return "start: " + state.reasonId + ", app: " + sidecarSupportFormPlatform(runtime.GOOS) + " " + self.appVersion
+}
+
+// The app of ours that runs on goos, by the name its events have.
+func sidecarSupportFormPlatform(goos string) string {
+	switch goos {
+	case "ios":
+		return EventPlatformIos
+	case "darwin":
+		return EventPlatformMacos
+	case "android":
+		return EventPlatformAndroid
+	case "windows":
+		return EventPlatformWindows
+	case "linux":
+		return EventPlatformLinux
+	}
+	return sidecarSupportFormUnknown
 }
 
 func (self *SidecarSupportFormViewController) typedNow() string {

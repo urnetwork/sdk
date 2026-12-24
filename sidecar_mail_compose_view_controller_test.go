@@ -734,6 +734,74 @@ func TestMailComposeShowsWhatBecameOfOne(t *testing.T) {
 	}
 }
 
+// A member with no computer that sends hears so before they write, and takes back
+// what waits, unless a computer was sooner.
+func TestMailComposeTakesBackWhatWaits(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		testMailComposeTakesBackWhatWaits(t, lost)
+	}
+}
+
+func testMailComposeTakesBackWhatWaits(t *testing.T, lost bool) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		post := newTestMailPost()
+		post.sender = sidecarMailSenderNone
+		post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued)
+		compose := newTestMailCompose(t, ctx, post)
+		if now := compose.act(compose.Start, func() { compose.Write(testMailSam) }); !now.NeedsComputer {
+			t.Errorf("before writing it is %+v", now)
+		}
+		if now := compose.act(compose.CancelSend); len(post.cancels) != 0 || now.Sent != nil {
+			t.Errorf("an unsent message was taken back: %v", post.cancels)
+		}
+		compose.act(compose.typeIn(sidecarMailFieldTo, "a@plain.example"), compose.Send)
+		post.answer(t, nil)
+		if now := compose.act(); now.Sent == nil || !now.Sent.CanCancel || now.Sent.CanRemove || now.Sent.State != SidecarMailOutboxOnWay ||
+			now.Sent.Domains.Get(0).Outcome != SidecarMailOutcomeQueuedNeedsComputer {
+			t.Fatalf("while it waits it is %s", sidecarTestJson(t, now.Sent))
+		}
+
+		// a computer was sooner
+		post.do(func() {
+			post.cancelErr = &sidecarReadError{id: "MAIL_NOT_WAITING"}
+			post.cancelHeld = make(chan struct{})
+		})
+		if now := compose.act(compose.CancelSend, compose.CancelSend); !now.Sent.Cancelling || now.Sent.CanCancel || now.Sent.CanRemove || len(post.cancels) != 1 {
+			t.Errorf("while it is taken back it is %s, asked %v", sidecarTestJson(t, now.Sent), post.cancels)
+		}
+		close(post.cancelHeld)
+		if now := compose.act(); now.Sent.Cancelling || now.Sent.CancelErrorId != "MAIL_NOT_WAITING" || !now.Sent.CanCancel {
+			t.Errorf("not taken back it is %s", sidecarTestJson(t, now.Sent))
+		}
+
+		post.do(func() {
+			post.cancelErr, post.cancelHeld, post.cancelled = nil, nil, testMailOutcome(SidecarMailOutcomeCancelled)
+			if lost {
+				// it was taken back, and the answer to that never came
+				post.cancelErr, post.outcomes["SEND-1"] = &sidecarReadError{id: sidecarMailCodeUnavailable}, post.cancelled
+			}
+		})
+		if now := compose.act(compose.CancelSend); now.Sent.State != SidecarMailOutboxCancelled || now.Sent.CanCancel || !now.Sent.CanRemove || now.Sent.CancelErrorId != "" {
+			t.Errorf("taken back it is %s", sidecarTestJson(t, now.Sent))
+		}
+	})
+}
+
+// A queued message says who sends it, and what is not known is not said.
+func TestMailQueuedSaysWhoSendsIt(t *testing.T) {
+	for sender, want := range map[string]string{
+		sidecarMailSenderHere: SidecarMailOutcomeQueued, sidecarMailSenderComputer: SidecarMailOutcomeQueued,
+		sidecarMailSenderNone: SidecarMailOutcomeQueuedNeedsComputer, sidecarMailSenderUnknown: SidecarMailOutcomeQueuedUnknown, "new": SidecarMailOutcomeQueuedUnknown,
+	} {
+		if shown := (&sidecarDeskOutcome{outcome: SidecarMailOutcomeQueued}).shown(sender); shown != want {
+			t.Errorf("sent by %q it is %s", sender, shown)
+		}
+		if shown := (&sidecarDeskOutcome{outcome: SidecarMailOutcomeDeferred}).shown(sender); shown != SidecarMailOutcomeDeferred {
+			t.Errorf("one tried again is %s by %q", shown, sender)
+		}
+	}
+}
+
 func TestMailComposeSendLines(t *testing.T) {
 	const day = 24 * time.Hour
 	for _, vector := range []struct {

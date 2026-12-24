@@ -1,0 +1,273 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// sidecar_sign_out.go -- signing this device out of its network (owner decision
+// 1187). An app's page asks SignOutStorage first, and says what it answers, then
+// calls SidecarAppHost.SignOut with what the person agreed to, and signs out of
+// the app itself only after Ok:
+//
+//	none     nothing of the network's storage is here: SignOut(false, false)
+//	own      only this device uses the storage, and signing out deletes it for
+//	         good: the page says what goes, and SignOut(true, false) is the
+//	         person's own yes to that
+//	shared   others use it: no sign-out. The page names them and leads to moving
+//	         the storage, or to removing a device that is gone
+//	unknown  it can't be read. SignOut(false, true) leaves it here for whoever
+//	         still needs it; KeptStorage lists it until the person deletes it
+//
+// A refusal changes nothing. A sign-out needs URnetwork's servers, which end this
+// device's place in the network: SidecarSignOutOffline until they answer.
+//
+// The host alone calls the sign-out here (sidecar_app_host_sign_out.go): the core is
+// afterwards as before a first enrollment, and a host that didn't know would set
+// this phone up again while the app still has the sign-in. It also goes on with what
+// an app's end cut short.
+//
+// ur daemon signs a computer out by itself (ur logout), so the calls here answer
+// SidecarSignOutNotHere for an app that is paired with it.
+
+import (
+	"context"
+	"errors"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// What a sign-out would do to the storage on this device
+// (SidecarSignOutStorage.StateId). Keep these untyped so gomobile exports them.
+const (
+	SidecarSignOutStorageNone    = "none"
+	SidecarSignOutStorageOwn     = "own"
+	SidecarSignOutStorageShared  = "shared"
+	SidecarSignOutStorageUnknown = "unknown"
+)
+
+// Why a sign-out or a deletion was refused (SidecarResult.Code).
+const (
+	// the storage needs a yes of its own, or has others who use it
+	SidecarSignOutAsksOwn     = "sign_out_storage_own"
+	SidecarSignOutAsksShared  = "sign_out_storage_shared"
+	SidecarSignOutAsksUnknown = "sign_out_storage_unknown"
+	// nothing of a network is here
+	SidecarSignOutNotEnrolled = "sign_out_not_enrolled"
+	// ur daemon has the sidecar
+	SidecarSignOutNotHere = "sign_out_not_here"
+	// the servers can't be reached, or haven't said yet what the network is
+	SidecarSignOutOffline = "sign_out_offline"
+	// the key store is locked
+	SidecarSignOutLocked = "sign_out_locked"
+	SidecarSignOutFailed = "sign_out_failed"
+	// no storage of that network was kept here
+	SidecarKeptStorageAbsent = "kept_storage_absent"
+)
+
+// SidecarResult.Value of a sign-out that is done while something of the network
+// is still on this device: the next start goes on with it.
+const SidecarSignOutErasePending = "erase_pending"
+
+// Another device or person that uses the storage on this device.
+type SidecarSignOutOther struct {
+	// nil for a person with no device in the storage
+	SidecarId *Id `json:"sidecar_id"`
+	// nil for a device that is no person's, as a job's
+	MemberId *Id `json:"member_id"`
+	// the device's name, "" where this device doesn't know it
+	Name string `json:"name"`
+	// one of this person's own devices
+	Mine bool `json:"mine"`
+}
+
+type SidecarSignOutOtherList struct {
+	exportedList[*SidecarSignOutOther]
+}
+
+func newSidecarSignOutOtherList() *SidecarSignOutOtherList {
+	return &SidecarSignOutOtherList{exportedList: *newExportedList[*SidecarSignOutOther]()}
+}
+
+// What a sign-out would do to the storage on this device.
+type SidecarSignOutStorage struct {
+	// SidecarSignOutStorageNone and its siblings
+	StateId string `json:"state"`
+	// what goes for good, for own
+	FolderCount  int   `json:"folder_count"`
+	MailboxCount int   `json:"mailbox_count"`
+	VaultCount   int   `json:"vault_count"`
+	ByteCount    int64 `json:"byte_count"`
+	// for shared
+	Others *SidecarSignOutOtherList `json:"-"`
+	// unknown because the storage is being moved, which the person can finish first
+	Moving bool `json:"moving"`
+}
+
+type SidecarSignOutStorageCallback interface {
+	// storage is nil with an error, and then the page offers to try again and no
+	// sign-out
+	Result(storage *SidecarSignOutStorage, err error)
+}
+
+// Storage that a sign-out left on this device because it couldn't be read.
+type SidecarKeptStorage struct {
+	NetworkId *Id `json:"network_id"`
+	// when this device signed out, in ms since the epoch
+	KeptAtMillis int64 `json:"kept_at_millis"`
+	// what its files take, 0 where that can't be told
+	ByteCount int64 `json:"byte_count"`
+}
+
+type SidecarKeptStorageList struct {
+	exportedList[*SidecarKeptStorage]
+}
+
+func newSidecarSignOutId(id sidecar.Id) *Id {
+	if id == (sidecar.Id{}) {
+		return nil
+	}
+	return newId([16]byte(id))
+}
+
+func newSidecarSignOutStorage(held *sidecar.SidecarLogoutStorage) *SidecarSignOutStorage {
+	storage := &SidecarSignOutStorage{
+		StateId: SidecarSignOutStorageUnknown, Others: newSidecarSignOutOtherList(),
+		FolderCount: held.FolderCount, MailboxCount: held.MailboxCount, VaultCount: held.VaultCount,
+		ByteCount: held.StoreByteCount, Moving: held.Moving,
+	}
+	switch held.State {
+	case sidecar.SidecarLogoutStorageNone:
+		storage.StateId = SidecarSignOutStorageNone
+	case sidecar.SidecarLogoutStorageOwn:
+		storage.StateId = SidecarSignOutStorageOwn
+	case sidecar.SidecarLogoutStorageShared:
+		storage.StateId = SidecarSignOutStorageShared
+	}
+	for _, other := range held.Others {
+		storage.Others.addAll(&SidecarSignOutOther{
+			SidecarId: newSidecarSignOutId(other.SidecarId), MemberId: newSidecarSignOutId(other.MemberId), Name: other.Name, Mine: other.Mine,
+		})
+	}
+	return storage
+}
+
+var errSidecarSignOutNotHere = errors.New("ur daemon has this device's sidecar: ur logout signs it out")
+
+// The core of this Sidecar with its instance held open for one call, until done.
+func (self *Sidecar) signOutCore() (core *sidecar.Sidecar, done func(), err error) {
+	core, _ = self.viewBackends()
+	if core == nil {
+		return nil, nil, errSidecarSignOutNotHere
+	}
+	if !self.beginLocalWork() {
+		return nil, nil, sidecar.ErrSidecarClosed
+	}
+	return core, self.localWork.Done, nil
+}
+
+// A sign-out's or a deletion's answer: its refusals by their code, the core's
+// words for a person who reads a log.
+func newSidecarSignOutResult(err error) *SidecarResult {
+	if err == nil {
+		return &SidecarResult{Ok: true}
+	}
+	if errors.Is(err, sidecar.ErrSidecarErasePending) {
+		return &SidecarResult{Ok: true, Value: SidecarSignOutErasePending}
+	}
+	code := SidecarSignOutFailed
+	switch {
+	case errors.Is(err, sidecar.ErrSidecarLogoutStorageOwn):
+		code = SidecarSignOutAsksOwn
+	case errors.Is(err, sidecar.ErrSidecarLogoutStorageShared):
+		code = SidecarSignOutAsksShared
+	case errors.Is(err, sidecar.ErrSidecarLogoutStorageUnknown):
+		code = SidecarSignOutAsksUnknown
+	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
+		code = SidecarSignOutNotEnrolled
+	case errors.Is(err, errSidecarSignOutNotHere):
+		code = SidecarSignOutNotHere
+	case errors.Is(err, sidecar.ErrSidecarNoKeptStorage):
+		code = SidecarKeptStorageAbsent
+	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
+		code = SidecarSignOutLocked
+	case errors.Is(err, sidecar.ErrSidecarLogoutPending), errors.Is(err, sidecar.ErrSidecarLogoutUnverified):
+		code = SidecarSignOutOffline
+	}
+	return &SidecarResult{Code: code, Message: err.Error()}
+}
+
+// Reads what a sign-out would do to the storage here, and changes nothing.
+func (self *Sidecar) SignOutStorage(callback SidecarSignOutStorageCallback) {
+	go func() {
+		storage, err := traceWithReturnError(func() (*SidecarSignOutStorage, error) {
+			core, done, err := self.signOutCore()
+			if err != nil {
+				return nil, err
+			}
+			defer done()
+			held, err := core.LogoutStorage(self.ctx)
+			if err != nil {
+				return nil, err
+			}
+			return newSidecarSignOutStorage(held), nil
+		})
+		if callback == nil {
+			return
+		}
+		if err != nil {
+			callback.Result(nil, err)
+			return
+		}
+		callback.Result(storage, nil)
+	}()
+}
+
+// Signs this device out of its network and erases the network from it: its keys,
+// what its agents worked on here, and its storage where deleteStorage is the
+// person's yes to that. keepUnreadableStorage is their yes to leaving storage here
+// that can't be read. Neither stands for the other. SidecarAppHost.SignOut's alone.
+func (self *Sidecar) signOut(deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
+	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
+		return core.LogoutWith(ctx, &sidecar.SidecarLogoutArgs{
+			DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage, Origin: sidecar.SidecarActConfirmed,
+		})
+	})
+}
+
+// The storage that sign-outs left on this device, of networks it is in no more.
+func (self *Sidecar) KeptStorage() *SidecarKeptStorageList {
+	list := &SidecarKeptStorageList{exportedList: *newExportedList[*SidecarKeptStorage]()}
+	core, _ := self.viewBackends()
+	if core == nil {
+		return list
+	}
+	for _, kept := range core.KeptStorage() {
+		list.addAll(&SidecarKeptStorage{NetworkId: newSidecarSignOutId(kept.NetworkId), KeptAtMillis: kept.KeptAtMs, ByteCount: kept.ByteCount})
+	}
+	return list
+}
+
+// Deletes the kept storage of networkId for good, once the person confirmed it in
+// the app.
+func (self *Sidecar) DeleteKeptStorage(networkId *Id, callback SidecarResultCallback) {
+	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
+		if networkId == nil {
+			return sidecar.ErrSidecarNoKeptStorage
+		}
+		return core.DeleteKeptStorage(ctx, sidecar.Id(networkId.id), sidecar.SidecarActConfirmed, false)
+	})
+}
+
+func (self *Sidecar) signOutAct(callback SidecarResultCallback, act func(ctx context.Context, core *sidecar.Sidecar) error) {
+	go func() {
+		result, err := traceWithReturnError(func() (*SidecarResult, error) {
+			core, done, err := self.signOutCore()
+			if err != nil {
+				return newSidecarSignOutResult(err), nil
+			}
+			defer done()
+			return newSidecarSignOutResult(act(self.ctx, core)), nil
+		})
+		if callback != nil {
+			callback.Result(result, err)
+		}
+	}()
+}

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -180,7 +179,7 @@ func snLedgerBatchCeiling(blockGasLimit uint64) uint64 {
 
 // The node's message for a refused precompile call:
 // evm error: Other("dispatch execution failed: <Error>").
-var snRuntimeRefusalRe = regexp.MustCompile(`dispatch execution failed: (\w+)`)
+var snRuntimeRefusalRe = &lazyRegexp{expression: `dispatch execution failed: (\w+)`}
 
 // validateLedgerClaims reports whether v2 claims can be sent: rpc, chain id
 // and Vault2Address are all set.

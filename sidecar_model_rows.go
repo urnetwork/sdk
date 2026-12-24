@@ -38,9 +38,11 @@ func sidecarModelTasks() []string {
 // Where a model runs and who sees the work (SidecarModelRow.Group). A pair is
 // in the group of the member that keeps less.
 const (
-	SidecarModelGroupDevice    = "device"
-	SidecarModelGroupTee       = "tee"
-	SidecarModelGroupPlans     = "plans"
+	SidecarModelGroupDevice = "device"
+	SidecarModelGroupTee    = "tee"
+	SidecarModelGroupPlans  = "plans"
+	// on a provider key of the person's
+	SidecarModelGroupKeys      = "keys"
 	SidecarModelGroupProviders = "providers"
 	// a task handed whole to a session that is open in a harness
 	SidecarModelGroupSessions = "sessions"
@@ -53,6 +55,7 @@ var sidecarModelGroups = map[string]string{
 	"On this device":               SidecarModelGroupDevice,
 	"In verified hardware":         SidecarModelGroupTee,
 	"Your plans":                   SidecarModelGroupPlans,
+	"Your keys":                    SidecarModelGroupKeys,
 	"Providers that see your work": SidecarModelGroupProviders,
 	"Attached sessions":            SidecarModelGroupSessions,
 	"Unavailable":                  SidecarModelGroupGone,
@@ -245,6 +248,20 @@ func sidecarModelOffer(row *sidecar.InferPickerRow, now time.Time) string {
 func sidecarModelOfferListed(row *sidecar.InferPickerRow, now time.Time) bool {
 	return row.Worker != nil && row.Worker.Attached != nil && 0 < row.Worker.Attached.UpdatedMs &&
 		now.Sub(time.UnixMilli(row.Worker.Attached.UpdatedMs)) < sidecarModelOfferShown
+}
+
+// Who runs a model, as the screens name them: the company of a provider or of the
+// person's own key, or the name they gave their own address.
+func sidecarModelProviderNameOf(provider string) string {
+	if !sidecar.ProviderKeySlug(provider) {
+		return sidecarModelProviderName(provider)
+	}
+	for _, definition := range sidecar.ProviderKeyDefinitions() {
+		if definition.Id != sidecar.ProviderKeyCustom && definition.RuleSlug() == provider {
+			return definition.Name
+		}
+	}
+	return strings.TrimSuffix(provider, "key")
 }
 
 // How a session is (SidecarModelSession.State).

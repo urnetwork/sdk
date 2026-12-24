@@ -18,7 +18,6 @@ package sdk
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -92,8 +91,8 @@ func SidecarMailNameOf(text string) string {
 }
 
 var (
-	sidecarMailNameOther = regexp.MustCompile(`[^a-z0-9._-]+`)
-	sidecarMailNameDots  = regexp.MustCompile(`\.{2,}`)
+	sidecarMailNameOther = &lazyRegexp{expression: `[^a-z0-9._-]+`}
+	sidecarMailNameDots  = &lazyRegexp{expression: `\.{2,}`}
 )
 
 // A name to fill in from the person's profile name, "" where it gives none:

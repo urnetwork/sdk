@@ -92,6 +92,19 @@ func (self *SidecarCloudSetup) projects() (*sidecarCloudProjects, error) {
 	return list, nil
 }
 
+// Lets go of one of Projects' open sign-ins that its person left, with the token
+// it holds.
+func (self *SidecarCloudSetup) leaveProjects(signInId sidecar.Id) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		delete(self.pickers, signInId)
+	}()
+	if wizard, _, err := self.backend(); err == nil && wizard != nil {
+		go wizard.SignInLeave(signInId)
+	}
+}
+
 // Completes one of Projects' open sign-ins, answering the selected project alone.
 func (self *SidecarCloudSetup) SignInProject(signInId *Id, project string, callback SidecarResultCallback) {
 	id, requestErr := sidecarCloudStackId(signInId)

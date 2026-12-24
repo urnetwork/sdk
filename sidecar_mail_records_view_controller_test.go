@@ -40,6 +40,10 @@ type testMailDomains struct {
 	// changes what a preview of the host answers after the first
 	hostMoves func(host *sidecarDeskMailHost)
 
+	// this device's own mail, and whether another receives
+	status sidecarDeskStatus
+	others string
+
 	hostReads int
 	reads     []string
 	writes    []string
@@ -105,7 +109,25 @@ func (self *testMailDomains) write(ctx context.Context, what string) error {
 }
 
 func (self *testMailDomains) readStatus(ctx context.Context) (*sidecarDeskStatus, error) {
-	return &sidecarDeskStatus{indexer: SidecarMailIndexerStanding}, nil
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	status := self.status
+	status.indexer = SidecarMailIndexerStanding
+	return &status, nil
+}
+
+func (self *testMailDomains) turnOffMailHere(ctx context.Context) error {
+	err := self.write(ctx, "turn off here")
+	if err == nil {
+		self.do(func() { self.status.receiving, self.status.offHere = false, true })
+	}
+	return err
+}
+
+func (self *testMailDomains) readOtherReceivers(ctx context.Context) (string, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return self.others, nil
 }
 
 func (self *testMailDomains) readNetworkMail(ctx context.Context) (*sidecarNetworkMail, error) {
@@ -124,6 +146,7 @@ func (self *testMailDomains) turnOnNetworkMail(ctx context.Context, over string)
 		self.do(func() {
 			self.mail = SidecarNetworkMailOn
 			self.unfinished = nil
+			self.status.receiving, self.status.offHere = self.status.enabled, false
 		})
 	}
 	return err
@@ -410,6 +433,86 @@ func TestMailStartsAgainInThePlaceOfWhatWasLeft(t *testing.T) {
 					t.Fatalf("after it, it is %+v, left %+v", now, now.Unfinished)
 				}
 			})
+		})
+	}
+}
+
+// The switch of this one device: what the person hears before and after, one write a press, and the network's mail on all
+// the while. Turned on again it is the network's enable, which asks for the permission anew.
+func TestMailIsTurnedOffOnThisDeviceAlone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains()
+		domains.status, domains.others = sidecarDeskStatus{enabled: true, receiving: true}, SidecarMailOthersNone
+		records := openTestMailRecords(ctx, domains, "")
+		check := func(what string, here string, canTurnOff bool, canTurnOn bool, task string) {
+			t.Helper()
+			sidecarViewSettle()
+			snapshot := records.GetSnapshot()
+			if snapshot.HereState != here || snapshot.CanTurnOffHere != canTurnOff || snapshot.CanTurnOnHere != canTurnOn ||
+				snapshot.Task.State != task || snapshot.MailState != SidecarNetworkMailOn || snapshot.Others != SidecarMailOthersNone {
+				t.Fatalf("%s: %+v, task %+v", what, snapshot, snapshot.Task)
+			}
+		}
+		check("on here", SidecarMailHereOn, true, false, SidecarMailTaskNone)
+		records.TurnOnHere()
+		check("already on", SidecarMailHereOn, true, false, SidecarMailTaskNone)
+		domains.checkWrites(t)
+
+		records.TurnOffHere()
+		records.TurnOffHere()
+		check("off", SidecarMailHereOff, false, true, SidecarMailTaskDone)
+		domains.checkWrites(t, "turn off here")
+
+		records.TurnOnHere()
+		check("on again", SidecarMailHereOn, true, false, SidecarMailTaskDone)
+		domains.checkWrites(t, "turn on")
+
+		domains.do(func() { domains.writeErr = &sidecarMailRefusal{code: sidecarMailErrorRefused} })
+		records.TurnOffHere()
+		check("not turned off", SidecarMailHereOn, true, false, SidecarMailTaskRefused)
+	})
+}
+
+// Turned off here, and its mailbox left unfinished by another device: turning it on here would be refused, so the screen
+// offers to start again alone, which has this device receive again.
+func TestMailStartsAgainOnADeviceWhereItWasOff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains()
+		domains.status = sidecarDeskStatus{enabled: true, offHere: true}
+		domains.unfinished = &sidecarDeskMailUnfinished{id: "r1", device: "a phone", mayReplace: true}
+		records := openTestMailRecords(ctx, domains, "")
+		records.TurnOnHere()
+		sidecarViewSettle()
+		domains.checkWrites(t)
+		if now := records.GetSnapshot(); now.HereState != SidecarMailHereOff || now.CanTurnOnHere || now.Unfinished == nil || !now.Unfinished.CanStartAgain {
+			t.Fatalf("it is %+v, left %+v", now, now.Unfinished)
+		}
+		records.StartAgain("r1")
+		sidecarViewSettle()
+		domains.checkWrites(t, "turn on over r1")
+		if now := records.GetSnapshot(); now.HereState != SidecarMailHereOn || !now.CanTurnOffHere || now.Unfinished != nil || now.Task.State != SidecarMailTaskDone {
+			t.Fatalf("after it, it is %+v, left %+v, task %+v", now, now.Unfinished, now.Task)
+		}
+	})
+}
+
+// A device that nobody turned on or off here shows no switch, nor does one whose network has no mail.
+func TestMailOnThisDeviceHasNoSwitchWhereItDoesNotReceive(t *testing.T) {
+	for here, status := range map[string]sidecarDeskStatus{
+		SidecarMailHereNot:     {enabled: true},
+		SidecarMailHereUnknown: {offHere: true},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			domains := newTestMailDomains()
+			domains.status = status
+			records := openTestMailRecords(ctx, domains, "")
+			records.TurnOffHere()
+			records.TurnOnHere()
+			sidecarViewSettle()
+			if snapshot := records.GetSnapshot(); snapshot.HereState != here || snapshot.CanTurnOffHere || snapshot.CanTurnOnHere {
+				t.Errorf("%q: %+v", here, snapshot)
+			}
+			domains.checkWrites(t)
 		})
 	}
 }

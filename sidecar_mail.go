@@ -124,6 +124,8 @@ const (
 	// The address is another's already, a burner's use made and burned its burner since, or a category's address was
 	// rotated already, so only its current one rotates (§15.9's Rotation).
 	sidecarMailCodeTaken = "MAIL_TAKEN"
+	// A send that no longer waits is not taken back: it went, it ended, or a computer is sending it.
+	sidecarMailCodeNotWaiting = "MAIL_NOT_WAITING"
 	// The selected group no longer stands at the address.
 	sidecarMailCodeGroupChanged = "group_changed"
 	// a file of the message is not on this device as it was attached
@@ -400,6 +402,8 @@ func sidecarMailCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrMailConfigAddressTaken), errors.Is(err, sidecar.ErrMailConfigBurned),
 		errors.Is(err, sidecar.ErrMailConfigRotated):
 		return sidecarMailCodeTaken
+	case errors.Is(err, sidecar.ErrMailSendNotWaiting):
+		return sidecarMailCodeNotWaiting
 	case errors.Is(err, sidecar.ErrMailClientInvalid), errors.Is(err, sidecar.ErrMailVaultEntryInvalid),
 		errors.Is(err, sidecar.ErrMailVaultEntryAbsent), errors.Is(err, sidecar.ErrMailVaultEntryDeleted),
 		errors.Is(err, sidecar.ErrMailSendInvalid), errors.Is(err, sidecar.ErrMailSendUnknown),
@@ -471,6 +475,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
+		{sidecar.ErrMailSendNotWaiting, sidecarMailCodeNotWaiting},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailClientInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailVaultEntryInvalid, sidecarMailCodeInvalid},

@@ -11,6 +11,9 @@ import (
 
 type sidecarTeamId = sidecar.Id
 
+// What a link says of the device that lets its person in.
+type sidecarTeamInviter = sidecar.SidecarInviter
+
 // GET /network/dns, a verified domain in it, and a CNAME that the domain owes.
 type (
 	sidecarTeamDns          = sidecar.NetworkDns

@@ -32,6 +32,30 @@ const (
 	SidecarNetworkMailUnknown = "unknown"
 )
 
+// Mail on this device (SidecarMailRecordsSnapshot.HereState), where the
+// network's is on. Keep these untyped so gomobile exports them on every app
+// platform.
+const (
+	// not known, or mail is off for the network
+	SidecarMailHereUnknown = ""
+	// it receives, or waits to
+	SidecarMailHereOn = "on"
+	// the person turned it off here
+	SidecarMailHereOff = "off"
+	// it doesn't receive, and nobody turned it off here
+	SidecarMailHereNot = "not_receiving"
+)
+
+// Whether another device of the network receives its mail now
+// (SidecarMailRecordsSnapshot.Others). Keep these untyped so gomobile exports
+// them on every app platform.
+const (
+	SidecarMailOthersUnknown = ""
+	SidecarMailOthersReceive = "some"
+	// nobody else does: senders are told to try again later
+	SidecarMailOthersNone = "none"
+)
+
 // The act a task is of (SidecarMailRecordsSnapshot.Act). Keep these untyped so
 // gomobile exports them on every app platform.
 const (
@@ -39,6 +63,8 @@ const (
 	SidecarMailRecordsActTurnOn = "turn_on"
 	// turning it on in the place of what another device left (StartAgain)
 	SidecarMailRecordsActStartAgain = "start_again"
+	SidecarMailRecordsActHereOff    = "turn_off_here"
+	SidecarMailRecordsActHereOn     = "turn_on_here"
 	SidecarMailRecordsActCheck      = "check"
 	SidecarMailRecordsActFix        = "fix"
 	SidecarMailRecordsActReplace    = "replace"
@@ -243,8 +269,16 @@ type SidecarMailRecordsSnapshot struct {
 	MailState string `json:"mail_state"`
 	// the person may turn it on, once they confirm what it does
 	CanTurnOn bool `json:"can_turn_on"`
-	// nil for nothing. While there is something CanTurnOn is false
+	// nil for nothing. While there is something CanTurnOn and CanTurnOnHere are
+	// false
 	Unfinished *SidecarMailUnfinished `json:"unfinished"`
+	// mail on this device alone: a SidecarMailHere* value. Others, a
+	// SidecarMailOthers* value, is what the person hears before they turn it off
+	// here, and after
+	HereState      string `json:"here_state"`
+	CanTurnOffHere bool   `json:"can_turn_off_here"`
+	CanTurnOnHere  bool   `json:"can_turn_on_here"`
+	Others         string `json:"others"`
 	// what receives the mail: a SidecarMailIndexer* value, and the device that does
 	// on Community, nil for none that is named
 	Indexer  string               `json:"indexer"`
@@ -303,6 +337,10 @@ type sidecarMailRecordsSource interface {
 	// over is the id of what another device left, where the person said to start
 	// again, "" for nothing.
 	turnOnNetworkMail(ctx context.Context, over string) error
+	// Turns mail off on this device alone.
+	turnOffMailHere(ctx context.Context) error
+	// A SidecarMailOthers* value
+	readOtherReceivers(ctx context.Context) (string, error)
 	// The records as the last check found them. A check is asked for first, where
 	// the last is old, with refresh.
 	readRecords(ctx context.Context, refresh bool) (*sidecarDeskRecords, error)
@@ -378,6 +416,8 @@ type sidecarMailRecordsState struct {
 	mail    string
 	// what another device left of turning it on, nil for nothing
 	unfinished *sidecarDeskMailUnfinished
+	here       string
+	others     string
 	indexer    string
 	book       *sidecarDeskBook
 	checking   bool
@@ -417,6 +457,7 @@ type SidecarMailRecordsViewController struct {
 	// the view's goroutine's own
 	mailAsks    sidecarViewAsks
 	statusAsks  sidecarViewAsks
+	otherAsks   sidecarViewAsks
 	recordAsks  sidecarViewAsks
 	checkWaits  sidecarViewAsks
 	checkCount  int
@@ -495,6 +536,8 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		MailState:   now.mail,
 		Indexer:     now.indexer,
 		CanTurnOn:   now.canTurnOn(),
+		HereState:   now.here,
+		Others:      now.others,
 		Checking:    now.checking,
 		CanCheck:    now.canAct() && (now.mail != SidecarNetworkMailOff || 0 < len(now.records.shown(now.mail))),
 		Domains:     NewSidecarMailDomainRowList(),
@@ -506,6 +549,8 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 	if left := now.unfinished; left != nil {
 		snapshot.Unfinished = &SidecarMailUnfinished{Id: left.id, Device: sidecarMailLine(left.device), CanStartAgain: left.mayReplace && !now.task.running()}
 	}
+	snapshot.CanTurnOffHere = now.here == SidecarMailHereOn && !now.task.running()
+	snapshot.CanTurnOnHere = now.canTurnOnHere()
 	if now.book != nil {
 		snapshot.Receiver = now.book.place.receiverOf(snapshot.Read)
 	}
@@ -552,6 +597,12 @@ func (self *sidecarMailRecordsState) admin() bool {
 
 func (self *sidecarMailRecordsState) canTurnOn() bool {
 	return self.mail == SidecarNetworkMailOff && self.unfinished == nil && self.admin() && !self.task.running()
+}
+
+// Over what another device left the core turns nothing on: StartAgain does that,
+// and has this device receive again too.
+func (self *sidecarMailRecordsState) canTurnOnHere() bool {
+	return self.here == SidecarMailHereOff && self.unfinished == nil && !self.task.running()
 }
 
 func (self *sidecarDeskBook) changesMail() bool {
@@ -836,9 +887,17 @@ func (self *SidecarMailRecordsViewController) readMail() {
 	})
 	sidecarViewAsk(self.sidecarView, &self.statusAsks, self.source.readStatus, func(status *sidecarDeskStatus, err error) {
 		self.change(func(state *sidecarMailRecordsState) {
-			state.indexer = SidecarMailIndexerUnknown
+			state.indexer, state.here = SidecarMailIndexerUnknown, SidecarMailHereUnknown
 			if err == nil {
-				state.indexer = status.indexer
+				state.indexer, state.here = status.indexer, status.here()
+			}
+		})
+	})
+	sidecarViewAsk(self.sidecarView, &self.otherAsks, self.source.readOtherReceivers, func(others string, err error) {
+		self.change(func(state *sidecarMailRecordsState) {
+			state.others = SidecarMailOthersUnknown
+			if err == nil {
+				state.others = others
 			}
 		})
 	})
@@ -1227,6 +1286,57 @@ func (self *SidecarMailRecordsViewController) turnedOn(on bool, err error) {
 	}
 	self.readMail()
 	self.readRecords(true)
+}
+
+func (self *sidecarDeskStatus) here() string {
+	switch {
+	case !self.enabled:
+		return SidecarMailHereUnknown
+	case self.offHere:
+		return SidecarMailHereOff
+	case self.receiving || self.receiverApprovalId != "":
+		return SidecarMailHereOn
+	}
+	return SidecarMailHereNot
+}
+
+// Turns mail off on this device alone: the person confirmed what that does,
+// which Others tells them. It receives and sends no more at once, and what waits
+// in the Outbox stays.
+func (self *SidecarMailRecordsViewController) TurnOffHere() {
+	self.do(func() {
+		if state := self.current(); state.here != SidecarMailHereOn || state.task.running() {
+			return
+		}
+		self.actHere(SidecarMailRecordsActHereOff, SidecarMailHereOff, self.source.turnOffMailHere)
+	})
+}
+
+// Turns mail on again on a device where the person turned it off, which asks
+// them for the permission to receive again.
+func (self *SidecarMailRecordsViewController) TurnOnHere() {
+	self.do(func() {
+		if !self.current().canTurnOnHere() {
+			return
+		}
+		self.actHere(SidecarMailRecordsActHereOn, SidecarMailHereOn, func(ctx context.Context) error {
+			return self.source.turnOnNetworkMail(ctx, "")
+		})
+	})
+}
+
+func (self *SidecarMailRecordsViewController) actHere(act string, to string, write func(ctx context.Context) error) {
+	sidecarMailRecordsAct(self, act, "", false, func(ctx context.Context) (bool, error) {
+		return true, write(ctx)
+	}, func(_ bool, err error) {
+		if err == nil {
+			self.change(func(state *sidecarMailRecordsState) {
+				state.here = to
+			})
+		}
+		self.readMail()
+		self.readRecords(false)
+	})
 }
 
 // Asks the server to check now, and reads what it finds as it comes.

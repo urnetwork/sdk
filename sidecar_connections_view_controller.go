@@ -12,6 +12,11 @@ package sdk
 // nothing begins: DisclosureId names it for the app to show whole, and
 // ContinueSignIn goes on once the person did.
 //
+// In a desktop app `ur daemon` runs the sign-in and the app only opens its page
+// (sidecar_page_opener.go). Nobody can tell that a browser window was closed, so
+// the page waits, with Cancel and OpenSignInPageAgain, until the sign-in's ten
+// minutes are over.
+//
 // Disconnect shows first what goes with the connection, and ends what was shown.
 // No token is ever in a snapshot.
 
@@ -77,6 +82,12 @@ const (
 	SidecarConnectionErrorNotRevoked = "not_revoked"
 	// no browser here to sign in with
 	SidecarConnectionErrorNoBrowser = "no_browser"
+	// another sign-in was begun on this device, which ended this one. Beside it
+	// SidecarErrorOtherMember, where this computer's ur is another member's, and
+	// SidecarErrorUnsupported, where it is older than this
+	SidecarConnectionErrorReplaced = "replaced"
+	// this device's connected services do not run, or no ur answers
+	SidecarConnectionErrorUnavailable = "unavailable"
 )
 
 // One thing a connection may be used for.
@@ -207,6 +218,8 @@ type SidecarConnectionsSnapshot struct {
 	// what is being asked, a SidecarConnectionAct* value, and of which row
 	ActId  string `json:"act_id"`
 	ActKey string `json:"act_key"`
+	// a SidecarSignInPage* value
+	SignInPageId string `json:"sign_in_page_id"`
 	// the disclosure to show before the sign-in goes on, "" for none
 	DisclosureId string `json:"disclosure_id"`
 	// nil while none is being ended
@@ -239,6 +252,9 @@ type sidecarSignInAsk struct {
 	appLink bool
 	// for the page: whose it is
 	name string
+	// hears of a page that the app's browser was given, or refused, and that open
+	// gives it again: the same sign-in's, never another. On any goroutine
+	paged func(open func() bool, opened bool)
 }
 
 // How a sign-in or an ending went.
@@ -306,6 +322,7 @@ type sidecarConnectionsViewState struct {
 
 	actId        string
 	actKey       string
+	signInPageId string
 	disclosureId string
 
 	endingKey     string
@@ -353,6 +370,8 @@ type SidecarConnectionsViewController struct {
 	// what ends one that runs
 	signIn       *sidecarSignInAsk
 	cancelSignIn context.CancelFunc
+	// opens the page of the one that runs again, nil while it has none
+	openSignInPage func() bool
 }
 
 func newSidecarConnectionsViewController(
@@ -623,6 +642,20 @@ func (self *SidecarConnectionsViewController) CancelSignIn() {
 	})
 }
 
+// Opens the page of the sign-in that runs once more, for a person who closed it or
+// whose browser never showed it.
+func (self *SidecarConnectionsViewController) OpenSignInPageAgain() {
+	self.do(func() {
+		open, ask := self.openSignInPage, self.signIn
+		if open == nil {
+			return
+		}
+		go func() {
+			ask.paged(open, open())
+		}()
+	})
+}
+
 func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 	if self.current().actId != "" {
 		return
@@ -635,6 +668,15 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 		return
 	}
 	ask.appLink = self.appLink
+	ask.paged = func(open func() bool, opened bool) {
+		self.do(func() {
+			if self.signIn != ask || self.cancelSignIn == nil {
+				return
+			}
+			self.openSignInPage = open
+			self.change(func(state *sidecarConnectionsViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+		})
+	}
 	self.signIn = ask
 	// goes on after the page closes: the connection it makes is the core's to keep, and the next page lists it
 	left, cancel := context.WithCancel(context.Background())
@@ -654,7 +696,7 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 			ended, err = &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}, nil
 		}
 		cancel()
-		self.cancelSignIn = nil
+		self.cancelSignIn, self.openSignInPage = nil, nil
 		if err != nil || ended.disclosureId == "" {
 			self.signIn = nil
 		}
@@ -665,7 +707,7 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 
 // Shows how a sign-in ended. One that the person left says nothing.
 func (self *sidecarConnectionsViewState) signInEnded(ask *sidecarSignInAsk, ended *sidecarConnectionEnd, err error) {
-	self.actId, self.actKey = "", ""
+	self.actId, self.actKey, self.signInPageId = "", "", SidecarSignInPageNone
 	self.noticeName = ask.name
 	switch {
 	case err != nil:
@@ -790,6 +832,7 @@ func (self *SidecarConnectionsViewController) GetSnapshotSince(version int64) *S
 		Services:      NewSidecarConnectServiceList(),
 		ActId:         state.actId,
 		ActKey:        state.actKey,
+		SignInPageId:  state.signInPageId,
 		DisclosureId:  state.disclosureId,
 		NoticeId:      state.noticeId,
 		NoticeName:    state.noticeName,
