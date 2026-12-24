@@ -337,6 +337,7 @@
       "editNewInbox",
       "loadMoreBurned",
       "loadMoreCategories",
+      "loadMoreLogins",
       "openNewInbox",
       "refresh",
       "saveNewInboxSettings",
@@ -352,7 +353,8 @@
       "inbox_list": "inboxes",
       "group_list": "groups",
       "category_list": "categories",
-      "burned_list": "burned"
+      "burned_list": "burned",
+      "login_list": "logins"
     }
   },
   "mailList": {
@@ -381,12 +383,17 @@
       "change",
       "dismissNotice",
       "loadMoreFiles",
+      "loadPictures",
       "refresh",
       "searchFiles",
+      "showAsText",
       "showMessage",
       "undo"
     ],
     "left_out": {
+      "dropFile": "a page's files come through file_take, not into a folder",
+      "readFile": "a page's files come through file_take, not into a folder",
+      "readPicture": "its answer does not cross yet",
       "unsubscribe": "a browser cannot ask a list's own server"
     },
     "lists": {
@@ -512,6 +519,7 @@
       "enterRecipients",
       "forward",
       "refresh",
+      "removeFile",
       "removeRecipient",
       "reply",
       "retryOutcomes",
@@ -521,9 +529,12 @@
       "setRecipientText",
       "setSubject",
       "setText",
-      "write"
+      "write",
+      "writeFromLink"
     ],
     "left_out": {
+      "attachCopy": "a page has no path to a file: its files come through file_put",
+      "attachFile": "a page has no path to a file: its files come through file_put",
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
     }
   },
