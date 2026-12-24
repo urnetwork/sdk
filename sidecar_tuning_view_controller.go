@@ -219,12 +219,11 @@ func (self *SidecarTuningViewController) show(state *sidecarTuningState) {
 		}
 	}
 	type placed struct {
-		model  *tuning.ModelView
-		id     string
-		plan   string
-		name   string
-		shown  *tuning.View
-		active bool
+		model *tuning.ModelView
+		id    string
+		plan  string
+		name  string
+		shown *tuning.View
 	}
 	words := strings.Fields(strings.ToLower(state.query))
 	rows := []*placed{}

@@ -41,8 +41,8 @@ const (
 	// the person stopped it, or ur ended while it ran: nothing paid is lost
 	SidecarTuningPauseStopped   = "stopped"
 	SidecarTuningPauseRestarted = "restarted"
-	// the person left the app, on a phone. It goes on by itself as they return, and
-	// with GoOn once the app was ended
+	// the person left the app, on a phone. It goes on by itself as they return, or
+	// where the app was ended, as they open a tuning's page
 	SidecarTuningPauseAway = "away"
 	// the person's limit
 	SidecarTuningPauseLimit = "limit"
