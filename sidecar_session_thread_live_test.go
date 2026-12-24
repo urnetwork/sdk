@@ -6,10 +6,13 @@ package sdk
 // events are those of the core's fixtures (testdata/harness), as its json is.
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // A thread's live end, told the events as they come.
@@ -205,6 +208,26 @@ func TestSidecarThreadLinesOfARun(t *testing.T) {
 	checkSidecarTestLines(t, "a cut step", cuts, []string{"Step s2", "s9"})
 	failed := foldSidecarThread(`{"type":"agent_settled","aborted":false,"errorMessage":"budget spent"}`)
 	checkSidecarTestLines(t, "a failed run", sidecarThreadLinesOf(failed), []string{"line failed budget spent"})
+	causes := []string{}
+	for _, text := range []string{
+		(&sidecar.InferError{Code: sidecar.InferErrorPlanLimit, Model: "acme/large", Message: "resets at noon"}).Error(),
+		(&sidecar.InferError{Code: sidecar.InferErrorCapacity, Message: "busy"}).Error(),
+		"inference of_a_later_core: busy", "the page said: inference plan_limit: pay here", "budget spent",
+	} {
+		for _, kind := range []string{"agent_settled", "compaction_end"} {
+			event, err := json.Marshal(map[string]any{"type": kind, "aborted": false, "errorMessage": text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range sidecarThreadRowsOf(foldSidecarThread(string(event)), SidecarThreadLine) {
+				causes = append(causes, row.Line.What+" "+row.Line.FailedId)
+			}
+		}
+	}
+	checkSidecarTestLines(t, "why it failed", causes, []string{
+		"failed plan_limit", "compact_failed plan_limit", "failed capacity", "compact_failed capacity",
+		"failed ", "compact_failed ", "failed ", "compact_failed ", "failed ", "compact_failed ",
+	})
 	retried := foldSidecarThread(`{"type":"auto_retry_start","attempt":1,"maxAttempts":3}`, `{"type":"auto_retry_end","success":true,"attempt":1}`)
 	checkSidecarTestLines(t, "a retry that worked", sidecarThreadLinesOf(retried), nil)
 }

@@ -611,6 +611,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarThreadLineView{},
 		sdk.SidecarThreadWait{},
 		sdk.SidecarThreadOutput{},
+		sdk.SidecarThreadTold{},
 		// a machine in the person's own cloud (CL1 to CL10)
 		sdk.SidecarCloudSetupSnapshot{},
 		sdk.SidecarCloudKind{},
