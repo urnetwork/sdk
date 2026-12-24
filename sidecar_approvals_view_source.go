@@ -202,13 +202,18 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		key += sidecarApprovalIdText(item.SidecarId) + ":" + strconv.FormatInt(item.RaisedMillis, 10)
 	}
 	detail := SidecarApprovalDetail{
-		Key:          key,
-		KindId:       item.Kind,
-		ActionId:     item.Action,
-		ApprovalId:   approvalId,
-		DeviceName:   name,
-		DeviceId:     sidecarApprovalIdText(item.SidecarId),
-		MemberId:     sidecarApprovalIdText(item.MemberId),
+		Key:        key,
+		KindId:     item.Kind,
+		ActionId:   item.Action,
+		ApprovalId: approvalId,
+		DeviceName: name,
+		DeviceId:   sidecarApprovalIdText(item.SidecarId),
+		MemberId:   sidecarApprovalIdText(item.MemberId),
+
+		ClaimedDeviceName:  sidecarShownText(item.ClaimedDeviceName),
+		ClaimedMemberEmail: sidecarShownText(item.ClaimedMemberEmail),
+		ClaimedMemberMine:  item.ClaimedMemberMine,
+
 		AtMillis:     item.RaisedMillis,
 		SafetyNumber: sidecarSafetyNumberLines(item.SafetyNumber),
 		Text:         sidecarShownText(item.Text),

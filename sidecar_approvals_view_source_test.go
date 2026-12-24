@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -67,6 +68,42 @@ func TestSidecarApprovalsSourceDecidesWhatWasShown(t *testing.T) {
 	cards, err = source.pending(context.Background())
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, len(cards), 0)
+}
+
+// What the request says of a device is shown as it is said, and is no part of
+// what was shown for a decision: a name that came later refuses none.
+func TestSidecarApprovalsSourceShowsWhatADeviceSays(t *testing.T) {
+	item := testApprovalRequest("")
+	item.Kind = SidecarApprovalKindAdmission
+	item.SafetyNumber = strings.Repeat("0123456789", 6)
+	item.source = sidecarApprovalSourceAuthority
+	source, backend := testApprovalsCoreSource(t, item)
+	cards, err := source.pending(context.Background())
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("read %v, %v", cards, err)
+	}
+	detail := cards[0].detail
+	connect.AssertEqual(t, detail.ClaimedDeviceName+detail.ClaimedMemberEmail, "")
+	connect.AssertEqual(t, detail.ClaimedMemberMine, false)
+
+	named := *item
+	named.ClaimedDeviceName, named.ClaimedMemberEmail = "Studio\u202e Mac", "colleague@example.invalid"
+	mine := *testApprovalRequest("")
+	mine.Kind, mine.ClaimedMemberMine = SidecarApprovalKindAdmissionAlarm, true
+	backend.set(&named, &mine)
+	said, err := source.pending(context.Background())
+	if err != nil || len(said) != 2 {
+		t.Fatalf("read %v, %v", said, err)
+	}
+	connect.AssertEqual(t, said[0].detail.ClaimedDeviceName, "Studio Mac")
+	connect.AssertEqual(t, said[0].detail.ClaimedMemberEmail, "colleague@example.invalid")
+	connect.AssertEqual(t, said[0].detail.DeviceName, "")
+	connect.AssertEqual(t, said[0].row.DeviceName, "")
+	connect.AssertEqual(t, said[1].detail.ClaimedMemberMine, true)
+
+	answer, err := source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
 }
 
 func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
