@@ -65,20 +65,23 @@ type viewsLeg struct {
 	// the type whose method opens one, and what that method's name begins with
 	owner  string
 	opener string
+	// what an opener takes before the owner: a context that ends with the view
+	opensWithin string
 	// what the table's names begin with
 	prefix string
 }
 
 // Beside the core, in the page's Worker.
 var pageLeg = &viewsLeg{
-	viewsPath: "page_views.json",
-	dataPath:  "page_views.gen.json",
-	goPath:    "cmd/sidecarwasm/page_controllers_table_js.go",
-	tags:      []string{"sidecar_page"},
-	build:     "js && wasm && sidecar_page && !ios_extension && !sidecar_http",
-	owner:     "Sidecar",
-	opener:    "Open",
-	prefix:    "pageController",
+	viewsPath:   "page_views.json",
+	dataPath:    "page_views.gen.json",
+	goPath:      "cmd/sidecarwasm/page_controllers_table_js.go",
+	tags:        []string{"sidecar_page"},
+	build:       "js && wasm && sidecar_page && !ios_extension && !sidecar_http",
+	owner:       "Sidecar",
+	opener:      "Open",
+	opensWithin: "ctx context.Context, ",
+	prefix:      "pageController",
 }
 
 // Over the Api alone, in sdk.wasm.
@@ -413,7 +416,7 @@ var paramKinds = map[string]string{
 // A parameter that no page fills in, by its type, with the Worker's own value for it.
 var givenKinds = map[string]string{
 	"Api":                          "nil",
-	"sidecar.SidecarPresenceCheck": "owner.PagePresenceCheck()",
+	"sidecar.SidecarPresenceCheck": "owner.PagePresenceCheck(ctx)",
 }
 
 func paramsOf(fields *ast.FieldList) ([]*viewParam, error) {
@@ -553,9 +556,11 @@ func (self *viewsLeg) goTable(controllers map[string]*viewController) ([]byte, e
 package main
 `, self.build, self.viewsPath)
 	if 0 < len(controllers) {
-		output.WriteString(`
-import "github.com/urnetwork/sdk"
-`)
+		imports := `"github.com/urnetwork/sdk"`
+		if self.opensWithin != "" {
+			imports = "(\n\"context\"\n\n" + imports + "\n)"
+		}
+		fmt.Fprintf(&output, "\nimport %s\n", imports)
 	}
 	fmt.Fprintf(&output, `
 // The listeners of the controllers below, each one function.
@@ -597,7 +602,7 @@ type %sListener func()
 			snapshotCall = "GetSnapshotSince(version)"
 		}
 		fmt.Fprintf(&output, `},
-%[6]sopen: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
+%[6]sopen: func(%[8]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 	controller := owner.%[3]s(%[4]s)
 	%[7]s
 	return &%[1]sCalls{
@@ -609,7 +614,7 @@ type %sListener func()
 		},
 		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, declined)
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, declined, self.opensWithin)
 		for _, name := range slices.Sorted(maps.Keys(all)) {
 			action := all[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))

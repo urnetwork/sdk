@@ -7,8 +7,9 @@ package main
 // of the Worker's one approvals channel, whose ceremony the page gets unasked, beside
 // the views' changes, as {presence_step: {session_id, ceremony}}. The page runs it on
 // a press of its own, and answers or cancels it with the presence_* operations; the
-// Worker says {presence_step: {session_id, done}} once the act needs it no more. No
-// view action carries a proof.
+// Worker says {presence_step: {session_id, done}} once the act needs it no more. A
+// step that asks for what every agent will follow says which save it is, for the page
+// to tell the person beside the browser's prompt. No view action carries a proof.
 
 import (
 	"context"
@@ -31,7 +32,12 @@ type pageControllerPresence struct {
 }
 
 type pageControllerPresenceChange struct {
-	PresenceStep *sidecar.PagePresenceStep `json:"presence_step"`
+	PresenceStep *pageControllerPresenceStep `json:"presence_step"`
+}
+
+type pageControllerPresenceStep struct {
+	sidecar.PagePresenceStep
+	Save string `json:"save,omitempty"`
 }
 
 func (self *pageControllerPresence) Held() bool {
@@ -39,7 +45,7 @@ func (self *pageControllerPresence) Held() bool {
 	return err == nil && approvals.PresenceHeld()
 }
 
-func (self *pageControllerPresence) Check(ctx context.Context) sidecar.SidecarPresenceCheck {
+func (self *pageControllerPresence) Check(ctx context.Context, save string) sidecar.SidecarPresenceCheck {
 	approvals, err := self.approvals()
 	if err != nil {
 		return nil
@@ -47,7 +53,7 @@ func (self *pageControllerPresence) Check(ctx context.Context) sidecar.SidecarPr
 	sessionId := ""
 	check := approvals.PresenceCheck(ctx, func(step *sidecar.PagePresenceStep) {
 		sessionId = step.SessionId
-		self.postStep(step)
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step, Save: save})
 	})
 	if check == nil {
 		return nil
@@ -55,14 +61,14 @@ func (self *pageControllerPresence) Check(ctx context.Context) sidecar.SidecarPr
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
 		evidence, err := check(message)
 		if sessionId != "" {
-			self.postStep(&sidecar.PagePresenceStep{SessionId: sessionId, Done: true})
+			self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
 			sessionId = ""
 		}
 		return evidence, err
 	}
 }
 
-func (self *pageControllerPresence) postStep(step *sidecar.PagePresenceStep) {
+func (self *pageControllerPresence) postStep(step *pageControllerPresenceStep) {
 	if encoded, err := json.Marshal(&pageControllerPresenceChange{PresenceStep: step}); err == nil {
 		self.post(encoded)
 	}

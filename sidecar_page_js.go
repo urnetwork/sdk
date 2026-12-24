@@ -45,7 +45,9 @@ type sidecarPageCore struct {
 type SidecarPagePresence interface {
 	Held() bool
 	// a check for the acts of one call: it asks the person until ctx ends
-	Check(ctx context.Context) sidecar.SidecarPresenceCheck
+	// save names what the act saves for every agent (sidecar.HarnessSave), and is
+	// empty for any other.
+	Check(ctx context.Context, save string) sidecar.SidecarPresenceCheck
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -102,21 +104,20 @@ func (self *Sidecar) pagePresenceHeld() bool {
 	return presence != nil && presence.Held()
 }
 
-// The check an act of ctx takes where the log covers it, nil in a browser with no
-// key.
-func (self *Sidecar) pagePresenceCheck(ctx context.Context) sidecar.SidecarPresenceCheck {
-	presence := self.pagePresence()
-	if presence == nil {
-		return nil
-	}
-	return presence.Check(ctx)
-}
-
-// The check for a controller that is given one as it opens. It asks the key that the
-// browser holds at the act, and signs nothing in a browser that has none by then.
-func (self *Sidecar) PagePresenceCheck() sidecar.SidecarPresenceCheck {
+// The check for a controller that is given one as it opens, whose view ends with ctx.
+// It asks the key that the browser holds at the act, and signs nothing in a browser
+// that has none by then. An act whose view has ended asks nothing any more, and what it
+// had asked is not signed: another view would show the question as its own.
+func (self *Sidecar) PagePresenceCheck(ctx context.Context) sidecar.SidecarPresenceCheck {
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
-		check := self.pagePresenceCheck(self.ctx)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		presence := self.pagePresence()
+		if presence == nil {
+			return nil, errSidecarPresenceNoSigner
+		}
+		check := presence.Check(ctx, "")
 		if check == nil {
 			return nil, errSidecarPresenceNoSigner
 		}

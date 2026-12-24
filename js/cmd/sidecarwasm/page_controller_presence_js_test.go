@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -47,7 +48,7 @@ func TestPageControllerPresenceTellsThePageItsCeremonyAndItsEnd(t *testing.T) {
 			post:      func(change []byte) { posted = append(posted, string(change)) },
 		}
 		connect.AssertEqual(t, presence.Held(), true)
-		evidence, checkErr := presence.Check(t.Context())([]byte("one"))
+		evidence, checkErr := presence.Check(t.Context(), "")([]byte("one"))
 		connect.AssertEqual(t, checkErr, err)
 		connect.AssertEqual(t, evidence != nil, err == nil)
 		connect.AssertEqual(t, len(posted), 2)
@@ -62,7 +63,7 @@ func TestPageControllerPresenceWithoutAKeyHasNoCheck(t *testing.T) {
 	} {
 		presence := &pageControllerPresence{approvals: approvals, post: func([]byte) { t.Fatal("the page was asked") }}
 		connect.AssertEqual(t, presence.Held(), false)
-		connect.AssertEqual(t, presence.Check(t.Context()) == nil, true)
+		connect.AssertEqual(t, presence.Check(t.Context(), "") == nil, true)
 	}
 }
 
@@ -71,7 +72,7 @@ func TestPageControllerPresenceGivenAtOpeningAsksAtTheAct(t *testing.T) {
 	approvals := &pageApprovalsForTest{}
 	owner := sdk.NewSidecarOfPage(t.Context(), nil)
 	defer owner.Close()
-	check := owner.PagePresenceCheck()
+	check := owner.PagePresenceCheck(t.Context())
 	for _, held := range []bool{false, true, false} {
 		approvals.held = held
 		owner.SetPagePresence(&pageControllerPresence{
@@ -81,4 +82,34 @@ func TestPageControllerPresenceGivenAtOpeningAsksAtTheAct(t *testing.T) {
 		connect.AssertEqual(t, evidence != nil, held)
 		connect.AssertEqual(t, err == nil, held)
 	}
+}
+
+// The person left the screen before its act came to the passkey: the page is asked nothing, and nothing is signed.
+func TestPageControllerPresenceAsksNothingOnceItsViewEnded(t *testing.T) {
+	owner := sdk.NewSidecarOfPage(t.Context(), nil)
+	defer owner.Close()
+	owner.SetPagePresence(&pageControllerPresence{
+		approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
+		post:      func(change []byte) { t.Errorf("the page was asked: %s", change) },
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	check := owner.PagePresenceCheck(ctx)
+	cancel()
+	evidence, err := check([]byte("one"))
+	connect.AssertEqual(t, evidence == nil, true)
+	connect.AssertEqual(t, err, context.Canceled)
+}
+
+// A step that asks for what every agent will follow says which save it is, and its end needs none.
+func TestPageControllerPresenceNamesTheSaveItAsksFor(t *testing.T) {
+	posted := []string{}
+	presence := &pageControllerPresence{
+		approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
+		post:      func(change []byte) { posted = append(posted, string(change)) },
+	}
+	_, err := presence.Check(t.Context(), string(sidecar.HarnessSaveInstructions))([]byte("one"))
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(posted), 2)
+	connect.AssertEqual(t, strings.Contains(posted[0], `"save":"instructions"`) && strings.Contains(posted[0], `"session_id":"one"`), true)
+	connect.AssertEqual(t, posted[1], `{"presence_step":{"session_id":"one","done":true}}`)
 }

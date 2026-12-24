@@ -6,6 +6,8 @@ package sdk
 
 import (
 	"context"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // See sidecarAgentInstructionsSource.
@@ -27,15 +29,18 @@ func (self *sidecarAgentInstructionsPageSource) read(ctx context.Context) (*side
 	if err != nil {
 		return nil, err
 	}
-	shown, err := sidecarAgentInstructionsShownOf(instructions)
-	if shown != nil {
-		// the page's core reads the text and has no write of it, so it is shown and can't be edited
-		shown.vaultId = ""
-	}
-	return shown, err
+	return sidecarAgentInstructionsShownOf(instructions)
 }
 
 // See sidecarAgentInstructionsSource.
 func (self *sidecarAgentInstructionsPageSource) write(ctx context.Context, vaultId string, before string, text string) error {
-	return &sidecarReadError{state: SidecarReadUnavailable}
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	vault, err := sidecar.ParseId(vaultId)
+	if err != nil {
+		return err
+	}
+	return sidecarAgentInstructionsCoreError(core.SetHarnessInstructions(ctx, self.owner.harnessSaveArgs(), vault, before, text))
 }

@@ -27,17 +27,19 @@ func defaultSidecarOtherDevicesPageSettings() *sidecarOtherDevicesPageSettings {
 }
 
 type sidecarOtherDevicesPageSource struct {
-	owner    *Sidecar
+	owner *Sidecar
+	// the person's own passkey, for as long as the page shows this
+	check    sidecar.SidecarPresenceCheck
 	settings *sidecarOtherDevicesPageSettings
 }
 
-// Opens Other devices for the member that the page's Worker is enrolled as. The
-// Worker has no Api, and ends the controller with the enrollment.
-func (self *Sidecar) OpenOtherDevicesViewController(api *Api) *SidecarOtherDevicesViewController {
+// Opens Other devices for the member that the page's Worker is enrolled as, with the
+// check that a revocation takes. The Worker ends the controller with the enrollment.
+func (self *Sidecar) OpenOtherDevicesViewController(check sidecar.SidecarPresenceCheck) *SidecarOtherDevicesViewController {
 	return newSidecarOtherDevicesViewController(
 		self.ctx,
 		nil,
-		&sidecarOtherDevicesPageSource{owner: self, settings: defaultSidecarOtherDevicesPageSettings()},
+		&sidecarOtherDevicesPageSource{owner: self, check: check, settings: defaultSidecarOtherDevicesPageSettings()},
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
@@ -89,7 +91,7 @@ func (self *sidecarOtherDevicesPageSource) revoke(ctx context.Context, plan *Sid
 	}
 	ctx, cancel := context.WithTimeout(ctx, self.settings.RevokeTimeout)
 	defer cancel()
-	revocation, err := core.RevokeDevicePlan(ctx, sidecar.Id(plan.PlanId.id), keyIds, sidecar.SidecarActConfirmed, self.owner.pagePresenceCheck(ctx))
+	revocation, err := core.RevokeDevicePlan(ctx, sidecar.Id(plan.PlanId.id), keyIds, sidecar.SidecarActConfirmed, self.check)
 	return sidecarRevokeResultOf(sidecarRevokeOutcomeOf(revocation), err)
 }
 

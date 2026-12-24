@@ -4,7 +4,11 @@
 
 package main
 
-import "github.com/urnetwork/sdk"
+import (
+	"context"
+
+	"github.com/urnetwork/sdk"
+)
 
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
@@ -116,7 +120,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"openThread":  {{"key", pageControllerArgText}},
 			"retry":       nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentViewController(nil, args.text("name"))
 			if controller == nil {
 				return nil
@@ -148,7 +152,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"retry":    nil,
 			"setAgent": {{"agent_id", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
 
 			return &pageControllerCalls{
@@ -179,7 +183,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"save":         {{"revision", pageControllerArgText}},
 			"setDraft":     {{"text", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentInstructionsViewController(nil)
 
 			return &pageControllerCalls{
@@ -228,7 +232,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setQuery":           {{"query", pageControllerArgText}},
 			"setShowAll":         {{"show_all", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentsFeedViewController(nil)
 
 			return &pageControllerCalls{
@@ -293,7 +297,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setCompared":    {{"detail_version", pageControllerArgInteger}, {"compared", pageControllerArgBool}},
 			"setEventOn":     {{"index", pageControllerArgInteger}, {"on", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenApprovalsViewController(nil)
 
 			return &pageControllerCalls{
@@ -351,7 +355,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"switchTo":        {{"run_id", pageControllerArgText}, {"when_busy", pageControllerArgText}},
 			"understand":      {{"version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAttachedRunsViewController(nil)
 
 			return &pageControllerCalls{
@@ -416,7 +420,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"save":          {{"review_version", pageControllerArgInteger}},
 			"setMode":       {{"mode_id", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAutoApprovalsViewController(nil)
 
 			return &pageControllerCalls{
@@ -472,7 +476,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setTask":          {{"task_id", pageControllerArgText}},
 			"stopTurn":         nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBotRunViewController(nil)
 
 			return &pageControllerCalls{
@@ -550,7 +554,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setQuery":             {{"query", pageControllerArgText}},
 			"useEntry":             {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"act_id", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBridgeViewController(nil)
 
 			return &pageControllerCalls{
@@ -605,7 +609,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"refresh": nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBridgeSignInViewController(nil, args.text("host"), args.integer("port"))
 			if controller == nil {
 				return nil
@@ -647,7 +651,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setNewInboxSettings":  {{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}},
 			"setProfileName":       {{"name", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBurnerHomeViewController(nil)
 
 			return &pageControllerCalls{
@@ -708,7 +712,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"loadOlder":      nil,
 			"refresh":        nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenConnectionsViewController(nil)
 
 			return &pageControllerCalls{
@@ -752,7 +756,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"openDisclosure": {{"disclosure_id", pageControllerArgText}},
 			"refresh":        nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenDisclosuresViewController(nil, args.text("locale"))
 			if controller == nil {
 				return nil
@@ -804,7 +808,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAtNewest": {{"at_newest", pageControllerArgBool}},
 			"steer":       {{"text", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessThreadViewController(nil, args.text("harness_id"), args.text("agent_id"), args.text("run_id"))
 			if controller == nil {
 				return nil
@@ -857,7 +861,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"search":      {{"filter", pageControllerArgText}, {"text", pageControllerArgText}},
 			"setAtNewest": {{"at_newest", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessesViewController(nil)
 
 			return &pageControllerCalls{
@@ -918,7 +922,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setOther":            {{"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}},
 			"setPractice":         {{"version", pageControllerArgInteger}, {"practice", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenLeftOpenViewController(nil)
 
 			return &pageControllerCalls{
@@ -1012,7 +1016,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"showCategory":         {{"label", pageControllerArgText}},
 			"showUses":             {{"entry_id", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailCategoryViewController(nil)
 
 			return &pageControllerCalls{
@@ -1079,7 +1083,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setText":          {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
 			"write":            {{"from", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailComposeViewController(nil)
 
 			return &pageControllerCalls{
@@ -1148,7 +1152,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"searchPersons":   {{"query", pageControllerArgText}},
 			"showGroup":       {{"address", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailGroupViewController(nil)
 
 			return &pageControllerCalls{
@@ -1203,7 +1207,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setInAllInboxes": {{"in_all_inboxes", pageControllerArgBool}},
 			"showInbox":       {{"address", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailInboxEditViewController(nil)
 
 			return &pageControllerCalls{
@@ -1256,7 +1260,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"showInbox":      {{"address", pageControllerArgText}},
 			"undo":           {{"number", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailListViewController(nil)
 
 			return &pageControllerCalls{
@@ -1319,7 +1323,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"showMessage":   {{"id", pageControllerArgText}},
 			"undo":          {{"number", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailMessageViewController(nil)
 
 			return &pageControllerCalls{
@@ -1356,7 +1360,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"remove": {{"key", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailOutboxViewController(nil)
 
 			return &pageControllerCalls{
@@ -1389,7 +1393,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setText":       {{"text", pageControllerArgText}},
 			"setTime":       {{"time", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailSearchViewController(nil)
 
 			return &pageControllerCalls{
@@ -1438,7 +1442,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAtNewest":      {{"at_newest", pageControllerArgBool}},
 			"setEnabled":       {{"enabled", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMemoryViewController(nil)
 
 			return &pageControllerCalls{
@@ -1492,7 +1496,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setTeeOnly":       {{"tee_only", pageControllerArgBool}},
 			"toggleDetail":     {{"key", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelPickerViewController(nil, args.text("use"), args.text("task"), args.text("program_id"), args.text("program_version"), args.text("pick"))
 			if controller == nil {
 				return nil
@@ -1566,7 +1570,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setResidencyRule":  {{"rule", pageControllerArgText}},
 			"setTeeOnly":        {{"tee_only", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelSettingsViewController(nil)
 
 			return &pageControllerCalls{
@@ -1637,7 +1641,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh":  nil,
 			"search":   {{"query", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenNewCategoryViewController(nil)
 
 			return &pageControllerCalls{
@@ -1677,7 +1681,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"searchPeople":   {{"query", pageControllerArgText}},
 			"setPrivate":     {{"private", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenNewGroupViewController(nil)
 
 			return &pageControllerCalls{
@@ -1727,8 +1731,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"revoke":         {{"revocation_version", pageControllerArgInteger}},
 			"setKeyOn":       {{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenOtherDevicesViewController(nil)
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenOtherDevicesViewController(owner.PagePresenceCheck(ctx))
 
 			return &pageControllerCalls{
 				lifecycle: controller,
@@ -1778,7 +1782,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setSearch":  {{"text", pageControllerArgText}},
 			"setSection": {{"section_id", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPrivacyViewController()
 
 			return &pageControllerCalls{
@@ -1830,7 +1834,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"stopProgram":         nil,
 			"unschedule":          {{"key", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -1911,7 +1915,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setGoal":         {{"goal", pageControllerArgText}},
 			"setHistory":      {{"history", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramExportViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -1972,7 +1976,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"review":   nil,
 			"setModel": {{"review_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"model", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramImportViewController(nil, args.text("path"))
 			if controller == nil {
 				return nil
@@ -2014,7 +2018,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setItemsSearch":    {{"search", pageControllerArgText}},
 			"setItemsState":     {{"items_state", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramPlanViewController(nil, args.text("program_id"), args.text("run_id"))
 			if controller == nil {
 				return nil
@@ -2087,7 +2091,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setTime":           {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":           {{"zone", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramScheduleViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -2179,7 +2183,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setHistory":      {{"history", pageControllerArgBool}},
 			"share":           {{"review_version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramShareViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -2247,7 +2251,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setSearch":   {{"search", pageControllerArgText}},
 			"stopProgram": {{"program_id", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramsViewController(nil)
 
 			return &pageControllerCalls{
@@ -2294,7 +2298,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDue":    {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"due_millis", pageControllerArgInteger}},
 			"stopRun":   {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunDeadlineViewController(nil)
 
 			return &pageControllerCalls{
@@ -2346,7 +2350,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setItemsSearch":    {{"search", pageControllerArgText}},
 			"setItemsState":     {{"items_state", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunPlanViewController(nil, args.text("agent_id"), args.text("run_id"))
 			if controller == nil {
 				return nil
@@ -2398,7 +2402,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setSearch":  {{"text", pageControllerArgText}},
 			"setSection": {{"section_id", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunPrivacyViewController(args.text("run"))
 			if controller == nil {
 				return nil
@@ -2436,7 +2440,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAgent":        {{"agent_id", pageControllerArgText}},
 			"setOther":        {{"key", pageControllerArgText}, {"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunQuestionsViewController(nil)
 
 			return &pageControllerCalls{
@@ -2480,7 +2484,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAlwaysWait":  {{"plan", pageControllerArgText}, {"wait", pageControllerArgBool}},
 			"setText":        {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunRequestsViewController(nil)
 
 			return &pageControllerCalls{
@@ -2529,7 +2533,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh":     nil,
 			"setAtNewest": {{"at_newest", pageControllerArgBool}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSessionThreadViewController(nil, args.text("agent_id"), args.text("run_id"))
 			if controller == nil {
 				return nil
@@ -2582,7 +2586,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDevice":       {{"device_id", pageControllerArgText}},
 			"setQuery":        {{"query", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSessionsViewController(nil)
 
 			return &pageControllerCalls{
@@ -2643,8 +2647,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"wroteDown": nil,
 		},
 		beforeAdmission: true,
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenSetUpViewController(args.bool("may_start"), owner.PagePresenceCheck())
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSetUpViewController(args.bool("may_start"), owner.PagePresenceCheck(ctx))
 			if controller == nil {
 				return nil
 			}
@@ -2687,7 +2691,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
 			"setLink":  {{"link", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillCopyViewController(nil, args.text("name"), args.bool("is_featured"))
 			if controller == nil {
 				return nil
@@ -2735,7 +2739,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
 			"setLink":  {{"link", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillGetViewController(nil, args.text("name"))
 			if controller == nil {
 				return nil
@@ -2786,7 +2790,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setLimit":  {{"text", pageControllerArgText}},
 			"talk":      nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillImportViewController(nil, args.text("name"))
 			if controller == nil {
 				return nil
@@ -2840,7 +2844,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
 			"setLink":  {{"link", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillLinkViewController(nil, args.text("link"))
 			if controller == nil {
 				return nil
@@ -2882,7 +2886,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh":   nil,
 			"setSearch": {{"search", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillsViewController(nil)
 
 			return &pageControllerCalls{
@@ -2910,7 +2914,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"dismissNotice": nil,
 			"refresh":       nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
 
 			return &pageControllerCalls{
@@ -2961,7 +2965,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setFilter":         {{"status_id", pageControllerArgText}},
 			"showNewest":        nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSupportViewController(nil)
 
 			return &pageControllerCalls{
@@ -3036,7 +3040,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh": nil,
 			"resume":  {{"checks_version", pageControllerArgInteger}, {"row_key", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateChecksViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -3082,7 +3086,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateDraftsViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -3139,7 +3143,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"refresh": nil,
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateReportViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -3181,7 +3185,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateUpdateViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -3253,7 +3257,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplatesViewController(nil)
 
 			return &pageControllerCalls{

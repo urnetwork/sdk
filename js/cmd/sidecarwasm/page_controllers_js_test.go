@@ -22,6 +22,8 @@ import (
 
 // One controller of a table of the test's own: a counter with a secret, which Stop clears as the sdk's do.
 type testPageController struct {
+	// the view's, which ends before the controller is stopped
+	ctx     context.Context
 	version int64
 	secret  string
 	calls   []string
@@ -34,7 +36,11 @@ func (self *testPageController) Start() {
 }
 
 func (self *testPageController) Stop() {
-	self.calls = append(self.calls, "stop")
+	call := "stop"
+	if self.ctx.Err() != nil {
+		call = "stop, its view ended"
+	}
+	self.calls = append(self.calls, call)
 	self.secret = ""
 	self.version += 1
 }
@@ -80,11 +86,11 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 		params:  pageControllerParams{{"name", pageControllerArgText}},
 		actions: map[string]pageControllerParams{"add": {{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}},
 		frame:   map[string]pageControllerParams{"tell": {{"times", pageControllerArgInteger}}},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			if args.text("name") == "" {
 				return nil
 			}
-			controller := &testPageController{version: 1, secret: args.text("name")}
+			controller := &testPageController{ctx: ctx, version: 1, secret: args.text("name")}
 			self.opened = append(self.opened, controller)
 			return &pageControllerCalls{
 				lifecycle: controller,
@@ -173,7 +179,7 @@ func TestPageControllersOpenActAndClose(t *testing.T) {
 	if snapshot := view["snapshot"].(map[string]any); snapshot["secret"] != "" {
 		t.Fatalf("closed with its secret: %v", view)
 	}
-	if want := []string{"start", "add 9007199254740991 true 1.5", "stop", "close"}; !slices.Equal(controller.calls, want) || controller.changed != nil {
+	if want := []string{"start", "add 9007199254740991 true 1.5", "stop, its view ended", "close"}; !slices.Equal(controller.calls, want) || controller.changed != nil {
 		t.Fatalf("calls %q, wanted %q", controller.calls, want)
 	}
 	for _, operation := range []string{"view_read", "view_close"} {
@@ -181,6 +187,31 @@ func TestPageControllersOpenActAndClose(t *testing.T) {
 			t.Fatalf("%s of a closed view answered %q", operation, code)
 		}
 	}
+}
+
+// What an act has asked the person ends with the view, and not with a page that is only out of sight, as one is behind
+// the browser's own passkey prompt.
+func TestPageControllersViewsContextEndsWithTheViewAlone(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	id, other := controllers.open(t), controllers.open(t)
+	for _, shown := range []string{"false", "true", "false"} {
+		if _, code := controllers.ask(t, `"op":"view_show","view":"`+id+`","shown":`+shown); code != "" {
+			t.Fatalf("shown %s answered %q", shown, code)
+		}
+	}
+	one, two := controllers.opened[0], controllers.opened[1]
+	connect.AssertEqual(t, one.ctx.Err(), nil)
+	if _, code := controllers.ask(t, `"op":"view_close","view":"`+id+`"`); code != "" {
+		t.Fatalf("close answered %q", code)
+	}
+	connect.AssertEqual(t, one.ctx.Err(), context.Canceled)
+	connect.AssertEqual(t, two.ctx.Err(), nil)
+	// the browser is no member's any more
+	controllers.isAdmitted = false
+	if _, code := controllers.ask(t, `"op":"view_read","view":"`+other+`"`); code != "unavailable" {
+		t.Fatalf("a withdrawn member's view answered %q", code)
+	}
+	connect.AssertEqual(t, two.ctx.Err(), context.Canceled)
 }
 
 func TestPageControllersRefuseWhatTheirTableDoesNotName(t *testing.T) {
@@ -445,7 +476,7 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 				args[param.name] = values[param.kind]
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
-			calls := opener.open(owner, args)
+			calls := opener.open(t.Context(), owner, args)
 			if calls == nil && text == "" {
 				owner.Close()
 				continue
@@ -557,7 +588,7 @@ func TestPageControllersHarnessThread(t *testing.T) {
 	owner := testPageMember(t, ownerCtx, testPageWorker(t))
 	owner.SetHarnesses(harnesses)
 	opener := pageControllerOpeners["harnessThread"]
-	calls := opener.open(owner, pageControllerArgs{"harness_id": "enclave:studio", "agent_id": "", "run_id": harnesses.agent.Run.String()})
+	calls := opener.open(t.Context(), owner, pageControllerArgs{"harness_id": "enclave:studio", "agent_id": "", "run_id": harnesses.agent.Run.String()})
 	calls.lifecycle.Start()
 	wait := func(what string, isDone func(snapshot *sdk.SidecarThreadSnapshot) bool) *sdk.SidecarThreadSnapshot {
 		t.Helper()

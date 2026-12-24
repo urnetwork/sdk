@@ -146,7 +146,8 @@ type pageControllerOpener struct {
 	frame map[string]pageControllerParams
 	// it opens in a browser that is enrolled and not admitted
 	beforeAdmission bool
-	open            func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
+	// ctx ends as the page closes the view, before the controller does
+	open func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
 }
 
 // An open controller's calls, each typed in the table, nil where its args name nothing to open. act takes only an action
@@ -164,6 +165,7 @@ type pageControllerView struct {
 	name    string
 	scope   *pageControllerScope
 	calls   *pageControllerCalls
+	cancel  context.CancelFunc
 	sub     sdk.Sub
 	changed chan struct{}
 	done    chan struct{}
@@ -192,6 +194,7 @@ func (self *pageControllerView) signal() {
 // The controller clears its secrets in Stop, before it returns.
 func (self *pageControllerView) end() any {
 	close(self.done)
+	self.cancel()
 	self.sub.Close()
 	self.calls.lifecycle.Stop()
 	snapshot := self.whole()
@@ -456,12 +459,15 @@ func (self *pageControllers) open(scope *pageControllerScope, identity pageRunId
 	if !ok {
 		return nil, errPageView
 	}
-	calls := opener.open(owner, args)
+	ctx, cancel := context.WithCancel(self.ctx)
+	calls := opener.open(ctx, owner, args)
 	if calls == nil {
+		cancel()
 		return nil, errPageControllerArgs
 	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
+		cancel()
 		calls.lifecycle.Close()
 		return nil, err
 	}
@@ -470,6 +476,7 @@ func (self *pageControllers) open(scope *pageControllerScope, identity pageRunId
 		name:    request.Controller,
 		scope:   scope,
 		calls:   calls,
+		cancel:  cancel,
 		changed: make(chan struct{}, 1),
 		done:    make(chan struct{}),
 	}
