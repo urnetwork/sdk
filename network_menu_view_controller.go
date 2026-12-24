@@ -1083,17 +1083,18 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 }
 
 // A signed-in desktop may restore the network credential first, before
-// opening a tunnel. Only a client on that same network names this device.
+// opening a tunnel. Only a client of that same person names this device: the
+// one another member of the team left here is not this sign-in's.
 func desktopClientId(byJwt string, localState *LocalState) (connect.Id, bool) {
 	if id, err := parseByJwtClientId(byJwt); err == nil {
 		return id, id != (connect.Id{})
 	}
-	network, ok := credentialNetworkId(byJwt)
+	person, ok := sidecarPersonOf(byJwt)
 	if !ok || localState == nil {
 		return connect.Id{}, false
 	}
 	clientJwt := localState.GetByClientJwt()
-	if clientNetwork, ok := credentialNetworkId(clientJwt); !ok || network != clientNetwork {
+	if client, ok := sidecarPersonOf(clientJwt); !ok || person != client {
 		return connect.Id{}, false
 	}
 	id, err := parseByJwtClientId(clientJwt)

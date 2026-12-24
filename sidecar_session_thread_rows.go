@@ -344,6 +344,20 @@ type SidecarThreadApprovalView struct {
 	// itself, and must not offer to approve it from here.
 	Text      string `json:"text"`
 	Shortened bool   `json:"shortened"`
+	// The same by id, each as SidecarApprovalDetail has it, a device by the start of
+	// its id. Worded: these hold all that Text does, and this app has words for every
+	// id in them, so the card draws no Text. A calendar write is never Worded here,
+	// since only the approval itself has its events.
+	Worded        bool                      `json:"worded"`
+	Subject       string                    `json:"subject"`
+	Meanings      *SidecarApprovalNoteList  `json:"meanings"`
+	Warnings      *SidecarApprovalNoteList  `json:"warnings"`
+	Reasons       *SidecarApprovalNoteList  `json:"reasons"`
+	Fields        *SidecarApprovalFieldList `json:"fields"`
+	SupportFields *SidecarApprovalFieldList `json:"support_fields"`
+	// a template covers this many acts; 1 for one act, 0 for no count
+	UseCount int64 `json:"use_count"`
+	Template bool  `json:"template"`
 	// the run that asks has read content from outside, which may have led to it.
 	// Say so on the card
 	Tainted bool `json:"tainted"`

@@ -60,6 +60,9 @@ type sidecarBackend interface {
 	close()
 }
 
+// The pair reply's refusal of another member's child.
+const sidecarControlPairRefusedOtherMember = "other_member"
+
 // The control methods the remote backend calls, as their owners named them.
 const (
 	sidecarControlMethodStatus            = "status"
@@ -122,6 +125,12 @@ type sidecarControlPairParams struct {
 type sidecarControlPairReply struct {
 	NetworkId  *Id   `json:"network_id"`
 	Generation int64 `json:"generation"`
+}
+
+// pair's reply where the daemon took no child: "" where it did.
+type sidecarControlPairRefusal struct {
+	// sidecarControlPairRefusedOtherMember
+	Refused string `json:"refused"`
 }
 
 // bridge.forwarding.setup's params: the component's bridge.ForwardingKeys, encoded, public halves only.
@@ -329,6 +338,8 @@ var (
 	errSidecarRemoteClosed = errors.New("the remote-mode sidecar is closed")
 	// A pairing the daemon answered without a network or a generation.
 	errSidecarRemotePairReply = errors.New("the daemon answered the pairing with no binding")
+	// The daemon's sidecar of the network is another member's, so no pairing of this person's takes.
+	errSidecarRemotePairOtherMember = errors.New("the daemon's sidecar of this network is another member's")
 	// The daemon accepted the child's binding; the SDK has not observed that identity yet.
 	errSidecarRemotePairNotReady   = errors.New("the daemon paired but did not publish its sidecar identity")
 	errSidecarRemotePairSuperseded = errors.New("the daemon's pairing was superseded before its identity became visible")
@@ -1006,10 +1017,17 @@ func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*s
 	if childJwt == "" {
 		return nil, errors.New("a pairing needs the child's token")
 	}
-	reply := &sidecarControlPairReply{}
+	answer := &struct {
+		sidecarControlPairReply
+		sidecarControlPairRefusal
+	}{}
+	reply := &answer.sidecarControlPairReply
 	err := self.callBoundedThen(
-		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, false, reply,
+		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, false, answer,
 		func() error {
+			if answer.Refused == sidecarControlPairRefusedOtherMember {
+				return errSidecarRemotePairOtherMember
+			}
 			if reply.NetworkId == nil || reply.Generation <= 0 {
 				return errSidecarRemotePairReply
 			}
