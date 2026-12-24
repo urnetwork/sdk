@@ -2957,6 +2957,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_UNLOCK_DECLINED "UNLOCK_DECLINED"
 #define URNET_SIDECAR_UNLOCK_ENDED "UNLOCK_ENDED"
 #define URNET_SIDECAR_UNLOCK_FAILED "UNLOCK_FAILED"
+#define URNET_SIDECAR_UNLOCK_KEYS_LOST "UNLOCK_KEYS_LOST"
+#define URNET_SIDECAR_UNLOCK_KEYS_LOST_OTHER "UNLOCK_KEYS_LOST_OTHER"
 #define URNET_SIDECAR_UNLOCK_KIND_CANNOT_ASK "cannot_ask"
 #define URNET_SIDECAR_UNLOCK_KIND_NONE ""
 #define URNET_SIDECAR_UNLOCK_KIND_QUIET "quiet"
@@ -5386,11 +5388,13 @@ void urnet_file_editor_view_controller_close(uint64_t self);
 void urnet_file_editor_view_controller_edit(uint64_t self, const char* text, int64_t cursor);
 void urnet_file_editor_view_controller_edit_range(uint64_t self, int64_t text_revision, int64_t start, int64_t end, const char* text, int64_t cursor);
 void urnet_file_editor_view_controller_export(uint64_t self, bool share);
+void urnet_file_editor_view_controller_export_to(uint64_t self, const char* path);
 void urnet_file_editor_view_controller_find(uint64_t self, const char* query, bool advance);
 char* urnet_file_editor_view_controller_get_snapshot(uint64_t self);
 char* urnet_file_editor_view_controller_get_text(uint64_t self);
 char* urnet_file_editor_view_controller_get_view(uint64_t self);
 void urnet_file_editor_view_controller_history(uint64_t self, bool forward);
+char* urnet_file_editor_view_controller_named_files(uint64_t self, const char* text, const char* agent_id);
 void urnet_file_editor_view_controller_save(uint64_t self, const char* choice);
 void urnet_file_editor_view_controller_search(uint64_t self, const char* words, bool names_only);
 void urnet_file_editor_view_controller_show(uint64_t self, const char* words, const char* agent, bool exact);
@@ -6094,6 +6098,7 @@ uint64_t urnet_sidecar_open_deliveries_view_controller(uint64_t self, uint64_t a
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_disclosures_view_controller(uint64_t self, uint64_t api);
+uint64_t urnet_sidecar_open_file_editor_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_harnesses_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_human_input_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_left_open_view_controller(uint64_t self, uint64_t api);
@@ -7038,6 +7043,7 @@ void urnet_sidecar_mail_get_spam_block_batch(uint64_t self, urnet_sidecar_block_
 void urnet_sidecar_mail_get_used_at(uint64_t self, const char* entry_id, urnet_sidecar_used_at_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_get_vault_entries(uint64_t self, urnet_sidecar_vault_entries_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_mail_inbox(uint64_t self);
+char* urnet_sidecar_mail_lost_network(uint64_t self, uint64_t api);
 void urnet_sidecar_mail_mark_seen(uint64_t self, const char* message_ids_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_preview_block_sender(uint64_t self, const char* message_id, urnet_sidecar_block_batch_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_replace_mail_record_key(uint64_t self, const char* replacement, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
@@ -8001,6 +8007,7 @@ int64_t urnet_sidecar_shell_view_controller_get_sign_in_id(uint64_t self);
 char* urnet_sidecar_shell_view_controller_get_snapshot(uint64_t self);
 char* urnet_sidecar_shell_view_controller_get_snapshot_since(uint64_t self, int64_t version);
 bool urnet_sidecar_shell_view_controller_is_open(uint64_t self);
+bool urnet_sidecar_shell_view_controller_is_settled(uint64_t self);
 char* urnet_sidecar_shell_view_controller_land(uint64_t self, const char* link);
 char* urnet_sidecar_shell_view_controller_land_survey(uint64_t self);
 bool urnet_sidecar_shell_view_controller_reads_api(uint64_t self, uint64_t api);
@@ -9001,6 +9008,7 @@ char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sidecar_instance_for_member(const char* network_id, const char* member_id);
 char* urnet_sidecar_mail_name_of(const char* text);
+char* urnet_sidecar_shell_section_for_address(const char* address);
 char* urnet_sidecar_unlock_kind_of(const char* error_id);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
 char* urnet_sign_in_refusal_text(const char* message);
@@ -11148,6 +11156,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   writer: string
  *   changed_at_millis: number
  *   edit_byte_count: number
+ */
+
+/* FileEditorNamed (json):
+ *   path: string
+ *   card: FileEditorCard | null
+ */
+
+/* FileEditorNamedList (json):
+ *   = FileEditorNamed | null[]
  */
 
 /* FileEditorSnapshot (json):
@@ -15858,6 +15875,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   edits: SidecarListEditList | null
  */
 
+/* SidecarLostNetwork (json):
+ *   NetworkId: string (uuid) | null
+ *   Name: string
+ */
+
 /* SidecarMailAct (json):
  *   act: string
  *   leaves: boolean
@@ -20485,6 +20507,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   installs: StringList | null
  *   when: SidecarProgramScheduleForm | null
  *   task: string
+ *   can_draft: boolean
  *   sha256: string
  */
 
@@ -21026,8 +21049,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   title?: string
  *   username?: string
  *   password?: string
+ *   has_password?: boolean
  *   urls?: StringList | null
  *   notes?: string
+ *   has_notes?: boolean
  *   has_totp?: boolean
  *   created_millis?: number
  *   updated_millis?: number
