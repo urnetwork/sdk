@@ -310,8 +310,8 @@ func TestSidecarSetUpLaterThenACode(t *testing.T) {
 	})
 }
 
-// On the free plan nothing brings the store back, so no words are shown, and "Set up" is the act itself. A code opens
-// such a store only where this device lost its keys, so it is made on its own page later, and not offered here.
+// On the free plan "Set up" shows no words and is the act itself. A code brings such a store back only with an export of
+// it, so it is offered afterwards where the host takes one, and elsewhere only on its own page later.
 func TestSidecarSetUpOfItsOwnStoreShowsNoWords(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := &testSetUpSource{may: true, ownStore: true, startErr: errors.New("no route"), code: SidecarSetUpCodeOn}
@@ -335,6 +335,19 @@ func TestSidecarSetUpOfItsOwnStoreShowsNoWords(t *testing.T) {
 		view.CreateCode()
 		connect.AssertEqual(t, view.shown(), "done none")
 		connect.AssertEqual(t, source.called(), "")
+		view.Close()
+
+		source = &testSetUpSource{may: true, ownStore: true, code: SidecarSetUpCodeOn, started: &sidecarSetUpStarted{starterId: "a-sidecar", ownStore: true, restores: true}}
+		view = openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, view.GetSnapshot().CanCreateCode, true)
+		view.CreateCode()
+		connect.AssertEqual(t, view.shown(), "words")
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "done on")
+		connect.AssertEqual(t, source.called(), "start words bind")
 		view.Close()
 
 		source = &testSetUpSource{standing: SidecarSetUpCodeNone, ownStore: true}

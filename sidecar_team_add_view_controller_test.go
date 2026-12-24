@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,17 @@ type testTeamAddSource struct {
 	ended   []string
 	endErr  error
 	stillIn bool
+
+	tags     []*sidecarTeamKeyRole
+	tagsErr  error
+	tagReads int
+}
+
+func (self *testTeamAddSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.tagReads += 1
+	return self.tags, self.tagsErr
 }
 
 func newTestTeamAddSource() *testTeamAddSource {
@@ -233,6 +245,67 @@ func TestSidecarTeamAddKeys(t *testing.T) {
 		}
 		if !reflect.DeepEqual(source.added, want) {
 			t.Fatalf("sent %+v", source.added)
+		}
+	})
+}
+
+// Who may tag a key chooses among the roles that are theirs to give, and anyone
+// else's key is for their own devices.
+func TestSidecarTeamAddGivesAKeyARole(t *testing.T) {
+	database := &sidecarTeamKeyRole{key: "tag:db", name: "db", tagId: "00112233445566778899aabbccddeeff", owned: true}
+	spare := &sidecarTeamKeyRole{key: "tag:spare", name: "spare", tagId: "ffeeddccbbaa99887766554433221100"}
+	for role, offered := range map[string][]string{
+		SidecarTeamRoleOwner: {"tag:db", "tag:spare"}, SidecarTeamRoleNetworkAdmin: {"tag:db"}, SidecarTeamRoleMember: {},
+	} {
+		t.Run(role, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := newTestTeamAddSource()
+				source.now.standing.role = role
+				source.tags = []*sidecarTeamKeyRole{database, spare}
+				view := openTestTeamAddView(t, ownerCtx, source)
+				id := view.open(SidecarTeamWayAuthKey)
+				form, keys := view.form(), []string{}
+				for _, choice := range form.KeyRoles.getAll() {
+					keys = append(keys, choice.Key)
+				}
+				none := len(offered) == 0
+				if !slices.Equal(keys, offered) || form.KeyRole != nil || (form.KeyRoleReasonId == SidecarTeamNotRole) != none || (source.tagReads == 0) != none {
+					t.Fatalf("offers %q, reason %q, after %d reads", keys, form.KeyRoleReasonId, source.tagReads)
+				}
+				// a role that is not offered is not taken
+				view.SetKeyRole(id, "tag:none")
+				if len(offered) < 2 {
+					view.SetKeyRole(id, "tag:spare")
+				}
+				if form := view.form(); form.KeyRole != nil {
+					t.Fatalf("took %+v", form.KeyRole)
+				}
+				view.SetKeyRole(id, "tag:db")
+				view.Send(id)
+				sidecarViewSettle()
+				if len(source.added) != 1 || (source.added[0].keyRole == database) == none || none && source.added[0].keyRole != nil {
+					t.Fatalf("made %+v", source.added)
+				}
+			})
+		})
+	}
+}
+
+// A policy that can't be told offers no role and says why, and the person's own key
+// can be made; a code has no role at all.
+func TestSidecarTeamAddKeyRolesUntold(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamAddSource()
+		source.tagsErr = &sidecarTeamError{code: SidecarTeamAccessNotHeld}
+		view := openTestTeamAddView(t, ownerCtx, source)
+		id := view.open(SidecarTeamWayAuthKey)
+		if form := view.form(); form.KeyRoleReasonId != SidecarTeamAccessNotHeld || form.KeyRoles.Len() != 0 || !form.CanSend {
+			t.Fatalf("offers %d, reason %q, can send %t", form.KeyRoles.Len(), form.KeyRoleReasonId, form.CanSend)
+		}
+		view.CloseForm(id)
+		view.open(SidecarTeamWayQrCode)
+		if form := view.form(); form.KeyRoles.Len() != 0 || form.KeyRoleReasonId != "" || source.tagReads != 1 {
+			t.Fatalf("a code offers %d roles, reason %q, after %d reads", form.KeyRoles.Len(), form.KeyRoleReasonId, source.tagReads)
 		}
 	})
 }

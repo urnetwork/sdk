@@ -303,8 +303,12 @@ type sidecarGoAppBuild struct {
 	phaseId    string
 	doneCount  int64
 	totalCount int64
-	// what the first build here brings before it starts, 0 for nothing
+	// what the first build here brings before it starts, 0 for nothing, and below
+	// 0 while that is not known
 	toolsByteCount int64
+	// why nothing can be built here, a SidecarGoAppCannotBuild* value, "" while it
+	// can or that is not known
+	cannotBuildId string
 	// the last one ended at the source's faults, in the order they are read, and
 	// these are all of them
 	faults []*sidecarGoAppFault

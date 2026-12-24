@@ -45,6 +45,29 @@ func TestMailCodesSayThatTheStorageIsMoving(t *testing.T) {
 	}
 }
 
+// A refusal that a person can do something about has a code of its own: the network's policy, and mail that another
+// device began. A message says of the first only that it was refused, as before.
+func TestMailCodesNameWhatAPersonCanDo(t *testing.T) {
+	for _, each := range []struct {
+		err      error
+		want     string
+		messages string
+	}{
+		{sidecar.ErrMailConfigNoGrant, SidecarMailErrorNotAllowed, sidecarMailCodeRefused},
+		{fmt.Errorf("%w: %w", sidecar.ErrMailConfigNoGrant, sidecar.ErrMailRemoteRefused), SidecarMailErrorNotAllowed, sidecarMailCodeRefused},
+		{fmt.Errorf("%w: %w", sidecar.ErrMailBegunElsewhere, sidecar.ErrMailConfigUnseated), SidecarMailErrorBegunElsewhere, SidecarMailErrorBegunElsewhere},
+		{sidecar.ErrMailConfigUnseated, sidecarMailCodeUnavailable, sidecarMailCodeUnavailable},
+		{sidecar.ErrMailNotUnfinished, SidecarMailErrorRecordsChanged, SidecarMailErrorRecordsChanged},
+	} {
+		if code := sidecarMailCodeOf(fmt.Errorf("a synthetic call: %w", each.err)); code != each.want {
+			t.Errorf("%v is %q, want %q", each.err, code, each.want)
+		}
+		if id := sidecarMailSendErrorIdOf(sidecarMailRefusalOf(each.err)); id != each.messages {
+			t.Errorf("a message says %q of %v, want %q", id, each.err, each.messages)
+		}
+	}
+}
+
 // A part that a screen can't read says so too, though the rest of the read stands: the logins, and the counts.
 func TestMailPartsSayThatTheStorageIsMoving(t *testing.T) {
 	ctx := context.WithValue(t.Context(), sidecarViewFailureKey{}, func(err error) error {

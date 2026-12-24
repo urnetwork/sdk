@@ -104,6 +104,9 @@
       "confirmSave": "the sign-in is changed on the device that publishes the name"
     }
   },
+  "mailReceiving": {
+    "unversioned": ["ask", "refresh", "stopReceiving"]
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
@@ -309,12 +312,25 @@
       "getCapEffect": "a browser's cap is the core's own",
       "saveCap": "a browser's cap is the core's own",
       "setBackupOn": "a phone's backup of the store it holds",
-      "startExport": "a browser has no folder to export into",
-      "resumeExport": "a browser has no folder to export into"
+      "startExport": "the page asks its Worker for an export part by part (storage_export)",
+      "resumeExport": "an export of a browser's starts again"
     }
   },
+  "storageRestore": {
+    "unversioned": [
+      "check",
+      "goOn",
+      "refresh",
+      "restore"
+    ],
+    "frame": {
+      "goOn": "the recovery words are typed in the frame's own field",
+      "restore": "the recovery words are typed in the frame's own field"
+    },
+    "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
+  },
   "otherDevices": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -329,6 +345,16 @@
       "wroteDown": "it starts the network, which only a person's tap in the frame does"
     },
     "before_admission": "it starts the network that admits this browser"
+  },
+  "waiting": {
+    "unversioned": ["enterWords", "lookAgain", "setOffline"],
+    "left_out": {
+      "enterCode": "takes the recovery code as bytes; the frame's enterWords is the page's"
+    },
+    "frame": {
+      "enterWords": "the recovery words are the person's alone"
+    },
+    "before_admission": "it shows how this browser is let in"
   },
   "support": {
     "unversioned": [
@@ -537,6 +563,7 @@
   },
   "mailCompose": {
     "unversioned": [
+      "cancelSend",
       "checkAgain",
       "continue",
       "discard",
@@ -567,6 +594,7 @@
   },
   "mailOutbox": {
     "unversioned": [
+      "cancel",
       "remove"
     ]
   },

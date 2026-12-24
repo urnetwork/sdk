@@ -143,6 +143,10 @@ func (self *sidecarModelProvidersCoreSource) answer(ctx context.Context, answer 
 	if errors.Is(err, sidecar.ErrComputeProviderChoice) {
 		return &sidecarComputeActError{id: SidecarModelProviderErrorChanged, refused: true}
 	}
+	// ur.io's page asks for the browser's own key before a stop or a resume, and nothing was sent without it
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return &sidecarComputeActError{id: reason, refused: true}
+	}
 	return sidecarComputePlansActError(err, true)
 }
 

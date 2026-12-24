@@ -253,6 +253,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeamAuditViewController":      true,
 	"SidecarTeamJoinViewController":       true,
 	"SidecarTeamPlanViewController":       true,
+	"SidecarTeamAskViewController":        true,
+	"SidecarTeamRolesViewController":      true,
+	"SidecarTeamRulesViewController":      true,
+	"SidecarTeamBillingViewController":    true,
 	"SidecarSetUpViewController":          true,
 	"SidecarWaitingDevicesViewController": true,
 	"SidecarWaitingViewController":        true,
@@ -307,6 +311,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelSettingsViewController":  true,
 	"SidecarModelTuningViewController":    true,
 	"SidecarPersonalPlansViewController":  true,
+	"SidecarProviderKeysViewController":   true,
 	"SidecarTuningViewController":         true,
 	// what the Bot's programs tell the person
 	"SidecarProgramNoticesViewController": true,

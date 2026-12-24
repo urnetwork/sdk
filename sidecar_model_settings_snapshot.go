@@ -81,6 +81,8 @@ type SidecarModelExit struct {
 	ProviderName string `json:"provider_name"`
 	// every model of it is the person's own plan's
 	Plan bool `json:"plan"`
+	// it is a provider key of the person's, which Provider names
+	OwnKey bool `json:"own_key"`
 	// every model of it is in a TEE: URnetwork's broker calls it, and it never
 	// sees the person's address
 	Tee bool   `json:"tee"`
@@ -268,9 +270,11 @@ type SidecarModelSettingsSnapshot struct {
 	// the choice is not saved, and can be
 	ResidencyChanged bool `json:"residency_changed"`
 	CanSaveResidency bool `json:"can_save_residency"`
-	// every place that a rule can name, empty while there is no Residency:
-	// EU/EEA, then the countries by their two letters, which an app names and
-	// searches in the person's language
+	// every place to choose from, empty while there is no Residency: EU/EEA, then
+	// the countries by their two letters, which an app names and searches in the
+	// person's language. Last a code that the rule already has and that is no
+	// country of today ("SU"), to be seen and taken off: an app shows the code
+	// where it has no name for it.
 	Places *StringList `json:"places"`
 	// the team's own rule, which holds beside the person's, nil for none
 	TeamResidency *SidecarModelResidency `json:"team_residency"`
@@ -432,7 +436,7 @@ func (self *sidecarModelSettingsState) showResidency(rules *sidecar.InferModelsS
 	if saved == nil {
 		return
 	}
-	snapshot.Places.addAll(sidecarModelPlaces()...)
+	snapshot.Places.addAll(sidecarModelPlacesWith(saved, self.residency)...)
 	snapshot.ResidencySaved = newSidecarModelResidency(saved)
 	snapshot.Residency = snapshot.ResidencySaved
 	if draft := self.residency; draft != nil {
@@ -457,7 +461,7 @@ func (self *sidecarModelSettingsState) showCatalog(rules *sidecar.InferModelsSet
 	snapshot.ModelCount = len(entries)
 	unnamed, noTee := []string{}, []string{}
 	add := func(names []string, entry *sidecar.InferModelsEntry) []string {
-		name := sidecarShownText(sidecarModelProviderName(entry.Provider))
+		name := sidecarShownText(sidecarModelProviderNameOf(entry.Provider))
 		if name == "" || slices.Contains(names, name) {
 			return names
 		}
@@ -495,17 +499,19 @@ func sidecarModelCachedBasisPoints(share *sidecar.InferCacheShare) int64 {
 }
 
 func (self *sidecarModelSettingsState) exit(rules *sidecar.InferModelsSettings, provider *sidecarModelExitProvider) *SidecarModelExit {
-	egress, own := sidecarModelExitFor(rules, provider.provider, provider.plan)
+	// a key's calls leave as a plan's do: from this device until the person says
+	egress, own := sidecarModelExitFor(rules, provider.provider, provider.plan || provider.key)
 	kind, target := sidecarModelExitOf(egress)
 	return &SidecarModelExit{
-		Provider: provider.provider, ProviderName: sidecarShownText(sidecarModelProviderName(provider.provider)), Plan: provider.plan, Tee: provider.tee,
+		Provider: provider.provider, ProviderName: sidecarShownText(sidecarModelProviderNameOf(provider.provider)), Plan: provider.plan, OwnKey: provider.key, Tee: provider.tee,
 		Key: egress, Kind: kind, Target: sidecarShownText(target), Own: own,
 	}
 }
 
 func (self *sidecarModelSettingsState) exitsPage(rules *sidecar.InferModelsSettings) *SidecarModelExitsPage {
 	page := &SidecarModelExitsPage{Read: self.exitsRead.snapshot(), Rows: NewSidecarModelExitRowList()}
-	provider := &sidecarModelExitProvider{provider: self.exitsProvider}
+	// a key's page opens it for a key that has no model that can be called
+	provider := &sidecarModelExitProvider{provider: self.exitsProvider, key: sidecar.ProviderKeySlug(self.exitsProvider)}
 	if self.catalog != nil {
 		for _, listed := range sidecarModelExitProvidersOf(self.catalog.entries) {
 			if listed.provider == self.exitsProvider {

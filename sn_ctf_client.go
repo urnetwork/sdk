@@ -29,7 +29,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -277,7 +276,7 @@ func (self *snCtfAmountJson) rao() (int64, error) {
 	return *self.Rao, nil
 }
 
-var snCtfCountryPattern = regexp.MustCompile(`^[a-z]{2}$`)
+var snCtfCountryPattern = &lazyRegexp{expression: `^[a-z]{2}$`}
 
 // role checks one role of one epoch.
 func (self *snCtfClientRoleJson) role(role string) (*SnCtfClientRole, error) {
@@ -410,7 +409,7 @@ func (self *snCtfWinJson) win(answerClientId string) (*SnCtfWin, error) {
 }
 
 // a role: provider or extender, or one a later server adds
-var snCtfRolePattern = regexp.MustCompile(`^[a-z][a-z_]*$`)
+var snCtfRolePattern = &lazyRegexp{expression: `^[a-z][a-z_]*$`}
 
 // snCtfRoleOrder puts providers before extenders, and any other role after.
 func snCtfRoleOrder(role string) int {

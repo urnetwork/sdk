@@ -477,7 +477,7 @@ func TestSendCopyNamesNoIndexer(t *testing.T) {
 		}
 	}
 	result := &sidecar.SmtpSendResult{}
-	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeFailed+1; kind += 1 {
+	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeCancelled+1; kind += 1 {
 		for _, level := range []sidecar.SmtpTlsLevel{sidecar.SmtpTlsLevelUnreached, sidecar.SmtpTlsLevelDane, sidecar.SmtpTlsLevelUnauthenticated} {
 			result.Domains = append(result.Domains, &sidecar.SmtpDomainOutcome{
 				Domain: "plain.example", Mode: sidecar.SmtpModeData, ByteCount: testSendByteCount, CapByteCount: testSendCapByteCount,
@@ -870,6 +870,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemons := range map[string]string{
 		sidecarControlMethodMailCheckSend:  sidecar.DaemonMethodMailCheckSend,
 		sidecarControlMethodMailSendResult: sidecar.DaemonMethodMailSendResult,
+		sidecarControlMethodMailCancelSend: sidecar.DaemonMethodMailCancelSend,
 		sidecarControlMethodMailSend:       sidecar.DaemonMethodMailSend,
 	} {
 		if own != daemons {
@@ -1419,6 +1420,10 @@ func TestMailRemoteRefusalCodes(t *testing.T) {
 		{refusal: failed(fmt.Errorf("%w: a message needs a From and a recipient", sidecar.ErrMailSendInvalid)), code: sidecarMailCodeInvalid},
 		{refusal: failed(sidecar.ErrMailNoMailbox), code: sidecarMailCodeNoMailbox},
 		{refusal: failed(sidecar.ErrMailVaultNotConsented), code: sidecarMailCodeNotConsented},
+		{refusal: failed(sidecar.ErrMailConfigNoGrant), code: SidecarMailErrorNotAllowed},
+		{refusal: failed(sidecar.ErrMailConfigUnseated), code: sidecarMailCodeUnavailable},
+		{refusal: failed(fmt.Errorf("%w: %w", sidecar.ErrMailBegunElsewhere, sidecar.ErrMailConfigUnseated)), code: SidecarMailErrorBegunElsewhere},
+		{refusal: failed(sidecar.ErrMailNotUnfinished), code: SidecarMailErrorRecordsChanged},
 		{refusal: failed(fmt.Errorf("%w: %w", sidecar.ErrSidecarEffectNotDone, sidecar.ErrMailSendFromRefused)), code: sidecarMailCodeRefused},
 		{refusal: failed(fmt.Errorf("%w: approval x", sidecar.ErrApprovalDenied)), code: sidecarMailCodeRefused},
 		{refusal: failed(errors.New("synthetic refusal")), code: sidecarMailCodeRefused},
