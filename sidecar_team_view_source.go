@@ -31,12 +31,18 @@ type sidecarTeamSourceSettings struct {
 	// a person does not notice.
 	RetryCount int
 	RetryWait  time.Duration
+	// How often the page asks how far the check of the network's log is: 1 s while
+	// one runs, and 10 s for one that starts while the page is open.
+	CheckingInterval     time.Duration
+	CheckingIdleInterval time.Duration
 }
 
 func defaultSidecarTeamSourceSettings() *sidecarTeamSourceSettings {
 	return &sidecarTeamSourceSettings{
-		RetryCount: 4,
-		RetryWait:  100 * time.Millisecond,
+		RetryCount:           4,
+		RetryWait:            100 * time.Millisecond,
+		CheckingInterval:     1 * time.Second,
+		CheckingIdleInterval: 10 * time.Second,
 	}
 }
 

@@ -29,6 +29,10 @@ type testTeamAuditSource struct {
 	eventReads int
 	eventCount int
 
+	decidedRows  []*SidecarTeamAuditDecidedRow
+	decidedErr   error
+	decidedReads int
+
 	hooks        []SidecarTeamWebhookRow
 	webhooksErr  error
 	webhookReads int
@@ -67,6 +71,13 @@ func (self *testTeamAuditSource) events(ctx context.Context, after int64, count 
 	more := seq <= self.last
 	self.last += self.growth
 	return rows, more, nil
+}
+
+func (self *testTeamAuditSource) decided(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.decidedReads += 1
+	return self.decidedRows, self.decidedErr
 }
 
 func (self *testTeamAuditSource) webhooks(ctx context.Context) ([]SidecarTeamWebhookRow, error) {
@@ -337,6 +348,34 @@ func TestSidecarTeamAuditReadFailures(t *testing.T) {
 			t.Fatalf("after a refusal: %+v", read)
 		}
 	})
+}
+
+// What this device took from a shortened log is an Owner's to see, and is no part of the page where there is none.
+func TestSidecarTeamAuditShowsAnOwnerWhatALogDecided(t *testing.T) {
+	for _, role := range testSidecarTeamRoles {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTeamAuditSource(1, 1)
+			source.now.standing.role = role
+			source.decidedRows = []*SidecarTeamAuditDecidedRow{{Key: "7-aa", KindId: SidecarTeamDecidedAddDevice, Took: true, DeviceId: "a device"}}
+			view := openTestTeamAuditView(t, ownerCtx, source)
+			owns := role == SidecarTeamRoleOwner
+			snapshot := view.GetSnapshot()
+			if snapshot.ShowDecided != owns || (snapshot.Decided.Len() == 1) != owns || (source.decidedReads == 1) != owns {
+				t.Fatalf("%s: %d after %d reads", role, snapshot.Decided.Len(), source.decidedReads)
+			}
+			if !owns {
+				return
+			}
+			source.stateLock.Lock()
+			source.decidedRows = nil
+			source.stateLock.Unlock()
+			view.Refresh()
+			sidecarViewSettle()
+			if snapshot := view.GetSnapshot(); snapshot.ShowDecided || snapshot.DecidedRead.State != SidecarReadEmpty {
+				t.Fatalf("none: %+v", snapshot.DecidedRead)
+			}
+		})
+	}
 }
 
 // A webhook is added once to an address the server takes, with a key given once,

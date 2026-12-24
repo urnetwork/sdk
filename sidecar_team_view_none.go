@@ -43,6 +43,10 @@ func (self *sidecarTeamNoSource) listenWaiting(waiting func(count int64)) Sub {
 	return newSub(func() {})
 }
 
+func (self *sidecarTeamNoSource) listenChecking(changed func(checking *SidecarTeamChecking)) Sub {
+	return newSub(func() {})
+}
+
 func (self *sidecarTeamNoSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
 	return nil, false, errSidecarTeamNotBuilt()
 }
@@ -117,6 +121,10 @@ func (self *sidecarTeamNoSource) turnSyncOff(ctx context.Context) error {
 
 func (self *sidecarTeamNoSource) events(ctx context.Context, after int64, count int) ([]*SidecarTeamAuditRow, bool, error) {
 	return nil, false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) decided(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error) {
+	return nil, errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) webhooks(ctx context.Context) ([]SidecarTeamWebhookRow, error) {

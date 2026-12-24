@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -49,6 +50,7 @@ type testTeamSource struct {
 	readAt    time.Time
 	changed   map[int]func()
 	waiting   map[int]func(count int64)
+	checks    map[int]func(checking *SidecarTeamChecking)
 	nextId    int
 
 	factsCount   int
@@ -94,6 +96,7 @@ func newTestTeamSource() *testTeamSource {
 		readAt:  time.Now(),
 		changed: map[int]func(){},
 		waiting: map[int]func(count int64){},
+		checks:  map[int]func(checking *SidecarTeamChecking){},
 	}
 }
 
@@ -120,6 +123,19 @@ func (self *testTeamSource) listenWaiting(waiting func(count int64)) Sub {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		delete(self.waiting, id)
+	})
+}
+
+func (self *testTeamSource) listenChecking(changed func(checking *SidecarTeamChecking)) Sub {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.nextId += 1
+	id := self.nextId
+	self.checks[id] = changed
+	return newSub(func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		delete(self.checks, id)
 	})
 }
 
@@ -517,6 +533,41 @@ func TestSidecarTeamViewAttention(t *testing.T) {
 		sidecarViewSettle()
 		if ids := attention(); ids != "" {
 			t.Fatalf("waits: %q", ids)
+		}
+	})
+}
+
+// While this device checks the network's log the page says how far it is, and looks at the role again at the end.
+func TestSidecarTeamViewTellsTheCheckOfTheLog(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		source.now.standing.roleSigned = false
+		view := openTestTeamView(t, ownerCtx, source)
+		tell := func(checking *SidecarTeamChecking) *SidecarTeamSnapshot {
+			source.stateLock.Lock()
+			told := slices.Collect(maps.Values(source.checks))
+			source.stateLock.Unlock()
+			if len(told) != 1 {
+				t.Fatalf("%d listeners", len(told))
+			}
+			told[0](checking)
+			sidecarViewSettle()
+			return view.GetSnapshot()
+		}
+		if snapshot := view.GetSnapshot(); snapshot.Checking != nil || snapshot.AddReasonId != SidecarTeamNotUnsigned {
+			t.Fatalf("before: %+v, %q", snapshot.Checking, snapshot.AddReasonId)
+		}
+		if snapshot := tell(&SidecarTeamChecking{DoneCount: 640, TotalCount: 10000}); snapshot.Checking == nil || snapshot.Checking.DoneCount != 640 || snapshot.Checking.TotalCount != 10000 ||
+			snapshot.AddReasonId != SidecarTeamNotUnsigned {
+			t.Fatalf("meanwhile: %+v, %q", snapshot.Checking, snapshot.AddReasonId)
+		}
+		source.stateLock.Lock()
+		facts := *source.now
+		facts.standing.roleSigned = true
+		source.now = &facts
+		source.stateLock.Unlock()
+		if snapshot := tell(nil); snapshot.Checking != nil || snapshot.AddReasonId != "" {
+			t.Fatalf("after: %+v, %q", snapshot.Checking, snapshot.AddReasonId)
 		}
 	})
 }

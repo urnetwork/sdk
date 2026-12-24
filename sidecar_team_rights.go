@@ -63,6 +63,8 @@ const (
 	sidecarTeamActManageSignIn
 	sidecarTeamActManageDomains
 	sidecarTeamActReadAudit
+	// what this device took from a shortened log
+	sidecarTeamActReadDecided
 	sidecarTeamActManageWebhooks
 	sidecarTeamActBuySeats
 	sidecarTeamActDelete
@@ -87,7 +89,8 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 		return sidecarTeamRoleKnown(role) && role != SidecarTeamRoleMember
 	case sidecarTeamActBuySeats:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleBillingAdmin
-	case sidecarTeamActManageSignIn, sidecarTeamActManageDomains, sidecarTeamActManageWebhooks, sidecarTeamActDelete:
+	case sidecarTeamActManageSignIn, sidecarTeamActManageDomains, sidecarTeamActManageWebhooks, sidecarTeamActReadDecided,
+		sidecarTeamActDelete:
 		return role == SidecarTeamRoleOwner
 	}
 	return false

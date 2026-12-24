@@ -402,6 +402,9 @@ type sidecarTeamOverviewSource interface {
 	// Tells the devices that wait for an approval, when it changes, until the
 	// answer closes. Nothing is told while it is not known.
 	listenWaiting(waiting func(count int64)) Sub
+	// Tells how far the check of the network's log is, nil once it is through,
+	// when it changes, until the answer closes. Nothing is told where none runs.
+	listenChecking(changed func(checking *SidecarTeamChecking)) Sub
 	// The person's networks, and whether there are more than these.
 	networks(ctx context.Context) ([]sidecarTeamMembership, bool, error)
 	// The sign-in for another of the person's networks, once.

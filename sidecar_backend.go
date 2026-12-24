@@ -108,6 +108,13 @@ type sidecarControlNetworkStatus struct {
 	State      string `json:"state"`
 	Reason     string `json:"reason"`
 	Generation int64  `json:"generation"`
+	// how far a new device's check of the network's log is, nil for none (sidecar_team_checking_source.go)
+	ConfigChecking *sidecarControlConfigChecking `json:"config_checking,omitempty"`
+}
+
+type sidecarControlConfigChecking struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // pair's params: the child's token, which the app minted and gives up.

@@ -22,7 +22,7 @@ func TestSidecarTeamRightsByRole(t *testing.T) {
 	}
 	offered := map[string][]sidecarTeamAct{
 		SidecarTeamRoleOwner: append(slices.Clone(admin), sidecarTeamActManageSignIn, sidecarTeamActManageDomains,
-			sidecarTeamActManageWebhooks, sidecarTeamActBuySeats, sidecarTeamActDelete),
+			sidecarTeamActManageWebhooks, sidecarTeamActReadDecided, sidecarTeamActBuySeats, sidecarTeamActDelete),
 		SidecarTeamRoleAdmin:        admin,
 		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActReadAudit},
 		SidecarTeamRoleItAdmin:      {sidecarTeamActApproveDevices, sidecarTeamActOwnKeys, sidecarTeamActReadAudit},

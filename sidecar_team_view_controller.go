@@ -185,6 +185,10 @@ type SidecarTeamSnapshot struct {
 	SeatsPaid  int64  `json:"seats_paid"`
 	SeatsUsed  int64  `json:"seats_used"`
 
+	// how far this device is with the check of the network's log, nil for no check:
+	// until it is through, no role is verified here and nothing can be changed
+	Checking *SidecarTeamChecking `json:"checking"`
+
 	// what waits for the person, the most urgent first
 	Attention *SidecarTeamAttentionList `json:"attention"`
 	Sections  *SidecarTeamSectionList   `json:"sections"`
@@ -236,6 +240,7 @@ type sidecarTeamViewState struct {
 	facts        *sidecarTeamFacts
 	waitingKnown bool
 	waitingCount int64
+	checking     *SidecarTeamChecking
 	networksRead sidecarRead
 	networks     sidecarTeamNetworks
 	switching    *sidecarTeamSwitch
@@ -305,6 +310,7 @@ func forgetSidecarTeamView(state *sidecarTeamViewState) {
 	if state.read.hidden != "" {
 		state.waitingKnown = false
 		state.waitingCount = 0
+		state.checking = nil
 	}
 	if state.networksRead.hidden != "" {
 		state.networks = sidecarTeamNetworks{}
@@ -323,6 +329,17 @@ func (self *SidecarTeamViewController) start() {
 				state.waitingKnown = true
 				state.waitingCount = count
 			})
+		})
+	}))
+	self.keep(self.source.listenChecking(func(checking *SidecarTeamChecking) {
+		self.do(func() {
+			self.change(func(state *sidecarTeamViewState) {
+				state.checking = checking
+			})
+			if checking == nil {
+				// the roles are verified now
+				self.reading.take()
+			}
 		})
 	}))
 	self.reading.start()
@@ -579,6 +596,10 @@ func (self *sidecarTeamViewState) snapshot(version int64) *SidecarTeamSnapshot {
 
 func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *sidecarTeamFacts) {
 	standing := &facts.standing
+	if self.checking != nil {
+		checking := *self.checking
+		snapshot.Checking = &checking
+	}
 	snapshot.NetworkName = facts.networkName
 	snapshot.TierId = facts.tier
 	switch {
