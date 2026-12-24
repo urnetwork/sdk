@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 )
@@ -135,5 +136,55 @@ func TestComputeApiKeepsTheSignInFromEveryOtherRefusal(t *testing.T) {
 		if len(seen) != c.requests {
 			t.Errorf("%s: %d requests, want %d", c.label, len(seen), c.requests)
 		}
+	}
+}
+
+// The owner's sign-in reaches api's own origin alone. An answer that points elsewhere, here at another port of api's
+// host, which net/http hands the bearer and the body, ends the call: neither a compute call sent once more with the
+// sign-in nor any other call that carries it is followed there.
+func TestComputeApiSignInFollowsNoRedirect(t *testing.T) {
+	elsewhere := &computeApiTestServer{answer: func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) }}
+	other := httptest.NewServer(elsewhere)
+	defer other.Close()
+	networkId := NewId().String()
+	signIn, device := credentialTestNetworkJwt(t, networkId), credentialTestClientJwt(t, networkId, "device")
+	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer "+signIn {
+			http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "credential_refused", "retry_after_ms": 0, "owner_sign_in": true})
+	}}
+	_, api := newTestApi(t, server)
+	api.SetByJwt(signIn)
+	installTestDeviceByJwt(t, api, nil, device, nil)
+	for name, run := range map[string]func() error{
+		"a redemption": func() error {
+			_, err := api.ComputePromoRedeemSync(&ComputeApiArgs{Json: `{"code":"TESTCODE0001"}`})
+			return err
+		},
+		"the charges": func() error { _, err := api.ComputeChargesSync(""); return err },
+		"an admin read": func() error {
+			_, err := api.getHttpGetRaw()(t.Context(), api.apiUrl+"/network/clients", api.GetByJwt())
+			return err
+		},
+		"an admin act": func() error {
+			_, err := api.getHttpPostRaw()(t.Context(), api.apiUrl+"/network/emoji", []byte(`{}`), api.GetByJwt())
+			return err
+		},
+	} {
+		before := len(server.seen())
+		if err := run(); err == nil {
+			t.Errorf("%s was answered from elsewhere", name)
+		}
+		seen := server.seen()[before:]
+		if len(seen) == 0 || seen[len(seen)-1].authorization != "Bearer "+signIn {
+			t.Errorf("%s did not reach api with the sign-in: %+v", name, seen)
+		}
+	}
+	if seen := elsewhere.seen(); len(seen) != 0 {
+		t.Fatalf("the sign-in's calls went on to %+v", seen)
 	}
 }
