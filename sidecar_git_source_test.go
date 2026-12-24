@@ -227,6 +227,49 @@ func TestSidecarGitOverAnOlderDaemon(t *testing.T) {
 	}
 }
 
+// Where the offered address stands in the network's mail, and making it.
+func TestSidecarGitAddress(t *testing.T) {
+	alias := func(address string) *SidecarAlias { return &SidecarAlias{Address: address, Kind: "id", Known: true} }
+	backend := &testMailBackend{}
+	source := &sidecarGitHostsSource{owner: &Sidecar{ctx: t.Context(), mail: newSidecarMail(t.Context(), backend, defaultSidecarMailSettings())}}
+	for _, check := range []struct {
+		aliases []*SidecarAlias
+		err     error
+		email   string
+		want    string
+		isErr   bool
+	}{
+		{email: "git@net.example", want: SidecarGitAddressNotReady},
+		{err: sidecar.ErrMailUnbound, email: "git@net.example", want: SidecarGitAddressNotReady},
+		{err: errors.New("not read"), email: "git@net.example", isErr: true},
+		{aliases: []*SidecarAlias{alias("sam@net.example")}, email: "git@net.example", want: SidecarGitAddressFree},
+		{aliases: []*SidecarAlias{alias("sam@net.example"), alias("Git@net.example")}, email: "git@net.example", want: SidecarGitAddressThere},
+		{aliases: []*SidecarAlias{alias("sam@net.example")}, email: "git@other.example", want: SidecarGitAddressUnknown},
+		{aliases: []*SidecarAlias{alias("sam@net.example")}, email: "no address", want: SidecarGitAddressUnknown},
+	} {
+		backend.aliasesAnswer, backend.aliasesErr = check.aliases, check.err
+		if addressId, err := source.address(t.Context(), check.email); addressId != check.want || (err != nil) != check.isErr {
+			t.Errorf("%+v: %q, %v", check, addressId, err)
+		}
+	}
+	if err := source.makeAddress(t.Context(), "git@net.example"); err != nil {
+		t.Error(err)
+	}
+	connect.AssertEqual(t, backend.createdAliases, []string{"git"})
+	backend.actionErr = errors.New("no")
+	if err := source.makeAddress(t.Context(), "git@net.example"); err == nil {
+		t.Error("the address wasn't made")
+	}
+	// a build or a device without mail
+	unset := &sidecarGitHostsSource{owner: &Sidecar{}}
+	if addressId, err := unset.address(t.Context(), "git@net.example"); err != nil || addressId != SidecarGitAddressUnknown {
+		t.Errorf("no mail: %q, %v", addressId, err)
+	}
+	if err := unset.makeAddress(t.Context(), "git@net.example"); err == nil {
+		t.Error("no mail made an address")
+	}
+}
+
 // The page hears of git's changes alone, until it stops.
 func TestSidecarGitFollowsTheEvents(t *testing.T) {
 	heard := 0

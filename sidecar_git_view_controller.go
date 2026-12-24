@@ -112,6 +112,8 @@ type sidecarGitEnd struct {
 	repositoryName string
 	hostName       string
 	check          *sidecarGitCheck
+	// the change is made, and the address it was to have isn't
+	addressMissing bool
 	// the page as it stands after a change, nil where it wasn't read
 	reading *sidecarGitReading
 }
@@ -124,6 +126,9 @@ type sidecarGitSource interface {
 	// Another device's change isn't told
 	follow(changed func()) Sub
 	setPerson(ctx context.Context, person *SidecarGitPerson) (*sidecarGitEnd, error)
+	// where the network's own address email stands, a SidecarGitAddress* value
+	address(ctx context.Context, email string) (string, error)
+	makeAddress(ctx context.Context, email string) error
 	// replacesKey is the key it takes the place of, "" for a further one. private
 	// nil makes one; the caller clears it and passphrase
 	saveKey(ctx context.Context, replacesKey string, name string, private []byte, passphrase []byte) (*sidecarGitEnd, error)
@@ -183,6 +188,9 @@ type sidecarGitNotice struct {
 type sidecarGitState struct {
 	read    sidecarRead
 	reading sidecarGitReading
+	// a SidecarGitAddress* value, for the address it was read of
+	addressId    string
+	addressEmail string
 
 	actId  string
 	actKey string
@@ -198,8 +206,9 @@ type SidecarGitViewController struct {
 	source sidecarGitSource
 
 	// the goroutine's own
-	reader *sidecarReader[sidecarGitState, *sidecarGitReading]
-	acts   sidecarViewSends
+	reader    *sidecarReader[sidecarGitState, *sidecarGitReading]
+	addresses sidecarViewAsks
+	acts      sidecarViewSends
 }
 
 // Git outside URnetwork, for the member signed in to api. It ends with Close, or
@@ -224,6 +233,7 @@ func newSidecarGitViewController(ownerCtx context.Context, member sidecarViewMem
 		forget: func(state *sidecarGitState) {
 			if state.read.hidden != "" {
 				state.reading = sidecarGitReading{}
+				state.addressId, state.addressEmail = SidecarGitAddressUnknown, ""
 				state.adding, state.ask = nil, nil
 			}
 		},
@@ -237,6 +247,7 @@ func newSidecarGitViewController(ownerCtx context.Context, member sidecarViewMem
 			// the hosts that come with the app are always there
 			return false
 		},
+		done: func(err error) { self.readAddress() },
 	}
 	return self
 }
@@ -250,6 +261,39 @@ func (self *SidecarGitViewController) AddListener(listener SidecarGitViewListene
 // Reads the page again: the person's Retry or pull.
 func (self *SidecarGitViewController) Refresh() {
 	self.do(func() { self.reader.ask(true) })
+}
+
+// The address that is offered, while the person has none or has that one; "" for
+// none to speak of.
+func (self *sidecarGitReading) offeredEmail() string {
+	if !self.canChange || self.suggested == nil || self.person != nil && !strings.EqualFold(self.person.Email, self.suggested.Email) {
+		return ""
+	}
+	return self.suggested.Email
+}
+
+// Reads where the offered address stands, unless it receives mail already. The
+// page doesn't wait for it.
+func (self *SidecarGitViewController) readAddress() {
+	state := self.current()
+	email := state.reading.offeredEmail()
+	if email == state.addressEmail && (email == "" || state.addressId == SidecarGitAddressThere) {
+		return
+	}
+	if email != state.addressEmail {
+		self.addresses.drop()
+		self.change(func(state *sidecarGitState) { state.addressId, state.addressEmail = SidecarGitAddressUnknown, email })
+	}
+	if email == "" || self.addresses.asking() {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.addresses, func(ctx context.Context) (string, error) {
+		return self.source.address(ctx, email)
+	}, func(addressId string, err error) {
+		if err == nil {
+			self.change(func(state *sidecarGitState) { state.addressId = addressId })
+		}
+	})
 }
 
 // Whether the person can begin a change now.
@@ -304,16 +348,33 @@ func (self *SidecarGitViewController) finishAs(notice sidecarGitNotice) func(end
 	}
 }
 
-// Saves the name and address on the person's commits.
-func (self *SidecarGitViewController) SetPerson(name string, email string) {
+// Saves the name and address on the person's commits, and makes the address in
+// Burner where makesAddress says so. Only the one that is offered, and that is
+// free (AddressId), can be made.
+func (self *SidecarGitViewController) SetPerson(name string, email string, makesAddress bool) {
 	self.do(func() {
-		if !self.current().canAct() {
+		state := self.current()
+		if !state.canAct() {
 			return
 		}
 		person := &SidecarGitPerson{Name: strings.TrimSpace(name), Email: strings.TrimSpace(email)}
+		offered := state.reading.suggested
+		makesAddress = makesAddress && offered != nil && strings.EqualFold(offered.Email, person.Email) && state.addressId == SidecarGitAddressFree
 		self.act(SidecarGitActSetPerson, "", person.Name, func(ctx context.Context) (*sidecarGitEnd, error) {
-			return self.source.setPerson(ctx, person)
-		}, self.finishAs(sidecarGitNotice{id: SidecarGitNoticePersonSaved, name: person.Name}))
+			end, err := self.source.setPerson(ctx, person)
+			if err == nil && end != nil && end.refusalId == SidecarGitRefusedNone && makesAddress {
+				// the name stands without it
+				end.addressMissing = self.source.makeAddress(ctx, person.Email) != nil
+			}
+			return end, err
+		}, func(end *sidecarGitEnd) {
+			notice := sidecarGitNotice{id: SidecarGitNoticePersonSaved, name: person.Name}
+			if end.addressMissing {
+				notice.id = SidecarGitNoticePersonNoAddress
+			}
+			self.finishAs(notice)(end)
+			self.readAddress()
+		})
 	})
 }
 
@@ -673,6 +734,7 @@ func (self *SidecarGitViewController) GetSnapshotSince(version int64) *SidecarGi
 		CanChange:         reading.canChange,
 		Person:            reading.person,
 		Suggested:         reading.suggested,
+		AddressId:         now.addressId,
 		AskPersonId:       reading.askPersonId(),
 		Keys:              NewSidecarGitKeyList(),
 		Hosts:             NewSidecarGitHostList(),
