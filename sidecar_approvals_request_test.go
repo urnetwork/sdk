@@ -665,6 +665,7 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	authorityId, otherId, ownId, requesterId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	answeredId := sidecar.NewId()
 	appMethods := true
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
@@ -682,6 +683,8 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 					"channel": "device", "decisions": []string{"approve", "deny"}},
 				{"approval_id": ownId, "entry_id": sidecar.NewId(), "sidecar_id": daemon.sidecarId, "kind": "mail_send", "text": "request: mail_send",
 					"decisions": []string{}},
+				{"approval_id": answeredId, "entry_id": sidecar.NewId(), "sidecar_id": requesterId, "kind": "dns_set", "text": "request: dns_set",
+					"decisions": []string{}, "answer_unsent": true},
 			}}, nil, true
 		case sidecarControlMethodApprovalsAppRequest:
 			if !request.UrConfirmed {
@@ -714,6 +717,13 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 	}
 	if result := testRequestDecide(t, approvals, ownId, SidecarDecisionApprove); result.Ok || result.Code != SidecarCodeApprovalNotEligible {
 		t.Errorf("the daemon's own request: %+v", result)
+	}
+	// one answered already, whose answer the daemon keeps until it goes out
+	if answered := testApprovalItem(pending, newId([16]byte(answeredId))); answered == nil || !answered.AnswerUnsent || other.AnswerUnsent || own.AnswerUnsent {
+		t.Errorf("a request whose answer has not gone out: %+v", answered)
+	}
+	if result := testRequestDecide(t, approvals, answeredId, SidecarDecisionDeny); result.Ok || result.Code != SidecarCodeApprovalDecided {
+		t.Errorf("a second decision: %+v", result)
 	}
 	if slices.Contains(daemon.seenMethods(), sidecarControlMethodApprovalsAppRequest) {
 		t.Fatal("a decision on the daemon's own request was sent")
