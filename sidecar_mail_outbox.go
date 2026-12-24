@@ -459,7 +459,7 @@ func sidecarMailMayHaveSent(err error) bool {
 		return true
 	}
 	switch refusal.code {
-	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented,
+	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented, sidecarMailErrorBusy,
 		// this device is not paired with the one that has the mail
 		sidecarMailErrorOnReceiver:
 		return false

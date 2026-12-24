@@ -453,7 +453,7 @@ func TestMailOutboxSaysNotSentOnlyWhereSure(t *testing.T) {
 	}{
 		{&sidecarMailRefusal{code: SidecarMailErrorNoMail}, false}, {&sidecarMailRefusal{code: "MAIL_INVALID"}, false},
 		{&sidecarMailRefusal{code: "MAIL_NO_MAILBOX"}, false}, {&sidecarMailRefusal{code: "MAIL_NOT_CONSENTED"}, false},
-		{&sidecarMailRefusal{code: "MAIL_ON_RECEIVER"}, false},
+		{&sidecarMailRefusal{code: "MAIL_ON_RECEIVER"}, false}, {&sidecarMailRefusal{code: "MAIL_BUSY"}, false},
 		// a call that ended early, one the gate could not tell the end of, and an
 		// error of no code
 		{&sidecarMailRefusal{code: "MAIL_UNAVAILABLE"}, true}, {&sidecarMailRefusal{code: "MAIL_REFUSED"}, true},

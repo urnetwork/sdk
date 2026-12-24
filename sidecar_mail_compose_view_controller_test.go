@@ -535,6 +535,12 @@ func TestMailComposeComesBack(t *testing.T) {
 		if now = compose.act(compose.typeIn(sidecarMailFieldText, "other")); now.Refused || now.ErrorId != "" {
 			t.Errorf("changed it is %+v", now)
 		}
+		// the computer was busy: surely not sent, and Send as it is may go
+		compose.act(compose.Send)
+		post.answer(t, &sidecarMailRefusal{code: "MAIL_BUSY"})
+		if now = compose.act(); !now.Refused || now.ErrorId != "MAIL_BUSY" || now.MaybeSent || now.Locked || !now.CanSend {
+			t.Errorf("busy it is %+v", now)
+		}
 		compose.act(compose.Send)
 		post.answer(t, &sidecarMailRefusal{code: "MAIL_REFUSED"})
 		if now = compose.act(); !now.MaybeSent || !now.Refused {

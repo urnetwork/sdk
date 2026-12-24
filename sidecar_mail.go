@@ -109,6 +109,8 @@ const (
 	// The Sidecar closed, the call's context ended, no daemon answered, or this host's core or daemon has no such
 	// call yet.
 	sidecarMailCodeUnavailable = "MAIL_UNAVAILABLE"
+	// The daemon was busy before it started anything: nothing was sent or made, and the same again may work.
+	sidecarMailCodeBusy = "MAIL_BUSY"
 	// The core or the daemon refused the call, or the local backend's SetReceiverEnabled (owner decision 197).
 	sidecarMailCodeRefused = "MAIL_REFUSED"
 	// The call names nothing it can act on: no draft, site, address, entry or message, a message id, folder or cursor
@@ -391,6 +393,8 @@ func sidecarMailCodeOf(err error) string {
 		return "MAIL_BLOCK_FULL"
 	case errors.Is(err, sidecar.ErrMailBlockChoice):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMemberTeamScopeBusy):
+		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
@@ -454,6 +458,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		code string
 	}{
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
+		{sidecar.ErrMemberTeamScopeBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
