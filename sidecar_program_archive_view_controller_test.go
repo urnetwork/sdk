@@ -637,9 +637,21 @@ func TestArchiveAShareForAnyAccountIsAChoiceOfItsOwn(t *testing.T) {
 		connect.AssertEqual(t, false, snapshot.Contents.Binary.Get(0).Included)
 		connect.AssertEqual(t, SidecarShareAnyone, snapshot.Contents.Audience)
 		app.vc.SetAudience(SidecarShareTeam)
+		// nor is the wide one sent once the page says members again
+		app.vc.Share(snapshot.Review.Version)
 		snapshot = app.settle()
+		connect.AssertEqual(t, 0, source.callsOf("act"))
 		connect.AssertEqual(t, []bool{true, true}, []bool{snapshot.History, snapshot.Contents.History})
 		connect.AssertEqual(t, SidecarShareTeam, snapshot.Contents.Audience)
+
+		// what is sent is the last review, of the audience shown
+		app.vc.Share(snapshot.Review.Version)
+		app.settle()
+		reviewCount := len(source.calls) - 1
+		connect.AssertEqual(t, 1, source.callsOf("act"))
+		connect.AssertEqual(t, fmt.Sprintf("act review-%d", reviewCount), strings.TrimSpace(source.calls[reviewCount]))
+		audience, _ := source.asked[len(source.asked)-1].text("audience")
+		connect.AssertEqual(t, SidecarShareTeam, audience)
 	})
 }
 
@@ -677,10 +689,14 @@ func TestArchiveOffersOnlyWhatTheNetworkAllows(t *testing.T) {
 		app := newTestArchiveApp(t, ownerCtx, source)
 		defer app.vc.Close()
 		app.vc.Start()
-		app.settle()
+		members := app.settle()
 		source.set(func(source *testArchiveSource) { source.errs["review"] = errors.New("share_members_only") })
 		app.vc.SetAudience(SidecarShareAnyone)
 		snapshot := app.settle()
+		// the members' review went with it, though the page says members again
+		app.vc.Share(members.Review.Version)
+		app.settle()
+		connect.AssertEqual(t, 0, source.callsOf("act"))
 		if snapshot.Contents != nil || snapshot.Audience != SidecarShareTeam || snapshot.Review.Problem == "" {
 			t.Fatalf("a wide share refused: %q, %+v", snapshot.Audience, snapshot.Review)
 		}
