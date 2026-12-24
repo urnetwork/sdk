@@ -3167,6 +3167,9 @@ func newDeviceLocalWithOverridesForPlatform(
 	)
 	// a new flow over the backstop's line is dropped as one over the rate is
 	deviceLocal.flowOpenerLimiter.setMemoryBackstop(transferMemory.memoryBackstop())
+	if backstop := transferMemory.memoryBackstop(); backstop != nil {
+		deviceLocal.flowOpenerLimiter.setDropLog(newFlowDropLog(settings.memoryBackstop.DropLog, backstop, log))
+	}
 	deviceLocal.updateMobilePacketPerformanceModeWithLock()
 	if deviceLocal.mobilePacketPressure != nil {
 		deviceLocal.platformTransportReceiveStats =
@@ -7937,6 +7940,7 @@ func (self *DeviceLocal) close() {
 	if backstop := self.transferMemory.memoryBackstop(); backstop != nil && self.clientStrategy != nil {
 		self.clientStrategy.ReleaseMemoryBackstop(backstop)
 	}
+	self.flowOpenerLimiter.close()
 	// the space's policy no longer follows this device
 	if !self.settings.HostedIncompatible {
 		self.networkSpace.removeDevicePostQuantumEncryption(self)

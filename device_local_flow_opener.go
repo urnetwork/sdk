@@ -162,6 +162,8 @@ type flowOpenerLimiter struct {
 	backstop *connect.MemoryBackstop
 	// the openers the backstop dropped, of droppedCount
 	backstopDroppedCount atomic.Int64
+	// the log lines of those, set with the backstop; nil for none
+	dropLog *flowDropLog
 }
 
 // A limiter sized by `memoryTargetByteCount`, or nil, which admits every
@@ -199,6 +201,32 @@ func (self *flowOpenerLimiter) setMemoryBackstop(backstop *connect.MemoryBacksto
 		return
 	}
 	self.backstop = backstop
+}
+
+// Sets the log lines of the openers the backstop drops, before the device
+// takes its first packet.
+func (self *flowOpenerLimiter) setDropLog(dropLog *flowDropLog) {
+	if self == nil {
+		return
+	}
+	self.dropLog = dropLog
+}
+
+// Ends the log lines with the device.
+func (self *flowOpenerLimiter) close() {
+	if self == nil {
+		return
+	}
+	self.dropLog.close()
+}
+
+// The openers dropped so far because the process was over its memory
+// backstop's line.
+func (self *flowOpenerLimiter) backstopDropped() int64 {
+	if self == nil {
+		return 0
+	}
+	return self.backstopDroppedCount.Load()
 }
 
 // The openers admitted a second.
@@ -422,6 +450,7 @@ func (self *flowOpenerLimiter) admitWithLock(now time.Time, packet []byte, answe
 		// the mux bounds its questions; they open no flow to remember
 		if self.backstop.Refuse() {
 			self.backstopDroppedCount.Add(1)
+			self.dropLog.dropped(now)
 			return false, false
 		}
 		return true, false
@@ -436,6 +465,7 @@ func (self *flowOpenerLimiter) admitWithLock(now time.Time, packet []byte, answe
 	}
 	if self.backstop.Refuse() {
 		self.backstopDroppedCount.Add(1)
+		self.dropLog.dropped(now)
 		return false, false
 	}
 	if !self.takeTokenWithLock(now) {
