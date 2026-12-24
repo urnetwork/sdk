@@ -298,3 +298,29 @@ func TestSidecarAppHostOffersTheRealState(t *testing.T) {
 		t.Fatalf("%+v", records)
 	}
 }
+
+type testUnsavedCallback chan *SidecarUnsavedWork
+
+// See SidecarUnsavedWorkCallback. An error comes as nil.
+func (self testUnsavedCallback) Result(unsaved *SidecarUnsavedWork, err error) { self <- unsaved }
+
+// What a page says before the person signs out: the numbers as they are, and no zero for a count that failed.
+func TestSidecarReadsUnsavedWork(t *testing.T) {
+	daemon := &testEraseDaemon{paired: testAppNetworkId, unsavedWork: `{"session_count":2,"unread_count":1}`}
+	owner := &Sidecar{ctx: t.Context(), remote: daemon}
+	results := make(testUnsavedCallback, 1)
+	owner.ReadUnsavedWork(results)
+	if unsaved := <-results; unsaved == nil || *unsaved != (SidecarUnsavedWork{SessionCount: 2, UnreadCount: 1}) {
+		t.Fatalf("%+v", unsaved)
+	}
+	connect.AssertEqual(t, daemon.calls, []string{`network.unsaved_work {"network":"` + testAppNetworkId + `"}`})
+	daemon.unsavedWork = ""
+	owner.ReadUnsavedWork(results)
+	if unsaved := <-results; unsaved != nil {
+		t.Fatalf("%+v", *unsaved)
+	}
+	(&Sidecar{ctx: t.Context()}).ReadUnsavedWork(results)
+	if unsaved := <-results; unsaved != nil {
+		t.Fatalf("%+v", *unsaved)
+	}
+}
