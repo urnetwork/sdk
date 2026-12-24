@@ -23,10 +23,18 @@ func packageMobile(language string) {
 		out := path("java/dist/artifacts")
 		mkdir(out)
 		base := packageName + "-" + v
+		// The AAR is the release's file, byte for byte. The license is in the POM
+		// and, like the desktop one, in the sources JAR.
 		copyFile(aar, filepath.Join(out, base+".aar"))
-		copyFile(sources, filepath.Join(out, base+"-android-sources.jar"))
-		temp, cleanup := temporary("urnetwork-android-javadoc-")
+		temp, cleanup := temporary("urnetwork-android-package-")
 		defer cleanup()
+		for name, b := range zipFiles(sources) {
+			write(filepath.Join(temp, "sources", name), b)
+		}
+		for _, name := range []string{"LICENSE", "NOTICE"} {
+			copyFile(legalPath(name), filepath.Join(temp, "sources/META-INF", name))
+		}
+		zipTree(filepath.Join(temp, "sources"), filepath.Join(out, base+"-android-sources.jar"))
 		sourcePaths := []string{}
 		for name, b := range zipFiles(sources) {
 			p := filepath.Join(temp, "src", name)

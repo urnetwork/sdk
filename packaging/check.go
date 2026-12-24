@@ -231,12 +231,13 @@ Raw.urnet_network_space_manager_close(handle.Value);
 	fmt.Println("Packaged", language, "runtime passed")
 }
 
-// The JAR carries the license beside the libraries it covers. The sources JAR
-// carries sources: with the libraries it is as large as the package itself.
+// The JAR carries the license beside the libraries it covers, and so do both
+// sources JARs. The desktop sources JAR carries sources: with the libraries it
+// is as large as the package itself.
 func validateJars(artifacts []string) {
 	for _, file := range artifacts {
 		name := filepath.Base(file)
-		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") || strings.HasSuffix(name, "-android-sources.jar") {
+		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") {
 			continue
 		}
 		files := zipFiles(file)
