@@ -120,7 +120,7 @@ func testLinuxServiceIs(t *testing.T, view *LinuxServiceViewController, state st
 func TestLinuxServiceIsDoneWhenTheInstallIs(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		view, system := testLinuxServiceOpen(ownerCtx, testLinuxServiceUbuntu())
-		system.set(func(system *testLinuxServiceSystem) { system.rootTime = 25 * time.Second })
+		system.set(func(system *testLinuxServiceSystem) { system.rootTime = 22 * time.Second })
 		view.SetSession(LinuxServiceSessionMissing, "")
 		testLinuxServiceSettle()
 		view.Require(LinuxServiceNeedConnect)
