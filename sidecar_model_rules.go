@@ -306,8 +306,10 @@ func sidecarModelExitFor(settings *sidecar.InferModelsSettings, provider string,
 // A provider whose models this device can call.
 type sidecarModelExitProvider struct {
 	provider string
-	// every model of it is the person's own plan's, or in a TEE
+	// every model of it is the person's own plan's, on their own provider key,
+	// or in a TEE
 	plan bool
+	key  bool
 	tee  bool
 }
 
@@ -321,11 +323,12 @@ func sidecarModelExitProvidersOf(entries []*sidecar.InferModelsEntry) []*sidecar
 		}
 		provider := byName[entry.Provider]
 		if provider == nil {
-			provider = &sidecarModelExitProvider{provider: entry.Provider, plan: true, tee: true}
+			provider = &sidecarModelExitProvider{provider: entry.Provider, plan: true, key: true, tee: true}
 			byName[entry.Provider] = provider
 			providers = append(providers, provider)
 		}
 		provider.plan = provider.plan && entry.Kind == sidecar.InferCatalogKindPlan
+		provider.key = provider.key && entry.Kind == sidecar.InferCatalogKindKey
 		provider.tee = provider.tee && entry.Kind == sidecar.InferCatalogKindTee
 	}
 	return providers

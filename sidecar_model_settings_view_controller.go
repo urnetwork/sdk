@@ -554,7 +554,7 @@ func (self *SidecarModelSettingsViewController) setAllow(allow *sidecarModelAllo
 		}
 		name := sidecarModelShownName(entry, "")
 		row := &SidecarModelAllowRow{
-			Key: entry.Name, Name: name, FullNames: sidecarModelFullNames(name, entry.Name), Provider: entry.Provider, ProviderName: sidecarShownText(sidecarModelProviderName(entry.Provider)),
+			Key: entry.Name, Name: name, FullNames: sidecarModelFullNames(name, entry.Name), Provider: entry.Provider, ProviderName: sidecarShownText(sidecarModelProviderNameOf(entry.Provider)),
 			Label: string(entry.Label), Local: entry.Kind == sidecar.InferCatalogKindLocal, Allowed: allow.chosen[entry.Name], NameCount: len(sidecarModelNames(entry)),
 		}
 		if before := held[row.Key]; before != nil {
@@ -803,8 +803,11 @@ func (self *sidecarModelSettingsState) exitOpen(choice sidecar.ModelEgressChoice
 }
 
 // Whether a way is one of a provider's: a Google AI plan calls from the machine
-// it runs on, this device or an enclave.
+// it runs on, this device or an enclave, and a provider key from no enclave.
 func sidecarModelExitListed(provider string, kind string) bool {
+	if sidecar.ProviderKeySlug(provider) {
+		return kind != SidecarModelExitEnclave
+	}
 	return provider != sidecarModelGooglePlan || kind == SidecarModelExitDevice || kind == SidecarModelExitEnclave
 }
 

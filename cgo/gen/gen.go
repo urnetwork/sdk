@@ -302,6 +302,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelSettingsViewController":  true,
 	"SidecarModelTuningViewController":    true,
 	"SidecarPersonalPlansViewController":  true,
+	"SidecarProviderKeysViewController":   true,
 	"SidecarTuningViewController":         true,
 	// what the Bot's programs tell the person
 	"SidecarProgramNoticesViewController": true,

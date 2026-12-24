@@ -545,7 +545,8 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{}))
 		source.listings[""].Entries = append(source.listings[""].Entries,
 			testModelEntry("chatgpt-gpt-6-high", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "chatgpt" }),
-			testModelEntry("google-gemini", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "google" }))
+			testModelEntry("google-gemini", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "google" }),
+			testModelEntry("workkey-model-7", "key", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "workkey" }))
 		vc, _ := openTestModelSettings(ownerCtx, t, source)
 		exits := func() map[string][]any {
 			shown := map[string][]any{}
@@ -561,7 +562,12 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 			"openrouter": {SidecarModelExitAuto, "", false, false, false},
 			"chatgpt":    {SidecarModelExitDevice, "", false, true, false},
 			"google":     {SidecarModelExitDevice, "", false, true, false},
+			// a person's own key as their plan
+			"workkey": {SidecarModelExitDevice, "", false, false, false},
 		})
+		for _, exit := range vc.GetSnapshot().Exits.getAll() {
+			connect.AssertEqual(t, []any{exit.Provider, exit.OwnKey, exit.ProviderName == "work"}, []any{exit.Provider, exit.Provider == "workkey", exit.Provider == "workkey"})
+		}
 		source.update(func(source *testModelsSource) {
 			source.settingsRead = testSettingsOf(sidecar.InferModelsSettings{Egress: map[string]sidecar.ModelEgress{"default": "auto:de", "openrouter": "exit:office"}})
 		})
@@ -574,7 +580,8 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 			"openrouter": {SidecarModelExitNamed, "office", true, false, false},
 			"chatgpt":    {SidecarModelExitAuto, "de", false, true, false},
 			// a Google AI plan calls from the machine it runs on alone
-			"google": {SidecarModelExitDevice, "", false, true, false},
+			"google":  {SidecarModelExitDevice, "", false, true, false},
+			"workkey": {SidecarModelExitAuto, "de", false, false, false},
 		})
 	})
 }
