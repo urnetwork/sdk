@@ -309,64 +309,6 @@ func sidecarStringListOf(values []string) *StringList {
 	return list
 }
 
-// The core's notes as the app binds them, never nil. A sentence no note holds, as a core that predates the notes sends
-// them all, is a note without an id: the app shows it as it is, never nothing.
-func sidecarApprovalNotesOf(notes []*sidecar.ApprovalNote, sentences []string) *SidecarApprovalNoteList {
-	list, said := NewSidecarApprovalNoteList(), []string{}
-	for _, note := range notes {
-		if note == nil {
-			continue
-		}
-		list.Add(&SidecarApprovalNote{Id: note.Id, EventNumber: int64(note.Event), FieldId: note.Field, Text: note.Text,
-			Values: sidecarApprovalValuesOf(note.Values)})
-		said = append(said, note.Text)
-	}
-	for _, sentence := range sentences {
-		if !slices.Contains(said, sentence) {
-			list.Add(&SidecarApprovalNote{Text: sentence, Values: NewSidecarApprovalNoteValueList()})
-		}
-	}
-	return list
-}
-
-// The core's page of a request as the app binds it; nil for none.
-func sidecarApprovalPageOf(page *sidecar.ApprovalPage) *SidecarApprovalPage {
-	if page == nil {
-		return nil
-	}
-	bound := &SidecarApprovalPage{
-		Subject:       page.Subject,
-		Reasons:       sidecarApprovalNotesOf(page.Reasons, nil),
-		Warnings:      sidecarApprovalNotesOf(page.Warnings, nil),
-		Meanings:      sidecarApprovalNotesOf(page.Meanings, nil),
-		Fields:        NewSidecarApprovalFieldList(),
-		SupportFields: NewSidecarApprovalFieldList(),
-	}
-	for _, line := range page.Lines {
-		if line == nil {
-			continue
-		}
-		field := &SidecarApprovalField{LabelId: line.Id, Name: line.Name, Text: line.Text(), Outside: line.Outside,
-			EntryNumber: int64(line.Entry), Values: sidecarApprovalValuesOf(line.Values)}
-		if line.Support {
-			bound.SupportFields.Add(field)
-		} else {
-			bound.Fields.Add(field)
-		}
-	}
-	return bound
-}
-
-func sidecarApprovalValuesOf(values []*sidecar.ApprovalNoteValue) *SidecarApprovalNoteValueList {
-	list := NewSidecarApprovalNoteValueList()
-	for _, value := range values {
-		if value != nil {
-			list.Add(&SidecarApprovalNoteValue{Id: value.Id, KindId: value.Kind, Text: value.Text, Number: value.Number})
-		}
-	}
-	return list
-}
-
 // The core's cards as the app binds them; nil for none.
 func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendarApprovalCards {
 	if cards == nil {
@@ -1271,7 +1213,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Template = request.Render.Template
 		item.Uses = int64(request.Render.Uses)
 		item.Text = request.Render.Text()
-		item.Page = sidecarApprovalPageOf(request.Render.Page())
+		item.Page = sidecarApprovalPageOf(request.Render.Page(), request.Calendar)
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
 		item.RunId = sidecarIdOfValue(request.Render.RunId)
 		item.AgentId = sidecarIdOfValue(request.Render.AgentId)
@@ -1721,7 +1663,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Uses:      int64(request.Uses),
 			Channel:   request.Channel,
 			Text:      request.Text,
-			Page:      sidecarApprovalPageOf(request.Page),
+			Page:      sidecarApprovalPageOf(request.Page, request.Calendar),
 			Refused:   request.Refused,
 			Decisions: newSidecarDecisionList(request.Decisions),
 			Calendar:  sidecarCalendarCardsOf(request.Calendar),

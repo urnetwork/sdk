@@ -257,8 +257,12 @@ type SidecarApprovalDetail struct {
 	// for none
 	SafetyNumber string `json:"safety_number"`
 	// the act as the core built it, whole, with the agent's words under their own
-	// heading: untrusted
+	// heading, in English: untrusted. An app draws it beside the rest unless Worded
 	Text string `json:"text"`
+	// Meanings, Fields, SupportFields, Warnings, Reasons and Events hold all that
+	// Text does, and this app has words for every id in them: no Text is drawn.
+	// False is always safe: an unfinished kind, an older ur, an id of a later one
+	Worded bool `json:"worded"`
 	// a template covers this many acts; 1 for one act, 0 for no count
 	UseCount int64 `json:"use_count"`
 	Template bool  `json:"template"`
