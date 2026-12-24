@@ -92,6 +92,9 @@ type sidecarApprovalsSettings struct {
 	// The bound of one call that answers through a callback: 2 min, a person's presence check and the act's posts
 	// included.
 	CallTimeout time.Duration
+	// How much longer a call may take in which ur daemon asks the person to unlock the computer: 2 min, as long as it
+	// lets its prompt stand.
+	UnlockTimeout time.Duration
 	// The bound of GetPending and GetDevices, which answer on the caller's thread: 10 s.
 	ReadTimeout time.Duration
 	// How often the pending list is read again while a listener is added, for a change no event announces, such as a
@@ -111,6 +114,7 @@ type sidecarApprovalsSettings struct {
 func defaultSidecarApprovalsSettings() *sidecarApprovalsSettings {
 	return &sidecarApprovalsSettings{
 		CallTimeout:              2 * time.Minute,
+		UnlockTimeout:            2 * time.Minute,
 		ReadTimeout:              10 * time.Second,
 		PendingRefreshInterval:   60 * time.Second,
 		DecidedMaxCount:          1024,
@@ -596,9 +600,14 @@ func (self *SidecarApprovals) callErr() error {
 // Runs call on a goroutine of its own within CallTimeout and answers callback once with what it answers, or with
 // call's panic as the error.
 func sidecarApprovalsAnswer[T any](self *SidecarApprovals, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
+	sidecarApprovalsAnswerWithin(self, self.settings.CallTimeout, call, callback)
+}
+
+// sidecarApprovalsAnswer within timeout, for a call in which the person is asked something on the way.
+func sidecarApprovalsAnswerWithin[T any](self *SidecarApprovals, timeout time.Duration, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+			ctx, cancel := context.WithTimeout(self.ctx, timeout)
 			defer cancel()
 			return call(ctx), nil
 		})

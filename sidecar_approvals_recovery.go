@@ -20,7 +20,9 @@ import (
 // Message. An app of ur daemon draws the words itself and sends their public
 // keys alone (sidecar_recovery_daemon.go). SidecarCodeRecoveryUnconfirmed
 // answers no words: the daemon's answer was lost, and the person makes another
-// code. A nil callback creates nothing.
+// code. ur daemon asks the person to unlock the computer for a new code; a
+// SidecarUnlock* code says why it was not unlocked (SidecarUnlockKindOf), and no
+// code was made. A sign-in goes on without one. A nil callback creates nothing.
 func (self *SidecarApprovals) CreateRecoveryCode(callback SidecarResultCallback) {
 	if callback == nil {
 		return
@@ -31,7 +33,7 @@ func (self *SidecarApprovals) CreateRecoveryCode(callback SidecarResultCallback)
 		delivery := connect.NewApiCallback[*SidecarResult](func(result *SidecarResult, err error) {
 			trace(func() { callback.Result(result, err) })
 		})
-		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+		sidecarApprovalsAnswerWithin(self, self.settings.CallTimeout+self.settings.UnlockTimeout, func(ctx context.Context) *SidecarResult {
 			if err := self.callErr(); err != nil {
 				return sidecarApprovalsResultOf("", err)
 			}
@@ -44,7 +46,10 @@ func sidecarRecoveryCodeResultOf(rotation *sidecar.RecoveryRotation, err error) 
 	if rotation != nil {
 		defer clear(rotation.Words)
 	}
+	var refusal *sidecarDeviceRefusalError
 	switch {
+	case errors.As(err, &refusal) && strings.HasPrefix(refusal.code, sidecar.HarnessLinkUnlockPrefix):
+		return &SidecarResult{Code: sidecarHarnessLinkId(refusal.code), Message: "no recovery code was made: the computer was not unlocked for it"}
 	case errors.Is(err, errSidecarRecoveryUnconfirmed):
 		return &SidecarResult{Code: SidecarCodeRecoveryUnconfirmed, Message: err.Error()}
 	case errors.Is(err, sidecar.ErrSidecarOtherMember), errors.Is(err, errSidecarRemoteNoMethod):

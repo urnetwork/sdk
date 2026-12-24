@@ -170,6 +170,15 @@ func TestCreateRecoveryCodeOverUrNamesWhatWentWrong(t *testing.T) {
 		{"not eligible", func(ur *testRecoveryUr) {
 			ur.refusals[sidecar.DaemonMethodRecoveryBindBegin] = sidecar.ErrRecoveryBindingNotEligible
 		}, SidecarCodeApprovalNotEligible, 2},
+		{"a computer nobody unlocked", func(ur *testRecoveryUr) {
+			ur.replies[sidecar.DaemonMethodRecoveryBindBegin] = &sidecar.DaemonPresenceBeginReply{Refusal: &sidecar.DaemonDeviceRefusal{Code: "unlock_declined"}}
+		}, SidecarUnlockDeclined, 2},
+		{"a computer with nothing to ask with", func(ur *testRecoveryUr) {
+			ur.replies[sidecar.DaemonMethodRecoveryBindBegin] = &sidecar.DaemonPresenceBeginReply{Refusal: &sidecar.DaemonDeviceRefusal{Code: "unlock_unsupported"}}
+		}, SidecarUnlockUnsupported, 2},
+		{"a later ur's reason", func(ur *testRecoveryUr) {
+			ur.replies[sidecar.DaemonMethodRecoveryBindBegin] = &sidecar.DaemonPresenceBeginReply{Refusal: &sidecar.DaemonDeviceRefusal{Code: "unlock_by_a_later_reason"}}
+		}, SidecarUnlockFailed, 2},
 		{"a first call lost", func(ur *testRecoveryUr) { ur.drops[sidecar.DaemonMethodRecoveryBindBegin] = true }, "", 2},
 		{"a refused check", func(ur *testRecoveryUr) {
 			ur.replies[sidecar.DaemonMethodRecoveryBindFinish] = &sidecar.DaemonRecoveryBindReply{RefusalCode: SidecarCodeRevokeCancelled}
