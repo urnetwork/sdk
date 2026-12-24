@@ -15,13 +15,16 @@
 //	           reconnecting, so the controllers on it read on. One that answers as another version, locked, or without
 //	           this network ends it. The same person signed in again, under a new client, keeps it
 //	again      while unavailable, after LookMinInterval doubling to LookMaxInterval, and at once at Retry, after an action,
-//	           or when the daemon goes. Attached, only the daemon's own events wake it
+//	           or when the daemon goes. Attached, only the daemon's own events wake it, and time while its network is
+//	           being started
 //	quiet      a look that only time brings is none of the person's, and leaves a keychain that the daemon's idle time closed
 //	           as it is (§5.9). The first one, and one after a press or another sign-in, opens it
 //	start      through this app's own ur (`ur app-daemon`, sidecar_daemon_host.go), which starts the person's installed
 //	           unit where there is one and never a second daemon. At most StartMaxCount times in a row for a daemon that
 //	           does not stay up; then Retry. An app in a macOS sandbox starts none itself: SidecarDaemonStarter
 //	actions    Restart, Pair and Unlock (sidecar_daemon_unlock.go) run only while the snapshot names them, one at a time
+//	first      whether anybody has started the network, for the page that offers to, and the pairing that ends a start this
+//	           computer made (sidecar_daemon_network_start.go)
 //	background the person's switch over what starts the daemon at their sign-in (sidecar_daemon_background.go)
 //
 // Reasons, actions and errors are ids. The token a pairing mints goes to the daemon alone and into no snapshot.
@@ -157,6 +160,9 @@ type SidecarDaemonSnapshot struct {
 	PassNeeded bool `json:"pass_needed"`
 	// With PassNeeded: how many seconds no pass is taken, after too many wrong ones, as this snapshot was made. 0 for none.
 	RetryAfterSeconds int64 `json:"retry_after_seconds"`
+	// With a Sidecar: whether the person's network has been started, one of SidecarDaemonNetworkStart's, "" while the daemon
+	// has not read it, as offline. A page offers to start it only at absent.
+	NetworkStart string `json:"network_start"`
 	// Rises with every Sidecar handed out: controllers of the one before are to be opened again.
 	Generation int64 `json:"generation"`
 	// This build's release, and the daemon's as it last answered.
@@ -200,6 +206,9 @@ type sidecarDaemonTuning struct {
 	RestartTimeout time.Duration
 	// Past the two minutes that the key store's own dialog waits for the person.
 	UnlockTimeout time.Duration
+	// The pairings that nobody pressed, after a network start, and the least time between two. Retry begins them again.
+	ReturnMaxCount int
+	ReturnInterval time.Duration
 }
 
 func defaultSidecarDaemonTuning() *sidecarDaemonTuning {
@@ -214,6 +223,8 @@ func defaultSidecarDaemonTuning() *sidecarDaemonTuning {
 		PairTimeout:        2 * time.Minute,
 		RestartTimeout:     3 * time.Minute,
 		UnlockTimeout:      2*time.Minute + 30*time.Second,
+		ReturnMaxCount:     3,
+		ReturnInterval:     time.Minute,
 	}
 }
 
@@ -304,6 +315,8 @@ type sidecarDaemonLook struct {
 	again bool
 	// how a locked keychain stands
 	lock sidecarDaemonLock
+	// with attached: whether the network has been started
+	networkStart string
 }
 
 // See the file's comment. Safe for concurrent use; every method returns at once.
@@ -351,6 +364,10 @@ type SidecarDaemon struct {
 	otherVersion  string
 	otherUrStamp  string
 	otherUrAnswer *sidecarDaemonUrAnswer
+	// the pairings after a network start, and whose
+	returnCount  int
+	returnTime   time.Time
+	returnPerson sidecarPerson
 }
 
 // The app's hold on this computer's daemon for the signed-in device, until Close. presenceSigner is the app's presence
@@ -538,9 +555,14 @@ func sidecarDaemonPairErrorOf(err error) string {
 
 // Runs an action the snapshot names, alone, and looks again after it. f answers an error id.
 func (self *SidecarDaemon) act(action string, timeout time.Duration, f func(ctx context.Context, person sidecarPerson) string) {
+	self.actWhere(func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.Action == action }, action, timeout, f)
+}
+
+// act where the snapshot is as asked instead. Answers whether the action began.
+func (self *SidecarDaemon) actWhere(is func(snapshot *SidecarDaemonSnapshot) bool, action string, timeout time.Duration, f func(ctx context.Context, person sidecarPerson) string) bool {
 	var person sidecarPerson
 	begun := self.change(func(snapshot *SidecarDaemonSnapshot) bool {
-		if snapshot.Action != action || snapshot.Busy != "" {
+		if !is(snapshot) || snapshot.Busy != "" {
 			return false
 		}
 		person = self.person()
@@ -549,7 +571,7 @@ func (self *SidecarDaemon) act(action string, timeout time.Duration, f func(ctx 
 		return true
 	})
 	if !begun {
-		return
+		return false
 	}
 	go func() {
 		errorId, err := traceWithReturn(func() string {
@@ -571,6 +593,7 @@ func (self *SidecarDaemon) act(action string, timeout time.Duration, f func(ctx 
 		self.touch()
 		self.lookNow()
 	}()
+	return true
 }
 
 // The next look is the person's own.
@@ -686,7 +709,7 @@ func (self *SidecarDaemon) forgetOtherAction() {
 
 // Drops what the daemon said of the person whose it is.
 func (self *SidecarDaemonSnapshot) forget() {
-	self.Background, self.BackgroundError, self.ActionError = SidecarDaemonBackgroundNone, "", ""
+	self.Background, self.BackgroundError, self.ActionError, self.NetworkStart = SidecarDaemonBackgroundNone, "", "", ""
 }
 
 func (self *SidecarDaemon) lookNow() {
@@ -710,10 +733,7 @@ func (self *SidecarDaemon) run() {
 		if look.attached != nil {
 			previous, wait = "", 0
 			if !self.lost() {
-				select {
-				case <-self.ctx.Done():
-				case <-self.wake:
-				}
+				self.rest(self.followNetworkStart(look))
 				continue
 			}
 			// the daemon is back, and the Sidecar's own sessions are about to be
@@ -735,6 +755,21 @@ func (self *SidecarDaemon) run() {
 		case <-timer.C:
 		}
 		timer.Stop()
+	}
+}
+
+// Waits for a wake, and no longer than limit where there is one.
+func (self *SidecarDaemon) rest(limit time.Duration) {
+	var later <-chan time.Time
+	if 0 < limit {
+		timer := time.NewTimer(limit)
+		defer timer.Stop()
+		later = timer.C
+	}
+	select {
+	case <-self.ctx.Done():
+	case <-self.wake:
+	case <-later:
 	}
 }
 
@@ -829,7 +864,7 @@ func (self *SidecarDaemon) look() *sidecarDaemonLook {
 		return retried, touched
 	}()
 	if retried {
-		self.startCount = 0
+		self.startCount, self.returnCount = 0, 0
 		self.otherUrAnswer, self.refusedStart = nil, nil
 	}
 	look := self.lookAt(identity, touched)
@@ -914,6 +949,7 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		return look
 	}
 	look.background = self.lookBackground(ctx, backend)
+	look.networkStart = sidecarDaemonNetworkStartOf(status, newId(identity.networkId))
 	look.attached = &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity, sidecarId: backend.sidecarId()}
 	return look
 }
@@ -1219,6 +1255,12 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 				snapshot.forget()
 			}
 		}
+		switch {
+		case self.attached == nil:
+			snapshot.NetworkStart = ""
+		case look.attached != nil:
+			snapshot.NetworkStart = look.networkStart
+		}
 		return true
 	})
 	if ended != nil {
@@ -1260,19 +1302,34 @@ func (self *SidecarDaemon) follow(attached *sidecarDaemonAttached) {
 		// gone: look for it. back: the loop stops its timed looks
 		self.lookNow()
 	}
-	attached.owner.AddEventListener(sidecarDaemonStateWatch(self.lookNow))
+	attached.owner.AddEventListener(&sidecarDaemonWatch{state: self.stateTold, networkStart: self.lookNow})
 	attached.owner.followRemote(attached.backend)
 }
 
-// Wakes the look at a state in which the daemon no longer serves this sign-in.
-type sidecarDaemonStateWatch func()
-
-func (self sidecarDaemonStateWatch) SidecarEventReceived(event *SidecarEvent) {
-	if event == nil || event.Kind != sidecarControlEventKindState {
+// Looks at a state in which the daemon no longer serves this sign-in, and at every one until the network is started.
+func (self *SidecarDaemon) stateTold(state string) {
+	switch state {
+	case sidecarRemoteStateLocked, sidecarRemoteStateUnenrolled, sidecarRemoteStateRevoked:
+		self.lookNow()
 		return
 	}
-	switch event.State {
-	case sidecarRemoteStateLocked, sidecarRemoteStateUnenrolled, sidecarRemoteStateRevoked:
-		self()
+	if self.GetSnapshot().NetworkStart != SidecarDaemonNetworkStartStarted {
+		self.lookNow()
+	}
+}
+
+// Hands on each state that the daemon tells, and that its network's start moved.
+type sidecarDaemonWatch struct {
+	state        func(state string)
+	networkStart func()
+}
+
+func (self *sidecarDaemonWatch) SidecarEventReceived(event *SidecarEvent) {
+	switch {
+	case event == nil:
+	case event.Kind == sidecarControlEventKindState:
+		self.state(event.State)
+	case event.Kind == sidecarControlEventKindNetworkStart:
+		self.networkStart()
 	}
 }
