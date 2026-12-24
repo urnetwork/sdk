@@ -10,15 +10,17 @@ func TestSidecarSessionThreadBindings(t *testing.T) {
 	for _, name := range []string{"Sidecar", "SidecarSessionThreadViewController"} {
 		g.emitType(testingPreferenceType(t, g, name))
 	}
-	if testingPreferenceExport(t, g, "Sidecar", "OpenSessionThreadViewController").sig.result.kind != kindHandle {
-		t.Error("OpenSessionThreadViewController returned data in place of a handle")
+	for _, name := range []string{"OpenSessionThreadViewController", "OpenHarnessThreadViewController"} {
+		if testingPreferenceExport(t, g, "Sidecar", name).sig.result.kind != kindHandle {
+			t.Errorf("%s returned data in place of a handle", name)
+		}
 	}
 	if testingPreferenceExport(t, g, "SidecarSessionThreadViewController", "GetSnapshotSince").sig.result.kind != kindJson {
 		t.Error("GetSnapshotSince returned a handle in place of data")
 	}
 	exported, _ := testingCoverageReport(t)
 	for _, name := range []string{
-		"Sidecar.OpenSessionThreadViewController",
+		"Sidecar.OpenSessionThreadViewController", "Sidecar.OpenHarnessThreadViewController",
 		"SidecarSessionThreadViewController.Start", "SidecarSessionThreadViewController.Stop", "SidecarSessionThreadViewController.Close",
 		"SidecarSessionThreadViewController.AddListener", "SidecarSessionThreadViewController.GetSnapshot",
 		"SidecarSessionThreadViewController.GetSnapshotSince", "SidecarSessionThreadViewController.LoadOlder",

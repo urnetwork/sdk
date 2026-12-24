@@ -10,6 +10,7 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -398,6 +399,31 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		})
 	}
 	tool.Search = search
+}
+
+// What the core says as the result of a call whose approval was not given, and that alone (HarnessRun.Outward): with the
+// approval it asked for, or without where the answer came at once.
+const sidecarThreadRefusalText = "the outward action was refused: "
+
+var sidecarThreadRefusalPattern = regexp.MustCompile(
+	`^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`)
+
+// Shows a call as refused, from its own result. The record holds an approval apart from the call it was for, so on a
+// thread that opens later this is what tells that the person was asked.
+func sidecarThreadSetRefusal(tool *SidecarThreadToolView, text string) {
+	found := sidecarThreadRefusalPattern.FindStringSubmatch(strings.TrimSpace(text))
+	if tool.State != SidecarThreadToolFailed || found == nil {
+		return
+	}
+	tool.ApprovalId = found[1]
+	switch found[2] + found[3] {
+	case "cancelled":
+		tool.ParkedOutcome = "withdrawn"
+	case "expired":
+		tool.ParkedOutcome = "expired"
+	default:
+		tool.ParkedOutcome = "denied"
+	}
 }
 
 // Sets a call's output, and its row's text to the end of it.

@@ -50,6 +50,19 @@ type sidecarThreadStart struct {
 	noRecord bool
 	// what events before said that still holds
 	standing []*sidecarThreadEvent
+
+	// of an agent on another device or in an enclave
+	// (sidecar_session_thread_source_link.go). The first text has lost its beginning
+	isBroken bool
+	// messages between the record and the events are not here yet
+	isBehind bool
+	// how often its events began anew (sidecar.HarnessLinkStart). A thread goes on
+	// after the last event it has only where this is as it was
+	restartCount int
+	// the link takes a prompt and nothing else
+	promptOnly bool
+	// why there is no link, a SidecarThreadLink* value, and else ""
+	linkErrorId string
 }
 
 type sidecarThreadEvents struct {
@@ -60,6 +73,9 @@ type sidecarThreadEvents struct {
 	gap bool
 	// the agent closed, and nothing follows
 	closed bool
+	// the link to another device ended, for linkErrorId, and the thread stays as it is
+	ended       bool
+	linkErrorId string
 }
 
 // Where to read a run's record from: an entry by one of its ids, or with none the

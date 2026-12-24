@@ -207,6 +207,7 @@ func TestNewSidecarLocalRefusesWhatItCannotRun(t *testing.T) {
 		{name: "relative state dir", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.StateDir = "relative/dir" })},
 		{name: "no state dir", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.StateDir = "" })},
 		{name: "negative budget", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.MemoryBudgetByteCount = -1 })},
+		{name: "negative run text", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.SessionCopyByteCount = -1 })},
 		{name: "unknown component", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.Components.Add("ntp") })},
 		// an app lists no bridge, since forwarding is its VPN component's (§18.5), so no factory binds it
 		{name: "unbound component", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.Components.Add(SidecarComponentBridge) })},

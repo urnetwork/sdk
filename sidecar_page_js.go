@@ -28,6 +28,10 @@ type sidecarPageCore struct {
 	// each made at its first call (sidecarComputeWrapperOf)
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions
+	// the Worker's remote control, nil where it has none, and this Sidecar's views by
+	// it (sidecar_harness_page.go)
+	harnesses    sidecar.HarnessPageRemote
+	harnessViews *sidecarManagedHarnesses
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")

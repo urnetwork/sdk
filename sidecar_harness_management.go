@@ -12,43 +12,17 @@ import (
 	"io"
 	"math"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
-
-// All views reached by one SidecarHarness. Lifecycle changes are
-// serialized separately from event delivery and callback registration.
-type sidecarManagedHarnesses struct {
-	client  *sidecar.HarnessRemoteControl
-	changes sync.Mutex
-	lock    sync.Mutex
-	hosts   map[string]*sidecarManagedHarness
-	agents  map[string]*sidecarManagedHarness
-	dialogs map[string]*sidecarManagedHarness
-}
-
-// One authenticated view and its event reader. Closing a view never
-// closes the underlying agent or recycles its id locally.
-type sidecarManagedHarness struct {
-	name     string
-	handle   string
-	agent    string
-	session  string
-	joined   bool
-	pack     bool
-	network  string
-	watching bool
-	life     context.Context
-	stop     context.CancelFunc
-}
 
 // Lazily obtain this view's native control, or use its daemon backend.
 func (self *SidecarHarness) management() *sidecarManagedHarnesses {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.managed == nil {
-		state := &sidecarManagedHarnesses{hosts: map[string]*sidecarManagedHarness{}, agents: map[string]*sidecarManagedHarness{}, dialogs: map[string]*sidecarManagedHarness{}}
+		state := newSidecarManagedHarnesses()
 		if self.args != nil && self.args.local != nil {
 			state.client = self.args.local.NewHarnessRemoteControl(self.ctx())
 		}
@@ -412,8 +386,7 @@ func (self *SidecarHarness) Launch(harness string, specJson string) (string, err
 	})
 }
 
-// Route only a managed id. Even after disconnect, a previously managed
-// id cannot select one of the local Harness's agents.
+// Route only a managed id.
 func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) {
 	self.stateLock.Lock()
 	state := self.managed
@@ -421,21 +394,9 @@ func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) {
 	if state == nil {
 		return false, nil
 	}
-	state.lock.Lock()
-	view, known := state.agents[id]
-	state.lock.Unlock()
-	if !known {
-		return false, nil
-	}
-	if view == nil || view.life.Err() != nil || view.joined && (view.agent != id || mode != sidecar.HarnessRpcPrompt || text == "") {
-		return true, errSidecarHarnessAgent
-	}
-	_, err := self.managedCall(view.life, view, "command", &sidecar.HarnessRemoteCommand{Agent: id, Mode: mode, Text: text})
-	return true, err
+	return self.caller().tell(id, mode, text)
 }
 
-// Only the originating view may answer this request. A local answer
-// never follows an unavailable link or a previous response.
 func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) (bool, error) {
 	self.stateLock.Lock()
 	state := self.managed
@@ -443,20 +404,37 @@ func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) 
 	if state == nil {
 		return false, nil
 	}
-	state.lock.Lock()
-	view, known := state.dialogs[response.Id]
-	if known {
-		state.dialogs[response.Id] = nil
+	return self.caller().respond(response)
+}
+
+// What this harness's views of others are reached by.
+func (self *SidecarHarness) caller() *sidecarHarnessCaller {
+	return &sidecarHarnessCaller{
+		ctx:          self.ctx(),
+		clock:        self.clock,
+		idleInterval: self.settings.WorkEventInterval,
+		views:        self.management(),
+		joinsDevices: true,
+		call:         self.managedCall,
+		isHere: func(agentId sidecar.Id) bool {
+			if self.harness == nil {
+				return false
+			}
+			_, isHere := self.harness.Agent(agentId)
+			return isHere
+		},
+		enclaves: func(ctx context.Context) ([]*sidecar.EnclaveSummary, error) {
+			return (&SidecarEnclaves{args: self.args}).summaries(ctx)
+		},
 	}
-	state.lock.Unlock()
-	if !known {
-		return false, nil
+}
+
+func (self *Sidecar) harnessCaller() (*sidecarHarnessCaller, error) {
+	harness, err := self.openBotHarness("{}")
+	if err != nil {
+		return nil, err
 	}
-	if view == nil || view.life.Err() != nil || view.joined || response.Acknowledged {
-		return true, errSidecarHarnessRequest
-	}
-	_, err := self.managedCall(view.life, view, "respond_ui", response)
-	return true, err
+	return harness.caller(), nil
 }
 
 // Open one event reader for this view. A subsequent selection replaces
@@ -484,15 +462,21 @@ func (self *SidecarHarness) Watch(harness string, optionsJson string) error {
 				}
 			}
 		}
-		if _, err := self.managedCall(view.life, view, "watch", opts); err != nil {
-			return err
-		}
-		if !view.watching {
-			view.watching = true
-			go self.watchManaged(state, view)
-		}
-		return nil
+		return self.watchWithLock(state, view, opts)
 	})
+}
+
+// With the changes lock held.
+func (self *SidecarHarness) watchWithLock(state *sidecarManagedHarnesses, view *sidecarManagedHarness, options *sidecar.HarnessWatchOptions) error {
+	if _, err := self.managedCall(view.life, view, "watch", options); err != nil {
+		return err
+	}
+	view.options = options
+	if !view.watching {
+		view.watching = true
+		go self.watchManaged(state, view)
+	}
+	return nil
 }
 
 // Feed the UI listener generation only. Never register a foreign child
@@ -517,6 +501,67 @@ func (self *SidecarHarness) managedStatus(view *sidecarManagedHarness, status st
 	self.managedEvent(event)
 }
 
+// Manages a harness again whose view ended of events that it missed while the
+// connection was down (sidecar.ErrHarnessRemoteMissed), and watches what that one
+// watched, from now on. An app sees what it sees of any lost connection:
+// reconnecting, then attached. It ends once the app itself let go of the harness.
+func (self *SidecarHarness) manageAgain(state *sidecarManagedHarnesses, ended *sidecarManagedHarness) {
+	current := ended
+	for interval := self.settings.WorkEventInterval; ; interval = min(2*interval, sidecarHarnessManageAgainMax) {
+		isHeld := func() bool {
+			state.lock.Lock()
+			defer state.lock.Unlock()
+			current.missed = true
+			return state.hosts[current.name] == current
+		}()
+		if !isHeld || self.ctx().Err() != nil {
+			return
+		}
+		if current.life.Err() == nil {
+			self.managedStatus(current, "reconnecting")
+			current.stop()
+		}
+		if _, err := self.openManaged(current.name, ""); err == nil {
+			again := state.active(current.name)
+			if again == nil || self.watchAgain(state, again, ended) == nil {
+				return
+			}
+			current = again
+		}
+		select {
+		case <-self.ctx().Done():
+			return
+		case <-self.clock.After(interval):
+		}
+	}
+}
+
+// Watches by view what ended watched, but for the agents that closed since.
+func (self *SidecarHarness) watchAgain(state *sidecarManagedHarnesses, view *sidecarManagedHarness, ended *sidecarManagedHarness) error {
+	state.changes.Lock()
+	defer state.changes.Unlock()
+	if view.watching || ended.options == nil {
+		return nil
+	}
+	options := &sidecar.HarnessWatchOptions{Level: ended.options.Level}
+	func() {
+		state.lock.Lock()
+		defer state.lock.Unlock()
+		for _, agentId := range ended.options.Agents {
+			if state.agents[agentId] == view {
+				options.Agents = append(options.Agents, agentId)
+			}
+		}
+	}()
+	if 0 < len(ended.options.Agents) && len(options.Agents) == 0 {
+		return nil
+	}
+	return self.watchWithLock(state, view, options)
+}
+
+// between two tries to manage a harness again, at most
+const sidecarHarnessManageAgainMax = 10 * time.Second
+
 // Read the bounded queue without occupying a daemon session on a long
 // poll. Only observation is repeated, never a person's instruction.
 func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *sidecarManagedHarness) {
@@ -525,6 +570,10 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 		response, err := self.managedCall(view.life, view, "events", nil)
 		if err != nil || response == nil || view.joined && response.Reconnecting {
 			if view.life.Err() == nil {
+				if view.session == "" && sidecarHarnessErrorIs(err, sidecar.ErrHarnessRemoteMissed) {
+					self.manageAgain(state, view)
+					return
+				}
 				self.managedStatus(view, "detached")
 				view.stop()
 			}
@@ -582,6 +631,8 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 // for any late agent and dialog actions.
 func (self *SidecarHarness) releaseManaged(state *sidecarManagedHarnesses, view *sidecarManagedHarness) {
 	state.lock.Lock()
+	// the one in its place says how it stands
+	isReplaced := view.missed && state.hosts[view.name] != view
 	if state.hosts[view.name] == view {
 		delete(state.hosts, view.name)
 	}
@@ -593,7 +644,9 @@ func (self *SidecarHarness) releaseManaged(state *sidecarManagedHarnesses, view 
 	state.lock.Unlock()
 	view.stop()
 	self.managedCall(self.ctx(), view, "unmanage", nil)
-	self.managedStatus(view, "detached")
+	if !isReplaced {
+		self.managedStatus(view, "detached")
+	}
 }
 
 // Close this view's connection and session, leaving the host's agent running.
@@ -620,9 +673,7 @@ func (self *SidecarHarness) managedId(agent string) bool {
 	if state == nil {
 		return false
 	}
-	state.lock.Lock()
-	defer state.lock.Unlock()
-	_, known := state.agents[agent]
+	_, known := state.viewOf(agent)
 	return known
 }
 
