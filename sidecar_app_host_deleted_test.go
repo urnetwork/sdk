@@ -292,8 +292,8 @@ func TestSidecarAppPhoneKeepsTheDeletedNetworks(t *testing.T) {
 	if err := phone.keepDeletedNetwork(record); err != nil {
 		t.Fatal(err)
 	}
-	for name, content := range map[string]string{"half": `{"network_id":"`, "empty": `{}`, "long": string(make([]byte, sidecarAppDeletedMaxByteCount+1))} {
-		if err := os.WriteFile(phone.deletedPath(name), []byte(content), 0o600); err != nil {
+	for name, content := range map[string]string{"half": `{"network_id":"`, "empty": `{}`, "long": string(make([]byte, sidecarAppFileMaxByteCount+1))} {
+		if err := os.WriteFile(phone.pathBeside(name, sidecarAppDeletedSuffix), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

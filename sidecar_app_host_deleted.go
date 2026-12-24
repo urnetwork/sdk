@@ -214,10 +214,11 @@ func (self *SidecarAppHost) readDeletions() {
 	if read {
 		return
 	}
-	records := self.platform.deletedNetworks()
+	records, signOuts := self.platform.deletedNetworks(), self.platform.signOuts()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.deletionsRead = true
+	self.readSignOutsWithLock(signOuts)
 	for _, record := range records {
 		if self.deletions[record.instance] == nil {
 			self.deletions[record.instance] = &sidecarAppDeletion{record: record}
