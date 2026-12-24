@@ -108,7 +108,7 @@ func TestPageFetchKeepsToItsAddress(t *testing.T) {
 	const byteCount = 8*1024*1024 + 17
 	redirect := ""
 	transport := pageFetchTestBrowser(t, func(url string, options js.Value) js.Value {
-		redirect = ""
+		redirect = "none"
 		if value := options.Get("redirect"); value.Type() == js.TypeString {
 			redirect = value.String()
 		}
@@ -121,21 +121,29 @@ func TestPageFetchKeepsToItsAddress(t *testing.T) {
 		runtime.ReadMemStats(&before)
 		response, err := transport.RoundTrip(request)
 		if err != nil {
-			t.Fatal(err)
+			t.Errorf("a request of %d bytes: %v", request.ContentLength, err)
+			return 0
 		}
 		runtime.ReadMemStats(&after)
 		response.Body.Close()
 		return after.TotalAlloc - before.TotalAlloc
 	}
-	gated := pageFetchTestRequest(t, t.Context(), &pageFetchTestBody{left: byteCount}, byteCount)
-	gated.Header.Set(pageFetchRedirectOption, "error")
-	if took := send(gated); 1024*1024 < took || redirect != "error" {
-		t.Errorf("a gated body of %d bytes took %d of the heap, its redirect %q", byteCount, took, redirect)
-	}
-	for _, count := range []int{byteCount, 16} {
-		if send(pageFetchTestRequest(t, t.Context(), &pageFetchTestBody{left: count}, count)); redirect != "error" {
-			t.Errorf("a body of %d bytes went with the redirect %q", count, redirect)
+	for _, gated := range []bool{true, false} {
+		request := pageFetchTestRequest(t, t.Context(), &pageFetchTestBody{left: byteCount}, byteCount)
+		if gated {
+			request.Header.Set(pageFetchRedirectOption, "error")
 		}
+		if took := send(request); 1024*1024 < took || redirect != "error" {
+			t.Errorf("a body of %d bytes, gated %t, took %d of the heap, its redirect %s", byteCount, gated, took, redirect)
+		}
+	}
+	// net/http's own transport takes the rest, which in Node calls no fetch: the option it would hand on is on the request
+	http.DefaultTransport = pageFixtureRoundTrip(func(request *http.Request) (*http.Response, error) {
+		redirect = request.Header.Get(pageFetchRedirectOption)
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: request}, nil
+	})
+	if send(pageFetchTestRequest(t, t.Context(), &pageFetchTestBody{left: 16}, 16)); redirect != "error" {
+		t.Errorf("a small body went with the redirect %q", redirect)
 	}
 	for bearer, want := range map[string]string{"Bearer synthetic": "error", "": ""} {
 		read, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://evs.pagetest.example/head", nil)
