@@ -274,6 +274,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarReviewerViewController":        true,
 	"SidecarMentorViewController":          true,
 	"SidecarDeliveriesViewController":      true,
+	// Go apps: the group on the Programs page, one Go app and its log.
+	"SidecarGoAppsViewController":   true,
+	"SidecarGoAppViewController":    true,
+	"SidecarGoAppLogViewController": true,
 	// The Bot's run and all around it: its sessions, harnesses, deadline, questions, requests and approvals, the agents,
 	// the runs in open harnesses and what the Bot left open.
 	"SidecarSessionsViewController":          true,
