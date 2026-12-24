@@ -340,6 +340,10 @@ type memoryReportLedger struct {
 	// and at the headroom cap's floor (memory_brake_pool_trim.go)
 	SoftLimitPoolTrimCount     int64 `json:"soft_limit_pool_trims"`
 	HeadroomFloorPoolTrimCount int64 `json:"headroom_floor_pool_trims"`
+	// how often they returned its idle memory at the cap's floor, and what
+	// they returned (memory_brake_headroom_return.go)
+	HeadroomReturnCount     int64 `json:"headroom_return_count"`
+	HeadroomReturnByteCount int64 `json:"headroom_returned_bytes"`
 	// what the space's extender directory holds
 	ExtenderDirectoryByteCount int64 `json:"extender_directory_bytes"`
 }
@@ -511,6 +515,8 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 		PoolTrimCount:                    self.transferMemory.memoryBackstop().Stats().PoolTrimCount,
 		SoftLimitPoolTrimCount:           memoryBrakeSoftLimitPoolTrim.trimCount.Load(),
 		HeadroomFloorPoolTrimCount:       memoryBrakeHeadroomFloorPoolTrim.trimCount.Load(),
+		HeadroomReturnCount:              processMemoryBrakeHeadroomReturn.returnCount.Load(),
+		HeadroomReturnByteCount:          processMemoryBrakeHeadroomReturn.returnByteCount.Load(),
 	}
 
 	if multi, ok := remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {

@@ -69,6 +69,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"runtime/debug"
 	"runtime/metrics"
 	"sync"
 	"sync/atomic"
@@ -181,6 +182,24 @@ type memoryBrakeSettings struct {
 	// (connect TotalNotify), at every sample. 1/32, 245 KiB at 32/32.
 	// Outside (0, 1]: any byte.
 	HeadroomRootStepFraction float64
+
+	// While the headroom holds the root at its floor, how often at most the
+	// brake collects and returns the process's idle memory to end the cut
+	// (memory_brake_headroom_return.go). 2 s: a download that has its root back
+	// makes new garbage and is at the floor again within seconds.
+	// Non-positive: never.
+	HeadroomReturnInterval time.Duration
+	// The wait doubles after a return whose room did not last
+	// (HeadroomReturnMinRoomDuration), up to this. 30 s, twice a minute, as
+	// FreeMemory's releases (freeMemorySettings.MinInterval). At or below
+	// HeadroomReturnInterval: it does not double.
+	HeadroomReturnMaxInterval time.Duration
+	// How long after a return the root has to be off its floor for the next
+	// one to come as soon. 500 ms, two samples and a quarter of the wait: near
+	// a live heap of 12 MiB at 32 the room of a return lasted three quarters of
+	// the wait and downloads ran 60 to 80% faster, near 15.7 it was gone by the
+	// next sample. Non-positive: any return lets the next come as soon.
+	HeadroomReturnMinRoomDuration time.Duration
 }
 
 func defaultMemoryBrakeSettings() *memoryBrakeSettings {
@@ -202,6 +221,9 @@ func defaultMemoryBrakeSettings() *memoryBrakeSettings {
 		HeadroomMarginFraction:          1.0 / 16.0,
 		HeadroomRootFloorFraction:       1.0 / 2.0,
 		HeadroomRootStepFraction:        1.0 / 32.0,
+		HeadroomReturnInterval:          2 * time.Second,
+		HeadroomReturnMaxInterval:       30 * time.Second,
+		HeadroomReturnMinRoomDuration:   500 * time.Millisecond,
 	}
 }
 
@@ -329,6 +351,11 @@ type memoryBrakeReport struct {
 	UntrackedByteCount       int64 `json:"untracked_bytes"`
 	HeadroomRootByteCount    int64 `json:"headroom_root_bytes"`
 	HeadroomMinRootByteCount int64 `json:"headroom_min_root_bytes"`
+	// how often the process's brakes returned its idle memory while the
+	// headroom held a root at its floor, and what they returned
+	// (memory_brake_headroom_return.go)
+	HeadroomReturnCount     int64 `json:"headroom_return_count"`
+	HeadroomReturnByteCount int64 `json:"headroom_returned_bytes"`
 }
 
 // One sample of the brake. Negative is unread.
@@ -561,6 +588,24 @@ type memoryBrake struct {
 	softLimitPoolTrimOver     bool
 	headroomFloorPoolTrimOver bool
 
+	// The return of idle memory at the cap's floor
+	// (memory_brake_headroom_return.go): the process's returns, what one would
+	// take off the Go total (readReturnableMemory by default) and the return
+	// itself (runtime/debug.FreeOSMemory by default).
+	headroomReturn   *memoryBrakeHeadroomReturn
+	returnableMemory func() ByteCount
+	returnMemory     func()
+	// runtime/metrics storage for readReturnableMemory, the brake goroutine's
+	returnableMemorySamples [3]metrics.Sample
+	// whether the device's transfers wanted more root than its floor since this
+	// brake's last return (noteHeadroomReturnDemand), and what the root had
+	// taken in by an earlier sample
+	headroomReturnDemand            bool
+	headroomReturnReservedByteCount ByteCount
+	headroomReturnReservedTime      time.Time
+	// the last sample that left the cap off its floor
+	headroomRoomTime time.Time
+
 	state       atomic.Uint32
 	engageCount atomic.Int64
 	// the startup window's report values, written on the brake's goroutine
@@ -612,6 +657,16 @@ func newMemoryBrake(
 		{Name: "/memory/classes/total:bytes"},
 		{Name: "/memory/classes/heap/released:bytes"},
 		{Name: "/gc/gomemlimit:bytes"},
+	}
+	brake.headroomReturn = processMemoryBrakeHeadroomReturn
+	brake.headroomReturnReservedByteCount, _ = root.Counts()
+	brake.headroomReturnReservedTime = time.Now()
+	brake.returnableMemory = brake.readReturnableMemory
+	brake.returnMemory = debug.FreeOSMemory
+	brake.returnableMemorySamples = [...]metrics.Sample{
+		{Name: "/memory/classes/heap/objects:bytes"},
+		{Name: "/gc/heap/live:bytes"},
+		{Name: "/memory/classes/heap/free:bytes"},
 	}
 	return brake
 }
@@ -743,6 +798,7 @@ func (self *memoryBrake) step(now time.Time) {
 		sample.footprintByteCount = sample.goTotalByteCount
 	}
 	self.apply(now, sample, startup)
+	self.applyHeadroomReturn(now, sample)
 }
 
 // The footprint now, or -1 when the host gives none.
@@ -892,6 +948,8 @@ func (self *memoryBrake) report() memoryBrakeReport {
 		UntrackedByteCount:       self.untrackedByteCount.Load(),
 		HeadroomRootByteCount:    self.reportHeadroomByteCount.Load(),
 		HeadroomMinRootByteCount: self.headroomMinByteCount.Load(),
+		HeadroomReturnCount:      self.headroomReturn.returnCount.Load(),
+		HeadroomReturnByteCount:  self.headroomReturn.returnByteCount.Load(),
 	}
 	self.eventLock.Lock()
 	defer self.eventLock.Unlock()
