@@ -85,6 +85,7 @@ func TestPageMemberViews(t *testing.T) {
 		storage: func() *sidecar.SidecarStorageState {
 			return &sidecar.SidecarStorageState{HolderAccount: "not shared", Migrations: 2, Queued: 1}
 		},
+		unsent: func() (int, error) { return 7, nil },
 		sessions: func(_ context.Context, member sidecar.Id, query string) (*pageSessionList, error) {
 			if query == "move" {
 				fixture.current = sidecar.Id{2}
@@ -105,6 +106,8 @@ func TestPageMemberViews(t *testing.T) {
 		}
 	}
 	call(`"op":"app_storage"`, `"migrations":2`)
+	// one change in the queue and seven pieces of a chat the browser alone holds
+	call(`"op":"app_storage"`, `"queued":8`)
 	call(`"op":"app_sessions","query":"held words"`, "research")
 	call(`"op":"app_sessions","query":"held words"`, `"incomplete":true`)
 	call(`"op":"app_sessions","query":"move"`, "")

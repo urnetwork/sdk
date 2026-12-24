@@ -64,6 +64,8 @@ type pageViews struct {
 	runs    *pageAttachedRuns
 	member  func(write bool) (sidecar.Id, error)
 	storage func() *sidecar.SidecarStorageState
+	// how many of her chats' words this browser still holds alone; nil in a test that asks nothing
+	unsent func() (int, error)
 	// how this browser joins its network's store, and whether it granted this origin's storage persistence; nil in a
 	// test that asks neither
 	joins     func() *sidecar.StorageJoinStatus
@@ -95,9 +97,16 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 		return nil, errPageView
 	}
 	return &pageViews{
-		runs:      newPageAttachedRuns(network),
-		member:    network.viewMember,
-		storage:   network.local.StorageStatus,
+		runs:    newPageAttachedRuns(network),
+		member:  network.viewMember,
+		storage: network.local.StorageStatus,
+		unsent: func() (int, error) {
+			record, err := network.local.Record()
+			if err != nil {
+				return 0, err
+			}
+			return record.UnsentBodyCount()
+		},
 		joins:     network.local.StoreJoinStatus,
 		persisted: pageStoragePersisted,
 		mail: func() (pageViewMail, error) {
@@ -309,6 +318,14 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 			"cap": status.CapBytes, "cache_cap": status.CacheCapBytes, "disk": status.DiskBytes, "free": status.FreeBytes}
 		if status.Clearable && self.persisted != nil {
 			view["persisted"] = self.persisted()
+		}
+		if self.unsent != nil {
+			// words this browser alone holds wait as its queued changes do: until they are out, the storage line says so
+			unsent, err := self.unsent()
+			if err != nil {
+				return nil, errPageView
+			}
+			view["queued"] = status.Queued + unsent
 		}
 		if self.joins != nil {
 			view["join"] = pageJoinViewOf(self.joins())
