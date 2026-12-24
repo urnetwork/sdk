@@ -67,6 +67,18 @@ func (self *sidecarTeamNoSource) setCharges(ctx context.Context, memberId string
 	return false, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) setOwnKeys(ctx context.Context, allowed bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) listenOwnKeys(changed func()) Sub {
+	return newSub(func() {})
+}
+
 func (self *sidecarTeamNoSource) people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

@@ -69,6 +69,14 @@ type testTeamSource struct {
 	chargesErr    error
 	setChargesErr error
 
+	// what the rules say of the members' own keys, none on a device that read none
+	ownKeysNow    *sidecarTeamOwnKeysNow
+	ownKeysReads  int
+	ownKeysSent   []bool
+	ownKeysErr    error
+	setOwnKeysErr error
+	rulesChanged  func()
+
 	ownsErr     error
 	deleteErr   error
 	networksErr error
@@ -282,6 +290,44 @@ func (self *testTeamSource) setCharges(ctx context.Context, memberId string, all
 	}
 	self.chargesNow = &sidecarTeamChargesNow{allowed: allowed, canChange: self.chargesNow.canChange}
 	return allowed, nil
+}
+
+func (self *testTeamSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow, error) {
+	self.stateLock.Lock()
+	self.ownKeysReads += 1
+	now, err := self.ownKeysNow, self.ownKeysErr
+	self.stateLock.Unlock()
+	if heldErr := self.held(ctx); heldErr != nil {
+		return nil, heldErr
+	}
+	switch {
+	case err != nil:
+		return nil, err
+	case now == nil:
+		return &sidecarTeamOwnKeysNow{absent: true}, nil
+	}
+	return now, nil
+}
+
+func (self *testTeamSource) setOwnKeys(ctx context.Context, allowed bool) error {
+	self.set(func(source *testTeamSource) { source.ownKeysSent = append(source.ownKeysSent, allowed) })
+	if err := self.held(ctx); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.setOwnKeysErr != nil {
+		return self.setOwnKeysErr
+	}
+	self.ownKeysNow = &sidecarTeamOwnKeysNow{allowed: allowed, reason: self.ownKeysNow.reason}
+	return nil
+}
+
+func (self *testTeamSource) listenOwnKeys(changed func()) Sub {
+	self.set(func(source *testTeamSource) { source.rulesChanged = changed })
+	return newSub(func() {
+		self.set(func(source *testTeamSource) { source.rulesChanged = nil })
+	})
 }
 
 func (self *testTeamSource) deleteTeam(ctx context.Context, target sidecarTeamTarget) error {

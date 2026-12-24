@@ -26,8 +26,11 @@
     "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "switchNetwork"],
     "left_out": {
       "cancelDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
+      "closeOwnKeys": "a device the network approved signs the Team's rules",
       "confirmDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
+      "confirmOwnKeys": "a device the network approved signs the Team's rules",
       "openDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
+      "openOwnKeys": "a device the network approved signs the Team's rules",
       "setDeletionName": "a Team is deleted by an Owner whose role an approved device has verified"
     }
   },
