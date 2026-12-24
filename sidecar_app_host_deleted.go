@@ -325,7 +325,7 @@ func (self *sidecarAppDeletedSource) networks() []sidecarDeletedNetwork {
 		if record.Erased {
 			continue
 		}
-		network := sidecarDeletedNetwork{id: instance, name: sidecarShownText(record.NetworkName), kindId: SidecarDeletedNetworkAccount}
+		network := sidecarDeletedNetwork{id: instance, networkId: record.NetworkId, name: sidecarShownText(record.NetworkName), kindId: SidecarDeletedNetworkAccount}
 		if record.Team {
 			network.kindId = SidecarDeletedNetworkTeam
 		}
