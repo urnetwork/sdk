@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_page && !ios_extension && !sidecar_http
+//go:build sidecar_testhooks && js && wasm && sidecar_page && !ios_extension && !sidecar_http
 
 package main
 
@@ -86,7 +86,7 @@ func TestPageControllersPlanReadsTheWorkersHarness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner.SetHarness(harness)
+	owner.SetHarnessForTest(t, harness)
 
 	plan := open(agent.Id(), agent.Run().Id())
 	testPagePlanUntil(t, plan, "a run with no goal yet", func(snapshot *sdk.SidecarPlanSnapshot) bool {

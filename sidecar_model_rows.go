@@ -387,6 +387,61 @@ func sidecarModelEffortOf(entry *sidecar.InferModelsEntry, name string) string {
 	return string(entry.DefaultEffort)
 }
 
+// A model by a name of its at an effort: its shown name, and the effort where
+// that is not the model's own, or where nothing says what the model's own is.
+func sidecarModelNameAndEffort(entry *sidecar.InferModelsEntry, name string) string {
+	shown, effort := sidecarModelShownName(entry, name), ""
+	switch {
+	case entry == nil:
+		// a name of an unknown form is shown whole, with its effort
+		if shown != sidecarShownText(name) {
+			_, effort = sidecarModelBase(name)
+		}
+	case entry.Attached == nil && 1 < len(entry.Efforts):
+		if effort = sidecarModelEffortOf(entry, name); effort == string(entry.DefaultEffort) {
+			effort = ""
+		}
+	}
+	if effort != "" {
+		shown += " · " + sidecarShownText(effort)
+	}
+	return shown
+}
+
+// A row's title: its model, a pair's two in the core's words, or a session as
+// the core names it.
+func sidecarModelRowName(row *sidecar.InferPickerRow) string {
+	// a plan's task on a machine names the machine after its id
+	id, _, _ := strings.Cut(row.Id, "@")
+	pair, ok := sidecar.ParsePickerCombination(id)
+	words, found := strings.CutPrefix(row.Name, pair.Worker)
+	if !ok || !found || row.Worker != nil && row.Worker.Attached != nil {
+		return sidecarShownText(row.Name)
+	}
+	if pair.Mentor != "" {
+		words = strings.Replace(words, pair.Mentor, sidecarModelNameAndEffort(row.Mentor, pair.Mentor), 1)
+	}
+	return sidecarModelNameAndEffort(row.Worker, pair.Worker) + sidecarShownText(words)
+}
+
+// The full names of a row's models, for the lines under its title. A session has
+// no name of the catalog's.
+func sidecarModelRowFullNames(row *sidecar.InferPickerRow) *StringList {
+	if row.Worker != nil && row.Worker.Attached != nil {
+		return NewStringList()
+	}
+	title := sidecarModelRowName(row)
+	id, _, _ := strings.Cut(row.Id, "@")
+	pair, ok := sidecar.ParsePickerCombination(id)
+	switch {
+	case !ok:
+		return sidecarModelFullNames(title, row.Name)
+	case pair.Mentor != "":
+		return sidecarModelFullNames(title, pair.Worker, pair.Mentor)
+	}
+	return sidecarModelFullNames(title, pair.Worker)
+}
+
 // The names that allow the chosen models, each at every effort, in the
 // catalog's order.
 func sidecarModelAllowOf(entries []*sidecar.InferModelsEntry, chosen map[string]bool) []string {

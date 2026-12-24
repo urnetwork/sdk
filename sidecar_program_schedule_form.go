@@ -433,7 +433,7 @@ type SidecarProgramScheduleForm struct {
 	// the minutes offered for DueMinutes, none past the next run
 	DueChoices *Int64List `json:"due_choices"`
 	// an IANA zone
-	Zone string `json:"zone"`
+	TimeZone string `json:"zone"`
 
 	// the runner picked, "" for none, among the member's devices
 	Runner  string                    `json:"runner"`
@@ -699,7 +699,7 @@ func (self *sidecarProgramScheduleDraft) form() *SidecarProgramScheduleForm {
 	form := &SidecarProgramScheduleForm{
 		Every: self.trigger.every, Hour: self.trigger.hour, Minute: self.trigger.minute, Days: NewStringList(), Date: self.trigger.date,
 		Hours: self.trigger.hours, HasDue: self.trigger.due, DueHour: self.trigger.dueHour, DueMinute: self.trigger.dueMinute, DueMinutes: self.trigger.dueMinutes,
-		Zone: self.zone, Runner: self.runner, Runners: NewSidecarProgramRunnerList(), CatchUpMinutes: self.catchUp, PauseMinutes: self.pause,
+		TimeZone: self.zone, Runner: self.runner, Runners: NewSidecarProgramRunnerList(), CatchUpMinutes: self.catchUp, PauseMinutes: self.pause,
 		Tools: list(self.tools), Recipients: list(self.recipients), Domains: list(self.domains), Sites: list(self.sites),
 		AllowsFinish: self.allowsFinish, Finishes: NewSidecarProgramFinishList(),
 		RunBudget: self.runBudget, MonthBudget: self.monthBudget,

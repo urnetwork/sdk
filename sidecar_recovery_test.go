@@ -114,7 +114,7 @@ func signInTestSidecarWorld(t *testing.T, world *testSidecarWorld, networkId sid
 // parses a word (whose the state is inside, the core's own tests prove).
 func TestUnlockWithRecoveryCodeIsForThePersonSignedIn(t *testing.T) {
 	world, local := newTestSidecarRecoveryUnlockWorld(t)
-	networkId, memberId := sidecarSignedInPerson(world.space)
+	networkId, signIn := sidecarSignedInPerson(world.space)
 	before := world.stateFiles(t)
 	for _, c := range []struct {
 		memberId string
@@ -122,7 +122,7 @@ func TestUnlockWithRecoveryCodeIsForThePersonSignedIn(t *testing.T) {
 	}{
 		{memberId: sidecar.NewId().String(), code: SidecarCodeRecoveryUnlockUnavailable},
 		{memberId: "", code: SidecarCodeRecoveryUnlockUnavailable},
-		{memberId: memberId.String(), code: SidecarCodeRecoveryWords},
+		{memberId: signIn.MemberId.String(), code: SidecarCodeRecoveryWords},
 	} {
 		signInTestSidecarWorld(t, world, networkId, c.memberId)
 		result := testSidecarUnlockWithRecoveryCode(t, local, []byte("synthetic invalid recovery entry"))

@@ -90,10 +90,14 @@ func TestSdkCompilesForEveryBoundTarget(t *testing.T) {
 	}
 	var wait sync.WaitGroup
 	failures := make([]string, len(builds))
+	// a compile of the core takes about 6 GB
+	slots := make(chan struct{}, 3)
 	for i, build := range builds {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			command := exec.Command("go", "build", "-o", os.DevNull, "-tags", build.tags, ".")
 			command.Env = append(os.Environ(), "GOOS="+build.goos, "GOARCH="+build.goarch, "CGO_ENABLED=0")
 			if output, err := command.CombinedOutput(); err != nil {
