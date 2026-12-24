@@ -20,7 +20,7 @@
   "harnessThread": {
     "unversioned": [
       "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest",
-      "stopTurn"
+      "stopAskingAway", "stopTurn"
     ],
     "left_out": {
       "abort": "stopTurn says in the snapshot what became of it",
@@ -31,7 +31,7 @@
     }
   },
   "sessionThread": {
-    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest", "stopAskingAway"],
     "left_out": {
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
@@ -59,6 +59,7 @@
   "connections": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
     "left_out": {
+      "openSignInPageAgain": "a page runs no sign-in to a service",
       "setAppLinkHeld": "a page runs no sign-in to a service",
       "chooseService": "a page runs no sign-in to a service",
       "closeService": "a page runs no sign-in to a service",
@@ -645,6 +646,7 @@
   "personalPlans": {
     "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
     "left_out": {
+      "openPageAgain": "a page opens the company's address itself, from the step's own button",
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
     }
   },

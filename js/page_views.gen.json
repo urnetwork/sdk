@@ -1459,6 +1459,7 @@
       "open.project",
       "open.harness",
       "open.model",
+      "open.model_name",
       "open.effort",
       "open.task",
       "open.sent_millis",
@@ -1513,6 +1514,7 @@
       "rows.project",
       "rows.harness",
       "rows.model",
+      "rows.model_name",
       "rows.effort",
       "rows.task",
       "rows.sent_millis",
@@ -1554,6 +1556,7 @@
       "run.project",
       "run.harness",
       "run.model",
+      "run.model_name",
       "run.effort",
       "run.task",
       "run.sent_millis",
@@ -1598,6 +1601,7 @@
       "send.sessions.session",
       "send.sessions.harness",
       "send.sessions.model",
+      "send.sessions.model_name",
       "send.sessions.effort",
       "send.sessions.permission",
       "send.sessions.busy",
@@ -1614,6 +1618,7 @@
       "send.session.session",
       "send.session.harness",
       "send.session.model",
+      "send.session.model_name",
       "send.session.effort",
       "send.session.permission",
       "send.session.busy",
@@ -2748,6 +2753,7 @@
       "service.disclosure_id",
       "act_id",
       "act_key",
+      "sign_in_page_id",
       "disclosure_id",
       "ending",
       "ending.version",
@@ -3052,6 +3058,9 @@
             "kind": "bool"
           }
         ]
+      },
+      "stopAskingAway": {
+        "params": []
       },
       "stopTurn": {
         "params": []
@@ -3532,7 +3541,8 @@
       "output.text",
       "output.next_offset",
       "output.byte_count",
-      "output.gone"
+      "output.gone",
+      "stop_asking_id"
     ]
   },
   "harnesses": {
@@ -6093,6 +6103,7 @@
       "recommended.local",
       "recommended.free",
       "recommended.own",
+      "recommended.own_key",
       "recommended.label_signed",
       "recommended.why_id",
       "recommended.why",
@@ -6170,6 +6181,7 @@
       "rows.local",
       "rows.free",
       "rows.own",
+      "rows.own_key",
       "rows.label_signed",
       "rows.why_id",
       "rows.why",
@@ -6279,6 +6291,7 @@
       "combination.row.local",
       "combination.row.free",
       "combination.row.own",
+      "combination.row.own_key",
       "combination.row.label_signed",
       "combination.row.why_id",
       "combination.row.why",
@@ -6804,6 +6817,7 @@
       "exits.provider",
       "exits.provider_name",
       "exits.plan",
+      "exits.own_key",
       "exits.tee",
       "exits.key",
       "exits.kind",
@@ -6822,6 +6836,7 @@
       "exits_page.now.provider",
       "exits_page.now.provider_name",
       "exits_page.now.plan",
+      "exits_page.now.own_key",
       "exits_page.now.tee",
       "exits_page.now.key",
       "exits_page.now.kind",
@@ -6863,6 +6878,145 @@
     "lists": {
       "allow.list": "allow.rows"
     }
+  },
+  "modelTuning": {
+    "params": [
+      {
+        "name": "model",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "clearFailed": {
+        "params": []
+      },
+      "goBack": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "name",
+      "full_name",
+      "state",
+      "why_not_id",
+      "why_not",
+      "pays",
+      "plan_name",
+      "in_use",
+      "in_use.tuning_id",
+      "in_use.measured_day",
+      "in_use.settings",
+      "in_use.settings.name",
+      "in_use.settings.on",
+      "in_use.settings.effort",
+      "in_use.stale_id",
+      "tuning_id",
+      "progress",
+      "progress.runs",
+      "progress.likely_runs",
+      "progress.likely_seconds",
+      "progress.charged",
+      "progress.used",
+      "progress.limit",
+      "progress.likely_nano_usd",
+      "pause_id",
+      "until_millis",
+      "can_go_on",
+      "needs_limit",
+      "go_on_limit",
+      "go_on_limit_text",
+      "pauses_away",
+      "result",
+      "result.tuning_id",
+      "result.verdict",
+      "result.nothing_found",
+      "result.careful_lost",
+      "result.settings",
+      "result.settings.name",
+      "result.settings.on",
+      "result.settings.effort",
+      "result.runs",
+      "result.solved",
+      "result.by_before",
+      "result.has_change",
+      "result.cost_percent",
+      "result.time_percent",
+      "result.careful",
+      "result.careful.runs",
+      "result.careful.solved",
+      "result.careful.by_before",
+      "result.careful_is_rough",
+      "result.can_use",
+      "result.can_send",
+      "result.sent_day",
+      "can_open_start",
+      "start",
+      "start.read",
+      "start.read.state",
+      "start.read.stale",
+      "start.read.can_retry",
+      "start.read.refreshing",
+      "start.read.updated_at_millis",
+      "start.read.error_id",
+      "start.read.error_device_name",
+      "start.charged",
+      "start.guess",
+      "start.likely_runs",
+      "start.most_runs",
+      "start.likely_nano_usd",
+      "start.most_nano_usd",
+      "start.likely_seconds",
+      "start.most_seconds",
+      "start.limit",
+      "start.limit_text",
+      "start.can_start",
+      "busy_name",
+      "send",
+      "send.read",
+      "send.read.state",
+      "send.read.stale",
+      "send.read.can_retry",
+      "send.read.refreshing",
+      "send.read.updated_at_millis",
+      "send.read.error_id",
+      "send.read.error_device_name",
+      "send.tuning_id",
+      "send.file_name",
+      "send.file_text",
+      "send.digest",
+      "send.message",
+      "send.text",
+      "send.own_name",
+      "send.with_name",
+      "send.can_send",
+      "send.asks_secret",
+      "send.secret_class",
+      "send.asks_notice",
+      "send.refusal_id",
+      "send.refusal_detail",
+      "send.retry_at_millis",
+      "act",
+      "failed_act",
+      "failed_reason",
+      "failed_detail"
+    ]
   },
   "newCategory": {
     "params": [],
@@ -7444,6 +7598,7 @@
       "step.expire_millis",
       "step.account",
       "step.new_account",
+      "step.sign_in_page_id",
       "error_act",
       "error_plan",
       "error_machine",
@@ -7582,7 +7737,22 @@
       "saved.caveats.label",
       "saved.caveats.at_ms",
       "saved.caveats.possible",
-      "saved.caveats.rotate"
+      "saved.caveats.rotate",
+      "preview",
+      "preview.place_count",
+      "preview.run_count",
+      "preview.export_count",
+      "preview.file_repositories",
+      "preview.complete",
+      "preview.caveats",
+      "preview.caveats.kind",
+      "preview.caveats.provider",
+      "preview.caveats.model",
+      "preview.caveats.label",
+      "preview.caveats.at_ms",
+      "preview.caveats.possible",
+      "preview.caveats.rotate",
+      "preview.note_id"
     ]
   },
   "program": {
@@ -10390,6 +10560,18 @@
       }
     ],
     "actions": {
+      "confirmPreview": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "confirm",
+            "kind": "bool"
+          }
+        ]
+      },
       "decide": {
         "params": [
           {
@@ -10407,6 +10589,18 @@
           {
             "name": "all",
             "kind": "bool"
+          }
+        ]
+      },
+      "previewText": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
           }
         ]
       },
@@ -10507,7 +10701,22 @@
       "saved.caveats.label",
       "saved.caveats.at_ms",
       "saved.caveats.possible",
-      "saved.caveats.rotate"
+      "saved.caveats.rotate",
+      "preview",
+      "preview.place_count",
+      "preview.run_count",
+      "preview.export_count",
+      "preview.file_repositories",
+      "preview.complete",
+      "preview.caveats",
+      "preview.caveats.kind",
+      "preview.caveats.provider",
+      "preview.caveats.model",
+      "preview.caveats.label",
+      "preview.caveats.at_ms",
+      "preview.caveats.possible",
+      "preview.caveats.rotate",
+      "preview.note_id"
     ]
   },
   "runQuestions": {
@@ -10771,6 +10980,10 @@
       "requests.code",
       "requests.reason",
       "requests.buyer",
+      "requests.provider_key",
+      "requests.provider_key_name",
+      "requests.provider_key_stop",
+      "requests.provider_text",
       "requests.plan",
       "requests.reset_millis",
       "requests.can_always_wait",
@@ -10890,6 +11103,9 @@
             "kind": "bool"
           }
         ]
+      },
+      "stopAskingAway": {
+        "params": []
       }
     },
     "fields": [
@@ -11367,7 +11583,8 @@
       "output.text",
       "output.next_offset",
       "output.byte_count",
-      "output.gone"
+      "output.gone",
+      "stop_asking_id"
     ]
   },
   "sessions": {
@@ -12864,6 +13081,9 @@
       "sync.state_id",
       "sync.holder_name",
       "sync.queued_count",
+      "moving",
+      "moving.state_id",
+      "moving.holder_name",
       "full_holder_name",
       "backup",
       "backup.on",
@@ -12971,6 +13191,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "state_id",
       "export",
       "export.time_millis",
@@ -15251,6 +15472,75 @@
       "receipt.waits"
     ]
   },
+  "tuning": {
+    "params": [],
+    "actions": {
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "runs_here",
+      "query",
+      "groups",
+      "groups.key",
+      "groups.group_id",
+      "groups.plan_name",
+      "groups.count",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.group_key",
+      "rows.group_id",
+      "rows.name",
+      "rows.full_name",
+      "rows.provider_name",
+      "rows.state",
+      "rows.pays",
+      "rows.plan_name",
+      "rows.pause_id",
+      "rows.until_millis",
+      "rows.runs",
+      "rows.likely_all",
+      "rows.why_not_id",
+      "rows.why_not",
+      "rows.in_use_day",
+      "rows.stale_id",
+      "no_match"
+    ]
+  },
   "waiting": {
     "params": [],
     "actions": {
@@ -15287,6 +15577,7 @@
       "offline",
       "safety_number",
       "ur_command",
+      "has_old_device",
       "can_enter_code",
       "can_look_again",
       "looking",
