@@ -65,7 +65,7 @@ func (self *SidecarSupport) SetAutomaticReports(requestJson string) (string, err
 		view := &sidecar.SupportAutoView{}
 		if remote != nil {
 			params := &sidecarControlSupportParams{
-				Network: sidecarSupportNetwork(remote), Auto: sidecarSupportSwitch(args.On), Agent: args.Agent, Days: args.Days,
+				Network: sidecarSupportNetwork(remote), Auto: sidecarSupportSwitch(&args.On), Agent: args.Agent, Days: args.Days,
 			}
 			// the person's own act in the app's UI, as support.auto_set asks
 			err = remote.call(self.ctx(), sidecarControlMethodSupportAutoSet, params, true, view)
