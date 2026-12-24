@@ -1,9 +1,14 @@
-// Leaves out of a Go program for wasm the bytes that nothing reads, so that a page loads a smaller file. No code, feature
-// or name goes, and the program's memory is the same but for those bytes, which are zeros:
+// Makes a Go program for wasm smaller for the page that loads it. No code and no feature goes:
 //
-//	go run ./cmd/packwasm <in.wasm> <out.wasm>
+//	go run ./cmd/packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-drop-names] -- <go build's arguments>
+//	go run ./cmd/packwasm pack [-drop-names] <in.wasm> <out.wasm>
+//	go run ./cmd/packwasm stack <unpacked.wasm> < error.txt
 //
-// Go's linker gives the runtime a table that leads from an address of the program to the function there
+// build is what a release runs (build.go): Go compiles one sort for all types (overlay.go), and pack takes out the lines of
+// the functions, all but the last part of their names (tables.go, names.go), and a table's unread bytes. A release keeps the
+// unpacked file: stack finds the names and lines of an error of the packed program in it (stack.go).
+//
+// The unread bytes: Go's linker gives the runtime a table that leads from an address of the program to the function there
 // (runtime.findfunctab; cmd/link/internal/ld/pcln.go). It has an entry of 20 bytes for every 4 KiB of addresses. On wasm
 // each function has 64 KiB of addresses, whatever its size, so 16 equal entries, and runtime.findfunc (runtime/symtab.go)
 // asks by the function's first address alone: it reads the first of the 16. The other 300 bytes of a function are taken
@@ -16,9 +21,12 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"slices"
@@ -49,7 +57,8 @@ const (
 
 type packSettings struct {
 	// the versions of Go whose linker and runtime were read. Before another joins: the linker still writes the table above
-	// for wasm, and runtime.findfunc, its only reader, still asks by a function's first address
+	// for wasm, runtime.findfunc, its only reader, still asks by a function's first address, and the layout in tables.go
+	// and the names that the runtime compares in names.go are still so
 	goVersions []string
 	// how many data segments a browser takes: 100,000 in V8, SpiderMonkey and JavaScriptCore, which cmd/link keeps to too
 	maxSegmentCount int
@@ -57,6 +66,9 @@ type packSettings struct {
 	minGapByteCount int
 	// a program with fewer functions has no table that is found by its middle function alone
 	minFunctionCount int
+	// leave out which file and line each address comes from
+	dropLines bool
+	names     packedNameKind
 }
 
 func defaultPackSettings() *packSettings {
@@ -65,6 +77,8 @@ func defaultPackSettings() *packSettings {
 		maxSegmentCount:  100000,
 		minGapByteCount:  10,
 		minFunctionCount: 512,
+		dropLines:        true,
+		names:            shortNames,
 	}
 }
 
@@ -75,6 +89,8 @@ type packReport struct {
 	SegmentCount    int    `json:"segment_count"`
 	ByteCount       int    `json:"byte_count"`
 	PackedByteCount int    `json:"packed_byte_count"`
+	// what an error of the packed program names it by
+	PackedSha256 string `json:"packed_sha256"`
 }
 
 // Where a section is in its module.
@@ -226,6 +242,31 @@ func goVersionOf(module []byte, sections []*wasmSection) (string, error) {
 	return "", errors.New("the module doesn't name the Go that wrote it")
 }
 
+// Whether the module comes from a Go whose tables were read here.
+func checkGoVersion(module []byte, sections []*wasmSection, settings *packSettings) (string, error) {
+	goVersion, err := goVersionOf(module, sections)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(settings.goVersions, goVersion) {
+		return "", fmt.Errorf("%s wrote the program, and its tables were read in %s. Read this version's: cmd/link/internal/ld/pcln.go "+
+			"writes them, and findfunc, moduledata, _func and pcvalue in runtime read them. Then name it in defaultPackSettings",
+			goVersion, strings.Join(settings.goVersions, ", "))
+	}
+	return goVersion, nil
+}
+
+// How many functions the module's code has.
+func functionCountOf(module []byte, sections []*wasmSection) (int, error) {
+	section, err := onlySection(sections, codeSectionId)
+	if err != nil {
+		return 0, err
+	}
+	reader := &wasmReader{data: module[:section.end], offset: section.bodyStart}
+	functionCount := reader.readCount()
+	return functionCount, reader.err
+}
+
 // The memory that a data section gives the program, up to its last byte, and in how many segments.
 func dataMemory(module []byte, section *wasmSection) ([]byte, int, error) {
 	type segment struct {
@@ -358,38 +399,28 @@ func memoryParts(memory []byte, settings *packSettings) []memoryRange {
 	return parts
 }
 
-// The module without the bytes that nothing reads. Every section but the data is as it was.
+// The module without what a page doesn't read. Every section but the data is as it was.
 func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 	sections, err := wasmSections(module)
 	if err != nil {
 		return nil, nil, err
 	}
-	goVersion, err := goVersionOf(module, sections)
+	goVersion, err := checkGoVersion(module, sections, settings)
 	if err != nil {
 		return nil, nil, err
-	}
-	if !slices.Contains(settings.goVersions, goVersion) {
-		return nil, nil, fmt.Errorf("%s wrote the program, and the table was read in %s. Read this version's "+
-			"(cmd/link/internal/ld/pcln.go) and its reader (findfunc in runtime/symtab.go), then name it in defaultPackSettings",
-			goVersion, strings.Join(settings.goVersions, ", "))
 	}
 	for _, section := range sections {
 		if section.id == dataCountSectionId {
 			return nil, nil, errors.New("the module counts its data segments in a section of its own")
 		}
 	}
-	codeSection, err := onlySection(sections, codeSectionId)
-	if err != nil {
-		return nil, nil, err
-	}
 	dataSection, err := onlySection(sections, dataSectionId)
 	if err != nil {
 		return nil, nil, err
 	}
-	codeReader := &wasmReader{data: module[:codeSection.end], offset: codeSection.bodyStart}
-	functionCount := codeReader.readCount()
-	if codeReader.err != nil {
-		return nil, nil, codeReader.err
+	functionCount, err := functionCountOf(module, sections)
+	if err != nil {
+		return nil, nil, err
 	}
 	memory, _, err := dataMemory(module, dataSection)
 	if err != nil {
@@ -403,7 +434,27 @@ func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 		address := tableAddress + functionIndex*functionByteCount
 		clear(memory[address+functionTableEntryByteCount : address+functionByteCount])
 	}
+	if err := packGoTables(memory, functionCount, tableAddress, settings); err != nil {
+		return nil, nil, err
+	}
 
+	packed, segmentCount, err := withMemory(module, dataSection, memory, settings)
+	if err != nil {
+		return nil, nil, err
+	}
+	packedSum := sha256.Sum256(packed)
+	return packed, &packReport{
+		GoVersion:       goVersion,
+		FunctionCount:   functionCount,
+		SegmentCount:    segmentCount,
+		ByteCount:       len(module),
+		PackedByteCount: len(packed),
+		PackedSha256:    hex.EncodeToString(packedSum[:]),
+	}, nil
+}
+
+// The module with another memory in its data section, and in how many segments that is.
+func withMemory(module []byte, dataSection *wasmSection, memory []byte, settings *packSettings) ([]byte, int, error) {
 	parts := memoryParts(memory, settings)
 	data := binary.AppendUvarint(nil, uint64(len(parts)))
 	for _, part := range parts {
@@ -420,15 +471,9 @@ func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 	packed = append(packed, module[dataSection.end:]...)
 
 	if err := checkPacked(packed, memory, len(parts)); err != nil {
-		return nil, nil, err
+		return nil, 0, err
 	}
-	return packed, &packReport{
-		GoVersion:       goVersion,
-		FunctionCount:   functionCount,
-		SegmentCount:    len(parts),
-		ByteCount:       len(module),
-		PackedByteCount: len(packed),
-	}, nil
+	return packed, len(parts), nil
 }
 
 // Reads the written module as a browser does: it gives the program the memory it is to have.
@@ -451,26 +496,59 @@ func checkPacked(packed []byte, memory []byte, segmentCount int) error {
 	return nil
 }
 
+func packFile(inPath string, outPath string, settings *packSettings) error {
+	module, err := os.ReadFile(inPath)
+	if err != nil {
+		return err
+	}
+	packed, report, err := pack(module, settings)
+	if err != nil {
+		return fmt.Errorf("%s: %w", inPath, err)
+	}
+	if err := os.WriteFile(outPath, packed, 0o644); err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(report)
+}
+
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: packwasm <in.wasm> <out.wasm>")
+	flags := flag.NewFlagSet("packwasm", flag.ExitOnError)
+	usage := func() {
+		fmt.Fprintln(os.Stderr, "usage: packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-drop-names] -- <go build's arguments>\n"+
+			"       packwasm pack [-drop-names] <in.wasm> <out.wasm>\n"+
+			"       packwasm stack <unpacked.wasm> < error.txt")
 		os.Exit(2)
 	}
-	packFile := func(inPath string, outPath string) error {
-		module, err := os.ReadFile(inPath)
-		if err != nil {
-			return err
-		}
-		packed, report, err := pack(module, defaultPackSettings())
-		if err != nil {
-			return fmt.Errorf("%s: %w", inPath, err)
-		}
-		if err := os.WriteFile(outPath, packed, 0o644); err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(report)
+	flags.Usage = usage
+	if len(os.Args) < 2 {
+		usage()
 	}
-	if err := packFile(os.Args[1], os.Args[2]); err != nil {
+	command, args, dropNames := os.Args[1], &buildArgs{settings: defaultPackSettings()}, false
+	if command == "build" || command == "pack" {
+		flags.BoolVar(&dropNames, "drop-names", false, "leave out the functions' names too, each for a number")
+	}
+	if command == "build" {
+		flags.StringVar(&args.outPath, "o", "", "the packed program")
+		flags.StringVar(&args.unpackedPath, "unpacked", "", "where to keep the program that it is packed from")
+		flags.StringVar(&args.overlayPath, "overlay", "", "another overlay for go build")
+	}
+	flags.Parse(os.Args[2:])
+	if dropNames {
+		args.settings.names = numberedNames
+	}
+	var err error
+	switch {
+	case command == "build" && args.outPath != "" && 0 < flags.NArg():
+		args.goArgs = flags.Args()
+		err = buildPage(args)
+	case command == "pack" && flags.NArg() == 2:
+		err = packFile(flags.Arg(0), flags.Arg(1), args.settings)
+	case command == "stack" && flags.NArg() == 1:
+		err = printStack(flags.Arg(0), os.Stdin, os.Stdout)
+	default:
+		usage()
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "packwasm: %v\n", err)
 		os.Exit(1)
 	}
