@@ -2,9 +2,9 @@
 
 package sdk
 
-// sidecar_connected_apps_view_source.go -- the Connected apps page over this
-// Sidecar's ConnectedApps (sidecar_connected_apps.go), for the member that is
-// signed in to the page's Api.
+// sidecar_connected_apps_view_source.go -- the Connected apps page over a
+// Sidecar's ConnectedApps (sidecar_connected_apps.go), or over one of its own
+// where no Sidecar runs, for the member that is signed in to the page's Api.
 
 import (
 	"context"
@@ -13,14 +13,18 @@ import (
 )
 
 type sidecarConnectedAppsCoreSource struct {
-	owner *Sidecar
-	api   *Api
+	connectedApps func() *SidecarConnectedApps
+	api           *Api
 	// the member whose page it is, "" for none
 	memberId string
 }
 
 func newSidecarConnectedAppsViewSource(owner *Sidecar, api *Api) *sidecarConnectedAppsCoreSource {
-	self := &sidecarConnectedAppsCoreSource{owner: owner, api: api}
+	return newSidecarConnectedAppsCoreSource(owner.ConnectedApps, api)
+}
+
+func newSidecarConnectedAppsCoreSource(connectedApps func() *SidecarConnectedApps, api *Api) *sidecarConnectedAppsCoreSource {
+	self := &sidecarConnectedAppsCoreSource{connectedApps: connectedApps, api: api}
 	if api != nil {
 		if person, ok := sidecarViewPersonOf(api.networkCredential()); ok {
 			self.memberId = person.memberId.String()
@@ -29,9 +33,31 @@ func newSidecarConnectedAppsViewSource(owner *Sidecar, api *Api) *sidecarConnect
 	return self
 }
 
+// What the page of an api alone opens on. The sites' network is the one that the
+// person signed in to, and end is called once the page closed.
+func newSidecarConnectedAppsApiSource(ctx context.Context, api *Api) (source sidecarConnectedAppsSource, member sidecarViewMember, end func()) {
+	settings := defaultSidecarConnectedAppsSettings()
+	apps := newSidecarConnectedApps(ctx, nil, nil, settings)
+	release := apps.holdApi(api)
+	person := sidecarViewPerson{}
+	if api != nil {
+		person, _ = sidecarViewPersonOf(api.networkCredential())
+	}
+	member = newSidecarViewSignedIn(api, func() (sidecarViewEnrollment, bool) {
+		return sidecarViewEnrollment{networkId: person.networkId}, true
+	})
+	source = newSidecarConnectedAppsCoreSource(func() *SidecarConnectedApps { return apps }, api)
+	return source, member, func() {
+		// a change that the person confirmed before the page closed has its time
+		_ = sidecarViewWait(ctx, settings.CallTimeout)
+		release()
+		apps.close()
+	}
+}
+
 // See sidecarConnectedAppsSource.
 func (self *sidecarConnectedAppsCoreSource) sites() ([]byte, error) {
-	stateJson, err := self.owner.ConnectedApps().StateForMember(self.memberId)
+	stateJson, err := self.connectedApps().StateForMember(self.memberId)
 	return []byte(stateJson), err
 }
 
@@ -42,7 +68,7 @@ func (self sidecarConnectedAppsCoreListener) OnConnectedAppsChanged() {
 }
 
 func (self *sidecarConnectedAppsCoreSource) listen(changed func()) Sub {
-	apps := self.owner.ConnectedApps()
+	apps := self.connectedApps()
 	release := apps.holdApi(self.api)
 	// listening asks for a read
 	sub := apps.AddListener(sidecarConnectedAppsCoreListener(changed))
@@ -53,7 +79,7 @@ func (self *sidecarConnectedAppsCoreSource) listen(changed func()) Sub {
 }
 
 func (self *sidecarConnectedAppsCoreSource) refresh() {
-	self.owner.ConnectedApps().Refresh()
+	self.connectedApps().Refresh()
 }
 
 func (self *sidecarConnectedAppsCoreSource) deviceNames(ctx context.Context) (map[string]string, error) {
@@ -91,9 +117,9 @@ func sidecarConnectedAppsChangeError(answerJson string, err error) error {
 }
 
 func (self *sidecarConnectedAppsCoreSource) revoke(ctx context.Context, scope string, grantId string) error {
-	return sidecarConnectedAppsChangeError(self.owner.ConnectedApps().RevokeForMember(self.memberId, scope, grantId))
+	return sidecarConnectedAppsChangeError(self.connectedApps().RevokeForMember(self.memberId, scope, grantId))
 }
 
 func (self *sidecarConnectedAppsCoreSource) forget(ctx context.Context, scope string, origin string) error {
-	return sidecarConnectedAppsChangeError(self.owner.ConnectedApps().ForgetForMember(self.memberId, scope, origin))
+	return sidecarConnectedAppsChangeError(self.connectedApps().ForgetForMember(self.memberId, scope, origin))
 }

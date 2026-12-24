@@ -15,8 +15,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The list a member with no other device answers.
-const testRemoteHarnessesEmptyList = `{"harnesses":[],"not_built":["enclaves","probe","reach","agents"]}`
+// The list a member with no other device answers, in a team: it starts with an
+// access policy, which keeps a member's devices apart.
+const testRemoteHarnessesEmptyList = `{"harnesses":[],"not_built":["enclaves","probe","reach","agents"],"devices_denied_by":"access_policy"}`
 
 // The answer a member other than the enrolled one gets.
 const testRemoteHarnessesRefused = `{"refusal":{"code":"refused"}}`
@@ -189,7 +190,7 @@ func TestSidecarRemoteHarnessesMemberSubscription(t *testing.T) {
 		t.Fatal("other account observed a list")
 	}
 	answer, err := readTestRemoteHarnesses(t, ctx, controller, owner.memberId.String())
-	if err != nil || answer != `{"harnesses":[],"not_built":["probe","reach","agents"]}` {
+	if err != nil || answer != `{"harnesses":[],"not_built":["probe","reach","agents"],"devices_denied_by":"access_policy"}` {
 		t.Fatalf("expected account %q: %v", answer, err)
 	}
 	sub = controller.AddListenerForMember(owner.memberId.String(), listener)

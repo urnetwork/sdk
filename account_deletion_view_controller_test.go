@@ -52,10 +52,16 @@ type testingAccountDeletionServer struct {
 	requests     []string
 	credentials  []string
 	portalArgs   []string
+	// where the network's content is (account_deletion_storage_test.go); none
+	// answers as a server from before the sidecar
+	storage *testingAccountDeletionStorage
 }
 
 func (self *testingAccountDeletionServer) install(t *testing.T, api *Api) {
 	api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if !strings.Contains(requestUrl, "/subscription/") {
+			return self.storage.answer(ctx, t, requestUrl, byJwt)
+		}
 		gate := func() chan struct{} {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -658,7 +664,7 @@ func TestAccountDeletionSnapshotJson(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf(
-		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}]}`,
+		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}],"storage":""}`,
 		periodEnd.UnixMilli(),
 		testingAccountDeletionAppStoreUrl,
 	)

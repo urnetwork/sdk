@@ -245,6 +245,16 @@ func (self *sidecarComputePurchase) paid() bool {
 	return self.money == SidecarComputeMoneyYes
 }
 
+// Whether it took money, once the plan is on or the credits are there: what was
+// known of it before. That they are there says nothing of this payment, since
+// another member may have bought them.
+func (self *sidecarComputePurchase) moneyOnceShown() string {
+	if self.paid() {
+		return SidecarComputeMoneyYes
+	}
+	return SidecarComputeMoneyUnknown
+}
+
 // Whether money moved, or may have, for a payment that did not go through: it
 // can be checked, and nothing is sold in its place until PayAgain.
 func (self *sidecarComputePurchase) unsettled() bool {
@@ -473,9 +483,8 @@ type sidecarComputeAmounts struct {
 
 // Whether credits were added between before and this. Work goes on meanwhile and
 // takes from the balance, so a rise smaller than what was bought proves nothing
-// by itself, while the credits' one expiry moves only when some are added.
-// Saying no too long costs a line on a sheet. Saying yes wrongly would tell a
-// person they were paid for.
+// by itself, while the credits' one expiry moves only when some are added. Who
+// bought them it can't tell, nor how many: another member may have.
 func (self *sidecarComputeAmounts) credited(before *sidecarComputeAmounts, credits int64) bool {
 	if self == nil || before == nil {
 		return false

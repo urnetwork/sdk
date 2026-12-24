@@ -99,8 +99,11 @@ func testTemplatePendingResult() map[string]any {
 type testTemplatesSource struct {
 	stateLock sync.Mutex
 	left      bool
-	kind      string
-	key       string
+	// whether it can be installed, or that this can't be read
+	installs    string
+	installsErr error
+	kind        string
+	key         string
 	// change what is answered next
 	changePage    func(page map[string]any)
 	changePlan    func(plan map[string]any)
@@ -133,6 +136,12 @@ func (self *testTemplatesSource) current() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return !self.left
+}
+
+func (self *testTemplatesSource) installState(ctx context.Context) (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.installs, self.installsErr
 }
 
 func (self *testTemplatesSource) templates(ctx context.Context) ([]byte, error) {
@@ -417,6 +426,26 @@ func TestTemplateSaysWhatStopsAnInstall(t *testing.T) {
 			app.vc.Install(snapshot.Review.Version)
 			app.settle()
 			connect.AssertEqual(t, 0, source.installCount())
+		})
+	}
+}
+
+// The form says which template can have a model that drafts, and the others take
+// none.
+func TestTemplateSaysWhetherItDrafts(t *testing.T) {
+	for key, can := range map[string]bool{"guardrails": false, "evals": true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTemplatesSource(SidecarTemplateInstall)
+			source.key = key
+			app := newTestTemplatesApp(t, ownerCtx, source)
+			defer app.vc.Close()
+			app.vc.Start()
+			app.settle()
+			app.vc.Choose(key)
+			app.vc.SetDraftModel(0, "selected-model")
+			form := app.settle().Form
+			connect.AssertEqual(t, can, form.Template.CanDraft)
+			connect.AssertEqual(t, can, form.DraftModel == "selected-model")
 		})
 	}
 }

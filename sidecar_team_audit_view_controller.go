@@ -68,18 +68,26 @@ type SidecarTeamAuditRow struct {
 	Seq     int64  `json:"seq"`
 	// unix milliseconds
 	EventMillis int64 `json:"event_millis"`
-	// user, client, api_key, system or sidecar
+	// a SidecarTeamAuditActor* value
 	ActorKindId string `json:"actor_kind_id"`
 	ActorId     string `json:"actor_id"`
 	// their address, for one of the Team's people that is known
 	ActorName string `json:"actor_name"`
+	// what it was, a SidecarTeamAudit* value (sidecar_team_audit_words.go), or ""
+	// for one that is not known here, which shows ActionId
+	WordId string `json:"word_id"`
 	// the server's word for it, such as member.add
 	ActionId     string `json:"action_id"`
 	TargetKindId string `json:"target_kind_id"`
 	TargetId     string `json:"target_id"`
 	TargetName   string `json:"target_name"`
-	// ok, or why it was refused
+	// the row says what it was done to: not the network itself, which the page is
+	// about, and not who did it
+	TargetShown bool `json:"target_shown"`
+	// the server's word for how it ended, "ok" for most
 	ResultId string `json:"result_id"`
+	// the word says how it ended, so the row needn't
+	ResultTold bool `json:"result_told"`
 }
 
 func (self *SidecarTeamAuditRow) rowKey() string {

@@ -117,6 +117,7 @@ func (self *sidecarAppPhone) sidecarSettings(instance string, kindId string) *Si
 	settings.Components = sidecarAppComponents(kindId)
 	settings.HostClass = self.settings.HostClass
 	settings.MemoryBudgetByteCount = self.settings.MemoryBudgetByteCount
+	settings.SessionCopyByteCount = self.settings.SessionCopyByteCount
 	// both run once the host says for what: the app's when it is in front, a fill's under its grant
 	settings.InitiallyPaused = kindId == sidecarAppSessionApp || kindId == SidecarAppWindowFill
 	return settings

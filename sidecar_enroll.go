@@ -63,7 +63,7 @@ func (self *Sidecar) EnrollWithDevice(device Device, callback SidecarResultCallb
 		go func() {
 			result, err := traceWithReturnError(func() (*SidecarResult, error) {
 				if device == nil {
-					return sidecarResultOf("", errors.New("an enrollment needs the app's device")), nil
+					return sidecarEnrollResultOf("", errors.New("an enrollment needs the app's device")), nil
 				}
 				sidecarId, err := self.enrollWithDeviceApi(self.ctx, device.GetApi())
 				if err == nil {
@@ -71,7 +71,7 @@ func (self *Sidecar) EnrollWithDevice(device Device, callback SidecarResultCallb
 					// (sidecar_forward_setup.go)
 					self.SetForwardingDevice(device)
 				}
-				return sidecarResultOf(sidecarId, err), nil
+				return sidecarEnrollResultOf(sidecarId, err), nil
 			})
 			if callback != nil {
 				callback.Result(result, err)
@@ -201,7 +201,7 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 	withCodedError := func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
 		encoded, err := rawPost(ctx, url, body, byJwt)
 		var status *connect.HttpStatusError
-		if !errors.As(err, &status) || status == nil {
+		if !errors.As(err, &status) || status == nil || sidecarFailedAtServer(status.StatusCode) {
 			return encoded, err
 		}
 		// API results nest error fields. Session refusals can put the code next to a plain error string.
@@ -253,6 +253,10 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		var status *connect.HttpStatusError
 		if !errors.As(err, &status) || status == nil {
 			return nil, err
+		}
+		if sidecarFailedAtServer(status.StatusCode) {
+			// without the body, which can repeat the token
+			return nil, fmt.Errorf("%w (HTTP %d)", errSidecarNoAnswer, status.StatusCode)
 		}
 		if !status.PaymentRequired() {
 			return nil, fmt.Errorf("api refused the sidecar's client (HTTP %d)", status.StatusCode)

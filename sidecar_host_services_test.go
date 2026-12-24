@@ -283,6 +283,14 @@ func TestHostClassBudgets(t *testing.T) {
 			t.Errorf("%s with the app's budget: %d", c.class, coreSettings.MemoryBudgetByteCount)
 		}
 	}
+	// the text of runs kept on disk: the core's own limit, or less where the app says so
+	const coreCopyByteCount = 512 * 1024 * 1024
+	for copyByteCount, want := range map[int64]int64{0: coreCopyByteCount, 7: 7, coreCopyByteCount * 2: coreCopyByteCount} {
+		coreSettings := sidecar.DefaultSidecarSettings()
+		if _, err := applySidecarHostClass(&SidecarSettings{SessionCopyByteCount: copyByteCount}, coreSettings); err != nil || coreSettings.Session.LocalCopyByteCount != want {
+			t.Errorf("%d bytes of runs' text: %d kept, %v", copyByteCount, coreSettings.Session.LocalCopyByteCount, err)
+		}
+	}
 	if _, err := applySidecarHostClass(&SidecarSettings{HostClass: "tv"}, sidecar.DefaultSidecarSettings()); err == nil {
 		t.Error("an unknown host class was taken")
 	}

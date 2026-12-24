@@ -65,7 +65,11 @@ type testRemoteDaemon struct {
 	statusExtra map[string]any
 	// the old devices of the network that a start over kept
 	keptDevices []sidecar.DaemonKeptDevice
-	onConnect   func()
+	// whose sidecar its enrollment says it is, "" as an older daemon says
+	memberId string
+	// enrolled with no generation yet, as one that starts over
+	startsOver bool
+	onConnect  func()
 }
 
 // A short directory of its own, since a test's own directory can pass sun_path's 104 bytes on macOS.
@@ -87,6 +91,7 @@ func newTestRemoteDaemon(t *testing.T, socketPath string) *testRemoteDaemon {
 		socketPath: socketPath,
 		networkId:  sidecar.NewId(),
 		sidecarId:  sidecar.NewId(),
+		memberId:   credentialTestUserId,
 		state:      "unenrolled",
 	}
 }
@@ -235,8 +240,12 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 		if json.Unmarshal(request.Params, params) != nil || params.Network != "" && params.Network != self.networkId.String() {
 			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "the enrollment network is unknown"}
 		}
-		return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: 0 < self.generation,
-			Generation: self.generation}, nil
+		enrollment := &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion,
+			Enrolled: 0 < self.generation || self.startsOver, Generation: self.generation}
+		if enrollment.Enrolled {
+			enrollment.MemberId = self.memberId
+		}
+		return enrollment, nil
 	}
 	return nil, &sidecar.DaemonRpcError{Code: -32601, Message: "method not found"}
 }
@@ -1390,6 +1399,7 @@ func TestRemoteForwardingRelay(t *testing.T) {
 func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 	names := map[string]string{
 		sidecarControlMethodPair:              sidecar.DaemonMethodPair,
+		sidecarControlPairRefusedOtherMember:  sidecar.SidecarApiCodeOtherMember,
 		sidecarControlMethodEnrollment:        sidecar.DaemonMethodSidecarEnrollment,
 		sidecarControlMethodForwardingSetup:   sidecar.DaemonMethodForwardingSetup,
 		sidecarControlMethodForwardingWitness: sidecar.DaemonMethodForwardingWitness,
@@ -1432,6 +1442,7 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 	}{
 		{"pair params", &sidecarControlPairParams{ChildJwt: "a-child"}, &sidecar.DaemonPairParams{}, &sidecarControlPairParams{}},
 		{"pair reply", &sidecarControlPairReply{NetworkId: NewId(), Generation: 7}, &sidecar.DaemonPairReply{}, &sidecarControlPairReply{}},
+		{"pair refusal", &sidecarControlPairRefusal{Refused: sidecarControlPairRefusedOtherMember}, &sidecar.DaemonPairRefusal{}, &sidecarControlPairRefusal{}},
 		{"setup params", &sidecarControlForwardingSetupParams{Network: "a-network", Keys: []byte{1, 2}, ConfirmAfterRevocation: true}, &sidecar.DaemonForwardingSetupParams{}, &sidecarControlForwardingSetupParams{}},
 		{"setup reply", &sidecarControlForwardingSetupReply{HandOff: []byte{3}}, &sidecar.DaemonForwardingSetupReply{}, &sidecarControlForwardingSetupReply{}},
 		{"witness params", &sidecarControlNetworkParams{Network: "a-network"}, &sidecar.DaemonForwardingWitnessParams{}, &sidecarControlNetworkParams{}},

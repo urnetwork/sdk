@@ -99,6 +99,9 @@ type SidecarMailLogin struct {
 	CanRotate bool `json:"can_rotate"`
 	// it was last changed
 	UpdatedMillis int64 `json:"updated_millis"`
+	// what SidecarMailCategoryViewController.ShowCategory takes to open it alone,
+	// "" in a category's own list
+	PageKey string `json:"page_key"`
 }
 
 func (self *SidecarMailLogin) rowKey() string {
@@ -284,6 +287,10 @@ const (
 	SidecarMailCategoryLive   = sidecarDeskCategoryLive
 	SidecarMailCategoryPaused = sidecarDeskCategoryPaused
 	SidecarMailCategoryBurned = sidecarDeskCategoryBurned
+	// no category but logins without one, by the key the home gives: they have no
+	// address, no mail, and nothing to pause, burn or rotate but a password. Name is
+	// the one login's, "" for all of them
+	SidecarMailCategoryLogins = "logins"
 )
 
 // Why no secret of a login shows (SecretsBlocked of a category and of a new
@@ -600,7 +607,8 @@ func (self *SidecarMailCategoryViewController) GetSnapshotSince(version int64) *
 	return snapshot
 }
 
-// Shows a category, by any of its labels.
+// Shows a category, by any of its labels, or logins with no category, by the key
+// the home gives (SidecarMailLogin.PageKey, SidecarBurnerHomeSnapshot.AddLoginKey).
 func (self *SidecarMailCategoryViewController) ShowCategory(label string) {
 	self.do(func() {
 		if label == "" || self.current().label == label {
@@ -999,7 +1007,12 @@ func (self *SidecarMailCategoryViewController) checkOpen() {
 
 // The category that shows, by the book read last, nil for none.
 func (self *sidecarMailCategoryState) category() *sidecarDeskCategory {
-	if self.label == "" || self.book == nil || self.book.misses(sidecarDeskPartCategories) || self.book.misses(sidecarDeskPartBook) {
+	switch {
+	case self.label == "" || self.book == nil || self.book.misses(sidecarDeskPartBook):
+		return nil
+	case sidecarMailLoginsKeyed(self.label):
+		return self.book.keyedLogins(self.label)
+	case self.book.misses(sidecarDeskPartCategories):
 		return nil
 	}
 	return self.book.category(self.label)
@@ -1018,7 +1031,8 @@ func (self *sidecarMailCategoryState) busy() bool {
 
 func (self *sidecarMailCategoryState) canManage() bool {
 	category := self.category()
-	return category != nil && self.current() && !self.busy() && category.state != sidecarDeskCategoryBurned
+	return category != nil && self.current() && !self.busy() && category.state != sidecarDeskCategoryBurned &&
+		category.state != SidecarMailCategoryLogins
 }
 
 // The logins can be read and changed on this device.
@@ -1228,28 +1242,33 @@ func (self *SidecarMailCategoryViewController) workOutLogins() {
 	}
 	rows := make([]*SidecarMailLogin, 0, len(sites))
 	for _, site := range sites {
-		row := &SidecarMailLogin{
-			Key:           site.entryId,
-			Name:          site.name(),
-			Username:      sidecarMailLine(site.username),
-			Address:       site.address,
-			Group:         category.groupOf(site),
-			HasPassword:   site.hasPassword,
-			HasNotes:      site.hasNotes,
-			HasCode:       site.hasCode && category.groupOf(site) != SidecarMailLoginArchived,
-			HasPasskey:    site.hasPasskey,
-			UpdatedMillis: site.updatedMillis,
-		}
-		if 0 < len(site.urls) {
-			row.Url = sidecarMailLine(site.urls[0])
-		}
-		row.CanRotate = row.Group != SidecarMailLoginArchived && site.hasPassword && self.current().book.secretsBlocked == ""
-		rows = append(rows, row)
+		rows = append(rows, state.book.loginRow(site, category.groupOf(site)))
 	}
 	window := self.loginKeeper.keep(&state.logins, rows, count)
 	self.change(func(state *sidecarMailCategoryState) {
 		state.logins = window
 	})
+}
+
+// A login as a row, without its secrets. group is a SidecarMailLogin* value.
+func (self *sidecarDeskBook) loginRow(site *sidecarDeskSite, group string) *SidecarMailLogin {
+	row := &SidecarMailLogin{
+		Key:           site.entryId,
+		Name:          site.name(),
+		Username:      sidecarMailLine(site.username),
+		Address:       site.address,
+		Group:         group,
+		HasPassword:   site.hasPassword,
+		HasNotes:      site.hasNotes,
+		HasCode:       site.hasCode && group != SidecarMailLoginArchived,
+		HasPasskey:    site.hasPasskey,
+		CanRotate:     group != SidecarMailLoginArchived && site.hasPassword && self.secretsBlocked == "",
+		UpdatedMillis: site.updatedMillis,
+	}
+	if 0 < len(site.urls) {
+		row.Url = sidecarMailLine(site.urls[0])
+	}
+	return row
 }
 
 // A SidecarMailLogin* value for a login of the category.
@@ -1267,7 +1286,7 @@ func (self *sidecarDeskCategory) groupOf(site *sidecarDeskSite) string {
 func (self *SidecarMailCategoryViewController) readMail() {
 	revision := self.desk.current().inboxRevision
 	category := self.current().category()
-	if !self.showing || category == nil || revision == self.mailRevision {
+	if !self.showing || category == nil || category.state == SidecarMailCategoryLogins || revision == self.mailRevision {
 		return
 	}
 	self.mailRevision = revision
@@ -1371,7 +1390,11 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 		Mail:        NewSidecarMailRowList(),
 		MailRead:    self.mailRead.snapshot(),
 	}
-	if snapshot.Read.State == SidecarReadContent {
+	if sidecarMailLoginsKeyed(self.label) {
+		// said before it is read, and after the login is gone; its key is no name
+		snapshot.Name = ""
+		snapshot.State = SidecarMailCategoryLogins
+	} else if snapshot.Read.State == SidecarReadContent {
 		if code, ok := self.book.unavailable[sidecarDeskPartCategories]; ok {
 			missing := sidecarRead{failed: true, errorId: code}
 			snapshot.Read = missing.snapshot()
@@ -1406,7 +1429,9 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 		snapshot.CanEditLogins = self.canEditLogins()
 		snapshot.SecretsBlocked = self.book.secretsBlocked
 	}
-	snapshot.MailUnread = self.unread.ofCategory(category.label)
+	if category.state != SidecarMailCategoryLogins {
+		snapshot.MailUnread = self.unread.ofCategory(category.label)
+	}
 	if unlock := self.unlock; unlock != nil && !unlock.granted {
 		if site := self.login(unlock.entryId); site != nil {
 			snapshot.Unlock = &SidecarMailUnlock{Number: unlock.number, EntryId: unlock.entryId, Name: site.name(), Secret: unlock.secret}

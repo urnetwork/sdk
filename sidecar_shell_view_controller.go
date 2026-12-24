@@ -350,6 +350,15 @@ func (self *SidecarShellViewController) IsOpen() bool {
 	return gate.open()
 }
 
+// Whether the snapshot is the answer for the sign-in held now: the server's, or the one remembered. A read that failed
+// with none remembered settles as closed, and signed out nothing does. An app that opened at an address waits for it
+// before it asks where that lands, since the tabs are not known until then. The listeners hear it change, also where
+// nothing they can see does.
+func (self *SidecarShellViewController) IsSettled() bool {
+	state := self.current()
+	return state.signInId == self.source.signInId() && state.gate.settled
+}
+
 func (self *SidecarShellViewController) start() {
 	self.following = true
 	self.askAvailable()
@@ -594,7 +603,8 @@ func (self *SidecarShellViewController) TabForScreen(screenId string) string {
 	return sidecarShellTabForScreen(screenId)
 }
 
-// Where a link lands now: a home screen widget's, a notification's or a campaign email's name for a place.
+// Where a link lands now: a home screen widget's, a notification's or a campaign email's name for a place, or "open_" and
+// the section SidecarShellSectionForAddress names, asked once IsSettled.
 func (self *SidecarShellViewController) Land(link string) *SidecarShellLanding {
 	return self.current().gate.landing(link).landing()
 }
