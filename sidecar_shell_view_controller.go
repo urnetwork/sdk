@@ -124,6 +124,8 @@ type SidecarShellSnapshot struct {
 	Areas        *SidecarShellAreaList `json:"areas"`
 	Bar          *SidecarShellBar      `json:"bar"`
 	Sync         *SidecarShellSync     `json:"sync"`
+	// a SidecarShellWarning* value
+	WarningId string `json:"warning_id"`
 }
 
 // Where a link lands.
@@ -164,6 +166,7 @@ type sidecarShellState struct {
 	areas         []SidecarShellArea
 	bar           sidecarShellBarState
 	sync          SidecarShellSync
+	warningId     string
 }
 
 // Where the shell reads the network's answer. Safe for concurrent use.
@@ -188,6 +191,8 @@ type sidecarShellOwner interface {
 	bar(ctx context.Context) (sidecarShellBarState, bool)
 	// the same of the status lines
 	sync(ctx context.Context) (SidecarShellSync, bool)
+	// a SidecarShellWarning* value, none while it isn't known
+	warning() string
 }
 
 // The unread counts of the badges.
@@ -196,12 +201,14 @@ type sidecarShellUnread struct {
 	support sidecarShellCount
 }
 
-// What a Sidecar tells: a count's or the areas' new answer, and that the bar or the status lines are to be read again.
+// What a Sidecar tells: a count's or the areas' new answer, and that the bar, the status lines or the warning are to be
+// read again.
 type sidecarShellChanged struct {
-	unread func(unread sidecarShellUnread)
-	areas  func(areas []SidecarShellArea)
-	bar    func()
-	sync   func()
+	unread  func(unread sidecarShellUnread)
+	areas   func(areas []SidecarShellArea)
+	bar     func()
+	sync    func()
+	warning func()
 }
 
 // The controller. Safe for concurrent use.
@@ -401,6 +408,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 			state.areas = nil
 			state.bar = sidecarShellBarState{}
 			state.sync = SidecarShellSync{}
+			state.warningId = SidecarShellWarningNone
 		})
 		if self.following {
 			self.followOwner()
@@ -452,6 +460,9 @@ func (self *SidecarShellViewController) followOwner() {
 		sync: func() {
 			told(self.readSync)
 		},
+		warning: func() {
+			told(self.readWarning)
+		},
 	})
 	sidecarViewAsk(self.sidecarView, &self.unreadAsks, owner.unread, func(unread sidecarShellUnread, err error) {
 		if err == nil {
@@ -465,6 +476,7 @@ func (self *SidecarShellViewController) followOwner() {
 	})
 	self.readBar()
 	self.readSync()
+	self.readWarning()
 }
 
 func (self *SidecarShellViewController) setUnread(unread sidecarShellUnread) {
@@ -496,6 +508,13 @@ func (self *SidecarShellViewController) readSync() {
 			state.sync = sync
 		})
 	}
+}
+
+func (self *SidecarShellViewController) readWarning() {
+	warningId := self.owner.warning()
+	self.change(func(state *sidecarShellState) {
+		state.warningId = warningId
+	})
 }
 
 // The shell now.
@@ -540,6 +559,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		}
 		bar = self.bar
 		sync = self.sync
+		snapshot.WarningId = self.warningId
 	}
 	snapshot.Bar = bar.snapshot(version)
 	if sync.StateId == "" {
