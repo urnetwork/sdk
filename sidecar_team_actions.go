@@ -45,7 +45,8 @@
 //	RemoveMember(json)        {"member_id", "lose_inboxes"}, the person having confirmed the plan: refused as inbox_keys,
 //	                          with nothing done and the plan beside it, while a shared inbox would lose its keys with
 //	                          the member's devices, unless lose_inboxes says the person read that and removes the member
-//	                          all the same; then POST /network/member-remove, the
+//	                          all the same. A plan that can't be read, as with ur daemon down, refuses it the same way
+//	                          with no plan, the message saying why; then POST /network/member-remove, the
 //	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
 //	                          already goes straight to the signature; a signature that fails answers signature_owed,
@@ -115,6 +116,9 @@ const sidecarTeamCodeSignatureOwed = "signature_owed"
 
 // What RemoveMember answers, nothing done, while a shared inbox would lose its keys with the member's devices.
 const sidecarTeamCodeInboxKeys = "inbox_keys"
+
+// What a removal answers where this device can't tell whether a shared inbox would lose its keys, the cause after it.
+const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox would lose its keys for good with the member's devices. Try again later, or remove the member all the same. The cause: "
 
 // The error object a route's answer may carry: a code where the route names one, and its message.
 type sidecarTeamRouteError struct {
@@ -831,9 +835,20 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			return self.answer(answer, refusal)
 		}
 		if !request.LoseInboxes {
-			// before the server ends the member's credentials: their devices hand no key on after it. A plan that can't be
-			// read holds nothing here, since the signature looks again
-			if plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(memberId.id)); err == nil && plan != nil && plan.heldBy() != "" {
+			// before the server ends the member's credentials: their devices hand no key on after it, so a look that comes
+			// later is too late, and a plan that can't be read holds the removal as a lost inbox does. A member the log does
+			// not hold has no device in it, so no keys go with them
+			plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(memberId.id))
+			switch {
+			case errors.Is(err, sidecar.ErrMemberPlanNoMember):
+			case err != nil:
+				refusal := self.coreRefusal(err)
+				if refusal.Code != sidecarTeamCodeClosed {
+					refusal = &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(sidecarTeamInboxesUnreadMessage + err.Error())}
+				}
+				answer.MemberId = memberId
+				return self.answer(answer, refusal)
+			case plan != nil && plan.heldBy() != "":
 				plan.KeepsNote = sidecarTeamRemovedKeepsNote
 				answer.MemberId, answer.Plan = memberId, plan
 				return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(plan.heldBy())})

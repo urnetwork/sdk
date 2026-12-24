@@ -1504,6 +1504,69 @@ func TestSidecarTeamRemoveMemberIsHeldForAnInboxsKeys(t *testing.T) {
 	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOtherMemberId, "sign losing inboxes " + teamTestOtherMemberId})
 }
 
+// A device that can't look for the inboxes' keys, its daemon down or its log not verified yet, asks the server for
+// nothing: after the denial the member's devices hand no key on. The person who removes the member all the same is not
+// asked again, and a member the log does not hold takes no keys along.
+func TestSidecarTeamRemoveMemberIsHeldWhileItsPlanCannotBeRead(t *testing.T) {
+	removal := func(planErr error, request string) (map[string]any, []string, []string) {
+		server := newTeamTestServer()
+		server.set("POST /network/member-remove", 0, `{"member_id":"`+teamTestOtherMemberId+`","signature_owed":true}`)
+		core := &testTeamCore{planErr: planErr, revocation: &sidecarTeamRevocation{EntryVersion: 42}}
+		team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+		server.take()
+		answer := teamTestAnswerOf(t)(team.RemoveMember(request))
+		return answer, core.taken(), teamTestRoutes(server.take())
+	}
+	plain, losing := `{"member_id":"`+teamTestOtherMemberId+`"}`, `{"member_id":"`+teamTestOtherMemberId+`","lose_inboxes":true}`
+	for _, held := range []struct {
+		planErr error
+		code    string
+	}{
+		{planErr: errSidecarRemoteOffline, code: sidecarTeamCodeInboxKeys},
+		{planErr: sidecar.ErrMemberPlanNoState, code: sidecarTeamCodeInboxKeys},
+		{planErr: context.DeadlineExceeded, code: sidecarTeamCodeInboxKeys},
+		{planErr: errSidecarTeamNoCore, code: sidecarTeamCodeClosed},
+	} {
+		answer, calls, routes := removal(held.planErr, plain)
+		connect.AssertEqual(t, answer["ok"], false)
+		connect.AssertEqual(t, answer["code"], held.code)
+		connect.AssertEqual(t, answer["denied"], nil)
+		if message, _ := answer["message"].(string); !strings.Contains(message, held.planErr.Error()) {
+			t.Errorf("the refusal does not say why: %q", message)
+		}
+		connect.AssertEqual(t, calls, []string{"plan " + teamTestOtherMemberId})
+		connect.AssertEqual(t, routes, []string{})
+	}
+	for _, goesOn := range []struct {
+		planErr error
+		request string
+		calls   []string
+	}{
+		{planErr: errSidecarRemoteOffline, request: losing, calls: []string{"sign losing inboxes " + teamTestOtherMemberId}},
+		{planErr: sidecar.ErrMemberPlanNoMember, request: plain, calls: []string{"plan " + teamTestOtherMemberId, "sign " + teamTestOtherMemberId}},
+	} {
+		answer, calls, routes := removal(goesOn.planErr, goesOn.request)
+		connect.AssertEqual(t, answer["ok"], true)
+		connect.AssertEqual(t, answer["denied"], true)
+		connect.AssertEqual(t, calls, goesOn.calls)
+		connect.AssertEqual(t, routes, []string{"POST /network/member-remove"})
+	}
+}
+
+// Over the daemon, a member the log does not hold is told from every other failure by the core's own words.
+func TestSidecarTeamRemotePlanTellsAMemberTheLogDoesNotHold(t *testing.T) {
+	var reply error
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(context.Context, string, json.RawMessage, bool) (any, error) { return nil, reply }
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	for _, reply = range []error{sidecar.ErrMemberPlanNoMember, sidecar.ErrMemberPlanNoState} {
+		_, err := core.planMemberRevoke(t.Context(), teamTestSidecarId(t, teamTestOtherMemberId))
+		if err == nil || errors.Is(err, sidecar.ErrMemberPlanNoMember) != (reply == sidecar.ErrMemberPlanNoMember) {
+			t.Errorf("the daemon's %q reads as %v", reply, err)
+		}
+	}
+}
+
 // A member the server denied already, by an earlier removal or SCIM, still gets its MemberRevoke.
 func TestSidecarTeamRemoveMemberDeniedAlreadyStillSigns(t *testing.T) {
 	server := newTeamTestServer()
