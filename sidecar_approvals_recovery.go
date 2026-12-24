@@ -40,7 +40,8 @@ func (self *SidecarApprovals) CreateRecoveryCode(callback SidecarResultCallback)
 					Message: "recovery codes must be created in a local app or on the terminal",
 				}
 			}
-			rotation, err := local.local.RotateRecovery(ctx, false, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.signer))
+			rotation, err := local.local.RotateRecovery(ctx, false, sidecar.SidecarActConfirmed,
+				sidecarActCheckOf(self.signer, SidecarPresenceActRecoveryCode, ""))
 			return sidecarRecoveryCodeResultOf(rotation, err)
 		}, delivery)
 	})

@@ -178,6 +178,11 @@ func (self *testFileView) Leave(id string) error {
 // Count actual deliveries to the picker.
 func (self *testFileView) Export(string, string) (string, error) { self.exports.Add(1); return "", nil }
 
+func (self *testFileView) ExportTo(string, string) (string, error) {
+	self.exports.Add(1)
+	return "", nil
+}
+
 // Open the authorized card and reach the same ready state as the app.
 func (self *testFileView) open(t *testing.T, view *FileEditorViewController) {
 	close(self.allowOpen)

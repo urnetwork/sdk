@@ -78,7 +78,7 @@ func sidecarModelProvidersOfView(view *sidecar.ComputeOverrunsView) (*sidecarMod
 		if view.CanAnswer && status.State != SidecarModelProviderStopped && status.StopPreview.Complete(status.Provider) {
 			provider.stop = &sidecarModelProviderStop{policyRevision: status.StopPreview.PolicyRevision}
 			for _, move := range status.StopPreview.Moves {
-				next := sidecarModelProviderMove{model: sidecarShownText(move.Model)}
+				next := sidecarModelProviderMove{model: sidecarModelNameAndEffort(nil, move.Model)}
 				if move.Destination != nil {
 					next.provider, next.providerName = *move.Destination, sidecarShownText(sidecarModelProviderName(*move.Destination))
 				}
@@ -109,10 +109,10 @@ func sidecarModelOverrunsOf(items []*sidecar.ComputeOverrunItem) []*SidecarModel
 		row := &SidecarModelOverrunRow{
 			Key: item.ChargeId.String(), Provider: item.ProviderSlug, SettleMillis: item.SettleTimeMs,
 			AmountNanoUsd: item.AmountNanoUsd, OverrunNanoUsd: item.OverrunNanoUsd, LeftNanoUsd: item.AmountNanoUsd - item.OverrunNanoUsd,
-			Budget: item.BindingBudget, AgentName: sidecarComputePlainNameOf(item.AgentName), Model: sidecarShownText(item.CatalogId),
+			Budget: item.BindingBudget, AgentName: sidecarComputePlainNameOf(item.AgentName), Model: sidecarModelNameAndEffort(nil, item.CatalogId),
 		}
 		if item.DeclaredId != item.CatalogId {
-			row.AskedModel = sidecarShownText(item.DeclaredId)
+			row.AskedModel = sidecarModelNameAndEffort(nil, item.DeclaredId)
 		}
 		rows = append(rows, row)
 	}

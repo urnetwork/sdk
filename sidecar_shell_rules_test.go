@@ -164,13 +164,13 @@ func TestSidecarShellLanding(t *testing.T) {
 		},
 		{
 			"onboarding_widgets",
-			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}},
-			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}, once: true},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}, once: true},
 		},
 		{
 			"onboarding_offer",
-			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}},
-			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}, once: true},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}, once: true},
 		},
 		{
 			"provider_locations",
@@ -185,8 +185,8 @@ func TestSidecarShellLanding(t *testing.T) {
 		// the survey: the Support tab's screen today, Account's Settings in the shell (Q-UI-16)
 		{
 			"onboarding_feedback",
-			sidecarShellLanding{tabId: "account", screenIds: []string{"survey"}},
-			sidecarShellLanding{tabId: "account", screenIds: []string{"settings", "survey"}},
+			sidecarShellLanding{tabId: "support"},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"settings", "survey"}, once: true},
 		},
 		// what only the shell posts, still shown after it closed
 		{"support", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "support"}},
@@ -333,6 +333,7 @@ func TestSidecarShellRows(t *testing.T) {
 		"other_devices", "connected_services", "calendars",
 		"agents", "models", "memory", "default_mentor",
 		"provider", "blocked_locations", "balance_codes", "embed", "widgets", "extenders", "check_ip", "review",
+		"keep_running",
 		"survey",
 	})
 	// a group's rows are together, so an app titles each group once
@@ -342,7 +343,7 @@ func TestSidecarShellRows(t *testing.T) {
 			groupIds = append(groupIds, row.groupId)
 		}
 	}
-	connect.AssertEqual(t, groupIds, []string{"approvals", "privacy", "devices", "agents", "more", ""})
+	connect.AssertEqual(t, groupIds, []string{"approvals", "privacy", "devices", "agents", "more", "system", ""})
 }
 
 func TestSidecarShellBadge(t *testing.T) {

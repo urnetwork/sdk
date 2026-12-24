@@ -201,6 +201,8 @@ type SidecarMailComposeSnapshot struct {
 	Quote *SidecarMailQuote `json:"quote"`
 	// counts the times the form was filled in, each shown from the top of its text
 	StartNumber int64 `json:"start_number"`
+	// a link of a message filled it in, and not the person
+	FromLink bool `json:"from_link"`
 
 	// "" while none is chosen
 	From string `json:"from"`
@@ -254,6 +256,28 @@ type SidecarMailComposeSnapshot struct {
 	CanDiscard bool `json:"can_discard"`
 	// the files of the message sent on do not go along
 	LeavesFiles bool `json:"leaves_files"`
+	// The files that go along, those still being copied (AttachFile), and those that
+	// are missing since the message was closed meanwhile: none of these two go. One
+	// message takes FileMaxCount files of FilesMaxByteCount together, which the
+	// screen says before one is chosen
+	Files             *SidecarMailAttachedFileList `json:"files"`
+	FilesByteCount    int64                        `json:"files_byte_count"`
+	FileMaxCount      int                          `json:"file_max_count"`
+	FilesMaxByteCount int64                        `json:"files_max_byte_count"`
+	// a file can be attached now
+	CanAttach bool `json:"can_attach"`
+	// Only the device that has the mail sends files, and it is another: Receiver,
+	// "" where its name is not known
+	FilesOnReceiver bool   `json:"files_on_receiver"`
+	Receiver        string `json:"receiver"`
+	// a SidecarMailAttach* value for the last file that was not attached, and its
+	// name; "" for none
+	AttachErrorId   string `json:"attach_error_id"`
+	AttachErrorName string `json:"attach_error_name"`
+	// What is written here is there after the app closes: this device keeps it,
+	// sealed, and nothing but Send sends it. Where it is false, it is gone with the
+	// app
+	Kept bool `json:"kept"`
 
 	// nil while it did not go out
 	Sent *SidecarMailSent `json:"sent"`
@@ -302,6 +326,12 @@ type sidecarMailComposeSettings struct {
 	// How long the typing rests before the message is checked: 600 ms, longer than
 	// a pause between words.
 	CheckDelay time.Duration
+	// How long the typing rests before this device keeps the message: 1 s, which is
+	// the most a closed app loses.
+	KeepDelay time.Duration
+	// The longest the copying of one file takes: 10 minutes, for one that the
+	// system fetches from a cloud as it is read.
+	AttachTimeout time.Duration
 }
 
 func defaultSidecarMailComposeSettings() *sidecarMailComposeSettings {
@@ -309,6 +339,9 @@ func defaultSidecarMailComposeSettings() *sidecarMailComposeSettings {
 		View:       defaultSidecarViewSettings(),
 		Limits:     defaultSidecarMailComposeLimits(),
 		CheckDelay: 600 * time.Millisecond,
+		KeepDelay:  time.Second,
+
+		AttachTimeout: 10 * time.Minute,
 	}
 }
 
@@ -320,6 +353,8 @@ type sidecarMailComposeTarget struct {
 	messageId string
 	// the inbox it was opened from, "" for none
 	from string
+	// the link of that message that a new one is filled in from, 0 for none
+	link int
 }
 
 // A text the controller gave the app. count tells one from the next.
@@ -366,6 +401,8 @@ type SidecarMailComposeViewController struct {
 	messageRead sidecarRead
 	// held until the form was filled in from it
 	message *sidecarDeskMessage
+	// what the link asks for, held alike
+	linkMessage *SidecarMailLinkMessage
 	// the app's words for the quote, "" until it said them
 	quoteLine string
 
@@ -374,6 +411,8 @@ type SidecarMailComposeViewController struct {
 	begin       *sidecarMailForm
 	form        *sidecarMailForm
 	forwardFrom string
+	// the message it answers or sends on, "" for none
+	about       string
 	leavesFiles bool
 	textFull    bool
 	discarded   bool
@@ -386,6 +425,15 @@ type SidecarMailComposeViewController struct {
 	senderAsks sidecarViewAsks
 	// a sidecarMailSender* value
 	outsideSender string
+
+	keepAsks sidecarViewAsks
+
+	// copies the files one after another
+	attaches        sidecarViewSends
+	attaching       []*sidecarMailAttaching
+	attachCount     int
+	attachErrorId   string
+	attachErrorName string
 
 	checkAsks sidecarViewAsks
 	// what the last answer was for, and what it was
@@ -427,7 +475,7 @@ func newSidecarMailComposeViewController(
 func newSidecarMailComposeSnapshot(read *sidecarRead) *SidecarMailComposeSnapshot {
 	return &SidecarMailComposeSnapshot{
 		Kind: SidecarMailComposeNew, State: SidecarMailComposeStateReading, Read: read.snapshot(),
-		Froms: NewStringList(), Lines: NewSidecarMailSendLineList(),
+		Froms: NewStringList(), Lines: NewSidecarMailSendLineList(), Files: NewSidecarMailAttachedFileList(),
 	}
 }
 
@@ -479,6 +527,13 @@ func (self *SidecarMailComposeViewController) Write(from string) {
 	self.open(&sidecarMailComposeTarget{kind: SidecarMailComposeNew, from: from}, "")
 }
 
+// Opens a new message as a link of another asks for it, by the link's Number: its
+// addresses, subject and text, and nothing else it may name. The person sees that
+// it was the link's doing, and nothing is sent until they press Send.
+func (self *SidecarMailComposeViewController) WriteFromLink(messageId string, number int) {
+	self.open(&sidecarMailComposeTarget{kind: SidecarMailComposeNew, messageId: messageId, link: number}, "")
+}
+
 // Opens an answer to a message.
 func (self *SidecarMailComposeViewController) Reply(messageId string) {
 	self.open(&sidecarMailComposeTarget{kind: SidecarMailComposeReply, messageId: messageId}, "")
@@ -501,6 +556,7 @@ func (self *SidecarMailComposeViewController) open(target *sidecarMailComposeTar
 		}
 		self.target = target
 		self.kind = target.kind
+		self.about = target.messageId
 		if self.key = key; key == "" {
 			self.key = newSidecarMailSendKey()
 		}
@@ -627,6 +683,7 @@ func (self *SidecarMailComposeViewController) Send() {
 		if draft == nil || !self.canSend() {
 			return
 		}
+		draft.key = self.key
 		send := self.kept()
 		if draft.equal(self.checkedDraft) && !self.checkFailed {
 			send.outside = []string{}
@@ -664,6 +721,7 @@ func (self *SidecarMailComposeViewController) Discard() {
 			return
 		}
 		self.discarded = true
+		self.dropAttaching()
 		self.outbox.discard(self.key)
 	})
 }
@@ -734,10 +792,10 @@ func (self *SidecarMailComposeViewController) stop() {
 	self.showing = false
 	switch {
 	case self.form == nil || self.discarded || self.submitted:
-	case self.form.writtenSince(self.begin):
+	case self.written():
 		self.outbox.save(self.kept())
-	case self.send != nil && self.send.stage == SidecarMailOutboxDraft:
-		// the person emptied it
+	case self.send == nil || self.send.stage == SidecarMailOutboxDraft:
+		// the person emptied it, perhaps after it was kept once
 		self.outbox.discard(self.key)
 	}
 }
@@ -745,9 +803,12 @@ func (self *SidecarMailComposeViewController) stop() {
 // The member changed: what they wrote is nobody else's.
 func (self *SidecarMailComposeViewController) leave() {
 	self.message = nil
+	self.linkMessage = nil
 	self.begin = nil
 	self.form = nil
 	self.send = nil
+	self.dropAttaching()
+	self.attachErrorId, self.attachErrorName = "", ""
 	self.checkedDraft = nil
 	self.checked = nil
 	self.outsideSender = sidecarMailSenderUnknown
@@ -757,9 +818,29 @@ func (self *SidecarMailComposeViewController) leave() {
 	self.fields = [sidecarMailFieldCount]sidecarMailTyped{}
 }
 
-// The message as the Outbox is to hold it.
+// No file still being copied joins the message.
+func (self *SidecarMailComposeViewController) dropAttaching() {
+	for _, attaching := range self.attaching {
+		attaching.removed = true
+		attaching.cancel()
+	}
+	self.attaching = nil
+}
+
+// Whether there is anything of the person's to keep: words, files, or one that is
+// still being copied.
+func (self *SidecarMailComposeViewController) written() bool {
+	return self.form.writtenSince(self.begin) || 0 < len(self.attaching)
+}
+
+// The message as the Outbox is to hold it. A file that is still being copied is
+// missing from it until it is there.
 func (self *SidecarMailComposeViewController) kept() *sidecarMailSend {
-	return &sidecarMailSend{key: self.key, kind: self.kind, form: self.form.enter(), leavesFiles: self.leavesFiles}
+	form := self.form.enter()
+	for _, attaching := range self.attaching {
+		form.missing = append(slices.Clip(form.missing), attaching.name)
+	}
+	return &sidecarMailSend{key: self.key, kind: self.kind, form: form, about: self.about, leavesFiles: self.leavesFiles}
 }
 
 func (self *SidecarMailComposeViewController) followDesk() {
@@ -787,20 +868,46 @@ func (self *SidecarMailComposeViewController) readMessage(asked bool) {
 	if self.target == nil || self.target.messageId == "" || self.message != nil || self.form != nil || !self.showing {
 		return
 	}
-	id := self.target.messageId
+	target := self.target
+	type answered struct {
+		message     *sidecarDeskMessage
+		linkMessage *SidecarMailLinkMessage
+	}
 	self.messageRead.begin(asked)
-	sidecarViewAsk(self.sidecarView, &self.messageAsks, func(ctx context.Context) (*sidecarDeskMessage, error) {
-		return self.source.readMessage(ctx, id)
-	}, func(message *sidecarDeskMessage, err error) {
+	sidecarViewAsk(self.sidecarView, &self.messageAsks, func(ctx context.Context) (*answered, error) {
+		message, err := self.source.readMessage(ctx, target.messageId)
+		if err != nil || message == nil || target.link == 0 {
+			return &answered{message: message}, err
+		}
+		linkMessage, err := self.readLink(ctx, target)
+		if err != nil || linkMessage == nil {
+			return &answered{}, err
+		}
+		return &answered{message: message, linkMessage: linkMessage}, nil
+	}, func(answer *answered, err error) {
 		if err != nil {
 			self.messageRead.fail(err, time.Time{})
 		} else {
-			self.messageRead.answer(message == nil)
-			self.message = message
+			self.messageRead.answer(answer.message == nil)
+			self.message = answer.message
+			self.linkMessage = answer.linkMessage
 		}
 		self.startForm()
 		self.workOut()
 	})
+}
+
+// What the link that was opened asks for, nil where the message has none such.
+func (self *SidecarMailComposeViewController) readLink(ctx context.Context, target *sidecarMailComposeTarget) (*SidecarMailLinkMessage, error) {
+	source, ok := self.source.(sidecarMailSentSource)
+	if !ok {
+		return nil, nil
+	}
+	sent, err := source.readSent(ctx, target.messageId)
+	if err != nil || sent == nil || sent.link(target.link) == nil {
+		return nil, err
+	}
+	return sent.link(target.link).MailTo, nil
 }
 
 // An answer to this message cannot be written.
@@ -816,10 +923,22 @@ func (self *SidecarMailComposeViewController) startForm() {
 	limits := self.settings.Limits
 	switch self.target.kind {
 	case SidecarMailComposeNew:
-		if self.desk.current().book == nil {
+		switch {
+		case self.desk.current().book == nil:
 			return
+		case self.target.link == 0:
+			self.form = &sidecarMailForm{}
+		case self.linkMessage == nil:
+			return
+		default:
+			self.form = limits.linkForm(self.linkMessage)
+			if self.message.mail.category() == "" {
+				// the sender knows this address, and learns no other
+				self.forwardFrom = self.message.mail.address
+			}
+			self.message = nil
+			self.linkMessage = nil
 		}
-		self.form = &sidecarMailForm{}
 	case SidecarMailComposeReply, SidecarMailComposeForward:
 		if self.message == nil || self.quoteLine == "" || self.fromCategory() {
 			return
@@ -843,6 +962,7 @@ func (self *SidecarMailComposeViewController) startForm() {
 		self.kind = self.send.kind
 		self.form = self.send.form
 		self.leavesFiles = self.send.leavesFiles
+		self.about = self.send.about
 	}
 	self.startNumber += 1
 	self.begin = self.form
@@ -903,11 +1023,38 @@ func (self *SidecarMailComposeViewController) edit(change func(form *sidecarMail
 		self.outbox.save(self.kept())
 	}
 	self.askCheck(self.settings.CheckDelay)
+	self.askKeep()
+}
+
+// Has the device keep the message as it is once the typing rests, since an app in
+// the background may end without a word. No list has it while it is written here.
+func (self *SidecarMailComposeViewController) askKeep() {
+	if !self.outbox.current().keeps {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.keepAsks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, self.settings.KeepDelay)
+	}, func(_ bool, err error) {
+		if err == nil {
+			self.keepNow()
+		}
+	})
+}
+
+// Has the device keep the message as it is. Once the screen is gone a list has it.
+func (self *SidecarMailComposeViewController) keepNow() {
+	if !self.outbox.current().keeps || self.form == nil || self.locked() || self.discarded || !self.written() ||
+		self.send != nil && self.send.stage == SidecarMailOutboxNotSent {
+		return
+	}
+	kept := self.kept()
+	kept.open = self.showing
+	self.outbox.save(kept)
 }
 
 // Whether what is written, or being typed, is other than in a form before.
 func (self *sidecarMailForm) changedFrom(before *sidecarMailForm) bool {
-	return self.subject != before.subject || self.text != before.text ||
+	return self.subject != before.subject || self.text != before.text || !sidecarMailFilesEqual(self.files, before.files) || !slices.Equal(self.missing, before.missing) ||
 		!self.to.equal(before.to) || !self.cc.equal(before.cc) || !self.bcc.equal(before.bcc)
 }
 
@@ -916,7 +1063,7 @@ func (self *SidecarMailComposeViewController) locked() bool {
 }
 
 func (self *SidecarMailComposeViewController) canSend() bool {
-	return self.form != nil && !self.submitted && (self.send == nil || self.send.stage == SidecarMailOutboxDraft ||
+	return self.form != nil && !self.submitted && len(self.attaching) == 0 && len(self.form.missing) == 0 && (self.send == nil || self.send.stage == SidecarMailOutboxDraft ||
 		self.send.stage == SidecarMailOutboxNotSent || self.send.stage == SidecarMailOutboxWaiting) && self.form.draft(self.settings.Limits) != nil
 }
 
@@ -934,6 +1081,9 @@ func (self *SidecarMailComposeViewController) askCheck(delay time.Duration) {
 		return
 	}
 	draft := self.form.draft(self.settings.Limits)
+	if draft != nil {
+		draft.key = self.key
+	}
 	if draft == nil {
 		// nothing that could be sent: nothing is said of it
 		self.checkedDraft = nil
@@ -1035,7 +1185,7 @@ func (self *SidecarMailComposeViewController) fill(texts [sidecarMailFieldCount]
 func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapshot {
 	desk := self.desk.current()
 	read := &desk.bookRead
-	if self.form == nil && self.target != nil && self.target.messageId != "" && (read.hidden == "" || self.messageRead.answered) {
+	if self.form == nil && self.target != nil && self.target.messageId != "" && self.linkMessage == nil && (read.hidden == "" || self.messageRead.answered) {
 		read = &self.messageRead
 	}
 	snapshot := newSidecarMailComposeSnapshot(read)
@@ -1054,7 +1204,7 @@ func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapsho
 		snapshot.State = SidecarMailComposeStateGone
 	case self.fromCategory():
 		snapshot.State = SidecarMailComposeStateFromCategory
-	case self.message != nil:
+	case self.message != nil && self.target.link == 0:
 		sender := sidecarDeskSenderOf(self.message.mail.from)
 		snapshot.Quote = &SidecarMailQuote{
 			Kind: self.kind, SenderName: sender.name, SenderAddress: sender.address, TimeMillis: self.message.mail.timeMillis,
@@ -1099,6 +1249,9 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 	snapshot.RecipientMaxCount = limits.RecipientMaxCount
 	snapshot.TextFull = self.textFull
 	snapshot.LeavesFiles = self.leavesFiles
+	self.showFiles(snapshot)
+	snapshot.Kept = self.outbox.current().keeps && (self.send == nil || !self.send.unkept)
+	snapshot.FromLink = self.target.link != 0
 	snapshot.OffersSendWhenApproved = desk.choice.offered
 	snapshot.SendWhenApproved = desk.choice.on
 

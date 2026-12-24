@@ -288,7 +288,7 @@ func (self *testMailOutbox) check(what string, want string) {
 func TestMailOutboxSendsOnceAndFollows(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		box := newTestMailOutbox(t, ctx)
-		box.post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued)
+		box.post.do(func() { box.post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued) })
 		box.press("1", "t", false)
 		// a second press while it is on its way is the same message
 		box.press("1", "t", false)
@@ -374,7 +374,7 @@ func TestMailOutboxSendsOnTheApprovalAskedFor(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		box := newTestMailOutbox(t, ctx)
 		box.press("1", "t", true)
-		posted := box.post.sends[0]
+		posted := testMailHeld(box.post, &box.post.sends)[0]
 		box.act(func() { posted.pending("approval") })
 		box.check("it waits", "1:t:on_approval")
 		// an approval that is used already cannot be taken back
@@ -404,7 +404,7 @@ func TestMailOutboxWaitsForNoWithdrawal(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		box := newTestMailOutbox(t, ctx)
 		box.press("1", "t", true)
-		first := box.post.sends[0]
+		first := testMailHeld(box.post, &box.post.sends)[0]
 		box.act(func() { first.pending("approval") })
 		box.post.do(func() { box.post.withdrawDelay = 5 * time.Second })
 		box.edit("1")
@@ -419,8 +419,8 @@ func TestMailOutboxWaitsForNoWithdrawal(t *testing.T) {
 		}
 		box.act()
 		box.check("withdrawn", "2:other:draft 1:t:draft")
-		if held := box.current().find("1"); held.withdrawing || len(box.post.withdrawn) != 1 {
-			t.Errorf("it was withdrawn %d times", len(box.post.withdrawn))
+		if held := box.current().find("1"); held.withdrawing || len(testMailHeld(box.post, &box.post.withdrawn)) != 1 {
+			t.Errorf("it was withdrawn %d times", len(testMailHeld(box.post, &box.post.withdrawn)))
 		}
 		// the answer of the send that was withdrawn is nobody's
 		box.post.answer(t, nil)
@@ -430,7 +430,7 @@ func TestMailOutboxWaitsForNoWithdrawal(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		box := newTestMailOutbox(t, ctx)
 		box.press("1", "t", true)
-		posted := box.post.sends[0]
+		posted := testMailHeld(box.post, &box.post.sends)[0]
 		box.act(func() { posted.pending("approval") })
 		box.post.do(func() {
 			box.post.withdrawDelay = 5 * time.Second
@@ -449,7 +449,7 @@ func TestMailOutboxWaitsForNoWithdrawal(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		box := newTestMailOutbox(t, ctx)
 		box.press("1", "t", true)
-		posted := box.post.sends[0]
+		posted := testMailHeld(box.post, &box.post.sends)[0]
 		box.act(func() { posted.pending("approval") })
 		box.post.do(func() { box.post.withdrawDelay = 5 * time.Second })
 		box.discard("1")
@@ -466,7 +466,7 @@ func TestMailOutboxWaitsForNoWithdrawal(t *testing.T) {
 		for _, key := range []string{"1", "2", "3"} {
 			box.press(key, "t", true)
 		}
-		posted := slices.Clone(box.post.sends)
+		posted := slices.Clone(testMailHeld(box.post, &box.post.sends))
 		box.act(func() {
 			for i, send := range posted {
 				send.pending(fmt.Sprint(i + 1))
@@ -478,8 +478,7 @@ func TestMailOutboxWaitsForNoWithdrawal(t *testing.T) {
 		})
 		time.Sleep(7 * time.Second)
 		synctest.Wait()
-		slices.Sort(box.post.withdrawn)
-		if withdrawn := strings.Join(box.post.withdrawn, " "); withdrawn != "1 2 3" {
+		if withdrawn := strings.Join(slices.Sorted(slices.Values(testMailHeld(box.post, &box.post.withdrawn))), " "); withdrawn != "1 2 3" {
 			t.Errorf("seven seconds after the sign-out %q are withdrawn", withdrawn)
 		}
 		box.check("signed out", "")
@@ -563,7 +562,7 @@ func TestMailOutboxKnowsWhatStayedInside(t *testing.T) {
 func TestMailOutboxOutlivesASidecar(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		box := newTestMailOutbox(t, ctx)
-		box.post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued)
+		box.post.do(func() { box.post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued) })
 		box.post.outcomes["SEND-2"] = testMailOutcome(SidecarMailOutcomeSent)
 		box.post.outcomes["SEND-3"] = testMailOutcome(SidecarMailOutcomeQueued)
 		for _, key := range []string{"1", "2"} {
@@ -607,7 +606,7 @@ func TestMailOutboxIsOneMembers(t *testing.T) {
 		box.keepDraft("1", "words")
 		box.press("2", "t", true)
 		box.press("3", "t", true)
-		waiting, asked := box.post.sends[0], box.post.sends[1]
+		waiting, asked := testMailHeld(box.post, &box.post.sends)[0], testMailHeld(box.post, &box.post.sends)[1]
 		box.act(func() { waiting.pending("2") })
 		box.post.do(func() { box.post.left = true })
 		box.press("4", "t", false)
@@ -617,8 +616,7 @@ func TestMailOutboxIsOneMembers(t *testing.T) {
 		}
 		// one whose wait is heard of late is withdrawn too
 		box.act(func() { asked.pending("3") })
-		slices.Sort(box.post.withdrawn)
-		if withdrawn := strings.Join(box.post.withdrawn, " "); withdrawn != "2 3" {
+		if withdrawn := strings.Join(slices.Sorted(slices.Values(testMailHeld(box.post, &box.post.withdrawn))), " "); withdrawn != "2 3" {
 			t.Errorf("it withdrew %q", withdrawn)
 		}
 		box.post.answer(t, nil)
@@ -634,16 +632,16 @@ func TestMailOutboxTakesBackAnApprovalByItself(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		box := newTestMailOutbox(t, ctx)
 		box.press("1", "t", true)
-		posted := box.post.sends[0]
+		posted := testMailHeld(box.post, &box.post.sends)[0]
 		box.act(func() { posted.pending("1") })
 		time.Sleep(time.Hour)
-		if len(box.post.withdrawn) != 0 {
-			t.Errorf("it withdrew %q of a member who is signed in", box.post.withdrawn)
+		if len(testMailHeld(box.post, &box.post.withdrawn)) != 0 {
+			t.Errorf("it withdrew %q of a member who is signed in", testMailHeld(box.post, &box.post.withdrawn))
 		}
 		box.post.do(func() { box.post.left = true })
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if withdrawn := strings.Join(box.post.withdrawn, " "); withdrawn != "1" {
+		if withdrawn := strings.Join(testMailHeld(box.post, &box.post.withdrawn), " "); withdrawn != "1" {
 			t.Errorf("it withdrew %q", withdrawn)
 		}
 		box.post.answer(t, nil)
@@ -705,7 +703,7 @@ func TestMailOutboxScreen(t *testing.T) {
 			return snapshot
 		}
 		check("empty", 0, "", "")
-		box.post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued)
+		box.post.do(func() { box.post.outcomes["SEND-1"] = testMailOutcome(SidecarMailOutcomeQueued) })
 		box.keepDraft("1", "t")
 		box.press("2", "t", false)
 		check("two", 2, SidecarMailOutboxDraft, "2:sending 1:draft")

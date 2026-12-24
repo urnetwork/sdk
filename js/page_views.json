@@ -1,6 +1,37 @@
 {
+  "privacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
+  "runPrivacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "erase": "a run's card has no saved secret",
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
+  },
+  "harnessThread": {
+    "unversioned": [
+      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
+      "respondUi", "setAtNewest", "steer"
+    ]
+  },
+  "sessionThread": {
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "left_out": {
+      "abort": "this browser's agents are told by the harness operations",
+      "followUp": "this browser's agents are told by the harness operations",
+      "prompt": "this browser's agents are told by the harness operations",
+      "respondUi": "this browser's agents are told by the harness operations",
+      "steer": "this browser's agents are told by the harness operations"
+    }
   },
   "mailReceiving": {
     "unversioned": ["ask", "refresh"]
@@ -13,7 +44,7 @@
     "lists": {"items.list": "items.rows"}
   },
   "storage": {
-    "unversioned": ["dismissNotice", "refresh"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh"],
     "left_out": {
       "getCapEffect": "a browser's cap is the core's own",
       "saveCap": "a browser's cap is the core's own",
@@ -25,7 +56,8 @@
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
-      "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "setVisible", "showUnread", "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "handOver",
       "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents"
     ],
     "left_out": {

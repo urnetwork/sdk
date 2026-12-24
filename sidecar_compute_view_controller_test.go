@@ -241,6 +241,30 @@ func TestSidecarComputeViewOpensWithOneReadOfEach(t *testing.T) {
 	})
 }
 
+// Promotional credit is a part of the balance, so it is never shown as more than
+// there is of it.
+func TestSidecarComputeViewPromoIsPartOfTheBalance(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			balance int64
+			promo   int64
+			shown   int64
+		}{
+			{balance: 12_400_000_000, promo: 2_000_000_000, shown: 2_000_000_000},
+			{balance: 900_000_000, promo: 2_000_000_000, shown: 900_000_000},
+			{balance: -40_000_000, promo: 2_000_000_000},
+			{balance: 900_000_000},
+		} {
+			source := newTestComputeViewSource()
+			source.accountRead = &sidecarComputeAccount{version: 1, state: "active", balanceNanoUsd: test.balance, promoNanoUsd: test.promo, indexerDaysLeft: -1}
+			vc, _ := openTestComputeView(ownerCtx, t, source)
+			sidecarViewSettle()
+			snapshot := vc.GetSnapshot()
+			connect.AssertEqual(t, []int64{snapshot.BalanceNanoUsd, snapshot.PromoNanoUsd}, []int64{test.balance, test.shown})
+		}
+	})
+}
+
 // One failed read hides no other part, and never what pays.
 func TestSidecarComputeViewFailedBalanceHidesNothingElse(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -504,4 +528,19 @@ func TestSidecarComputeViewWindow(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Days.Len(), 3)
 		connect.AssertEqual(t, source.counted("spend:model"), 2)
 	})
+}
+
+// The model rows of the balance read as the model screens do, and one model at
+// two sellers stays two rows that can be told apart.
+func TestSidecarComputeModelRowNames(t *testing.T) {
+	list := NewSidecarComputeSpendRowList()
+	for _, name := range []string{"chutes-qwen3.8-27b-tee", "engy-glm-5.2", "saygm-glm-5.2", "local", ""} {
+		list.Add(&SidecarComputeSpendRow{Key: name, Name: name})
+	}
+	list.nameModels()
+	names := []string{}
+	for _, row := range list.getAll() {
+		names = append(names, row.Name)
+	}
+	connect.AssertEqual(t, names, []string{"Qwen3.8 27B", "engy-glm-5.2", "saygm-glm-5.2", "local", ""})
 }

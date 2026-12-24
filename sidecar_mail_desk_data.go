@@ -12,6 +12,8 @@ package sdk
 // never 0.
 
 import (
+	"cmp"
+	"iter"
 	"slices"
 	"strings"
 	"unicode"
@@ -476,6 +478,81 @@ func (self *sidecarDeskBook) category(label string) *sidecarDeskCategory {
 	return nil
 }
 
+// What opens logins with no category to open them from, where a category's label
+// does (SidecarMailCategoryViewController.ShowCategory): one of them, by its
+// entry's id after the first, and all of them. No label is either: each ends in
+// four digits after a hyphen (DESIGN.md §15.9).
+const (
+	sidecarMailLoginKey  = "login:"
+	sidecarMailLoginsKey = "logins"
+)
+
+func sidecarMailLoginsKeyed(key string) bool {
+	return key == sidecarMailLoginsKey || strings.HasPrefix(key, sidecarMailLoginKey)
+}
+
+// One of the category's logins, burned where the category is.
+func (self *sidecarDeskCategory) loginOf(site *sidecarDeskSite) *sidecarDeskSite {
+	if self.state != sidecarDeskCategoryBurned || site.burned {
+		return site
+	}
+	burned := *site
+	burned.burned = true
+	return &burned
+}
+
+// Each login there is, first those under no category. One of a burned category is
+// burned.
+func (self *sidecarDeskBook) logins() iter.Seq[*sidecarDeskSite] {
+	return func(yield func(site *sidecarDeskSite) bool) {
+		if self == nil {
+			return
+		}
+		for _, site := range self.entries {
+			if !yield(site) {
+				return
+			}
+		}
+		for _, category := range self.categories {
+			for _, site := range category.sites {
+				if !yield(category.loginOf(site)) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// What a login's key opens in a category's place, nil where the login is gone. It
+// has no address, so nothing of it is paused, burned, rotated or received.
+func (self *sidecarDeskBook) keyedLogins(key string) *sidecarDeskCategory {
+	keyed := &sidecarDeskCategory{label: key, state: SidecarMailCategoryLogins}
+	if key == sidecarMailLoginsKey {
+		keyed.sites = self.entries
+		return keyed
+	}
+	if self.misses(sidecarDeskPartVault) {
+		// whether it is gone is not known
+		return keyed
+	}
+	entryId := strings.TrimPrefix(key, sidecarMailLoginKey)
+	for _, site := range self.entries {
+		if site.entryId == entryId {
+			keyed.sites = []*sidecarDeskSite{site}
+			return keyed
+		}
+	}
+	for _, category := range self.categories {
+		for _, site := range category.sites {
+			if site.entryId == entryId {
+				keyed.sites = []*sidecarDeskSite{category.loginOf(site)}
+				return keyed
+			}
+		}
+	}
+	return nil
+}
+
 func (self *sidecarDeskBook) preference(address string) *sidecarDeskPreference {
 	if self == nil {
 		return nil
@@ -658,8 +735,25 @@ func (self *sidecarDeskSite) name() string {
 	return sidecarMailLine(strings.TrimPrefix(host, "www."))
 }
 
-// What a category is called: its first site's name, else its label.
+// What a search of the logins looks through.
+func (self *sidecarDeskSite) words() []string {
+	return append(slices.Clone(self.urls), self.title, self.username, self.address)
+}
+
+func (self *sidecarDeskSite) matches(query string) bool {
+	return sidecarMailMatches(query, self.words()...)
+}
+
+// What a category is called: its first site's name, else its label. A login with
+// no category is called by its name, else by who signs in, and all of them by "".
 func (self *sidecarDeskCategory) name() string {
+	if self.state == SidecarMailCategoryLogins {
+		if self.label == sidecarMailLoginsKey || len(self.sites) == 0 {
+			return ""
+		}
+		site := self.sites[0]
+		return cmp.Or(site.name(), sidecarMailLine(site.username), site.address)
+	}
 	for _, site := range self.sites {
 		if name := site.name(); name != "" && !site.burned {
 			return name

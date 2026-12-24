@@ -228,7 +228,7 @@ func TestSidecarModelProvidersShowWhatWaitsFirst(t *testing.T) {
 		// one asked for
 		connect.AssertEqual(t, asks.Latest, &SidecarModelOverrunRow{
 			Key: asks.Latest.Key, Provider: "saygm", SettleMillis: testProviderMillis, AmountNanoUsd: 2_000_000_000, OverrunNanoUsd: 1_950_000_000,
-			LeftNanoUsd: 50_000_000, Budget: "agent_day", AgentName: "build-helper", Model: "deepseek-r2", AskedModel: "deepseek-v4.1-flash",
+			LeftNanoUsd: 50_000_000, Budget: "agent_day", AgentName: "build-helper", Model: "DeepSeek R2", AskedModel: "DeepSeek V4.1 Flash",
 		})
 		connect.AssertEqual(t, source.counted("overruns"), 0)
 
@@ -332,7 +332,7 @@ func TestSidecarModelProvidersAnswerWhatWasShown(t *testing.T) {
 		review := vc.GetSnapshot().Review
 		connect.AssertEqual(t, []any{review.Name, review.Answer, review.MoveCount, review.StopCount}, []any{"SayGM", SidecarModelProviderStop, 1, 1})
 		connect.AssertEqual(t, []SidecarModelProviderMove{*review.Moves.Get(0), *review.Moves.Get(1)}, []SidecarModelProviderMove{
-			{Model: "saygm-glm-5.2-low", Destination: "Engy"}, {Model: "saygm-glm-5.2-high"},
+			{Model: "GLM-5.2 · low", Destination: "Engy"}, {Model: "GLM-5.2 · high"},
 		})
 
 		// the network's rules changed while it was read

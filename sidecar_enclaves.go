@@ -105,20 +105,24 @@ func (self *SidecarEnclaves) List() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		result := &sidecarEnclaveList{}
-		if self.args.local != nil {
-			result.Cards, err = self.args.local.EnclaveSummaries(ctx, "", "")
-		} else {
-			err = self.args.remote.call(ctx, "enclave.list", &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}, false, result)
-		}
+		cards, err := self.summaries(ctx)
 		if err != nil {
 			return "", err
 		}
-		if result.Cards == nil {
-			result.Cards = []*sidecar.EnclaveSummary{}
+		if cards == nil {
+			cards = []*sidecar.EnclaveSummary{}
 		}
-		return sidecarEnclaveJson(result.Cards)
+		return sidecarEnclaveJson(cards)
 	})
+}
+
+func (self *SidecarEnclaves) summaries(ctx context.Context) ([]*sidecar.EnclaveSummary, error) {
+	if self.args.local != nil {
+		return self.args.local.EnclaveSummaries(ctx, "", "")
+	}
+	result := &sidecarEnclaveList{}
+	err := self.args.remote.call(ctx, "enclave.list", &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}, false, result)
+	return result.Cards, err
 }
 
 // The verified catalog on this network. A machine read starts neither

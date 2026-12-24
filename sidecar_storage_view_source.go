@@ -11,6 +11,7 @@ import (
 
 type sidecarStoragePageSource struct {
 	sidecarStorageCoreSource
+	sidecarStorageRepositoriesSource
 }
 
 // Opens Account > Storage for the member signed in to api. It shows nothing once
@@ -19,7 +20,7 @@ func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewCont
 	return newSidecarStorageViewController(
 		self.Support().ctx(),
 		newSidecarViewMember(self, api),
-		&sidecarStoragePageSource{sidecarStorageCoreSource{owner: self}},
+		&sidecarStoragePageSource{sidecarStorageCoreSource{owner: self}, sidecarStorageRepositoriesSource{owner: self}},
 		defaultSidecarViewSettings(),
 	)
 }
@@ -41,7 +42,9 @@ func sidecarStorageReadingOf(view *sidecarStorageView) *sidecarStorageReading {
 		exportDir: view.exportDir,
 	}
 	for _, part := range view.Unavailable {
-		reading.unreadPartIds = append(reading.unreadPartIds, part.Part)
+		if !part.isAnswer() {
+			reading.unreadPartIds = append(reading.unreadPartIds, part.Part)
+		}
 	}
 	if view.backupHosted && status.Mode == SidecarStorageStoreIsland && status.HolderThis && !status.Clearable {
 		reading.backup = &SidecarStorageBackup{
@@ -83,7 +86,7 @@ func (self *sidecarStoragePageSource) setBackup(ctx context.Context, on bool) (*
 
 // See sidecarStorageViewSource. How it goes is in the reading.
 func (self *sidecarStoragePageSource) export(dir string) {
-	if storage := self.owner.Storage(); storage != nil {
+	if storage := self.sidecarStorageCoreSource.owner.Storage(); storage != nil {
 		storage.Export(dir, nil)
 	}
 }

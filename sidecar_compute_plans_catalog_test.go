@@ -161,7 +161,6 @@ func TestSidecarComputeCatalogReadsAroundAPlanItDoesNotKnow(t *testing.T) {
 
 	for i, change := range []func(catalog *sidecarComputeCatalog){
 		func(catalog *sidecarComputeCatalog) { catalog.plans[5].plan = "ultra" },
-		func(catalog *sidecarComputeCatalog) { catalog.plans[4].monthNanoUsd = 0 },
 		func(catalog *sidecarComputeCatalog) { catalog.plans[4].monthNanoUsd = -1 },
 		func(catalog *sidecarComputeCatalog) { catalog.plans[4].computeCredits = 0 },
 		func(catalog *sidecarComputeCatalog) { catalog.plans[4].tier = "pro" },
@@ -173,6 +172,57 @@ func TestSidecarComputeCatalogReadsAroundAPlanItDoesNotKnow(t *testing.T) {
 		}
 		connect.AssertEqual(t, changed.planReason(testComputeDirect, "mini"), SidecarComputeReasonNone)
 	}
+}
+
+// A plan can come without a price, where the service has none to say. It stays in
+// the list, is never called free, and is not sold. The others sell on.
+func TestSidecarComputePlansWithoutAPriceStay(t *testing.T) {
+	without := func(plans ...string) func(catalog *sidecarComputeCatalog) {
+		return func(catalog *sidecarComputeCatalog) {
+			for i := range catalog.plans {
+				if slices.Contains(plans, catalog.plans[i].plan) {
+					catalog.plans[i].monthNanoUsd = 0
+				}
+			}
+		}
+	}
+	catalog := testComputeCatalog().testWith(without("network_pro", "pro", "team")).readable()
+	states := map[string]string{}
+	for i := range catalog.plans {
+		states[catalog.plans[i].plan] = catalog.plans[i].priceState()
+	}
+	connect.AssertEqual(t, states, map[string]string{
+		"community": SidecarComputePriceFree, "network_pro": SidecarComputePriceMissing, "team": SidecarComputePriceMissing,
+		"mini": SidecarComputePriceMonth, "pro": SidecarComputePriceMissing, "ultra": SidecarComputePriceMonth,
+	})
+	paid := testComputeCatalog().testPaid("mini", "stripe")
+	for i, test := range []struct {
+		catalog *sidecarComputeCatalog
+		plan    string
+		reason  string
+	}{
+		{catalog: catalog, plan: "mini"},
+		{catalog: catalog, plan: "ultra"},
+		{catalog: catalog, plan: "pro", reason: SidecarComputeReasonNoPrice},
+		{catalog: catalog, plan: "team", reason: SidecarComputeReasonNoPlan},
+		// what isn't known to be larger is not sold as larger
+		{catalog: paid.testWith(without("mini")).readable(), plan: "ultra", reason: SidecarComputeReasonNoPrice},
+		{catalog: paid.testWith(without("pro")).readable(), plan: "pro", reason: SidecarComputeReasonNoPrice},
+		{catalog: paid.testWith(without("pro")).readable(), plan: "ultra"},
+		// one who may not buy still asks for it
+		{
+			catalog: catalog.testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false }), plan: "pro",
+			reason: SidecarComputeReasonMayNotBuy,
+		},
+	} {
+		if reason := test.catalog.planReason(testComputeDirect, test.plan); reason != test.reason {
+			t.Errorf("case %d: %q for %q, want %q", i, reason, test.plan, test.reason)
+		}
+		if test.reason == SidecarComputeReasonNoPrice {
+			connect.AssertEqual(t, test.catalog.changeNanoUsd(testComputeDirect, test.plan), int64(0))
+		}
+	}
+	connect.AssertEqual(t, catalog.suggested(testComputeDirect, "pro"), "mini")
 }
 
 // A press is for the plan, price, network and paid period it was drawn with.

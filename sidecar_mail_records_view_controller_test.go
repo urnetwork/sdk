@@ -25,6 +25,7 @@ type testMailDomains struct {
 	preview   *sidecarDeskRecords
 	host      *sidecarDeskMailHost
 	step      *sidecarDeskPolicyStep
+	stepErr   error
 	change    *sidecarDeskDomainChange
 	page      *sidecarDeskDomainChange
 	recordErr error
@@ -192,7 +193,22 @@ func (self *testMailDomains) previewStep(ctx context.Context, domain string) (*s
 	self.read("step")
 	self.lock.Lock()
 	defer self.lock.Unlock()
+	if self.stepErr != nil {
+		return nil, self.stepErr
+	}
 	return self.step, nil
+}
+
+func (self *testMailDomains) readCount(what string) int {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	count := 0
+	for _, read := range self.reads {
+		if read == what {
+			count += 1
+		}
+	}
+	return count
 }
 
 func (self *testMailDomains) copyStep(ctx context.Context, domain string, challenge string) (*sidecarDeskPolicyStep, error) {
@@ -789,12 +805,11 @@ func TestMailPolicyIsManagedAndLetGo(t *testing.T) {
 	})
 }
 
+// The step up is suggested by itself (TM10), and shows once there is one.
 func TestMailPolicyStepIsApprovedInTime(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		domains := newTestMailDomains(testMailShopRecords())
 		records := openTestMailRecords(ctx, domains, testMailCustom)
-		records.OpenStep()
-		sidecarViewSettle()
 		step := records.GetSnapshot().Page.Step
 		if step == nil || step.Id != "s1" || step.Current != "none" || step.Next != "quarantine" || step.Record != "" {
 			t.Fatalf("the step is %+v", step)
@@ -808,12 +823,15 @@ func TestMailPolicyStepIsApprovedInTime(t *testing.T) {
 			t.Fatalf("approved it is %+v", step)
 		}
 
-		records.CloseStep()
-		records.OpenStep()
+		// one that is not approved in its time is another when it is looked at again
+		records.Refresh()
 		sidecarViewSettle()
+		domains.do(func() {
+			domains.step = &sidecarDeskPolicyStep{current: "none", next: "quarantine", challenge: "s2"}
+		})
 		time.Sleep(5 * time.Minute)
 		sidecarViewSettle()
-		if step := records.GetSnapshot().Page.Step; !step.None || step.Id != "" {
+		if step := records.GetSnapshot().Page.Step; step == nil || step.Id != "s2" || step.Loading || step.None {
 			t.Fatalf("after its time it is %+v", step)
 		}
 		records.CopyStep("s1")
@@ -822,13 +840,108 @@ func TestMailPolicyStepIsApprovedInTime(t *testing.T) {
 	})
 }
 
+// Most domains have no step to take, and why is not known: nothing is said of it,
+// and it is not looked for again and again.
+func TestMailPolicyStepSaysNothingWhereThereIsNone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains(testMailShopRecords())
+		domains.stepErr = &sidecarReadError{offline: true}
+		records := openTestMailRecords(ctx, domains, testMailCustom)
+		if step := records.GetSnapshot().Page.Step; step != nil {
+			t.Fatalf("the step is %+v", step)
+		}
+		if count := domains.readCount("step"); count != 1 {
+			t.Fatalf("it was looked for %d times", count)
+		}
+		time.Sleep(time.Hour)
+		sidecarViewSettle()
+		if count := domains.readCount("step"); count != 1 {
+			t.Fatalf("within the hour it was looked for %d times", count)
+		}
+		// one who asks is told
+		records.OpenStep()
+		sidecarViewSettle()
+		if step := records.GetSnapshot().Page.Step; step == nil || !step.None || step.Loading || step.Id != "" {
+			t.Fatalf("asked for it is %+v", step)
+		}
+	})
+}
+
+// A step that was put away stays so over a read, until the page is shown again.
+func TestMailPolicyStepStaysPutAway(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains(testMailShopRecords())
+		records := openTestMailRecords(ctx, domains, testMailCustom)
+		records.CloseStep()
+		records.CopyStep("s1")
+		records.Refresh()
+		sidecarViewSettle()
+		domains.checkWrites(t)
+		if step := records.GetSnapshot().Page.Step; step != nil {
+			t.Fatalf("put away it is %+v", step)
+		}
+		records.Stop()
+		records.Start()
+		sidecarViewSettle()
+		if step := records.GetSnapshot().Page.Step; step == nil || step.Id != "s1" {
+			t.Fatalf("shown again it is %+v", step)
+		}
+		records.CloseStep()
+		records.ShowDomain("")
+		records.ShowDomain(testMailCustom)
+		sidecarViewSettle()
+		if step := records.GetSnapshot().Page.Step; step == nil || step.Id != "s1" {
+			t.Fatalf("opened again it is %+v", step)
+		}
+	})
+}
+
+// An approval that did not go through is spent. Another is asked for, and never
+// given by itself.
+func TestMailPolicyStepIsAskedForAgainAfterARefusal(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains(testMailShopRecords())
+		records := openTestMailRecords(ctx, domains, testMailCustom)
+		domains.do(func() {
+			domains.writeErr = &sidecarMailRefusal{code: SidecarMailErrorRecordsChanged}
+			domains.step = &sidecarDeskPolicyStep{current: "none", next: "quarantine", challenge: "s2"}
+		})
+		records.CopyStep("s1")
+		sidecarViewSettle()
+		domains.checkWrites(t, "step s1")
+		snapshot := records.GetSnapshot()
+		if snapshot.Task.State != SidecarMailTaskRefused || snapshot.Page.Step == nil || snapshot.Page.Step.Id != "s2" || snapshot.Page.Step.Record != "" {
+			t.Fatalf("refused it is %+v and %+v", snapshot.Task, snapshot.Page.Step)
+		}
+	})
+}
+
+// A step is suggested only to who may approve it, and only where the person
+// approves the policy themselves.
+func TestMailPolicyStepIsSuggestedToWhoMayApproveIt(t *testing.T) {
+	for name, change := range map[string]func(domains *testMailDomains){
+		"a member":       func(domains *testMailDomains) { domains.book.people[0].role = "member" },
+		"managed for me": func(domains *testMailDomains) { domains.records.domains[0].management = "managed" },
+		"leaving":        func(domains *testMailDomains) { domains.records.domains[0].management = "leaving" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+				domains := newTestMailDomains(testMailShopRecords())
+				change(domains)
+				records := openTestMailRecords(ctx, domains, testMailCustom)
+				if step := records.GetSnapshot().Page.Step; step != nil || domains.readCount("step") != 0 {
+					t.Fatalf("the step is %+v after %d looks", step, domains.readCount("step"))
+				}
+			})
+		})
+	}
+}
+
 // A read of the records ends what was reviewed before it, though it is the same.
 func TestMailReviewEndsWithTheNextRead(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		domains := newTestMailDomains(testMailShopRecords())
 		records := openTestMailRecords(ctx, domains, testMailCustom)
-		records.OpenStep()
-		sidecarViewSettle()
 		domains.do(func() {
 			domains.host.challenge = "c2"
 			domains.step = &sidecarDeskPolicyStep{current: "none", next: "quarantine", challenge: "s2"}

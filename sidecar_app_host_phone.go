@@ -6,6 +6,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -34,11 +36,11 @@ func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 			return nil
 		}
 		clientId := device.GetClientId()
-		networkId, memberId := sidecarSignedInPerson(device.GetNetworkSpace())
+		networkId, signIn := sidecarSignedInPerson(device.GetNetworkSpace())
 		if clientId == nil || networkId == (sidecar.Id{}) {
 			return nil
 		}
-		return &sidecarAppAccount{networkId: networkId, memberId: memberId, clientId: clientId.String(), device: device}
+		return &sidecarAppAccount{networkId: networkId, memberId: signIn.MemberId, clientId: clientId.String(), device: device}
 	})
 	return account
 }
@@ -115,6 +117,7 @@ func (self *sidecarAppPhone) sidecarSettings(instance string, kindId string) *Si
 	settings.Components = sidecarAppComponents(kindId)
 	settings.HostClass = self.settings.HostClass
 	settings.MemoryBudgetByteCount = self.settings.MemoryBudgetByteCount
+	settings.SessionCopyByteCount = self.settings.SessionCopyByteCount
 	// both run once the host says for what: the app's when it is in front, a fill's under its grant
 	settings.InitiallyPaused = kindId == sidecarAppSessionApp || kindId == SidecarAppWindowFill
 	return settings
@@ -159,6 +162,20 @@ func (self *sidecarAppPhone) checkDeviceClock(device Device) {
 	}
 }
 
+func (self *sidecarAppPhone) readGuest(device Device, answer func(guest bool, err error)) {
+	api := device.GetApi()
+	if api == nil {
+		answer(false, errors.New("the device has no api"))
+		return
+	}
+	api.SubscriptionBalance(connect.NewApiCallback(func(result *SubscriptionBalanceResult, err error) {
+		if err == nil && result == nil {
+			err = errors.New("the plan was not read")
+		}
+		answer(err == nil && result.Guest, err)
+	}))
+}
+
 func (self *sidecarAppPhone) now() time.Time {
 	return time.Now()
 }
@@ -178,12 +195,17 @@ type sidecarAppLocal struct {
 
 func (self *sidecarAppLocal) core() sidecarAppCore {
 	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason()}
+	if local, _ := self.owner.backends(); local != nil {
+		// one read of all three, since they move together
+		status := local.Status()
+		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
+	}
 	if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
 		core.sidecarId = sidecarId.String()
 	}
 	var enrollment sidecar.SidecarEnrollment
-	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil && enrollment.Enrolled {
-		core.parentClientId = enrollment.ParentClientId
+	if err := json.Unmarshal([]byte(self.owner.GetEnrollment()), &enrollment); err == nil {
+		core.enrolled, core.parentClientId, core.memberId = enrollment.Enrolled, enrollment.ParentClientId, enrollment.MemberId
 	}
 	return core
 }
@@ -201,7 +223,36 @@ func (self *sidecarAppLocal) enroll(device Device, answer func(*SidecarResult, e
 }
 
 func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
-	self.owner.Unlock("", sidecarAppAnswer(answer))
+	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
+}
+
+func (self *sidecarAppLocal) use(answer func(*SidecarResult, error)) {
+	self.keychain(answer, func(local *sidecar.Sidecar) error {
+		ctx, cancel := context.WithTimeout(self.owner.ctx, sidecarUseTimeout)
+		defer cancel()
+		return local.Use(ctx)
+	})
+}
+
+// Runs open on the core, and names the one refusal that the host tells apart: the key store itself is locked, or didn't
+// answer in time.
+func (self *sidecarAppLocal) keychain(answer func(*SidecarResult, error), open func(local *sidecar.Sidecar) error) {
+	go func() {
+		result, err := traceWithReturnError(func() (*SidecarResult, error) {
+			local, _ := self.owner.backends()
+			if local == nil || !self.owner.beginLocalWork() {
+				return sidecarResultOf("", sidecar.ErrSidecarClosed), nil
+			}
+			defer self.owner.localWork.Done()
+			err := open(local)
+			result := sidecarResultOf("", err)
+			if errors.Is(err, sidecar.ErrSidecarStoreLocked) || errors.Is(err, context.DeadlineExceeded) {
+				result.Code = sidecarAppCodeLocked
+			}
+			return result, nil
+		})
+		answer(result, err)
+	}()
 }
 
 func (self *sidecarAppLocal) setForwardingDevice(device Device) {
