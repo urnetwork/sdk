@@ -299,7 +299,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelPickerViewController":    true,
 	"SidecarModelProvidersViewController": true,
 	"SidecarModelSettingsViewController":  true,
+	"SidecarModelTuningViewController":    true,
 	"SidecarPersonalPlansViewController":  true,
+	"SidecarTuningViewController":         true,
 	// what the Bot's programs tell the person
 	"SidecarProgramNoticesViewController": true,
 	// Local settings access survives a closed foreground Harness.
