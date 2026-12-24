@@ -2,6 +2,8 @@
 
 package sdk
 
+import "slices"
+
 // sidecar_storage_rules.go -- what the storage's status means to a person: where
 // the network's data lives, what of it this device holds, and what waits
 // (DESIGN-UI.md ST2, ST3, ST4, ST17).
@@ -81,6 +83,8 @@ type SidecarStoragePart struct {
 	// the store's disk, 0 when not known
 	DiskByteCount     int64 `json:"disk_byte_count"`
 	DiskFreeByteCount int64 `json:"disk_free_byte_count"`
+	// the caps to choose from (ST4), smallest first: none, whole sizes up to the disk's, and the one it has
+	CapChoices *Int64List `json:"cap_choices"`
 }
 
 // The quiet sync status (ST2).
@@ -144,11 +148,12 @@ func sidecarStorageWhereOf(status *SidecarStorageStatus) *SidecarStorageWhere {
 // What of the storage this device holds: its store, or its cache of one another
 // device holds. Nil for the hosted store, which has no cap of this device's.
 func sidecarStoragePartOf(status *SidecarStorageStatus) *SidecarStoragePart {
+	var part *SidecarStoragePart
 	switch {
 	case status == nil || status.Mode != SidecarStorageStoreIsland && status.Mode != SidecarStorageStoreNetwork:
 		return nil
 	case status.HolderThis:
-		return &SidecarStoragePart{
+		part = &SidecarStoragePart{
 			Id:                SidecarStoragePartStore,
 			UsedByteCount:     status.StoreByteCount,
 			CapByteCount:      status.CapByteCount,
@@ -156,9 +161,30 @@ func sidecarStoragePartOf(status *SidecarStorageStatus) *SidecarStoragePart {
 			DiskFreeByteCount: status.DiskFreeByteCount,
 		}
 	case status.Mode == SidecarStorageStoreNetwork:
-		return &SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: status.CacheByteCount, CapByteCount: status.CacheCapByteCount}
+		part = &SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: status.CacheByteCount, CapByteCount: status.CacheCapByteCount}
+	default:
+		return nil
 	}
-	return nil
+	part.CapChoices = NewInt64List()
+	part.CapChoices.addAll(sidecarStorageCapChoices(part.CapByteCount, part.DiskByteCount)...)
+	return part
+}
+
+// The caps a person may choose, in decimal gigabytes as every app writes them.
+// 0 is no cap, and a disk of 0 is one not known.
+func sidecarStorageCapChoices(capByteCount int64, diskByteCount int64) []int64 {
+	const gigabyte = int64(1_000_000_000)
+	choices := []int64{0}
+	for _, count := range []int64{1, 2, 5, 10, 20, 50, 100, 200, 500, 1000} {
+		if diskByteCount <= 0 || count*gigabyte <= diskByteCount {
+			choices = append(choices, count*gigabyte)
+		}
+	}
+	if 0 < capByteCount && !slices.Contains(choices, capByteCount) {
+		choices = append(choices, capByteCount)
+		slices.Sort(choices)
+	}
+	return choices
 }
 
 // The sync status's line: nil while nothing waits and the holder answers, and on

@@ -253,7 +253,7 @@ func sidecarAgentsJson(value any, err error) (string, error) {
 func (self *SidecarAgents) remoteJson(remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
 	var result json.RawMessage
 	if err := remote.call(self.ctx(), method, params, confirmed, &result); err != nil {
-		return "", err
+		return "", sidecarRemoteKnown(err, sidecar.ErrAgentCardAbsent)
 	}
 	return string(result), nil
 }

@@ -28,18 +28,14 @@ func (self *Sidecar) OpenNewCategoryViewController(api *Api) *SidecarNewCategory
 	return newSidecarNewCategoryViewController(self.ctx, source, desk, defaultSidecarNewCategorySettings())
 }
 
-// See sidecarMailCategorySource.
-//
-// The app holds the vault, so it asks the person.
-func (self *sidecarMailOwnerSource) unlocksItself() bool {
-	return false
-}
-
 // How far back a login's code is looked for, as on the home.
 const sidecarMailLoginCodeTimeout = 10 * time.Minute
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId string, secret string) (*sidecarDeskSecret, error) {
+	if self.unlocksItself() {
+		return self.askSecret(ctx, entryId, secret)
+	}
 	if secret == SidecarMailSecretCode {
 		return self.readLoginCode(ctx, entryId)
 	}
@@ -77,6 +73,7 @@ func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId s
 	})
 }
 
+// The secrets of a vault that the app holds: ur daemon answers none this way.
 func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {
 	if sidecarMailSecretsBlocked != "" {
 		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
@@ -98,11 +95,6 @@ func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId str
 			password: entry.Password, notes: entry.Notes, live: entry.State != sidecarDeskCategoryBurned,
 		}, nil
 	})
-}
-
-// See sidecarMailCategorySource.
-func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
-	return sidecarMailRotatePassword(ctx, entryId, password, note, self.readSecrets, self.putLogin)
 }
 
 // See sidecarMailCategorySource.

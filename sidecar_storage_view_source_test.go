@@ -74,6 +74,29 @@ func TestSidecarStorageViewReadsWhatIsUnread(t *testing.T) {
 	connect.AssertEqual(t, view.readError(sidecarStoragePartPairings) == nil, true)
 }
 
+// A store that is no island has no pairings to list, which is an answer: every new network's is hosted.
+func TestSidecarStorageViewTakesRefusedPairingsForNone(t *testing.T) {
+	for _, mode := range []string{SidecarStorageStoreHosted, SidecarStorageStoreNetwork} {
+		backend := newTestStorageBackend()
+		backend.setStatus(&SidecarStorageStatus{Mode: mode})
+		backend.setErr("pairings", &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network pairs no islands"})
+		storage := readTestStorage(t, backend)
+		view := storage.view()
+		connect.AssertEqual(t, len(sidecarStorageReadingOf(view).unreadPartIds), 0)
+		connect.AssertEqual(t, view.readError(sidecarStoragePartPairings) == nil, true)
+		connect.AssertEqual(t, sidecarPairingReadingOf(view).reasonId, map[string]string{
+			SidecarStorageStoreHosted: SidecarPairingReasonHosted, SidecarStorageStoreNetwork: SidecarPairingReasonIndexer,
+		}[mode])
+
+		// a fault is none, whatever the store
+		backend.setErr("pairings", errSidecarRemoteOffline)
+		refreshTestStorage(t, storage)
+		view = storage.view()
+		connect.AssertEqual(t, sidecarStorageReadingOf(view).unreadPartIds, []string{sidecarStoragePartPairings})
+		connect.AssertEqual(t, sidecarIsOffline(view.readError(sidecarStoragePartPairings)), true)
+	}
+}
+
 // The storage tells of what changed, and of nothing when a read found the same.
 func TestSidecarStorageTellsOnlyOfChanges(t *testing.T) {
 	backend := newTestStorageBackend()

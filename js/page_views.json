@@ -1,4 +1,19 @@
 {
+  "privacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
+  "runPrivacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "erase": "a run's card has no saved secret",
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
@@ -305,9 +320,6 @@
       "cancelResidency", "saveResidency", "editAllowed", "cancelAllowed", "setAllowed", "setAllowedQuery",
       "loadMoreAllowed", "saveAllowed", "allowEvery", "openReset", "cancelReset", "openExits", "closeExits", "chooseExit"
     ],
-    "left_out": {
-      "getPlaces": "it answers a list, which an action of the page can't"
-    },
     "lists": {
       "allow.list": "allow.rows"
     }

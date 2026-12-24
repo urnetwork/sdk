@@ -84,7 +84,9 @@ func sidecarHarnessesAnswerOf(answerJson string) (*sidecarHarnessesAnswer, error
 	if listed.Refusal != nil || listed.Harnesses == nil || listed.NotBuilt == nil {
 		return nil, errSidecarHarnessesAnswer
 	}
-	answer := &sidecarHarnessesAnswer{enclavesListed: !slices.Contains(listed.NotBuilt, "enclaves")}
+	answer := &sidecarHarnessesAnswer{
+		enclavesListed: !slices.Contains(listed.NotBuilt, "enclaves"), devicesDeniedBy: sidecarHarnessDeniedByOf(listed.DevicesDeniedBy),
+	}
 	keys := map[string]bool{}
 	for _, entry := range listed.Harnesses {
 		row, ok := sidecarHarnessRowOf(entry)
@@ -95,6 +97,17 @@ func sidecarHarnessesAnswerOf(answerJson string) (*sidecarHarnessesAnswer, error
 		answer.rows = append(answer.rows, row)
 	}
 	return answer, nil
+}
+
+// The core's reason as a screen has it, "" for one that this build has no words for.
+func sidecarHarnessDeniedByOf(deniedBy string) string {
+	switch deniedBy {
+	case sidecar.RemoteHarnessDeniedByFeature:
+		return SidecarHarnessDeniedByFeature
+	case sidecar.RemoteHarnessDeniedByPolicy:
+		return SidecarHarnessDeniedByPolicy
+	}
+	return ""
 }
 
 func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarnessRow, bool) {
@@ -140,6 +153,7 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 			return nil, false
 		}
 		row.Status = SidecarHarnessDenied
+		row.DeniedBy = sidecarHarnessDeniedByOf(entry.DeniedBy)
 	case sidecar.RemoteHarnessReachUnknown:
 		if answers {
 			return nil, false
