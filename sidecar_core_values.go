@@ -19,7 +19,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		return nil
 	}
 	storage := &sidecarControlEventStorage{
-		Mode:            state.Mode,
+		Mode:            state.ShownMode(),
 		Holder:          state.Holder,
 		HolderId:        sidecarIdOf(state.HolderId),
 		HolderThis:      state.HolderThis,
