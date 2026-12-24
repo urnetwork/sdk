@@ -69,6 +69,76 @@ func TestSidecarHarnessPreferences(t *testing.T) {
 	}
 }
 
+// A paired daemon holds a confirmed edit for as long as the network's config
+// moves on under it. The app's other calls go on meanwhile (HIMP-8).
+func TestSidecarHarnessPreferencesLeaveTheSharedSession(t *testing.T) {
+	const deadline = `{"default_minutes":60,"proposal_cap_minutes":240,"notify_first_pass":true}`
+	const parallel = `{"hedge":"auto","when_busy":"auto"}`
+	vault, network := sidecar.NewId(), newId([16]byte(sidecar.NewId()))
+	held, release := make(chan struct{}), make(chan struct{})
+	remote := newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+		return &tool1ControlProbe{invoke: func(ctx context.Context, method string, _ any, confirmed bool, result any) error {
+			switch method {
+			case sidecar.HarnessDaemonMethodInstructionsSet, sidecarControlMethodApprovalsMode:
+				if !confirmed {
+					return errors.New("the edit was not confirmed")
+				}
+				select {
+				case held <- struct{}{}:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+				return nil
+			case sidecar.HarnessDaemonMethodInstructionsShow:
+				raw, err := json.Marshal(&sidecar.HarnessInstructions{Text: "brief", VaultId: vault, MaxByteCount: 8192})
+				if err != nil {
+					return err
+				}
+				return json.Unmarshal(raw, result)
+			}
+			return errors.New("unexpected control method " + method)
+		}}, nil
+	}, defaultSidecarRemoteSettings(), nil, nil)
+	defer remote.close()
+	remote.stateLock.Lock()
+	remote.networkId = network
+	remote.stateLock.Unlock()
+	core := &Sidecar{ctx: t.Context(), remote: remote}
+	view := core.HarnessPreferences()
+	edits := map[string]func() error{
+		"the instructions":  func() error { return view.SetInstructions(vault.String(), "brief", "concise", true) },
+		"the deadlines":     func() error { return view.SetDeadlineDefaults(vault.String(), deadline, deadline, true) },
+		"the parallel work": func() error { return view.SetParallelDefaults(vault.String(), parallel, parallel, true) },
+		"the mode":          func() error { return core.AutoApprovals().SetSettings(`{"mode":"ask"}`) },
+	}
+	for name, edit := range edits {
+		saved := make(chan error, 1)
+		go func() { saved <- edit() }()
+		select {
+		case <-held:
+		case err := <-saved:
+			t.Fatalf("%s: the daemon did not hold the edit: %v", name, err)
+		}
+		// answered while the edit waits: on one session it would wait for the edit to end
+		if !remote.callLock.TryLock() {
+			t.Fatalf("%s: the waiting edit holds the app's shared session", name)
+		}
+		remote.callLock.Unlock()
+		if _, err := view.Instructions(); err != nil {
+			t.Errorf("%s: a read while the edit waits: %v", name, err)
+		}
+		release <- struct{}{}
+		if err := <-saved; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // The settings-only memory calls preserve the selected network, version
 // and personal confirmation, including a rebind during the read.
 func TestSidecarHarnessPreferencesMemory(t *testing.T) {

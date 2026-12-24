@@ -62,8 +62,14 @@ func (self *SidecarHarness) SetInstructions(vault string, before string, text st
 			return errSidecarHarnessNoCore
 		}
 		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, Before: &before, Text: &text}
-		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+		return self.setPreferences(request)
 	})
+}
+
+// Sends a confirmed edit of the preferences to the paired daemon, which waits up to 20 s for a network's config that is
+// moving on. It takes a session of its own, so the app's other calls go on meanwhile on the shared one.
+func (self *SidecarHarness) setPreferences(request *sidecar.HarnessInstructionsSetParams) error {
+	return sidecarCallApart(self.ctx(), self.remote(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
 }
 
 // A question belongs to an exact run, even when an agent name is reused.

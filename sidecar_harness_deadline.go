@@ -136,7 +136,7 @@ func (self *SidecarHarness) SetDeadlineDefaults(vault, beforeJson, nextJson stri
 			return errSidecarHarnessNoCore
 		}
 		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, BeforeDeadline: &before, Deadline: &next}
-		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+		return self.setPreferences(request)
 	})
 }
 
@@ -162,7 +162,7 @@ func (self *SidecarHarness) SetParallelDefaults(vault, beforeJson, nextJson stri
 			return errSidecarHarnessNoCore
 		}
 		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, BeforeParallel: &before, Parallel: &next}
-		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+		return self.setPreferences(request)
 	})
 }
 
