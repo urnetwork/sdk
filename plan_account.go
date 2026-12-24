@@ -13,13 +13,12 @@ package sdk
 // js/test/plan_account_vectors.json holds the vectors both replay.
 
 import (
-	"regexp"
 	"strings"
 )
 
 // A legacy guest network's name: "g" and its network id, with or without the
 // id's dashes. Nobody signs in with it.
-var planAccountGuestNamePattern = regexp.MustCompile(`^g[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$`)
+var planAccountGuestNamePattern = &lazyRegexp{expression: `^g[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$`}
 
 // The account name the plan surfaces show with the plan (the Account screen's
 // plan, the Connect screen's plan card, the subscription screen) and in the

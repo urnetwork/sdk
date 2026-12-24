@@ -323,7 +323,7 @@ func TestSidecarMailCompletionAlikeOnBothBackends(t *testing.T) {
 			!slices.Equal(last.Bcc, draft.Bcc.getAll()) || last.Subject != draft.Subject || last.Text != draft.Body {
 			t.Errorf("%s sent other than what was written: %+v", name, last)
 		}
-		if last.InReplyTo != draft.InReplyTo || !slices.Equal(last.References, draft.References.getAll()) || last.DraftId != draft.filesId() ||
+		if last.InReplyTo != draft.InReplyTo || last.ReplySubject != draft.ReplySubject || !slices.Equal(last.References, draft.References.getAll()) || last.DraftId != draft.filesId() ||
 			!reflect.DeepEqual(last.Files, draft.files) {
 			t.Errorf("%s sent another thread or other files: %+v", name, last)
 		}

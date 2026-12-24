@@ -72,10 +72,7 @@ func (self *sidecarDaemonEnrollment) standsWithLock() bool {
 // daemon is no longer at this enrollment. False where the daemon names nobody, as an older one does, or this app knew
 // no enrollment of it.
 func (self *sidecarDaemonEnrollment) ownedByMember(ctx context.Context) (bool, error) {
-	var answer struct {
-		sidecar.SidecarEnrollment
-		MemberId string `json:"member_id"`
-	}
+	var answer sidecar.SidecarEnrollment
 	params := &sidecarControlNetworkParams{Network: self.network.String()}
 	err := sidecarRemoteCall(ctx, self.backend, sidecarControlMethodEnrollment, params, false, &answer)
 	if errors.Is(err, errSidecarRemoteNoMethod) {

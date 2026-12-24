@@ -196,6 +196,32 @@ func TestSidecarApprovalPageLines(t *testing.T) {
 	}
 }
 
+// What the person can do in place of approving is said where this device takes no approval, and nowhere else.
+func TestSidecarApprovalPageInstead(t *testing.T) {
+	item := testApprovalRequest("send one")
+	item.Page = sidecarApprovalPageOf(&sidecar.ApprovalPage{Instead: &sidecar.ApprovalNote{Id: sidecar.ApprovalNoteInsteadGitList, Text: "add it\u202e yourself"}}, nil)
+	card := sidecarApprovalCardOf(item, nil)
+	state := &sidecarApprovalsViewState{open: card}
+	entry := &sidecarAgentApprovalEntry{card: &sidecarAgentApprovalCard{sidecarApprovalCard: card}}
+	if detail := state.detail(); !detail.OffersApprove || detail.Instead != nil || entry.shown().Detail.Instead != nil {
+		t.Errorf("beside Approve: %+v", detail.Instead)
+	}
+	card.detail.CanApprove = false
+	for range 2 {
+		for _, detail := range []*SidecarApprovalDetail{state.detail(), entry.shown().Detail} {
+			if detail.Instead == nil || detail.Instead.Id != SidecarApprovalNoteInsteadGitList || detail.Instead.Text != "add it yourself" {
+				t.Fatalf("in place of Approve: %+v", detail.Instead)
+			}
+			detail.Instead.Text = "written by the app"
+		}
+	}
+	card = sidecarApprovalCardOf(testApprovalRequest("send one"), nil)
+	card.detail.CanApprove = false
+	if detail := (&sidecarApprovalsViewState{open: card}).detail(); detail.Instead != nil {
+		t.Errorf("a request with none: %+v", detail.Instead)
+	}
+}
+
 // The core's cards of one event with a warning of its own, one of the calendar's, and a sentence an older core sent.
 func testApprovalWarnedCards() *sidecar.CalendarActionCards {
 	cards := testSidecarCalendarCards(1)

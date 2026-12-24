@@ -4,15 +4,17 @@ package sdk
 
 // sdk-ui-recovery's SDK half: UnlockWithRecoveryCode reaches the local core over a real state directory and the app's
 // key store in memory, answers each refusal with its fixed code, writes nothing on a refusal, keeps no word in any
-// answer, copies the caller's words before it returns, and never reaches a daemon. The core's own tests open a sealed
-// recovery copy (keys_recovery_unlock_test.go); a sidecar here cannot get one, since only an applied recovery binding
-// seals it, so the opening itself is the core's to prove.
+// answer, copies the caller's words before it returns, and sends a daemon none that it can do nothing with. The core's own
+// tests open a sealed recovery copy (keys_recovery_unlock_test.go); a sidecar here cannot get one, since only an applied
+// recovery binding seals it, so the opening itself is the core's to prove. Over ur daemon: sidecar_keys_lost_daemon_test.go.
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +23,17 @@ import (
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
+
+// A daemon that must not be asked.
+type testSidecarRecoveryRemote struct {
+	sidecarBackend
+	calls atomic.Int64
+}
+
+func (self *testSidecarRecoveryRemote) call(context.Context, string, any, bool, any) error {
+	self.calls.Add(1)
+	return errors.New("a recovery submission must not reach control mode")
+}
 
 // Calls UnlockWithRecoveryCode, clears the caller's words as soon as it returns, and waits for its one answer.
 func testSidecarUnlockWithRecoveryCode(t *testing.T, app *Sidecar, input []byte) *SidecarResult {
@@ -187,15 +200,17 @@ func TestUnlockWithRecoveryCodeRefusesASharedInstance(t *testing.T) {
 	requireSameTestStateFiles(t, before, world.stateFiles(t))
 }
 
-// The remote backend refuses without a control call: a daemon unlocks its own keychain, and the words stay here.
-func TestUnlockWithRecoveryCodeNeverReachesADaemon(t *testing.T) {
+// Words that are no code, and any while nobody is signed in, stay here: a daemon hears of neither.
+func TestUnlockWithRecoveryCodeSendsADaemonNothingInVain(t *testing.T) {
 	remote := &testSidecarRecoveryRemote{}
 	app := &Sidecar{ctx: t.Context(), remote: remote}
 	words := testSidecarRecoveryInput(t, false)
 	kept := bytes.Clone(words)
 	result := testSidecarUnlockWithRecoveryCode(t, app, words)
-	requireSidecarRecoveryUnlockRefusal(t, result, SidecarCodeRecoveryLocalOnly, kept)
+	requireSidecarRecoveryUnlockRefusal(t, result, SidecarCodeRecoveryNotReady, kept)
 	clear(kept)
+	result = testSidecarUnlockWithRecoveryCode(t, app, []byte("synthetic invalid recovery entry"))
+	requireSidecarRecoveryUnlockRefusal(t, result, SidecarCodeRecoveryWords, nil)
 	if remote.calls.Load() != 0 {
 		t.Fatal("a remote-mode recovery unlock made a control call")
 	}
@@ -244,6 +259,7 @@ func TestSidecarRecoveryUnlockCodes(t *testing.T) {
 	}{
 		{err: sidecar.ErrRecoveryCodeWords, code: SidecarCodeRecoveryWords},
 		{err: sidecar.ErrRecoveryCodeChecksum, code: SidecarCodeRecoveryChecksum},
+		{err: sidecar.ErrSidecarPassLimited, code: SidecarCodeRecoveryTooMany},
 		{err: sidecar.ErrRecoveryCopyKey, code: SidecarCodeRecoveryUnlockWrongCode},
 		{err: sidecar.ErrRecoveryCopyAbsent, code: SidecarCodeRecoveryUnlockNoCopy},
 		{err: sidecar.ErrSidecarRecoveryUnlockUnavailable, code: SidecarCodeRecoveryUnlockUnavailable},
@@ -252,6 +268,7 @@ func TestSidecarRecoveryUnlockCodes(t *testing.T) {
 		{err: sidecar.ErrSidecarStoreLocked, code: SidecarCodeRecoveryUnlockStoreLocked},
 		{err: sidecar.ErrSidecarStoreFailed, code: SidecarCodeRecoveryUnlockStoreFailed},
 		{err: sidecar.ErrSidecarClosed, code: SidecarCodeRecoveryNotReady},
+		{err: sidecar.ErrDaemonMethodPersonOnly, code: SidecarCodeRecoveryRefused},
 		{err: fmt.Errorf("wrapped: %w", sidecar.ErrRecoveryCopyKey), code: SidecarCodeRecoveryUnlockWrongCode},
 		{err: errors.New("synthetic unnamed core failure"), code: SidecarCodeRecoveryUnlockFailed},
 	}

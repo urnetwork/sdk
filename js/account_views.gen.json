@@ -92,6 +92,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "state",
       "balance_nano_usd",
       "available_nano_usd",
@@ -120,6 +121,7 @@
       "storage_target_nano_usd",
       "storage_byte_count",
       "storage_funded",
+      "storage_paused",
       "plan_read",
       "plan_read.state",
       "plan_read.stale",
@@ -127,6 +129,7 @@
       "plan_read.refreshing",
       "plan_read.updated_at_millis",
       "plan_read.error_id",
+      "plan_read.error_device_name",
       "plan",
       "plan_name",
       "plan_credits",
@@ -145,6 +148,7 @@
       "spend_read.refreshing",
       "spend_read.updated_at_millis",
       "spend_read.error_id",
+      "spend_read.error_device_name",
       "spend_day_count",
       "window_start_millis",
       "window_end_millis",
@@ -175,6 +179,7 @@
       "agent_read.refreshing",
       "agent_read.updated_at_millis",
       "agent_read.error_id",
+      "agent_read.error_device_name",
       "agents",
       "agents.key",
       "agents.name",
@@ -190,6 +195,7 @@
       "activity_read.refreshing",
       "activity_read.updated_at_millis",
       "activity_read.error_id",
+      "activity_read.error_device_name",
       "charge_list",
       "charge_list.count",
       "charge_list.total_count",
@@ -225,6 +231,7 @@
       "terms_read.refreshing",
       "terms_read.updated_at_millis",
       "terms_read.error_id",
+      "terms_read.error_device_name",
       "terms_version",
       "terms_text",
       "terms_may_accept",
@@ -260,6 +267,14 @@
           {
             "name": "plan",
             "kind": "text"
+          }
+        ]
+      },
+      "chooseAnother": {
+        "params": [
+          {
+            "name": "purchase_id",
+            "kind": "integer"
           }
         ]
       },
@@ -432,6 +447,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "sheet",
       "action",
       "can_dismiss",
@@ -510,9 +526,13 @@
       "purchase.check_error_id",
       "purchase.again_millis",
       "purchase.can_pay_again",
+      "purchase.choose_another",
       "purchase.has_balance",
       "purchase.balance_nano_usd",
       "purchase.page_open",
+      "payment_only",
+      "page_left",
+      "keeps_payment",
       "credits",
       "credits_min",
       "credits_max",
@@ -549,6 +569,7 @@
       "launch.read.refreshing",
       "launch.read.updated_at_millis",
       "launch.read.error_id",
+      "launch.read.error_device_name",
       "launch.role",
       "launch.state",
       "launch.error_id",
@@ -656,6 +677,9 @@
       "refresh": {
         "params": []
       },
+      "stayHere": {
+        "params": []
+      },
       "switchNetwork": {
         "params": [
           {
@@ -674,6 +698,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "account_id",
       "network_name",
       "role_id",
@@ -681,6 +706,9 @@
       "seats_known",
       "seats_paid",
       "seats_used",
+      "checking",
+      "checking.done_count",
+      "checking.total_count",
       "attention",
       "attention.id",
       "attention.count",
@@ -723,6 +751,7 @@
       "networks_read.refreshing",
       "networks_read.updated_at_millis",
       "networks_read.error_id",
+      "networks_read.error_device_name",
       "networks",
       "networks.network_id",
       "networks.name",
@@ -902,6 +931,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "ways",
       "ways.id",
       "ways.reason_id",
@@ -914,6 +944,7 @@
       "auth_keys_read.refreshing",
       "auth_keys_read.updated_at_millis",
       "auth_keys_read.error_id",
+      "auth_keys_read.error_device_name",
       "auth_keys",
       "auth_keys.id",
       "auth_keys.mine",
@@ -932,6 +963,7 @@
       "oauth_clients_read.refreshing",
       "oauth_clients_read.updated_at_millis",
       "oauth_clients_read.error_id",
+      "oauth_clients_read.error_device_name",
       "oauth_clients",
       "oauth_clients.id",
       "oauth_clients.client_id",
@@ -954,6 +986,21 @@
       "form.uses_error_id",
       "form.expire_seconds",
       "form.ephemeral",
+      "form.key_role",
+      "form.key_role.key",
+      "form.key_role.kind_id",
+      "form.key_role.role_id",
+      "form.key_role.name",
+      "form.key_role.email",
+      "form.key_role.address",
+      "form.key_roles",
+      "form.key_roles.key",
+      "form.key_roles.kind_id",
+      "form.key_roles.role_id",
+      "form.key_roles.name",
+      "form.key_roles.email",
+      "form.key_roles.address",
+      "form.key_role_reason_id",
       "form.pre_approved_reason_id",
       "form.scopes",
       "form.chosen_scopes",
@@ -1067,6 +1114,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "list",
       "list.count",
       "list.total_count",
@@ -1099,6 +1147,29 @@
       "days",
       "days.day",
       "days.count",
+      "show_decided",
+      "decided_read",
+      "decided_read.state",
+      "decided_read.stale",
+      "decided_read.can_retry",
+      "decided_read.refreshing",
+      "decided_read.updated_at_millis",
+      "decided_read.error_id",
+      "decided_read.error_device_name",
+      "decided",
+      "decided.key",
+      "decided.kind_id",
+      "decided.took",
+      "decided.device_id",
+      "decided.person_id",
+      "decided.person_name",
+      "decided.signer_device_id",
+      "decided.signer_person_id",
+      "decided.signer_person_name",
+      "decided.list_device_id",
+      "decided.list_person_id",
+      "decided.list_person_name",
+      "decided.list_millis",
       "show_webhooks",
       "webhooks_read",
       "webhooks_read.state",
@@ -1107,6 +1178,7 @@
       "webhooks_read.refreshing",
       "webhooks_read.updated_at_millis",
       "webhooks_read.error_id",
+      "webhooks_read.error_device_name",
       "webhooks",
       "webhooks.id",
       "webhooks.url",
@@ -1128,6 +1200,38 @@
       "change.secret",
       "change.error_id",
       "change.error_message"
+    ]
+  },
+  "teamBilling": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "seats_known",
+      "seats_paid",
+      "seats_used",
+      "bills",
+      "bills.store_id",
+      "bills.cadence_id",
+      "bills.ends_millis",
+      "bills.renews_id",
+      "bills.past_due",
+      "bills.managed_id",
+      "bills.manage_url",
+      "has_portal",
+      "team_reason_id"
     ]
   },
   "teamDomains": {
@@ -1217,6 +1321,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "domains",
       "domains.domain",
       "domains.state_id",
@@ -1283,6 +1388,9 @@
             "kind": "text"
           }
         ]
+      },
+      "stayHere": {
+        "params": []
       }
     },
     "fields": [
@@ -1294,6 +1402,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "addresses",
       "network_name",
       "sign_in_reason_id",
@@ -1305,6 +1414,7 @@
       "error_message",
       "retry_after_seconds",
       "role_id",
+      "waiting_for_seat",
       "opening",
       "opening.state_id",
       "opening.by_jwt",
@@ -1361,6 +1471,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "list",
       "list.count",
       "list.total_count",
@@ -1380,6 +1491,7 @@
       "rows.role_id",
       "rows.role_signed",
       "rows.pending",
+      "rows.waiting_for_seat",
       "rows.me",
       "rows.reauth_deadline_millis",
       "show_search",
@@ -1393,6 +1505,7 @@
       "person.row.role_id",
       "person.row.role_signed",
       "person.row.pending",
+      "person.row.waiting_for_seat",
       "person.row.me",
       "person.row.reauth_deadline_millis",
       "person.remove_reason_id",
@@ -1412,6 +1525,212 @@
       "removal.key_still_admits",
       "removal.error_id",
       "removal.error_message"
+    ]
+  },
+  "teamPlan": {
+    "params": [],
+    "actions": {
+      "askSeats": {
+        "params": [
+          {
+            "name": "seats",
+            "kind": "integer"
+          }
+        ]
+      },
+      "cancelPurchase": {
+        "params": []
+      },
+      "cancelSeats": {
+        "params": []
+      },
+      "chooseTerm": {
+        "params": [
+          {
+            "name": "term_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirmSeats": {
+        "params": [
+          {
+            "name": "quote_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "handoffDone": {
+        "params": [
+          {
+            "name": "handoff_id",
+            "kind": "integer"
+          },
+          {
+            "name": "kind",
+            "kind": "text"
+          },
+          {
+            "name": "outcome",
+            "kind": "text"
+          }
+        ]
+      },
+      "manageRenewal": {
+        "params": [
+          {
+            "name": "market",
+            "kind": "text"
+          }
+        ]
+      },
+      "payAgain": {
+        "params": [
+          {
+            "name": "purchase_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "proceed": {
+        "params": [
+          {
+            "name": "offer_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setBuild": {
+        "params": [
+          {
+            "name": "distribution",
+            "kind": "text"
+          },
+          {
+            "name": "beta",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setGuest": {
+        "params": [
+          {
+            "name": "guest",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSeats": {
+        "params": [
+          {
+            "name": "seats",
+            "kind": "integer"
+          }
+        ]
+      },
+      "takeHandoff": {
+        "params": [
+          {
+            "name": "handoff_id",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "team",
+      "plan_on",
+      "payment_due",
+      "subscriptions",
+      "subscriptions.market",
+      "subscriptions.term_id",
+      "subscriptions.seats",
+      "subscriptions.next_seats",
+      "subscriptions.renews",
+      "subscriptions.end_millis",
+      "seats",
+      "seats.paid",
+      "seats.used",
+      "seats.next",
+      "seats.waiting_count",
+      "seats.waiting",
+      "seats.waiting.member_id",
+      "seats.waiting.email",
+      "seats.waiting.wait_millis",
+      "seats.needed_seats",
+      "seats.add_reason_id",
+      "seats.remove_reason_id",
+      "seats.least",
+      "seats.most",
+      "terms",
+      "terms.term_id",
+      "terms.chosen",
+      "terms.first_seats",
+      "terms.store_price",
+      "terms.first_seats_nano_usd",
+      "terms.seat_nano_usd",
+      "terms.nano_usd",
+      "notes",
+      "notes.note_id",
+      "notes.nano_usd",
+      "notes.market",
+      "buy_seats",
+      "buy_seats_least",
+      "buy_seats_most",
+      "button",
+      "button.act",
+      "button.state",
+      "button.reason",
+      "button.offer_id",
+      "button.nano_usd",
+      "button.store_price",
+      "button.charges_now",
+      "button.sign_in_first",
+      "purchase",
+      "purchase.purchase_id",
+      "purchase.state_id",
+      "purchase.money_moved",
+      "purchase.error_id",
+      "purchase.error_message",
+      "purchase.term_id",
+      "purchase.seats",
+      "purchase.url",
+      "change",
+      "change.state_id",
+      "change.seats",
+      "change.quote_id",
+      "change.from_seats",
+      "change.amount_now",
+      "change.currency",
+      "change.renew_millis",
+      "change.term_id",
+      "change.error_id",
+      "change.error_message",
+      "change.min_seats",
+      "by_jwt",
+      "manage_state",
+      "handoffs",
+      "handoffs.handoff_id",
+      "handoffs.kind",
+      "handoffs.product_id",
+      "handoffs.account_id",
+      "handoffs.replace_product_id",
+      "handoffs.replace_mode",
+      "handoffs.url",
+      "handoffs.proof_id"
     ]
   },
   "teamSignIn": {
@@ -1527,6 +1846,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "providers",
       "providers.id",
       "providers.issuer",

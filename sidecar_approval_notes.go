@@ -54,6 +54,26 @@ const (
 	SidecarApprovalNoteHostInternational = "host_international"
 )
 
+// What a note says that may already have been done where a session went on, so
+// that approving may do it again (SidecarApprovalDetail.Warnings, before all
+// others, and the same of a run's card): device is who did it, time when it began.
+// Each has one for this same act and one for another of its kind.
+const (
+	// its result never arrived
+	SidecarApprovalNoteActUnconfirmed        = "act_unconfirmed"
+	SidecarApprovalNoteActUnconfirmedSimilar = "act_unconfirmed_similar"
+	// it was tried, and it isn't certain that it failed
+	SidecarApprovalNoteActUncertain        = "act_uncertain"
+	SidecarApprovalNoteActUncertainSimilar = "act_uncertain_similar"
+	// it was done, before the session went on here
+	SidecarApprovalNoteActDone        = "act_done"
+	SidecarApprovalNoteActDoneSimilar = "act_done_similar"
+	// device was offline when the session went on without it: there is no time. A
+	// run's card then offers "Stop asking in this session"
+	// (SidecarThreadSnapshot.StopAskingId)
+	SidecarApprovalNoteActOffline = "act_offline"
+)
+
 // What a note says that approving a request exposes (SidecarApprovalDetail.Warnings).
 const (
 	// whoever holds the machine could read what the person's devices hold, and
@@ -106,12 +126,66 @@ const (
 	SidecarApprovalNoteCalendarLinkChanged = "calendar_link_changed"
 )
 
+// Why a request was not approved automatically (SidecarApprovalNote.Id): that it
+// was not, then a sentence for each rule that held and for the check's reason.
+// They come as warnings.
+const (
+	SidecarApprovalNoteCheckAsks = "check_asks"
+	// What it reaches: another member's agent, enclave or inbox; other people; a
+	// place not used before; a target that may have been copied from content of
+	// others.
+	SidecarApprovalNoteCheckMember         = "check_member"
+	SidecarApprovalNoteCheckPeople         = "check_people"
+	SidecarApprovalNoteCheckNewDestination = "check_new_destination"
+	SidecarApprovalNoteCheckCopied         = "check_copied"
+	// A service's call that no rule of its definition names, and one of a
+	// definition the person made.
+	SidecarApprovalNoteCheckUnclassified  = "check_unclassified"
+	SidecarApprovalNoteCheckOwnDefinition = "check_own_definition"
+	// It starts a session to type into; goes on with an earlier run; moves data
+	// between the person's own and an enclave; gives work to a harness attached
+	// from a device.
+	SidecarApprovalNoteCheckSession   = "check_session"
+	SidecarApprovalNoteCheckContinues = "check_continues"
+	SidecarApprovalNoteCheckCrosses   = "check_crosses"
+	SidecarApprovalNoteCheckAttached  = "check_attached"
+	// Its budget is above what the check may approve.
+	SidecarApprovalNoteCheckBudget = "check_budget"
+	// What it holds: what looks like a secret, hidden characters, instructions
+	// hidden for the agent, a file.
+	SidecarApprovalNoteCheckSecret       = "check_secret"
+	SidecarApprovalNoteCheckHidden       = "check_hidden"
+	SidecarApprovalNoteCheckInstructions = "check_instructions"
+	SidecarApprovalNoteCheckFile         = "check_file"
+	// The calendar is shared, or may be; a link of an event is flagged.
+	SidecarApprovalNoteCheckCalendarShared = "check_calendar_shared"
+	SidecarApprovalNoteCheckEventLink      = "check_event_link"
+	// Private data to support; a message to support where the person or the team
+	// lets an agent work under TEE only.
+	SidecarApprovalNoteCheckSupportPrivate = "check_support_private"
+	SidecarApprovalNoteCheckSupportTee     = "check_support_tee"
+	// This device no longer holds all the run read.
+	SidecarApprovalNoteCheckReadMissing = "check_read_missing"
+	// Requests like it always come to the person; the check's limit is reached; it
+	// asked in this run before; it does not run here; the person has not
+	// acknowledged its disclosure.
+	SidecarApprovalNoteCheckAlways          = "check_always"
+	SidecarApprovalNoteCheckLimit           = "check_limit"
+	SidecarApprovalNoteCheckAskedBefore     = "check_asked_before"
+	SidecarApprovalNoteCheckUnavailable     = "check_unavailable"
+	SidecarApprovalNoteCheckNotAcknowledged = "check_not_acknowledged"
+	// A rule or a reason this build does not name, by its number.
+	SidecarApprovalNoteCheckOther = "check_other"
+)
+
 // What a note's value is (SidecarApprovalNoteValue.KindId).
 const (
 	// Text, exactly as the request holds it: on a line of its own
 	SidecarApprovalValueContent = "content"
 	// Number, a count
 	SidecarApprovalValueCount = "count"
+	// a line's alone: Number, bytes, which an app shows as the size of a file
+	SidecarApprovalValueSize = "size"
 	// Number, in unix milliseconds
 	SidecarApprovalValueTime = "time"
 	// Number, in billionths of the currency Text names: USD
@@ -178,6 +252,9 @@ func NewSidecarApprovalNoteList() *SidecarApprovalNoteList {
 type SidecarApprovalPage struct {
 	// why this device takes no approval of it
 	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what the person can do on a device that takes no yes to it, nil for nothing.
+	// It is said there alone (SidecarApprovalDetail.Instead)
+	Instead *SidecarApprovalNote `json:"instead"`
 	// what this device warns of
 	Warnings *SidecarApprovalNoteList `json:"warnings"`
 	// what it is about in a few words, whole, "" for nothing a person knows by name
@@ -199,11 +276,27 @@ func (self *SidecarApprovalNoteList) copied() *SidecarApprovalNoteList {
 		return list
 	}
 	for _, note := range self.getAll() {
-		copied := *note
-		copied.Values = note.Values.copied()
-		list.Add(&copied)
+		list.Add(note.copied())
 	}
 	return list
+}
+
+// nil for nil.
+func (self *SidecarApprovalNote) copied() *SidecarApprovalNote {
+	if self == nil {
+		return nil
+	}
+	copied := *self
+	copied.Values = self.Values.copied()
+	return &copied
+}
+
+// nil for none.
+func (self *SidecarApprovalNoteList) first() *SidecarApprovalNote {
+	if self == nil || self.Len() == 0 {
+		return nil
+	}
+	return self.Get(0)
 }
 
 func (self *SidecarApprovalNoteValueList) copied() *SidecarApprovalNoteValueList {

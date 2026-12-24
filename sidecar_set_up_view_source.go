@@ -52,6 +52,11 @@ func (self *sidecarSetUpAppHost) presenceCheck() sidecar.SidecarPresenceCheck {
 	return sidecarPresenceCheckOf(self.owner.presenceSigner)
 }
 
+// No app has a page that takes an export back.
+func (self *sidecarSetUpAppHost) restoresExport() bool {
+	return false
+}
+
 func sidecarSetUpAppFailure(err error) error {
 	var refusal *sidecarChildMintRefusal
 	switch {

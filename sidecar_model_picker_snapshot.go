@@ -33,6 +33,8 @@ const (
 	SidecarModelFixPlans = "plans"
 	// a machine for a Google AI plan (T61)
 	SidecarModelFixGoogle = "google"
+	// the page of the provider key it is on, which Provider names
+	SidecarModelFixKey = "key"
 	// its file, which Download reads
 	SidecarModelFixDownload = "download"
 )
@@ -148,7 +150,10 @@ type SidecarModelRow struct {
 	Local                   bool   `json:"local"`
 	Free                    bool   `json:"free"`
 	Own                     bool   `json:"own"`
-	LabelSigned             bool   `json:"label_signed"`
+	// on the person's own provider key, whose slug Provider is. No signed source
+	// vouches for it, and a price that is not known is -1
+	OwnKey      bool `json:"own_key"`
+	LabelSigned bool `json:"label_signed"`
 	// a recommended row's reason, and its place among all of them, 0 for none
 	WhyId   string      `json:"why_id"`
 	Why     string      `json:"why"`
@@ -519,7 +524,7 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 		return row
 	}
 	row.Worker, row.Holder = sidecarModelShownName(worker, ""), sidecarShownText(worker.HolderLine)
-	row.Provider, row.ProviderName, row.Label = worker.Provider, sidecarShownText(sidecarModelProviderName(worker.Provider)), string(worker.Label)
+	row.Provider, row.ProviderName, row.Label = worker.Provider, sidecarShownText(sidecarModelProviderNameOf(worker.Provider)), string(worker.Label)
 	if 1 < len(worker.Efforts) {
 		for _, effort := range worker.Efforts {
 			row.Efforts.Add(string(effort))
@@ -527,6 +532,12 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 	}
 	if worker.Remote != nil && worker.Signed {
 		row.InputNanoUsdPerMillion, row.OutputNanoUsdPerMillion = worker.Remote.InputNanoUsdPerMillion, worker.Remote.OutputNanoUsdPerMillion
+	}
+	if worker.Kind == sidecar.InferCatalogKindKey {
+		row.OwnKey = true
+		if worker.Key != nil && worker.Key.Price != nil {
+			row.InputNanoUsdPerMillion, row.OutputNanoUsdPerMillion = worker.Key.Price.InputNanoUsdPerMillion, worker.Key.Price.OutputNanoUsdPerMillion
+		}
 	}
 	if worker.Local != nil && entry.Mentor == nil {
 		row.OnDevice = self.onDevice(worker)
@@ -599,6 +610,8 @@ func sidecarModelFixOf(entry *sidecar.InferPickerRow, onDevice *SidecarModelLoca
 		return ""
 	case worker.RefusedBy == sidecar.ComputeModelRuleProviderStopped || worker.RefusedBy == sidecar.ComputeModelRuleProviderPaused:
 		return SidecarModelFixProviders
+	case worker.RefusedBy == "" && worker.Kind == sidecar.InferCatalogKindKey && worker.Unavailable != "":
+		return SidecarModelFixKey
 	case worker.RefusedBy != "" || worker.Kind != sidecar.InferCatalogKindPlan || worker.Unavailable == "":
 		return ""
 	case worker.Provider == "google":
@@ -685,7 +698,7 @@ func sidecarModelMembersOf(entry *sidecar.InferPickerRow) *SidecarModelMemberLis
 				fullName = sidecarShownText(member.Name)
 			}
 			members.Add(&SidecarModelMember{
-				Name: sidecarModelShownName(member, ""), FullName: fullName, Provider: member.Provider, ProviderName: sidecarShownText(sidecarModelProviderName(member.Provider)),
+				Name: sidecarModelShownName(member, ""), FullName: fullName, Provider: member.Provider, ProviderName: sidecarShownText(sidecarModelProviderNameOf(member.Provider)),
 				Label: string(member.Label), LabelSigned: member.Signed, Disclosure: sidecarShownText(member.DisclosureLine),
 				Harness: string(member.HarnessStrength), HarnessMeasured: member.Measured, HarnessMeasuredOn: sidecarShownText(member.MeasuredOn),
 			})
@@ -732,7 +745,7 @@ func (self *sidecarModelPickerState) combination(picker *sidecar.InferPicker, en
 	}
 	for _, other := range self.alternates(entry) {
 		combination.Alternates.Add(&SidecarModelAlternate{
-			Key: other.Id, Name: sidecarModelRowName(other), FullNames: sidecarModelRowFullNames(other), ProviderName: sidecarShownText(sidecarModelProviderName(other.Worker.Provider)),
+			Key: other.Id, Name: sidecarModelRowName(other), FullNames: sidecarModelRowFullNames(other), ProviderName: sidecarShownText(sidecarModelProviderNameOf(other.Worker.Provider)),
 			Price: sidecarShownText(other.Price), Disclosure: sidecarShownText(other.Worker.DisclosureLine), On: slices.Contains(named, other.Id),
 		})
 	}

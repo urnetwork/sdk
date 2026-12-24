@@ -27,6 +27,7 @@ func TestSidecarSessionThreadBindings(t *testing.T) {
 		"SidecarSessionThreadViewController.LoadNewer", "SidecarSessionThreadViewController.SetAtNewest",
 		"SidecarSessionThreadViewController.GoToNewest", "SidecarSessionThreadViewController.Refresh",
 		"SidecarSessionThreadViewController.ReadOutput", "SidecarSessionThreadViewController.CloseOutput",
+		"SidecarSessionThreadViewController.StopAskingAway",
 	} {
 		if _, ok := exported[name]; !ok {
 			t.Errorf("%s absent from generated bindings", name)

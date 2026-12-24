@@ -73,10 +73,14 @@ type SidecarLeftOpenRow struct {
 	Amber bool `json:"amber"`
 	// since when it waits on the person, 0 when it does not
 	SinceMillis int64 `json:"since_millis"`
-	// when it closed and by what, the core's name; how long it can be restored
-	ClosedMillis       int64  `json:"closed_millis"`
-	ClosedBy           string `json:"closed_by"`
-	RestoreUntilMillis int64  `json:"restore_until_millis"`
+	// when it closed and by what, the core's name. A waiting action that the person dropped ends as "taken_back", or as
+	// "started" where it had begun before
+	ClosedMillis int64  `json:"closed_millis"`
+	ClosedBy     string `json:"closed_by"`
+	// the person dropped the action here, and the device it waits on hasn't confirmed that yet
+	DropUnconfirmed bool `json:"drop_unconfirmed"`
+	// how long it can be restored
+	RestoreUntilMillis int64 `json:"restore_until_millis"`
 
 	Repository string `json:"repository"`
 	Branch     string `json:"branch"`

@@ -380,27 +380,6 @@ func (self *testingSidecarDaemon) sessionStands() bool {
 	return self.hold.attached != nil && self.hold.attached.backend.eventsCarry()
 }
 
-// The states and reasons an app was shown, in order.
-type testingSidecarDaemonReasons struct {
-	hold *SidecarDaemon
-
-	stateLock sync.Mutex
-	shown     []string
-}
-
-func (self *testingSidecarDaemonReasons) OnSidecarDaemonChanged() {
-	snapshot := self.hold.GetSnapshot()
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.shown = append(self.shown, snapshot.State+" "+snapshot.Reason)
-}
-
-func (self *testingSidecarDaemonReasons) list() []string {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return slices.Clone(self.shown)
-}
-
 func TestSidecarDaemonEndToEnd(t *testing.T) {
 	computer := newTestingUrComputer(t)
 	path := filepath.Join(computer.root, "ur")
@@ -618,6 +597,33 @@ func (self *testingUrComputer) staysForTwoMinutes() {
 		self.t.Fatalf("%+v became %+v by way of %v", shown, now, seen.list())
 	}
 	self.t.Logf("two minutes: %+v", shown)
+}
+
+// ur lock is the person's: the app says locked, opens nothing by itself, and a press opens the same sidecar again.
+func TestSidecarDaemonEndToEndUnlock(t *testing.T) {
+	computer := newTestingUrComputer(t)
+	path := computer.installUr("ur", testingUrOldVersion)
+	app := computer.open(testingUrOldVersion, &SidecarDaemonSettings{UrPath: path})
+	defer app.close()
+	app.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	app.hold.Pair()
+	app.untilState(SidecarDaemonStateReady)
+	sidecarId := app.hold.GetSidecar().GetSidecarId().String()
+
+	if output, err := exec.Command(path, "lock").CombinedOutput(); err != nil {
+		t.Fatalf("ur lock: %v: %s", err, output)
+	}
+	app.hold.Retry()
+	app.untilReason(SidecarDaemonReasonLocked, SidecarDaemonActionUnlock)
+	app.hold.Retry()
+	if snapshot := app.untilReason(SidecarDaemonReasonLocked, SidecarDaemonActionUnlock); snapshot.PassNeeded {
+		t.Fatalf("a pass nobody set: %+v", snapshot)
+	}
+	app.hold.Unlock("")
+	app.untilState(SidecarDaemonStateReady)
+	if owner := app.hold.GetSidecar(); owner == nil || owner.GetSidecarId().String() != sidecarId {
+		t.Fatalf("the sidecar after an unlock is not %s", sidecarId)
+	}
 }
 
 // Look only starts nothing, and finds the daemon a person started.
