@@ -68,8 +68,19 @@ func (self *sidecarAppSignOutSource) read(ctx context.Context) (*sidecarSignOutR
 }
 
 func (self *sidecarAppSignOutSource) signOut(ctx context.Context, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error) {
+	return awaitSidecarSignOutResult(ctx, func(callback SidecarResultCallback) {
+		self.host.SignOut(deleteStorage, keepUnreadableStorage, callback)
+	})
+}
+
+type sidecarSignOutAnswer func(result *SidecarResult, err error)
+
+func (self sidecarSignOutAnswer) Result(result *SidecarResult, err error) { self(result, err) }
+
+// Waits for the answer of one call, which goes on by itself after ctx.
+func awaitSidecarSignOutResult(ctx context.Context, call func(callback SidecarResultCallback)) (*SidecarResult, error) {
 	answered := make(chan func() (*SidecarResult, error), 1)
-	self.host.SignOut(deleteStorage, keepUnreadableStorage, sidecarSignOutAnswer(func(result *SidecarResult, err error) {
+	call(sidecarSignOutAnswer(func(result *SidecarResult, err error) {
 		answered <- func() (*SidecarResult, error) { return result, err }
 	}))
 	select {
@@ -79,7 +90,3 @@ func (self *sidecarAppSignOutSource) signOut(ctx context.Context, deleteStorage 
 		return nil, ctx.Err()
 	}
 }
-
-type sidecarSignOutAnswer func(result *SidecarResult, err error)
-
-func (self sidecarSignOutAnswer) Result(result *SidecarResult, err error) { self(result, err) }
