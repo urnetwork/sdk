@@ -1611,6 +1611,12 @@ func (self *SidecarAppHost) closeRoleWithLock(instance string, role sidecarAppRo
 	})
 }
 
+// Whether anything has the state in instance: what opens, closes, erases or reads it, or the Sidecar that is open in it. That
+// one still runs for a moment after the server ended its sign-in, until the app lets go of the device.
+func (self *SidecarAppHost) inUseWithLock(instance string) bool {
+	return 0 < self.busy[instance] || self.session != nil && self.session.role != nil && self.session.instance == instance
+}
+
 func (self *SidecarAppHost) freeWithLock(instance string) {
 	self.busy[instance] -= 1
 	if self.busy[instance] <= 0 {

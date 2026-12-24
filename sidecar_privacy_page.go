@@ -3,7 +3,7 @@
 package sdk
 
 // sidecar_privacy_page.go -- what ur.io's page gets of Privacy's controller
-// (T38, T40, T41). It is a shape of its own, so that a field of the apps'
+// (T38 to T41). It is a shape of its own, so that a field of the apps'
 // snapshot crosses to the page only once it is named here. Every build with the
 // controller has it, for its test.
 
@@ -28,6 +28,19 @@ type sidecarPrivacyPageSnapshot struct {
 	Split               bool                     `json:"split"`
 	Entries             []*sidecarPrivacyPageRow `json:"entries"`
 	Saved               []*sidecarPrivacyPageRow `json:"saved"`
+	// of the text that is selected in a run, until the person has answered
+	Preview *sidecarPrivacyPagePreview `json:"preview"`
+}
+
+// See SidecarPrivacyPreview: how much there is, and never the text or a place of it.
+type sidecarPrivacyPagePreview struct {
+	PlaceCount       int                         `json:"place_count"`
+	RunCount         int                         `json:"run_count"`
+	ExportCount      int                         `json:"export_count"`
+	FileRepositories []string                    `json:"file_repositories"`
+	Complete         bool                        `json:"complete"`
+	Caveats          []*sidecarPrivacyPageCaveat `json:"caveats"`
+	NoteId           string                      `json:"note_id"`
 }
 
 // See SidecarPrivacyRow. An action names it by index, with the snapshot's version.
@@ -88,7 +101,34 @@ func newSidecarPrivacyPageSnapshot(snapshot *SidecarPrivacySnapshot) *sidecarPri
 		Split:               snapshot.Split,
 		Entries:             sidecarPrivacyPageRows(snapshot.Entries),
 		Saved:               sidecarPrivacyPageRows(snapshot.Saved),
+		Preview:             newSidecarPrivacyPagePreview(snapshot.Preview),
 	}
+}
+
+func newSidecarPrivacyPagePreview(preview *SidecarPrivacyPreview) *sidecarPrivacyPagePreview {
+	if preview == nil {
+		return nil
+	}
+	pagePreview := &sidecarPrivacyPagePreview{
+		PlaceCount: preview.PlaceCount, RunCount: preview.RunCount, ExportCount: preview.ExportCount, FileRepositories: []string{},
+		Complete: preview.Complete, Caveats: sidecarPrivacyPageCaveats(preview.Caveats), NoteId: preview.NoteId,
+	}
+	if preview.FileRepositories != nil {
+		pagePreview.FileRepositories = append(pagePreview.FileRepositories, preview.FileRepositories.getAll()...)
+	}
+	return pagePreview
+}
+
+func sidecarPrivacyPageCaveats(caveats *SidecarPrivacyCaveatList) []*sidecarPrivacyPageCaveat {
+	pageCaveats := []*sidecarPrivacyPageCaveat{}
+	if caveats == nil {
+		return pageCaveats
+	}
+	for _, caveat := range caveats.getAll() {
+		pageCaveat := sidecarPrivacyPageCaveat(*caveat)
+		pageCaveats = append(pageCaveats, &pageCaveat)
+	}
+	return pageCaveats
 }
 
 func sidecarPrivacyPageRows(rows *SidecarPrivacyRowList) []*sidecarPrivacyPageRow {
@@ -119,16 +159,10 @@ func sidecarPrivacyPageRows(rows *SidecarPrivacyRowList) []*sidecarPrivacyPageRo
 			CanErase:      row.CanErase,
 			Recommended:   row.Recommended,
 			NoteId:        row.NoteId,
-			Caveats:       []*sidecarPrivacyPageCaveat{},
+			Caveats:       sidecarPrivacyPageCaveats(row.Caveats),
 		}
 		if row.KindClass == string(sidecar.ScrubClassVendor) {
 			pageRow.Kind = row.Kind
-		}
-		if row.Caveats != nil {
-			for _, caveat := range row.Caveats.getAll() {
-				pageCaveat := sidecarPrivacyPageCaveat(*caveat)
-				pageRow.Caveats = append(pageRow.Caveats, &pageCaveat)
-			}
 		}
 		pageRows = append(pageRows, pageRow)
 	}

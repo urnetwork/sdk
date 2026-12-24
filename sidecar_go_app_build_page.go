@@ -200,16 +200,19 @@ func (self *goAppPageBuilder) look() {
 
 // See sidecar.GoAppBuilder.
 func (self *goAppPageBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoAppBuildRun) (*sidecar.GoAppBuilt, error) {
-	engine, release := self.tools.hold()
+	_, release := self.tools.hold()
 	defer release()
 	progress := run.Progress
 	if progress == nil {
 		progress = func(*sidecar.GoAppBuildProgress) {}
 	}
 	// a browser may have lost what it had, or the person deleted it: no more comes than the page last said
-	if err := engine.loadTools(ctx, max(0, self.tools.toolsByteCount()), func(doneByteCount int64, byteCount int64) {
-		progress(&sidecar.GoAppBuildProgress{Phase: sidecar.GoAppPhaseTools, DoneCount: doneByteCount, TotalCount: byteCount})
-	}); err != nil {
+	err := self.tools.use(func(engine *goAppWebEngine) error {
+		return engine.loadTools(ctx, max(0, self.tools.toolsByteCount()), func(doneByteCount int64, byteCount int64) {
+			progress(&sidecar.GoAppBuildProgress{Phase: sidecar.GoAppPhaseTools, DoneCount: doneByteCount, TotalCount: byteCount})
+		})
+	})
+	if err != nil {
 		return nil, err
 	}
 	manifest, err := self.tools.readManifest(ctx)

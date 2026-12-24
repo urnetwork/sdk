@@ -46,7 +46,14 @@ dnf)
 		dnf install -y "$package"
 	fi
 	;;
-zypper) zypper --non-interactive install --force --allow-unsigned-rpm "$package" ;;
+zypper)
+	zypper --non-interactive install --force --allow-unsigned-rpm "$package" || said=$?
+	# these come after an install that went through, 106 where one of the repositories didn't answer
+	case ${said:-0} in
+	0 | 102 | 103 | 106 | 107) ;;
+	*) exit 1 ;;
+	esac
+	;;
 pacman) pacman -U --noconfirm "$package" ;;
 archive)
 	tar -xzf "$package" -C "$folder"

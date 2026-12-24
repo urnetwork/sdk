@@ -68,7 +68,7 @@ const (
 	// now
 	SidecarRunnerNotStarting = "not_starting"
 	SidecarRunnerNotLive     = "not_live"
-	SidecarRunnerReadOnly   = "read_only"
+	SidecarRunnerReadOnly    = "read_only"
 	// it is gone after its work
 	SidecarRunnerTemporary = "temporary"
 )

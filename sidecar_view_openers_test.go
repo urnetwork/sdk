@@ -44,6 +44,8 @@ var (
 		"sidecar_shell_keep_js.go api.ctx":               "the extension's shell keep ends with the Api, and no Sidecar is behind it",
 		"sidecar_connected_apps_view_api.go ctx":         "the page of an Api alone, and no Sidecar is behind it",
 		"sidecar_session_thread_source_link.go ownerCtx": "openSidecarLinkThread is given its Sidecar's ctx, which is checked where it is called",
+		"sidecar_kept_storage_view_controller.go ctx":    "its Sidecar's ctx, without the person's keychain",
+		"sidecar_deleted_network_source.go ctx":          "its Sidecar's ctx, without the person's keychain",
 	}
 )
 

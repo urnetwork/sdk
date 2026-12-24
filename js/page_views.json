@@ -3,15 +3,15 @@
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "previewText": "nothing is selected on the page of all secrets",
+      "confirmPreview": "nothing is selected on the page of all secrets"
     }
   },
   "runPrivacy": {
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "erase": "a run's card has no saved secret",
-      "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "preview": "takes the text itself as bytes: a page asks previewText"
     }
   },
   "memory": {
@@ -19,20 +19,21 @@
   },
   "harnessThread": {
     "unversioned": [
-      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
-      "respondUi", "setAtNewest", "steer"
+      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest",
+      "stopTurn"
     ],
     "left_out": {
-      "stopAskingAway": "it lets a standing grant count again, and names nothing the person saw: an app does it",
-      "answerDialog": "respondUi answers the call itself",
-      "say": "prompt, steer and followUp answer the call themselves",
-      "stopTurn": "abort answers the call itself"
+      "stopAskingAway": "only a run of this browser's own agents can be told so",
+      "abort": "stopTurn says in the snapshot what became of it",
+      "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "respondUi": "answerDialog says in the snapshot what became of it",
+      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived"
     }
   },
   "sessionThread": {
-    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest", "stopAskingAway"],
     "left_out": {
-      "stopAskingAway": "this browser's agents are told by the harness operations",
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
       "followUp": "this browser's agents are told by the harness operations",
@@ -720,6 +721,27 @@
     "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
+    }
+  },
+  "tuning": {
+    "unversioned": ["refresh", "loadOlder", "setQuery"]
+  },
+  "modelTuning": {
+    "unversioned": ["refresh", "clearFailed", "goBack"],
+    "left_out": {
+      "openStart": "no tuning runs in a browser",
+      "closeStart": "no tuning runs in a browser",
+      "begin": "no tuning runs in a browser",
+      "stopTuning": "no tuning runs in a browser",
+      "goOn": "no tuning runs in a browser",
+      "use": "a browser reaches no computer that has a result",
+      "forget": "a browser reaches no computer that has a result",
+      "openSend": "a browser reaches no computer that has a result",
+      "closeSend": "a browser reaches no computer that has a result",
+      "setWithName": "a browser reaches no computer that has a result",
+      "setSendText": "a browser reaches no computer that has a result",
+      "send": "a browser reaches no computer that has a result",
+      "sendAnyway": "a browser reaches no computer that has a result"
     }
   },
   "modelSettings": {
