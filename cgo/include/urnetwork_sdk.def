@@ -1650,6 +1650,7 @@ EXPORTS
 	urnet_new_reengage_in_app_in_dir
 	urnet_new_referral_code_entry
 	urnet_new_route_locally_override
+	urnet_new_sidecar_connected_apps_view_controller
 	urnet_new_sidecar_local
 	urnet_new_sidecar_private_inputs
 	urnet_new_sidecar_remote
@@ -2568,6 +2569,7 @@ EXPORTS
 	urnet_sidecar_harness_join
 	urnet_sidecar_harness_launch
 	urnet_sidecar_harness_manage
+	urnet_sidecar_harness_manage_for_member
 	urnet_sidecar_harness_memory
 	urnet_sidecar_harness_mentors
 	urnet_sidecar_harness_model_switch_cost
@@ -3163,6 +3165,7 @@ EXPORTS
 	urnet_sidecar_open_disclosure_shown
 	urnet_sidecar_open_disclosures_view_controller
 	urnet_sidecar_open_file_editor_view_controller
+	urnet_sidecar_open_harness_thread_view_controller
 	urnet_sidecar_open_harnesses_view_controller
 	urnet_sidecar_open_human_input_view_controller
 	urnet_sidecar_open_left_open_view_controller

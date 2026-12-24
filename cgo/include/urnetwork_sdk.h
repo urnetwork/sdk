@@ -1787,6 +1787,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_HARNESS_AGENT_WAITING "waiting"
 #define URNET_SIDECAR_HARNESS_AGENT_WORKING "working"
 #define URNET_SIDECAR_HARNESS_DENIED "denied"
+#define URNET_SIDECAR_HARNESS_DENIED_BY_DEVICE "device_not_standing"
 #define URNET_SIDECAR_HARNESS_DENIED_BY_FEATURE "enclaves_off"
 #define URNET_SIDECAR_HARNESS_DENIED_BY_POLICY "access_policy"
 #define URNET_SIDECAR_HARNESS_DEVICE "device"
@@ -2915,6 +2916,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEMPLATE_UPDATE "update"
 #define URNET_SIDECAR_THREAD_ANSWER "answer"
 #define URNET_SIDECAR_THREAD_APPROVAL "approval"
+#define URNET_SIDECAR_THREAD_ENDED "ended"
 #define URNET_SIDECAR_THREAD_GONE "gone"
 #define URNET_SIDECAR_THREAD_GONE_AWAY "away"
 #define URNET_SIDECAR_THREAD_GONE_ERASED "erased"
@@ -2935,6 +2937,12 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_THREAD_LINE_RETRYING "retrying"
 #define URNET_SIDECAR_THREAD_LINE_SPAWNED "spawned"
 #define URNET_SIDECAR_THREAD_LINE_WAITED "waited"
+#define URNET_SIDECAR_THREAD_LINK_DENIED "harness_denied"
+#define URNET_SIDECAR_THREAD_LINK_NOT_ANSWERING "harness_not_answering"
+#define URNET_SIDECAR_THREAD_LINK_OLDER "harness_older"
+#define URNET_SIDECAR_THREAD_LINK_SESSION_ENDED "session_ended"
+#define URNET_SIDECAR_THREAD_LINK_STOPPED "harness_stopped"
+#define URNET_SIDECAR_THREAD_LINK_STOPPED_CREDIT "harness_stopped_credit"
 #define URNET_SIDECAR_THREAD_LIVE "live"
 #define URNET_SIDECAR_THREAD_PLAN "plan"
 #define URNET_SIDECAR_THREAD_RECONNECTING "reconnecting"
@@ -6099,6 +6107,7 @@ bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_err
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_disclosures_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_file_editor_view_controller(uint64_t self, uint64_t api);
+uint64_t urnet_sidecar_open_harness_thread_view_controller(uint64_t self, uint64_t api, const char* harness_id, const char* agent_id, const char* run_id);
 uint64_t urnet_sidecar_open_harnesses_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_human_input_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_left_open_view_controller(uint64_t self, uint64_t api);
@@ -6871,6 +6880,7 @@ char* urnet_sidecar_harness_instructions(uint64_t self, char** out_error);
 char* urnet_sidecar_harness_join(uint64_t self, const char* harness, const char* session_id, char** out_error);
 char* urnet_sidecar_harness_launch(uint64_t self, const char* harness, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_manage(uint64_t self, const char* harness, char** out_error);
+bool urnet_sidecar_harness_manage_for_member(uint64_t self, const char* expected_member_id, const char* harness, char** out_error);
 char* urnet_sidecar_harness_memory(uint64_t self, char** out_error);
 char* urnet_sidecar_harness_mentors(uint64_t self, char** out_error);
 char* urnet_sidecar_harness_model_switch_cost(uint64_t self, const char* agent_id, const char* model, char** out_error);
@@ -8911,6 +8921,7 @@ uint64_t urnet_new_reengage_in_app(uint64_t network_space, const char* platform,
 uint64_t urnet_new_reengage_in_app_in_dir(const char* state_dir, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_referral_code_entry(uint64_t api);
 char* urnet_new_route_locally_override(const char* override_id, const char* hosts_json);
+uint64_t urnet_new_sidecar_connected_apps_view_controller(uint64_t api);
 uint64_t urnet_new_sidecar_local(uint64_t network_space, urnet_sidecar_key_store_delete_secret_cb key_store_delete_secret, urnet_sidecar_key_store_get_secret_cb key_store_get_secret, urnet_sidecar_key_store_put_secret_cb key_store_put_secret, void* key_store_user_data, urnet_sidecar_presence_signer_get_attestation_cb presence_signer_get_attestation, urnet_sidecar_presence_signer_sign_with_presence_cb presence_signer_sign_with_presence, void* presence_signer_user_data, const char* settings_json, char** out_error);
 uint64_t urnet_new_sidecar_private_inputs(void);
 uint64_t urnet_new_sidecar_remote(urnet_sidecar_presence_signer_get_attestation_cb presence_signer_get_attestation, urnet_sidecar_presence_signer_sign_with_presence_cb presence_signer_sign_with_presence, void* presence_signer_user_data, const char* settings_json, char** out_error);
@@ -19162,6 +19173,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   device_id: string
  *   device_name: string
  *   state: string
+ *   error_id: string
+ *   files_elsewhere: boolean
  *   sending: boolean
  *   sent_count: number
  */
@@ -19235,6 +19248,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   search: string
  *   can_retry_search: boolean
  *   switching: SidecarSessionSwitch | null
+ *   join_denied_by: string
  *   join: SidecarSessionJoin | null
  *   join_list: SidecarListWindow | null
  *   join_rows: SidecarSessionJoinRowList | null
@@ -19250,6 +19264,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   initially_paused?: boolean
  *   components?: StringList | null
  *   memory_budget_byte_count?: number
+ *   session_copy_byte_count?: number
  *   host_class?: string
  *   daemon_socket_dir?: string
  * A SidecarSettings argument is decoded over
@@ -20777,6 +20792,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarThreadAttempt | null[]
  */
 
+/* SidecarThreadCan (json):
+ *   prompt: boolean
+ *   steer: boolean
+ *   stop: boolean
+ *   answer: boolean
+ */
+
 /* SidecarThreadDiff (json):
  *   lines: SidecarThreadDiffLineList | null
  *   added_count: number
@@ -20958,6 +20980,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   run_id: string
  *   read: SidecarReadState | null
  *   follow: string
+ *   link_error_id: string
+ *   can: SidecarThreadCan | null
  *   list: SidecarListWindow | null
  *   rows: SidecarThreadRowList | null
  *   texts: SidecarTextEditList | null
