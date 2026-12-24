@@ -65,7 +65,18 @@ func (self *sidecarDaemonChannel) call(ctx context.Context, method string, param
 	err := self.client.Call(ctx, method, params, confirmed, result)
 	var refusal *sidecar.DaemonRpcError
 	if errors.As(err, &refusal) {
-		return &sidecarControlError{Code: refusal.Code, Message: refusal.Message}
+		return newSidecarControlError(refusal)
+	}
+	return err
+}
+
+func newSidecarControlError(refusal *sidecar.DaemonRpcError) *sidecarControlError {
+	err := &sidecarControlError{Code: refusal.Code, Message: refusal.Message}
+	if refusal.Data != nil {
+		err.Reason = refusal.Data.Reason
+		if refusal.Data.HolderId != nil {
+			err.HolderId = refusal.Data.HolderId.String()
+		}
 	}
 	return err
 }

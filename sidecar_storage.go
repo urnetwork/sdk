@@ -160,6 +160,8 @@ type sidecarStorageUnavailable struct {
 	Message string `json:"message,omitempty"`
 	// Its daemon did not answer.
 	offline bool
+	// what Code and Message were made of, which is in no JSON
+	cause error
 }
 
 // Whether that is the part's answer rather than a failed read: a hosted or a network store refuses to list pairings,
@@ -506,7 +508,7 @@ func sidecarStorageClashMigrations(migrations []*SidecarMigration) map[[16]byte]
 
 // err as the part's unavailable row: a refusal's code and words, else a fault's words, cut.
 func (self *SidecarStorage) unavailableOf(part string, err error) *sidecarStorageUnavailable {
-	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error()), offline: sidecarIsOffline(err)}
+	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error()), offline: sidecarIsOffline(err), cause: err}
 	var refusal *sidecarStorageRefusal
 	if errors.As(err, &refusal) {
 		row.Code, row.Message = refusal.code, self.cut(refusal.message)

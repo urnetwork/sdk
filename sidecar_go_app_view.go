@@ -412,6 +412,8 @@ type SidecarGoAppSnapshot struct {
 	// untrusted. False with none
 	GoesOnWithout bool        `json:"goes_on_without"`
 	OtherNames    *StringList `json:"other_names"`
+	// but its data stays on this device, which is off with this app
+	DataHere bool `json:"data_here"`
 	// the device whose log to show, for the log's SetDevice, and its name,
 	// untrusted. Both "" for this one
 	LogDeviceId   string `json:"log_device_id"`

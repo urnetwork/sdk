@@ -25,7 +25,8 @@ const (
 	SidecarAgentInstructionsChanged = "changed"
 	// no answer came. What is in force was read again
 	SidecarAgentInstructionsUnsure = "unsure"
-	SidecarAgentInstructionsOther  = "failed"
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
+	SidecarAgentInstructionsOther = "failed"
 )
 
 // The person's own instructions. Immutable.
@@ -295,6 +296,8 @@ func sidecarAgentInstructionsReason(err error) string {
 		return SidecarAgentInstructionsChanged
 	case errors.Is(err, errSidecarAgentInstructionsUnsure):
 		return SidecarAgentInstructionsUnsure
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarAgentInstructionsOffline
 	}

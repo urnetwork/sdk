@@ -107,9 +107,10 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 		card.row = card.detail.row()
 		cards = append(cards, card)
 	}
+	claims := core.AdmissionClaims(ctx, items)
 	for _, item := range items {
 		if item != nil {
-			add(sidecarPendingPageAuthorityCard(item, names))
+			add(sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId]))
 		}
 	}
 	for _, request := range requests {
@@ -143,7 +144,7 @@ func sidecarPendingPageIdText(id *sidecar.Id) string {
 
 // What the network asks of an admin. The page decides an admission and the alarm of one, and lets a device in only by a
 // number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
-func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string) *sidecarApprovalCard {
+func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims) *sidecarApprovalCard {
 	detail := newSidecarPendingPageDetail(item.Kind)
 	detail.ApprovalId = sidecarPendingPageIdText(&item.ApprovalId)
 	detail.Key = item.Kind + ":" + detail.ApprovalId
@@ -152,6 +153,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	if item.SidecarId != nil {
 		detail.DeviceName = names[*item.SidecarId]
 	}
+	detail.ClaimedDeviceName = claims.DeviceName
+	detail.ClaimedMemberEmail = claims.MemberEmail
+	detail.ClaimedMemberMine = claims.MemberMine
 	detail.AtMillis = item.RaisedAt.UnixMilli()
 	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)
 	if len(item.ProposalId) != 0 {

@@ -44,7 +44,7 @@ type testPlanSource struct {
 	openCount    int
 	itemQueries  []string
 	earlierReads []int64
-	told         func(encoded []byte)
+	told         func(encoded []byte, err error)
 }
 
 func newTestPlanSource(state string) *testPlanSource {
@@ -63,7 +63,7 @@ func (self *testPlanSource) current() bool {
 	return !self.left
 }
 
-func (self *testPlanSource) follow(told func(encoded []byte)) (Sub, error) {
+func (self *testPlanSource) follow(told func(encoded []byte, err error)) (Sub, error) {
 	state, err := func() (string, error) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -79,7 +79,7 @@ func (self *testPlanSource) follow(told func(encoded []byte)) (Sub, error) {
 		return nil, err
 	}
 	if state != "" {
-		told([]byte(state))
+		told([]byte(state), nil)
 	}
 	return newSub(func() {
 		self.change(func(source *testPlanSource) {
@@ -89,13 +89,13 @@ func (self *testPlanSource) follow(told func(encoded []byte)) (Sub, error) {
 }
 
 func (self *testPlanSource) tell(state string) {
-	told := func() func(encoded []byte) {
+	told := func() func(encoded []byte, err error) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.state = state
 		return self.told
 	}()
-	told([]byte(state))
+	told([]byte(state), nil)
 }
 
 func testPlanItemId(i int) string {
@@ -421,6 +421,37 @@ func TestPlanOfARunElsewhereIsUnavailable(t *testing.T) {
 		defer app.vc.Close()
 		app.vc.Start()
 		connect.AssertEqual(t, SidecarReadUnavailable, app.settle().Read.State)
+	})
+}
+
+// A source says that it can't read the plan now, before the first one and after it: the plan
+// that came stays, and says that it is not of now. Of a source that was replaced nothing is
+// taken.
+func TestPlanSaysWhenItCannotBeReadNow(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPlanSource("")
+		app := newTestPlanApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		connect.AssertEqual(t, SidecarReadLoading, app.settle().Read.State)
+		source.told(nil, &sidecarReadError{state: SidecarReadUnavailable, id: SidecarPlanNotKnown})
+		snapshot := app.settle()
+		connect.AssertEqual(t, []string{SidecarReadUnavailable, SidecarPlanNotKnown}, []string{snapshot.Read.State, snapshot.Read.ErrorId})
+
+		source.tell(testPlanTwoSteps(4))
+		snapshot = app.settle()
+		connect.AssertEqual(t, []string{SidecarReadContent, SidecarStaleNone, ""}, []string{snapshot.Read.State, snapshot.Read.Stale, snapshot.Read.ErrorId})
+		source.told(nil, &sidecarReadError{id: SidecarPlanRunNotHere})
+		snapshot = app.settle()
+		connect.AssertEqual(t, []string{SidecarReadContent, SidecarStaleRefreshFailed}, []string{snapshot.Read.State, snapshot.Read.Stale})
+		connect.AssertEqual(t, []bool{true, true}, []bool{snapshot.Read.CanRetry, snapshot.Steps.Len() == 2})
+
+		replaced := source.told
+		app.vc.Refresh()
+		connect.AssertEqual(t, SidecarStaleNone, app.settle().Read.Stale)
+		replaced(nil, &sidecarReadError{state: SidecarReadUnavailable, id: SidecarPlanRunNotHere})
+		snapshot = app.settle()
+		connect.AssertEqual(t, []string{SidecarReadContent, SidecarStaleNone}, []string{snapshot.Read.State, snapshot.Read.Stale})
 	})
 }
 
@@ -767,7 +798,7 @@ func (self testPlanPage) current() bool {
 	return true
 }
 
-func (self testPlanPage) follow(told func(encoded []byte)) (Sub, error) {
+func (self testPlanPage) follow(told func(encoded []byte, err error)) (Sub, error) {
 	return nil, errors.New("not this source")
 }
 
