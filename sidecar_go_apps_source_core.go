@@ -332,7 +332,7 @@ func sidecarGoAppPageOf(page *sidecar.GoAppPage) *sidecarGoAppPage {
 	}
 	if build := page.Build; build != nil {
 		shown.build = &sidecarGoAppBuild{
-			phaseId: build.Phase, doneCount: build.DoneCount, totalCount: build.TotalCount, toolsByteCount: build.ToolsByteCount,
+			phaseId: build.Phase, doneCount: build.DoneCount, totalCount: build.TotalCount, toolsByteCount: build.ToolsByteCount, cannotBuildId: build.CannotBuild,
 			missingModules: build.MissingModules, errorText: build.ErrorText, sourceMoved: build.SourceMoved,
 		}
 		for _, fault := range build.Faults {

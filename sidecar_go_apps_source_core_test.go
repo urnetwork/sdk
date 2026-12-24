@@ -160,7 +160,7 @@ func newTestGoAppsCore() *testGoAppsCore {
 				{Path: "main.go", Line: 4, Column: 2, Message: "undefined: x"},
 				{Path: "mod.example/a@v1.0.0/a.go", InModule: true, Line: 1, Message: "bad"},
 				{Message: "no package", MissingImport: "mod.example/b"},
-			}, ToolsByteCount: 6, SourceMoved: true},
+			}, ToolsByteCount: 6, CannotBuild: sidecar.GoAppCannotBuildTools, SourceMoved: true},
 			Permissions: []*sidecar.GoAppPermission{
 				{Key: "p1", Area: "evs", Thing: "repo:apps/notes/data", Name: "data", Access: sidecar.GoAppAccessRead},
 				{Key: "p2", Area: "tls", Name: "notes.dana.example", Access: sidecar.GoAppAccessAllow, DeviceId: &nas, DeviceName: "nas", ExpiresMillis: 13},
@@ -233,6 +233,7 @@ func TestGoAppsSourceReadsThePage(t *testing.T) {
 	connect.AssertEqual(t, 2, len(page.files))
 	connect.AssertEqual(t, true, page.build.sourceMoved)
 	connect.AssertEqual(t, int64(6), page.build.toolsByteCount)
+	connect.AssertEqual(t, SidecarGoAppCannotBuildTools, page.build.cannotBuildId)
 	connect.AssertEqual(t, 3, len(page.build.faults))
 	// a file of the folder opens, and one of a module does not
 	connect.AssertEqual(t, "ur://evs/repo/apps/notes", app.folder)
