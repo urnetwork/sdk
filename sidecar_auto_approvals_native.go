@@ -195,7 +195,8 @@ func (self *SidecarAutoApprovals) SetSettings(settingsJson string) error {
 				return err
 			}
 			var result json.RawMessage
-			return remote.call(self.ctx, sidecarControlMethodApprovalsMode,
+			// a session of its own, as for the harness's preferences (SidecarHarness.setPreferences)
+			return sidecarCallApart(self.ctx, remote, sidecarControlMethodApprovalsMode,
 				&sidecarControlApprovalsModeParams{Network: sidecarSupportNetwork(remote), Mode: mode}, true, &result)
 		}
 		return local.SetSafetyApprovalSettings(self.ctx, &sidecar.MemberHarnessConfigUpdateArgs{
