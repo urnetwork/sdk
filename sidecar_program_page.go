@@ -87,6 +87,12 @@ type SidecarProgramLink struct {
 	// its history went with it
 	History         bool  `json:"history"`
 	CreatedAtMillis int64 `json:"created_at_millis"`
+	// whom it was shared with, a SidecarShare* audience, and whom the network lets
+	// in now, "" for no one
+	Audience    string `json:"audience"`
+	AudienceNow string `json:"audience_now"`
+	// a SidecarShare* warning
+	Warning string `json:"warning"`
 }
 
 type SidecarProgramLinkList struct {
@@ -321,6 +327,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	for _, one := range object.objects("shares") {
 		link := &SidecarProgramLink{Key: one.plainText("share_id"), Host: one.plainText("host"), History: one.flag("history")}
 		link.CreatedAtMillis, _ = one.millis("created")
+		link.Audience, link.AudienceNow, link.Warning = one.plainText("audience"), one.plainText("audience_now"), one.plainText("warning")
 		if linkProgramId, _ := one.id("program_id"); linkProgramId == programId && link.Key != "" && link.Host != "" {
 			page.Links.Add(link)
 		}

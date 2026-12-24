@@ -30,6 +30,7 @@ const (
 	SidecarProgramActRun        = "run"
 	SidecarProgramActUnschedule = "unschedule"
 	SidecarProgramActRevoke     = "revoke"
+	SidecarProgramActNarrow     = "narrow"
 	SidecarProgramActAttempts   = "attempts"
 	SidecarProgramActNotify     = "notify"
 )
@@ -59,6 +60,7 @@ type sidecarProgramSource interface {
 	stop(ctx context.Context) error
 	unschedule(ctx context.Context) error
 	revoke(ctx context.Context, shareId string) error
+	narrow(ctx context.Context, shareId string) error
 	setSingleAttempt(ctx context.Context, version string, singleAttempt bool) error
 	// answers what the core has then
 	setNotifies(ctx context.Context, notifies bool) (bool, error)
@@ -769,6 +771,17 @@ func (self *SidecarProgramViewController) Revoke(key string) {
 	self.do(func() {
 		if self.canAct() && self.page.CanShare && slices.ContainsFunc(self.page.Links.getAll(), func(link *SidecarProgramLink) bool { return link.Key == key }) {
 			self.send(SidecarProgramActRevoke, key, func(ctx context.Context) error { return self.source.revoke(ctx, key) }, func() {})
+		}
+	})
+}
+
+// Leaves a link that is for any account to the network's members alone, for good.
+func (self *SidecarProgramViewController) Narrow(key string) {
+	self.do(func() {
+		if self.canAct() && self.page.CanShare && slices.ContainsFunc(self.page.Links.getAll(), func(link *SidecarProgramLink) bool {
+			return link.Key == key && link.Audience == SidecarShareAnyone
+		}) {
+			self.send(SidecarProgramActNarrow, key, func(ctx context.Context) error { return self.source.narrow(ctx, key) }, func() {})
 		}
 	})
 }
