@@ -16061,6 +16061,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   edited: boolean
  *   can_save: boolean
  *   edit_dropped: boolean
+ *   charges_pending: boolean
  *   save: SidecarBridgeSignInSave | null
  */
 
@@ -17005,6 +17006,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ur_path?: string
  *   no_start?: boolean
  *   in_app?: boolean
+ *   helper_directory?: string
  * A SidecarDaemonSettings argument is decoded over
  * urnet_default_sidecar_daemon_settings(): a field it omits keeps its default,
  * and NULL is the defaults.

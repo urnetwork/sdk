@@ -11539,6 +11539,7 @@ struct SidecarBridgeSignInSnapshot {
 	bool edited{};
 	bool can_save{};
 	bool edit_dropped{};
+	bool charges_pending{};
 	std::optional<SidecarBridgeSignInSave> save;
 };
 
@@ -12343,6 +12344,7 @@ struct SidecarDaemonSettings {
 	std::optional<std::string> ur_path;
 	std::optional<bool> no_start;
 	std::optional<bool> in_app;
+	std::optional<std::string> helper_directory;
 };
 
 struct SidecarDaemonSnapshot {
@@ -45488,6 +45490,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarBridgeSignInSn
 	j["edited"] = v.edited;
 	j["can_save"] = v.can_save;
 	j["edit_dropped"] = v.edit_dropped;
+	j["charges_pending"] = v.charges_pending;
 	if (v.save) {
 		j["save"] = *v.save;
 	}
@@ -45558,6 +45561,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarBridgeSignIn
 	}
 	if (auto it = j.find("edit_dropped"); it != j.end() && !it->is_null()) {
 		it->get_to(v.edit_dropped);
+	}
+	if (auto it = j.find("charges_pending"); it != j.end() && !it->is_null()) {
+		it->get_to(v.charges_pending);
 	}
 	if (auto it = j.find("save"); it != j.end() && !it->is_null()) {
 		SidecarBridgeSignInSave tmp{};
@@ -49177,6 +49183,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDaemonSettings
 	if (v.in_app) {
 		j["in_app"] = *v.in_app;
 	}
+	if (v.helper_directory) {
+		j["helper_directory"] = *v.helper_directory;
+	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDaemonSettings& v) {
 	if (!j.is_object()) {
@@ -49206,6 +49215,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDaemonSettin
 		bool tmp{};
 		it->get_to(tmp);
 		v.in_app = std::move(tmp);
+	}
+	if (auto it = j.find("helper_directory"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.helper_directory = std::move(tmp);
 	}
 }
 

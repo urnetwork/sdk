@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The app's enclave cards and reviews (§11 and §15.3). Plans make no
 // changes. The app presents the plan and calls its matching action from

@@ -59,12 +59,14 @@ func TestSidecarApprovalPageOfAPush(t *testing.T) {
 	labels, texts := []string{}, map[string]string{}
 	for _, field := range detail.Fields.getAll() {
 		labels, texts[field.LabelId] = append(labels, field.LabelId), field.Text
-		connect.AssertEqual(t, field.Outside, field.LabelId == SidecarApprovalFieldCommits || field.LabelId == SidecarApprovalFieldHostRuns)
+		if want := field.LabelId == SidecarApprovalFieldCommits || field.LabelId == SidecarApprovalFieldHostRuns || field.LabelId == SidecarApprovalFieldAgentReason; field.Outside != want {
+			t.Errorf("%s is somebody else's words: %t", field.LabelId, field.Outside)
+		}
 	}
 	if !slices.Equal(labels, []string{
 		SidecarApprovalFieldRepository, SidecarApprovalFieldBranch, SidecarApprovalFieldRefChange, SidecarApprovalFieldCommitNow,
 		SidecarApprovalFieldCommitAfter, SidecarApprovalFieldReplacedCommits, SidecarApprovalFieldNewCommits, SidecarApprovalFieldCommits,
-		SidecarApprovalFieldHostRuns, SidecarApprovalFieldAlsoRead,
+		SidecarApprovalFieldHostRuns, SidecarApprovalFieldAlsoRead, SidecarApprovalFieldAgentReason, SidecarApprovalFieldAnswerBy,
 	}) {
 		t.Errorf("the lines: %q", labels)
 	}
@@ -83,12 +85,14 @@ func TestSidecarApprovalPageOfARepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	texts := map[string]string{}
+	labels, texts := []string{}, map[string]string{}
 	detail := testGitApprovalDetail(t, action)
 	for _, field := range detail.Fields.getAll() {
-		texts[field.LabelId] = field.Text
+		labels, texts[field.LabelId] = append(labels, field.LabelId), field.Text
 	}
-	connect.AssertEqual(t, len(texts), 2)
+	if !slices.Equal(labels, []string{SidecarApprovalFieldRepository, SidecarApprovalFieldAlsoRead, SidecarApprovalFieldAgentReason, SidecarApprovalFieldAnswerBy}) {
+		t.Errorf("the lines: %q", labels)
+	}
 	connect.AssertEqual(t, texts[SidecarApprovalFieldRepository], "code.example/acme/app")
 	connect.AssertEqual(t, texts[SidecarApprovalFieldAlsoRead], "code.example/acme/private")
 	connect.AssertEqual(t, 0 < detail.Meanings.Len(), true)

@@ -235,7 +235,7 @@ func (self *goAppPageBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoApp
 	// whatever a call still does ends with the build
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	fetcher := newGoAppModuleFetcher(self.openModuleSession)
+	fetcher := newGoAppModuleFetcher(ctx, self.openModuleSession)
 	defer fetcher.close()
 	out := &goAppPageBuild{tools: self.tools, fetcher: fetcher, source: source, sourceBytes: sourceBytes, progress: progress}
 	defer out.calls.Wait()
@@ -383,6 +383,8 @@ func (self *goAppPageBuild) built(ended *goAppEnd) (*sidecar.GoAppBuilt, error) 
 // One build's downloads. goapp.SessionModuleFetcher does the same for the apps that may link it. The session opens at the
 // first download, and checks every address it is asked for. Safe for concurrent use.
 type goAppModuleFetcher struct {
+	ctx         context.Context
+	cancel      context.CancelFunc
 	openSession func(ctx context.Context) (sidecar.FetchSession, error)
 	client      *http.Client
 
@@ -391,8 +393,9 @@ type goAppModuleFetcher struct {
 	closed    bool
 }
 
-func newGoAppModuleFetcher(openSession func(ctx context.Context) (sidecar.FetchSession, error)) *goAppModuleFetcher {
-	fetcher := &goAppModuleFetcher{openSession: openSession}
+func newGoAppModuleFetcher(ctx context.Context, openSession func(ctx context.Context) (sidecar.FetchSession, error)) *goAppModuleFetcher {
+	fetcherCtx, cancel := context.WithCancel(ctx)
+	fetcher := &goAppModuleFetcher{ctx: fetcherCtx, cancel: cancel, openSession: openSession}
 	fetcher.client = &http.Client{
 		// a transport with a dial of its own never uses the browser's fetch
 		Transport: &http.Transport{
@@ -412,7 +415,13 @@ func newGoAppModuleFetcher(openSession func(ctx context.Context) (sidecar.FetchS
 	return fetcher
 }
 
+// net/http lets a dial go on when its request has ended, so it ends with the fetcher as well: close waits for a session
+// that is still being opened.
 func (self *goAppModuleFetcher) dial(ctx context.Context, _ string, address string) (net.Conn, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(self.ctx, cancel)
+	defer stop()
 	host, portText, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
@@ -506,6 +515,7 @@ func (self *goAppModuleFetcher) fetch(ctx context.Context, url string, maxByteCo
 }
 
 func (self *goAppModuleFetcher) close() {
+	self.cancel()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.closed = true

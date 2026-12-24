@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's Unsubscribe (DESIGN-UI.md B19; DESIGN.md §15.9's Mail tools item 1, owner decision 918; QD-1753): one call
 // on the inbox beside sidecar_mail_inbox.go's, over SidecarMail's read backend, the core's MailClient.Unsubscribe in
@@ -46,6 +46,9 @@ const (
 	// The request may have left with no answer kept: it is never sent again for the same approval.
 	sidecarMailCodeUnsubscribeUncertain = "MAIL_UNSUBSCRIBE_UNCERTAIN"
 )
+
+// What the codes of an Unsubscribe's own refusals begin with.
+const sidecarMailUnsubscribeCodePrefix = "MAIL_UNSUBSCRIBE_"
 
 // Unsubscribe's state while the approval waits.
 const sidecarMailUnsubscribeStatePending = "pending"
@@ -167,4 +170,47 @@ func (self *sidecarMailRemoteBackend) unsubscribe(ctx context.Context, ref sidec
 		return nil, errSidecarMailReadEmpty
 	}
 	return &sidecar.MailUnsubscribeResult{State: reply.State, Status: reply.Status}, nil
+}
+
+// See sidecarMailDeskSource: the person's tap, which the daemon takes confirmed.
+func (self *sidecarMailOwnerSource) unsubscribe(ctx context.Context, id string) (string, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return "", sidecarMailRefusalOf(err)
+	}
+	mail, err := self.mail(ctx)
+	if err != nil {
+		return "", sidecarMailRefusalOf(err)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	defer cancel()
+	backend, err := mail.readBackend()
+	if err != nil {
+		return "", sidecarMailRefusalOf(err)
+	}
+	unsubscriber, ok := backend.(sidecarMailUnsubscribeBackend)
+	if !ok {
+		return "", sidecarMailRefusalOf(errSidecarMailNotLanded("unsubscribe from a list"))
+	}
+	result, err := unsubscriber.unsubscribe(callCtx, ref)
+	if err != nil {
+		refusal := sidecarMailRefusalOf(err)
+		if code := sidecarMailUnsubscribeCodeOf(err); strings.HasPrefix(code, sidecarMailUnsubscribeCodePrefix) {
+			refusal = &sidecarMailRefusal{code: code}
+		}
+		return "", refusal
+	}
+	if result == nil {
+		return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
+	}
+	switch result.State {
+	case sidecar.MailUnsubscribeStateSent:
+		return SidecarMailUnsubscribeSent, nil
+	case sidecar.MailUnsubscribeStateQueued:
+		return SidecarMailUnsubscribeQueued, nil
+	case sidecar.MailUnsubscribeStateRefused:
+		return SidecarMailUnsubscribeRefused, nil
+	}
+	// a state this app does not know is no claim that it went out
+	return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
 }
