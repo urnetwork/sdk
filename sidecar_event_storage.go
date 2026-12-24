@@ -38,6 +38,12 @@ type SidecarStorageStatus struct {
 	Migration          string `json:"migration,omitempty"`
 	PairedCount        int32  `json:"paired_count,omitempty"`
 	PairingPending     bool   `json:"pairing_pending,omitempty"`
+	// this device changes over to the network's store, and its reads and saves fail with "try again" (SidecarStorageMoving)
+	Switching bool `json:"switching,omitempty"`
+	// it waits for the store's device, which isn't there
+	SwitchingWaits bool `json:"switching_waits,omitempty"`
+	// it waits for its last writes to be answered
+	FinishingWrites bool `json:"finishing_writes,omitempty"`
 }
 
 // The storage object on the daemon's event wire. The JS and mobile builds
@@ -72,6 +78,9 @@ type sidecarControlEventStorage struct {
 	Migration       string `json:"migration,omitempty"`
 	Paired          int    `json:"paired,omitempty"`
 	PairingPending  bool   `json:"pairing_pending,omitempty"`
+	Switching       bool   `json:"switching,omitempty"`
+	SwitchingWaits  bool   `json:"switching_waits,omitempty"`
+	FinishingWrites bool   `json:"finishing_writes,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -109,5 +118,8 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		Migration:          self.Migration,
 		PairedCount:        int32(min(max(self.Paired, 0), math.MaxInt32)),
 		PairingPending:     self.PairingPending,
+		Switching:          self.Switching,
+		SwitchingWaits:     self.SwitchingWaits,
+		FinishingWrites:    self.FinishingWrites,
 	}
 }

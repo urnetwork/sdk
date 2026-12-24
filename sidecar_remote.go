@@ -264,6 +264,9 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			Migration:       storage.Migration,
 			Paired:          storage.Paired,
 			PairingPending:  storage.PairingPending,
+			Switching:       storage.Switching,
+			SwitchingWaits:  storage.SwitchingWaits,
+			FinishingWrites: storage.FinishingWrites,
 		}
 	}
 	return core
