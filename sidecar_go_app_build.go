@@ -42,6 +42,11 @@ func (self *goAppPhoneBuilder) GoAppToolchain() (goVersion string, toolsByteCoun
 	return self.builder.GoAppToolchain()
 }
 
+// See sidecar.GoAppBuilderLimit. A phone's web view is asked by the first build, which has nothing to download.
+func (self *goAppPhoneBuilder) GoAppCannotBuild() string {
+	return self.tools.cannotBuild()
+}
+
 // See sidecar.GoAppBuilder.
 func (self *goAppPhoneBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoAppBuildRun) (*sidecar.GoAppBuilt, error) {
 	_, release := self.tools.hold()

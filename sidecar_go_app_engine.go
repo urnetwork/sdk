@@ -124,6 +124,14 @@ type goAppEngineStats struct {
 	FileByteCount   int64 `json:"fileByteCount"`
 }
 
+// What ur.io's page says instead of a size (its goAppEngines.js).
+const (
+	// this site serves no toolchain
+	goAppToolsNone = -1
+	// its list couldn't be read now
+	goAppToolsUnknown = -2
+)
+
 // Four bytes of the head's length, the head, the bytes (goapp/message.mjs).
 func encodeGoAppMessage(head *goAppMessageHead, content []byte) ([]byte, error) {
 	headBytes, err := json.Marshal(head)
@@ -256,8 +264,9 @@ func (self *goAppEngineListener) Ended(reason string) {
 
 func openGoAppWebEngine(host GoAppEngineHost, toolchain bool) *goAppWebEngine {
 	engine := &goAppWebEngine{
-		messages: make(chan goAppEngineMessage, 64),
-		ended:    make(chan struct{}),
+		messages:              make(chan goAppEngineMessage, 64),
+		ended:                 make(chan struct{}),
+		missingToolsByteCount: goAppToolsUnknown,
 	}
 	engine.engine = host.OpenGoAppEngine(slices.Clone(goAppEnginePage), toolchain, &goAppEngineListener{engine: engine})
 	return engine
@@ -279,6 +288,12 @@ func (self *goAppWebEngine) hasEnded() bool {
 	default:
 		return false
 	}
+}
+
+func (self *goAppWebEngine) isUnsupported() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.endReason == goAppEngineUnsupported
 }
 
 func (self *goAppWebEngine) close() {
@@ -424,7 +439,8 @@ func (self *goAppWebEngine) runTool(ctx context.Context, tool *goAppTool) (*goAp
 }
 
 // What is still to be downloaded of the toolchain before anything builds, in bytes as they are sent: none on a phone, which
-// has it in the app, and none on ur.io once the browser has it. Known after the first run or read.
+// has it in the app, and none on ur.io once the browser has it. Or goAppToolsNone or goAppToolsUnknown, which it also is
+// before the first run or read.
 func (self *goAppWebEngine) toolsByteCount() int64 {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

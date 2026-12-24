@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -84,8 +83,13 @@ type goAppTools struct {
 	host        GoAppEngineHost
 	idleTimeout time.Duration
 	kept        *goAppKeptFiles
-	// what the last engine said is still to be downloaded. Not under stateLock: the core asks with a lock of its own held
-	missingByteCount atomic.Int64
+
+	// what the last engine said of the toolchain. A lock of its own, held for no call: the core asks with one of its own held
+	knownLock sync.Mutex
+	// still to be downloaded, below zero while nobody knows
+	missingByteCount int64
+	// see sidecar.GoAppBuilderLimit
+	cannotBuildCode string
 
 	stateLock sync.Mutex
 	engine    *goAppWebEngine
@@ -94,7 +98,7 @@ type goAppTools struct {
 }
 
 func newGoAppTools(host GoAppEngineHost, idleTimeout time.Duration) *goAppTools {
-	return &goAppTools{host: host, idleTimeout: idleTimeout, kept: &goAppKeptFiles{maxByteCount: goAppKeptMaxByteCount, nameFiles: map[string][]byte{}}}
+	return &goAppTools{host: host, idleTimeout: idleTimeout, missingByteCount: -1, kept: &goAppKeptFiles{maxByteCount: goAppKeptMaxByteCount, nameFiles: map[string][]byte{}}}
 }
 
 // The engine, for as long as the caller doesn't release it. One that ended is replaced.
@@ -121,12 +125,23 @@ func (self *goAppTools) hold() (engine *goAppWebEngine, release func()) {
 func (self *goAppTools) release(held *goAppWebEngine) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if held == self.engine && !held.hasEnded() {
-		self.missingByteCount.Store(held.toolsByteCount())
-	}
+	self.learn(held)
 	self.holdCount -= 1
 	if self.holdCount == 0 {
 		self.idleTimer = time.AfterFunc(self.idleTimeout, self.closeIdle)
+	}
+}
+
+func (self *goAppTools) learn(held *goAppWebEngine) {
+	self.knownLock.Lock()
+	defer self.knownLock.Unlock()
+	switch byteCount := held.toolsByteCount(); {
+	case held.isUnsupported():
+		self.cannotBuildCode = sidecar.GoAppCannotBuildEngine
+	case byteCount == goAppToolsNone:
+		self.cannotBuildCode = sidecar.GoAppCannotBuildTools
+	case 0 <= byteCount && !held.hasEnded():
+		self.missingByteCount, self.cannotBuildCode = byteCount, ""
 	}
 }
 
@@ -146,9 +161,18 @@ func (self *goAppTools) closeIdle() {
 	}
 }
 
-// What is still to be downloaded before the first build, as the last engine said it; 0 before there was one.
+// What is still to be downloaded before the first build, as the last engine said it; below zero before one did.
 func (self *goAppTools) toolsByteCount() int64 {
-	return self.missingByteCount.Load()
+	self.knownLock.Lock()
+	defer self.knownLock.Unlock()
+	return self.missingByteCount
+}
+
+// See sidecar.GoAppBuilderLimit.
+func (self *goAppTools) cannotBuild() string {
+	self.knownLock.Lock()
+	defer self.knownLock.Unlock()
+	return self.cannotBuildCode
 }
 
 // The toolchain's list of itself.

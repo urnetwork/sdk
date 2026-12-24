@@ -45,6 +45,9 @@ const (
 	goAppModuleRedirectMaxCount = 5
 )
 
+// How long an answer of the browser's stands: the person can delete what it has of the toolchain, under Storage.
+const goAppToolchainLookInterval = time.Minute
+
 var goAppDriverAreas = map[string][]string{"ur.build": {"begin", "progress", "fetch", "tool", "kept", "keep", "end"}}
 
 // The JSON head of a message of ur.build, either way: four bytes with its length come before it, and the bytes of files
@@ -142,16 +145,17 @@ type goAppPageBuilder struct {
 	changed func()
 
 	stateLock sync.Mutex
-	// whether an engine was asked how much is to be downloaded
-	looked bool
+	// whether an engine is being asked how much is to be downloaded, and when one last answered
+	looking  bool
+	lookTime time.Time
 }
 
 func newGoAppPageBuilder(tools *goAppTools, openModuleSession func(ctx context.Context) (sidecar.FetchSession, error), changed func()) *goAppPageBuilder {
 	return &goAppPageBuilder{tools: tools, openModuleSession: openModuleSession, changed: changed}
 }
 
-// See sidecar.GoAppBuilder. Only the page around an engine knows what the browser has of the toolchain, so the first call
-// asks it, and says so once the answer is there.
+// See sidecar.GoAppBuilder. Only the page around an engine knows what the browser has of the toolchain, so a call asks it
+// where the last answer is old, and says so once there is another. Nothing but the toolchain's list is fetched for it.
 func (self *goAppPageBuilder) GoAppToolchain() (goVersion string, toolsByteCount int64) {
 	if self.beginLook() {
 		go self.look()
@@ -159,25 +163,39 @@ func (self *goAppPageBuilder) GoAppToolchain() (goVersion string, toolsByteCount
 	return goAppToolchainGoVersion, self.tools.toolsByteCount()
 }
 
+// See sidecar.GoAppBuilderLimit. GoAppToolchain's look finds it out.
+func (self *goAppPageBuilder) GoAppCannotBuild() string {
+	return self.tools.cannotBuild()
+}
+
 func (self *goAppPageBuilder) beginLook() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	begins := !self.looked
-	self.looked = true
-	return begins
+	if self.looking || time.Since(self.lookTime) < goAppToolchainLookInterval {
+		return false
+	}
+	self.looking = true
+	return true
 }
 
 func (self *goAppPageBuilder) look() {
 	ctx, cancel := context.WithTimeout(context.Background(), goAppModuleFetchTimeout)
 	defer cancel()
-	if _, err := self.tools.readManifest(ctx); err != nil {
-		// offline, perhaps: the next call asks again
+	byteCount, cannotBuild := self.tools.toolsByteCount(), self.tools.cannotBuild()
+	// what it says of the size comes before the list itself, which may fail: offline, perhaps, and the next call asks again
+	_, _ = self.tools.readManifest(ctx)
+	known := 0 <= self.tools.toolsByteCount() || self.tools.cannotBuild() != ""
+	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.looked = false
-		return
+		self.looking = false
+		if known {
+			self.lookTime = time.Now()
+		}
+	}()
+	if byteCount != self.tools.toolsByteCount() || cannotBuild != self.tools.cannotBuild() {
+		self.changed()
 	}
-	self.changed()
 }
 
 // See sidecar.GoAppBuilder.

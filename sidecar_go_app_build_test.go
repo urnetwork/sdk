@@ -252,7 +252,7 @@ func TestGoAppPageBuilderAnswersTheDriver(t *testing.T) {
 	}, func() { changed <- struct{}{} })
 
 	// what is to be downloaded is known a moment after the first question
-	if _, toolsByteCount := builder.GoAppToolchain(); toolsByteCount != 0 {
+	if _, toolsByteCount := builder.GoAppToolchain(); 0 <= toolsByteCount {
 		t.Errorf("%d bytes to come before anybody knows", toolsByteCount)
 	}
 	select {
@@ -338,6 +338,86 @@ func TestGoAppPageBuilderSaysWhatWentWrong(t *testing.T) {
 		t.Error("an unknown call ended in a file")
 	}
 }
+
+// Why a browser can't build is known before anything is downloaded, and asked for once. Offline isn't such a reason, and is
+// asked again.
+func TestGoAppPageBuilderSaysWhereItCannotBuild(t *testing.T) {
+	missing := func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		if head.Type != "read" {
+			t.Errorf("message %s", head.Type)
+		}
+		engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "refused", Code: json.RawMessage(`"no_file"`)}, nil)
+	}
+	for _, test := range []struct {
+		name string
+		host GoAppEngineHost
+		code string
+	}{
+		{"an old browser", testingOldGoAppHost{}, sidecar.GoAppCannotBuildEngine},
+		{"a site without the toolchain", &testingGoAppHost{toolsByteCount: goAppToolsNone, page: missing}, sidecar.GoAppCannotBuildTools},
+		{"offline", &testingGoAppHost{toolsByteCount: goAppToolsUnknown, page: missing}, ""},
+	} {
+		changedCount := 0
+		builder := newGoAppPageBuilder(newGoAppTools(test.host, time.Hour), testingNoModuleSession, func() { changedCount += 1 })
+		if code := builder.GoAppCannotBuild(); code != "" {
+			t.Errorf("%s: %q before anybody knows", test.name, code)
+		}
+		if !builder.beginLook() || builder.beginLook() {
+			t.Errorf("%s: it isn't asked, or twice at once", test.name)
+		}
+		builder.look()
+		if code := builder.GoAppCannotBuild(); code != test.code || 0 <= builder.tools.toolsByteCount() {
+			t.Errorf("%s: %q, %d bytes to come", test.name, code, builder.tools.toolsByteCount())
+		}
+		known := test.code != ""
+		if known != (changedCount == 1) {
+			t.Errorf("%s: told %d times", test.name, changedCount)
+		}
+		if builder.beginLook() == known {
+			t.Errorf("%s: asked again, or never", test.name)
+		}
+	}
+}
+
+// What the person deleted under Storage is to be downloaded again, and is found out a while later.
+func TestGoAppPageBuilderLooksAgain(t *testing.T) {
+	host := &testingGoAppHost{page: testingGoAppToolPage(t, map[string]int{})}
+	changedCount := 0
+	builder := newGoAppPageBuilder(newGoAppTools(host, 0), testingNoModuleSession, func() { changedCount += 1 })
+	for _, toolsByteCount := range []int64{0, 0, 7} {
+		host.toolsByteCount = toolsByteCount
+		builder.look()
+		if engine := host.engine; builder.tools.toolsByteCount() != toolsByteCount {
+			t.Errorf("%d bytes to come, not %d", builder.tools.toolsByteCount(), toolsByteCount)
+		} else {
+			// the next look opens another engine
+			<-engine.closed
+		}
+	}
+	if changedCount != 2 {
+		t.Errorf("told %d times", changedCount)
+	}
+	if builder.beginLook() {
+		t.Error("an answer of now is asked for again")
+	}
+	builder.lookTime = time.Now().Add(-goAppToolchainLookInterval)
+	if !builder.beginLook() {
+		t.Error("an old answer stands")
+	}
+}
+
+// A browser that can't open an engine at all.
+type testingOldGoAppHost struct{}
+
+func (testingOldGoAppHost) OpenGoAppEngine(_ []byte, _ bool, listener GoAppEngineListener) GoAppEngine {
+	listener.Ended(goAppEngineUnsupported)
+	return testingNoGoAppEngine{}
+}
+
+type testingNoGoAppEngine struct{}
+
+func (testingNoGoAppEngine) Send([]byte) {}
+func (testingNoGoAppEngine) Close()      {}
 
 // Ending a build ends the driver, and nothing of it goes on.
 func TestGoAppPageBuilderStops(t *testing.T) {
