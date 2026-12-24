@@ -1682,6 +1682,16 @@ func TestSidecarAppHostAsksAServerThatDoesNotAnswerAgain(t *testing.T) {
 		time.Sleep(2 * sidecarAppEnrollAgainMax)
 		connect.AssertEqual(t, role.called(), "")
 	})
+	// a certificate it doesn't trust: asked again as well, and the page doesn't say that nothing answered
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.called()
+		role.enrolls[0](&SidecarResult{Code: SidecarErrorServerUntrusted, Message: "x509"}, nil)
+		connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "enroll")
+	})
 	// one that failed here, or that the server refused, waits for the person
 	for _, refusal := range []*SidecarResult{{Message: "the disk is full"}, {Code: "too_many"}} {
 		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {

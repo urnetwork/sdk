@@ -1243,8 +1243,9 @@ func (self *SidecarAppHost) followWithLock() {
 						return
 					}
 					session.enrollRefusedOffline = session.core.stateId == SidecarAppHostOffline
-					// any other code is the server's, which was reached
+					// any other code is the server's own refusal
 					session.enrollUnanswered = session.enrollRefusal != nil && (session.enrollRefusal.code == SidecarErrorNoAnswer ||
+						session.enrollRefusal.code == SidecarErrorServerUntrusted ||
 						session.enrollRefusal.code == "" && (self.offline || session.enrollReturnCount != self.returnCount))
 					switch {
 					case session.enrollRefusal == nil:
@@ -1504,7 +1505,7 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 			switch {
 			case session.enrollUnanswered && self.offline:
 				return SidecarAppHostUnavailable, SidecarAppHostNoConnection, ""
-			case session.enrollUnanswered:
+			case session.enrollUnanswered && refusal.code != SidecarErrorServerUntrusted:
 				return SidecarAppHostUnavailable, SidecarAppHostNoAnswer, ""
 			}
 			return SidecarAppHostUnavailable, SidecarAppHostEnrollRefused, refusal.message

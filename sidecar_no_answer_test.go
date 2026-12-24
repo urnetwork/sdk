@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"syscall"
 	"testing"
 
@@ -50,6 +52,29 @@ func TestSidecarGotNoAnswerNamesTheNetworksErrorsAlone(t *testing.T) {
 			connect.AssertEqual(t, sidecarGotNoAnswer(wrapped), c.no)
 			connect.AssertEqual(t, sidecarEnrollResultOf("", wrapped).Code == SidecarErrorNoAnswer, c.no)
 			connect.AssertEqual(t, sidecarDaemonPairErrorOf(wrapped) == SidecarDaemonErrorPairNoAnswer, c.no)
+		})
+	}
+}
+
+// A server whose certificate isn't trusted did answer: the page says that the set-up failed, and not that nobody answered.
+func TestSidecarAnUntrustedServerIsNoMissingAnswer(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.NotFoundHandler())
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	defer server.Close()
+	_, err := (&http.Client{Transport: &http.Transport{}}).Get(server.URL)
+	if err == nil {
+		t.Fatal("the test server's certificate is trusted")
+	}
+	for name, err := range map[string]error{
+		"alone":          err,
+		"beside a dial":  errors.Join(&net.OpError{Op: "dial", Err: syscall.ENETUNREACH}, err),
+		"while it binds": fmt.Errorf("%w: %w", sidecar.ErrSidecarBindingPending, err),
+	} {
+		t.Run(name, func(t *testing.T) {
+			connect.AssertEqual(t, sidecarGotNoAnswer(err), false)
+			connect.AssertEqual(t, sidecarEnrollResultOf("", err).Code, SidecarErrorServerUntrusted)
+			connect.AssertEqual(t, sidecarDaemonPairErrorOf(err) == SidecarDaemonErrorPairNoAnswer, false)
 		})
 	}
 }
