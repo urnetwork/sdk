@@ -279,3 +279,35 @@ func TestSidecarThreadReadsTheCoresOwnEvents(t *testing.T) {
 		t.Errorf("the call is %+v", *tool)
 	}
 }
+
+// A call that a person refused says so on a thread that opens later too: the core's own words for it are in the call's
+// result, live and in the record. Words that only look like them, or that came with success, are the tool's.
+func TestSidecarThreadRefusedCallSaysSo(t *testing.T) {
+	approvalId := sidecar.NewId().String()
+	refused := sidecar.ErrHarnessApprovalRefused.Error()
+	for _, test := range []struct {
+		text       string
+		isError    bool
+		outcome    string
+		approvalId string
+	}{
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied), isError: true, outcome: "denied", approvalId: approvalId},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusExpired), isError: true, outcome: "expired", approvalId: approvalId},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusCancelled), isError: true, outcome: "withdrawn", approvalId: approvalId},
+		{text: fmt.Errorf("%w: %w", sidecar.ErrHarnessApprovalRefused, sidecar.ErrApprovalDenied).Error(), isError: true, outcome: "denied"},
+		{text: fmt.Errorf("%w: %w", sidecar.ErrHarnessApprovalRefused, sidecar.ErrApprovalCancelled).Error(), isError: true, outcome: "withdrawn"},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied)},
+		{text: "exit 1\n" + refused + ": approval " + approvalId + " is denied", isError: true},
+		{text: refused + ": approval " + approvalId + " is denied\nand more", isError: true},
+	} {
+		content, err := json.Marshal([]map[string]string{{"type": "text", "text": test.text}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := foldSidecarThread(`{"type":"tool_execution_start","toolCallId":"c1","toolName":"send_mail"}`,
+			fmt.Sprintf(`{"type":"tool_execution_end","toolCallId":"c1","toolName":"send_mail","isError":%t,"result":{"content":%s}}`, test.isError, content))
+		if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.ParkedOutcome != test.outcome || tool.ApprovalId != test.approvalId {
+			t.Errorf("%q is %+v", test.text, *tool)
+		}
+	}
+}

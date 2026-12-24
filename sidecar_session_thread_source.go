@@ -1,10 +1,10 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_session_thread_source.go -- where a thread's events and record come
-// from: this process's core, or the daemon that owns it over a channel of its own,
-// so that waiting for an event holds no other call of the app.
+// from: this process's core, which is all there is in ur.io's page Worker, or the
+// daemon that owns it (sidecar_session_thread_source_daemon.go).
 
 import (
 	"cmp"
@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -30,17 +29,32 @@ func (self *Sidecar) OpenSessionThreadViewController(api *Api, agentId string, r
 type sidecarHarnessThreadSource struct {
 	owner     *Sidecar
 	eventWait time.Duration
+	// nil where a Sidecar has no daemon
+	daemon sidecarThreadDaemon
+}
 
-	// one read of a daemon's events at a time, on its channel
-	pollLock   sync.Mutex
-	poll       *sidecarHarnessRemotePoll
-	pollRemote sidecarBackend
-	// threads opened there: the last one's release ends the channel
-	openCount int
+// The same reads, asked of a daemon.
+type sidecarThreadDaemon interface {
+	open(ctx context.Context, remote sidecarBackend, agentId string, runId string) (*sidecarThreadStart, func(), error)
+	events(ctx context.Context, remote sidecarBackend, agentId string, after uint64, wait time.Duration) (*sidecarThreadEvents, error)
+	page(ctx context.Context, remote sidecarBackend, args *sidecar.SessionPageArgs) (*sidecar.SessionPage, error)
+	part(ctx context.Context, remote sidecarBackend, args *sidecar.SessionPartArgs) (*sidecar.SessionPartRange, error)
+	// what a screen tells apart of the daemon's errors
+	readError(err error) error
 }
 
 func newSidecarHarnessThreadSource(owner *Sidecar, eventWait time.Duration) *sidecarHarnessThreadSource {
-	return &sidecarHarnessThreadSource{owner: owner, eventWait: eventWait}
+	return &sidecarHarnessThreadSource{owner: owner, eventWait: eventWait, daemon: newSidecarThreadDaemon()}
+}
+
+// The core in this process, or the daemon that has it. Neither is there before
+// the Sidecar is enrolled.
+func (self *sidecarHarnessThreadSource) backends() (core *sidecar.Sidecar, remote sidecarBackend) {
+	core, remote = self.owner.viewBackends()
+	if self.daemon == nil {
+		remote = nil
+	}
+	return core, remote
 }
 
 // See sidecarThreadAnswerDevices.
@@ -67,12 +81,12 @@ func (self *sidecarHarnessThreadSource) open(ctx context.Context, agentId string
 	if agentId == "" {
 		return sidecarThreadRecordStart(runId)
 	}
-	core, remote := self.owner.viewBackends()
+	core, remote := self.backends()
 	switch {
 	case core != nil:
 		return self.openLocal(core, agentId, runId)
 	case remote != nil:
-		return self.openRemote(ctx, remote, agentId, runId)
+		return self.daemon.open(ctx, remote, agentId, runId)
 	}
 	return nil, nil, errSidecarThreadUnavailable
 }
@@ -150,72 +164,12 @@ func sidecarThreadEventsOf(encoded []json.RawMessage) []*sidecarThreadEvent {
 	return events
 }
 
-func (self *sidecarHarnessThreadSource) openRemote(ctx context.Context, remote sidecarBackend, agentId string, runId string) (*sidecarThreadStart, func(), error) {
-	opened := func() int {
-		self.pollLock.Lock()
-		defer self.pollLock.Unlock()
-		self.openCount += 1
-		return self.openCount
-	}()
-	release := func() {
-		self.pollLock.Lock()
-		defer self.pollLock.Unlock()
-		if self.poll != nil && self.openCount == opened {
-			self.poll.close()
-			self.poll = nil
-		}
-	}
-	reply, err := self.remoteEvents(ctx, remote, &sidecarControlHarnessEventsParams{Agent: agentId, Thread: true})
-	var refusal *sidecarControlError
-	switch {
-	case err == nil && reply.Thread != nil:
-		return sidecarThreadStartOf(reply.Thread), release, nil
-	case err != nil && !errors.As(err, &refusal):
-		return nil, nil, err
-	}
-	// a daemon from an earlier version, or an agent it does not have
-	if _, err = self.remoteEvents(ctx, remote, &sidecarControlHarnessEventsParams{Agent: agentId}); err == nil {
-		return &sidecarThreadStart{agentId: agentId, runId: runId, noRecord: true}, release, nil
-	}
-	release()
-	if !errors.As(err, &refusal) {
-		return nil, nil, err
-	}
-	return sidecarThreadRecordStart(runId)
-}
-
-// One call for an agent's events, on the thread's own channel.
-func (self *sidecarHarnessThreadSource) remoteEvents(
-	ctx context.Context, remote sidecarBackend, params *sidecarControlHarnessEventsParams,
-) (*sidecarControlHarnessEventsReply, error) {
-	self.pollLock.Lock()
-	defer self.pollLock.Unlock()
-	if self.poll == nil || self.pollRemote != remote {
-		if self.poll != nil {
-			self.poll.close()
-		}
-		self.poll, self.pollRemote = newSidecarHarnessRemotePoll(remote), remote
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	defer self.poll.endWithBackend(cancel)()
-	params.Network = sidecarBackendNetwork(remote)
-	reply := &sidecarControlHarnessEventsReply{}
-	if err := self.poll.call(ctx, sidecarControlMethodHarnessEvents, params, reply); err != nil {
-		return nil, err
-	}
-	if params.Network != sidecarBackendNetwork(remote) {
-		return nil, errSidecarViewNetworkChanged
-	}
-	return reply, nil
-}
-
 func (self *sidecarHarnessThreadSource) events(ctx context.Context, agentId string, after uint64, wait bool) (*sidecarThreadEvents, error) {
 	eventWait := time.Duration(0)
 	if wait {
 		eventWait = self.eventWait
 	}
-	core, remote := self.owner.viewBackends()
+	core, remote := self.backends()
 	switch {
 	case core != nil:
 		harness, err := core.Harness()
@@ -224,11 +178,7 @@ func (self *sidecarHarnessThreadSource) events(ctx context.Context, agentId stri
 		}
 		return readSidecarHarnessThread(ctx, harness, agentId, after, eventWait)
 	case remote != nil:
-		read, err := self.remoteEvents(ctx, remote, &sidecarControlHarnessEventsParams{Agent: agentId, After: after, WaitMs: eventWait.Milliseconds()})
-		if err != nil {
-			return nil, err
-		}
-		return &sidecarThreadEvents{events: sidecarThreadEventsOf(read.Events), next: read.Next, gap: read.Gap, closed: read.Closed}, nil
+		return self.daemon.events(ctx, remote, agentId, after, eventWait)
 	}
 	return nil, errSidecarThreadUnavailable
 }
@@ -238,7 +188,7 @@ func (self *sidecarHarnessThreadSource) page(ctx context.Context, request *sidec
 	if err != nil {
 		return nil, err
 	}
-	core, remote := self.owner.viewBackends()
+	core, remote := self.backends()
 	var page *sidecar.SessionPage
 	switch {
 	case core != nil:
@@ -246,11 +196,8 @@ func (self *sidecarHarnessThreadSource) page(ctx context.Context, request *sidec
 			return nil, sidecarThreadLocalError(core, err)
 		}
 	case remote != nil:
-		page, err = sidecarDaemonCall[sidecar.SessionPage](ctx, remote, sidecar.HarnessDaemonMethodSessionPage, true, func(network string) any {
-			return &sidecar.HarnessSessionPageParams{Network: network, SessionPageArgs: *args}
-		})
-		if err != nil {
-			return nil, sidecarThreadRemoteError(err)
+		if page, err = self.daemon.page(ctx, remote, args); err != nil {
+			return nil, self.daemon.readError(err)
 		}
 	default:
 		return nil, errSidecarThreadUnavailable
@@ -356,16 +303,14 @@ func (self *sidecarHarnessThreadSource) part(ctx context.Context, request *sidec
 		Count:               request.byteCount,
 		LocalOnly:           request.localOnly,
 	}
-	core, remote := self.owner.viewBackends()
+	core, remote := self.backends()
 	var read *sidecar.SessionPartRange
 	var err error
 	switch {
 	case core != nil:
 		read, err = core.SessionPart(ctx, args)
 	case remote != nil:
-		read, err = sidecarDaemonCall[sidecar.SessionPartRange](ctx, remote, sidecar.HarnessDaemonMethodSessionPart, true, func(network string) any {
-			return &sidecar.HarnessSessionPartParams{Network: network, SessionPartArgs: *args}
-		})
+		read, err = self.daemon.part(ctx, remote, args)
 	default:
 		return nil, errSidecarThreadUnavailable
 	}
@@ -386,7 +331,7 @@ func (self *sidecarHarnessThreadSource) part(ctx context.Context, request *sidec
 	if core != nil {
 		return nil, sidecarThreadLocalError(core, err)
 	}
-	return nil, sidecarThreadRemoteError(err)
+	return nil, self.daemon.readError(err)
 }
 
 // What a screen tells apart of the core's errors: a vault that is locked. The rest
@@ -394,21 +339,6 @@ func (self *sidecarHarnessThreadSource) part(ctx context.Context, request *sidec
 func sidecarThreadLocalError(core *sidecar.Sidecar, err error) error {
 	if core.Status().State == sidecar.SidecarStateLocked {
 		return &sidecarReadError{state: SidecarReadLocked}
-	}
-	return err
-}
-
-// Of a daemon's: one that has no such method yet, and one that lets the person's
-// own app alone read a run's text.
-func sidecarThreadRemoteError(err error) error {
-	var refusal *sidecarControlError
-	switch {
-	case !errors.As(err, &refusal):
-		return err
-	case refusal.Code == sidecarControlCodeMethodNotFound:
-		return errSidecarThreadUnavailable
-	case refusal.Message == sidecar.ErrHarnessPersonOnly.Error():
-		return &sidecarReadError{state: SidecarReadNotAllowed}
 	}
 	return err
 }

@@ -49,6 +49,8 @@ func init() {
 // The network's Harness behind its page host.
 type pageHarness struct {
 	host *sidecar.HarnessPageHost
+	// the network's one remote control, which the host closes; nil for none
+	remote sidecar.HarnessPageRemote
 }
 
 var _ pageRequestHandler = (*pageHarness)(nil)
@@ -82,7 +84,18 @@ func newPageHarnessWithRoster(args *sidecar.HarnessPageHostArgs) (*pageHarness, 
 		}
 		return nil, err
 	}
-	return &pageHarness{host: host}, nil
+	return &pageHarness{host: host, remote: args.Remote}, nil
+}
+
+// The remote control of network's Harness, which the threads of its other harnesses are opened by too; nil where the
+// Harness did not start.
+func pageHarnessRemoteOf(network *pageNetwork) sidecar.HarnessPageRemote {
+	for _, entry := range network.components {
+		if harness, ok := entry.component.(*pageHarness); ok {
+			return harness.remote
+		}
+	}
+	return nil
 }
 
 // The page host's reply.
