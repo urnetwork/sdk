@@ -142,6 +142,118 @@
       "outcome_text"
     ]
   },
+  "autoApprovals": {
+    "params": [],
+    "actions": {
+      "cancelReview": {
+        "params": []
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setMode": {
+        "params": [
+          {
+            "name": "mode_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "mode_id",
+      "auto_offered",
+      "auto_elsewhere",
+      "acknowledged",
+      "network_refuses",
+      "today_count",
+      "can_change",
+      "review",
+      "review.version",
+      "review.disclosure",
+      "review.disclosure.version",
+      "review.disclosure.id",
+      "review.disclosure.text_version",
+      "review.disclosure.text_revision",
+      "review.disclosure.locale",
+      "review.disclosure.label_text",
+      "review.disclosure.summary",
+      "review.disclosure.exposed",
+      "review.disclosure.private",
+      "review.disclosure.asks",
+      "review.disclosure.asks_text",
+      "review.disclosure.acknowledged",
+      "review.disclosure.covered",
+      "review.disclosure.changed",
+      "review.can_save",
+      "changing_to_id",
+      "saving",
+      "notice_id",
+      "history_read",
+      "history_read.state",
+      "history_read.stale",
+      "history_read.can_retry",
+      "history_read.refreshing",
+      "history_read.updated_at_millis",
+      "history_read.error_id",
+      "history",
+      "history.count",
+      "history.total_count",
+      "history.has_older",
+      "history.has_newer",
+      "history.older",
+      "history.newer",
+      "history.reset",
+      "history.edits",
+      "history.edits.start",
+      "history.edits.removed",
+      "history.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.action_id",
+      "rows.at_millis",
+      "rows.device_id",
+      "rows.device_name",
+      "rows.run_id",
+      "rows.model_text",
+      "rows.score_basis_points",
+      "rows.threshold_basis_points",
+      "rows.input_count",
+      "rows.opens_count",
+      "rows.review_text",
+      "rows.verdict_held",
+      "history_complete"
+    ],
+    "lists": {
+      "history": "rows"
+    }
+  },
   "burnerHome": {
     "params": [],
     "actions": {
@@ -410,6 +522,242 @@
       "group_list": "groups",
       "inbox_list": "inboxes"
     }
+  },
+  "connections": {
+    "params": [],
+    "actions": {
+      "askDisconnect": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "disconnect": {
+        "params": [
+          {
+            "name": "ending_version",
+            "kind": "integer"
+          },
+          {
+            "name": "anyway",
+            "kind": "bool"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "keepConnection": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.label",
+      "rows.service_id",
+      "rows.service_name",
+      "rows.account_name",
+      "rows.state_id",
+      "rows.reason_id",
+      "rows.features",
+      "rows.features.id",
+      "rows.features.words",
+      "rows.features.on",
+      "rows.features.can_add",
+      "rows.direct",
+      "rows.connected_at_millis",
+      "rows.refreshed_at_millis",
+      "can_connect",
+      "services_read",
+      "services_read.state",
+      "services_read.stale",
+      "services_read.can_retry",
+      "services_read.refreshing",
+      "services_read.updated_at_millis",
+      "services_read.error_id",
+      "services",
+      "services.id",
+      "services.name",
+      "services.features",
+      "services.features.id",
+      "services.features.words",
+      "services.features.on",
+      "services.features.can_add",
+      "services.summary",
+      "services.disclosure_id",
+      "service",
+      "service.id",
+      "service.name",
+      "service.features",
+      "service.features.id",
+      "service.features.words",
+      "service.features.on",
+      "service.features.can_add",
+      "service.summary",
+      "service.disclosure_id",
+      "act_id",
+      "act_key",
+      "disclosure_id",
+      "ending",
+      "ending.version",
+      "ending.key",
+      "ending.label",
+      "ending.account_name",
+      "ending.calendar_names",
+      "ending.failed",
+      "ending.not_revoked",
+      "notice_id",
+      "notice_name",
+      "notice_error_id",
+      "notice_text",
+      "page_url"
+    ]
+  },
+  "disclosures": {
+    "params": [
+      {
+        "name": "locale",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "acknowledge": {
+        "params": [
+          {
+            "name": "detail_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeDetail": {
+        "params": []
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "open": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openDisclosure": {
+        "params": [
+          {
+            "name": "disclosure_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "network_read",
+      "network_read.state",
+      "network_read.stale",
+      "network_read.can_retry",
+      "network_read.refreshing",
+      "network_read.updated_at_millis",
+      "network_read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.group_id",
+      "rows.disclosure_id",
+      "rows.label_text",
+      "rows.summary",
+      "rows.standing_id",
+      "rows.changed",
+      "detail",
+      "detail.version",
+      "detail.key",
+      "detail.group_id",
+      "detail.standing_id",
+      "detail.text",
+      "detail.text.version",
+      "detail.text.id",
+      "detail.text.text_version",
+      "detail.text.text_revision",
+      "detail.text.locale",
+      "detail.text.label_text",
+      "detail.text.summary",
+      "detail.text.exposed",
+      "detail.text.private",
+      "detail.text.asks",
+      "detail.text.asks_text",
+      "detail.text.acknowledged",
+      "detail.text.covered",
+      "detail.text.changed",
+      "detail.can_acknowledge",
+      "detail.acknowledging",
+      "detail.acknowledge_elsewhere",
+      "detail.acknowledged_at_millis",
+      "detail.acknowledged_device_name",
+      "notice_id"
+    ]
   },
   "mailCategory": {
     "params": [],

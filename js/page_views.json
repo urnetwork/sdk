@@ -23,6 +23,28 @@
       "decide": "the page decides through the Worker's approval_decide, with the card's confirmation and the person's passkey"
     }
   },
+  "autoApprovals": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "setMode", "cancelReview", "dismissNotice"],
+    "lists": {"history": "rows"}
+  },
+  "disclosures": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "open", "openDisclosure", "closeDetail", "dismissNotice"]
+  },
+  "connections": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
+    "left_out": {
+      "setAppLinkHeld": "a page runs no sign-in to a service",
+      "chooseService": "a page runs no sign-in to a service",
+      "closeService": "a page runs no sign-in to a service",
+      "setFeatureOn": "a page runs no sign-in to a service",
+      "connect": "a page runs no sign-in to a service",
+      "addFeature": "a page runs no sign-in to a service",
+      "useHere": "a page runs no sign-in to a service",
+      "reconnect": "a page runs no sign-in to a service",
+      "continueSignIn": "a page runs no sign-in to a service",
+      "cancelSignIn": "a page runs no sign-in to a service"
+    }
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
