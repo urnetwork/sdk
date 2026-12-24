@@ -75,7 +75,8 @@ func TestAnswerThatDoesNotDecodeReachesItsCallbackAsAnError(t *testing.T) {
 		if len(calls) != 1 {
 			t.Fatalf("%s: the callback ran %d times for an answer that does not decode, want 1", trampoline, len(calls))
 		}
-		if calls[0].Error == nil || !strings.HasPrefix(*calls[0].Error, "urnet: json: ") {
+		// the error is the library's, which knows its kind (cgo errors.go)
+		if calls[0].Error == nil || !strings.HasPrefix(*calls[0].Error, "handed out: urnet: json: ") {
 			t.Errorf("%s: an answer that does not decode arrived without its error: %+v", trampoline, calls[0])
 		}
 		if calls[0].Result != nil {
@@ -91,6 +92,24 @@ func TestAnswerThatDoesNotDecodeReachesItsCallbackAsAnError(t *testing.T) {
 		if calls = run(trampoline, `{}`, "", "throw"); len(calls) != 1 {
 			t.Errorf("%s: a callback that throws ran %d times, want 1", trampoline, len(calls))
 		}
+	}
+}
+
+// A call made directly throws an answer that does not decode as the library's
+// error, as it throws the call's own.
+func TestDirectCallWhoseAnswerDoesNotDecodeThrowsItsError(t *testing.T) {
+	run := testingAnswerProgram(t)
+	calls := run("direct", `{"Challenge":"synthetic","Timestamp":5}`)
+	if len(calls) != 1 || calls[0].Error != nil || string(calls[0].Result) != "5" {
+		t.Errorf("a good answer arrived as %+v", calls)
+	}
+	calls = run("direct", `{"Challenge":"synthetic","Timestamp":"not a number"}`)
+	if len(calls) != 1 || calls[0].Error == nil || !strings.HasPrefix(*calls[0].Error, "handed out: urnet: json: ") {
+		t.Errorf("an answer that does not decode arrived as %+v", calls)
+	}
+	calls = run("direct", "", "the call failed")
+	if len(calls) != 1 || calls[0].Error == nil || *calls[0].Error != "the call failed" {
+		t.Errorf("a failed call arrived as %+v", calls)
 	}
 }
 
@@ -112,6 +131,22 @@ func TestEveryAnswerWithAnErrorParameterReportsWhatDoesNotDecode(t *testing.T) {
 	}
 	if answers == 0 {
 		t.Fatal("no trampoline with an answer and an error was generated")
+	}
+
+	// and every direct call that can fail throws it as its error
+	direct := 0
+	for _, function := range regexp.MustCompile(`(?sm)^inline [^\n]*\) (?:const )?\{\n.*?^\}\n`).FindAllString(wrapper, -1) {
+		signature, body, _ := strings.Cut(function, "\n")
+		if !strings.Contains(body, "&err_c") || !strings.Contains(body, "r_s->c_str()") {
+			continue
+		}
+		direct += 1
+		if !strings.Contains(body, "return detail::parseResult<") {
+			t.Errorf("an answer that does not decode is not the call's error: %s", signature)
+		}
+	}
+	if direct == 0 {
+		t.Fatal("no direct call with a json answer and an error was generated")
 	}
 }
 
@@ -174,8 +209,9 @@ type testingAnswerCall struct {
 
 // Compiles the generated wrapper into a program that hands an answer to a
 // trampoline as the library does, and returns the runs of its callback. The
-// arguments: the trampoline ("oneshot", "retained", or "leaderboard" for the
-// row's decoder alone), the answer's json, the call's error, "throw".
+// arguments: the trampoline ("oneshot", "retained", "leaderboard" for the row's
+// decoder alone, or "direct" for a call that returns its answer), the answer's
+// json, the call's error, "throw". The program stands in for the library.
 func testingAnswerProgram(t *testing.T) func(arguments ...string) []testingAnswerCall {
 	t.Helper()
 	compiler, err := exec.LookPath("clang++")
@@ -216,10 +252,37 @@ func testingAnswerProgram(t *testing.T) func(arguments ...string) []testingAnswe
 }
 
 const answerShapeProgram = `#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
 #include "urnetwork_sdk.hpp"
+
+static const char* directAnswer = nullptr;
+static const char* directError = nullptr;
+
+static char* copied(const std::string& s) {
+	char* p = static_cast<char*>(std::malloc(s.size() + 1));
+	std::memcpy(p, s.c_str(), s.size() + 1);
+	return p;
+}
+
+extern "C" {
+void urnet_free_string(char* s) {
+	std::free(s);
+}
+char* urnet_unreadable_answer_error(const char* detail) {
+	return copied(std::string("handed out: ") + detail);
+}
+char* urnet_parse_bittensor_challenge_message(const char*, char** out_error) {
+	if (directError) {
+		*out_error = copied(directError);
+		return nullptr;
+	}
+	return copied(directAnswer);
+}
+}
 
 int main(int argc, char** argv) {
 	const std::string mode = 1 < argc ? argv[1] : "";
@@ -241,6 +304,20 @@ int main(int argc, char** argv) {
 			call["experiments"].push_back(line);
 			call["result"] = me;
 		} catch (const std::exception& e) {
+			call["error"] = e.what();
+		}
+		calls.push_back(call);
+		std::printf("%s\n", calls.dump().c_str());
+		return 0;
+	}
+
+	if (mode == "direct") {
+		directAnswer = answer;
+		directError = error;
+		nlohmann::json call = nlohmann::json::object();
+		try {
+			call["result"] = urnet::parseBittensorChallengeMessage("synthetic")->Timestamp;
+		} catch (const urnet::Error& e) {
 			call["error"] = e.what();
 		}
 		calls.push_back(call);

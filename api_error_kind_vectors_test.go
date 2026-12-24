@@ -27,6 +27,7 @@ type apiErrorKindTestFailure struct {
 	Timeout           bool   `json:"timeout"`
 	Network           bool   `json:"network"`
 	NotSent           bool   `json:"not_sent"`
+	NotJson           bool   `json:"not_json"`
 }
 
 // The Go error of the failure, as connect and the api make it.
@@ -51,6 +52,8 @@ func (self *apiErrorKindTestFailure) err() error {
 		cause = &url.Error{Op: "Post", URL: "https://api.example/synthetic", Err: context.DeadlineExceeded}
 	case self.Network:
 		cause = errors.New("synthetic connection reset")
+	case self.NotJson:
+		cause = testingApiAnswerError(`<html>synthetic</html>`)
 	case self.NotSent:
 		cause = &connect.RequestNotSentError{Err: fmt.Errorf("%w: POST /synthetic", ErrNetworkCredentialRequired)}
 	}
@@ -79,7 +82,7 @@ func TestApiErrorKindForReplaysTheSharedVectors(t *testing.T) {
 	if err := json.Unmarshal(data, &vectors); err != nil {
 		t.Fatal(err)
 	}
-	if len(vectors.Vectors) < 20 {
+	if len(vectors.Vectors) < 21 {
 		t.Fatalf("read %d vectors", len(vectors.Vectors))
 	}
 	for _, v := range vectors.Vectors {

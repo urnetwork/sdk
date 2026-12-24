@@ -56,7 +56,7 @@ func TestCheckedRemoteLocationGeneratedCppDistinguishesFailureAndNil(t *testing.
 	}
 	errorIndex := strings.Index(body, "if (err_c) {\n\t\tdetail::throwError(err_c);\n\t}")
 	nilIndex := strings.Index(body, "if (!r_s) {\n\t\treturn std::nullopt;\n\t}")
-	if errorIndex < 0 || nilIndex <= errorIndex || !strings.Contains(body, "return detail::parseJson<ConnectLocation>(r_s->c_str());") {
+	if errorIndex < 0 || nilIndex <= errorIndex || !strings.Contains(body, "return detail::parseResult<ConnectLocation>(r_s->c_str());") {
 		t.Fatal("generated C++ conflated a failed observation with successful nil")
 	}
 	if !strings.Contains(cpp, "class DeviceRemote final : public Device {\n") ||

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -142,5 +143,53 @@ func TestCgoErrorsWithoutAKindTakeNoPlace(t *testing.T) {
 	}
 	if kind := testingApiErrorKindAt(t, unsafe.Pointer(handedOut)); kind != sdk.ApiErrorKindInProgress {
 		t.Errorf("the error with a kind, after %d ordinary failures, is kind %q, want %q", 2*defaultCgoErrorSettings().RetainedErrorCount, kind, sdk.ApiErrorKindInProgress)
+	}
+}
+
+// An answer that reached the host and did not decode there is an error only the
+// host sees. The abi hands it out, so its kind is that of a call that may have
+// taken effect, and not of one that failed or of a sign-in to repeat. The same
+// answer again takes no second place.
+func TestUnreadableAnswerIsAnUnknownOutcome(t *testing.T) {
+	const detail = "synthetic decoder's words"
+	decoderWords := cString(detail)
+	defer cStringFree(decoderWords)
+	handedOut := urnet_unreadable_answer_error(decoderWords)
+	if handedOut == nil {
+		t.Fatal("urnet_unreadable_answer_error answered NULL")
+	}
+	defer urnet_free_string(handedOut)
+	text := goString(handedOut)
+	if !strings.HasSuffix(text, detail) {
+		t.Errorf("the error %q does not carry the decoder's words", text)
+	}
+
+	if kind := testingApiErrorKindAt(t, unsafe.Pointer(handedOut)); kind != sdk.ApiErrorKindOutcomeUnknown {
+		t.Errorf("an answer the host could not decode is kind %q, want %q", kind, sdk.ApiErrorKindOutcomeUnknown)
+	}
+	var unreadable *connect.HttpAnswerUnreadableError
+	if err := goError(handedOut); !errors.As(err, &unreadable) {
+		t.Errorf("the text resolves to %v, want the error handed out", err)
+	}
+	if kind := sdk.SignInFailureKindForError(goError(handedOut)); kind != sdk.SignInFailureKindFailed {
+		t.Errorf("a sign-in's unreadable answer is kind %q, want %q", kind, sdk.SignInFailureKindFailed)
+	}
+	// the text alone, as a host that makes it itself hands it back, has no kind
+	other := cString("urnet: json: " + detail)
+	defer cStringFree(other)
+	if kind := testingApiErrorKindAt(t, unsafe.Pointer(other)); kind != sdk.ApiErrorKindFailed {
+		t.Errorf("text the abi never handed out is kind %q, want %q", kind, sdk.ApiErrorKindFailed)
+	}
+
+	again := urnet_unreadable_answer_error(decoderWords)
+	defer urnet_free_string(again)
+	places := 0
+	for _, kept := range errorRegistry.texts {
+		if kept == text {
+			places += 1
+		}
+	}
+	if places != 1 {
+		t.Errorf("the same unreadable answer twice takes %d places, want 1", places)
 	}
 }

@@ -82,6 +82,7 @@ func TestApiPromiseRejectsOtherFailuresByKind(t *testing.T) {
 		{err: errors.New("http request failed"), kind: "network"},
 		{err: &connect.HttpStatusError{StatusCode: 502, Status: "502 Bad Gateway"}, kind: "http", status: 502},
 		{err: syntaxErr, kind: "parse"},
+		{err: &connect.HttpAnswerUnreadableError{Err: errors.New("synthetic")}, kind: "parse"},
 	} {
 		_, rejected := awaitApiPromise(t, rejectedApiPromise(c.err))
 		if rejected.Get("kind").String() != c.kind || rejected.Get("isTimeout").Truthy() || rejected.Get("status").Int() != c.status {
@@ -93,7 +94,8 @@ func TestApiPromiseRejectsOtherFailuresByKind(t *testing.T) {
 // The sdk's reading of a failure crosses with the Error a promise rejects
 // with, since the Error's text cannot give it back (sdk api_error_kind.go):
 // an operation whose last answer was in progress, the server's 503 with its
-// wait, and a failure of no kind; and a page's own Error, and none.
+// wait, an answer that did not decode, and a failure of no kind; and a page's
+// own Error, and none.
 func TestApiPromiseRejectionsCarryTheSdkErrorKind(t *testing.T) {
 	inProgress := fmt.Errorf("%w: %w", connect.ErrIdempotentOperationFailed, &connect.HttpStatusError{
 		StatusCode: 409,
@@ -114,6 +116,7 @@ func TestApiPromiseRejectionsCarryTheSdkErrorKind(t *testing.T) {
 	}{
 		{err: inProgress, kind: sdk.ApiErrorKindInProgress, retryAfterMillis: 1000},
 		{err: busy, kind: sdk.ApiErrorKindRetryShortly, retryAfterMillis: 2000},
+		{err: &connect.HttpAnswerUnreadableError{Err: errors.New("synthetic")}, kind: sdk.ApiErrorKindOutcomeUnknown, retryAfterMillis: 0},
 		{err: errors.New("synthetic"), kind: sdk.ApiErrorKindFailed, retryAfterMillis: 0},
 	} {
 		_, rejected := awaitApiPromise(t, rejectedApiPromise(c.err))

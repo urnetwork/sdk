@@ -7,8 +7,10 @@ import "C"
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/glog"
 	"github.com/urnetwork/sdk"
 )
@@ -45,12 +47,18 @@ import (
 //
 // The registries are per process: an error that crossed from another process
 // (a daemon's text over its own pipe) was never handed out here.
+//
+// An answer that reached the host and does not decode there is an error only
+// the host sees. The host has the abi hand it out
+// (urnet_unreadable_answer_error), so the sdk reads that one by its type too:
+// the call may have taken effect, and is re-checked, never simply made again.
 
 // Tunables of the errors the abi keeps by their text.
 type cgoErrorSettings struct {
 	// How many of the most recent errors with a kind or a wait the abi keeps
 	// for an error parameter to resolve. Such errors are rare (an unknown
-	// outcome, a refusal before sending, a busy server, too many tries), so
+	// outcome, a refusal before sending, a busy server, too many tries), and
+	// an answer that never decodes has one text however often it comes, so
 	// 256 keeps every one an app may still ask about, at a few hundred bytes
 	// each. Non-positive keeps none: every text resolves to an error of no
 	// kind.
@@ -209,4 +217,15 @@ func goError(p *C.char) error {
 		return err
 	}
 	return errors.New(text)
+}
+
+// urnet_unreadable_answer_error hands out the error of an answer that reached
+// the host and does not decode there, with the decoder's words: the error Go
+// gives an answer it can't decode itself (connect.HttpAnswerUnreadableError),
+// whose kind is sdk.ApiErrorKindOutcomeUnknown.
+//
+//export urnet_unreadable_answer_error
+func urnet_unreadable_answer_error(detail *C.char) *C.char {
+	defer cgoGuard("urnet_unreadable_answer_error")
+	return cError(fmt.Errorf("the answer could not be read: %w", &connect.HttpAnswerUnreadableError{Err: errors.New(goString(detail))}))
 }

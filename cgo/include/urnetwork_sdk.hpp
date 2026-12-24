@@ -109,6 +109,25 @@ inline T parseJson(const char* s) {
 	}
 }
 
+/* the error of an answer that arrived and does not decode here. The library
+   hands it out, so apiErrorKindFor reads what it is: the call may have taken
+   effect (ApiErrorKindOutcomeUnknown), and is not simply made again */
+inline std::string unreadableAnswer(const std::exception& e) {
+	char* err = urnet_unreadable_answer_error(e.what());
+	return err ? takeString(err) : std::string(e.what());
+}
+
+/* decode the result of a call that can fail. One that does not decode is
+   thrown as the call's error. */
+template <typename T>
+inline T parseResult(const char* s) {
+	try {
+		return parseJson<T>(s);
+	} catch (const std::exception& e) {
+		throw Error(unreadableAnswer(e));
+	}
+}
+
 /* decode a callback's json argument into value. One that does not decode is
    the call's error: the callback still runs, with that error in place of the
    value, so a host never waits for an answer that has arrived. */
@@ -121,7 +140,7 @@ inline void parseAnswer(const char* s, V& value, std::optional<std::string>& err
 		value = parseJson<T>(s);
 	} catch (const std::exception& e) {
 		if (!err) {
-			err = std::string(e.what());
+			err = unreadableAnswer(e);
 		}
 	}
 }
@@ -45658,7 +45677,7 @@ inline std::optional<AuthNetworkClientResult> Api::authNetworkClientSync(const s
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<AuthNetworkClientResult>(r_s->c_str());
+	return detail::parseResult<AuthNetworkClientResult>(r_s->c_str());
 }
 inline void Api::authPasswordReset(const std::optional<AuthPasswordResetArgs>& auth_password_reset, AuthPasswordResetCallback callback) const {
 	std::string auth_password_reset_json;
@@ -45716,7 +45735,7 @@ inline std::optional<AuthWalletChallengeResult> Api::authWalletChallengeSync(con
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<AuthWalletChallengeResult>(r_s->c_str());
+	return detail::parseResult<AuthWalletChallengeResult>(r_s->c_str());
 }
 inline void Api::changeNetworkName(const std::optional<ChangeNetworkNameArgs>& args, ChangeNetworkNameCallback callback) const {
 	std::string args_json;
@@ -45827,7 +45846,7 @@ inline std::optional<CreateProxyOpenVpnProfileResult> Api::createProxyOpenVpnPro
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<CreateProxyOpenVpnProfileResult>(r_s->c_str());
+	return detail::parseResult<CreateProxyOpenVpnProfileResult>(r_s->c_str());
 }
 inline void Api::createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const {
 	std::string args_json;
@@ -45855,7 +45874,7 @@ inline std::optional<CreateProxyWgConfigResult> Api::createProxyWgConfigSync(con
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<CreateProxyWgConfigResult>(r_s->c_str());
+	return detail::parseResult<CreateProxyWgConfigResult>(r_s->c_str());
 }
 inline void Api::createSolanaPaymentIntent(const std::optional<SolanaPaymentIntentArgs>& args, SolanaPaymentIntentCallback callback) const {
 	std::string args_json;
@@ -46328,7 +46347,7 @@ inline std::optional<RefreshJwtResult> Api::refreshJwtSync() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RefreshJwtResult>(r_s->c_str());
+	return detail::parseResult<RefreshJwtResult>(r_s->c_str());
 }
 inline void Api::regenerateSeedphrase(const std::optional<RegenerateSeedphraseArgs>& args, RegenerateSeedphraseCallback callback) const {
 	std::string args_json;
@@ -46376,7 +46395,7 @@ inline std::optional<RemoveNetworkClientResult> Api::removeNetworkClientSync(con
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RemoveNetworkClientResult>(r_s->c_str());
+	return detail::parseResult<RemoveNetworkClientResult>(r_s->c_str());
 }
 inline void Api::removeWallet(const std::optional<RemoveWalletArgs>& remove_wallet, RemoveWalletCallback callback) const {
 	std::string remove_wallet_json;
@@ -46467,7 +46486,7 @@ inline std::optional<RevokeProxyOpenVpnProfilesResult> Api::revokeProxyOpenVpnPr
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RevokeProxyOpenVpnProfilesResult>(r_s->c_str());
+	return detail::parseResult<RevokeProxyOpenVpnProfilesResult>(r_s->c_str());
 }
 inline void Api::rotateProxyExit(const std::optional<RotateProxyExitArgs>& args, RotateProxyExitCallback callback) const {
 	std::string args_json;
@@ -46495,7 +46514,7 @@ inline std::optional<RotateProxyExitResult> Api::rotateProxyExitSync(const std::
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RotateProxyExitResult>(r_s->c_str());
+	return detail::parseResult<RotateProxyExitResult>(r_s->c_str());
 }
 inline void Api::sendFeedback(const std::optional<FeedbackSendArgs>& send_feedback, SendFeedbackCallback callback) const {
 	std::string send_feedback_json;
@@ -46613,7 +46632,7 @@ inline std::optional<SnEpochResult> Api::snEpochSync() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnEpochResult>(r_s->c_str());
+	return detail::parseResult<SnEpochResult>(r_s->c_str());
 }
 inline void Api::snGetWallet(SnGetWalletCallback callback) const {
 	auto* callback_fn = callback ? new SnGetWalletCallback(std::move(callback)) : nullptr;
@@ -46637,7 +46656,7 @@ inline std::optional<SnNetworkConsentChallengeResult> Api::snNetworkConsentChall
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnNetworkConsentChallengeResult>(r_s->c_str());
+	return detail::parseResult<SnNetworkConsentChallengeResult>(r_s->c_str());
 }
 inline void Api::snNetworkConsentStatus(SnNetworkConsentStatusCallback callback) const {
 	auto* callback_fn = callback ? new SnNetworkConsentStatusCallback(std::move(callback)) : nullptr;
@@ -46653,7 +46672,7 @@ inline std::optional<SnNetworkConsentStatus> Api::snNetworkConsentStatusSync() c
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnNetworkConsentStatus>(r_s->c_str());
+	return detail::parseResult<SnNetworkConsentStatus>(r_s->c_str());
 }
 inline void Api::snNetworkConsentSubmit(const std::string& coldkey_ss58, const std::string& message, const std::string& signature_hex, SnSetWalletCallback callback) const {
 	auto* callback_fn = callback ? new SnSetWalletCallback(std::move(callback)) : nullptr;
@@ -46669,7 +46688,7 @@ inline std::optional<SnSetWalletResult> Api::snNetworkConsentSubmitSync(const st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnSetWalletResult>(r_s->c_str());
+	return detail::parseResult<SnSetWalletResult>(r_s->c_str());
 }
 inline std::optional<SnWalletMappingChallengeResult> Api::snNetworkWalletMappingChallengeSync(const std::optional<SnNetworkWalletMappingChallengeArgs>& args) const {
 	std::string args_json;
@@ -46687,7 +46706,7 @@ inline std::optional<SnWalletMappingChallengeResult> Api::snNetworkWalletMapping
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnWalletMappingChallengeResult>(r_s->c_str());
+	return detail::parseResult<SnWalletMappingChallengeResult>(r_s->c_str());
 }
 inline std::optional<SnPoolClaimResult> Api::snPoolClaimSync(const std::optional<SnPoolClaimArgs>& args) const {
 	std::string args_json;
@@ -46705,7 +46724,7 @@ inline std::optional<SnPoolClaimResult> Api::snPoolClaimSync(const std::optional
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnPoolClaimResult>(r_s->c_str());
+	return detail::parseResult<SnPoolClaimResult>(r_s->c_str());
 }
 inline void Api::snSetWallet(const std::optional<SnSetWalletArgs>& args, SnSetWalletCallback callback) const {
 	std::string args_json;
@@ -46733,7 +46752,7 @@ inline std::optional<SnSetWalletResult> Api::snSetWalletSync(const std::optional
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnSetWalletResult>(r_s->c_str());
+	return detail::parseResult<SnSetWalletResult>(r_s->c_str());
 }
 inline void Api::snTop(const std::optional<SnTopArgs>& args, SnTopCallback callback) const {
 	std::string args_json;
@@ -46781,7 +46800,7 @@ inline std::optional<SnWalletMappingChallengeResult> Api::snWalletMappingChallen
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnWalletMappingChallengeResult>(r_s->c_str());
+	return detail::parseResult<SnWalletMappingChallengeResult>(r_s->c_str());
 }
 inline void Api::startJwtRefresh() const {
 	urnet_api_start_jwt_refresh(handle());
@@ -46923,7 +46942,7 @@ inline std::optional<VerifyStorePurchaseResult> Api::verifyAppleTransactionSync(
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<VerifyStorePurchaseResult>(r_s->c_str());
+	return detail::parseResult<VerifyStorePurchaseResult>(r_s->c_str());
 }
 inline std::optional<VerifyKeysResult> Api::verifyKeysSync() const {
 	char* err_c = nullptr;
@@ -46935,7 +46954,7 @@ inline std::optional<VerifyKeysResult> Api::verifyKeysSync() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<VerifyKeysResult>(r_s->c_str());
+	return detail::parseResult<VerifyKeysResult>(r_s->c_str());
 }
 inline void Api::verifyPlayPurchase(const std::optional<VerifyPlayPurchaseArgs>& args, VerifyPlayPurchaseCallback callback) const {
 	std::string args_json;
@@ -46963,7 +46982,7 @@ inline std::optional<VerifyStorePurchaseResult> Api::verifyPlayPurchaseSync(cons
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<VerifyStorePurchaseResult>(r_s->c_str());
+	return detail::parseResult<VerifyStorePurchaseResult>(r_s->c_str());
 }
 inline void Api::verifySeekerHolder(const std::optional<VerifySeekerNftHolderArgs>& verify, VerifySeekerNftHolderCallback callback) const {
 	std::string verify_json;
@@ -47413,7 +47432,7 @@ inline std::optional<BittensorSignRequest> BittensorWalletSession::signRequest()
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorSignRequest>(r_s->c_str());
+	return detail::parseResult<BittensorSignRequest>(r_s->c_str());
 }
 inline std::string BittensorWalletSession::state() const {
 	char* r_c = urnet_bittensor_wallet_session_state(handle());
@@ -48541,7 +48560,7 @@ inline std::optional<MemoryTeardownObservation> DeviceLocal::beginMemoryTeardown
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<MemoryTeardownObservation>(r_s->c_str());
+	return detail::parseResult<MemoryTeardownObservation>(r_s->c_str());
 }
 inline void DeviceLocal::clearSnWalletCache() const {
 	urnet_device_local_clear_sn_wallet_cache(handle());
@@ -49229,7 +49248,7 @@ inline std::optional<SnUnsignedTxList> DeviceLocal::snClaimTransactions(const st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnUnsignedTxList>(r_s->c_str());
 }
 inline void DeviceLocal::snClaims(SnClaimsCallback callback) const {
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
@@ -49267,7 +49286,7 @@ inline std::optional<SnLedgerUnsignedTxList> DeviceLocal::snLedgerClaimTransacti
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnLedgerUnsignedTxList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimTransactionsResult> DeviceLocal::snLedgerClaimTransactionsForPayer(const std::string& payer_address) const {
 	char* err_c = nullptr;
@@ -49279,7 +49298,7 @@ inline std::optional<SnLedgerClaimTransactionsResult> DeviceLocal::snLedgerClaim
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimTransactionsResult>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimTransactionsResult>(r_s->c_str());
 }
 inline bool DeviceLocal::stallExit(const std::string& client_id, bool stalled) const {
 	bool r = urnet_device_local_stall_exit(handle(), client_id.c_str(), stalled);
@@ -49602,7 +49621,7 @@ inline std::optional<ConnectLocation> DeviceRemote::getConnectLocationChecked() 
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<DestinationExitList> DeviceRemote::getDestinationExits() const {
 	char* r_c = urnet_device_remote_get_destination_exits(handle());
@@ -49939,7 +49958,7 @@ inline std::optional<SnUnsignedTxList> DeviceRemote::snClaimTransactions(const s
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnUnsignedTxList>(r_s->c_str());
 }
 inline void DeviceRemote::snClaims(SnClaimsCallback callback) const {
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
@@ -49977,7 +49996,7 @@ inline std::optional<SnLedgerUnsignedTxList> DeviceRemote::snLedgerClaimTransact
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnLedgerUnsignedTxList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimTransactionsResult> DeviceRemote::snLedgerClaimTransactionsForPayer(const std::string& payer_address) const {
 	char* err_c = nullptr;
@@ -49989,7 +50008,7 @@ inline std::optional<SnLedgerClaimTransactionsResult> DeviceRemote::snLedgerClai
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimTransactionsResult>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimTransactionsResult>(r_s->c_str());
 }
 inline bool DeviceRemote::stallExit(const std::string& exit_client_id, bool stalled) const {
 	bool r = urnet_device_remote_stall_exit(handle(), exit_client_id.c_str(), stalled);
@@ -50379,7 +50398,7 @@ inline std::optional<ConnectLocation> LocalAuthStateSnapshot::loadConnectLocatio
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<ConnectLocation> LocalAuthStateSnapshot::loadDefaultLocation() const {
 	char* err_c = nullptr;
@@ -50391,7 +50410,7 @@ inline std::optional<ConnectLocation> LocalAuthStateSnapshot::loadDefaultLocatio
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<ByJwt> LocalAuthStateSnapshot::parseByJwt() const {
 	char* err_c = nullptr;
@@ -50403,7 +50422,7 @@ inline std::optional<ByJwt> LocalAuthStateSnapshot::parseByJwt() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ByJwt>(r_s->c_str());
+	return detail::parseResult<ByJwt>(r_s->c_str());
 }
 inline LocalStateLocationReadResult LocalAuthStateSnapshot::readConnectLocation() const {
 	char* err_c = nullptr;
@@ -50816,7 +50835,7 @@ inline std::optional<ConnectLocation> LocalState::loadConnectLocation() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<ConnectLocation> LocalState::loadDefaultLocation() const {
 	char* err_c = nullptr;
@@ -50828,7 +50847,7 @@ inline std::optional<ConnectLocation> LocalState::loadDefaultLocation() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline DeviceLocalKeyMaterial LocalState::loadDeviceLocalKeyMaterial() const {
 	char* err_c = nullptr;
@@ -50848,7 +50867,7 @@ inline std::optional<ProvideSecretKeyList> LocalState::loadProvideSecretKeys() c
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ProvideSecretKeyList>(r_s->c_str());
+	return detail::parseResult<ProvideSecretKeyList>(r_s->c_str());
 }
 inline void LocalState::logout() const {
 	char* err_c = nullptr;
@@ -50900,7 +50919,7 @@ inline std::optional<ByJwt> LocalState::parseByJwt() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ByJwt>(r_s->c_str());
+	return detail::parseResult<ByJwt>(r_s->c_str());
 }
 inline LocalStateLocationReadResult LocalState::readConnectLocation() const {
 	char* err_c = nullptr;
@@ -51618,7 +51637,7 @@ inline std::optional<MicrosoftSignInResult> MicrosoftSignInAttempt::finish(const
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<MicrosoftSignInResult>(r_s->c_str());
+	return detail::parseResult<MicrosoftSignInResult>(r_s->c_str());
 }
 inline std::string MicrosoftSignInAttempt::getNonce() const {
 	char* r_c = urnet_microsoft_sign_in_attempt_get_nonce(handle());
@@ -53552,7 +53571,7 @@ inline std::optional<SocketRead> Socket::read(int64_t max_bytes) const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SocketRead>(r_s->c_str());
+	return detail::parseResult<SocketRead>(r_s->c_str());
 }
 inline void Socket::setDeadlineMillis(int64_t t) const {
 	char* err_c = nullptr;
@@ -54288,7 +54307,7 @@ inline std::optional<XSignInResult> XSignInAttempt::finish(const std::string& re
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<XSignInResult>(r_s->c_str());
+	return detail::parseResult<XSignInResult>(r_s->c_str());
 }
 inline std::string XSignInAttempt::getNonce() const {
 	char* r_c = urnet_x_sign_in_attempt_get_nonce(handle());
@@ -54457,7 +54476,7 @@ inline std::optional<BittensorLocalKey> bittensorLocalKeyGenerate() {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorLocalKey>(r_s->c_str());
+	return detail::parseResult<BittensorLocalKey>(r_s->c_str());
 }
 inline std::string bittensorLocalKeySign(const std::string& mnemonic, const std::string& message) {
 	char* err_c = nullptr;
@@ -54637,7 +54656,7 @@ inline std::optional<ReleaseSignatureCheck> checkReleaseSignatures(const std::st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ReleaseSignatureCheck>(r_s->c_str());
+	return detail::parseResult<ReleaseSignatureCheck>(r_s->c_str());
 }
 inline std::string classifyBalanceCodeRedeem(const std::optional<RedeemBalanceCodeResult>& result, const std::optional<RedeemedBalanceCodeList>& redeemed_codes, const std::string& secret) {
 	std::string result_json;
@@ -55272,7 +55291,7 @@ inline std::optional<ExportResult> exportDiagnosticBundle(const std::string& des
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ExportResult>(r_s->c_str());
+	return detail::parseResult<ExportResult>(r_s->c_str());
 }
 inline std::optional<ExportResult> exportUploadLogs(const std::string& dest_path) {
 	char* err_c = nullptr;
@@ -55284,7 +55303,7 @@ inline std::optional<ExportResult> exportUploadLogs(const std::string& dest_path
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ExportResult>(r_s->c_str());
+	return detail::parseResult<ExportResult>(r_s->c_str());
 }
 inline std::string extenderDnsName(const std::optional<NetworkSpaceKey>& key, const std::optional<NetworkSpaceValues>& values) {
 	std::string key_json;
@@ -55446,7 +55465,7 @@ inline std::optional<WalletKeyPair> generateWalletKeyPair() {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<WalletKeyPair>(r_s->c_str());
+	return detail::parseResult<WalletKeyPair>(r_s->c_str());
 }
 inline std::string getColorHex(const std::string& code) {
 	char* r_c = urnet_get_color_hex(code.c_str());
@@ -56711,7 +56730,7 @@ inline std::optional<BittensorChallengeMessage> parseBittensorChallengeMessage(c
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorChallengeMessage>(r_s->c_str());
+	return detail::parseResult<BittensorChallengeMessage>(r_s->c_str());
 }
 inline std::optional<BittensorWalletReturn> parseBittensorWalletReturn(const std::string& uri, const std::string& redirect_link) {
 	char* err_c = nullptr;
@@ -56723,7 +56742,7 @@ inline std::optional<BittensorWalletReturn> parseBittensorWalletReturn(const std
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorWalletReturn>(r_s->c_str());
+	return detail::parseResult<BittensorWalletReturn>(r_s->c_str());
 }
 inline std::optional<CheckoutRedirect> parseCheckoutRedirect(const std::string& uri) {
 	char* err_c = nullptr;
@@ -56735,7 +56754,7 @@ inline std::optional<CheckoutRedirect> parseCheckoutRedirect(const std::string& 
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<CheckoutRedirect>(r_s->c_str());
+	return detail::parseResult<CheckoutRedirect>(r_s->c_str());
 }
 inline std::optional<ClientEventList> parseClientEventsJson(const std::string& events_json) {
 	char* err_c = nullptr;
@@ -56747,7 +56766,7 @@ inline std::optional<ClientEventList> parseClientEventsJson(const std::string& e
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ClientEventList>(r_s->c_str());
+	return detail::parseResult<ClientEventList>(r_s->c_str());
 }
 inline std::optional<HotspotProxyDevicesLinkTarget> parseHotspotProxyDevicesLink(const std::string& link) {
 	char* r_c = urnet_parse_hotspot_proxy_devices_link(link.c_str());
@@ -57237,7 +57256,7 @@ inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optiona
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnUnsignedTxList>(r_s->c_str());
 }
 inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, int64_t from_epoch, SnClaimsCallback callback) {
 	std::string settings_json;
@@ -57347,7 +57366,7 @@ inline std::optional<SnLedgerClaimOutcomeList> snLedgerClaimOutcomesFor(const st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimOutcomeList>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimOutcomeList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimOutcomeList> snLedgerClaimOutcomesOf(const std::optional<SnLedgerUnsignedTx>& tx, const std::string& receipt_json) {
 	std::string tx_json;
@@ -57365,7 +57384,7 @@ inline std::optional<SnLedgerClaimOutcomeList> snLedgerClaimOutcomesOf(const std
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimOutcomeList>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimOutcomeList>(r_s->c_str());
 }
 inline std::optional<SnLedgerUnsignedTxList> snLedgerClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58) {
 	std::string settings_json;
@@ -57383,7 +57402,7 @@ inline std::optional<SnLedgerUnsignedTxList> snLedgerClaimTransactionsFor(const 
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnLedgerUnsignedTxList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimTransactionsResult> snLedgerClaimTransactionsForPayer(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::string& payer_address) {
 	std::string settings_json;
@@ -57401,7 +57420,7 @@ inline std::optional<SnLedgerClaimTransactionsResult> snLedgerClaimTransactionsF
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimTransactionsResult>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimTransactionsResult>(r_s->c_str());
 }
 inline std::string snPayoutLeafHex(const std::string& coldkey_ss58, int64_t share_bps) {
 	char* r_c = urnet_sn_payout_leaf_hex(coldkey_ss58.c_str(), share_bps);

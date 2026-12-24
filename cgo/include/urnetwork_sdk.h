@@ -25,6 +25,9 @@
  *   classify an error in its callback: the sdk keeps the 256 most recent errors
  *   that have a kind or a wait (any other error is "failed" either way), per
  *   process, so an error that crossed from another process has no kind.
+ * - an answer that arrives and does not decode in the host may have taken effect.
+ *   use urnet_unreadable_answer_error's text as the call's error: its kind is
+ *   URNET_API_ERROR_KIND_OUTCOME_UNKNOWN, so the call is re-checked, not repeated.
  * - a char* result marked "error id" is "" on success, else the id of the
  *   refusal (the URNET_*_ERROR_* defines), or URNET_ERROR_ID_INTERNAL when the
  *   call could not run (an unknown handle, json that does not decode, a
@@ -49,6 +52,8 @@ int32_t urnet_abi_version(void);
 void urnet_free_string(char* s);
 /* a copy of s allocated by this library (NULL for NULL), for a callback's char* result */
 char* urnet_copy_string(const char* s);
+/* the error of an answer the host could not decode, with the decoder's words */
+char* urnet_unreadable_answer_error(const char* detail);
 /* release a handle. returns false if the handle was unknown. */
 bool urnet_release(uint64_t handle);
 /* number of live handles, for leak checks */

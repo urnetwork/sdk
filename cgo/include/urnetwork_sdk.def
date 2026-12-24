@@ -2149,6 +2149,7 @@ EXPORTS
 	urnet_tunnel_start_backoff_start_delay_millis
 	urnet_tunnel_start_backoff_started
 	urnet_tunnel_start_backoff_stopped
+	urnet_unreadable_answer_error
 	urnet_upload_logs_inventory
 	urnet_usd_to_nano_cents
 	urnet_used_balance_byte_count

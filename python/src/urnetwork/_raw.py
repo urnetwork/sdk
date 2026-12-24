@@ -325,6 +325,8 @@ def bind(lib):
     lib.urnet_free_string.restype = None
     lib.urnet_copy_string.argtypes = [c_char_p]
     lib.urnet_copy_string.restype = c_void_p
+    lib.urnet_unreadable_answer_error.argtypes = [c_char_p]
+    lib.urnet_unreadable_answer_error.restype = c_void_p
     lib.urnet_release.argtypes = [c_uint64]
     lib.urnet_release.restype = c_bool
     lib.urnet_live_handle_count.argtypes = []

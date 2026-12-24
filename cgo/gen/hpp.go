@@ -317,6 +317,25 @@ inline T parseJson(const char* s) {
 	}
 }
 
+/* the error of an answer that arrived and does not decode here. The library
+   hands it out, so apiErrorKindFor reads what it is: the call may have taken
+   effect (ApiErrorKindOutcomeUnknown), and is not simply made again */
+inline std::string unreadableAnswer(const std::exception& e) {
+	char* err = urnet_unreadable_answer_error(e.what());
+	return err ? takeString(err) : std::string(e.what());
+}
+
+/* decode the result of a call that can fail. One that does not decode is
+   thrown as the call's error. */
+template <typename T>
+inline T parseResult(const char* s) {
+	try {
+		return parseJson<T>(s);
+	} catch (const std::exception& e) {
+		throw Error(unreadableAnswer(e));
+	}
+}
+
 /* decode a callback's json argument into value. One that does not decode is
    the call's error: the callback still runs, with that error in place of the
    value, so a host never waits for an answer that has arrived. */
@@ -329,7 +348,7 @@ inline void parseAnswer(const char* s, V& value, std::optional<std::string>& err
 		value = parseJson<T>(s);
 	} catch (const std::exception& e) {
 		if (!err) {
-			err = std::string(e.what());
+			err = unreadableAnswer(e);
 		}
 	}
 }
@@ -1550,16 +1569,21 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 			body = append(body, "\treturn detail::takeString(r_c);")
 		case kindJson:
 			t := g.cppJsonType(sig.result.t)
+			// a getter's json is no answer: it has no error to be read as
+			decode := "parseJson"
+			if sig.hasError {
+				decode = "parseResult"
+			}
 			if sig.result.pointer {
 				body = append(body,
 					"\tauto r_s = detail::takeStringOpt(r_c);",
 					"\tif (!r_s) {\n\t\treturn std::nullopt;\n\t}",
-					fmt.Sprintf("\treturn detail::parseJson<%s>(r_s->c_str());", t))
+					fmt.Sprintf("\treturn detail::%s<%s>(r_s->c_str());", decode, t))
 			} else {
 				body = append(body,
 					"\tauto r_s = detail::takeStringOpt(r_c);",
 					fmt.Sprintf("\tif (!r_s) {\n\t\treturn %s{};\n\t}", t),
-					fmt.Sprintf("\treturn detail::parseJson<%s>(r_s->c_str());", t))
+					fmt.Sprintf("\treturn detail::%s<%s>(r_s->c_str());", decode, t))
 			}
 		}
 	}

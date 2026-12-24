@@ -320,6 +320,7 @@ public interface Raw extends Library {
   int urnet_abi_version();
   void urnet_free_string(Pointer a0);
   Pointer urnet_copy_string(String a0);
+  Pointer urnet_unreadable_answer_error(String a0);
   byte urnet_release(long a0);
   long urnet_live_handle_count();
   long urnet_device_dial(long a0, String a1, String a2, long a3, PointerByReference a4);

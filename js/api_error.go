@@ -53,7 +53,8 @@ func apiErrorKind(err error) string {
 	}
 	var syntaxErr *json.SyntaxError
 	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &syntaxErr) || errors.As(err, &typeErr) {
+	var unreadableErr *connect.HttpAnswerUnreadableError
+	if errors.As(err, &syntaxErr) || errors.As(err, &typeErr) || errors.As(err, &unreadableErr) {
 		return apiErrorKindParse
 	}
 	return apiErrorKindNetwork

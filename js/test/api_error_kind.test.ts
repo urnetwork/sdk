@@ -30,6 +30,7 @@ interface Failure {
   timeout?: boolean;
   network?: boolean;
   not_sent?: boolean;
+  not_json?: boolean;
 }
 
 // The failure as the TypeScript client meets it; null for one it cannot meet.
@@ -63,6 +64,9 @@ const failureError = (failure: Failure | null): unknown => {
       retryAfterMillis,
     });
   }
+  if (failure.not_json) {
+    return new URNetworkApiError({ ...common, kind: "parse", message: "synthetic", status: 200, body: "<html>synthetic</html>" });
+  }
   if (failure.timeout) {
     return new URNetworkApiError({ ...common, kind: "timeout", message: "synthetic" });
   }
@@ -83,7 +87,7 @@ test("apiErrorKindFor replays the vectors the Go classifier replays", () => {
     assert.equal(apiErrorKindFor(error), v.kind, v.name);
     assert.equal(apiErrorRetryAfterMillisFor(error), v.retry_after_millis, v.name);
   }
-  assert.ok(19 <= replayed, `replayed ${replayed} vectors`);
+  assert.ok(20 <= replayed, `replayed ${replayed} vectors`);
 });
 
 test("apiErrorKindFor reads the kind the wasm set on its Error as it is", () => {

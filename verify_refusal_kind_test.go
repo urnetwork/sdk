@@ -79,6 +79,7 @@ func TestVerifyRefusalKindForErrorReadsTheErrorsType(t *testing.T) {
 		{name: "a timeout", callError: fmt.Errorf("synthetic: %w", context.DeadlineExceeded), want: VerifyRefusalKindUnreachable},
 		{name: "the answer cut", callError: fmt.Errorf("synthetic: %w", io.ErrUnexpectedEOF), want: VerifyRefusalKindUnreachable},
 		{name: "an answer that could not be read", callError: errors.New("synthetic invalid character"), want: VerifyRefusalKindFailed},
+		{name: "an answer a host could not decode", callError: &connect.HttpAnswerUnreadableError{Err: errors.New("synthetic")}, want: VerifyRefusalKindFailed},
 		{name: "a nil status", callError: nilStatus, want: VerifyRefusalKindFailed},
 	}
 	for _, c := range cases {

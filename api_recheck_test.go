@@ -60,6 +60,8 @@ var (
 	testingRecheckInProgress     = testingRecheckRefusal(http.StatusConflict, "idempotency_in_progress", "3600")
 	testingRecheckUnavailable    = testingRecheckRefusal(http.StatusServiceUnavailable, "idempotency_unavailable", "1")
 	testingRecheckServerError    = testingRecheckRefusal(http.StatusInternalServerError, "synthetic", "")
+	// the server ran the request, and its answer has another shape
+	testingRecheckUnreadable = testingRecheckAnswer(`{"error":"synthetic"}`)
 )
 
 func TestAuthEmailChangeAndRecheckAnswersWhatTheRequestDid(t *testing.T) {
@@ -89,6 +91,8 @@ func TestAuthEmailChangeAndRecheckAnswersWhatTheRequestDid(t *testing.T) {
 		{name: "in progress, and the change waits", request: testingRecheckInProgress, status: testingRecheckAnswer(waiting), outcome: RecheckOutcomeDone, errorKind: ApiErrorKindInProgress, millis: time.Hour.Milliseconds(), newEmail: "NEW@example.com"},
 		{name: "in progress, and nothing waits yet", request: testingRecheckInProgress, status: testingRecheckAnswer(idle), outcome: RecheckOutcomeUnknown, errorKind: ApiErrorKindInProgress, millis: time.Hour.Milliseconds()},
 		{name: "lost, and the status cannot be read", request: testingRecheckOutcomeUnknown, status: testingRecheckServerError, outcome: RecheckOutcomeUnknown, errorKind: ApiErrorKindOutcomeUnknown},
+		{name: "unreadable, and the change waits", request: testingRecheckUnreadable, status: testingRecheckAnswer(waiting), outcome: RecheckOutcomeDone, errorKind: ApiErrorKindOutcomeUnknown, newEmail: "NEW@example.com"},
+		{name: "unreadable, and nothing waits", request: testingRecheckUnreadable, status: testingRecheckAnswer(idle), outcome: RecheckOutcomeNotDone, errorKind: ApiErrorKindOutcomeUnknown},
 		{name: "busy", request: testingRecheckUnavailable, outcome: RecheckOutcomeNotDone, errorKind: ApiErrorKindRetryShortly, millis: 1000},
 		{name: "signed out", request: testingRecheckAnswer(answered), signedOut: true, outcome: RecheckOutcomeNotDone, errorKind: ApiErrorKindNotSent},
 	}
@@ -143,6 +147,7 @@ func TestAuthEmailChangeConfirmAndRecheckAnswersWhatTheConfirmationDid(t *testin
 		{name: "in progress, and the change completed", confirm: testingRecheckInProgress, status: testingRecheckAnswer(idle), user: testingRecheckAnswer(changed), newEmail: "new@example.com", outcome: RecheckOutcomeDone, shows: "complete"},
 		{name: "lost, without the new address", confirm: testingRecheckOutcomeUnknown, status: testingRecheckAnswer(idle), user: testingRecheckAnswer(changed), newEmail: "", outcome: RecheckOutcomeUnknown},
 		{name: "lost, and the user cannot be read", confirm: testingRecheckOutcomeUnknown, status: testingRecheckAnswer(idle), user: testingRecheckServerError, newEmail: "new@example.com", outcome: RecheckOutcomeUnknown},
+		{name: "unreadable, and the change completed", confirm: testingRecheckUnreadable, status: testingRecheckAnswer(idle), user: testingRecheckAnswer(changed), newEmail: "new@example.com", outcome: RecheckOutcomeDone, shows: "complete"},
 		{name: "busy", confirm: testingRecheckUnavailable, newEmail: "new@example.com", outcome: RecheckOutcomeNotDone},
 	}
 	for _, c := range cases {
