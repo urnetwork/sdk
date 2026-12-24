@@ -32,6 +32,16 @@
     ],
     "lists": {"items.list": "items.rows"}
   },
+  "programSchedule": {
+    "unversioned": [
+      "refresh", "setDefaultZone", "setZone", "setEvery", "setTime", "setDay", "setDate", "setHours", "setHasDue",
+      "setDueTime", "setDueMinutes", "setRunner", "setCatchUpMinutes", "setPauseMinutes", "addReach", "removeReach",
+      "setAllowsFinish", "addFinish", "removeFinish", "setRunBudget", "setMonthBudget", "review", "back"
+    ],
+    "left_out": {
+      "setCheapest": "a page has no figures of a cheaper time, and its core refuses to file one"
+    }
+  },
   "templateChecks": {
     "unversioned": ["refresh"]
   },

@@ -3048,6 +3048,427 @@
       "items.list": "items.rows"
     }
   },
+  "programSchedule": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "act": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "addFinish": {
+        "params": [
+          {
+            "name": "repository",
+            "kind": "text"
+          },
+          {
+            "name": "branch",
+            "kind": "text"
+          },
+          {
+            "name": "target",
+            "kind": "text"
+          },
+          {
+            "name": "remote",
+            "kind": "text"
+          },
+          {
+            "name": "destination",
+            "kind": "text"
+          },
+          {
+            "name": "practice",
+            "kind": "text"
+          }
+        ]
+      },
+      "addReach": {
+        "params": [
+          {
+            "name": "kind",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "removeFinish": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeReach": {
+        "params": [
+          {
+            "name": "kind",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "review": {
+        "params": []
+      },
+      "setAllowsFinish": {
+        "params": [
+          {
+            "name": "allows",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCatchUpMinutes": {
+        "params": [
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setDate": {
+        "params": [
+          {
+            "name": "date",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDay": {
+        "params": [
+          {
+            "name": "day",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDefaultZone": {
+        "params": [
+          {
+            "name": "zone",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDueMinutes": {
+        "params": [
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setDueTime": {
+        "params": [
+          {
+            "name": "hour",
+            "kind": "integer"
+          },
+          {
+            "name": "minute",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setEvery": {
+        "params": [
+          {
+            "name": "every",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHasDue": {
+        "params": [
+          {
+            "name": "has_due",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setHours": {
+        "params": [
+          {
+            "name": "hours",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setMonthBudget": {
+        "params": [
+          {
+            "name": "usd",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPauseMinutes": {
+        "params": [
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRunBudget": {
+        "params": [
+          {
+            "name": "usd",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRunner": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTime": {
+        "params": [
+          {
+            "name": "hour",
+            "kind": "integer"
+          },
+          {
+            "name": "minute",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setZone": {
+        "params": [
+          {
+            "name": "zone",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "program_id",
+      "program_name",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "form",
+      "form.every",
+      "form.hour",
+      "form.minute",
+      "form.days",
+      "form.date",
+      "form.hours",
+      "form.hour_choices",
+      "form.has_due",
+      "form.due_hour",
+      "form.due_minute",
+      "form.due_minutes",
+      "form.due_choices",
+      "form.zone",
+      "form.runner",
+      "form.runners",
+      "form.runners.key",
+      "form.runners.name",
+      "form.runners.unfit",
+      "form.catch_up_minutes",
+      "form.pause_minutes",
+      "form.catch_up_choices",
+      "form.pause_choices",
+      "form.tools",
+      "form.recipients",
+      "form.domains",
+      "form.sites",
+      "form.allows_finish",
+      "form.finishes",
+      "form.finishes.key",
+      "form.finishes.repository",
+      "form.finishes.branch",
+      "form.finishes.target",
+      "form.finishes.remote",
+      "form.finishes.destination",
+      "form.finishes.practice",
+      "form.run_budget",
+      "form.month_budget",
+      "form.reach_unread",
+      "form.problems",
+      "bad_entry",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "terms",
+      "terms.narrows",
+      "terms.widens",
+      "terms.agents",
+      "terms.agents.name",
+      "terms.agents.model",
+      "terms.agents.label",
+      "terms.agents.reviewer",
+      "terms.agents.reviewer_model",
+      "terms.agents.reviewer_label",
+      "terms.agents.same_family",
+      "terms.agents.check_nano_usd",
+      "terms.agents.hold_nano_usd",
+      "terms.when",
+      "terms.when.every",
+      "terms.when.hour",
+      "terms.when.minute",
+      "terms.when.days",
+      "terms.when.date",
+      "terms.when.hours",
+      "terms.when.hour_choices",
+      "terms.when.has_due",
+      "terms.when.due_hour",
+      "terms.when.due_minute",
+      "terms.when.due_minutes",
+      "terms.when.due_choices",
+      "terms.when.zone",
+      "terms.when.runner",
+      "terms.when.runners",
+      "terms.when.runners.key",
+      "terms.when.runners.name",
+      "terms.when.runners.unfit",
+      "terms.when.catch_up_minutes",
+      "terms.when.pause_minutes",
+      "terms.when.catch_up_choices",
+      "terms.when.pause_choices",
+      "terms.when.tools",
+      "terms.when.recipients",
+      "terms.when.domains",
+      "terms.when.sites",
+      "terms.when.allows_finish",
+      "terms.when.finishes",
+      "terms.when.finishes.key",
+      "terms.when.finishes.repository",
+      "terms.when.finishes.branch",
+      "terms.when.finishes.target",
+      "terms.when.finishes.remote",
+      "terms.when.finishes.destination",
+      "terms.when.finishes.practice",
+      "terms.when.run_budget",
+      "terms.when.month_budget",
+      "terms.when.reach_unread",
+      "terms.when.problems",
+      "terms.zone",
+      "terms.runner_name",
+      "terms.catch_up_minutes",
+      "terms.pause_minutes",
+      "terms.tools",
+      "terms.recipients",
+      "terms.domains",
+      "terms.sites",
+      "terms.calendars",
+      "terms.calendars.label",
+      "terms.calendars.link",
+      "terms.calendars.target",
+      "terms.calendars.methods",
+      "terms.connections",
+      "terms.connections.label",
+      "terms.connections.link",
+      "terms.connections.target",
+      "terms.connections.methods",
+      "terms.finishes",
+      "terms.finishes.key",
+      "terms.finishes.repository",
+      "terms.finishes.branch",
+      "terms.finishes.target",
+      "terms.finishes.remote",
+      "terms.finishes.destination",
+      "terms.finishes.practice",
+      "terms.run_budget_nano_usd",
+      "terms.month_budget_nano_usd",
+      "terms.has_cheapest",
+      "terms.cheapest",
+      "terms.cheapest_seconds",
+      "terms.cheapest_saves_nano_usd",
+      "terms.template",
+      "terms.template.id",
+      "terms.template.release",
+      "terms.template.repository",
+      "terms.template.prefix",
+      "terms.template.files",
+      "terms.template.draft_model",
+      "terms.template.draft_label",
+      "terms.template.draft_nano_usd"
+    ]
+  },
   "programs": {
     "params": [],
     "actions": {

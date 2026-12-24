@@ -46,3 +46,30 @@ func readSidecarDisclosureText(ctx context.Context, owner *Sidecar, id string) (
 	}
 	return nil, &sidecarReadError{}
 }
+
+// The disclosures a review names, for the sources of the screens that show them.
+type sidecarCoreDisclosures struct {
+	owner *Sidecar
+}
+
+func (self *sidecarCoreDisclosures) disclosures(ctx context.Context, ids []string) []*SidecarDisclosureText {
+	texts := []*SidecarDisclosureText{}
+	for _, id := range ids {
+		if text, err := readSidecarDisclosureText(ctx, self.owner, id); err == nil {
+			texts = append(texts, text)
+		}
+	}
+	return texts
+}
+
+// Records the person's acceptance of the version of a disclosure they read, and
+// of no other: the core records the version it last gave out.
+func (self *sidecarCoreDisclosures) acknowledge(ctx context.Context, disclosureId string, version int64) error {
+	memory := self.owner.disclosureMemoryOf()
+	if shown := memory.shown(disclosureId); shown == nil || int64(shown.version) != version {
+		return errSidecarReview
+	}
+	args := *self.owner.computeArgs()
+	args.ctx = ctx
+	return ackSidecarDisclosure(&args, memory, disclosureId)
+}

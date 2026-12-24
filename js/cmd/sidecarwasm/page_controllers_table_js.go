@@ -39,6 +39,8 @@ func (self pageControllerListener) PlanChanged() { self() }
 
 func (self pageControllerListener) ProgramChanged() { self() }
 
+func (self pageControllerListener) ProgramScheduleChanged() { self() }
+
 func (self pageControllerListener) ProgramsChanged() { self() }
 
 func (self pageControllerListener) StorageViewChanged() { self() }
@@ -886,6 +888,102 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetItemsSearch(args.text("search"))
 					case "setItemsState":
 						controller.SetItemsState(args.text("items_state"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programSchedule": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":            {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"act":               {{"review_version", pageControllerArgInteger}},
+			"addFinish":         {{"repository", pageControllerArgText}, {"branch", pageControllerArgText}, {"target", pageControllerArgText}, {"remote", pageControllerArgText}, {"destination", pageControllerArgText}, {"practice", pageControllerArgText}},
+			"addReach":          {{"kind", pageControllerArgText}, {"name", pageControllerArgText}},
+			"back":              nil,
+			"refresh":           nil,
+			"removeFinish":      {{"key", pageControllerArgText}},
+			"removeReach":       {{"kind", pageControllerArgText}, {"name", pageControllerArgText}},
+			"review":            nil,
+			"setAllowsFinish":   {{"allows", pageControllerArgBool}},
+			"setCatchUpMinutes": {{"minutes", pageControllerArgInteger}},
+			"setDate":           {{"date", pageControllerArgText}},
+			"setDay":            {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDefaultZone":    {{"zone", pageControllerArgText}},
+			"setDueMinutes":     {{"minutes", pageControllerArgInteger}},
+			"setDueTime":        {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setEvery":          {{"every", pageControllerArgText}},
+			"setHasDue":         {{"has_due", pageControllerArgBool}},
+			"setHours":          {{"hours", pageControllerArgInteger}},
+			"setMonthBudget":    {{"usd", pageControllerArgText}},
+			"setPauseMinutes":   {{"minutes", pageControllerArgInteger}},
+			"setRunBudget":      {{"usd", pageControllerArgText}},
+			"setRunner":         {{"key", pageControllerArgText}},
+			"setTime":           {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":           {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramScheduleViewController(nil, args.text("program_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "act":
+						controller.Act(args.integer("review_version"))
+					case "addFinish":
+						controller.AddFinish(args.text("repository"), args.text("branch"), args.text("target"), args.text("remote"), args.text("destination"), args.text("practice"))
+					case "addReach":
+						controller.AddReach(args.text("kind"), args.text("name"))
+					case "back":
+						controller.Back()
+					case "refresh":
+						controller.Refresh()
+					case "removeFinish":
+						controller.RemoveFinish(args.text("key"))
+					case "removeReach":
+						controller.RemoveReach(args.text("kind"), args.text("name"))
+					case "review":
+						controller.Review()
+					case "setAllowsFinish":
+						controller.SetAllowsFinish(args.bool("allows"))
+					case "setCatchUpMinutes":
+						controller.SetCatchUpMinutes(args.integer("minutes"))
+					case "setDate":
+						controller.SetDate(args.text("date"))
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDefaultZone":
+						controller.SetDefaultZone(args.text("zone"))
+					case "setDueMinutes":
+						controller.SetDueMinutes(int(args.integer("minutes")))
+					case "setDueTime":
+						controller.SetDueTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHasDue":
+						controller.SetHasDue(args.bool("has_due"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setMonthBudget":
+						controller.SetMonthBudget(args.text("usd"))
+					case "setPauseMinutes":
+						controller.SetPauseMinutes(args.integer("minutes"))
+					case "setRunBudget":
+						controller.SetRunBudget(args.text("usd"))
+					case "setRunner":
+						controller.SetRunner(args.text("key"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
 					}
 					return nil, nil
 				},
