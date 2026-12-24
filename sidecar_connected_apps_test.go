@@ -1321,3 +1321,177 @@ func TestSidecarConnectedAppsMemberChangesDuringDispatch(t *testing.T) {
 		t.Fatalf("got %d posts, want one", writes)
 	}
 }
+
+// What the server holds of one site that charges, for a page over it. Safe for concurrent use.
+type testConnectedAppsServer struct {
+	stateLock sync.Mutex
+	grantId   *Id
+	revoked   bool
+	writes    []apiChargeGrantRevokeArgs
+	// each revoke says that it came, then waits to be answered; nil answers at once
+	asked  chan struct{}
+	answer chan struct{}
+}
+
+func newTestConnectedAppsServer(t *testing.T, api *Api, token string) *testConnectedAppsServer {
+	t.Helper()
+	self := &testConnectedAppsServer{grantId: NewId()}
+	api.setHttpGetRaw(func(_ context.Context, requestUrl string, credential string) ([]byte, error) {
+		if requestUrl != api.apiUrl+apiChargeGrantsPath {
+			return []byte(`{}`), nil
+		}
+		if credential != token {
+			t.Error("the listing used another credential than the person's")
+		}
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return []byte(fmt.Sprintf(`{"sites":[{"origin":"https://shop.example","host":"shop.example","port":443,
+			"first_sign_in_time":"2026-12-01T02:03:04Z","last_sign_in_time":"2026-12-02T02:03:04Z","accept_charge":%t,
+			"charge":{"grant_id":"%s","visitor_pays":"ask","issue_time":"2026-12-01T02:03:04Z","renew_time":"2026-12-02T02:03:04Z",
+			"expire_time":"2099-01-01T02:03:04Z","revoked":%t,"month_start":"2026-12-01","month_byte_count":42000}}]}`,
+			!self.revoked, self.grantId.String(), self.revoked)), nil
+	})
+	api.setHttpPostRaw(func(ctx context.Context, requestUrl string, body []byte, credential string) ([]byte, error) {
+		if requestUrl != api.apiUrl+apiChargeGrantRevokePath || credential != token {
+			t.Error("the revoke used another route or credential than the person's")
+		}
+		if self.asked != nil {
+			self.asked <- struct{}{}
+			select {
+			case <-self.answer:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		var args apiChargeGrantRevokeArgs
+		if err := json.Unmarshal(body, &args); err != nil {
+			return nil, err
+		}
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.writes, self.revoked = append(self.writes, args), true
+		return []byte(fmt.Sprintf(`{"grant_ids":["%s"],"forgotten":false}`, self.grantId.String())), nil
+	})
+	return self
+}
+
+// Follows the page until its snapshot is as the test expects.
+func testConnectedAppsPage(t *testing.T, controller *SidecarConnectedAppsViewController) (until func(what string, match func(*SidecarConnectedAppsSnapshot) bool) *SidecarConnectedAppsSnapshot) {
+	t.Helper()
+	changed := make(chan struct{}, 1)
+	sub := controller.AddListener(testConnectedAppsViewListener(func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}))
+	t.Cleanup(sub.Close)
+	t.Cleanup(controller.Close)
+	controller.Start()
+	return func(what string, match func(*SidecarConnectedAppsSnapshot) bool) *SidecarConnectedAppsSnapshot {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+		defer cancel()
+		for {
+			if snapshot := controller.GetSnapshot(); match(snapshot) {
+				return snapshot
+			}
+			select {
+			case <-changed:
+			case <-ctx.Done():
+				snapshot := controller.GetSnapshot()
+				t.Fatalf("%s: the page has read %+v, %d rows and change %+v", what, snapshot.Read, snapshot.Rows.Len(), snapshot.Change)
+			}
+		}
+	}
+}
+
+// The site of server is shown with its charge, and its charge is stopped once.
+func testConnectedAppsRevokes(t *testing.T, controller *SidecarConnectedAppsViewController,
+	until func(string, func(*SidecarConnectedAppsSnapshot) bool) *SidecarConnectedAppsSnapshot, server *testConnectedAppsServer) {
+	t.Helper()
+	snapshot := until("open", func(snapshot *SidecarConnectedAppsSnapshot) bool { return snapshot.Rows.Len() == 1 })
+	if row := snapshot.Rows.Get(0); row.Address != "shop.example" || !row.Paying || !row.CanRevoke || row.ByteCount != 42000 {
+		t.Fatalf("the site reads %+v", row)
+	}
+	controller.OpenSite("https://shop.example")
+	controller.OpenChange(SidecarConnectedAppsRevoke)
+	change := until("ask", func(snapshot *SidecarConnectedAppsSnapshot) bool { return snapshot.Change != nil }).Change
+	controller.ConfirmChange(change.Id)
+	until("revoke", func(snapshot *SidecarConnectedAppsSnapshot) bool {
+		return snapshot.Change != nil && snapshot.Change.StateId == SidecarConnectedAppsDone && snapshot.Site != nil && !snapshot.Site.Paying
+	})
+	server.stateLock.Lock()
+	defer server.stateLock.Unlock()
+	if len(server.writes) != 1 || server.writes[0].GrantId == nil || server.writes[0].GrantId.Cmp(server.grantId) != 0 {
+		t.Fatalf("the server was asked %+v", server.writes)
+	}
+}
+
+// A person whose device runs no Sidecar sees the sites and stops one's charge with their sign-in alone. The page ends
+// with that sign-in.
+func TestSidecarConnectedAppsOpensWithoutASidecar(t *testing.T) {
+	_, api := newTestApi(t, http.NotFoundHandler())
+	token := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(token)
+	installTestDeviceByJwt(t, api, nil, credentialTestClientJwt(t, credentialTestNetworkId, "no-sidecar"), nil)
+	server := newTestConnectedAppsServer(t, api, token)
+
+	controller := NewSidecarConnectedAppsViewController(api)
+	until := testConnectedAppsPage(t, controller)
+	testConnectedAppsRevokes(t, controller, until, server)
+
+	api.SetByJwt("")
+	until("sign out", func(snapshot *SidecarConnectedAppsSnapshot) bool {
+		return snapshot.Rows.Len() == 0 && snapshot.Site == nil && snapshot.Read.ErrorId == SidecarViewNotReady
+	})
+	none := NewSidecarConnectedAppsViewController(nil)
+	defer none.Close()
+	if snapshot := none.GetSnapshot(); snapshot.Rows.Len() != 0 || snapshot.Read.ErrorId != SidecarViewNotReady {
+		t.Fatalf("with no sign-in at all it reads %+v", snapshot.Read)
+	}
+}
+
+// What the person confirmed is still made where they leave the page before its answer.
+func TestSidecarConnectedAppsRevokeOutlivesItsPage(t *testing.T) {
+	_, api := newTestApi(t, http.NotFoundHandler())
+	token := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(token)
+	server := newTestConnectedAppsServer(t, api, token)
+	server.asked, server.answer = make(chan struct{}, 1), make(chan struct{})
+
+	controller := NewSidecarConnectedAppsViewController(api)
+	until := testConnectedAppsPage(t, controller)
+	until("open", func(snapshot *SidecarConnectedAppsSnapshot) bool { return snapshot.Rows.Len() == 1 })
+	controller.OpenSite("https://shop.example")
+	controller.OpenChange(SidecarConnectedAppsRevoke)
+	change := until("ask", func(snapshot *SidecarConnectedAppsSnapshot) bool { return snapshot.Change != nil }).Change
+	controller.ConfirmChange(change.Id)
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	select {
+	case <-server.asked:
+	case <-ctx.Done():
+		t.Fatal("the revoke was not sent")
+	}
+	controller.Close()
+	// long enough for a close that ends the page's requests to reach this one
+	time.Sleep(100 * time.Millisecond)
+	select {
+	case server.answer <- struct{}{}:
+	case <-ctx.Done():
+		t.Fatal("the revoke ended with its page")
+	}
+	for {
+		server.stateLock.Lock()
+		revoked, count := server.revoked, len(server.writes)
+		server.stateLock.Unlock()
+		if revoked && count == 1 {
+			return
+		}
+		if ctx.Err() != nil {
+			t.Fatalf("revoked=%t after %d requests", revoked, count)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
