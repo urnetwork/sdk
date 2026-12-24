@@ -16,6 +16,8 @@
 //	           this network ends it. The same person signed in again, under a new client, keeps it
 //	again      while unavailable, after LookMinInterval doubling to LookMaxInterval, and at once at Retry, after an action,
 //	           or when the daemon goes. Attached, only the daemon's own events wake it
+//	quiet      a look that only time brings is none of the person's, and leaves a keychain that the daemon's idle time closed
+//	           as it is (§5.9). The first one, and one after a press or another sign-in, opens it
 //	start      through this app's own ur (`ur app-daemon`, sidecar_daemon_host.go), which starts the person's installed
 //	           unit where there is one and never a second daemon. At most StartMaxCount times in a row for a daemon that
 //	           does not stay up; then Retry. An app in a macOS sandbox starts none itself: SidecarDaemonStarter
@@ -276,6 +278,8 @@ type sidecarDaemonRefusedStart struct {
 
 // What one look found.
 type sidecarDaemonLook struct {
+	// a daemon of this release said how it stands
+	answered      bool
 	reason        string
 	action        string
 	daemonVersion string
@@ -316,6 +320,8 @@ type SidecarDaemon struct {
 	closed    bool
 	// Retry was pressed since the last look: a daemon that would not stay up is started again
 	retried bool
+	// the person did something since a daemon last answered, opening the app among it: the next look is not quiet
+	touched bool
 	starter SidecarDaemonStarter
 
 	// who pressed the action that Busy or ActionError tells of
@@ -364,6 +370,7 @@ func newSidecarDaemon(api *Api, localState *LocalState, presenceSigner SidecarPr
 		changed:        make(chan struct{}, 1),
 		wake:           make(chan struct{}, 1),
 		done:           make(chan struct{}),
+		touched:        true,
 		snapshot: SidecarDaemonSnapshot{
 			Version:    1,
 			State:      SidecarDaemonStateStarting,
@@ -412,7 +419,7 @@ func (self *SidecarDaemon) Retry() {
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.retried = true
+		self.retried, self.touched = true, true
 	}()
 	self.lookNow()
 }
@@ -548,8 +555,16 @@ func (self *SidecarDaemon) act(action string, timeout time.Duration, f func(ctx 
 			snapshot.Busy, snapshot.ActionError = "", errorId
 			return true
 		})
+		self.touch()
 		self.lookNow()
 	}()
+}
+
+// The next look is the person's own.
+func (self *SidecarDaemon) touch() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.touched = true
 }
 
 // Changes the snapshot under the lock and tells the listeners, where f says it changed and nothing closed.
@@ -597,9 +612,15 @@ func (self *SidecarDaemon) publish() {
 // Ends the hold as soon as the sign-in is no longer the person's it was attached for, before any look, and looks at once
 // for whoever signed in.
 func (self *SidecarDaemon) followSignIn() {
+	last := self.person()
 	for {
 		changed := self.api.byJwtChanged()
 		self.forgetOtherAction()
+		if person := self.person(); person != last {
+			// a renewed token alone is nobody's act
+			last = person
+			self.touch()
+		}
 		if self.detachOther() || self.GetSnapshot().State == SidecarDaemonStateUnavailable {
 			self.lookNow()
 		}
@@ -782,18 +803,21 @@ func (self *SidecarDaemon) look() *sidecarDaemonLook {
 		}
 		return &sidecarDaemonLook{reason: reason, action: action}
 	}
-	retried := func() bool {
+	retried, touched := func() (bool, bool) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		retried := self.retried
-		self.retried = false
-		return retried
+		retried, touched := self.retried, self.touched
+		self.retried, self.touched = false, false
+		return retried, touched
 	}()
 	if retried {
 		self.startCount = 0
 		self.otherUrAnswer, self.refusedStart = nil, nil
 	}
-	look := self.lookAt(identity)
+	look := self.lookAt(identity, touched)
+	if touched && !look.answered {
+		self.touch()
+	}
 	if look.reason != SidecarDaemonReasonNoDaemon {
 		// a daemon that ran meanwhile may have changed what the next start is told
 		self.refusedStart = nil
@@ -807,10 +831,13 @@ func (self *SidecarDaemon) look() *sidecarDaemonLook {
 	return look
 }
 
-// What the daemon at the socket is to identity.
-func (self *SidecarDaemon) lookAt(identity sidecarDaemonIdentity) *sidecarDaemonLook {
+// What the daemon at the socket is to identity: a quiet look unless the person touched something.
+func (self *SidecarDaemon) lookAt(identity sidecarDaemonIdentity, touched bool) *sidecarDaemonLook {
 	ctx, cancel := context.WithTimeout(self.ctx, self.tuning.LookTimeout)
 	defer cancel()
+	if !touched {
+		ctx = sidecarQuiet(ctx)
+	}
 	owner, backend, err := self.open(identity)
 	if err != nil {
 		reason, _ := self.host.reasonOf(err)
@@ -834,12 +861,12 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		reason, daemonVersion := self.host.reasonOf(err)
 		return &sidecarDaemonLook{reason: reason, action: SidecarDaemonActionRetry, daemonVersion: daemonVersion}
 	}
-	look := &sidecarDaemonLook{daemonVersion: status.Version}
+	look := &sidecarDaemonLook{answered: true, daemonVersion: status.Version}
 	look.reason, look.action = sidecarDaemonStatusReason(backend, status, newId(identity.networkId))
 	if look.reason == SidecarDaemonReasonNoSidecar {
 		return look
 	}
-	enrollment, read := owner.readEnrollment()
+	enrollment, read := owner.readEnrollmentIn(ctx)
 	owned := identity.owns(&enrollment)
 	switch {
 	case identity.other(&enrollment):
