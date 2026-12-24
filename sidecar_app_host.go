@@ -1339,7 +1339,8 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			// it is open and names nobody: "Try again" opens it anew
 			session.openRefusal = &sidecarAppRefusal{}
 		}
-		if core.stateId != SidecarAppHostUnenrolled && self.enrolledHereWithLock() {
+		if core.stateId != SidecarAppHostUnenrolled && core.start != SidecarNetworkStartReturn && self.enrolledHereWithLock() {
+			// one that asks for its own client back runs meanwhile, and asks again after a refusal
 			session.enrollRefusal = nil
 		}
 		if core.stateId != SidecarAppHostLocked {

@@ -30,6 +30,9 @@ type sidecarKeptStorageRead struct {
 	byteCount        int64
 	canUse           bool
 	canDelete        bool
+	// the device it was, "" where none can open it, and whether its keys were never lost
+	oldSidecarId string
+	setAside     bool
 }
 
 // The storages that are kept here. Safe for concurrent use.
@@ -56,13 +59,17 @@ type SidecarKeptStorageRow struct {
 	LastUsedAtMillis int64 `json:"last_used_at_millis"`
 	// what its files take, 0 where that isn't known
 	ByteCount int64 `json:"byte_count"`
-	// the person's recovery code can still open it, which the question before a delete says
-	CanUse bool `json:"can_use"`
+	// this device can go back to it (SidecarTakeBackViewController.Choose with OldSidecarId), which the question before a
+	// delete says
+	CanUse       bool   `json:"can_use"`
+	OldSidecarId string `json:"old_sidecar_id"`
+	// this device left it to go back to an older one, so it opens without a code or a pass
+	SetAside bool `json:"set_aside"`
 	// offer Delete
 	CanDelete bool `json:"can_delete"`
 	// it is being deleted
 	Deleting bool `json:"deleting"`
-	// a SidecarSignOut* refusal code, "" for none: it is still here
+	// why it is still here, "" for no try: SidecarKeptStorageShared, SidecarKeptStorageUnread or a SidecarSignOut* refusal
 	ErrorId string `json:"error_id"`
 }
 
@@ -164,18 +171,21 @@ func (self *SidecarKeptStorageViewController) GetSnapshot() *SidecarKeptStorageS
 	}) {
 		rows.addAll(&SidecarKeptStorageRow{
 			Key: kept.key, ReasonId: kept.reasonId, KeptAtMillis: kept.keptAtMillis, LastUsedAtMillis: kept.lastUsedAtMillis, ByteCount: kept.byteCount,
-			CanUse: kept.canUse, CanDelete: kept.canDelete, Deleting: state.deleting[kept.key], ErrorId: state.errorIds[kept.key],
+			CanUse: kept.canUse, OldSidecarId: kept.oldSidecarId, SetAside: kept.setAside, CanDelete: kept.canDelete, Deleting: state.deleting[kept.key], ErrorId: state.errorIds[kept.key],
 		})
 	}
 	return &SidecarKeptStorageSnapshot{Version: version, Rows: rows}
 }
 
-// The storage that is kept on this device beside the one in use. An app that is paired
-// with ur daemon has none to show: the computer's own sign-out keeps it.
+// The storage that is kept on this device beside the one in use. A desktop app opens it
+// from its SidecarDaemon.
 func (self *Sidecar) OpenKeptStorageViewController() *SidecarKeptStorageViewController {
+	return openSidecarKeptStorageViewController(self.ctx, &sidecarOwnKeptStorageSource{owner: self})
+}
+
+func openSidecarKeptStorageViewController(ownerCtx context.Context, source sidecarKeptStorageSource) *SidecarKeptStorageViewController {
 	// the group needs no keychain
-	ctx := context.WithValue(self.ctx, sidecarViewUserKey{}, nil)
-	return newSidecarKeptStorageViewController(ctx, &sidecarOwnKeptStorageSource{owner: self})
+	return newSidecarKeptStorageViewController(context.WithValue(ownerCtx, sidecarViewUserKey{}, nil), source)
 }
 
 type sidecarOwnKeptStorageSource struct {
@@ -183,11 +193,19 @@ type sidecarOwnKeptStorageSource struct {
 }
 
 func (self *sidecarOwnKeptStorageSource) kept(ctx context.Context) ([]*sidecarKeptStorageRead, error) {
-	reads := []*sidecarKeptStorageRead{}
+	reads, setAside := []*sidecarKeptStorageRead{}, map[string]bool{}
+	for _, device := range self.owner.GetKeptDevices().getAll() {
+		setAside[device.SidecarId] = device.SetAside
+	}
 	for _, kept := range self.owner.KeptStorage().getAll() {
-		reads = append(reads, &sidecarKeptStorageRead{
+		read := &sidecarKeptStorageRead{
 			key: kept.Key, reasonId: kept.ReasonId, keptAtMillis: kept.KeptAtMillis, byteCount: kept.ByteCount, canUse: kept.CanUse, canDelete: kept.CanDelete,
-		})
+		}
+		if kept.OldSidecarId != nil {
+			read.oldSidecarId = kept.OldSidecarId.String()
+			read.setAside = setAside[read.oldSidecarId]
+		}
+		reads = append(reads, read)
 	}
 	if self.owner.leftByOthers == nil {
 		return reads, nil
@@ -213,7 +231,7 @@ func (self *sidecarOwnKeptStorageSource) kept(ctx context.Context) ([]*sidecarKe
 func (self *sidecarOwnKeptStorageSource) remove(ctx context.Context, key string) (*SidecarResult, error) {
 	for _, kept := range self.owner.KeptStorage().getAll() {
 		if kept.Key == key && kept.CanDelete {
-			return awaitSidecarSignOutResult(ctx, func(callback SidecarResultCallback) { self.owner.DeleteKeptStorage(kept.NetworkId, callback) })
+			return awaitSidecarSignOutResult(ctx, func(callback SidecarResultCallback) { self.owner.DeleteKeptStorageByKey(key, callback) })
 		}
 	}
 	return &SidecarResult{Code: SidecarKeptStorageAbsent}, nil

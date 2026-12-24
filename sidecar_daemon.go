@@ -179,6 +179,13 @@ type SidecarDaemonSnapshot struct {
 	// With a Sidecar: whether the person's network has been started, one of SidecarDaemonNetworkStart's, "" while the daemon
 	// has not read it, as offline. A page offers to start it only at absent.
 	NetworkStart string `json:"network_start"`
+	// With a Sidecar: this computer isn't in the network yet, which is Sidecar.OpenWaitingViewController's page in place of
+	// Burner, Bot and Storage, and who can let it in, one of SidecarWaitingBy's or SidecarWaitingRemoved, "" while that
+	// isn't known.
+	Waiting   bool   `json:"waiting"`
+	WaitingBy string `json:"waiting_by"`
+	// With a Sidecar: ur hasn't read the network's log yet, as offline, so it can't tell either.
+	LogUnread bool `json:"log_unread"`
 	// Rises with every Sidecar handed out: controllers of the one before are to be opened again.
 	Generation int64 `json:"generation"`
 	// This build's release, and the daemon's as it last answered.
@@ -353,8 +360,11 @@ type sidecarDaemonLook struct {
 	again bool
 	// how a locked keychain stands
 	lock sidecarDaemonLock
-	// with attached: whether the network has been started
+	// with attached: whether the network has been started, and whether this computer waits to be let in
 	networkStart string
+	waiting      bool
+	waitingBy    string
+	logUnread    bool
 }
 
 // Whether no process has the daemon, as far as the look could tell.
@@ -760,6 +770,7 @@ func (self *SidecarDaemon) forgetOtherAction() {
 // Drops what the daemon said of the person whose it is.
 func (self *SidecarDaemonSnapshot) forget() {
 	self.Background, self.BackgroundError, self.ActionError, self.NetworkStart = SidecarDaemonBackgroundNone, "", "", ""
+	self.Waiting, self.WaitingBy, self.LogUnread = false, "", false
 }
 
 func (self *SidecarDaemon) lookNow() {
@@ -1017,6 +1028,10 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 	}
 	look.background = self.lookBackground(ctx, backend)
 	look.networkStart = sidecarDaemonNetworkStartOf(status, newId(identity.networkId))
+	if row := status.networkOf(newId(identity.networkId).String()); row != nil {
+		look.waiting, look.waitingBy = row.waitsToBeLetIn()
+		look.logUnread = row.LogUnread
+	}
 	look.attached = &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity, sidecarId: backend.sidecarId()}
 	return look
 }
@@ -1373,9 +1388,10 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 		}
 		switch {
 		case self.attached == nil:
-			snapshot.NetworkStart = ""
+			snapshot.NetworkStart, snapshot.Waiting, snapshot.WaitingBy, snapshot.LogUnread = "", false, "", false
 		case look.attached != nil:
-			snapshot.NetworkStart = look.networkStart
+			snapshot.NetworkStart, snapshot.LogUnread = look.networkStart, look.logUnread
+			snapshot.Waiting, snapshot.WaitingBy = look.waiting, look.waitingBy
 		}
 		snapshot.HelpReasonId = self.helpReasonWithLock(identity, snapshot)
 		return true
@@ -1435,7 +1451,7 @@ func (self *SidecarDaemon) stateTold(state string) {
 	}
 }
 
-// Hands on each state that the daemon tells, and that its network's start moved.
+// Hands on each state that the daemon tells, and that its network's start or this computer's place in it moved.
 type sidecarDaemonWatch struct {
 	state        func(state string)
 	networkStart func()
@@ -1446,7 +1462,7 @@ func (self *sidecarDaemonWatch) SidecarEventReceived(event *SidecarEvent) {
 	case event == nil:
 	case event.Kind == sidecarControlEventKindState:
 		self.state(event.State)
-	case event.Kind == sidecarControlEventKindNetworkStart:
+	case event.Kind == sidecarControlEventKindNetworkStart, event.Kind == string(sidecar.SidecarEventWaiting):
 		self.networkStart()
 	}
 }
