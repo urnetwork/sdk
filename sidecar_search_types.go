@@ -148,6 +148,12 @@ var sidecarSearchCodeMessages = map[string]string{
 	SidecarSearchCodeExpired:     "what was searched changed: search again",
 	SidecarSearchCodeRefused:     "this device does not do that",
 	SidecarSearchCodeFailed:      "the search failed",
+	SidecarVaultNotReady:         "your storage is being set up",
+	SidecarVaultOtherDevice:      "your storage is set up by another of your devices",
+	SidecarVaultKeyWaiting:       "this device waits for the key of your storage",
+	SidecarVaultKeyNoDevice:      "no device of yours that is known holds the key of your storage",
+	SidecarStorageSwitching:      "your storage is moving",
+	SidecarStorageSwitchingWaits: "your storage is moving, and waits for another device",
 }
 
 // A repo's search status (§18.5). json in the C ABI and js.

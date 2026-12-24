@@ -81,6 +81,16 @@ func sidecarFixedError(fixed error, err error) error {
 	return &sidecarFixedTextError{fixed: fixed, cause: err}
 }
 
+// The same for a call that answers a code where a controller would have an error: what
+// its Sidecar's ctx tells of the failure too. A call's own refusals come before it. "" for
+// none, and so for an act that may have been done.
+func sidecarVaultWaitingIn(ctx context.Context, err error) string {
+	if err == nil {
+		return ""
+	}
+	return sidecarVaultWaiting(sidecarViewFailureOf(ctx, err))
+}
+
 // The id of the device that a move of the storage waits for, where err says so; "" for
 // none.
 func sidecarStorageHolderId(err error) string {

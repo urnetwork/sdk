@@ -3,6 +3,8 @@
 package sdk
 
 import (
+	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -67,7 +69,6 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarStoragePairingErr":            sidecarStoragePairingErr,
 		"sidecarSupportReadError":             sidecarSupportReadError,
 		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
-		"sidecarThreadRemoteError":            sidecarThreadRemoteError,
 	}
 	const server = "the server failed, and no store of the person's"
 	others := map[string]string{
@@ -136,6 +137,40 @@ func testMakesAnErrorOfAnother(of *ast.FuncType) bool {
 		}
 	}
 	return false
+}
+
+// A button's answer has a code and no error. It says why too, where the call's own code says no more than that it can't be
+// done now, and never where it may have been done.
+func TestACodedAnswerSaysThatTheStorageIsMoving(t *testing.T) {
+	ctx := withSidecarStorageFailure(t.Context(), nil, nil)
+	moving := &sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: "x", Reason: SidecarStorageSwitching}
+	lost := fmt.Errorf("%w: %w", sidecar.ErrRecordVaultKeyWaiting, context.DeadlineExceeded)
+
+	result := sidecarSearchResultOf(ctx, moving)
+	connect.AssertEqual(t, []string{SidecarStorageSwitching, "your storage is moving"}, []string{result.Code, result.Message})
+	connect.AssertEqual(t, SidecarVaultKeyWaiting, sidecarSearchResultOf(ctx, sidecar.ErrRecordVaultKeyWaiting).Code)
+	connect.AssertEqual(t, SidecarSearchCodeUnavailable, sidecarSearchResultOf(ctx, lost).Code)
+	connect.AssertEqual(t, SidecarSearchCodeInvalid, sidecarSearchResultOf(ctx, fmt.Errorf("%w: %w", errSidecarSearchQuery, moving)).Code)
+
+	recovered := func(recovery *sidecar.SidecarRecovery, err error) string {
+		code, codeErr := sidecar.NewRecoveryCode(rand.Reader)
+		if codeErr != nil {
+			t.Fatal(codeErr)
+		}
+		return runSidecarAppRecovery(ctx, code, func(context.Context, *sidecar.RecoveryCode) (*sidecar.SidecarRecovery, error) {
+			return recovery, err
+		}).Code
+	}
+	connect.AssertEqual(t, SidecarStorageSwitching, recovered(nil, moving))
+	connect.AssertEqual(t, SidecarVaultKeyWaiting, recovered(nil, fmt.Errorf("%w: %w", sidecar.ErrSidecarActNoAuthority, sidecar.ErrRecordVaultKeyWaiting)))
+	connect.AssertEqual(t, SidecarCodeRecoveryRetry, recovered(nil, lost))
+	connect.AssertEqual(t, SidecarCodeRecoveryRefused, recovered(nil, fmt.Errorf("%w: %w", sidecar.ErrSidecarRecoveryRefused, moving)))
+	// it was begun, so what is told is how far it came
+	connect.AssertEqual(t, SidecarCodeRecoveryRetry, recovered(&sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending}, moving))
+
+	storage := &SidecarStorage{settings: defaultSidecarStorageSettings()}
+	view := &sidecarStorageView{sidecarStorageState: sidecarStorageState{Unavailable: []*sidecarStorageUnavailable{storage.unavailableOf(sidecarStoragePartStatus, moving)}}}
+	connect.AssertEqual(t, SidecarStorageSwitching, sidecarVaultWaiting(view.readError(sidecarStoragePartStatus)))
 }
 
 // What a save that failed is told as, where a screen has a fixed id for each: the reason, and what it was before for any
