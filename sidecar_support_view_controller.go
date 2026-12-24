@@ -85,6 +85,16 @@ type SidecarSupportCounts struct {
 	FixedCount      int `json:"fixed_count"`
 	NotPlannedCount int `json:"not_planned_count"`
 	ClosedCount     int `json:"closed_count"`
+
+	// where the oldest of the unread is, for the link that leads to it
+	unread sidecarSupportUnreadItem
+}
+
+// Keeps item when it is the first in the conversation with an unread reply so far.
+func (self *SidecarSupportCounts) sawUnread(item sidecarSupportUnreadItem) {
+	if 0 < item.count && (self.unread.entry == "" || compareSidecarSupportRows(item.place(), self.unread.place()) < 0) {
+		self.unread = item
+	}
 }
 
 // What goes, or would go, with a message.
@@ -146,6 +156,12 @@ type SidecarSupportSnapshot struct {
 	// the counts, the filters and the search show
 	ShowsFilters bool                  `json:"shows_filters"`
 	Counts       *SidecarSupportCounts `json:"counts"`
+	// the link to the oldest unread reply (ShowUnread), which says Counts.UnreadCount with an arrow the way it leads; nil for no
+	// link: none is unread, the oldest is on screen, or a filter or a search shows a part alone
+	Unread *SidecarSupportUnread `json:"unread"`
+	// go to the row ScrollKey, at the top of the screen, each time ScrollVersion rises: the window holds it
+	ScrollKey     string `json:"scroll_key"`
+	ScrollVersion int64  `json:"scroll_version"`
 	// what is shown of it: a SidecarSupportStatus* value and the words searched
 	// for, each "" for all
 	FilterStatusId string `json:"filter_status_id"`
@@ -315,7 +331,11 @@ type sidecarSupportViewState struct {
 	window sidecarWindow[SidecarSupportRow]
 	counts SidecarSupportCounts
 	// the counts were read
-	counted        bool
+	counted bool
+	// the first and the last row on screen, as SetVisible said when it last changed what is shown
+	visible        [2]string
+	scrollKey      string
+	scrollVersion  int64
 	filterStatusId string
 	query          string
 
@@ -394,6 +414,47 @@ func (self *sidecarSupportViewState) shown() *SidecarReadState {
 		read.Stale = SidecarStaleOffline
 	}
 	return read
+}
+
+// The oldest unread reply, as sidecarSupportOldestUnread names its place; none while a part alone is shown.
+func (self *sidecarSupportViewState) oldestUnread() (at int, ok bool) {
+	if filter := self.filter(); !filter.all() {
+		return 0, false
+	}
+	return sidecarSupportOldestUnread(&self.counts.unread, &self.window)
+}
+
+// The link to the oldest unread reply, nil for none.
+func (self *sidecarSupportViewState) unread() *SidecarSupportUnread {
+	at, ok := self.oldestUnread()
+	if !ok {
+		return nil
+	}
+	rows := self.window.rows
+	unread := &SidecarSupportUnread{Entry: self.counts.unread.entry, DirectionId: SidecarSupportUnreadUp}
+	switch {
+	case at < 0:
+		return unread
+	case at == len(rows):
+		unread.DirectionId = SidecarSupportUnreadDown
+		return unread
+	}
+	unread.Entry = rows[at].Entry
+	first, last := sidecarRowIndex(rows, self.visible[0]), sidecarRowIndex(rows, self.visible[1])
+	switch {
+	case first < 0 || last < 0 || first <= at && at <= last:
+		// it is on screen, or the page has not said yet what is
+		return nil
+	case last < at:
+		unread.DirectionId = SidecarSupportUnreadDown
+	}
+	return unread
+}
+
+// Has the page go to the row with key, which the window holds.
+func (self *sidecarSupportViewState) arrive(key string) {
+	self.scrollKey = key
+	self.scrollVersion += 1
 }
 
 // Where the person writes. Without the notice's text nothing is sent.
@@ -486,6 +547,8 @@ type SidecarSupportViewController struct {
 	checks       sidecarViewSends
 	// the replies marked read, or being marked, by item
 	seenSeqs map[string]int64
+	// the first and the last row on screen: see SetVisible
+	visible  [2]string
 	fileRoot string
 	// counts each opening of the attach sheet: a file checked for an earlier one
 	// is dropped
@@ -523,6 +586,11 @@ func newSidecarSupportViewController(
 		windowOf: func(state *sidecarSupportViewState) *sidecarWindow[SidecarSupportRow] { return &state.window },
 		readOf:   func(state *sidecarSupportViewState) *sidecarRead { return &state.read },
 		compare:  compareSidecarSupportRows,
+		setFacts: func(state *sidecarSupportViewState, facts any) {
+			if arrival, ok := facts.(*sidecarSupportArrival); ok {
+				state.arrive(arrival.key)
+			}
+		},
 	})
 	self.noticeReader = &sidecarReader[sidecarSupportViewState, *SidecarDisclosureText]{
 		view:   self.sidecarView,
@@ -586,6 +654,7 @@ func (self *SidecarSupportViewController) readCounts() {
 			self.change(func(state *sidecarSupportViewState) {
 				state.counts = counts
 				state.counted = true
+				state.visible = self.visible
 			})
 		}
 	})
@@ -645,6 +714,42 @@ func (self *SidecarSupportViewController) LoadNewer() {
 // Goes to the newest message from wherever the window is.
 func (self *SidecarSupportViewController) ShowNewest() {
 	self.do(self.list.openNewest)
+}
+
+// The first and the last row on screen, by their keys, each time one of them changes: an unread reply between them has no link.
+func (self *SidecarSupportViewController) SetVisible(firstKey string, lastKey string) {
+	self.do(func() {
+		self.visible = [2]string{firstKey, lastKey}
+		self.change(func(state *sidecarSupportViewState) {
+			before, visible := state.unread(), state.visible
+			state.visible = self.visible
+			if after := state.unread(); before == nil && after == nil || before != nil && after != nil && *before == *after {
+				// a scroll that changes nothing tells no listener
+				state.visible = visible
+			}
+		})
+	})
+}
+
+// Goes to the oldest unread reply, wherever the window is: the page scrolls when ScrollVersion rises. Once it was on screen and
+// MarkSeen, Unread names the next one.
+func (self *SidecarSupportViewController) ShowUnread() {
+	self.do(func() {
+		state := self.current()
+		at, ok := state.oldestUnread()
+		if !ok {
+			return
+		}
+		if rows := state.window.rows; 0 <= at && at < len(rows) {
+			self.change(func(state *sidecarSupportViewState) {
+				state.arrive(rows[at].Key)
+			})
+			return
+		}
+		self.list.openAt(state.counts.unread.place())
+		// it may have been read or deleted on another device
+		self.readCounts()
+	})
 }
 
 // Shows the items of one status alone, a SidecarSupportStatus* value; "" for
@@ -1530,6 +1635,9 @@ func (self *sidecarSupportViewState) snapshot(version int64, held *sidecarWindow
 		ShowsDays:          settings.SmallMessageCount < counts.MessageCount,
 		ShowsFilters:       settings.MediumMessageCount < counts.MessageCount || !filter.all(),
 		Counts:             &counts,
+		Unread:             self.unread(),
+		ScrollKey:          self.scrollKey,
+		ScrollVersion:      self.scrollVersion,
 		FilterStatusId:     self.filterStatusId,
 		Query:              self.query,
 		BannerId:           self.banner(read),

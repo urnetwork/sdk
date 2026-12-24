@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -68,7 +69,28 @@ func TestSidecarSupportViewSourceCounts(t *testing.T) {
 	for _, item := range conversation.Items {
 		stubs = append(stubs, item.Stub)
 	}
-	connect.AssertEqual(t, sidecarSupportCountsOf(stubs), SidecarSupportCounts{MessageCount: 4, UnreadCount: 1, InProgressCount: 1})
+	counts := sidecarSupportCountsOf(stubs)
+	connect.AssertEqual(t, counts.unread.count, 1)
+	counts.unread = sidecarSupportUnreadItem{}
+	connect.AssertEqual(t, counts, SidecarSupportCounts{MessageCount: 4, UnreadCount: 1, InProgressCount: 1})
+}
+
+// The oldest unread is the one that is first in the conversation, whatever order the core lists the items in; a line of the
+// outbox has none.
+func TestSidecarSupportViewSourceNamesTheOldestUnread(t *testing.T) {
+	stubs := []*sidecar.SupportItemStub{
+		{Entry: "43", UpdatedMillis: 4000, Replies: 1},
+		{Entry: "41", UpdatedMillis: 3000, Replies: 2, UnreadReplies: 2},
+		{Entry: "40", UpdatedMillis: 2000, Replies: 1, UnreadReplies: 1},
+		{Entry: "39", UpdatedMillis: 2000, Replies: 1, UnreadReplies: 1},
+		{Entry: "38", UpdatedMillis: 1000, UnreadReplies: 1, Waiting: []string{"a"}},
+	}
+	for range 2 {
+		counts := sidecarSupportCountsOf(stubs)
+		connect.AssertEqual(t, counts.UnreadCount, 4)
+		connect.AssertEqual(t, counts.unread, sidecarSupportUnreadItem{entry: "40", updatedMillis: 2000, count: 1})
+		slices.Reverse(stubs)
+	}
 }
 
 func TestSidecarSupportViewSourceReadsASendsAnswer(t *testing.T) {

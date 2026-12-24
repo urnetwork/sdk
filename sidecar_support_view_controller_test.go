@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -127,11 +128,14 @@ func (self *testSupportSource) counts(ctx context.Context) (counts SidecarSuppor
 		counts.MessageCount = len(self.pages.outbox)
 		for _, item := range self.pages.items {
 			counts.MessageCount += len(item.messages)
+			unreadCount := 0
 			for _, message := range item.messages {
 				if message.unread {
-					counts.UnreadCount += 1
+					unreadCount += 1
 				}
 			}
+			counts.UnreadCount += unreadCount
+			counts.sawUnread(sidecarSupportUnreadItem{entry: item.entry, updatedMillis: item.updatedMillis, count: unreadCount})
 			if item.status == "received" {
 				counts.ReceivedCount += 1
 			}
@@ -458,6 +462,136 @@ func TestSidecarSupportViewReadsMarkNothing(t *testing.T) {
 		connect.AssertEqual(t, tab.held("message:41:3").Unread, false)
 		connect.AssertEqual(t, tab.settled().Counts.UnreadCount, 0)
 		connect.AssertEqual(t, tab.source.readMarks, []string{"41:3"})
+	})
+}
+
+// A conversation of itemCount items of messageCount messages each, with an unread reply at the end of each of unreadEntries.
+func testSupportUnread(itemCount int, messageCount int, unreadEntries ...string) *testSupportSource {
+	source := newTestSupportSource()
+	source.pages = *testSupportPagesOf(itemCount, messageCount)
+	for _, item := range source.pages.items {
+		if slices.Contains(unreadEntries, item.entry) {
+			last := &item.messages[len(item.messages)-1]
+			*last = testSupportReply(last.seq, "an answer", last.atMillis)
+			last.unread = true
+		}
+	}
+	return source
+}
+
+// The app scrolled so that the row with key stands on screen, with rowCount rows after it.
+func (self *testSupport) scrollTo(key string, rowCount int) {
+	self.settled()
+	rows := self.holder.rows
+	at := sidecarRowIndex(rows, key)
+	connect.AssertEqual(self.t, 0 <= at, true)
+	self.SetVisible(key, rows[min(at+rowCount, len(rows)-1)].Key)
+}
+
+// The app followed the link: the row it is sent to is held, and it stands at the top of the screen.
+func (self *testSupport) followUnread() string {
+	version := self.settled().ScrollVersion
+	self.ShowUnread()
+	snapshot := self.settled()
+	connect.AssertEqual(self.t, snapshot.ScrollVersion, version+1)
+	self.scrollTo(snapshot.ScrollKey, 5)
+	return snapshot.ScrollKey
+}
+
+// With several items the link leads to the oldest unread reply, far above what is shown, then to the next, and is gone with the
+// last one.
+func TestSidecarSupportViewLeadsToEachUnreadReply(t *testing.T) {
+	testSupportShown(t, testSupportUnread(120, 3, "1003", "1006", "1110"), func(t *testing.T, tab *testSupport) {
+		tab.scrollTo("message:1119:1", 2)
+		connect.AssertEqual(t, tab.settled().Unread, &SidecarSupportUnread{Entry: "1003", DirectionId: SidecarSupportUnreadUp})
+		connect.AssertEqual(t, tab.held("message:1003:3") == nil, true)
+
+		connect.AssertEqual(t, tab.followUnread(), "message:1003:3")
+		// it is on screen, and the next has the link once this one is read
+		connect.AssertEqual(t, tab.settled().Unread == nil, true)
+		connect.AssertEqual(t, tab.settled().List.HasOlder, true)
+		tab.MarkSeen("message:1003:3")
+		connect.AssertEqual(t, tab.settled().Unread, &SidecarSupportUnread{Entry: "1006", DirectionId: SidecarSupportUnreadDown})
+
+		connect.AssertEqual(t, tab.followUnread(), "message:1006:3")
+		tab.MarkSeen("message:1006:3")
+		connect.AssertEqual(t, tab.settled().Unread, &SidecarSupportUnread{Entry: "1110", DirectionId: SidecarSupportUnreadDown})
+
+		connect.AssertEqual(t, tab.followUnread(), "message:1110:3")
+		tab.MarkSeen("message:1110:3")
+		snapshot := tab.settled()
+		connect.AssertEqual(t, snapshot.Unread == nil, true)
+		connect.AssertEqual(t, snapshot.Counts.UnreadCount, 0)
+
+		// with nothing to lead to it does nothing
+		tab.ShowUnread()
+		connect.AssertEqual(t, tab.settled().ScrollVersion, snapshot.ScrollVersion)
+	})
+}
+
+// The link points the way the reply stands, a scroll that changes nothing tells the app nothing, and a part of the conversation
+// has no link.
+func TestSidecarSupportViewUnreadPointsUpAndDown(t *testing.T) {
+	testSupportShown(t, testSupportUnread(10, 3, "1005"), func(t *testing.T, tab *testSupport) {
+		// the app has not said yet what is on screen
+		connect.AssertEqual(t, tab.settled().Unread == nil, true)
+
+		tab.scrollTo("message:1008:1", 3)
+		snapshot := tab.settled()
+		connect.AssertEqual(t, snapshot.Unread, &SidecarSupportUnread{Entry: "1005", DirectionId: SidecarSupportUnreadUp})
+		tab.scrollTo("message:1007:1", 3)
+		connect.AssertEqual(t, tab.settled().Version, snapshot.Version)
+		tab.scrollTo("message:1005:2", 3)
+		connect.AssertEqual(t, tab.settled().Unread == nil, true)
+		tab.scrollTo("message:1002:1", 3)
+		connect.AssertEqual(t, tab.settled().Unread, &SidecarSupportUnread{Entry: "1005", DirectionId: SidecarSupportUnreadDown})
+
+		tab.SetFilter(SidecarSupportStatusReceived)
+		connect.AssertEqual(t, tab.settled().Unread == nil, true)
+		tab.SetFilter("")
+		tab.settled()
+		tab.scrollTo("message:1009:1", 2)
+		connect.AssertEqual(t, tab.settled().Unread.DirectionId, SidecarSupportUnreadUp)
+	})
+}
+
+// In an item longer than a page the window opens at the reply, not at the item's first message.
+func TestSidecarSupportViewLeadsIntoALongItem(t *testing.T) {
+	source := testSupportUnread(40, 3)
+	messages := []sidecarSupportMessage{}
+	for i := range 160 {
+		messages = append(messages, testSupportText(int64(i+1), "still", int64(1+i)))
+	}
+	messages[139] = testSupportReply(140, "an answer", 140)
+	messages[139].unread = true
+	item := testSupportItem("999", "received", messages...)
+	source.pages.items = append(source.pages.items, item)
+	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
+		tab.scrollTo("message:1039:1", 2)
+		connect.AssertEqual(t, tab.followUnread(), "message:999:140")
+		connect.AssertEqual(t, tab.holder.rows[0].Key, "message:999:140")
+
+		// what stands before it is read as the person comes near
+		tab.LoadOlder()
+		connect.AssertEqual(t, tab.held("message:999:139") != nil, true)
+	})
+}
+
+// The item went while the link stood: the page shows what came after it, the link goes, and nothing scrolls.
+func TestSidecarSupportViewUnreadThatIsGone(t *testing.T) {
+	source := testSupportUnread(120, 3, "1003")
+	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
+		tab.scrollTo("message:1119:1", 2)
+		source.set(func() {
+			source.pages.items = slices.DeleteFunc(slices.Clone(source.pages.items), func(item *sidecarSupportItem) bool { return item.entry == "1003" })
+		})
+		version := tab.settled().ScrollVersion
+		tab.ShowUnread()
+		snapshot := tab.settled()
+		connect.AssertEqual(t, snapshot.ScrollVersion, version)
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadContent)
+		connect.AssertEqual(t, snapshot.Unread == nil, true)
+		connect.AssertEqual(t, tab.holder.rows[0].Key, "message:1004:1")
 	})
 }
 
