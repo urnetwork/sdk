@@ -73,15 +73,21 @@ func TestSidecarBridgePageHidesTheListsOfAViewThatIsOver(t *testing.T) {
 	})
 }
 
-func TestSidecarBridgePageAddsNoRule(t *testing.T) {
+func TestSidecarBridgePageAddsARuleOnlyWithAPasskey(t *testing.T) {
 	plan := &sidecar.ListenersRulePlan{V: sidecar.ListenersRulePlanVersion, PlanId: "plan", Rule: "a rule", MayEdit: true}
-	planJson, err := json.Marshal(sidecarBridgePagePlan(plan))
+	planJson, err := json.Marshal(sidecarBridgePagePlan(plan, false))
 	if err != nil {
 		t.Fatal(err)
 	}
 	read, err := sidecarBridgePlanOf(planJson)
 	if err != nil || read.canAdd() || read.PlanId != "" || read.Rule != "a rule" {
 		t.Fatalf("the page's plan: %+v, %v", read, err)
+	}
+	if planJson, err = json.Marshal(sidecarBridgePagePlan(plan, true)); err != nil {
+		t.Fatal(err)
+	}
+	if read, err := sidecarBridgePlanOf(planJson); err != nil || !read.canAdd() || read.PlanId != "plan" {
+		t.Errorf("with the person's passkey the plan is %+v, %v", read, err)
 	}
 	if !plan.MayEdit || plan.PlanId != "plan" {
 		t.Fatal("the core's own plan was changed")

@@ -45,6 +45,9 @@ const (
 	goAppModuleRedirectMaxCount = 5
 )
 
+// How long an answer of the browser's stands: the person can delete what it has of the toolchain, under Storage.
+const goAppToolchainLookInterval = time.Minute
+
 var goAppDriverAreas = map[string][]string{"ur.build": {"begin", "progress", "fetch", "tool", "kept", "keep", "end"}}
 
 // The JSON head of a message of ur.build, either way: four bytes with its length come before it, and the bytes of files
@@ -142,16 +145,17 @@ type goAppPageBuilder struct {
 	changed func()
 
 	stateLock sync.Mutex
-	// whether an engine was asked how much is to be downloaded
-	looked bool
+	// whether an engine is being asked how much is to be downloaded, and when one last answered
+	looking  bool
+	lookTime time.Time
 }
 
 func newGoAppPageBuilder(tools *goAppTools, openModuleSession func(ctx context.Context) (sidecar.FetchSession, error), changed func()) *goAppPageBuilder {
 	return &goAppPageBuilder{tools: tools, openModuleSession: openModuleSession, changed: changed}
 }
 
-// See sidecar.GoAppBuilder. Only the page around an engine knows what the browser has of the toolchain, so the first call
-// asks it, and says so once the answer is there.
+// See sidecar.GoAppBuilder. Only the page around an engine knows what the browser has of the toolchain, so a call asks it
+// where the last answer is old, and says so once there is another. Nothing but the toolchain's list is fetched for it.
 func (self *goAppPageBuilder) GoAppToolchain() (goVersion string, toolsByteCount int64) {
 	if self.beginLook() {
 		go self.look()
@@ -159,38 +163,56 @@ func (self *goAppPageBuilder) GoAppToolchain() (goVersion string, toolsByteCount
 	return goAppToolchainGoVersion, self.tools.toolsByteCount()
 }
 
+// See sidecar.GoAppBuilderLimit. GoAppToolchain's look finds it out.
+func (self *goAppPageBuilder) GoAppCannotBuild() string {
+	return self.tools.cannotBuild()
+}
+
 func (self *goAppPageBuilder) beginLook() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	begins := !self.looked
-	self.looked = true
-	return begins
+	if self.looking || time.Since(self.lookTime) < goAppToolchainLookInterval {
+		return false
+	}
+	self.looking = true
+	return true
 }
 
 func (self *goAppPageBuilder) look() {
 	ctx, cancel := context.WithTimeout(context.Background(), goAppModuleFetchTimeout)
 	defer cancel()
-	if _, err := self.tools.readManifest(ctx); err != nil {
-		// offline, perhaps: the next call asks again
+	byteCount, cannotBuild := self.tools.toolsByteCount(), self.tools.cannotBuild()
+	// what it says of the size comes before the list itself, which may fail: offline, perhaps, and the next call asks again
+	_, _ = self.tools.readManifest(ctx)
+	known := 0 <= self.tools.toolsByteCount() || self.tools.cannotBuild() != ""
+	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.looked = false
-		return
+		self.looking = false
+		if known {
+			self.lookTime = time.Now()
+		}
+	}()
+	if byteCount != self.tools.toolsByteCount() || cannotBuild != self.tools.cannotBuild() {
+		self.changed()
 	}
-	self.changed()
 }
 
 // See sidecar.GoAppBuilder.
 func (self *goAppPageBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoAppBuildRun) (*sidecar.GoAppBuilt, error) {
-	engine, release := self.tools.hold()
+	_, release := self.tools.hold()
 	defer release()
 	progress := run.Progress
 	if progress == nil {
 		progress = func(*sidecar.GoAppBuildProgress) {}
 	}
-	if err := engine.loadTools(ctx, func(doneByteCount int64, byteCount int64) {
-		progress(&sidecar.GoAppBuildProgress{Phase: sidecar.GoAppPhaseTools, DoneCount: doneByteCount, TotalCount: byteCount})
-	}); err != nil {
+	// a browser may have lost what it had, or the person deleted it: no more comes than the page last said
+	err := self.tools.use(func(engine *goAppWebEngine) error {
+		return engine.loadTools(ctx, max(0, self.tools.toolsByteCount()), func(doneByteCount int64, byteCount int64) {
+			progress(&sidecar.GoAppBuildProgress{Phase: sidecar.GoAppPhaseTools, DoneCount: doneByteCount, TotalCount: byteCount})
+		})
+	})
+	if err != nil {
 		return nil, err
 	}
 	manifest, err := self.tools.readManifest(ctx)
@@ -216,7 +238,7 @@ func (self *goAppPageBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoApp
 	// whatever a call still does ends with the build
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	fetcher := newGoAppModuleFetcher(self.openModuleSession)
+	fetcher := newGoAppModuleFetcher(ctx, self.openModuleSession)
 	defer fetcher.close()
 	out := &goAppPageBuild{tools: self.tools, fetcher: fetcher, source: source, sourceBytes: sourceBytes, progress: progress}
 	defer out.calls.Wait()
@@ -364,6 +386,8 @@ func (self *goAppPageBuild) built(ended *goAppEnd) (*sidecar.GoAppBuilt, error) 
 // One build's downloads. goapp.SessionModuleFetcher does the same for the apps that may link it. The session opens at the
 // first download, and checks every address it is asked for. Safe for concurrent use.
 type goAppModuleFetcher struct {
+	ctx         context.Context
+	cancel      context.CancelFunc
 	openSession func(ctx context.Context) (sidecar.FetchSession, error)
 	client      *http.Client
 
@@ -372,8 +396,9 @@ type goAppModuleFetcher struct {
 	closed    bool
 }
 
-func newGoAppModuleFetcher(openSession func(ctx context.Context) (sidecar.FetchSession, error)) *goAppModuleFetcher {
-	fetcher := &goAppModuleFetcher{openSession: openSession}
+func newGoAppModuleFetcher(ctx context.Context, openSession func(ctx context.Context) (sidecar.FetchSession, error)) *goAppModuleFetcher {
+	fetcherCtx, cancel := context.WithCancel(ctx)
+	fetcher := &goAppModuleFetcher{ctx: fetcherCtx, cancel: cancel, openSession: openSession}
 	fetcher.client = &http.Client{
 		// a transport with a dial of its own never uses the browser's fetch
 		Transport: &http.Transport{
@@ -393,7 +418,13 @@ func newGoAppModuleFetcher(openSession func(ctx context.Context) (sidecar.FetchS
 	return fetcher
 }
 
+// net/http lets a dial go on when its request has ended, so it ends with the fetcher as well: close waits for a session
+// that is still being opened.
 func (self *goAppModuleFetcher) dial(ctx context.Context, _ string, address string) (net.Conn, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(self.ctx, cancel)
+	defer stop()
 	host, portText, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
@@ -487,6 +518,7 @@ func (self *goAppModuleFetcher) fetch(ctx context.Context, url string, maxByteCo
 }
 
 func (self *goAppModuleFetcher) close() {
+	self.cancel()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.closed = true

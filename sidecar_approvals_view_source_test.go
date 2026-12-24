@@ -178,7 +178,8 @@ func TestSidecarApprovalsSourceOffersNoUnsafeDecision(t *testing.T) {
 	first := testApprovalRequest("one")
 	second := *first
 	second.Text = "two"
-	refused := testApprovalRequest("three")
+	// a request that can't be read has no text
+	refused := testApprovalRequest("")
 	refused.ApprovalId = nil
 	refused.Refused = "too\u202e old"
 	admission := testApprovalRequest("")

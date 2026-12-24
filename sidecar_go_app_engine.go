@@ -33,6 +33,9 @@ const goAppStopTimeout = 900 * time.Millisecond
 
 // What the app gives the sdk for Go apps: hidden web views.
 type GoAppEngineHost interface {
+	// Whether the app came with the Go toolchain, or can find out as ur.io does. Asked once. An app without it runs Go apps
+	// and builds none.
+	HasGoToolchain() bool
 	// Opens a hidden web view with an empty store of its own, loads page and nothing else in it, and passes messages on.
 	// Returns at once; messages sent before the page is ready wait for it. Only an engine opened to build, with toolchain
 	// set, answers the page's own requests for the toolchain's files (goapp/worker.mjs, want). On ur.io page is empty: the
@@ -61,11 +64,15 @@ const (
 	goAppEngineClosed      = "closed"
 	goAppEngineLost        = "lost"
 	goAppEngineUnsupported = "unsupported"
+	// closed here, with a program that was stopped
+	goAppEngineStopped = "stopped"
 )
 
 var (
 	errGoAppEngineLost        = errors.New("the web engine ended")
-	errGoAppEngineUnsupported = errors.New("this phone's web engine is too old for Go apps")
+	errGoAppEngineStopped     = fmt.Errorf("%w with the program that was stopped", errGoAppEngineLost)
+	errGoAppEngineUnsupported = errors.New("this device's web engine is too old for Go apps")
+	errGoAppToolsGone         = errors.New("the Go tools aren't in this browser. Build again to download them")
 )
 
 // The JSON head of a message, either way. The bytes follow it.
@@ -90,6 +97,7 @@ type goAppMessageHead struct {
 	ToolsByteCount int64 `json:"toolsByteCount,omitempty"`
 	DoneByteCount  int64 `json:"doneByteCount,omitempty"`
 	ByteCount      int64 `json:"byteCount,omitempty"`
+	MaxByteCount   int64 `json:"maxByteCount,omitempty"`
 
 	// output
 	Stream           int   `json:"stream,omitempty"`
@@ -123,6 +131,14 @@ type goAppEngineStats struct {
 	MemoryByteCount int64 `json:"memoryByteCount"`
 	FileByteCount   int64 `json:"fileByteCount"`
 }
+
+// What ur.io's page says instead of a size (its goAppEngines.js).
+const (
+	// this site serves no toolchain
+	goAppToolsNone = -1
+	// its list couldn't be read now
+	goAppToolsUnknown = -2
+)
 
 // Four bytes of the head's length, the head, the bytes (goapp/message.mjs).
 func encodeGoAppMessage(head *goAppMessageHead, content []byte) ([]byte, error) {
@@ -256,8 +272,9 @@ func (self *goAppEngineListener) Ended(reason string) {
 
 func openGoAppWebEngine(host GoAppEngineHost, toolchain bool) *goAppWebEngine {
 	engine := &goAppWebEngine{
-		messages: make(chan goAppEngineMessage, 64),
-		ended:    make(chan struct{}),
+		messages:              make(chan goAppEngineMessage, 64),
+		ended:                 make(chan struct{}),
+		missingToolsByteCount: goAppToolsUnknown,
 	}
 	engine.engine = host.OpenGoAppEngine(slices.Clone(goAppEnginePage), toolchain, &goAppEngineListener{engine: engine})
 	return engine
@@ -281,6 +298,12 @@ func (self *goAppWebEngine) hasEnded() bool {
 	}
 }
 
+func (self *goAppWebEngine) isUnsupported() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.endReason == goAppEngineUnsupported
+}
+
 func (self *goAppWebEngine) close() {
 	self.end(goAppEngineClosed)
 	self.engine.Close()
@@ -289,10 +312,14 @@ func (self *goAppWebEngine) close() {
 func (self *goAppWebEngine) endError() error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.endReason == goAppEngineUnsupported {
+	switch self.endReason {
+	case goAppEngineStopped:
+		return errGoAppEngineStopped
+	case goAppEngineUnsupported:
 		return errGoAppEngineUnsupported
+	default:
+		return errGoAppEngineLost
 	}
-	return errGoAppEngineLost
 }
 
 func (self *goAppWebEngine) send(head *goAppMessageHead, content []byte) error {
@@ -305,7 +332,7 @@ func (self *goAppWebEngine) send(head *goAppMessageHead, content []byte) error {
 }
 
 // Sends a run's first message and reads the page's until the run has ended, handing each other one to handle. When ctx ends
-// first, the program is stopped, and its error is the cause. Holds runLock.
+// first, the program is stopped and the engine closed, and its error is the cause. Holds runLock.
 func (self *goAppWebEngine) run(ctx context.Context, head *goAppMessageHead, content []byte, handle func(message goAppEngineMessage)) (goAppEngineMessage, error) {
 	self.runId += 1
 	runId := self.runId
@@ -328,6 +355,9 @@ func (self *goAppWebEngine) run(ctx context.Context, head *goAppMessageHead, con
 				// of an earlier run
 			case message.head.Type == "ended":
 				if done == nil {
+					// WebKit answers a stop and lets the program run on, with its memory, until its page is gone
+					self.end(goAppEngineStopped)
+					self.close()
 					return goAppEngineMessage{}, context.Cause(ctx)
 				}
 				return message, nil
@@ -343,6 +373,7 @@ func (self *goAppWebEngine) run(ctx context.Context, head *goAppMessageHead, con
 			defer timer.Stop()
 			stopTimeout = timer.C
 		case <-stopTimeout:
+			self.end(goAppEngineStopped)
 			self.close()
 			return goAppEngineMessage{}, context.Cause(ctx)
 		case <-self.ended:
@@ -424,7 +455,8 @@ func (self *goAppWebEngine) runTool(ctx context.Context, tool *goAppTool) (*goAp
 }
 
 // What is still to be downloaded of the toolchain before anything builds, in bytes as they are sent: none on a phone, which
-// has it in the app, and none on ur.io once the browser has it. Known after the first run or read.
+// has it in the app, and none on ur.io once the browser has it. Or goAppToolsNone or goAppToolsUnknown, which it also is
+// before the first run or read.
 func (self *goAppWebEngine) toolsByteCount() int64 {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -437,14 +469,17 @@ func (self *goAppWebEngine) setToolsByteCount(byteCount int64) {
 	self.missingToolsByteCount = byteCount
 }
 
-// Downloads all of that. progress, which may be nil, is told on this goroutine as files come.
-func (self *goAppWebEngine) loadTools(ctx context.Context, progress func(doneByteCount int64, byteCount int64)) error {
+// Downloads all of that, or nothing where it is more than maxByteCount, which is what the person was told: then the error is
+// errGoAppToolsGone, and toolsByteCount the real size. progress, which may be nil, is told on this goroutine as files come.
+func (self *goAppWebEngine) loadTools(ctx context.Context, maxByteCount int64, progress func(doneByteCount int64, byteCount int64)) error {
 	self.runLock.Lock()
 	defer self.runLock.Unlock()
-	ended, err := self.run(ctx, &goAppMessageHead{Type: "load"}, nil, func(message goAppEngineMessage) {
+	refused := false
+	ended, err := self.run(ctx, &goAppMessageHead{Type: "load", MaxByteCount: maxByteCount}, nil, func(message goAppEngineMessage) {
 		if message.head.Type != "loaded" {
 			return
 		}
+		refused = maxByteCount < message.head.ByteCount
 		self.setToolsByteCount(message.head.ByteCount - message.head.DoneByteCount)
 		if progress != nil {
 			progress(message.head.DoneByteCount, message.head.ByteCount)
@@ -456,6 +491,9 @@ func (self *goAppWebEngine) loadTools(ctx context.Context, progress func(doneByt
 	end, err := goAppEndOf(ended.head)
 	if err != nil {
 		return err
+	}
+	if refused {
+		return errGoAppToolsGone
 	}
 	if end.reason != "exited" {
 		return fmt.Errorf("the Go tools didn't download: %s", cmp.Or(end.message, end.code))

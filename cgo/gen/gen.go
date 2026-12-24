@@ -285,9 +285,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarMentorViewController":          true,
 	"SidecarDeliveriesViewController":      true,
 	// Go apps: the group on the Programs page, one Go app and its log.
-	"SidecarGoAppsViewController":   true,
-	"SidecarGoAppViewController":    true,
-	"SidecarGoAppLogViewController": true,
+	"SidecarGoAppsViewController":     true,
+	"SidecarGoAppViewController":      true,
+	"SidecarGoAppLogViewController":   true,
+	"SidecarGoCompilerViewController": true,
 	// The Bot's run and all around it: its sessions, harnesses, deadline, questions, requests and approvals, the agents,
 	// the runs in open harnesses and what the Bot left open.
 	"SidecarSessionsViewController":          true,
@@ -392,6 +393,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorageViewController":        true,
 	"SidecarSupportFormViewController":    true,
 	"SidecarSupportViewController":        true,
+	// the Linux app's system service (linux_service_view_controller.go)
+	"LinuxServiceViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
@@ -437,8 +440,9 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
-	// the phone apps' host of their own Sidecar (sidecar_app_host.go): a
-	// desktop app's runs in ur daemon
+	// the phone apps' and the Mac apps' host of their own Sidecar
+	// (sidecar_app_host.go): a Windows or Linux app's runs in ur's daemon, in
+	// its own process (sidecar_in_app.go)
 	"SidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostListener":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",

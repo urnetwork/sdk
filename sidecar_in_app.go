@@ -5,8 +5,8 @@
 // SidecarDaemon attaches to that as to any other. The person's own ur of the same release, and the agents that use it,
 // reach the app over the same socket. Where their ur daemon runs first, the app attaches to it and runs none.
 //
-// The daemon is the process's, not a sign-in's: closing a SidecarDaemon, as at a sign-out, leaves it running. An app that
-// quits calls DrainSidecarInApp as soon as it knows, closes its SidecarDaemon, and then calls CloseSidecarInApp off its
+// The daemon is the process's, not a sign-in's: closing a SidecarDaemon leaves it running. A sign-out that takes this
+// computer out of its network ends it for now (stop), and the next sign-in starts one again. An app that quits calls DrainSidecarInApp as soon as it knows, closes its SidecarDaemon, and then calls CloseSidecarInApp off its
 // main thread. What a crash leaves is what a killed ur daemon leaves: the system frees the lock, and the next start opens
 // the same state.
 //
@@ -43,11 +43,16 @@ var sidecarInAppPromptWindow atomic.Int64
 
 // Holds the one daemon of a process.
 type sidecarInAppHost struct {
+	// a test's daemons, nil for this build's
+	startDaemon sidecar.InAppDaemonStart
+
 	stateLock sync.Mutex
 	daemon    sidecar.InAppDaemon
 	// closed once a start under way has answered, nil while none is, and what ends it
 	starting    chan struct{}
 	startCancel context.CancelFunc
+	// what stop is ending: a start waits for it, since one process runs one daemon at a time
+	stopping sidecar.InAppDaemon
 	// closed once the drain has ended, nil before one was asked for
 	drained chan struct{}
 	// the app is ending: nothing starts any more
@@ -60,10 +65,19 @@ func IsSidecarInApp() bool {
 }
 
 // Whether ending this app now would cut work: an agent's turn, a model's download, a storage move or export. Mail that is
-// on its way goes on by itself at the next start. For the question before Quit.
+// on its way goes on by itself at the next start. No question comes of it: what stops says so at the next start.
 func IsSidecarInAppBusy() bool {
 	daemon := sidecarInApp.running()
 	return daemon != nil && daemon.Busy()
+}
+
+// Whether quitting the app now loses an enclave that is being made in the person's own cloud: from its evidence until it
+// is let in and set up, also while it waits for an Owner or Admin. The one thing a desktop app asks about before it quits
+// (owner decision 1260), as SidecarAppHost.QuitLosesEnclave is on a Mac. False while the person's own ur daemon runs in
+// the app's place, since that one goes on.
+func QuitLosesEnclave() bool {
+	daemon := sidecarInApp.running()
+	return daemon != nil && daemon.LosesEnclave()
 }
 
 // The app is about to end: takes on no new work, and brings what runs to a point it can go on from at the next start.
@@ -105,8 +119,15 @@ func (self *sidecarInAppHost) runningWithLock() sidecar.InAppDaemon {
 }
 
 // Starts the daemon and answers once its socket serves, or once a start under way has answered. ctx bounds the start
-// alone. Nil where one runs already.
+// alone. Nil where one runs already. One that stop is ending has ended first.
 func (self *sidecarInAppHost) start(ctx context.Context, args *sidecar.InAppDaemonArgs) error {
+	if ending := self.stoppingNow(); ending != nil {
+		select {
+		case <-ending.Done():
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	startCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	answered := make(chan struct{})
@@ -140,9 +161,21 @@ func (self *sidecarInAppHost) start(ctx context.Context, args *sidecar.InAppDaem
 		}
 		return nil
 	}
+	putBackMemoryLimit := liftGoMemoryLimit()
 	daemon, err := traceWithReturnError(func() (sidecar.InAppDaemon, error) {
+		if self.startDaemon != nil {
+			return self.startDaemon(startCtx, args)
+		}
 		return sidecar.StartInAppDaemon(startCtx, args)
 	})
+	if err != nil {
+		putBackMemoryLimit()
+	} else {
+		go func() {
+			<-daemon.Done()
+			putBackMemoryLimit()
+		}()
+	}
 	closed := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -159,6 +192,58 @@ func (self *sidecarInAppHost) start(ctx context.Context, args *sidecar.InAppDaem
 		return errSidecarInAppClosed
 	}
 	return err
+}
+
+// The daemon that stop is ending and that has not ended, nil for none.
+func (self *sidecarInAppHost) stoppingNow() sidecar.InAppDaemon {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.stopping != nil && self.stopping == self.runningWithLock() {
+		return self.stopping
+	}
+	return nil
+}
+
+// Ends the daemon for now, as an app that quits does, and waits for it within ctx: afterwards the host is as before its
+// first start, and the next start runs one again. True once it has ended and its files are free, and where none runs.
+// False: it still ends, and a start waits for that. A start under way is ended too, and its caller is told that it failed.
+func (self *sidecarInAppHost) stop(ctx context.Context) bool {
+	starting := func() chan struct{} {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.startCancel != nil {
+			self.startCancel()
+		}
+		return self.starting
+	}()
+	if starting != nil {
+		select {
+		case <-starting:
+		case <-ctx.Done():
+			return false
+		}
+	}
+	daemon := func() sidecar.InAppDaemon {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.stopping = self.runningWithLock()
+		return self.stopping
+	}()
+	if daemon == nil {
+		return true
+	}
+	func() {
+		drainCtx, cancel := context.WithTimeout(ctx, sidecarInAppDrainBound)
+		defer cancel()
+		trace(func() { daemon.Drain(drainCtx) })
+	}()
+	daemon.Close()
+	select {
+	case <-daemon.Done():
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // Asks the daemon to come to a point where it can end, once, and answers what closes when it has.

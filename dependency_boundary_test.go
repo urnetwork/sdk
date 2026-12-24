@@ -1048,7 +1048,7 @@ func TestTheSidecarWasmRuleFindsWhatAFixturePlants(t *testing.T) {
 
 // The sidecar module (sidecar §18.10's Imports, D-SDK-20, R-SDK-4, DESIGN-DETAILS 4.2.3), file by file on every leg: in
 // the root package a sidecar-role file, sidecar*.go, may import the sidecar root, protocol, protocol/bridge and device,
-// and carries !ios_extension, since the tunnel runs forwarding alone; a forwarding file, device_sidecar*.go, imports
+// one named in sidecarImportRoleFileAllowed what it says too, and carries !ios_extension, since the tunnel runs forwarding alone; a forwarding file, device_sidecar*.go, imports
 // device, protocol/bridge and the sidecar root, whose forwarding files it names, untagged, since the tunnel links it; no
 // other file of a package this repository builds imports a sidecar package, the page Worker's main aside, which its own
 // leg holds to the root and protocol (TestTheSidecarWasmLegLinksNoSdkAndConnectOnlyThroughOperatorCore). On the ios_extension leg a sidecar-role
@@ -1064,6 +1064,12 @@ var (
 		sidecarImportModulePath + "/protocol",
 		sidecarImportModulePath + "/protocol/bridge",
 		sidecarImportModulePath + "/device",
+	}
+	// What one sidecar-role file may import beside those, by its name, and no other file: a package that only one kind of
+	// app links, which so stays out of every other's build.
+	sidecarImportRoleFileAllowed = map[string][]string{
+		// a Mac app hears what changed in the person's folders (owner decision 1227)
+		"sidecar_local_mac.go": {sidecarImportModulePath + "/macfolders"},
 	}
 	sidecarImportDeviceAllowed = []string{
 		sidecarImportModulePath,
@@ -1265,7 +1271,7 @@ func sidecarImportFindings(t *testing.T, repositoryRoot string, leg messagingBou
 			case strings.HasPrefix(name, "device_sidecar"):
 				kind, allowed = "device", sidecarImportDeviceAllowed
 			case strings.HasPrefix(name, "sidecar"):
-				kind, allowed = "role", sidecarImportRoleAllowed
+				kind, allowed = "role", slices.Concat(sidecarImportRoleAllowed, sidecarImportRoleFileAllowed[name])
 			}
 		}
 		for _, spec := range parsed.Imports {

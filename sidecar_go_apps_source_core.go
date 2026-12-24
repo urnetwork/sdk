@@ -31,6 +31,9 @@ type sidecarGoAppsCore interface {
 	New(ctx context.Context, name string) (string, error)
 	Build(ctx context.Context, key string, addModules bool, agent *sidecar.GoAppAgentRun) error
 	CancelBuild(ctx context.Context, key string) error
+	PrepareBuild(ctx context.Context, key string) error
+	CompilerKeptByteCount(ctx context.Context) (int64, error)
+	RemoveCompilerKept(ctx context.Context) error
 	Review(ctx context.Context, key string) (*sidecar.GoAppReview, error)
 	Run(ctx context.Context, key string, digest string, permissionKeys []string) error
 	Answer(ctx context.Context, key string, questionKey string, digest string, answer *sidecar.GoAppAnswer) error
@@ -205,6 +208,19 @@ func (self *sidecarGoAppsCoreSource) cancelBuild(ctx context.Context, key string
 	return sidecarGoAppsActErrorOf(self.core.CancelBuild(ctx, key))
 }
 
+func (self *sidecarGoAppsCoreSource) prepare(ctx context.Context, key string) error {
+	return sidecarGoAppsActErrorOf(self.core.PrepareBuild(ctx, key))
+}
+
+func (self *sidecarGoAppsCoreSource) compilerKept(ctx context.Context) (int64, error) {
+	byteCount, err := self.core.CompilerKeptByteCount(ctx)
+	return byteCount, sidecarGoAppsReadErrorOf(err)
+}
+
+func (self *sidecarGoAppsCoreSource) removeCompilerKept(ctx context.Context) error {
+	return sidecarGoAppsActErrorOf(self.core.RemoveCompilerKept(ctx))
+}
+
 func (self *sidecarGoAppsCoreSource) review(ctx context.Context, key string) (*sidecarGoAppReview, error) {
 	review, err := self.core.Review(ctx, key)
 	if err != nil {
@@ -298,7 +314,7 @@ func sidecarGoAppRunOf(run *sidecar.GoAppRunView) *sidecarGoAppRun {
 		deviceId: run.DeviceId.String(), deviceName: run.DeviceName, placeId: SidecarGoAppPlaceDevice, thisDevice: run.ThisDevice,
 		online: run.ThisDevice || run.Online, stateId: run.State, errorText: run.ErrorText, fileSha256: run.FileSha256,
 		startedAtMillis: run.StartedAtMillis, endedAtMillis: run.EndedAtMillis, seenAtMillis: run.SeenAtMillis,
-		idle: run.Idle, endsWithApp: run.EndsWithApp,
+		idle: run.Idle, endsWithApp: run.EndsWithApp, slow: run.Slow,
 	}
 	for _, name := range run.Names {
 		shown.names = append(shown.names, &sidecarGoAppName{host: name.Host, url: name.Url, audienceId: name.Audience, expiresAtMillis: name.ExpiresMillis})

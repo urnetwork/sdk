@@ -157,6 +157,8 @@ type SidecarRunRequest struct {
 	Code      string `json:"code"`
 	Reason    string `json:"reason"`
 	Buyer     string `json:"buyer"`
+	// the failed call may have been charged, and trying again may cost a second time: say so beside the answers
+	MaybeCharged bool `json:"maybe_charged"`
 	// the provider key that Model is on, as SidecarProviderKeysViewController's OpenKey takes it
 	ProviderKey string `json:"provider_key"`
 	// whose key it is, as a name: the company's, or the person's own for an address
@@ -242,6 +244,7 @@ type sidecarRunRequestAsked struct {
 	code         string
 	reason       string
 	buyer        string
+	maybeCharged bool
 	providerKey  string
 	plan         string
 	resetMillis  int64
@@ -482,6 +485,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		Code:         request.code,
 		Reason:       request.reason,
 		Buyer:        request.buyer,
+		MaybeCharged: request.maybeCharged,
 		ProviderText: sidecarShownText(request.ProviderText.Shown()),
 		Plan:         request.plan,
 		ResetMillis:  request.resetMillis,

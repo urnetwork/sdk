@@ -188,17 +188,128 @@ func TestGoAppTheDownloadOfTheToolsIsAskedFor(t *testing.T) {
 func TestGoAppADeviceThatCantBuildSaysWhy(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		app, source := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {
-			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildEngine, toolsByteCount: -1}
+			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildTools, toolsByteCount: -1}
 		})
 		defer app.vc.Close()
+		// what another device built runs here
 		snapshot := app.settle()
-		connect.AssertEqual(t, SidecarGoAppCannotBuildEngine, snapshot.Build.CannotBuildId)
+		connect.AssertEqual(t, SidecarGoAppCannotBuildTools, snapshot.Build.CannotBuildId)
 		connect.AssertEqual(t, false, snapshot.CanBuild)
 		connect.AssertEqual(t, true, snapshot.CanRun)
 		connect.AssertEqual(t, SidecarGoAppDoRun, snapshot.PrimaryId)
 		app.vc.Build()
 		app.settle()
 		connect.AssertEqual(t, "", source.asked())
+
+		// and nothing does where the engine is too old
+		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildEngine, toolsByteCount: -1}
+		})
+		source.tell(testGoAppKey(1), false)
+		snapshot = app.settle()
+		connect.AssertEqual(t, SidecarGoAppCannotBuildEngine, snapshot.Build.CannotBuildId)
+		connect.AssertEqual(t, false, snapshot.CanBuild)
+		connect.AssertEqual(t, false, snapshot.CanRun)
+		connect.AssertEqual(t, "", snapshot.PrimaryId)
+		connect.AssertEqual(t, "", snapshot.BuildPrimaryId)
+		app.vc.Run()
+		app.vc.Build()
+		app.settle()
+		connect.AssertEqual(t, "", source.asked())
+	})
+}
+
+// A page that opens has the compiler made ready, once. Meanwhile nothing waits:
+// Build and Run stay, and the person can end it, which stays ended.
+func TestGoAppAPageMakesTheCompilerReady(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		app, source := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {})
+		defer app.vc.Close()
+		app.settle()
+		source.change(func(source *testGoAppsSource) { connect.AssertEqual(t, 1, source.prepareCount) })
+
+		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			page.build = &sidecarGoAppBuild{phaseId: SidecarGoAppPhasePrepare, doneCount: 250, totalCount: 1000}
+		})
+		source.tell(testGoAppKey(1), false)
+		snapshot := app.settle()
+		connect.AssertEqual(t, SidecarGoAppPhasePrepare, snapshot.Build.PhaseId)
+		connect.AssertEqual(t, true, snapshot.Build.Preparing)
+		connect.AssertEqual(t, int64(250), snapshot.Build.DoneCount)
+		connect.AssertEqual(t, true, snapshot.CanBuild)
+		connect.AssertEqual(t, true, snapshot.CanRun)
+		connect.AssertEqual(t, true, snapshot.CanCancelBuild)
+		connect.AssertEqual(t, SidecarGoAppDoRun, snapshot.PrimaryId)
+		connect.AssertEqual(t, SidecarGoAppDoRun, snapshot.BuildPrimaryId)
+
+		source.change(func(source *testGoAppsSource) {
+			source.did = func(source *testGoAppsSource, act string) {
+				source.turnWithLock(func(page *sidecarGoAppPage, app *sidecarGoApp) { page.build = &sidecarGoAppBuild{} })
+			}
+		})
+		app.vc.CancelBuild()
+		snapshot = app.settle()
+		connect.AssertEqual(t, "cancel build", source.asked())
+		connect.AssertEqual(t, SidecarGoAppPhaseNone, snapshot.Build.PhaseId)
+		connect.AssertEqual(t, false, snapshot.CanCancelBuild)
+		app.vc.Refresh()
+		app.settle()
+		source.change(func(source *testGoAppsSource) { connect.AssertEqual(t, 1, source.prepareCount) })
+
+		// of a build that waits for it, it is that build's
+		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			app.building = true
+			page.build = &sidecarGoAppBuild{phaseId: SidecarGoAppPhasePrepare, doneCount: 1, totalCount: 1000}
+		})
+		source.tell(testGoAppKey(1), false)
+		snapshot = app.settle()
+		connect.AssertEqual(t, false, snapshot.Build.Preparing)
+		connect.AssertEqual(t, false, snapshot.CanBuild)
+		connect.AssertEqual(t, false, snapshot.CanRun)
+		connect.AssertEqual(t, true, snapshot.CanCancelBuild)
+		connect.AssertEqual(t, "", snapshot.BuildPrimaryId)
+	})
+}
+
+// Nothing is made ready for a folder with nothing to build, where nothing can be
+// built, and where the compiler has to be downloaded first.
+func TestGoAppAPageMakesNothingReadyForNoBuild(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, change := range []func(page *sidecarGoAppPage, app *sidecarGoApp){
+			func(page *sidecarGoAppPage, app *sidecarGoApp) { page.files = page.files[:1] },
+			func(page *sidecarGoAppPage, app *sidecarGoApp) {
+				page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildTools}
+			},
+			func(page *sidecarGoAppPage, app *sidecarGoApp) {
+				page.build = &sidecarGoAppBuild{toolsByteCount: 45000000}
+			},
+			func(page *sidecarGoAppPage, app *sidecarGoApp) { page.build = &sidecarGoAppBuild{toolsByteCount: -1} },
+		} {
+			app, source := openTestGoApp(t, ownerCtx, change)
+			app.settle()
+			source.change(func(source *testGoAppsSource) { connect.AssertEqual(t, 0, source.prepareCount) })
+			app.vc.Close()
+		}
+	})
+}
+
+// A run that its device made slow says so while it runs, and not after.
+func TestGoAppARunThatIsInterpretedSaysThatItIsSlow(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		app, source := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			run := testGoAppRun("", SidecarGoAppStateRunning)
+			run.slow = true
+			app.runs = []*sidecarGoAppRun{run}
+		})
+		defer app.vc.Close()
+		connect.AssertEqual(t, true, app.settle().Runs.Get(0).Slow)
+		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			run := testGoAppRun("", SidecarGoAppStateFinished)
+			run.slow = true
+			app.runs = []*sidecarGoAppRun{run}
+		})
+		source.tell(testGoAppKey(1), false)
+		connect.AssertEqual(t, false, app.settle().Runs.Get(0).Slow)
 	})
 }
 

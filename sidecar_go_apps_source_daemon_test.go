@@ -106,6 +106,14 @@ func (self *testGoAppsDaemonBackend) answer(ctx context.Context, method string, 
 		err = core.Build(ctx, read.Key, read.AddModules, nil)
 	case sidecar.DaemonMethodGoAppsBuildCancel:
 		err = core.CancelBuild(ctx, one())
+	case sidecar.DaemonMethodGoAppsPrepare:
+		err = core.PrepareBuild(ctx, one())
+	case sidecar.DaemonMethodGoAppsKept:
+		testGoAppsParams(params, func(params *sidecar.DaemonGoAppsParams) bool { return params.Network == "net" })
+		reply.KeptByteCount, err = core.CompilerKeptByteCount(ctx)
+	case sidecar.DaemonMethodGoAppsKeptRemove:
+		testGoAppsParams(params, func(params *sidecar.DaemonGoAppsParams) bool { return params.Network == "net" })
+		err = core.RemoveCompilerKept(ctx)
 	case sidecar.DaemonMethodGoAppsReview:
 		reply.Review, err = core.Review(ctx, one())
 	case sidecar.DaemonMethodGoAppsRun:
@@ -201,7 +209,11 @@ func TestGoAppsOfADaemonAreAskedAsTheCoresOwn(t *testing.T) {
 	made, err := source.makeApp(ctx, "notes")
 	connect.AssertEqual(t, nil, err)
 	connect.AssertEqual(t, "repo:notes", made)
+	kept, err := source.compilerKept(ctx)
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, int64(179), kept)
 	for _, err := range []error{
+		source.prepare(ctx, "k"), source.removeCompilerKept(ctx),
 		source.build(ctx, "k", true), source.cancelBuild(ctx, "k"), source.run(ctx, "k", "reviewed", []string{"p1"}),
 		source.answer(ctx, "k", "q2", "published", &sidecarGoAppAnswer{accessId: SidecarGoAppAccessAllow, audienceId: "members", durationMillis: 3}),
 		source.stop(ctx, "k", ""), source.stop(ctx, "k", nas), source.keep(ctx, "k", ""), source.withdraw(ctx, "k", "p1"),
@@ -210,12 +222,12 @@ func TestGoAppsOfADaemonAreAskedAsTheCoresOwn(t *testing.T) {
 		connect.AssertEqual(t, nil, err)
 	}
 	connect.AssertEqual(t, []string{
-		"new notes", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
+		"new notes", "kept", "prepare k", "remove kept", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
 		"stop k -", "stop k 2", "needed k -", "withdraw k p1", "budget k 4", "run on k 2 places",
 	}, core.asked)
 	// the device that took long was asked for until it ran it
 	connect.AssertEqual(t, []string{
-		"new", "build", "build.cancel", "run", "answer", "stop", "stop", "keep", "withdraw", "budget", "run_on", "run_on", "run_on",
+		"new", "kept.remove", "build", "build.cancel", "run", "answer", "stop", "stop", "keep", "withdraw", "budget", "run_on", "run_on", "run_on",
 	}, backend.confirmed)
 }
 

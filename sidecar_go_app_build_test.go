@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -37,6 +38,11 @@ func testingGoAppToolPage(t *testing.T, asked map[string]int) func(engine *testi
 		case "read":
 			engine.say(ended, []byte(testingGoAppManifest))
 		case "load":
+			if head.MaxByteCount < 7 {
+				engine.say(&goAppMessageHead{Type: "loaded", Run: head.Run, ByteCount: 7}, nil)
+				engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "refused", Code: json.RawMessage(`"no_file"`)}, nil)
+				return
+			}
 			engine.say(&goAppMessageHead{Type: "loaded", Run: head.Run, DoneByteCount: 7, ByteCount: 7}, nil)
 			engine.say(ended, nil)
 		case "tool":
@@ -149,6 +155,43 @@ func TestGoAppToolsReplacesALostEngine(t *testing.T) {
 	}
 }
 
+// A build that waits for its turn as another one is stopped goes on with the next engine.
+func TestGoAppToolsOutliveAnotherBuildsStop(t *testing.T) {
+	var runId *int
+	host := &testingGoAppHost{page: func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		switch {
+		case head.Type == "tool" && head.Module == "endless":
+			runId = head.Run
+		case head.Type == "stop":
+			engine.say(&goAppMessageHead{Type: "ended", Run: runId, Reason: "stopped"}, nil)
+		default:
+			engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "exited", Code: json.RawMessage("0"), Outputs: json.RawMessage("[]")}, nil)
+		}
+	}}
+	tools := newGoAppTools(host, time.Hour)
+	engines := []*testingGoAppEngine{}
+	err := tools.use(func(engine *goAppWebEngine) error {
+		engines = append(engines, host.engine)
+		if len(engines) == 1 {
+			stopped, cancel := context.WithCancel(testingGoAppContext(t))
+			cancel()
+			if _, err := engine.runTool(stopped, &goAppTool{module: "endless"}); !errors.Is(err, context.Canceled) {
+				t.Errorf("the stopped build: %v", err)
+			}
+		}
+		_, err := engine.runTool(testingGoAppContext(t), &goAppTool{module: "other"})
+		return err
+	})
+	if err != nil || len(engines) != 2 || engines[0] == engines[1] {
+		t.Errorf("the other build: %v, with %d engines", err, len(engines))
+	}
+	select {
+	case <-engines[0].closed:
+	default:
+		t.Error("the stopped program's web view stays")
+	}
+}
+
 func TestGoAppKeptFilesHaveACeiling(t *testing.T) {
 	kept := &goAppKeptFiles{maxByteCount: 10, nameFiles: map[string][]byte{}}
 	kept.put("a", make([]byte, 4))
@@ -167,6 +210,26 @@ func TestGoAppKeptFilesHaveACeiling(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"a", "c"}) || kept.byteCount != 9 || len(kept.names) != 2 {
 		t.Errorf("kept %q, %d bytes, order %q", names, kept.byteCount, kept.names)
+	}
+
+	// a phone gives all of Go less than what a build may keep elsewhere
+	kept.maxByteCount = goAppKeptMaxByteCount
+	limit := debug.SetMemoryLimit(48 * 1024 * 1024)
+	defer debug.SetMemoryLimit(limit)
+	for _, name := range []string{"a", "b", "c", "d"} {
+		kept.put(name, make([]byte, 5*1024*1024))
+	}
+	if kept.byteCount != 10*1024*1024 || !slices.Equal(kept.names, []string{"c", "d"}) {
+		t.Errorf("with 48 MB for Go: kept %d bytes, %q", kept.byteCount, kept.names)
+	}
+
+	kept.clear()
+	if _, ok := kept.get("d"); ok || kept.byteCount != 0 {
+		t.Errorf("%d bytes kept where memory is short", kept.byteCount)
+	}
+	kept.put("e", make([]byte, 5))
+	if _, ok := kept.get("e"); !ok {
+		t.Error("nothing is kept afterwards")
 	}
 }
 
@@ -252,7 +315,7 @@ func TestGoAppPageBuilderAnswersTheDriver(t *testing.T) {
 	}, func() { changed <- struct{}{} })
 
 	// what is to be downloaded is known a moment after the first question
-	if _, toolsByteCount := builder.GoAppToolchain(); toolsByteCount != 0 {
+	if _, toolsByteCount := builder.GoAppToolchain(); 0 <= toolsByteCount {
 		t.Errorf("%d bytes to come before anybody knows", toolsByteCount)
 	}
 	select {
@@ -310,8 +373,10 @@ func TestGoAppPageBuilderAnswersTheDriver(t *testing.T) {
 func TestGoAppPageBuilderSaysWhatWentWrong(t *testing.T) {
 	build := func(requests ...testingGoAppRequest) error {
 		driver := &testingGoAppDriver{requests: requests}
-		host := &testingGoAppHost{page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
-		_, err := newGoAppPageBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {}).BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
+		host := &testingGoAppHost{toolsByteCount: 7, page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
+		builder := newGoAppPageBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {})
+		builder.look()
+		_, err := builder.BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
 		return err
 	}
 	sourceErr, modulesErr := (*sidecar.GoAppSourceError)(nil), (*sidecar.GoAppModulesError)(nil)
@@ -339,17 +404,132 @@ func TestGoAppPageBuilderSaysWhatWentWrong(t *testing.T) {
 	}
 }
 
+// Why a browser can't build is known before anything is downloaded, and asked for once. Offline isn't such a reason, and is
+// asked again.
+func TestGoAppPageBuilderSaysWhereItCannotBuild(t *testing.T) {
+	missing := func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		if head.Type != "read" {
+			t.Errorf("message %s", head.Type)
+		}
+		engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "refused", Code: json.RawMessage(`"no_file"`)}, nil)
+	}
+	for _, test := range []struct {
+		name string
+		host GoAppEngineHost
+		code string
+	}{
+		{"an old browser", testingOldGoAppHost{}, sidecar.GoAppCannotBuildEngine},
+		{"a site without the toolchain", &testingGoAppHost{toolsByteCount: goAppToolsNone, page: missing}, sidecar.GoAppCannotBuildTools},
+		{"offline", &testingGoAppHost{toolsByteCount: goAppToolsUnknown, page: missing}, ""},
+	} {
+		changedCount := 0
+		builder := newGoAppPageBuilder(newGoAppTools(test.host, time.Hour), testingNoModuleSession, func() { changedCount += 1 })
+		if code := builder.GoAppCannotBuild(); code != "" {
+			t.Errorf("%s: %q before anybody knows", test.name, code)
+		}
+		if !builder.beginLook() || builder.beginLook() {
+			t.Errorf("%s: it isn't asked, or twice at once", test.name)
+		}
+		builder.look()
+		if code := builder.GoAppCannotBuild(); code != test.code || 0 <= builder.tools.toolsByteCount() {
+			t.Errorf("%s: %q, %d bytes to come", test.name, code, builder.tools.toolsByteCount())
+		}
+		known := test.code != ""
+		if known != (changedCount == 1) {
+			t.Errorf("%s: told %d times", test.name, changedCount)
+		}
+		if builder.beginLook() == known {
+			t.Errorf("%s: asked again, or never", test.name)
+		}
+	}
+}
+
+// What the person deleted under Storage is to be downloaded again, and is found out a while later.
+func TestGoAppPageBuilderLooksAgain(t *testing.T) {
+	host := &testingGoAppHost{page: testingGoAppToolPage(t, map[string]int{})}
+	changedCount := 0
+	builder := newGoAppPageBuilder(newGoAppTools(host, 0), testingNoModuleSession, func() { changedCount += 1 })
+	for _, toolsByteCount := range []int64{0, 0, 7} {
+		host.toolsByteCount = toolsByteCount
+		builder.look()
+		if engine := host.engine; builder.tools.toolsByteCount() != toolsByteCount {
+			t.Errorf("%d bytes to come, not %d", builder.tools.toolsByteCount(), toolsByteCount)
+		} else {
+			// the next look opens another engine
+			<-engine.closed
+		}
+	}
+	if changedCount != 2 {
+		t.Errorf("told %d times", changedCount)
+	}
+	if builder.beginLook() {
+		t.Error("an answer of now is asked for again")
+	}
+	builder.lookTime = time.Now().Add(-goAppToolchainLookInterval)
+	if !builder.beginLook() {
+		t.Error("an old answer stands")
+	}
+}
+
+// The person sees the size before anything is downloaded: a build that finds more to download than the page said, or before
+// the page said anything, downloads nothing, and the page has the real size afterwards.
+func TestGoAppPageBuilderDownloadsNoMoreThanItSaid(t *testing.T) {
+	for _, said := range []bool{false, true} {
+		host := &testingGoAppHost{page: testingGoAppToolPage(t, map[string]int{})}
+		builder := newGoAppPageBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {})
+		if said {
+			// the browser had it all, and lost it since
+			builder.look()
+		}
+		if _, err := builder.BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}}); !errors.Is(err, errGoAppToolsGone) {
+			t.Errorf("a build that has to download first: %v", err)
+		}
+		if builder.tools.toolsByteCount() != 7 {
+			t.Errorf("%d bytes to come", builder.tools.toolsByteCount())
+		}
+	}
+}
+
+// An app that came without the compiler says so before anybody tries, and opens no engine for it.
+func TestGoAppPhoneBuilderWithoutToolchain(t *testing.T) {
+	host := &testingGoAppHost{withoutToolchain: true}
+	builder := newGoAppWebBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {})
+	if code := builder.(sidecar.GoAppBuilderLimit).GoAppCannotBuild(); code != sidecar.GoAppCannotBuildTools {
+		t.Errorf("why it builds nothing: %q", code)
+	}
+	if _, err := builder.BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}}); !errors.Is(err, errGoAppNoTools) || host.engine != nil {
+		t.Errorf("the build gave %v, an engine %v", err, host.engine != nil)
+	}
+}
+
+// A browser that can't open an engine at all.
+type testingOldGoAppHost struct{}
+
+func (testingOldGoAppHost) HasGoToolchain() bool { return true }
+
+func (testingOldGoAppHost) OpenGoAppEngine(_ []byte, _ bool, listener GoAppEngineListener) GoAppEngine {
+	listener.Ended(goAppEngineUnsupported)
+	return testingNoGoAppEngine{}
+}
+
+type testingNoGoAppEngine struct{}
+
+func (testingNoGoAppEngine) Send([]byte) {}
+func (testingNoGoAppEngine) Close()      {}
+
 // Ending a build ends the driver, and nothing of it goes on.
 func TestGoAppPageBuilderStops(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(testingGoAppContext(t))
 	errEnded := errors.New("the person ended it")
 	driver := &testingGoAppDriver{requests: []testingGoAppRequest{{name: "fetch", head: &goAppBuildHead{Url: goAppModuleProxyUrl + "notes.example/@latest", MaxByteCount: 1}}}}
-	host := &testingGoAppHost{page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
-	_, err := newGoAppPageBuilder(newGoAppTools(host, time.Hour), func(sessionCtx context.Context) (sidecar.FetchSession, error) {
+	host := &testingGoAppHost{toolsByteCount: 7, page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
+	builder := newGoAppPageBuilder(newGoAppTools(host, time.Hour), func(sessionCtx context.Context) (sidecar.FetchSession, error) {
 		cancel(errEnded)
 		<-sessionCtx.Done()
 		return nil, sessionCtx.Err()
-	}, func() {}).BuildGoApp(ctx, &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
+	}, func() {})
+	builder.look()
+	_, err := builder.BuildGoApp(ctx, &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
 	if !errors.Is(err, errEnded) {
 		t.Errorf("an ended build: %v", err)
 	}
@@ -390,7 +570,7 @@ func (self *testingGoAppModuleSession) Close() error {
 // Every download leaves by the session, a session whose way is gone is replaced, and each is closed.
 func TestGoAppModuleFetcherLeavesByItsSession(t *testing.T) {
 	sessions := []*testingGoAppModuleSession{}
-	fetcher := newGoAppModuleFetcher(func(context.Context) (sidecar.FetchSession, error) {
+	fetcher := newGoAppModuleFetcher(testingGoAppContext(t), func(context.Context) (sidecar.FetchSession, error) {
 		sessions = append(sessions, &testingGoAppModuleSession{})
 		return sessions[len(sessions)-1], nil
 	})
@@ -410,5 +590,26 @@ func TestGoAppModuleFetcherLeavesByItsSession(t *testing.T) {
 	}
 	if _, err := fetcher.fetch(testingGoAppContext(t), goAppModuleProxyUrl+"notes.example/@latest", 100); !errors.Is(err, net.ErrClosed) {
 		t.Errorf("a download after the build: %v", err)
+	}
+}
+
+// A session that is still being opened as the build ends is given up. The download's own context doesn't end it.
+func TestGoAppModuleFetcherClosesWhileItOpens(t *testing.T) {
+	ctx := testingGoAppContext(t)
+	opening := make(chan struct{})
+	fetcher := newGoAppModuleFetcher(ctx, func(sessionCtx context.Context) (sidecar.FetchSession, error) {
+		close(opening)
+		<-sessionCtx.Done()
+		return nil, sessionCtx.Err()
+	})
+	fetched := make(chan error, 1)
+	go func() {
+		_, err := fetcher.fetch(ctx, goAppModuleProxyUrl+"notes.example/@latest", 100)
+		fetched <- err
+	}()
+	<-opening
+	fetcher.close()
+	if err := <-fetched; !errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		t.Errorf("a download as the build ended: %v, %v", err, ctx.Err())
 	}
 }
