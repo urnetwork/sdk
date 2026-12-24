@@ -1577,11 +1577,12 @@ func TestSidecarAppHostSetsUpOnceTheNetworkIsBack(t *testing.T) {
 				host.SetOffline(true)
 				role := host.front(state[0], state[1])
 				connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
-				connect.AssertEqual(t, host.state(), setUp)
+				// said before the attempt has failed
+				connect.AssertEqual(t, host.state(), "unavailable no_connection")
 				role.enrolls[0](nil, failed)
 				connect.AssertEqual(t, host.state(), "unavailable no_connection")
 				connect.AssertEqual(t, host.GetSnapshot().Message, "")
-				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
 				// said again, and still without one
 				host.SetOffline(true)
 				connect.AssertEqual(t, role.called(), "")
@@ -1639,6 +1640,174 @@ func TestSidecarAppHostSetsUpOnceTheNetworkIsBack(t *testing.T) {
 		connect.AssertEqual(t, role.called(), "back")
 		host.SetForeground(true)
 		connect.AssertEqual(t, role.called(), "front clock enroll")
+	})
+}
+
+// A set-up that the server doesn't answer says so, and is asked again by itself after 10 seconds, then 20, up to 5
+// minutes. The page stays as it is meanwhile.
+func TestSidecarAppHostAsksAServerThatDoesNotAnswerAgain(t *testing.T) {
+	silent := &SidecarResult{Code: SidecarErrorNoAnswer, Message: "http request attempts exhausted"}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		wait := sidecarAppEnrollAgainMin
+		for i := range 8 {
+			role.enrolls[i](silent, nil)
+			connect.AssertEqual(t, host.state(), "unavailable no_answer")
+			connect.AssertEqual(t, host.GetSnapshot().Message, "")
+			connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+			time.Sleep(wait - time.Second)
+			connect.AssertEqual(t, role.called(), "")
+			time.Sleep(time.Second)
+			connect.AssertEqual(t, role.called(), "enroll")
+			connect.AssertEqual(t, host.state(), "unavailable no_answer")
+			wait = min(2*wait, sidecarAppEnrollAgainMax)
+		}
+		connect.AssertEqual(t, wait, sidecarAppEnrollAgainMax)
+		// asked while one is under way: the page says so, and no other goes out
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "")
+		connect.AssertEqual(t, host.state(), "unenrolled")
+		role.enrolls[8](silent, nil)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		// asked between two: at once, and the waits start over
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "enroll")
+		role.enrolls[9](silent, nil)
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "enroll")
+		role.platform.set(func() { role.said.stateId, role.said.reasonId = "online", "" })
+		role.enrolls[10](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+		time.Sleep(2 * sidecarAppEnrollAgainMax)
+		connect.AssertEqual(t, role.called(), "")
+	})
+	// one that failed here, or that the server refused, waits for the person
+	for _, refusal := range []*SidecarResult{{Message: "the disk is full"}, {Code: "too_many"}} {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			role := host.front("unenrolled", "")
+			role.called()
+			role.enrolls[0](refusal, nil)
+			connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+			time.Sleep(2 * sidecarAppEnrollAgainMax)
+			connect.AssertEqual(t, role.called(), "")
+			host.SetOffline(true)
+			connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+			host.SetOffline(false)
+			connect.AssertEqual(t, role.called(), "")
+		})
+	}
+}
+
+// The network goes while the page says that the server didn't answer, and comes back while it is open.
+func TestSidecarAppHostSetsUpAsTheNetworkGoesAndReturns(t *testing.T) {
+	silent := &SidecarResult{Code: SidecarErrorNoAnswer}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.called()
+		role.enrolls[0](silent, nil)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		host.SetOffline(true)
+		connect.AssertEqual(t, host.state(), "unavailable no_connection")
+		// nothing is asked without a network
+		time.Sleep(2 * sidecarAppEnrollAgainMax)
+		connect.AssertEqual(t, role.called(), "")
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "enroll")
+		connect.AssertEqual(t, host.state(), "unenrolled")
+		role.enrolls[1](silent, nil)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		// the person leaves: it waits for them
+		host.SetForeground(false)
+		role.called()
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "")
+		host.SetForeground(true)
+		connect.AssertEqual(t, role.called(), "front clock enroll")
+		// the network went and came while it was under way
+		host.SetOffline(true)
+		host.SetOffline(false)
+		role.enrolls[2](silent, nil)
+		connect.AssertEqual(t, role.called(), "enroll")
+	})
+	// one that closes asks nothing more
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.enrolls[0](silent, nil)
+		role.called()
+		host.SetDevice(nil)
+		time.Sleep(2 * sidecarAppEnrollAgainMax)
+		connect.AssertEqual(t, strings.Contains(role.called(), "enroll"), false)
+	})
+	// a set-up device that loses its network is offline, and nothing is set up again
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.platform.phone.setEnrolledUnder(testAppInstance, testAppClientId)
+		role := host.front("online", "")
+		role.called()
+		host.SetOffline(true)
+		role.says("offline", "")
+		connect.AssertEqual(t, host.state(), "offline")
+		host.SetOffline(false)
+		role.says("online", "")
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, strings.Contains(role.called(), "enroll"), false)
+	})
+}
+
+// Support shows its form where no Sidecar can be written with, with the reason, and keeps it while the Sidecar is on its
+// way back. It never stays for another person.
+func TestSidecarAppHostSaysWhySupportHasNoSidecar(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		role := host.front("unenrolled", "")
+		// it is being set up for the first time
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		role.enrolls[0](&SidecarResult{Code: SidecarErrorNoAnswer}, nil)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoAnswer)
+		host.SetOffline(true)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoConnection)
+		connect.AssertEqual(t, host.GetSnapshot().Offline, true)
+		host.SetOffline(false)
+		connect.AssertEqual(t, host.GetSnapshot().Offline, false)
+		connect.AssertEqual(t, host.state(), "unenrolled")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoConnection)
+		host.SetForeground(false)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoConnection)
+		host.SetForeground(true)
+		role.platform.set(func() { role.said.stateId, role.said.reasonId = "online", "" })
+		role.enrolls[1](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		// the conversation works without a network: what is written waits
+		role.says("offline", "")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+	})
+	for _, c := range []struct {
+		state  [2]string
+		reason string
+	}{
+		{state: [2]string{"unenrolled", "session_ended"}, reason: "session_ended"},
+		{state: [2]string{"unenrolled", "keystore_lost"}, reason: "keystore_lost"},
+		{state: [2]string{"unenrolled", "expired"}},
+		{state: [2]string{"revoked", ""}, reason: "revoked"},
+		{state: [2]string{"dormant", ""}, reason: "unknown_state"},
+	} {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			host.platform.phone.setEnrolledUnder(testAppInstance, testAppClientId)
+			host.front(c.state[0], c.state[1])
+			connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, c.reason)
+		})
+	}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		host.lastOpen().answer <- testAppOpened{err: errors.New("the disk is full")}
+		connect.AssertEqual(t, host.state(), "unavailable open_failed")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostOpenFailed)
+		host.SetDevice(newTestAppOtherMembersDevice())
+		connect.AssertEqual(t, host.state(), "starting")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		host.SetDevice(nil)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
 	})
 }
 
