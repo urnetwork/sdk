@@ -68,6 +68,11 @@ func (self *sidecarOpenedLeftOpenThreads) keptCount(ctx context.Context) (int, e
 }
 
 // See sidecarLeftOpenThreads.
+func (self *sidecarOpenedLeftOpenThreads) watchNoneHeld(told func(none bool)) Sub {
+	return self.owner.watchNoDeliveryHeld(told)
+}
+
+// See sidecarLeftOpenThreads.
 func (self *sidecarOpenedLeftOpenThreads) deviceNames(ctx context.Context) map[string]string {
 	return sidecarDeviceNames(ctx, self.owner)
 }

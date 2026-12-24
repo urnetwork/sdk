@@ -163,7 +163,8 @@ type SidecarLeftOpenSnapshot struct {
 	// a SidecarLeftOpenKept* value: whether this device keeps folders with unsaved work, and how many. Whatever Read says
 	KeptId    string `json:"kept_id"`
 	KeptCount int    `json:"kept_count"`
-	// the one leave to say that nothing is left behind: the review and the folders were read, and there is nothing
+	// the one leave to say that nothing is left behind: the review, the folders and the messages that wait for the person
+	// (SidecarDeliveriesViewController) were read, and there is nothing
 	NothingLeft bool `json:"nothing_left"`
 	// of what is open, what waits on the person; and what closed and was dropped lately
 	WaitingCount int `json:"waiting_count"`
@@ -238,6 +239,9 @@ type sidecarLeftOpenSource interface {
 	// how many folders with unsaved work this device keeps, an error where that can't be told, and
 	// errSidecarViewUnavailable where there is no Bot
 	keptCount(ctx context.Context) (int, error)
+	// tells whether no message that a run would send waits for the person (SidecarDeliveriesViewController's), on any
+	// goroutine, once it is known and at each change
+	watchNoneHeld(told func(none bool)) Sub
 	// the person saw the reminder
 	acknowledge(ctx context.Context, notice string) error
 	preview(ctx context.Context, choice *sidecarLeftOpenChoice) (*sidecarLeftOpenPreview, error)
@@ -298,6 +302,8 @@ type sidecarLeftOpenState struct {
 	read   sidecarRead
 	answer *sidecarLeftOpenAnswer
 	kept   sidecarLeftOpenKept
+	// no message that a run would send waits for the person
+	noneHeld bool
 	// how many items of each group have the words that the rows are limited to
 	matches map[string]int
 	window  sidecarWindow[SidecarLeftOpenRow]
@@ -365,6 +371,11 @@ func newSidecarLeftOpenViewController(
 		},
 		start: func() {
 			self.startKept()
+			self.keep(source.watchNoneHeld(func(none bool) {
+				self.do(func() {
+					self.change(func(state *sidecarLeftOpenState) { state.noneHeld = none })
+				})
+			}))
 			sidecarViewFollow(self.sidecarView, &self.news, source.watch, func() { self.reread(false) })
 			if review := self.current().review; review != nil && (review.reading == nil || review.reading.number != review.number) {
 				// it was being read when the page was left

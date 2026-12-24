@@ -47,10 +47,16 @@ func (self *Sidecar) followNetworkMenuThreads(ctx context.Context, publish func(
 		}
 	}))
 	defer sub.Close()
+	defer self.watchNoDeliveryHeld(func(none bool) {
+		if ctx.Err() == nil {
+			readout.noneHeld(none)
+		}
+	}).Close()
 	followNetworkMenuKept(ctx, (&sidecarKeptHarnessSource{owner: self}).count, news, readout.kept)
 }
 
-// The review's counts and the kept folders of one opening, which come apart and are published together, in order.
+// The review's counts, the kept folders and the messages that wait of one opening, which come apart and are published
+// together, in order.
 type networkMenuThreadReadout struct {
 	publish func(networkMenuThreads)
 
@@ -61,7 +67,7 @@ type networkMenuThreadReadout struct {
 func (self *networkMenuThreadReadout) counts(read networkMenuThreads) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	read.keptId, read.keptCount = self.now.keptId, self.now.keptCount
+	read.keptId, read.keptCount, read.noneHeld = self.now.keptId, self.now.keptCount, self.now.noneHeld
 	self.now = read
 	self.publish(read)
 }
@@ -70,6 +76,13 @@ func (self *networkMenuThreadReadout) kept(kept sidecarLeftOpenKept) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.now.keptId, self.now.keptCount = kept.id, kept.count
+	self.publish(self.now)
+}
+
+func (self *networkMenuThreadReadout) noneHeld(none bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.now.noneHeld = none
 	self.publish(self.now)
 }
 

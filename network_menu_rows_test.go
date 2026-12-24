@@ -174,31 +174,33 @@ func TestNetworkMenuRowsTop(t *testing.T) {
 	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 0, 2, 0), []string{"label left_open_unavailable"})
 	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, -1, 0), []string{"label left_open_unavailable"})
 	// zero counts alone are no word that nothing is left behind
-	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, 0, 0), []string{"label left_open_loading"})
+	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, 0, 0), []string{"open left_open_other > threads"})
 	connect.AssertEqual(t, leftOpen(NetworkMenuThreadsReady, 1, 2, 1), []string{"open left_open > threads"})
 }
 
-// The menu says that nothing is left behind only where the counts and the kept folders were read and there is nothing,
-// and tells of unsaved work whatever was read (owner decision 1273).
+// The menu says that nothing is left behind only where the counts, the kept folders and the messages that wait were read
+// and there is nothing, and tells of unsaved work whatever was read (owner decision 1273).
 func TestNetworkMenuRowsKeptWork(t *testing.T) {
 	for _, at := range []struct {
 		state     string
 		workCount int
 		kept      string
+		held      bool
 		want      string
 	}{
-		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptNone, "open left_open_none > threads"},
-		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptWork, "open left_open_kept > threads"},
-		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptUnread, "open left_open_kept_unread > threads"},
-		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptUnknown, "label left_open_loading"},
-		{NetworkMenuThreadsReady, 1, SidecarLeftOpenKeptNone, "open left_open > threads"},
-		{NetworkMenuThreadsReady, 1, SidecarLeftOpenKeptWork, "open left_open > threads"},
-		{NetworkMenuThreadsUnavailable, 0, SidecarLeftOpenKeptNone, "label left_open_unavailable"},
-		{NetworkMenuThreadsUnavailable, 0, SidecarLeftOpenKeptWork, "open left_open_kept > threads"},
-		{NetworkMenuThreadsLoading, 0, SidecarLeftOpenKeptNone, "label left_open_loading"},
-		{NetworkMenuThreadsLoading, 0, SidecarLeftOpenKeptWork, "open left_open_kept > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptNone, false, "open left_open_none > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptWork, false, "open left_open_kept > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptUnread, false, "open left_open_kept_unread > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptUnknown, false, "open left_open_other > threads"},
+		{NetworkMenuThreadsReady, 0, SidecarLeftOpenKeptNone, true, "open left_open_other > threads"},
+		{NetworkMenuThreadsReady, 1, SidecarLeftOpenKeptNone, false, "open left_open > threads"},
+		{NetworkMenuThreadsReady, 1, SidecarLeftOpenKeptWork, false, "open left_open > threads"},
+		{NetworkMenuThreadsUnavailable, 0, SidecarLeftOpenKeptNone, false, "label left_open_unavailable"},
+		{NetworkMenuThreadsUnavailable, 0, SidecarLeftOpenKeptWork, false, "open left_open_kept > threads"},
+		{NetworkMenuThreadsLoading, 0, SidecarLeftOpenKeptNone, false, "label left_open_loading"},
+		{NetworkMenuThreadsLoading, 0, SidecarLeftOpenKeptWork, false, "open left_open_kept > threads"},
 	} {
-		threads := networkMenuThreads{state: at.state, work: at.workCount, keptId: at.kept}
+		threads := networkMenuThreads{state: at.state, work: at.workCount, keptId: at.kept, noneHeld: !at.held}
 		if at.kept == SidecarLeftOpenKeptWork {
 			threads.keptCount = 2
 		}
