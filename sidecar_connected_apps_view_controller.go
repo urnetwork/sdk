@@ -26,8 +26,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/urnetwork/connect"
 )
 
 // Where a site is in the list (SidecarConnectedAppRow.SectionId), in order.
@@ -428,19 +426,6 @@ type SidecarConnectedAppsViewController struct {
 // The sites of the person signed in to api. Close it with the screen.
 func (self *Sidecar) OpenConnectedAppsViewController(api *Api) *SidecarConnectedAppsViewController {
 	return newSidecarConnectedAppsViewController(self.ctx, newSidecarConnectedAppsViewSource(self, api), newSidecarViewPersonMember(self, api), defaultSidecarConnectedAppsViewSettings())
-}
-
-// The same page on a device where no Sidecar runs: a site that charges the
-// person is stopped with their sign-in alone.
-func NewSidecarConnectedAppsViewController(api *Api) *SidecarConnectedAppsViewController {
-	ctx := context.Background()
-	if api != nil {
-		ctx = api.ctx
-	}
-	source, member, end := newSidecarConnectedAppsApiSource(ctx, api)
-	self := newSidecarConnectedAppsViewController(ctx, source, member, defaultSidecarConnectedAppsViewSettings())
-	context.AfterFunc(self.ctx, func() { connect.HandleError(end) })
-	return self
 }
 
 func newSidecarConnectedAppsViewController(ctx context.Context, source sidecarConnectedAppsSource, member sidecarViewMember, settings *sidecarConnectedAppsViewSettings) *SidecarConnectedAppsViewController {
