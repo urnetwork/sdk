@@ -54,6 +54,26 @@ const (
 	SidecarApprovalNoteHostInternational = "host_international"
 )
 
+// What a note says that may already have been done where a session went on, so
+// that approving may do it again (SidecarApprovalDetail.Warnings, before all
+// others, and the same of a run's card): device is who did it, time when it began.
+// Each has one for this same act and one for another of its kind.
+const (
+	// its result never arrived
+	SidecarApprovalNoteActUnconfirmed        = "act_unconfirmed"
+	SidecarApprovalNoteActUnconfirmedSimilar = "act_unconfirmed_similar"
+	// it was tried, and it isn't certain that it failed
+	SidecarApprovalNoteActUncertain        = "act_uncertain"
+	SidecarApprovalNoteActUncertainSimilar = "act_uncertain_similar"
+	// it was done, before the session went on here
+	SidecarApprovalNoteActDone        = "act_done"
+	SidecarApprovalNoteActDoneSimilar = "act_done_similar"
+	// device was offline when the session went on without it: there is no time. A
+	// run's card then offers "Stop asking in this session"
+	// (SidecarThreadSnapshot.StopAskingId)
+	SidecarApprovalNoteActOffline = "act_offline"
+)
+
 // What a note says that approving a request exposes (SidecarApprovalDetail.Warnings).
 const (
 	// whoever holds the machine could read what the person's devices hold, and
