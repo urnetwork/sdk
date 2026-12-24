@@ -148,6 +148,9 @@ type sidecarMailStatus struct {
 	// What the member is told of an indexer enclave that reads their incoming mail, from its designation on
 	// (DESIGN-COMPUTE §11.10): who set it up and where it runs, from when, and what it reads. Text is all of it in words.
 	IndexerNotice *sidecarMailIndexerNotice `json:"indexer_notice,omitempty"`
+	// The mail apps on other computers that ur daemon's mail server told of: each connects without post-quantum
+	// protection or was refused for its TLS (D-MAIL-11). Text says which in words, with what the person can do.
+	MailApps []*sidecarMailApp `json:"mail_apps,omitempty"`
 }
 
 // What the inbox and MarkSeen ask of SidecarMail's backend: the core's MailClient (sidecarMailCoreBackend) or ur
@@ -381,7 +384,25 @@ type sidecarControlMailStatusReply struct {
 	MailIndexerKnown bool   `json:"mail_indexer_known"`
 	Prompt           string `json:"prompt,omitempty"`
 
-	IndexerNotice *sidecar.MailIndexerNotice `json:"indexer_notice,omitempty"`
+	IndexerNotice *sidecar.MailIndexerNotice   `json:"indexer_notice,omitempty"`
+	MailApps      []*sidecar.MailAppConnection `json:"mail_apps,omitempty"`
+}
+
+// The core's mail app with its words, which an app shows whole.
+type sidecarMailApp struct {
+	*sidecar.MailAppConnection
+	Text string `json:"text"`
+}
+
+// The mail apps as the inbox shows them, nil for none.
+func sidecarMailAppsOf(connections []*sidecar.MailAppConnection) []*sidecarMailApp {
+	var apps []*sidecarMailApp
+	for _, connection := range connections {
+		if connection != nil {
+			apps = append(apps, &sidecarMailApp{MailAppConnection: connection, Text: connection.Text()})
+		}
+	}
+	return apps
 }
 
 // The core's notice with its words, which an app shows whole.
@@ -509,7 +530,7 @@ func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailS
 	return &sidecarMailStatus{
 		Enabled: reply.Enabled, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
 		ReceiverProblem: reply.Problem, MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt,
-		IndexerNotice: sidecarMailIndexerNoticeOf(reply.IndexerNotice),
+		IndexerNotice: sidecarMailIndexerNoticeOf(reply.IndexerNotice), MailApps: sidecarMailAppsOf(reply.MailApps),
 	}, nil
 }
 

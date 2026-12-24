@@ -484,12 +484,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 	reply := &sidecarControlMemberRevokePlanReply{}
 	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId))}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberPlan, params, false, reply); err != nil {
-		// the daemon's refusal carries the core's error as its words alone
-		var refusal *sidecarControlError
-		if errors.As(err, &refusal) && refusal.Message == sidecar.ErrMemberPlanNoMember.Error() {
-			return nil, sidecar.ErrMemberPlanNoMember
-		}
-		return nil, err
+		return nil, sidecarTeamRemoteMemberErr(err)
 	}
 	plan := &sidecarTeamRevokePlan{
 		Inboxes:       reply.Inboxes,
@@ -518,9 +513,19 @@ func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberI
 	reply := &sidecarControlMemberRevokeActReply{}
 	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), LoseInboxes: loseInboxes}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
-		return nil, err
+		return nil, sidecarTeamRemoteMemberErr(err)
 	}
 	return &sidecarTeamRevocation{EntryVersion: reply.EntryVersion, ProposalId: reply.ProposalId, Pending: reply.Pending}, nil
+}
+
+// The daemon's refusal carries the core's error as its words alone: ErrMemberPlanNoMember where they are that error's,
+// else err.
+func sidecarTeamRemoteMemberErr(err error) error {
+	var refusal *sidecarControlError
+	if errors.As(err, &refusal) && refusal.Message == sidecar.ErrMemberPlanNoMember.Error() {
+		return sidecar.ErrMemberPlanNoMember
+	}
+	return err
 }
 
 // See sidecarTeamCore: ur daemon answers no config names here.

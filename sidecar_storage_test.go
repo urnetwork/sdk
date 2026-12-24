@@ -39,7 +39,9 @@ type testStorageBackend struct {
 	exportSteps []*sidecarStorageExport
 	exportHeld  chan struct{}
 	exportEnded *sidecarStorageExport
-	backups     []bool
+	// how many items an export of a left store could not read
+	unwritten int
+	backups   []bool
 }
 
 func newTestStorageBackend() *testStorageBackend {
@@ -185,8 +187,8 @@ func (self *testStorageBackend) giveUpImport(ctx context.Context) error {
 	return self.record("give up")
 }
 
-func (self *testStorageBackend) exportLeft(ctx context.Context, dir string) (string, error) {
-	return dir + "/kept", self.record("export left " + dir)
+func (self *testStorageBackend) exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error) {
+	return sidecarStorageLeft{dir: dir + "/kept", unwritten: self.unwritten}, self.record("export left " + dir)
 }
 
 func (self *testStorageBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
@@ -406,6 +408,30 @@ func TestSidecarStorageStateReadsEveryPartAndHearsStorageEvents(t *testing.T) {
 	backend.stateLock.Unlock()
 	if args.clashId.id != clashId.id || args.migrationId == nil || args.migrationId.id != migrationId.id || args.choice != SidecarMigrationSkip {
 		t.Fatalf("resolve's args: %+v", args)
+	}
+}
+
+// What could not be read of a left store is not in the folder, and the person who asked for it is told so.
+func TestSidecarStorageExportLeftSaysWhatIsNotThere(t *testing.T) {
+	backend := newTestStorageBackend()
+	storage := newTestStorage(t, backend, nil)
+	for unwritten, message := range map[int]string{
+		0: "",
+		1: "1 item could not be read and is not in the folder. Its index.jsonl says why.",
+		3: "3 items could not be read and are not in the folder. Its index.jsonl says why.",
+	} {
+		backend.unwritten = unwritten
+		callback := newTestEvsCallback[*SidecarResult]()
+		storage.ExportLeft("/x", callback)
+		if result, err := callback.await(t); err != nil || !result.Ok || result.Value != "/x/kept" || result.Message != message {
+			t.Errorf("%d not read: %+v, %v", unwritten, result, err)
+		}
+	}
+	backend.setErr("export", &sidecarStorageRefusal{code: sidecarStorageFolder, message: "no such folder"})
+	callback := newTestEvsCallback[*SidecarResult]()
+	storage.ExportLeft("/x", callback)
+	if result, err := callback.await(t); err != nil || result.Ok || result.Code != sidecarStorageFolder || result.Message != "no such folder" {
+		t.Errorf("a refused folder: %+v, %v", result, err)
 	}
 }
 
