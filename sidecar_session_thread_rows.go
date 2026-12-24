@@ -581,6 +581,70 @@ type SidecarThreadLineView struct {
 	// of SidecarThreadLineWaited: person, approval, job, agent, provider, store, session, device, key or host, or a
 	// cause a later core adds. The line is a sentence for it; its Text, the Harness's own words, is not shown
 	WaitCause string `json:"wait_cause"`
+	// of SidecarThreadLineFailed and SidecarThreadLineCompactFailed: a SidecarThreadFailed* value, "" where the core named
+	// no cause that this build knows. The line is a sentence for it; its Text, the core's own words, is not shown
+	FailedId string `json:"failed_id"`
+}
+
+// Why a run ended on an error or a compacting failed, as far as the core names it (SidecarThreadLineView.FailedId).
+const (
+	// a login or the person's plan can't use this model
+	SidecarThreadFailedPlanNotAllowed = "plan_not_allowed"
+	// the plan with the model's company is used up until its limit resets
+	SidecarThreadFailedPlanLimit = "plan_limit"
+	// the balance or a budget doesn't cover the call
+	SidecarThreadFailedInsufficientQuota = "insufficient_quota"
+	// the model has no room now: trying again later helps
+	SidecarThreadFailedCapacity = "capacity"
+	// calls that are paid by the balance are paused for everybody
+	SidecarThreadFailedPaused = "paused"
+	// the session is too long for the model: compacting it, or another model, helps
+	SidecarThreadFailedContextLength = "context_length"
+	// the model isn't there for this agent
+	SidecarThreadFailedModelRefused = "model_refused"
+	// the model's own side failed
+	SidecarThreadFailedEngineFailed = "engine_failed"
+	// no location to go out from was found in time
+	SidecarThreadFailedEgressUnavailable = "egress_unavailable"
+	// who sees what is sent to this model has not been read and accepted yet
+	SidecarThreadFailedDisclosureRequired = "disclosure_required"
+	// the machine of this model didn't prove what it runs, so nothing was sent
+	SidecarThreadFailedTeeUnverified = "tee_unverified"
+)
+
+// The core tells the end of a run as a text alone, and a failed call of a model as "inference <code>: ...". Only a text
+// that begins so has a cause: whatever else names a code can be from outside.
+func sidecarThreadFailedId(text string) string {
+	named, isInference := strings.CutPrefix(text, "inference ")
+	code, _, isCoded := strings.Cut(named, ": ")
+	if !isInference || !isCoded {
+		return ""
+	}
+	switch sidecar.InferErrorCode(code) {
+	case sidecar.InferErrorPlanNotAllowed:
+		return SidecarThreadFailedPlanNotAllowed
+	case sidecar.InferErrorPlanLimit:
+		return SidecarThreadFailedPlanLimit
+	case sidecar.InferErrorInsufficientQuota:
+		return SidecarThreadFailedInsufficientQuota
+	case sidecar.InferErrorCapacity:
+		return SidecarThreadFailedCapacity
+	case sidecar.InferErrorPaused:
+		return SidecarThreadFailedPaused
+	case sidecar.InferErrorContextLength:
+		return SidecarThreadFailedContextLength
+	case sidecar.InferErrorModelRefused:
+		return SidecarThreadFailedModelRefused
+	case sidecar.InferErrorEngineFailed:
+		return SidecarThreadFailedEngineFailed
+	case sidecar.InferErrorEgressUnavailable:
+		return SidecarThreadFailedEgressUnavailable
+	case sidecar.InferErrorDisclosureRequired:
+		return SidecarThreadFailedDisclosureRequired
+	case sidecar.InferErrorTeeUnverified:
+		return SidecarThreadFailedTeeUnverified
+	}
+	return ""
 }
 
 // How much of text a piece of a message takes that holds heldByteCount bytes

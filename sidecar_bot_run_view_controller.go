@@ -1137,7 +1137,6 @@ func (self *SidecarBotRunViewController) sayFailed(err error) {
 	}
 }
 
-// The core's own words for why it refused.
 // See SidecarBotFailedNotReady and the others.
 func sidecarBotFailedIdOf(err error) string {
 	switch {
@@ -1151,6 +1150,7 @@ func sidecarBotFailedIdOf(err error) string {
 	return ""
 }
 
+// The core's own words for why it refused.
 func sidecarBotErrorText(err error) string {
 	return sidecarShownText(err.Error())
 }
