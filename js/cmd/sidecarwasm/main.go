@@ -136,9 +136,11 @@ type pageNetwork struct {
 	memberId sidecar.Id
 	settings *sidecar.SidecarSettings
 	// the person's database; nil for a quick burner
-	database   *indexedDb
-	instance   *sidecar.SidecarInstance
-	local      *sidecar.Sidecar
+	database *indexedDb
+	instance *sidecar.SidecarInstance
+	local    *sidecar.Sidecar
+	// what signs local out, which is local but in a test
+	signsOut   pageSignsOut
 	worker     *sidecarworker.Worker
 	supportLog *pageSupportLog
 	tlsGroup   *sidecarworker.TlsGroupGate
@@ -243,6 +245,13 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		return network.status(), nil
 	}
 	database, err := openMemberIndexedDb(self.databaseNamePrefix, networkId, memberId)
+	if err == nil {
+		// nothing opens what the person was taking out when their last page went away
+		var isRemoved bool
+		if isRemoved, err = finishRemoval(self.ctx, database, sidecar.SidecarInstanceForMember(networkId, memberId)); isRemoved {
+			database, err = openMemberIndexedDb(self.databaseNamePrefix, networkId, memberId)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +286,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		database:     database,
 		instance:     instance,
 		local:        local,
+		signsOut:     local,
 		supportLog:   supportLog,
 		tlsGroup:     tlsGroup,
 	}

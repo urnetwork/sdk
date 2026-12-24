@@ -750,25 +750,31 @@ func runRecordView(worker *Worker, ctx context.Context, request *Request, fields
 // statement. Nothing enrolled answers ok, since there is nothing to sign out, so a relayed sign_out repeated after a
 // hand-over answers as the first did.
 func runSignOut(worker *Worker, ctx context.Context, request *Request, fields *requestFields, step *workerStep) *Reply {
-	worker.signOutLock.Lock()
-	defer worker.signOutLock.Unlock()
-	if worker.isSignedOut() {
+	return worker.SignOut(ctx, worker.args.Sidecar.Logout)
+}
+
+// The same with the sign-out that the person chose where they said more than yes to it, as that this browser's storage
+// goes too (the core's LogoutWith).
+func (self *Worker) SignOut(ctx context.Context, logout func(ctx context.Context) error) *Reply {
+	self.signOutLock.Lock()
+	defer self.signOutLock.Unlock()
+	if self.isSignedOut() {
 		return refusalReply("", CodeSignedOut)
 	}
 	view := &SignOutView{}
-	if identity := worker.args.Sidecar.Identity(); identity != nil {
+	if identity := self.args.Sidecar.Identity(); identity != nil {
 		view.SidecarId = identity.SidecarId.String()
 	}
-	if err := worker.args.Sidecar.Logout(ctx); err != nil && !errors.Is(err, sidecar.ErrSidecarNoIdentity) {
+	if err := logout(ctx); err != nil && !errors.Is(err, sidecar.ErrSidecarNoIdentity) {
 		return errorReply(err)
 	}
 	func() {
-		worker.stateLock.Lock()
-		defer worker.stateLock.Unlock()
-		worker.signedOut = true
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.signedOut = true
 	}()
-	if worker.args.SignedOut != nil {
-		worker.args.SignedOut()
+	if self.args.SignedOut != nil {
+		self.args.SignedOut()
 	}
 	return &Reply{Ok: true, SignOut: view}
 }
