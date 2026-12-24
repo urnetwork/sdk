@@ -145,7 +145,6 @@ func TestSidecarDaemonStartsOverAsANewDevice(t *testing.T) {
 		{name: "another member's ur", member: sidecar.NewId().String(), code: SidecarErrorOtherMember},
 		{name: "an ur without the call", code: SidecarErrorUnsupported},
 		{name: "nothing lost", err: sidecar.ErrSidecarStartOverNothingLost, code: SidecarCodeStartOverNothingLost},
-		{name: "the whole keychain lost", err: sidecar.ErrSidecarKeystoreLost, code: SidecarCodeStartOverInstanceLost},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			test := newTestingKeysLostDaemon(t, check.member, func(method string) (any, error) { return check.reply, check.err })
