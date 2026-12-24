@@ -36,17 +36,18 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 	review := &sidecar.ThreadReview{Questions: 2, Work: 5, Amber: true, Digest: &sidecar.ThreadDigest{Id: "notice"}, Groups: []sidecar.ThreadReviewGroup{
 		{Kind: "waiting", Name: "Waiting on you", Rows: []*sidecar.ThreadReviewRow{live, private}},
 		{Kind: "repository", Name: "Program 1 · app", Repository: "app", ProgramId: "p1", Rows: []*sidecar.ThreadReviewRow{
-			row("work", "work", "gone unmerged", "gone unmerged"), row("pull", "work", "pull request", "open"), row("change", "work", "change", "open"), row("draft", "work", "editor draft", "open"), unverified, row("busy", "work", "unmerged", "finishing"),
+			row("work", "work", "gone unmerged", "gone unmerged"), row("pull", "work", "pull request", "open"), row("change", "work", "change", "open"), row("draft", "work", "editor draft", "open"),
+			row("action", "work", "parked call", "open"), row("job", "work", "job result", "open"), row("child", "work", "child branch", "open"), unverified, row("busy", "work", "unmerged", "finishing"),
 		}},
 		{Kind: "backlog", Name: "1 found from before today", Backlog: "/src", Rows: []*sidecar.ThreadReviewRow{row("old", "work", "stash", "open")}},
 		{Kind: "dropped", Name: "Dropped", Rows: []*sidecar.ThreadReviewRow{dropped}},
 	}}
 	answer := sidecarLeftOpenAnswerOf(review, &sidecarLeftOpenNames{devices: map[string]string{deviceId.String(): "desk"}, agents: map[string]string{agentId.String(): "fix-login"}})
 	answer.settle()
-	if answer.notice != "notice" || !answer.amber || answer.questionCount != 2 || len(answer.groups) != 4 || answer.finishCount != 2 || answer.droppedCount != 1 {
+	if answer.notice != "notice" || !answer.amber || answer.questionCount != 2 || len(answer.groups) != 4 || answer.finishCount != 3 || answer.droppedCount != 1 {
 		t.Fatalf("the answer is %+v", *answer)
 	}
-	if group := answer.groups[1]; group.Kind != SidecarLeftOpenRepository || group.Repository != "app" || group.ProgramId != "p1" || group.FinishCount != 1 || group.CanDropAll {
+	if group := answer.groups[1]; group.Kind != SidecarLeftOpenRepository || group.Repository != "app" || group.ProgramId != "p1" || group.FinishCount != 2 || group.CanDropAll {
 		t.Fatalf("a program's repository is %+v", *group)
 	}
 	if group := answer.groups[2]; !group.CanDropAll || group.backlog != "/src" || group.FinishCount != 0 {
@@ -62,6 +63,9 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 		{"work", "finish drop", ""},
 		{"pull", "drop", ""},
 		{"change", "drop", ""},
+		{"action", "drop", ""},
+		{"job", "drop", ""},
+		{"child", "finish", ""},
 		{"draft", "", SidecarLeftOpenPageEditor},
 		{"unverified", "", ""},
 		{"busy", "", ""},
