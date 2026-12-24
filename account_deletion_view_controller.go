@@ -38,6 +38,9 @@ package sdk
 // shows its general caution. A Team sign-in always takes this caution
 // (QD-2022). Its active network's subscriptions belong to the Team.
 //
+// Beside the subscriptions it reads what the deletion deletes of the network's
+// own content (account_deletion_storage.go).
+//
 // Safe for concurrent use. Listeners and callbacks are called on a goroutine
 // of the controller's, never with its lock held.
 
@@ -119,6 +122,14 @@ type AccountDeletionSnapshot struct {
 	// the App Store's first (deleting the account does not stop it), then
 	// Google Play's, then Stripe's. Never nil; empty while no check answered.
 	Subscriptions *AccountDeletionSubscriptionList `json:"subscriptions"`
+	// what the deletion does to the network's mail, saved logins, sessions
+	// and files, an AccountDeletionStorage* value, once Checking is false: the
+	// sheet says so under its question, before the delete button, and nothing
+	// for ""
+	Storage string `json:"storage"`
+	// they can be exported from this device first: under that sentence, a link
+	// to the app's Storage page, where the app has one
+	CanExport bool `json:"can_export"`
 	// later whenever the snapshot changes, its subscriptions alone included
 	// (snapshot_versions.go). For the bindings that compare the snapshot by
 	// its generated equals; the json the web reads stays as it was.
@@ -147,11 +158,16 @@ type accountDeletionSettings struct {
 	// it the check fails and the sheet shows its general caution.
 	// Non-positive does not bound them, and Close still ends them.
 	RequestTimeout time.Duration
+	// bounds the reads of where the network's content is, two in turn. The
+	// delete button waits for them too, so they get less; past it the sheet
+	// says the sentence for what isn't known. Non-positive does not bound them.
+	StorageTimeout time.Duration
 }
 
 func defaultAccountDeletionSettings() *accountDeletionSettings {
 	return &accountDeletionSettings{
 		RequestTimeout: 20 * time.Second,
+		StorageTimeout: 10 * time.Second,
 	}
 }
 
@@ -172,6 +188,7 @@ type AccountDeletionViewController struct {
 	// the latest check that ended failed
 	failed        bool
 	subscriptions []*AccountDeletionSubscription
+	storage       accountDeletionStorage
 	// the check whose end the state takes; a later Refresh replaces it
 	checkGeneration uint64
 	// the snapshots' versions
@@ -212,7 +229,7 @@ func newAccountDeletionViewController(ctx context.Context, api *Api, settings *a
 	return vc
 }
 
-// Checks the network's subscriptions.
+// Checks the network's subscriptions, and where its content is.
 func (self *AccountDeletionViewController) Start() {
 	self.Refresh()
 }
@@ -250,11 +267,17 @@ func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapsho
 			subscriptions.Add(&copied)
 		}
 	}
+	storage := self.storage
+	if !current {
+		storage = accountDeletionStorageUnknown
+	}
 	snapshot := &AccountDeletionSnapshot{
 		Checking:      !self.answered && !self.failed,
 		CheckFailed:   (!self.answered && self.failed) || (self.answered && !current),
 		ShowWarning:   0 < subscriptions.Len(),
 		Subscriptions: subscriptions,
+		Storage:       storage.id,
+		CanExport:     storage.canExport,
 	}
 	snapshot.Version = self.snapshotVersions.of(snapshot)
 	return snapshot
@@ -309,7 +332,14 @@ func (self *AccountDeletionViewController) Refresh() {
 	}
 	self.changed()
 	go connect.HandleError(func() {
+		storage := accountDeletionStorageUnknown
+		storageRead := make(chan struct{})
+		go connect.HandleError(func() {
+			defer close(storageRead)
+			storage = self.checkStorage()
+		})
 		subscriptions, err := self.check()
+		<-storageRead
 		current := self.Current()
 		// A pre-conversion credential can retain the same bytes while the
 		// service adopts its Owner membership. A refusal invalidates the
@@ -332,6 +362,11 @@ func (self *AccountDeletionViewController) Refresh() {
 			} else {
 				self.answered = true
 				self.subscriptions = subscriptions
+			}
+			if !current || refused {
+				self.storage = accountDeletionStorageUnknown
+			} else if storage.known || !self.storage.known {
+				self.storage = storage
 			}
 			return true
 		}()
@@ -359,7 +394,7 @@ func (self *AccountDeletionViewController) personalTarget() (networkRenewalTarge
 
 // Reads the network's subscriptions and picks those to warn about.
 func (self *AccountDeletionViewController) check() ([]*AccountDeletionSubscription, error) {
-	ctx, cancel := self.requestContext()
+	ctx, cancel := self.requestContext(self.settings.RequestTimeout)
 	defer cancel()
 	target, ok := self.personalTarget()
 	if !ok {
@@ -379,9 +414,9 @@ func (self *AccountDeletionViewController) check() ([]*AccountDeletionSubscripti
 	return accountDeletionSubscriptionsFor(details), nil
 }
 
-func (self *AccountDeletionViewController) requestContext() (context.Context, context.CancelFunc) {
-	if 0 < self.settings.RequestTimeout {
-		return context.WithTimeout(self.ctx, self.settings.RequestTimeout)
+func (self *AccountDeletionViewController) requestContext(timeout time.Duration) (context.Context, context.CancelFunc) {
+	if 0 < timeout {
+		return context.WithTimeout(self.ctx, timeout)
 	}
 	return context.WithCancel(self.ctx)
 }
@@ -426,7 +461,7 @@ func (self *AccountDeletionViewController) cancelPage(subscription *AccountDelet
 	case subscription.CancelUrl != "":
 		return subscription.CancelUrl, AccountDeletionCancelPageErrorNone
 	case subscription.Store == SubscriptionStoreStripe:
-		ctx, cancel := self.requestContext()
+		ctx, cancel := self.requestContext(self.settings.RequestTimeout)
 		defer cancel()
 		result, err := connect.HttpPostWithRawFunction(
 			ctx,

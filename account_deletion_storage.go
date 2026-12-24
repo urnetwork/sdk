@@ -1,0 +1,112 @@
+//go:build !ios_extension && !sidecar_page
+
+package sdk
+
+// account_deletion_storage.go -- what the delete-account sheet says of the network's mail, saved logins, sessions and
+// files (owner decision 1167). Deleting the account deletes what we store of them, for good and with no way back, and
+// the app can't open what is on the person's own devices any more. A person reads that before they confirm.
+//
+//	hosted       the network's store is with us
+//	own_devices  it is on the network's own devices, and we have no copy
+//	either       one sentence for both places: a part is here and a part there, as after a plan that ended, or it
+//	             isn't known. What couldn't be read says this, never nothing
+//	""           the network has no sidecar, so there is nothing of them, and the sheet is as it was before them
+//
+// Where the store is follows the limits of the network's plan and is read as every device reads it
+// (sidecar.StorageModeOfLimits), never from the plan's name.
+//
+// A Team sign-in deletes the person's own network, which it can't ask about, so it reads as not known.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"runtime"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+const (
+	// Keep these untyped so gomobile exports them on every app platform.
+
+	AccountDeletionStorageNone       = ""
+	AccountDeletionStorageHosted     = "hosted"
+	AccountDeletionStorageOwnDevices = "own_devices"
+	AccountDeletionStorageEither     = "either"
+)
+
+// Where the network's own content is, as one check read it.
+type accountDeletionStorage struct {
+	// an AccountDeletionStorage* value
+	id        string
+	canExport bool
+	// it was read: what is not known doesn't replace what was
+	known bool
+}
+
+var accountDeletionStorageUnknown = accountDeletionStorage{id: AccountDeletionStorageEither}
+
+func (self *AccountDeletionViewController) checkStorage() accountDeletionStorage {
+	target, ok := self.personalTarget()
+	if !ok {
+		return accountDeletionStorageUnknown
+	}
+	ctx, cancel := self.requestContext(self.settings.StorageTimeout)
+	defer cancel()
+
+	service, err := self.api.sidecarAvailabilityFor(ctx, target)
+	var status *connect.HttpStatusError
+	switch {
+	case errors.As(err, &status) && status.StatusCode == http.StatusNotFound:
+		// a server from before the sidecar
+		return accountDeletionStorage{known: true}
+	case err != nil:
+		return accountDeletionStorageUnknown
+	}
+
+	limits, storedByteCount, err := self.networkStorage(ctx, target)
+	mode := sidecar.StorageModeOfLimits(limits)
+	switch {
+	case !service.Available && (err != nil || storedByteCount == 0):
+		return accountDeletionStorage{known: true}
+	case err != nil || mode == "":
+		return accountDeletionStorageUnknown
+	case mode == sidecar.StorageModeHosted:
+		return accountDeletionStorage{id: AccountDeletionStorageHosted, known: true}
+	}
+	storage := accountDeletionStorage{
+		id: AccountDeletionStorageOwnDevices,
+		// a browser has no folder to export into
+		canExport: service.Available && runtime.GOOS != "js",
+		known:     true,
+	}
+	if 0 < storedByteCount {
+		storage.id = AccountDeletionStorageEither
+	}
+	return storage
+}
+
+// The limits of the network's plan, and how much of its content we store.
+func (self *AccountDeletionViewController) networkStorage(ctx context.Context, target networkRenewalTarget) (*sidecar.QuotaLimits, int64, error) {
+	// one day of usage: the fewest the route answers with
+	body, err := self.api.getHttpGetRawWithAdmission(self.api.admitDeletion(target), target.generation)(
+		ctx, fmt.Sprintf("%s/network/usage?count=1", self.api.apiUrl), target.byJwt,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
+	usage := struct {
+		Limits          *sidecar.QuotaLimits `json:"limits"`
+		StoredByteCount *int64               `json:"stored_byte_count"`
+	}{}
+	if err := json.Unmarshal(body, &usage); err != nil {
+		return nil, 0, err
+	}
+	if usage.Limits == nil || usage.StoredByteCount == nil {
+		return nil, 0, errors.New("an answer without the network's storage")
+	}
+	return usage.Limits, max(*usage.StoredByteCount, usage.Limits.StoredByteCount), nil
+}
