@@ -183,3 +183,41 @@ func TestSidecarThreadOpenRefusals(t *testing.T) {
 		t.Errorf("a Sidecar with no core: %v", err)
 	}
 }
+
+// The threads that are open share one channel to the daemon, which ends with the last of them, in whichever order they
+// close.
+func TestSidecarThreadsShareTheDaemonsChannel(t *testing.T) {
+	for _, order := range [][]int{{0, 1}, {1, 0}} {
+		source, daemon := newSidecarThreadTestSource(map[string][]any{
+			sidecarControlMethodHarnessEvents: {`{"events":[],"next":40,"thread":{"agent":"` + sidecarTestThreadAgentId + `","run":"` + sidecarTestThreadRunId + `","after":40}}`},
+		})
+		daemonSource := source.daemon.(*sidecarThreadDaemonSource)
+		releases := []func(){}
+		for range 2 {
+			_, release, err := source.open(t.Context(), sidecarTestThreadAgentId, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			releases = append(releases, release)
+		}
+		poll := daemonSource.poll
+		releases[order[0]]()
+		releases[order[0]]()
+		if _, err := source.events(t.Context(), sidecarTestThreadAgentId, 40, false); err != nil || poll == nil || daemonSource.poll != poll {
+			t.Errorf("closed in order %v: the other thread lost its channel: %v", order, err)
+		}
+		releases[order[1]]()
+		ended, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := source.events(ended, sidecarTestThreadAgentId, 40, false); err == nil || daemonSource.poll != nil {
+			t.Errorf("closed in order %v: the channel stays open: %v", order, err)
+		}
+		// an opening that fails holds none
+		daemon.lock.Lock()
+		daemon.replies[sidecarControlMethodHarnessEvents] = []any{errSidecarRemoteOffline}
+		daemon.lock.Unlock()
+		if _, _, err := source.open(t.Context(), sidecarTestThreadAgentId, ""); err == nil || daemonSource.poll != nil || daemonSource.openCount != 0 {
+			t.Errorf("a failed opening leaves %d open: %v", daemonSource.openCount, err)
+		}
+	}
+}
