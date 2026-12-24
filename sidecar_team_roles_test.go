@@ -64,6 +64,8 @@ func TestSidecarTeamRolesAreTheDaemonsAnswers(t *testing.T) {
 		params    string
 	}{
 		{sidecarControlMethodAdminMemberRolePlan, false, role},
+		// what may hold the change is read again before it is signed
+		{sidecarControlMethodAdminMemberRolePlan, false, role},
 		{sidecarControlMethodAdminMemberRole, true, role},
 		{sidecarControlMethodAdminMemberProposals, false, ""},
 		{sidecarControlMethodAdminMemberCosign, true, approve},
@@ -94,6 +96,37 @@ func TestSidecarTeamRolesAreTheDaemonsAnswers(t *testing.T) {
 	refused := answerOf(team.ChangeRole(role))
 	if message, _ := refused["message"].(string); refused["ok"] == true || !strings.Contains(message, sidecar.ErrMemberRoleSelf.Error()) {
 		t.Errorf("a refused change: %v", refused)
+	}
+}
+
+// A role that would lose the admin inbox's keys is refused with the plan and nothing is signed, unless the person read
+// that and goes on.
+func TestSidecarTeamChangeRoleIsHeldForTheAdminInboxsKeys(t *testing.T) {
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminMemberRolePlan: map[string]any{
+			"member_id": teamTestOtherMemberId, "role": "admin", "new_role": "member", "admin_set": true, "signatures": 1,
+			"admin_count": 1, "admin_threshold": 1, "inboxes": []map[string]any{{
+				"repo_id": teamTestMemberId, "inbox": "admin", "keys": "waiting", "notice": "synthetic notice", "holds": true,
+			}},
+		},
+		sidecarControlMethodAdminMemberRole: map[string]any{"entry_version": 9},
+	}}
+	team := newTestTeam(t, &sidecarTeamRemoteCore{remote: daemon})
+	answerOf := teamTestAnswerOf(t)
+	request := `{"member_id":"` + teamTestOtherMemberId + `","role":"member"}`
+	held := answerOf(team.ChangeRole(request))
+	plan, _ := held["plan"].(map[string]any)
+	if inboxes, _ := plan["inboxes"].([]any); held["ok"] == true || held["code"] != sidecarTeamCodeInboxKeys || held["message"] != "synthetic notice" || len(inboxes) != 1 {
+		t.Fatalf("a held change: %v", held)
+	}
+	loses := strings.TrimSuffix(request, "}") + `,"lose_inboxes":true}`
+	if changed := answerOf(team.ChangeRole(loses)); changed["ok"] != true {
+		t.Fatalf("a change by a person who read what is lost: %v", changed)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].method != sidecarControlMethodAdminMemberRolePlan || calls[1].method != sidecarControlMethodAdminMemberRole ||
+		string(calls[1].params) != loses {
+		t.Errorf("the daemon heard %d calls: %+v", len(calls), calls)
 	}
 }
 
