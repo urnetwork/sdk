@@ -14,8 +14,10 @@ package sdk
 // the person out of the app alone. The device stays one of theirs, and everything here
 // stays with it until they sign in again.
 //
-// Ask begins it. A device that is in no network has nothing to ask, and the answer
-// is SidecarSignOutStepDone at once. At Done the app signs the person out of itself,
+// Ask begins it, for a person who chose Sign out. AskIfAnythingIsLost begins it for one
+// who chose something that signs this device out, as switching networks (owner decision
+// 1250): where nothing would be deleted or left here it asks nothing. A device that is in
+// no network has nothing to ask, and the answer is SidecarSignOutStepDone at once. At Done the app signs the person out of itself,
 // once; until then nothing of the app's own sign-in changes. Each yes names the
 // snapshot it was given to, and has a call of its own, so that a second tap on Sign
 // out can never delete a storage.
@@ -143,6 +145,8 @@ type SidecarSignOutViewController struct {
 	sends  sidecarViewSends
 	// when the question about the storage came up
 	storageAskedAt time.Time
+	// it signs out unasked where that loses nothing, until a question came up
+	onlyIfLost bool
 }
 
 func newSidecarSignOutViewController(ownerCtx context.Context, source sidecarSignOutSource) *SidecarSignOutViewController {
@@ -170,6 +174,25 @@ func (self *SidecarSignOutViewController) Ask() {
 	self.do(func() {
 		switch self.current().stepId {
 		case SidecarSignOutStepNone, SidecarSignOutStepFailed:
+			self.onlyIfLost = false
+			self.read()
+		case SidecarSignOutStepReading:
+			// the person wants to be asked after all
+			self.onlyIfLost = false
+		}
+	})
+}
+
+// Begins the sign-out that something else takes, as switching networks or ending this
+// device's session. The person is asked as by Ask where a storage or unsaved work here
+// would be deleted or left, or can't be read, and where nothing could let them in again.
+// Otherwise it signs out without a question. What can't be found out, as offline, is
+// SidecarSignOutStepFailed: nobody says that nothing would be lost.
+func (self *SidecarSignOutViewController) AskIfAnythingIsLost() {
+	self.do(func() {
+		switch self.current().stepId {
+		case SidecarSignOutStepNone, SidecarSignOutStepFailed:
+			self.onlyIfLost = true
 			self.read()
 		}
 	})
@@ -218,6 +241,11 @@ func (self *SidecarSignOutViewController) read() {
 			self.show(sidecarSignOutState{stepId: SidecarSignOutStepFailed, errorId: errorId})
 			return
 		}
+		if self.onlyIfLost && read.losesNothing() {
+			self.signOut(&sidecarSignOutState{}, false, false)
+			return
+		}
+		self.onlyIfLost = false
 		self.show(sidecarSignOutState{stepId: read.stepId(), read: *read})
 	})
 }
@@ -237,6 +265,13 @@ func (self *sidecarSignOutRead) stepId() string {
 		return SidecarSignOutStepAsk
 	}
 	return SidecarSignOutStepUnreadable
+}
+
+// Whether a sign-out deletes and leaves nothing of the person's here, and they can get in
+// again. The storage of another device or of the servers isn't lost.
+func (self *sidecarSignOutRead) losesNothing() bool {
+	return self.stepId() == SidecarSignOutStepAsk && self.storage.StateId == SidecarSignOutStorageNone && !self.lastDevice &&
+		self.unsaved != nil && self.unsaved.sessionCount <= 0 && self.unsaved.unreadCount <= 0
 }
 
 // The person's yes to signing out, as version showed it. Where this device alone
@@ -306,7 +341,8 @@ func (self *SidecarSignOutViewController) signOut(state *sidecarSignOutState, de
 		case result.Ok, result.Code == SidecarSignOutNotEnrolled:
 			self.show(sidecarSignOutState{stepId: SidecarSignOutStepDone})
 		case result.Code == SidecarSignOutAsksOwn, result.Code == SidecarSignOutAsksShared, result.Code == SidecarSignOutAsksUnknown:
-			// the storage isn't what the person was asked about any more
+			// the storage isn't what the person was asked about any more, or what let this go unasked
+			self.onlyIfLost = false
 			self.read()
 		default:
 			self.show(sidecarSignOutState{stepId: SidecarSignOutStepFailed, errorId: result.Code})
