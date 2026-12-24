@@ -95,9 +95,9 @@ type sidecarDeletedNetwork struct {
 	id string
 	// the network's own id
 	networkId string
-	kindId string
-	name   string
-	erase  sidecarDeletedNetworkErase
+	kindId    string
+	name      string
+	erase     sidecarDeletedNetworkErase
 }
 
 // The sessions whose work stands nowhere else, and those that couldn't be read.
