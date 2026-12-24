@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // What a review does. Keep these untyped so gomobile exports them on every app platform.
@@ -59,15 +60,21 @@ const (
 type sidecarLeftOpenSettings struct {
 	// The rows from which a list has a search and filters: past two phone screens, as DESIGN-UI.md's second tier.
 	SearchRowCount int
-	View           *sidecarViewSettings
-	List           *sidecarListSettings
+	// How often it is read whether folders are kept, while the page is there, and after a read that failed. Non-positive:
+	// not again by itself.
+	KeptPollInterval  time.Duration
+	KeptRetryInterval time.Duration
+	View              *sidecarViewSettings
+	List              *sidecarListSettings
 }
 
 func defaultSidecarLeftOpenSettings() *sidecarLeftOpenSettings {
 	return &sidecarLeftOpenSettings{
-		SearchRowCount: 13,
-		View:           defaultSidecarViewSettings(),
-		List:           defaultSidecarListSettings(),
+		SearchRowCount:    13,
+		KeptPollInterval:  sidecarLeftOpenKeptPollInterval,
+		KeptRetryInterval: sidecarLeftOpenKeptRetryInterval,
+		View:              defaultSidecarViewSettings(),
+		List:              defaultSidecarListSettings(),
 	}
 }
 
@@ -153,6 +160,11 @@ type SidecarLeftOpenSnapshot struct {
 	ProblemCount  int  `json:"problem_count"`
 	Amber         bool `json:"amber"`
 	HasReminder   bool `json:"has_reminder"`
+	// a SidecarLeftOpenKept* value: whether this device keeps folders with unsaved work, and how many. Whatever Read says
+	KeptId    string `json:"kept_id"`
+	KeptCount int    `json:"kept_count"`
+	// the one leave to say that nothing is left behind: the review and the folders were read, and there is nothing
+	NothingLeft bool `json:"nothing_left"`
 	// of what is open, what waits on the person; and what closed and was dropped lately
 	WaitingCount int `json:"waiting_count"`
 	ClosedCount  int `json:"closed_count"`
@@ -223,6 +235,9 @@ type sidecarLeftOpenSource interface {
 	// calls changed, on any goroutine, once at first and whenever a read would answer another way
 	watch(changed func()) Sub
 	read(ctx context.Context) (*sidecarLeftOpenAnswer, error)
+	// how many folders with unsaved work this device keeps, an error where that can't be told, and
+	// errSidecarViewUnavailable where there is no Bot
+	keptCount(ctx context.Context) (int, error)
 	// the person saw the reminder
 	acknowledge(ctx context.Context, notice string) error
 	preview(ctx context.Context, choice *sidecarLeftOpenChoice) (*sidecarLeftOpenPreview, error)
@@ -282,6 +297,7 @@ type sidecarLeftOpenReading struct {
 type sidecarLeftOpenState struct {
 	read   sidecarRead
 	answer *sidecarLeftOpenAnswer
+	kept   sidecarLeftOpenKept
 	// how many items of each group have the words that the rows are limited to
 	matches map[string]int
 	window  sidecarWindow[SidecarLeftOpenRow]
@@ -313,6 +329,10 @@ type SidecarLeftOpenViewController struct {
 	sends       sidecarViewSends
 	reminders   sidecarViewSends
 	news        sidecarViewPace
+	keptReads   sidecarViewAsks
+	// a read of the kept folders is out, and news came since
+	keptReading bool
+	keptAgain   bool
 
 	reviewCount int64
 	looking     bool
@@ -344,6 +364,7 @@ func newSidecarLeftOpenViewController(
 			state.read = sidecarRead{hidden: SidecarReadNotAllowed}
 		},
 		start: func() {
+			self.startKept()
 			sidecarViewFollow(self.sidecarView, &self.news, source.watch, func() { self.reread(false) })
 			if review := self.current().review; review != nil && (review.reading == nil || review.reading.number != review.number) {
 				// it was being read when the page was left
@@ -464,6 +485,10 @@ func (self *SidecarLeftOpenViewController) GetSnapshotSince(version int64) *Side
 		GroupKey: now.group,
 		Opening:  now.link != nil,
 		Gone:     now.gone,
+
+		KeptId:      now.kept.id,
+		KeptCount:   now.kept.count,
+		NothingLeft: now.nothingLeft(),
 	}
 	if now.outcome.Number != 0 {
 		outcome := now.outcome
@@ -635,6 +660,7 @@ func (self *SidecarLeftOpenReview) count(effects []*SidecarLeftOpenEffect) {
 
 // Reads what is left open again: asked, or as the source said it changed.
 func (self *SidecarLeftOpenViewController) reread(asked bool) {
+	self.readKept()
 	self.pages.keep(nil)
 	if self.list.opened {
 		self.list.refresh(asked)
