@@ -200,6 +200,7 @@ func TestSidecarDaemonUnlockOfAnotherPerson(t *testing.T) {
 	})
 	defer test.close()
 	defer release()
+	test.daemon.memberId = first.id()
 	test.signIn(first)
 	test.daemon.beforeAnswer = func(request testRemoteDaemonRequest, conn net.Conn) {
 		if request.Method != sidecarControlMethodUnlock {
