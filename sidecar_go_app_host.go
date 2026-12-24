@@ -10,11 +10,13 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -38,6 +40,7 @@ func (self *Sidecar) SetGoAppEngineHost(host GoAppEngineHost) {
 		return
 	}
 	tools := newGoAppTools(host, goAppToolsIdleTimeout)
+	context.AfterFunc(self.ctx, connect.AddMemoryShedder(tools.kept.clear))
 	goApps.SetHost(&sidecar.GoAppsHost{
 		Engine:      &goAppWebRunner{host: host},
 		Builder:     newGoAppWebBuilder(tools, core.OpenGoModuleSession, goApps.BuilderChanged),
@@ -189,7 +192,8 @@ func (self *goAppTools) runTool(ctx context.Context, tool *goAppTool) (*goAppToo
 }
 
 // What builds keep for the next one while the app is open: downloaded modules and compiled packages, by name. Over
-// maxByteCount the longest unused goes. The driver checks a module against go.sum again, and a compiled package's name
+// maxByteCount, or a quarter of the Go memory that the app allows itself, the longest unused goes, and all of it where the
+// system is short of memory. The driver checks a module against go.sum again, and a compiled package's name
 // covers all that it was made from. Safe for concurrent use.
 type goAppKeptFiles struct {
 	maxByteCount int64
@@ -215,15 +219,24 @@ func (self *goAppKeptFiles) put(name string, content []byte) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.removeWithLock(name)
-	if self.maxByteCount < int64(len(content)) {
+	// read each time: the app may set its limit later than this was made
+	maxByteCount := min(self.maxByteCount, debug.SetMemoryLimit(-1)/4)
+	if maxByteCount < int64(len(content)) {
 		return
 	}
-	for self.maxByteCount < self.byteCount+int64(len(content)) {
+	for 0 < len(self.names) && maxByteCount < self.byteCount+int64(len(content)) {
 		self.removeWithLock(self.names[0])
 	}
 	self.nameFiles[name] = content
 	self.names = append(self.names, name)
 	self.byteCount += int64(len(content))
+}
+
+func (self *goAppKeptFiles) clear() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	clear(self.nameFiles)
+	self.names, self.byteCount = nil, 0
 }
 
 func (self *goAppKeptFiles) removeWithLock(name string) {

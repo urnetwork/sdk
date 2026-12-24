@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -172,6 +173,26 @@ func TestGoAppKeptFilesHaveACeiling(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"a", "c"}) || kept.byteCount != 9 || len(kept.names) != 2 {
 		t.Errorf("kept %q, %d bytes, order %q", names, kept.byteCount, kept.names)
+	}
+
+	// a phone gives all of Go less than what a build may keep elsewhere
+	kept.maxByteCount = goAppKeptMaxByteCount
+	limit := debug.SetMemoryLimit(48 * 1024 * 1024)
+	defer debug.SetMemoryLimit(limit)
+	for _, name := range []string{"a", "b", "c", "d"} {
+		kept.put(name, make([]byte, 5*1024*1024))
+	}
+	if kept.byteCount != 10*1024*1024 || !slices.Equal(kept.names, []string{"c", "d"}) {
+		t.Errorf("with 48 MB for Go: kept %d bytes, %q", kept.byteCount, kept.names)
+	}
+
+	kept.clear()
+	if _, ok := kept.get("d"); ok || kept.byteCount != 0 {
+		t.Errorf("%d bytes kept where memory is short", kept.byteCount)
+	}
+	kept.put("e", make([]byte, 5))
+	if _, ok := kept.get("e"); !ok {
+		t.Error("nothing is kept afterwards")
 	}
 }
 
