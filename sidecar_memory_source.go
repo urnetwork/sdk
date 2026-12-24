@@ -28,7 +28,7 @@ func newSidecarMemorySource(owner *Sidecar) sidecarMemorySource {
 }
 
 func (self *sidecarHarnessMemorySource) read(ctx context.Context) (*sidecarMemoryAnswer, error) {
-	return self.memory(ctx, nil)
+	return self.memory(ctx, nil, nil)
 }
 
 func (self *sidecarHarnessMemorySource) edit(ctx context.Context, edit *sidecarMemoryEdit) (*sidecarMemoryAnswer, error) {
@@ -36,10 +36,10 @@ func (self *sidecarHarnessMemorySource) edit(ctx context.Context, edit *sidecarM
 	if err != nil {
 		return nil, err
 	}
-	return self.memory(ctx, coreEdit)
+	return self.memory(ctx, coreEdit, &edit.asked)
 }
 
-func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sidecar.HarnessMemoryEdit) (*sidecarMemoryAnswer, error) {
+func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sidecar.HarnessMemoryEdit, asked *bool) (*sidecarMemoryAnswer, error) {
 	var memory *sidecar.HarnessMemory
 	var err error
 	core, remote := self.owner.viewBackends()
@@ -47,7 +47,14 @@ func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sideca
 	case core != nil && edit == nil:
 		memory, err = core.HarnessMemory(ctx)
 	case core != nil:
-		memory, err = core.EditHarnessMemory(ctx, self.owner.harnessSaveArgs(), edit)
+		args := self.owner.harnessSaveArgs()
+		if presence := args.Presence; presence != nil {
+			args.Presence = func(ctx context.Context, save sidecar.HarnessSave) sidecar.SidecarPresenceCheck {
+				*asked = true
+				return presence(ctx, save)
+			}
+		}
+		memory, err = core.EditHarnessMemory(ctx, args, edit)
 	case remote != nil:
 		memory, err = sidecarDaemonCall[sidecar.HarnessMemory](ctx, remote, sidecar.HarnessDaemonMethodMemory, true, func(network string) any {
 			return &sidecar.HarnessMemoryParams{Network: network, Edit: edit}
@@ -105,7 +112,7 @@ func sidecarMemoryAnswerOf(memory *sidecar.HarnessMemory, preferenceByteLimit in
 			MessageId:   sidecarShownText(entry.Source),
 			TimeMillis:  entry.TimeMillis,
 		}
-		if entry.Kind == SidecarMemoryPreference && !sidecarMemberFilesReadOnly {
+		if entry.Kind == SidecarMemoryPreference {
 			row.CanChange = true
 			row.TextByteLimit = max(preferenceByteLimit-len(entry.Why)-len(entry.How), 0)
 		}

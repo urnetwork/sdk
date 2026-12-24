@@ -8,15 +8,19 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Bound to the network the Sidecar was enrolled in when the page opened.
 type sidecarAgentSettingsPageSource struct {
 	*sidecarNetworkMember
+	saveArgs func() *sidecar.MemberHarnessConfigUpdateArgs
 }
 
 func newSidecarAgentSettingsSource(owner *Sidecar, api *Api) sidecarAgentSettingsSource {
-	return &sidecarAgentSettingsPageSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api)}
+	return &sidecarAgentSettingsPageSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), saveArgs: owner.harnessSaveArgs}
 }
 
 var errSidecarAgentSettingsNotHere = &sidecarReadError{state: SidecarReadUnavailable}
@@ -36,13 +40,30 @@ func (self *sidecarAgentSettingsPageSource) defaults(ctx context.Context) (*side
 	return sidecarAgentDefaultsOf(string(word))
 }
 
-// The controller asks for neither while this build only reads them (sidecarMemberFilesReadOnly).
 func (self *sidecarAgentSettingsPageSource) setParallel(ctx context.Context, vault string, before sidecarAgentParallel, next sidecarAgentParallel) error {
-	return errSidecarAgentSettingsNotHere
+	return self.set(vault, func(vaultId sidecar.Id) error {
+		return self.core.SetHarnessParallelDefaults(ctx, self.saveArgs(), vaultId, before.core(), next.core())
+	})
 }
 
 func (self *sidecarAgentSettingsPageSource) setDeadlines(ctx context.Context, vault string, before sidecarAgentDeadlines, next sidecarAgentDeadlines) error {
-	return errSidecarAgentSettingsNotHere
+	return self.set(vault, func(vaultId sidecar.Id) error {
+		return self.core.SetHarnessDeadlineDefaults(ctx, self.saveArgs(), vaultId, before.core(), next.core())
+	})
+}
+
+func (self *sidecarAgentSettingsPageSource) set(vault string, save func(vaultId sidecar.Id) error) error {
+	if self.core == nil {
+		return errSidecarAgentSettingsNotHere
+	}
+	vaultId, err := sidecar.ParseId(vault)
+	if err != nil {
+		return err
+	}
+	if err = save(vaultId); errors.Is(err, sidecar.ErrHarnessInstructionsChanged) || errors.Is(err, sidecar.ErrHarnessConfigConflict) {
+		return &sidecarAgentSettingsError{id: SidecarAgentErrorChanged}
+	}
+	return err
 }
 
 func (self *sidecarAgentSettingsPageSource) digest(ctx context.Context) (*sidecarAgentDigest, error) {

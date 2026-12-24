@@ -72,7 +72,8 @@ const (
 	SidecarAgentSettingFolder      = "folder"
 )
 
-// Why the last change was not kept (SidecarAgentSettingsSnapshot.ErrorId).
+// Why the last change was not kept (SidecarAgentSettingsSnapshot.ErrorId),
+// beside SidecarSaveNoKey and SidecarSaveNotConfirmed.
 const (
 	// it was changed elsewhere meanwhile, and shows what it is now
 	SidecarAgentErrorChanged = "changed"
@@ -217,8 +218,6 @@ type sidecarAgentReview struct {
 }
 
 type sidecarAgentSettingsState struct {
-	// the defaults are not written (sidecarMemberFilesReadOnly)
-	readOnly bool
 	read     sidecarRead
 	defaults *sidecarAgentDefaults
 	// chosen and on its way, nil for none
@@ -246,7 +245,7 @@ type sidecarAgentSettingsState struct {
 }
 
 func (self *sidecarAgentSettingsState) canChange() bool {
-	return self.defaults != nil && self.defaults.writable && !self.readOnly
+	return self.defaults != nil && self.defaults.writable
 }
 
 // As the page shows it: what is on its way counts already.
@@ -317,12 +316,12 @@ type SidecarAgentSettingsViewController struct {
 
 // Opens Settings > Agents.
 func (self *Sidecar) OpenAgentSettingsViewController(api *Api) *SidecarAgentSettingsViewController {
-	return newSidecarAgentSettingsViewController(self.ctx, newSidecarAgentSettingsSource(self, api), sidecarMemberFilesReadOnly, defaultSidecarAgentSettingsViewSettings())
+	return newSidecarAgentSettingsViewController(self.ctx, newSidecarAgentSettingsSource(self, api), defaultSidecarAgentSettingsViewSettings())
 }
 
-func newSidecarAgentSettingsViewController(ctx context.Context, source sidecarAgentSettingsSource, readOnly bool, settings *sidecarAgentSettingsViewSettings) *SidecarAgentSettingsViewController {
+func newSidecarAgentSettingsViewController(ctx context.Context, source sidecarAgentSettingsSource, settings *sidecarAgentSettingsViewSettings) *SidecarAgentSettingsViewController {
 	self := &SidecarAgentSettingsViewController{settings: settings, source: source}
-	opening := sidecarAgentSettingsState{readOnly: readOnly, approvalsShown: settings.PageCount, foldersShown: settings.PageCount}
+	opening := sidecarAgentSettingsState{approvalsShown: settings.PageCount, foldersShown: settings.PageCount}
 	self.sidecarView = newSidecarView(ctx, settings.view, opening, sidecarViewHooks[sidecarAgentSettingsState]{
 		member: source,
 		left: func(state *sidecarAgentSettingsState) {
@@ -637,6 +636,9 @@ func (self *SidecarAgentSettingsViewController) write(setting string, write func
 }
 
 func sidecarAgentSettingsErrorOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var settingsError *sidecarAgentSettingsError
 	switch {
 	case err == nil, errors.Is(err, errSidecarViewLeft), errors.Is(err, context.Canceled):

@@ -191,12 +191,7 @@ func (self *testAgentSettingsApp) AgentSettingsViewChanged() {
 
 func openTestAgentSettings(ctx context.Context, t *testing.T, source *testAgentSettingsSource) (*SidecarAgentSettingsViewController, *testAgentSettingsApp) {
 	t.Helper()
-	return openTestAgentSettingsOf(ctx, t, source, false)
-}
-
-func openTestAgentSettingsOf(ctx context.Context, t *testing.T, source *testAgentSettingsSource, readOnly bool) (*SidecarAgentSettingsViewController, *testAgentSettingsApp) {
-	t.Helper()
-	vc := newSidecarAgentSettingsViewController(ctx, source, readOnly, defaultSidecarAgentSettingsViewSettings())
+	vc := newSidecarAgentSettingsViewController(ctx, source, defaultSidecarAgentSettingsViewSettings())
 	app := &testAgentSettingsApp{sidecarTestApp: &sidecarTestApp[SidecarAgentSettingsSnapshot]{
 		t: t, since: vc.GetSnapshotSince,
 		versionOf: func(snapshot *SidecarAgentSettingsSnapshot) int64 { return snapshot.Version },
@@ -307,26 +302,6 @@ func TestSidecarAgentSettingsSaveAChoiceAsItIsMade(t *testing.T) {
 	})
 }
 
-// A build that only reads the defaults, as ur.io's page Worker does, asks for no change of them and opens no question.
-func TestSidecarAgentSettingsOnlyRead(t *testing.T) {
-	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestAgentSettingsSource()
-		vc, _ := openTestAgentSettingsOf(ownerCtx, t, source, true)
-		vc.SetHedge(SidecarAgentHedgeOn)
-		vc.SetHedge(SidecarAgentHedgeOff)
-		vc.SetWhenBusy(SidecarAgentWhenBusyQueue)
-		vc.SetDefaultMinutes(30)
-		vc.SetProposalCapMinutes(480)
-		vc.SetNotifyFirstPass(false)
-		vc.Undo()
-		sidecarViewSettle()
-		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, []any{len(source.written()), snapshot.Review == nil, snapshot.ErrorId, snapshot.UndoSetting}, []any{0, true, "", ""})
-		connect.AssertEqual(t, []any{snapshot.CanChange, snapshot.ChangeElsewhere, snapshot.Hedge, snapshot.DefaultMinutes, snapshot.ProposalCapMinutes, snapshot.NotifyFirstPass},
-			[]any{false, true, SidecarAgentHedgeAuto, int64(60), int64(240), true})
-	})
-}
-
 func TestSidecarAgentSettingsAskWhereItCosts(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestAgentSettingsSource()
@@ -384,6 +359,22 @@ func TestSidecarAgentSettingsRefuseWhatMoved(t *testing.T) {
 		sidecarViewSettle()
 		snapshot = vc.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.DigestOn, snapshot.ErrorSetting, snapshot.ErrorId}, []any{false, SidecarAgentSettingDigest, SidecarAgentErrorOffline})
+	})
+}
+
+// A default that the browser's key didn't confirm goes back, and there is nothing to put back.
+func TestSidecarAgentSettingsWithoutTheKey(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAgentSettingsSource()
+		vc, _ := openTestAgentSettings(ownerCtx, t, source)
+		for err, reason := range map[error]string{errSidecarPresenceNoSigner: SidecarSaveNoKey, context.Canceled: SidecarSaveNotConfirmed} {
+			source.update(func() { source.writeErr = fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, err) })
+			vc.SetDefaultMinutes(120)
+			sidecarViewSettle()
+			snapshot := vc.GetSnapshot()
+			connect.AssertEqual(t, []any{snapshot.DefaultMinutes, snapshot.ErrorSetting, snapshot.ErrorId, snapshot.UndoSetting},
+				[]any{int64(60), SidecarAgentSettingDeadline, reason, ""})
+		}
 	})
 }
 

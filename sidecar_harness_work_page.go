@@ -11,10 +11,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// See sidecar_harness.go: the page Worker's core saves them too, with the browser's own key where every agent gets more
-// or other than before (sidecar's harness_save.go).
-const sidecarMemberFilesReadOnly = false
-
 // The Worker's Harness, unavailable where its network has none.
 func (self *Sidecar) pageHarness() (*sidecar.Harness, error) {
 	self.stateLock.Lock()
