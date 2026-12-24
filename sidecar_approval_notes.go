@@ -106,12 +106,66 @@ const (
 	SidecarApprovalNoteCalendarLinkChanged = "calendar_link_changed"
 )
 
+// Why a request was not approved automatically (SidecarApprovalNote.Id): that it
+// was not, then a sentence for each rule that held and for the check's reason.
+// They come as warnings.
+const (
+	SidecarApprovalNoteCheckAsks = "check_asks"
+	// What it reaches: another member's agent, enclave or inbox; other people; a
+	// place not used before; a target that may have been copied from content of
+	// others.
+	SidecarApprovalNoteCheckMember         = "check_member"
+	SidecarApprovalNoteCheckPeople         = "check_people"
+	SidecarApprovalNoteCheckNewDestination = "check_new_destination"
+	SidecarApprovalNoteCheckCopied         = "check_copied"
+	// A service's call that no rule of its definition names, and one of a
+	// definition the person made.
+	SidecarApprovalNoteCheckUnclassified  = "check_unclassified"
+	SidecarApprovalNoteCheckOwnDefinition = "check_own_definition"
+	// It starts a session to type into; goes on with an earlier run; moves data
+	// between the person's own and an enclave; gives work to a harness attached
+	// from a device.
+	SidecarApprovalNoteCheckSession   = "check_session"
+	SidecarApprovalNoteCheckContinues = "check_continues"
+	SidecarApprovalNoteCheckCrosses   = "check_crosses"
+	SidecarApprovalNoteCheckAttached  = "check_attached"
+	// Its budget is above what the check may approve.
+	SidecarApprovalNoteCheckBudget = "check_budget"
+	// What it holds: what looks like a secret, hidden characters, instructions
+	// hidden for the agent, a file.
+	SidecarApprovalNoteCheckSecret       = "check_secret"
+	SidecarApprovalNoteCheckHidden       = "check_hidden"
+	SidecarApprovalNoteCheckInstructions = "check_instructions"
+	SidecarApprovalNoteCheckFile         = "check_file"
+	// The calendar is shared, or may be; a link of an event is flagged.
+	SidecarApprovalNoteCheckCalendarShared = "check_calendar_shared"
+	SidecarApprovalNoteCheckEventLink      = "check_event_link"
+	// Private data to support; a message to support where the person or the team
+	// lets an agent work under TEE only.
+	SidecarApprovalNoteCheckSupportPrivate = "check_support_private"
+	SidecarApprovalNoteCheckSupportTee     = "check_support_tee"
+	// This device no longer holds all the run read.
+	SidecarApprovalNoteCheckReadMissing = "check_read_missing"
+	// Requests like it always come to the person; the check's limit is reached; it
+	// asked in this run before; it does not run here; the person has not
+	// acknowledged its disclosure.
+	SidecarApprovalNoteCheckAlways          = "check_always"
+	SidecarApprovalNoteCheckLimit           = "check_limit"
+	SidecarApprovalNoteCheckAskedBefore     = "check_asked_before"
+	SidecarApprovalNoteCheckUnavailable     = "check_unavailable"
+	SidecarApprovalNoteCheckNotAcknowledged = "check_not_acknowledged"
+	// A rule or a reason this build does not name, by its number.
+	SidecarApprovalNoteCheckOther = "check_other"
+)
+
 // What a note's value is (SidecarApprovalNoteValue.KindId).
 const (
 	// Text, exactly as the request holds it: on a line of its own
 	SidecarApprovalValueContent = "content"
 	// Number, a count
 	SidecarApprovalValueCount = "count"
+	// a line's alone: Number, bytes, which an app shows as the size of a file
+	SidecarApprovalValueSize = "size"
 	// Number, in unix milliseconds
 	SidecarApprovalValueTime = "time"
 	// Number, in billionths of the currency Text names: USD

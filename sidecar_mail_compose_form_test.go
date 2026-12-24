@@ -170,7 +170,7 @@ func TestMailAnswerKeepsItsThread(t *testing.T) {
 			{Name: "Message-ID", Value: "<z@x.example>"}, {Name: "References", Value: "<" + strings.Join(long, "> <") + "> <z@x.example>"},
 		}, "z@x.example", append([]string{long[0]}, long[11:]...)},
 	} {
-		message := &sidecarDeskMessage{mail: &sidecarDeskMail{from: "dana@x.example"}, replyFrom: testMailSam, text: "Hi", headers: vector.headers}
+		message := &sidecarDeskMessage{mail: &sidecarDeskMail{from: "dana@x.example", subject: "Re: Lease\n2"}, replyFrom: testMailSam, text: "Hi", headers: vector.headers}
 		draft := limits.replyForm(message, "Dana wrote:").draft(limits)
 		if draft == nil || draft.inReplyTo != vector.inReplyTo || !slices.Equal(draft.references, vector.references) {
 			t.Errorf("%s: it is %+v", name, draft)
@@ -178,7 +178,11 @@ func TestMailAnswerKeepsItsThread(t *testing.T) {
 		if limits.ReferenceMaxCount < len(draft.references) {
 			t.Errorf("%s: it names %d", name, len(draft.references))
 		}
-		if forward := limits.forwardForm(message, "Forwarded"); forward.inReplyTo != "" || forward.references != nil {
+		// what whoever approves it reads of the conversation, where it goes into one
+		if (draft.replySubject == "Re: Lease 2") != (vector.inReplyTo != "") || strings.ContainsAny(draft.replySubject, "\r\n") {
+			t.Errorf("%s: it answers %q", name, draft.replySubject)
+		}
+		if forward := limits.forwardForm(message, "Forwarded"); forward.inReplyTo != "" || forward.references != nil || forward.replySubject != "" {
 			t.Errorf("%s: sent on it is in the thread", name)
 		}
 	}

@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -412,7 +413,7 @@ type SidecarMailComposeViewController struct {
 	// copies the files one after another
 	attaches        sidecarViewSends
 	attaching       []*sidecarMailAttaching
-	attachCount     int
+	attachCount     atomic.Int64
 	attachErrorId   string
 	attachErrorName string
 

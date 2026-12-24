@@ -307,6 +307,8 @@
       "approvals.deciding_id",
       "approvals.outcome_id",
       "approvals.outcome_text",
+      "approvals.outcome_support_text",
+      "approvals.outcome_reason_id",
       "approvals.outcome_presence_id",
       "waiting_count",
       "decidable_count"
@@ -1278,6 +1280,8 @@
       "deciding_id",
       "outcome_id",
       "outcome_text",
+      "outcome_support_text",
+      "outcome_reason_id",
       "outcome_presence_id"
     ]
   },

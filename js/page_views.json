@@ -559,6 +559,8 @@
     ],
     "left_out": {
       "attachCopy": "a page has no path to a file: its files come through file_put",
+      "attachExpected": "a page has no path to a file: its files come through file_put",
+      "expectCopy": "a page has no path to a file: its files come through file_put",
       "attachFile": "a page has no path to a file: its files come through file_put",
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
     }
