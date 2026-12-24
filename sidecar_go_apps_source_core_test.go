@@ -79,6 +79,10 @@ func (self *testGoAppsCore) Log(ctx context.Context, key string, deviceId *sidec
 	return found, false, self.err
 }
 
+func (self *testGoAppsCore) New(ctx context.Context, name string) (string, error) {
+	return "repo:" + name, self.act("new %s", name)
+}
+
 func (self *testGoAppsCore) Build(ctx context.Context, key string, addModules bool, agent *sidecar.GoAppAgentRun) error {
 	return self.act("build %s %t %t", key, addModules, agent == nil)
 }
@@ -142,7 +146,7 @@ func newTestGoAppsCore() *testGoAppsCore {
 	return &testGoAppsCore{
 		page: &sidecar.GoAppPage{
 			App: &sidecar.GoApp{
-				Key: "repo:apps/notes", Name: "notes", Folder: "apps/notes",
+				Key: "repo:apps/notes", Name: "notes", Folder: "apps/notes", Address: "ur://evs/repo/apps/notes",
 				File: &sidecar.GoAppFile{Sha256: "aa", ByteCount: 5, GoVersion: "go1.27.5", BuiltAtMillis: 7, Areas: []string{"tls", "evs"}, OlderGo: true},
 				Runs: []*sidecar.GoAppRunView{
 					{DeviceId: phone, DeviceName: "phone", ThisDevice: true, State: sidecar.GoAppStateRunning, FileSha256: "aa", StartedAtMillis: 8, EndsWithApp: true,
@@ -159,7 +163,7 @@ func newTestGoAppsCore() *testGoAppsCore {
 			}, ToolsByteCount: 6, SourceMoved: true},
 			Permissions: []*sidecar.GoAppPermission{
 				{Key: "p1", Area: "evs", Thing: "repo:apps/notes/data", Name: "data", Access: sidecar.GoAppAccessRead},
-				{Key: "p2", Area: "tls", Name: "notes.dana.example", Access: sidecar.GoAppAccessAllow, DeviceId: &nas, ExpiresMillis: 13},
+				{Key: "p2", Area: "tls", Name: "notes.dana.example", Access: sidecar.GoAppAccessAllow, DeviceId: &nas, DeviceName: "nas", ExpiresMillis: 13},
 				{Key: "p3", Area: "tls", Name: "old.dana.example", Access: sidecar.GoAppAccessAllow, DeviceId: &approvalId},
 			},
 			DayBudgetNanoUsd: 14, SpentTodayNanoUsd: 15,
@@ -194,6 +198,9 @@ func TestGoAppsSourceSpeaksTheCoresIds(t *testing.T) {
 		{SidecarGoAppErrorDeviceOffline, sidecar.GoAppRefusedDeviceOffline}, {SidecarGoAppErrorNameTaken, sidecar.GoAppRefusedNameTaken},
 		{SidecarGoAppErrorNotAllowed, sidecar.GoAppRefusedNotAllowed}, {SidecarGoAppErrorNewerApp, sidecar.GoAppRefusedNewerApp},
 		{SidecarGoAppErrorPage, sidecar.GoAppRefusedPage}, {SidecarGoAppErrorFailed, sidecar.GoAppRefusedFailed},
+		{SidecarGoAppErrorName, sidecar.GoAppRefusedName}, {SidecarGoAppErrorExists, sidecar.GoAppRefusedExists},
+		{SidecarGoAppErrorFull, sidecar.GoAppRefusedFull}, {SidecarGoAppErrorTeamNotReady, sidecar.GoAppRefusedTeamNotReady},
+		{SidecarStaleOffline, sidecar.GoAppRefusedOffline},
 	} {
 		connect.AssertEqual(t, pair[1], pair[0])
 	}
@@ -227,9 +234,15 @@ func TestGoAppsSourceReadsThePage(t *testing.T) {
 	connect.AssertEqual(t, true, page.build.sourceMoved)
 	connect.AssertEqual(t, int64(6), page.build.toolsByteCount)
 	connect.AssertEqual(t, 3, len(page.build.faults))
+	// a file of the folder opens, and one of a module does not
+	connect.AssertEqual(t, "ur://evs/repo/apps/notes", app.folder)
+	connect.AssertEqual(t, "ur://evs/repo/apps/notes/main.go", page.files[1].address)
+	connect.AssertEqual(t, "ur://evs/repo/apps/notes/main.go", page.build.faults[0].address)
 	connect.AssertEqual(t, "", page.build.faults[1].address)
+	core.page.App.Address = ""
+	connect.AssertEqual(t, "", sidecarGoAppAddressOf(core.page.App, "main.go"))
 	connect.AssertEqual(t, []string{"mod.example/b"}, page.build.missingImports())
-	// for all devices, for one with a name, and for one that no run names
+	// for all devices, for one with a name, and for one whose name nobody knows
 	connect.AssertEqual(t, "", page.permissions[0].deviceName)
 	connect.AssertEqual(t, "nas", page.permissions[1].deviceName)
 	connect.AssertEqual(t, sidecar.Id{9}.String(), page.permissions[2].deviceName)
@@ -254,6 +267,9 @@ func TestGoAppsSourceAsksTheCore(t *testing.T) {
 	connect.AssertEqual(t, []string{"notes.dana.example"}, places.hosts)
 	connect.AssertEqual(t, true, places.places[1].running)
 	source.check = func(countersignedBytes []byte) (*bridge.WebAuthnEvidence, error) { return nil, nil }
+	made, err := source.makeApp(ctx, "notes")
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, "repo:notes", made)
 	for _, err := range []error{
 		source.build(ctx, "k", true), source.cancelBuild(ctx, "k"), source.run(ctx, "k", "reviewed", []string{"p1"}),
 		source.answer(ctx, "k", "q2", "published", &sidecarGoAppAnswer{accessId: SidecarGoAppAccessAllow, audienceId: "members", durationMillis: 3}),
@@ -264,7 +280,7 @@ func TestGoAppsSourceAsksTheCore(t *testing.T) {
 	}
 	connect.AssertEqual(t, true, core.checked)
 	connect.AssertEqual(t, []string{
-		"review k", "places k", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
+		"review k", "places k", "new notes", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
 		"stop k -", "stop k 2", "needed k -", "withdraw k p1", "budget k 4", "run on k 2 places",
 	}, core.asked)
 

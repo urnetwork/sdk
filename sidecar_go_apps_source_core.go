@@ -7,13 +7,11 @@ package sdk
 //
 // What the core cannot say yet, and what the screens show for it:
 //
-//	the address of the source   the core names a folder by its repo's id and path,
-//	                            and the file editor by the repo's remote. Files that
-//	                            have no address open nothing
 //	a hole in a Go version      nobody tells the core of one, so none is shown
 //	enclaves                    every place is a device
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -29,6 +27,7 @@ type sidecarGoAppsCore interface {
 	Resolve(ctx context.Context, address string) (string, error)
 	Page(ctx context.Context, key string) (*sidecar.GoAppPage, error)
 	Log(ctx context.Context, key string, deviceId *sidecar.Id, search string, beforeSeq uint64, limit int) ([]*sidecar.GoAppLogLine, bool, error)
+	New(ctx context.Context, name string) (string, error)
 	Build(ctx context.Context, key string, addModules bool, agent *sidecar.GoAppAgentRun) error
 	CancelBuild(ctx context.Context, key string) error
 	Review(ctx context.Context, key string) (*sidecar.GoAppReview, error)
@@ -113,6 +112,11 @@ func (self *sidecarGoAppsCoreSource) apps(ctx context.Context) ([]*sidecarGoApp,
 		shown = append(shown, sidecarGoAppOf(app))
 	}
 	return shown, nil
+}
+
+func (self *sidecarGoAppsCoreSource) makeApp(ctx context.Context, name string) (string, error) {
+	key, err := self.core.New(ctx, name)
+	return key, sidecarGoAppsActErrorOf(err)
 }
 
 func (self *sidecarGoAppsCoreSource) follow(changed func(key string, logOnly bool)) Sub {
@@ -277,11 +281,12 @@ func sidecarGoAppOf(app *sidecar.GoApp) *sidecarGoApp {
 }
 
 // The address the file editor opens a file of a Go app's folder by, and its
-// folder's for path "".
-//
-// TODO "" for all of them: the core does not say it yet.
+// folder's for path "". "" where the repo is not on this device: it opens nothing.
 func sidecarGoAppAddressOf(app *sidecar.GoApp, path string) string {
-	return ""
+	if app.Address == "" || path == "" {
+		return app.Address
+	}
+	return app.Address + "/" + path
 }
 
 func sidecarGoAppRunOf(run *sidecar.GoAppRunView) *sidecarGoAppRun {
@@ -313,7 +318,7 @@ func sidecarGoAppQuestionOf(question *sidecar.GoAppQuestion, thisDevice bool) *s
 
 func sidecarGoAppPageOf(page *sidecar.GoAppPage) *sidecarGoAppPage {
 	shown := &sidecarGoAppPage{
-		app: sidecarGoAppOf(page.App), permissions: sidecarGoAppPermissionsOf(page.Permissions, page.App.Runs),
+		app: sidecarGoAppOf(page.App), permissions: sidecarGoAppPermissionsOf(page.Permissions),
 		dayBudgetNanoUsd: page.DayBudgetNanoUsd, spentTodayNanoUsd: page.SpentTodayNanoUsd, hasMoreActs: page.MoreActs,
 		dataHere: page.DataHere, canMoveData: page.CanMoveData,
 		inPage: page.InPage, publishRefused: page.PublishRefused, publisherNames: page.PublisherNames,
@@ -340,19 +345,13 @@ func sidecarGoAppPageOf(page *sidecar.GoAppPage) *sidecarGoAppPage {
 	return shown
 }
 
-// The core names the device of a publish by its id, and the runs know its name.
-func sidecarGoAppPermissionsOf(permissions []*sidecar.GoAppPermission, runs []*sidecar.GoAppRunView) []*sidecarGoAppPermission {
+func sidecarGoAppPermissionsOf(permissions []*sidecar.GoAppPermission) []*sidecarGoAppPermission {
 	shown := []*sidecarGoAppPermission{}
 	for _, permission := range permissions {
 		row := &sidecarGoAppPermission{key: permission.Key, area: permission.Area, thing: permission.Name, accessId: permission.Access, expiresAtMillis: permission.ExpiresMillis}
 		if deviceId := permission.DeviceId; deviceId != nil {
 			// "" says all of the person's devices, so one with no name shows its id
-			row.deviceName = deviceId.String()
-			for _, run := range runs {
-				if run.DeviceId == *deviceId && run.DeviceName != "" {
-					row.deviceName = run.DeviceName
-				}
-			}
+			row.deviceName = cmp.Or(permission.DeviceName, deviceId.String())
 		}
 		shown = append(shown, row)
 	}
@@ -362,7 +361,7 @@ func sidecarGoAppPermissionsOf(permissions []*sidecar.GoAppPermission, runs []*s
 func sidecarGoAppReviewOf(review *sidecar.GoAppReview) *sidecarGoAppReview {
 	shown := &sidecarGoAppReview{
 		digest: review.Digest, seen: review.Seen, areas: review.Areas, rebuilt: review.Rebuilt,
-		permissions: sidecarGoAppPermissionsOf(review.Permissions, nil),
+		permissions: sidecarGoAppPermissionsOf(review.Permissions),
 	}
 	for _, change := range review.Changes {
 		shown.changes = append(shown.changes, &sidecarGoAppChange{path: change.Path, kindId: change.Kind, before: change.Before, after: change.After})
