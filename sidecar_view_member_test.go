@@ -304,18 +304,23 @@ func TestSidecarViewPersonIsTheUserWithoutAMember(t *testing.T) {
 
 func TestSidecarViewLocalEnrollment(t *testing.T) {
 	identity := &sidecar.SidecarIdentity{NetworkId: sidecar.NewId(), SidecarId: sidecar.NewId(), ClientId: sidecar.NewId(), Generation: 2}
-	for state, runs := range map[sidecar.SidecarState]bool{
-		sidecar.SidecarStateOnline:     true,
-		sidecar.SidecarStateOffline:    true,
-		sidecar.SidecarStateLocked:     false,
-		sidecar.SidecarStateUnenrolled: false,
-		sidecar.SidecarStateRevoked:    false,
+	for _, c := range []struct {
+		status sidecar.SidecarStatus
+		runs   bool
+	}{
+		{sidecar.SidecarStatus{State: sidecar.SidecarStateOnline}, true},
+		{sidecar.SidecarStatus{State: sidecar.SidecarStateOffline}, true},
+		{sidecar.SidecarStatus{State: sidecar.SidecarStateLocked}, false},
+		// nobody used it for a while: it is this person's still
+		{sidecar.SidecarStatus{State: sidecar.SidecarStateLocked, IdleLocked: true}, true},
+		{sidecar.SidecarStatus{State: sidecar.SidecarStateUnenrolled}, false},
+		{sidecar.SidecarStatus{State: sidecar.SidecarStateRevoked}, false},
 	} {
-		if _, ok := sidecarViewLocalEnrollmentOf(state, identity); ok != runs {
-			t.Errorf("%s runs: %t", state, ok)
+		if _, ok := sidecarViewLocalEnrollmentOf(c.status, identity); ok != c.runs {
+			t.Errorf("%+v runs: %t", c.status, ok)
 		}
-		if _, ok := sidecarViewLocalEnrollmentOf(state, nil); ok {
-			t.Errorf("%s runs with no identity", state)
+		if _, ok := sidecarViewLocalEnrollmentOf(c.status, nil); ok {
+			t.Errorf("%+v runs with no identity", c.status)
 		}
 	}
 }

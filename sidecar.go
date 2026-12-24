@@ -350,7 +350,7 @@ func newSidecarLocal(
 		socketsSettings = defaultSidecarSocketsSettings()
 	}
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                sidecarViewUseContext(cancelCtx, local),
 		cancel:             cancel,
 		networkSpace:       networkSpace,
 		settings:           settings,

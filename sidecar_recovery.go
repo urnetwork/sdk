@@ -5,7 +5,7 @@
 // key store. The core decides everything (keys_recovery_unlock.go in the core): nothing is written until the code opens
 // the keychain, the opened identity matches the recorded sidecar and its client token names the person signed in to the
 // app, and a wrong code, another member's, a bad word, a network with no recovery copy or a store item that is not
-// Absent is refused and writes nothing. The SDK names the outcome with a fixed
+// Absent is refused and writes nothing but a wrong code's count. The SDK names the outcome with a fixed
 // code and never passes error text, so neither the words nor anything derived from them reaches the app.
 //
 // Local only, as Unlock is: a daemon opens its own keychain (§5.9), and these words do not go to it.
@@ -20,7 +20,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The codes UnlockWithRecoveryCode answers beside RecoverWithCode's words, checksum, local-only and not-ready codes.
+// The codes UnlockWithRecoveryCode answers beside RecoverWithCode's words, checksum, too-many, local-only and not-ready
+// codes.
 const (
 	// This sidecar cannot take a recovery unlock: its keychain is open, its store item is present, its unlock is
 	// pass-wrapped, it holds another network, its instance is not that of the person signed in, or it is revoked.
@@ -109,6 +110,8 @@ func sidecarRecoveryUnlockCode(err error) string {
 		return SidecarCodeRecoveryWords
 	case errors.Is(err, sidecar.ErrRecoveryCodeChecksum):
 		return SidecarCodeRecoveryChecksum
+	case errors.Is(err, sidecar.ErrSidecarPassLimited):
+		return SidecarCodeRecoveryTooMany
 	case errors.Is(err, sidecar.ErrRecoveryCopyKey):
 		return SidecarCodeRecoveryUnlockWrongCode
 	case errors.Is(err, sidecar.ErrRecoveryCopyAbsent):

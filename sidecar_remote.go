@@ -139,7 +139,7 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		offer(sidecarCoreEventOf(event), fresh)
 	})
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                context.WithValue(cancelCtx, sidecarViewUserKey{}, sidecarViewUser(backend)),
 		cancel:             cancel,
 		settings:           settings,
 		presenceSigner:     presenceSigner,
@@ -194,6 +194,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 		Generation:        event.Generation,
 		State:             sidecar.SidecarState(event.State),
 		Reason:            sidecar.SidecarStateReason(event.Reason),
+		IdleLocked:        event.IdleLocked,
 		GroupId:           idOf(event.GroupId),
 		SidecarId:         idOf(event.SidecarId),
 		RepoId:            idOf(event.RepoId),

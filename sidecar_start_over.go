@@ -6,10 +6,10 @@
 // starts fresh, and after it offered the recovery code first. The screen is the app's; this file binds only the call.
 //
 // The core does the work (sidecar/identity_start_over.go). It refuses unless this Sidecar's network lost its
-// keychain while the instance stayed open and is the signed-in person's own, for a team is one network of several people;
-// moves the old sealed files out of the live network, keeps them until that person's new enrollment commits and then
-// removes them, and never revokes the old device. The answer's Value is
-// the old device's sidecar_id, for "Revoke the old device" on another of the person's devices. The state listeners
+// keychain, alone or with the instance's whole key store, and is the signed-in person's own, for a team is one network of
+// several people; leaves every other network as it is; moves the old sealed files out of the live network, keeps them
+// until that person's new enrollment commits and then removes them, and never revokes the old device. The answer's Value
+// is the old device's sidecar_id, for "Revoke the old device" on another of the person's devices. The state listeners
 // then read unenrolled with no reason, and EnrollWithDevice enrolls this phone as a new device of the same network.
 //
 // The call is the person's confirmed act in the app's UI (D-CORE-13), so the core gets SidecarActConfirmed with no
@@ -35,8 +35,6 @@ const (
 	SidecarCodeStartOverLocked = "START_OVER_LOCKED"
 	// The instance's store failed; starting over would not mend it.
 	SidecarCodeStartOverStoreFailed = "START_OVER_STORE_FAILED"
-	// The whole instance's key store is lost, a case start over does not cover (§5.9's whole-instance rule).
-	SidecarCodeStartOverInstanceLost = "START_OVER_INSTANCE_LOST"
 	// This device was revoked: a revoked device does not start over.
 	SidecarCodeStartOverRevoked = "START_OVER_REVOKED"
 	// The core refused the act's origin. An app's confirmed call never meets it.
@@ -106,8 +104,6 @@ func sidecarStartOverResultOf(started *sidecar.SidecarStartOverResult, err error
 		code = SidecarCodeStartOverLocked
 	case errors.Is(err, sidecar.ErrSidecarStoreFailed):
 		code = SidecarCodeStartOverStoreFailed
-	case errors.Is(err, sidecar.ErrSidecarKeystoreLost):
-		code = SidecarCodeStartOverInstanceLost
 	case errors.Is(err, sidecar.ErrSidecarRevoked):
 		code = SidecarCodeStartOverRevoked
 	case errors.Is(err, sidecar.ErrSidecarActMode):
