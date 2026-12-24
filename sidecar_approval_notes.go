@@ -123,6 +123,8 @@ const (
 	// member beside the id cut short, and the id alone where it has none; the
 	// member chose that name, so it never stands in a sentence
 	SidecarApprovalValueMember = "member"
+	// Of a kind that is none of these an app draws Text, and where that is empty, as
+	// a number's is, the field's whole Text: never an empty line.
 	// a line's alone: a named choice, whose Id is one of the SidecarApprovalWord*
 	// values, each with its words in localizations' approval_word_<id>
 	SidecarApprovalValueWord = "word"
@@ -185,6 +187,9 @@ type SidecarApprovalPage struct {
 	// what the request holds, and what of it only support asks for
 	Fields        *SidecarApprovalFieldList `json:"fields"`
 	SupportFields *SidecarApprovalFieldList `json:"support_fields"`
+	// the page, with a calendar write's cards, says all that the item's Text does, and
+	// this app has words for every id in it
+	Worded bool `json:"worded"`
 }
 
 // The notes in a list of their own, which an app may write to; empty for nil.

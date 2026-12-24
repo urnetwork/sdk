@@ -168,7 +168,7 @@ func TestSidecarApprovalPageLines(t *testing.T) {
 	}
 	for name, page := range map[string]*sidecar.ApprovalPage{"in the app": sent, "over ur": received} {
 		item := testApprovalRequest("send one")
-		item.Page = sidecarApprovalPageOf(page)
+		item.Page = sidecarApprovalPageOf(page, nil)
 		state := &sidecarApprovalsViewState{open: sidecarApprovalCardOf(item, map[sidecar.Id]string{own: "dana\nlaptop"})}
 		for range 2 {
 			detail := state.detail()
@@ -283,7 +283,7 @@ func TestSidecarApprovalPageReasons(t *testing.T) {
 	}
 	for name, page := range map[string]*sidecar.ApprovalPage{"in the app": sent, "over ur": reply.Items[0].Page} {
 		item := testApprovalRequest("")
-		item.Page = sidecarApprovalPageOf(page)
+		item.Page = sidecarApprovalPageOf(page, nil)
 		item.Calendar = sidecarCalendarCardsOf(testApprovalWarnedCards())
 		detail := sidecarApprovalCardOf(item, nil).detail
 		if got, want := testApprovalNoteLines(detail.Reasons), []string{"request_long|0||send.text holds 9 bytes", "of_a_later_core|0||a later reason"}; !slices.Equal(got, want) {
@@ -308,7 +308,7 @@ func TestSidecarApprovalPageReasons(t *testing.T) {
 	cards := testApprovalWarnedCards()
 	cards.Changed = "the calendar link changed"
 	moved.Calendar = sidecarCalendarCardsOf(cards)
-	moved.Page = sidecarApprovalPageOf(&sidecar.ApprovalPage{Reasons: []*sidecar.ApprovalNote{{Id: sidecar.ApprovalNoteCalendarLinkChanged, Text: cards.Changed}}})
+	moved.Page = sidecarApprovalPageOf(&sidecar.ApprovalPage{Reasons: []*sidecar.ApprovalNote{{Id: sidecar.ApprovalNoteCalendarLinkChanged, Text: cards.Changed}}}, nil)
 	if detail := sidecarApprovalCardOf(moved, nil).detail; !slices.Equal(testApprovalNoteLines(detail.Reasons), []string{"calendar_link_changed|0||the calendar link changed"}) {
 		t.Errorf("a moved link's reasons: %q", testApprovalNoteLines(detail.Reasons))
 	}
@@ -357,9 +357,112 @@ func TestSidecarApprovalClaimedPrice(t *testing.T) {
 	item.Page = sidecarApprovalPageOf(&sidecar.ApprovalPage{Lines: []*sidecar.ApprovalLine{
 		{Id: sidecar.ApprovalLineContent, Name: "send.text", Outside: true, Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineContent, Kind: sidecar.ApprovalValueContent, Text: claim}}},
 		{Id: sidecar.ApprovalLineBudget, Name: "budget.amount", Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineBudget, Kind: sidecar.ApprovalValueAmount, Number: 25_000_000_000, Text: "USD"}}},
-	}})
+	}}, nil)
 	connect.AssertEqual(t, testApprovalFieldLines(sidecarApprovalCardOf(item, nil).detail.Fields), []string{
 		"content(send.text) outside|content content=" + claim + "|" + claim, "budget(budget.amount)|amount budget=USD25000000000|$25.00"})
+}
+
+// The app draws no English block only where the page says all it does: the core's text stays on the item and the page in
+// every case, and each doubt, an older core's page among them, leaves Worded false.
+func TestSidecarApprovalWorded(t *testing.T) {
+	render := func() *sidecar.ApprovalRender {
+		return &sidecar.ApprovalRender{ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarActionDnsDelete, KindName: "dns_delete",
+			Fields: []*sidecar.ApprovalRenderField{{Name: "dns_name", Value: "old"}},
+			Lines: []*sidecar.ApprovalLine{{Id: sidecar.ApprovalLineRecordName, Name: "dns_name", Values: []*sidecar.ApprovalNoteValue{
+				{Id: sidecar.ApprovalLineRecordName, Kind: sidecar.ApprovalValueContent, Text: "old"}}}}}
+	}
+	request := func(render *sidecar.ApprovalRender) *sidecar.SidecarRequestItem {
+		return &sidecar.SidecarRequestItem{ApprovalId: render.ApprovalId, Render: render, Decisions: []string{SidecarDecisionApprove, SidecarDecisionDeny}}
+	}
+	whole := request(render())
+	unfinished := request(render())
+	unfinished.Render.Kind, unfinished.Render.KindName = sidecar.SidecarActionForward, "bridge_forward"
+	formless := request(render())
+	formless.Render.Lines = append(formless.Render.Lines, &sidecar.ApprovalLine{Name: "dns_later", Values: formless.Render.Lines[0].Values})
+	unknown := request(render())
+	unknown.Render.Meanings = []*sidecar.ApprovalNote{{Id: "of_a_later_core", Text: "a later sentence"}}
+	refused := request(render())
+	refused.Refused = "this device will not render it"
+	pageless := sidecarRequestItemOf(request(render()))
+	pageless.Page = nil
+	older := sidecarRequestItemOf(request(render()))
+	sent := &sidecar.ApprovalPage{}
+	if err := json.Unmarshal([]byte(`{"subject":"old","lines":[{"id":"record_name","name":"dns_name","values":[{"id":"record_name","kind_id":"content","text":"old"}]}]}`), sent); err != nil {
+		t.Fatal(err)
+	}
+	older.Page = sidecarApprovalPageOf(sent, nil)
+	for name, check := range map[string]struct {
+		item *SidecarApprovalItem
+		want bool
+	}{
+		"whole": {sidecarRequestItemOf(whole), true}, "unfinished": {sidecarRequestItemOf(unfinished), false}, "formless": {sidecarRequestItemOf(formless), false},
+		"unknown": {sidecarRequestItemOf(unknown), false}, "refused": {sidecarRequestItemOf(refused), false}, "pageless": {pageless, false}, "older": {older, false},
+		"admission": {&SidecarApprovalItem{Kind: SidecarApprovalKindAdmission, Text: "let it in"}, false},
+	} {
+		if detail := sidecarApprovalCardOf(check.item, nil).detail; detail.Worded != check.want || detail.Text == "" || detail.Text != sidecarShownText(check.item.Text) {
+			t.Errorf("%s: worded %t, the text %q", name, detail.Worded, detail.Text)
+		}
+	}
+	// a calendar write is worded by its cards, as this app reads them
+	cards := testApprovalWarnedCards()
+	page := &sidecar.ApprovalPage{Finished: true, Cards: true, Lines: whole.Render.Lines}
+	if sidecarApprovalPageOf(page, nil).Worded || sidecarApprovalPageOf(page, cards).Worded {
+		t.Error("a calendar write without its cards, or with an older sentence on one, is worded")
+	}
+	cards.Events[0].Flags = cards.Events[0].Flags[:1]
+	if !sidecarApprovalPageOf(page, cards).Worded {
+		t.Error("a calendar write with its cards is not worded")
+	}
+}
+
+// The card in a run has the parts of the request's page beside its text, and says when they hold all of it: not for an
+// event without a page, with one this app cannot read or with members left out. The text stays in every case.
+func TestSidecarThreadApprovalPage(t *testing.T) {
+	line := func(id string, name string, text string) *sidecar.ApprovalLine {
+		return &sidecar.ApprovalLine{Id: id, Name: name, Values: []*sidecar.ApprovalNoteValue{{Id: id, Kind: sidecar.ApprovalValueContent, Text: text}}}
+	}
+	hash := line(sidecar.ApprovalLineContentHash, "body_sha256", "4242")
+	hash.Support = true
+	page := &sidecar.ApprovalPage{Subject: "old\u202e", Finished: true, Template: true, Uses: 3,
+		Meanings: []*sidecar.ApprovalNote{{Id: sidecar.ApprovalNoteDoesDeleteRecord, Text: "it deletes it"}},
+		Warnings: []*sidecar.ApprovalNote{{Id: sidecar.ApprovalNoteRequestHighRisk, Text: "high risk"}},
+		Lines:    []*sidecar.ApprovalLine{line(sidecar.ApprovalLineRecordName, "dns_name", "old"), hash},
+	}
+	encoded, err := json.Marshal(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := func(rest string) *SidecarThreadApprovalView {
+		facts := foldSidecarThreadOn(foldSidecarThread(), `{"type":"approval_pending","approvalId":"p1","kind":"dns_delete","text":"dns_delete: old"`+rest+`}`).facts
+		if len(facts.waiting) != 1 {
+			t.Fatalf("%d wait after %s", len(facts.waiting), rest)
+		}
+		return facts.waiting[0].Approval
+	}
+	shown := pending(`,"page":` + string(encoded))
+	if !shown.Worded || shown.Shortened || shown.Text != "dns_delete: old" || shown.Subject != "old" || !shown.Template || shown.UseCount != 3 {
+		t.Errorf("the card is %+v", *shown)
+	}
+	checkSidecarTestLines(t, "its fields", testApprovalFieldLines(shown.Fields), []string{"record_name(dns_name)|content record_name=old|old"})
+	checkSidecarTestLines(t, "for support", testApprovalFieldLines(shown.SupportFields), []string{"content_hash(body_sha256)|content content_hash=4242|4242"})
+	checkSidecarTestLines(t, "what it does", testApprovalNoteLines(shown.Meanings), []string{"does_delete_record|0||it deletes it"})
+	checkSidecarTestLines(t, "its warnings", testApprovalNoteLines(shown.Warnings), []string{"request_high_risk|0||high risk"})
+	for name, rest := range map[string]string{
+		"no page":       "",
+		"unreadable":    `,"page":"later"`,
+		"half readable": `,"page":{"finished":true,"subject":"old","lines":7}`,
+		"left out":      `,"omitted":5000000,"page":` + string(encoded),
+		"a calendar":    `,"page":{"finished":true,"cards":true}`,
+		"older":         `,"page":{"subject":"old"}`,
+	} {
+		card := pending(rest)
+		if card.Worded || card.Text != "dns_delete: old" || card.Fields == nil || card.SupportFields == nil || card.Meanings == nil || card.Warnings == nil || card.Reasons == nil {
+			t.Errorf("%s: the card is %+v", name, *card)
+		}
+		if name == "half readable" && card.Subject != "" {
+			t.Errorf("a page that does not read left %q", card.Subject)
+		}
+	}
 }
 
 // Two requests of one kind can be told apart in the list: each row says what it is about, whole and without what turns

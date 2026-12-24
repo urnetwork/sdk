@@ -115,12 +115,14 @@ type sidecarThreadEvent struct {
 	LeftOpen     []sidecarThreadLeft    `json:"leftOpen"`
 	Remembered   []sidecarThreadLearned `json:"remembered"`
 
-	ApprovalId string   `json:"approvalId"`
-	Kind       string   `json:"kind"`
-	Text       string   `json:"text"`
-	Tainted    bool     `json:"tainted"`
-	Evidence   []string `json:"evidence"`
-	State      string   `json:"state"`
+	ApprovalId string `json:"approvalId"`
+	Kind       string `json:"kind"`
+	Text       string `json:"text"`
+	// the core's page of the request
+	Page     json.RawMessage `json:"page"`
+	Tainted  bool            `json:"tainted"`
+	Evidence []string        `json:"evidence"`
+	State    string          `json:"state"`
 	// the device's own check decided
 	Auto json.RawMessage `json:"auto"`
 	Note string          `json:"note"`
