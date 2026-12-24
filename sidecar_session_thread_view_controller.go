@@ -36,9 +36,8 @@ package sdk
 //	          composer may offer, for any agent: nothing before the thread has opened,
 //	          so keep the composer's place. LinkErrorId says why nothing follows, also when the
 //	          record is shown; Refresh tries again. Incomplete is one quiet line, that
-//	          earlier messages are not here yet. On ur.io, which has no SidecarHarness,
-//	          the thread itself takes Prompt, Steer, FollowUp, Abort and RespondUi for
-//	          such an agent (sidecar_harness_page.go).
+//	          earlier messages are not here yet. Say, StopTurn and AnswerDialog tell such
+//	          an agent something, and Snapshot.Told what became of it.
 //	output    A tool's row has the end of its output. ReadOutput reads any part of
 //	          the whole, into Snapshot.Output.
 //
@@ -120,6 +119,11 @@ type SidecarThreadSnapshot struct {
 	LinkErrorId string `json:"link_error_id"`
 	// what the person can tell the agent
 	Can *SidecarThreadCan `json:"can"`
+	// what became of it: Say, StopTurn and AnswerDialog (sidecar_session_thread_tell.go)
+	Told *SidecarThreadTold `json:"told"`
+	// the session's files can be opened on its own device alone, as SidecarSessionJoin says it: offer no file, change or
+	// editor of it
+	FilesElsewhere bool `json:"files_elsewhere"`
 
 	List  *SidecarListWindow    `json:"list"`
 	Rows  *SidecarThreadRowList `json:"rows"`
@@ -208,6 +212,8 @@ type sidecarThreadState struct {
 	pages    sidecarThreadRecordFacts
 	atNewest bool
 	output   *SidecarThreadOutput
+	// the devices that can answer an approval (sidecar_session_thread_answer.go)
+	answerDevices sidecarAnswerDevices
 	// the thread was opened once. Until then nothing says whether there is an agent
 	// to tell anything
 	isOpen bool
@@ -215,6 +221,9 @@ type sidecarThreadState struct {
 	linkErrorId string
 	isBehind    bool
 	promptOnly  bool
+	told        SidecarThreadTold
+
+	filesElsewhere bool
 }
 
 // See SidecarThreadCan. An agent that closed is told nothing.
@@ -245,6 +254,11 @@ type SidecarSessionThreadViewController struct {
 	// the rest is the goroutine's own: the read of events, and of an output
 	follows sidecarViewAsks
 	outputs sidecarViewAsks
+	says    sidecarViewSends
+	stops   sidecarViewSends
+	// the devices that can answer an approval, and the approval they were read for
+	answers    sidecarViewAsks
+	answersFor string
 	// the thread began, and has all events up to after, unless some were missed
 	began  bool
 	missed bool
@@ -329,6 +343,7 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		heldWindow = &held.window
 	}
 	rows := NewSidecarThreadRowList()
+	told := state.told
 	snapshot := &SidecarThreadSnapshot{
 		Version:          nowVersion,
 		AgentId:          self.agentId,
@@ -337,6 +352,8 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		Follow:           state.follow,
 		LinkErrorId:      state.linkErrorId,
 		Can:              state.can(),
+		Told:             &told,
+		FilesElsewhere:   state.filesElsewhere,
 		List:             sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:             rows,
 		Texts:            sidecarTextEditsOf(&state.window, heldWindow),
@@ -353,7 +370,9 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		Incomplete:       state.pages.incomplete || state.isBehind,
 		Output:           state.output,
 	}
-	snapshot.Waiting.addAll(state.facts.waiting...)
+	for _, row := range state.facts.waiting {
+		snapshot.Waiting.Add(state.waitingRowOf(row))
+	}
 	snapshot.Steering.addAll(state.facts.steering...)
 	snapshot.FollowUp.addAll(state.facts.followUp...)
 	snapshot.Waits.addAll(state.facts.waits...)
@@ -480,6 +499,7 @@ func (self *SidecarSessionThreadViewController) setOutput(output *SidecarThreadO
 func (self *SidecarSessionThreadViewController) start() {
 	self.askedOnline = false
 	self.failures = 0
+	self.answersFor = ""
 	self.hold.begin()
 	self.open()
 }
@@ -560,6 +580,9 @@ func (self *SidecarSessionThreadViewController) open() {
 			state.linkErrorId = opened.start.linkErrorId
 			state.isBehind = opened.start.isBehind
 			state.promptOnly = opened.start.promptOnly
+			if linked, ok := self.source.(interface{ areFilesElsewhere() bool }); ok {
+				state.filesElsewhere = linked.areFilesElsewhere()
+			}
 		})
 		if opened.events.gap {
 			// its newest events are gone already, so it is asked again more slowly
@@ -577,6 +600,7 @@ func (self *SidecarSessionThreadViewController) open() {
 			// the page reads these rows with the record's, so that both come at once
 			changes := self.live.apply(opened.events.events)
 			self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+			self.readAnswerDevices()
 			first := !self.began
 			self.began = true
 			self.missed = false
@@ -716,6 +740,7 @@ func (self *SidecarSessionThreadViewController) applied(changes *sidecarThreadCh
 		}
 	}
 	self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+	self.readAnswerDevices()
 }
 
 // Reads what is shown again with the network, once for each time the thread is

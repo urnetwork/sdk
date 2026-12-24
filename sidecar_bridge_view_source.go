@@ -58,6 +58,10 @@ func (self *sidecarBridgeCoreSource) deviceId() string {
 	return ""
 }
 
+func (self *sidecarBridgeCoreSource) tellsOthers() bool {
+	return true
+}
+
 func (self *sidecarBridgeCoreSource) disclosure(ctx context.Context) (*SidecarDisclosureText, bool, error) {
 	args := *self.owner.computeArgs()
 	args.ctx = ctx

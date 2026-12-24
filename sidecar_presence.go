@@ -37,15 +37,6 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-var (
-	// The app has no presence signer, so another device approves: an act the log covers is not signed here.
-	errSidecarPresenceNoSigner = errors.New("this app holds no presence key, so another device approves")
-	// The person refused the presence check, or the key failed: SignWithPresence answered "".
-	errSidecarPresenceRefused = errors.New("the presence check was refused")
-	// SignWithPresence answered something that is no base64 of an encoded WebAuthnEvidence naming a key.
-	errSidecarPresenceEvidence = errors.New("the presence key's answer is no WebAuthnEvidence")
-)
-
 // Why a presence check of the person's did not pass, or stands (SidecarApprovalsSnapshot.OutcomePresenceId and its like).
 // Keep these untyped so gomobile exports them on every app platform.
 const (
@@ -102,23 +93,6 @@ type sidecarActSigner interface {
 type sidecarStandingSigner interface {
 	// a SidecarPresenceKey* value, and the key it would ask for when that is SidecarPresenceKeyOk
 	standing() (statusId string, keyId []byte)
-}
-
-// An error that says why the person's check did not pass.
-type sidecarPresenceFailure interface {
-	error
-	// a SidecarPresenceKey* value
-	presenceId() string
-}
-
-// Why the check that ended in err did not pass, a SidecarPresenceKey* value; "" for an error of another kind, and where
-// the app's signer does not say.
-func sidecarPresenceIdOf(err error) string {
-	var failure sidecarPresenceFailure
-	if errors.As(err, &failure) {
-		return failure.presenceId()
-	}
-	return ""
 }
 
 // A signer that needs the core it signs for, given once as the Sidecar opens.

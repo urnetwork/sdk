@@ -50,7 +50,7 @@ func TestPageControllersPlanReadsTheWorkersHarness(t *testing.T) {
 	owner := sdk.NewSidecarOfPage(t.Context(), local)
 	defer owner.Close()
 	open := func(agentId sidecar.Id, runId sidecar.Id) *pageControllerCalls {
-		calls := pageControllerOpeners["runPlan"].open(owner, pageControllerArgs{"agent_id": agentId.String(), "run_id": runId.String()})
+		calls := pageControllerOpeners["runPlan"].open(t.Context(), owner, pageControllerArgs{"agent_id": agentId.String(), "run_id": runId.String()})
 		t.Cleanup(calls.lifecycle.Close)
 		calls.lifecycle.Start()
 		return calls

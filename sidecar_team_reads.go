@@ -15,28 +15,10 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
-	"time"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
-
-// The switcher displays only this person's own memberships. Roles here are server labels.
-type sidecarTeamNetwork struct {
-	NetworkId   *Id     `json:"network_id"`
-	NetworkName *string `json:"network_name"`
-	Role        string  `json:"role"`
-	Tier        string  `json:"tier"`
-}
-
-// A successful empty list differs from a refusal.
-type sidecarTeamNetworksAnswer struct {
-	Version int32 `json:"v"`
-	sidecarTeamRefusal
-	Networks *[]*sidecarTeamNetwork `json:"networks,omitempty"`
-	More     bool                   `json:"more,omitempty"`
-}
 
 // Networks lists the signed-in person's own networks as JSON, or a coded refusal.
 // It reads no administrative directory, switches no network and schedules no refresh.
@@ -51,23 +33,12 @@ func (self *SidecarTeam) Networks() (string, error) {
 		if refusal != nil {
 			return refuse(refusal)
 		}
-		var result struct {
-			Networks []*sidecarTeamNetwork `json:"networks"`
-			More     bool                  `json:"more"`
-		}
+		var result teamReadNetworks
 		if refusal := read.get(ctx, false, &result); refusal != nil {
 			return refuse(refusal)
 		}
-		if result.Networks == nil {
+		if !result.whole() {
 			return refuse(teamReadMalformed())
-		}
-		seen := map[[16]byte]bool{}
-		for _, network := range result.Networks {
-			if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
-				!sidecarTeamRoleValid(network.Role) || (network.Tier != "free" && network.Tier != "pro" && network.Tier != "team") {
-				return refuse(teamReadMalformed())
-			}
-			seen[network.NetworkId.id] = true
 		}
 		encoded, err := sidecarTeamJson(&sidecarTeamNetworksAnswer{Version: 1, sidecarTeamRefusal: sidecarTeamRefusal{Ok: true},
 			Networks: &result.Networks, More: result.More})
@@ -84,37 +55,6 @@ type sidecarTeamRead struct {
 	expected *Id
 	// State can cache a settings answer only with a nonblocking signed-head check.
 	forState bool
-}
-
-// Only nonzero identities can bind this read.
-func teamReadId(id *Id) bool {
-	return id != nil && id.id != ([16]byte{})
-}
-
-// The server verifies the sign-in. Reject obvious non-person credentials before dispatch,
-// using the same exclusions as requirePersonNetworkSignIn. An absent member claim selects
-// the implicit member for the account read (identity_recover.go), never administrative access.
-func teamReadPerson(byJwt string) (*sidecarTeamCredential, *Id) {
-	claims, ok := unverifiedCredentialClaims(byJwt)
-	if !ok || claims["client_id"] != nil || claims["device_id"] != nil || claims["api_key_id"] != nil {
-		return nil, nil
-	}
-	for _, name := range []string{"strict_exp", "guest_mode", "lag_guest"} {
-		if flag, set := claims[name]; set && flag != false {
-			return nil, nil
-		}
-	}
-	credential := sidecarTeamCredentialOf(byJwt)
-	if !teamReadId(credential.networkId) || !teamReadId(credential.userId) {
-		return nil, nil
-	}
-	if _, explicit := claims["member_id"]; explicit {
-		if !teamReadId(credential.memberId) {
-			return nil, nil
-		}
-		return credential, credential.memberId
-	}
-	return credential, credential.userId
 }
 
 // Pin the sign-in, installed GET, original SDK handle and its selected backend together.
@@ -174,11 +114,6 @@ func teamReadUnavailable() *sidecarTeamRefusal {
 // The daemon the Sidecar is attached to is too old for this read.
 func teamReadUnsupported() *sidecarTeamRefusal {
 	return &sidecarTeamRefusal{Code: SidecarErrorUnsupported, Message: "the ur daemon this app uses does not serve this read yet: update it"}
-}
-
-// The API supplied an incomplete or inconsistent answer.
-func teamReadMalformed() *sidecarTeamRefusal {
-	return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the team route returned an invalid answer"}
 }
 
 // Pins the local config or the signed head read from the selected desktop daemon.
@@ -422,32 +357,9 @@ func (self *sidecarTeamRead) detachedScope() *sidecarTeamMemberRead {
 	return &check
 }
 
-// Only fields named by the server's GetNetworkTeamSettingsResult. Required
-// pointers distinguish a missing answer from a disabled feature or zero seats.
-type teamReadSettings struct {
-	Idp *struct {
-		Connected   *bool                  `json:"connected"`
-		SsoRequired *bool                  `json:"sso_required"`
-		Providers   []*sidecarTeamProvider `json:"providers"`
-		More        bool                   `json:"more"`
-	} `json:"idp"`
-	Scim *struct {
-		Enabled *bool `json:"enabled"`
-	} `json:"scim"`
-	Domains []*struct {
-		Domain     string     `json:"domain"`
-		Verified   *bool      `json:"verified"`
-		TxtName    *string    `json:"txt_name"`
-		TxtValue   *string    `json:"txt_value"`
-		VerifyTime *time.Time `json:"verify_time,omitempty"`
-		CheckTime  *time.Time `json:"check_time,omitempty"`
-		FailTime   *time.Time `json:"fail_time,omitempty"`
-	} `json:"domains"`
-	MoreDomains bool `json:"more_domains"`
-	Seats       *struct {
-		Paid *int64 `json:"paid"`
-		Used *int64 `json:"used"`
-	} `json:"seats"`
+// The settings are read for this device's own member alone, so by the Team of a Sidecar.
+func (self *SidecarTeam) readsSettings() bool {
+	return self.owner != nil
 }
 
 // Finish after the ordinary reads. A failed settings read leaves those parts usable.
@@ -468,56 +380,4 @@ func (self *SidecarTeam) prepareSettings(ctx context.Context, api *Api, expected
 		state.current, state.follow = read.cachedCheck()
 		return nil
 	}
-}
-
-// Replace the previous inventory atomically. Keep the last added provider's
-// original fields if still present. The session's SCIM URL has no enrollment
-// or API stamp. Only project the enabled flag the scoped GET supplies.
-// DNS contributes ACME and DKIM routing data. Settings decide verification.
-func (self *teamReadSettings) project(state *sidecarTeamState) bool {
-	source := self.Idp
-	if source == nil || source.Connected == nil || source.SsoRequired == nil || source.Providers == nil ||
-		*source.Connected != (len(source.Providers) > 0) || self.Scim == nil || self.Scim.Enabled == nil ||
-		self.Domains == nil || self.Seats == nil || self.Seats.Paid == nil || *self.Seats.Paid < 0 ||
-		self.Seats.Used == nil || *self.Seats.Used < 0 {
-		return false
-	}
-	idp := &sidecarTeamIdp{Connected: source.Connected, SsoRequired: source.SsoRequired, Providers: &source.Providers, More: source.More}
-	seen := map[[16]byte]bool{}
-	for _, provider := range source.Providers {
-		if provider == nil || !teamReadId(provider.IdpId) || seen[provider.IdpId.id] ||
-			strings.TrimSpace(provider.Issuer) == "" || provider.ClientId == "" ||
-			(provider.ClientAuth != "private_key_jwt" && provider.ClientAuth != "client_secret") {
-			return false
-		}
-		seen[provider.IdpId.id] = true
-		if idp.IdpId == nil || state.Idp != nil && state.Idp.IdpId != nil && state.Idp.IdpId.Cmp(provider.IdpId) == 0 {
-			idp.IdpId, idp.Issuer, idp.ClientId, idp.ClientAuth = provider.IdpId, provider.Issuer, provider.ClientId, provider.ClientAuth
-		}
-	}
-	scim := &sidecarTeamScim{On: *self.Scim.Enabled, Enabled: self.Scim.Enabled}
-	byName := map[string]*sidecarTeamDomain{}
-	for _, row := range self.Domains {
-		if row == nil || strings.TrimSpace(row.Domain) == "" || row.Verified == nil ||
-			row.TxtName == nil || row.TxtValue == nil || byName[row.Domain] != nil {
-			return false
-		}
-		byName[row.Domain] = &sidecarTeamDomain{Domain: row.Domain, Verified: *row.Verified,
-			TxtName: *row.TxtName, TxtValue: *row.TxtValue, VerifyMillis: sidecarTeamMillis(row.VerifyTime),
-			CheckMillis: sidecarTeamMillis(row.CheckTime), FailMillis: sidecarTeamMillis(row.FailTime)}
-	}
-	if state.Dns != nil {
-		for _, dns := range sidecarTeamDomainsOf(state.Dns.CustomDomains, nil) {
-			domain := byName[dns.Domain]
-			if domain == nil {
-				byName[dns.Domain] = dns
-			} else if domain.Verified {
-				domain.AcmeChallengeTarget, domain.DkimCnames = dns.AcmeChallengeTarget, dns.DkimCnames
-			}
-		}
-	}
-	state.Idp, state.Scim = idp, scim
-	state.MoreDomains, state.Domains = self.MoreDomains, sidecarTeamDomainsOf(nil, byName)
-	state.Seats = &sidecarTeamSeats{Paid: *self.Seats.Paid, Used: *self.Seats.Used}
-	return true
 }

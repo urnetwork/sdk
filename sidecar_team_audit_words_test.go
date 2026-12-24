@@ -71,7 +71,38 @@ func TestTeamAuditWords(t *testing.T) {
 	}
 }
 
-// The server's source beside this one says the same words as the list above, so a
+// The row says of a failure that it failed, and of no other result: not of one
+// that the word tells, of one that is no failure, or of one that nobody knows.
+func TestTeamAuditFailures(t *testing.T) {
+	for _, each := range []struct {
+		action string
+		result string
+		failed bool
+	}{
+		{"tls.custom", "tls_custom_ca_refused", true},
+		{"dns.custom_host_caa", "custom_host_caa_exposed", true},
+		{"auth_key.create", "ok", false},
+		{"dns.quota_withhold", "withheld", false},
+		{"tls.custom", "tls_custom_renewal_due", false},
+		{"tls.custom", "tls_custom_queue_stalled", false},
+		{"tls.custom", "tls_custom_superseded", false},
+		{"dns.custom_host_add", "weak_mode", false},
+		{"auth_key.create", "a_result_of_tomorrow", false},
+	} {
+		row := sidecarTeamAuditRowOf(&sidecarTeamAdminEvent{Action: each.action, Result: each.result}, nil, nil)
+		if row.ResultFailed != each.failed || row.ResultId != each.result {
+			t.Errorf("%s %s: failed %t, %q", each.action, each.result, row.ResultFailed, row.ResultId)
+		}
+	}
+}
+
+// Results of the server that are no failure.
+var testTeamAuditServerResults = strings.Fields(`
+	ok withheld released listed weak_mode tls_account_rollover_due
+	tls_custom_renewal_due tls_custom_renewal_late tls_custom_one_orderer tls_custom_queue_stalled
+`)
+
+// The server's source beside this one says the same words as the lists above, so a
 // new one is noticed here.
 func TestTeamAuditWordsOfTheServer(t *testing.T) {
 	const server = "../server"
@@ -81,6 +112,7 @@ func TestTeamAuditWordsOfTheServer(t *testing.T) {
 	constant := regexp.MustCompile(`(?m)^\s*(?:const )?(?:Admin|admin|closeAdmin)EventAction\w+ *= *"([^"]+)"`)
 	statements := regexp.MustCompile(`(?s)configLogEffectTypes = map\[bridge\.SignedType\]bool\{(.*?)\n\}`)
 	statement := regexp.MustCompile(`SignedType_SIGNED_([A-Z_]+): *true`)
+	result := regexp.MustCompile(`(?m)^\s*(?:const )?(?:Admin|admin|closeAdmin)EventResult\w+ *= *"([^"]+)"`)
 	mail := regexp.MustCompile(`mailDns(?:Target)?Event\(ctx, tx, [\w.]+, "([a-z.]+)"`)
 	found := []string{"config.tick"}
 	for _, pattern := range []string{"model/*.go", "controller/*.go", "sidecarrestore/*.go", "scim/*.go"} {
@@ -100,6 +132,12 @@ func TestTeamAuditWordsOfTheServer(t *testing.T) {
 				// the prefix of the statements
 				if action := string(match[1]); action != "config." {
 					found = append(found, action)
+				}
+			}
+			for _, match := range result.FindAllSubmatch(source, -1) {
+				// the prefix of a certificate's reasons
+				if each := string(match[1]); each != "tls_custom_" && sidecarTeamAuditFailures[each] == slices.Contains(testTeamAuditServerResults, each) {
+					t.Errorf("the server writes the result %s: say here whether it is a failure", each)
 				}
 			}
 			for _, match := range mail.FindAllSubmatch(source, -1) {

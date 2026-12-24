@@ -1,0 +1,24 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+import "github.com/urnetwork/sidecar"
+
+// The page of a device that waits to be let in, for the person signed in to api. Close it with the page.
+func (self *Sidecar) OpenWaitingViewController(api *Api) *SidecarWaitingViewController {
+	return newSidecarWaitingViewController(self.ctx, &sidecarWaitingCoreSource{owner: self}, newSidecarAccountRowsMember(api), defaultSidecarWaitingSettings())
+}
+
+// Whether the page of a device that waits is the one to show, and who can let it in, as far as that is known. A device that
+// was let in while it recovers by code needs the code once more. A daemon answers for itself.
+func (self *Sidecar) waitsToBeLetIn() (waits bool, byId string) {
+	local, _ := self.backends()
+	if local == nil {
+		return false, ""
+	}
+	waiting := local.Waiting()
+	if waiting.State == sidecar.SidecarWaitWaiting {
+		return true, sidecarWaitingById(waiting.Admission)
+	}
+	return waiting.State == sidecar.SidecarWaitAdmitted && waiting.Recovery != nil, ""
+}

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // §18.5's bound search types (SDK-M10-01; R-SDK-13, D-SDK-22): the query an app asks, the hits and progress a search
 // streams, a repo's status and the indexer a remote search names. Each crosses gobind, and as json the C ABI and js

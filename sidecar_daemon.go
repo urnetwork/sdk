@@ -160,6 +160,9 @@ type SidecarDaemonSnapshot struct {
 	Background string `json:"background"`
 	// Why the last SetBackground did nothing. Another clears it.
 	BackgroundError string `json:"background_error"`
+	// The Reason that Support's form names to the URnetwork team: the one that keeps the person signed in now from
+	// their sidecar, also while it starts again. "" with one, before the first is known, and while nobody is signed in.
+	HelpReasonId string `json:"help_reason_id"`
 }
 
 // Told that the snapshot changed, on a Go thread, bursts told once.
@@ -317,7 +320,9 @@ type SidecarDaemon struct {
 	stateLock sync.Mutex
 	snapshot  SidecarDaemonSnapshot
 	attached  *sidecarDaemonAttached
-	closed    bool
+	// whose HelpReasonId the snapshot has
+	helpIdentity sidecarDaemonIdentity
+	closed       bool
 	// Retry was pressed since the last look: a daemon that would not stay up is started again
 	retried bool
 	starter SidecarDaemonStarter
@@ -1107,6 +1112,21 @@ func (self *sidecarDaemonAttached) stays(identity sidecarDaemonIdentity, look *s
 	return sidecarDaemonMayReturn(look.reason)
 }
 
+// The snapshot's HelpReasonId for the person of identity, zero for nobody.
+func (self *SidecarDaemon) helpReasonWithLock(identity sidecarDaemonIdentity, snapshot *SidecarDaemonSnapshot) string {
+	same := self.helpIdentity == identity
+	self.helpIdentity = identity
+	switch {
+	case self.attached != nil || identity == sidecarDaemonIdentity{}:
+		return ""
+	case snapshot.State == SidecarDaemonStateUnavailable:
+		return snapshot.Reason
+	case same:
+		return snapshot.HelpReasonId
+	}
+	return ""
+}
+
 // Takes a look's result: attaches, keeps or ends the Sidecar, and publishes.
 func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 	identity, _ := self.identity()
@@ -1145,6 +1165,7 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 				snapshot.forget()
 			}
 		}
+		snapshot.HelpReasonId = self.helpReasonWithLock(identity, snapshot)
 		return true
 	})
 	if ended != nil {

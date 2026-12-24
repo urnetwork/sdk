@@ -130,6 +130,12 @@ func (self *testAppRole) says(stateId string, reasonId string) {
 	self.tells()
 }
 
+// The core says all of this of itself now.
+func (self *testAppRole) saysAll(core sidecarAppCore) {
+	self.platform.settledSet(func() { self.said = core })
+	self.tells()
+}
+
 // The core says that something of its state changed.
 func (self *testAppRole) tells() {
 	var changed func()
@@ -1871,6 +1877,100 @@ func TestSidecarAppHostAsksWhoSignsInOnceTheNetworkIsBack(t *testing.T) {
 		host.SetOffline(false)
 		count, _ = host.platform.guestRead()
 		connect.AssertEqual(t, count, 2)
+	})
+}
+
+// Nobody started the network: the page that does is offered and no screen runs. Once a log stands this device's own
+// client takes over from the account's, once.
+func TestSidecarAppHostSetsUpTheNetwork(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		connect.AssertEqual(t, role.called(), "forwarding front clock")
+		connect.AssertEqual(t, host.state(), "online")
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.parentClientId = testAppClientId
+		say := func(stateId string, start string, parentClientId string) {
+			core.stateId, core.start, core.parentClientId = stateId, start, parentClientId
+			role.saysAll(core)
+		}
+		say("online", SidecarNetworkStartAbsent, testAppClientId)
+		connect.AssertEqual(t, host.state(), "set_up")
+		snapshot := host.GetSnapshot()
+		if snapshot.Runs || snapshot.Shows || snapshot.Forgets || snapshot.CanRetry || host.app() == nil {
+			t.Fatalf("a network nobody started shows %+v", *snapshot)
+		}
+		say("offline", SidecarNetworkStartAsked, "")
+		connect.AssertEqual(t, host.state(), "set_up asked")
+		connect.AssertEqual(t, role.called(), "")
+		// a locked one says so first
+		say("locked", SidecarNetworkStartAsked, "")
+		connect.AssertEqual(t, host.GetSnapshot().StateId, "starting")
+		role.called()
+		say("online", SidecarNetworkStartReturn, "")
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, role.called(), "enroll")
+		say("online", SidecarNetworkStartReturn, "")
+		connect.AssertEqual(t, role.called(), "")
+		say("online", "", testAppClientId)
+		role.enrolls[0](&SidecarResult{Ok: true, Value: "a-sidecar"}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, role.called(), "")
+	})
+}
+
+// A network that runs and this device isn't in: the page that waits is offered, and no screen acts until it is let in.
+func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		core := newTestAppCore(testAppMemberId, "offline", "")
+		core.parentClientId, core.waiting = testAppClientId, true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting")
+		snapshot := host.GetSnapshot()
+		if snapshot.Runs || snapshot.Shows || snapshot.Forgets || snapshot.CanRetry || host.app() == nil {
+			t.Fatalf("a device that waits shows %+v", *snapshot)
+		}
+		core.waitingBy = SidecarWaitingByAdmin
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting admin")
+		// nobody started the network after all
+		core.start = SidecarNetworkStartAbsent
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "set_up")
+		core.start, core.waiting, core.stateId = "", false, "online"
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "online")
+	})
+}
+
+// A return that was refused leaves the device as it runs, and is asked again as the person comes back.
+func TestSidecarAppHostAsksAgainForItsOwnClient(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.start = SidecarNetworkStartReturn
+		host.SetForeground(true)
+		role := host.openedWith(core)
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		role.enrolls[0](nil, errors.New("no answer"))
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, role.called(), "")
+		host.SetForeground(false)
+		host.SetForeground(true)
+		connect.AssertEqual(t, role.called(), "back front clock enroll")
+	})
+}
+
+// A start that was cut goes on with the client it has, whoever of its sign-ins the person came back with.
+func TestSidecarAppHostACutStartKeepsItsClient(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.platform.phone.setEnrolledUnder(testAppOtherInstance, testAppOtherClientId)
+		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.start = SidecarNetworkStartAsked
+		host.SetForeground(true)
+		role := host.openedWith(core)
+		connect.AssertEqual(t, role.called(), "forwarding front clock")
+		connect.AssertEqual(t, host.state(), "set_up asked")
 	})
 }
 

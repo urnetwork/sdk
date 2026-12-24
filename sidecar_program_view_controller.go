@@ -30,6 +30,7 @@ const (
 	SidecarProgramActRun        = "run"
 	SidecarProgramActUnschedule = "unschedule"
 	SidecarProgramActRevoke     = "revoke"
+	SidecarProgramActNarrow     = "narrow"
 	SidecarProgramActAttempts   = "attempts"
 	SidecarProgramActNotify     = "notify"
 )
@@ -59,6 +60,7 @@ type sidecarProgramSource interface {
 	stop(ctx context.Context) error
 	unschedule(ctx context.Context) error
 	revoke(ctx context.Context, shareId string) error
+	narrow(ctx context.Context, shareId string) error
 	setSingleAttempt(ctx context.Context, version string, singleAttempt bool) error
 	// answers what the core has then
 	setNotifies(ctx context.Context, notifies bool) (bool, error)
@@ -144,6 +146,9 @@ type SidecarProgramSnapshot struct {
 	MakingKey string `json:"making_key"`
 	Failed    string `json:"failed"`
 	FailedKey string `json:"failed_key"`
+	// SidecarSaveNoKey or SidecarSaveNotConfirmed where the browser's key was the reason,
+	// "" for any other
+	FailedReason string `json:"failed_reason"`
 
 	// a SidecarProgramSheet* value
 	Sheet string `json:"sheet"`
@@ -178,6 +183,8 @@ type sidecarProgramState struct {
 	makingKey string
 	failed    string
 	failedKey string
+	// why, where the browser's key was the reason
+	failedReason string
 
 	sheet        string
 	inputs       []*SidecarProgramInput
@@ -315,7 +322,7 @@ func (self *SidecarProgramViewController) GetSnapshotSince(version int64) *Sidec
 	snapshot := &SidecarProgramSnapshot{
 		Version: nowVersion, ProgramId: self.programId, Read: state.read.snapshot(), Page: state.page, Graph: state.graph, Checks: state.checks, StatusFailed: state.statusFailed,
 		RunCount: state.runCount, RunsSize: sidecarSizeOf(state.runCount), Runs: NewSidecarProgramRunList(),
-		Making: state.making, MakingKey: state.makingKey, Failed: state.failed, FailedKey: state.failedKey,
+		Making: state.making, MakingKey: state.makingKey, Failed: state.failed, FailedKey: state.failedKey, FailedReason: state.failedReason,
 		Sheet: state.sheet, Review: state.review.snapshot(state.sheet == SidecarProgramSheetTrust || state.sheet == SidecarProgramSheetRefine, true),
 		StartedRunId: state.startedRunId, Notifies: state.notifies, CanNotify: state.canNotify,
 	}
@@ -434,6 +441,7 @@ func (self *SidecarProgramViewController) Refresh() {
 		self.change(func(state *sidecarProgramState) {
 			state.failed = ""
 			state.failedKey = ""
+			state.failedReason = ""
 		})
 		self.checksRead = false
 		self.noticesRead = false
@@ -696,6 +704,7 @@ func (self *SidecarProgramViewController) send(kind string, key string, write fu
 		state.makingKey = key
 		state.failed = ""
 		state.failedKey = ""
+		state.failedReason = ""
 		state.page = self.shownPage(state)
 	})
 	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
@@ -710,6 +719,7 @@ func (self *SidecarProgramViewController) send(kind string, key string, write fu
 				state.makingKey = ""
 				state.failed = kind
 				state.failedKey = key
+				state.failedReason = sidecarSaveKeyReason(err)
 				state.page = self.shownPage(state)
 			})
 		}
@@ -769,6 +779,17 @@ func (self *SidecarProgramViewController) Revoke(key string) {
 	self.do(func() {
 		if self.canAct() && self.page.CanShare && slices.ContainsFunc(self.page.Links.getAll(), func(link *SidecarProgramLink) bool { return link.Key == key }) {
 			self.send(SidecarProgramActRevoke, key, func(ctx context.Context) error { return self.source.revoke(ctx, key) }, func() {})
+		}
+	})
+}
+
+// Leaves a link that is for any account to the network's members alone, for good.
+func (self *SidecarProgramViewController) Narrow(key string) {
+	self.do(func() {
+		if self.canAct() && self.page.CanShare && slices.ContainsFunc(self.page.Links.getAll(), func(link *SidecarProgramLink) bool {
+			return link.Key == key && link.Audience == SidecarShareAnyone
+		}) {
+			self.send(SidecarProgramActNarrow, key, func(ctx context.Context) error { return self.source.narrow(ctx, key) }, func() {})
 		}
 	})
 }
@@ -838,6 +859,7 @@ func (self *SidecarProgramViewController) openSheet(sheet string) {
 		state.sheet = sheet
 		state.failed = ""
 		state.failedKey = ""
+		state.failedReason = ""
 		state.startedRunId = ""
 	})
 }

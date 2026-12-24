@@ -1,0 +1,225 @@
+//go:build !ios_extension && js && !sidecar_page
+
+package sdk
+
+// sidecar_team_page_js_test.go -- a Team as ur.io reads it: the server's answers
+// for the page's own sign-in, what they take off the screen, and what is never
+// sent. The transport is the test's, and no request leaves it.
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
+	"github.com/urnetwork/connect"
+)
+
+const (
+	testTeamPageUrl      = "https://api.example"
+	testTeamPageOtherId  = "00000000-0000-0000-0000-00000000b002"
+	testTeamPageSettings = `{
+		"idp":{"connected":true,"sso_required":true,"providers":[
+			{"idp_id":"00000000-0000-0000-0000-00000000f001","issuer":"https://idp.example","client_id":"test-app","client_auth":"private_key_jwt"}]},
+		"scim":{"enabled":true},"domains":[{"domain":"team.example","verified":false,"txt_name":"challenge.team.example","txt_value":"dns-proof"}],
+		"seats":{"paid":9,"used":2}}`
+)
+
+// The server of a test: a Team of two, whose settings it can refuse.
+type testTeamPageServer struct {
+	stateLock sync.Mutex
+	// the status that the settings are refused with, 0 for none
+	refuses int
+	posted  []string
+	// what a call was answered nothing for
+	unknown []string
+}
+
+func (self *testTeamPageServer) refuse(status int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.refuses = status
+}
+
+func (self *testTeamPageServer) posts() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return append([]string{}, self.posted...)
+}
+
+func (self *testTeamPageServer) get(_ context.Context, url string, _ string) ([]byte, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	route, _, _ := strings.Cut(strings.TrimPrefix(url, testTeamPageUrl), "?")
+	switch route {
+	case "/network/usage":
+		return []byte(`{"limits":{"tier":"team"}}`), nil
+	case "/network/members":
+		return []byte(`{"members":[
+			{"member_id":"` + credentialTestUserId + `","user_id":"` + credentialTestUserId + `","email":"me@team.example","role":"owner"},
+			{"member_id":"` + testTeamPageOtherId + `","user_id":"` + testTeamPageOtherId + `","email":"other@team.example","role":"member"}]}`), nil
+	case "/network/team-settings":
+		if self.refuses != 0 {
+			return nil, &connect.HttpStatusError{StatusCode: self.refuses}
+		}
+		return []byte(testTeamPageSettings), nil
+	case "/account/networks":
+		return []byte(`{"networks":[
+			{"network_id":"` + credentialTestNetworkId + `","network_name":"team","role":"owner","tier":"team"},
+			{"network_id":"` + credentialTestOtherNetworkId + `","network_name":"own","role":"owner","tier":"free"}]}`), nil
+	}
+	self.unknown = append(self.unknown, route)
+	return []byte(`{}`), nil
+}
+
+func (self *testTeamPageServer) post(_ context.Context, url string, _ []byte, _ string) ([]byte, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.posted = append(self.posted, strings.TrimPrefix(url, testTeamPageUrl))
+	return []byte(`{}`), nil
+}
+
+func testTeamPageJwt(t *testing.T, networkId string, claims gojwt.MapClaims) string {
+	t.Helper()
+	all := gojwt.MapClaims{"network_id": networkId, "user_id": credentialTestUserId, "member_id": credentialTestUserId, "network_name": "team"}
+	for name, value := range claims {
+		all[name] = value
+	}
+	return credentialTestJwt(t, all)
+}
+
+// The page's Api, signed in to the Team.
+func newTestTeamPage(t *testing.T) (*testTeamPageServer, *Api) {
+	t.Helper()
+	server := &testTeamPageServer{}
+	api := newApi(t.Context(), nil, testTeamPageUrl)
+	t.Cleanup(api.Close)
+	api.setHttpGetRaw(server.get)
+	api.setHttpPostRaw(server.post)
+	api.SetByJwt(testTeamPageJwt(t, credentialTestNetworkId, nil))
+	return server, api
+}
+
+// Waits until what holds, for as long as a read and the pause after one take.
+func testTeamPageUntil(t *testing.T, what string, holds func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); !holds(); {
+		if deadline.Before(time.Now()) {
+			t.Fatalf("not within its time: %s", what)
+		}
+		select {
+		case <-t.Context().Done():
+			t.Fatal(what)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+func TestSidecarTeamPageOffersNoRemovalAndSendsNone(t *testing.T) {
+	server, api := newTestTeamPage(t)
+	people := api.OpenSidecarTeamPeopleViewController()
+	defer people.Close()
+	people.Start()
+	testTeamPageUntil(t, "the people", func() bool { return len(people.GetSnapshot().Rows.getAll()) == 2 })
+	people.OpenPerson(testTeamPageOtherId)
+	testTeamPageUntil(t, "the person's page", func() bool { return people.GetSnapshot().Person != nil })
+	person := people.GetSnapshot().Person
+	connect.AssertEqual(t, person.Row.Email, "other@team.example")
+	connect.AssertEqual(t, person.RemoveReasonId, SidecarTeamNotHere)
+	people.OpenRemoval(testTeamPageOtherId)
+	// the acts run in order: a person that closes was asked after the removal
+	people.ClosePerson()
+	testTeamPageUntil(t, "the person's page closed", func() bool { return people.GetSnapshot().Person == nil })
+	if people.GetSnapshot().Removal != nil {
+		t.Fatal("a browser opened a removal")
+	}
+
+	// and where something calls past the page, the source sends nothing either
+	source := newSidecarTeamViewSource(nil, api)
+	for _, err := range []error{
+		func() error { _, err := source.planRemoval(t.Context(), testTeamPageOtherId); return err }(),
+		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId, ""); return err }(),
+		source.approve(t.Context(), testTeamPageOtherId),
+	} {
+		if err == nil {
+			t.Fatal("a browser signed for the network")
+		}
+	}
+	connect.AssertEqual(t, server.posts(), []string{})
+}
+
+func TestSidecarTeamPageDropsSettingsAtARefusal(t *testing.T) {
+	for _, status := range []int{401, 403} {
+		server, api := newTestTeamPage(t)
+		source := newSidecarTeamViewSource(nil, api)
+		sub := source.listen(func() {})
+		read := func() *sidecarTeamFacts { facts, _ := source.facts(); return facts }
+		testTeamPageUntil(t, "the settings", func() bool { facts := read(); return facts != nil && facts.signInFacts.known })
+		held := read()
+		connect.AssertEqual(t, held.seatsPaid, int64(9))
+		connect.AssertEqual(t, len(held.signInFacts.providers), 1)
+		connect.AssertEqual(t, held.domainFacts.domains[0].records[0].Value, "dns-proof")
+
+		server.refuse(status)
+		source.refresh()
+		testTeamPageUntil(t, "the settings left", func() bool { facts := read(); return facts == nil || !facts.keeping(held).signInFacts.known })
+		if facts := read(); facts != nil {
+			now := facts.keeping(held)
+			if now.seatsKnown || now.domainFacts.whole || len(now.domainFacts.domains) != 0 {
+				t.Fatalf("a %d left some of the settings: %+v", status, now)
+			}
+		}
+		sub.Close()
+	}
+}
+
+func TestSidecarTeamPageForgetsAnotherSignIn(t *testing.T) {
+	_, api := newTestTeamPage(t)
+	source := newSidecarTeamViewSource(nil, api)
+	defer source.listen(func() {}).Close()
+	read := func() *sidecarTeamFacts { facts, _ := source.facts(); return facts }
+	testTeamPageUntil(t, "the settings", func() bool { facts := read(); return facts != nil && facts.signInFacts.known })
+	api.SetByJwt(testTeamPageJwt(t, credentialTestOtherNetworkId, nil))
+	// at once, before anything is read again
+	if facts := read(); facts != nil && (facts.signInFacts.known || facts.seatsKnown || facts.domainFacts.whole) {
+		t.Fatal("another sign-in sees the settings of the one before")
+	}
+	api.SetByJwt("")
+	if facts := read(); facts != nil && (facts.networkId != "" || facts.signInFacts.known) {
+		t.Fatal("a Team stayed after the sign-out")
+	}
+}
+
+func TestSidecarTeamPageReadsForAPersonAlone(t *testing.T) {
+	server, api := newTestTeamPage(t)
+	team := newSidecarTeamViewSource(nil, api).team
+	team.SetApi(api)
+	networks, err := team.Networks()
+	if err != nil || !strings.Contains(networks, `"network_name":"own"`) {
+		t.Fatalf("a person's networks: %s, %v", networks, err)
+	}
+	for _, claims := range []gojwt.MapClaims{{"api_key_id": credentialTestKeyClientId}, {"guest_mode": true}} {
+		api.SetByJwt(testTeamPageJwt(t, credentialTestNetworkId, claims))
+		networks, err := team.Networks()
+		if err != nil || strings.Contains(networks, "network_name") || strings.Contains(networks, `"ok":true`) {
+			t.Fatalf("%v read a person's networks: %s, %v", claims, networks, err)
+		}
+	}
+	connect.AssertEqual(t, server.posts(), []string{})
+}
+
+func TestSidecarTeamPageLeavesWithItsApi(t *testing.T) {
+	_, api := newTestTeamPage(t)
+	team := sidecarTeamOfPage(api)
+	if sidecarTeamOfPage(api) != team {
+		t.Fatal("two screens of a page read two Teams")
+	}
+	api.Close()
+	testTeamPageUntil(t, "the Team left", func() bool {
+		sidecarTeamsOfPage.stateLock.Lock()
+		defer sidecarTeamsOfPage.stateLock.Unlock()
+		return sidecarTeamsOfPage.teams[api] == nil
+	})
+}
