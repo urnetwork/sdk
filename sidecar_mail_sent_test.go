@@ -37,6 +37,33 @@ func testMailSentMessage() *sidecar.MailSentMessage {
 	}
 }
 
+// A daemon's answer with holes in every list leaves them out, and the rest stands
+// under its own numbers.
+func TestSidecarDeskSentWithHoles(t *testing.T) {
+	message := &sidecar.MailSentMessage{
+		Html: true,
+		Blocks: []*sidecar.MailSentBlock{
+			nil,
+			{Kind: sidecar.MailSentBlockParagraph, Spans: []*sidecar.MailSentSpan{nil, {Text: "one", Link: 1}, {Text: "two", Link: 2}, {Text: "none", Link: 9}}},
+			{Kind: sidecar.MailSentBlockPicture, Picture: 1, Link: 1},
+			{Kind: sidecar.MailSentBlockPicture, Picture: 2},
+		},
+		Links:     []*sidecar.MailSentLink{nil, {Url: "https://shop.example/a", Host: "shop.example"}},
+		Pictures:  []*sidecar.MailSentPicture{nil, {Host: "cdn.example"}},
+		Files:     []*sidecar.MailSentFile{nil, {Number: 2, Name: "lease.pdf", Type: "application/pdf"}},
+		FileCount: 2,
+	}
+	sent := sidecarDeskSentOf(message)
+	text := testMailSentText(&SidecarMailContent{Blocks: sent.blocks})
+	want := "paragraph 0 0 0 0:onetwo[2]none\npicture 0 0 0 0:\npicture 0 0 0 0:picture 2 false cdn.example"
+	if text != want || len(sent.files) != 1 || sent.files[0].Number != 2 || sent.webPictureCount != 1 {
+		t.Errorf("it is %q with %d files and %d pictures from the web", text, len(sent.files), sent.webPictureCount)
+	}
+	if sent := sidecarDeskSentOf(&sidecar.MailSentMessage{Files: message.Files}); len(sent.files) != 1 || sent.blocks.Len() != 0 {
+		t.Errorf("without HTML it has %d files", len(sent.files))
+	}
+}
+
 func testMailSentText(content *SidecarMailContent) string {
 	if content == nil {
 		return "none"

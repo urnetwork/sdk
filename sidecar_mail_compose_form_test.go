@@ -164,7 +164,7 @@ func TestMailAnswerKeepsItsThread(t *testing.T) {
 		}, "c@x.example", nil},
 		"no id": {[]*SidecarMailHeader{{Name: "References", Value: "<a@x.example>"}}, "", nil},
 		"no id to name": {[]*SidecarMailHeader{
-			{Name: "Message-ID", Value: "<a b@x.example> <noplace> <" + strings.Repeat("a", 256) + "@x.example> <\u202ea@x.example> <a@x.example"},
+			{Name: "Message-ID", Value: "<a b@x.example> <noplace> <" + strings.Repeat("a", 256) + "@x.example> <\u202ea@x.example> <\u00e9@x.example> <a@x.example"},
 		}, "", nil},
 		"a long one": {[]*SidecarMailHeader{
 			{Name: "Message-ID", Value: "<z@x.example>"}, {Name: "References", Value: "<" + strings.Join(long, "> <") + "> <z@x.example>"},

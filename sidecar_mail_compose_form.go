@@ -489,7 +489,7 @@ func (self *sidecarMailComposeLimits) thread(message *sidecarDeskMessage) (inRep
 }
 
 // The ids header values name in brackets, each once, less those the core would not
-// write again.
+// write again: it takes them in ASCII alone.
 func (self *sidecarMailComposeLimits) messageIds(values []string) []string {
 	ids := []string{}
 	for _, value := range values {
@@ -503,10 +503,8 @@ func (self *sidecarMailComposeLimits) messageIds(values []string) []string {
 				break
 			}
 			value = rest
-			if len(id) <= self.MessageIdMaxByteCount && strings.Contains(id, "@") && !strings.Contains(id, "<") && utf8.ValidString(id) &&
-				!slices.Contains(ids, id) && !strings.ContainsFunc(id, func(character rune) bool {
-				return character <= ' ' || !unicode.IsPrint(character)
-			}) {
+			if len(id) <= self.MessageIdMaxByteCount && strings.Contains(id, "@") && !strings.Contains(id, "<") && !slices.Contains(ids, id) &&
+				!strings.ContainsFunc(id, func(character rune) bool { return character <= ' ' || '~' < character }) {
 				ids = append(ids, id)
 			}
 		}

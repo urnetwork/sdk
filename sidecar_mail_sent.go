@@ -186,8 +186,11 @@ func sidecarDeskSentOf(message *sidecar.MailSentMessage) *sidecarDeskSent {
 		return nil
 	}
 	sent := &sidecarDeskSent{blocks: NewSidecarMailBlockList(), links: make([]*SidecarMailLink, len(message.Links)), fileCount: message.FileCount}
+	// a daemon's answer comes as it is: what is not there is left out
 	for _, file := range message.Files {
-		sent.files = append(sent.files, sidecarMailFileOf(file))
+		if file != nil {
+			sent.files = append(sent.files, sidecarMailFileOf(file))
+		}
 	}
 	if !message.Html {
 		return sent
@@ -204,6 +207,9 @@ func sidecarDeskSentOf(message *sidecar.MailSentMessage) *sidecarDeskSent {
 		sent.leftOut = SidecarMailLeftOutParts
 	}
 	for i, link := range message.Links {
+		if link == nil {
+			continue
+		}
 		sent.links[i] = &SidecarMailLink{Number: i + 1, Url: link.Url, Host: link.Host, OtherHost: link.OtherHost}
 		if link.MailTo != nil {
 			sent.links[i].MailTo = &SidecarMailLinkMessage{
@@ -213,12 +219,18 @@ func sidecarDeskSentOf(message *sidecar.MailSentMessage) *sidecarDeskSent {
 	}
 	rightToLeft := false
 	for _, block := range message.Blocks {
+		if block == nil {
+			continue
+		}
 		shown := &SidecarMailBlock{
 			Kind: block.Kind, Level: block.Level, Quote: block.Quote, List: block.List, Number: block.Number,
 			Spans: NewSidecarMailSpanList(), Link: sent.link(block.Link),
 		}
 		text := strings.Builder{}
 		for _, span := range block.Spans {
+			if span == nil {
+				continue
+			}
 			text.WriteString(span.Text)
 			shown.Spans.Add(&SidecarMailSpan{
 				Text: span.Text, Bold: span.Bold, Italic: span.Italic, Strike: span.Strike, Code: span.Code, Link: sent.link(span.Link),
@@ -228,7 +240,7 @@ func sidecarDeskSentOf(message *sidecar.MailSentMessage) *sidecarDeskSent {
 			rightToLeft = side
 		}
 		shown.RightToLeft = rightToLeft
-		if 0 < block.Picture && block.Picture <= len(message.Pictures) {
+		if 0 < block.Picture && block.Picture <= len(message.Pictures) && message.Pictures[block.Picture-1] != nil {
 			picture := message.Pictures[block.Picture-1]
 			shown.Picture = &SidecarMailPicture{
 				Number: block.Picture, Text: picture.Text, Width: picture.Width, Height: picture.Height, Inside: picture.Inside, Host: picture.Host,
@@ -257,7 +269,7 @@ func sidecarMailRightToLeft(text string) (rightToLeft bool, ok bool) {
 	return false, false
 }
 
-// A link by its number, nil for none.
+// A link by its number, nil for none there.
 func (self *sidecarDeskSent) link(number int) *SidecarMailLink {
 	if number <= 0 || len(self.links) < number {
 		return nil
