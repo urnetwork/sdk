@@ -13,6 +13,7 @@ const names = [
   "TestOpfsStoreOpensAgain",
   "TestOpfsKeepsPeopleApart",
   "TestOpfsRemovesAStore",
+  "TestOpfsListsWhatOtherPeopleLeft",
   "TestRemoveRefusesStorageThatMayNotGo",
   "TestRemoveTakesOwnStorageWithTheKeys",
   "TestRemoveSeesAStoreItCannotOpen",

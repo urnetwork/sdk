@@ -9,8 +9,8 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"syscall/js"
 
@@ -62,26 +62,8 @@ func (self *opfsFs) StorageRoots() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := callBrowser(stores, "entries")
-	if err != nil {
-		return nil, opfsError(err)
-	}
-	directory := &opfsDirectory{names: entries}
-	names := []string{}
-	for {
-		found, err := directory.Next(64)
-		if errors.Is(err, io.EOF) {
-			return names, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		for _, entry := range found {
-			if entry.Kind == sidecar.StorageFileDirectory && !strings.HasSuffix(entry.Name, opfsOpenSuffix) {
-				names = append(names, entry.Name)
-			}
-		}
-	}
+	names, _, err := opfsNames(stores)
+	return slices.DeleteFunc(names, func(name string) bool { return strings.HasSuffix(name, opfsOpenSuffix) }), err
 }
 
 // Removes the closed store in directory with all it holds, nil where there is none. The browser removes no file with an
