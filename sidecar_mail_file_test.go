@@ -56,15 +56,15 @@ func TestMailFileFormat(t *testing.T) {
 	}
 }
 
-type testMailFiles struct {
+type testMailFileCopies struct {
 	files chan *SidecarMailFileCopy
 }
 
-func (self *testMailFiles) Result(file *SidecarMailFileCopy, err error) {
+func (self *testMailFileCopies) Result(file *SidecarMailFileCopy, err error) {
 	self.files <- file
 }
 
-func (self *testMailFiles) take(t *testing.T) *SidecarMailFileCopy {
+func (self *testMailFileCopies) take(t *testing.T) *SidecarMailFileCopy {
 	t.Helper()
 	select {
 	case file := <-self.files:
@@ -111,7 +111,7 @@ func TestMailMessageReadsAFile(t *testing.T) {
 		}
 
 		directory := filepath.Join(t.TempDir(), "files")
-		files := &testMailFiles{files: make(chan *SidecarMailFileCopy, 8)}
+		files := &testMailFileCopies{files: make(chan *SidecarMailFileCopy, 8)}
 		message.ReadFile(testMailId(2), 1, directory, files)
 		first := files.take(t)
 		data, err := os.ReadFile(first.Path)
@@ -163,7 +163,7 @@ func TestMailMessageKeepsNoFile(t *testing.T) {
 		message := newTestMailMessage(t, ownerCtx, box)
 		defer message.Close()
 		directory := t.TempDir()
-		files := &testMailFiles{files: make(chan *SidecarMailFileCopy, 8)}
+		files := &testMailFileCopies{files: make(chan *SidecarMailFileCopy, 8)}
 		box.do(func() { box.book.place = &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "sam-laptop"} })
 		message.act(message.Start)
 		for errorId, err := range map[string]error{
