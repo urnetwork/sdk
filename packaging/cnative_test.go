@@ -161,9 +161,9 @@ target_link_libraries(consumer PRIVATE urnetwork::sdk)
 	}
 }
 
-// The C++ header of 2026.12.22 has four fields that GCC 12 refuses. Port version 1
-// repairs exactly those, and refuses a header where it doesn't find them: a
-// replacement that changes nothing would go unnoticed.
+// The C++ headers of 2026.12.22 and 2026.12.24 have four fields that GCC 12
+// refuses. Port version 1 repairs exactly those, and refuses a header where it
+// doesn't find them: a replacement that changes nothing would go unnoticed.
 func TestVcpkgRevisionRepairsTheHeader(t *testing.T) {
 	requireCMake(t)
 	const fields = "\tstd::optional<BlockOverride> BlockOverride;\n\tstd::optional<RouteOverride> RouteOverride;\n"
@@ -171,24 +171,26 @@ func TestVcpkgRevisionRepairsTheHeader(t *testing.T) {
 	header := func(first, second string) string {
 		return "struct BlockAction {\n" + first + "\tint64_t list[2]{};\n};\nstruct BlockActionOverride {\n" + second + "};\n"
 	}
-	install := func(text string) string {
+	install := func(revision, text string) string {
 		archive := t.TempDir()
 		textFile(filepath.Join(archive, "include/urnetwork_sdk.hpp"), text)
 		textFile(filepath.Join(archive, "lib", files["darwin"]), "a signed library")
 		writeCMakePackage(archive, "darwin")
 		textFile(filepath.Join(archive, "share", packageName, "copyright"), "the license")
-		return string(read(filepath.Join(installVcpkgPort(t, "darwin", archive, "2026.12.22-1"), "include/urnetwork_sdk.hpp")))
+		return string(read(filepath.Join(installVcpkgPort(t, "darwin", archive, revision), "include/urnetwork_sdk.hpp")))
 	}
-	if got := install(header(fields, fields)); got != header(repaired, repaired) {
-		t.Errorf("the installed header:\n%s", got)
-	}
-	for name, text := range map[string]string{
-		"already repaired": header(repaired, repaired),
-		"one struct left":  header(repaired, fields),
-		"a third struct":   header(fields+fields, fields),
-	} {
-		if failure := panicMessage(func() { install(text) }); failure == "" {
-			t.Errorf("%s: the port installs", name)
+	for _, revision := range []string{"2026.12.22-1", "2026.12.24-1"} {
+		if got := install(revision, header(fields, fields)); got != header(repaired, repaired) {
+			t.Errorf("%s: the installed header:\n%s", revision, got)
+		}
+		for name, text := range map[string]string{
+			"already repaired": header(repaired, repaired),
+			"one struct left":  header(repaired, fields),
+			"a third struct":   header(fields+fields, fields),
+		} {
+			if failure := panicMessage(func() { install(revision, text) }); failure == "" {
+				t.Errorf("%s, %s: the port installs", revision, name)
+			}
 		}
 	}
 }
