@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -247,13 +248,17 @@ func (self *NetworkSpace) GetExtenderStatus() *ExtenderStatus {
 	gatedRecords := self.extenderDirectory.GatedRecordSummary()
 	status.GatedUsableCount = gatedRecords.UsableCount
 	status.GatedRecordExpireTime = extenderStatusTimeMs(gatedRecords.EarliestExpireTime)
-	for _, entry := range snapshot.Entries {
-		ip := entry.Ip.String()
-		extenderInfo := &ExtenderInfo{
-			Ip:              ip,
+	// the rows are one object, and their texts are the directory's own, which
+	// it makes once for each extender (newSpaceExtenderDirectory)
+	extenderInfos := make([]ExtenderInfo, len(snapshot.Entries))
+	status.Extenders.values = make([]*ExtenderInfo, 0, len(snapshot.Entries))
+	for i, entry := range snapshot.Entries {
+		extenderInfo := &extenderInfos[i]
+		*extenderInfo = ExtenderInfo{
+			Id:              entry.PublicKeyText,
+			Ip:              entry.IpText,
 			IpVersion:       entry.IpVersion,
-			ColorHex:        GetExtenderColorHex(ip),
-			Carriers:        strings.Join(entry.Carriers, ","),
+			ColorHex:        entry.ColorHex,
 			CountryCode:     entry.CountryCode,
 			State:           entry.State,
 			Source:          entry.Source,
@@ -264,8 +269,11 @@ func (self *NetworkSpace) GetExtenderStatus() *ExtenderStatus {
 			InUse:           entry.InUse,
 			ExpireTime:      extenderStatusTimeMs(entry.ExpireTime),
 		}
-		if 0 < len(entry.PublicKey) {
-			extenderInfo.Id = base58Encode(entry.PublicKey)
+		if 0 < i && slices.Equal(entry.Carriers, snapshot.Entries[i-1].Carriers) {
+			// most extenders offer the same ones
+			extenderInfo.Carriers = extenderInfos[i-1].Carriers
+		} else {
+			extenderInfo.Carriers = strings.Join(entry.Carriers, ",")
 		}
 		status.Extenders.Add(extenderInfo)
 	}
@@ -353,16 +361,33 @@ func (self *NetworkSpace) AddExtenderStatusChangeListener(
 	})
 }
 
+// Tells the listeners the status as it is now. One caller at a time builds it and
+// hands it over, so the last one handed over is the newest: a call meanwhile, a
+// listener's own included, returns at once and has that caller build once more.
+// No lock is held across a listener.
+func (self *NetworkSpace) extenderStatusChanged() {
+	if self.extenderStatusChangeCount.Add(1) != 1 {
+		return
+	}
+	for {
+		changeCount := self.extenderStatusChangeCount.Load()
+		// a panic is contained, or no later call would tell anything
+		connect.HandleError(self.tellExtenderStatus)
+		if self.extenderStatusChangeCount.Add(-changeCount) == 0 {
+			return
+		}
+	}
+}
+
 // The status is built only for a listener: it sorts and copies every extender of
 // the directory, which changes up to once an epoch whether or not a panel that
-// shows it is open.
-func (self *NetworkSpace) extenderStatusChanged() {
-	listeners := self.extenderStatusChangeListeners.Get()
-	if len(listeners) == 0 {
+// shows it is open. A listener closed while it is built is not called.
+func (self *NetworkSpace) tellExtenderStatus() {
+	if len(self.extenderStatusChangeListeners.Get()) == 0 {
 		return
 	}
 	status := self.GetExtenderStatus()
-	for _, listener := range listeners {
+	for _, listener := range self.extenderStatusChangeListeners.Get() {
 		connect.HandleError(func() {
 			listener.ExtenderStatusChanged(status)
 		})

@@ -369,6 +369,9 @@ type NetworkSpace struct {
 	// re-subscribes to the node it now has
 	extenderNodeMonitor           *connect.Monitor
 	extenderStatusChangeListeners *connect.CallbackList[ExtenderStatusChangeListener]
+	// the calls of extenderStatusChanged that no status handed over answers yet;
+	// the one that found none is building
+	extenderStatusChangeCount atomic.Int64
 	// called after the ingress dns -- the connection region or the bootstrap
 	// DoH servers -- changed in place (applyControlDohValues). A DeviceRemote
 	// bound to the space hands the change to its device, whose process runs
@@ -1157,6 +1160,9 @@ func newSpaceExtenderDirectory(
 	settings := connect.DefaultExtenderDirectorySettings()
 	settings.Log = log
 	settings.NetworkHosts = extenderNetworkHosts(key, values)
+	// the Id and the ColorHex of the status's rows (GetExtenderStatus)
+	settings.PublicKeyText = base58Encode
+	settings.IpColorHex = GetExtenderColorHex
 	if asyncLocalState != nil {
 		settings.Store = newLocalStateExtenderStore(asyncLocalState.GetLocalState())
 	}

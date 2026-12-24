@@ -150,9 +150,20 @@ func newMemoryBrakeHeadroomReturnTestProcess(
 	idleByteCount ByteCount,
 ) *memoryBrakeHeadroomReturnTestProcess {
 	t.Helper()
+	return newMemoryBrakeHeadroomReturnTestProcessWithRoot(t, memoryBrakeHeadroomSteadyTestRootByteCount, usedByteCount, idleByteCount)
+}
+
+// The same over a root of rootByteCount.
+func newMemoryBrakeHeadroomReturnTestProcessWithRoot(
+	t *testing.T,
+	rootByteCount ByteCount,
+	usedByteCount ByteCount,
+	idleByteCount ByteCount,
+) *memoryBrakeHeadroomReturnTestProcess {
+	t.Helper()
 	const mib = memoryBrakeTestMib
 	settings := memoryBrakeTestIosSettings()
-	root := connect.NewTransferMemoryBudget(memoryBrakeHeadroomSteadyTestRootByteCount)
+	root := connect.NewTransferMemoryBudget(rootByteCount)
 	if !root.TryReserve(3 * mib / 2) {
 		t.Fatal("the root did not admit what it holds for good")
 	}
@@ -271,6 +282,68 @@ func TestMemoryBrakeWaitsLongerAfterAReturnWhoseRoomDidNotLast(t *testing.T) {
 		want = []time.Duration{118 * time.Second, 120 * time.Second, 122 * time.Second, 124 * time.Second}
 		if !slices.Equal(process.returns, want) {
 			t.Fatalf("with returns whose room lasts a second after ones that bring %s they are at %v, want %v", c.name, process.returns, want)
+		}
+	}
+}
+
+// The roots of a device at 32/32: the iOS packet tunnel's, and the Android
+// phone's with the 32-MiB profile.
+var memoryBrakeHeadroomReturnTestRootByteCounts = []ByteCount{memoryBrakeHeadroomSteadyTestRootByteCount, 7514793}
+
+// What a process that uses usedByteCount holds idle where the headroom leaves
+// the root room for 16 steps and a half: a cap of 16, 11 bytes above its floor.
+func (self *memoryBrakeHeadroomReturnTestProcess) idleAtSixteenStepsByteCount() ByteCount {
+	const mib = memoryBrakeTestMib
+	return 30*mib + self.root.UsedByteCount() - self.usedByteCount - (16*self.step + self.step/2)
+}
+
+// The cap is in whole steps, and the lowest it can take, 16 of 32, ends 11
+// bytes above the floor. There the root is as short as at its floor: a download
+// gets its root back at once too. Before, those 11 bytes passed for room, and
+// the root stayed there for as long as the Go total did.
+func TestMemoryBrakeReturnsIdleMemoryWhereTheRootIsLessThanAStepAboveItsFloor(t *testing.T) {
+	const mib = memoryBrakeTestMib
+	for _, rootByteCount := range memoryBrakeHeadroomReturnTestRootByteCounts {
+		process := newMemoryBrakeHeadroomReturnTestProcessWithRoot(t, rootByteCount, 21*mib, 0)
+		process.idleByteCount = process.idleAtSixteenStepsByteCount()
+		interval := process.brake.settings.SampleInterval
+		process.sample(t, interval, process.floor)
+		if got := process.root.TotalByteCount(); got != 16*process.step || got != process.floor+11 {
+			t.Fatalf("the first sample left the root's total at %d, want 16 steps of %d, 11 bytes above its floor %d", got, process.step, process.floor)
+		}
+		process.sample(t, interval, process.floor)
+		if got := process.root.TotalByteCount(); got != rootByteCount || len(process.returns) != 1 {
+			t.Errorf("the sample after the return left the root's total at %d of %d after %d returns, want it whole after 1",
+				got, rootByteCount, len(process.returns))
+		}
+	}
+}
+
+// And it is no room that lasts: where each return lifts the root for one
+// sample, the next finds it at 16 steps and the one after at its floor, the
+// waits between the returns double from 2 s to 30 s. Before, those 11 bytes
+// passed for room that lasted, and the process collected every 2 s.
+func TestMemoryBrakeWaitsLongerWhereTheRootStaysLessThanAStepAboveItsFloor(t *testing.T) {
+	const mib = memoryBrakeTestMib
+	for _, rootByteCount := range memoryBrakeHeadroomReturnTestRootByteCounts {
+		process := newMemoryBrakeHeadroomReturnTestProcessWithRoot(t, rootByteCount, 21*mib, 9*mib)
+		interval := process.brake.settings.SampleInterval
+		for process.now.Sub(process.start) < 100*time.Second {
+			if 0 < len(process.returns) {
+				switch process.now.Sub(process.returnTime) {
+				case interval:
+					process.idleByteCount = 0
+				case 2 * interval:
+					process.idleByteCount = process.idleAtSixteenStepsByteCount()
+				default:
+					process.idleByteCount = 9 * mib
+				}
+			}
+			process.sample(t, interval, process.floor)
+		}
+		want := []time.Duration{0, 4 * time.Second, 12 * time.Second, 28 * time.Second, 58 * time.Second, 88 * time.Second}
+		if !slices.Equal(process.returns, want) {
+			t.Errorf("over a root of %d, with returns that lift it for one sample, they are at %v, want %v", rootByteCount, process.returns, want)
 		}
 	}
 }

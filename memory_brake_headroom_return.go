@@ -13,15 +13,15 @@ package sdk
 // memory once comes to rest at 30.0 to 30.5 MiB, past the cap's line and short
 // of the runtime's, whatever it still needs, and holds the root at its floor
 // for as long as it rests there. On the Android phone of 2026-12-24 with the
-// 32-MiB profile the root was at its floor in 819 of 1,993 five-second rows
-// after the tunnel's start, and in 395 of those the dead objects and idle spans
-// alone held it there.
+// 32-MiB profile the root was at its floor, or less than a step above it, in 873
+// of 1,993 five-second rows after the tunnel's start, and in 449 of those the
+// dead objects and idle spans alone held it there.
 //
-// So a sample that leaves the cap at its floor collects, and returns that
-// memory to the system, where that gives the root back a step or more. The cut
-// comes first, at once and as deep as it is without the return: the memory is
-// past the line then, whatever it holds. The return only ends the cut sooner,
-// and no line moves for it.
+// So a sample that leaves the cap at its floor, or less than a step above it,
+// collects, and returns that memory to the system, where that gives the root
+// back a step or more. The cut comes first, at once and as deep as it is
+// without the return: the memory is past the line then, whatever it holds. The
+// return only ends the cut sooner, and no line moves for it.
 //
 // A collection costs the phone 80 to 130 ms of cpu, so it runs only where it
 // can help:
@@ -162,7 +162,7 @@ func (self *memoryBrake) applyHeadroomReturn(now time.Time, sample memoryBrakeSa
 	}
 	floor := memoryBrakeShareByteCount(self.rootByteCount, settings.HeadroomRootFloorFraction)
 	step := max(1, memoryBrakeShareByteCount(self.rootByteCount, settings.HeadroomRootStepFraction))
-	atFloor := 0 < self.headroomByteCount && self.headroomByteCount <= floor
+	atFloor := self.headroomCapAtFloor()
 	self.noteHeadroomReturnDemand(now, atFloor, step)
 	if !atFloor {
 		self.headroomRoomTime = now

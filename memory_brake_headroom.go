@@ -129,6 +129,16 @@ func (self *memoryBrake) headroomRootAtByteCount(goTotal ByteCount, softLimit By
 	return min(nominal, max(floor, room)), untracked
 }
 
+// Whether the headroom's cap is at its floor: less than a step above it. The
+// cap is in whole steps, and the lowest one it can take ends some bytes above
+// the floor, 11 at 32/32, which give the transfers no more than the floor does.
+// Runs on the brake's goroutine.
+func (self *memoryBrake) headroomCapAtFloor() bool {
+	floor := memoryBrakeShareByteCount(self.rootByteCount, self.settings.HeadroomRootFloorFraction)
+	step := max(1, memoryBrakeShareByteCount(self.rootByteCount, self.settings.HeadroomRootStepFraction))
+	return 0 < self.headroomByteCount && self.headroomByteCount < floor+step
+}
+
 // Moves the headroom's cap for one sample, in the startup window and, where
 // the process's soft limit is the device's own, after it: to the sample's
 // headroom, a fall at once and a rise HeadroomInterval after the last change;

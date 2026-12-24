@@ -4,7 +4,8 @@ package sdk
 // 2026-12-20, "Also on soft-limit"), beside the memory backstop's line
 // (connect pool_retained.go):
 //   - the Go total crosses the process's Go soft limit;
-//   - the device's headroom cap (memory_brake_headroom.go) reaches its floor.
+//   - the device's headroom cap (memory_brake_headroom.go) reaches its floor
+//     (headroomCapAtFloor).
 //
 // The backstop's line, 25 MiB of heap objects and stacks at the iOS packet
 // tunnel's 32/32, was never crossed at the Go total's peaks on the phones of
@@ -100,8 +101,7 @@ func (self *memoryBrake) applySoftLimitPoolTrim(sample memoryBrakeSample) {
 // Moves the brake's side of the headroom floor's edge: over while the cap is
 // at its floor. Runs on the brake's goroutine, after applyHeadroom.
 func (self *memoryBrake) applyHeadroomFloorPoolTrim() {
-	floor := memoryBrakeShareByteCount(self.rootByteCount, self.settings.HeadroomRootFloorFraction)
-	over := 0 < self.headroomByteCount && self.headroomByteCount <= floor
+	over := self.headroomCapAtFloor()
 	if byteCount, trimmed := memoryBrakeHeadroomFloorPoolTrim.set(&self.headroomFloorPoolTrimOver, over); trimmed {
 		self.log.Infof(
 			"[memory]pools emptied on=%s headroom_root_bytes=%d pool_bytes=%d\n",
