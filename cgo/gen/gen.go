@@ -244,17 +244,20 @@ var behavioralTypes = map[string]bool{
 	// A run's text, whose snapshot crosses as json from the version the app holds.
 	"SidecarSessionThreadViewController": true,
 	// Account's list, Team, Bridge and Connected apps
-	"SidecarTeamViewController":          true,
-	"SidecarTeamPeopleViewController":    true,
-	"SidecarTeamWaitingViewController":   true,
-	"SidecarTeamAddViewController":       true,
-	"SidecarTeamSignInViewController":    true,
-	"SidecarTeamDomainsViewController":   true,
-	"SidecarTeamAuditViewController":     true,
-	"SidecarTeamJoinViewController":      true,
-	"SidecarBridgeViewController":        true,
-	"SidecarBridgeSignInViewController":  true,
-	"SidecarConnectedAppsViewController": true,
+	"SidecarTeamViewController":           true,
+	"SidecarTeamPeopleViewController":     true,
+	"SidecarTeamWaitingViewController":    true,
+	"SidecarTeamAddViewController":        true,
+	"SidecarTeamSignInViewController":     true,
+	"SidecarTeamDomainsViewController":    true,
+	"SidecarTeamAuditViewController":      true,
+	"SidecarTeamJoinViewController":       true,
+	"SidecarSetUpViewController":          true,
+	"SidecarWaitingDevicesViewController": true,
+	"SidecarWaitingViewController":        true,
+	"SidecarBridgeViewController":         true,
+	"SidecarBridgeSignInViewController":   true,
+	"SidecarConnectedAppsViewController":  true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
@@ -271,6 +274,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarReviewerViewController":        true,
 	"SidecarMentorViewController":          true,
 	"SidecarDeliveriesViewController":      true,
+	// Go apps: the group on the Programs page, one Go app and its log.
+	"SidecarGoAppsViewController":   true,
+	"SidecarGoAppViewController":    true,
+	"SidecarGoAppLogViewController": true,
 	// The Bot's run and all around it: its sessions, harnesses, deadline, questions, requests and approvals, the agents,
 	// the runs in open harnesses and what the Bot left open.
 	"SidecarSessionsViewController":          true,
@@ -295,9 +302,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelTuningViewController":    true,
 	"SidecarPersonalPlansViewController":  true,
 	"SidecarTuningViewController":         true,
-	// Account's list
+	// what the Bot's programs tell the person
 	"SidecarProgramNoticesViewController": true,
-	// Account's list
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage

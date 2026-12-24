@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -20,16 +20,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
 // How long a read waits for the mail to attach before the screen says that it
 // has not started: longer than the core takes to open its stores on a phone.
 const sidecarMailAttachTimeout = 10 * time.Second
-
-// What the codes of an Unsubscribe's own refusals begin with.
-const sidecarMailUnsubscribeCodePrefix = "MAIL_UNSUBSCRIBE_"
 
 // Reads this Sidecar's mail for the member signed in to api, as long as they are
 // (sidecar_view_member.go). Safe for concurrent use.
@@ -101,12 +97,12 @@ func (self *sidecarMailOwnerSource) mail(ctx context.Context) (*SidecarMail, err
 		return mail, mail.callErr()
 	}
 	attached := make(chan struct{}, 1)
-	sub := self.owner.AddComponentsListener(sidecarMailAttached(func() {
+	sub := self.owner.onMailAttached(func() {
 		select {
 		case attached <- struct{}{}:
 		default:
 		}
-	}))
+	})
 	defer sub.Close()
 	timeout := time.After(sidecarMailAttachTimeout)
 	for {
@@ -122,12 +118,6 @@ func (self *sidecarMailOwnerSource) mail(ctx context.Context) (*SidecarMail, err
 		case <-attached:
 		}
 	}
-}
-
-type sidecarMailAttached func()
-
-func (self sidecarMailAttached) OnComponentsChanged() {
-	self()
 }
 
 // Runs a read with this Sidecar's mail, bounded as the mail's other calls are.
@@ -175,12 +165,12 @@ func sidecarMailReadErrorOfCode(code string) error {
 // See sidecarMailDeskSource.
 func (self *sidecarMailOwnerSource) listen(book func(), inbox func()) Sub {
 	hears := &sidecarMailHears{owner: self.owner, book: book, inbox: inbox}
-	hears.keep(self.owner.AddComponentsListener(sidecarMailAttached(func() {
+	hears.keep(self.owner.onMailAttached(func() {
 		if hears.attach() {
 			book()
 			inbox()
 		}
-	})))
+	}))
 	hears.attach()
 	return newSub(hears.close)
 }
@@ -498,7 +488,7 @@ func (self *sidecarMailOwnerSource) readSentFile(ctx context.Context, id string,
 
 func sidecarDeskMessageOf(read *sidecar.MailInboxRead) *sidecarDeskMessage {
 	message := &sidecarDeskMessage{
-		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail, text: read.Text,
+		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail && sidecarMailUnsubscribes, text: read.Text,
 		labelStatement: read.TlsStatement, replyFrom: read.ReplyFrom,
 	}
 	for _, header := range read.Headers {
@@ -514,109 +504,6 @@ func sidecarDeskMessageOf(read *sidecar.MailInboxRead) *sidecarDeskMessage {
 		}
 	}
 	return message
-}
-
-// Who a view's member is and the store their sign-in is kept in, nil for none.
-type sidecarMailStored interface {
-	stored() (store *LocalState, networkId string, memberId string)
-}
-
-// What finishes this view's member's send or address once it is approved, nil where nothing here does.
-func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
-	return sidecarMailCompletionOf(mail.backend, self.memberId())
-}
-
-// The member this view is signed in as, zero where it knows none.
-func (self *sidecarMailOwnerSource) memberId() sidecar.Id {
-	member, ok := self.sidecarViewMember.(sidecarMailStored)
-	if !ok {
-		return sidecar.Id{}
-	}
-	_, _, text := member.stored()
-	memberId, err := sidecar.ParseId(text)
-	if err != nil {
-		return sidecar.Id{}
-	}
-	return memberId
-}
-
-// See sidecarMailDeskSource. A device finishes what a person approves where it
-// or its daemon holds the action, and offers that where it can keep the choice.
-func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {
-	mail, err := self.mail(ctx)
-	if err != nil {
-		return nil, err
-	}
-	member, ok := self.sidecarViewMember.(sidecarMailStored)
-	if !ok {
-		return &sidecarDeskSendChoice{}, nil
-	}
-	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
-	defer cancel()
-	if completes, err := sidecarMailCompletesOnApproval(callCtx, mail.backend, self.memberId()); err != nil || !completes {
-		return &sidecarDeskSendChoice{}, err
-	}
-	store, networkId, memberId := member.stored()
-	if store == nil {
-		return &sidecarDeskSendChoice{}, nil
-	}
-	return &sidecarDeskSendChoice{offered: true, on: store.getSendWhenApproved(networkId, memberId)}, nil
-}
-
-// See sidecarMailDeskSource.
-func (self *sidecarMailOwnerSource) setSendWhenApproved(ctx context.Context, on bool) error {
-	member, ok := self.sidecarViewMember.(sidecarMailStored)
-	if !ok {
-		return errSidecarViewLeft
-	}
-	store, networkId, memberId := member.stored()
-	if store == nil {
-		return errSidecarViewLeft
-	}
-	return store.setSendWhenApproved(networkId, memberId, on)
-}
-
-// See sidecarMailDeskSource: the person's tap, which the daemon takes confirmed.
-func (self *sidecarMailOwnerSource) unsubscribe(ctx context.Context, id string) (string, error) {
-	ref, err := sidecar.ParseMailMessageRef(id)
-	if err != nil {
-		return "", sidecarMailRefusalOf(err)
-	}
-	mail, err := self.mail(ctx)
-	if err != nil {
-		return "", sidecarMailRefusalOf(err)
-	}
-	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
-	defer cancel()
-	backend, err := mail.readBackend()
-	if err != nil {
-		return "", sidecarMailRefusalOf(err)
-	}
-	unsubscriber, ok := backend.(sidecarMailUnsubscribeBackend)
-	if !ok {
-		return "", sidecarMailRefusalOf(errSidecarMailNotLanded("unsubscribe from a list"))
-	}
-	result, err := unsubscriber.unsubscribe(callCtx, ref)
-	if err != nil {
-		refusal := sidecarMailRefusalOf(err)
-		if code := sidecarMailUnsubscribeCodeOf(err); strings.HasPrefix(code, sidecarMailUnsubscribeCodePrefix) {
-			refusal = &sidecarMailRefusal{code: code}
-		}
-		return "", refusal
-	}
-	if result == nil {
-		return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
-	}
-	switch result.State {
-	case sidecar.MailUnsubscribeStateSent:
-		return SidecarMailUnsubscribeSent, nil
-	case sidecar.MailUnsubscribeStateQueued:
-		return SidecarMailUnsubscribeQueued, nil
-	case sidecar.MailUnsubscribeStateRefused:
-		return SidecarMailUnsubscribeRefused, nil
-	}
-	// a state this app does not know is no claim that it went out
-	return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
 }
 
 // Runs a person's act on this Sidecar's mail, once, bounded as the mail's other
@@ -641,34 +528,6 @@ func sidecarMailOwnerWrite[T any](
 	return answer, nil
 }
 
-// See sidecarBurnerHomeSource: the name of the person signed in to the api.
-func (self *sidecarMailOwnerSource) readProfileName(ctx context.Context) (string, error) {
-	if self.api == nil {
-		return "", nil
-	}
-	type answer struct {
-		name string
-		err  error
-	}
-	answers := make(chan answer, 1)
-	self.api.GetNetworkUser(connect.NewApiCallback(func(result *GetNetworkUserResult, err error) {
-		read := answer{err: err}
-		if err == nil && result != nil && result.NetworkUser != nil {
-			read.name = result.NetworkUser.UserName
-		}
-		select {
-		case answers <- read:
-		default:
-		}
-	}))
-	select {
-	case <-ctx.Done():
-		return "", ctx.Err()
-	case read := <-answers:
-		return read.name, read.err
-	}
-}
-
 // See sidecarBurnerHomeSource.
 func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDeskStatus, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskStatus, error) {
@@ -684,7 +543,7 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 			return nil, errSidecarMailReadEmpty
 		}
 		own := &sidecarDeskStatus{
-			enabled: status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
+			enabled: status.Enabled, off: status.NetworkKnown && !status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
 			receiverProblem: status.ReceiverProblem != "", indexer: SidecarMailIndexerUnknown,
 		}
 		switch {
@@ -873,7 +732,7 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 			createdMillis: site.CreatedMillis, updatedMillis: site.UpdatedMillis, burned: site.State == sidecarDeskCategoryBurned,
 		}
 	}
-	book := &sidecarDeskBook{coverage: state.Coverage}
+	book := &sidecarDeskBook{coverage: state.Coverage, noTools: !sidecarMailHasTools, secretsBlocked: sidecarMailSecretsBlocked}
 	if place := state.Place; place != nil {
 		book.place = &sidecarDeskPlace{
 			mode: place.Mode, receiver: place.Receiver, receiverClientId: idText(place.ReceiverClientId),
@@ -929,4 +788,46 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 		book.unavailable[part.Part] = part.Code
 	}
 	return book
+}
+
+type sidecarResultAnswer func(result *SidecarResult, err error)
+
+func (self sidecarResultAnswer) Result(result *SidecarResult, err error) {
+	self(result, err)
+}
+
+// Asks once, and waits for the answer.
+func sidecarResultAsk(ctx context.Context, ask func(callback SidecarResultCallback)) (*SidecarResult, error) {
+	type answer struct {
+		result *SidecarResult
+		err    error
+	}
+	answers := make(chan answer, 1)
+	ask(sidecarResultAnswer(func(result *SidecarResult, err error) {
+		select {
+		case answers <- answer{result: result, err: err}:
+		default:
+		}
+	}))
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case answer := <-answers:
+		if answer.err == nil && answer.result == nil {
+			return nil, errSidecarMailReadEmpty
+		}
+		return answer.result, answer.err
+	}
+}
+
+// Asks for one change, and says why it was not made.
+func sidecarResultWrite(ctx context.Context, ask func(callback SidecarResultCallback)) error {
+	result, err := sidecarResultAsk(ctx, ask)
+	if err != nil {
+		return sidecarMailRefusalOf(err)
+	}
+	if !result.Ok {
+		return &sidecarMailRefusal{code: result.Code}
+	}
+	return nil
 }

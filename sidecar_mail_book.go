@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's address book (DESIGN-UI.md's Burner screens B1, B2, B6, B8, B9 and B15 to B17; DESIGN.md §15.6, §15.7,
 // §15.8, §15.9, §18.5; UI-HANDOFF.md section 5.4's sdk-mail-wiring): the view controller those screens bind, made once

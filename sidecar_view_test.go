@@ -315,6 +315,53 @@ func TestSidecarViewSendsOutliveClose(t *testing.T) {
 	})
 }
 
+// What a send asks of the person ends with the screen that it was made on, such as a passkey window; the send itself does
+// not, and neither does what another screen of the same owner asks.
+func TestSidecarViewSendAsksWhileItsScreenIsOpen(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		views := []*sidecarView[sidecarTestState]{}
+		asked := make([]error, 2)
+		sent := make([]error, 2)
+		for i := range 2 {
+			view := newSidecarTestView(ownerCtx, sidecarViewHooks[sidecarTestState]{})
+			views = append(views, view)
+			sends := &sidecarViewSends{}
+			view.do(func() {
+				sidecarViewSend(view, sends, func(ctx context.Context) (int, error) {
+					openCtx, cancel := sidecarViewOpenCtx(ctx)
+					defer cancel()
+					asked[i] = sidecarViewWait(openCtx, time.Minute)
+					sent[i] = ctx.Err()
+					return 0, asked[i]
+				}, func(int, error) {})
+			})
+		}
+		synctest.Wait()
+		views[0].Close()
+		synctest.Wait()
+		if !errors.Is(asked[0], context.Canceled) || sent[0] != nil {
+			t.Fatalf("the screen that closed asked until %v, and its send ended with %v", asked[0], sent[0])
+		}
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if asked[1] != nil || sent[1] != nil {
+			t.Fatalf("the open screen's question ended with %v, its send with %v", asked[1], sent[1])
+		}
+		views[1].Close()
+	})
+	// outside a view there is only the caller
+	ctx, end := context.WithCancel(t.Context())
+	openCtx, cancel := sidecarViewOpenCtx(ctx)
+	defer cancel()
+	if err := openCtx.Err(); err != nil {
+		t.Fatal(err)
+	}
+	end()
+	if <-openCtx.Done(); openCtx.Err() == nil {
+		t.Fatal("the question outlives its caller")
+	}
+}
+
 // What forget clears is gone when Stop returns, and again after an action made
 // before it that set it.
 func TestSidecarViewForgetsAtStop(t *testing.T) {

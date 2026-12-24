@@ -1,13 +1,12 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
-// sidecar_run_deadline_source.go -- the run card's reads and the person's changes, over the harness the bot opened on
-// this Sidecar, and the core's card as the screen has it.
+// sidecar_run_deadline_source.go -- the run card's reads and the person's changes, and the core's card as the screen has
+// it. sidecar_run_deadline_source_opened.go and sidecar_run_deadline_source_page.go reach the harness.
 
 import (
 	"context"
-	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -17,36 +16,40 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// The harness that has the runs' cards.
+type sidecarRunCards interface {
+	// the agent's card, after the change that params has; nil where it has none, or is not open
+	card(params *sidecar.HarnessDeadlineParams) (*sidecar.HarnessRunCard, error)
+	deadline(params *sidecar.HarnessDeadlineParams) error
+	// the member's devices' names by their ids, those that can be read, in a map of the caller's own
+	deviceNames(ctx context.Context) map[string]string
+	watch(agentId string, receive func(event *sidecar.HarnessEvent), behind func()) Sub
+}
+
 // See sidecarRunDeadlineSource.
 type sidecarRunDeadlineHarnessSource struct {
-	owner *Sidecar
+	// nil where there is no harness now
+	harness func() sidecarRunCards
 
 	stateLock sync.Mutex
 	// of the devices that ran something for the run, read when another one does
 	deviceNames map[string]string
 }
 
-func newSidecarRunDeadlineSource(owner *Sidecar) sidecarRunDeadlineSource {
-	return &sidecarRunDeadlineHarnessSource{owner: owner}
-}
-
 // See sidecarRunDeadlineSource.
 func (self *sidecarRunDeadlineHarnessSource) read(ctx context.Context, agentId string) (*SidecarRunCard, error) {
-	harness := self.owner.botHarness()
+	harness := self.harness()
 	if harness == nil {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
-	card, err := harness.runCardOf(&sidecar.HarnessDeadlineParams{Agent: agentId, Card: true})
-	switch {
-	case errors.Is(err, sidecar.ErrHarnessNotPrompted), errors.Is(err, errSidecarHarnessAgent):
-		return nil, nil
-	case err != nil:
+	card, err := harness.card(&sidecar.HarnessDeadlineParams{Agent: agentId, Card: true})
+	if card == nil || err != nil {
 		return nil, err
 	}
-	return sidecarRunCardOf(card, self.namesOf(ctx, card.Hosts)), nil
+	return sidecarRunCardOf(card, self.namesOf(ctx, harness, card.Hosts)), nil
 }
 
-func (self *sidecarRunDeadlineHarnessSource) namesOf(ctx context.Context, hosts []sidecar.HarnessHostSample) map[string]string {
+func (self *sidecarRunDeadlineHarnessSource) namesOf(ctx context.Context, harness sidecarRunCards, hosts []sidecar.HarnessHostSample) map[string]string {
 	self.stateLock.Lock()
 	names := self.deviceNames
 	self.stateLock.Unlock()
@@ -57,7 +60,7 @@ func (self *sidecarRunDeadlineHarnessSource) namesOf(ctx context.Context, hosts 
 	if !slices.ContainsFunc(hosts, func(host sidecar.HarnessHostSample) bool { return !isKnown(host) }) {
 		return names
 	}
-	names = sidecarDeviceNames(ctx, self.owner)
+	names = harness.deviceNames(ctx)
 	for _, host := range hosts {
 		if !isKnown(host) {
 			// it has none, and is not asked for again
@@ -72,7 +75,7 @@ func (self *sidecarRunDeadlineHarnessSource) namesOf(ctx context.Context, hosts 
 
 // See sidecarRunDeadlineSource.
 func (self *sidecarRunDeadlineHarnessSource) change(ctx context.Context, agentId string, change *sidecarRunChange) error {
-	harness := self.owner.botHarness()
+	harness := self.harness()
 	if harness == nil {
 		return &sidecarReadError{state: SidecarReadUnavailable}
 	}
@@ -106,16 +109,16 @@ func (self *sidecarRunDeadlineHarnessSource) change(ctx context.Context, agentId
 		}
 	}
 	if params.Card {
-		_, err = harness.runCardOf(params)
+		_, err = harness.card(params)
 	} else {
-		_, err = harness.deadlineAction(params)
+		err = harness.deadline(params)
 	}
 	if err == nil || sidecarIsOffline(err) {
 		return err
 	}
 	// the core says no in words alone: what the card is now says whether that was for its age
-	card, cardErr := harness.runCardOf(&sidecar.HarnessDeadlineParams{Agent: agentId, Card: true})
-	if cardErr == nil && (card.Clock.Run != run || card.Clock.Revision != revision) {
+	card, cardErr := harness.card(&sidecar.HarnessDeadlineParams{Agent: agentId, Card: true})
+	if card != nil && cardErr == nil && (card.Clock.Run != run || card.Clock.Revision != revision) {
 		return errSidecarRunChanged
 	}
 	return err
@@ -123,17 +126,23 @@ func (self *sidecarRunDeadlineHarnessSource) change(ctx context.Context, agentId
 
 // See sidecarRunDeadlineSource. The card follows its deadline, its plan and its run, not what the agent says.
 func (self *sidecarRunDeadlineHarnessSource) watch(agentId string, changed func()) Sub {
-	harness := self.owner.botHarness()
+	harness := self.harness()
 	if harness == nil {
 		return newSub(func() {})
 	}
-	return harness.watchEvents(agentId, false, func(event *sidecar.HarnessEvent) {
+	return harness.watch(agentId, func(event *sidecar.HarnessEvent) {
 		switch event.Type {
 		case sidecar.HarnessEventDeadline, sidecar.HarnessEventFirstPass, sidecar.HarnessEventWorkUpdate,
 			sidecar.HarnessEventAgentStart, sidecar.HarnessEventAgentSettled:
 			changed()
 		}
 	}, changed)
+}
+
+// Whether card answers params: the same agent, and the same run where one is named.
+func sidecarRunCardAnswers(card *sidecar.HarnessRunCard, params *sidecar.HarnessDeadlineParams) bool {
+	return card.Agent.String() == params.Agent && card.Clock.Run != (sidecar.Id{}) &&
+		(params.Run == (sidecar.Id{}) || params.Run == card.Clock.Run)
 }
 
 var sidecarRunPhases = map[string]string{
@@ -207,7 +216,7 @@ func sidecarRunCardOf(card *sidecar.HarnessRunCard, names map[string]string) *Si
 	if shown.ReadyMillis == 0 && 0 < shown.WorkRevision && shown.Phase != SidecarRunStopped && shown.Phase != SidecarRunOverdue && shown.Phase != SidecarRunWrapUp {
 		for _, step := range card.Steps {
 			if step.Later && step.State == sidecar.AgentWorkTodo && step.Id != "" {
-				shown.Movable.Add(&SidecarRunStep{StepId: step.Id, Title: sidecarSessionLine(step.Title), Minutes: step.Estimate})
+				shown.Movable.Add(&SidecarRunStep{StepId: step.Id, Title: sidecarAskedLine(step.Title), Minutes: step.Estimate})
 				movable[step.Id] = true
 			}
 		}
@@ -223,8 +232,8 @@ func sidecarRunCardOf(card *sidecar.HarnessRunCard, names map[string]string) *Si
 		}
 		shown.Cuts.Add(&SidecarRunCut{
 			StepId:      cut.Step,
-			Title:       sidecarSessionLine(title),
-			Why:         sidecarSessionLine(cut.Why),
+			Title:       sidecarAskedLine(title),
+			Why:         sidecarAskedLine(cut.Why),
 			CanMoveBack: movable[cut.Step],
 		})
 	}
@@ -285,9 +294,9 @@ func sidecarRunHostOf(sample *sidecar.HarnessHostSample) (*SidecarRunHost, float
 // What the agent understood; nil when it said nothing, or what it said cannot be shown as it means it.
 func sidecarRunIntentOf(card *sidecar.HarnessRunCard) *SidecarRunIntent {
 	intent := &SidecarRunIntent{
-		Goal:             sidecarRunText(card.Goal),
-		Ask:              sidecarRunText(card.Ask),
-		Done:             sidecarRunText(card.Done),
+		Goal:             sidecarAskedText(card.Goal),
+		Ask:              sidecarAskedText(card.Ask),
+		Done:             sidecarAskedText(card.Done),
 		Asks:             NewSidecarRunAskList(),
 		FirstPass:        NewStringList(),
 		FirstPassMinutes: card.Estimate,
@@ -299,17 +308,17 @@ func sidecarRunIntentOf(card *sidecar.HarnessRunCard) *SidecarRunIntent {
 		return nil
 	}
 	for _, ask := range card.Asks {
-		intent.Asks.Add(&SidecarRunAsk{Text: sidecarRunText(ask.Text), Answered: sidecarRunText(ask.Answered)})
+		intent.Asks.Add(&SidecarRunAsk{Text: sidecarAskedText(ask.Text), Answered: sidecarAskedText(ask.Answered)})
 	}
 	for _, step := range card.FirstPass {
-		intent.FirstPass.Add(sidecarRunText(step))
+		intent.FirstPass.Add(sidecarAskedText(step))
 	}
 	further := func(list *SidecarRunFurtherList, text string, why string, kind string) bool {
-		text = sidecarRunText(text)
+		text = sidecarAskedText(text)
 		if text == "" || kind != SidecarRunFurtherDo && kind != SidecarRunFurtherOffer {
 			return false
 		}
-		list.Add(&SidecarRunFurther{Text: text, Why: sidecarRunText(why), Kind: kind})
+		list.Add(&SidecarRunFurther{Text: text, Why: sidecarAskedText(why), Kind: kind})
 		return true
 	}
 	for _, later := range card.Later {
@@ -323,7 +332,7 @@ func sidecarRunIntentOf(card *sidecar.HarnessRunCard) *SidecarRunIntent {
 		}
 	}
 	for _, issue := range card.Unclear {
-		unclear := &SidecarRunUnclear{Text: sidecarRunText(issue.Text), Takes: sidecarRunText(issue.Default), Question: sidecarRunText(issue.Question)}
+		unclear := &SidecarRunUnclear{Text: sidecarAskedText(issue.Text), Takes: sidecarAskedText(issue.Default), Question: sidecarAskedText(issue.Question)}
 		if unclear.Text == "" || (unclear.Takes == "") == (unclear.Question == "") {
 			return nil
 		}

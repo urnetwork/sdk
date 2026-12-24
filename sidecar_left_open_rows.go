@@ -59,7 +59,8 @@ type SidecarLeftOpenRow struct {
 	GroupKey string `json:"group_key"`
 	// SidecarLeftOpenQuestion, SidecarLeftOpenWork or SidecarLeftOpenProblem
 	Kind string `json:"kind"`
-	// what it is of its kind, the core's name: "unmerged", "stash", "pull_request"
+	// what it is of its kind, the core's name: "unmerged", "stash", "pull_request", "change" for one of jj's. What can be done with it is
+	// in the Can fields alone: no app decides it by this name
 	What string `json:"what"`
 	// a SidecarLeftOpenState* value
 	State string `json:"state"`

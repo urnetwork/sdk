@@ -350,21 +350,29 @@ func (self *SidecarHarness) send(agentId string, text string, mode string) error
 	return agent.PromptAs(self.ctx(), origin, text, nil)
 }
 
-// Ends agentId's turn: its run settles aborted.
+// Ends agentId's turn and the work of the agents it launched: each run settles aborted, one that is paused too. The
+// run's own end says that it stopped.
 func (self *SidecarHarness) Abort(agentId string) {
 	trace(func() {
-		if known, _ := self.sendManaged(agentId, sidecarHarnessModeAbort, ""); known {
-			return
-		}
-		if self.harness == nil {
-			params := &sidecarControlHarnessPromptParams{Network: self.network(), Agent: agentId, Mode: sidecarHarnessModeAbort}
-			self.remote().call(self.ctx(), sidecarControlMethodHarnessPrompt, params, true, &json.RawMessage{})
-			return
-		}
-		if agent, err := self.agent(agentId); err == nil {
-			agent.Abort()
-		}
+		self.abort(agentId)
 	})
+}
+
+// Abort, with an error where the stop did not reach the agent or its device did not say that it stands.
+func (self *SidecarHarness) abort(agentId string) error {
+	if known, err := self.sendManaged(agentId, sidecarHarnessModeAbort, ""); known {
+		return err
+	}
+	if self.harness == nil {
+		params := &sidecarControlHarnessPromptParams{Network: self.network(), Agent: agentId, Mode: sidecarHarnessModeAbort}
+		return self.remote().call(self.ctx(), sidecarControlMethodHarnessPrompt, params, true, &json.RawMessage{})
+	}
+	agent, err := self.agent(agentId)
+	if err != nil {
+		return err
+	}
+	agent.AbortAs(sidecar.HarnessPersonOrigin())
+	return nil
 }
 
 // Takes model at agentId's next call, which passes §6.4's checks, a none model's disclosure among them.
@@ -458,6 +466,18 @@ func (self *SidecarHarness) Close(agentId string) error {
 
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState = sidecar.HarnessAgentState
+
+// The agents that are open in this device's bot or its daemon's.
+func (self *Sidecar) openAgentStates(ctx context.Context) ([]*sidecar.HarnessAgentState, error) {
+	harness := self.botHarness()
+	if harness == nil {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	if harness.harness == nil {
+		return harness.remoteAgentStates()
+	}
+	return harness.harness.AgentStates(ctx), nil
+}
 
 // The agents' state, JSON: every open agent of the Harness, its id, name, model, run, whether it is at work, whether
 // its run is tainted, and its context's size.

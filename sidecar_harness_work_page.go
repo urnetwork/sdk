@@ -6,6 +6,8 @@ package sdk
 // 7.5; CO-48), as the screens' controllers read it: the core's own, in this process.
 
 import (
+	"context"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -23,6 +25,15 @@ func (self *Sidecar) pageHarness() (*sidecar.Harness, error) {
 		}
 	}
 	return nil, &sidecarReadError{state: SidecarReadUnavailable}
+}
+
+// The agents that are open in the Worker's Harness.
+func (self *Sidecar) openAgentStates(ctx context.Context) ([]*sidecar.HarnessAgentState, error) {
+	harness, err := self.pageHarness()
+	if err != nil {
+		return nil, err
+	}
+	return harness.AgentStates(ctx), nil
 }
 
 // The work of a run that the Worker's Harness has.

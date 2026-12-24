@@ -1,56 +1,46 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
-// sidecar_run_questions_source.go -- the questions of a run of the harness the bot opened on this Sidecar.
+// sidecar_run_questions_source.go -- the questions of a run of the harness that is open here (sidecar_run_harness.go).
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
 
 // See sidecarRunQuestionsSource.
 type sidecarRunQuestionsHarnessSource struct {
-	owner *Sidecar
+	harness func() (sidecarRunHarness, error)
 }
 
 func newSidecarRunQuestionsSource(owner *Sidecar) sidecarRunQuestionsSource {
-	return &sidecarRunQuestionsHarnessSource{owner: owner}
+	return &sidecarRunQuestionsHarnessSource{harness: func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) }}
 }
 
 // See sidecarRunQuestionsSource. An agent that is not open asks nothing.
 func (self *sidecarRunQuestionsHarnessSource) read(ctx context.Context, agentId string) (*sidecarRunQuestionsRead, error) {
-	harness := self.owner.botHarness()
-	if harness == nil {
-		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	harness, err := self.harness()
+	if err != nil {
+		return nil, err
 	}
-	read := &sidecarRunQuestionsRead{}
-	for _, state := range harness.agentStates() {
-		if state.Agent == agentId {
-			read.runId = state.Run
-		}
-	}
+	read := &sidecarRunQuestionsRead{runId: harness.runIdOf(agentId)}
 	if !sidecarIsId(read.runId) {
 		return &sidecarRunQuestionsRead{}, nil
 	}
-	waiting, err := self.waiting(harness, agentId, read.runId)
-	if err != nil {
+	if read.waiting, err = self.waiting(harness, agentId, read.runId); err != nil {
 		return nil, err
 	}
-	read.waiting = waiting
 	return read, nil
 }
 
-func (self *sidecarRunQuestionsHarnessSource) waiting(harness *SidecarHarness, agentId string, runId string) ([]*sidecarRunQuestionAsked, error) {
-	questionsJson, err := harness.PendingQuestions(agentId, runId)
+func (self *sidecarRunQuestionsHarnessSource) waiting(harness sidecarRunHarness, agentId string, runId string) ([]*sidecarRunQuestionAsked, error) {
+	requests, err := harness.questions(agentId, runId)
 	if err != nil {
-		return nil, err
-	}
-	requests := []*sidecar.HarnessQuestionRequest{}
-	if err := json.Unmarshal([]byte(questionsJson), &requests); err != nil {
 		return nil, err
 	}
 	waiting := []*sidecarRunQuestionAsked{}
@@ -65,28 +55,19 @@ func (self *sidecarRunQuestionsHarnessSource) waiting(harness *SidecarHarness, a
 
 // See sidecarRunQuestionsSource. What waits is read again first, so that an answer is for the question that was shown.
 func (self *sidecarRunQuestionsHarnessSource) answer(ctx context.Context, agentId string, question *sidecarRunQuestionAsked, answers []sidecarRunQuestionAnswer) error {
-	harness := self.owner.botHarness()
-	if harness == nil {
-		return &sidecarReadError{state: SidecarReadUnavailable}
-	}
-	isSame := func() (bool, error) {
-		waiting, err := self.waiting(harness, agentId, question.runId)
-		for _, now := range waiting {
-			if now.id == question.id {
-				return now.content == question.content, err
-			}
-		}
-		return false, err
-	}
-	same, err := isSame()
+	harness, err := self.harness()
 	if err != nil {
 		return err
 	}
-	if !same {
-		return errSidecarRunQuestionChanged
-	}
-	id, err := sidecar.ParseId(question.id)
+	waiting, err := self.waiting(harness, agentId, question.runId)
 	if err != nil {
+		return err
+	}
+	isSame := slices.ContainsFunc(waiting, func(now *sidecarRunQuestionAsked) bool {
+		return now.id == question.id && now.content == question.content
+	})
+	id, err := sidecar.ParseId(question.id)
+	if !isSame || err != nil {
 		return errSidecarRunQuestionChanged
 	}
 	response := &sidecar.HarnessQuestionResponse{Id: id}
@@ -97,11 +78,7 @@ func (self *sidecarRunQuestionsHarnessSource) answer(ctx context.Context, agentI
 		}
 		response.Answers = append(response.Answers, sent)
 	}
-	responseJson, err := json.Marshal(response)
-	if err != nil {
-		return err
-	}
-	err = harness.RespondQuestion(agentId, question.runId, string(responseJson))
+	err = harness.answerQuestion(agentId, question.runId, response)
 	if errors.Is(err, sidecar.ErrHarnessQuestionNotPending) {
 		return errSidecarRunQuestionChanged
 	}
@@ -110,11 +87,11 @@ func (self *sidecarRunQuestionsHarnessSource) answer(ctx context.Context, agentI
 
 // See sidecarRunQuestionsSource.
 func (self *sidecarRunQuestionsHarnessSource) watch(agentId string, watch *sidecarRunQuestionsWatch) Sub {
-	harness := self.owner.botHarness()
-	if harness == nil {
+	harness, err := self.harness()
+	if err != nil {
 		return newSub(func() {})
 	}
-	return harness.watchEvents(agentId, false, func(event *sidecar.HarnessEvent) {
+	return harness.watch(agentId, func(event *sidecar.HarnessEvent) {
 		switch event.Type {
 		case sidecar.HarnessEventQuestion:
 			if question := sidecarRunQuestionAskedOf(event); question != nil {
@@ -158,23 +135,25 @@ func sidecarRunQuestionAskedFrom(request *sidecar.HarnessQuestionRequest, enclav
 	}
 	for _, asked := range request.Questions {
 		part := sidecarRunQuestionPart{
-			header:      sidecarSessionLine(asked.Header),
-			question:    sidecarSessionLine(asked.Question),
+			header:      sidecarAskedLine(asked.Header),
+			question:    sidecarAskedLine(asked.Question),
 			multiple:    asked.MultiSelect,
 			recommended: -1,
 		}
 		if asked.Recommended != nil {
 			part.recommended = *asked.Recommended
 		}
+		labels, previews := []string{}, []string{}
 		for _, option := range asked.Options {
-			// a label that shows as something else than it is sent as is not one to choose
-			if sidecarSessionLine(option.Label) != option.Label {
-				return nil
-			}
+			labels, previews = append(labels, option.Label), append(previews, option.Preview)
+		}
+		previews = sidecar.ApprovalUntrustedPreviews(previews)
+		// an answer names the option by its place, so a label may be shown as something else than it is
+		for i, label := range sidecar.ApprovalUntrustedChoices(labels) {
 			part.options = append(part.options, sidecarRunQuestionOption{
-				label:       option.Label,
-				description: sidecarSessionLine(option.Description),
-				preview:     sidecarShownText(option.Preview),
+				label:       label,
+				description: sidecarAskedLine(asked.Options[i].Description),
+				preview:     previews[i],
 			})
 		}
 		question.parts = append(question.parts, part)

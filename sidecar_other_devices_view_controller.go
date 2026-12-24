@@ -254,6 +254,15 @@ type sidecarOtherDevicesViewSource interface {
 	hasPresence() bool
 }
 
+// The Sidecar's events, as a page hears those that may change its devices.
+type sidecarOtherDevicesHears func()
+
+func (self sidecarOtherDevicesHears) SidecarEventReceived(event *SidecarEvent) {
+	if event != nil && slices.Contains(sidecarApprovalEventKinds, event.Kind) {
+		self()
+	}
+}
+
 var errSidecarOtherDevices = errors.New("the member's devices do not hold together")
 
 // The member's devices as they were read: this one, and the others by key.

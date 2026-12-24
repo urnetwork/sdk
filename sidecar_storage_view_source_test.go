@@ -228,12 +228,12 @@ func TestSidecarStoragePairingReadsElsewhere(t *testing.T) {
 // and closed it asks nothing.
 func TestSidecarStorageViewSourceOverACore(t *testing.T) {
 	bare := newTestSidecarWorld(t).open(t)
-	if reading, err := (&sidecarStoragePageSource{sidecarStorageCoreSource{owner: bare}}).reading(); reading != nil || err == nil {
+	if reading, err := (&sidecarStoragePageSource{sidecarStorageCoreSource{owner: bare}, sidecarStorageRepositoriesSource{owner: bare}}).reading(); reading != nil || err == nil {
 		t.Errorf("a core with no storage read %v %v", reading, err)
 	}
 
 	local := openTestStorageLocal(t, newTestSidecarWorld(t))
-	source := &sidecarStoragePageSource{sidecarStorageCoreSource{owner: local}}
+	source := &sidecarStoragePageSource{sidecarStorageCoreSource{owner: local}, sidecarStorageRepositoriesSource{owner: local}}
 	ctx, cancel := context.WithTimeout(context.Background(), testSidecarTimeout)
 	defer cancel()
 	changed := make(chan struct{}, 1)

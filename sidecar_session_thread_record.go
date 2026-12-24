@@ -266,6 +266,9 @@ func (self *sidecarThreadPageRead) answerRows(node *sidecarThreadSpanNode, callR
 	if what != "" {
 		row := node.row(SidecarThreadLine, "end", 1<<sidecarThreadBandBitCount-1)
 		row.Line = &SidecarThreadLineView{What: what, Text: sidecarThreadWords(message.ErrorMessage)}
+		if what == SidecarThreadLineFailed {
+			row.Line.FailedId = sidecarThreadFailedId(message.ErrorMessage)
+		}
 		rows = append(rows, row)
 	}
 	return rows, nil

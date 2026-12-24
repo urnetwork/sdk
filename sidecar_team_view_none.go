@@ -1,4 +1,4 @@
-//go:build !ios_extension && (sidecar_http || js)
+//go:build !ios_extension && (sidecar_http || (js && sidecar_page))
 
 package sdk
 
@@ -75,7 +75,7 @@ func (self *sidecarTeamNoSource) planRemoval(ctx context.Context, memberId strin
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 
