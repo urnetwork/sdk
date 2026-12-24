@@ -76,7 +76,6 @@ func sidecarMemoryAnswerOf(memory *sidecar.HarnessMemory, preferenceByteLimit in
 	answer := &sidecarMemoryAnswer{
 		revision: fmt.Sprintf("%s.%d", memory.Vault, memory.Version),
 		enabled:  !memory.Disabled,
-		readOnly: sidecarMemberFilesReadOnly,
 		rows:     make([]*SidecarMemoryRow, 0, len(memory.Entries)),
 	}
 	for i := range memory.Entries {
@@ -94,7 +93,7 @@ func sidecarMemoryAnswerOf(memory *sidecar.HarnessMemory, preferenceByteLimit in
 			MessageId:   sidecarShownText(entry.Source),
 			TimeMillis:  entry.TimeMillis,
 		}
-		if entry.Kind == SidecarMemoryPreference && !answer.readOnly {
+		if entry.Kind == SidecarMemoryPreference && !sidecarMemberFilesReadOnly {
 			row.CanChange = true
 			row.TextByteLimit = max(preferenceByteLimit-len(entry.Why)-len(entry.How), 0)
 		}

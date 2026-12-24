@@ -367,7 +367,6 @@
       "showInbox"
     ]
   },
-  "agentInstructions": {"unversioned": ["retry", "setDraft", "discardDraft"]},
   "mentor": { "unversioned": ["refresh", "back"] },
   "agentMentor": { "unversioned": ["refresh", "back"] },
   "reviewer": { "unversioned": ["refresh", "choose", "back"] },

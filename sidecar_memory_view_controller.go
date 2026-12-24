@@ -117,9 +117,6 @@ type SidecarMemorySnapshot struct {
 	Revision string `json:"revision"`
 	// the acts are allowed now
 	CanAct bool `json:"can_act"`
-	// it is only read here, as in ur.io's page: no act is ever allowed, so show none
-	// and say where it can be changed
-	ChangeElsewhere bool `json:"change_elsewhere"`
 	// the act under way, a SidecarMemoryAct* value or "", and its row or ""
 	Act    string `json:"act"`
 	ActKey string `json:"act_key"`
@@ -127,6 +124,9 @@ type SidecarMemorySnapshot struct {
 	FailedAct    string `json:"failed_act"`
 	FailedKey    string `json:"failed_key"`
 	FailedReason string `json:"failed_reason"`
+	// this build only reads the memory (ur.io's page), so CanAct is never true: show no act,
+	// and say where it is changed
+	ChangeElsewhere bool `json:"change_elsewhere"`
 	// newest first
 	List *SidecarListWindow    `json:"list"`
 	Rows *SidecarMemoryRowList `json:"rows"`
@@ -141,8 +141,6 @@ type sidecarMemoryAnswer struct {
 	// names this content of this vault: another one after every change
 	revision string
 	enabled  bool
-	// this source makes no change
-	readOnly bool
 	// the oldest first
 	rows []*SidecarMemoryRow
 }
@@ -179,7 +177,6 @@ var errSidecarMemoryChanged = errors.New("the memory changed since it was shown"
 type sidecarMemoryFacts struct {
 	revision        string
 	enabled         bool
-	readOnly        bool
 	preferenceCount int
 	successCount    int
 	repairCount     int
@@ -202,6 +199,8 @@ type sidecarMemoryState struct {
 	failedAct    string
 	failedKey    string
 	failedReason string
+	// no act is sent (sidecarMemberFilesReadOnly)
+	readOnly bool
 }
 
 // The memory page's controller. Safe for concurrent use.
@@ -220,6 +219,7 @@ func (self *Sidecar) OpenMemoryViewController(api *Api) *SidecarMemoryViewContro
 		self.ctx,
 		newSidecarViewMember(self, api),
 		newSidecarMemorySource(self),
+		sidecarMemberFilesReadOnly,
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
@@ -229,6 +229,7 @@ func newSidecarMemoryViewController(
 	ownerCtx context.Context,
 	member sidecarViewMember,
 	source sidecarMemorySource,
+	readOnly bool,
 	settings *sidecarViewSettings,
 	listSettings *sidecarListSettings,
 ) *SidecarMemoryViewController {
@@ -236,7 +237,7 @@ func newSidecarMemoryViewController(
 		source: source,
 		pages:  &sidecarMemoryPages{source: source},
 	}
-	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarMemoryState{}, sidecarViewHooks[sidecarMemoryState]{
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarMemoryState{readOnly: readOnly}, sidecarViewHooks[sidecarMemoryState]{
 		member: member,
 		left: func(state *sidecarMemoryState) {
 			state.read.hidden = SidecarReadNotAllowed
@@ -302,12 +303,12 @@ func (self *SidecarMemoryViewController) GetSnapshotSince(version int64) *Sideca
 		NoMatch:         state.read.answered && state.window.empty() && 0 < state.facts.count(),
 		Revision:        state.facts.revision,
 		CanAct:          state.canAct(),
-		ChangeElsewhere: state.facts.readOnly,
 		Act:             state.act,
 		ActKey:          state.actKey,
 		FailedAct:       state.failedAct,
 		FailedKey:       state.failedKey,
 		FailedReason:    state.failedReason,
+		ChangeElsewhere: state.readOnly,
 		List:            sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:            rows,
 	}
@@ -456,7 +457,7 @@ func (self *SidecarMemoryViewController) beginRow(id string, key string, version
 }
 
 func (self *sidecarMemoryState) canAct() bool {
-	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.readOnly
+	return self.act == "" && self.read.answered && !self.read.offline && !self.readOnly
 }
 
 // Sends an act, one at a time: a second one while the first is under way does
@@ -562,7 +563,7 @@ func sidecarMemoryFailedReason(err error) string {
 }
 
 func (self *sidecarMemoryAnswer) facts() sidecarMemoryFacts {
-	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled, readOnly: self.readOnly}
+	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled}
 	for _, row := range self.rows {
 		switch row.Kind {
 		case SidecarMemoryPreference:

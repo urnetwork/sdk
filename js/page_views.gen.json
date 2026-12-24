@@ -1,67 +1,4 @@
 {
-  "agentInstructions": {
-    "params": [],
-    "actions": {
-      "discardDraft": {
-        "params": []
-      },
-      "restoreDraft": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          },
-          {
-            "name": "revision",
-            "kind": "text"
-          }
-        ]
-      },
-      "retry": {
-        "params": []
-      },
-      "save": {
-        "params": [
-          {
-            "name": "revision",
-            "kind": "text"
-          }
-        ]
-      },
-      "setDraft": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
-      }
-    },
-    "fields": [
-      "version",
-      "read",
-      "read.state",
-      "read.stale",
-      "read.can_retry",
-      "read.refreshing",
-      "read.updated_at_millis",
-      "read.error_id",
-      "instructions",
-      "instructions.text",
-      "instructions.revision",
-      "instructions.changed_millis",
-      "instructions.draft",
-      "instructions.has_draft",
-      "instructions.byte_count",
-      "instructions.max_byte_count",
-      "instructions.has_newer",
-      "instructions.can_edit",
-      "instructions.change_elsewhere",
-      "instructions.can_save",
-      "is_saving",
-      "failed_reason"
-    ]
-  },
   "agentMentor": {
     "params": [
       {
@@ -2018,12 +1955,12 @@
       "no_match",
       "revision",
       "can_act",
-      "change_elsewhere",
       "act",
       "act_key",
       "failed_act",
       "failed_key",
       "failed_reason",
+      "change_elsewhere",
       "list",
       "list.count",
       "list.total_count",

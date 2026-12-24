@@ -43,9 +43,9 @@ type SidecarAgentInstructions struct {
 	HasNewer bool `json:"has_newer"`
 	// false while it is saved, and for a person with nowhere to keep it
 	CanEdit bool `json:"can_edit"`
-	// it is only read here, as in ur.io's page: say where it can be changed
+	CanSave bool `json:"can_save"`
+	// this build only reads them (ur.io's page), so CanEdit is never true: say where they are changed
 	ChangeElsewhere bool `json:"change_elsewhere"`
-	CanSave         bool `json:"can_save"`
 }
 
 // The page. Immutable. Version rises with every change.
@@ -70,8 +70,6 @@ type sidecarAgentInstructionsRead struct {
 	text          string
 	changedMillis int64
 	maxByteCount  int
-	// this source makes no change
-	readOnly bool
 }
 
 // What was shown is another now: nothing was written.
@@ -98,6 +96,9 @@ type sidecarAgentInstructionsState struct {
 
 	isSaving     bool
 	failedReason string
+
+	// nothing is written (sidecarMemberFilesReadOnly)
+	readOnly bool
 }
 
 // The controller. Its methods are safe for concurrent use; its fields are its goroutine's.
@@ -111,17 +112,18 @@ type SidecarAgentInstructionsViewController struct {
 
 // The instructions of the member signed in to api. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenAgentInstructionsViewController(api *Api) *SidecarAgentInstructionsViewController {
-	return newSidecarAgentInstructionsViewController(self.ctx, newSidecarAgentInstructionsSource(self), newSidecarViewMember(self, api), defaultSidecarViewSettings())
+	return newSidecarAgentInstructionsViewController(self.ctx, newSidecarAgentInstructionsSource(self), newSidecarViewMember(self, api), sidecarMemberFilesReadOnly, defaultSidecarViewSettings())
 }
 
 func newSidecarAgentInstructionsViewController(
 	ownerCtx context.Context,
 	source sidecarAgentInstructionsSource,
 	member sidecarViewMember,
+	readOnly bool,
 	settings *sidecarViewSettings,
 ) *SidecarAgentInstructionsViewController {
 	self := &SidecarAgentInstructionsViewController{source: source}
-	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarAgentInstructionsState{}, sidecarViewHooks[sidecarAgentInstructionsState]{
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarAgentInstructionsState{readOnly: readOnly}, sidecarViewHooks[sidecarAgentInstructionsState]{
 		member: member,
 		left: func(state *sidecarAgentInstructionsState) {
 			state.read = sidecarRead{hidden: SidecarReadNotAllowed}
@@ -189,9 +191,9 @@ func (self *sidecarAgentInstructionsState) shown() *SidecarAgentInstructions {
 		Draft:         text.text,
 		HasDraft:      self.hasDraft,
 		MaxByteCount:  text.maxByteCount,
-		CanEdit:       text.vaultId != "" && !text.readOnly && !self.isSaving,
+		CanEdit:       text.vaultId != "" && !self.isSaving && !self.readOnly,
 
-		ChangeElsewhere: text.readOnly,
+		ChangeElsewhere: self.readOnly,
 	}
 	if self.hasDraft {
 		shown.Draft = self.draft
@@ -211,7 +213,7 @@ func (self *SidecarAgentInstructionsViewController) Retry() {
 func (self *SidecarAgentInstructionsViewController) SetDraft(text string) {
 	self.do(func() {
 		self.change(func(state *sidecarAgentInstructionsState) {
-			if state.text == nil || state.text.readOnly || state.isSaving {
+			if state.text == nil || state.isSaving || state.readOnly {
 				return
 			}
 			if text == state.text.text {

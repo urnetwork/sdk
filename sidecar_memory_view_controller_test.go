@@ -28,7 +28,6 @@ type sidecarTestMemory struct {
 	// an edit fails before it is made, or after
 	editErr   error
 	answerErr error
-	readOnly  bool
 	delay     time.Duration
 	// runs before an edit is made, as another device would
 	beforeEdit func()
@@ -69,7 +68,7 @@ func (self *sidecarTestMemory) revisionWithLock() string {
 }
 
 func (self *sidecarTestMemory) answerWithLock() *sidecarMemoryAnswer {
-	return &sidecarMemoryAnswer{revision: self.revisionWithLock(), enabled: !self.disabled, readOnly: self.readOnly, rows: self.rows}
+	return &sidecarMemoryAnswer{revision: self.revisionWithLock(), enabled: !self.disabled, rows: self.rows}
 }
 
 func (self *sidecarTestMemory) read(ctx context.Context) (*sidecarMemoryAnswer, error) {
@@ -152,9 +151,13 @@ type sidecarTestMemoryPage struct {
 }
 
 func newSidecarTestMemoryPage(t *testing.T, ownerCtx context.Context, memory *sidecarTestMemory) *sidecarTestMemoryPage {
+	return newSidecarTestMemoryPageOf(t, ownerCtx, memory, false)
+}
+
+func newSidecarTestMemoryPageOf(t *testing.T, ownerCtx context.Context, memory *sidecarTestMemory, readOnly bool) *sidecarTestMemoryPage {
 	member := &sidecarTestMember{}
 	self := &sidecarTestMemoryPage{
-		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, member, memory, defaultSidecarViewSettings(), defaultSidecarListSettings()),
+		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, member, memory, readOnly, defaultSidecarViewSettings(), defaultSidecarListSettings()),
 		t:                           t,
 		member:                      member,
 		memory:                      memory,
@@ -425,12 +428,10 @@ func TestSidecarMemorySwitch(t *testing.T) {
 
 // The page tells apart a memory that is not here, one out of reach, and one with
 // nothing in it.
-// A core that only reads the memory, as ur.io's page Worker's does, is asked for no change.
-func TestSidecarMemoryIsOnlyReadInAPage(t *testing.T) {
+// A build that only reads the memory, as ur.io's page Worker does, asks for no change.
+func TestSidecarMemoryOnlyRead(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		memory := newSidecarTestMemory(3)
-		memory.readOnly = true
-		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
+		page := newSidecarTestMemoryPageOf(t, ownerCtx, newSidecarTestMemory(3), true)
 		page.Start()
 		snapshot := page.settle()
 		if snapshot.Read.State != SidecarReadContent || snapshot.CanAct || !snapshot.ChangeElsewhere || !snapshot.Enabled || snapshot.PreferenceCount != 1 {
@@ -441,8 +442,8 @@ func TestSidecarMemoryIsOnlyReadInAPage(t *testing.T) {
 		page.ChangePreference(row.Key, row.Version, "another")
 		page.Erase(row.Key, row.Version)
 		page.EraseAll(snapshot.Revision)
-		if snapshot = page.settle(); memory.editCount != 0 || snapshot.Act != "" || snapshot.FailedAct != "" || !snapshot.Enabled {
-			t.Fatalf("%d changes were asked for, %+v", memory.editCount, *snapshot)
+		if snapshot = page.settle(); page.memory.version != 1 || snapshot.Act != "" || snapshot.FailedAct != "" || !snapshot.Enabled {
+			t.Fatalf("version %d, %+v", page.memory.version, *snapshot)
 		}
 	})
 }
