@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -206,13 +207,6 @@ func TestSidecarDaemonAnsweredReasons(t *testing.T) {
 		{"revoked", func(daemon *testRemoteDaemon) { daemon.set("revoked", "signed", 1) }, SidecarDaemonReasonRevoked, ""},
 		{"revoked without proof", func(daemon *testRemoteDaemon) { daemon.set("revoked", "", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
 		{"no sidecar", func(daemon *testRemoteDaemon) { daemon.setExtra("no_sidecar", "the key store failed") }, SidecarDaemonReasonNoSidecar, SidecarDaemonActionRetry},
-		{"other sign-in", func(daemon *testRemoteDaemon) {
-			daemon.set("online", "", 1)
-			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-				return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: true, Generation: 1,
-					ParentClientId: NewId().String()}, nil, request.Method == sidecar.DaemonMethodSidecarEnrollment
-			}
-		}, SidecarDaemonReasonOtherSignIn, SidecarDaemonActionPair},
 		{"status refused", func(daemon *testRemoteDaemon) {
 			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcTimeout, Message: "too slow"}, true
@@ -267,8 +261,12 @@ func TestSidecarDaemonHoldsThroughARestart(t *testing.T) {
 	daemon.set("online", "", 1)
 	daemon.answer = testingEmptyEvents
 	starts := make(chan struct{}, 16)
+	// the hold sees the sessions end before stop is through with the socket
+	var daemonLock sync.Mutex
 	test.host.install(func(command string) (*sidecarDaemonUrAnswer, error) {
 		starts <- struct{}{}
+		daemonLock.Lock()
+		defer daemonLock.Unlock()
 		daemon.start()
 		return &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultRunning, UrVersion: testRemoteDaemonVersion}, nil
 	})
@@ -282,7 +280,11 @@ func TestSidecarDaemonHoldsThroughARestart(t *testing.T) {
 	backend := owner.remote.(*sidecarRemoteBackend)
 	test.eventually("the events session", backend.eventsCarry)
 
-	daemon.stop()
+	func() {
+		daemonLock.Lock()
+		defer daemonLock.Unlock()
+		daemon.stop()
+	}()
 	<-starts
 	test.eventually("the daemon back", func() bool {
 		return test.hold.GetSnapshot().State == SidecarDaemonStateReady && backend.eventsCarry()
@@ -591,6 +593,149 @@ func TestSidecarDaemonPairRefused(t *testing.T) {
 	}
 }
 
+// A pairing that the daemon refuses as another member's: the state says whose this computer's ur is, and offers no second
+// try. Once that person's sidecar is gone from it, a pairing is offered again.
+func TestSidecarDaemonPairOfAnotherMembers(t *testing.T) {
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	test := newTestingSidecarDaemon(t, device.api, nil)
+	defer test.close()
+	daemon.networkId = test.daemon.networkId
+	var gone atomic.Bool
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecar.DaemonMethodPair:
+			return &sidecar.DaemonPairRefusal{Refused: sidecar.SidecarApiCodeOtherMember}, nil, true
+		case sidecarControlMethodEnrollment:
+			// it stands as this person's by all the daemon knows, and api knows better
+			enrollment := &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion}
+			if !gone.Load() {
+				enrollment.Enrolled, enrollment.Generation, enrollment.MemberId = true, 3, credentialTestUserId
+			}
+			return enrollment, nil, true
+		}
+		return nil, nil, false
+	}
+	test.hold.dial = sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)
+	daemon.start()
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	test.hold.Pair()
+	snapshot := test.untilReason(SidecarDaemonReasonOtherSignIn, "")
+	if snapshot.ActionError != "" || snapshot.Busy != "" {
+		t.Fatalf("refused: %+v", snapshot)
+	}
+	test.hold.Retry()
+	gone.Store(true)
+	test.hold.Retry()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	if minted := device.minted(); len(minted) != 1 {
+		t.Fatalf("%d clients minted for one press", len(minted))
+	}
+}
+
+// The switch over what starts the daemon at sign-in: read when attached, moved by a press alone, and each way it does not
+// move said by id. An app with no ur of its own asks nothing.
+func TestSidecarDaemonBackground(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	test.daemon.set("online", "", 1)
+	var stateLock sync.Mutex
+	state, refusal := SidecarDaemonBackgroundOff, ""
+	sets := []string{}
+	test.daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != "daemon.background" && request.Method != "daemon.background.set" {
+			return testingEmptyEvents(request)
+		}
+		stateLock.Lock()
+		defer stateLock.Unlock()
+		var params struct {
+			AppUr string `json:"app_ur"`
+			On    bool   `json:"on"`
+		}
+		if err := json.Unmarshal(request.Params, &params); err != nil || params.AppUr != "/test/ur" {
+			t.Errorf("%s: %s", request.Method, request.Params)
+		}
+		if request.Method == "daemon.background.set" {
+			sets = append(sets, strconv.FormatBool(params.On))
+			if !request.UrConfirmed {
+				t.Error("a press the daemon is not told is the person's")
+			}
+			if refusal == "broken" {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no"}, true
+			}
+			if refusal == "" {
+				state = map[bool]string{true: SidecarDaemonBackgroundOn, false: SidecarDaemonBackgroundOff}[params.On]
+			}
+		}
+		return map[string]any{"state": state, "refusal": refusal}, nil, true
+	}
+	daemonIs := func(nextState string, nextRefusal string) {
+		stateLock.Lock()
+		defer stateLock.Unlock()
+		state, refusal = nextState, nextRefusal
+	}
+	pressed := func() int {
+		stateLock.Lock()
+		defer stateLock.Unlock()
+		return len(sets)
+	}
+	settled := func(background string, backgroundError string) {
+		t.Helper()
+		test.until(background+" "+backgroundError, func(snapshot *SidecarDaemonSnapshot) bool {
+			return snapshot.Busy == "" && snapshot.Background == background && snapshot.BackgroundError == backgroundError
+		})
+	}
+	test.daemon.start()
+	test.hold.start()
+	if snapshot := test.untilState(SidecarDaemonStateReady); snapshot.Background != SidecarDaemonBackgroundNone {
+		t.Fatalf("with no ur of the app's: %+v", snapshot)
+	}
+	test.hold.SetBackground(true)
+	if snapshot := test.hold.GetSnapshot(); snapshot.Busy != "" || pressed() != 0 {
+		t.Fatalf("a press on no switch: %+v", snapshot)
+	}
+
+	test.host.install(nil)
+	test.hold.Retry()
+	settled(SidecarDaemonBackgroundOff, "")
+	test.hold.SetBackground(false)
+	test.hold.SetBackground(true)
+	settled(SidecarDaemonBackgroundOn, "")
+	if pressed() != 1 {
+		t.Fatalf("%d presses reached the daemon", pressed())
+	}
+	for _, c := range []struct{ refusal, backgroundError string }{
+		{"indexer", SidecarDaemonBackgroundErrorIndexer}, {"failed", SidecarDaemonBackgroundErrorFailed}, {"broken", SidecarDaemonBackgroundErrorFailed},
+	} {
+		daemonIs(SidecarDaemonBackgroundOn, c.refusal)
+		test.hold.SetBackground(false)
+		if snapshot := test.hold.GetSnapshot(); snapshot.Busy == "" && snapshot.BackgroundError == "" {
+			t.Fatalf("a press did nothing: %+v", snapshot)
+		}
+		settled(SidecarDaemonBackgroundOn, c.backgroundError)
+	}
+	daemonIs(SidecarDaemonBackgroundOn, "")
+	test.hold.SetBackground(false)
+	settled(SidecarDaemonBackgroundOff, "")
+
+	// changed outside the app: seen at the next look, and not the app's to change
+	daemonIs(SidecarDaemonBackgroundOwnUr, "")
+	test.hold.Retry()
+	settled(SidecarDaemonBackgroundOwnUr, "")
+	before := pressed()
+	test.hold.SetBackground(true)
+	test.hold.SetBackground(false)
+	if pressed() != before || test.hold.GetSnapshot().Busy != "" {
+		t.Fatal("the person's own unit was pressed")
+	}
+
+	// a state this app does not know is no switch
+	daemonIs("later", "")
+	test.hold.Retry()
+	settled(SidecarDaemonBackgroundNone, "")
+}
+
 // The desktop's reading of a dial's failure, on real sockets.
 func TestSidecarDaemonDialReasons(t *testing.T) {
 	host := newSidecarDaemonHost()
@@ -668,6 +813,9 @@ echo '{"result":"running","ur_version":"3"}'`)
 	}
 	if path, _ := host.findUr("ur"); path != "" {
 		t.Fatalf("a relative path was taken: %q", path)
+	}
+	if path, _ := host.findUr(good + "-missing"); path != "" {
+		t.Fatalf("a path with nothing there was taken: %q", path)
 	}
 	if os.Getuid() != 0 && sidecarDaemonRootOwned(good) {
 		t.Fatal("a file of this person's passes for root's")
