@@ -46,8 +46,8 @@ func (self *sidecarStorageRepositoriesSource) repositories(ctx context.Context) 
 	return reading, nil
 }
 
-// Whether err says that the daemon is older than these methods.
-func sidecarStorageRepositoriesMissing(err error) bool {
+// Whether err says that the daemon is older than a method of git's.
+func sidecarGitMissing(err error) bool {
 	var refused *sidecarControlError
 	return errors.As(err, &refused) && refused.Code == sidecarControlCodeMethodNotFound
 }
@@ -64,7 +64,7 @@ func sidecarStorageRepositoriesReadError(reply *sidecar.DaemonGitRepositoriesRep
 		default:
 			return &sidecarReadError{id: code}
 		}
-	case sidecarStorageRepositoriesMissing(err):
+	case sidecarGitMissing(err):
 		return errSidecarViewUnavailable
 	case err != nil:
 		return err
@@ -115,7 +115,7 @@ func (self *sidecarStorageRepositoriesSource) makeRepository(ctx context.Context
 		err = errSidecarViewUnavailable
 	}
 	switch {
-	case errors.Is(err, errSidecarViewUnavailable), sidecarStorageRepositoriesMissing(err):
+	case errors.Is(err, errSidecarViewUnavailable), sidecarGitMissing(err):
 		return &SidecarStorageRepositoryAnswer{Name: name, RefusalId: SidecarRepositoryRefusedUnavailable}, nil
 	case err != nil:
 		return nil, err

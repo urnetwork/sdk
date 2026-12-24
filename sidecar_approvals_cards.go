@@ -249,6 +249,11 @@ func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[
 		self.Subject = sidecarShownText(page.Subject)
 		self.Reasons = sidecarApprovalNotesShown(page.Reasons, names)
 		self.Meanings = sidecarApprovalNotesShown(page.Meanings, names)
+		if page.Instead != nil {
+			instead := NewSidecarApprovalNoteList()
+			instead.Add(page.Instead)
+			self.Instead = sidecarApprovalNotesShown(instead, names).first()
+		}
 		for _, note := range sidecarApprovalNotesShown(page.Warnings, names).getAll() {
 			if note.EventNumber == 0 && !slices.ContainsFunc(self.Warnings.getAll(), func(held *SidecarApprovalNote) bool {
 				return held.Id == note.Id && held.Text == note.Text
