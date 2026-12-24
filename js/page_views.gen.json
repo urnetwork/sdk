@@ -284,6 +284,217 @@
       "failed_reason"
     ]
   },
+  "agentMentor": {
+    "params": [
+      {
+        "name": "agent_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "agent",
+      "worker",
+      "revision",
+      "mentor",
+      "default",
+      "suggestion",
+      "suggestion.model",
+      "suggestion.tag",
+      "suggestion.projected",
+      "suggestion.reason",
+      "suggestion.tests",
+      "suggestion.price",
+      "terms",
+      "terms.model",
+      "terms.price",
+      "terms.label",
+      "terms.worker_label",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread"
+    ]
+  },
+  "agentReviewer": {
+    "params": [
+      {
+        "name": "agent",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "choice",
+      "choice.on",
+      "choice.model",
+      "terms",
+      "terms.choice",
+      "terms.choice.on",
+      "terms.choice.model",
+      "terms.summary",
+      "terms.check_nano_usd",
+      "terms.label",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "accepted_model",
+      "accepted_quote"
+    ]
+  },
   "agentsFeed": {
     "params": [],
     "actions": {
@@ -4784,6 +4995,111 @@
       "rows.text_byte_limit"
     ]
   },
+  "mentor": {
+    "params": [],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "agent",
+      "worker",
+      "revision",
+      "mentor",
+      "default",
+      "suggestion",
+      "suggestion.model",
+      "suggestion.tag",
+      "suggestion.projected",
+      "suggestion.reason",
+      "suggestion.tests",
+      "suggestion.price",
+      "terms",
+      "terms.model",
+      "terms.price",
+      "terms.label",
+      "terms.worker_label",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread"
+    ]
+  },
   "modelPicker": {
     "params": [
       {
@@ -7213,6 +7529,107 @@
       "items.list": "items.rows"
     }
   },
+  "programReviewer": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "choice",
+      "choice.on",
+      "choice.model",
+      "terms",
+      "terms.choice",
+      "terms.choice.on",
+      "terms.choice.model",
+      "terms.summary",
+      "terms.check_nano_usd",
+      "terms.label",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "accepted_model",
+      "accepted_quote"
+    ]
+  },
   "programSchedule": {
     "params": [
       {
@@ -8121,6 +8538,102 @@
       "external.place.running_count",
       "partial",
       "status_failed"
+    ]
+  },
+  "reviewer": {
+    "params": [],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "choice",
+      "choice.on",
+      "choice.model",
+      "terms",
+      "terms.choice",
+      "terms.choice.on",
+      "terms.choice.model",
+      "terms.summary",
+      "terms.check_nano_usd",
+      "terms.label",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "accepted_model",
+      "accepted_quote"
     ]
   },
   "runDeadline": {
@@ -12026,6 +12539,107 @@
       "report.drafts.pull.ci",
       "sending_key",
       "problem"
+    ]
+  },
+  "templateReviewer": {
+    "params": [
+      {
+        "name": "model",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "choice",
+      "choice.on",
+      "choice.model",
+      "terms",
+      "terms.choice",
+      "terms.choice.on",
+      "terms.choice.model",
+      "terms.summary",
+      "terms.check_nano_usd",
+      "terms.label",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "accepted_model",
+      "accepted_quote"
     ]
   },
   "templateUpdate": {
