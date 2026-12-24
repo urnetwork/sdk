@@ -762,7 +762,7 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 		next.stage = SidecarMailOutboxWaiting
 	default:
 		next.stage = SidecarMailOutboxNotSent
-		next.errorId = sidecarMailErrorIdOf(err)
+		next.errorId = sidecarMailSendErrorIdOf(err)
 		next.maybeSent = held.maybeSent || sidecarMailMayHaveSent(err)
 	}
 	self.put(&next)

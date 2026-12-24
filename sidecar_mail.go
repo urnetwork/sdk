@@ -413,6 +413,13 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
 		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMailConfigNoGrant):
+		return SidecarMailErrorNotAllowed
+	case errors.Is(err, sidecar.ErrMailBegunElsewhere):
+		// ahead of ErrMailConfigUnseated, which it comes with
+		return SidecarMailErrorBegunElsewhere
+	case errors.Is(err, sidecar.ErrMailNotUnfinished):
+		return SidecarMailErrorRecordsChanged
 	case errors.Is(err, sidecar.ErrMailConfigNotSynced), errors.Is(err, sidecar.ErrMailConfigUnseated),
 		errors.Is(err, sidecar.ErrMailConfigNoZone), errors.Is(err, sidecar.ErrMailConfigNoGate),
 		errors.Is(err, sidecar.ErrMailReposNoState):
@@ -449,6 +456,10 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
+		{sidecar.ErrMailConfigNoGrant, SidecarMailErrorNotAllowed},
+		// ahead of ErrMailConfigUnseated, which it comes with
+		{sidecar.ErrMailBegunElsewhere, SidecarMailErrorBegunElsewhere},
+		{sidecar.ErrMailNotUnfinished, SidecarMailErrorRecordsChanged},
 		{sidecar.ErrMailConfigNotSynced, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigUnseated, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigNoZone, sidecarMailCodeUnavailable},
