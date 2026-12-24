@@ -21,6 +21,7 @@ const (
 )
 
 const (
+	// Not answered any more: ur daemon does each of these for its app.
 	SidecarCodeRecoveryLocalOnly       = "RECOVERY_LOCAL_ONLY"
 	SidecarCodeRecoveryWords           = "RECOVERY_CODE_WORDS"
 	SidecarCodeRecoveryChecksum        = "RECOVERY_CODE_CHECKSUM"

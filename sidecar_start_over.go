@@ -13,8 +13,8 @@
 // then read unenrolled with no reason, and EnrollWithDevice enrolls this phone as a new device of the same network.
 //
 // The call is the person's confirmed act in the app's UI (D-CORE-13), so the core gets SidecarActConfirmed with no
-// harness ancestor, as the sdk's other confirmed acts do. The remote backend refuses it before anything is sent:
-// the keys that were lost are the daemon's, and its own terminal confirms a start over there.
+// harness ancestor, as the sdk's other confirmed acts do. Where the keys that were lost are ur daemon's, the daemon does
+// the same work for the same person (sidecar_keys_lost_daemon.go).
 
 package sdk
 
@@ -27,7 +27,7 @@ import (
 
 // A start over's refusal codes, in its result's Code.
 const (
-	// A remote-mode Sidecar: start over runs on the device whose keys were lost.
+	// Not answered any more: a remote-mode Sidecar starts over through its daemon.
 	SidecarCodeStartOverLocalOnly = "START_OVER_LOCAL_ONLY"
 	// Nothing was lost: the network's keychain opens, or the Sidecar was never enrolled.
 	SidecarCodeStartOverNothingLost = "START_OVER_NOTHING_LOST"
@@ -41,13 +41,11 @@ const (
 	SidecarCodeStartOverRevoked = "START_OVER_REVOKED"
 	// The core refused the act's origin. An app's confirmed call never meets it.
 	SidecarCodeStartOverRefused = "START_OVER_REFUSED"
-	// The Sidecar is closed or closing.
+	// The Sidecar is closed or closing, or nobody is signed in.
 	SidecarCodeStartOverNotReady = "START_OVER_NOT_READY"
 	// Anything else: nothing was started over, and the call may be made again.
 	SidecarCodeStartOverRetry = "START_OVER_RETRY"
 )
-
-var errSidecarRemoteStartOver = errors.New("start over runs on the device whose keys were lost")
 
 // Starts this phone over as a new device of its network, once the person has confirmed the start-over screen. The
 // result's Value is the old device's sidecar_id, which another of the person's devices may revoke; this call never
@@ -71,7 +69,7 @@ func (self *Sidecar) StartOverAsNewDevice(callback SidecarResultCallback) {
 func (self *Sidecar) startOverAsNewDevice(local *sidecar.Sidecar, remote sidecarBackend) *SidecarResult {
 	switch {
 	case remote != nil:
-		return &SidecarResult{Code: SidecarCodeStartOverLocalOnly, Message: errSidecarRemoteStartOver.Error()}
+		return sidecarStartOverResultOf(sidecarStartOverOverDaemon(self.ctx, remote, self.signedInMember))
 	case local == nil:
 		return sidecarStartOverResultOf(nil, sidecar.ErrSidecarClosed)
 	}
@@ -100,6 +98,8 @@ func sidecarStartOverResultOf(started *sidecar.SidecarStartOverResult, err error
 		err = errors.New("the core answered no start over")
 	case errors.Is(err, sidecar.ErrSidecarOtherMember):
 		code = SidecarErrorOtherMember
+	case errors.Is(err, errSidecarRemoteNoMethod):
+		code = SidecarErrorUnsupported
 	case errors.Is(err, sidecar.ErrSidecarStartOverNothingLost):
 		code = SidecarCodeStartOverNothingLost
 	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
@@ -112,7 +112,8 @@ func sidecarStartOverResultOf(started *sidecar.SidecarStartOverResult, err error
 		code = SidecarCodeStartOverRevoked
 	case errors.Is(err, sidecar.ErrSidecarActMode):
 		code = SidecarCodeStartOverRefused
-	case errors.Is(err, sidecar.ErrSidecarClosed):
+	case errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, sidecar.ErrSidecarNoIdentity):
+		// nobody signed in to the app is no one's lost device either
 		code = SidecarCodeStartOverNotReady
 	}
 	return &SidecarResult{Code: code, Message: err.Error()}

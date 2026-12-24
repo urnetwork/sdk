@@ -8,13 +8,14 @@
 // Absent is refused and writes nothing. The SDK names the outcome with a fixed
 // code and never passes error text, so neither the words nor anything derived from them reaches the app.
 //
-// Local only, as Unlock is: a daemon opens its own keychain (§5.9), and these words do not go to it.
+// Over ur daemon the daemon opens its own keychain with them (sidecar_keys_lost_daemon.go), and answers the same codes.
 // Starting over as a new device is not this call (question
 // sdk-ui-plan-keystore-lost-new-device, QD-1764).
 
 package sdk
 
 import (
+	"bytes"
 	"errors"
 
 	"github.com/urnetwork/sidecar"
@@ -25,6 +26,8 @@ const (
 	// This sidecar cannot take a recovery unlock: its keychain is open, its store item is present, its unlock is
 	// pass-wrapped, it holds another network, its instance is not that of the person signed in, or it is revoked.
 	SidecarCodeRecoveryUnlockUnavailable = "RECOVERY_UNLOCK_UNAVAILABLE"
+	// A computer in several networks: one code opens its own network's keys alone, and would close the others for good.
+	SidecarCodeRecoveryUnlockSeveralNetworks = "RECOVERY_UNLOCK_SEVERAL_NETWORKS"
 	// The code is well formed but does not open this network's keychain, or what it opens is another member's.
 	SidecarCodeRecoveryUnlockWrongCode = "RECOVERY_UNLOCK_WRONG_CODE"
 	// This network's keychain holds no recovery copy, so no code opens it.
@@ -42,7 +45,7 @@ const (
 )
 
 // Opens this network's keychain with its recovery code after the app's key store lost its item (AN-30, §5.9's Absent
-// row), on the local backend alone. Call it only when the person submits the recovery form of a sidecar whose state is
+// row), or after the computer's lost ur daemon's. Call it only when the person submits the recovery form of a sidecar whose state is
 // unenrolled with reason keystore_lost. The caller owns words and may clear them as soon as this returns: the SDK
 // copies them for the one core call and keeps nothing. The result is Ok with the state after as its Value, or a
 // refusal with a fixed Code and no Message. A nil callback starts nothing.
@@ -57,7 +60,10 @@ func (self *Sidecar) UnlockWithRecoveryCode(words []byte, callback SidecarResult
 	local, remote := self.backends()
 	switch {
 	case remote != nil:
-		go deliverSidecarRecoveryUnlockResult(callback, sidecarRecoveryUnlockRefusal(SidecarCodeRecoveryLocalOnly))
+		copied := bytes.Clone(words)
+		go func() {
+			deliverSidecarRecoveryUnlockResult(callback, self.unlockOverDaemon(remote, copied))
+		}()
 		return
 	case local == nil:
 		go deliverSidecarRecoveryUnlockResult(callback, sidecarRecoveryUnlockRefusal(SidecarCodeRecoveryNotReady))
@@ -68,6 +74,17 @@ func (self *Sidecar) UnlockWithRecoveryCode(words []byte, callback SidecarResult
 	go func() {
 		deliverSidecarRecoveryUnlockResult(callback, self.unlockWithRecoveryCode(local, text))
 	}()
+}
+
+// The same over the daemon, which Close ends. A panic answers the generic code here too.
+func (self *Sidecar) unlockOverDaemon(remote sidecarBackend, words []byte) (result *SidecarResult) {
+	defer func() {
+		if recover() != nil {
+			result = sidecarRecoveryUnlockRefusal(SidecarCodeRecoveryUnlockFailed)
+		}
+	}()
+	state, err := sidecarUnlockOverDaemon(self.ctx, remote, self.signedInMember, words)
+	return sidecarRecoveryUnlockResult(err, state)
 }
 
 // One core call under the handle's local work, so Close waits for it. A panic answers the generic code without
@@ -113,6 +130,14 @@ func sidecarRecoveryUnlockCode(err error) string {
 		return SidecarCodeRecoveryUnlockWrongCode
 	case errors.Is(err, sidecar.ErrRecoveryCopyAbsent):
 		return SidecarCodeRecoveryUnlockNoCopy
+	case errors.Is(err, sidecar.ErrSidecarOtherMember):
+		return SidecarErrorOtherMember
+	case errors.Is(err, errSidecarRemoteNoMethod):
+		return SidecarErrorUnsupported
+	case errors.Is(err, sidecar.ErrSidecarRecoveryUnlockSeveral):
+		return SidecarCodeRecoveryUnlockSeveralNetworks
+	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
+		return SidecarCodeRecoveryNotReady
 	case errors.Is(err, sidecar.ErrSidecarRecoveryUnlockUnavailable):
 		return SidecarCodeRecoveryUnlockUnavailable
 	case errors.Is(err, sidecar.ErrSidecarKeystoreLost):
