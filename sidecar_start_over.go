@@ -8,7 +8,8 @@
 // The core does the work (sidecar/identity_start_over.go). It refuses unless this Sidecar's network lost its
 // keychain, alone or with the instance's whole key store, and is the signed-in person's own, for a team is one network of
 // several people; leaves every other network as it is; moves the old sealed files out of the live network, keeps them
-// until that person's new enrollment commits and then removes them, and never revokes the old device. The answer's Value
+// until the network lets the new device in and then removes them, and never revokes the old device. Until then
+// TakeBackStartOverWithCode and TakeBackStartOverWithPass bring the old device back (sidecar_start_over_back.go). The answer's Value
 // is the old device's sidecar_id, for "Revoke the old device" on another of the person's devices. The state listeners
 // then read unenrolled with no reason, and EnrollWithDevice enrolls this phone as a new device of the same network.
 //

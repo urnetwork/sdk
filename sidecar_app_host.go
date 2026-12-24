@@ -224,6 +224,8 @@ type sidecarAppCore struct {
 	parentClientId string
 	// the member whose sidecar it is, or who started over and hasn't finished; "" where nothing names one
 	memberId string
+	// it ended by itself: a start over was taken back, and the old device opens in another one
+	closed bool
 }
 
 // Whether what is here is for account's person: theirs, or nothing at all. known is false while the core can't tell yet.
@@ -1045,6 +1047,11 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 	self.update(func() {
 		if self.session != session {
 			// of a Sidecar that has closed since
+			return
+		}
+		if core.closed {
+			// another session opens in its place
+			self.closeSessionWithLock()
 			return
 		}
 		mine, known := core.isFor(session.account)

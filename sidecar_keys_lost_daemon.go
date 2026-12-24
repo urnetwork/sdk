@@ -2,16 +2,18 @@
 
 package sdk
 
-// Lost keys on a computer whose sidecar ur daemon runs: the two acts of a phone that lost its own (sidecar_recovery.go,
-// sidecar_start_over.go), with the same result codes. A daemon with lost keys is attached to no app, so an app asks through
-// its SidecarDaemon, whose snapshot says keystore_lost.
+// Lost keys on a computer whose sidecar ur daemon runs: the acts of a phone that lost its own (sidecar_recovery.go,
+// sidecar_start_over.go, sidecar_start_over_back.go), with the same result codes. A daemon with lost keys is attached to
+// no app, so an app asks through its SidecarDaemon, whose snapshot says keystore_lost.
 //
 //	the code      the 12 words are checked here first, and the daemon has to name the signed-in person before they cross,
 //	              once. The daemon opens the keys it already has, and the computer stays the device it was
 //	starting over the old device's id comes back, for "Revoke the old device" on another of the person's devices. The
 //	              snapshot then says not_paired, and Pair enrolls the computer as a new device
+//	taking it     while the snapshot says that the code or the pass brings the old device back, in whatever state it is.
+//	back          The daemon opens the network again as that device
 //
-// Both name the person the app is signed in as. A daemon from before these calls answers SidecarErrorUnsupported.
+// Each names the person the app is signed in as. A daemon from before these calls answers SidecarErrorUnsupported.
 
 import (
 	"bytes"
@@ -20,13 +22,15 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The core's errors that a daemon's refusal of either act can carry.
+// The core's errors that a daemon's refusal of these acts can carry.
 var sidecarKeysLostDaemonErrs = []error{
 	sidecar.ErrSidecarOtherMember, sidecar.ErrRecoveryCodeWords, sidecar.ErrRecoveryCodeChecksum, sidecar.ErrRecoveryCopyKey,
 	sidecar.ErrRecoveryCopyAbsent, sidecar.ErrSidecarPassLimited, sidecar.ErrSidecarRecoveryUnlockUnavailable,
 	sidecar.ErrSidecarStartOverNothingLost, sidecar.ErrSidecarKeystoreLost, sidecar.ErrSidecarRestored,
 	sidecar.ErrSidecarStoreLocked, sidecar.ErrSidecarStoreFailed, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarNoIdentity,
-	sidecar.ErrSidecarClosed, sidecar.ErrSidecarActMode,
+	sidecar.ErrSidecarClosed, sidecar.ErrSidecarActMode, sidecar.ErrSidecarStartOverNothingKept,
+	sidecar.ErrSidecarStartOverNoPass, sidecar.ErrSidecarStartOverAdmitted, sidecar.ErrSidecarStartOverUnchecked,
+	sidecar.ErrSidecarStartOverRevoked, sidecar.ErrSidecarPassRefused,
 }
 
 func sidecarKeysLostDaemonErr(err error) error {
@@ -96,10 +100,59 @@ func sidecarStartOverOverDaemon(ctx context.Context, remote sidecarBackend, memb
 	return &sidecar.SidecarStartOverResult{NetworkId: reply.NetworkId, OldSidecarId: reply.OldSidecarId}, nil
 }
 
-// The snapshot's Busy during the two acts.
+// The take back of a start over, over the daemon. It clears secret.
+func sidecarTakeBackOverDaemon(ctx context.Context, remote sidecarBackend, member func() sidecar.Id,
+	secret *sidecarTakeBackSecret) (*sidecar.SidecarStartOverResult, error) {
+	defer secret.clear()
+	params := &sidecar.DaemonKeychainTakeBackParams{Pass: secret.pass}
+	if len(secret.words) != 0 {
+		code, err := sidecar.ParseRecoveryCode(string(secret.words))
+		if err != nil {
+			return nil, err
+		}
+		defer code.Erase()
+		if params.Words, err = sidecarRecoveryWordsOf(code); err != nil {
+			return nil, err
+		}
+		defer clear(params.Words)
+	}
+	scope, session, err := sidecarKeysLostSession(ctx, remote, member)
+	if err != nil {
+		return nil, err
+	}
+	defer session.close()
+	params.DaemonRecoveryScope = *scope
+	reply := &sidecar.DaemonKeychainTakeBackReply{}
+	if err := session.call(ctx, sidecar.DaemonMethodKeychainTakeBack, params, true, reply); err != nil {
+		return nil, sidecarKeysLostDaemonErr(err)
+	}
+	return &sidecar.SidecarStartOverResult{NetworkId: reply.NetworkId, OldSidecarId: reply.SidecarId}, nil
+}
+
+// The old devices of this Sidecar's network that the daemon's status names, none where it doesn't answer.
+func (self *sidecarRemoteBackend) keptDevices(ctx context.Context) []*sidecarControlKeptDevice {
+	status, err := self.refreshStatus(ctx)
+	if err != nil {
+		return nil
+	}
+	return status.keptDevicesOf(self.network())
+}
+
+// The kept devices of networkId, which "" names where the daemon hosts one network alone.
+func (self *sidecarControlStatus) keptDevicesOf(networkId string) []*sidecarControlKeptDevice {
+	for _, row := range self.Networks {
+		if row.NetworkId != nil && row.NetworkId.String() == networkId || networkId == "" && len(self.Networks) == 1 {
+			return row.KeptDevices
+		}
+	}
+	return nil
+}
+
+// The snapshot's Busy during these acts.
 const (
 	SidecarDaemonBusyRecover   = "recover"
 	SidecarDaemonBusyStartOver = "start_over"
+	SidecarDaemonBusyTakeBack  = "take_back"
 )
 
 // Opens this computer's keys for the signed-in network again with its recovery code, while the snapshot's reason is
@@ -112,7 +165,7 @@ func (self *SidecarDaemon) UnlockWithRecoveryCode(words []byte, callback Sidecar
 	kept := bytes.Clone(words)
 	go func() {
 		defer clear(kept)
-		self.keysLostAct(callback, SidecarDaemonBusyRecover, SidecarCodeRecoveryNotReady, func(owner *Sidecar, answered SidecarResultCallback) {
+		self.keysLostAct(callback, SidecarDaemonBusyRecover, SidecarCodeRecoveryNotReady, sidecarDaemonKeysAreLost, func(owner *Sidecar, answered SidecarResultCallback) {
 			owner.UnlockWithRecoveryCode(kept, answered)
 		})
 	}()
@@ -126,15 +179,48 @@ func (self *SidecarDaemon) StartOverAsNewDevice(callback SidecarResultCallback) 
 	if callback == nil {
 		return
 	}
-	go self.keysLostAct(callback, SidecarDaemonBusyStartOver, SidecarCodeStartOverNotReady, (*Sidecar).StartOverAsNewDevice)
+	go self.keysLostAct(callback, SidecarDaemonBusyStartOver, SidecarCodeStartOverNotReady, sidecarDaemonKeysAreLost, (*Sidecar).StartOverAsNewDevice)
 }
 
-// Runs act on a Sidecar of its own, since none is attached, and looks again. One action at a time, which Busy names, and only
-// while the keys are lost: notReady is the code of a call that finds it otherwise, or nobody signed in.
-func (self *SidecarDaemon) keysLostAct(callback SidecarResultCallback, busy string, notReady string, act func(owner *Sidecar, answered SidecarResultCallback)) {
+// Brings back the old device that a start over kept, once the person has confirmed it, while the snapshot's TakeBackCode
+// is set: Sidecar.TakeBackStartOverWithCode, whose results it answers. The daemon is looked at again with the answer, and
+// the old device's Sidecar is the snapshot's next Generation.
+func (self *SidecarDaemon) TakeBackStartOverWithCode(words []byte, callback SidecarResultCallback) {
+	self.takeBackStartOver(newSidecarTakeBackCode(words), callback)
+}
+
+// TakeBackStartOverWithCode with the pass the old device had, while the snapshot's TakeBackPass is set.
+func (self *SidecarDaemon) TakeBackStartOverWithPass(pass []byte, callback SidecarResultCallback) {
+	self.takeBackStartOver(newSidecarTakeBackPass(pass), callback)
+}
+
+func (self *SidecarDaemon) takeBackStartOver(secret *sidecarTakeBackSecret, callback SidecarResultCallback) {
+	if callback == nil {
+		secret.clear()
+		return
+	}
+	isKept := func(snapshot *SidecarDaemonSnapshot) bool {
+		return snapshot.TakeBackCode && secret.pass == nil || snapshot.TakeBackPass && secret.words == nil
+	}
+	go func() {
+		defer secret.clear()
+		self.keysLostAct(callback, SidecarDaemonBusyTakeBack, SidecarCodeTakeBackNothingKept, isKept, func(owner *Sidecar, answered SidecarResultCallback) {
+			answered.Result(owner.takeBackStartOverNow(secret), nil)
+		})
+	}()
+}
+
+func sidecarDaemonKeysAreLost(snapshot *SidecarDaemonSnapshot) bool {
+	return snapshot.Reason == SidecarDaemonReasonKeystoreLost
+}
+
+// Runs act on a Sidecar of its own, since one need not be attached, and looks again. One action at a time, which Busy names,
+// and only while may says so: notReady is the code of a call that finds it otherwise, or nobody signed in.
+func (self *SidecarDaemon) keysLostAct(callback SidecarResultCallback, busy string, notReady string, may func(snapshot *SidecarDaemonSnapshot) bool,
+	act func(owner *Sidecar, answered SidecarResultCallback)) {
 	result := &SidecarResult{Code: notReady}
 	begun := self.change(func(snapshot *SidecarDaemonSnapshot) bool {
-		if snapshot.Reason != SidecarDaemonReasonKeystoreLost || snapshot.Busy != "" {
+		if !may(snapshot) || snapshot.Busy != "" {
 			return false
 		}
 		snapshot.Busy, snapshot.ActionError = busy, ""

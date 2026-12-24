@@ -63,6 +63,8 @@ type testRemoteDaemon struct {
 	answer func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool)
 	// extra fields every status reply carries
 	statusExtra map[string]any
+	// the old devices of the network that a start over kept
+	keptDevices []sidecar.DaemonKeptDevice
 	onConnect   func()
 }
 
@@ -211,6 +213,8 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 				"state":      self.state,
 				"reason":     self.reason,
 				"generation": self.generation,
+				// absent from an older daemon's, null here for none
+				"kept_devices": self.keptDevices,
 			}},
 		}
 		for name, value := range self.statusExtra {

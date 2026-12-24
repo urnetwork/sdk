@@ -140,6 +140,10 @@ type SidecarDaemonSnapshot struct {
 	Busy string `json:"busy"`
 	// Why the last action failed. Another action clears it.
 	ActionError string `json:"action_error"`
+	// This computer was started over, and the old device can still come back: with its recovery code, and with the pass it
+	// had (TakeBackStartOverWithCode, TakeBackStartOverWithPass). In whatever State; as of the last look.
+	TakeBackCode bool `json:"take_back_code"`
+	TakeBackPass bool `json:"take_back_pass"`
 	// Rises with every Sidecar handed out: controllers of the one before are to be opened again.
 	Generation int64 `json:"generation"`
 	// This build's release, and the daemon's as it last answered.
@@ -250,6 +254,9 @@ type sidecarDaemonLook struct {
 	reason        string
 	action        string
 	daemonVersion string
+	// what opens the old devices that the daemon keeps
+	takeBackCode bool
+	takeBackPass bool
 	// attached, with an empty reason
 	attached *sidecarDaemonAttached
 	// the daemon answers and does not know its sidecar_id yet
@@ -698,6 +705,10 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		return &sidecarDaemonLook{reason: reason, action: SidecarDaemonActionRetry, daemonVersion: daemonVersion}
 	}
 	look := &sidecarDaemonLook{daemonVersion: status.Version}
+	for _, device := range status.keptDevicesOf(newId(identity.networkId).String()) {
+		look.takeBackCode = look.takeBackCode || device.CodeOpens
+		look.takeBackPass = look.takeBackPass || device.PassOpens
+	}
 	look.reason, look.action = sidecarDaemonStatusReason(backend, status, newId(identity.networkId))
 	if look.reason != "" {
 		return look
@@ -967,6 +978,7 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 		if look.daemonVersion != "" {
 			snapshot.DaemonVersion = look.daemonVersion
 		}
+		snapshot.TakeBackCode, snapshot.TakeBackPass = look.takeBackCode, look.takeBackPass
 		if self.attached != nil && !self.attached.stays(identity, look) {
 			ended = self.attached.owner
 			self.attached = nil
