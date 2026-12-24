@@ -124,12 +124,9 @@ type AccountDeletionSnapshot struct {
 	Subscriptions *AccountDeletionSubscriptionList `json:"subscriptions"`
 	// what the deletion does to the network's mail, saved logins, sessions
 	// and files, an AccountDeletionStorage* value, once Checking is false: the
-	// sheet says so under its question, before the delete button, and nothing
-	// for ""
+	// sheet says so under its question, before the delete button, with that an
+	// exported copy can't be opened afterwards, and nothing for ""
 	Storage string `json:"storage"`
-	// they can be exported from this device first: under that sentence, a link
-	// to the app's Storage page, where the app has one
-	CanExport bool `json:"can_export"`
 	// later whenever the snapshot changes, its subscriptions alone included
 	// (snapshot_versions.go). For the bindings that compare the snapshot by
 	// its generated equals; the json the web reads stays as it was.
@@ -158,16 +155,17 @@ type accountDeletionSettings struct {
 	// it the check fails and the sheet shows its general caution.
 	// Non-positive does not bound them, and Close still ends them.
 	RequestTimeout time.Duration
-	// bounds the reads of where the network's content is, two in turn. The
-	// delete button waits for them too, so they get less; past it the sheet
-	// says the sentence for what isn't known. Non-positive does not bound them.
+	// bounds one try at reading where the network's content is, two requests
+	// in turn, and a try that fails is made once more. The delete button waits
+	// for them too, so they get less; past it the sheet says the sentence for
+	// what isn't known. Non-positive does not bound them.
 	StorageTimeout time.Duration
 }
 
 func defaultAccountDeletionSettings() *accountDeletionSettings {
 	return &accountDeletionSettings{
 		RequestTimeout: 20 * time.Second,
-		StorageTimeout: 10 * time.Second,
+		StorageTimeout: 5 * time.Second,
 	}
 }
 
@@ -277,7 +275,6 @@ func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapsho
 		ShowWarning:   0 < subscriptions.Len(),
 		Subscriptions: subscriptions,
 		Storage:       storage.id,
-		CanExport:     storage.canExport,
 	}
 	snapshot.Version = self.snapshotVersions.of(snapshot)
 	return snapshot

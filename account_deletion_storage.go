@@ -9,13 +9,15 @@ package sdk
 //	hosted       the network's store is with us
 //	own_devices  it is on the network's own devices, and we have no copy
 //	either       one sentence for both places: a part is here and a part there, as after a plan that ended, or it
-//	             isn't known. What couldn't be read says this, never nothing
+//	             isn't known. What couldn't be read, asked twice, says this, never nothing
 //	""           the network has no sidecar, so there is nothing of them, and the sheet is as it was before them
 //
 // Where the store is follows the limits of the network's plan and is read as every device reads it
 // (sidecar.StorageModeOfLimits), never from the plan's name.
 //
 // A Team sign-in deletes the person's own network, which it can't ask about, so it reads as not known.
+//
+// Nothing offers an export here: an exported copy opens only with the network's keys, which go with the account.
 
 import (
 	"context"
@@ -23,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"runtime"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -41,19 +42,28 @@ const (
 // Where the network's own content is, as one check read it.
 type accountDeletionStorage struct {
 	// an AccountDeletionStorage* value
-	id        string
-	canExport bool
+	id string
 	// it was read: what is not known doesn't replace what was
 	known bool
 }
 
 var accountDeletionStorageUnknown = accountDeletionStorage{id: AccountDeletionStorageEither}
 
+// Asks once more where the first answer didn't come: the deletion needs the server too.
 func (self *AccountDeletionViewController) checkStorage() accountDeletionStorage {
 	target, ok := self.personalTarget()
 	if !ok {
 		return accountDeletionStorageUnknown
 	}
+	for range 2 {
+		if storage, err := self.readStorage(target); err == nil {
+			return storage
+		}
+	}
+	return accountDeletionStorageUnknown
+}
+
+func (self *AccountDeletionViewController) readStorage(target networkRenewalTarget) (accountDeletionStorage, error) {
 	ctx, cancel := self.requestContext(self.settings.StorageTimeout)
 	defer cancel()
 
@@ -62,31 +72,27 @@ func (self *AccountDeletionViewController) checkStorage() accountDeletionStorage
 	switch {
 	case errors.As(err, &status) && status.StatusCode == http.StatusNotFound:
 		// a server from before the sidecar
-		return accountDeletionStorage{known: true}
+		return accountDeletionStorage{known: true}, nil
 	case err != nil:
-		return accountDeletionStorageUnknown
+		return accountDeletionStorageUnknown, err
 	}
 
 	limits, storedByteCount, err := self.networkStorage(ctx, target)
 	mode := sidecar.StorageModeOfLimits(limits)
 	switch {
 	case !service.Available && (err != nil || storedByteCount == 0):
-		return accountDeletionStorage{known: true}
-	case err != nil || mode == "":
-		return accountDeletionStorageUnknown
+		return accountDeletionStorage{known: true}, nil
+	case err != nil:
+		return accountDeletionStorageUnknown, err
+	case mode == "":
+		// a plan this app doesn't know: asking again answers the same
+		return accountDeletionStorageUnknown, nil
 	case mode == sidecar.StorageModeHosted:
-		return accountDeletionStorage{id: AccountDeletionStorageHosted, known: true}
+		return accountDeletionStorage{id: AccountDeletionStorageHosted, known: true}, nil
+	case 0 < storedByteCount:
+		return accountDeletionStorage{id: AccountDeletionStorageEither, known: true}, nil
 	}
-	storage := accountDeletionStorage{
-		id: AccountDeletionStorageOwnDevices,
-		// a browser has no folder to export into
-		canExport: service.Available && runtime.GOOS != "js",
-		known:     true,
-	}
-	if 0 < storedByteCount {
-		storage.id = AccountDeletionStorageEither
-	}
-	return storage
+	return accountDeletionStorage{id: AccountDeletionStorageOwnDevices, known: true}, nil
 }
 
 // The limits of the network's plan, and how much of its content we store.

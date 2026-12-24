@@ -491,8 +491,8 @@ func jsAccountDeletionViewController(
 
 	// The warning as the sheet draws it, through its json tags: checking,
 	// check_failed, show_warning, subscriptions (store, period_end_time in
-	// unix milliseconds, deletion_cancels, cancel_url), storage and
-	// can_export. start() checks.
+	// unix milliseconds, deletion_cancels, cancel_url) and
+	// storage. start() checks.
 	m["getSnapshot"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		return jsJson(vc.GetSnapshot())
 	})

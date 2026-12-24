@@ -32,6 +32,8 @@ type testingAccountDeletionStorage struct {
 	serviceStatus int
 	usage         string
 	usageStatus   int
+	// how many of the next requests fail
+	failing int
 	// when set, both wait for it
 	gate     chan struct{}
 	requests []string
@@ -51,6 +53,10 @@ func (self *testingAccountDeletionStorage) answer(ctx context.Context, t *testin
 			body, status = self.usage, self.usageStatus
 		default:
 			t.Errorf("unexpected get %s", requestUrl)
+		}
+		if 0 < self.failing {
+			self.failing -= 1
+			body, status = "", http.StatusBadGateway
 		}
 		self.stateLock.Unlock()
 		if gate != nil {
@@ -90,35 +96,60 @@ func TestAccountDeletionSaysWhatIsLost(t *testing.T) {
 		name    string
 		storage testingAccountDeletionStorage
 		id      string
-		export  bool
 	}{
-		{"a compute plan", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(compute, 0)}, AccountDeletionStorageHosted, false},
-		{"a team's limits", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(team, 7)}, AccountDeletionStorageHosted, false},
-		{"Community", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageOwnDevices, true},
-		{"Pro, whose store is local too", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(local, 0)}, AccountDeletionStorageOwnDevices, true},
-		{"what a plan that ended left with us", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither, true},
-		{"the same with the sidecar closed since", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither, false},
-		{"a compute plan with the sidecar closed since", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(compute, 42)}, AccountDeletionStorageHosted, false},
-		{"no sidecar", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageNone, false},
-		{"no sidecar, and a server that counts nothing", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usageStatus: http.StatusInternalServerError}, AccountDeletionStorageNone, false},
-		{"a server from before the sidecar", testingAccountDeletionStorage{serviceStatus: http.StatusNotFound}, AccountDeletionStorageNone, false},
-		{"whether there is a sidecar not known", testingAccountDeletionStorage{serviceStatus: http.StatusBadGateway, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageEither, false},
-		{"the storage not known", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usageStatus: http.StatusBadGateway}, AccountDeletionStorageEither, false},
-		{"a plan this app doesn't know", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(`"tier":"enterprise","limits":{}`, 0)}, AccountDeletionStorageEither, false},
-		{"an answer without what is stored", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: `{"limits":{` + community + `}}`}, AccountDeletionStorageEither, false},
+		{"a compute plan", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(compute, 0)}, AccountDeletionStorageHosted},
+		{"a team's limits", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(team, 7)}, AccountDeletionStorageHosted},
+		{"Community", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageOwnDevices},
+		{"Pro, whose store is local too", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(local, 0)}, AccountDeletionStorageOwnDevices},
+		{"what a plan that ended left with us", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither},
+		{"the same with the sidecar closed since", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither},
+		{"a compute plan with the sidecar closed since", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(compute, 42)}, AccountDeletionStorageHosted},
+		{"no sidecar", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageNone},
+		{"no sidecar, and a server that counts nothing", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usageStatus: http.StatusInternalServerError}, AccountDeletionStorageNone},
+		{"a server from before the sidecar", testingAccountDeletionStorage{serviceStatus: http.StatusNotFound}, AccountDeletionStorageNone},
+		{"whether there is a sidecar not known", testingAccountDeletionStorage{serviceStatus: http.StatusBadGateway, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageEither},
+		{"the storage not known", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usageStatus: http.StatusBadGateway}, AccountDeletionStorageEither},
+		{"a plan this app doesn't know", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(`"tier":"enterprise","limits":{}`, 0)}, AccountDeletionStorageEither},
+		{"an answer without what is stored", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: `{"limits":{` + community + `}}`}, AccountDeletionStorageEither},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fixture := newTestingAccountDeletionStorage(t, &c.storage, testingAccountDeletionNetworkJwt)
 			fixture.vc.Start()
 			fixture.waitCheckEnded(t)
 			snapshot := fixture.vc.GetSnapshot()
-			if snapshot.Checking || snapshot.CheckFailed || snapshot.Storage != c.id || snapshot.CanExport != c.export {
+			if snapshot.Checking || snapshot.CheckFailed || snapshot.Storage != c.id {
 				t.Fatalf("read as %+v", snapshot)
 			}
 			for _, request := range c.storage.requests {
 				if !strings.HasSuffix(request, " "+testingAccountDeletionNetworkJwt) {
 					t.Fatalf("asked as another: %s", request)
 				}
+			}
+		})
+	}
+}
+
+// One answer that didn't come is asked for once more, and no more than that.
+func TestAccountDeletionAsksTwiceWhatIsLost(t *testing.T) {
+	const community = `"tier":"free","limits":{"storage":0}`
+	for _, c := range []struct {
+		name         string
+		failing      int
+		usage        string
+		id           string
+		requestCount int
+	}{
+		{"the second one answers", 1, testingAccountDeletionUsage(community, 0), AccountDeletionStorageOwnDevices, 3},
+		{"neither answers", 2, testingAccountDeletionUsage(community, 0), AccountDeletionStorageEither, 2},
+		{"a plan this app doesn't know isn't asked again", 0, testingAccountDeletionUsage(`"tier":"enterprise","limits":{}`, 0), AccountDeletionStorageEither, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			storage := &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: c.usage, failing: c.failing}
+			fixture := newTestingAccountDeletionStorage(t, storage, testingAccountDeletionNetworkJwt)
+			fixture.vc.Start()
+			fixture.waitCheckEnded(t)
+			if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != c.id || len(storage.requests) != c.requestCount {
+				t.Fatalf("read as %q after %v", snapshot.Storage, storage.requests)
 			}
 		})
 	}
@@ -159,11 +190,11 @@ func TestAccountDeletionKeepsWhatIsLost(t *testing.T) {
 	storage.set(func() { storage.service, storage.serviceStatus = "", http.StatusBadGateway })
 	fixture.vc.Refresh()
 	fixture.waitCheckEnded(t)
-	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageOwnDevices || !snapshot.CanExport {
+	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageOwnDevices {
 		t.Fatalf("a check that failed left %+v", snapshot)
 	}
 	fixture.vc.api.SetByJwt(credentialTestNetworkJwt(t, credentialTestOtherNetworkId))
-	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageEither || snapshot.CanExport {
+	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageEither {
 		t.Fatalf("another sign-in reads the first one's storage: %+v", snapshot)
 	}
 }
@@ -179,7 +210,7 @@ func TestAccountDeletionFromATeamSaysBoth(t *testing.T) {
 	}))
 	fixture.vc.Start()
 	fixture.waitCheckEnded(t)
-	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageEither || snapshot.CanExport || len(storage.requests) != 0 {
+	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageEither || len(storage.requests) != 0 {
 		t.Fatalf("read as %+v after %v", snapshot, storage.requests)
 	}
 }
