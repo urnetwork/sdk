@@ -2094,6 +2094,7 @@ module URnetwork
       attach_function :urnet_sidecar_approvals_decide_events, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_get_devices, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_approvals_get_pending, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_approvals_get_pending_unread, [:uint64], :bool, blocking: true
       attach_function :urnet_sidecar_approvals_name_device, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_preview_revoke_device, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_revoke_plan_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_read_file, [:uint64, :string, :int64, :pointer], :pointer, blocking: true

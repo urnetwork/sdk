@@ -41715,6 +41715,7 @@ public:
 	void decideEvents(const std::string& approval_id, const std::optional<Int64List>& events, SidecarResultCallback callback) const;
 	std::optional<SidecarDeviceList> getDevices() const;
 	std::optional<SidecarApprovalList> getPending() const;
+	bool getPendingUnread() const;
 	void nameDevice(const std::string& sidecar_id, const std::string& name, SidecarResultCallback callback) const;
 	void previewRevokeDevice(const std::string& sidecar_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n, SidecarRevokePlanCallback callback) const;
 	std::optional<SidecarApprovalFile> readFile(const std::string& approval_id, int64_t index) const;
@@ -63732,6 +63733,10 @@ inline std::optional<SidecarApprovalList> SidecarApprovals::getPending() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<SidecarApprovalList>(r_s->c_str());
+}
+inline bool SidecarApprovals::getPendingUnread() const {
+	bool r = urnet_sidecar_approvals_get_pending_unread(handle());
+	return r;
 }
 inline void SidecarApprovals::nameDevice(const std::string& sidecar_id, const std::string& name, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
