@@ -2,8 +2,21 @@
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
+  "harnessThread": {
+    "unversioned": [
+      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
+      "respondUi", "setAtNewest", "steer"
+    ]
+  },
   "sessionThread": {
-    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"]
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "left_out": {
+      "abort": "this browser's agents are told by the harness operations",
+      "followUp": "this browser's agents are told by the harness operations",
+      "prompt": "this browser's agents are told by the harness operations",
+      "respondUi": "this browser's agents are told by the harness operations",
+      "steer": "this browser's agents are told by the harness operations"
+    }
   },
   "storage": {
     "unversioned": ["dismissNotice", "refresh"],
