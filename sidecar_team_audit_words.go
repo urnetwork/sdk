@@ -100,8 +100,13 @@ const (
 	// after a site was lost: the project did not come back, or not whole
 	SidecarTeamAuditProjectNotRestored    = "project_not_restored"
 	SidecarTeamAuditProjectPartlyRestored = "project_partly_restored"
-	SidecarTeamAuditRestrictionAdded      = "restriction_added"
-	SidecarTeamAuditRestrictionLifted     = "restriction_lifted"
+	// the Team pays, or no longer, for data on other networks' sites
+	SidecarTeamAuditChargesOn  = "charges_on"
+	SidecarTeamAuditChargesOff = "charges_off"
+	// an admin disconnected an app that the person had connected
+	SidecarTeamAuditAppDisconnected   = "app_disconnected"
+	SidecarTeamAuditRestrictionAdded  = "restriction_added"
+	SidecarTeamAuditRestrictionLifted = "restriction_lifted"
 )
 
 // The result of an event that says nothing more.
@@ -111,6 +116,9 @@ const sidecarTeamAuditResultOk = "ok"
 // result.
 var sidecarTeamAuditWords = map[string]string{
 	"team.create":         SidecarTeamAuditTeamCreated,
+	"team_charges.on":     SidecarTeamAuditChargesOn,
+	"team_charges.off":    SidecarTeamAuditChargesOff,
+	"application.end":     SidecarTeamAuditAppDisconnected,
 	"network.rename":      SidecarTeamAuditNetworkRenamed,
 	"dns.label_reclaim":   SidecarTeamAuditNetworkNameReturned,
 	"dns.alias_claim":     SidecarTeamAuditNetworkAliasChanged,

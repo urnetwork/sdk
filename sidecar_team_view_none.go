@@ -59,6 +59,14 @@ func (self *sidecarTeamNoSource) deleteTeam(ctx context.Context, target sidecarT
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) charges(ctx context.Context, memberId string) (*sidecarTeamChargesNow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) setCharges(ctx context.Context, memberId string, allowed bool) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

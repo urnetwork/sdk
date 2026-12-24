@@ -14,6 +14,10 @@ import (
 	"testing"
 )
 
+// Words of the server's work for owner decision 1145, which this branch's server
+// doesn't have yet. They go with the others once it does.
+var testTeamAuditComingActions = strings.Fields(`team_charges.on team_charges.off application.end`)
+
 // What the server writes, as its source says it: the AdminEventAction* constants,
 // the two of an abuse case and of a restore, config_log_effects.go's statements,
 // and the mail records' actions.
@@ -34,7 +38,7 @@ var testTeamAuditServerActions = strings.Fields(`
 `)
 
 func TestTeamAuditWords(t *testing.T) {
-	for _, action := range testTeamAuditServerActions {
+	for _, action := range slices.Concat(testTeamAuditServerActions, testTeamAuditComingActions) {
 		if word, resultTold := sidecarTeamAuditWord(action, "ok"); word == "" || !resultTold {
 			t.Errorf("%s: %q, result told %t", action, word, resultTold)
 		}

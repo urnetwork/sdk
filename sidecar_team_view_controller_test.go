@@ -60,6 +60,15 @@ type testTeamSource struct {
 	networkReads int
 	switched     []string
 
+	// what the server says of the Team's charges, none for a server without them
+	chargesNow   *sidecarTeamChargesNow
+	chargesReads int
+	// each value sent
+	chargesSent []bool
+
+	chargesErr    error
+	setChargesErr error
+
 	ownsErr     error
 	deleteErr   error
 	networksErr error
@@ -239,6 +248,40 @@ func (self *testTeamSource) owns(ctx context.Context, target sidecarTeamTarget) 
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.ownsErr
+}
+
+func (self *testTeamSource) charges(ctx context.Context, memberId string) (*sidecarTeamChargesNow, error) {
+	self.stateLock.Lock()
+	self.chargesReads += 1
+	now, err := self.chargesNow, self.chargesErr
+	self.stateLock.Unlock()
+	// what the server had when it was asked, once it answers
+	if heldErr := self.held(ctx); heldErr != nil {
+		return nil, heldErr
+	}
+	switch {
+	case err != nil:
+		return nil, err
+	case memberId != testTeamMemberId:
+		return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
+	case now == nil:
+		return &sidecarTeamChargesNow{absent: true}, nil
+	}
+	return now, nil
+}
+
+func (self *testTeamSource) setCharges(ctx context.Context, memberId string, allowed bool) (bool, error) {
+	self.set(func(source *testTeamSource) { source.chargesSent = append(source.chargesSent, allowed) })
+	if err := self.held(ctx); err != nil {
+		return false, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.setChargesErr != nil {
+		return false, self.setChargesErr
+	}
+	self.chargesNow = &sidecarTeamChargesNow{allowed: allowed, canChange: self.chargesNow.canChange}
+	return allowed, nil
 }
 
 func (self *testTeamSource) deleteTeam(ctx context.Context, target sidecarTeamTarget) error {
