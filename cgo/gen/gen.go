@@ -448,15 +448,10 @@ var skipTypes = map[string]string{
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
-	// a phone's own presence key in its security chip (sidecar_presence_key.go) and its page: on a desktop the daemon
-	// asks, with the computer's own authenticator
-	"SidecarPresenceKeyHost":           "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyAnswer":         "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyViewController": "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyViewListener":   "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeySnapshot":       "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyRow":            "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyRowList":        "a phone's own presence key (gomobile only)",
+	// a phone's own presence key in its security chip (sidecar_presence_key.go): on a desktop the daemon asks, with the
+	// computer's own authenticator, and the key's page is over the daemon's
+	"SidecarPresenceKeyHost":   "a phone's own presence key (gomobile only)",
+	"SidecarPresenceKeyAnswer": "a phone's own presence key (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -526,10 +521,9 @@ var skipFuncPatterns = []*regexp.Regexp{
 }
 
 var skipMethods = map[string]string{
-	"SidecarFiles.AttachEditorWithHost":     "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
-	"Sidecar.SetFileHost":                   "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
-	"Sidecar.OpenPresenceKeyViewController": "a phone's own presence key (gomobile only)",
-	"SidecarDaemon.SetStarter":              "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
+	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"SidecarDaemon.SetStarter":          "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
 	// A JSON copy cannot carry the SDK's private comparison evidence.
 	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item; use urnet_sidecar_approvals_review_delivery",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
