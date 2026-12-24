@@ -233,6 +233,10 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 		}
 		return reply, nil
 	case sidecar.DaemonMethodPair:
+		if !request.UrConfirmed {
+			// a Confirm method: a caller that sends no yes of the person's pairs nothing (owner decision 1171)
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "this call needs a person's confirmation"}
+		}
 		params := &sidecar.DaemonPairParams{}
 		if json.Unmarshal(request.Params, params) != nil || params.ChildJwt == "" {
 			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "pair takes the child's token"}

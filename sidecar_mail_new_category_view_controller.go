@@ -291,7 +291,7 @@ func (self *SidecarNewCategoryViewController) AddPassword() {
 				length: self.settings.PasswordLength, capital: true, digits: true, symbols: true,
 			})
 			if err != nil {
-				return "", &sidecarMailRefusal{code: sidecarMailErrorIdOf(err)}
+				return "", &sidecarMailRefusal{code: sidecarMailErrorIdOf(err), cause: err}
 			}
 			return password, self.source.putLogin(ctx, &sidecarDeskLoginChange{
 				entryId: created.entryId, username: &created.address, password: &password,

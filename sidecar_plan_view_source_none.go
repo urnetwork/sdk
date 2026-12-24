@@ -20,7 +20,7 @@ func (self *Sidecar) OpenRunPlanViewController(api *Api, agentId string, runId s
 	return newSidecarPlanViewController(self.ctx, source, agentId, runId, defaultSidecarViewSettings(), defaultSidecarPlanSettings())
 }
 
-func (self *sidecarPlanNoSource) follow(told func(encoded []byte)) (Sub, error) {
+func (self *sidecarPlanNoSource) follow(told func(encoded []byte, err error)) (Sub, error) {
 	return nil, &sidecarReadError{state: SidecarReadUnavailable}
 }
 

@@ -151,6 +151,8 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		disclosures:        disclosures,
 		memberOf:           options.memberOf,
 	}
+	self.deviceNames = newSidecarDeviceNameStore(self)
+	self.ctx = withSidecarStorageFailure(cancelCtx, nil, self.deviceNames.nameOf)
 	if options.menuNetworkId != nil {
 		backend.networkId = options.menuNetworkId
 		return self, nil

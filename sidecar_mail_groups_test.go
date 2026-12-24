@@ -12,9 +12,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// On the remote backend the address and group calls are ur id's: id.create and id.rm unconfirmed, their hold read as
-// approval_id; id.group_create, id.group_add and id.group_rm confirmed, the group's display name and member with them;
-// id.groups and mail.people plain reads, mapped into the book's state as the core's answers are.
+// On the remote backend the address and group calls are ur id's: id.create unconfirmed and id.rm confirmed, their hold
+// read as approval_id; id.group_create, id.group_add and id.group_rm confirmed, the group's display name and member with
+// them; id.groups and mail.people plain reads, mapped into the book's state as the core's answers are.
 func TestMailGroupsRemoteCallsMatchTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
@@ -108,7 +108,7 @@ func TestMailGroupsRemoteCallsMatchTheDaemon(t *testing.T) {
 		}
 	}
 	for method, want := range map[string]bool{
-		sidecarControlMethodIdCreate: false, sidecarControlMethodIdRemove: false, sidecarControlMethodIdGroups: false,
+		sidecarControlMethodIdCreate: false, sidecarControlMethodIdRemove: true, sidecarControlMethodIdGroups: false,
 		sidecarControlMethodMailPeople: false, sidecarControlMethodIdGroupCreate: true, sidecarControlMethodIdGroupAdd: true,
 		sidecarControlMethodIdGroupRemove: true,
 	} {
@@ -177,8 +177,8 @@ func TestMailGroupsRemoteWritesKeepSelectedRepo(t *testing.T) {
 	for _, request := range daemon.seen() {
 		switch request.Method {
 		case sidecarControlMethodIdGroupCreate, sidecarControlMethodIdGroupAdd, sidecarControlMethodIdGroupRemove, sidecarControlMethodIdRemove:
-			if request.UrConfirmed != (request.Method != sidecarControlMethodIdRemove) {
-				t.Errorf("%s went confirmed %v", request.Method, request.UrConfirmed)
+			if !request.UrConfirmed {
+				t.Errorf("%s went unconfirmed", request.Method)
 			}
 			var params sidecarControlIdGroupWriteParams
 			if err := json.Unmarshal(request.Params, &params); err != nil {
@@ -262,7 +262,7 @@ func TestMailGroupsRemoteOlderDaemonKeepsScopedWritesClosed(t *testing.T) {
 }
 
 // On the remote backend a burner is burner.create unconfirmed, its label and entry read back and its hold as the
-// gate's; burner.burn goes confirmed; burner.pause and burner.ls plain; mail.codes confirmed, whose
+// gate's; burner.burn and burner.pause go confirmed; burner.ls plain; mail.codes confirmed, whose
 // codes are mail's; and mail.coverage answers GetReceiverCoverage.
 func TestMailBurnerRemoteCallsMatchTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
@@ -329,7 +329,7 @@ func TestMailBurnerRemoteCallsMatchTheDaemon(t *testing.T) {
 
 	for _, request := range daemon.seen() {
 		want, ok := map[string]bool{
-			sidecarControlMethodBurnerCreate: false, sidecarControlMethodBurnerBurn: true, sidecarControlMethodBurnerPause: false,
+			sidecarControlMethodBurnerCreate: false, sidecarControlMethodBurnerBurn: true, sidecarControlMethodBurnerPause: true,
 			sidecarControlMethodBurnerList: false, sidecarControlMethodMailCodes: true, sidecarControlMethodMailCoverage: false,
 		}[request.Method]
 		if ok && request.UrConfirmed != want {

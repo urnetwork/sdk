@@ -334,7 +334,7 @@ func sidecarMailTeamRefusalOf(err error) error {
 func sidecarMailTeamReadErrorOf(err error) error {
 	var refusal *sidecarMailRefusal
 	if errors.As(err, &refusal) {
-		return &sidecarReadError{id: refusal.code}
+		return &sidecarReadError{id: refusal.code, cause: err}
 	}
 	return sidecarMailReadErrorOf(err)
 }

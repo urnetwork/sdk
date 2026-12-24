@@ -38,10 +38,11 @@ func (self *sidecarProgramScheduleCoreSource) runners(ctx context.Context) ([]*S
 	if devices == nil {
 		return nil, &sidecarReadError{}
 	}
+	_, remote := self.owner.backends()
 	runners := []*SidecarProgramRunner{}
 	for _, device := range devices.getAll() {
 		if device.SidecarId != nil {
-			runners = append(runners, newSidecarProgramRunner(device))
+			runners = append(runners, newSidecarProgramRunner(device, remote != nil))
 		}
 	}
 	return runners, nil

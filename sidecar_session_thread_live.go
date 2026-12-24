@@ -587,6 +587,10 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 		if strings.TrimSpace(step) != "" && strings.TrimSpace(why) != "" {
 			self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLinePlanCut, Text: step, Detail: why})
 		}
+	case sidecarThreadEventProviderOnce:
+		if name := sidecarThreadWords(event.Provider); strings.TrimSpace(name) != "" {
+			self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineProviderOnce, Text: name})
+		}
 	case sidecarThreadEventPlanLimit:
 		line := &SidecarThreadLineView{What: SidecarThreadLinePlanLimit, Text: sidecarThreadWords(event.Plan), First: event.ResetAtMs}
 		if string(event.Wait) == "true" {

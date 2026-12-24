@@ -97,6 +97,8 @@ type fileViewEditor struct {
 	buffer fileViewBuffer
 	// how often the controller, and not the person's typing, changed the text
 	textRevision int64
+	// the line, from 1, that the file is opened at, 0 for where the cursor was
+	line int
 	// what of the state is made once, for the typed view
 	cards        *fileViewCards
 	failedAct    string
@@ -145,6 +147,19 @@ func fileCursor(text string) int {
 		n += utf16.RuneLen(r)
 	}
 	return n
+}
+
+// Where a line starts, from 1, and the last line's start for one past the end.
+func fileLineStart(text string, line int) int {
+	start := 0
+	for ; 1 < line; line -= 1 {
+		end := strings.IndexByte(text[start:], '\n')
+		if end < 0 {
+			break
+		}
+		start += end + 1
+	}
+	return start
 }
 
 // Drop history after switching bases. The daemon retains the original conflict basis.
