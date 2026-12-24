@@ -2,11 +2,11 @@
 // load the Go compiler, to build and to run, and how much memory. They are apps of their own, never shipped, around the very
 // files of the URnetwork apps that hold the web view.
 //
-//   node goapp/measure/prepare.mjs [--apple <checkout>] [--toolchain <folder>]
+//   node goapp/measure/prepare.mjs [--apple <checkout>] [--toolchain <folder>] [--plans <folder>]
 //
-// It needs Go and Node. It writes the programs, the engine's page and, where a toolchain is given, that and the plans in it
-// (plans/<name>.json, each call of the compiler and the linker), then copies the iOS app's own file into the iOS measuring
-// app. Then:
+// It needs Go and Node. It writes the programs, the engine's page and, where a toolchain is given, that and the plans, each
+// call of the compiler and the linker for one build (<name>.json in the folder of plans, or in the toolchain's own plans/).
+// It copies the iOS app's own file into the iOS measuring app. Then:
 //   Android  <android checkout>/app/gradlew -p goapp/measure/android installDebug     (-PandroidDir=<checkout> where that
 //            isn't beside the sdk)
 //   iOS      open goapp/measure/ios/GoAppMeasure.swiftpm in Xcode, choose a team, run it on the phone in Release
@@ -21,7 +21,7 @@ import { gzipSync } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { values } = parseArgs({
-  options: { apple: { type: "string", default: join(here, "../../../apple") }, toolchain: { type: "string" }, out: { type: "string", default: join(here, "assets") } },
+  options: { apple: { type: "string", default: join(here, "../../../apple") }, toolchain: { type: "string" }, plans: { type: "string" }, out: { type: "string", default: join(here, "assets") } },
 });
 
 const out = values.out;
@@ -60,8 +60,9 @@ if (values.toolchain) {
     }
   };
   copy(values.toolchain);
-  if (existsSync(join(values.toolchain, "plans"))) {
-    cpSync(join(values.toolchain, "plans"), join(out, "plans"), { recursive: true });
+  const plans = values.plans ?? join(values.toolchain, "plans");
+  if (existsSync(plans)) {
+    cpSync(plans, join(out, "plans"), { recursive: true });
   }
 }
 

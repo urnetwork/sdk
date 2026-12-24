@@ -33,7 +33,8 @@ import org.json.JSONObject
  * app's files in goapp/. Its button measures everything three times. By adb it does one thing at a time:
  *   am start -n com.example.goapp.measure/com.bringyour.network.measure.MeasureActivity --es cmd <cmd> [--es name <name>] [--ei times <n>]
  *   all            everything, `times` times
- *   build <plan>   assets/plans/<plan>.json: the tool's calls, one after another, in one engine
+ *   build <plan>   assets/plans/<plan>.json: the tool's calls, one after another, in one engine. A file that an earlier call
+ *                  made is named <the call's number>:<its path>
  *   run <file>     assets/files/<file>.wasm as a Go app, with ur.echo; stop <file> <millis> ends it after that time
  *   hold <file>    runs it and leaves it running; close ends it
  *   probe <page>   probe or probe-open: a hostile page in the engine's place, and how many connections it made to this app
@@ -208,7 +209,7 @@ class MeasureActivity : Activity() {
                     for (item in 0 until outputs.length()) {
                         val output = outputs.getJSONObject(item)
                         if (output.has("byteCount")) {
-                            made[output.getString("path")] = bytes.copyOfRange(at, at + output.getInt("byteCount"))
+                            made["$index:${output.getString("path")}"] = bytes.copyOfRange(at, at + output.getInt("byteCount"))
                             at += output.getInt("byteCount")
                         }
                     }

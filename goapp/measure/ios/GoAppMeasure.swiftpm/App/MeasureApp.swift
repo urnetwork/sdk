@@ -253,7 +253,7 @@ final class Measure: ObservableObject {
                     var at = 0
                     for output in head["outputs"] as? [[String: Any]] ?? [] {
                         if let path = output["path"] as? String, let count = output["byteCount"] as? Int {
-                            made[path] = content.dropFirst(at).prefix(count)
+                            made["\(index):\(path)"] = content.dropFirst(at).prefix(count)
                             at += count
                         }
                     }
