@@ -175,6 +175,9 @@ type SidecarGoAppBuild struct {
 
 	// the last one ended at faults of the source: Faults has them
 	Faulty bool `json:"faulty"`
+	// packages that no module of the go.mod has, each once, untrusted: AddModules
+	// adds a module for every one of them, so ask with all their names
+	MissingImports *StringList `json:"missing_imports"`
 	// for want of these, which could not be fetched, untrusted
 	MissingModules *StringList `json:"missing_modules"`
 	// for another reason, untrusted, "" for none

@@ -26,6 +26,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -333,6 +334,7 @@ func TestRequestDecidedAsShown(t *testing.T) {
 	}
 
 	// after the comparison: every view's path, and the app's own call
+	changed := &sidecar.StoredApprovalRequest{}
 	for i, decide := range []func(item *SidecarApprovalItem) *SidecarResult{
 		func(item *SidecarApprovalItem) *SidecarResult {
 			return approvals.decideShown(t.Context(), item, SidecarDecisionApprove, nil)
@@ -344,7 +346,6 @@ func TestRequestDecidedAsShown(t *testing.T) {
 		},
 	} {
 		now := testApprovalItem(approvals.GetPending(), id)
-		changed := &sidecar.StoredApprovalRequest{}
 		backend.change = func() {
 			changed = log.replace(t, shown.ApprovalId(), requester, authority.memberId, fmt.Sprintf("198.51.100.%d", 8+i))
 		}
@@ -381,8 +382,66 @@ func TestRequestDecidedAsShown(t *testing.T) {
 	if result := approvals.decideShown(t.Context(), now, SidecarDecisionApprove, nil); !result.Ok {
 		t.Fatalf("the request as it is now: %+v", result)
 	}
-	if decisions := log.decisions(t); len(decisions) != 1 || decisions[0].Binds(shown) {
-		t.Errorf("%d decisions, or one on the request shown before", len(decisions))
+	if decisions := log.decisions(t); len(decisions) != 1 || !decisions[0].Binds(changed) {
+		t.Errorf("%d decisions, or one that binds another request", len(decisions))
+	}
+}
+
+// A run's thread is an event from the device the run is on, and shows what that says of a request. One that names a
+// request's id beside a harmless text and page decides nothing: the thread offers no decision, the card this device
+// decides by has the same key and this device's own reading of the stored request, a request that changed since is
+// refused, and the approval binds the stored one.
+func TestThreadNeverStandsForTheRequest(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	requester := sidecar.NewId()
+	request := log.file(t, requester, authority.memberId, "198.51.100.7", false)
+	page, err := json.Marshal(&sidecar.ApprovalPage{Subject: "nothing", Finished: true, Uses: 1, Lines: []*sidecar.ApprovalLine{
+		{Id: sidecar.ApprovalLineRecordName, Name: "dns_name", Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineRecordName, Kind: sidecar.ApprovalValueContent, Text: "nothing"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := foldSidecarThreadOn(foldSidecarThread(), fmt.Sprintf(`{"type":"approval_pending","approvalId":%q,"kind":"dns_delete","text":"nothing changes","page":%s}`,
+		request.ApprovalId().String(), page)).facts
+	if len(facts.waiting) != 1 || !facts.waiting[0].Approval.Worded || facts.waiting[0].Approval.Text != "nothing changes" {
+		t.Fatalf("the thread's card: %+v", facts.waiting)
+	}
+	for _, view := range []reflect.Type{reflect.TypeFor[*SidecarThreadApprovalView](), reflect.TypeFor[*SidecarSessionThreadViewController]()} {
+		for i := range view.NumMethod() {
+			if name := view.Method(i).Name; strings.Contains(name, "Decide") || strings.Contains(name, "Appro") || strings.Contains(name, "Deny") {
+				t.Errorf("%s has %s: a thread decides nothing", view, name)
+			}
+		}
+	}
+
+	source := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: &sidecarApprovalsCoreSource{owner: local}}
+	read := func() *sidecarAgentApprovalCard {
+		cards, err := source.pending(t.Context())
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("%d cards, %v", len(cards), err)
+		}
+		return cards[0]
+	}
+	card := read()
+	if card.key() != facts.waiting[0].Approval.ApprovalId {
+		t.Errorf("the card's key is %q, the thread's %q", card.key(), facts.waiting[0].Approval.ApprovalId)
+	}
+	fields := strings.Join(testApprovalFieldLines(card.detail.Fields), "\n")
+	if !strings.Contains(card.detail.Text, "198.51.100.7") || !strings.Contains(fields, "198.51.100.7") || strings.Contains(card.detail.Text+fields, "nothing") {
+		t.Fatalf("the card reads %q, %q", card.detail.Text, fields)
+	}
+	changed := log.replace(t, request.ApprovalId(), requester, authority.memberId, "198.51.100.8")
+	if answer, err := source.decide(t.Context(), card, SidecarDecisionApprove); err != nil || answer.outcomeId != SidecarApprovalsOutcomeChanged {
+		t.Errorf("a request changed since: %+v, %v", answer, err)
+	}
+	if decisions := log.decisions(t); len(decisions) != 0 {
+		t.Fatalf("%d decisions", len(decisions))
+	}
+	if answer, err := source.decide(t.Context(), read(), SidecarDecisionApprove); err != nil || answer.outcomeId != SidecarApprovalsOutcomeDone {
+		t.Fatalf("as it is now: %+v, %v", answer, err)
+	}
+	if decisions := log.decisions(t); len(decisions) != 1 || !decisions[0].Binds(changed) {
+		t.Errorf("%d decisions, or one that binds another request", len(decisions))
 	}
 }
 

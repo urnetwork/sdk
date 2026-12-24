@@ -611,7 +611,8 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 func (self *SidecarApprovals) DecideRequest(approvalId *Id, requestSha256 string, decision string, events *Int64List, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events))
+			value, err := self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -647,7 +648,8 @@ func (self *SidecarApprovals) decideRequestWithCtx(ctx context.Context, approval
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
+			value, err := self.decideWithCtx(ctx, approvalId, decision, selected, shown)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -669,7 +671,7 @@ func (self *SidecarApprovals) OpenDeviceAdmission(sidecarId *Id, memberId *Id, c
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
 			approvalId, err := self.openAdmission(ctx, device, member)
 			if err != nil {
-				return sidecarApprovalsResultOf("", err)
+				return sidecarApprovalsResultIn(ctx, "", err)
 			}
 			return sidecarApprovalsResultOf(approvalId.String(), nil)
 		}, connect.ApiCallback[*SidecarResult](callback))
@@ -801,7 +803,7 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, key
 	}
 	outcome, err := self.backend.revoke(ctx, planId, keyIds, self.signer)
 	self.wakeListeners()
-	return sidecarRevokeResultOf(outcome, err)
+	return sidecarRevokeResultOf(ctx, outcome, err)
 }
 
 // The error of a daemon's refusal, nil for none.

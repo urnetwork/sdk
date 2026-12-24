@@ -60,9 +60,9 @@ const (
 // can.
 const (
 	SidecarRunnerFits = ""
-	// the device in hand, where the app itself is what runs, and not while it is
-	// away: a phone, a tablet or a browser. A computer whose `ur daemon` holds the
-	// sidecar fits
+	// the device in hand, where nothing starts schedules: a phone, a tablet or a
+	// browser, whose app does not run while it is away. A computer fits where its
+	// `ur daemon`, or the app itself, hosts them
 	SidecarRunnerThisDevice = "this_device"
 	SidecarRunnerNotLive    = "not_live"
 	SidecarRunnerReadOnly   = "read_only"
@@ -390,12 +390,12 @@ type SidecarProgramRunner struct {
 	This bool `json:"this"`
 }
 
-// daemon says that a `ur daemon` holds the sidecar of the device in hand. Only a
-// daemon runs schedules (sidecar's program_schedule_host.go).
-func newSidecarProgramRunner(device *SidecarDevice, daemon bool) *SidecarProgramRunner {
+// hosted says that the device in hand starts its own schedules
+// (Sidecar.runsProgramSchedules).
+func newSidecarProgramRunner(device *SidecarDevice, hosted bool) *SidecarProgramRunner {
 	runner := &SidecarProgramRunner{Key: device.SidecarId.IdStr, Name: sidecarShownText(device.Name), This: device.This}
 	switch {
-	case device.This && !daemon:
+	case device.This && !hosted:
 		runner.Unfit = SidecarRunnerThisDevice
 	case device.ReadOnly:
 		runner.Unfit = SidecarRunnerReadOnly
@@ -445,7 +445,8 @@ type SidecarProgramScheduleForm struct {
 	Runner  string                    `json:"runner"`
 	Runners *SidecarProgramRunnerList `json:"runners"`
 	// the runner picked is the device in hand: a computer, which runs the schedule
-	// only while its daemon is up (SidecarDaemon's Background)
+	// only while its daemon, or the app that hosts it, is up (SidecarDaemon's
+	// Background)
 	OnThisDevice bool `json:"on_this_device"`
 	// how long a missed run is caught up for, and how long one waits for the
 	// person before it is given up
