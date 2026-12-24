@@ -215,7 +215,6 @@ func TestSidecarDeletedNetworkOfAComputer(t *testing.T) {
 // on the phone stays as it was, for them to find.
 func TestSidecarAppHostErasesTheRealState(t *testing.T) {
 	phone := newTestAppPhone(t)
-	phone.settings.WorkspaceDirectory = t.TempDir()
 	colleague := phone.sidecarOf(testAppMemberClaims(testAppOtherMemberId))
 	phone.signOut()
 	kept := phone.sealedFiles(testAppOtherMembersInstance)
@@ -262,7 +261,6 @@ func testSameFiles(a map[string][]byte, b map[string][]byte) bool {
 // A phone that heard of the deletion alone still has everything, reads no key for the page, and erases by its button.
 func TestSidecarAppHostOffersTheRealState(t *testing.T) {
 	phone := newTestAppPhone(t)
-	phone.settings.WorkspaceDirectory = t.TempDir()
 	phone.sidecarOf(testAppMemberClaims(testAppMemberId))
 	kept := phone.sealedFiles(testAppInstance)
 	account := phone.sidecarAppPhone.account(phone.signIn(testAppMemberClaims(testAppMemberId)))
