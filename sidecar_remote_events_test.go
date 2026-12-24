@@ -98,6 +98,8 @@ func startTestEventsDaemon(t *testing.T, socketPath string, source *testEventsSo
 		Local:          local,
 		Version:        testRemoteDaemonVersion,
 		Log:            sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)

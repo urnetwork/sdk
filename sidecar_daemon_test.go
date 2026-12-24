@@ -186,6 +186,13 @@ func TestSidecarDaemonAnsweredReasons(t *testing.T) {
 		{"not hosted", func(daemon *testRemoteDaemon) { daemon.networkId = otherNetwork; daemon.set("online", "", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
 		{"signed in again", func(daemon *testRemoteDaemon) { daemon.set("unenrolled", "expired", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
 		{"keys lost", func(daemon *testRemoteDaemon) { daemon.set("unenrolled", "keystore_lost", 1) }, SidecarDaemonReasonKeystoreLost, ""},
+		{"keys lost, beside a network that is back", func(daemon *testRemoteDaemon) {
+			daemon.set("online", "", 1)
+			daemon.setExtra("networks", []map[string]any{
+				{"network_id": otherNetwork, "state": "online", "generation": 1},
+				{"network_id": daemon.networkId, "state": "unenrolled", "reason": "keystore_lost", "generation": 1},
+			})
+		}, SidecarDaemonReasonKeystoreLost, ""},
 		{"locked", func(daemon *testRemoteDaemon) { daemon.set("locked", "", 1) }, SidecarDaemonReasonLocked, SidecarDaemonActionUnlock},
 		{"locked, not hosted", func(daemon *testRemoteDaemon) { daemon.networkId = otherNetwork; daemon.set("locked", "", 0) }, SidecarDaemonReasonLocked, SidecarDaemonActionUnlock},
 		{"revoked", func(daemon *testRemoteDaemon) { daemon.set("revoked", "signed", 1) }, SidecarDaemonReasonRevoked, ""},

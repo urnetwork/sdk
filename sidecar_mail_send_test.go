@@ -1038,6 +1038,8 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 		Local:          sidecar.DefaultSidecarSettings().LocalSettings,
 		Version:        testRemoteDaemonVersion,
 		Log:            sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)
