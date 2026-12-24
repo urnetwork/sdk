@@ -101,6 +101,14 @@ type sidecarControlStatus struct {
 	IdleLocked bool                          `json:"idle_locked"`
 	Networks   []sidecarControlNetworkStatus `json:"networks"`
 	NoSidecar  string                        `json:"no_sidecar,omitempty"`
+	// Which store holds the daemon's key.
+	KeyStore string `json:"key_store,omitempty"`
+	// What keeps the daemon from that store: unreached, closed, failed or unknown.
+	KeyStoreWait string `json:"key_store_wait,omitempty"`
+	// The key store was tried and could not open the keychain, and a pass is set, which would.
+	PassOpens bool `json:"pass_opens,omitempty"`
+	// How long no other pass is taken, after too many wrong ones.
+	PassRetryAfterMs int64 `json:"pass_retry_after_ms,omitempty"`
 	// The backend stamps the reply before releasing its control session.
 	sequence uint64
 }
