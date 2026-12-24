@@ -136,6 +136,10 @@ func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
 // gate). A format value: apps read it.
 const sidecarApprovalPendingPrefix = "approval_pending:"
 
+// The id of a refused enrollment: the sidecar here is another member's of the network than the sign-in's. Trying again
+// changes nothing.
+const SidecarErrorOtherMember = "other_member"
+
 // A call's result from what the core answered: value on success; approval_pending:<id> when the core's gate
 // (Sidecar.Authorize) holds the action for a person, so no wrapper adds a second check; a refusal's code where it
 // has one. A pending action is not Ok: it has not happened.
@@ -153,6 +157,9 @@ func sidecarResultOf(value string, err error) *SidecarResult {
 	var revokeErr *sidecar.DeviceRevokeError
 	if errors.As(err, &revokeErr) {
 		return &SidecarResult{Code: revokeErr.Code, Message: revokeErr.Error()}
+	}
+	if errors.Is(err, sidecar.ErrSidecarOtherMember) {
+		return &SidecarResult{Code: SidecarErrorOtherMember, Message: err.Error()}
 	}
 	var mintRefusal *sidecarChildMintRefusal
 	if errors.As(err, &mintRefusal) {

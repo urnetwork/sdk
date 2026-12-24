@@ -18,7 +18,7 @@ func TestSidecarDisclosureReviewsAlikeOnBothBackends(t *testing.T) {
 	defer cancel()
 	world := newTestMemberReviewBothWorld(t, ctx, testMemberReviewMethods())
 	core := world.owner.local.Core()
-	installTestPersonalDisclosurePolicy(t, core)
+	installTestPersonalDisclosurePolicy(t, core, "approvals:auto")
 	identity := core.Identity()
 	networkId, memberId := identity.NetworkId.String(), world.owner.memberId.String()
 	unsettled := []error{errSidecarDisclosureSignInChanged, sidecar.ErrMemberTeamScopeRefused, sidecar.ErrMemberReviewChanged,

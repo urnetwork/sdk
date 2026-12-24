@@ -33,8 +33,8 @@ func (self *testPersonalDisclosureBackend) SyncDirectory(path string) error {
 	return nil
 }
 
-// Installs a signed synthetic disclosure using the Core policy builder and its test release verifier.
-func installTestPersonalDisclosurePolicy(t *testing.T, core *sidecar.Sidecar) {
+// Installs a signed synthetic disclosure of the id using the Core policy builder and its test release verifier.
+func installTestPersonalDisclosurePolicy(t *testing.T, core *sidecar.Sidecar, id string) {
 	t.Helper()
 	now := time.Now()
 	build, err := sidecar.NewComputePolicyBuilder(nil).Build(&sidecar.ComputePolicyBuildArgs{
@@ -43,7 +43,7 @@ func installTestPersonalDisclosurePolicy(t *testing.T, core *sidecar.Sidecar) {
 			Disclosures: []*sidecar.ComputePolicyDisclosureChange{{
 				Change: sidecar.ComputePolicyDisclosureFact,
 				Disclosure: &sidecar.ComputePolicyDisclosure{
-					Id: "approvals:auto", Version: 1,
+					Id: id, Version: 1,
 					Locales: []*sidecar.ComputePolicyDisclosureText{{
 						Locale: "en", Summary: "Synthetic disclosure for the test.",
 					}},
@@ -110,7 +110,7 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 	store := backTestTeamEnrolledApi(t, api, jwt)
 	core := owner.local.Core()
 	identity := core.Identity()
-	installTestPersonalDisclosurePolicy(t, core)
+	installTestPersonalDisclosurePolicy(t, core, "approvals:auto")
 
 	listener := &testDisclosuresListener{}
 	sub := owner.local.AddDisclosuresListener(listener)

@@ -176,8 +176,8 @@ func TestPageLegWorkerOpensWithItsConnect(t *testing.T) {
 func testEnrollNetwork(t *testing.T, worker *pageWorker, networkId sidecar.Id) string {
 	t.Helper()
 	clientId := sidecar.NewId()
-	claims := fmt.Sprintf(`{"network_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
-		networkId, clientId, sidecar.NewId(), time.Now().Unix(), time.Now().Add(7*24*time.Hour).Unix())
+	claims := fmt.Sprintf(`{"network_id":%q,"user_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
+		networkId, testMemberId, clientId, sidecar.NewId(), time.Now().Unix(), time.Now().Add(7*24*time.Hour).Unix())
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	token := encode(`{"alg":"RS256"}`) + "." + encode(claims) + ".YQ"
 	previousTransport := http.DefaultTransport

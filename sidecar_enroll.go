@@ -109,11 +109,14 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 	if err != nil {
 		return "", err
 	}
+	// zero for a sign-in that names nobody: then the core asks the minted child
+	memberId, _ := sidecar.SidecarTokenMemberId(deviceJwt)
 	before := local.Enrollment()
 	session := newSidecarApiSession(deviceApi.newSession(self.ctx))
 	previous := self.host.swapSession(session)
 	err = local.Enroll(ctx, &sidecar.SidecarEnrollCredential{
 		ParentClientId: sidecar.Id(parentClientId),
+		MemberId:       memberId,
 		MintChild: func(ctx context.Context, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
 			result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
 			if err != nil {

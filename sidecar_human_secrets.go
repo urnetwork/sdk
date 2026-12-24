@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 // A metadata-only view for T41 on the current Sidecar. The app calls
 // EraseSavedSecret with the entry it showed at confirmation. Only a

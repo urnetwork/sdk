@@ -9,14 +9,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Has the controllers read harness and not the core's own. For the Worker's tests: the
-// core of a network that is not enrolled starts no agent.
-func (self *Sidecar) SetHarness(harness *sidecar.Harness) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.harness = harness
-}
-
 // The Worker's Harness, unavailable where its network has none.
 func (self *Sidecar) pageHarness() (*sidecar.Harness, error) {
 	self.stateLock.Lock()

@@ -4760,8 +4760,12 @@ def bind(lib):
     lib.urnet_sidecar_compute_plans_view_controller_open.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_open_enclave.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_compute_plans_view_controller_open_enclave.restype = None
+    lib.urnet_sidecar_compute_plans_view_controller_open_plan.argtypes = [c_uint64, c_char_p]
+    lib.urnet_sidecar_compute_plans_view_controller_open_plan.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_open_request.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_compute_plans_view_controller_open_request.restype = None
+    lib.urnet_sidecar_compute_plans_view_controller_pay_again.argtypes = [c_uint64, c_int64]
+    lib.urnet_sidecar_compute_plans_view_controller_pay_again.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_proceed.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_compute_plans_view_controller_proceed.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_refresh.argtypes = [c_uint64]
@@ -4784,8 +4788,6 @@ def bind(lib):
     lib.urnet_sidecar_compute_plans_view_controller_set_enclave_shape.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_set_guest.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_compute_plans_view_controller_set_guest.restype = None
-    lib.urnet_sidecar_compute_plans_view_controller_set_member.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, c_int64, c_char_p]
-    lib.urnet_sidecar_compute_plans_view_controller_set_member.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_set_method.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_compute_plans_view_controller_set_method.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_set_pro_renewal.argtypes = [c_uint64, c_char_p, c_int64]
@@ -6160,8 +6162,6 @@ def bind(lib):
     lib.urnet_sidecar_model_settings_view_controller_confirm_reset.restype = None
     lib.urnet_sidecar_model_settings_view_controller_edit_allowed.argtypes = [c_uint64]
     lib.urnet_sidecar_model_settings_view_controller_edit_allowed.restype = None
-    lib.urnet_sidecar_model_settings_view_controller_get_places.argtypes = [c_uint64]
-    lib.urnet_sidecar_model_settings_view_controller_get_places.restype = c_void_p
     lib.urnet_sidecar_model_settings_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_sidecar_model_settings_view_controller_get_snapshot.restype = c_void_p
     lib.urnet_sidecar_model_settings_view_controller_get_snapshot_since.argtypes = [c_uint64, c_int64]
@@ -6474,6 +6474,10 @@ def bind(lib):
     lib.urnet_sidecar_privacy_view_controller_preview.restype = c_bool
     lib.urnet_sidecar_privacy_view_controller_refresh.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_privacy_view_controller_refresh.restype = c_bool
+    lib.urnet_sidecar_privacy_view_controller_set_search.argtypes = [c_uint64, c_char_p]
+    lib.urnet_sidecar_privacy_view_controller_set_search.restype = None
+    lib.urnet_sidecar_privacy_view_controller_set_section.argtypes = [c_uint64, c_char_p]
+    lib.urnet_sidecar_privacy_view_controller_set_section.restype = None
     lib.urnet_sidecar_privacy_view_controller_start.argtypes = [c_uint64]
     lib.urnet_sidecar_privacy_view_controller_start.restype = None
     lib.urnet_sidecar_privacy_view_controller_stop.argtypes = [c_uint64]

@@ -759,6 +759,16 @@ type sidecarMailRemoteBackend struct {
 	remote sidecarBackend
 	// Set only on temporary backends for a Book.State snapshot or an inbox wake.
 	bookSelection *sidecarMailNetworkSelection
+
+	heldLock sync.Mutex
+	// the daemon's action that waits for each approval (sidecar_mail_completion_remote.go)
+	approvalIdActions map[sidecar.Id]*sidecarMailHeldAction
+}
+
+// An action that `ur daemon` holds until its approval is answered, on the network it was started for.
+type sidecarMailHeldAction struct {
+	network  string
+	actionId sidecar.Id
 }
 
 // Ordinary calls use the pairing's network. Snapshots and wakes pin reads to the followed network.

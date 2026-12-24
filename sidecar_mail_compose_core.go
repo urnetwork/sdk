@@ -68,7 +68,7 @@ func (self *sidecarMailOwnerSource) sendMail(ctx context.Context, draft *sidecar
 		return "", sidecarMailRefusalOf(err)
 	}
 	sendId, err := func() (string, error) {
-		if backend, ok := mail.backend.(sidecarMailCompletionBackend); ok && pending != nil {
+		if backend := self.completion(mail); backend != nil && pending != nil {
 			// until the approval's own end, the withdrawal or the mail's close
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()

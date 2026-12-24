@@ -521,16 +521,40 @@ type sidecarMailStored interface {
 	stored() (store *LocalState, networkId string, memberId string)
 }
 
+// What finishes this view's member's send or address once it is approved, nil where nothing here does.
+func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
+	return sidecarMailCompletionOf(mail.backend, self.memberId())
+}
+
+// The member this view is signed in as, zero where it knows none.
+func (self *sidecarMailOwnerSource) memberId() sidecar.Id {
+	member, ok := self.sidecarViewMember.(sidecarMailStored)
+	if !ok {
+		return sidecar.Id{}
+	}
+	_, _, text := member.stored()
+	memberId, err := sidecar.ParseId(text)
+	if err != nil {
+		return sidecar.Id{}
+	}
+	return memberId
+}
+
 // See sidecarMailDeskSource. A device finishes what a person approves where it
-// holds the gate itself, and offers that where it can keep the choice.
+// or its daemon holds the action, and offers that where it can keep the choice.
 func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {
 	mail, err := self.mail(ctx)
 	if err != nil {
 		return nil, err
 	}
 	member, ok := self.sidecarViewMember.(sidecarMailStored)
-	if _, completes := mail.backend.(sidecarMailCompletionBackend); !ok || !completes {
+	if !ok {
 		return &sidecarDeskSendChoice{}, nil
+	}
+	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	defer cancel()
+	if completes, err := sidecarMailCompletesOnApproval(callCtx, mail.backend, self.memberId()); err != nil || !completes {
+		return &sidecarDeskSendChoice{}, err
 	}
 	store, networkId, memberId := member.stored()
 	if store == nil {
@@ -708,7 +732,7 @@ func (self *sidecarMailOwnerSource) createAddress(ctx context.Context, localPart
 		return "", sidecarMailRefusalOf(err)
 	}
 	address, err := func() (string, error) {
-		if backend, ok := mail.backend.(sidecarMailCompletionBackend); ok && pending != nil {
+		if backend := self.completion(mail); backend != nil && pending != nil {
 			// until the approval's own end, the withdrawal or the mail's close
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
@@ -781,6 +805,7 @@ func sidecarMailRefusalOf(err error) error {
 		// it was asked, and no answer came
 		unknown: errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 			errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
+			errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
 			errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout,
 	}
 }

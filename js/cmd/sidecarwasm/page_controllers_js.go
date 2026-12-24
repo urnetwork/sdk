@@ -140,7 +140,8 @@ type pageControllerOpener struct {
 	open    func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
 }
 
-// An open controller's calls, each typed in the table. act takes only an action and args its opener's actions checked.
+// An open controller's calls, each typed in the table, nil where its args name nothing to open. act takes only an action
+// and args its opener's actions checked.
 type pageControllerCalls struct {
 	lifecycle sdk.ViewController
 	listen    func(changed func()) sdk.Sub
@@ -406,14 +407,19 @@ func (self *pageControllers) open(identity pageRunIdentity, request *pageControl
 	if !ok {
 		return nil, errPageView
 	}
+	calls := opener.open(owner, args)
+	if calls == nil {
+		return nil, errPageControllerArgs
+	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
+		calls.lifecycle.Close()
 		return nil, err
 	}
 	view := &pageControllerView{
 		id:      hex.EncodeToString(id),
 		name:    request.Controller,
-		calls:   opener.open(owner, args),
+		calls:   calls,
 		changed: make(chan struct{}, 1),
 		done:    make(chan struct{}),
 	}
