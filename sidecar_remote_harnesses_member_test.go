@@ -15,8 +15,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The list a member with no other device answers.
-const testRemoteHarnessesEmptyList = `{"harnesses":[],"not_built":["enclaves","probe","reach","agents"]}`
+// The list a member with no other device answers, in a team: it starts with an
+// access policy, which keeps a member's devices apart.
+const testRemoteHarnessesEmptyList = `{"harnesses":[],"not_built":["enclaves","probe","reach","agents"],"devices_denied_by":"access_policy"}`
 
 // The answer a member other than the enrolled one gets.
 const testRemoteHarnessesRefused = `{"refusal":{"code":"refused"}}`
