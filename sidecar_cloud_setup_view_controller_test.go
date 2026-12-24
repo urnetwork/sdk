@@ -792,6 +792,47 @@ func TestSidecarCloudMachineDelete(t *testing.T) {
 	})
 }
 
+// An enclave whose making was cut off stands first and is counted. It stays while
+// the clouds can't be read and while its delete is refused, with the reason, and
+// goes once the delete went through.
+func TestSidecarCloudMachineUnfinished(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 0)
+		page.source.set(func() {
+			machine := *page.source.held[1]
+			machine.StateId, machine.IsUnfinished = SidecarCloudMachineFailed, true
+			page.source.held[1] = &machine
+		})
+		page.Refresh()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		connect.AssertEqual(t, snapshot.Machines.Get(0).Key, "m2")
+		connect.AssertEqual(t, snapshot.Machines.Get(1).Key, "m1")
+		page.source.set(func() { page.source.err = errors.New("offline") })
+		page.Refresh()
+		connect.AssertEqual(t, page.settled().UnfinishedCount, 1)
+		page.source.set(func() { page.source.err = nil })
+		page.Open("m2")
+		page.settled()
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorSignIn} })
+		page.Delete("m2", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeRefused)
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorSignIn)
+		connect.AssertEqual(t, snapshot.NeedsSignIn, true)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		page.source.set(func() {
+			page.source.actErr = nil
+			page.source.held = page.source.held[:1]
+		})
+		page.Delete("m2", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeDeleted)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 0)
+		connect.AssertEqual(t, snapshot.Machines.Len(), 1)
+	})
+}
+
 // A device without a key of its own signs in for one.
 func TestSidecarCloudMachineSignInHere(t *testing.T) {
 	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {

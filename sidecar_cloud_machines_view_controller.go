@@ -57,6 +57,9 @@ type SidecarCloudMachinesSnapshot struct {
 	Version  int64                    `json:"version"`
 	Read     *SidecarReadState        `json:"read"`
 	Machines *SidecarCloudMachineList `json:"machines"`
+	// how many of Machines are unfinished enclaves, which stand first: what a page
+	// elsewhere says in one line
+	UnfinishedCount int `json:"unfinished_count"`
 
 	// the machine that is open, nil for none or until it is read, with how its
 	// read went
@@ -192,7 +195,16 @@ func newSidecarCloudMachinesViewController(
 		readOf: func(state *sidecarCloudMachinesViewState) *sidecarRead { return &state.read },
 		read:   source.machines,
 		set: func(state *sidecarCloudMachinesViewState, machines []*SidecarCloudMachine) bool {
-			state.machines = machines
+			state.machines = slices.Clone(machines)
+			slices.SortStableFunc(state.machines, func(a *SidecarCloudMachine, b *SidecarCloudMachine) int {
+				switch {
+				case a.IsUnfinished == b.IsUnfinished:
+					return 0
+				case a.IsUnfinished:
+					return -1
+				}
+				return 1
+			})
 			return len(machines) == 0
 		},
 	}
@@ -599,6 +611,11 @@ func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int
 		NoticeText:    state.noticeText,
 	}
 	snapshot.Machines.addAll(state.machines...)
+	for _, machine := range state.machines {
+		if machine.IsUnfinished {
+			snapshot.UnfinishedCount += 1
+		}
+	}
 	snapshot.SizeIds.addAll(state.sizeIds...)
 	if state.priced != nil {
 		price := *state.priced
