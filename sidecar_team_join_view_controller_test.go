@@ -31,6 +31,7 @@ type testTeamJoinSource struct {
 	readErr   error
 	joined    []string
 	joinErr   error
+	waits     bool
 	opened    []string
 	openErr   error
 	secret    *sidecarTeamSecret
@@ -51,7 +52,7 @@ func (self *testTeamJoinSource) signIn(ctx context.Context) (*sidecarTeamJoinSig
 func (self *testTeamJoinSource) join(ctx context.Context, inviteBearer string) (*sidecarTeamJoined, error) {
 	self.stateLock.Lock()
 	self.joined = append(self.joined, inviteBearer)
-	joinErr, delay := self.joinErr, self.delay
+	joinErr, waits, delay := self.joinErr, self.waits, self.delay
 	self.stateLock.Unlock()
 	if err := sidecarViewWait(ctx, delay); err != nil {
 		return nil, err
@@ -59,7 +60,7 @@ func (self *testTeamJoinSource) join(ctx context.Context, inviteBearer string) (
 	if joinErr != nil {
 		return nil, joinErr
 	}
-	return &sidecarTeamJoined{networkId: testTeamNetworkId, role: SidecarTeamRoleAuditor}, nil
+	return &sidecarTeamJoined{networkId: testTeamNetworkId, role: SidecarTeamRoleAuditor, waitingForSeat: waits}, nil
 }
 
 func (self *testTeamJoinSource) open(ctx context.Context, networkId string) (*sidecarTeamSecret, error) {
@@ -165,7 +166,7 @@ func TestSidecarTeamJoinJoinsOnce(t *testing.T) {
 		view.Join("https://ur.io/c#" + invite)
 		view.Join("https://ur.io/c#" + invite)
 		snapshot := view.shown()
-		if !slices.Equal(source.joined, []string{invite}) || snapshot.StateId != SidecarTeamStepDone || snapshot.RoleId != SidecarTeamRoleAuditor || snapshot.CanJoin {
+		if !slices.Equal(source.joined, []string{invite}) || snapshot.StateId != SidecarTeamStepDone || snapshot.RoleId != SidecarTeamRoleAuditor || snapshot.WaitingForSeat || snapshot.CanJoin {
 			t.Fatalf("joined %d times: %s", len(source.joined), sidecarTestJson(t, snapshot))
 		}
 		// done is done: another invitation needs another page
@@ -226,9 +227,11 @@ func TestSidecarTeamJoinRefusals(t *testing.T) {
 		if snapshot := view.shown(); snapshot.StateId != SidecarTeamStepEdit || snapshot.ErrorId != "" {
 			t.Fatalf("after another invitation: %s", sidecarTestJson(t, snapshot))
 		}
-		source.joinErr = nil
+		source.joinErr, source.waits = nil, true
 		view.Join(testTeamInvite(8))
-		view.shown()
+		if snapshot := view.shown(); snapshot.StateId != SidecarTeamStepDone || !snapshot.WaitingForSeat {
+			t.Fatalf("with every seat taken: %s", sidecarTestJson(t, snapshot))
+		}
 		source.openErr = &sidecarTeamError{code: "refused", message: "This team signs in only through its identity provider."}
 		view.OpenTeam()
 		if opening := view.shown().Opening; opening.StateId != SidecarTeamStepFailed || opening.ErrorId != "refused" || opening.ByJwt != "" {

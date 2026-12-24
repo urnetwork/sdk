@@ -174,6 +174,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarTeamDomainsViewController",
 	"SidecarTeamJoinViewController",
 	"SidecarTeamPeopleViewController",
+	"SidecarTeamPlanViewController",
 	"SidecarTeamSignInViewController",
 	"SidecarTeamViewController",
 	"SidecarTeamWaitingViewController",

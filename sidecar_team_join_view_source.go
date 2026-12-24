@@ -111,9 +111,10 @@ func (self *sidecarTeamJoinRefusal) err() error {
 // See sidecarTeamJoinSource.
 func (self *sidecarTeamJoinApiSource) join(ctx context.Context, inviteBearer string) (*sidecarTeamJoined, error) {
 	result := &struct {
-		NetworkId   *Id                     `json:"network_id"`
-		InvitedRole string                  `json:"invited_role"`
-		Error       *sidecarTeamJoinRefusal `json:"error"`
+		NetworkId      *Id                     `json:"network_id"`
+		InvitedRole    string                  `json:"invited_role"`
+		WaitingForSeat bool                    `json:"waiting_for_seat"`
+		Error          *sidecarTeamJoinRefusal `json:"error"`
 	}{}
 	if err := self.post(ctx, self.api.teamInviteAccept, &struct {
 		InviteBearer string `json:"invite_bearer"`
@@ -126,7 +127,7 @@ func (self *sidecarTeamJoinApiSource) join(ctx context.Context, inviteBearer str
 	case result.NetworkId == nil:
 		return nil, &sidecarTeamError{code: SidecarTeamErrorUnknown}
 	}
-	joined := &sidecarTeamJoined{networkId: result.NetworkId.String(), role: SidecarTeamRoleMember}
+	joined := &sidecarTeamJoined{networkId: result.NetworkId.String(), role: SidecarTeamRoleMember, waitingForSeat: result.WaitingForSeat}
 	if sidecarTeamRoleKnown(result.InvitedRole) {
 		joined.role = result.InvitedRole
 	}
