@@ -408,6 +408,13 @@ func (self testingLocalStoreProjection) ReadConfigProjection(ctx context.Context
 	return nil, &sidecar.SidecarApiError{Status: http.StatusConflict, Code: "local_store"}
 }
 
+// Answers a projection read as api does for a network whose log it serves, with nothing past the position asked for.
+type testingHostedProjection struct{}
+
+func (self testingHostedProjection) ReadConfigProjection(ctx context.Context, after uint64) (*sidecar.ConfigProjection, error) {
+	return &sidecar.ConfigProjection{}, nil
+}
+
 // Has role's feed hear api's local_store marker through its own reader, then stops the Forwarder, so nothing but the
 // test moves the posture.
 func testingForwardMarkLocal(t *testing.T, role *deviceLocalForwarding) {
@@ -564,6 +571,158 @@ func TestForwardRefusesAnotherAnchorOfAHostedNetwork(t *testing.T) {
 	}
 	if records := forward.records("at-*"); len(records) != 0 {
 		t.Errorf("a refused hand-off made %v", records)
+	}
+}
+
+// A lapsed client's hold is no way out of a hosted network's log: the posture shows pending, but it held a state.
+func TestForwardRefusesAnotherAnchorOfAHostedNetworkWhileLapsed(t *testing.T) {
+	forward := newTestingForwardDevice(t)
+	device := forward.device(t, nil)
+	vectors := forward.role.vectors
+	networkId := vectors.networkId()
+	if err := forward.setUp(t, device, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, device, networkId)
+	role, _ := device.forwardingHost().role(networkId, false)
+	log := vectors.log(1, 3)
+	if err := role.sink.SetState(vectors.state(t, 3, testingBridgeRules()), &sidecar.BridgeStateLog{Entries: log.Entries, OpenRows: log.OpenRows}); err != nil {
+		t.Fatal(err)
+	}
+	if !role.markLapsed() || role.sink.Decision().State != sidecar.BridgeSinkPending {
+		t.Fatal("CONTROL FAILED: the lapse does not hold the posture pending")
+	}
+	other := forward.identity.pending(networkId, bytes.Repeat([]byte{0x5a}, sha256.Size))
+	if err := forward.setUp(t, device, other, nil); !errors.Is(err, errDeviceForwardHandOffRefused) {
+		t.Fatalf("another anchor of a hosted network while its client is lapsed: %v", err)
+	}
+	if setup, err := role.readSetup(); err != nil || !bytes.Equal(setup.GetPending().GetGenesisSha256(), vectors.pending.GetGenesisSha256()) {
+		t.Errorf("the refused hand-off was kept: %v, %v", setup, err)
+	}
+}
+
+// A Community network's phone and NAS each hold an island; the plan becomes a hosted one and the NAS's log moves up, so
+// api serves that log to the phone's component, which still enforces the island's state, before the phone joins it. The
+// hand-off the joined phone then makes, anchored in the hosted log, is taken all the same, its posture pending on records
+// and a floor of its own, after a restart too.
+func TestForwardJoinsTheHostedLogAnotherStoreBecame(t *testing.T) {
+	forward := newTestingForwardDevice(t)
+	device := forward.device(t, nil)
+	vectors := forward.role.vectors
+	networkId := vectors.networkId()
+	if err := forward.setUp(t, device, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, device, networkId)
+	role, _ := device.forwardingHost().role(networkId, false)
+	testingForwardMarkLocal(t, role)
+	log := vectors.log(1, 3)
+	if err := role.sink.SetState(vectors.state(t, 3, testingBridgeRules()), &sidecar.BridgeStateLog{Entries: log.Entries, OpenRows: log.OpenRows}); err != nil {
+		t.Fatal(err)
+	}
+	_, community := role.currentCommunity()
+	if _, err := community.Projection(testingHostedProjection{}).ReadConfigProjection(context.Background(), 3); err != nil || community.Community() {
+		t.Fatalf("CONTROL FAILED: the feed did not take api's serving the log: %v", err)
+	}
+
+	hosted := vectors.pending.GetGenesisSha256()
+	hosted = bytes.Repeat([]byte{hosted[0] ^ 0xff}, sha256.Size)
+	if err := forward.setUp(t, device, forward.identity.pending(networkId, hosted), nil); err != nil {
+		t.Fatalf("the hand-off of the hosted log the phone joined: %v", err)
+	}
+	joined := func(device *DeviceLocal, when string) {
+		t.Helper()
+		testingForwardStarted(t, device, networkId)
+		role, _ := device.forwardingHost().role(networkId, false)
+		if setup, err := role.readSetup(); err != nil || !bytes.Equal(setup.GetPending().GetGenesisSha256(), hosted) {
+			t.Errorf("%s the kept hand-off is anchored at %x, %v", when, setup.GetPending().GetGenesisSha256(), err)
+		}
+		if state := device.bridgeOwner.roleDecision(networkId).State; state != sidecardevice.PosturePending {
+			t.Errorf("%s the posture is %v", when, state)
+		}
+		if n, _, err := role.keys.floor(role.floorItem).Load(); role.floorItem == deviceForwardFloorItem || n != 0 || err != nil {
+			t.Errorf("%s the floor %s stands at %d, %v", when, role.floorItem, n, err)
+		}
+	}
+	joined(device, "after the hand-off")
+	testingJoinDeviceRole(t, device)
+	joined(forward.device(t, nil), "after a restart")
+}
+
+// A hand-off anchored elsewhere while the kept one's posture is pending, api not yet heard, moves the role at once: the
+// states of the log joined are taken, and a restart restores them. Nothing of the first log's was in force.
+func TestForwardLeavesAPendingAnchorForAnother(t *testing.T) {
+	forward := newTestingForwardDevice(t)
+	device := forward.device(t, nil)
+	vectors := forward.role.vectors
+	networkId := vectors.networkId()
+	for _, genesis := range []byte{0x31, 0x32} {
+		if err := forward.setUp(t, device, forward.identity.pending(networkId, bytes.Repeat([]byte{genesis}, sha256.Size)), nil); err != nil {
+			t.Fatalf("the hand-off anchored at %x: %v", genesis, err)
+		}
+		testingForwardStarted(t, device, networkId)
+		if state := device.bridgeOwner.roleDecision(networkId).State; state != sidecardevice.PosturePending {
+			t.Fatalf("CONTROL FAILED: the posture anchored at %x is %v", genesis, state)
+		}
+	}
+	if err := forward.setUp(t, device, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, device, networkId)
+	role, _ := device.forwardingHost().role(networkId, false)
+	log := vectors.log(1, 3)
+	if err := role.sink.SetState(vectors.state(t, 3, testingBridgeRules()), &sidecar.BridgeStateLog{Entries: log.Entries, OpenRows: log.OpenRows}); err != nil {
+		t.Fatalf("a state of the log handed off last: %v", err)
+	}
+	if decision := role.sink.Decision(); decision.State != sidecar.BridgeSinkEnforcing || decision.StatePin.GetVersion() != 3 {
+		t.Errorf("the posture is %+v", decision)
+	}
+	testingJoinDeviceRole(t, device)
+	restarted := forward.device(t, nil)
+	if decision := restarted.bridgeOwner.roleDecision(networkId); !decision.State.Enforcing() || decision.Pin.GetVersion() != 3 {
+		t.Errorf("after a restart the posture is %+v", decision)
+	}
+}
+
+// A posture whose manifest was lost restores pending with no anchor, so it refuses every state until the next hand-off,
+// which anchors it again.
+func TestForwardHandOffAnchorsADamagedPosture(t *testing.T) {
+	forward := newTestingForwardDevice(t)
+	device := forward.device(t, nil)
+	vectors := forward.role.vectors
+	networkId := vectors.networkId()
+	if err := forward.setUp(t, device, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, device, networkId)
+	testingJoinDeviceRole(t, device)
+	matches, _ := filepath.Glob(filepath.Join(forward.stateDir, deviceForwardDirectoryName, "*", "posture", "*"))
+	if len(matches) == 0 {
+		t.Fatal("CONTROL FAILED: no posture record to damage")
+	}
+	for _, path := range matches {
+		onDisk, _ := os.ReadFile(path)
+		onDisk[len(onDisk)-1] ^= 1
+		os.WriteFile(path, onDisk, 0600)
+	}
+
+	damaged := forward.device(t, nil)
+	testingForwardStarted(t, damaged, networkId)
+	role, _ := damaged.forwardingHost().role(networkId, false)
+	log := vectors.log(1, 3)
+	stateLog := &sidecar.BridgeStateLog{Entries: log.Entries, OpenRows: log.OpenRows}
+	if err := role.sink.SetState(vectors.state(t, 3, testingBridgeRules()), stateLog); !errors.Is(err, sidecardevice.ErrPostureRefused) {
+		t.Fatalf("CONTROL FAILED: a posture with no anchor took a state: %v", err)
+	}
+	if err := forward.setUp(t, damaged, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, damaged, networkId)
+	if err := role.sink.SetState(vectors.state(t, 3, testingBridgeRules()), stateLog); err != nil {
+		t.Errorf("after the hand-off the posture refused a state: %v", err)
+	}
+	if decision := role.sink.Decision(); decision.State != sidecar.BridgeSinkEnforcing {
+		t.Errorf("after the hand-off the posture is %+v", decision)
 	}
 }
 
