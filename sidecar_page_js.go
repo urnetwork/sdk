@@ -38,7 +38,7 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	remoteSettings := defaultSidecarRemoteSettings()
 	self := &Sidecar{
-		ctx:             cancelCtx,
+		ctx:             withSidecarStorageFailure(cancelCtx, core, nil),
 		cancel:          cancel,
 		settings:        DefaultSidecarSettings(),
 		sidecarPageCore: sidecarPageCore{core: core},

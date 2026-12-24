@@ -533,9 +533,9 @@ func (self *Sidecar) GetApprovals() *SidecarApprovals {
 		if backend == nil {
 			switch {
 			case local != nil:
-				backend = &sidecarApprovalsCoreBackend{local: local}
+				backend = &sidecarApprovalsCoreBackend{local: local, deviceNames: self.deviceNames}
 			case remote != nil:
-				backend = &sidecarApprovalsRemoteBackend{remote: remote}
+				backend = &sidecarApprovalsRemoteBackend{remote: remote, deviceNames: self.deviceNames}
 			default:
 				return nil
 			}
@@ -1097,6 +1097,8 @@ func sidecarDeviceRefusalErrOf(refusal *sidecarControlDeviceRefusal) error {
 // each asked for at each call, since the core's record and directory come after the Sidecar opens.
 type sidecarApprovalsCoreBackend struct {
 	local *sidecar.Sidecar
+	// what holds the devices' names, nil for none
+	deviceNames *sidecarDeviceNameStore
 }
 
 // The core's kind for an app's: the cleanup is §18.5's admissions_near_cap.
@@ -1274,6 +1276,10 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
+	return self.deviceNames.reading(self.memberDevices)
+}
+
+func (self *sidecarApprovalsCoreBackend) memberDevices() ([]*SidecarDevice, error) {
 	memberDevices, err := self.local.Devices()
 	if err != nil {
 		return nil, err
@@ -1569,6 +1575,8 @@ type sidecarControlDevicesRevokeReply struct {
 // a revocation, the person's act in the app's UI, go confirmed (D-CORE-13).
 type sidecarApprovalsRemoteBackend struct {
 	remote sidecarBackend
+	// what holds the devices' names, nil for none
+	deviceNames *sidecarDeviceNameStore
 }
 
 // The network the pairing bound, as a devices method's network argument.
@@ -1728,11 +1736,13 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
-	reply := &sidecarControlDevicesListReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
-		return nil, err
-	}
-	return sidecarDevicesOfControl(reply.Devices), nil
+	return self.deviceNames.reading(func() ([]*SidecarDevice, error) {
+		reply := &sidecarControlDevicesListReply{}
+		if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
+			return nil, err
+		}
+		return sidecarDevicesOfControl(reply.Devices), nil
+	})
 }
 
 // A daemon's devices, those it named.

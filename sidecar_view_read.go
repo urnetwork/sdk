@@ -51,8 +51,12 @@ type SidecarReadState struct {
 	// when never. While Stale is none it is not moved by an answer that changed
 	// nothing
 	UpdatedAtMillis int64 `json:"updated_at_millis"`
-	// the refusal's id, "" for none
+	// the refusal's id, or why the person's vault or storage can't be used now, a
+	// SidecarVault* or SidecarStorage* value; "" for none
 	ErrorId string `json:"error_id"`
+	// the device ErrorId is about, by its name; "" for none, and for one with no
+	// name that can be read
+	ErrorDeviceName string `json:"error_device_name"`
 }
 
 // Why a source could not answer. A source returns it for what the screen tells
@@ -66,6 +70,15 @@ type sidecarReadError struct {
 	offline bool
 	// the refusal's id
 	id string
+	// the error it was made of, for what errors.Is and errors.As find; nil for none.
+	// Give the core's own where it can come of a vault or a storage that can't be
+	// used now: that is told in place of the rest (sidecarVaultWaiting), but never of
+	// SidecarReadNotAllowed or SidecarReadLocked
+	cause error
+}
+
+func (self *sidecarReadError) Unwrap() error {
+	return self.cause
 }
 
 func (self *sidecarReadError) Error() string {
@@ -83,7 +96,11 @@ func (self *sidecarReadError) Error() string {
 // Whether a read or a write failed for want of a connection.
 func sidecarIsOffline(err error) bool {
 	var readError *sidecarReadError
-	return errors.Is(err, errSidecarRemoteOffline) || errors.As(err, &readError) && readError.offline
+	if errors.As(err, &readError) {
+		// not what its cause says: the source told it apart
+		return readError.offline
+	}
+	return errors.Is(err, errSidecarRemoteOffline)
 }
 
 // The state of a read inside a controller's state. The zero value is a read
@@ -101,6 +118,7 @@ type sidecarRead struct {
 	// when the answer was last known to be right
 	updatedAtMillis int64
 	errorId         string
+	errorDeviceName string
 }
 
 // A read begins. One the person asked for shows that it runs: refreshing over
@@ -116,6 +134,7 @@ func (self *sidecarRead) begin(asked bool) {
 	self.failed = false
 	self.offline = false
 	self.errorId = ""
+	self.errorDeviceName = ""
 }
 
 // A read answered.
@@ -143,13 +162,19 @@ func sidecarReadAnswered[S any](state S, readOf func(state S) *sidecarRead, answ
 // Whether what is held is hidden now.
 func (self *sidecarRead) fail(err error, answeredAt time.Time) bool {
 	self.failed = true
-	self.offline = sidecarIsOffline(err)
+	self.offline = false
 	self.refreshing = false
-	self.errorId = ""
+	self.errorId = sidecarVaultWaiting(err)
+	self.errorDeviceName = sidecarStorageDeviceName(err)
 	self.hidden = ""
 	if !answeredAt.IsZero() {
 		self.updatedAtMillis = answeredAt.UnixMilli()
 	}
+	if self.errorId != "" {
+		// it passes, so it is no state of the read, and no lost connection
+		return false
+	}
+	self.offline = sidecarIsOffline(err)
 	var readError *sidecarReadError
 	if errors.As(err, &readError) {
 		self.hidden = readError.state
@@ -169,6 +194,7 @@ func (self *sidecarRead) snapshot() *SidecarReadState {
 		Refreshing:      self.refreshing,
 		UpdatedAtMillis: self.updatedAtMillis,
 		ErrorId:         self.errorId,
+		ErrorDeviceName: self.errorDeviceName,
 	}
 	switch {
 	case self.hidden != "":
