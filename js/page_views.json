@@ -536,6 +536,7 @@
       "reply",
       "retryOutcomes",
       "send",
+      "sendAgain",
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
