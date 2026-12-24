@@ -278,6 +278,7 @@ func newDeviceLocalProviderWithOverrides(
 	dnsPumpHost string,
 	transferMemory *deviceLocalTransferMemory,
 	moveDecline func() bool,
+	schedulerPauseDetector *connect.SchedulerPauseDetector,
 	familyTransportsWhileNotProviding bool,
 	carrierRebuildRetryTimeout time.Duration,
 	carrierRebuildRetryMaxTimeout time.Duration,
@@ -392,6 +393,9 @@ func newDeviceLocalProviderWithOverrides(
 	// one at a time over the backstop's line
 	platformTransportSettings.DialMemoryBudget = transferMemory.dialBudget()
 	platformTransportSettings.MemoryBackstop = transferMemory.memoryBackstop()
+	// a host that naps keeps its connections (connect
+	// PlatformTransportSettings.HostSleepPingTimeout)
+	platformTransportSettings.SchedulerPauseDetector = schedulerPauseDetector
 	platformTransportSettings.AuthorizationClosed = func(cause connect.AuthorizationCloseCause) {
 		if cause != connect.AuthorizationCloseUnavailable {
 			providerApi.RequestJwtRefresh()
