@@ -239,3 +239,19 @@ func TestLogSecretsOfARawExportFindEveryJwt(t *testing.T) {
 		t.Errorf("a line of %d bytes took %s", many.Len(), took)
 	}
 }
+
+// The secret in a self-run server's address is masked in every way out, and the
+// rest of a raw export's address stays.
+func TestNetworkSpaceSecretsAreMaskedInEveryExport(t *testing.T) {
+	registerLogSecretLiteralsOfUrls("SyntheticEnvSecret1", "https://api.synthetic.example/SyntheticEnvSecret1", "wss://synthetic-user:SyntheticUrlSecret2@connect.synthetic.example/x")
+	redactor := testingLogRedactor(t)
+	line := `Get "https://api.synthetic.example/SyntheticEnvSecret1/hello": EOF, then SyntheticUrlSecret2`
+	for name, mask := range map[string]func(string) string{"export": redactor.redactLine, "raw export": redactor.maskLineSecrets, "upload": redactor.maskLogLine} {
+		if masked := mask(line); strings.Contains(masked, "SyntheticEnvSecret1") || strings.Contains(masked, "SyntheticUrlSecret2") || strings.Count(masked, "<env-secret>") != 2 {
+			t.Errorf("%s: %q", name, masked)
+		}
+	}
+	if masked, want := redactor.maskLineSecrets(line), `Get "https://api.synthetic.example/<env-secret>/hello": EOF, then <env-secret>`; masked != want {
+		t.Errorf("%q, want %q", masked, want)
+	}
+}
