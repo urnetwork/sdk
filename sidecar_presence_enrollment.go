@@ -39,6 +39,14 @@ func PresenceRegistrationOriginAllowed(origin string) bool {
 	return bridge.WebAuthnOriginAllowed(origin)
 }
 
+// The origins of the Android builds whose presence keys the core takes: its one table's (bridge.WebAuthnAndroidOrigins),
+// so an app keeps no list of its own. An app compares the origin of its own signing certificate, exactly.
+func PresenceAndroidOrigins() *StringList {
+	origins := NewStringList()
+	origins.addAll(bridge.WebAuthnAndroidOrigins()...)
+	return origins
+}
+
 // The binding carries the three unmodified creation fields together.
 type sidecarPresenceCreation struct {
 	KeyId             []byte
@@ -268,7 +276,7 @@ func (self *Sidecar) RegisterPresenceKey(networkId, memberId string, generation 
 			return sidecar.ErrPresenceUnavailable
 		}
 		provider := &sidecarPresenceProvider{origin: origin, host: host, current: current}
-		check := sidecarPresenceCheckOf(self.presenceSigner)
+		check := sidecarActCheckOf(self.presenceSigner, SidecarPresenceActAddKey, "")
 		key, err := owner.local.RegisterPresenceKey(owner.ctx, provider, sidecar.SidecarActConfirmed, func(message []byte) (*bridge.WebAuthnEvidence, error) {
 			before, err := owner.keys()
 			if err != nil || len(before) == 0 || !current() || check == nil {
