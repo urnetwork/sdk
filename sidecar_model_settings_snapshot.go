@@ -268,9 +268,11 @@ type SidecarModelSettingsSnapshot struct {
 	// the choice is not saved, and can be
 	ResidencyChanged bool `json:"residency_changed"`
 	CanSaveResidency bool `json:"can_save_residency"`
-	// every place that a rule can name, empty while there is no Residency:
-	// EU/EEA, then the countries by their two letters, which an app names and
-	// searches in the person's language
+	// every place to choose from, empty while there is no Residency: EU/EEA, then
+	// the countries by their two letters, which an app names and searches in the
+	// person's language. Last a code that the rule already has and that is no
+	// country of today ("SU"), to be seen and taken off: an app shows the code
+	// where it has no name for it.
 	Places *StringList `json:"places"`
 	// the team's own rule, which holds beside the person's, nil for none
 	TeamResidency *SidecarModelResidency `json:"team_residency"`
@@ -432,7 +434,7 @@ func (self *sidecarModelSettingsState) showResidency(rules *sidecar.InferModelsS
 	if saved == nil {
 		return
 	}
-	snapshot.Places.addAll(sidecarModelPlaces()...)
+	snapshot.Places.addAll(sidecarModelPlacesWith(saved, self.residency)...)
 	snapshot.ResidencySaved = newSidecarModelResidency(saved)
 	snapshot.Residency = snapshot.ResidencySaved
 	if draft := self.residency; draft != nil {
