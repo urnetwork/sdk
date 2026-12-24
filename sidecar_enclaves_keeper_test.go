@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -48,6 +49,9 @@ func (self *testKeeperBackend) call(ctx context.Context, method string, params a
 		Version: self.version, Role: "agents", Incarnation: 4, Current: self.guest.String(), Choice: request.Choice,
 		Eligible: !self.offline || request.Choice == "off", Terms: "The keeper cannot undo a stop.",
 		ReserveDefault: request.Choice != "off", CommitmentKnown: true, CommitmentNanoUsd: 50_000_000,
+	}
+	if !review.Eligible {
+		review.Refusal = "Run `ur install-daemon`, then choose it again."
 	}
 	if confirmed {
 		if *request.Review != *review || !review.Eligible {
@@ -107,7 +111,9 @@ func TestSidecarEnclavesKeeperInvalidatesOldReview(t *testing.T) {
 	controller, backend := testKeeperController(t)
 	device := sidecar.NewId().String()
 	backend.offline = true
-	if _, err := controller.KeeperPlan("studio", device); err != nil || controller.Keeper("studio", device) == nil {
+	// the app gets what to do about the device, and nothing to confirm
+	if text, err := controller.KeeperPlan("studio", device); err != nil || controller.Keeper("studio", device) == nil ||
+		!strings.Contains(text, "\"refusal\":\"Run `ur install-daemon`, then choose it again.\"") {
 		t.Fatal("offline appointment", err)
 	}
 	if _, err := controller.KeeperPlan("studio", "off"); err != nil {
