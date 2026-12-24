@@ -69,3 +69,35 @@ func TestDeliveriesDecideTheItemItself(t *testing.T) {
 	backend.set(testDeliveryItem())
 	connect.AssertEqual(t, errSidecarApprovalDecided, source.decide(ctx, deliveries[0], false))
 }
+
+// A request that takes a held delivery's id, after the delivery was shown, leaves neither to be answered: the delivery's
+// page finds it gone, the request's card has changed, and nothing reaches the core.
+func TestDeliveryNotAnsweredForARequestOfItsId(t *testing.T) {
+	held, asked := testDeliveryItem(), testApprovalRequest("pay")
+	asked.ApprovalId = held.ApprovalId
+	approvals, backend := testApprovalsCoreSource(t, held)
+	source := &sidecarDeliveriesCoreSource{approvals: approvals.owner.GetApprovals()}
+	ctx := context.Background()
+	deliveries, err := source.deliveries(ctx)
+	if err != nil || len(deliveries) != 1 {
+		t.Fatalf("%d deliveries, %v", len(deliveries), err)
+	}
+	backend.set(asked)
+	cards, err := approvals.pending(ctx)
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("%d cards, %v", len(cards), err)
+	}
+	backend.set(held, asked)
+	connect.AssertEqual(t, errSidecarDeliveryGone, source.decide(ctx, deliveries[0], true))
+	answer, err := approvals.decide(ctx, cards[0], SidecarDecisionApprove, nil)
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, SidecarApprovalsOutcomeChanged, answer.outcomeId)
+	if deliveries, err := source.deliveries(ctx); err != nil || len(deliveries) != 0 {
+		t.Errorf("%d deliveries beside a request of the same id, %v", len(deliveries), err)
+	}
+	backend.stateLock.Lock()
+	defer backend.stateLock.Unlock()
+	if len(backend.decided) != 0 {
+		t.Errorf("decided %v", backend.decided)
+	}
+}
