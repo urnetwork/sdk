@@ -174,6 +174,9 @@ type SidecarMailSent struct {
 	Inside *StringList `json:"inside"`
 	// it surely reached them: there is one, and nobody else it can have been
 	InsideDelivered bool `json:"inside_delivered"`
+	// This app sends it, and only while it is open: closed or in the background, it
+	// starts over the next time
+	KeepOpen bool `json:"keep_open"`
 	// It waits for a computer to send it, and can be taken back: CancelSend. Why
 	// the last try failed, "" for no failure; MAIL_NOT_WAITING where a computer has
 	// it
@@ -1318,6 +1321,7 @@ func (self *sidecarMailSend) sentOf(sender string) *SidecarMailSent {
 			domain.Cap = sidecarMailSizeOf(outcome.capByteCount, false)
 		}
 		sent.Domains.Add(domain)
+		sent.KeepOpen = sent.KeepOpen || sender == sidecarMailSenderHere && outcome.waits()
 	}
 	for _, recipient := range recipients {
 		if !outside[sidecarMailAddressDomain(recipient)] {

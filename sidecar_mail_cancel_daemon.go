@@ -55,7 +55,8 @@ func (self *sidecarMailRemoteBackend) cancelSend(ctx context.Context, sendId sid
 }
 
 // See sidecarMailWaitingBackend. A computer with ur does not send to other people's
-// addresses by itself: only one that can prove its mail does, so ur says who.
+// addresses by itself: only one that can prove its mail does, so ur says who. One that sends
+// here does with this app closed too, so it is a computer and not the app.
 func (self *sidecarMailRemoteBackend) outsideSender(ctx context.Context) (sidecar.MailOutsideSender, error) {
 	reply := &struct {
 		Sender string `json:"sender"`
@@ -67,7 +68,10 @@ func (self *sidecarMailRemoteBackend) outsideSender(ctx context.Context) (sideca
 	if err != nil {
 		return sidecar.MailOutsideSenderUnknown, sidecarMailRemoteErr(err, "read who sends mail through its daemon")
 	}
-	return sidecar.MailOutsideSender(reply.Sender), nil
+	if sender := sidecar.MailOutsideSender(reply.Sender); sender != sidecar.MailOutsideSenderHere {
+		return sender, nil
+	}
+	return sidecar.MailOutsideSenderComputer, nil
 }
 
 // See sidecarMailWaitingBackend.

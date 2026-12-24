@@ -74,8 +74,10 @@ const (
 	// have arrived or not, and nothing sends it again by itself
 	SidecarMailOutcomeUnconfirmed = "unconfirmed"
 	// What an app draws of a queued one (SidecarMailSentDomain.Outcome), by who sends
-	// it: queued where a computer of the member's does, needs_computer where none
-	// can, and unknown where that is not known
+	// it: queued where a computer of the member's does, here where this app does
+	// while it is open, needs_computer where nothing can, and unknown where that is
+	// not known
+	SidecarMailOutcomeQueuedHere          = "queued_here"
 	SidecarMailOutcomeQueuedNeedsComputer = "queued_needs_computer"
 	SidecarMailOutcomeQueuedUnknown       = "queued_unknown"
 	// neither delivery nor failure
@@ -83,8 +85,8 @@ const (
 )
 
 // Who sends the member's mail outside the network (sidecar.MailOutsideSender): this
-// device, a computer of theirs, or nothing they have. Unknown is no word that
-// nothing does.
+// app, while it is open, a computer of theirs, this one's ur too, or nothing they
+// have. Unknown is no word that nothing does.
 const (
 	sidecarMailSenderUnknown  = ""
 	sidecarMailSenderHere     = "here"
@@ -128,7 +130,9 @@ func (self *sidecarDeskOutcome) shown(sender string) string {
 		return self.outcome
 	}
 	switch sender {
-	case sidecarMailSenderHere, sidecarMailSenderComputer:
+	case sidecarMailSenderHere:
+		return SidecarMailOutcomeQueuedHere
+	case sidecarMailSenderComputer:
 		return SidecarMailOutcomeQueued
 	case sidecarMailSenderNone:
 		return SidecarMailOutcomeQueuedNeedsComputer
