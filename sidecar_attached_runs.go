@@ -187,9 +187,10 @@ func (self *SidecarHarnessRuns) AddListener(listener SidecarHarnessRunsListener)
 // retaining a second copy of the member's text. A lost backend invalidates both views.
 func (self *SidecarHarnessRuns) refresh(ctx context.Context, watch *sidecarHarnessRunsWatch) {
 	var previous [sha256.Size]byte
+	readCtx := ctx
 	for ctx.Err() == nil {
-		offers, offersErr := self.call(ctx, "runs.offers", "")
-		runs, runsErr := self.call(ctx, "runs.list", "")
+		offers, offersErr := self.call(readCtx, "runs.offers", "")
+		runs, runsErr := self.call(readCtx, "runs.list", "")
 		var digest [sha256.Size]byte
 		if offersErr == nil && runsErr == nil {
 			digest = sha256.Sum256([]byte(offers + "\x00" + runs))
@@ -207,7 +208,10 @@ func (self *SidecarHarnessRuns) refresh(ctx context.Context, watch *sidecarHarne
 		case <-ctx.Done():
 			return
 		case <-watch.wake:
+			readCtx = ctx
 		case <-self.clock.After(self.settings.RefreshInterval):
+			// nobody asked just now (sidecar.WithoutHolderWait)
+			readCtx = sidecar.WithoutHolderWait(ctx)
 		}
 	}
 }
