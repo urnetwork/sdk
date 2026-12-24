@@ -533,7 +533,7 @@ func (self *testingGoAppModuleSession) Close() error {
 // Every download leaves by the session, a session whose way is gone is replaced, and each is closed.
 func TestGoAppModuleFetcherLeavesByItsSession(t *testing.T) {
 	sessions := []*testingGoAppModuleSession{}
-	fetcher := newGoAppModuleFetcher(func(context.Context) (sidecar.FetchSession, error) {
+	fetcher := newGoAppModuleFetcher(testingGoAppContext(t), func(context.Context) (sidecar.FetchSession, error) {
 		sessions = append(sessions, &testingGoAppModuleSession{})
 		return sessions[len(sessions)-1], nil
 	})
@@ -553,5 +553,26 @@ func TestGoAppModuleFetcherLeavesByItsSession(t *testing.T) {
 	}
 	if _, err := fetcher.fetch(testingGoAppContext(t), goAppModuleProxyUrl+"notes.example/@latest", 100); !errors.Is(err, net.ErrClosed) {
 		t.Errorf("a download after the build: %v", err)
+	}
+}
+
+// A session that is still being opened as the build ends is given up. The download's own context doesn't end it.
+func TestGoAppModuleFetcherClosesWhileItOpens(t *testing.T) {
+	ctx := testingGoAppContext(t)
+	opening := make(chan struct{})
+	fetcher := newGoAppModuleFetcher(ctx, func(sessionCtx context.Context) (sidecar.FetchSession, error) {
+		close(opening)
+		<-sessionCtx.Done()
+		return nil, sessionCtx.Err()
+	})
+	fetched := make(chan error, 1)
+	go func() {
+		_, err := fetcher.fetch(ctx, goAppModuleProxyUrl+"notes.example/@latest", 100)
+		fetched <- err
+	}()
+	<-opening
+	fetcher.close()
+	if err := <-fetched; !errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		t.Errorf("a download as the build ended: %v, %v", err, ctx.Err())
 	}
 }
