@@ -22,6 +22,8 @@ type testingGoAppHost struct {
 	page func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte)
 	// said by the page as it opens
 	toolsByteCount int64
+	// of an app that came without the compiler
+	withoutToolchain bool
 	// what the last engine was opened with
 	pageBytes []byte
 	toolchain bool
@@ -33,6 +35,10 @@ type testingGoAppEngine struct {
 	messages chan []byte
 	closed   chan struct{}
 	once     sync.Once
+}
+
+func (self *testingGoAppHost) HasGoToolchain() bool {
+	return !self.withoutToolchain
 }
 
 func (self *testingGoAppHost) OpenGoAppEngine(page []byte, toolchain bool, listener GoAppEngineListener) GoAppEngine {
@@ -184,10 +190,10 @@ func TestGoAppToolsLoad(t *testing.T) {
 	told := func(doneByteCount int64, byteCount int64) {
 		progress = append(progress, [2]int64{doneByteCount, byteCount})
 	}
-	if err := engine.loadTools(ctx, told); err == nil || engine.toolsByteCount() != 5 {
+	if err := engine.loadTools(ctx, 9, told); err == nil || errors.Is(err, errGoAppToolsGone) || engine.toolsByteCount() != 5 {
 		t.Errorf("a download that failed gave %v and leaves %d bytes", err, engine.toolsByteCount())
 	}
-	if err := engine.loadTools(ctx, told); err != nil || engine.toolsByteCount() != 0 {
+	if err := engine.loadTools(ctx, 5, told); err != nil || engine.toolsByteCount() != 0 {
 		t.Errorf("the download gave %v and leaves %d bytes", err, engine.toolsByteCount())
 	}
 	if !slices.Equal(progress, [][2]int64{{4, 9}, {5, 5}}) {

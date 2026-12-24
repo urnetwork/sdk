@@ -250,6 +250,6 @@ func TestScheduleOffersFixedLengthsAndTheOneSet(t *testing.T) {
 	form := draft.form()
 	connect.AssertEqual(t, form.HourChoices.getAll(), []int64{1, 2, 3, 4, 6, 8, 12, 24})
 	connect.AssertEqual(t, form.DueChoices.getAll(), []int64{15, 30, 45, 60, 120})
-	connect.AssertEqual(t, form.CatchUpChoices.getAll(), []int64{0, 60, 90, 360, 720, 1440, 4320})
-	connect.AssertEqual(t, form.PauseChoices.getAll(), []int64{60, 360, 1440, 4320, 10080})
+	connect.AssertEqual(t, form.CatchUpChoices.getAll(), []int64{0, 60, 90, 360, 720, 1440})
+	connect.AssertEqual(t, form.PauseChoices.getAll(), []int64{60, 360, 1440, 4320})
 }

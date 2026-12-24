@@ -644,9 +644,8 @@
     "lists": {"window": "overruns"}
   },
   "personalPlans": {
-    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
+    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
-      "openPageAgain": "a page opens the company's address itself, from the step's own button",
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
     }
   },

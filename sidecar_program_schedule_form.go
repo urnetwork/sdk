@@ -64,10 +64,24 @@ const (
 	// browser, whose app does not run while it is away. A computer fits where its
 	// `ur daemon`, or the app itself, hosts them
 	SidecarRunnerThisDevice = "this_device"
-	SidecarRunnerNotLive    = "not_live"
+	// the device in hand is a computer, whose app or `ur daemon` starts no schedules
+	// now
+	SidecarRunnerNotStarting = "not_starting"
+	SidecarRunnerNotLive     = "not_live"
 	SidecarRunnerReadOnly   = "read_only"
 	// it is gone after its work
 	SidecarRunnerTemporary = "temporary"
+)
+
+// Why a time that was due had no run (SidecarProgramTimes.Skipped).
+const (
+	// it couldn't start within the catch-up time: the device was off or asleep, or
+	// URnetwork wasn't open on it
+	SidecarScheduleSkippedLate = "late"
+	// an earlier run of the program was still going
+	SidecarScheduleSkippedBusy = "busy"
+	// the program had its most scheduled runs of a day
+	SidecarScheduleSkippedLimit = "limit"
 )
 
 const (
@@ -78,13 +92,13 @@ const (
 	sidecarSchedulePauseMinutes   = 1440
 )
 
-// The lengths of time a person picks from. One set elsewhere is offered beside
-// them, so a schedule that is changed keeps it.
+// The lengths of time a person picks from, each one the core takes. One set
+// elsewhere is offered beside them, so a schedule that is changed keeps it.
 var (
 	sidecarScheduleHourChoices    = []int64{1, 2, 3, 4, 6, 8, 12, 24}
 	sidecarScheduleDueChoices     = []int64{15, 30, 60, 120, 240, 480}
-	sidecarScheduleCatchUpChoices = []int64{0, 60, 360, 720, 1440, 4320}
-	sidecarSchedulePauseChoices   = []int64{60, 360, 1440, 4320, 10080}
+	sidecarScheduleCatchUpChoices = []int64{0, 60, 360, 720, 1440}
+	sidecarSchedulePauseChoices   = []int64{60, 360, 1440, 4320}
 )
 
 // The choices up to a most, and the value that is set.
@@ -390,13 +404,24 @@ type SidecarProgramRunner struct {
 	This bool `json:"this"`
 }
 
-// hosted says that the device in hand starts its own schedules
-// (Sidecar.runsProgramSchedules).
-func newSidecarProgramRunner(device *SidecarDevice, hosted bool) *SidecarProgramRunner {
+// Why the device in hand, which starts no schedules, doesn't: a phone, a tablet and
+// a browser never do, and a computer does where its app or its `ur daemon` could set
+// that up.
+func sidecarRunnerUnhosted(goos string) string {
+	switch goos {
+	case "android", "ios", "js":
+		return SidecarRunnerThisDevice
+	default:
+		return SidecarRunnerNotStarting
+	}
+}
+
+// unhosted is why the device in hand starts no schedules, "" where it does.
+func newSidecarProgramRunner(device *SidecarDevice, unhosted string) *SidecarProgramRunner {
 	runner := &SidecarProgramRunner{Key: device.SidecarId.IdStr, Name: sidecarShownText(device.Name), This: device.This}
 	switch {
-	case device.This && !hosted:
-		runner.Unfit = SidecarRunnerThisDevice
+	case device.This && unhosted != SidecarRunnerFits:
+		runner.Unfit = unhosted
 	case device.ReadOnly:
 		runner.Unfit = SidecarRunnerReadOnly
 	case device.Ephemeral:

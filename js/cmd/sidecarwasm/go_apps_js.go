@@ -26,6 +26,11 @@ const (
 
 type pageGoAppEngineHost struct{}
 
+// See sdk.GoAppEngineHost. Whether the site has it, each engine says as it opens.
+func (pageGoAppEngineHost) HasGoToolchain() bool {
+	return true
+}
+
 // See sdk.GoAppEngineHost. The site serves the page itself.
 func (pageGoAppEngineHost) OpenGoAppEngine(_ []byte, toolchain bool, listener sdk.GoAppEngineListener) sdk.GoAppEngine {
 	engine := &pageGoAppEngine{messages: newPageQueue()}

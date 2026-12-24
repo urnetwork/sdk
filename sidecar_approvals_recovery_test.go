@@ -90,7 +90,7 @@ func testCreateRecoveryCodeBindsTheAppsWords(t *testing.T, over string) {
 	checkResult := func(result *SidecarResult, posted *bridge.Signed, typ bridge.SignedType, header *bridge.StatementHeader, sealed, keyHash []byte) {
 		t.Helper()
 		if result == nil || !result.Ok || result.Code != "" {
-			t.Fatal("the SDK did not return a recovery code")
+			t.Fatalf("the SDK did not return a recovery code: %s", sidecarResultCodeOf(result))
 		}
 		code, err := sidecar.ParseRecoveryCode(result.Value)
 		if err != nil {

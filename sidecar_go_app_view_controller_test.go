@@ -188,14 +188,31 @@ func TestGoAppTheDownloadOfTheToolsIsAskedFor(t *testing.T) {
 func TestGoAppADeviceThatCantBuildSaysWhy(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		app, source := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {
-			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildEngine, toolsByteCount: -1}
+			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildTools, toolsByteCount: -1}
 		})
 		defer app.vc.Close()
+		// what another device built runs here
 		snapshot := app.settle()
-		connect.AssertEqual(t, SidecarGoAppCannotBuildEngine, snapshot.Build.CannotBuildId)
+		connect.AssertEqual(t, SidecarGoAppCannotBuildTools, snapshot.Build.CannotBuildId)
 		connect.AssertEqual(t, false, snapshot.CanBuild)
 		connect.AssertEqual(t, true, snapshot.CanRun)
 		connect.AssertEqual(t, SidecarGoAppDoRun, snapshot.PrimaryId)
+		app.vc.Build()
+		app.settle()
+		connect.AssertEqual(t, "", source.asked())
+
+		// and nothing does where the engine is too old
+		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildEngine, toolsByteCount: -1}
+		})
+		source.tell(testGoAppKey(1), false)
+		snapshot = app.settle()
+		connect.AssertEqual(t, SidecarGoAppCannotBuildEngine, snapshot.Build.CannotBuildId)
+		connect.AssertEqual(t, false, snapshot.CanBuild)
+		connect.AssertEqual(t, false, snapshot.CanRun)
+		connect.AssertEqual(t, "", snapshot.PrimaryId)
+		connect.AssertEqual(t, "", snapshot.BuildPrimaryId)
+		app.vc.Run()
 		app.vc.Build()
 		app.settle()
 		connect.AssertEqual(t, "", source.asked())
