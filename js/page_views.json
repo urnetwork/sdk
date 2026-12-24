@@ -3,15 +3,15 @@
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "previewText": "nothing is selected on the page of all secrets",
+      "confirmPreview": "nothing is selected on the page of all secrets"
     }
   },
   "runPrivacy": {
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "erase": "a run's card has no saved secret",
-      "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "preview": "takes the text itself as bytes: a page asks previewText"
     }
   },
   "memory": {
@@ -646,6 +646,27 @@
     "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
     "left_out": {
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
+    }
+  },
+  "tuning": {
+    "unversioned": ["refresh", "loadOlder", "setQuery"]
+  },
+  "modelTuning": {
+    "unversioned": ["refresh", "clearFailed", "goBack"],
+    "left_out": {
+      "openStart": "no tuning runs in a browser",
+      "closeStart": "no tuning runs in a browser",
+      "begin": "no tuning runs in a browser",
+      "stopTuning": "no tuning runs in a browser",
+      "goOn": "no tuning runs in a browser",
+      "use": "a browser reaches no computer that has a result",
+      "forget": "a browser reaches no computer that has a result",
+      "openSend": "a browser reaches no computer that has a result",
+      "closeSend": "a browser reaches no computer that has a result",
+      "setWithName": "a browser reaches no computer that has a result",
+      "setSendText": "a browser reaches no computer that has a result",
+      "send": "a browser reaches no computer that has a result",
+      "sendAnyway": "a browser reaches no computer that has a result"
     }
   },
   "modelSettings": {
