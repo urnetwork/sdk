@@ -219,26 +219,37 @@ func TestGoAppFaultsAreGroupedByFileAndSearchedWhenThereAreMany(t *testing.T) {
 	})
 }
 
-// Two faults at one place are two rows, and one for a missing package offers its
-// module, by the key of its own row alone.
-func TestGoAppAMissingPackageCanBeAdded(t *testing.T) {
+// Two faults at one place are two rows. The core adds a module for every package
+// that misses one, so the page names each of them, once, before it asks.
+func TestGoAppMissingPackagesCanBeAdded(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		missing := testGoAppFault("main.go", 4)
-		missing.missingImport = "mod.example/a/b"
+		missing := func(path string, line int64, name string) *sidecarGoAppFault {
+			fault := testGoAppFault(path, line)
+			fault.missingImport = name
+			return fault
+		}
 		app, source := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {
-			page.build = &sidecarGoAppBuild{faults: []*sidecarGoAppFault{testGoAppFault("main.go", 4), missing}}
+			page.build = &sidecarGoAppBuild{faults: []*sidecarGoAppFault{testGoAppFault("main.go", 4)}}
 		})
 		defer app.vc.Close()
-		app.settle()
-		connect.AssertEqual(t, 2, len(app.holder.rows))
-		connect.AssertNotEqual(t, app.holder.rows[0].Key, app.holder.rows[1].Key)
-		app.vc.AddModule(app.holder.rows[0].Key)
-		app.vc.AddModule("no such row")
+		connect.AssertEqual(t, 0, app.settle().Build.MissingImports.Len())
+		app.vc.AddModules()
 		app.settle()
 		connect.AssertEqual(t, "", source.asked())
-		app.vc.AddModule(app.holder.rows[1].Key)
+
+		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			page.build = &sidecarGoAppBuild{faults: []*sidecarGoAppFault{
+				testGoAppFault("main.go", 4), missing("main.go", 4, "mod.example/a/b"), missing("main.go", 5, "mod.example/c"), missing("page.go", 3, "mod.example/a/b"),
+			}}
+		})
+		source.tell(testGoAppKey(1), false)
+		snapshot := app.settle()
+		connect.AssertEqual(t, 4, len(app.holder.rows))
+		connect.AssertNotEqual(t, app.holder.rows[0].Key, app.holder.rows[1].Key)
+		connect.AssertEqual(t, []string{"mod.example/a/b", "mod.example/c"}, snapshot.Build.MissingImports.getAll())
+		app.vc.AddModules()
 		app.settle()
-		connect.AssertEqual(t, "build mod.example/a/b", source.asked())
+		connect.AssertEqual(t, "build with modules", source.asked())
 	})
 }
 

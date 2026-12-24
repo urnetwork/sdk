@@ -17,6 +17,8 @@ import (
 	"slices"
 	"testing"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -291,6 +293,12 @@ func TestMailSecretNamesTheNetworkThatLostItsKeys(t *testing.T) {
 				t.Fatalf("%d, %s: the network is %+v", i, lost.errorId, named)
 			}
 		}
+	}
+	// a name with a line break is one line
+	mail.lostNetworkId = &person.networkId
+	broken := &Api{byJwt: credentialTestJwt(t, gojwt.MapClaims{"network_id": person.networkId.String(), "user_id": credentialTestUserId, "network_name": "credential\ntest"})}
+	if named := app.LostNetwork(broken); named == nil || named.Name != "credential test" {
+		t.Errorf("the network is named as %+v", named)
 	}
 	if task := sidecarMailTaskOf(mail.rotatePassword(t.Context(), person, entryId, "a synthetic password", "")); task.state != SidecarMailTaskRefused {
 		t.Errorf("a change that was refused reads as %q", task.state)
