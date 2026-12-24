@@ -20,7 +20,7 @@ type sidecarThreadDaemonSource struct {
 	pollLock   sync.Mutex
 	poll       *sidecarHarnessRemotePoll
 	pollRemote sidecarBackend
-	// threads opened there: the last one's release ends the channel
+	// the threads that are open there: the last one's release ends the channel
 	openCount int
 }
 
@@ -29,26 +29,27 @@ func newSidecarThreadDaemon() sidecarThreadDaemon {
 }
 
 func (self *sidecarThreadDaemonSource) open(ctx context.Context, remote sidecarBackend, agentId string, runId string) (*sidecarThreadStart, func(), error) {
-	opened := func() int {
+	func() {
 		self.pollLock.Lock()
 		defer self.pollLock.Unlock()
 		self.openCount += 1
-		return self.openCount
 	}()
-	release := func() {
+	release := sync.OnceFunc(func() {
 		self.pollLock.Lock()
 		defer self.pollLock.Unlock()
-		if self.poll != nil && self.openCount == opened {
+		self.openCount -= 1
+		if self.poll != nil && self.openCount == 0 {
 			self.poll.close()
 			self.poll = nil
 		}
-	}
+	})
 	reply, err := self.call(ctx, remote, &sidecarControlHarnessEventsParams{Agent: agentId, Thread: true})
 	var refusal *sidecarControlError
 	switch {
 	case err == nil && reply.Thread != nil:
 		return sidecarThreadStartOf(reply.Thread), release, nil
 	case err != nil && !errors.As(err, &refusal):
+		release()
 		return nil, nil, err
 	}
 	// a daemon from an earlier version, or an agent it does not have
@@ -68,6 +69,10 @@ func (self *sidecarThreadDaemonSource) call(
 ) (*sidecarControlHarnessEventsReply, error) {
 	self.pollLock.Lock()
 	defer self.pollLock.Unlock()
+	if err := ctx.Err(); err != nil {
+		// a read that was given up is not to open the channel again
+		return nil, err
+	}
 	if self.poll == nil || self.pollRemote != remote {
 		if self.poll != nil {
 			self.poll.close()

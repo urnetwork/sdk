@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -44,8 +45,10 @@ type sidecarTestLinkHost struct {
 	// the session is not there, no more, or nothing answers
 	hasNoSession bool
 	isDown       bool
-	reach        string
-	rosterState  string
+	// how long it takes to open a session
+	openAfter   time.Duration
+	reach       string
+	rosterState string
 	// why the enclave stopped, "" where its cards can't be read
 	stopCause string
 
@@ -115,6 +118,9 @@ func (self *sidecarTestLinkHost) eventsFrom(next int, view *sidecarTestLinkView)
 }
 
 func (self *sidecarTestLinkHost) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if p, ok := params.(*sidecar.HarnessRemoteParams); ok && 0 < self.openAfter && (p.Operation == "join" || p.Operation == "attach") {
+		time.Sleep(self.openAfter)
+	}
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	p, ok := params.(*sidecar.HarnessRemoteParams)
@@ -547,6 +553,56 @@ func (self *sidecarTestCountedSource) open(ctx context.Context, agentId string, 
 func (self *sidecarTestCountedSource) events(ctx context.Context, agentId string, after uint64, wait bool) (*sidecarThreadEvents, error) {
 	self.readCount.Add(1)
 	return self.sidecarThreadSource.events(ctx, agentId, after, wait)
+}
+
+// Two openings of a thread at once, as when it is hidden and shown again before the first answer came, have one link. No
+// other one is left to follow the session.
+func TestSidecarLinkThreadOpenedTwiceAtOnce(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		host := newSidecarTestLinkHost(t, sidecarTestLinkEnclave)
+		host.openAfter = time.Second
+		host.thread.exchange(0, 1)
+		app, harness := host.app(t, ownerCtx, nil)
+		source := app.source
+		releases := make(chan func(), 2)
+		for range 2 {
+			go func() {
+				_, release, err := source.open(ownerCtx, sidecarTestThreadAgentId, sidecarTestThreadRunId)
+				if err != nil {
+					t.Error(err)
+				}
+				releases <- release
+			}()
+		}
+		// a third is given up while it waits for its turn
+		givenUp, cancel := context.WithTimeout(ownerCtx, host.openAfter/2)
+		defer cancel()
+		time.Sleep(time.Millisecond)
+		if _, _, err := source.open(givenUp, sidecarTestThreadAgentId, sidecarTestThreadRunId); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("an opening that was given up: %v", err)
+		}
+		for range 2 {
+			if release := <-releases; release != nil {
+				defer release()
+			}
+		}
+		sidecarTestPass(time.Second)
+		host.set(func(host *sidecarTestLinkHost) {
+			if len(host.views) != 1 || host.openCount != 1 {
+				t.Errorf("%d links, opened %d times", len(host.views), host.openCount)
+			}
+		})
+		if threads := harness.management().threads[sidecarTestThreadAgentId]; len(threads) != 1 {
+			t.Errorf("%d threads follow the session", len(threads))
+		}
+		app.Close()
+		sidecarTestPass(time.Second)
+		host.set(func(host *sidecarTestLinkHost) {
+			if len(host.views) != 0 {
+				t.Errorf("%d links are left", len(host.views))
+			}
+		})
+	})
 }
 
 // A thread that is to start again does so once for each time: the log answers every

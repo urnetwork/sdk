@@ -408,8 +408,10 @@ const sidecarThreadRefusalText = "the outward action was refused: "
 var sidecarThreadRefusalPattern = regexp.MustCompile(
 	`^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`)
 
-// Shows a call as refused, from its own result. The record holds an approval apart from the call it was for, so on a
-// thread that opens later this is what tells that the person was asked.
+// Shows a call as refused, from its own result, which the caller has found to be the harness's: what came from outside can
+// say the same words. Only the result's message tells the two apart, as the record does, and not the call's own end. The
+// record holds an approval apart from the call it was for, so on a thread that opens later this is what tells that the
+// person was asked.
 func sidecarThreadSetRefusal(tool *SidecarThreadToolView, text string) {
 	found := sidecarThreadRefusalPattern.FindStringSubmatch(strings.TrimSpace(text))
 	if tool.State != SidecarThreadToolFailed || found == nil {

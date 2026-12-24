@@ -776,7 +776,13 @@ func (self *sidecarThreadLive) messageEndedWithLock(event *sidecarThreadEvent) {
 		}
 		delete(group.openCallIds, message.ToolCallId)
 		if i := sidecarRowIndex(group.rows, group.key+":"+sidecarThreadCallKey(message.ToolCallId)); 0 <= i && event.Entry != "" {
-			row := group.rows[i].withTool(func(tool *SidecarThreadToolView) { tool.CanReadOutput = true })
+			row := group.rows[i].withTool(func(tool *SidecarThreadToolView) {
+				tool.CanReadOutput = true
+				if !event.Untrusted {
+					sidecarThreadSetRefusal(tool, sidecarThreadTextOf(message.Content))
+				}
+			})
+			self.calls[message.ToolCallId].applyTo(row, row.Tool)
 			row.output = sidecarThreadNodeRef{runId: self.runId, itemId: event.Entry}
 			row.Untrusted = event.Untrusted
 			self.setRowWithLock(group, row)
@@ -994,7 +1000,6 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 			text := sidecarThreadTextOf(result.Content)
 			sidecarThreadSetOutput(row, row.Tool, text)
 			sidecarThreadSetDetails(row.Tool, result.Details)
-			sidecarThreadSetRefusal(row.Tool, text)
 		}
 		self.calls[callId].applyTo(row, row.Tool)
 	}
