@@ -159,6 +159,13 @@ type SidecarApprovalItem struct {
 	// or where this device's does not count, which Decisions say.
 	SignatureCount   int32 `json:"signature_count,omitempty"`
 	SignaturesNeeded int32 `json:"signatures_needed,omitempty"`
+	// admission and admission_alarm: what the request says of the device, which no one has checked and no decision is
+	// about: the name it gave itself, and whose device it is said to be, by their address or as this device's own
+	// member. An app shows them as the request's own words, beside the number that the person compares. Each is empty
+	// where nothing is known.
+	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
+	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
+	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
 	// request: the action's kind as record.proto names it, such as dns_set or mail_send.
 	Action string `json:"action,omitempty"`
 	// request: a multi-use template, each use's action matching its fields.
@@ -809,6 +816,11 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	if err != nil {
 		return nil, err
 	}
+	claims := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}
+	if preview {
+		// what is only shown isn't waited for by a decision
+		claims = self.local.AdmissionClaims(ctx, coreItems)
+	}
 	items := []*SidecarApprovalItem{}
 	for _, coreItem := range coreItems {
 		item := &SidecarApprovalItem{
@@ -825,6 +837,10 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
+
+			ClaimedDeviceName:  claims[coreItem.ApprovalId].DeviceName,
+			ClaimedMemberEmail: claims[coreItem.ApprovalId].MemberEmail,
+			ClaimedMemberMine:  claims[coreItem.ApprovalId].MemberMine,
 		}
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
@@ -1044,6 +1060,10 @@ type sidecarControlApprovalItem struct {
 
 	SignatureCount   int `json:"signature_count,omitempty"`
 	SignaturesNeeded int `json:"signatures_needed,omitempty"`
+
+	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
+	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
+	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
 }
 
 // approvals.open's params.
@@ -1282,6 +1302,10 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
+
+			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
+			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,
+			ClaimedMemberMine:  replyItem.ClaimedMemberMine,
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}

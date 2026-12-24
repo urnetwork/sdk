@@ -19,12 +19,17 @@ import (
 )
 
 // Whether two reads of an item show a person the same. The cleanup's list is
-// left out: the core keeps the one it showed, and signs no other.
+// left out: the core keeps the one it showed, and signs no other. So is what the
+// request says of its device, which nobody has checked: an approval rests on the
+// number that was compared, and a name that came later changes none of it.
 func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalItem) bool {
 	a, b := *shown, *now
 	a.Cleanup, b.Cleanup = nil, nil
 	// a delivery's proof is compared by itself (matches)
 	a.delivery, b.delivery = nil, nil
+	for _, item := range []*SidecarApprovalItem{&a, &b} {
+		item.ClaimedDeviceName, item.ClaimedMemberEmail, item.ClaimedMemberMine = "", "", false
+	}
 	return reflect.DeepEqual(&a, &b)
 }
 
