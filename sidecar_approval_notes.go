@@ -50,6 +50,30 @@ const (
 	SidecarApprovalNoteHostInternational = "host_international"
 )
 
+// What a note says that approving a request exposes (SidecarApprovalDetail.Warnings).
+const (
+	// whoever holds the machine could read what the person's devices hold, and
+	// from an indexer every member's mail
+	SidecarApprovalNoteHolderReads     = "holder_reads"
+	SidecarApprovalNoteHolderReadsMail = "holder_reads_mail"
+	// who can run commands inside a Cathedral enclave, and read its mail
+	SidecarApprovalNoteCathedralCommands  = "cathedral_commands"
+	SidecarApprovalNoteCathedralReadsMail = "cathedral_reads_mail"
+	// an indexer reads every member's incoming mail
+	SidecarApprovalNoteIndexerReadsMail = "indexer_reads_mail"
+	// a schedule's runs spend the person's own plan with nobody watching
+	SidecarApprovalNoteRunsUnwatched = "runs_unwatched"
+	// who will read a message to support
+	SidecarApprovalNoteSupportReaders       = "support_readers"
+	SidecarApprovalNoteSupportReadersPerson = "support_readers_person"
+	SidecarApprovalNoteSupportReadersTriage = "support_readers_triage"
+	// an import's network, and what it can read
+	SidecarApprovalNoteImportOffline    = "import_offline"
+	SidecarApprovalNoteImportOnline     = "import_online"
+	SidecarApprovalNoteImportReadsAll   = "import_reads_all"
+	SidecarApprovalNoteImportReadsRepos = "import_reads_repos"
+)
+
 // What a note says that keeps Approve away (SidecarApprovalDetail.Reasons).
 const (
 	// a text or a list is longer than this device shows whole
