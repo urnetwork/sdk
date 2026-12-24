@@ -12,6 +12,7 @@ package sdk
 // native test builds.
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/urnetwork/sidecar"
@@ -43,6 +44,14 @@ func sidecarBridgePageList(list *sidecar.ListenersAppList) *sidecar.ListenersApp
 		page.Devices[i] = &shown
 	}
 	return &page
+}
+
+// A view that is over hides the lists that it showed: they would pass for current.
+func sidecarBridgePageError(err error) error {
+	if errors.Is(err, sidecar.ErrListenersViewOver) {
+		return &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	return err
 }
 
 // The rule that would open an endpoint, to read: it is added in an app.

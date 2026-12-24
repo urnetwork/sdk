@@ -3,8 +3,9 @@
 package sdk
 
 // sidecar_disclosures_view_source_js.go -- Disclosures on ur.io, over the core of the page's Worker. The person
-// acknowledges their own here, each act by the exact text that was shown. The network's are shown to an Owner or
-// Admin, and are given on another device of theirs: this one writes no config.
+// acknowledges their own here, each act by the exact text that was shown, but for the one of automatic approvals: that
+// would turn them on, which no browser does. The network's are shown to an Owner or Admin, and are given on another
+// device of theirs: this one writes no config.
 
 import (
 	"context"
@@ -66,11 +67,9 @@ func (self *sidecarDisclosuresPageSource) read(ctx context.Context, groupId stri
 	if err != nil {
 		return nil, err
 	}
-	if groupId == SidecarDisclosureGroupNetwork {
-		for _, item := range read.items {
-			item.ackElsewhere, item.canAcknowledge = item.canAcknowledge, false
-		}
-	}
+	read.acknowledgeElsewhere(func(id string) bool {
+		return groupId == SidecarDisclosureGroupPerson && sidecar.AcknowledgesDisclosureHere(id)
+	})
 	return read, nil
 }
 
