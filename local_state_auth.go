@@ -40,7 +40,7 @@ type persistedLocalAuthState struct {
 	InstanceId  string `json:"instance_id"`
 	// The account's sign-in the server rejected while this device stayed
 	// signed in on its client (REVOKE-FINAL §10, AccountSignInRequired), with
-	// its trusted cause (AuthLogoutCauseSessionRevoked or ""), until the next
+	// its trusted cause (an AuthLogoutCause or ""), until the next
 	// sign-in or sign-out. After a restart the device starts on its client
 	// (LocalAuthStateSnapshot.GetAccountSignInRequired), the Sessions screen
 	// needs a sign-in, and the apps show the account sign-in notice again
