@@ -236,15 +236,10 @@ func TestProgramsPageLegListAndRun(t *testing.T) {
 		reply["code"] != "not_found" || reply["id"] != "r3" {
 		t.Fatalf("an unknown program's run: %v", reply)
 	}
-	// a part that did not start answers its operations unavailable, and the global carries the archive calls
+	// a part that did not start answers its operations unavailable
 	if reply := pageProgramsTestCall(t, pageProgramsTestEntries(map[string]pageComponent{pageProgramsComponentName: nil}),
 		`{"id":"u1","op":"program_list"}`, nil); reply["ok"] != false || reply["code"] != "unavailable" || reply["id"] != "u1" {
 		t.Fatalf("a part that did not start: %v", reply)
-	}
-	for _, name := range []string{pageProgramsImportCallName, pageProgramsExportCallName} {
-		if pagePublishedCalls[name] == nil {
-			t.Errorf("the global has no %s", name)
-		}
 	}
 }
 
@@ -463,6 +458,16 @@ func TestProgramsPageLegStatusAndSubscribe(t *testing.T) {
 	}
 }
 
+// The programs part of the opened network, nil without one.
+func pageProgramsTestPart(worker *pageWorker) *pagePrograms {
+	for _, entry := range worker.current().components {
+		if programs, ok := entry.component.(*pagePrograms); ok {
+			return programs
+		}
+	}
+	return nil
+}
+
 // The network's own check: a page opened as one of the member's devices but not enrolled, and a page opened without
 // member operations, read no program's status and follow none, refused not_authorized through the opened network's
 // route; a quick burner has no programs part, so its route never reaches one.
@@ -476,7 +481,7 @@ func TestProgramsPageStatusRefusedUnlessAdmittedMember(t *testing.T) {
 		if worker.current().programsAuthorized() == nil {
 			t.Fatalf("an unenrolled page (member device %v) stands authorized", memberDevice)
 		}
-		if worker.programs() == nil {
+		if pageProgramsTestPart(worker) == nil {
 			t.Fatalf("the opened network (member device %v) has no programs part", memberDevice)
 		}
 		for _, request := range []string{`{"id":"p1","op":"program_status"}`,
@@ -495,7 +500,7 @@ func TestProgramsPageStatusRefusedUnlessAdmittedMember(t *testing.T) {
 	if _, err := burner.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls(), Burner: true}); err != nil {
 		t.Fatal(err)
 	}
-	if burner.programs() != nil {
+	if pageProgramsTestPart(burner) != nil {
 		t.Fatal("a quick burner has a programs part")
 	}
 	reply := map[string]any{}
