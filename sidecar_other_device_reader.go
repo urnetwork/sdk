@@ -344,6 +344,7 @@ func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error
 				Ephemeral:        row.Ephemeral,
 				CanApprove:       row.CanApprove,
 				State:            row.State,
+				RevokeReason:     row.RevokeReason,
 				AdmittedMillis:   sidecarMillisOf(row.AdmittedAt),
 				LastChangeMillis: sidecarMillisOf(row.LastChange),
 			})
