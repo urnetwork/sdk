@@ -32,6 +32,7 @@ type testStoragePageSource struct {
 	actErr error
 	// what the act leaves
 	then func()
+	testStorageRepositorySource
 }
 
 func (self *testStoragePageSource) set(change func()) {
