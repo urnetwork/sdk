@@ -371,7 +371,7 @@ func (self *SidecarHarness) abort(agentId string) error {
 	if err != nil {
 		return err
 	}
-	agent.Abort()
+	agent.AbortAs(sidecar.HarnessPersonOrigin())
 	return nil
 }
 

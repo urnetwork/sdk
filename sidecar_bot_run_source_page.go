@@ -177,7 +177,7 @@ func (self *sidecarBotRunPageSource) stop(ctx context.Context, agentId string) e
 	if err != nil {
 		return err
 	}
-	agent.Abort()
+	agent.AbortAs(sidecar.HarnessPersonOrigin())
 	return nil
 }
 
