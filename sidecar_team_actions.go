@@ -34,9 +34,10 @@
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
 //	                          the repos that rotate
-//	RemoveMember(json)        {"member_id"}, the person having confirmed the plan: POST /network/member-remove, the
-//	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
-//	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
+//	RemoveMember(json)        {"member_id", "plan_id"}, the person having confirmed that plan: POST
+//	                          /network/member-remove, the server's denial at once, with what it ended; then the
+//	                          MemberRevoke, which is the removal, signed by this device or proposed for the other admins'
+//	                          cosigns, and never one that does something else than the plan. A member the server denied
 //	                          already goes straight to the signature; a signature that fails answers signature_owed,
 //	                          since members still encrypt to the member's devices until one lands
 //	CreateAuthKey(json)       {"duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
@@ -585,18 +586,22 @@ type sidecarTeamPlanAnswer struct {
 	Plan *sidecarTeamRevokePlan `json:"plan,omitempty"`
 }
 
-// The member id a removal names, or the refusal of a request naming none.
-func sidecarTeamMemberIdOf(requestJson string) (*Id, *sidecarTeamRefusal, error) {
-	request := &struct {
-		MemberId *Id `json:"member_id"`
-	}{}
+// What a removal names: the member, and in its confirmation the plan that was shown.
+type sidecarTeamRemoveRequest struct {
+	MemberId *Id    `json:"member_id"`
+	PlanId   string `json:"plan_id,omitempty"`
+}
+
+// The request of a removal, or the refusal of one naming no member.
+func sidecarTeamRemoveRequestOf(requestJson string) (*sidecarTeamRemoveRequest, *sidecarTeamRefusal, error) {
+	request := &sidecarTeamRemoveRequest{}
 	if err := sidecarTeamDecode(requestJson, request); err != nil {
 		return nil, nil, err
 	}
 	if request.MemberId == nil {
 		return nil, sidecarTeamRequestRefusal("a removal names its member_id"), nil
 	}
-	return request.MemberId, nil, nil
+	return request, nil, nil
 }
 
 // The refusal of a member-device call that failed.
@@ -610,7 +615,7 @@ func (self *SidecarTeam) coreRefusal(err error) *sidecarTeamRefusal {
 // The MemberRevoke's plan (sidecar_team_actions.go's comment). Reads only the verified log: nothing is sent.
 func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		memberId, refusal, err := sidecarTeamMemberIdOf(requestJson)
+		request, refusal, err := sidecarTeamRemoveRequestOf(requestJson)
 		if err != nil {
 			return "", err
 		}
@@ -620,7 +625,7 @@ func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 		}
 		ctx, cancel := self.callCtx()
 		defer cancel()
-		plan, err := self.core.planMemberRevoke(ctx, sidecarTeamId(memberId.id))
+		plan, err := self.core.planMemberRevoke(ctx, sidecarTeamId(request.MemberId.id))
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
@@ -653,13 +658,20 @@ type sidecarTeamRemoveAnswer struct {
 // The member's removal, the person having confirmed its plan (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		memberId, refusal, err := sidecarTeamMemberIdOf(requestJson)
+		request, refusal, err := sidecarTeamRemoveRequestOf(requestJson)
 		if err != nil {
 			return "", err
 		}
 		answer := &sidecarTeamRemoveAnswer{}
 		if refusal != nil {
 			return self.answer(answer, refusal)
+		}
+		memberId := request.MemberId
+		if signed, ok := self.core.signedMembers(); ok && request.PlanId == "" {
+			if _, held := signed.role(sidecarTeamId(memberId.id)); held {
+				// refused before the server denies anybody
+				return self.answer(answer, sidecarTeamRequestRefusal("a removal names the plan_id that the person was shown"))
+			}
 		}
 		body, err := sidecarTeamBody(&struct {
 			MemberId *Id `json:"member_id"`
@@ -704,7 +716,7 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 				return self.answer(answer, nil)
 			}
 		}
-		revocation, err := self.core.signMemberRevoke(ctx, sidecarTeamId(memberId.id))
+		revocation, err := self.core.signMemberRevoke(ctx, sidecarTeamId(memberId.id), request.PlanId)
 		if err != nil {
 			// the denial stands; the removal is owed until a MemberRevoke lands
 			refusal := self.coreRefusal(err)

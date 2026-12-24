@@ -140,7 +140,7 @@ func TestSidecarTeamPageOffersNoRemovalAndSendsNone(t *testing.T) {
 	source := newSidecarTeamViewSource(nil, api)
 	for _, err := range []error{
 		func() error { _, err := source.planRemoval(t.Context(), testTeamPageOtherId); return err }(),
-		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId); return err }(),
+		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId, ""); return err }(),
 		source.approve(t.Context(), testTeamPageOtherId),
 	} {
 		if err == nil {

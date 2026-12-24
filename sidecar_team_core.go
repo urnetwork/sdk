@@ -43,6 +43,7 @@ func sidecarTeamIdsOf(ids []sidecar.Id) []*Id {
 func sidecarTeamRevokePlanOf(plan *sidecar.MemberRevokePlan) *sidecarTeamRevokePlan {
 	return &sidecarTeamRevokePlan{
 		MemberId:      newId([16]byte(plan.MemberId)),
+		PlanId:        plan.PlanId(),
 		Role:          sidecarMailRoleWord(plan.Role),
 		AdminSet:      plan.AdminSet,
 		Signatures:    plan.Signatures,
@@ -123,8 +124,8 @@ func (self *sidecarTeamLocalCore) planMemberRevoke(ctx context.Context, memberId
 
 // See sidecarTeamCore: confirmed, since the bound call is the person's act in the app's UI (D-CORE-13), with the app's
 // presence signer where the log covers the act. Signed and kept with its post going again is no failure.
-func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
-	revocation, err := self.local.SignMemberRevoke(ctx, memberId, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string) (*sidecarTeamRevocation, error) {
+	revocation, err := self.local.SignMemberRevoke(ctx, memberId, planId, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
 	if revocation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
 		if err == nil {
 			err = sidecar.ErrSidecarActState
@@ -176,11 +177,14 @@ const (
 // strictly.
 type sidecarControlMemberRevokeParams struct {
 	MemberId *Id `json:"member_id"`
+	// the act's alone: the plan that the person confirmed
+	PlanId string `json:"plan_id,omitempty"`
 }
 
 // admin.members.plan's reply, as urMemberRevokePlanReply names it.
 type sidecarControlMemberRevokePlanReply struct {
 	MemberId      *Id    `json:"member_id"`
+	PlanId        string `json:"plan_id"`
 	Role          string `json:"role"`
 	AdminSet      bool   `json:"admin_set,omitempty"`
 	Signatures    int    `json:"signatures"`
@@ -239,6 +243,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 	}
 	plan := &sidecarTeamRevokePlan{
 		MemberId:      reply.MemberId,
+		PlanId:        reply.PlanId,
 		Role:          reply.Role,
 		AdminSet:      reply.AdminSet,
 		Signatures:    reply.Signatures,
@@ -258,9 +263,9 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 }
 
 // See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI.
-func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
+func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string) (*sidecarTeamRevocation, error) {
 	reply := &sidecarControlMemberRevokeActReply{}
-	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId))}
+	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), PlanId: planId}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
 		return nil, err
 	}

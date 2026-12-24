@@ -471,6 +471,7 @@ func (self *sidecarTeamCoreSource) planRemoval(ctx context.Context, memberId str
 		return nil, sidecarTeamAnswerError(self.team.coreRefusal(err))
 	}
 	return &sidecarTeamRemovalPlan{
+		planId:         plan.PlanId,
 		role:           plan.Role,
 		signatureCount: plan.Signatures,
 		deviceIds:      sidecarTeamIdTexts(plan.DeviceIds),
@@ -509,7 +510,7 @@ func (self *sidecarTeamCoreSource) bound() error {
 }
 
 // See sidecarTeamPeopleSource.
-func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	if err := self.bound(); err != nil {
 		return nil, err
 	}
@@ -520,7 +521,8 @@ func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId st
 	answer := &sidecarTeamRemoveAnswer{}
 	err := self.call(self.team.RemoveMember, &struct {
 		MemberId string `json:"member_id"`
-	}{MemberId: memberId}, answer)
+		PlanId   string `json:"plan_id,omitempty"`
+	}{MemberId: memberId, PlanId: planId}, answer)
 	if !answer.Denied && !answer.DeniedAlready {
 		return nil, sidecarTeamWriteError(err)
 	}

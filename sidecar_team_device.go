@@ -21,8 +21,9 @@ type sidecarTeamCore interface {
 	signedMembers() (sidecarTeamSignedMembers, bool)
 	// The MemberRevoke's plan at the newest verified state.
 	planMemberRevoke(ctx context.Context, memberId sidecarTeamId) (*sidecarTeamRevokePlan, error)
-	// Signs and posts the MemberRevoke of memberId, the person having confirmed it in the app's UI.
-	signMemberRevoke(ctx context.Context, memberId sidecarTeamId) (*sidecarTeamRevocation, error)
+	// Signs and posts the MemberRevoke of memberId, the person having confirmed in the app's UI the plan of planId, its
+	// PlanId. Nothing is signed where the removal does something else by now.
+	signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string) (*sidecarTeamRevocation, error)
 }
 
 // The members of one verified config state.
@@ -35,8 +36,10 @@ type sidecarTeamSignedMembers interface {
 
 // A MemberRevoke's plan as the app shows it before the person confirms: ids and counts, never a secret.
 type sidecarTeamRevokePlan struct {
-	MemberId *Id    `json:"member_id"`
-	Role     string `json:"role"`
+	MemberId *Id `json:"member_id"`
+	// Names all that the removal does, which its confirmation carries; "" from a daemon that names none.
+	PlanId string `json:"plan_id"`
+	Role   string `json:"role"`
 	// The member is in the AdminSet: the MemberRevoke is an authority statement, k of n.
 	AdminSet bool `json:"admin_set,omitempty"`
 	// The admins' signatures it needs, this device's the first; more than one goes as a proposal others cosign.
@@ -81,6 +84,6 @@ func (self *sidecarTeamNoCore) planMemberRevoke(ctx context.Context, memberId si
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecarTeamId) (*sidecarTeamRevocation, error) {
+func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string) (*sidecarTeamRevocation, error) {
 	return nil, errSidecarTeamNoCore
 }
