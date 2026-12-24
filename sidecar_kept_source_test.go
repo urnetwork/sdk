@@ -91,7 +91,12 @@ func TestSidecarKeptOverTheDaemon(t *testing.T) {
 	connect.AssertEqual(t, folder.Repositories.Get(2).WayId, SidecarKeptStays)
 
 	calls = nil
-	push = &sidecar.HarnessKeptPush{Digest: "d1", Page: &sidecar.ApprovalPage{Subject: testGitName, Finished: true, Lines: []*sidecar.ApprovalLine{{Id: "repository", Name: "git.repository"}}}}
+	page := func() *sidecar.ApprovalPage {
+		return &sidecar.ApprovalPage{Subject: testGitName, Finished: true, Lines: []*sidecar.ApprovalLine{{
+			Id: SidecarApprovalFieldRepository, Name: "git.repository", Values: []*sidecar.ApprovalNoteValue{{Kind: SidecarApprovalValueContent, Text: testGitName}},
+		}}}
+	}
+	push = &sidecar.HarnessKeptPush{Digest: "d1", Page: page()}
 	end, err := source.reviewPush(ctx, "f1", "notes")
 	if err != nil || end.refusalId != "" || end.push == nil || end.folderGone {
 		t.Fatalf("%+v, %v", end, err)
@@ -101,12 +106,26 @@ func TestSidecarKeptOverTheDaemon(t *testing.T) {
 	connect.AssertEqual(t, detail.Subject == testGitName && detail.Fields.Len() == 1 && detail.ActionId == "git_push", true)
 	// it is no request: its yes is SendPush alone
 	connect.AssertEqual(t, detail.CanApprove || detail.CanDeny || detail.OffersApprove, false)
+	connect.AssertEqual(t, calls, []string{`kept.push {"directory":"notes","id":"f1"}`})
 
-	// what a later ur can't say whole isn't offered
-	push.Page.Finished = false
-	if end, err := source.reviewPush(ctx, "f1", "notes"); err != nil || end.push != nil || end.refusalId != SidecarGitRefusedCantRead {
-		t.Errorf("%+v, %v", end, err)
+	// one that this version can't say whole isn't offered
+	calls = nil
+	for name, change := range map[string]func(page *sidecar.ApprovalPage){
+		"unfinished":       func(page *sidecar.ApprovalPage) { page.Finished = false },
+		"a newer line":     func(page *sidecar.ApprovalPage) { page.Lines[0].Id = "newer" },
+		"a newer sentence": func(page *sidecar.ApprovalPage) { page.Warnings = []*sidecar.ApprovalNote{{Id: "newer", Text: "new"}} },
+		"a reason": func(page *sidecar.ApprovalPage) {
+			page.Reasons = []*sidecar.ApprovalNote{{Id: SidecarApprovalNoteRequestUnread, Text: "unread"}}
+		},
+	} {
+		push = &sidecar.HarnessKeptPush{Digest: "d1", Page: page()}
+		change(push.Page)
+		if end, err := source.reviewPush(ctx, "f1", "notes"); err != nil || end.push != nil || end.refusalId != SidecarGitRefusedCantRead {
+			t.Errorf("%s: %+v, %v", name, end, err)
+		}
 	}
+	connect.AssertEqual(t, len(calls), 4)
+	calls = nil
 	push = &sidecar.HarnessKeptPush{Digest: "d1", Removed: true}
 	if end, err := source.sendPush(ctx, "f1", "notes", "d1"); err != nil || end.push != nil || end.refusalId != "" || !end.folderGone {
 		t.Errorf("%+v, %v", end, err)
@@ -115,7 +134,6 @@ func TestSidecarKeptOverTheDaemon(t *testing.T) {
 		t.Errorf("%+v, %v", end, err)
 	}
 	connect.AssertEqual(t, calls, []string{
-		`kept.push {"directory":"notes","id":"f1"}`, `kept.push {"directory":"notes","id":"f1"}`,
 		`kept.send confirmed {"digest":"d1","directory":"notes","id":"f1"}`, `kept.delete confirmed {"id":"f1"}`,
 	})
 

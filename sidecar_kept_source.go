@@ -77,11 +77,11 @@ func (self *sidecarKeptHarnessSource) end(ctx context.Context, method string, co
 	if push := reply.Push; push != nil {
 		end.folderGone = push.Removed
 		if push.Page != nil {
-			if !push.Page.Finished {
-				// a later ur's, whose lines don't say all it does: nobody says yes to it here
+			end.push = sidecarKeptPushOf(params.Id, params.Directory, push)
+			if detail := end.push.Detail; !detail.Worded || detail.Reasons.Len() != 0 {
+				// a later ur's, of which this version can't say all it does: nobody says yes to it here
 				return &sidecarKeptEnd{refusalId: SidecarGitRefusedCantRead}, nil
 			}
-			end.push = sidecarKeptPushOf(params.Id, params.Directory, push)
 		}
 	}
 	return end, nil
