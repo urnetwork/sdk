@@ -26,21 +26,21 @@ import (
 	"time"
 )
 
-var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "conan", "vcpkg"}
+var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "vcpkg"}
 var repositoryName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var registryCredentials = map[string][]string{
 	"npm": {"NPM_TOKEN", "NODE_AUTH_TOKEN"}, "pypi": {"TWINE_PASSWORD", "PYPI_TOKEN"},
 	"nuget": {"NUGET_API_KEY"}, "rubygems": {"GEM_HOST_API_KEY"}, "crates": {"CARGO_REGISTRY_TOKEN"},
 	"maven": {"MAVEN_CENTRAL_USERNAME", "MAVEN_CENTRAL_PASSWORD", "SDK_GPG_KEY_ID"},
 	"swift": {"SDK_SWIFT_GIT_TOKEN"},
-	"conan": {"CONAN_LOGIN_USERNAME", "CONAN_PASSWORD"}, "vcpkg": {"SDK_VCPKG_GIT_TOKEN"},
+	"vcpkg": {"SDK_VCPKG_GIT_TOKEN"},
 }
-var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "conan": "cgo", "vcpkg": "cgo"}
+var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "vcpkg": "cgo"}
 
 func hasCredential(registry string) bool {
 	names, ok := registryCredentials[registry]
 	require(ok, "unknown package registry: %s", registry)
-	if registry == "maven" || registry == "conan" {
+	if registry == "maven" {
 		for _, name := range names {
 			if strings.TrimSpace(os.Getenv(name)) == "" {
 				return false
@@ -354,15 +354,11 @@ func mavenBundle(artifacts []string, version, dir string) string {
 	found := false
 	for _, p := range artifacts {
 		ext := filepath.Ext(p)
-		if ext != ".jar" && ext != ".aar" && ext != ".pom" {
+		if ext != ".jar" && ext != ".aar" && ext != ".pom" && ext != ".module" {
 			continue
 		}
 		found = true
-		artifact := packageName
-		if strings.HasPrefix(filepath.Base(p), androidPackageName+"-") {
-			artifact = androidPackageName
-		}
-		target := filepath.Join(temp, "io/ur", artifact, version, filepath.Base(p))
+		target := filepath.Join(temp, "io/ur", packageName, version, filepath.Base(p))
 		copyFile(p, target)
 		args := []string{"--batch", "--yes", "--armor", "--detach-sign", "--local-user", os.Getenv("SDK_GPG_KEY_ID"), "--output", target + ".asc"}
 		if password, ok := os.LookupEnv("SDK_GPG_PASSPHRASE"); ok {
@@ -402,13 +398,15 @@ func (c registryClient) publishMaven(artifacts []string, version, dir string) {
 	defer cancel()
 	for {
 		var status struct {
-			State string `json:"deploymentState"`
+			State  string          `json:"deploymentState"`
+			Errors json.RawMessage `json:"errors"`
 		}
 		must(json.Unmarshal(c.request("https://central.sonatype.com/api/v1/publisher/status?id="+url.QueryEscape(deployment), "POST", nil, map[string]string{"Authorization": "Bearer " + token}), &status))
 		if status.State == "PUBLISHED" {
 			return
 		}
-		require(status.State != "FAILED", "Maven Central deployment failed validation: %s", deployment)
+		// The reason is only here. It must not carry the credential into a log.
+		require(status.State != "FAILED", "Maven Central refused deployment %s: %s", deployment, strings.ReplaceAll(string(status.Errors), token, "[credential]"))
 		fmt.Println("Maven Central deployment", deployment+":", status.State)
 		select {
 		case <-ctx.Done():
@@ -496,8 +494,6 @@ func publishRegistry(registry, dir, version string) {
 		client.publishMaven(artifacts, version, dir)
 	case "swift":
 		publishSwift(artifacts, version)
-	case "conan":
-		publishConan(artifacts)
 	case "vcpkg":
 		publishVcpkg(artifacts, version)
 	}

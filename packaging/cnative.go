@@ -3,6 +3,7 @@ package main
 
 import (
 	"crypto/sha512"
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +23,42 @@ type cNativeIndex struct {
 	Assets  []cNativeAsset `json:"assets"`
 }
 
+// The folder of an archive that has the library a program loads.
+func runtimeDirectory(system string) string {
+	if system == "windows" {
+		return "bin"
+	}
+	return "lib"
+}
+
+// The files with which CMake finds the library in an archive.
+func writeCMakePackage(dir, system string) {
+	config := `get_filename_component(_ur_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+if(NOT TARGET urnetwork::sdk)
+  add_library(urnetwork::sdk SHARED IMPORTED)
+  set_target_properties(urnetwork::sdk PROPERTIES
+    IMPORTED_LOCATION "${_ur_prefix}/` + runtimeDirectory(system) + "/" + files[system] + `"
+    INTERFACE_INCLUDE_DIRECTORIES "${_ur_prefix}/include")
+`
+	if system == "windows" {
+		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_IMPLIB "${_ur_prefix}/lib/URnetworkSdk.lib")
+`
+	}
+	if system == "linux" {
+		// The library has no name of its own. Without this a program asks for it
+		// by the full path it had on the machine that linked the program.
+		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_NO_SONAME TRUE)
+`
+	}
+	config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
+  set_target_properties(urnetwork::sdk-cpp PROPERTIES INTERFACE_LINK_LIBRARIES urnetwork::sdk)
+endif()
+`
+	textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config.cmake"), config)
+	textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config-version.cmake"),
+		fmt.Sprintf("set(PACKAGE_VERSION %q)\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\n  set(PACKAGE_VERSION_EXACT TRUE)\n  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n", packageVersion()))
+}
+
 func packageCNative() {
 	out := packageOut("cgo")
 	must(os.RemoveAll(out))
@@ -33,11 +70,7 @@ func packageCNative() {
 		dir := filepath.Join(out, "runtime", lib.Platform)
 		system, arch, ok := strings.Cut(lib.Platform, "-")
 		require(ok && files[system] != "", "invalid C runtime platform")
-		libraryDir := "lib"
-		if system == "windows" {
-			libraryDir = "bin"
-		}
-		copyFile(lib.Path, filepath.Join(dir, libraryDir, files[system]))
+		copyFile(lib.Path, filepath.Join(dir, runtimeDirectory(system), files[system]))
 		for _, name := range []string{"urnetwork_sdk.h", "urnetwork_sdk.hpp", "urnetwork_sdk.def"} {
 			copyFile(path("cgo/include", name), filepath.Join(dir, "include", name))
 		}
@@ -49,24 +82,7 @@ func packageCNative() {
 			mkdir(filepath.Join(dir, "lib"))
 			command(root, nil, "zig", "dlltool", "-m", machine, "-D", "URnetworkSdk.dll", "-d", path("cgo/include/urnetwork_sdk.def"), "-l", filepath.Join(dir, "lib/URnetworkSdk.lib"))
 		}
-		config := `get_filename_component(_ur_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
-if(NOT TARGET urnetwork::sdk)
-  add_library(urnetwork::sdk SHARED IMPORTED)
-  set_target_properties(urnetwork::sdk PROPERTIES
-    IMPORTED_LOCATION "${_ur_prefix}/` + libraryDir + "/" + files[system] + `"
-    INTERFACE_INCLUDE_DIRECTORIES "${_ur_prefix}/include")
-`
-		if system == "windows" {
-			config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_IMPLIB "${_ur_prefix}/lib/URnetworkSdk.lib")
-`
-		}
-		config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
-  set_target_properties(urnetwork::sdk-cpp PROPERTIES INTERFACE_LINK_LIBRARIES urnetwork::sdk)
-endif()
-`
-		textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config.cmake"), config)
-		textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config-version.cmake"),
-			fmt.Sprintf("set(PACKAGE_VERSION %q)\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\n  set(PACKAGE_VERSION_EXACT TRUE)\n  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n", packageVersion()))
+		writeCMakePackage(dir, system)
 		archive := "URnetworkSdk-C-" + packageVersion() + "-" + lib.Platform + ".zip"
 		p := filepath.Join(artifacts, archive)
 		zipTree(dir, p)
@@ -77,17 +93,12 @@ endif()
 		}
 	}
 	indexDir := filepath.Join(out, "recipes")
-	copyFile(path("packaging/conanfile.py"), filepath.Join(indexDir, "conan/conanfile.py"))
-	jsonWrite(filepath.Join(indexDir, "conan/native.json"), index)
 	jsonWrite(filepath.Join(indexDir, "vcpkg/native.json"), index)
 	jsonWrite(filepath.Join(indexDir, "vcpkg/vcpkg.json"), map[string]any{"name": packageName, "version-semver": packageVersion(),
 		"description": "URnetwork user-space networking SDK with C and C++ interfaces", "homepage": "https://ur.io", "license": "MPL-2.0", "supports": "(osx | linux | windows) & (x64 | arm64)",
 		"dependencies": []string{"nlohmann-json"}})
 	copyFile(path("packaging/portfile.cmake"), filepath.Join(indexDir, "vcpkg/portfile.cmake"))
 	zipTree(indexDir, filepath.Join(artifacts, packageName+"-recipes.zip"))
-	if hasCredential("conan") || os.Getenv("SDK_CHECK_CONAN") == "1" {
-		buildConanCache(index, filepath.Join(indexDir, "conan"), artifacts)
-	}
 	public := publicNative(native)
 	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: packageVersion(), Native: &public, Artifacts: artifactsIn(artifacts)})
 }
@@ -100,7 +111,7 @@ func unpackCRecipes(artifacts []string, directory string) cNativeIndex {
 			write(filepath.Join(directory, name), data)
 		}
 		var index cNativeIndex
-		jsonRead(filepath.Join(directory, "conan/native.json"), &index)
+		jsonRead(filepath.Join(directory, "vcpkg/native.json"), &index)
 		return index
 	}
 	panic("missing checked C package recipes")
@@ -145,59 +156,14 @@ int main(void) { if (urnet_abi_version()!=2) return 1; char* v=urnet_version(); 
 		tested = true
 	}
 	require(tested, "no host runtime for C consumer check")
-	for _, file := range artifacts {
-		if filepath.Base(file) == packageName+"-conan-cache.tgz" {
-			conan := conanExecutable()
-			e := map[string]string{"CONAN_HOME": filepath.Join(temp, "conan")}
-			command(temp, e, conan, "cache", "restore", file)
-			command(temp, e, conan, "cache", "check-integrity", packageName+"/"+packageVersion()+"#*:*#*")
-		}
-	}
 	markChecked(out)
 }
 
-func conanExecutable() string {
-	python := buildPython()
-	command(root, nil, python, "-m", "pip", "install", "conan>=2.12,<3")
-	return filepath.Join(filepath.Dir(python), "conan")
-}
-func buildConanCache(index cNativeIndex, recipe, artifacts string) {
-	temp, cleanup := temporary("urnetwork-conan-package-")
-	defer cleanup()
-	conan := conanExecutable()
-	e := map[string]string{"CONAN_HOME": filepath.Join(temp, "cache"), "SDK_CONAN_ASSET_CACHE": artifacts}
-	command(temp, e, conan, "profile", "detect", "--force")
-	for _, asset := range index.Assets {
-		system, arch, _ := strings.Cut(asset.Platform, "-")
-		command(temp, e, conan, "create", recipe, "--version="+index.Version, "--build=missing", "-tf=",
-			"-s", "os="+map[string]string{"darwin": "Macos", "linux": "Linux", "windows": "Windows"}[system],
-			"-s", "arch="+map[string]string{"amd64": "x86_64", "arm64": "armv8"}[arch], "-cc", "core:non_interactive=True")
-	}
-	list := filepath.Join(artifacts, packageName+"-conan-list.json")
-	command(temp, e, conan, "list", packageName+"/"+index.Version+"#*:*#*", "--format=json", "--out-file="+list)
-	command(temp, e, conan, "cache", "save", "--list="+list, "--file="+filepath.Join(artifacts, packageName+"-conan-cache.tgz"))
-}
-func publishConan(artifacts []string) {
-	temp, cleanup := temporary("urnetwork-conan-publish-")
-	defer cleanup()
-	conan := conanExecutable()
-	e := map[string]string{"CONAN_HOME": filepath.Join(temp, "cache")}
-	archive, list := "", ""
-	for _, file := range artifacts {
-		switch filepath.Base(file) {
-		case packageName + "-conan-cache.tgz":
-			archive = file
-		case packageName + "-conan-list.json":
-			list = file
-		}
-	}
-	require(archive != "" && list != "", "Conan publishing requires checked recipe and binary cache")
-	remote := os.Getenv("SDK_CONAN_REMOTE_URL")
-	require(strings.HasPrefix(remote, "https://"), "set SDK_CONAN_REMOTE_URL to the first-party HTTPS Conan remote")
-	command(temp, e, conan, "cache", "restore", archive)
-	command(temp, e, conan, "remote", "add", "urnetwork", remote)
-	command(temp, e, conan, "upload", "--list="+list, "-r", "urnetwork", "--check", "--confirm", "-cc", "core:non_interactive=True")
-}
+// The page of the registry's repository.
+//
+//go:embed vcpkg-registry.md
+var vcpkgReadme string
+
 func publishVcpkg(artifacts []string, version string) {
 	temp, cleanup := temporary("urnetwork-vcpkg-publish-")
 	defer cleanup()
@@ -238,6 +204,16 @@ func publishVcpkg(artifacts []string, version string) {
 	jsonWrite(baselinePath, baselines)
 	command(work, e, "git", "add", "--", "versions/u-/"+packageName+".json", "versions/baseline.json")
 	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "Index SDK "+version)
+	// A user names the commit that has the version, so the README can only follow it.
+	baseline := strings.TrimSpace(string(output(work, e, "git", "rev-parse", "HEAD")))
+	readme := vcpkgReadme
+	for placeholder, value := range map[string]string{strings.Repeat("0", 40): baseline, "0.0.1-dev.0": version} {
+		require(strings.Count(readme, placeholder) == 1, "the vcpkg registry's README does not show %s once", placeholder)
+		readme = strings.Replace(readme, placeholder, value, 1)
+	}
+	textFile(filepath.Join(work, "README.md"), readme)
+	command(work, e, "git", "add", "--", "README.md")
+	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "README of SDK "+version)
 	// Fast-forward only; concurrent releases cause a push failure, not an overwrite.
 	command(work, e, "git", "push", "origin", "HEAD")
 }

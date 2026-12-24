@@ -34,14 +34,12 @@ LINUX_AMD64_CC ?= zig cc -target x86_64-linux-gnu.2.35
 LINUX_ARM64_CC ?= zig cc -target aarch64-linux-gnu.2.35
 
 .PHONY: build_darwin build_darwin_amd64 build_darwin_arm64
-.PHONY: package check-package publish publish-conan publish-vcpkg
+.PHONY: package check-package publish publish-vcpkg
 package:
 	go -C ../packaging run . c package
 check-package:
 	go -C ../packaging run . c check
-publish: publish-conan publish-vcpkg
-publish-conan:
-	go -C ../packaging run . publish conan
+publish: publish-vcpkg
 publish-vcpkg:
 	go -C ../packaging run . publish vcpkg
 build_darwin: build_darwin_amd64 build_darwin_arm64

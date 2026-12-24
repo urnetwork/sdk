@@ -93,6 +93,7 @@ if e.VERSION != m.version("urnetwork"): raise SystemExit("the egress says versio
 		command(temp, e, python, "-c", egress)
 	case "java":
 		validateJars(artifacts)
+		validateGradleModule(artifacts, manifest.Version)
 		// Maven may select a different JDK from PATH, including its wrapper default.
 		// Keep its JAVA_HOME semantics; validate the selected JVM against the package.
 		java := func() string {
@@ -230,12 +231,13 @@ Raw.urnet_network_space_manager_close(handle.Value);
 	fmt.Println("Packaged", language, "runtime passed")
 }
 
-// The JAR carries the license beside the libraries it covers. The sources JAR
-// carries sources: with the libraries it is as large as the package itself.
+// The JAR carries the license beside the libraries it covers, and so do both
+// sources JARs. The desktop sources JAR carries sources: with the libraries it
+// is as large as the package itself.
 func validateJars(artifacts []string) {
 	for _, file := range artifacts {
 		name := filepath.Base(file)
-		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") || strings.HasPrefix(name, androidPackageName+"-") {
+		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") {
 			continue
 		}
 		files := zipFiles(file)
