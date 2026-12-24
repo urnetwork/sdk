@@ -164,6 +164,20 @@ func TestSidecarPlanPageReadsAlikeOnBothBackends(t *testing.T) {
 			t.Errorf("%s read another goal's step: %s", name, items)
 		}
 	}
+	// a run that another device or an enclave has, or that is over
+	for name, view := range world.views() {
+		source := sourceOf(view)
+		source.runId = sidecar.NewId().String()
+		_, followErr := source.follow(func(encoded []byte) { t.Errorf("%s told of a run it doesn't have: %s", name, encoded) })
+		_, itemsErr := source.items(t.Context(), goalRevision, []byte(`{"step":"review"}`))
+		_, earlierErr := source.earlierGoals(t.Context(), 0)
+		for _, err := range []error{followErr, itemsErr, earlierErr} {
+			var unread *sidecarReadError
+			if !errors.As(err, &unread) || unread.state != SidecarReadUnavailable || unread.id != SidecarPlanRunNotHere {
+				t.Errorf("%s: a run it doesn't have: %v", name, err)
+			}
+		}
+	}
 	older, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: newTestComputeDaemon(nil)}, "{}")
 	if err != nil {
 		t.Fatal(err)

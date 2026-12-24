@@ -698,6 +698,10 @@ func (self *SidecarPlanViewController) SetItemsAtStart(atStart bool) {
 	})
 }
 
+// The read's ErrorId when this device's Harness does not have the run open: another
+// device or an enclave runs it, or it is over. The plan is then unavailable.
+const SidecarPlanRunNotHere = "run_not_here"
+
 // The id of the refusal when another device runs the plan and holds the items
 // (sidecar.ErrProgramItemsElsewhere).
 const sidecarPlanItemsElsewhere = "items_elsewhere"

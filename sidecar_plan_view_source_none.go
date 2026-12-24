@@ -1,9 +1,10 @@
-//go:build !ios_extension && ((js && sidecar_page) || (!js && sidecar_http))
+//go:build !ios_extension && !js && sidecar_http
 
 package sdk
 
-// sidecar_plan_view_source_none.go -- the plan of a run where the build runs no
-// harness: unavailable.
+// sidecar_plan_view_source_none.go -- the plan of a run in the sidecar_http build,
+// whose core has no Harness: unavailable. ur.io's page has one
+// (sidecar_plan_view_source_harness.go).
 
 import (
 	"context"
@@ -13,7 +14,7 @@ type sidecarPlanNoSource struct {
 	sidecarViewMember
 }
 
-// A build with no harness of its own answers "unavailable" in the plan's place.
+// Opens the plan of a run, which this build answers "unavailable" for.
 func (self *Sidecar) OpenRunPlanViewController(api *Api, agentId string, runId string) *SidecarPlanViewController {
 	source := &sidecarPlanNoSource{sidecarViewMember: newSidecarViewMember(self, api)}
 	return newSidecarPlanViewController(self.ctx, source, agentId, runId, defaultSidecarViewSettings(), defaultSidecarPlanSettings())

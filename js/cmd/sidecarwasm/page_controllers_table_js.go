@@ -11,6 +11,8 @@ type pageControllerListener func()
 
 func (self pageControllerListener) MemoryChanged() { self() }
 
+func (self pageControllerListener) PlanChanged() { self() }
+
 func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
@@ -59,6 +61,63 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetAtNewest(args.bool("at_newest"))
 					case "setEnabled":
 						controller.SetEnabled(args.bool("enabled"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"runPlan": {
+		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeStep":         nil,
+			"loadEarlier":       nil,
+			"loadNextItems":     nil,
+			"loadPreviousItems": nil,
+			"openStep":          {{"key", pageControllerArgText}},
+			"refresh":           nil,
+			"refreshItems":      nil,
+			"setItemsAtStart":   {{"at_start", pageControllerArgBool}},
+			"setItemsCell":      {{"cell", pageControllerArgInteger}},
+			"setItemsCellCount": {{"count", pageControllerArgInteger}},
+			"setItemsSearch":    {{"search", pageControllerArgText}},
+			"setItemsState":     {{"items_state", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRunPlanViewController(nil, args.text("agent_id"), args.text("run_id"))
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeStep":
+						controller.CloseStep()
+					case "loadEarlier":
+						controller.LoadEarlier()
+					case "loadNextItems":
+						controller.LoadNextItems()
+					case "loadPreviousItems":
+						controller.LoadPreviousItems()
+					case "openStep":
+						controller.OpenStep(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "refreshItems":
+						controller.RefreshItems()
+					case "setItemsAtStart":
+						controller.SetItemsAtStart(args.bool("at_start"))
+					case "setItemsCell":
+						controller.SetItemsCell(args.integer("cell"))
+					case "setItemsCellCount":
+						controller.SetItemsCellCount(args.integer("count"))
+					case "setItemsSearch":
+						controller.SetItemsSearch(args.text("search"))
+					case "setItemsState":
+						controller.SetItemsState(args.text("items_state"))
 					}
 					return nil, nil
 				},

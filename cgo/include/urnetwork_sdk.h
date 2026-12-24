@@ -2269,6 +2269,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_PLAN_MACHINE_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_PLAN_NEXT "next"
 #define URNET_SIDECAR_PLAN_NOW "now"
+#define URNET_SIDECAR_PLAN_RUN_NOT_HERE "run_not_here"
 #define URNET_SIDECAR_PLAN_SKIPPED "skipped"
 #define URNET_SIDECAR_PLAN_TODO "todo"
 #define URNET_SIDECAR_PLAN_UNKNOWN "unknown"

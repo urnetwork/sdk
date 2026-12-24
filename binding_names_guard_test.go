@@ -1,7 +1,7 @@
 package sdk
 
 // binding_names_guard_test.go -- no exported name becomes one that a language
-// of the apps' bindings cannot declare (CODESTYLE, SDK).
+// of the apps' bindings cannot declare.
 //
 // gobind lowers a name's first letters: a struct's field becomes a property in
 // Objective-C and a getter in Java, a method a method in both, a parameter a
@@ -35,6 +35,10 @@ var (
 	// can have these names.
 	bindingObjcReserved = bindingWords(`auto break case continue default do else enum extern for goto if inline register
 		restrict return sizeof static struct switch typedef union while asm typeof`)
+
+	// what Foundation has as a macro, so nothing at all can be called it, checked
+	// in the same way
+	bindingObjcMacros = bindingWords("errno false true")
 
 	// what gobind itself puts an underscore after (x/mobile's genobjc.go and
 	// genjava.go)
@@ -74,7 +78,7 @@ func bindingLowerFirst(name string) string {
 func bindingNameFault(kind string, name string) (fault string, awkward string) {
 	lower := bindingLowerFirst(name)
 	switch {
-	case kind != "method" && bindingObjcReserved[lower]:
+	case bindingObjcMacros[lower] || kind != "method" && bindingObjcReserved[lower]:
 		return "Objective-C cannot declare " + lower, ""
 	case kind == "field" && lower == "class":
 		return "Java cannot declare getClass", ""
@@ -221,6 +225,7 @@ func TestBindingNameFaults(t *testing.T) {
 		can  bool
 	}{
 		{"field", "Default", false}, {"field", "Register", false}, {"field", "Switch", false}, {"field", "Class", false},
+		{"field", "Errno", false}, {"method", "True", false},
 		{"parameter", "register", false}, {"parameter", "extern", false}, {"parameter", "id", true},
 		{"field", "DefaultMentor", true}, {"field", "Id", true}, {"field", "Protocol", true}, {"field", "Object", true},
 		{"method", "Continue", true}, {"method", "NotifyAll", false}, {"method", "NotifyMember", true},
