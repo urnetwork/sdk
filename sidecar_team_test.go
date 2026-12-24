@@ -251,6 +251,19 @@ func (self *testTeamCore) cosignMemberProposal(ctx context.Context, proposalId s
 	return nil, errSidecarTeamNoCore
 }
 
+// The team's own roles are read and saved over the daemon in sidecar_team_own_roles_test.go, never on this core.
+func (self *testTeamCore) ownRoles(ctx context.Context) (*sidecar.TeamRolesAnswer, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+func (self *testTeamCore) planOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRolePlanAnswer, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+func (self *testTeamCore) saveOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRoleSaveAnswer, error) {
+	return nil, errSidecarTeamNoCore
+}
+
 func (self *testTeamCore) authKeyNames() map[sidecar.Id]string {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
