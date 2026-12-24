@@ -13,6 +13,7 @@ import Foundation
 }
 
 @objc public protocol SdkGoAppEngineHostProtocol: NSObjectProtocol {
+    func hasGoToolchain() -> Bool
     func openGoAppEngine(
         _ page: Data?, toolchain: Bool, listener: SdkGoAppEngineListenerProtocol?
     ) -> SdkGoAppEngineProtocol?

@@ -4,7 +4,7 @@
   },
   "computePlans": {
     "unversioned": [
-      "advanceSuggestion", "choose", "dismiss", "handoffDone", "manageRenewal", "open", "openPlan", "openRequest", "payAgain", "proceed", "refresh",
+      "advanceSuggestion", "choose", "chooseAnother", "dismiss", "handoffDone", "manageRenewal", "open", "openPlan", "openRequest", "payAgain", "proceed", "refresh",
       "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
     ],
     "left_out": {

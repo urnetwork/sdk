@@ -47,7 +47,7 @@ func (self *sidecarDaemonPhone) isInApp() bool {
 }
 
 // See sidecarDaemonHost.
-func (self *sidecarDaemonPhone) startInApp(ctx context.Context, instance string, urPath func() string) error {
+func (self *sidecarDaemonPhone) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
 	return errSidecarRemoteUnsupported
 }
 

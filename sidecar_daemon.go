@@ -137,6 +137,9 @@ type SidecarDaemonSettings struct {
 	// The app runs the daemon in its own process where none runs, and starts no ur (sidecar_in_app.go). Only where this
 	// build has the ur services in it, which Windows' and Linux's have; elsewhere it runs none.
 	InApp bool `json:"in_app,omitempty"`
+	// With InApp: the folder of what the app ships for its daemon, absolute: ur-engine, which runs local models, and
+	// go-apps, which builds Go apps. Empty is the app's own program's. What is not there, this computer does without.
+	HelperDirectory string `json:"helper_directory,omitempty"`
 }
 
 // The defaults: the default instance, this system's ur, and a daemon started where none runs.
@@ -181,7 +184,8 @@ type SidecarDaemonSnapshot struct {
 	// This build's release, and the daemon's as it last answered.
 	AppVersion    string `json:"app_version"`
 	DaemonVersion string `json:"daemon_version"`
-	// The daemon is this app's own process: nothing of it goes on after Quit. False for the person's own ur daemon.
+	// The daemon is this app's own process, or would be, where none runs and while it starts: nothing of it goes on after
+	// Quit, and no words of ur's fit. False for the person's own ur daemon.
 	InApp bool `json:"in_app"`
 	// "Keep running in the background": off, on or own_ur, "" for no such switch, as last read. SetBackground moves it, and
 	// only while State is ready.
@@ -289,7 +293,7 @@ type sidecarDaemonHost interface {
 	// answers the ur installed on this computer, "" for none.
 	hasInApp() bool
 	isInApp() bool
-	startInApp(ctx context.Context, instance string, urPath func() string) error
+	startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error
 	// Ends that daemon and one that starts, waits for it within ctx, and leaves the process able to start another.
 	stopInApp(ctx context.Context) bool
 }
@@ -351,6 +355,11 @@ type sidecarDaemonLook struct {
 	lock sidecarDaemonLock
 	// with attached: whether the network has been started
 	networkStart string
+}
+
+// Whether no process has the daemon, as far as the look could tell.
+func (self *sidecarDaemonLook) noneRuns() bool {
+	return self.reason == SidecarDaemonReasonNoDaemon || self.reason == SidecarDaemonReasonStartFailed
 }
 
 // See the file's comment. Safe for concurrent use; every method returns at once.
@@ -1127,6 +1136,7 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 			return false
 		}
 		snapshot.Busy = SidecarDaemonActionStart
+		snapshot.InApp = self.settings.InApp
 		if self.attached == nil {
 			snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateStarting, "", ""
 		}
@@ -1167,7 +1177,7 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 // Has this process run the daemon, and answers as `ur app-daemon start` does. One that another process started meanwhile
 // is looked at like any other.
 func (self *SidecarDaemon) startInApp(ctx context.Context) (*sidecarDaemonUrAnswer, error) {
-	err := self.host.startInApp(ctx, self.instance(), func() string {
+	err := self.host.startInApp(ctx, self.instance(), self.settings.HelperDirectory, func() string {
 		path, _ := self.host.findUr("")
 		return path
 	})
@@ -1329,7 +1339,7 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 		if look.daemonVersion != "" {
 			snapshot.DaemonVersion = look.daemonVersion
 		}
-		snapshot.InApp = self.settings.InApp && self.host.isInApp()
+		snapshot.InApp = self.settings.InApp && (self.host.isInApp() || look.noneRuns())
 		snapshot.TakeBackCode, snapshot.TakeBackPass, snapshot.TakeBackOpens = look.takeBackCode, look.takeBackPass, look.takeBackOpens
 		snapshot.TakeBackRefusal = look.takeBackRefusal
 		if look.background != nil && snapshot.Busy != SidecarDaemonActionBackground {

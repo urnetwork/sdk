@@ -122,12 +122,13 @@ func (self *sidecarDaemonDesktop) isInApp() bool {
 }
 
 // See sidecarDaemonHost.
-func (self *sidecarDaemonDesktop) startInApp(ctx context.Context, instance string, urPath func() string) error {
+func (self *sidecarDaemonDesktop) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
 	return sidecarInApp.start(ctx, &sidecar.InAppDaemonArgs{
-		Instance:     instance,
-		Log:          sidecarInAppLog{},
-		UrPath:       urPath,
-		PromptWindow: func() uint64 { return uint64(sidecarInAppPromptWindow.Load()) },
+		Instance:        instance,
+		Log:             sidecarInAppLog{},
+		UrPath:          urPath,
+		HelperDirectory: helperDirectory,
+		PromptWindow:    func() uint64 { return uint64(sidecarInAppPromptWindow.Load()) },
 	})
 }
 

@@ -315,6 +315,8 @@ type sidecarTeamMember struct {
 	ServerRole string `json:"server_role,omitempty"`
 	// §7.6's JIT state: an IdP sign-in made the member, and no admin device has admitted it yet.
 	Pending bool `json:"pending,omitempty"`
+	// The member joined while every paid seat was taken, and waits for one: nothing an admin's device admits.
+	WaitingForSeat bool `json:"waiting_for_seat,omitempty"`
 	// §7.6: without SCIM, the member's access ends here unless the IdP signs it in again; 0 for none.
 	ReauthDeadlineMillis int64 `json:"reauth_deadline_millis,omitempty"`
 	// The person's own membership.
@@ -1090,11 +1092,13 @@ type sidecarTeamMembersPage struct {
 
 // One member on the server's wire. The viewer is established locally.
 type sidecarTeamServerMember struct {
-	MemberId       *Id        `json:"member_id"`
-	UserId         *Id        `json:"user_id"`
-	Email          *string    `json:"email,omitempty"`
-	Role           string     `json:"role"`
+	MemberId *Id     `json:"member_id"`
+	UserId   *Id     `json:"user_id"`
+	Email    *string `json:"email,omitempty"`
+	Role     string  `json:"role"`
+	// The member reaches nothing yet: no admin admitted it, or it waits for a seat.
 	Pending        bool       `json:"pending,omitempty"`
+	WaitingForSeat bool       `json:"waiting_for_seat,omitempty"`
 	ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
 }
 
@@ -1104,7 +1108,8 @@ func sidecarTeamMemberOf(member *sidecarTeamServerMember, memberId *Id, signedRo
 		return nil
 	}
 	bound := &sidecarTeamMember{
-		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role, Pending: member.Pending,
+		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role,
+		Pending: member.Pending && !member.WaitingForSeat, WaitingForSeat: member.WaitingForSeat,
 		Me: memberId != nil && member.MemberId.Cmp(memberId) == 0,
 	}
 	if member.Email != nil {

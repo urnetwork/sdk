@@ -31,7 +31,7 @@ func (self *testingSignOutHost) hasInApp() bool { return true }
 
 func (self *testingSignOutHost) isInApp() bool { return self.inApp.Load() }
 
-func (self *testingSignOutHost) startInApp(ctx context.Context, instance string, urPath func() string) error {
+func (self *testingSignOutHost) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
 	self.starts.Add(1)
 	return errors.New("they can't start")
 }

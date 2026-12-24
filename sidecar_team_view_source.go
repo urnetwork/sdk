@@ -444,20 +444,25 @@ func (self *sidecarTeamCoreSource) people(ctx context.Context, after string) (*s
 		if member == nil || member.MemberId == nil {
 			return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
 		}
-		page.people = append(page.people, sidecarTeamPerson{
-			memberId:             member.MemberId.String(),
-			email:                member.Email,
-			role:                 member.Role,
-			roleSigned:           member.RoleSigned,
-			pending:              member.Pending,
-			reauthDeadlineMillis: member.ReauthDeadlineMillis,
-			me:                   member.Me,
-		})
+		page.people = append(page.people, sidecarTeamPersonOf(member))
 	}
 	if err := page.check(memberId, after); err != nil {
 		return nil, err
 	}
 	return page, nil
+}
+
+func sidecarTeamPersonOf(member *sidecarTeamMember) sidecarTeamPerson {
+	return sidecarTeamPerson{
+		memberId:             member.MemberId.String(),
+		email:                member.Email,
+		role:                 member.Role,
+		roleSigned:           member.RoleSigned,
+		pending:              member.Pending,
+		waitingForSeat:       member.WaitingForSeat,
+		reauthDeadlineMillis: member.ReauthDeadlineMillis,
+		me:                   member.Me,
+	}
 }
 
 // See sidecarTeamPeopleSource. Reads the verified config alone.
