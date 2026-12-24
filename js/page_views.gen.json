@@ -2856,6 +2856,210 @@
       "notice_id"
     ]
   },
+  "fileEditor": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": [
+          {
+            "name": "discard",
+            "kind": "bool"
+          }
+        ]
+      },
+      "checkpoint": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "draft_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "copied": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          },
+          {
+            "name": "kind",
+            "kind": "text"
+          }
+        ]
+      },
+      "editRange": {
+        "params": [
+          {
+            "name": "text_revision",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          },
+          {
+            "name": "cursor",
+            "kind": "integer"
+          }
+        ]
+      },
+      "export": {
+        "params": [
+          {
+            "name": "share",
+            "kind": "bool"
+          }
+        ]
+      },
+      "find": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          },
+          {
+            "name": "advance",
+            "kind": "bool"
+          }
+        ]
+      },
+      "history": {
+        "params": [
+          {
+            "name": "forward",
+            "kind": "bool"
+          }
+        ]
+      },
+      "save": {
+        "params": [
+          {
+            "name": "choice",
+            "kind": "text"
+          }
+        ]
+      },
+      "search": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          },
+          {
+            "name": "names_only",
+            "kind": "bool"
+          }
+        ]
+      },
+      "show": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "exact",
+            "kind": "bool"
+          }
+        ]
+      },
+      "showLine": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "line",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "view",
+      "view.version",
+      "view.closed",
+      "view.path",
+      "view.words",
+      "view.names_only",
+      "view.cards",
+      "view.cards.key",
+      "view.cards.name",
+      "view.cards.path",
+      "view.cards.location",
+      "view.cards.preview",
+      "view.cards.why",
+      "view.cards.read_only",
+      "view.cards.writer",
+      "view.cards.changed_at_millis",
+      "view.cards.byte_count",
+      "view.cards.draft_ids",
+      "view.more_count",
+      "view.coverage",
+      "view.file",
+      "view.file.path",
+      "view.file.read_only",
+      "view.file.state",
+      "view.file.writer",
+      "view.file.changed_at_millis",
+      "view.file.edit_byte_count",
+      "view.conflict",
+      "view.conflict.writer",
+      "view.conflict.changed_at_millis",
+      "view.conflict.changes",
+      "view.conflict.changes.kind",
+      "view.conflict.changes.text",
+      "view.conflict.changes.count",
+      "view.text_revision",
+      "view.cursor",
+      "view.find",
+      "view.match_count",
+      "view.waiter",
+      "view.busy",
+      "view.failed",
+      "view.offline",
+      "view.dirty",
+      "view.editable",
+      "view.can_undo",
+      "view.can_redo",
+      "view.can_save",
+      "view.can_discard",
+      "view.can_export",
+      "view.can_search",
+      "view.can_advance",
+      "text",
+      "keep_text",
+      "copy",
+      "copy.file",
+      "copy.name",
+      "copy.share"
+    ]
+  },
   "goApp": {
     "params": [
       {

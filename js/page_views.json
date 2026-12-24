@@ -612,6 +612,17 @@
   "goApps": {
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
   },
+  "fileEditor": {
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine"],
+    "left_out": {
+      "edit": "the page gives each change as a range",
+      "exportTo": "a page writes to no folder",
+      "getText": "the snapshot has it",
+      "getView": "the snapshot has it",
+      "namedFiles": "the thread's own",
+      "showDraft": "no page of ur.io lists drafts"
+    }
+  },
   "goApp": {
     "unversioned": [
       "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",

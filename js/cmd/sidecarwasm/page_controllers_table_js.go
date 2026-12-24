@@ -81,6 +81,8 @@ func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
 
+func (self pageControllerListener) OnFileEditorChanged() { self() }
+
 func (self pageControllerListener) OtherDevicesViewChanged() { self() }
 
 func (self pageControllerListener) PersonalPlansViewChanged() { self() }
@@ -953,6 +955,64 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.OpenDisclosure(args.text("disclosure_id"))
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"fileEditor": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"back":       {{"discard", pageControllerArgBool}},
+			"checkpoint": nil,
+			"choose":     {{"path", pageControllerArgText}, {"draft_id", pageControllerArgText}},
+			"copied":     {{"file", pageControllerArgText}, {"kind", pageControllerArgText}},
+			"editRange":  {{"text_revision", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}},
+			"export":     {{"share", pageControllerArgBool}},
+			"find":       {{"query", pageControllerArgText}, {"advance", pageControllerArgBool}},
+			"history":    {{"forward", pageControllerArgBool}},
+			"save":       {{"choice", pageControllerArgText}},
+			"search":     {{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}},
+			"show":       {{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}},
+			"showLine":   {{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenFileEditorViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "back":
+						controller.Back(args.bool("discard"))
+					case "checkpoint":
+						controller.Checkpoint()
+					case "choose":
+						controller.Choose(args.text("path"), args.text("draft_id"))
+					case "copied":
+						controller.Copied(args.text("file"), args.text("kind"))
+					case "editRange":
+						controller.EditRange(args.integer("text_revision"), int(args.integer("start")), int(args.integer("end")), args.text("text"), int(args.integer("cursor")))
+					case "export":
+						controller.Export(args.bool("share"))
+					case "find":
+						controller.Find(args.text("query"), args.bool("advance"))
+					case "history":
+						controller.History(args.bool("forward"))
+					case "save":
+						controller.Save(args.text("choice"))
+					case "search":
+						controller.Search(args.text("words"), args.bool("names_only"))
+					case "show":
+						controller.Show(args.text("words"), args.text("agent"), args.bool("exact"))
+					case "showLine":
+						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
 					}
 					return nil, nil
 				},
