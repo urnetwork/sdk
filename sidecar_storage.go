@@ -45,6 +45,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
@@ -210,7 +211,7 @@ type sidecarStorageBackend interface {
 	giveUpImport(ctx context.Context) error
 	// Writes what a store that left this device never got into a new folder in dir, and answers that folder, "" with
 	// nothing to write.
-	exportLeft(ctx context.Context, dir string) (string, error)
+	exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error)
 	migrations(ctx context.Context) ([]*SidecarMigration, error)
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
@@ -903,12 +904,39 @@ func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 // Writes what this device made for a store that left it, and its own cannot take in, into a new folder in dir, an
 // absolute one of this device's (storage.left.export, confirmed): the person's act, for text leaves the sealed store. The
 // status' LeftCount says how much there is. The result's Value is the folder made, "" with nothing to write; its
-// index.jsonl names each change, message, git push and record entry. Nothing on this device changes.
+// index.jsonl names each change, message, git push and record entry. Nothing on this device changes. Where some could not
+// be read, the result is Ok with a Message that says how many are not in the folder.
 func (self *SidecarStorage) ExportLeft(dir string, callback SidecarResultCallback) {
 	go trace(func() {
-		folder, err := self.backend.exportLeft(self.ctx, dir)
-		self.answer(callback, folder, err)
+		left, err := self.backend.exportLeft(self.ctx, dir)
+		result, err := self.resultOf(left.dir, err)
+		if err == nil && result.Ok {
+			result.Message = left.message()
+		}
+		if callback != nil {
+			trace(func() {
+				callback.Result(result, err)
+			})
+		}
 	})
+}
+
+// What an export of a left store wrote: the folder made, "" with nothing to write, and how many items could not be read
+// and so are not in it.
+type sidecarStorageLeft struct {
+	dir       string
+	unwritten int
+}
+
+// What of it the person has to know, "" where all of it is there.
+func (self sidecarStorageLeft) message() string {
+	switch {
+	case self.unwritten <= 0:
+		return ""
+	case self.unwritten == 1:
+		return "1 item could not be read and is not in the folder. Its index.jsonl says why."
+	}
+	return fmt.Sprintf("%d items could not be read and are not in the folder. Its index.jsonl says why.", self.unwritten)
 }
 
 // Gives up the store Import brought back, until the 12 words took it into use: its copy on this device is deleted and

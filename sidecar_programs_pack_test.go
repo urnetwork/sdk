@@ -151,7 +151,7 @@ func TestStorageImportAndLeftExportGoApart(t *testing.T) {
 		if method == sidecarControlMethodStorageImport {
 			return &sidecar.DaemonStorageImportReply{Import: &sidecar.DaemonStorageImportCheck{}, Restored: sidecar.StorageRestoredWords}, nil
 		}
-		return &sidecar.DaemonStorageLeftReply{Dir: "/x/kept"}, nil
+		return &sidecar.DaemonStorageLeftReply{Dir: "/x/kept", Unwritten: 2}, nil
 	}
 	remote.handle = func(_ context.Context, method string, _ json.RawMessage, _ bool) (any, error) {
 		if method != sidecarControlMethodStatus {
@@ -160,9 +160,9 @@ func TestStorageImportAndLeftExportGoApart(t *testing.T) {
 		return true, nil
 	}
 	restored, importErr := storage.importExport(t.Context(), "/x", nil)
-	folder, leftErr := storage.exportLeft(t.Context(), "/x")
-	if err := errors.Join(importErr, leftErr); err != nil || restored != sidecar.StorageRestoredWords || folder != "/x/kept" {
-		t.Fatalf("restored %q, wrote %q: %v", restored, folder, err)
+	left, leftErr := storage.exportLeft(t.Context(), "/x")
+	if err := errors.Join(importErr, leftErr); err != nil || restored != sidecar.StorageRestoredWords || left != (sidecarStorageLeft{dir: "/x/kept", unwritten: 2}) {
+		t.Fatalf("restored %q, wrote %+v: %v", restored, left, err)
 	}
 	if strings.Join(apart, " ") != "storage.import storage.left.export" || remote.opened != 2 || remote.closed != 2 || len(remote.taken()) != 2 {
 		t.Fatalf("apart %v, %d sessions opened, %d closed, %d calls on the shared one", apart, remote.opened, remote.closed, len(remote.taken()))

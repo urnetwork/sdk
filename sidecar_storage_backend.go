@@ -182,10 +182,11 @@ type sidecarControlStorageImportReply struct {
 	Refusal  *sidecarControlStorageRefusal `json:"refusal,omitempty"`
 }
 
-// storage.left.export's reply: the folder it made, or a refusal.
+// storage.left.export's reply: the folder it made and how many items could not be read, or a refusal.
 type sidecarControlStorageLeftReply struct {
-	Dir     string                        `json:"dir,omitempty"`
-	Refusal *sidecarControlStorageRefusal `json:"refusal,omitempty"`
+	Dir       string                        `json:"dir,omitempty"`
+	Unwritten int                           `json:"unwritten,omitempty"`
+	Refusal   *sidecarControlStorageRefusal `json:"refusal,omitempty"`
 }
 
 // The core in this process.
@@ -409,17 +410,17 @@ func (self *sidecarStorageLocalBackend) giveUpImport(ctx context.Context) error 
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageLocalBackend) exportLeft(ctx context.Context, dir string) (string, error) {
-	folder := ""
+func (self *sidecarStorageLocalBackend) exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error) {
+	left := sidecarStorageLeft{}
 	err := self.work(func() error {
 		exported, err := self.local.ExportStorageLeft(ctx, dir, sidecar.SidecarActConfirmed)
 		if err != nil {
 			return sidecarStorageLocalErr(err)
 		}
-		folder = exported.Dir
+		left = sidecarStorageLeft{dir: exported.Dir, unwritten: exported.UnwrittenCount}
 		return nil
 	})
-	return folder, err
+	return left, err
 }
 
 // The core's id of id, nil for nil.
@@ -597,15 +598,15 @@ func (self *sidecarStorageRemoteBackend) giveUpImport(ctx context.Context) error
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageRemoteBackend) exportLeft(ctx context.Context, dir string) (string, error) {
+func (self *sidecarStorageRemoteBackend) exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error) {
 	reply := &sidecarControlStorageLeftReply{}
 	params := &sidecarControlStorageFolderParams{Network: self.network(), Dir: dir}
 	// as long as what is left is large; one cut short leaves a part of it in a folder the app can't name
 	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodStorageLeftExport, params, true, reply); err != nil {
-		return "", err
+		return sidecarStorageLeft{}, err
 	}
 	if err := reply.Refusal.refusal(); err != nil {
-		return "", err
+		return sidecarStorageLeft{}, err
 	}
-	return reply.Dir, nil
+	return sidecarStorageLeft{dir: reply.Dir, unwritten: reply.Unwritten}, nil
 }
