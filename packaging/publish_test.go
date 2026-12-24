@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -94,6 +95,78 @@ func TestRepositoryPackagesFillAnEmptyRepositoryAndFollowIt(t *testing.T) {
 	}
 	if failure := panicMessage(func() { publishSwift([]string{config}, "2026.12.22") }); !strings.Contains(failure, "tag already exists") {
 		t.Errorf("a second publication of the tag: %q", failure)
+	}
+}
+
+// A port version repairs a version that is public: people who name an older
+// commit of the registry keep the files they had, and the next SDK version
+// doesn't take the repair along.
+func TestVcpkgRevisionKeepsEveryVersionBeforeIt(t *testing.T) {
+	isolateCredentials(t)
+	remotes := t.TempDir()
+	config := filepath.Join(remotes, "gitconfig")
+	textFile(config, fmt.Sprintf("[url %q]\n\tinsteadOf = https://github.com/\n", "file://"+remotes+"/"))
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	registry := filepath.Join(remotes, "urnetwork/vcpkg-registry.git")
+	mkdir(registry)
+	git := func(args ...string) string { return string(output(registry, nil, "git", args...)) }
+	git("init", "--quiet", "--bare", "--initial-branch=main")
+	publish := func(version string) {
+		recipes := t.TempDir()
+		jsonWrite(filepath.Join(recipes, "vcpkg/vcpkg.json"), map[string]string{"name": packageName, "version-semver": version})
+		jsonWrite(filepath.Join(recipes, "vcpkg/native.json"), map[string]string{})
+		textFile(filepath.Join(recipes, "vcpkg/portfile.cmake"), "# the port of "+version+"\n")
+		recipesZip := filepath.Join(t.TempDir(), packageName+"-recipes.zip")
+		zipTree(recipes, recipesZip)
+		publishVcpkg([]string{recipesZip}, version)
+	}
+	type entry struct {
+		Version string `json:"version-semver"`
+		Port    int    `json:"port-version"`
+		Tree    string `json:"git-tree"`
+	}
+	index := func() []entry {
+		var versions struct{ Versions []entry }
+		must(json.Unmarshal([]byte(git("show", "main:versions/u-/"+packageName+".json")), &versions))
+		return versions.Versions
+	}
+	const version = "2026.12.22"
+	publish(version)
+	first := index()
+	if failure := panicMessage(func() { publishVcpkgRevision("2026.12.21") }); !strings.Contains(failure, "has version 2026.12.22, not 2026.12.21") {
+		t.Errorf("a revision of another version: %q", failure)
+	}
+	const change = "# a repair\n"
+	textFile(path("packaging/vcpkg-revisions", version+"-1.cmake"), change)
+	publishVcpkgRevision(version)
+	revised := index()
+	if len(revised) != 2 || revised[0].Version != version || revised[0].Port != 1 || revised[1] != first[0] {
+		t.Fatalf("the index after the revision: %+v, before it: %+v", revised, first)
+	}
+	for tree, want := range map[string]string{revised[1].Tree: "# the port of 2026.12.22\n", revised[0].Tree: "# the port of 2026.12.22\n" + change} {
+		if got := git("show", tree+":portfile.cmake"); got != want {
+			t.Errorf("the portfile of %s:\n%s", tree, got)
+		}
+	}
+	// vcpkg refuses a port whose manifest and index disagree
+	if manifest := git("show", revised[0].Tree+":vcpkg.json"); !strings.Contains(manifest, `"port-version": 1`) {
+		t.Errorf("the manifest: %s", manifest)
+	}
+	_, baseline, _ := strings.Cut(git("show", "main:README.md"), "\"baseline\": \"")
+	if named := git("show", baseline[:40]+":versions/baseline.json"); !strings.Contains(named, `"port-version": 1`) {
+		t.Errorf("the README names a commit without the revision: %s", named)
+	}
+	if failure := panicMessage(func() { publishVcpkgRevision(version) }); !strings.Contains(failure, "there is no port version 2 of 2026.12.22") {
+		t.Errorf("a second run: %q", failure)
+	}
+	publish("2026.12.23")
+	next := index()
+	if len(next) != 3 || next[0].Version != "2026.12.23" || next[0].Port != 0 || !slices.Equal(next[1:], revised) {
+		t.Fatalf("the index after the next version: %+v", next)
+	}
+	if got := git("show", "main:ports/"+packageName+"/portfile.cmake"); got != "# the port of 2026.12.23\n" {
+		t.Errorf("the next version took the repair along:\n%s", got)
 	}
 }
 

@@ -169,51 +169,102 @@ func publishVcpkg(artifacts []string, version string) {
 	defer cleanup()
 	recipes := filepath.Join(temp, "recipes")
 	unpackCRecipes(artifacts, recipes)
+	registry := cloneVcpkgRegistry(temp)
+	for _, v := range registry.versions()["versions"] {
+		require(v["version-semver"] != version, "vcpkg version already exists")
+	}
+	port := registry.path("ports", packageName)
+	must(os.RemoveAll(port))
+	copyTree(filepath.Join(recipes, "vcpkg"), port, nil)
+	registry.publish(version, 0)
+}
+
+// publishVcpkgRevision repairs the port of a version that is public already. The
+// version keeps its downloads and gets the next port-version. What changes is in
+// vcpkg-revisions/<version>-<port-version>.cmake, which goes to the end of the
+// public portfile. The next SDK version replaces the whole port, so the repair
+// ends with the version it is for.
+func publishVcpkgRevision(version string) {
+	temp, cleanup := temporary("urnetwork-vcpkg-publish-")
+	defer cleanup()
+	registry := cloneVcpkgRegistry(temp)
+	manifestPath := registry.path("ports", packageName, "vcpkg.json")
+	var manifest map[string]any
+	jsonRead(manifestPath, &manifest)
+	require(manifest["version-semver"] == version, "the vcpkg registry's port has version %v, not %s", manifest["version-semver"], version)
+	last, _ := manifest["port-version"].(float64)
+	revision := int(last) + 1
+	change := path("packaging/vcpkg-revisions", fmt.Sprintf("%s-%d.cmake", version, revision))
+	require(exists(change), "there is no port version %d of %s to publish: %s is missing", revision, version, filepath.Base(change))
+	manifest["port-version"] = revision
+	jsonWrite(manifestPath, manifest)
+	portfile := registry.path("ports", packageName, "portfile.cmake")
+	textFile(portfile, string(read(portfile))+string(read(change)))
+	registry.publish(version, revision)
+}
+
+// vcpkgRegistry is a clone of the registry's repository.
+type vcpkgRegistry struct {
+	work        string
+	environment map[string]string
+}
+
+func cloneVcpkgRegistry(temp string) vcpkgRegistry {
 	repo := env("SDK_VCPKG_REPOSITORY", "urnetwork/vcpkg-registry")
 	require(repositoryName.MatchString(repo), "SDK_VCPKG_REPOSITORY must be owner/repo")
 	self, err := os.Executable()
 	must(err)
-	e := map[string]string{"GIT_ASKPASS": self, "SDK_GIT_ASKPASS": "1", "SDK_GIT_TOKEN_VARIABLE": "SDK_VCPKG_GIT_TOKEN", "GIT_TERMINAL_PROMPT": "0"}
-	work := filepath.Join(temp, "repo")
-	command(temp, e, "git", "clone", "--quiet", "https://github.com/"+repo+".git", work)
-	versionsPath := filepath.Join(work, "versions/u-/"+packageName+".json")
+	r := vcpkgRegistry{filepath.Join(temp, "repo"), map[string]string{"GIT_ASKPASS": self, "SDK_GIT_ASKPASS": "1", "SDK_GIT_TOKEN_VARIABLE": "SDK_VCPKG_GIT_TOKEN", "GIT_TERMINAL_PROMPT": "0"}}
+	command(temp, r.environment, "git", "clone", "--quiet", "https://github.com/"+repo+".git", r.work)
+	return r
+}
+func (r vcpkgRegistry) path(parts ...string) string {
+	return filepath.Join(append([]string{r.work}, parts...)...)
+}
+func (r vcpkgRegistry) versions() map[string][]map[string]any {
 	versions := map[string][]map[string]any{"versions": {}}
-	if exists(versionsPath) {
-		jsonRead(versionsPath, &versions)
+	if p := r.path("versions/u-", packageName+".json"); exists(p) {
+		jsonRead(p, &versions)
 	}
-	for _, v := range versions["versions"] {
-		require(v["version-semver"] != version, "vcpkg version already exists")
+	return versions
+}
+func (r vcpkgRegistry) commit(message string, files ...string) string {
+	command(r.work, r.environment, "git", append([]string{"add", "--"}, files...)...)
+	command(r.work, r.environment, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", message)
+	return strings.TrimSpace(string(output(r.work, r.environment, "git", "rev-parse", "HEAD")))
+}
+
+// publish commits the port as it is in the clone now, adds it to the index and
+// pushes. Every version before it stays in the index, with its own files.
+func (r vcpkgRegistry) publish(version string, portVersion int) {
+	name := version
+	if portVersion > 0 {
+		name = fmt.Sprintf("%s#%d", version, portVersion) // as vcpkg writes it
 	}
-	port := filepath.Join(work, "ports/"+packageName)
-	must(os.RemoveAll(port))
-	copyTree(filepath.Join(recipes, "vcpkg"), port, nil)
-	command(work, e, "git", "add", "--", "ports/"+packageName)
-	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "SDK port "+version)
-	tree := strings.TrimSpace(string(output(work, e, "git", "rev-parse", "HEAD:ports/"+packageName)))
-	versions["versions"] = append([]map[string]any{{"version-semver": version, "port-version": 0, "git-tree": tree}}, versions["versions"]...)
-	jsonWrite(versionsPath, versions)
-	baselinePath := filepath.Join(work, "versions/baseline.json")
+	r.commit("SDK port "+name, "ports/"+packageName)
+	tree := strings.TrimSpace(string(output(r.work, r.environment, "git", "rev-parse", "HEAD:ports/"+packageName)))
+	versions := r.versions()
+	versions["versions"] = append([]map[string]any{{"version-semver": version, "port-version": portVersion, "git-tree": tree}}, versions["versions"]...)
+	versionsFile, baselineFile := "versions/u-/"+packageName+".json", "versions/baseline.json"
+	jsonWrite(r.path(versionsFile), versions)
 	baselines := map[string]map[string]any{"default": {}}
-	if exists(baselinePath) {
-		jsonRead(baselinePath, &baselines)
+	if exists(r.path(baselineFile)) {
+		jsonRead(r.path(baselineFile), &baselines)
 	}
 	if baselines["default"] == nil {
 		baselines["default"] = map[string]any{}
 	}
-	baselines["default"][packageName] = map[string]any{"baseline": version, "port-version": 0}
-	jsonWrite(baselinePath, baselines)
-	command(work, e, "git", "add", "--", "versions/u-/"+packageName+".json", "versions/baseline.json")
-	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "Index SDK "+version)
+	baselines["default"][packageName] = map[string]any{"baseline": version, "port-version": portVersion}
+	jsonWrite(r.path(baselineFile), baselines)
 	// A user names the commit that has the version, so the README can only follow it.
-	baseline := strings.TrimSpace(string(output(work, e, "git", "rev-parse", "HEAD")))
+	baseline := r.commit("Index SDK "+name, versionsFile, baselineFile)
 	readme := vcpkgReadme
 	for placeholder, value := range map[string]string{strings.Repeat("0", 40): baseline, "0.0.1-dev.0": version} {
 		require(strings.Count(readme, placeholder) == 1, "the vcpkg registry's README does not show %s once", placeholder)
 		readme = strings.Replace(readme, placeholder, value, 1)
 	}
-	textFile(filepath.Join(work, "README.md"), readme)
-	command(work, e, "git", "add", "--", "README.md")
-	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "README of SDK "+version)
+	textFile(r.path("README.md"), readme)
+	r.commit("README of SDK "+name, "README.md")
 	// Fast-forward only; concurrent releases cause a push failure, not an overwrite.
-	command(work, e, "git", "push", "origin", "HEAD")
+	command(r.work, r.environment, "git", "push", "origin", "HEAD")
 }

@@ -40,12 +40,17 @@ if(VCPKG_FIXUP_ELF_RPATH OR (VCPKG_TARGET_IS_LINUX AND NOT DEFINED VCPKG_FIXUP_E
 endif()
 `
 
-// The files vcpkg has after it ran our portfile on the archive of one system.
-func installVcpkgPort(t *testing.T, system, archive string) string {
+// The files vcpkg has after it ran our portfile on the archive of one system,
+// with what a later port version of the same release adds to it.
+func installVcpkgPort(t *testing.T, system, archive string, revisions ...string) string {
 	t.Helper()
 	temp := t.TempDir()
 	port, installed := filepath.Join(temp, "port"), filepath.Join(temp, "installed")
-	copyFile("portfile.cmake", filepath.Join(port, "portfile.cmake"))
+	portfile := string(read("portfile.cmake"))
+	for _, name := range revisions {
+		portfile += string(read(filepath.Join("vcpkg-revisions", name+".cmake")))
+	}
+	textFile(filepath.Join(port, "portfile.cmake"), portfile)
 	jsonWrite(filepath.Join(port, "native.json"), cNativeIndex{Assets: []cNativeAsset{{Platform: system + "-arm64", URL: "url", Archive: "archive", SHA512: "sum"}}})
 	run := filepath.Join(temp, "run.cmake")
 	textFile(run, vcpkgPortRun)
@@ -153,5 +158,37 @@ target_link_libraries(consumer PRIVATE urnetwork::sdk)
 				t.Errorf("the program asks for %q, want %s by its name", needed, files["linux"])
 			}
 		})
+	}
+}
+
+// The C++ header of 2026.12.22 has four fields that GCC refuses. Port version 1
+// repairs exactly those, and refuses a header where it doesn't find them: a
+// replacement that changes nothing would go unnoticed.
+func TestVcpkgRevisionRepairsTheHeader(t *testing.T) {
+	requireCMake(t)
+	const fields = "\tstd::optional<BlockOverride> BlockOverride;\n\tstd::optional<RouteOverride> RouteOverride;\n"
+	const repaired = "\tstd::optional<urnet::BlockOverride> BlockOverride;\n\tstd::optional<urnet::RouteOverride> RouteOverride;\n"
+	header := func(first, second string) string {
+		return "struct BlockAction {\n" + first + "\tint64_t list[2]{};\n};\nstruct BlockActionOverride {\n" + second + "};\n"
+	}
+	install := func(text string) string {
+		archive := t.TempDir()
+		textFile(filepath.Join(archive, "include/urnetwork_sdk.hpp"), text)
+		textFile(filepath.Join(archive, "lib", files["darwin"]), "a signed library")
+		writeCMakePackage(archive, "darwin")
+		textFile(filepath.Join(archive, "share", packageName, "copyright"), "the license")
+		return string(read(filepath.Join(installVcpkgPort(t, "darwin", archive, "2026.12.22-1"), "include/urnetwork_sdk.hpp")))
+	}
+	if got := install(header(fields, fields)); got != header(repaired, repaired) {
+		t.Errorf("the installed header:\n%s", got)
+	}
+	for name, text := range map[string]string{
+		"already repaired": header(repaired, repaired),
+		"one struct left":  header(repaired, fields),
+		"a third struct":   header(fields+fields, fields),
+	} {
+		if failure := panicMessage(func() { install(text) }); failure == "" {
+			t.Errorf("%s: the port installs", name)
+		}
 	}
 }

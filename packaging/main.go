@@ -405,6 +405,10 @@ func main() {
 		}
 		if arg == "npm" && dir == "" {
 			publishNpmNames(version)
+		} else if arg == "vcpkg-revision" {
+			require(hasCredential("vcpkg"), "SDK_VCPKG_GIT_TOKEN is not set")
+			publishVcpkgRevision(version)
+			fmt.Println("Published", arg, version)
 		} else {
 			publishRegistry(arg, dir, version)
 		}
