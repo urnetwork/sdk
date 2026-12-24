@@ -146,7 +146,8 @@ func TestMailWebPicturesThatDoNotCome(t *testing.T) {
 
 		// this device has no way out: it says so, and there is nothing to tap
 		box.do(func() { box.pictureLoad = func() (string, error) { return "", nil } })
-		if now := message.act(message.show(1), message.LoadPictures); now.WebPictures != SidecarMailWebPicturesOff {
+		message.act(message.show(1))
+		if now := message.act(message.LoadPictures); now.WebPictures != SidecarMailWebPicturesOff {
 			t.Errorf("without a way out: %q", now.WebPictures)
 		}
 		if message.act(message.LoadPictures); len(testMailHeld(box, &box.pictureLoads)) != 4 {

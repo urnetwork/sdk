@@ -21,6 +21,10 @@ import (
 func requireTestSidecarEnrollment(t *testing.T, local *Sidecar, want sidecar.SidecarEnrollment) {
 	t.Helper()
 	want.Version = sidecar.SidecarEnrollmentVersion
+	if want.Enrolled {
+		// whose tokens these fixtures enroll with
+		want.MemberId = credentialTestUserId
+	}
 	encoded, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)
