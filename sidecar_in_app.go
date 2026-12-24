@@ -140,9 +140,18 @@ func (self *sidecarInAppHost) start(ctx context.Context, args *sidecar.InAppDaem
 		}
 		return nil
 	}
+	putBackMemoryLimit := liftGoMemoryLimit()
 	daemon, err := traceWithReturnError(func() (sidecar.InAppDaemon, error) {
 		return sidecar.StartInAppDaemon(startCtx, args)
 	})
+	if err != nil {
+		putBackMemoryLimit()
+	} else {
+		go func() {
+			<-daemon.Done()
+			putBackMemoryLimit()
+		}()
+	}
 	closed := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
