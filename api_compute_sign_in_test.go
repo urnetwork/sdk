@@ -22,7 +22,12 @@ func newTestComputeSignInApi(t *testing.T, signIn string, ownerSignIn bool, refu
 			_ = json.NewEncoder(w).Encode(map[string]any{"may_buy": signedIn, "owner_sign_in": ownerSignIn && !signedIn})
 		case !signedIn:
 			w.WriteHeader(http.StatusForbidden)
-			_ = json.NewEncoder(w).Encode(map[string]any{"code": refusal, "retry_after_ms": 0})
+			answer := map[string]any{"code": refusal, "retry_after_ms": 0}
+			if ownerSignIn && refusal == "credential_refused" {
+				// the app's own client, whose refusal says it
+				answer["owner_sign_in"] = true
+			}
+			_ = json.NewEncoder(w).Encode(answer)
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]string{"route": r.Method + " " + r.URL.Path})
 		}
@@ -75,6 +80,23 @@ func TestComputeApiSendsTheOwnersSignInWhereApiTakesIt(t *testing.T) {
 		if want := []string{c.route + " Bearer " + device, "GET /compute/tiers Bearer " + device, c.route + " Bearer " + signIn}; !slices.Equal(sent, want) {
 			t.Errorf("%s sent %q, want %q", c.route, sent, want)
 		}
+	}
+}
+
+// The app's own client is no Sidecar's, so api refuses it the plan sheet too and says in the refusal itself whose
+// sign-in it takes: the call then goes once more with that, with no read between.
+func TestComputeApiSendsTheSignInTheRefusalAsksFor(t *testing.T) {
+	networkId := NewId().String()
+	signIn, device := credentialTestNetworkJwt(t, networkId), credentialTestClientJwt(t, networkId, "device")
+	server, api := newTestComputeSignInApi(t, signIn, true, "credential_refused")
+	api.SetByJwt(signIn)
+	installTestDeviceByJwt(t, api, nil, device, nil)
+	if result, err := api.ComputeChargesSync(""); err != nil || result.Json != `{"route":"GET /compute/charges"}`+"\n" {
+		t.Fatalf("%+v, %v", result, err)
+	}
+	seen := server.seen()
+	if len(seen) != 2 || seen[0].authorization != "Bearer "+device || seen[1].path != "/compute/charges" || seen[1].authorization != "Bearer "+signIn {
+		t.Fatalf("sent %+v", seen)
 	}
 }
 

@@ -56,6 +56,8 @@ type ComputeApiError struct {
 	StatusCode   int
 	Code         string
 	RetryAfterMs int64
+	// api takes the network owner's own sign-in in the refused client token's place
+	ownerSignIn bool
 }
 
 func (self *ComputeApiError) Error() string {
@@ -344,9 +346,12 @@ func computeApiResultOf(body []byte, err error) (*ComputeApiResult, error) {
 			refusal := struct {
 				Code         string `json:"code"`
 				RetryAfterMs int64  `json:"retry_after_ms"`
+				OwnerSignIn  bool   `json:"owner_sign_in"`
 			}{}
 			if json.Unmarshal(statusErr.Body, &refusal) == nil && refusal.Code != "" {
-				return nil, &ComputeApiError{StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0)}
+				return nil, &ComputeApiError{
+					StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0), ownerSignIn: refusal.OwnerSignIn,
+				}
 			}
 		}
 		return nil, err
