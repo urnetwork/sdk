@@ -230,6 +230,7 @@ func TestLinuxServiceScript(t *testing.T) {
 	folder := t.TempDir()
 	for name, script := range map[string]string{
 		"dnf":       "echo dnf \"$@\" >> " + folder + "/calls",
+		"zypper":    "echo zypper \"$@\" >> " + folder + "/calls\nexit \"$ZYPPER\"",
 		"systemctl": "echo systemctl \"$@\" >> " + folder + "/calls",
 		// whether the package is installed, and a file's name
 		"rpm": "[ \"$1\" = -q ] && exit \"$MISSING\"\necho urnetwork-daemon-1.x86_64",
@@ -253,11 +254,11 @@ func TestLinuxServiceScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("a package"))
-	missing := "1"
+	missing, zypper := "1", "0"
 	run := func(args ...string) (string, error) {
 		os.Remove(folder + "/calls")
 		command := exec.Command("/bin/sh", append([]string{"-c", linuxServiceInstallScript, "urnetwork-install"}, args...)...)
-		command.Env = []string{"PATH=" + folder, "MISSING=" + missing}
+		command.Env = []string{"PATH=" + folder, "MISSING=" + missing, "ZYPPER=" + zypper}
 		err := command.Run()
 		calls, _ := os.ReadFile(folder + "/calls")
 		return string(calls), err
@@ -279,6 +280,17 @@ func TestLinuxServiceScript(t *testing.T) {
 	missing = "0"
 	if calls, err := run("dnf", file, hex.EncodeToString(sum[:]), "9999999999", ""); err != nil || !strings.HasPrefix(calls, "dnf reinstall -y /var/tmp/urnetwork-install.") {
 		t.Errorf("again: %q %v", calls, err)
+	}
+	// zypper's 106 says that a repository didn't answer, and the package is in; its 4 is a failure
+	for _, test := range []struct {
+		end    string
+		starts bool
+	}{{"0", true}, {"106", true}, {"4", false}} {
+		zypper = test.end
+		calls, err := run("zypper", file, hex.EncodeToString(sum[:]), "9999999999", "")
+		if (err == nil) != test.starts || strings.Contains(calls, "systemctl restart urnetworkd.service") != test.starts || !strings.HasPrefix(calls, "zypper ") {
+			t.Errorf("zypper %s: %q %v", test.end, calls, err)
+		}
 	}
 	calls, err = run("dnf", file, strings.Repeat("0", 64), "9999999999", "")
 	if !errors.Is(linuxServiceRootError(nil, err), errLinuxServiceCheck) || calls != "" {
