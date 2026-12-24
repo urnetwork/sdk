@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
 
+func (self pageControllerListener) AgentSettingsViewChanged() { self() }
+
 func (self pageControllerListener) BurnerHomeChanged() { self() }
 
 func (self pageControllerListener) MailCategoryChanged() { self() }
@@ -143,6 +145,76 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Refresh()
 					case "save":
 						controller.Save(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"agentSettings": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"askRemoveFolder":       {{"path", pageControllerArgText}},
+			"askRevoke":             {{"approval_key", pageControllerArgText}},
+			"cancelReview":          nil,
+			"clearError":            nil,
+			"confirm":               {{"revision", pageControllerArgText}},
+			"loadMoreApprovals":     nil,
+			"loadMoreFolders":       nil,
+			"refresh":               nil,
+			"setDefaultMinutes":     {{"minutes", pageControllerArgInteger}},
+			"setDigest":             {{"on", pageControllerArgBool}, {"day", pageControllerArgInteger}, {"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setFolderQuery":        {{"query", pageControllerArgText}},
+			"setHedge":              {{"hedge", pageControllerArgText}},
+			"setNotifyFirstPass":    {{"notify", pageControllerArgBool}},
+			"setProposalCapMinutes": {{"minutes", pageControllerArgInteger}},
+			"setWhenBusy":           {{"when_busy", pageControllerArgText}},
+			"undo":                  nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentSettingsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askRemoveFolder":
+						controller.AskRemoveFolder(args.text("path"))
+					case "askRevoke":
+						controller.AskRevoke(args.text("approval_key"))
+					case "cancelReview":
+						controller.CancelReview()
+					case "clearError":
+						controller.ClearError()
+					case "confirm":
+						controller.Confirm(args.text("revision"))
+					case "loadMoreApprovals":
+						controller.LoadMoreApprovals()
+					case "loadMoreFolders":
+						controller.LoadMoreFolders()
+					case "refresh":
+						controller.Refresh()
+					case "setDefaultMinutes":
+						controller.SetDefaultMinutes(args.integer("minutes"))
+					case "setDigest":
+						controller.SetDigest(args.bool("on"), int(args.integer("day")), int(args.integer("hour")), int(args.integer("minute")))
+					case "setFolderQuery":
+						controller.SetFolderQuery(args.text("query"))
+					case "setHedge":
+						controller.SetHedge(args.text("hedge"))
+					case "setNotifyFirstPass":
+						controller.SetNotifyFirstPass(args.bool("notify"))
+					case "setProposalCapMinutes":
+						controller.SetProposalCapMinutes(args.integer("minutes"))
+					case "setWhenBusy":
+						controller.SetWhenBusy(args.text("when_busy"))
+					case "undo":
+						controller.Undo()
 					}
 					return nil, nil
 				},

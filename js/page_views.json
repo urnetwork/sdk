@@ -367,6 +367,13 @@
       "showInbox"
     ]
   },
+  "agentSettings": {
+    "unversioned": [
+      "refresh", "clearError", "setHedge", "setWhenBusy", "setDefaultMinutes", "setProposalCapMinutes", "setNotifyFirstPass", "setDigest",
+      "undo", "askRevoke", "askRemoveFolder", "cancelReview", "setFolderQuery", "loadMoreFolders", "loadMoreApprovals"
+    ],
+    "left_out": {"addFolder": "a page is given no folder of this device by its path"}
+  },
   "mentor": { "unversioned": ["refresh", "back"] },
   "agentMentor": { "unversioned": ["refresh", "back"] },
   "reviewer": { "unversioned": ["refresh", "choose", "back"] },

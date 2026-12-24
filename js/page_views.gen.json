@@ -210,6 +210,198 @@
       "accepted_quote"
     ]
   },
+  "agentSettings": {
+    "params": [],
+    "actions": {
+      "askRemoveFolder": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      },
+      "askRevoke": {
+        "params": [
+          {
+            "name": "approval_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelReview": {
+        "params": []
+      },
+      "clearError": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadMoreApprovals": {
+        "params": []
+      },
+      "loadMoreFolders": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setDefaultMinutes": {
+        "params": [
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setDigest": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          },
+          {
+            "name": "day",
+            "kind": "integer"
+          },
+          {
+            "name": "hour",
+            "kind": "integer"
+          },
+          {
+            "name": "minute",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setFolderQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHedge": {
+        "params": [
+          {
+            "name": "hedge",
+            "kind": "text"
+          }
+        ]
+      },
+      "setNotifyFirstPass": {
+        "params": [
+          {
+            "name": "notify",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setProposalCapMinutes": {
+        "params": [
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setWhenBusy": {
+        "params": [
+          {
+            "name": "when_busy",
+            "kind": "text"
+          }
+        ]
+      },
+      "undo": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "can_change",
+      "change_elsewhere",
+      "instructions_byte_count",
+      "instructions_changed_millis",
+      "hedge",
+      "when_busy",
+      "default_minutes",
+      "proposal_cap_minutes",
+      "notify_first_pass",
+      "digest_read",
+      "digest_read.state",
+      "digest_read.stale",
+      "digest_read.can_retry",
+      "digest_read.refreshing",
+      "digest_read.updated_at_millis",
+      "digest_read.error_id",
+      "digest_on",
+      "digest_day",
+      "digest_hour",
+      "digest_minute",
+      "approvals_read",
+      "approvals_read.state",
+      "approvals_read.stale",
+      "approvals_read.can_retry",
+      "approvals_read.refreshing",
+      "approvals_read.updated_at_millis",
+      "approvals_read.error_id",
+      "approvals",
+      "approvals.key",
+      "approvals.repository",
+      "approvals.remote",
+      "approvals.destination",
+      "approvals.target",
+      "approvals.practice",
+      "approvals.standing",
+      "approval_count",
+      "more_approvals",
+      "folders_read",
+      "folders_read.state",
+      "folders_read.stale",
+      "folders_read.can_retry",
+      "folders_read.refreshing",
+      "folders_read.updated_at_millis",
+      "folders_read.error_id",
+      "folders",
+      "folders.path",
+      "folders.state",
+      "folders.file_count",
+      "folders.repository_count",
+      "folders.warning",
+      "folder_count",
+      "more_folders",
+      "review",
+      "review.revision",
+      "review.kind",
+      "review.approval",
+      "review.approval.key",
+      "review.approval.repository",
+      "review.approval.remote",
+      "review.approval.destination",
+      "review.approval.target",
+      "review.approval.practice",
+      "review.approval.standing",
+      "review.path",
+      "undo_setting",
+      "error_setting",
+      "error_id"
+    ]
+  },
   "burnerHome": {
     "params": [],
     "actions": {

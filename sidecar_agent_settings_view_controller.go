@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -217,6 +217,8 @@ type sidecarAgentReview struct {
 }
 
 type sidecarAgentSettingsState struct {
+	// the defaults are not written (sidecarMemberFilesReadOnly)
+	readOnly bool
 	read     sidecarRead
 	defaults *sidecarAgentDefaults
 	// chosen and on its way, nil for none
@@ -241,6 +243,10 @@ type sidecarAgentSettingsState struct {
 
 	errorSetting string
 	errorId      string
+}
+
+func (self *sidecarAgentSettingsState) canChange() bool {
+	return self.defaults != nil && self.defaults.writable && !self.readOnly
 }
 
 // As the page shows it: what is on its way counts already.
@@ -311,12 +317,12 @@ type SidecarAgentSettingsViewController struct {
 
 // Opens Settings > Agents.
 func (self *Sidecar) OpenAgentSettingsViewController(api *Api) *SidecarAgentSettingsViewController {
-	return newSidecarAgentSettingsViewController(self.ctx, newSidecarAgentSettingsSource(self, api), defaultSidecarAgentSettingsViewSettings())
+	return newSidecarAgentSettingsViewController(self.ctx, newSidecarAgentSettingsSource(self, api), sidecarMemberFilesReadOnly, defaultSidecarAgentSettingsViewSettings())
 }
 
-func newSidecarAgentSettingsViewController(ctx context.Context, source sidecarAgentSettingsSource, settings *sidecarAgentSettingsViewSettings) *SidecarAgentSettingsViewController {
+func newSidecarAgentSettingsViewController(ctx context.Context, source sidecarAgentSettingsSource, readOnly bool, settings *sidecarAgentSettingsViewSettings) *SidecarAgentSettingsViewController {
 	self := &SidecarAgentSettingsViewController{settings: settings, source: source}
-	opening := sidecarAgentSettingsState{approvalsShown: settings.PageCount, foldersShown: settings.PageCount}
+	opening := sidecarAgentSettingsState{readOnly: readOnly, approvalsShown: settings.PageCount, foldersShown: settings.PageCount}
 	self.sidecarView = newSidecarView(ctx, settings.view, opening, sidecarViewHooks[sidecarAgentSettingsState]{
 		member: source,
 		left: func(state *sidecarAgentSettingsState) {
@@ -439,8 +445,9 @@ func (self *SidecarAgentSettingsViewController) ClearError() {
 // both copies are paid for.
 func (self *SidecarAgentSettingsViewController) SetHedge(hedge string) {
 	self.do(func() {
-		now := self.current().parallelNow()
-		if now == nil || now.hedge == hedge {
+		state := self.current()
+		now := state.parallelNow()
+		if now == nil || now.hedge == hedge || !state.canChange() {
 			return
 		}
 		if hedge == SidecarAgentHedgeOn {
@@ -513,7 +520,7 @@ func (self *SidecarAgentSettingsViewController) SetDigest(on bool, day int, hour
 func (self *SidecarAgentSettingsViewController) setParallel(setting string, next sidecarAgentParallel, canUndo bool) {
 	state := self.current()
 	now := state.parallelNow()
-	if now == nil || !state.defaults.writable || *now == next || !next.valid() {
+	if now == nil || !state.canChange() || *now == next || !next.valid() {
 		return
 	}
 	before, vault := *now, state.defaults.vault
@@ -540,7 +547,7 @@ func (self *SidecarAgentSettingsViewController) setParallel(setting string, next
 func (self *SidecarAgentSettingsViewController) setDeadlines(setting string, next sidecarAgentDeadlines, canUndo bool) {
 	state := self.current()
 	now := state.deadlinesNow()
-	if now == nil || !state.defaults.writable || *now == next || !next.valid() {
+	if now == nil || !state.canChange() || *now == next || !next.valid() {
 		return
 	}
 	before, vault := *now, state.defaults.vault
