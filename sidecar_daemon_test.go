@@ -304,6 +304,53 @@ func TestSidecarDaemonHoldsThroughARestart(t *testing.T) {
 	}
 }
 
+// Support's form names what keeps this person from their sidecar: also while it starts again, not once it is there, and
+// never another person's.
+func TestSidecarDaemonHelpReason(t *testing.T) {
+	api := testingSidecarDaemonApi(t)
+	jwt := api.GetByJwt()
+	hold := newSidecarDaemon(api, nil, nil, nil, defaultSidecarDaemonTuning(), &testingSidecarDaemonHost{}, nil)
+	defer hold.Close()
+	requires := func(when string, state string, reasonId string) {
+		t.Helper()
+		if snapshot := hold.GetSnapshot(); snapshot.State != state || snapshot.HelpReasonId != reasonId {
+			t.Fatalf("%s: %s with %q", when, snapshot.State, snapshot.HelpReasonId)
+		}
+	}
+	requires("at first", SidecarDaemonStateStarting, "")
+	hold.apply(&sidecarDaemonLook{pending: true})
+	requires("while it starts", SidecarDaemonStateStarting, "")
+	hold.apply(&sidecarDaemonLook{reason: SidecarDaemonReasonNotInstalled, action: SidecarDaemonActionInstall})
+	requires("no ur", SidecarDaemonStateUnavailable, SidecarDaemonReasonNotInstalled)
+	hold.apply(&sidecarDaemonLook{pending: true})
+	requires("it starts again", SidecarDaemonStateStarting, SidecarDaemonReasonNotInstalled)
+	hold.apply(&sidecarDaemonLook{reason: SidecarDaemonReasonLocked, action: SidecarDaemonActionUnlock})
+	requires("locked", SidecarDaemonStateUnavailable, SidecarDaemonReasonLocked)
+
+	// another person's start says nothing of it, nor does nobody's
+	api.SetByJwt(testingNetworkMenuClientToken(t, NewId()))
+	hold.apply(&sidecarDaemonLook{pending: true})
+	requires("another person", SidecarDaemonStateStarting, "")
+	hold.apply(&sidecarDaemonLook{reason: SidecarDaemonReasonRefused})
+	requires("theirs", SidecarDaemonStateUnavailable, SidecarDaemonReasonRefused)
+	api.SetByJwt("")
+	hold.apply(&sidecarDaemonLook{reason: SidecarDaemonReasonSignedOut, action: SidecarDaemonActionSignIn})
+	requires("signed out", SidecarDaemonStateUnavailable, "")
+
+	// with a sidecar there is none, and the next loss starts from none
+	api.SetByJwt(jwt)
+	identity, _ := hold.identity()
+	hold.apply(&sidecarDaemonLook{reason: SidecarDaemonReasonNoDaemon})
+	owner, backend, err := hold.open(identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold.apply(&sidecarDaemonLook{attached: &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity}})
+	if snapshot := hold.GetSnapshot(); snapshot.HelpReasonId != "" || snapshot.Generation != 1 {
+		t.Fatalf("with a sidecar: %+v", snapshot)
+	}
+}
+
 // events answers a cursor and then nothing, as a quiet daemon does, without holding the fake's lock.
 func testingEmptyEvents(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 	return map[string]any{"cursor": "1", "events": []any{}}, nil, request.Method == sidecarControlMethodEvents
