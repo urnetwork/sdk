@@ -124,6 +124,7 @@ func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
 	for _, save := range []sidecar.HarnessSave{
 		sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn, sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline,
 		sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer, sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveDisclosure,
+		sidecar.HarnessSaveAccessRule,
 	} {
 		connect.AssertEqual(t, presence.Check(t.Context(), string(save), "") != nil, true)
 	}

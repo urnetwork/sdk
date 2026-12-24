@@ -695,6 +695,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"bridge": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"addRule":              {{"id", pageControllerArgText}},
 			"closeEndpoints":       nil,
 			"closeEntry":           nil,
 			"closeUse":             {{"id", pageControllerArgInteger}},
@@ -724,6 +725,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addRule":
+						controller.AddRule(args.text("id"))
 					case "closeEndpoints":
 						controller.CloseEndpoints()
 					case "closeEntry":

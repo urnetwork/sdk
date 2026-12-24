@@ -1946,6 +1946,14 @@
   "bridge": {
     "params": [],
     "actions": {
+      "addRule": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "closeEndpoints": {
         "params": []
       },
