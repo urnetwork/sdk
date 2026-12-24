@@ -1376,7 +1376,7 @@ export interface SidecarErasure {
   erased_at_millis?: number;
   eraser_sidecar_id?: string | null;
   holders_known?: boolean;
-  holders?: SidecarErasureHolderList | null;
+  holders?: SidecarErasureHolder[] | null;
 }
 
 export interface SidecarErasureHolder {
@@ -1414,6 +1414,7 @@ export interface SidecarStorageStatus {
   cache_byte_count?: number;
   cache_cap_byte_count?: number;
   queued_count?: number;
+  left_count?: number;
   holder_reachable?: boolean;
   migration_pending?: boolean;
   migration_byte_count?: number;
@@ -1629,7 +1630,7 @@ export interface SidecarFileErasePreview {
   version_count?: number;
   freed_bytes?: number;
   sealed_bytes?: number;
-  holders?: SidecarErasureHolderList | null;
+  holders?: SidecarErasureHolder[] | null;
   unknown_copies?: string;
   code?: string;
   message?: string;
@@ -1644,7 +1645,7 @@ export interface SidecarFileErased {
 
 export interface SidecarErasures {
   ok: boolean;
-  erasures?: SidecarErasureList | null;
+  erasures?: SidecarErasure[] | null;
   unknown_copies?: string;
   code?: string;
   message?: string;
@@ -1671,6 +1672,7 @@ export interface SidecarMigration {
   needs_review?: boolean;
   reviewed?: boolean;
   running?: boolean;
+  notice?: string;
   readmit: SidecarDevice[] | null;
   grace_end_millis?: number;
   code?: string;
