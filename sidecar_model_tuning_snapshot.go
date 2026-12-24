@@ -49,10 +49,17 @@ const (
 	// it goes on by itself at UntilMillis, 0 when that isn't known
 	SidecarTuningPausePlanLimit = "plan_limit"
 	SidecarTuningPauseBalance   = "balance"
+	// the person's own key reached the limit they set for it, or its account's at
+	// the provider
+	SidecarTuningPauseKeyLimit = "key_limit"
 	// the provider refused the model or the credential
 	SidecarTuningPauseRefused = "refused"
 	// the model gave no answer, however often it was asked
 	SidecarTuningPauseOutage = "outage"
+	// a call was lost that may have been paid: nothing asks again until GoOn
+	SidecarTuningPauseLost = "lost"
+	// another tuning runs. This one goes on by itself after it
+	SidecarTuningPauseTurn = "turn"
 	// this computer couldn't go on: its disk is full or ur is locked
 	SidecarTuningPauseComputer = "computer"
 )
@@ -75,6 +82,8 @@ const (
 	SidecarTuningStaleHarness = "harness"
 	// they were last changed on a device the person removed
 	SidecarTuningStaleDevice = "device"
+	// they were last changed by something else that isn't the person's device
+	SidecarTuningStaleOther = "other"
 )
 
 // One setting that differs from the release's.
