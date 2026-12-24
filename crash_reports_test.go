@@ -106,13 +106,13 @@ func crashReportTestPayload(crashCount int, hangCount int, mark int) string {
 			"offsetIntoBinaryTextSegment": 7733064 + n + 1000*mark,
 			"sampleCount":                 1,
 			"binaryName":                  "URnetwork",
-			"address":                     4334493712 + n,
+			"address":                     int64(4334493712) + int64(n),
 			"subFrames": []any{map[string]any{
 				"binaryUUID":                  "5D2B8A8B-1B2C-3D4E-5F60-718293A4B5C6",
 				"offsetIntoBinaryTextSegment": 2048 + n,
 				"sampleCount":                 1,
 				"binaryName":                  "libsystem_kernel.dylib",
-				"address":                     6442450944 + n,
+				"address":                     int64(6442450944) + int64(n),
 			}},
 		}
 	}

@@ -102,8 +102,8 @@ func TestGetDevicesThisDeviceFirst(t *testing.T) {
 			return nil, nil, false
 		}
 		return map[string]any{"devices": []map[string]any{
-			{"sidecar_id": thisId, "name": "phone", "this": true, "state": "live", "admitted_at_ms": 1700000000000},
-			{"sidecar_id": laptopId, "name": "laptop", "state": "stale", "last_change_ms": 1700000009000},
+			{"sidecar_id": thisId, "name": "phone", "this": true, "state": "live", "admitted_at_ms": int64(1700000000000)},
+			{"sidecar_id": laptopId, "name": "laptop", "state": "stale", "last_change_ms": int64(1700000009000)},
 		}}, nil, true
 	}
 	daemon.start()
