@@ -453,8 +453,22 @@ func TestGoAppPageBuilderDownloadsNoMoreThanItSaid(t *testing.T) {
 	}
 }
 
+// An app that came without the compiler says so before anybody tries, and opens no engine for it.
+func TestGoAppPhoneBuilderWithoutToolchain(t *testing.T) {
+	host := &testingGoAppHost{withoutToolchain: true}
+	builder := newGoAppWebBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {})
+	if code := builder.(sidecar.GoAppBuilderLimit).GoAppCannotBuild(); code != sidecar.GoAppCannotBuildTools {
+		t.Errorf("why it builds nothing: %q", code)
+	}
+	if _, err := builder.BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}}); !errors.Is(err, errGoAppNoTools) || host.engine != nil {
+		t.Errorf("the build gave %v, an engine %v", err, host.engine != nil)
+	}
+}
+
 // A browser that can't open an engine at all.
 type testingOldGoAppHost struct{}
+
+func (testingOldGoAppHost) HasGoToolchain() bool { return true }
 
 func (testingOldGoAppHost) OpenGoAppEngine(_ []byte, _ bool, listener GoAppEngineListener) GoAppEngine {
 	listener.Ended(goAppEngineUnsupported)

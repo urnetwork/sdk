@@ -86,6 +86,8 @@ type goAppTools struct {
 	host        GoAppEngineHost
 	idleTimeout time.Duration
 	kept        *goAppKeptFiles
+	// false in an app that came without the compiler
+	hasToolchain bool
 
 	// what the last engine said of the toolchain. A lock of its own, held for no call: the core asks with one of its own held
 	knownLock sync.Mutex
@@ -101,7 +103,10 @@ type goAppTools struct {
 }
 
 func newGoAppTools(host GoAppEngineHost, idleTimeout time.Duration) *goAppTools {
-	return &goAppTools{host: host, idleTimeout: idleTimeout, missingByteCount: -1, kept: &goAppKeptFiles{maxByteCount: goAppKeptMaxByteCount, nameFiles: map[string][]byte{}}}
+	return &goAppTools{
+		host: host, idleTimeout: idleTimeout, hasToolchain: host.HasGoToolchain(), missingByteCount: -1,
+		kept: &goAppKeptFiles{maxByteCount: goAppKeptMaxByteCount, nameFiles: map[string][]byte{}},
+	}
 }
 
 // The engine, for as long as the caller doesn't release it. One that ended is replaced.
@@ -173,6 +178,9 @@ func (self *goAppTools) toolsByteCount() int64 {
 
 // See sidecar.GoAppBuilderLimit.
 func (self *goAppTools) cannotBuild() string {
+	if !self.hasToolchain {
+		return sidecar.GoAppCannotBuildTools
+	}
 	self.knownLock.Lock()
 	defer self.knownLock.Unlock()
 	return self.cannotBuildCode

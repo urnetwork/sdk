@@ -22,6 +22,8 @@ type testingGoAppHost struct {
 	page func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte)
 	// said by the page as it opens
 	toolsByteCount int64
+	// of an app that came without the compiler
+	withoutToolchain bool
 	// what the last engine was opened with
 	pageBytes []byte
 	toolchain bool
@@ -33,6 +35,10 @@ type testingGoAppEngine struct {
 	messages chan []byte
 	closed   chan struct{}
 	once     sync.Once
+}
+
+func (self *testingGoAppHost) HasGoToolchain() bool {
+	return !self.withoutToolchain
 }
 
 func (self *testingGoAppHost) OpenGoAppEngine(page []byte, toolchain bool, listener GoAppEngineListener) GoAppEngine {

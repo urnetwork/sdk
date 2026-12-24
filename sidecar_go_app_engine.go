@@ -33,6 +33,9 @@ const goAppStopTimeout = 900 * time.Millisecond
 
 // What the app gives the sdk for Go apps: hidden web views.
 type GoAppEngineHost interface {
+	// Whether the app came with the Go toolchain, or can find out as ur.io does. Asked once. An app without it runs Go apps
+	// and builds none.
+	HasGoToolchain() bool
 	// Opens a hidden web view with an empty store of its own, loads page and nothing else in it, and passes messages on.
 	// Returns at once; messages sent before the page is ready wait for it. Only an engine opened to build, with toolchain
 	// set, answers the page's own requests for the toolchain's files (goapp/worker.mjs, want). On ur.io page is empty: the
