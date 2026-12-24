@@ -577,6 +577,38 @@ func TestSidecarAppHostOpensOnlyWithAllItNeeds(t *testing.T) {
 	})
 }
 
+// A Sidecar that ended by itself, since its person took a start over back, makes room for another one, which is open once
+// the state directory is free.
+func TestSidecarAppHostOpensAnotherForOneThatEnded(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		first := host.front("online", "")
+		before := host.GetSnapshot()
+		first.platform.settledSet(func() {
+			first.said = newTestAppCore(testAppMemberId, "unenrolled", "")
+			first.said.closed = true
+		})
+		first.tells()
+		if !first.isClosed() || host.app() != nil || host.shell.shows() != nil {
+			t.Fatal("the one that ended is still shown")
+		}
+		connect.AssertEqual(t, host.openCount(), 1)
+		first.finishClose()
+		connect.AssertEqual(t, host.openCount(), 2)
+		second := host.opened("online", "")
+		connect.AssertEqual(t, host.state(), SidecarAppHostOnline)
+		after := host.GetSnapshot()
+		if host.app() != second.owner || after.SessionId <= before.SessionId || after.Instance != before.Instance {
+			t.Fatalf("%+v after %+v", *after, *before)
+		}
+		// neither is set up again: the network has the device it had
+		for _, role := range []*testAppRole{first, second} {
+			if calls := role.called(); strings.Contains(calls, "enroll") {
+				t.Errorf("the host asked %q", calls)
+			}
+		}
+	})
+}
+
 // What each state lets a screen do.
 func TestSidecarAppHostTellsAScreenWhatItMayDo(t *testing.T) {
 	for _, c := range []struct {

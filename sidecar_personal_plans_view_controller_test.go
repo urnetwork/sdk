@@ -593,6 +593,33 @@ func TestSidecarPersonalPlansSignInShowsItsPages(t *testing.T) {
 		sidecarViewSettle()
 		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId}, []any{"", ""})
 
+		// one that a desktop's own browser opens: again while it waits, and never after
+		openedCount, opens := 0, false
+		source.pages = []*sidecarPersonalPlanPage{{openAgain: func() (ok bool) {
+			source.update(func() {
+				openedCount += 1
+				ok = opens
+			})
+			return
+		}}}
+		source.company = make(chan struct{})
+		start(SidecarPersonalPlanChatGpt)
+		connect.AssertEqual(t, []string{testPlanStepKind(vc), vc.GetSnapshot().Step.SignInPageId}, []string{SidecarPersonalPlanStepBrowser, SidecarSignInPageNotOpened})
+		source.update(func() { opens = true })
+		vc.OpenPageAgain()
+		sidecarViewSettle()
+		connect.AssertEqual(t, vc.GetSnapshot().Step.SignInPageId, SidecarSignInPageOpened)
+		source.company <- struct{}{}
+		sidecarViewSettle()
+		vc.OpenPageAgain()
+		sidecarViewSettle()
+		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId, openedCount}, []any{"", "", 2})
+		source.company = nil
+		source.pages = []*sidecarPersonalPlanPage{{open: func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}}}
+
 		// left: it ends, its late answer shows nothing, and another can start
 		start(SidecarPersonalPlanChatGpt)
 		vc.Cancel()

@@ -27,6 +27,11 @@ func (self *sidecarDaemonPhone) reasonOf(err error) (string, string) {
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) unlockErrorOf(err error) string {
+	return SidecarDaemonErrorFailed
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonPhone) canStart() bool {
 	return false
 }

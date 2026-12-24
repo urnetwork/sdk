@@ -128,8 +128,11 @@ type SidecarCloudSetupSnapshot struct {
 	Choice    *SidecarCloudChoice    `json:"choice"`
 	// the network has no store indexer: this machine can hold its storage
 	CanHoldStore bool `json:"can_hold_store"`
-	// this app has a browser to sign in with
+	// this app has a browser to sign in to Google with
 	CanSignIn bool `json:"can_sign_in"`
+	// the page of the sign-in that runs, in the person's own browser (a
+	// SidecarSignInPage* id): in a desktop app alone, which OpenSignInPageAgain is for
+	SignInPageId string `json:"sign_in_page_id"`
 
 	// Google's project once it is picked. AWS names an account as it is made
 	AccountName string `json:"account_name"`
@@ -203,11 +206,14 @@ func (self *sidecarCloudRefusal) Error() string {
 // concurrent use.
 type sidecarCloudSetupViewSource interface {
 	reading(ctx context.Context) (*sidecarCloudSetupReading, error)
-	// whether the app gave a browser to sign in with
-	signsIn() bool
+	// the clouds this app can sign in to in a browser
+	signInCloudIds() []string
 	// opens Google's sign-in, which is the person's time, and answers the projects;
-	// errSidecarCloudLeft when they left it
-	signIn(ctx context.Context) (*sidecarCloudSignIn, error)
+	// errSidecarCloudLeft when they left it. paged hears of a page in the person's own
+	// browser, with what opens it again and whether it opened
+	signIn(ctx context.Context, paged func(open func() bool, opened bool)) (*sidecarCloudSignIn, error)
+	// drops a sign-in that was answered and left without a project
+	leaveSignIn(signInId string)
 	// ends a sign-in with a project, answering its name
 	pickProject(ctx context.Context, signInId string, projectId string) (string, error)
 	// whether the regions of a choice can be compared from here
@@ -228,7 +234,7 @@ type sidecarCloudSetupViewState struct {
 	canHoldStore   bool
 	storeByteCount int64
 	unhosted       bool
-	signsIn        bool
+	signInCloudIds []string
 
 	stepId string
 	choice SidecarCloudChoice
@@ -238,6 +244,7 @@ type sidecarCloudSetupViewState struct {
 	accountName   string
 	signIn        *sidecarCloudSignIn
 	projectSearch string
+	signInPageId  string
 
 	regionsRead sidecarRead
 	comparing   bool
@@ -334,6 +341,8 @@ type SidecarCloudSetupViewController struct {
 	acts    sidecarViewSends
 	// ends the browser's part of a sign-in, nil when none is open
 	cancelSignIn context.CancelFunc
+	// opens its page again, nil while none is open
+	openSignInPage func() bool
 	// the machine to go on with, "" for none
 	resumeKey string
 }
@@ -359,6 +368,9 @@ func newSidecarCloudSetupViewController(
 	self.sidecarView = newSidecarView(ownerCtx, settings, opening, sidecarViewHooks[sidecarCloudSetupViewState]{
 		member: member,
 		left: func(state *sidecarCloudSetupViewState) {
+			if signIn := state.signIn; signIn != nil {
+				go self.source.leaveSignIn(signIn.id)
+			}
 			*state = sidecarCloudSetupViewState{stepId: SidecarCloudSetupCloud}
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 		},
@@ -399,8 +411,8 @@ func (self *SidecarCloudSetupViewController) AddListener(listener SidecarCloudSe
 }
 
 func (self *SidecarCloudSetupViewController) refresh(asked bool) {
-	signsIn := self.source.signsIn()
-	self.change(func(state *sidecarCloudSetupViewState) { state.signsIn = signsIn })
+	signInCloudIds := self.source.signInCloudIds()
+	self.change(func(state *sidecarCloudSetupViewState) { state.signInCloudIds = signInCloudIds })
 	self.reader.ask(asked)
 }
 
@@ -505,6 +517,9 @@ func (self *SidecarCloudSetupViewController) ChooseCloud(cloudId string) {
 			!slices.ContainsFunc(state.offers, func(offer *SidecarCloudOffer) bool { return offer.CloudId == cloudId }) {
 			return
 		}
+		if signIn := state.signIn; signIn != nil && state.choice.CloudId != cloudId {
+			self.source.leaveSignIn(signIn.id)
+		}
 		self.choose(func(state *sidecarCloudSetupViewState) {
 			if state.choice.CloudId != cloudId {
 				state.choice, state.diskChosen = SidecarCloudChoice{CloudId: cloudId}, false
@@ -528,10 +543,11 @@ func (self *SidecarCloudSetupViewController) SignIn() {
 		if state.stepId != SidecarCloudSetupAccount || state.actId != "" {
 			return
 		}
-		signsIn := self.source.signsIn()
+		signInCloudIds := self.source.signInCloudIds()
+		signsIn := slices.Contains(signInCloudIds, SidecarCloudGoogle)
 		self.change(func(state *sidecarCloudSetupViewState) {
 			state.dropNotice()
-			state.signsIn = signsIn
+			state.signInCloudIds = signInCloudIds
 			if !signsIn {
 				state.refused(&sidecarCloudRefusal{id: SidecarCloudErrorNoBrowser})
 				return
@@ -542,21 +558,40 @@ func (self *SidecarCloudSetupViewController) SignIn() {
 		if !signsIn {
 			return
 		}
-		// ends when the page closes, not when it is hidden: the browser hides it. One that was answered and left without a
-		// project lapses in the core.
+		if before := state.signIn; before != nil {
+			self.source.leaveSignIn(before.id)
+		}
+		// ends when the page closes, not when it is hidden: the browser hides it
 		left, cancel := context.WithCancel(self.ctx)
 		self.cancelSignIn = cancel
+		paged := func(open func() bool, opened bool) {
+			self.do(func() {
+				if left.Err() != nil {
+					return
+				}
+				self.openSignInPage = open
+				self.change(func(state *sidecarCloudSetupViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+			})
+		}
 		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (*sidecarCloudSignIn, error) {
 			ctx, end := context.WithCancel(ctx)
 			defer end()
 			defer context.AfterFunc(left, end)()
-			return self.source.signIn(ctx)
+			return self.source.signIn(ctx, paged)
 		}, func(signIn *sidecarCloudSignIn, err error) {
 			gaveUp := left.Err() != nil
 			cancel()
-			self.cancelSignIn = nil
+			self.cancelSignIn, self.openSignInPage = nil, nil
+			if signIn != nil {
+				if gaveUp {
+					self.source.leaveSignIn(signIn.id)
+				} else {
+					// what it answered goes with the page
+					context.AfterFunc(self.ctx, func() { self.source.leaveSignIn(signIn.id) })
+				}
+			}
 			self.change(func(state *sidecarCloudSetupViewState) {
-				state.actId = ""
+				state.actId, state.signInPageId = "", SidecarSignInPageNone
 				switch {
 				case gaveUp, err == errSidecarCloudLeft:
 				case err == nil:
@@ -569,6 +604,23 @@ func (self *SidecarCloudSetupViewController) SignIn() {
 	})
 }
 
+// Opens the page of the sign-in that runs once more, for a person who closed it or
+// whose browser never showed it.
+func (self *SidecarCloudSetupViewController) OpenSignInPageAgain() {
+	self.do(func() {
+		if open := self.openSignInPage; open != nil {
+			go func() {
+				opened := open()
+				self.do(func() {
+					if self.openSignInPage != nil {
+						self.change(func(state *sidecarCloudSetupViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+					}
+				})
+			}()
+		}
+	})
+}
+
 // Leaves Google's sign-in, with what it answered.
 func (self *SidecarCloudSetupViewController) CancelSignIn() {
 	self.do(func() {
@@ -576,11 +628,12 @@ func (self *SidecarCloudSetupViewController) CancelSignIn() {
 			self.cancelSignIn()
 			return
 		}
-		self.change(func(state *sidecarCloudSetupViewState) {
-			if state.actId == "" {
-				state.signIn, state.projectSearch = nil, ""
-			}
-		})
+		state := self.current()
+		if state.signIn == nil || state.actId != "" {
+			return
+		}
+		self.source.leaveSignIn(state.signIn.id)
+		self.change(func(state *sidecarCloudSetupViewState) { state.signIn, state.projectSearch = nil, "" })
 	})
 }
 
@@ -771,6 +824,15 @@ func (self *SidecarCloudSetupViewController) Create(priceVersion int64) {
 		if priced == nil || state.priceVersion != priceVersion || state.stepId != SidecarCloudSetupPlace || state.actId != "" || state.machine != nil {
 			return
 		}
+		if cloudId := state.choice.CloudId; cloudId == SidecarCloudAmazon && !slices.Contains(self.source.signInCloudIds(), cloudId) {
+			// its console makes the machine and answers in a browser: without one it would
+			// stand begun, with nothing that ends it
+			self.change(func(state *sidecarCloudSetupViewState) {
+				state.dropNotice()
+				state.refused(&sidecarCloudRefusal{id: SidecarCloudErrorNoBrowser})
+			})
+			return
+		}
 		self.prices.drop()
 		self.compare.drop()
 		self.change(func(state *sidecarCloudSetupViewState) {
@@ -907,7 +969,8 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 		Offers:        NewSidecarCloudOfferList(),
 		Choice:        &choice,
 		CanHoldStore:  state.canHoldStore,
-		CanSignIn:     state.signsIn,
+		CanSignIn:     slices.Contains(state.signInCloudIds, SidecarCloudGoogle),
+		SignInPageId:  state.signInPageId,
 		AccountName:   state.accountName,
 		Projects:      NewSidecarCloudProjectList(),
 		ProjectsIn:    state.signIn != nil,
