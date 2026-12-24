@@ -48,7 +48,7 @@ func (self *sidecarBridgePageSource) list(ctx context.Context) ([]byte, error) {
 	}
 	list, err := listeners.AppList(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, sidecarBridgePageError(err)
 	}
 	return json.Marshal(sidecarBridgePageList(list))
 }

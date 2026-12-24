@@ -10,6 +10,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -47,6 +49,28 @@ func TestSidecarBridgePageListsWhatABrowserMayUse(t *testing.T) {
 	if len(list.Devices) != 2 || !list.Devices[1].Entries[1].Openable || !list.Devices[1].Entries[3].Ask {
 		t.Fatal("the core's own answer was changed")
 	}
+}
+
+// The network's lists were there, and their view ended: the page hides them and says that Bridge isn't available, where
+// a read that only failed would keep the last list.
+func TestSidecarBridgePageHidesTheListsOfAViewThatIsOver(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestBridgeSource(testBridgeList(`{"sidecar":"server","whose":"tagged","online":true,"entries":[]}`))
+		view := openTestBridgeView(t, ownerCtx, source)
+		if read := view.GetSnapshot().Read; read.State != SidecarReadContent {
+			t.Fatalf("read as %+v", read)
+		}
+		source.set(true, func(source *testBridgeSource) {
+			source.listErr = sidecarBridgePageError(fmt.Errorf("the lists: %w", sidecar.ErrListenersViewOver))
+		})
+		sidecarViewSettle()
+		if read := view.GetSnapshot().Read; read.State != SidecarReadUnavailable || len(view.devices.rows) != 0 {
+			t.Fatalf("read as %+v with %d devices", read, len(view.devices.rows))
+		}
+		if err := errors.New("no answer"); sidecarBridgePageError(err) != err {
+			t.Fatal("a read that failed is not a view that is over")
+		}
+	})
 }
 
 func TestSidecarBridgePageAddsNoRule(t *testing.T) {
