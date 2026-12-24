@@ -126,6 +126,8 @@ type sidecarControlNetworkStatus struct {
 	KeptDevices []*sidecarControlKeptDevice `json:"kept_devices"`
 	// how far a new device's check of the network's log is, nil for none (sidecar_team_checking_source.go)
 	ConfigChecking *sidecarControlConfigChecking `json:"config_checking,omitempty"`
+	// why none of them can come back now, "" where one can: the daemon's own word (sidecarDaemonTakeBackRefusal)
+	TakeBackState string `json:"take_back_state"`
 }
 
 // One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.

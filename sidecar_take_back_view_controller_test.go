@@ -65,13 +65,13 @@ func TestSidecarTakeBackSaysWhatIsLostFirst(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		words := testRecoveryWords(t, 7)
 		source := &testTakeBackSource{
-			read:   &sidecarTakeBackRead{startedAtMillis: 1000, losesAll: true, hasCodeField: true},
+			read:   &sidecarTakeBackRead{startedAtMillis: 1000, losesSince: true, hasCodeField: true},
 			result: &SidecarResult{Ok: true, Value: "the old device"},
 		}
 		view := openTestTakeBackView(ownerCtx, source)
 		snapshot := view.GetSnapshot()
 		connect.AssertEqual(t, snapshot.StartedAtMillis, int64(1000))
-		connect.AssertEqual(t, snapshot.LosesAll, true)
+		connect.AssertEqual(t, []bool{snapshot.LosesSince, snapshot.Stored, snapshot.Unread}, []bool{true, false, false})
 		connect.AssertEqual(t, []bool{snapshot.HasPassField, snapshot.HasCodeField, snapshot.CanTakeBack}, []bool{false, true, true})
 
 		// no field for a pass, so none is tried
@@ -88,6 +88,47 @@ func TestSidecarTakeBackSaysWhatIsLostFirst(t *testing.T) {
 		connect.AssertEqual(t, source.tried, []string{"code " + words})
 		shown := sidecarTestJson(t, snapshot)
 		connect.AssertEqual(t, slices.ContainsFunc(strings.Fields(words), func(word string) bool { return strings.Contains(shown, `"`+word) }), false)
+		view.Close()
+	})
+}
+
+// Nothing is deleted to go back: what this device stored since stands in the way, and so does what can't be read.
+func TestSidecarTakeBackLeavesWhatWasStoredSince(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		words := []byte(testRecoveryWords(t, 7))
+		source := &testTakeBackSource{result: &SidecarResult{Code: SidecarCodeTakeBackStored}}
+		read := func(change func(read *sidecarTakeBackRead)) {
+			now := &sidecarTakeBackRead{startedAtMillis: 1000, hasCodeField: true}
+			change(now)
+			source.set(func() { source.read = now })
+		}
+		read(func(read *sidecarTakeBackRead) { read.stored = true })
+		view := openTestTakeBackView(ownerCtx, source)
+		for _, unread := range []bool{false, true} {
+			snapshot := view.GetSnapshot()
+			connect.AssertEqual(t, []bool{snapshot.Stored, snapshot.Unread, snapshot.CanTakeBack}, []bool{!unread, unread, false})
+			connect.AssertEqual(t, snapshot.StartedAtMillis, int64(1000))
+			view.TakeBackWithCode(words)
+			sidecarViewSettle()
+			connect.AssertEqual(t, len(source.tried), 0)
+			read(func(read *sidecarTakeBackRead) { read.unread = true })
+			view.Refresh()
+			sidecarViewSettle()
+		}
+
+		// it was empty as the page looked, and mail came in before the act: the page says so, and asks no more
+		read(func(read *sidecarTakeBackRead) {})
+		view.Refresh()
+		sidecarViewSettle()
+		connect.AssertEqual(t, view.GetSnapshot().CanTakeBack, true)
+		view.TakeBackWithCode(words)
+		read(func(read *sidecarTakeBackRead) { read.stored = true })
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		connect.AssertEqual(t, len(source.tried), 1)
+		connect.AssertEqual(t, snapshot.StateId, SidecarTakeBackChoose)
+		connect.AssertEqual(t, []bool{snapshot.Stored, snapshot.CanTakeBack}, []bool{true, false})
+		connect.AssertEqual(t, snapshot.ErrorId, "")
 		view.Close()
 	})
 }

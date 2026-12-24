@@ -6,9 +6,9 @@
 //
 //	what is kept  GetKeptDevices, and on a desktop SidecarDaemonSnapshot.TakeBackCode and TakeBackPass, which are there
 //	              while no Sidecar is attached too. Nothing is kept once the start over stands
-//	the act       the person's own, with the old device's recovery code or the pass it had. What this device stored in the
-//	              network since the start over goes with the new device, on Community everything the new device holds, mail
-//	              that arrived since included. A screen says so before it asks
+//	the act       the person's own, with the old device's recovery code or the pass it had. The new device goes with its keys.
+//	              A storage of its own that holds anything stands in the way: nothing is deleted to go back (owner decision
+//	              1245)
 //	after it      the network opens again as the old device, in another Sidecar: SidecarAppHost's next session, or
 //	              SidecarDaemon's next Generation
 //
@@ -33,10 +33,13 @@ const (
 	SidecarCodeTakeBackNothingKept = "TAKE_BACK_NOTHING_KEPT"
 	// The new device was let in, so the start over stands.
 	SidecarCodeTakeBackAdmitted = "TAKE_BACK_ADMITTED"
-	// Whether it was let in can't be told now: the call may be made again once the device is online.
+	// Whether it was let in, or has stored anything, can't be told now: the call may be made again once the device is
+	// online.
 	SidecarCodeTakeBackUnchecked = "TAKE_BACK_UNCHECKED"
 	// The new device has cloud computers or servers that nothing could stop once it is gone: the person removes them first.
 	SidecarCodeTakeBackMachines = "TAKE_BACK_MACHINES"
+	// The new device's own storage holds something, which would go with its keys.
+	SidecarCodeTakeBackStored = "TAKE_BACK_STORED"
 	// The old device was revoked meanwhile.
 	SidecarCodeTakeBackRevoked = "TAKE_BACK_REVOKED"
 	// The pass is not the one the old device had, or that one is another member's.
@@ -206,6 +209,8 @@ func sidecarTakeBackCode(err error) string {
 		return SidecarCodeTakeBackAdmitted
 	case errors.Is(err, sidecar.ErrSidecarStartOverUnchecked):
 		return SidecarCodeTakeBackUnchecked
+	case errors.Is(err, sidecar.ErrSidecarStartOverStored):
+		return SidecarCodeTakeBackStored
 	case errors.Is(err, sidecar.ErrSidecarStartOverMachines):
 		return SidecarCodeTakeBackMachines
 	case errors.Is(err, sidecar.ErrSidecarStartOverRevoked):

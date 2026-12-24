@@ -158,6 +158,9 @@ type SidecarDaemonSnapshot struct {
 	// had (TakeBackStartOverWithCode, TakeBackStartOverWithPass). In whatever State; as of the last look.
 	TakeBackCode bool `json:"take_back_code"`
 	TakeBackPass bool `json:"take_back_pass"`
+	// Why it can't come back now, whatever opens it: TAKE_BACK_STORED where this computer has stored new things since,
+	// which would be lost, and TAKE_BACK_UNCHECKED where that can't be told. "" where nothing stands in the way.
+	TakeBackRefusal string `json:"take_back_refusal"`
 	// With Reason locked: which store holds ur's key, as ur status names it: key_file for a file of ur's own.
 	KeyStore string `json:"key_store"`
 	// With Reason locked: what keeps ur from that store, one of SidecarDaemonKeyStoreWait's, "" for nothing.
@@ -316,6 +319,8 @@ type sidecarDaemonLook struct {
 	// what opens the old devices that the daemon keeps
 	takeBackCode bool
 	takeBackPass bool
+	// and why they can't come back now
+	takeBackRefusal string
 	// attached, with an empty reason
 	attached *sidecarDaemonAttached
 	// the background switch, nil where the daemon did not say
@@ -908,9 +913,12 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		return &sidecarDaemonLook{reason: reason, action: SidecarDaemonActionRetry, daemonVersion: daemonVersion}
 	}
 	look := &sidecarDaemonLook{answered: true, daemonVersion: status.Version}
-	for _, device := range status.keptDevicesOf(newId(identity.networkId).String()) {
-		look.takeBackCode = look.takeBackCode || device.CodeOpens
-		look.takeBackPass = look.takeBackPass || device.PassOpens
+	if row := status.networkOf(newId(identity.networkId).String()); row != nil {
+		for _, device := range row.KeptDevices {
+			look.takeBackCode = look.takeBackCode || device.CodeOpens
+			look.takeBackPass = look.takeBackPass || device.PassOpens
+		}
+		look.takeBackRefusal = sidecarDaemonTakeBackRefusal(row.TakeBackState)
 	}
 	look.reason, look.action = sidecarDaemonStatusReason(backend, status, newId(identity.networkId))
 	if look.reason == SidecarDaemonReasonNoSidecar {
@@ -922,7 +930,7 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 	case identity.other(&enrollment):
 		// whatever its state, that is the other person's to know, and the old devices it keeps are theirs
 		look.reason, look.action = SidecarDaemonReasonOtherSignIn, ""
-		look.takeBackCode, look.takeBackPass = false, false
+		look.takeBackCode, look.takeBackPass, look.takeBackRefusal = false, false, ""
 		return look
 	case look.reason == SidecarDaemonReasonLocked:
 		// one that names nobody while it is locked waits to be opened
@@ -1262,7 +1270,7 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 			snapshot.DaemonVersion = look.daemonVersion
 		}
 		snapshot.InApp = self.settings.InApp && self.host.isInApp()
-		snapshot.TakeBackCode, snapshot.TakeBackPass = look.takeBackCode, look.takeBackPass
+		snapshot.TakeBackCode, snapshot.TakeBackPass, snapshot.TakeBackRefusal = look.takeBackCode, look.takeBackPass, look.takeBackRefusal
 		if look.background != nil && snapshot.Busy != SidecarDaemonActionBackground {
 			// one that crossed a change is read again: SetBackground looks once more after it
 			snapshot.Background = *look.background

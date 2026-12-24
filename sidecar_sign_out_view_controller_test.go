@@ -466,10 +466,54 @@ func TestSidecarSignOutAsksWhereItCantTellWhatIsLost(t *testing.T) {
 		source = &testSignOutSource{now: testSignOutRead(SidecarSignOutStorageNone), wait: 10 * time.Second}
 		view = openTestSignOutView(t, ownerCtx, source)
 		view.AskIfAnythingIsLost()
-		time.Sleep(time.Second)
+		time.Sleep(100 * time.Millisecond)
 		view.Ask()
+		time.Sleep(100 * time.Millisecond)
+		connect.AssertEqual(t, view.GetSnapshot().StepId, SidecarSignOutStepReading)
 		connect.AssertEqual(t, view.step(), SidecarSignOutStepAsk)
 		connect.AssertEqual(t, source.called(), "read")
+		view.Close()
+	})
+}
+
+// Whoever loses nothing sees no question come and go, but a sign-out that takes long says that it works.
+func TestSidecarSignOutThatLosesNothingIsQuiet(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		type look struct {
+			at     time.Duration
+			stepId string
+		}
+		for _, run := range []struct {
+			wait  time.Duration
+			looks []look
+		}{
+			{wait: 300 * time.Millisecond, looks: []look{{200 * time.Millisecond, SidecarSignOutStepNone}, {500 * time.Millisecond, SidecarSignOutStepNone}, {800 * time.Millisecond, SidecarSignOutStepDone}}},
+			{wait: 900 * time.Millisecond, looks: []look{{950 * time.Millisecond, SidecarSignOutStepNone}, {1100 * time.Millisecond, SidecarSignOutStepSigningOut}, {2 * time.Second, SidecarSignOutStepDone}}},
+			{wait: 3 * time.Second, looks: []look{{900 * time.Millisecond, SidecarSignOutStepNone}, {2 * time.Second, SidecarSignOutStepReading}, {4 * time.Second, SidecarSignOutStepSigningOut}, {7 * time.Second, SidecarSignOutStepDone}}},
+		} {
+			source := &testSignOutSource{now: testSignOutRead(SidecarSignOutStorageNone), wait: run.wait}
+			view := openTestSignOutView(t, ownerCtx, source)
+			synctest.Wait()
+			view.AskIfAnythingIsLost()
+			started := time.Now()
+			for _, look := range run.looks {
+				time.Sleep(look.at - time.Since(started))
+				synctest.Wait()
+				connect.AssertEqual(t, view.GetSnapshot().StepId, look.stepId)
+			}
+			view.Close()
+		}
+
+		// a failure that shows stays in sight while it is tried again
+		source := &testSignOutSource{now: testSignOutRead(SidecarSignOutStorageNone), err: errSidecarSignOutNotOpen}
+		view := openTestSignOutView(t, ownerCtx, source)
+		view.AskIfAnythingIsLost()
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepFailed)
+		source.set(func() { source.err, source.wait = nil, 500*time.Millisecond })
+		view.TryAgain()
+		synctest.Wait()
+		connect.AssertEqual(t, view.GetSnapshot().StepId, SidecarSignOutStepReading)
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepDone)
 		view.Close()
 	})
 }
