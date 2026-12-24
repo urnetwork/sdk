@@ -128,7 +128,8 @@ final class Measure: ObservableObject {
     }
 
     /// Starts the endless program and leaves it running, or ends it. For Instruments: what the web engine's process takes, and
-    /// that nothing goes on after the end.
+    /// that nothing goes on after the end. The URnetwork app closes the web view with the stop; here it goes five seconds
+    /// later, which shows whether the stop alone ends the program.
     func hold() {
         if let held {
             held.send(["type": "stop"])

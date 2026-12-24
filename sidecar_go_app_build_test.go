@@ -155,6 +155,43 @@ func TestGoAppToolsReplacesALostEngine(t *testing.T) {
 	}
 }
 
+// A build that waits for its turn as another one is stopped goes on with the next engine.
+func TestGoAppToolsOutliveAnotherBuildsStop(t *testing.T) {
+	var runId *int
+	host := &testingGoAppHost{page: func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		switch {
+		case head.Type == "tool" && head.Module == "endless":
+			runId = head.Run
+		case head.Type == "stop":
+			engine.say(&goAppMessageHead{Type: "ended", Run: runId, Reason: "stopped"}, nil)
+		default:
+			engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "exited", Code: json.RawMessage("0"), Outputs: json.RawMessage("[]")}, nil)
+		}
+	}}
+	tools := newGoAppTools(host, time.Hour)
+	engines := []*testingGoAppEngine{}
+	err := tools.use(func(engine *goAppWebEngine) error {
+		engines = append(engines, host.engine)
+		if len(engines) == 1 {
+			stopped, cancel := context.WithCancel(testingGoAppContext(t))
+			cancel()
+			if _, err := engine.runTool(stopped, &goAppTool{module: "endless"}); !errors.Is(err, context.Canceled) {
+				t.Errorf("the stopped build: %v", err)
+			}
+		}
+		_, err := engine.runTool(testingGoAppContext(t), &goAppTool{module: "other"})
+		return err
+	})
+	if err != nil || len(engines) != 2 || engines[0] == engines[1] {
+		t.Errorf("the other build: %v, with %d engines", err, len(engines))
+	}
+	select {
+	case <-engines[0].closed:
+	default:
+		t.Error("the stopped program's web view stays")
+	}
+}
+
 func TestGoAppKeptFilesHaveACeiling(t *testing.T) {
 	kept := &goAppKeptFiles{maxByteCount: 10, nameFiles: map[string][]byte{}}
 	kept.put("a", make([]byte, 4))

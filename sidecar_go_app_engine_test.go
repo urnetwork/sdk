@@ -255,7 +255,7 @@ func TestGoAppRunsWithCalls(t *testing.T) {
 	}
 }
 
-// Ending the context stops a program that never yields: the page is asked, and the engine is used again.
+// Ending the context stops a program that never yields: the page is asked, and the engine closed.
 func TestGoAppStopIsAskedOfThePage(t *testing.T) {
 	stopErr := errors.New("the person stopped it")
 	var runId *int
@@ -264,9 +264,6 @@ func TestGoAppStopIsAskedOfThePage(t *testing.T) {
 		case "start":
 			runId = head.Run
 			engine.say(&goAppMessageHead{Type: "started", Run: head.Run, Areas: json.RawMessage(`[]`)}, nil)
-			if string(content) == "ends" {
-				engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "exited", Code: json.RawMessage("0")}, nil)
-			}
 		case "stop":
 			engine.say(&goAppMessageHead{Type: "ended", Run: runId, Reason: "stopped"}, nil)
 			// the page says so also when nothing ran
@@ -280,9 +277,11 @@ func TestGoAppStopIsAskedOfThePage(t *testing.T) {
 	if !errors.Is(err, stopErr) {
 		t.Fatalf("a stopped app answered %v", err)
 	}
-	end, err := engine.runApp(testingGoAppContext(t), &goAppRun{file: []byte("ends")})
-	if err != nil || end.reason != "exited" {
-		t.Fatalf("the next app answered %+v, %v", end, err)
+	// WebKit lets the program run on, so the web view goes too
+	select {
+	case <-host.engine.closed:
+	default:
+		t.Error("the engine is still open")
 	}
 }
 
