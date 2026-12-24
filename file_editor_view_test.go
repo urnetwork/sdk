@@ -161,6 +161,42 @@ func TestFileViewOpensOnlyADraftThatStands(t *testing.T) {
 	}
 }
 
+// An error of a build opens its file at the line, unless the person has a draft of
+// the file to choose from; what they choose then opens there too.
+func TestFileViewOpensAtALine(t *testing.T) {
+	for _, one := range []struct {
+		name   string
+		cards  string
+		line   int
+		opens  bool
+		cursor int
+	}{
+		{"line", `{"cards":[{"path":"a.md"}]}`, 2, true, 4},
+		{"past the end", `{"cards":[{"path":"a.md"}]}`, 9, true, 8},
+		{"no line", `{"cards":[{"path":"a.md"}]}`, 0, true, 0},
+		{"a draft", `{"cards":[{"path":"a.md","draft_ids":["draft"]}]}`, 2, false, 4},
+		{"two files", `{"cards":[{"path":"a.md"},{"path":"a.md"}]}`, 2, false, 4},
+	} {
+		t.Run(one.name, func(t *testing.T) {
+			view, source := newTestFileView(t)
+			view.Back(false)
+			source.waitView(t, view, func(now *FileEditorView) bool { return now.Closed })
+			source.cards.Store(&one.cards)
+			source.text.Store("a😀\nbcd\nef")
+			close(source.allowOpen)
+			view.ShowLine("a.md", "agent", one.line)
+			shown := source.waitView(t, view, func(now *FileEditorView) bool { return !now.Busy })
+			connect.AssertEqual(t, shown.File != nil, one.opens)
+			connect.AssertEqual(t, shown.Cards != nil, !one.opens)
+			if !one.opens {
+				view.Choose("a.md", "")
+				source.waitView(t, view, func(now *FileEditorView) bool { return now.File != nil })
+			}
+			connect.AssertEqual(t, view.GetText().Cursor, one.cursor)
+		})
+	}
+}
+
 func TestFileViewShowsWhatTheOtherChanged(t *testing.T) {
 	view, source := newTestFileView(t)
 	close(source.allowDraft)
