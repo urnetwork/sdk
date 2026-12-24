@@ -35,6 +35,16 @@ type pageControllerPresenceChange struct {
 	PresenceStep *pageControllerPresenceStep `json:"presence_step"`
 }
 
+// Whether the page has words for what a passkey would confirm. One that it can't name is refused, and asks nothing.
+func pagePresenceNames(save string) bool {
+	switch sidecar.HarnessSave(save) {
+	case "", sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn,
+		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline:
+		return true
+	}
+	return false
+}
+
 type pageControllerPresenceStep struct {
 	sidecar.PagePresenceStep
 	Save string `json:"save,omitempty"`
@@ -46,6 +56,9 @@ func (self *pageControllerPresence) Held() bool {
 }
 
 func (self *pageControllerPresence) Check(ctx context.Context, save string) sidecar.SidecarPresenceCheck {
+	if !pagePresenceNames(save) {
+		return nil
+	}
 	approvals, err := self.approvals()
 	if err != nil {
 		return nil
