@@ -603,7 +603,7 @@ type memoryBrake struct {
 	headroomReturnDemand            bool
 	headroomReturnReservedByteCount ByteCount
 	headroomReturnReservedTime      time.Time
-	// the last sample that left the cap off its floor
+	// the last sample that left the cap a step or more above its floor
 	headroomRoomTime time.Time
 
 	state       atomic.Uint32
