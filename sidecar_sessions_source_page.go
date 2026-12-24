@@ -27,6 +27,16 @@ func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (
 	}
 }
 
+// See sidecarSessionsHarnessSource. The page opens such a session as a whole thread, which says why it can't.
+func sidecarSessionsDevicesDeniedByOf(owner *Sidecar, member sidecarViewMember) func() string {
+	return nil
+}
+
+// See sidecarSessionsHarnessSource. The page's harness is its own.
+func sidecarSessionsFilesElsewhereOf(owner *Sidecar) func() bool {
+	return nil
+}
+
 // See sidecarSessionsHarness.
 func (self *sidecarSessionsPageHarness) deviceId() string {
 	if identity := self.core.Identity(); identity != nil {
@@ -117,15 +127,6 @@ func (self *sidecarSessionsPageHarness) elsewhere(ctx context.Context) ([]sideca
 		return nil, err
 	}
 	return sidecarSessionsElsewhereOf(answer), nil
-}
-
-// The page opens a device's session itself, and says then why it can't.
-func sidecarSessionsDevicesDeniedBy(owner *Sidecar, member sidecarViewMember) string {
-	return ""
-}
-
-func sidecarSessionsFilesElsewhere(owner *Sidecar) bool {
-	return false
 }
 
 // See sidecarSessionsHarness. The page opens such a session itself, as a whole thread, by the row's harness, agent and

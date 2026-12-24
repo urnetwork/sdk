@@ -21,19 +21,15 @@ type sidecarSessionsOpenedHarness struct {
 	harness *SidecarHarness
 	// who the search and a joined session are for, as the app is signed in
 	person sidecarViewPerson
-	// nil where the app names nobody
 	member sidecarViewMember
 	// the most characters of a joined message kept
 	messageCharCount int
 }
 
 func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (sidecarSessionsHarness, error) {
-	person := sidecarViewPerson{}
-	signedIn, ok := member.(*sidecarViewSignedIn)
-	if ok {
-		person = signedIn.person
-	} else {
-		member = nil
+	person, joins := sidecarViewPerson{}, sidecarViewMember(nil)
+	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
+		person, joins = signedIn.person, member
 	}
 	messageCharCount := defaultSidecarSessionsSettings().JoinMessageCharCount
 	return func() (sidecarSessionsHarness, error) {
@@ -41,7 +37,36 @@ func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (
 		if harness == nil {
 			return nil, errSidecarSessionsNoHarness
 		}
-		return &sidecarSessionsOpenedHarness{owner: owner, harness: harness, person: person, member: member, messageCharCount: messageCharCount}, nil
+		return &sidecarSessionsOpenedHarness{owner: owner, harness: harness, person: person, member: joins, messageCharCount: messageCharCount}, nil
+	}
+}
+
+// See sidecarSessionsHarnessSource.
+func sidecarSessionsDevicesDeniedByOf(owner *Sidecar, member sidecarViewMember) func() string {
+	signedIn, ok := member.(*sidecarViewSignedIn)
+	if !ok {
+		return nil
+	}
+	return func() string {
+		listJson, err := owner.RemoteHarnesses().ListForMember(signedIn.person.memberId.String())
+		if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
+			return SidecarErrorUnsupported
+		}
+		listed := struct {
+			DevicesDeniedBy string `json:"devices_denied_by"`
+		}{}
+		if err != nil || json.Unmarshal([]byte(listJson), &listed) != nil {
+			return ""
+		}
+		return sidecarHarnessesDeniedByOf(listed.DevicesDeniedBy)
+	}
+}
+
+// See sidecarSessionsHarnessSource.
+func sidecarSessionsFilesElsewhereOf(owner *Sidecar) func() bool {
+	return func() bool {
+		_, remote := owner.backends()
+		return remote != nil
 	}
 }
 
@@ -135,33 +160,6 @@ func (self *sidecarSessionsOpenedHarness) elsewhere(ctx context.Context) ([]side
 		return nil, err
 	}
 	return sidecarSessionsElsewhereOf(answer), nil
-}
-
-// Why no session of another device can be joined from here. A list that can't be read says nothing: joining answers for
-// itself then.
-func sidecarSessionsDevicesDeniedBy(owner *Sidecar, member sidecarViewMember) string {
-	signedIn, ok := member.(*sidecarViewSignedIn)
-	if !ok {
-		return ""
-	}
-	listJson, err := owner.RemoteHarnesses().ListForMember(signedIn.person.memberId.String())
-	if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
-		return SidecarErrorUnsupported
-	}
-	listed := struct {
-		DevicesDeniedBy string `json:"devices_denied_by"`
-	}{}
-	if err != nil || json.Unmarshal([]byte(listJson), &listed) != nil {
-		return ""
-	}
-	return sidecarHarnessesDeniedByOf(listed.DevicesDeniedBy)
-}
-
-// ur daemon opens no file of a joined session: the core keeps a joined session's files open for its whole process, and
-// any program of this computer's user may call ur (COMPUTE §7.10, decided 2026-12-23).
-func sidecarSessionsFilesElsewhere(owner *Sidecar) bool {
-	_, remote := owner.backends()
-	return remote != nil
 }
 
 // One joined session, on the bot's harness.
