@@ -96,7 +96,9 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	if build := page.build; build != nil {
 		snapshot.Build.PhaseId = build.phaseId
 		snapshot.Build.DoneCount, snapshot.Build.TotalCount = build.doneCount, build.totalCount
-		snapshot.Build.ToolsByteCount = build.toolsByteCount
+		snapshot.Build.ToolsByteCount = max(0, build.toolsByteCount)
+		snapshot.Build.AsksTools = state.asksTools()
+		snapshot.Build.CannotBuildId = build.cannotBuildId
 		snapshot.Build.Faulty = 0 < len(build.faults)
 		for _, name := range build.missingImports() {
 			snapshot.Build.MissingImports.Add(sidecarViewLine(name))

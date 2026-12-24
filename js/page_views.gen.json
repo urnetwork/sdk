@@ -1459,6 +1459,7 @@
       "open.project",
       "open.harness",
       "open.model",
+      "open.model_name",
       "open.effort",
       "open.task",
       "open.sent_millis",
@@ -1513,6 +1514,7 @@
       "rows.project",
       "rows.harness",
       "rows.model",
+      "rows.model_name",
       "rows.effort",
       "rows.task",
       "rows.sent_millis",
@@ -1554,6 +1556,7 @@
       "run.project",
       "run.harness",
       "run.model",
+      "run.model_name",
       "run.effort",
       "run.task",
       "run.sent_millis",
@@ -1598,6 +1601,7 @@
       "send.sessions.session",
       "send.sessions.harness",
       "send.sessions.model",
+      "send.sessions.model_name",
       "send.sessions.effort",
       "send.sessions.permission",
       "send.sessions.busy",
@@ -1614,6 +1618,7 @@
       "send.session.session",
       "send.session.harness",
       "send.session.model",
+      "send.session.model_name",
       "send.session.effort",
       "send.session.permission",
       "send.session.busy",
@@ -2748,6 +2753,7 @@
       "service.disclosure_id",
       "act_id",
       "act_key",
+      "sign_in_page_id",
       "disclosure_id",
       "ending",
       "ending.version",
@@ -3544,7 +3550,8 @@
       "output.text",
       "output.next_offset",
       "output.byte_count",
-      "output.gone"
+      "output.gone",
+      "stop_asking_id"
     ]
   },
   "harnesses": {
@@ -3957,6 +3964,7 @@
       "rows.since_millis",
       "rows.closed_millis",
       "rows.closed_by",
+      "rows.drop_unconfirmed",
       "rows.restore_until_millis",
       "rows.repository",
       "rows.branch",
@@ -3993,6 +4001,7 @@
       "item.row.since_millis",
       "item.row.closed_millis",
       "item.row.closed_by",
+      "item.row.drop_unconfirmed",
       "item.row.restore_until_millis",
       "item.row.repository",
       "item.row.branch",
@@ -6105,6 +6114,7 @@
       "recommended.local",
       "recommended.free",
       "recommended.own",
+      "recommended.own_key",
       "recommended.label_signed",
       "recommended.why_id",
       "recommended.why",
@@ -6182,6 +6192,7 @@
       "rows.local",
       "rows.free",
       "rows.own",
+      "rows.own_key",
       "rows.label_signed",
       "rows.why_id",
       "rows.why",
@@ -6291,6 +6302,7 @@
       "combination.row.local",
       "combination.row.free",
       "combination.row.own",
+      "combination.row.own_key",
       "combination.row.label_signed",
       "combination.row.why_id",
       "combination.row.why",
@@ -6816,6 +6828,7 @@
       "exits.provider",
       "exits.provider_name",
       "exits.plan",
+      "exits.own_key",
       "exits.tee",
       "exits.key",
       "exits.kind",
@@ -6834,6 +6847,7 @@
       "exits_page.now.provider",
       "exits_page.now.provider_name",
       "exits_page.now.plan",
+      "exits_page.now.own_key",
       "exits_page.now.tee",
       "exits_page.now.key",
       "exits_page.now.kind",
@@ -7304,6 +7318,9 @@
       "loadMoreMachines": {
         "params": []
       },
+      "openPageAgain": {
+        "params": []
+      },
       "proceed": {
         "params": [
           {
@@ -7456,6 +7473,7 @@
       "step.expire_millis",
       "step.account",
       "step.new_account",
+      "step.sign_in_page_id",
       "error_act",
       "error_plan",
       "error_machine",
@@ -7871,6 +7889,9 @@
       "page.times.next_run_at_millis",
       "page.times.paused",
       "page.times.on_this_device",
+      "page.times.not_starting",
+      "page.times.skipped",
+      "page.times.skipped_at_millis",
       "page.times.month_saving_nano_usd",
       "page.links",
       "page.links.key",
@@ -10783,6 +10804,10 @@
       "requests.code",
       "requests.reason",
       "requests.buyer",
+      "requests.provider_key",
+      "requests.provider_key_name",
+      "requests.provider_key_stop",
+      "requests.provider_text",
       "requests.plan",
       "requests.reset_millis",
       "requests.can_always_wait",
@@ -11379,7 +11404,8 @@
       "output.text",
       "output.next_offset",
       "output.byte_count",
-      "output.gone"
+      "output.gone",
+      "stop_asking_id"
     ]
   },
   "sessions": {
@@ -12876,6 +12902,9 @@
       "sync.state_id",
       "sync.holder_name",
       "sync.queued_count",
+      "moving",
+      "moving.state_id",
+      "moving.holder_name",
       "full_holder_name",
       "backup",
       "backup.on",
@@ -12983,6 +13012,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "state_id",
       "export",
       "export.time_millis",
@@ -15299,6 +15329,7 @@
       "offline",
       "safety_number",
       "ur_command",
+      "has_old_device",
       "can_enter_code",
       "can_look_again",
       "looking",

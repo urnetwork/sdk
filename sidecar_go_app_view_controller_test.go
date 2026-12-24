@@ -127,6 +127,98 @@ func TestGoAppABuildIsAskedForOnceAndShowsItsPhase(t *testing.T) {
 	})
 }
 
+// The first build in a browser downloads its tools. Nothing is brought and nothing
+// is built before the person's yes to the very size they were shown.
+func TestGoAppTheDownloadOfTheToolsIsAskedFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		fault := testGoAppFault("main.go", 4)
+		fault.missingImport = "mod.example/a"
+		tools := func(byteCount int64) func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			return func(page *sidecarGoAppPage, app *sidecarGoApp) {
+				page.build = &sidecarGoAppBuild{toolsByteCount: byteCount, faults: []*sidecarGoAppFault{fault}}
+			}
+		}
+		app, source := openTestGoApp(t, ownerCtx, tools(-1))
+		defer app.vc.Close()
+
+		// the size is not known yet
+		snapshot := app.settle()
+		connect.AssertEqual(t, false, snapshot.CanBuild)
+		connect.AssertEqual(t, "", snapshot.BuildPrimaryId)
+		connect.AssertEqual(t, int64(0), snapshot.Build.ToolsByteCount)
+		app.vc.Build()
+		connect.AssertEqual(t, false, app.settle().Build.AsksTools)
+
+		source.turn(tools(40))
+		source.tell("", false)
+		snapshot = app.settle()
+		connect.AssertEqual(t, true, snapshot.CanBuild)
+		connect.AssertEqual(t, false, snapshot.Build.AsksTools)
+		// nobody was asked
+		app.vc.AllowTools(40)
+		app.settle()
+		connect.AssertEqual(t, "", source.asked())
+
+		app.vc.Build()
+		connect.AssertEqual(t, true, app.settle().Build.AsksTools)
+		app.vc.DismissTools()
+		connect.AssertEqual(t, false, app.settle().Build.AsksTools)
+		connect.AssertEqual(t, "", source.asked())
+
+		// a yes to another size is none, and the build is the one that was asked for
+		app.vc.AddModules()
+		app.settle()
+		source.turn(tools(50))
+		source.tell("", false)
+		app.settle()
+		app.vc.AllowTools(40)
+		snapshot = app.settle()
+		connect.AssertEqual(t, true, snapshot.Build.AsksTools)
+		connect.AssertEqual(t, int64(50), snapshot.Build.ToolsByteCount)
+		connect.AssertEqual(t, "", source.asked())
+		app.vc.AllowTools(50)
+		snapshot = app.settle()
+		connect.AssertEqual(t, false, snapshot.Build.AsksTools)
+		connect.AssertEqual(t, "build with modules", source.asked())
+	})
+}
+
+// Where nothing can be built the page says why, and Build is off. A file that
+// another device built still runs.
+func TestGoAppADeviceThatCantBuildSaysWhy(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		app, source := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildTools, toolsByteCount: -1}
+		})
+		defer app.vc.Close()
+		// what another device built runs here
+		snapshot := app.settle()
+		connect.AssertEqual(t, SidecarGoAppCannotBuildTools, snapshot.Build.CannotBuildId)
+		connect.AssertEqual(t, false, snapshot.CanBuild)
+		connect.AssertEqual(t, true, snapshot.CanRun)
+		connect.AssertEqual(t, SidecarGoAppDoRun, snapshot.PrimaryId)
+		app.vc.Build()
+		app.settle()
+		connect.AssertEqual(t, "", source.asked())
+
+		// and nothing does where the engine is too old
+		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) {
+			page.build = &sidecarGoAppBuild{cannotBuildId: SidecarGoAppCannotBuildEngine, toolsByteCount: -1}
+		})
+		source.tell(testGoAppKey(1), false)
+		snapshot = app.settle()
+		connect.AssertEqual(t, SidecarGoAppCannotBuildEngine, snapshot.Build.CannotBuildId)
+		connect.AssertEqual(t, false, snapshot.CanBuild)
+		connect.AssertEqual(t, false, snapshot.CanRun)
+		connect.AssertEqual(t, "", snapshot.PrimaryId)
+		connect.AssertEqual(t, "", snapshot.BuildPrimaryId)
+		app.vc.Run()
+		app.vc.Build()
+		app.settle()
+		connect.AssertEqual(t, "", source.asked())
+	})
+}
+
 // A build that failed keeps the file that was built before it, and Build is the
 // page's button again.
 func TestGoAppAFailedBuildKeepsTheLastFile(t *testing.T) {

@@ -426,6 +426,16 @@ func (self *SidecarTeamViewController) SwitchNetwork(networkId string) {
 	})
 }
 
+// The person stays in this network after all, as when they cancel what signing out of
+// it asks. The other network's sign-in is forgotten, and they can choose again.
+func (self *SidecarTeamViewController) StayHere() {
+	self.do(func() {
+		if self.current().switching != nil {
+			self.change(func(state *sidecarTeamViewState) { state.switching = nil })
+		}
+	})
+}
+
 // Opens the Team's deletion, once this device has checked that the person is
 // its Owner.
 func (self *SidecarTeamViewController) OpenDeletion() {
