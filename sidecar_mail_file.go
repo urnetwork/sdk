@@ -232,8 +232,9 @@ func sidecarMailFileWrite(ctx context.Context, directory string, name string, wr
 		err = closeErr
 	}
 	if err == nil {
-		// as the system marks what a browser fetched, so it warns as it does there
-		sidecarMailFileMark(path)
+		// as the system marks what a browser fetched, so it warns as it does there. A
+		// disk that holds no marks keeps the file without one
+		sidecar.MarkFileFromInternet(path)
 		err = ctx.Err()
 	}
 	if err != nil {
