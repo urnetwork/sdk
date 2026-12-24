@@ -5388,11 +5388,13 @@ void urnet_file_editor_view_controller_close(uint64_t self);
 void urnet_file_editor_view_controller_edit(uint64_t self, const char* text, int64_t cursor);
 void urnet_file_editor_view_controller_edit_range(uint64_t self, int64_t text_revision, int64_t start, int64_t end, const char* text, int64_t cursor);
 void urnet_file_editor_view_controller_export(uint64_t self, bool share);
+void urnet_file_editor_view_controller_export_to(uint64_t self, const char* path);
 void urnet_file_editor_view_controller_find(uint64_t self, const char* query, bool advance);
 char* urnet_file_editor_view_controller_get_snapshot(uint64_t self);
 char* urnet_file_editor_view_controller_get_text(uint64_t self);
 char* urnet_file_editor_view_controller_get_view(uint64_t self);
 void urnet_file_editor_view_controller_history(uint64_t self, bool forward);
+char* urnet_file_editor_view_controller_named_files(uint64_t self, const char* text, const char* agent_id);
 void urnet_file_editor_view_controller_save(uint64_t self, const char* choice);
 void urnet_file_editor_view_controller_search(uint64_t self, const char* words, bool names_only);
 void urnet_file_editor_view_controller_show(uint64_t self, const char* words, const char* agent, bool exact);
@@ -6096,6 +6098,7 @@ uint64_t urnet_sidecar_open_deliveries_view_controller(uint64_t self, uint64_t a
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_disclosures_view_controller(uint64_t self, uint64_t api);
+uint64_t urnet_sidecar_open_file_editor_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_harnesses_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_human_input_view_controller(uint64_t self);
 uint64_t urnet_sidecar_open_left_open_view_controller(uint64_t self, uint64_t api);
@@ -11151,6 +11154,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   writer: string
  *   changed_at_millis: number
  *   edit_byte_count: number
+ */
+
+/* FileEditorNamed (json):
+ *   path: string
+ *   card: FileEditorCard | null
+ */
+
+/* FileEditorNamedList (json):
+ *   = FileEditorNamed | null[]
  */
 
 /* FileEditorSnapshot (json):
@@ -20493,6 +20505,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   installs: StringList | null
  *   when: SidecarProgramScheduleForm | null
  *   task: string
+ *   can_draft: boolean
  *   sha256: string
  */
 

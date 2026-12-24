@@ -3769,6 +3769,7 @@ struct FileEditorCard;
 struct SidecarDiffLine;
 struct FileEditorConflict;
 struct FileEditorFile;
+struct FileEditorNamed;
 struct FileEditorSnapshot;
 struct FileEditorText;
 struct FileEditorView;
@@ -4724,6 +4725,7 @@ using ExitList = std::vector<Exit>;
 using ExperimentAssignmentList = std::vector<ExperimentAssignment>;
 using ExtenderInfoList = std::vector<ExtenderInfo>;
 using FileEditorCardList = std::vector<FileEditorCard>;
+using FileEditorNamedList = std::vector<FileEditorNamed>;
 using FindProvidersProviderList = std::vector<FindProvidersProvider>;
 using Float64List = std::vector<double>;
 using HotspotProxyBlockedDeviceList = std::vector<HotspotProxyBlockedDevice>;
@@ -7144,6 +7146,11 @@ struct FileEditorFile {
 	std::string writer{};
 	int64_t changed_at_millis{};
 	int64_t edit_byte_count{};
+};
+
+struct FileEditorNamed {
+	std::string path{};
+	std::optional<FileEditorCard> card;
 };
 
 struct FileEditorSnapshot {
@@ -15338,6 +15345,7 @@ struct SidecarTemplate {
 	std::optional<StringList> installs;
 	std::optional<SidecarProgramScheduleForm> when;
 	std::string task{};
+	bool can_draft{};
 	std::string sha256{};
 };
 
@@ -17394,6 +17402,8 @@ void to_json(nlohmann::json& j, const FileEditorConflict& v);
 void from_json(const nlohmann::json& j, FileEditorConflict& v);
 void to_json(nlohmann::json& j, const FileEditorFile& v);
 void from_json(const nlohmann::json& j, FileEditorFile& v);
+void to_json(nlohmann::json& j, const FileEditorNamed& v);
+void from_json(const nlohmann::json& j, FileEditorNamed& v);
 void to_json(nlohmann::json& j, const FileEditorSnapshot& v);
 void from_json(const nlohmann::json& j, FileEditorSnapshot& v);
 void to_json(nlohmann::json& j, const FileEditorText& v);
@@ -28901,6 +28911,27 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, FileEditorFile& v) 
 	}
 	if (auto it = j.find("edit_byte_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.edit_byte_count);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const FileEditorNamed& v) {
+	j = nlohmann::json::object();
+	j["path"] = v.path;
+	if (v.card) {
+		j["card"] = *v.card;
+	}
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, FileEditorNamed& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("path"); it != j.end() && !it->is_null()) {
+		it->get_to(v.path);
+	}
+	if (auto it = j.find("card"); it != j.end() && !it->is_null()) {
+		FileEditorCard tmp{};
+		it->get_to(tmp);
+		v.card = std::move(tmp);
 	}
 }
 
@@ -66223,6 +66254,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTemplate& v) {
 		j["when"] = *v.when;
 	}
 	j["task"] = v.task;
+	j["can_draft"] = v.can_draft;
 	j["sha256"] = v.sha256;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTemplate& v) {
@@ -66258,6 +66290,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTemplate& v)
 	}
 	if (auto it = j.find("task"); it != j.end() && !it->is_null()) {
 		it->get_to(v.task);
+	}
+	if (auto it = j.find("can_draft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_draft);
 	}
 	if (auto it = j.find("sha256"); it != j.end() && !it->is_null()) {
 		it->get_to(v.sha256);
@@ -75546,11 +75581,13 @@ public:
 	void edit(const std::string& text, int64_t cursor) const;
 	void editRange(int64_t text_revision, int64_t start, int64_t end, const std::string& text, int64_t cursor) const;
 	void export_(bool share) const;
+	void exportTo(const std::string& path) const;
 	void find(const std::string& query, bool advance) const;
 	std::optional<FileEditorSnapshot> getSnapshot() const;
 	std::optional<FileEditorText> getText() const;
 	std::optional<FileEditorView> getView() const;
 	void history(bool forward) const;
+	std::optional<FileEditorNamedList> namedFiles(const std::string& text, const std::string& agent_id) const;
 	void save(const std::string& choice) const;
 	void search(const std::string& words, bool names_only) const;
 	void show(const std::string& words, const std::string& agent, bool exact) const;
@@ -76389,6 +76426,7 @@ public:
 	void openDisclosure(const std::string& id) const;
 	void openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	SidecarDisclosuresViewController openDisclosuresViewController(const Api& api) const;
+	FileEditorViewController openFileEditorViewController(const Api& api) const;
 	SidecarHarnessesViewController openHarnessesViewController(const Api& api) const;
 	SidecarHumanInputViewController openHumanInputViewController() const;
 	SidecarLeftOpenViewController openLeftOpenViewController(const Api& api) const;
@@ -99103,6 +99141,9 @@ URNETWORK_SDK_INLINE void FileEditorViewController::editRange(int64_t text_revis
 URNETWORK_SDK_INLINE void FileEditorViewController::export_(bool share) const {
 	urnet_file_editor_view_controller_export(handle(), share);
 }
+URNETWORK_SDK_INLINE void FileEditorViewController::exportTo(const std::string& path) const {
+	urnet_file_editor_view_controller_export_to(handle(), path.c_str());
+}
 URNETWORK_SDK_INLINE void FileEditorViewController::find(const std::string& query, bool advance) const {
 	urnet_file_editor_view_controller_find(handle(), query.c_str(), advance);
 }
@@ -99132,6 +99173,14 @@ URNETWORK_SDK_INLINE std::optional<FileEditorView> FileEditorViewController::get
 }
 URNETWORK_SDK_INLINE void FileEditorViewController::history(bool forward) const {
 	urnet_file_editor_view_controller_history(handle(), forward);
+}
+URNETWORK_SDK_INLINE std::optional<FileEditorNamedList> FileEditorViewController::namedFiles(const std::string& text, const std::string& agent_id) const {
+	char* r_c = urnet_file_editor_view_controller_named_files(handle(), text.c_str(), agent_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FileEditorNamedList>(r_s->c_str());
 }
 URNETWORK_SDK_INLINE void FileEditorViewController::save(const std::string& choice) const {
 	urnet_file_editor_view_controller_save(handle(), choice.c_str());
@@ -102595,6 +102644,10 @@ URNETWORK_SDK_INLINE void Sidecar::openDisclosureShown(const std::string& id, in
 }
 URNETWORK_SDK_INLINE SidecarDisclosuresViewController Sidecar::openDisclosuresViewController(const Api& api) const {
 	SidecarDisclosuresViewController r(urnet_sidecar_open_disclosures_view_controller(handle(), api.handle()));
+	return r;
+}
+URNETWORK_SDK_INLINE FileEditorViewController Sidecar::openFileEditorViewController(const Api& api) const {
+	FileEditorViewController r(urnet_sidecar_open_file_editor_view_controller(handle(), api.handle()));
 	return r;
 }
 URNETWORK_SDK_INLINE SidecarHarnessesViewController Sidecar::openHarnessesViewController(const Api& api) const {

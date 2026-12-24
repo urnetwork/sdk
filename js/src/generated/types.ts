@@ -3811,6 +3811,7 @@ export interface SidecarTemplate {
   installs: string[] | null;
   when: SidecarProgramScheduleForm | null;
   task: string;
+  can_draft: boolean;
   sha256: string;
 }
 

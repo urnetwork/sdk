@@ -2674,6 +2674,8 @@ def bind(lib):
     lib.urnet_file_editor_view_controller_edit_range.restype = None
     lib.urnet_file_editor_view_controller_export.argtypes = [c_uint64, c_bool]
     lib.urnet_file_editor_view_controller_export.restype = None
+    lib.urnet_file_editor_view_controller_export_to.argtypes = [c_uint64, c_char_p]
+    lib.urnet_file_editor_view_controller_export_to.restype = None
     lib.urnet_file_editor_view_controller_find.argtypes = [c_uint64, c_char_p, c_bool]
     lib.urnet_file_editor_view_controller_find.restype = None
     lib.urnet_file_editor_view_controller_get_snapshot.argtypes = [c_uint64]
@@ -2684,6 +2686,8 @@ def bind(lib):
     lib.urnet_file_editor_view_controller_get_view.restype = c_void_p
     lib.urnet_file_editor_view_controller_history.argtypes = [c_uint64, c_bool]
     lib.urnet_file_editor_view_controller_history.restype = None
+    lib.urnet_file_editor_view_controller_named_files.argtypes = [c_uint64, c_char_p, c_char_p]
+    lib.urnet_file_editor_view_controller_named_files.restype = c_void_p
     lib.urnet_file_editor_view_controller_save.argtypes = [c_uint64, c_char_p]
     lib.urnet_file_editor_view_controller_save.restype = None
     lib.urnet_file_editor_view_controller_search.argtypes = [c_uint64, c_char_p, c_bool]
@@ -3846,6 +3850,8 @@ def bind(lib):
     lib.urnet_sidecar_open_disclosure_shown.restype = c_bool
     lib.urnet_sidecar_open_disclosures_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_disclosures_view_controller.restype = c_uint64
+    lib.urnet_sidecar_open_file_editor_view_controller.argtypes = [c_uint64, c_uint64]
+    lib.urnet_sidecar_open_file_editor_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_harnesses_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_harnesses_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_human_input_view_controller.argtypes = [c_uint64]
@@ -5446,6 +5452,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_get_vault_entries.restype = None
     lib.urnet_sidecar_mail_inbox.argtypes = [c_uint64]
     lib.urnet_sidecar_mail_inbox.restype = c_uint64
+    lib.urnet_sidecar_mail_lost_network.argtypes = [c_uint64, c_uint64]
+    lib.urnet_sidecar_mail_lost_network.restype = c_void_p
     lib.urnet_sidecar_mail_mark_seen.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_mail_mark_seen.restype = None
     lib.urnet_sidecar_mail_preview_block_sender.argtypes = [c_uint64, c_char_p, urnet_sidecar_block_batch_cb, c_void_p]
