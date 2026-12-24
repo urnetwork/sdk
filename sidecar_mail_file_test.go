@@ -97,13 +97,13 @@ func TestMailMessageReadsAFile(t *testing.T) {
 		message := newTestMailMessage(t, ownerCtx, box)
 		defer message.Close()
 		now := message.act(message.show(2), message.Start)
-		if now.FileCount != 4 || now.FileByteCount != 66 || now.Files.Len() != 4 || now.CanShowAsText || message.text() != "Hi" {
-			t.Fatalf("it is %+v with %d files", now, now.Files.Len())
+		if now.FileCount != 4 || now.FileByteCount != 66 || len(message.files.rows) != 4 || now.CanShowAsText || message.text() != "Hi" {
+			t.Fatalf("it is %+v with %d files", now, len(message.files.rows))
 		}
-		if lease := now.Files.Get(0); lease.Number != 1 || lease.Format != "PDF" || !lease.CanOpen || lease.Disagrees {
+		if lease := message.files.rows[0]; lease.Number != 1 || lease.Format != "PDF" || !lease.CanOpen || lease.Disagrees {
 			t.Errorf("the lease is %+v", lease)
 		}
-		if invoice := now.Files.Get(1); invoice.Format != "EXE" || invoice.NameFormat != "PDF" || !invoice.Disagrees || !invoice.Runs || invoice.CanOpen || !invoice.CanSave {
+		if invoice := message.files.rows[1]; invoice.Format != "EXE" || invoice.NameFormat != "PDF" || !invoice.Disagrees || !invoice.Runs || invoice.CanOpen || !invoice.CanSave {
 			t.Errorf("the invoice is %+v", invoice)
 		}
 		if len(testMailHeld(box, &box.fileReads)) != 0 {

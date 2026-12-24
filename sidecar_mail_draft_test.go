@@ -155,7 +155,8 @@ func TestMailDraftOfNothingIsNone(t *testing.T) {
 		box := newTestMailDraftsOutbox(t, ctx, drafts)
 		compose := newTestMailComposeOn(t, ctx, drafts.testMailPost, newSidecarMailDesk(ctx, drafts, defaultSidecarMailDeskSettings()), box.sidecarMailOutbox)
 		compose.Start()
-		compose.act(func() { compose.Write(testMailSam) }, compose.typeIn(sidecarMailFieldText, "Hello"))
+		compose.act(func() { compose.Write(testMailSam) })
+		compose.act(compose.typeIn(sidecarMailFieldText, "Hello"))
 		time.Sleep(time.Second)
 		if compose.act(); drafts.held() != "Hello" {
 			t.Fatalf("the device has %q", drafts.held())
