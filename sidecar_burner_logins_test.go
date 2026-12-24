@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -234,6 +235,77 @@ func TestBurnerHomeShowsManyLoginsByPages(t *testing.T) {
 	})
 }
 
+func testManyLogins(count int) *sidecarDeskBook {
+	sites := []*sidecarDeskSite{}
+	for i := range count {
+		sites = append(sites, &sidecarDeskSite{
+			entryId: fmt.Sprintf("%d", i), title: fmt.Sprintf("Site %d", i*7919%count), username: fmt.Sprintf("sam+%d@net.example", i),
+			urls: []string{fmt.Sprintf("https://site-%d.example/account/signin", i)}, hasPassword: true,
+		})
+	}
+	return testMailOffBook(sites...)
+}
+
+// A letter typed in the search costs what it finds, not what is saved: the logins
+// are sorted once for each book.
+func TestBurnerHomeSearchCostsNoMoreWithManyLogins(t *testing.T) {
+	cost := func(count int) sidecarUpdateCost {
+		var cost sidecarUpdateCost
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			box := newTestMailHome(0)
+			box.book = testManyLogins(count)
+			home := newTestBurnerHome(t, ownerCtx, box)
+			defer home.Close()
+			home.act(home.Start)
+			home.app.keepNone = true
+			cost = measureSidecarUpdate(t, func(i int) {
+				// one login, or none
+				home.Search([]string{"site-42.example", "nothing"}[i%2])
+				time.Sleep(time.Second)
+				synctest.Wait()
+			})
+			home.act(func() { home.Search("site-42.example") })
+			if now := home.GetSnapshot(); now.LoginCount != count || now.Logins.Len() != 1 {
+				t.Errorf("a search finds %d of %d", now.Logins.Len(), now.LoginCount)
+			}
+		})
+		return cost
+	}
+	checkSidecarUpdateCost(t, "a letter in the search of the logins", cost(100), cost(5000))
+}
+
+// What a letter takes with 5,000 logins saved, and what a new book takes, which
+// each letter would take if the logins were sorted for it.
+func BenchmarkBurnerHomeOfManyLogins(b *testing.B) {
+	for _, vector := range []struct {
+		name    string
+		newBook bool
+	}{{name: "letter"}, {name: "book", newBook: true}} {
+		b.Run(vector.name, func(b *testing.B) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			box := newTestMailHome(0)
+			home := newSidecarBurnerHomeViewController(ctx, box, newSidecarMailDesk(ctx, box, defaultSidecarMailDeskSettings()), defaultSidecarBurnerHomeSettings())
+			defer home.Close()
+			state := sidecarBurnerHomeState{book: testManyLogins(5000)}
+			home.workOut(&state)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := range b.N {
+				if vector.newBook {
+					book := *state.book
+					state.book = &book
+				}
+				state.query = "site"[:1+i%4]
+				home.workOut(&state)
+			}
+			if state.loginCount != 5000 || len(state.logins.rows) != 100 {
+				b.Fatalf("%d logins, %d rows", state.loginCount, len(state.logins.rows))
+			}
+		})
+	}
+}
+
 // A vault whose logins stand under no category.
 type testMailLooseVault struct {
 	*testMailVault
@@ -261,7 +333,7 @@ func openTestMailLogins(t *testing.T, ctx context.Context, key string) (*testMai
 	desk := newSidecarMailDesk(ctx, vault, defaultSidecarMailDeskSettings())
 	category := newSidecarMailCategoryViewController(ctx, vault, desk, defaultSidecarMailCategorySettings())
 	category.ShowCategory(key)
-	if now := category.GetSnapshot(); now.Name != "" {
+	if now := category.GetSnapshot(); now.Name != "" && sidecarMailLoginsKeyed(key) {
 		t.Errorf("before it is read the page is called %q", now.Name)
 	}
 	category.Start()
@@ -316,6 +388,52 @@ func TestMailCategoryOpensALoginWithMailOff(t *testing.T) {
 			t.Errorf("a vault that can't be read shows %+v, read %+v", now, now.Read)
 		}
 	})
+}
+
+// A login of a category that was burned is the vault's own entry, whichever page it
+// is opened on: what may still be changed of it is, and its password is not rotated.
+func TestMailCategoryTreatsABurnedLoginAlikeOnBothPages(t *testing.T) {
+	for _, key := range []string{testMailLabel, sidecarMailLoginKey + testLoginBank} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			vault, category := openTestMailLogins(t, ctx, key)
+			defer category.Close()
+			vault.do(func() {
+				// mail is off, and what the categories were is still known
+				vault.book = testMailBook()
+				vault.book.place = &sidecarDeskPlace{mode: sidecarDeskPlaceOff}
+				vault.book.addresses = nil
+				vault.book.categories[0].state = sidecarDeskCategoryBurned
+				vault.book.categories[0].sites = testLogins()[:1]
+			})
+			vault.tell(true)
+			sidecarViewSettle()
+			now := category.GetSnapshot()
+			if now.Logins.Len() != 1 {
+				t.Fatalf("%s has %d logins", key, now.Logins.Len())
+			}
+			if login := now.Logins.Get(0); login.Key != testLoginBank || login.Group != SidecarMailLoginArchived || login.CanRotate || login.HasCode || now.CanManage {
+				t.Errorf("on %s a burned login is %+v", key, login)
+			}
+
+			category.OpenPasswordRotation(testLoginBank)
+			category.Reveal(testLoginBank, SidecarMailSecretCode)
+			testMailSettle()
+			if now = category.GetSnapshot(); now.PasswordRotation != nil || now.Unlock != nil {
+				t.Errorf("on %s a burned login's password is rotated, or its code asked for: %+v", key, now)
+			}
+			vault.checkWrites(t)
+
+			category.OpenLoginForm(testLoginBank)
+			category.EditLoginUsername("sam.two")
+			category.EditLoginPassword("typed")
+			category.SaveLogin()
+			sidecarViewSettle()
+			vault.checkWrites(t, "put "+testLoginBank+` username="sam.two" password="typed"`)
+			if now = category.GetSnapshot(); now.Logins.Len() != 1 || now.Logins.Get(0).Username != "sam.two" || now.Logins.Get(0).Group != SidecarMailLoginArchived {
+				t.Errorf("on %s after Save it shows %+v", key, now.Logins.getAll())
+			}
+		})
+	}
 }
 
 // The page of a login stays the login's as mail comes on, and in the category it

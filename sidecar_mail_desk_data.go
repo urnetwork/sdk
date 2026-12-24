@@ -483,6 +483,16 @@ func sidecarMailLoginsKeyed(key string) bool {
 	return key == sidecarMailLoginsKey || strings.HasPrefix(key, sidecarMailLoginKey)
 }
 
+// One of the category's logins, burned where the category is.
+func (self *sidecarDeskCategory) loginOf(site *sidecarDeskSite) *sidecarDeskSite {
+	if self.state != sidecarDeskCategoryBurned || site.burned {
+		return site
+	}
+	burned := *site
+	burned.burned = true
+	return &burned
+}
+
 // Each login there is, first those under no category. One of a burned category is
 // burned.
 func (self *sidecarDeskBook) logins() iter.Seq[*sidecarDeskSite] {
@@ -497,12 +507,7 @@ func (self *sidecarDeskBook) logins() iter.Seq[*sidecarDeskSite] {
 		}
 		for _, category := range self.categories {
 			for _, site := range category.sites {
-				if category.state == sidecarDeskCategoryBurned && !site.burned {
-					burned := *site
-					burned.burned = true
-					site = &burned
-				}
-				if !yield(site) {
+				if !yield(category.loginOf(site)) {
 					return
 				}
 			}
@@ -523,10 +528,18 @@ func (self *sidecarDeskBook) keyedLogins(key string) *sidecarDeskCategory {
 		return keyed
 	}
 	entryId := strings.TrimPrefix(key, sidecarMailLoginKey)
-	for site := range self.logins() {
+	for _, site := range self.entries {
 		if site.entryId == entryId {
 			keyed.sites = []*sidecarDeskSite{site}
 			return keyed
+		}
+	}
+	for _, category := range self.categories {
+		for _, site := range category.sites {
+			if site.entryId == entryId {
+				keyed.sites = []*sidecarDeskSite{category.loginOf(site)}
+				return keyed
+			}
 		}
 	}
 	return nil
@@ -714,8 +727,13 @@ func (self *sidecarDeskSite) name() string {
 	return sidecarMailLine(strings.TrimPrefix(host, "www."))
 }
 
+// What a search of the logins looks through.
+func (self *sidecarDeskSite) words() []string {
+	return append(slices.Clone(self.urls), self.title, self.username, self.address)
+}
+
 func (self *sidecarDeskSite) matches(query string) bool {
-	return sidecarMailMatches(query, append(slices.Clone(self.urls), self.title, self.username, self.address)...)
+	return sidecarMailMatches(query, self.words()...)
 }
 
 // What a category is called: its first site's name, else its label. A login with

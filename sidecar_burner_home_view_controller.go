@@ -399,6 +399,10 @@ type SidecarBurnerHomeViewController struct {
 	// they were made from
 	codeBook   *sidecarDeskBook
 	codePlaces map[string]*sidecarDeskCategory
+	// what loginsOf made last, and of which book
+	loginBook    *sidecarDeskBook
+	loginEvery   bool
+	loginsByName []*sidecarBurnerHomeLogin
 
 	// the desk's, as the codes were last asked for, 0 for never
 	inboxRevision int64
@@ -673,6 +677,7 @@ func (self *SidecarBurnerHomeViewController) leave() {
 	self.newInboxForm.leave()
 	self.codesRead = nil
 	self.codeBook = nil
+	self.loginBook, self.loginsByName = nil, nil
 	self.codePlaces = nil
 }
 
@@ -972,24 +977,22 @@ func (self *SidecarBurnerHomeViewController) workOut(state *sidecarBurnerHomeSta
 	loginMatchCount := 0
 	body := state.body()
 	if book := state.book; body != SidecarBurnerHomeElsewhere && book != nil && !book.misses(sidecarDeskPartVault) {
-		sites := slices.Values(book.entries)
-		if body == SidecarBurnerHomeOff {
-			sites = book.logins()
-		}
-		matches := []*sidecarDeskSite{}
-		for site := range sites {
-			state.loginCount += 1
-			if site.matches(query) {
-				matches = append(matches, site)
+		byName := self.loginsOf(book, body == SidecarBurnerHomeOff)
+		state.loginCount = len(byName)
+		for _, login := range byName {
+			if !strings.Contains(login.text, query) {
+				continue
 			}
-		}
-		loginMatchCount = len(matches)
-		for _, site := range sidecarMailByName(matches)[:min(self.loginLimit, loginMatchCount)] {
-			row := book.loginRow(site, SidecarMailLoginCurrent)
-			if site.burned {
-				row = book.loginRow(site, SidecarMailLoginArchived)
+			loginMatchCount += 1
+			if self.loginLimit < loginMatchCount {
+				continue
 			}
-			row.PageKey = sidecarMailLoginKey + site.entryId
+			group := SidecarMailLoginCurrent
+			if login.site.burned {
+				group = SidecarMailLoginArchived
+			}
+			row := book.loginRow(login.site, group)
+			row.PageKey = sidecarMailLoginKey + login.site.entryId
 			logins = append(logins, row)
 		}
 	}
@@ -1041,17 +1044,34 @@ func (self *SidecarBurnerHomeViewController) workOut(state *sidecarBurnerHomeSta
 	state.logins = self.loginKeeper.keep(&state.logins, logins, loginMatchCount)
 }
 
-// Logins as a person looks for one: by name, then by username, the burned last.
-func sidecarMailByName(sites []*sidecarDeskSite) []*sidecarDeskSite {
-	type named struct {
-		site *sidecarDeskSite
-		name string
+// A login as the home looks for it.
+type sidecarBurnerHomeLogin struct {
+	site *sidecarDeskSite
+	// its place in the list, and its words in one, both in lower case
+	name string
+	text string
+}
+
+// The logins the home shows of book, every one or those under no category, as a
+// person looks for one: by name, then by username, the burned last. Sorted once for
+// each book, since a person types faster than thousands are sorted.
+func (self *SidecarBurnerHomeViewController) loginsOf(book *sidecarDeskBook, every bool) []*sidecarBurnerHomeLogin {
+	if self.loginBook == book && self.loginEvery == every {
+		return self.loginsByName
 	}
-	all := make([]named, 0, len(sites))
-	for _, site := range sites {
-		all = append(all, named{site: site, name: strings.ToLower(cmp.Or(site.name(), site.username) + "\x00" + site.username)})
+	sites := slices.Values(book.entries)
+	if every {
+		sites = book.logins()
 	}
-	slices.SortStableFunc(all, func(a named, b named) int {
+	logins := []*sidecarBurnerHomeLogin{}
+	for site := range sites {
+		logins = append(logins, &sidecarBurnerHomeLogin{
+			site: site,
+			name: strings.ToLower(cmp.Or(site.name(), site.username) + "\x00" + site.username),
+			text: strings.ToLower(strings.Join(site.words(), "\x00")),
+		})
+	}
+	slices.SortStableFunc(logins, func(a *sidecarBurnerHomeLogin, b *sidecarBurnerHomeLogin) int {
 		if a.site.burned != b.site.burned {
 			if a.site.burned {
 				return 1
@@ -1060,11 +1080,8 @@ func sidecarMailByName(sites []*sidecarDeskSite) []*sidecarDeskSite {
 		}
 		return strings.Compare(a.name, b.name)
 	})
-	sorted := make([]*sidecarDeskSite, 0, len(all))
-	for _, one := range all {
-		sorted = append(sorted, one.site)
-	}
-	return sorted
+	self.loginBook, self.loginEvery, self.loginsByName = book, every, logins
+	return logins
 }
 
 // Whether one of texts has the query in it, given in lower case.
