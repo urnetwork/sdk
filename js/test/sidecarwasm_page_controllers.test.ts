@@ -54,6 +54,8 @@ const names = [
   "TestPageControllersPushEachChangeOnce",
   "TestPageControllersEndWithTheirMember",
   "TestPageControllersAreBoundedAndEndAtSignOut",
+  "TestPageControllersHarnessThread",
+  "TestPageControllersSessionThreadReadsTheWorkersCore",
   "TestPageControllersOfTheTableOpen",
 ];
 

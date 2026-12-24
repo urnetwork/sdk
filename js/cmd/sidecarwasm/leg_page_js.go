@@ -43,11 +43,17 @@ var (
 	errPageNoApiTransport = errors.New("this network's platform carries no api transport")
 )
 
+// The session text a browser keeps of its own (SessionSettings.LocalCopyByteCount): 128 MiB and not a computer's 512,
+// since a browser lets go of all that a site keeps once it is too much, the search index and the person's sign-in too.
+const pageSessionCopyByteCount = 128 * 1024 * 1024
+
 // This leg's settings: the root's defaults, which are the apps' connect legs', with the pass at §5.9's wasm cost, as an
-// app's host adjusts its own (settings_pass_wasm.go), since js/wasm runs one thread in a Worker's working set.
+// app's host adjusts its own (settings_pass_wasm.go), since js/wasm runs one thread in a Worker's working set, and less
+// of the sessions' text kept.
 func newPageSettings() *sidecar.SidecarSettings {
 	settings := sidecar.DefaultSidecarSettings()
 	settings.KeychainSettings.ApplyWasmPassCost()
+	settings.Session.LocalCopyByteCount = min(settings.Session.LocalCopyByteCount, pageSessionCopyByteCount)
 	return settings
 }
 

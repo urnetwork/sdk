@@ -192,10 +192,13 @@ type sidecarThreadLive struct {
 	noRecord bool
 
 	writing *sidecarThreadGroup
-	calls   map[string]*sidecarThreadCallState
-	callIds []string
-	waiting []*SidecarThreadRow
-	waits   []*SidecarThreadWait
+	// the events began in the middle of a message, whose text is not shown until
+	// its end brings all of it
+	isBroken bool
+	calls    map[string]*sidecarThreadCallState
+	callIds  []string
+	waiting  []*SidecarThreadRow
+	waits    []*SidecarThreadWait
 	// of the rows in waiting, which no window counts
 	waitingVersion int64
 
@@ -246,7 +249,7 @@ func (self *sidecarThreadLive) begin(start *sidecarThreadStart) {
 		self.forgetWithLock()
 		self.runId = start.runId
 	}
-	self.isRecord, self.noRecord = start.isRecord, start.noRecord
+	self.isRecord, self.noRecord, self.isBroken = start.isRecord, start.noRecord, start.isBroken
 	self.floorItemId, self.floorPlace = start.leafItemId, self.place
 	self.beginItemId, self.beginPlace = start.leafItemId, self.place
 	self.groups = nil
@@ -306,24 +309,38 @@ func (self *sidecarThreadLive) end() *sidecarThreadChanges {
 	defer self.stateLock.Unlock()
 	if !self.closed {
 		self.closed = true
-		self.settleWithLock()
-		for _, row := range slices.Clone(self.waiting) {
-			self.resolveWithLock(row, func(row *SidecarThreadRow) {
-				if row.Request != nil {
-					request := *row.Request
-					request.Closed = true
-					row.Request = &request
-				} else {
-					approval := *row.Approval
-					approval.State = "cancelled"
-					row.Approval = &approval
-				}
-			})
-		}
-		self.waits = nil
+		self.stopWithLock()
 		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineEnded})
 	}
 	return self.takeWithLock()
+}
+
+// The link to the agent's device ended: what it does from here on is not known, and
+// nothing that waited can be answered from here.
+func (self *sidecarThreadLive) lost() *sidecarThreadChanges {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.stopWithLock()
+	return self.takeWithLock()
+}
+
+// Ends all that was under way or waited.
+func (self *sidecarThreadLive) stopWithLock() {
+	self.settleWithLock()
+	for _, row := range slices.Clone(self.waiting) {
+		self.resolveWithLock(row, func(row *SidecarThreadRow) {
+			if row.Request != nil {
+				request := *row.Request
+				request.Closed = true
+				row.Request = &request
+			} else {
+				approval := *row.Approval
+				approval.State = "cancelled"
+				row.Approval = &approval
+			}
+		})
+	}
+	self.waits = nil
 }
 
 // What changed since the last time, each row a copy for the list to take.
@@ -620,6 +637,7 @@ func (self *sidecarThreadLive) messageStartedWithLock(event *sidecarThreadEvent)
 	}
 	switch message.Role {
 	case sidecarThreadRoleAssistant:
+		self.isBroken = false
 		self.finishWritingWithLock()
 		self.statusKey = ""
 		for _, group := range self.groups {
@@ -683,6 +701,9 @@ func (self *sidecarThreadLive) wroteWithLock(delta *sidecarThreadDelta) {
 		return
 	}
 	if self.writing == nil {
+		if self.isBroken {
+			return
+		}
 		self.statusKey = ""
 		self.writing = self.addGroupWithLock(sidecarThreadRoleAssistant)
 	}
@@ -970,8 +991,10 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 			row.Tool.DurationMillis = *event.DurationMs
 		}
 		if 0 < len(event.Result) && sidecarThreadDecode(event.Result, &result) {
-			sidecarThreadSetOutput(row, row.Tool, sidecarThreadTextOf(result.Content))
+			text := sidecarThreadTextOf(result.Content)
+			sidecarThreadSetOutput(row, row.Tool, text)
 			sidecarThreadSetDetails(row.Tool, result.Details)
+			sidecarThreadSetRefusal(row.Tool, text)
 		}
 		self.calls[callId].applyTo(row, row.Tool)
 	}
