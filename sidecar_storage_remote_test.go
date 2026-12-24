@@ -339,7 +339,7 @@ func TestSidecarStorageRemoteImportHasNoCallBound(t *testing.T) {
 	}
 	t.Cleanup(func() { testingCloseAndJoin(t, "remote", remote) })
 	storage := &sidecarStorageRemoteBackend{remote: remote.remote, after: testStorageNow}
-	if _, err := storage.exportLeft(t.Context(), "/x"); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := storage.status(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a call under the bound: %v", err)
 	}
 	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
