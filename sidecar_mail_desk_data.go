@@ -12,6 +12,7 @@ package sdk
 // never 0.
 
 import (
+	"cmp"
 	"iter"
 	"slices"
 	"strings"
@@ -717,14 +718,15 @@ func (self *sidecarDeskSite) matches(query string) bool {
 	return sidecarMailMatches(query, append(slices.Clone(self.urls), self.title, self.username, self.address)...)
 }
 
-// What a category is called: its first site's name, else its label. Logins with no
-// category have none of their own: "" for all of them.
+// What a category is called: its first site's name, else its label. A login with
+// no category is called by its name, else by who signs in, and all of them by "".
 func (self *sidecarDeskCategory) name() string {
 	if self.state == SidecarMailCategoryLogins {
 		if self.label == sidecarMailLoginsKey || len(self.sites) == 0 {
 			return ""
 		}
-		return self.sites[0].name()
+		site := self.sites[0]
+		return cmp.Or(site.name(), sidecarMailLine(site.username), site.address)
 	}
 	for _, site := range self.sites {
 		if name := site.name(); name != "" && !site.burned {

@@ -336,6 +336,17 @@ func TestMailCategoryKeepsALoginAsMailComesOn(t *testing.T) {
 	})
 }
 
+// A login with no name of its own is called by who signs in.
+func TestMailCategoryCallsALoginByItsUsername(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		_, category := openTestMailLogins(t, ctx, sidecarMailLoginKey+testLoginNote)
+		defer category.Close()
+		if now := category.GetSnapshot(); now.Name != "router" || now.Logins.Len() != 1 || now.Logins.Get(0).Name != "" {
+			t.Errorf("a login with no name is %+v", now)
+		}
+	})
+}
+
 func TestMailCategoryAddsALoginWithNoAddress(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		vault, category := openTestMailLogins(t, ctx, sidecarMailLoginsKey)
