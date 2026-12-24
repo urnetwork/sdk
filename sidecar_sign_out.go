@@ -118,6 +118,14 @@ const (
 	SidecarKeptStorageLeftSignedIn = "left_signed_in"
 )
 
+// Which storage a device goes on in after a start over (Sidecar.StorageStartId).
+const (
+	// nobody could let it into the old one, so it started its own beside it
+	SidecarStorageStartOwn = "own"
+	// another device holds the network's storage, and this one has joined it
+	SidecarStorageStartJoined = "joined"
+)
+
 // Storage on this device that the device in place doesn't use.
 type SidecarKeptStorage struct {
 	// names it for DeleteKeptStorage, and never changes; not to show
@@ -261,6 +269,17 @@ func (self *Sidecar) signOut(networkId string, deleteStorage bool, keepUnreadabl
 			DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage, Origin: sidecar.SidecarActConfirmed,
 		})
 	})
+}
+
+// Which storage this device goes on in after it started over: SidecarStorageStartOwn or
+// SidecarStorageStartJoined, and "" where it never did, goes on in the old one, or it
+// isn't certain, when the page says nothing. "" too for an app paired with ur daemon.
+func (self *Sidecar) StorageStartId() string {
+	core, _ := self.viewBackends()
+	if core == nil {
+		return ""
+	}
+	return string(core.StorageStart())
 }
 
 // The storage that sign-outs and start overs left in this person's state on this
