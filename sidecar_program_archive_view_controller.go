@@ -21,6 +21,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -85,9 +86,13 @@ type SidecarProgramArchiveSnapshot struct {
 
 	// the whole program's history leaves with it
 	History bool `json:"history"`
-	// of a share: whom its link is for, a SidecarShare* audience of
-	// Contents.Audiences
-	Audience string `json:"audience"`
+	// of a share: whom its link is asked for, a SidecarShare* audience, and those a
+	// person can pick from, the narrowest first. Both stay while a choice is reviewed
+	// again. "" and none once the review named one that this version doesn't know:
+	// the sheet then says nothing of who can open the link. What a share is for is
+	// said by Contents.Audience alone
+	Audience  string      `json:"audience"`
+	Audiences *StringList `json:"audiences"`
 	// the review of what leaves, and what does, nil before
 	Review   *SidecarReview          `json:"review"`
 	Contents *SidecarProgramContents `json:"contents"`
@@ -109,6 +114,7 @@ type sidecarProgramArchiveState struct {
 
 	history          bool
 	audience         string
+	audiences        *StringList
 	review           sidecarReviewState[SidecarProgramContents]
 	writtenByteCount int64
 	writtenFile      string
@@ -161,7 +167,7 @@ func newSidecarProgramArchiveViewController(
 		act:       act,
 		programId: programId,
 	}
-	form := sidecarProgramArchiveState{}
+	form := sidecarProgramArchiveState{audiences: NewStringList()}
 	if act == SidecarProgramShare {
 		form.audience = SidecarShareTeam
 	}
@@ -219,6 +225,7 @@ func (self *SidecarProgramArchiveViewController) GetSnapshot() *SidecarProgramAr
 		ProposalProblem:  state.problem,
 		History:          state.history,
 		Audience:         state.audience,
+		Audiences:        state.audiences,
 		Review:           state.review.snapshot(!state.forGoal || state.proposal != nil && state.proposal.Accepted, true),
 		Contents:         state.review.shown,
 		WrittenByteCount: state.writtenByteCount,
@@ -524,7 +531,7 @@ func (self *SidecarProgramArchiveViewController) SetHistory(history bool) {
 	})
 }
 
-// Whom the link is for, one of Contents.Audiences. What leaves is reviewed again,
+// Whom the link is for, one of the snapshot's Audiences. What leaves is reviewed again,
 // for any account with no history in it: that takes a press of its own after.
 func (self *SidecarProgramArchiveViewController) SetAudience(audience string) {
 	self.do(func() {
@@ -553,14 +560,24 @@ func (self *SidecarProgramArchiveViewController) SetAudience(audience string) {
 	})
 }
 
-// A share for any account that the core would not review is for the members
-// again: the network's setting may allow no more, and the next review says so.
+// The audiences to pick from are those of the last review. A share for any account
+// that the core would not review is for the members again: the network's setting may
+// allow no more, and the next review says so. Of an audience that this version
+// doesn't know the sheet keeps no choice at all.
 func (self *SidecarProgramArchiveViewController) reviewed(review *sidecarHeldContents, err error) {
-	if err != nil && self.current().audience == SidecarShareAnyone {
-		self.change(func(state *sidecarProgramArchiveState) {
-			state.audience = SidecarShareTeam
-		})
+	if self.act != SidecarProgramShare {
+		return
 	}
+	self.change(func(state *sidecarProgramArchiveState) {
+		switch {
+		case err == nil:
+			state.audience, state.audiences = review.shown.Audience, review.shown.Audiences
+		case errors.Is(err, errSidecarShareAudience):
+			state.audience, state.audiences = "", NewStringList()
+		case state.audience == SidecarShareAnyone:
+			state.audience = SidecarShareTeam
+		}
+	})
 }
 
 // Whether one file that no scan can read leaves too. What leaves is reviewed
@@ -622,7 +639,12 @@ func (self *SidecarProgramArchiveViewController) readContents() func(ctx context
 	}
 	options.setValue("history", history)
 	if self.act == SidecarProgramShare {
-		options.setText("audience", state.audience)
+		audience := state.audience
+		if audience == "" {
+			// the narrowest, as a sheet opens
+			audience = SidecarShareTeam
+		}
+		options.setText("audience", audience)
 	}
 	if history && 0 < len(self.binary) {
 		options.setValue("binary", self.binary)
