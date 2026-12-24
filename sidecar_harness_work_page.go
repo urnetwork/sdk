@@ -38,3 +38,15 @@ func (self *Sidecar) harnessWork(agentId string, runId string) (*SidecarHarnessW
 	work := &SidecarHarnessWork{ctx: self.ctx, harness: harness, clock: sidecar.RealClock{}, agentId: agent, runId: run}
 	return work.opened()
 }
+
+// The events of an agent of another harness, by the open thread that shows it, nil for
+// none.
+func (self *Sidecar) harnessLinkLog(agentId string) *sidecar.HarnessLinkLog {
+	self.stateLock.Lock()
+	views := self.harnessViews
+	self.stateLock.Unlock()
+	if views == nil {
+		return nil
+	}
+	return views.threadLogOf(agentId)
+}
