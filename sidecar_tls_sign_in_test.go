@@ -856,6 +856,131 @@ func TestSidecarTlsSignInOffWaitsForApisCopy(t *testing.T) {
 	}
 }
 
+// Charges that api did not end while SetSignIn waited are ended in the background with the sign-in the change was made
+// with, also once Connected apps let go of it, and the state says until then that they are pending. A name whose charges
+// ended elsewhere, or whose visitors are asked to pay again, is left alone.
+func TestSidecarTlsSignInOffEndsPendingChargesByItself(t *testing.T) {
+	for _, each := range []struct {
+		name string
+		// what the core says of the name before api answers
+		change func(endpoint *sidecar.TlsSignInEndpoint)
+		ends   bool
+	}{
+		{name: "api answers later", change: func(endpoint *sidecar.TlsSignInEndpoint) {}, ends: true},
+		{name: "ended elsewhere", change: func(endpoint *sidecar.TlsSignInEndpoint) { endpoint.ChargesPending = false }},
+		{name: "asked to pay again", change: func(endpoint *sidecar.TlsSignInEndpoint) {
+			endpoint.VisitorPays, endpoint.ChargesPending = sidecar.TlsPublishVisitorPaysAsk, false
+		}},
+	} {
+		t.Run(each.name, func(t *testing.T) {
+			ctx, api := newTestApi(t, http.NotFoundHandler())
+			api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+			api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return []byte(`{"sites":[]}`), nil })
+			var asked atomic.Int64
+			var answers atomic.Bool
+			api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+				answered := answers.Load()
+				asked.Add(1)
+				if !answered {
+					return nil, &connect.HttpStatusError{StatusCode: http.StatusConflict}
+				}
+				return []byte(`{"grant_ids":[]}`), nil
+			})
+			apps, _ := testConnectedApps(t, ctx, credentialTestNetworkId)
+			release := apps.holdApi(api)
+
+			// the name as the core has it, which its calls change
+			var stateLock sync.Mutex
+			endpoint := *testTlsSignInEndpoint("app.example", 443, true)
+			endpoint.VisitorPays = sidecar.TlsPublishVisitorPaysAsk
+			change := func(change func(endpoint *sidecar.TlsSignInEndpoint)) {
+				stateLock.Lock()
+				defer stateLock.Unlock()
+				change(&endpoint)
+			}
+			core := &testTlsSignInCore{
+				read: func(context.Context, string) (*sidecar.TlsSignInState, error) {
+					stateLock.Lock()
+					defer stateLock.Unlock()
+					read := endpoint
+					return &sidecar.TlsSignInState{Endpoints: []*sidecar.TlsSignInEndpoint{&read}}, nil
+				},
+				refile: func(call testTlsSignInRefileCall) (*sidecarTlsSignInRefile, error) {
+					change(func(endpoint *sidecar.TlsSignInEndpoint) {
+						endpoint.VisitorPays, endpoint.ChargesPending = sidecar.TlsPublishVisitorPaysOff, true
+					})
+					return &sidecarTlsSignInRefile{grantId: "ab12", serverNames: []string{"app.example"}, port: 443, chargesToEnd: true}, nil
+				},
+			}
+			settings := defaultSidecarTlsSignInSettings()
+			settings.RefreshInterval = 0
+			settings.ChargesEndWait = 0
+			// each background try waits for the test
+			tries := make(chan time.Time)
+			after := func(time.Duration) <-chan time.Time { return tries }
+			signIn := newSidecarTlsSignInWith(t.Context(), &Sidecar{connectedApps: apps}, core, newTestTlsSignInNetwork(credentialTestNetworkId).current, settings, after)
+			t.Cleanup(signIn.close)
+			listener := &testTlsSignInListener{signIn: signIn, states: make(chan string, 32)}
+			t.Cleanup(signIn.AddListener(listener).Close)
+			testAwaitTlsSignIn(t, listener.states, func(state *sidecarTlsSignInState) bool { return len(state.Endpoints) == 1 })
+
+			text, err := signIn.SetSignIn(endpoint.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
+			release()
+			testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeChargesPending)
+			testAwaitTlsSignIn(t, listener.states, func(state *sidecarTlsSignInState) bool {
+				return len(state.Endpoints) == 1 && state.Endpoints[0].ChargesPending
+			})
+			try := func() {
+				t.Helper()
+				select {
+				case tries <- time.Time{}:
+				case <-time.After(testSidecarTimeout):
+					t.Fatal("nothing asks again")
+				}
+			}
+			// refused once more, it goes on
+			try()
+			testAwaitTlsSignInCondition(t, func() bool { return asked.Load() == 2 })
+			change(each.change)
+			answers.Store(true)
+			try()
+			if each.ends {
+				testAwaitTlsSignInCondition(t, func() bool {
+					_, ended := core.refilesTaken()
+					return slices.Equal(ended, []string{"ab12"})
+				})
+				change(func(endpoint *sidecar.TlsSignInEndpoint) { endpoint.ChargesPending = false })
+				signIn.Refresh()
+			}
+			testAwaitTlsSignIn(t, listener.states, func(state *sidecarTlsSignInState) bool {
+				return len(state.Endpoints) == 1 && !state.Endpoints[0].ChargesPending
+			})
+			testAwaitTlsSignInCondition(t, func() bool {
+				signIn.stateLock.Lock()
+				defer signIn.stateLock.Unlock()
+				return len(signIn.chargesLeft) == 0
+			})
+			want := int64(2)
+			if each.ends {
+				want = 3
+			}
+			if _, ended := core.refilesTaken(); asked.Load() != want || !each.ends && len(ended) != 0 {
+				t.Errorf("api was asked %d times, want %d, and %v recorded ended", asked.Load(), want, ended)
+			}
+		})
+	}
+}
+
+// Waits until condition holds.
+func testAwaitTlsSignInCondition(t *testing.T, condition func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(testSidecarTimeout); !condition(); time.Sleep(time.Millisecond) {
+		if deadline.Before(time.Now()) {
+			t.Fatal("the condition did not come to hold")
+		}
+	}
+}
+
 // A listener with its own lifetime: it counts its changes and hears its retirement.
 type testTlsSignInOwnedListener struct {
 	changed  atomic.Int32

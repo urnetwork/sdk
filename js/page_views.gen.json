@@ -2276,6 +2276,7 @@
       "edited",
       "can_save",
       "edit_dropped",
+      "charges_pending",
       "save",
       "save.id",
       "save.state_id",
