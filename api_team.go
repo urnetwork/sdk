@@ -110,7 +110,7 @@ func (self *apiTeamMemberSession) send(ctx context.Context, requestUrl string, r
 		path, _ := self.api.apiRequestPath(requestUrl)
 		return nil, fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)
 	}
-	ctx = self.api.credentialContext(ctx, byJwt)
+	ctx = self.api.clientInfoContext(ctx)
 	switch {
 	case requestBody == nil && self.httpGetRaw != nil:
 		result, err = self.httpGetRaw(ctx, requestUrl, byJwt)
