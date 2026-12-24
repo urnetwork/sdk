@@ -91,7 +91,34 @@ func (self *sidecarApprovalsCoreSource) pending(ctx context.Context) ([]*sidecar
 	items = slices.DeleteFunc(items, func(item *SidecarApprovalItem) bool {
 		return item.ApprovalId != nil && approvals.isDecided(sidecar.Id(item.ApprovalId.id))
 	})
-	return sidecarApprovalCardsOf(items, approvals.deviceNames(ctx)), nil
+	cards := sidecarApprovalCardsOf(items, approvals.deviceNames(ctx))
+	if slices.ContainsFunc(cards, (*sidecarApprovalCard).asksOwnKey) {
+		switch statusId := self.owner.ownPresenceId(); statusId {
+		case SidecarPresenceKeyNone, SidecarPresenceKeyLost, SidecarPresenceKeyUnsupported:
+			for _, card := range cards {
+				card.elsewhere(statusId)
+			}
+		}
+	}
+	return cards, nil
+}
+
+// The channel of what this device's own agent asks: its answer needs the device's presence key beside its signature.
+const sidecarApprovalPresenceChannel = "presence"
+
+func (self *sidecarApprovalCard) asksOwnKey() bool {
+	item, ok := self.proof.(*SidecarApprovalItem)
+	return ok && item.Channel == sidecarApprovalPresenceChannel && self.row.CanDecide
+}
+
+// Offers nothing of an item that this device can't sign for, for want of a presence key: statusId says why.
+func (self *sidecarApprovalCard) elsewhere(statusId string) {
+	if !self.asksOwnKey() {
+		return
+	}
+	self.row.ElsewhereId, self.detail.ElsewhereId = statusId, statusId
+	self.row.CanDecide = false
+	self.detail.CanApprove, self.detail.CanDeny, self.detail.CanRevoke = false, false, false
 }
 
 // The names of this member's own devices, none where they cannot be read.
@@ -133,7 +160,7 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		outcomeId = SidecarApprovalsOutcomeDone
 	default:
 		switch result.Code {
-		case SidecarCodeApprovalUnknown, SidecarCodeApprovalDecided:
+		case SidecarCodeApprovalUnknown, SidecarCodeApprovalChanged, SidecarCodeApprovalDecided:
 			outcomeId = SidecarApprovalsOutcomeChanged
 		case SidecarCodeRevokeCancelled:
 			outcomeId = SidecarApprovalsOutcomePresence
@@ -144,6 +171,9 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		}
 	}
 	answer := sidecarApprovalAnswer{outcomeId: outcomeId}
+	if outcomeId == SidecarApprovalsOutcomePresence {
+		answer.presenceId = result.presenceId
+	}
 	if outcomeId == SidecarApprovalsOutcomeRefused {
 		answer.text = sidecarShownText(result.Message)
 	}

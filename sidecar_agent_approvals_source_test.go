@@ -3,7 +3,10 @@
 package sdk
 
 import (
+	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -22,4 +25,73 @@ func TestSidecarAgentApprovalOfTheCore(t *testing.T) {
 	if card := sidecarAgentApprovalCardOf(sidecarApprovalCardOf(device, nil)); card != nil {
 		t.Fatalf("a device's own is %+v", *card)
 	}
+}
+
+// A run's thread names a request by its bare id, and so does its card's key. A request without an id keeps a key of its
+// own, and so does the second of two with one id, neither of which is decided.
+func TestSidecarAgentApprovalsKeyedByTheirBareId(t *testing.T) {
+	asked, held, first, second := testApprovalRequest("send one"), testDeliveryItem(), testApprovalRequest("pay"), testApprovalRequest("pay more")
+	second.ApprovalId = first.ApprovalId
+	unread := &SidecarApprovalItem{Kind: SidecarApprovalKindRequest, SidecarId: NewId(), RaisedMillis: 9, Refused: "it doesn't read", source: sidecarApprovalSourceRequest}
+	admission := &SidecarApprovalItem{Kind: SidecarApprovalKindAdmission, ApprovalId: NewId(), SidecarId: NewId()}
+	cards := sidecarAgentApprovalCardsOf(sidecarApprovalCardsOf([]*SidecarApprovalItem{asked, admission, held, first, second, unread}, nil))
+	keys := []string{}
+	for _, card := range cards {
+		keys = append(keys, card.key())
+	}
+	if want := []string{asked.ApprovalId.String(), held.ApprovalId.String(), first.ApprovalId.String(), "request:" + first.ApprovalId.String() + ":2",
+		"request:" + unread.SidecarId.String() + ":9"}; !slices.Equal(keys, want) {
+		t.Fatalf("the keys are %q, not %q", keys, want)
+	}
+	if key := cards[0].detail.Key; key != "request:"+asked.ApprovalId.String() {
+		t.Errorf("the page's own key is %q", key)
+	}
+	for i, canApprove := range []bool{true, true, false, false, false} {
+		if cards[i].detail.CanApprove != canApprove {
+			t.Errorf("row %d can be approved: %t", i, !canApprove)
+		}
+	}
+}
+
+// A request that carries the id of a run's held result is never decided for it, nor the held result for the request, in
+// either order, even where a row would offer it. Each alone is decided only as what it is.
+func TestSidecarAgentApprovalWithADeliverysId(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		// the rows of items as the list has them, but offering every decision
+		cardsOf := func(items ...*SidecarApprovalItem) []*sidecarAgentApprovalCard {
+			cards := sidecarAgentApprovalCardsOf(sidecarApprovalCardsOf(items, nil))
+			for _, card := range cards {
+				card.row.CanDecide, card.detail.CanApprove, card.detail.CanDeny, card.reviewRunId = true, true, true, ""
+			}
+			return cards
+		}
+		held, asked := testDeliveryItem(), testApprovalRequest("pay")
+		asked.ApprovalId = held.ApprovalId
+		id := held.ApprovalId.String()
+		screen := openTestAgentApprovals(t, ownerCtx)
+		screen.source.take()
+		for _, c := range []struct {
+			name  string
+			items []*SidecarApprovalItem
+			calls string
+		}{
+			{name: "both, the held result first", items: []*SidecarApprovalItem{held, asked}},
+			{name: "both, the request first", items: []*SidecarApprovalItem{asked, held}},
+			{name: "the held result alone", items: []*SidecarApprovalItem{held}},
+			{name: "the request alone", items: []*SidecarApprovalItem{asked}, calls: `approve ` + id + ` "pay", read`},
+		} {
+			screen.source.set(func(source *testAgentApprovalsSource) { source.cards = cardsOf(c.items...) })
+			screen.source.tell()
+			time.Sleep(time.Minute)
+			sidecarViewSettle()
+			screen.source.take()
+			for _, approval := range screen.GetSnapshot().Approvals.getAll() {
+				screen.Decide(id, approval.Version, SidecarDecisionApprove)
+			}
+			sidecarViewSettle()
+			if calls := screen.source.take(); calls != c.calls {
+				t.Errorf("%s: the source was asked %q, not %q", c.name, calls, c.calls)
+			}
+		}
+	})
 }

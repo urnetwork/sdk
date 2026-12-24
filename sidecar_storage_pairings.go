@@ -323,7 +323,8 @@ func (self *sidecarStorageLocalBackend) confirmPairing(ctx context.Context, peer
 	var pairing *sidecar.IslandPairing
 	err := self.work(func() error {
 		var err error
-		pairing, err = self.local.ConfirmIslandPairing(ctx, sidecar.Id(peerId.id), matches, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(signer))
+		pairing, err = self.local.ConfirmIslandPairing(ctx, sidecar.Id(peerId.id), matches, sidecar.SidecarActConfirmed,
+			sidecarActCheckOf(signer, SidecarPresenceActPairDevice, ""))
 		if pairing != nil && errors.Is(err, sidecar.ErrIslandPairingOffline) {
 			err = nil
 		}
@@ -338,7 +339,7 @@ func (self *sidecarStorageLocalBackend) confirmPairing(ctx context.Context, peer
 // See sidecarStorageBackend.
 func (self *sidecarStorageLocalBackend) unpair(ctx context.Context, peerId *Id, signer SidecarPresenceSigner) error {
 	err := self.work(func() error {
-		return self.local.UnpairIsland(ctx, sidecar.Id(peerId.id), sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(signer))
+		return self.local.UnpairIsland(ctx, sidecar.Id(peerId.id), sidecar.SidecarActConfirmed, sidecarActCheckOf(signer, SidecarPresenceActUnpairDevice, ""))
 	})
 	return sidecarStoragePairingErr(err)
 }
