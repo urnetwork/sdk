@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The Go runtime's soft memory limit. An app sets it for its own device (SetMemoryLimit), and it covers the whole process.
 // While a desktop app runs ur's daemon in its process it is lifted, as ur daemon runs with none: at the app's 64 MiB the
 // daemon's own heap would keep the collector running without a pause and hold its streams at their smallest windows
