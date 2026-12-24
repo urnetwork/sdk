@@ -296,6 +296,11 @@ func (self *sidecarDeskDomain) promptId() string {
 	}
 	switch self.prompt {
 	case "hidden":
+		if 0 < self.fixCount() {
+			// nothing is asked of the person, and yet a record isn't as it should be: it is
+			// checked again, and is not said to be set
+			return SidecarMailDomainChecking
+		}
 		return SidecarMailDomainSet
 	case "fix":
 		return SidecarMailDomainFix
@@ -314,6 +319,20 @@ func (self *sidecarDeskDomain) promptId() string {
 // A fix of its records is this person's to approve, here.
 func (self *sidecarDeskDomain) canFix() bool {
 	return self.promptId() == SidecarMailDomainFix && !self.custom()
+}
+
+// The domains to say something of. While the network says that mail is off, its own
+// names have no records yet: turning mail on sets them.
+func (self *sidecarDeskRecords) shown(mail string) []*sidecarDeskDomain {
+	if self == nil {
+		return nil
+	}
+	if mail != SidecarNetworkMailOff {
+		return self.domains
+	}
+	return slices.DeleteFunc(slices.Clone(self.domains), func(domain *sidecarDeskDomain) bool {
+		return !domain.custom() && !domain.departed()
+	})
 }
 
 // Only the person can go on with it.

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Remote search's requester seams on an app host (§18.4's remote, setting and notice rows; §18.7's foreground and
 // control rows; SDK-M10-03; R-SDK-14, D-SDK-26, D-SDK-27, Q-SDK-6, I-19, R-CTX-37): the indexers that may answer this
@@ -218,40 +218,4 @@ func (self *sidecarSearchRemoteBackend) setRemote(ctx context.Context, mode stri
 // See sidecarSearchBackend: refused, and nothing reaches the daemon.
 func (self *sidecarSearchRemoteBackend) acknowledgeIndexer(ctx context.Context, memberId *sidecar.Id, allow bool) error {
 	return sidecar.ErrSidecarSearchRefused
-}
-
-// The team directory's own repo id (§16.11's phones row, §18.4's directory row; QD-1087): what an app's directory view
-// names in SidecarSearchQuery.RepoIds, with Scope all, to scope its "search more" to the directory alone, which a
-// designated search indexer that reads it answers, buckets and all fetched only for the fallback. Nil while the
-// network has none, once the directory closed, and on a remote-mode Sidecar until the daemon's directory listing names
-// it (sidecar_directory.go's repo id row), when the view's "search more" covers every repo, asking designated indexers
-// first all the same.
-func (self *SidecarDirectory) GetRepoId() *Id {
-	repoId, err := traceWithReturn(func() *Id {
-		if self.ctx.Err() != nil {
-			return nil
-		}
-		directoryId := self.backend.directoryRepoId()
-		if directoryId == nil {
-			return nil
-		}
-		return newId([16]byte(*directoryId))
-	})
-	if err != nil {
-		return nil
-	}
-	return repoId
-}
-
-// See sidecarDirectoryBackend: the core's directory, nil outside a team network.
-func (self *sidecarDirectoryCoreBackend) directoryRepoId() *sidecar.Id {
-	client := self.local.Directory()
-	if client == nil {
-		return nil
-	}
-	directoryId, ok := client.DirectoryId()
-	if !ok {
-		return nil
-	}
-	return &directoryId
 }

@@ -144,3 +144,27 @@ func TestSidecarRunCardIntent(t *testing.T) {
 		}
 	}
 }
+
+// T33: what the agent understood and its steps have what a screen would not show written out, and what a language spells
+// with kept.
+func TestSidecarRunCardWordsAreSafe(t *testing.T) {
+	const persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+	card := sidecarRunCardOf(testCoreRunCard(func(card *sidecar.HarnessRunCard) {
+		card.Goal, card.Done, card.FirstPass = "Pay\u200cPal\n"+persian, "Done\u202e", []string{persian, "a\u200bb"}
+		card.Unclear = []sidecar.HarnessCardUnclear{{Text: "Which\u2066 one", Default: "a\ufe0f"}}
+		card.Clock.Phase = "first pass"
+		for i := range card.Steps {
+			card.Steps[i].Title = persian + "\nsafe\u202e"
+		}
+		card.Fit.Cuts[0].Why = "late\u00ad"
+	}), nil)
+	intent := card.Intent
+	if intent == nil || intent.Goal != "Pay\\u{200C}Pal\n"+persian || intent.Done != `Done\u{202E}` || intent.FirstPass.Get(0) != persian || intent.FirstPass.Get(1) != `a\u{200B}b` ||
+		intent.Unclear.Get(0).Text != `Which\u{2066} one` || intent.Unclear.Get(0).Takes != `a\u{FE0F}` {
+		t.Errorf("the intent is %+v", intent)
+	}
+	const step = persian + ` safe\u{202E}`
+	if card.Movable.Len() == 0 || card.Movable.Get(0).Title != step || card.Cuts.Len() == 0 || card.Cuts.Get(0).Title != step || card.Cuts.Get(0).Why != `late\u{00AD}` {
+		t.Errorf("the steps are %+v, %+v", card.Movable, card.Cuts)
+	}
+}

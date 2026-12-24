@@ -39,6 +39,9 @@ type testBridgeSource struct {
 	text      *SidecarDisclosureText
 	textErr   error
 	person    bool
+	// it tells the others nothing, as a page
+	reads     bool
+	textCount int
 	followErr error
 	id        string
 	// waits before it answers a read
@@ -147,9 +150,16 @@ func (self *testBridgeSource) deviceId() string {
 	return self.id
 }
 
+func (self *testBridgeSource) tellsOthers() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return !self.reads
+}
+
 func (self *testBridgeSource) disclosure(ctx context.Context) (*SidecarDisclosureText, bool, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	self.textCount += 1
 	if self.textErr != nil {
 		return nil, false, self.textErr
 	}

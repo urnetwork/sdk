@@ -1225,6 +1225,10 @@ func (self *sidecarBurnerHomeState) body() string {
 	switch code, missing := book.unavailable[sidecarDeskPartAddresses]; {
 	case code == sidecarMailErrorNoMailbox:
 		return SidecarBurnerHomeOff
+	case missing && self.status != nil && self.status.off:
+		// mail that was never turned on to its end has addresses nobody can read yet:
+		// that is why, and turning it on is what helps
+		return SidecarBurnerHomeOff
 	case missing || 0 < len(book.addresses):
 		return SidecarBurnerHomeMail
 	case book.place != nil && book.place.mode == sidecarDeskPlaceOff:
