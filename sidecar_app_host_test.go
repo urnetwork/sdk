@@ -129,6 +129,12 @@ func (self *testAppRole) says(stateId string, reasonId string) {
 	self.tells()
 }
 
+// The core says all of this of itself now.
+func (self *testAppRole) saysAll(core sidecarAppCore) {
+	self.platform.settledSet(func() { self.said = core })
+	self.tells()
+}
+
 // The core says that something of its state changed.
 func (self *testAppRole) tells() {
 	var changed func()
@@ -1418,6 +1424,197 @@ func TestSidecarAppHostEnrollsAgainOnceOnline(t *testing.T) {
 	}
 }
 
+// A set-up that failed because the phone had no network goes on by itself once it has one, once, whether the core was
+// ever set up or not. One that the server refused, or that failed with a network, waits for the person.
+func TestSidecarAppHostSetsUpOnceTheNetworkIsBack(t *testing.T) {
+	failed := errors.New("no route")
+	for _, state := range [][2]string{{"unenrolled", ""}, {"unenrolled", "expired"}} {
+		setUp := strings.TrimSuffix(state[0]+" "+state[1], " ")
+		t.Run(setUp, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.SetOffline(true)
+				role := host.front(state[0], state[1])
+				connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+				connect.AssertEqual(t, host.state(), setUp)
+				role.enrolls[0](nil, failed)
+				connect.AssertEqual(t, host.state(), "unavailable no_connection")
+				connect.AssertEqual(t, host.GetSnapshot().Message, "")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+				// said again, and still without one
+				host.SetOffline(true)
+				connect.AssertEqual(t, role.called(), "")
+				host.SetOffline(false)
+				connect.AssertEqual(t, role.called(), "enroll")
+				connect.AssertEqual(t, host.state(), setUp)
+				host.SetOffline(false)
+				connect.AssertEqual(t, role.called(), "")
+				role.platform.set(func() { role.said.stateId, role.said.reasonId = "online", "" })
+				role.enrolls[1](&SidecarResult{Ok: true}, nil)
+				connect.AssertEqual(t, host.state(), "online")
+				host.SetOffline(true)
+				host.SetOffline(false)
+				connect.AssertEqual(t, role.called(), "")
+			})
+		})
+	}
+	// the network came back before the failure was heard
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetOffline(true)
+		role := host.front("unenrolled", "")
+		role.called()
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "")
+		role.enrolls[0](nil, failed)
+		connect.AssertEqual(t, role.called(), "enroll")
+		// and this one failed with a network
+		role.enrolls[1](nil, failed)
+		connect.AssertEqual(t, role.called(), "")
+		connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		host.SetOffline(true)
+		connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "")
+	})
+	// the server was reached
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.called()
+		host.SetOffline(true)
+		role.enrolls[0](&SidecarResult{Code: "too_many", Message: "too many devices"}, nil)
+		connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "")
+	})
+	// nothing is set up while the person is away
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetOffline(true)
+		role := host.front("unenrolled", "")
+		role.enrolls[0](nil, failed)
+		role.called()
+		host.SetForeground(false)
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "back")
+		host.SetForeground(true)
+		connect.AssertEqual(t, role.called(), "front clock enroll")
+	})
+}
+
+// Who can sign in again is asked once more when the phone was without a network at the first ask, and not after an answer.
+func TestSidecarAppHostAsksWhoSignsInOnceTheNetworkIsBack(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetOffline(true)
+		host.front("unenrolled", "session_ended")
+		count, answer := host.platform.guestRead()
+		connect.AssertEqual(t, count, 1)
+		answer(false, errors.New("no route"))
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+		host.SetOffline(false)
+		count, answer = host.platform.guestRead()
+		connect.AssertEqual(t, count, 2)
+		answer(false, nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, SidecarAppHostActSignInAgain)
+		host.SetOffline(true)
+		host.SetOffline(false)
+		count, _ = host.platform.guestRead()
+		connect.AssertEqual(t, count, 2)
+	})
+}
+
+// Nobody started the network: the page that does is offered and no screen runs. Once a log stands this device's own
+// client takes over from the account's, once.
+func TestSidecarAppHostSetsUpTheNetwork(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		connect.AssertEqual(t, role.called(), "forwarding front clock")
+		connect.AssertEqual(t, host.state(), "online")
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.parentClientId = testAppClientId
+		say := func(stateId string, start string, parentClientId string) {
+			core.stateId, core.start, core.parentClientId = stateId, start, parentClientId
+			role.saysAll(core)
+		}
+		say("online", SidecarNetworkStartAbsent, testAppClientId)
+		connect.AssertEqual(t, host.state(), "set_up")
+		snapshot := host.GetSnapshot()
+		if snapshot.Runs || snapshot.Shows || snapshot.Forgets || snapshot.CanRetry || host.app() == nil {
+			t.Fatalf("a network nobody started shows %+v", *snapshot)
+		}
+		say("offline", SidecarNetworkStartAsked, "")
+		connect.AssertEqual(t, host.state(), "set_up asked")
+		connect.AssertEqual(t, role.called(), "")
+		// a locked one says so first
+		say("locked", SidecarNetworkStartAsked, "")
+		connect.AssertEqual(t, host.GetSnapshot().StateId, "starting")
+		role.called()
+		say("online", SidecarNetworkStartReturn, "")
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, role.called(), "enroll")
+		say("online", SidecarNetworkStartReturn, "")
+		connect.AssertEqual(t, role.called(), "")
+		say("online", "", testAppClientId)
+		role.enrolls[0](&SidecarResult{Ok: true, Value: "a-sidecar"}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, role.called(), "")
+	})
+}
+
+// A network that runs and this device isn't in: the page that waits is offered, and no screen acts until it is let in.
+func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		core := newTestAppCore(testAppMemberId, "offline", "")
+		core.parentClientId, core.waiting = testAppClientId, true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting")
+		snapshot := host.GetSnapshot()
+		if snapshot.Runs || snapshot.Shows || snapshot.Forgets || snapshot.CanRetry || host.app() == nil {
+			t.Fatalf("a device that waits shows %+v", *snapshot)
+		}
+		core.waitingBy = SidecarWaitingByAdmin
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting admin")
+		// nobody started the network after all
+		core.start = SidecarNetworkStartAbsent
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "set_up")
+		core.start, core.waiting, core.stateId = "", false, "online"
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "online")
+	})
+}
+
+// A return that was refused leaves the device as it runs, and is asked again as the person comes back.
+func TestSidecarAppHostAsksAgainForItsOwnClient(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.start = SidecarNetworkStartReturn
+		host.SetForeground(true)
+		role := host.openedWith(core)
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		role.enrolls[0](nil, errors.New("no answer"))
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, role.called(), "")
+		host.SetForeground(false)
+		host.SetForeground(true)
+		connect.AssertEqual(t, role.called(), "back front clock enroll")
+	})
+}
+
+// A start that was cut goes on with the client it has, whoever of its sign-ins the person came back with.
+func TestSidecarAppHostACutStartKeepsItsClient(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.platform.phone.setEnrolledUnder(testAppOtherInstance, testAppOtherClientId)
+		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.start = SidecarNetworkStartAsked
+		host.SetForeground(true)
+		role := host.openedWith(core)
+		connect.AssertEqual(t, role.called(), "forwarding front clock")
+		connect.AssertEqual(t, host.state(), "set_up asked")
+	})
+}
+
 func TestSidecarAppHostAStateUnknownHereIsNeverTakenForOneThatRuns(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		host.front("dormant", "")
@@ -1929,7 +2126,7 @@ func TestSidecarAppHostRunsTheSdksSidecar(t *testing.T) {
 
 // What each kind of Sidecar opens with (§18.4, §18.5, §18.7).
 func TestSidecarAppHostSettingsOfEachKind(t *testing.T) {
-	phone := newSidecarAppPhone(&SidecarAppHostSettings{StateRoot: "/state", HostClass: SidecarHostClassIos, MemoryBudgetByteCount: 7}, nil, nil)
+	phone := newSidecarAppPhone(&SidecarAppHostSettings{StateRoot: "/state", HostClass: SidecarHostClassIos, MemoryBudgetByteCount: 7, SessionCopyByteCount: 9}, nil, nil)
 	for kindId, want := range map[string]struct {
 		components []string
 		paused     bool
@@ -1944,6 +2141,7 @@ func TestSidecarAppHostSettingsOfEachKind(t *testing.T) {
 		connect.AssertEqual(t, settings.Instance, testAppInstance)
 		connect.AssertEqual(t, settings.HostClass, SidecarHostClassIos)
 		connect.AssertEqual(t, settings.MemoryBudgetByteCount, int64(7))
+		connect.AssertEqual(t, settings.SessionCopyByteCount, int64(9))
 		connect.AssertEqual(t, settings.InitiallyPaused, want.paused)
 		if components := settings.Components.getAll(); !slices.Equal(components, want.components) {
 			t.Errorf("%s runs %v, want %v", kindId, components, want.components)

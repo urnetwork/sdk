@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // What a js Sidecar has of the page's Worker.
@@ -28,9 +29,25 @@ type sidecarPageCore struct {
 	// each made at its first call (sidecarComputeWrapperOf)
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions
+	// the browser's own key, nil for none, set before a controller opens
+	presence SidecarPagePresence
+	// the Worker's remote control, nil where it has none, and this Sidecar's views by
+	// it (sidecar_harness_page.go)
+	harnesses    sidecar.HarnessPageRemote
+	harnessViews *sidecarManagedHarnesses
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
 	sidecarPageMail
+}
+
+// The key that this browser's authenticator holds for the device, which the page's
+// Worker reaches through ur.io's page. Safe for concurrent use.
+type SidecarPagePresence interface {
+	Held() bool
+	// a check for the acts of one call: it asks the person until ctx ends
+	// save names what the act saves for every agent (sidecar.HarnessSave), and is
+	// empty for any other.
+	Check(ctx context.Context, save string) sidecar.SidecarPresenceCheck
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -66,6 +83,46 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 		go self.deliver()
 	}
 	return self
+}
+
+// Gives the screens' acts the browser's own key. Set it before the first of them
+// opens.
+func (self *Sidecar) SetPagePresence(presence SidecarPagePresence) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.presence = presence
+}
+
+func (self *Sidecar) pagePresence() SidecarPagePresence {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.presence
+}
+
+func (self *Sidecar) pagePresenceHeld() bool {
+	presence := self.pagePresence()
+	return presence != nil && presence.Held()
+}
+
+// The check for a controller that is given one as it opens, whose view ends with ctx.
+// It asks the key that the browser holds at the act, and signs nothing in a browser
+// that has none by then. An act whose view has ended asks nothing any more, and what it
+// had asked is not signed: another view would show the question as its own.
+func (self *Sidecar) PagePresenceCheck(ctx context.Context) sidecar.SidecarPresenceCheck {
+	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		presence := self.pagePresence()
+		if presence == nil {
+			return nil, errSidecarPresenceNoSigner
+		}
+		check := presence.Check(ctx, "")
+		if check == nil {
+			return nil, errSidecarPresenceNoSigner
+		}
+		return check(message)
+	}
 }
 
 // The core's state: locked, unenrolled, offline, online or revoked.

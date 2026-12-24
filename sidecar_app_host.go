@@ -5,8 +5,9 @@
 // iOS share it. A desktop app has none: its Sidecar runs in ur daemon (sidecar_daemon.go).
 //
 // The app reports what only it knows, in any order and from any thread, and each report returns at once: the shell
-// (SetShell), the signed-in device (SetDevice), its foreground, the phone's first unlock, a window the OS granted, a
-// change of the clock and a shortage of memory. The host decides, and each app draws GetSnapshot.
+// (SetShell), the signed-in device (SetDevice), its foreground, the phone's first unlock, whether the phone has a
+// network, a window the OS granted, a change of the clock and a shortage of memory. The host decides, and each app draws
+// GetSnapshot.
 //
 //	open      the shell is open, a network is signed in, the phone was unlocked since it started and the app is in
 //	          front. Each person of a network has their own instance and state directory, for a team is one network of
@@ -51,6 +52,12 @@ const (
 	SidecarAppHostOffline    = "offline"
 	SidecarAppHostOnline     = "online"
 	SidecarAppHostRevoked    = "revoked"
+	// no device started the person's network yet: OpenSetUpViewController's page does, and nothing else runs before it.
+	// ReasonId is SidecarNetworkStartAsked while this device is starting it
+	SidecarAppHostSetUp = "set_up"
+	// the network runs, and another device, or the person's recovery code, has to let this one in:
+	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known
+	SidecarAppHostWaiting = "waiting"
 	// it can't run here: ReasonId
 	SidecarAppHostUnavailable = "unavailable"
 )
@@ -62,8 +69,10 @@ const (
 	// the sign-in doesn't say who it is of, which only a new one mends
 	SidecarAppHostPersonUnknown = "person_unknown"
 	// the sidecar in this person's place is another member's of the network, which asking again won't mend
-	SidecarAppHostOtherSignIn    = "other_sign_in"
-	SidecarAppHostEnrollRefused  = "enroll_refused"
+	SidecarAppHostOtherSignIn   = "other_sign_in"
+	SidecarAppHostEnrollRefused = "enroll_refused"
+	// the set-up failed while the phone had no network, and goes on by itself once it has one
+	SidecarAppHostNoConnection   = "no_connection"
 	SidecarAppHostKeyStoreFailed = "keystore_failed"
 	SidecarAppHostOpenFailed     = "open_failed"
 	SidecarAppHostUnknownState   = "unknown_state"
@@ -110,6 +119,7 @@ type SidecarAppHostSettings struct {
 	HostClass string `json:"host_class,omitempty"`
 	// See SidecarSettings.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
+	SessionCopyByteCount  int64 `json:"session_copy_byte_count,omitempty"`
 	// How long the Sidecar stays open and paused after the person leaves: 5 minutes.
 	PauseKeepMillis int64 `json:"pause_keep_millis,omitempty"`
 }
@@ -213,6 +223,11 @@ type sidecarAppCore struct {
 	parentClientId string
 	// the member whose sidecar it is, or who started over and hasn't finished; "" where nothing names one
 	memberId string
+	// where it stands with its network's first record, a SidecarNetworkStart* value or ""
+	start string
+	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy* value
+	waiting   bool
+	waitingBy string
 }
 
 // Whether what is here is for account's person: theirs, or nothing at all. known is false while the core can't tell yet.
@@ -344,9 +359,13 @@ type sidecarAppSession struct {
 	grants     map[string]*sidecarAppGrant
 
 	enrollTried bool
-	// the last enrollment's refusal, and whether the core was offline as it came
+	// the host's returnCount as the last enrollment began
+	enrollReturnCount int
+	// the last enrollment's refusal, whether the core was offline as it came, and whether the phone was without a network
+	// at some time of it
 	enrollRefusal        *sidecarAppRefusal
 	enrollRefusedOffline bool
+	enrollNoNetwork      bool
 
 	unlock        sidecarAppUnlock
 	unlockId      int
@@ -395,6 +414,9 @@ type SidecarAppHost struct {
 	place      sidecarAppPlace
 	foreground bool
 	unlocked   bool
+	// the phone has no network, and how often one came back
+	offline     bool
+	returnCount int
 	// each window's end, by its kind
 	windows  map[string]time.Time
 	services sidecarAppServices
@@ -594,6 +616,21 @@ func (self *SidecarAppHost) SetForeground(on bool) {
 		}
 		// what was refused is tried again each time the person comes back
 		self.retryWithLock()
+	})
+}
+
+// Whether the phone has no network at all, as the OS says it. An app that never reports it is taken to have one: a
+// set-up that failed then waits for "Try again".
+func (self *SidecarAppHost) SetOffline(offline bool) {
+	self.update(func() {
+		if self.offline && !offline {
+			self.returnCount += 1
+			if ask := self.signInAsk; ask != nil && ask.actId == "" {
+				// the server could not be asked
+				self.signInAsk = &sidecarAppSignInAsk{account: ask.account}
+			}
+		}
+		self.offline = offline
 	})
 }
 
@@ -955,6 +992,10 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			// it closes, and nothing it said is kept under this sign-in
 			return
 		}
+		if core.start == SidecarNetworkStartReturn && (session.core == nil || session.core.start != SidecarNetworkStartReturn) {
+			// it started its network on a client of the account's, and the device's own takes over again
+			session.enrollTried, session.enrollRefusal = false, nil
+		}
 		session.core = &core
 		switch {
 		case mine:
@@ -1051,12 +1092,13 @@ func (self *SidecarAppHost) followWithLock() {
 	if !self.foreground {
 		return
 	}
-	if session.enrollRefusal != nil && session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline {
-		// the refusal was the network's, which is back
+	if session.enrollRefusal != nil && (session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline ||
+		session.enrollNoNetwork && !self.offline) {
+		// the refusal was the network's, which is back. A core that was never set up doesn't say so
 		session.enrollTried, session.enrollRefusal = false, nil
 	}
 	if !session.enrollTried && self.enrollsWithLock(session) {
-		session.enrollTried = true
+		session.enrollTried, session.enrollReturnCount = true, self.returnCount
 		self.step(func() {
 			role.enroll(device, func(result *SidecarResult, err error) {
 				self.read(session, func() {
@@ -1067,6 +1109,9 @@ func (self *SidecarAppHost) followWithLock() {
 						return
 					}
 					session.enrollRefusedOffline = session.core.stateId == SidecarAppHostOffline
+					// a refusal with a code is the server's, which was reached
+					session.enrollNoNetwork = session.enrollRefusal != nil && session.enrollRefusal.code == "" &&
+						(self.offline || session.enrollReturnCount != self.returnCount)
 					if session.enrollRefusal == nil {
 						self.setEnrolledWithLock(session.instance, session.account.clientId)
 					}
@@ -1080,6 +1125,10 @@ func (self *SidecarAppHost) followWithLock() {
 // still another sign-in's.
 func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
 	otherSignIn := self.enrolled[session.instance] != session.account.clientId
+	if session.core.start == SidecarNetworkStartAsked {
+		// only a client of the account's own starts a network, and goes on with it whoever signed in again
+		otherSignIn = false
+	}
 	switch session.core.stateId {
 	case SidecarAppHostUnenrolled:
 		switch session.core.reasonId {
@@ -1092,7 +1141,7 @@ func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
 		// a lost key store waits for the person, and so does a reason this build doesn't know
 		return false
 	case SidecarAppHostOffline, SidecarAppHostOnline:
-		return otherSignIn
+		return otherSignIn || session.core.start == SidecarNetworkStartReturn
 	}
 	return false
 }
@@ -1275,6 +1324,15 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 	case session.openRefusal != nil:
 		return SidecarAppHostUnavailable, SidecarAppHostOpenFailed, session.openRefusal.message
 	}
+	switch start := session.core.start; {
+	case session.core.stateId != SidecarAppHostOffline && session.core.stateId != SidecarAppHostOnline:
+	case start == SidecarNetworkStartAbsent:
+		return SidecarAppHostSetUp, "", ""
+	case start == SidecarNetworkStartAsked:
+		return SidecarAppHostSetUp, SidecarNetworkStartAsked, ""
+	case session.core.waiting:
+		return SidecarAppHostWaiting, session.core.waitingBy, ""
+	}
 	switch session.core.stateId {
 	case SidecarAppHostLocked:
 		switch session.unlock {
@@ -1292,6 +1350,9 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		if refusal := session.enrollRefusal; refusal != nil {
 			if refusal.code == SidecarAppHostNotPreview {
 				return SidecarAppHostUnavailable, SidecarAppHostNotPreview, refusal.message
+			}
+			if session.enrollNoNetwork {
+				return SidecarAppHostUnavailable, SidecarAppHostNoConnection, ""
 			}
 			return SidecarAppHostUnavailable, SidecarAppHostEnrollRefused, refusal.message
 		}

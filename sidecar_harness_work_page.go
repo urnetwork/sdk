@@ -11,10 +11,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Whether this build's core only reads the files of a member's vault: what is remembered, the
-// person's instructions and the defaults of their agents. The page Worker's signs no change of
-// them (sidecar's harness_instructions_browser.go).
-const sidecarMemberFilesReadOnly = true
+// See sidecar_harness.go: the page Worker's core saves them too, with the browser's own key where every agent gets more
+// or other than before (sidecar's harness_save.go).
+const sidecarMemberFilesReadOnly = false
 
 // The Worker's Harness, unavailable where its network has none.
 func (self *Sidecar) pageHarness() (*sidecar.Harness, error) {

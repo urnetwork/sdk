@@ -47,7 +47,7 @@ func (self *testSessionsHistory) SearchRuns(ctx context.Context, filter *sidecar
 
 func newTestSessionsHarnessSource(t *testing.T, history sidecarHarnessHistory) *sidecarSessionsHarnessSource {
 	harness := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context()}, history: history}
-	return &sidecarSessionsHarnessSource{owner: &Sidecar{openedHarness: harness}, messageCharCount: 8}
+	return &sidecarSessionsHarnessSource{harness: sidecarSessionsHarnessOf(&Sidecar{openedHarness: harness}, nil)}
 }
 
 func TestSidecarSessionsSourceNeedsTheBotsHarness(t *testing.T) {
@@ -75,7 +75,7 @@ func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 		{},
 		nil,
 	}}
-	runs, err := newTestSessionsHarnessSource(t, history).runs(t.Context(), &SidecarHarness{history: history})
+	runs, err := sidecarSessionRunsOf(&sidecar.SessionSizes{Runs: history.runs}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

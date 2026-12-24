@@ -149,6 +149,8 @@ type sidecarThreadCallState struct {
 
 	parked     bool
 	parkedOn   string
+	needs      string
+	needsOf    string
 	approvalId string
 	outcome    string
 }
@@ -192,10 +194,13 @@ type sidecarThreadLive struct {
 	noRecord bool
 
 	writing *sidecarThreadGroup
-	calls   map[string]*sidecarThreadCallState
-	callIds []string
-	waiting []*SidecarThreadRow
-	waits   []*SidecarThreadWait
+	// the events began in the middle of a message, whose text is not shown until
+	// its end brings all of it
+	isBroken bool
+	calls    map[string]*sidecarThreadCallState
+	callIds  []string
+	waiting  []*SidecarThreadRow
+	waits    []*SidecarThreadWait
 	// of the rows in waiting, which no window counts
 	waitingVersion int64
 
@@ -246,7 +251,7 @@ func (self *sidecarThreadLive) begin(start *sidecarThreadStart) {
 		self.forgetWithLock()
 		self.runId = start.runId
 	}
-	self.isRecord, self.noRecord = start.isRecord, start.noRecord
+	self.isRecord, self.noRecord, self.isBroken = start.isRecord, start.noRecord, start.isBroken
 	self.floorItemId, self.floorPlace = start.leafItemId, self.place
 	self.beginItemId, self.beginPlace = start.leafItemId, self.place
 	self.groups = nil
@@ -306,24 +311,38 @@ func (self *sidecarThreadLive) end() *sidecarThreadChanges {
 	defer self.stateLock.Unlock()
 	if !self.closed {
 		self.closed = true
-		self.settleWithLock()
-		for _, row := range slices.Clone(self.waiting) {
-			self.resolveWithLock(row, func(row *SidecarThreadRow) {
-				if row.Request != nil {
-					request := *row.Request
-					request.Closed = true
-					row.Request = &request
-				} else {
-					approval := *row.Approval
-					approval.State = "cancelled"
-					row.Approval = &approval
-				}
-			})
-		}
-		self.waits = nil
+		self.stopWithLock()
 		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineEnded})
 	}
 	return self.takeWithLock()
+}
+
+// The link to the agent's device ended: what it does from here on is not known, and
+// nothing that waited can be answered from here.
+func (self *sidecarThreadLive) lost() *sidecarThreadChanges {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.stopWithLock()
+	return self.takeWithLock()
+}
+
+// Ends all that was under way or waited.
+func (self *sidecarThreadLive) stopWithLock() {
+	self.settleWithLock()
+	for _, row := range slices.Clone(self.waiting) {
+		self.resolveWithLock(row, func(row *SidecarThreadRow) {
+			if row.Request != nil {
+				request := *row.Request
+				request.Closed = true
+				row.Request = &request
+			} else {
+				approval := *row.Approval
+				approval.State = "cancelled"
+				row.Approval = &approval
+			}
+		})
+	}
+	self.waits = nil
 }
 
 // What changed since the last time, each row a copy for the list to take.
@@ -561,7 +580,7 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 	case sidecarThreadEventWork:
 		self.workedWithLock(event)
 	case sidecarThreadEventPlanCut:
-		step, why := sidecarThreadWords(event.Cut.Step), sidecarThreadWords(event.Cut.Why)
+		step, why := self.stepTitleWithLock(event.Cut.Step), sidecarThreadWords(event.Cut.Why)
 		if strings.TrimSpace(step) != "" && strings.TrimSpace(why) != "" {
 			self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLinePlanCut, Text: step, Detail: why})
 		}
@@ -620,6 +639,7 @@ func (self *sidecarThreadLive) messageStartedWithLock(event *sidecarThreadEvent)
 	}
 	switch message.Role {
 	case sidecarThreadRoleAssistant:
+		self.isBroken = false
 		self.finishWritingWithLock()
 		self.statusKey = ""
 		for _, group := range self.groups {
@@ -683,6 +703,9 @@ func (self *sidecarThreadLive) wroteWithLock(delta *sidecarThreadDelta) {
 		return
 	}
 	if self.writing == nil {
+		if self.isBroken {
+			return
+		}
 		self.statusKey = ""
 		self.writing = self.addGroupWithLock(sidecarThreadRoleAssistant)
 	}
@@ -901,6 +924,7 @@ func (self *sidecarThreadLive) answeredWithLock(event *sidecarThreadEvent, messa
 		status.Model = sidecarThreadWords(message.Model)
 	}
 	status.Model = cmp.Or(status.Model, self.pendingModel)
+	status.ModelName = sidecarModelShownName(nil, status.Model)
 	status.Label = self.labels[status.Model]
 	status.setMeter(self.meter)
 	self.pendingNanoUsd, self.pendingModel = 0, ""
@@ -970,8 +994,10 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 			row.Tool.DurationMillis = *event.DurationMs
 		}
 		if 0 < len(event.Result) && sidecarThreadDecode(event.Result, &result) {
-			sidecarThreadSetOutput(row, row.Tool, sidecarThreadTextOf(result.Content))
+			text := sidecarThreadTextOf(result.Content)
+			sidecarThreadSetOutput(row, row.Tool, text)
 			sidecarThreadSetDetails(row.Tool, result.Details)
+			sidecarThreadSetRefusal(row.Tool, text)
 		}
 		self.calls[callId].applyTo(row, row.Tool)
 	}
@@ -985,6 +1011,10 @@ func (self *sidecarThreadCallState) applyTo(row *SidecarThreadRow, tool *Sidecar
 	}
 	if self.parked {
 		tool.ParkedOn = self.parkedOn
+		tool.Needs, tool.NeedsOf = "", ""
+		if self.outcome == "" || self.outcome == "changed" || self.needs == SidecarThreadNeedsPrivateInputNotHere {
+			tool.Needs, tool.NeedsOf = self.needs, self.needsOf
+		}
 		tool.ApprovalId = self.approvalId
 		tool.ParkedOutcome = self.outcome
 		switch self.outcome {
@@ -1083,6 +1113,8 @@ func (self *sidecarThreadLive) jobWithLock(event *sidecarThreadEvent) {
 		hasOutput:  state.hasOutput,
 		parked:     state.parked,
 		parkedOn:   state.parkedOn,
+		needs:      state.needs,
+		needsOf:    state.needsOf,
 		approvalId: state.approvalId,
 		outcome:    state.outcome,
 	}
@@ -1091,6 +1123,18 @@ func (self *sidecarThreadLive) jobWithLock(event *sidecarThreadEvent) {
 	}
 	*state = next
 	self.callChangedWithLock(state)
+}
+
+// What a call waits for. An id that this release has no name for is none.
+func sidecarThreadNeedsOf(need string, needOf string) (string, string) {
+	switch need {
+	case SidecarThreadNeedsFile, SidecarThreadNeedsDisclosure:
+		return need, sidecarExactText(needOf)
+	case SidecarThreadNeedsApproval, SidecarThreadNeedsPrivateInput, SidecarThreadNeedsPrivateInputNotHere,
+		SidecarThreadNeedsConnection, SidecarThreadNeedsConfirmation:
+		return need, ""
+	}
+	return "", ""
 }
 
 // A call waits, for an approval mostly, while the agent goes on, or that ended.
@@ -1102,6 +1146,7 @@ func (self *sidecarThreadLive) parkedWithLock(event *sidecarThreadEvent) {
 	state := self.callStateWithLock(parked.Call)
 	state.parked = true
 	state.parkedOn = sidecarThreadWords(parked.WaitingOn)
+	state.needs, state.needsOf = sidecarThreadNeedsOf(parked.Need, parked.NeedOf)
 	state.approvalId = ""
 	if strings.Trim(parked.Approval, "0-") != "" {
 		state.approvalId = parked.Approval
@@ -1145,6 +1190,8 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 			Shortened: event.Text == "" || 0 < event.Omitted,
 			Tainted:   event.Tainted,
 			Evidence:  sidecarThreadWordList(event.Evidence),
+			// the snapshot has them, once they are read
+			AnswerDevices: NewStringList(),
 		},
 	})
 }
@@ -1245,7 +1292,9 @@ func (self *sidecarThreadLive) agentEndedWithLock(event *sidecarThreadEvent) {
 		if on == "" || wait.DurationMs < sidecarThreadLongWaitMillis {
 			continue
 		}
-		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineWaited, Text: on, Detail: callId, First: wait.DurationMs}).Untrusted = true
+		self.addLineWithLock(&SidecarThreadLineView{
+			What: SidecarThreadLineWaited, Text: on, Detail: callId, First: wait.DurationMs, WaitCause: strings.TrimSpace(wait.Cause),
+		}).Untrusted = true
 	}
 }
 
@@ -1327,6 +1376,19 @@ func (self *sidecarThreadLive) workedWithLock(event *sidecarThreadEvent) {
 		self.statusKey = ""
 		self.addNoteWithLock(&SidecarThreadRow{Kind: SidecarThreadPlan, Plan: plan}, nil, 0)
 	}
+}
+
+// A plan's step by its title: the core names it by the id the agent gave it, which shows only where the plan that has
+// it was not seen.
+func (self *sidecarThreadLive) stepTitleWithLock(stepId string) string {
+	if self.work != nil && self.work.work != nil {
+		for i := range self.work.work.Steps {
+			if step := &self.work.work.Steps[i]; step.Id == stepId && strings.TrimSpace(step.Title) != "" {
+				return step.Title
+			}
+		}
+	}
+	return sidecarThreadWords(stepId)
 }
 
 func (self *sidecarThreadLive) waitWithLock(event *sidecarThreadEvent) {

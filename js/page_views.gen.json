@@ -1,4 +1,290 @@
 {
+  "agent": {
+    "params": [
+      {
+        "name": "name",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "closeThread": {
+        "params": []
+      },
+      "openThread": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "name",
+      "facts",
+      "facts.name",
+      "facts.host_name",
+      "facts.harness",
+      "facts.model",
+      "facts.model_name",
+      "facts.strength",
+      "facts.open_agent_id",
+      "facts.state",
+      "facts.activity",
+      "facts.task",
+      "facts.run_id",
+      "facts.parent_name",
+      "facts.retired",
+      "facts.trusted",
+      "facts.started_at_millis",
+      "facts.updated_at_millis",
+      "summaries",
+      "summaries.text",
+      "summaries.at_millis",
+      "summaries.trusted",
+      "summaries.withheld",
+      "summary_count",
+      "threads",
+      "threads.key",
+      "threads.names",
+      "threads.person",
+      "threads.message_count",
+      "threads.closed",
+      "threads.last_millis",
+      "thread_count",
+      "children",
+      "children.key",
+      "children.version",
+      "children.host_name",
+      "children.harness",
+      "children.model",
+      "children.model_name",
+      "children.state",
+      "children.activity",
+      "children.task",
+      "children.run_id",
+      "children.active",
+      "children.retired",
+      "children.trusted",
+      "children.updated_at_millis",
+      "child_count",
+      "runs_read",
+      "runs_read.state",
+      "runs_read.stale",
+      "runs_read.can_retry",
+      "runs_read.refreshing",
+      "runs_read.updated_at_millis",
+      "runs_read.error_id",
+      "runs",
+      "runs.key",
+      "runs.model",
+      "runs.model_name",
+      "runs.first_millis",
+      "runs.last_millis",
+      "runs.entry_count",
+      "runs.open",
+      "run_count",
+      "can_message",
+      "open_thread_key",
+      "thread_read",
+      "thread_read.state",
+      "thread_read.stale",
+      "thread_read.can_retry",
+      "thread_read.refreshing",
+      "thread_read.updated_at_millis",
+      "thread_read.error_id",
+      "thread",
+      "thread.key",
+      "thread.version",
+      "thread.kind",
+      "thread.at_millis",
+      "thread.agent_name",
+      "thread.host_name",
+      "thread.state",
+      "thread.text",
+      "thread.text_cut",
+      "thread.parent_name",
+      "thread.person",
+      "thread.trust",
+      "thread.verified",
+      "thread.to_names",
+      "thread.withheld",
+      "thread.closed",
+      "thread.replies",
+      "thread.replies.key",
+      "thread.replies.agent_name",
+      "thread.replies.person",
+      "thread.replies.trust",
+      "thread.replies.verified",
+      "thread.replies.text",
+      "thread.replies.text_cut",
+      "thread.replies.withheld",
+      "thread.replies.at_millis",
+      "thread.reply_count"
+    ]
+  },
+  "agentApprovals": {
+    "params": [],
+    "actions": {
+      "retry": {
+        "params": []
+      },
+      "setAgent": {
+        "params": [
+          {
+            "name": "agent_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "agent_id",
+      "approvals",
+      "approvals.key",
+      "approvals.version",
+      "approvals.agent_id",
+      "approvals.run_id",
+      "approvals.tainted",
+      "approvals.detail",
+      "approvals.detail.version",
+      "approvals.detail.key",
+      "approvals.detail.kind_id",
+      "approvals.detail.action_id",
+      "approvals.detail.approval_id",
+      "approvals.detail.device_name",
+      "approvals.detail.device_id",
+      "approvals.detail.member_id",
+      "approvals.detail.at_millis",
+      "approvals.detail.safety_number",
+      "approvals.detail.text",
+      "approvals.detail.use_count",
+      "approvals.detail.template",
+      "approvals.detail.refused_text",
+      "approvals.detail.fields",
+      "approvals.detail.fields.label_id",
+      "approvals.detail.fields.text",
+      "approvals.detail.fields.before",
+      "approvals.detail.fields.changes",
+      "approvals.detail.flags",
+      "approvals.detail.events",
+      "approvals.detail.events.version",
+      "approvals.detail.events.index",
+      "approvals.detail.events.on",
+      "approvals.detail.events.operation_id",
+      "approvals.detail.events.title",
+      "approvals.detail.events.fields",
+      "approvals.detail.events.fields.label_id",
+      "approvals.detail.events.fields.text",
+      "approvals.detail.events.fields.before",
+      "approvals.detail.events.fields.changes",
+      "approvals.detail.events.flags",
+      "approvals.detail.on_count",
+      "approvals.detail.workers",
+      "approvals.detail.workers.device_id",
+      "approvals.detail.workers.member_id",
+      "approvals.detail.workers.admitted_at_millis",
+      "approvals.detail.workers.changed_at_millis",
+      "approvals.detail.workers.signature_count",
+      "approvals.detail.asks_presence",
+      "approvals.detail.asks_compare",
+      "approvals.detail.compared",
+      "approvals.detail.offers_approve",
+      "approvals.detail.can_approve",
+      "approvals.detail.can_deny",
+      "approvals.detail.can_revoke",
+      "approvals.answer_devices",
+      "approvals.answer_devices_more",
+      "approvals.review_run_id",
+      "approvals.deciding_id",
+      "approvals.outcome_id",
+      "approvals.outcome_text",
+      "waiting_count",
+      "decidable_count"
+    ]
+  },
+  "agentInstructions": {
+    "params": [],
+    "actions": {
+      "discardDraft": {
+        "params": []
+      },
+      "restoreDraft": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDraft": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "instructions",
+      "instructions.text",
+      "instructions.revision",
+      "instructions.changed_millis",
+      "instructions.draft",
+      "instructions.has_draft",
+      "instructions.byte_count",
+      "instructions.max_byte_count",
+      "instructions.has_newer",
+      "instructions.can_edit",
+      "instructions.can_save",
+      "instructions.change_elsewhere",
+      "is_saving",
+      "failed_reason"
+    ]
+  },
   "agentMentor": {
     "params": [
       {
@@ -402,6 +688,1450 @@
       "error_id"
     ]
   },
+  "agentsFeed": {
+    "params": [],
+    "actions": {
+      "chooseMention": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeItem": {
+        "params": []
+      },
+      "dismissSendOutcome": {
+        "params": []
+      },
+      "loadMoreAgents": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "loadPreviousAgents": {
+        "params": []
+      },
+      "messageAgent": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "openItem": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      },
+      "send": {
+        "params": []
+      },
+      "setAgentsAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDraft": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          },
+          {
+            "name": "cursor",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setHost": {
+        "params": [
+          {
+            "name": "host_name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setShowAll": {
+        "params": [
+          {
+            "name": "show_all",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "agents_read",
+      "agents_read.state",
+      "agents_read.stale",
+      "agents_read.can_retry",
+      "agents_read.refreshing",
+      "agents_read.updated_at_millis",
+      "agents_read.error_id",
+      "agent_list",
+      "agent_list.count",
+      "agent_list.total_count",
+      "agent_list.has_older",
+      "agent_list.has_newer",
+      "agent_list.older",
+      "agent_list.newer",
+      "agent_list.reset",
+      "agent_list.edits",
+      "agent_list.edits.start",
+      "agent_list.edits.removed",
+      "agent_list.edits.added",
+      "agents",
+      "agents.key",
+      "agents.version",
+      "agents.host_name",
+      "agents.harness",
+      "agents.model",
+      "agents.model_name",
+      "agents.state",
+      "agents.activity",
+      "agents.task",
+      "agents.run_id",
+      "agents.active",
+      "agents.retired",
+      "agents.trusted",
+      "agents.updated_at_millis",
+      "active_count",
+      "unlisted_count",
+      "show_all",
+      "retired_failed",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind",
+      "rows.at_millis",
+      "rows.agent_name",
+      "rows.host_name",
+      "rows.state",
+      "rows.text",
+      "rows.text_cut",
+      "rows.parent_name",
+      "rows.person",
+      "rows.trust",
+      "rows.verified",
+      "rows.to_names",
+      "rows.withheld",
+      "rows.closed",
+      "rows.replies",
+      "rows.replies.key",
+      "rows.replies.agent_name",
+      "rows.replies.person",
+      "rows.replies.trust",
+      "rows.replies.verified",
+      "rows.replies.text",
+      "rows.replies.text_cut",
+      "rows.replies.withheld",
+      "rows.replies.at_millis",
+      "rows.reply_count",
+      "item_count",
+      "hosts",
+      "hosts.name",
+      "hosts.count",
+      "host_name",
+      "query",
+      "live_ended",
+      "open",
+      "open.key",
+      "open.version",
+      "open.kind",
+      "open.at_millis",
+      "open.agent_name",
+      "open.host_name",
+      "open.state",
+      "open.text",
+      "open.text_cut",
+      "open.parent_name",
+      "open.person",
+      "open.trust",
+      "open.verified",
+      "open.to_names",
+      "open.withheld",
+      "open.closed",
+      "open.replies",
+      "open.replies.key",
+      "open.replies.agent_name",
+      "open.replies.person",
+      "open.replies.trust",
+      "open.replies.verified",
+      "open.replies.text",
+      "open.replies.text_cut",
+      "open.replies.withheld",
+      "open.replies.at_millis",
+      "open.reply_count",
+      "draft",
+      "draft_version",
+      "draft_cursor",
+      "draft_over_byte_count",
+      "recipients",
+      "recipients.kind",
+      "recipients.names",
+      "can_send",
+      "sending",
+      "mentioning",
+      "mentions",
+      "mentions.key",
+      "mentions.version",
+      "mentions.host_name",
+      "mentions.harness",
+      "mentions.model",
+      "mentions.model_name",
+      "mentions.state",
+      "mentions.activity",
+      "mentions.task",
+      "mentions.run_id",
+      "mentions.active",
+      "mentions.retired",
+      "mentions.trusted",
+      "mentions.updated_at_millis",
+      "mention_count",
+      "mention_all",
+      "send_outcome",
+      "send_names",
+      "send_reached"
+    ],
+    "lists": {
+      "agent_list": "agents"
+    }
+  },
+  "approvals": {
+    "params": [],
+    "actions": {
+      "closeDetail": {
+        "params": []
+      },
+      "dismissOutcome": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "open": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCompared": {
+        "params": [
+          {
+            "name": "detail_version",
+            "kind": "integer"
+          },
+          {
+            "name": "compared",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setEventOn": {
+        "params": [
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind_id",
+      "rows.action_id",
+      "rows.device_name",
+      "rows.at_millis",
+      "rows.event_count",
+      "rows.refused",
+      "rows.can_decide",
+      "detail",
+      "detail.version",
+      "detail.key",
+      "detail.kind_id",
+      "detail.action_id",
+      "detail.approval_id",
+      "detail.device_name",
+      "detail.device_id",
+      "detail.member_id",
+      "detail.at_millis",
+      "detail.safety_number",
+      "detail.text",
+      "detail.use_count",
+      "detail.template",
+      "detail.refused_text",
+      "detail.fields",
+      "detail.fields.label_id",
+      "detail.fields.text",
+      "detail.fields.before",
+      "detail.fields.changes",
+      "detail.flags",
+      "detail.events",
+      "detail.events.version",
+      "detail.events.index",
+      "detail.events.on",
+      "detail.events.operation_id",
+      "detail.events.title",
+      "detail.events.fields",
+      "detail.events.fields.label_id",
+      "detail.events.fields.text",
+      "detail.events.fields.before",
+      "detail.events.fields.changes",
+      "detail.events.flags",
+      "detail.on_count",
+      "detail.workers",
+      "detail.workers.device_id",
+      "detail.workers.member_id",
+      "detail.workers.admitted_at_millis",
+      "detail.workers.changed_at_millis",
+      "detail.workers.signature_count",
+      "detail.asks_presence",
+      "detail.asks_compare",
+      "detail.compared",
+      "detail.offers_approve",
+      "detail.can_approve",
+      "detail.can_deny",
+      "detail.can_revoke",
+      "closed_id",
+      "deciding_id",
+      "outcome_id",
+      "outcome_text"
+    ]
+  },
+  "attachedRuns": {
+    "params": [],
+    "actions": {
+      "answer": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "prompt_id",
+            "kind": "text"
+          },
+          {
+            "name": "allow",
+            "kind": "bool"
+          }
+        ]
+      },
+      "cancelSend": {
+        "params": []
+      },
+      "chooseSession": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeRun": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openRun": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "resend": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      },
+      "retryDisclosure": {
+        "params": []
+      },
+      "search": {
+        "params": [
+          {
+            "name": "filter",
+            "kind": "text"
+          },
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
+      },
+      "searchSessions": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
+      },
+      "send": {
+        "params": [
+          {
+            "name": "offer_id",
+            "kind": "text"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          },
+          {
+            "name": "effort",
+            "kind": "text"
+          },
+          {
+            "name": "when_busy",
+            "kind": "text"
+          },
+          {
+            "name": "task",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "steer": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "stopRun": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "switchTo": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "when_busy",
+            "kind": "text"
+          }
+        ]
+      },
+      "understand": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "open",
+      "open.key",
+      "open.version",
+      "open.device",
+      "open.session",
+      "open.project",
+      "open.harness",
+      "open.model",
+      "open.effort",
+      "open.task",
+      "open.sent_millis",
+      "open.state",
+      "open.position",
+      "open.away",
+      "open.after_turn",
+      "open.reason_id",
+      "open.code",
+      "open.reason_text",
+      "open.tool",
+      "open.last_words",
+      "open.result",
+      "open.stop_reason",
+      "open.is_cut",
+      "open.prompt",
+      "open.prompt.id",
+      "open.prompt.text",
+      "open.prompt.device",
+      "open.prompt.state",
+      "open.prompt.can_answer",
+      "open.prompt.deadline_millis",
+      "open.can_stop",
+      "open.steer",
+      "open.switch_to",
+      "open.sending",
+      "open.failed_act",
+      "open.failed_reason",
+      "open.unsent_text",
+      "run_count",
+      "needs_you_count",
+      "working_count",
+      "queued_count",
+      "ended_count",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.device",
+      "rows.session",
+      "rows.project",
+      "rows.harness",
+      "rows.model",
+      "rows.effort",
+      "rows.task",
+      "rows.sent_millis",
+      "rows.state",
+      "rows.position",
+      "rows.away",
+      "rows.after_turn",
+      "rows.reason_id",
+      "rows.code",
+      "rows.reason_text",
+      "rows.tool",
+      "rows.last_words",
+      "rows.result",
+      "rows.stop_reason",
+      "rows.is_cut",
+      "rows.prompt",
+      "rows.prompt.id",
+      "rows.prompt.text",
+      "rows.prompt.device",
+      "rows.prompt.state",
+      "rows.prompt.can_answer",
+      "rows.prompt.deadline_millis",
+      "rows.can_stop",
+      "rows.steer",
+      "rows.switch_to",
+      "rows.sending",
+      "rows.failed_act",
+      "rows.failed_reason",
+      "rows.unsent_text",
+      "can_search",
+      "query",
+      "filter",
+      "no_match",
+      "run",
+      "run.key",
+      "run.version",
+      "run.device",
+      "run.session",
+      "run.project",
+      "run.harness",
+      "run.model",
+      "run.effort",
+      "run.task",
+      "run.sent_millis",
+      "run.state",
+      "run.position",
+      "run.away",
+      "run.after_turn",
+      "run.reason_id",
+      "run.code",
+      "run.reason_text",
+      "run.tool",
+      "run.last_words",
+      "run.result",
+      "run.stop_reason",
+      "run.is_cut",
+      "run.prompt",
+      "run.prompt.id",
+      "run.prompt.text",
+      "run.prompt.device",
+      "run.prompt.state",
+      "run.prompt.can_answer",
+      "run.prompt.deadline_millis",
+      "run.can_stop",
+      "run.steer",
+      "run.switch_to",
+      "run.sending",
+      "run.failed_act",
+      "run.failed_reason",
+      "run.unsent_text",
+      "send",
+      "send.version",
+      "send.step",
+      "send.task",
+      "send.model",
+      "send.model_name",
+      "send.when_busy",
+      "send.sessions",
+      "send.sessions.key",
+      "send.sessions.version",
+      "send.sessions.device",
+      "send.sessions.project",
+      "send.sessions.session",
+      "send.sessions.harness",
+      "send.sessions.model",
+      "send.sessions.effort",
+      "send.sessions.permission",
+      "send.sessions.busy",
+      "send.session_count",
+      "send.can_search",
+      "send.query",
+      "send.has_more",
+      "send.harnesses",
+      "send.session",
+      "send.session.key",
+      "send.session.version",
+      "send.session.device",
+      "send.session.project",
+      "send.session.session",
+      "send.session.harness",
+      "send.session.model",
+      "send.session.effort",
+      "send.session.permission",
+      "send.session.busy",
+      "send.disclosure",
+      "send.disclosure.version",
+      "send.disclosure.id",
+      "send.disclosure.text_version",
+      "send.disclosure.text_revision",
+      "send.disclosure.locale",
+      "send.disclosure.label_text",
+      "send.disclosure.summary",
+      "send.disclosure.exposed",
+      "send.disclosure.private",
+      "send.disclosure.asks",
+      "send.disclosure.asks_text",
+      "send.disclosure.acknowledged",
+      "send.disclosure.covered",
+      "send.disclosure.changed",
+      "send.disclosure_read",
+      "send.disclosure_read.state",
+      "send.disclosure_read.stale",
+      "send.disclosure_read.can_retry",
+      "send.disclosure_read.refreshing",
+      "send.disclosure_read.updated_at_millis",
+      "send.disclosure_read.error_id",
+      "send.failed_reason",
+      "send.failed_code",
+      "send.can_resend",
+      "sent_run_id"
+    ]
+  },
+  "autoApprovals": {
+    "params": [],
+    "actions": {
+      "cancelReview": {
+        "params": []
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "save": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setMode": {
+        "params": [
+          {
+            "name": "mode_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "mode_id",
+      "auto_offered",
+      "auto_elsewhere",
+      "acknowledged",
+      "network_refuses",
+      "today_count",
+      "can_change",
+      "review",
+      "review.version",
+      "review.disclosure",
+      "review.disclosure.version",
+      "review.disclosure.id",
+      "review.disclosure.text_version",
+      "review.disclosure.text_revision",
+      "review.disclosure.locale",
+      "review.disclosure.label_text",
+      "review.disclosure.summary",
+      "review.disclosure.exposed",
+      "review.disclosure.private",
+      "review.disclosure.asks",
+      "review.disclosure.asks_text",
+      "review.disclosure.acknowledged",
+      "review.disclosure.covered",
+      "review.disclosure.changed",
+      "review.can_save",
+      "changing_to_id",
+      "saving",
+      "notice_id",
+      "history_read",
+      "history_read.state",
+      "history_read.stale",
+      "history_read.can_retry",
+      "history_read.refreshing",
+      "history_read.updated_at_millis",
+      "history_read.error_id",
+      "history",
+      "history.count",
+      "history.total_count",
+      "history.has_older",
+      "history.has_newer",
+      "history.older",
+      "history.newer",
+      "history.reset",
+      "history.edits",
+      "history.edits.start",
+      "history.edits.removed",
+      "history.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.action_id",
+      "rows.at_millis",
+      "rows.device_id",
+      "rows.device_name",
+      "rows.run_id",
+      "rows.model_text",
+      "rows.score_basis_points",
+      "rows.threshold_basis_points",
+      "rows.input_count",
+      "rows.opens_count",
+      "rows.review_text",
+      "rows.verdict_held",
+      "history_complete"
+    ],
+    "lists": {
+      "history": "rows"
+    }
+  },
+  "botRun": {
+    "params": [],
+    "actions": {
+      "cancelModel": {
+        "params": []
+      },
+      "chooseLocalModel": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseModel": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeCompact": {
+        "params": []
+      },
+      "compact": {
+        "params": [
+          {
+            "name": "focus",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirmModel": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "firstPassTold": {
+        "params": [
+          {
+            "name": "agent_id",
+            "kind": "text"
+          },
+          {
+            "name": "run_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openCompact": {
+        "params": []
+      },
+      "queue": {
+        "params": []
+      },
+      "retry": {
+        "params": []
+      },
+      "runCommand": {
+        "params": [
+          {
+            "name": "command",
+            "kind": "text"
+          }
+        ]
+      },
+      "screenOpened": {
+        "params": []
+      },
+      "send": {
+        "params": []
+      },
+      "setAgent": {
+        "params": [
+          {
+            "name": "agent_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDraft": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setFallback": {
+        "params": [
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSingleAttempt": {
+        "params": [
+          {
+            "name": "single_attempt",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setTask": {
+        "params": [
+          {
+            "name": "task_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "stopTurn": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "session",
+      "session.agent_id",
+      "session.run_id",
+      "session.name",
+      "session.state",
+      "session.running",
+      "session.tainted",
+      "session.task_id",
+      "session.strength_id",
+      "session.context_tokens",
+      "session.context_window",
+      "session.context_percent",
+      "session.context_near_full",
+      "model",
+      "model.name",
+      "model.short_name",
+      "model.seen",
+      "model.hold_reason",
+      "model.local_model",
+      "next",
+      "next.task_id",
+      "next.model",
+      "next.fallback",
+      "next.single_attempt",
+      "has_agent_count",
+      "agent_count",
+      "agents_wait",
+      "has_balance",
+      "balance_nano_usd",
+      "draft",
+      "draft_version",
+      "draft_over_byte_count",
+      "commands",
+      "can_send",
+      "can_queue",
+      "can_stop",
+      "sending_mode",
+      "notice",
+      "notice.id",
+      "notice.text",
+      "model_change",
+      "model_change.version",
+      "model_change.state",
+      "model_change.from_model",
+      "model_change.to_model",
+      "model_change.from_model_name",
+      "model_change.to_model_name",
+      "model_change.context_tokens",
+      "model_change.write_nano_usd",
+      "model_change.read_nano_usd",
+      "model_change.cached_percent",
+      "model_change.offline",
+      "model_change.failed_text",
+      "compact",
+      "compact.state",
+      "compact.context_tokens",
+      "compact.context_window",
+      "compact.focus",
+      "compact.failed",
+      "compact.offline",
+      "compact.failed_text",
+      "open",
+      "open.id",
+      "open.text",
+      "first_pass",
+      "first_pass.agent_id",
+      "first_pass.run_id"
+    ]
+  },
+  "bridge": {
+    "params": [],
+    "actions": {
+      "closeEndpoints": {
+        "params": []
+      },
+      "closeEntry": {
+        "params": []
+      },
+      "closeUse": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadEarlierDevices": {
+        "params": []
+      },
+      "loadEarlierEndpoints": {
+        "params": []
+      },
+      "loadMoreDevices": {
+        "params": []
+      },
+      "loadMoreEndpoints": {
+        "params": []
+      },
+      "openDevice": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openEndpoints": {
+        "params": [
+          {
+            "name": "filter_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openEntry": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "retryRule": {
+        "params": []
+      },
+      "setAtStart": {
+        "params": [
+          {
+            "name": "devices",
+            "kind": "bool"
+          },
+          {
+            "name": "endpoints",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDevicesQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "useEntry": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "act_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "network_name",
+      "block",
+      "own_lists_only",
+      "subnets_incomplete",
+      "live",
+      "live.state_id",
+      "live.disclosure",
+      "live.disclosure.version",
+      "live.disclosure.id",
+      "live.disclosure.text_version",
+      "live.disclosure.text_revision",
+      "live.disclosure.locale",
+      "live.disclosure.label_text",
+      "live.disclosure.summary",
+      "live.disclosure.exposed",
+      "live.disclosure.private",
+      "live.disclosure.asks",
+      "live.disclosure.asks_text",
+      "live.disclosure.acknowledged",
+      "live.disclosure.covered",
+      "live.disclosure.changed",
+      "live.can_acknowledge",
+      "live.working",
+      "live.failed",
+      "device_count",
+      "endpoint_count",
+      "blocked_count",
+      "devices_size_id",
+      "endpoints_size_id",
+      "query",
+      "devices_query",
+      "devices",
+      "devices.count",
+      "devices.total_count",
+      "devices.has_older",
+      "devices.has_newer",
+      "devices.older",
+      "devices.newer",
+      "devices.reset",
+      "devices.edits",
+      "devices.edits.start",
+      "devices.edits.removed",
+      "devices.edits.added",
+      "device_rows",
+      "device_rows.key",
+      "device_rows.version",
+      "device_rows.name",
+      "device_rows.private_name",
+      "device_rows.address",
+      "device_rows.whose_id",
+      "device_rows.status_id",
+      "device_rows.waiting_id",
+      "device_rows.updated_millis",
+      "device_rows.asked_live",
+      "device_rows.truncated",
+      "device_rows.public_count",
+      "device_rows.port_count",
+      "device_rows.subnet_count",
+      "device_rows.lan_device_count",
+      "device_rows.offers_nothing",
+      "endpoints_open",
+      "endpoints_device_id",
+      "filter_id",
+      "filters",
+      "filters.id",
+      "filters.count",
+      "endpoints_empty",
+      "endpoints",
+      "endpoints.count",
+      "endpoints.total_count",
+      "endpoints.has_older",
+      "endpoints.has_newer",
+      "endpoints.older",
+      "endpoints.newer",
+      "endpoints.reset",
+      "endpoints.edits",
+      "endpoints.edits.start",
+      "endpoints.edits.removed",
+      "endpoints.edits.added",
+      "endpoint_rows",
+      "endpoint_rows.key",
+      "endpoint_rows.version",
+      "endpoint_rows.device_id",
+      "endpoint_rows.device_name",
+      "endpoint_rows.section_id",
+      "endpoint_rows.kind_id",
+      "endpoint_rows.proto_id",
+      "endpoint_rows.port",
+      "endpoint_rows.address",
+      "endpoint_rows.private_name",
+      "endpoint_rows.name",
+      "endpoint_rows.description",
+      "endpoint_rows.described_by_id",
+      "endpoint_rows.destination",
+      "endpoint_rows.until_millis",
+      "endpoint_rows.audience_id",
+      "endpoint_rows.shared",
+      "endpoint_rows.shadowed",
+      "endpoint_rows.address_uncertain",
+      "endpoint_rows.badge_id",
+      "endpoint_rows.rule",
+      "endpoint_rows.can_ask_access",
+      "endpoint_rows.can_copy",
+      "endpoint_rows.can_open",
+      "endpoint_rows.can_sign_in",
+      "device",
+      "device.key",
+      "device.version",
+      "device.name",
+      "device.private_name",
+      "device.address",
+      "device.whose_id",
+      "device.status_id",
+      "device.waiting_id",
+      "device.updated_millis",
+      "device.asked_live",
+      "device.truncated",
+      "device.public_count",
+      "device.port_count",
+      "device.subnet_count",
+      "device.lan_device_count",
+      "device.offers_nothing",
+      "local",
+      "local.device_id",
+      "local.hidden",
+      "local.unconfirmed",
+      "local.ports",
+      "local.ports.key",
+      "local.ports.proto_id",
+      "local.ports.port",
+      "local.ports.hidden",
+      "local.ports.label",
+      "local.ports.description",
+      "entry",
+      "entry.key",
+      "entry.version",
+      "entry.device_id",
+      "entry.device_name",
+      "entry.section_id",
+      "entry.kind_id",
+      "entry.proto_id",
+      "entry.port",
+      "entry.address",
+      "entry.private_name",
+      "entry.name",
+      "entry.description",
+      "entry.described_by_id",
+      "entry.destination",
+      "entry.until_millis",
+      "entry.audience_id",
+      "entry.shared",
+      "entry.shadowed",
+      "entry.address_uncertain",
+      "entry.badge_id",
+      "entry.rule",
+      "entry.can_ask_access",
+      "entry.can_copy",
+      "entry.can_open",
+      "entry.can_sign_in",
+      "rule",
+      "rule.read",
+      "rule.read.state",
+      "rule.read.stale",
+      "rule.read.can_retry",
+      "rule.read.refreshing",
+      "rule.read.updated_at_millis",
+      "rule.read.error_id",
+      "rule.id",
+      "rule.fix",
+      "rule.unplanned_id",
+      "rule.rule",
+      "rule.own_count",
+      "rule.member_count",
+      "rule.tagged_count",
+      "rule.can_add",
+      "rule.step_id",
+      "use",
+      "use.id",
+      "use.key",
+      "use.act_id",
+      "use.state_id",
+      "use.text",
+      "change",
+      "change.id",
+      "change.act_id",
+      "change.port_key",
+      "change.hide",
+      "change.state_id"
+    ],
+    "lists": {
+      "devices": "device_rows",
+      "endpoints": "endpoint_rows"
+    }
+  },
+  "bridgeSignIn": {
+    "params": [
+      {
+        "name": "host",
+        "kind": "text"
+      },
+      {
+        "name": "port",
+        "kind": "integer"
+      }
+    ],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "host",
+      "port",
+      "url",
+      "expires_millis",
+      "can_edit_rules",
+      "fixed_id",
+      "sign_in_on",
+      "audience_id",
+      "visitors_pay_id",
+      "routes",
+      "routes.prefix",
+      "routes.mode_id",
+      "routes.edited",
+      "routes.fixed",
+      "invites",
+      "invites.email",
+      "invites.edited",
+      "route_error_id",
+      "invite_error_id",
+      "edited",
+      "can_save",
+      "edit_dropped",
+      "save",
+      "save.id",
+      "save.state_id",
+      "save.parts",
+      "save.parts.id",
+      "save.parts.state_id",
+      "save.ends_charges",
+      "save.part_id",
+      "save.approval_id",
+      "save.error_id"
+    ]
+  },
   "burnerHome": {
     "params": [],
     "actions": {
@@ -669,6 +2399,1282 @@
       "category_list": "categories",
       "group_list": "groups",
       "inbox_list": "inboxes"
+    }
+  },
+  "connections": {
+    "params": [],
+    "actions": {
+      "askDisconnect": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "disconnect": {
+        "params": [
+          {
+            "name": "ending_version",
+            "kind": "integer"
+          },
+          {
+            "name": "anyway",
+            "kind": "bool"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "keepConnection": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.label",
+      "rows.service_id",
+      "rows.service_name",
+      "rows.account_name",
+      "rows.state_id",
+      "rows.reason_id",
+      "rows.features",
+      "rows.features.id",
+      "rows.features.words",
+      "rows.features.on",
+      "rows.features.can_add",
+      "rows.direct",
+      "rows.connected_at_millis",
+      "rows.refreshed_at_millis",
+      "can_connect",
+      "services_read",
+      "services_read.state",
+      "services_read.stale",
+      "services_read.can_retry",
+      "services_read.refreshing",
+      "services_read.updated_at_millis",
+      "services_read.error_id",
+      "services",
+      "services.id",
+      "services.name",
+      "services.features",
+      "services.features.id",
+      "services.features.words",
+      "services.features.on",
+      "services.features.can_add",
+      "services.summary",
+      "services.disclosure_id",
+      "service",
+      "service.id",
+      "service.name",
+      "service.features",
+      "service.features.id",
+      "service.features.words",
+      "service.features.on",
+      "service.features.can_add",
+      "service.summary",
+      "service.disclosure_id",
+      "act_id",
+      "act_key",
+      "disclosure_id",
+      "ending",
+      "ending.version",
+      "ending.key",
+      "ending.label",
+      "ending.account_name",
+      "ending.calendar_names",
+      "ending.failed",
+      "ending.not_revoked",
+      "notice_id",
+      "notice_name",
+      "notice_error_id",
+      "notice_text",
+      "page_url"
+    ]
+  },
+  "disclosures": {
+    "params": [
+      {
+        "name": "locale",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "acknowledge": {
+        "params": [
+          {
+            "name": "detail_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeDetail": {
+        "params": []
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "open": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openDisclosure": {
+        "params": [
+          {
+            "name": "disclosure_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "network_read",
+      "network_read.state",
+      "network_read.stale",
+      "network_read.can_retry",
+      "network_read.refreshing",
+      "network_read.updated_at_millis",
+      "network_read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.group_id",
+      "rows.disclosure_id",
+      "rows.label_text",
+      "rows.summary",
+      "rows.standing_id",
+      "rows.changed",
+      "detail",
+      "detail.version",
+      "detail.key",
+      "detail.group_id",
+      "detail.standing_id",
+      "detail.text",
+      "detail.text.version",
+      "detail.text.id",
+      "detail.text.text_version",
+      "detail.text.text_revision",
+      "detail.text.locale",
+      "detail.text.label_text",
+      "detail.text.summary",
+      "detail.text.exposed",
+      "detail.text.private",
+      "detail.text.asks",
+      "detail.text.asks_text",
+      "detail.text.acknowledged",
+      "detail.text.covered",
+      "detail.text.changed",
+      "detail.can_acknowledge",
+      "detail.acknowledging",
+      "detail.acknowledge_elsewhere",
+      "detail.acknowledged_at_millis",
+      "detail.acknowledged_device_name",
+      "notice_id"
+    ]
+  },
+  "harnessThread": {
+    "params": [
+      {
+        "name": "harness_id",
+        "kind": "text"
+      },
+      {
+        "name": "agent_id",
+        "kind": "text"
+      },
+      {
+        "name": "run_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "abort": {
+        "params": []
+      },
+      "closeOutput": {
+        "params": []
+      },
+      "followUp": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "goToNewest": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "prompt": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "readOutput": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "offset",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "respondUi": {
+        "params": [
+          {
+            "name": "request_id",
+            "kind": "text"
+          },
+          {
+            "name": "response_json",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "steer": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "agent_id",
+      "run_id",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "follow",
+      "link_error_id",
+      "can",
+      "can.prompt",
+      "can.steer",
+      "can.stop",
+      "can.answer",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind",
+      "rows.time_millis",
+      "rows.run_id",
+      "rows.continues",
+      "rows.writing",
+      "rows.person",
+      "rows.untrusted",
+      "rows.gone",
+      "rows.tool",
+      "rows.tool.call_id",
+      "rows.tool.name",
+      "rows.tool.summary",
+      "rows.tool.state",
+      "rows.tool.duration_millis",
+      "rows.tool.omitted_line_count",
+      "rows.tool.output_byte_count",
+      "rows.tool.can_read_output",
+      "rows.tool.diff",
+      "rows.tool.diff.lines",
+      "rows.tool.diff.lines.added",
+      "rows.tool.diff.lines.removed",
+      "rows.tool.diff.lines.text",
+      "rows.tool.diff.added_count",
+      "rows.tool.diff.removed_count",
+      "rows.tool.diff.omitted_line_count",
+      "rows.tool.search",
+      "rows.tool.search.objective",
+      "rows.tool.search.queries",
+      "rows.tool.search.results",
+      "rows.tool.search.results.title",
+      "rows.tool.search.results.url",
+      "rows.tool.search.results.site",
+      "rows.tool.search.results.date",
+      "rows.tool.search.results.excerpt",
+      "rows.tool.search.nano_usd",
+      "rows.tool.search.disclosure_id",
+      "rows.tool.search.disclosure_version",
+      "rows.tool.job_id",
+      "rows.tool.job_reason",
+      "rows.tool.job_error",
+      "rows.tool.queued_millis",
+      "rows.tool.needs",
+      "rows.tool.needs_of",
+      "rows.tool.parked_on",
+      "rows.tool.approval_id",
+      "rows.tool.parked_outcome",
+      "rows.status",
+      "rows.status.model",
+      "rows.status.model_name",
+      "rows.status.label",
+      "rows.status.nano_usd",
+      "rows.status.run_nano_usd",
+      "rows.status.mentor_count",
+      "rows.status.mentor_nano_usd",
+      "rows.status.attempt",
+      "rows.approval",
+      "rows.approval.approval_id",
+      "rows.approval.approval_kind",
+      "rows.approval.text",
+      "rows.approval.shortened",
+      "rows.approval.tainted",
+      "rows.approval.evidence",
+      "rows.approval.answer_devices",
+      "rows.approval.answer_devices_more",
+      "rows.approval.state",
+      "rows.approval.automatic",
+      "rows.approval.note",
+      "rows.approval.call_id",
+      "rows.approval.parked",
+      "rows.approval.changed",
+      "rows.request",
+      "rows.request.request_id",
+      "rows.request.method",
+      "rows.request.title",
+      "rows.request.message",
+      "rows.request.options",
+      "rows.request.placeholder",
+      "rows.request.disclosure_id",
+      "rows.request.disclosure_version",
+      "rows.request.closed",
+      "rows.request.timeout_millis",
+      "rows.request.is_delivery_review",
+      "rows.plan",
+      "rows.plan.goal",
+      "rows.plan.new_goal",
+      "rows.plan.steps",
+      "rows.plan.steps.id",
+      "rows.plan.steps.title",
+      "rows.plan.steps.note",
+      "rows.plan.steps.state",
+      "rows.plan.steps.changed",
+      "rows.plan.total_step_count",
+      "rows.plan.done_count",
+      "rows.plan.added_count",
+      "rows.plan.failed_count",
+      "rows.plan.skipped_count",
+      "rows.plan.blocked_count",
+      "rows.plan.removed_count",
+      "rows.plan.together_count",
+      "rows.plan.revision",
+      "rows.plan.goal_revision",
+      "rows.review",
+      "rows.review.model",
+      "rows.review.model_name",
+      "rows.review.nano_usd",
+      "rows.review.passed",
+      "rows.review.severity",
+      "rows.review.criteria",
+      "rows.review.reasons",
+      "rows.review.reasons.criterion",
+      "rows.review.reasons.finding",
+      "rows.review.reasons.evidence",
+      "rows.result",
+      "rows.result.check",
+      "rows.result.check_detail",
+      "rows.result.attempts",
+      "rows.result.attempts.index",
+      "rows.result.attempts.status",
+      "rows.result.attempts.nano_usd",
+      "rows.result.left_open",
+      "rows.result.left_open.id",
+      "rows.result.left_open.open_kind",
+      "rows.result.left_open.title",
+      "rows.result.left_open.why",
+      "rows.result.left_open.next",
+      "rows.result.left_open.untrusted",
+      "rows.result.left_open.unverified",
+      "rows.result.left_open.can_preview",
+      "rows.result.remembered",
+      "rows.result.remembered.id",
+      "rows.result.remembered.text",
+      "rows.result.can_retry",
+      "rows.line",
+      "rows.line.what",
+      "rows.line.text",
+      "rows.line.detail",
+      "rows.line.first",
+      "rows.line.second",
+      "rows.line.wait_cause",
+      "texts",
+      "texts.key",
+      "texts.append",
+      "texts.drop",
+      "texts.text",
+      "waiting",
+      "waiting.key",
+      "waiting.version",
+      "waiting.kind",
+      "waiting.time_millis",
+      "waiting.run_id",
+      "waiting.continues",
+      "waiting.writing",
+      "waiting.person",
+      "waiting.untrusted",
+      "waiting.gone",
+      "waiting.tool",
+      "waiting.tool.call_id",
+      "waiting.tool.name",
+      "waiting.tool.summary",
+      "waiting.tool.state",
+      "waiting.tool.duration_millis",
+      "waiting.tool.omitted_line_count",
+      "waiting.tool.output_byte_count",
+      "waiting.tool.can_read_output",
+      "waiting.tool.diff",
+      "waiting.tool.diff.lines",
+      "waiting.tool.diff.lines.added",
+      "waiting.tool.diff.lines.removed",
+      "waiting.tool.diff.lines.text",
+      "waiting.tool.diff.added_count",
+      "waiting.tool.diff.removed_count",
+      "waiting.tool.diff.omitted_line_count",
+      "waiting.tool.search",
+      "waiting.tool.search.objective",
+      "waiting.tool.search.queries",
+      "waiting.tool.search.results",
+      "waiting.tool.search.results.title",
+      "waiting.tool.search.results.url",
+      "waiting.tool.search.results.site",
+      "waiting.tool.search.results.date",
+      "waiting.tool.search.results.excerpt",
+      "waiting.tool.search.nano_usd",
+      "waiting.tool.search.disclosure_id",
+      "waiting.tool.search.disclosure_version",
+      "waiting.tool.job_id",
+      "waiting.tool.job_reason",
+      "waiting.tool.job_error",
+      "waiting.tool.queued_millis",
+      "waiting.tool.needs",
+      "waiting.tool.needs_of",
+      "waiting.tool.parked_on",
+      "waiting.tool.approval_id",
+      "waiting.tool.parked_outcome",
+      "waiting.status",
+      "waiting.status.model",
+      "waiting.status.model_name",
+      "waiting.status.label",
+      "waiting.status.nano_usd",
+      "waiting.status.run_nano_usd",
+      "waiting.status.mentor_count",
+      "waiting.status.mentor_nano_usd",
+      "waiting.status.attempt",
+      "waiting.approval",
+      "waiting.approval.approval_id",
+      "waiting.approval.approval_kind",
+      "waiting.approval.text",
+      "waiting.approval.shortened",
+      "waiting.approval.tainted",
+      "waiting.approval.evidence",
+      "waiting.approval.answer_devices",
+      "waiting.approval.answer_devices_more",
+      "waiting.approval.state",
+      "waiting.approval.automatic",
+      "waiting.approval.note",
+      "waiting.approval.call_id",
+      "waiting.approval.parked",
+      "waiting.approval.changed",
+      "waiting.request",
+      "waiting.request.request_id",
+      "waiting.request.method",
+      "waiting.request.title",
+      "waiting.request.message",
+      "waiting.request.options",
+      "waiting.request.placeholder",
+      "waiting.request.disclosure_id",
+      "waiting.request.disclosure_version",
+      "waiting.request.closed",
+      "waiting.request.timeout_millis",
+      "waiting.request.is_delivery_review",
+      "waiting.plan",
+      "waiting.plan.goal",
+      "waiting.plan.new_goal",
+      "waiting.plan.steps",
+      "waiting.plan.steps.id",
+      "waiting.plan.steps.title",
+      "waiting.plan.steps.note",
+      "waiting.plan.steps.state",
+      "waiting.plan.steps.changed",
+      "waiting.plan.total_step_count",
+      "waiting.plan.done_count",
+      "waiting.plan.added_count",
+      "waiting.plan.failed_count",
+      "waiting.plan.skipped_count",
+      "waiting.plan.blocked_count",
+      "waiting.plan.removed_count",
+      "waiting.plan.together_count",
+      "waiting.plan.revision",
+      "waiting.plan.goal_revision",
+      "waiting.review",
+      "waiting.review.model",
+      "waiting.review.model_name",
+      "waiting.review.nano_usd",
+      "waiting.review.passed",
+      "waiting.review.severity",
+      "waiting.review.criteria",
+      "waiting.review.reasons",
+      "waiting.review.reasons.criterion",
+      "waiting.review.reasons.finding",
+      "waiting.review.reasons.evidence",
+      "waiting.result",
+      "waiting.result.check",
+      "waiting.result.check_detail",
+      "waiting.result.attempts",
+      "waiting.result.attempts.index",
+      "waiting.result.attempts.status",
+      "waiting.result.attempts.nano_usd",
+      "waiting.result.left_open",
+      "waiting.result.left_open.id",
+      "waiting.result.left_open.open_kind",
+      "waiting.result.left_open.title",
+      "waiting.result.left_open.why",
+      "waiting.result.left_open.next",
+      "waiting.result.left_open.untrusted",
+      "waiting.result.left_open.unverified",
+      "waiting.result.left_open.can_preview",
+      "waiting.result.remembered",
+      "waiting.result.remembered.id",
+      "waiting.result.remembered.text",
+      "waiting.result.can_retry",
+      "waiting.line",
+      "waiting.line.what",
+      "waiting.line.text",
+      "waiting.line.detail",
+      "waiting.line.first",
+      "waiting.line.second",
+      "waiting.line.wait_cause",
+      "running",
+      "compacting",
+      "closed",
+      "run_nano_usd",
+      "steering",
+      "follow_up",
+      "waits",
+      "waits.cause",
+      "waits.on",
+      "waits.holds",
+      "waits.call_id",
+      "waits.started_millis",
+      "waits.deadline_millis",
+      "waits.at_deadline",
+      "at_newest",
+      "older_unavailable",
+      "incomplete",
+      "output",
+      "output.key",
+      "output.offset",
+      "output.state",
+      "output.text",
+      "output.next_offset",
+      "output.byte_count",
+      "output.gone"
+    ]
+  },
+  "harnesses": {
+    "params": [],
+    "actions": {
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "retry": {
+        "params": []
+      },
+      "search": {
+        "params": [
+          {
+            "name": "filter",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "here",
+      "here.status",
+      "here.agent_count",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind",
+      "rows.name",
+      "rows.status",
+      "rows.denied_by",
+      "rows.agents",
+      "rows.agents.agent_id",
+      "rows.agents.name",
+      "rows.agents.model",
+      "rows.agents.model_name",
+      "rows.agents.status",
+      "rows.agents.run_id",
+      "device_count",
+      "enclave_count",
+      "working_count",
+      "ready_count",
+      "away_count",
+      "enclaves_listed",
+      "devices_denied_by",
+      "query",
+      "filter",
+      "no_match",
+      "key",
+      "key.state",
+      "key.review",
+      "key.network_id",
+      "key.device_id",
+      "key.fingerprint"
+    ]
+  },
+  "leftOpen": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "part",
+            "kind": "integer"
+          },
+          {
+            "name": "option",
+            "kind": "integer"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          }
+        ]
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "drop": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "dropAll": {
+        "params": [
+          {
+            "name": "group_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "finish": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "finishAll": {
+        "params": [
+          {
+            "name": "group_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "finishRecommended": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadNewerOfReview": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "loadOlderOfReview": {
+        "params": []
+      },
+      "openItem": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openProblem": {
+        "params": [
+          {
+            "name": "program_id",
+            "kind": "text"
+          },
+          {
+            "name": "item_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openWork": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "agent_id",
+            "kind": "text"
+          },
+          {
+            "name": "item_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "restore": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      },
+      "retryReview": {
+        "params": []
+      },
+      "reviewAnswer": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "search": {
+        "params": [
+          {
+            "name": "group_key",
+            "kind": "text"
+          },
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
+      },
+      "searchReview": {
+        "params": [
+          {
+            "name": "kind",
+            "kind": "text"
+          },
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAlways": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "always",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAnswer": {
+        "params": [
+          {
+            "name": "answer",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAtNewestOfReview": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setClosePull": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "close_pull",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setLooking": {
+        "params": [
+          {
+            "name": "looking",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setOther": {
+        "params": [
+          {
+            "name": "part",
+            "kind": "integer"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPractice": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "practice",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "open_count",
+      "question_count",
+      "work_count",
+      "problem_count",
+      "amber",
+      "has_reminder",
+      "waiting_count",
+      "closed_count",
+      "dropped_count",
+      "groups",
+      "groups.key",
+      "groups.kind",
+      "groups.repository",
+      "groups.program_id",
+      "groups.row_count",
+      "groups.match_count",
+      "groups.finish_count",
+      "groups.can_drop_all",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.revision",
+      "rows.group_key",
+      "rows.kind",
+      "rows.what",
+      "rows.state",
+      "rows.title",
+      "rows.untrusted",
+      "rows.waits_on",
+      "rows.amber",
+      "rows.since_millis",
+      "rows.closed_millis",
+      "rows.closed_by",
+      "rows.restore_until_millis",
+      "rows.repository",
+      "rows.branch",
+      "rows.device_id",
+      "rows.device_name",
+      "rows.from_kind",
+      "rows.from_name",
+      "rows.run_id",
+      "rows.agent_id",
+      "rows.run_count",
+      "rows.can_finish",
+      "rows.can_drop",
+      "rows.can_restore",
+      "rows.can_recommend",
+      "rows.page_id",
+      "finish_count",
+      "can_search",
+      "query",
+      "group_key",
+      "no_match",
+      "item",
+      "item.row",
+      "item.row.key",
+      "item.row.version",
+      "item.row.revision",
+      "item.row.group_key",
+      "item.row.kind",
+      "item.row.what",
+      "item.row.state",
+      "item.row.title",
+      "item.row.untrusted",
+      "item.row.waits_on",
+      "item.row.amber",
+      "item.row.since_millis",
+      "item.row.closed_millis",
+      "item.row.closed_by",
+      "item.row.restore_until_millis",
+      "item.row.repository",
+      "item.row.branch",
+      "item.row.device_id",
+      "item.row.device_name",
+      "item.row.from_kind",
+      "item.row.from_name",
+      "item.row.run_id",
+      "item.row.agent_id",
+      "item.row.run_count",
+      "item.row.can_finish",
+      "item.row.can_drop",
+      "item.row.can_restore",
+      "item.row.can_recommend",
+      "item.row.page_id",
+      "item.why",
+      "item.next",
+      "item.standing",
+      "item.closed",
+      "item.worktree",
+      "item.paths",
+      "item.run_ids",
+      "opening",
+      "gone",
+      "review",
+      "review.version",
+      "review.read",
+      "review.read.state",
+      "review.read.stale",
+      "review.read.can_retry",
+      "review.read.refreshing",
+      "review.read.updated_at_millis",
+      "review.read.error_id",
+      "review.verb",
+      "review.item_key",
+      "review.kind",
+      "review.group_key",
+      "review.title",
+      "review.untrusted",
+      "review.notes",
+      "review.notes.id",
+      "review.notes.text",
+      "review.notes.count",
+      "review.list",
+      "review.list.count",
+      "review.list.total_count",
+      "review.list.has_older",
+      "review.list.has_newer",
+      "review.list.older",
+      "review.list.newer",
+      "review.list.reset",
+      "review.list.edits",
+      "review.list.edits.start",
+      "review.list.edits.removed",
+      "review.list.edits.added",
+      "review.rows",
+      "review.rows.key",
+      "review.rows.version",
+      "review.rows.kind",
+      "review.rows.text",
+      "review.rows.description",
+      "review.rows.preview",
+      "review.rows.byte_count",
+      "review.rows.change",
+      "review.rows.deleted",
+      "review.rows.step",
+      "review.rows.step.repository",
+      "review.rows.step.branch",
+      "review.rows.step.tip",
+      "review.rows.step.target",
+      "review.rows.step.base",
+      "review.rows.step.practice",
+      "review.rows.step.remote",
+      "review.rows.step.destination",
+      "review.rows.step.where",
+      "review.rows.step.session",
+      "review.rows.step.update",
+      "review.rows.step.conflict",
+      "review.rows.step.after_branch",
+      "review.rows.step.content",
+      "review.rows.step.commit_file_count",
+      "review.rows.step.standing",
+      "review.rows.loss",
+      "review.rows.loss.title",
+      "review.rows.loss.repository",
+      "review.rows.loss.branch",
+      "review.rows.loss.worktree",
+      "review.rows.loss.device_name",
+      "review.rows.loss.archive_bytes",
+      "review.rows.loss.restore_until_millis",
+      "review.row_count",
+      "review.step_count",
+      "review.conflict_count",
+      "review.commit_file_count",
+      "review.loss_count",
+      "review.ignored_count",
+      "review.ignored_bytes",
+      "review.file_count",
+      "review.commit_count",
+      "review.stash_count",
+      "review.can_search",
+      "review.query",
+      "review.filter",
+      "review.need_id",
+      "review.blocked_id",
+      "review.blocked_text",
+      "review.question",
+      "review.question.key",
+      "review.question.version",
+      "review.question.state",
+      "review.question.enclave",
+      "review.question.tainted",
+      "review.question.working",
+      "review.question.asked_at_millis",
+      "review.question.deadline_millis",
+      "review.question.parts",
+      "review.question.parts.header",
+      "review.question.parts.question",
+      "review.question.parts.multiple",
+      "review.question.parts.options",
+      "review.question.parts.options.option",
+      "review.question.parts.options.label",
+      "review.question.parts.options.description",
+      "review.question.parts.options.preview",
+      "review.question.parts.options.recommended",
+      "review.question.parts.options.chosen",
+      "review.question.parts.other_chosen",
+      "review.question.parts.other",
+      "review.question.one_tap",
+      "review.question.can_send",
+      "review.question.can_send_recommended",
+      "review.question.failed_reason",
+      "review.question.answers",
+      "review.question.answers.header",
+      "review.question.answers.labels",
+      "review.question.answers.other",
+      "review.question.why",
+      "review.answer",
+      "review.can_review_answer",
+      "review.can_set_practice",
+      "review.practice",
+      "review.can_set_always",
+      "review.always",
+      "review.can_set_close_pull",
+      "review.close_pull",
+      "review.can_confirm",
+      "review.confirming",
+      "review.outcome_id",
+      "outcome",
+      "outcome.number",
+      "outcome.outcome_id",
+      "outcome.verb",
+      "outcome.kind",
+      "outcome.title"
+    ],
+    "lists": {
+      "review.list": "review.rows"
     }
   },
   "mailCategory": {
@@ -2147,6 +5153,7 @@
       "no_match",
       "revision",
       "can_act",
+      "no_vault",
       "act",
       "act_key",
       "failed_act",
@@ -3232,6 +6239,158 @@
       "created.address",
       "created.failed_count"
     ]
+  },
+  "otherDevices": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissOutcome": {
+        "params": []
+      },
+      "loadMorePlan": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "loadPlanBefore": {
+        "params": []
+      },
+      "preview": {
+        "params": [
+          {
+            "name": "reason_id",
+            "kind": "text"
+          },
+          {
+            "name": "held_at_millis",
+            "kind": "integer"
+          },
+          {
+            "name": "since_n",
+            "kind": "integer"
+          }
+        ]
+      },
+      "previewAgain": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "revoke": {
+        "params": [
+          {
+            "name": "revocation_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setKeyOn": {
+        "params": [
+          {
+            "name": "row_key",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.state_id",
+      "rows.read_only",
+      "rows.ephemeral",
+      "rows.admitted_at_millis",
+      "rows.changed_at_millis",
+      "rows.can_revoke",
+      "revocation",
+      "revocation.version",
+      "revocation.device_key",
+      "revocation.device_name",
+      "revocation.step_id",
+      "revocation.reason_id",
+      "revocation.held_at_millis",
+      "revocation.since_n",
+      "revocation.since_at_millis",
+      "revocation.list",
+      "revocation.list.count",
+      "revocation.list.total_count",
+      "revocation.list.has_older",
+      "revocation.list.has_newer",
+      "revocation.list.older",
+      "revocation.list.newer",
+      "revocation.list.reset",
+      "revocation.list.edits",
+      "revocation.list.edits.start",
+      "revocation.list.edits.removed",
+      "revocation.list.edits.added",
+      "revocation.rows",
+      "revocation.rows.key",
+      "revocation.rows.version",
+      "revocation.rows.effect_id",
+      "revocation.rows.kind_id",
+      "revocation.rows.name",
+      "revocation.rows.id_text",
+      "revocation.rows.can_choose",
+      "revocation.rows.on",
+      "revocation.void_count",
+      "revocation.park_count",
+      "revocation.reseal_count",
+      "revocation.stands_count",
+      "revocation.key_count",
+      "revocation.key_on_count",
+      "revocation.signature_count",
+      "revocation.asks_presence",
+      "revocation.no_presence",
+      "revocation.can_revoke",
+      "revocation.refusal_id",
+      "revocation.refusal_text",
+      "outcome_id",
+      "outcome_name"
+    ],
+    "lists": {
+      "revocation.list": "revocation.rows"
+    }
   },
   "privacy": {
     "params": [],
@@ -5671,6 +8830,207 @@
       "accepted_quote"
     ]
   },
+  "runDeadline": {
+    "params": [],
+    "actions": {
+      "extend": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "integer"
+          },
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "moveBack": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "integer"
+          },
+          {
+            "name": "step_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "moveStep": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "integer"
+          },
+          {
+            "name": "step_id",
+            "kind": "text"
+          },
+          {
+            "name": "before_step_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeDue": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "integer"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      },
+      "review": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setAgent": {
+        "params": [
+          {
+            "name": "agent_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDue": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "integer"
+          },
+          {
+            "name": "due_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "stopRun": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "agent_id",
+      "card",
+      "card.run_id",
+      "card.revision",
+      "card.work_revision",
+      "card.at_millis",
+      "card.phase",
+      "card.due_millis",
+      "card.due_from",
+      "card.ready_millis",
+      "card.overdue_minutes",
+      "card.remaining_minutes",
+      "card.behind_minutes",
+      "card.first_count",
+      "card.first_checked_count",
+      "card.later_count",
+      "card.later_kept_count",
+      "card.skeleton_working",
+      "card.reviewed",
+      "card.can_change_due",
+      "card.can_extend",
+      "card.can_stop",
+      "card.can_review",
+      "card.intent",
+      "card.intent.goal",
+      "card.intent.ask",
+      "card.intent.done",
+      "card.intent.asks",
+      "card.intent.asks.text",
+      "card.intent.asks.answered",
+      "card.intent.first_pass",
+      "card.intent.first_pass_minutes",
+      "card.intent.later",
+      "card.intent.later.text",
+      "card.intent.later.why",
+      "card.intent.later.kind",
+      "card.intent.also",
+      "card.intent.also.text",
+      "card.intent.also.why",
+      "card.intent.also.kind",
+      "card.intent.unclear",
+      "card.intent.unclear.text",
+      "card.intent.unclear.takes",
+      "card.intent.unclear.question",
+      "card.movable",
+      "card.movable.step_id",
+      "card.movable.title",
+      "card.movable.minutes",
+      "card.cuts",
+      "card.cuts.step_id",
+      "card.cuts.title",
+      "card.cuts.why",
+      "card.cuts.can_move_back",
+      "card.results",
+      "card.results.kind",
+      "card.results.at_millis",
+      "card.results.checks",
+      "card.results.detail",
+      "card.results.review",
+      "card.hosts",
+      "card.hosts.device_id",
+      "card.hosts.name",
+      "card.hosts.cpu_percent",
+      "card.hosts.memory_used_bytes",
+      "card.hosts.memory_bytes",
+      "card.hosts.disk_used_bytes",
+      "card.hosts.disk_bytes",
+      "card.cpu_percent",
+      "act",
+      "failed_act",
+      "failed_reason"
+    ]
+  },
   "runPlan": {
     "params": [
       {
@@ -6061,6 +9421,1000 @@
       "saved.caveats.at_ms",
       "saved.caveats.possible",
       "saved.caveats.rotate"
+    ]
+  },
+  "runQuestions": {
+    "params": [],
+    "actions": {
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "part",
+            "kind": "integer"
+          },
+          {
+            "name": "option",
+            "kind": "integer"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      },
+      "send": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "sendRecommended": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAgent": {
+        "params": [
+          {
+            "name": "agent_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setOther": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "part",
+            "kind": "integer"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "agent_id",
+      "run_id",
+      "questions",
+      "questions.key",
+      "questions.version",
+      "questions.state",
+      "questions.enclave",
+      "questions.tainted",
+      "questions.working",
+      "questions.asked_at_millis",
+      "questions.deadline_millis",
+      "questions.parts",
+      "questions.parts.header",
+      "questions.parts.question",
+      "questions.parts.multiple",
+      "questions.parts.options",
+      "questions.parts.options.option",
+      "questions.parts.options.label",
+      "questions.parts.options.description",
+      "questions.parts.options.preview",
+      "questions.parts.options.recommended",
+      "questions.parts.options.chosen",
+      "questions.parts.other_chosen",
+      "questions.parts.other",
+      "questions.one_tap",
+      "questions.can_send",
+      "questions.can_send_recommended",
+      "questions.failed_reason",
+      "questions.answers",
+      "questions.answers.header",
+      "questions.answers.labels",
+      "questions.answers.other",
+      "questions.why",
+      "waiting_count"
+    ]
+  },
+  "runRequests": {
+    "params": [],
+    "actions": {
+      "acknowledge": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "text_version",
+            "kind": "integer"
+          },
+          {
+            "name": "text_revision",
+            "kind": "integer"
+          },
+          {
+            "name": "locale",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancel": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "option",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "confirmed",
+            "kind": "bool"
+          }
+        ]
+      },
+      "readDisclosure": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      },
+      "sendText": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAgent": {
+        "params": [
+          {
+            "name": "agent_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAlwaysWait": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          },
+          {
+            "name": "wait",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setText": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "agent_id",
+      "requests",
+      "requests.key",
+      "requests.version",
+      "requests.kind",
+      "requests.purpose",
+      "requests.untrusted",
+      "requests.title",
+      "requests.message",
+      "requests.options",
+      "requests.options.option",
+      "requests.options.label",
+      "requests.options.choice",
+      "requests.options.has_price",
+      "requests.options.model",
+      "requests.options.model_name",
+      "requests.options.input_nano_usd_per_million",
+      "requests.options.cached_input_nano_usd_per_million",
+      "requests.options.output_nano_usd_per_million",
+      "requests.placeholder",
+      "requests.text",
+      "requests.model",
+      "requests.model_name",
+      "requests.provider",
+      "requests.code",
+      "requests.reason",
+      "requests.buyer",
+      "requests.plan",
+      "requests.reset_millis",
+      "requests.can_always_wait",
+      "requests.always_wait",
+      "requests.always_wait_failed",
+      "requests.plan_revision",
+      "requests.review",
+      "requests.review.passed",
+      "requests.review.severity",
+      "requests.review.model",
+      "requests.review.reasons",
+      "requests.review.reasons.criterion",
+      "requests.review.reasons.finding",
+      "requests.review.reasons.evidence",
+      "requests.review.actions",
+      "requests.review.actions.kind",
+      "requests.review.actions.fields",
+      "requests.review.actions.fields.name",
+      "requests.review.actions.fields.value",
+      "requests.review.actions.sections",
+      "requests.review.actions.sections.name",
+      "requests.review.actions.sections.title",
+      "requests.review.actions.sections.lines",
+      "requests.review.actions.subject",
+      "requests.review.actions.text",
+      "requests.review.action_text",
+      "requests.review.result",
+      "requests.review.created_millis",
+      "requests.review.expires_millis",
+      "requests.disclosure",
+      "requests.disclosure.version",
+      "requests.disclosure.id",
+      "requests.disclosure.text_version",
+      "requests.disclosure.text_revision",
+      "requests.disclosure.locale",
+      "requests.disclosure.label_text",
+      "requests.disclosure.summary",
+      "requests.disclosure.exposed",
+      "requests.disclosure.private",
+      "requests.disclosure.asks",
+      "requests.disclosure.asks_text",
+      "requests.disclosure.acknowledged",
+      "requests.disclosure.covered",
+      "requests.disclosure.changed",
+      "requests.disclosure_read",
+      "requests.disclosure_read.state",
+      "requests.disclosure_read.stale",
+      "requests.disclosure_read.can_retry",
+      "requests.disclosure_read.refreshing",
+      "requests.disclosure_read.updated_at_millis",
+      "requests.disclosure_read.error_id",
+      "requests.can_answer",
+      "requests.can_cancel",
+      "requests.sending",
+      "requests.failed_reason",
+      "disclosures",
+      "disclosures.version",
+      "disclosures.id",
+      "disclosures.text_version",
+      "disclosures.text_revision",
+      "disclosures.locale",
+      "disclosures.label_text",
+      "disclosures.summary",
+      "disclosures.exposed",
+      "disclosures.private",
+      "disclosures.asks",
+      "disclosures.asks_text",
+      "disclosures.acknowledged",
+      "disclosures.covered",
+      "disclosures.changed"
+    ]
+  },
+  "sessionThread": {
+    "params": [
+      {
+        "name": "agent_id",
+        "kind": "text"
+      },
+      {
+        "name": "run_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "closeOutput": {
+        "params": []
+      },
+      "goToNewest": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "readOutput": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "offset",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "agent_id",
+      "run_id",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "follow",
+      "link_error_id",
+      "can",
+      "can.prompt",
+      "can.steer",
+      "can.stop",
+      "can.answer",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.kind",
+      "rows.time_millis",
+      "rows.run_id",
+      "rows.continues",
+      "rows.writing",
+      "rows.person",
+      "rows.untrusted",
+      "rows.gone",
+      "rows.tool",
+      "rows.tool.call_id",
+      "rows.tool.name",
+      "rows.tool.summary",
+      "rows.tool.state",
+      "rows.tool.duration_millis",
+      "rows.tool.omitted_line_count",
+      "rows.tool.output_byte_count",
+      "rows.tool.can_read_output",
+      "rows.tool.diff",
+      "rows.tool.diff.lines",
+      "rows.tool.diff.lines.added",
+      "rows.tool.diff.lines.removed",
+      "rows.tool.diff.lines.text",
+      "rows.tool.diff.added_count",
+      "rows.tool.diff.removed_count",
+      "rows.tool.diff.omitted_line_count",
+      "rows.tool.search",
+      "rows.tool.search.objective",
+      "rows.tool.search.queries",
+      "rows.tool.search.results",
+      "rows.tool.search.results.title",
+      "rows.tool.search.results.url",
+      "rows.tool.search.results.site",
+      "rows.tool.search.results.date",
+      "rows.tool.search.results.excerpt",
+      "rows.tool.search.nano_usd",
+      "rows.tool.search.disclosure_id",
+      "rows.tool.search.disclosure_version",
+      "rows.tool.job_id",
+      "rows.tool.job_reason",
+      "rows.tool.job_error",
+      "rows.tool.queued_millis",
+      "rows.tool.needs",
+      "rows.tool.needs_of",
+      "rows.tool.parked_on",
+      "rows.tool.approval_id",
+      "rows.tool.parked_outcome",
+      "rows.status",
+      "rows.status.model",
+      "rows.status.model_name",
+      "rows.status.label",
+      "rows.status.nano_usd",
+      "rows.status.run_nano_usd",
+      "rows.status.mentor_count",
+      "rows.status.mentor_nano_usd",
+      "rows.status.attempt",
+      "rows.approval",
+      "rows.approval.approval_id",
+      "rows.approval.approval_kind",
+      "rows.approval.text",
+      "rows.approval.shortened",
+      "rows.approval.tainted",
+      "rows.approval.evidence",
+      "rows.approval.answer_devices",
+      "rows.approval.answer_devices_more",
+      "rows.approval.state",
+      "rows.approval.automatic",
+      "rows.approval.note",
+      "rows.approval.call_id",
+      "rows.approval.parked",
+      "rows.approval.changed",
+      "rows.request",
+      "rows.request.request_id",
+      "rows.request.method",
+      "rows.request.title",
+      "rows.request.message",
+      "rows.request.options",
+      "rows.request.placeholder",
+      "rows.request.disclosure_id",
+      "rows.request.disclosure_version",
+      "rows.request.closed",
+      "rows.request.timeout_millis",
+      "rows.request.is_delivery_review",
+      "rows.plan",
+      "rows.plan.goal",
+      "rows.plan.new_goal",
+      "rows.plan.steps",
+      "rows.plan.steps.id",
+      "rows.plan.steps.title",
+      "rows.plan.steps.note",
+      "rows.plan.steps.state",
+      "rows.plan.steps.changed",
+      "rows.plan.total_step_count",
+      "rows.plan.done_count",
+      "rows.plan.added_count",
+      "rows.plan.failed_count",
+      "rows.plan.skipped_count",
+      "rows.plan.blocked_count",
+      "rows.plan.removed_count",
+      "rows.plan.together_count",
+      "rows.plan.revision",
+      "rows.plan.goal_revision",
+      "rows.review",
+      "rows.review.model",
+      "rows.review.model_name",
+      "rows.review.nano_usd",
+      "rows.review.passed",
+      "rows.review.severity",
+      "rows.review.criteria",
+      "rows.review.reasons",
+      "rows.review.reasons.criterion",
+      "rows.review.reasons.finding",
+      "rows.review.reasons.evidence",
+      "rows.result",
+      "rows.result.check",
+      "rows.result.check_detail",
+      "rows.result.attempts",
+      "rows.result.attempts.index",
+      "rows.result.attempts.status",
+      "rows.result.attempts.nano_usd",
+      "rows.result.left_open",
+      "rows.result.left_open.id",
+      "rows.result.left_open.open_kind",
+      "rows.result.left_open.title",
+      "rows.result.left_open.why",
+      "rows.result.left_open.next",
+      "rows.result.left_open.untrusted",
+      "rows.result.left_open.unverified",
+      "rows.result.left_open.can_preview",
+      "rows.result.remembered",
+      "rows.result.remembered.id",
+      "rows.result.remembered.text",
+      "rows.result.can_retry",
+      "rows.line",
+      "rows.line.what",
+      "rows.line.text",
+      "rows.line.detail",
+      "rows.line.first",
+      "rows.line.second",
+      "rows.line.wait_cause",
+      "texts",
+      "texts.key",
+      "texts.append",
+      "texts.drop",
+      "texts.text",
+      "waiting",
+      "waiting.key",
+      "waiting.version",
+      "waiting.kind",
+      "waiting.time_millis",
+      "waiting.run_id",
+      "waiting.continues",
+      "waiting.writing",
+      "waiting.person",
+      "waiting.untrusted",
+      "waiting.gone",
+      "waiting.tool",
+      "waiting.tool.call_id",
+      "waiting.tool.name",
+      "waiting.tool.summary",
+      "waiting.tool.state",
+      "waiting.tool.duration_millis",
+      "waiting.tool.omitted_line_count",
+      "waiting.tool.output_byte_count",
+      "waiting.tool.can_read_output",
+      "waiting.tool.diff",
+      "waiting.tool.diff.lines",
+      "waiting.tool.diff.lines.added",
+      "waiting.tool.diff.lines.removed",
+      "waiting.tool.diff.lines.text",
+      "waiting.tool.diff.added_count",
+      "waiting.tool.diff.removed_count",
+      "waiting.tool.diff.omitted_line_count",
+      "waiting.tool.search",
+      "waiting.tool.search.objective",
+      "waiting.tool.search.queries",
+      "waiting.tool.search.results",
+      "waiting.tool.search.results.title",
+      "waiting.tool.search.results.url",
+      "waiting.tool.search.results.site",
+      "waiting.tool.search.results.date",
+      "waiting.tool.search.results.excerpt",
+      "waiting.tool.search.nano_usd",
+      "waiting.tool.search.disclosure_id",
+      "waiting.tool.search.disclosure_version",
+      "waiting.tool.job_id",
+      "waiting.tool.job_reason",
+      "waiting.tool.job_error",
+      "waiting.tool.queued_millis",
+      "waiting.tool.needs",
+      "waiting.tool.needs_of",
+      "waiting.tool.parked_on",
+      "waiting.tool.approval_id",
+      "waiting.tool.parked_outcome",
+      "waiting.status",
+      "waiting.status.model",
+      "waiting.status.model_name",
+      "waiting.status.label",
+      "waiting.status.nano_usd",
+      "waiting.status.run_nano_usd",
+      "waiting.status.mentor_count",
+      "waiting.status.mentor_nano_usd",
+      "waiting.status.attempt",
+      "waiting.approval",
+      "waiting.approval.approval_id",
+      "waiting.approval.approval_kind",
+      "waiting.approval.text",
+      "waiting.approval.shortened",
+      "waiting.approval.tainted",
+      "waiting.approval.evidence",
+      "waiting.approval.answer_devices",
+      "waiting.approval.answer_devices_more",
+      "waiting.approval.state",
+      "waiting.approval.automatic",
+      "waiting.approval.note",
+      "waiting.approval.call_id",
+      "waiting.approval.parked",
+      "waiting.approval.changed",
+      "waiting.request",
+      "waiting.request.request_id",
+      "waiting.request.method",
+      "waiting.request.title",
+      "waiting.request.message",
+      "waiting.request.options",
+      "waiting.request.placeholder",
+      "waiting.request.disclosure_id",
+      "waiting.request.disclosure_version",
+      "waiting.request.closed",
+      "waiting.request.timeout_millis",
+      "waiting.request.is_delivery_review",
+      "waiting.plan",
+      "waiting.plan.goal",
+      "waiting.plan.new_goal",
+      "waiting.plan.steps",
+      "waiting.plan.steps.id",
+      "waiting.plan.steps.title",
+      "waiting.plan.steps.note",
+      "waiting.plan.steps.state",
+      "waiting.plan.steps.changed",
+      "waiting.plan.total_step_count",
+      "waiting.plan.done_count",
+      "waiting.plan.added_count",
+      "waiting.plan.failed_count",
+      "waiting.plan.skipped_count",
+      "waiting.plan.blocked_count",
+      "waiting.plan.removed_count",
+      "waiting.plan.together_count",
+      "waiting.plan.revision",
+      "waiting.plan.goal_revision",
+      "waiting.review",
+      "waiting.review.model",
+      "waiting.review.model_name",
+      "waiting.review.nano_usd",
+      "waiting.review.passed",
+      "waiting.review.severity",
+      "waiting.review.criteria",
+      "waiting.review.reasons",
+      "waiting.review.reasons.criterion",
+      "waiting.review.reasons.finding",
+      "waiting.review.reasons.evidence",
+      "waiting.result",
+      "waiting.result.check",
+      "waiting.result.check_detail",
+      "waiting.result.attempts",
+      "waiting.result.attempts.index",
+      "waiting.result.attempts.status",
+      "waiting.result.attempts.nano_usd",
+      "waiting.result.left_open",
+      "waiting.result.left_open.id",
+      "waiting.result.left_open.open_kind",
+      "waiting.result.left_open.title",
+      "waiting.result.left_open.why",
+      "waiting.result.left_open.next",
+      "waiting.result.left_open.untrusted",
+      "waiting.result.left_open.unverified",
+      "waiting.result.left_open.can_preview",
+      "waiting.result.remembered",
+      "waiting.result.remembered.id",
+      "waiting.result.remembered.text",
+      "waiting.result.can_retry",
+      "waiting.line",
+      "waiting.line.what",
+      "waiting.line.text",
+      "waiting.line.detail",
+      "waiting.line.first",
+      "waiting.line.second",
+      "waiting.line.wait_cause",
+      "running",
+      "compacting",
+      "closed",
+      "run_nano_usd",
+      "steering",
+      "follow_up",
+      "waits",
+      "waits.cause",
+      "waits.on",
+      "waits.holds",
+      "waits.call_id",
+      "waits.started_millis",
+      "waits.deadline_millis",
+      "waits.at_deadline",
+      "at_newest",
+      "older_unavailable",
+      "incomplete",
+      "output",
+      "output.key",
+      "output.offset",
+      "output.state",
+      "output.text",
+      "output.next_offset",
+      "output.byte_count",
+      "output.gone"
+    ]
+  },
+  "sessions": {
+    "params": [],
+    "actions": {
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "chooseModel": {
+        "params": [
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirmSwitch": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "integer"
+          }
+        ]
+      },
+      "dismissSwitch": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openRun": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "label",
+            "kind": "text"
+          }
+        ]
+      },
+      "openTaken": {
+        "params": []
+      },
+      "retry": {
+        "params": []
+      },
+      "search": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCurrentAgent": {
+        "params": [
+          {
+            "name": "agent_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDays": {
+        "params": [
+          {
+            "name": "today_start_millis",
+            "kind": "integer"
+          },
+          {
+            "name": "yesterday_start_millis",
+            "kind": "integer"
+          },
+          {
+            "name": "week_start_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setDevice": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.label",
+      "rows.last_millis",
+      "rows.period",
+      "rows.device_id",
+      "rows.device_name",
+      "rows.here",
+      "rows.agent_id",
+      "rows.in_use_here",
+      "rows.current",
+      "rows.context_tokens",
+      "rows.context_window",
+      "rows.context_percent",
+      "rows.context_near_full",
+      "rows.harness_id",
+      "rows.harness_agent_id",
+      "rows.holder_device_id",
+      "rows.holder_name",
+      "rows.action",
+      "rows.files",
+      "rows.files.path",
+      "rows.files.agent_id",
+      "groups",
+      "groups.period",
+      "groups.count",
+      "session_count",
+      "devices",
+      "devices.device_id",
+      "devices.name",
+      "devices.here",
+      "devices.count",
+      "device_id",
+      "can_filter",
+      "query",
+      "search",
+      "can_retry_search",
+      "switching",
+      "switching.key",
+      "switching.label",
+      "switching.state",
+      "switching.error_id",
+      "switching.plan",
+      "switching.can_switch",
+      "switching.device_id",
+      "switching.device_name",
+      "switching.here",
+      "switching.model",
+      "switching.old_model",
+      "switching.model_name",
+      "switching.old_model_name",
+      "switching.old_model_here",
+      "switching.tainted",
+      "switching.private",
+      "switching.limited_use",
+      "switching.cut",
+      "join",
+      "join.key",
+      "join.label",
+      "join.harness_id",
+      "join.device_id",
+      "join.device_name",
+      "join.state",
+      "join.sending",
+      "join.sent_count",
+      "join_list",
+      "join_list.count",
+      "join_list.total_count",
+      "join_list.has_older",
+      "join_list.has_newer",
+      "join_list.older",
+      "join_list.newer",
+      "join_list.reset",
+      "join_list.edits",
+      "join_list.edits.start",
+      "join_list.edits.removed",
+      "join_list.edits.added",
+      "join_rows",
+      "join_rows.key",
+      "join_rows.version",
+      "join_rows.person",
+      "join_texts",
+      "join_texts.key",
+      "join_texts.append",
+      "join_texts.drop",
+      "join_texts.text",
+      "open_agent_id"
+    ]
+  },
+  "setUp": {
+    "params": [
+      {
+        "name": "may_start",
+        "kind": "bool"
+      }
+    ],
+    "actions": {
+      "createCode": {
+        "params": []
+      },
+      "setOffline": {
+        "params": [
+          {
+            "name": "offline",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "frame": {
+      "later": {
+        "params": []
+      },
+      "setUp": {
+        "params": []
+      },
+      "words": {
+        "params": [],
+        "answers": true
+      },
+      "wroteDown": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "code_id",
+      "error_id",
+      "offline",
+      "has_words",
+      "code_only",
+      "own_store",
+      "starter_name",
+      "starter_sidecar_id"
     ]
   },
   "skillCopy": {

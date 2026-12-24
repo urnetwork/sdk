@@ -2,27 +2,202 @@
 
 package sdk
 
-// sidecar_approvals_view_source_js.go -- sdk.wasm links no core: the page's own
-// host reads and decides what waits.
+// sidecar_approvals_view_source_js.go -- Pending approvals on ur.io, from the core of the page's Worker. This source
+// only reads: the page decides through the Worker's own call (approval_decide), by the same approval id, since a
+// browser's decision takes a confirmation that the Worker gave and, for this page's own requests, the person's passkey.
+// What an item offers here is what that call takes (the core's page_approval_channel.go). The rest is shown, and is
+// decided on another device.
 
 import (
+	"cmp"
 	"context"
+	"encoding/hex"
+	"errors"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 )
 
-// Opens Pending approvals.
+// How often the items are read again for what nothing tells of, such as one that expired. As in the apps.
+const sidecarPendingPageRefreshInterval = 60 * time.Second
+
+// See sidecarApprovalsViewSource.
+type sidecarApprovalsPageSource struct {
+	owner *Sidecar
+}
+
+// Opens Pending approvals for the member signed in to api. It shows nothing once they are not.
 func (self *Sidecar) OpenApprovalsViewController(api *Api) *SidecarApprovalsViewController {
-	return newSidecarApprovalsViewController(self.ctx, nil, sidecarApprovalsNoSource{}, defaultSidecarViewSettings(), defaultSidecarListSettings())
+	return newSidecarApprovalsViewController(
+		self.ctx,
+		newSidecarViewMember(self, api),
+		&sidecarApprovalsPageSource{owner: self},
+		defaultSidecarViewSettings(),
+		defaultSidecarListSettings(),
+	)
 }
 
-type sidecarApprovalsNoSource struct{}
-
-func (self sidecarApprovalsNoSource) follow(ctx context.Context, changed func()) {
+// See sidecarApprovalsViewSource. The Worker's own call keeps the logs followed while the page waits on it.
+func (self *sidecarApprovalsPageSource) follow(ctx context.Context, changed func()) {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return
+	}
+	context.AfterFunc(ctx, core.AddEventCallback(func(event sidecar.SidecarEvent) {
+		if ctx.Err() == nil && slices.Contains(sidecarPendingPageEvents, event.Kind) {
+			changed()
+		}
+	}))
+	ticker := time.NewTicker(sidecarPendingPageRefreshInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			changed()
+		}
+	}
 }
 
-func (self sidecarApprovalsNoSource) pending(ctx context.Context) ([]*sidecarApprovalCard, error) {
-	return nil, errSidecarViewUnavailable
+var sidecarPendingPageEvents = []sidecar.SidecarEventKind{
+	sidecar.SidecarEventState,
+	sidecar.SidecarEventApprovalPending,
+	sidecar.SidecarEventAdmissionAlarm,
+	sidecar.SidecarEventRecoveryRebind,
+	sidecar.SidecarEventRecoveryWindow,
+	sidecar.SidecarEventRecoveryUnseen,
+	sidecar.SidecarEventAdmissionsNearCap,
 }
 
-func (self sidecarApprovalsNoSource) decide(ctx context.Context, card *sidecarApprovalCard, decision string, eventIndexes []int64) (sidecarApprovalAnswer, error) {
-	return sidecarApprovalAnswer{}, errSidecarViewUnavailable
+// See sidecarApprovalsViewSource. A browser that was let in to read alone is asked nothing by an agent.
+func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecarApprovalCard, error) {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	items, err := core.PendingApprovals()
+	if err != nil {
+		return nil, err
+	}
+	approver, err := core.ApprovalApprover()
+	if err != nil {
+		return nil, err
+	}
+	requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx)
+	if err != nil && !errors.Is(err, sidecar.ErrRecordNotReader) {
+		return nil, err
+	}
+	names := map[sidecar.Id]string{}
+	// without the devices there are no names
+	devices, _ := core.Devices()
+	for _, device := range devices {
+		names[device.SidecarId] = sidecarShownText(device.Name)
+	}
+	cards := []*sidecarApprovalCard{}
+	keyCounts := map[string]int{}
+	add := func(card *sidecarApprovalCard) {
+		keyCounts[card.detail.Key] += 1
+		if keyCount := keyCounts[card.detail.Key]; 1 < keyCount {
+			card.detail.Key += ":" + strconv.Itoa(keyCount)
+		}
+		card.row = card.detail.row()
+		cards = append(cards, card)
+	}
+	for _, item := range items {
+		if item != nil {
+			add(sidecarPendingPageAuthorityCard(item, names))
+		}
+	}
+	for _, request := range requests {
+		if request != nil {
+			add(sidecarPendingPageRequestCard(request, names))
+		}
+	}
+	return cards, nil
+}
+
+func newSidecarPendingPageDetail(kind string) SidecarApprovalDetail {
+	return SidecarApprovalDetail{
+		KindId:  kind,
+		Fields:  NewSidecarApprovalFieldList(),
+		Flags:   NewStringList(),
+		Events:  NewSidecarApprovalEventList(),
+		Workers: NewSidecarApprovalWorkerList(),
+	}
+}
+
+func sidecarPendingPageIdText(id *sidecar.Id) string {
+	if id == nil || *id == (sidecar.Id{}) {
+		return ""
+	}
+	return id.String()
+}
+
+// What the network asks of an admin. The page decides an admission and the alarm of one, and lets a device in only by a
+// number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
+func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string) *sidecarApprovalCard {
+	detail := newSidecarPendingPageDetail(item.Kind)
+	detail.ApprovalId = sidecarPendingPageIdText(&item.ApprovalId)
+	detail.Key = item.Kind + ":" + detail.ApprovalId
+	detail.DeviceId = sidecarPendingPageIdText(item.SidecarId)
+	detail.MemberId = sidecarPendingPageIdText(item.MemberId)
+	if item.SidecarId != nil {
+		detail.DeviceName = names[*item.SidecarId]
+	}
+	detail.AtMillis = item.RaisedAt.UnixMilli()
+	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)
+	if len(item.ProposalId) != 0 {
+		detail.addField(SidecarApprovalFieldProposal, hex.EncodeToString(item.ProposalId))
+	}
+	switch item.Kind {
+	case SidecarApprovalKindAdmission, SidecarApprovalKindAdmissionAlarm:
+		detail.CanApprove = detail.SafetyNumber != "" && slices.Contains(item.Decisions, sidecarApprovalApprove)
+		detail.CanDeny = slices.Contains(item.Decisions, sidecarApprovalDeny)
+		detail.CanRevoke = slices.Contains(item.Decisions, sidecarApprovalRevoke)
+	}
+	return &sidecarApprovalCard{detail: detail}
+}
+
+// What an agent asks. One of this browser's own runs takes its passkey, which the page's own card of it says.
+func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names map[sidecar.Id]string) *sidecarApprovalCard {
+	detail := newSidecarPendingPageDetail(SidecarApprovalKindRequest)
+	detail.ApprovalId = sidecarPendingPageIdText(&request.ApprovalId)
+	// one that this device shows refused has no approval's id
+	detail.Key = cmp.Or(detail.ApprovalId, sidecarPendingPageIdText(&request.EntryId))
+	detail.Key = detail.KindId + ":" + detail.Key
+	detail.RefusedText = sidecarShownText(request.Refused)
+	card := &sidecarApprovalCard{}
+	if render := request.Render; render != nil {
+		detail.ActionId = render.KindName
+		detail.DeviceId = sidecarPendingPageIdText(&render.RequesterSidecarId)
+		detail.DeviceName = names[render.RequesterSidecarId]
+		detail.Text = sidecarShownText(render.Text())
+		detail.UseCount = int64(render.Uses)
+		detail.Template = render.Template
+		if render.Tainted {
+			detail.addField(SidecarApprovalFieldTainted, "true")
+		}
+		signs := request.Channel == protocol.ApprovalChannel_APPROVAL_CHANNEL_DEVICE || request.Channel == protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE
+		if signs && detail.ApprovalId != "" {
+			detail.CanApprove = slices.Contains(request.Decisions, sidecarApprovalApprove)
+			detail.CanDeny = slices.Contains(request.Decisions, sidecarApprovalDeny)
+		}
+	}
+	if request.Calendar != nil {
+		detail.addCalendar(sidecarCalendarCardsOf(request.Calendar))
+		for _, event := range detail.Events.getAll() {
+			card.eventIndexes = append(card.eventIndexes, event.Index)
+		}
+	}
+	card.detail = detail
+	return card
+}
+
+// See sidecarApprovalsViewSource.
+func (self *sidecarApprovalsPageSource) decide(ctx context.Context, card *sidecarApprovalCard, decision string, eventIndexes []int64) (sidecarApprovalAnswer, error) {
+	return sidecarApprovalAnswer{}, &sidecarReadError{state: SidecarReadUnavailable}
 }

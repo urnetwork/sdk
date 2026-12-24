@@ -53,6 +53,10 @@ const (
 	SidecarMemoryTextInvalid = "text_invalid"
 )
 
+// The memory is kept, and this device waits for another of the person's devices
+// before it can read it (SidecarMemorySnapshot.Read.ErrorId, with State failed).
+const SidecarMemoryWaitingForDevice = "waiting_for_device"
+
 // A remembered thing. Immutable.
 type SidecarMemoryRow struct {
 	Key     string `json:"key"`
@@ -117,6 +121,9 @@ type SidecarMemorySnapshot struct {
 	Revision string `json:"revision"`
 	// the acts are allowed now
 	CanAct bool `json:"can_act"`
+	// the person has nothing on any device yet that could keep a memory: leave
+	// the switch out until their first record makes it
+	NoVault bool `json:"no_vault"`
 	// the act under way, a SidecarMemoryAct* value or "", and its row or ""
 	Act    string `json:"act"`
 	ActKey string `json:"act_key"`
@@ -141,6 +148,8 @@ type sidecarMemoryAnswer struct {
 	// names this content of this vault: another one after every change
 	revision string
 	enabled  bool
+	// no device of the member made their vault yet: nothing is remembered, and no change can be kept
+	noVault bool
 	// the oldest first
 	rows []*SidecarMemoryRow
 }
@@ -177,6 +186,7 @@ var errSidecarMemoryChanged = errors.New("the memory changed since it was shown"
 type sidecarMemoryFacts struct {
 	revision        string
 	enabled         bool
+	noVault         bool
 	preferenceCount int
 	successCount    int
 	repairCount     int
@@ -303,6 +313,7 @@ func (self *SidecarMemoryViewController) GetSnapshotSince(version int64) *Sideca
 		NoMatch:         state.read.answered && state.window.empty() && 0 < state.facts.count(),
 		Revision:        state.facts.revision,
 		CanAct:          state.canAct(),
+		NoVault:         state.facts.noVault,
 		Act:             state.act,
 		ActKey:          state.actKey,
 		FailedAct:       state.failedAct,
@@ -457,7 +468,7 @@ func (self *SidecarMemoryViewController) beginRow(id string, key string, version
 }
 
 func (self *sidecarMemoryState) canAct() bool {
-	return self.act == "" && self.read.answered && !self.read.offline && !self.readOnly
+	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.noVault && !self.readOnly
 }
 
 // Sends an act, one at a time: a second one while the first is under way does
@@ -563,7 +574,7 @@ func sidecarMemoryFailedReason(err error) string {
 }
 
 func (self *sidecarMemoryAnswer) facts() sidecarMemoryFacts {
-	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled}
+	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled, noVault: self.noVault}
 	for _, row := range self.rows {
 		switch row.Kind {
 		case SidecarMemoryPreference:

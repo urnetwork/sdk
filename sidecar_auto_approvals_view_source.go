@@ -155,33 +155,5 @@ func sidecarAutoApprovalRowsOf(historyJson string, names map[sidecar.Id]string) 
 	if err := json.Unmarshal([]byte(historyJson), history); err != nil {
 		return nil, false, err
 	}
-	rows := make([]*SidecarAutoApprovalRow, 0, len(history.Items))
-	for _, item := range history.Items {
-		if item == nil || item.Note == nil {
-			continue
-		}
-		row := &SidecarAutoApprovalRow{
-			Key:                  item.ApprovalId.String(),
-			ActionId:             item.Kind,
-			AtMillis:             item.TimeMillis,
-			DeviceId:             item.Note.DeviceId.String(),
-			DeviceName:           names[item.Note.DeviceId],
-			ModelText:            sidecarShownText(item.Note.Model),
-			ScoreBasisPoints:     int64(item.Note.ScoreBasisPoints),
-			ThresholdBasisPoints: int64(item.Note.ThresholdBasisPoints),
-			InputCount:           int64(len(item.Inputs)),
-			ReviewText:           item.Review,
-			VerdictHeld:          item.Verdict == "held",
-		}
-		if item.RunId != nil {
-			row.RunId = item.RunId.String()
-		}
-		for _, input := range item.Inputs {
-			if input != nil && input.Opens {
-				row.OpensCount += 1
-			}
-		}
-		rows = append(rows, row)
-	}
-	return rows, history.Complete, nil
+	return sidecarAutoApprovalRows(history, names), history.Complete, nil
 }

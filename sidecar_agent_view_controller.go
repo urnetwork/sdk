@@ -48,6 +48,8 @@ type SidecarAgentFacts struct {
 	HostName string `json:"host_name"`
 	Harness  string `json:"harness"`
 	Model    string `json:"model"`
+	// the model as every screen names it, "" where Model is
+	ModelName string `json:"model_name"`
 	// how much structure its harness gives it, by the harness's own word: "" when its run is not open here
 	Strength string `json:"strength"`
 	// its session that is open in this device's harness, by the id the harness gave it, "" for none
@@ -111,6 +113,7 @@ func NewSidecarAgentThreadList() *SidecarAgentThreadList {
 type SidecarAgentRun struct {
 	Key         string `json:"key"`
 	Model       string `json:"model"`
+	ModelName   string `json:"model_name"`
 	FirstMillis int64  `json:"first_millis"`
 	LastMillis  int64  `json:"last_millis"`
 	EntryCount  int64  `json:"entry_count"`

@@ -47,7 +47,7 @@ func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sideca
 	case core != nil && edit == nil:
 		memory, err = core.HarnessMemory(ctx)
 	case core != nil:
-		memory, err = core.EditHarnessMemory(ctx, &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}, edit)
+		memory, err = core.EditHarnessMemory(ctx, self.owner.harnessSaveArgs(), edit)
 	case remote != nil:
 		memory, err = sidecarDaemonCall[sidecar.HarnessMemory](ctx, remote, sidecar.HarnessDaemonMethodMemory, true, func(network string) any {
 			return &sidecar.HarnessMemoryParams{Network: network, Edit: edit}
@@ -55,19 +55,30 @@ func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sideca
 	default:
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
+	if err != nil && core != nil && core.Status().State == sidecar.SidecarStateLocked {
+		return nil, &sidecarReadError{state: SidecarReadLocked}
+	}
 	if err != nil {
 		return nil, sidecarHarnessMemoryError(err)
 	}
 	return sidecarMemoryAnswerOf(memory, sidecar.DefaultHarnessSettings().MemoryPreferenceByteCount), nil
 }
 
-// What the page tells apart. The rest is a failed read.
+// What the page tells apart: the core's errors by themselves, and a daemon's by their code alone. The rest is a failed
+// read.
 func sidecarHarnessMemoryError(err error) error {
+	code := 0
+	var refusal *sidecarControlError
+	if errors.As(err, &refusal) {
+		code = refusal.Code
+	}
 	switch {
-	case errors.Is(err, sidecar.ErrHarnessConfigRefused), errors.Is(err, sidecar.ErrHarnessPersonOnly):
+	case code == sidecarControlCodeNotAllowed, errors.Is(err, sidecar.ErrHarnessConfigRefused), errors.Is(err, sidecar.ErrHarnessPersonOnly):
 		return &sidecarReadError{state: SidecarReadNotAllowed}
-	case errors.Is(err, sidecar.ErrHarnessConfigNoVault):
+	case code == sidecarControlCodeNotAvailable, errors.Is(err, sidecar.ErrHarnessConfigNoVault):
 		return &sidecarReadError{state: SidecarReadUnavailable}
+	case code == sidecarControlCodeWaiting, errors.Is(err, sidecar.ErrHarnessMemoryWaiting):
+		return &sidecarReadError{id: SidecarMemoryWaitingForDevice}
 	}
 	return err
 }
@@ -76,6 +87,7 @@ func sidecarMemoryAnswerOf(memory *sidecar.HarnessMemory, preferenceByteLimit in
 	answer := &sidecarMemoryAnswer{
 		revision: fmt.Sprintf("%s.%d", memory.Vault, memory.Version),
 		enabled:  !memory.Disabled,
+		noVault:  memory.Vault == sidecar.Id{},
 		rows:     make([]*SidecarMemoryRow, 0, len(memory.Entries)),
 	}
 	for i := range memory.Entries {

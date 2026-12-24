@@ -199,28 +199,6 @@ func (self *SidecarHarness) storageOf() (sidecarHarnessStorage, error) {
 	return storage, nil
 }
 
-// A malformed or ambiguous claim must never be interpreted as free, or
-// as a route to a device suggested by untrusted display text.
-func sidecarSessionClaimsValid(rows []*sidecar.SessionRunSize) bool {
-	for _, row := range rows {
-		if row == nil {
-			return false
-		}
-		if len(row.ClaimedBy) == 0 {
-			continue
-		}
-		if !row.ClaimKnown || len(row.ClaimedBy) != 1 {
-			return false
-		}
-		device, found := strings.CutPrefix(row.ClaimedBy[0], "device:")
-		id, err := sidecar.ParseId(device)
-		if !found || err != nil || id == (sidecar.Id{}) || id.String() != device {
-			return false
-		}
-	}
-	return true
-}
-
 // The run view as JSON (see the file header's Runs row).
 func (self *SidecarHarness) Runs(filterJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
