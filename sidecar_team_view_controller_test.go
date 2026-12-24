@@ -509,14 +509,18 @@ func TestSidecarTeamViewAttention(t *testing.T) {
 		if ids := attention(); ids != SidecarTeamAttentionWaiting+" "+SidecarTeamAttentionRemovals {
 			t.Fatalf("waits: %q", ids)
 		}
-		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowWaiting); !row.HasCount || row.Count != 3 {
-			t.Fatalf("the row says %+v", *row)
+		// said once: the row is back when the card is gone
+		if rows := testTeamRows(view.GetSnapshot()); strings.Contains(rows, SidecarTeamSectionPeople+"/"+SidecarTeamRowWaiting) || view.GetSnapshot().Attention.Get(0).Count != 3 {
+			t.Fatalf("the rows are %q", rows)
 		}
 		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleItAdmin }, false)
 		source.wait(0)
 		sidecarViewSettle()
 		if ids := attention(); ids != "" {
 			t.Fatalf("waits: %q", ids)
+		}
+		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowWaiting); !row.HasCount || row.Count != 0 {
+			t.Fatalf("the row says %+v", *row)
 		}
 	})
 }

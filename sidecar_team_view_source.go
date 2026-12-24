@@ -840,7 +840,7 @@ func (self *sidecarTeamCoreSource) events(ctx context.Context, after int64, coun
 	}{After: after, Limit: count}, answer); err != nil {
 		return nil, false, err
 	}
-	names := self.names()
+	names, networkId := self.names()
 	rows := []*SidecarTeamAuditRow{}
 	last := after
 	for _, event := range answer.Events {
@@ -848,28 +848,37 @@ func (self *sidecarTeamCoreSource) events(ctx context.Context, after int64, coun
 			return nil, false, &sidecarTeamError{code: SidecarTeamErrorFailed}
 		}
 		last = event.Seq
-		row := &SidecarTeamAuditRow{
-			Key: sidecarTeamAuditKey(event.Seq), Seq: event.Seq, EventMillis: event.EventMillis,
-			ActorKindId: event.ActorKind, ActionId: event.Action, TargetKindId: event.TargetKind, ResultId: event.Result,
-		}
-		if event.ActorId != nil {
-			row.ActorId = event.ActorId.String()
-			row.ActorName = names[event.ActorId.id]
-		}
-		if event.TargetId != nil {
-			row.TargetId = event.TargetId.String()
-			row.TargetName = names[event.TargetId.id]
-		}
-		rows = append(rows, row)
+		rows = append(rows, sidecarTeamAuditRowOf(event, names, networkId))
 	}
 	return rows, answer.More, nil
 }
 
+// An event of the network networkId as the page shows it, who and what named by
+// names.
+func sidecarTeamAuditRowOf(event *sidecarTeamAdminEvent, names map[[16]byte]string, networkId *Id) *SidecarTeamAuditRow {
+	row := &SidecarTeamAuditRow{
+		Key: sidecarTeamAuditKey(event.Seq), Seq: event.Seq, EventMillis: event.EventMillis,
+		ActorKindId: event.ActorKind, ActionId: event.Action, TargetKindId: event.TargetKind, ResultId: event.Result,
+	}
+	row.WordId, row.ResultTold = sidecarTeamAuditWord(event.Action, event.Result)
+	if event.ActorId != nil {
+		row.ActorId = event.ActorId.String()
+		row.ActorName = names[event.ActorId.id]
+	}
+	if event.TargetId != nil {
+		row.TargetId = event.TargetId.String()
+		row.TargetName = names[event.TargetId.id]
+		row.TargetShown = row.TargetId != row.ActorId && (networkId == nil || event.TargetId.id != networkId.id)
+	}
+	return row
+}
+
 // The addresses of the Team's people that are listed, by their user and member
-// ids.
-func (self *sidecarTeamCoreSource) names() map[[16]byte]string {
-	names := map[[16]byte]string{}
+// ids, and the network's id, nil for none known.
+func (self *sidecarTeamCoreSource) names() (names map[[16]byte]string, networkId *Id) {
+	names = map[[16]byte]string{}
 	if state := self.team.viewStateOf(self.api); state != nil {
+		networkId = state.NetworkId
 		for _, member := range state.Members {
 			if member.Email == "" {
 				continue
@@ -880,7 +889,7 @@ func (self *sidecarTeamCoreSource) names() map[[16]byte]string {
 			}
 		}
 	}
-	return names
+	return names, networkId
 }
 
 // One call on the webhooks, with those there are after it.

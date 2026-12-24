@@ -606,7 +606,9 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		snapshot.DeleteReasonId = SidecarTeamNotBusy
 	}
 
-	if self.waitingKnown && 0 < self.waitingCount {
+	// the card counts them and opens them, so the row is left out beside it
+	waits := self.waitingKnown && 0 < self.waitingCount
+	if waits {
 		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionWaiting, Count: self.waitingCount})
 	}
 	if 0 < len(facts.owedMemberIds) && standing.sees(sidecarTeamActRemovePeople) {
@@ -631,11 +633,14 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		}
 		return sidecarTeamRowOf(id, count, facts.unread[part])
 	}
-	waiting := sidecarTeamCount{known: self.waitingKnown, count: self.waitingCount}
+	var waitingRow *SidecarTeamRow
+	if !waits {
+		waitingRow = sidecarTeamRowOf(SidecarTeamRowWaiting, sidecarTeamCount{known: self.waitingKnown, count: self.waitingCount}, nil)
+	}
 	section(SidecarTeamSectionPeople,
 		row(sidecarTeamActReadPeople, SidecarTeamRowPeople, facts.people, sidecarTeamViewMembers),
 		sidecarTeamRowOf(SidecarTeamRowDevices, facts.devices, facts.unread[sidecarTeamViewDevices]),
-		sidecarTeamRowOf(SidecarTeamRowWaiting, waiting, nil),
+		waitingRow,
 	)
 	// roles and access rules, and billing, come here once something answers for them
 	// (SDK-GAPS, TM5 to TM7 and A4): a row that opens nothing is left out
