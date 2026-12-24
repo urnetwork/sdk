@@ -441,8 +441,10 @@ func (self *SidecarGoAppViewController) CancelBuild() {
 	})
 }
 
+// An engine that is too old for the compiler is too old for a Go app too.
 func (self *sidecarGoAppPage) canRun() bool {
-	return self.app.file != nil && !self.runsHere() && !self.building()
+	return self.app.file != nil && !self.runsHere() && !self.building() &&
+		(self.build == nil || self.build.cannotBuildId != SidecarGoAppCannotBuildEngine)
 }
 
 // Runs the file here. One that ran here before starts at once, and for another

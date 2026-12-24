@@ -26,9 +26,10 @@ const SidecarGoAppErrorAmount = "amount"
 
 // Why nothing can be built on this device (SidecarGoAppBuild.CannotBuildId).
 const (
-	// the browser is too old to build: a newer one can, and so can the app
+	// the browser, or the phone's web view, is too old to build a Go app or to run
+	// one: a newer one can, and so can the app on another device
 	SidecarGoAppCannotBuildEngine = "engine_old"
-	// the build tools are not to be had for this release
+	// this app or site came without the compiler. What another device built runs
 	SidecarGoAppCannotBuildTools = "no_tools"
 )
 
@@ -184,8 +185,9 @@ type SidecarGoAppBuild struct {
 	// the person asked for a build, and it waits for their yes to that download:
 	// AllowTools with the size that was shown, or DismissTools
 	AsksTools bool `json:"asks_tools"`
-	// a SidecarGoAppCannotBuild* value, and CanBuild is false. "" while this device
-	// can build, or it is not known whether it can
+	// a SidecarGoAppCannotBuild* value, and CanBuild is false: a sentence stands
+	// where Build would. "" while this device can build, or it is not known whether
+	// it can
 	CannotBuildId string `json:"cannot_build_id"`
 
 	// the last one ended at faults of the source: Faults has them
