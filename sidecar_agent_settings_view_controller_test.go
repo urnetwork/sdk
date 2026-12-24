@@ -191,7 +191,12 @@ func (self *testAgentSettingsApp) AgentSettingsViewChanged() {
 
 func openTestAgentSettings(ctx context.Context, t *testing.T, source *testAgentSettingsSource) (*SidecarAgentSettingsViewController, *testAgentSettingsApp) {
 	t.Helper()
-	vc := newSidecarAgentSettingsViewController(ctx, source, defaultSidecarAgentSettingsViewSettings())
+	return openTestAgentSettingsOf(ctx, t, source, false)
+}
+
+func openTestAgentSettingsOf(ctx context.Context, t *testing.T, source *testAgentSettingsSource, readOnly bool) (*SidecarAgentSettingsViewController, *testAgentSettingsApp) {
+	t.Helper()
+	vc := newSidecarAgentSettingsViewController(ctx, source, readOnly, defaultSidecarAgentSettingsViewSettings())
 	app := &testAgentSettingsApp{sidecarTestApp: &sidecarTestApp[SidecarAgentSettingsSnapshot]{
 		t: t, since: vc.GetSnapshotSince,
 		versionOf: func(snapshot *SidecarAgentSettingsSnapshot) int64 { return snapshot.Version },
@@ -299,6 +304,26 @@ func TestSidecarAgentSettingsSaveAChoiceAsItIsMade(t *testing.T) {
 		vc.SetDigest(false, 6, 23, 59)
 		sidecarViewSettle()
 		connect.AssertEqual(t, source.written()[5:], []string{"digest {true 6 23 59}", "digest {false 0 0 0}"})
+	})
+}
+
+// A build that only reads the defaults, as ur.io's page Worker does, asks for no change of them and opens no question.
+func TestSidecarAgentSettingsOnlyRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAgentSettingsSource()
+		vc, _ := openTestAgentSettingsOf(ownerCtx, t, source, true)
+		vc.SetHedge(SidecarAgentHedgeOn)
+		vc.SetHedge(SidecarAgentHedgeOff)
+		vc.SetWhenBusy(SidecarAgentWhenBusyQueue)
+		vc.SetDefaultMinutes(30)
+		vc.SetProposalCapMinutes(480)
+		vc.SetNotifyFirstPass(false)
+		vc.Undo()
+		sidecarViewSettle()
+		snapshot := vc.GetSnapshot()
+		connect.AssertEqual(t, []any{len(source.written()), snapshot.Review == nil, snapshot.ErrorId, snapshot.UndoSetting}, []any{0, true, "", ""})
+		connect.AssertEqual(t, []any{snapshot.CanChange, snapshot.ChangeElsewhere, snapshot.Hedge, snapshot.DefaultMinutes, snapshot.ProposalCapMinutes, snapshot.NotifyFirstPass},
+			[]any{false, true, SidecarAgentHedgeAuto, int64(60), int64(240), true})
 	})
 }
 

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -69,9 +69,11 @@ type SidecarAgentSettingsSnapshot struct {
 	Version int64 `json:"version"`
 
 	// The defaults of the person's runs. CanChange is false for a person with
-	// nowhere to keep them.
-	Read      *SidecarReadState `json:"read"`
-	CanChange bool              `json:"can_change"`
+	// nowhere to keep them, and always where this build only reads them
+	// (ur.io's page): ChangeElsewhere, so say where they are changed.
+	Read            *SidecarReadState `json:"read"`
+	CanChange       bool              `json:"can_change"`
+	ChangeElsewhere bool              `json:"change_elsewhere"`
 	// The instructions, for the row that opens them (T34).
 	InstructionsByteCount     int   `json:"instructions_byte_count"`
 	InstructionsChangedMillis int64 `json:"instructions_changed_millis"`
@@ -131,10 +133,10 @@ func (self *sidecarAgentSettingsState) snapshot(version int64) *SidecarAgentSett
 	snapshot := &SidecarAgentSettingsSnapshot{
 		Version: version, Read: self.read.snapshot(), DigestRead: self.digestRead.snapshot(), ApprovalsRead: self.approvalsRead.snapshot(),
 		FoldersRead: self.foldersRead.snapshot(), Approvals: NewSidecarAgentApprovalRowList(), Folders: NewSidecarAgentFolderRowList(),
-		ErrorSetting: self.errorSetting, ErrorId: self.errorId,
+		ErrorSetting: self.errorSetting, ErrorId: self.errorId, ChangeElsewhere: self.readOnly,
 	}
 	if self.defaults != nil && self.read.hidden == "" {
-		snapshot.CanChange = self.defaults.writable
+		snapshot.CanChange = self.canChange()
 		snapshot.InstructionsByteCount = self.defaults.instructionsByteCount
 		if !self.defaults.instructionsChangedTime.IsZero() {
 			snapshot.InstructionsChangedMillis = self.defaults.instructionsChangedTime.UnixMilli()
