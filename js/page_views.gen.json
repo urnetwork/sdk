@@ -12928,6 +12928,69 @@
       "repositories.answer.repository.device_name"
     ]
   },
+  "storageRestore": {
+    "params": [],
+    "actions": {
+      "check": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "frame": {
+      "goOn": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      },
+      "restore": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "state_id",
+      "export",
+      "export.time_millis",
+      "export.devices",
+      "export.devices.sidecar_id",
+      "export.devices.admitted_millis",
+      "export.devices.ephemeral",
+      "export.devices.tagged",
+      "export.member_count",
+      "export.has_code",
+      "export.admits_at_millis",
+      "export.lapses_at_millis",
+      "admits_at_millis",
+      "lapses_at_millis",
+      "act_id",
+      "error_id",
+      "error_act_id"
+    ]
+  },
   "support": {
     "params": [],
     "actions": {

@@ -69,6 +69,8 @@ type sidecarPageFiles struct {
 	files     map[string]*sidecarPageFile
 	// the names of the picked files that no view opened yet, the first first
 	unopened []string
+	// the export that the person picked, nil for none (sidecar_page_folder.go)
+	folder *sidecarPageFolder
 }
 
 func newSidecarPageFiles(settings *sidecarPageFilesSettings) *sidecarPageFiles {
@@ -81,13 +83,20 @@ func sidecarPageFileNameFits(name string) bool {
 	return ok && len(digits) == 2*sidecarPageFileNameBytes && strings.Trim(digits, "0123456789abcdef") == ""
 }
 
-// Makes a place for a file of byteCount, before a byte of it is here.
-func (self *sidecarPageFiles) reserve(file *sidecarPageFile) (string, error) {
+func newSidecarPageFileName() (string, error) {
 	random := make([]byte, sidecarPageFileNameBytes)
 	if _, err := rand.Read(random); err != nil {
 		return "", err
 	}
-	name := sidecarPageFilePrefix + hex.EncodeToString(random)
+	return sidecarPageFilePrefix + hex.EncodeToString(random), nil
+}
+
+// Makes a place for a file of byteCount, before a byte of it is here.
+func (self *sidecarPageFiles) reserve(file *sidecarPageFile) (string, error) {
+	name, err := newSidecarPageFileName()
+	if err != nil {
+		return "", err
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.closed {
@@ -179,6 +188,7 @@ func (self *sidecarPageFiles) close() {
 	self.closed = true
 	clear(self.files)
 	self.unopened = nil
+	self.folder = nil
 }
 
 // The files of one view, which go when it closes. Safe for concurrent use.
@@ -235,6 +245,9 @@ func (self *sidecarPageViewFiles) close() {
 	self.files.stateLock.Lock()
 	defer self.files.stateLock.Unlock()
 	self.closed = true
+	if folder := self.files.folder; folder != nil && folder.view == self {
+		self.files.folder = nil
+	}
 	for name, file := range self.files.files {
 		if file.view == self {
 			self.files.dropWithLock(name)
