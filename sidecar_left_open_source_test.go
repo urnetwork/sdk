@@ -33,6 +33,8 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 	unverified.Unverified = true
 	dropped := row("dropped", "work", "stash", "dropped")
 	dropped.ClosedMillis, dropped.RestoreUntilMillis, dropped.Evidence = 9, 90, "dropped"
+	remote := row("remote", "work", "parked call", "dropped")
+	remote.ClosedMillis, remote.Evidence, remote.Unconfirmed = 9, "dropped", true
 	review := &sidecar.ThreadReview{Questions: 2, Work: 5, Amber: true, Digest: &sidecar.ThreadDigest{Id: "notice"}, Groups: []sidecar.ThreadReviewGroup{
 		{Kind: "waiting", Name: "Waiting on you", Rows: []*sidecar.ThreadReviewRow{live, private}},
 		{Kind: "repository", Name: "Program 1 · app", Repository: "app", ProgramId: "p1", Rows: []*sidecar.ThreadReviewRow{
@@ -40,11 +42,11 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 			row("action", "work", "parked call", "open"), row("job", "work", "job result", "open"), row("child", "work", "child branch", "open"), unverified, row("busy", "work", "unmerged", "finishing"),
 		}},
 		{Kind: "backlog", Name: "1 found from before today", Backlog: "/src", Rows: []*sidecar.ThreadReviewRow{row("old", "work", "stash", "open")}},
-		{Kind: "dropped", Name: "Dropped", Rows: []*sidecar.ThreadReviewRow{dropped}},
+		{Kind: "dropped", Name: "Dropped", Rows: []*sidecar.ThreadReviewRow{dropped, remote}},
 	}}
 	answer := sidecarLeftOpenAnswerOf(review, &sidecarLeftOpenNames{devices: map[string]string{deviceId.String(): "desk"}, agents: map[string]string{agentId.String(): "fix-login"}})
 	answer.settle()
-	if answer.notice != "notice" || !answer.amber || answer.questionCount != 2 || len(answer.groups) != 4 || answer.finishCount != 3 || answer.droppedCount != 1 {
+	if answer.notice != "notice" || !answer.amber || answer.questionCount != 2 || len(answer.groups) != 4 || answer.finishCount != 3 || answer.droppedCount != 2 {
 		t.Fatalf("the answer is %+v", *answer)
 	}
 	if group := answer.groups[1]; group.Kind != SidecarLeftOpenRepository || group.Repository != "app" || group.ProgramId != "p1" || group.FinishCount != 2 || group.CanDropAll {
@@ -71,6 +73,7 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 		{"busy", "", ""},
 		{"old", "finish drop", ""},
 		{"dropped", "restore", ""},
+		{"remote", "", ""},
 	} {
 		row := &answer.item(test.key).row
 		can := []string{}
@@ -92,8 +95,11 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 	if row := answer.item("work").row; row.State != SidecarLeftOpenStateGone || row.What != "gone_unmerged" || row.SinceMillis != 7 {
 		t.Fatalf("work whose branch went is %+v", row)
 	}
-	if row := answer.item("dropped").row; row.SinceMillis != 0 || row.ClosedBy != "dropped" {
+	if row := answer.item("dropped").row; row.SinceMillis != 0 || row.ClosedBy != "dropped" || row.DropUnconfirmed {
 		t.Fatalf("what was dropped is %+v", row)
+	}
+	if row := answer.item("remote").row; row.ClosedBy != "dropped" || !row.DropUnconfirmed {
+		t.Fatalf("an action that was dropped for another device is %+v", row)
 	}
 }
 

@@ -75,6 +75,10 @@ func (self *testRequestLog) FileCancel(ctx context.Context, logId sidecar.Id, st
 	return nil, sidecar.ErrRecordApprovalUnknown
 }
 
+func (self *testRequestLog) VaultRequest(ctx context.Context, approvalId sidecar.Id) (sidecar.Id, *sidecar.StoredApprovalRequest, error) {
+	return sidecar.Id{}, nil, sidecar.ErrRecordApprovalUnknown
+}
+
 // The decisions filed so far, parsed.
 func (self *testRequestLog) decisions(t *testing.T) []*sidecar.StoredApprovalDecision {
 	t.Helper()

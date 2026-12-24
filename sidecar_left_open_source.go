@@ -168,6 +168,7 @@ func sidecarLeftOpenItemOf(entry *sidecar.ThreadReviewRow, names *sidecarLeftOpe
 			Amber:              entry.Amber,
 			ClosedMillis:       entry.ClosedMillis,
 			ClosedBy:           entry.Evidence,
+			DropUnconfirmed:    entry.Unconfirmed,
 			RestoreUntilMillis: entry.RestoreUntilMillis,
 			Repository:         sidecarSessionLine(entry.Repository),
 			Branch:             sidecarSessionLine(entry.Branch),
