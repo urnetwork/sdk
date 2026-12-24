@@ -28,6 +28,7 @@ type fileViewAccess interface {
 	Leave(string) error
 	Discard(string) error
 	Export(string, string) (string, error)
+	ExportTo(string, string) (string, error)
 }
 
 // All inputs are captured before releasing the lock. Only the result touches live editor state.
@@ -522,20 +523,42 @@ func (self *FileEditorViewController) Save(choice string) {
 	}})
 }
 
-// Disclosure never exports an unsaved buffer.
+// Hands the saved file to the app's picker, a SidecarFileHost.
 func (self *FileEditorViewController) Export(share bool) {
+	action := "export"
+	if share {
+		action = "share"
+	}
+	self.export(func(source fileViewAccess, id string) error {
+		_, err := source.Export(id, action)
+		return err
+	})
+}
+
+// Writes the saved file to path, which the person picked in the app's own
+// dialog and agreed to replace where a file stands there. The copy is whole or
+// not made at all.
+func (self *FileEditorViewController) ExportTo(path string) {
+	if path == "" {
+		return
+	}
+	self.export(func(source fileViewAccess, id string) error {
+		_, err := source.ExportTo(id, path)
+		return err
+	})
+}
+
+// Disclosure never exports an unsaved buffer.
+func (self *FileEditorViewController) export(send func(source fileViewAccess, id string) error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	editor := &self.editor
 	if !self.ready() || editor.Revision == nil || editor.Dirty || editor.Conflict != nil {
 		return
 	}
-	id, action := editor.Revision.SessionId, "export"
-	if share {
-		action = "share"
-	}
+	id := editor.Revision.SessionId
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
-		_, err := source.Export(id, action)
+		err := send(source, id)
 		return func(editor *fileViewEditor) {
 			if err != nil {
 				editor.fail(FileEditorActExport, err)

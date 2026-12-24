@@ -232,14 +232,16 @@ func (self *sidecarSharedReader[S, T]) ask(asked bool) {
 	self.view.change(func(state S) {
 		self.readOf(state).begin(asked)
 	})
-	sidecarViewAsk(self.view, &self.asks, self.read, func(answer T, err error) {
-		self.answered(answer, err)
-		if self.done != nil {
-			self.done(err)
-		}
-		if self.askNext {
-			self.ask(false)
-		}
+	self.view.asking(!asked, func() {
+		sidecarViewAsk(self.view, &self.asks, self.read, func(answer T, err error) {
+			self.answered(answer, err)
+			if self.done != nil {
+				self.done(err)
+			}
+			if self.askNext {
+				self.ask(false)
+			}
+		})
 	})
 }
 

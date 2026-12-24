@@ -151,8 +151,12 @@ func TestEveryMacosRowCompilesTheSdk(t *testing.T) {
 	}
 	failures := make([]string, len(legs))
 	waitGroup := sync.WaitGroup{}
+	// a compile of the core takes about 6 GB
+	slots := make(chan struct{}, 3)
 	for i, leg := range legs {
 		waitGroup.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			arguments := []string{"build", "-o", os.DevNull}
 			if leg.tags != "" {
 				arguments = append(arguments, "-tags", leg.tags)

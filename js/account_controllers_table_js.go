@@ -81,6 +81,7 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			"handoffDone":       {{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}},
 			"manageRenewal":     {{"market", accountControllerArgText}},
 			"open":              {{"sheet", accountControllerArgText}, {"action", accountControllerArgText}},
+			"openPlan":          {{"plan", accountControllerArgText}},
 			"openRequest":       {{"key", accountControllerArgText}},
 			"payAgain":          {{"purchase_id", accountControllerArgInteger}},
 			"proceed":           {{"offer_id", accountControllerArgText}},
@@ -120,6 +121,8 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.ManageRenewal(args.text("market"))
 					case "open":
 						controller.Open(args.text("sheet"), args.text("action"))
+					case "openPlan":
+						controller.OpenPlan(args.text("plan"))
 					case "openRequest":
 						controller.OpenRequest(args.text("key"))
 					case "payAgain":

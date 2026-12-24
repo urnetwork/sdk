@@ -651,7 +651,8 @@ func TestSidecarShellAsksForTheTabs(t *testing.T) {
 	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
 		connect.AssertEqual(t, vc.TabAfterGateChange("bot"), "connect")
 		connect.AssertEqual(t, vc.Land("support").TabId, "connect")
-		connect.AssertEqual(t, vc.LandSurvey().ScreenIds.getAll(), []string{"survey"})
+		connect.AssertEqual(t, vc.LandSurvey().TabId, SidecarShellTabSupport)
+		connect.AssertEqual(t, vc.LandSurvey().ScreenIds.Len(), 0)
 		vc.Start()
 		source.answer(t, true, nil)
 		connect.AssertEqual(t, vc.TabAfterGateChange("bot"), "bot")

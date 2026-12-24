@@ -262,8 +262,8 @@ func TestMailGroupsRemoteOlderDaemonKeepsScopedWritesClosed(t *testing.T) {
 }
 
 // On the remote backend a burner is burner.create unconfirmed, its label and entry read back and its hold as the
-// gate's; burner.burn goes confirmed; burner.pause and burner.ls plain; mail.codes confirmed, a TOTP's source read as
-// vault; and mail.coverage answers GetReceiverCoverage.
+// gate's; burner.burn goes confirmed; burner.pause and burner.ls plain; mail.codes confirmed, whose
+// codes are mail's; and mail.coverage answers GetReceiverCoverage.
 func TestMailBurnerRemoteCallsMatchTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
@@ -282,7 +282,7 @@ func TestMailBurnerRemoteCallsMatchTheDaemon(t *testing.T) {
 		case sidecarControlMethodBurnerList:
 			return map[string]any{"burners": []any{map[string]any{"label": "otter-4821", "state": "paused", "created_ms": 1000}}}, nil, true
 		case sidecarControlMethodMailCodes:
-			return map[string]any{"codes": []any{map[string]any{"code": "418207", "source": "totp", "entry_id": sidecar.Id{0x21}, "time_ms": 1000, "until_ms": 1030}}}, nil, true
+			return map[string]any{"codes": []any{map[string]any{"code": "418207", "source": "mail", "message_id": sidecar.Id{0x71}, "month": 202611, "time_ms": 1000}}}, nil, true
 		case sidecarControlMethodMailCoverage:
 			return map[string]any{"coverage": "indexer"}, nil, true
 		}
@@ -315,8 +315,8 @@ func TestMailBurnerRemoteCallsMatchTheDaemon(t *testing.T) {
 	}
 	codes := newTestEvsCallback[*SidecarOneTimeCodes]()
 	mail.GetOneTimeCodes(500, codes)
-	if result, err := codes.await(t); err != nil || !result.Ok || result.Codes.Len() != 1 || result.Codes.Get(0).Source != sidecarOneTimeCodeSourceVault ||
-		result.Codes.Get(0).ExpiresMillis != 1030 || result.Codes.Get(0).EntryId == nil {
+	if result, err := codes.await(t); err != nil || !result.Ok || result.Codes.Len() != 1 || result.Codes.Get(0).Source != sidecarOneTimeCodeSourceMail ||
+		result.Codes.Get(0).TimeMillis != 1000 || result.Codes.Get(0).MessageId == nil {
 		t.Fatalf("codes %+v, %v", result, err)
 	}
 	if coverage := mail.GetReceiverCoverage(); coverage != SidecarReceiverCoverageIndexer {

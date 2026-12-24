@@ -49,21 +49,24 @@
 //	                         rotation asked again answers the one that stands
 //	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card),
 //	                         and its passkey's public parts, {"credential_id", "rp_id", "user_handle", "user_name",
-//	                         "created_millis"}, never its private key
+//	                         "created_millis"}, never its private key. Where ur daemon holds the vault it says which of
+//	                         them the entry has, and one at a time comes after the computer's unlock
+//	                         (sidecar_mail_secret.go)
 //	PutEntry(json)           {"entry_id", "address", "title", "username", "password", "urls", "notes", "totp",
 //	                         "clear_totp"}: only the fields given change, an empty one included; no entry_id makes an
 //	                         entry (B6's edits, B8's login for an existing category). totp is {"secret_base32",
 //	                         "algorithm", "digits", "period"}, every field given (RFC 6238; the core defaults none)
 //	DeleteEntry(entryId)     shreds the entry's every version (owner decision 61)
 //	Codes(sinceMillis)       the one-time codes, newest first (B1's and B6's live code); the app reads them again at
-//	                         each one's expires_millis, since State does not change with them
+//	                         each one's expires_millis, since State does not change with them. ur daemon answers
+//	                         mail's alone: a login's own takes the computer's unlock
 //	UsedAt(entryId)          the domains the entry's address got mail from
 //	GeneratePassword(json)   {"policy": {"length", "classes"}}: {"password"}, a fresh draw from the system generator
 //	                         (B7's preview and redraw; AN-9), the classes from lowercase, uppercase, digits and
 //	                         symbols, each covered, within the core's MailSettings' Password bounds; the owner's
 //	                         consented device's alone, on the local backend only: the remote one answers
-//	                         unavailable until ur daemon has its method (sidecar_mail_book_password.go). It writes
-//	                         nothing, so no listener hears of it
+//	                         unavailable (sidecar_mail_book_password.go), and a desktop app's screens draw through
+//	                         the daemon (sidecar_mail_secret.go). It writes nothing, so no listener hears of it
 //	CreatePasskey(json)      a site's passkey and its WebAuthn registration, and GetPasskeyAssertion(json) its
 //	                         signature: sidecar_mail_passkeys.go (AN-8); State's sites say has_passkey
 //
@@ -309,7 +312,8 @@ type sidecarMailBookUnavailable struct {
 	Message string `json:"message,omitempty"`
 }
 
-// One vault entry with its password and notes, for Entry and PutEntry.
+// One vault entry for Entry and PutEntry, with its password and notes where the app holds the vault itself. ur daemon
+// says only that it has them (sidecar_mail_secret.go).
 type sidecarMailBookEntry struct {
 	EntryId       *Id      `json:"entry_id,omitempty"`
 	Address       string   `json:"address,omitempty"`
@@ -318,6 +322,8 @@ type sidecarMailBookEntry struct {
 	Password      string   `json:"password,omitempty"`
 	Urls          []string `json:"urls"`
 	Notes         string   `json:"notes,omitempty"`
+	HasPassword   bool     `json:"has_password"`
+	HasNotes      bool     `json:"has_notes"`
 	HasTotp       bool     `json:"has_totp"`
 	CreatedMillis int64    `json:"created_millis,omitempty"`
 	UpdatedMillis int64    `json:"updated_millis,omitempty"`
@@ -759,7 +765,7 @@ func sidecarMailBookCategoriesOf(burners []*sidecarMailBurnerInfo, zone string) 
 func sidecarMailBookSiteOf(entry *SidecarVaultEntry) *sidecarMailBookSite {
 	site := &sidecarMailBookSite{
 		EntryId: entry.EntryId, Address: entry.Address, Title: entry.Title, Username: entry.Username, Urls: []string{},
-		HasPassword: entry.Password != "", HasNotes: entry.Notes != "", HasTotp: entry.HasTotp, HasPasskey: entry.HasPasskey,
+		HasPassword: entry.HasPassword, HasNotes: entry.HasNotes, HasTotp: entry.HasTotp, HasPasskey: entry.HasPasskey,
 		CreatedMillis: entry.CreatedMillis, UpdatedMillis: entry.UpdatedMillis, State: entry.State,
 	}
 	if entry.Urls != nil {
@@ -768,12 +774,12 @@ func sidecarMailBookSiteOf(entry *SidecarVaultEntry) *sidecarMailBookSite {
 	return site
 }
 
-// An entry with its password and notes.
+// An entry with its password and notes where it holds them.
 func sidecarMailBookEntryOf(entry *SidecarVaultEntry) *sidecarMailBookEntry {
 	bound := &sidecarMailBookEntry{
 		EntryId: entry.EntryId, Address: entry.Address, Title: entry.Title, Username: entry.Username, Password: entry.Password,
-		Urls: []string{}, Notes: entry.Notes, HasTotp: entry.HasTotp, CreatedMillis: entry.CreatedMillis,
-		UpdatedMillis: entry.UpdatedMillis, State: entry.State,
+		Urls: []string{}, Notes: entry.Notes, HasPassword: entry.HasPassword, HasNotes: entry.HasNotes, HasTotp: entry.HasTotp,
+		CreatedMillis: entry.CreatedMillis, UpdatedMillis: entry.UpdatedMillis, State: entry.State,
 	}
 	if entry.Urls != nil {
 		bound.Urls = append(bound.Urls, entry.Urls.getAll()...)

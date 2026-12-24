@@ -5,7 +5,8 @@ package sdk
 // sidecar_storage_view_source_js.go -- Account > Storage over the core of
 // ur.io's page Worker: where the network's data lives, what this browser keeps
 // of it and what waits to be sent. A browser holds no store, so there is nothing
-// to back up or export, and its cache's cap is the core's own.
+// to back up or export, and its cache's cap is the core's own. Its git
+// repositories are read and made as on any other device.
 
 import (
 	"context"
@@ -15,6 +16,7 @@ import (
 
 type sidecarStoragePageSource struct {
 	owner *Sidecar
+	sidecarStorageRepositoriesSource
 }
 
 // Opens Account > Storage.
@@ -22,7 +24,7 @@ func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewCont
 	return newSidecarStorageViewController(
 		self.ctx,
 		newSidecarViewMember(self, api),
-		&sidecarStoragePageSource{owner: self},
+		&sidecarStoragePageSource{owner: self, sidecarStorageRepositoriesSource: sidecarStorageRepositoriesSource{owner: self}},
 		defaultSidecarViewSettings(),
 	)
 }

@@ -40,6 +40,11 @@ var (
 	// in the same way
 	bindingObjcMacros = bindingWords("errno false true")
 
+	// What every Objective-C object does without being told anything more. ARC
+	// refuses to have one of the first five written, and Swift reads NSObject's
+	// zone in place of the package's. With a parameter it is another method.
+	bindingObjcObject = bindingWords("release retain autorelease retainCount dealloc zone")
+
 	// what gobind itself puts an underscore after (x/mobile's genobjc.go and
 	// genjava.go)
 	bindingObjcRenamed = bindingWords(`bool bycopy byref char const double float id in init inout int long nil oneway out
@@ -74,10 +79,13 @@ func bindingLowerFirst(name string) string {
 	return string(runes)
 }
 
-// Why a name cannot be bound, or "", and where it is only awkward to use.
-func bindingNameFault(kind string, name string) (fault string, awkward string) {
+// Why a name cannot be bound, or "", and where it is only awkward to use. A
+// field, and a method without parameters, is a bare name.
+func bindingNameFault(kind string, name string, isBare bool) (fault string, awkward string) {
 	lower := bindingLowerFirst(name)
 	switch {
+	case isBare && bindingObjcObject[lower]:
+		return "Objective-C's NSObject has " + lower, ""
 	case bindingObjcMacros[lower] || kind != "method" && bindingObjcReserved[lower]:
 		return "Objective-C cannot declare " + lower, ""
 	case kind == "field" && lower == "class":
@@ -99,8 +107,9 @@ func bindingNameFault(kind string, name string) (fault string, awkward string) {
 type bindingName struct {
 	kind string
 	// what holds it, and where
-	owner string
-	name  string
+	owner  string
+	name   string
+	isBare bool
 }
 
 // Every name of the package that gobind can bind for a phone.
@@ -130,10 +139,12 @@ func readBindingNames(t *testing.T, directory string) []bindingName {
 		}
 		for _, field := range fields.List {
 			for _, name := range field.Names {
+				function, isFunction := field.Type.(*ast.FuncType)
 				if kind == "parameter" || name.IsExported() {
-					names = append(names, bindingName{kind: kind, owner: owner, name: name.Name})
+					isBare := kind == "field" || kind == "method" && isFunction && function.Params.NumFields() == 0
+					names = append(names, bindingName{kind: kind, owner: owner, name: name.Name, isBare: isBare})
 				}
-				if function, ok := field.Type.(*ast.FuncType); ok && kind == "method" && name.IsExported() {
+				if isFunction && kind == "method" && name.IsExported() {
 					for _, parameter := range function.Params.List {
 						for _, name := range parameter.Names {
 							names = append(names, bindingName{kind: "parameter", owner: owner + "." + field.Names[0].Name, name: name.Name})
@@ -182,7 +193,7 @@ func readBindingNames(t *testing.T, directory string) []bindingName {
 						continue
 					}
 					owner = ident.Name
-					names = append(names, bindingName{kind: "method", owner: owner, name: decl.Name.Name})
+					names = append(names, bindingName{kind: "method", owner: owner, name: decl.Name.Name, isBare: decl.Type.Params.NumFields() == 0})
 				}
 				add("parameter", strings.TrimPrefix(owner+"."+decl.Name.Name, "."), decl.Type.Params)
 			}
@@ -198,7 +209,7 @@ func TestExportedNamesCanBeBound(t *testing.T) {
 	}
 	awkward := map[string]bool{}
 	for _, one := range names {
-		fault, reads := bindingNameFault(one.kind, one.name)
+		fault, reads := bindingNameFault(one.kind, one.name, one.isBare)
 		if fault != "" {
 			t.Errorf("the %s %s.%s cannot be bound: %s. Say more in its name, such as DefaultMentor", one.kind, one.owner, one.name, fault)
 		} else if reads != "" {
@@ -230,8 +241,16 @@ func TestBindingNameFaults(t *testing.T) {
 		{"field", "DefaultMentor", true}, {"field", "Id", true}, {"field", "Protocol", true}, {"field", "Object", true},
 		{"method", "Continue", true}, {"method", "NotifyAll", false}, {"method", "NotifyMember", true},
 	} {
-		if fault, _ := bindingNameFault(test.kind, test.name); (fault == "") != test.can {
+		if fault, _ := bindingNameFault(test.kind, test.name, test.kind == "field"); (fault == "") != test.can {
 			t.Errorf("the %s %s: %q", test.kind, test.name, fault)
+		}
+	}
+	for _, name := range []string{"Release", "Zone", "RetainCount"} {
+		if fault, _ := bindingNameFault("method", name, true); fault == "" {
+			t.Errorf("%s without parameters is NSObject's", name)
+		}
+		if fault, _ := bindingNameFault("method", name, false); fault != "" {
+			t.Errorf("%s with parameters: %q", name, fault)
 		}
 	}
 }
