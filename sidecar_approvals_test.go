@@ -471,6 +471,8 @@ func TestDecideIsSingleUse(t *testing.T) {
 	if approvals == nil {
 		t.Fatal("no approvals")
 	}
+	// a record this device reads, with no request in it
+	t.Cleanup(local.Core().InstallApproverLog(&testRequestLog{logId: sidecar.NewId()}))
 	approvalId, newDeviceId := openTestAdmission(t, local, authority)
 	item := testApprovalItem(approvals.GetPending(), approvalId)
 	if item == nil {
