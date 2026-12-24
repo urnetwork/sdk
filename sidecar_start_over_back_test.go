@@ -156,6 +156,7 @@ func TestSidecarTakeBackCodes(t *testing.T) {
 		{sidecar.ErrSidecarStoreLocked, SidecarCodeStartOverLocked},
 		{sidecar.ErrSidecarStoreFailed, SidecarCodeStartOverStoreFailed},
 		{sidecar.ErrSidecarActMode, SidecarCodeStartOverRefused},
+		{sidecar.ErrDaemonMethodPersonOnly, SidecarCodeStartOverRefused},
 		{sidecar.ErrSidecarClosed, SidecarCodeStartOverNotReady},
 		{sidecar.ErrSidecarNoIdentity, SidecarCodeStartOverNotReady},
 		{context.DeadlineExceeded, SidecarCodeStartOverRetry},

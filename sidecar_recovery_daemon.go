@@ -46,6 +46,7 @@ var sidecarRecoveryDaemonErrs = []error{
 	sidecar.ErrSidecarRecoveryUnbound, sidecar.ErrSidecarRecoveryOtherCode, sidecar.ErrSidecarRecoveryAdmitted, sidecar.ErrSidecarRecoveryUnavailable,
 	sidecar.ErrSidecarRecoveryRefused, sidecar.ErrSidecarRecoveryStopped, sidecar.ErrSidecarPassLimited,
 	sidecar.ErrSidecarNoIdentity, sidecar.ErrSidecarActNoAuthority, sidecar.ErrSidecarActPresence, sidecar.ErrSidecarActRefused, sidecar.ErrSidecarActMode,
+	sidecar.ErrDaemonMethodPersonOnly,
 }
 
 // A backend that binds a code drawn in the app. The caller erases code. ErrSidecarActPending comes with the rotation: the
@@ -146,7 +147,8 @@ func (self *sidecarApprovalsCoreBackend) bindRecoveryCode(ctx context.Context, c
 	if err != nil {
 		return nil, err
 	}
-	return self.local.BindRecovery(ctx, binding, false, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(signer))
+	return self.local.BindRecovery(ctx, binding, false, sidecar.SidecarActConfirmed,
+		sidecarActCheckOf(signer, SidecarPresenceActRecoveryCode, ""))
 }
 
 // See sidecarRecoveryCodeBinder.

@@ -268,6 +268,7 @@ func TestSidecarRecoveryUnlockCodes(t *testing.T) {
 		{err: sidecar.ErrSidecarStoreLocked, code: SidecarCodeRecoveryUnlockStoreLocked},
 		{err: sidecar.ErrSidecarStoreFailed, code: SidecarCodeRecoveryUnlockStoreFailed},
 		{err: sidecar.ErrSidecarClosed, code: SidecarCodeRecoveryNotReady},
+		{err: sidecar.ErrDaemonMethodPersonOnly, code: SidecarCodeRecoveryRefused},
 		{err: fmt.Errorf("wrapped: %w", sidecar.ErrRecoveryCopyKey), code: SidecarCodeRecoveryUnlockWrongCode},
 		{err: errors.New("synthetic unnamed core failure"), code: SidecarCodeRecoveryUnlockFailed},
 	}

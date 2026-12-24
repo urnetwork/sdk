@@ -471,6 +471,7 @@ func TestSidecarStartOverResultCodes(t *testing.T) {
 		{sidecar.ErrSidecarStoreFailed, SidecarCodeStartOverStoreFailed},
 		{sidecar.ErrSidecarRevoked, SidecarCodeStartOverRevoked},
 		{sidecar.ErrSidecarActMode, SidecarCodeStartOverRefused},
+		{sidecar.ErrDaemonMethodPersonOnly, SidecarCodeStartOverRefused},
 		{fmt.Errorf("start over: %w", sidecar.ErrSidecarOtherMember), SidecarErrorOtherMember},
 		{sidecar.ErrSidecarClosed, SidecarCodeStartOverNotReady},
 		{fmt.Errorf("moving the network: %w", sidecar.ErrSidecarRevoked), SidecarCodeStartOverRevoked},

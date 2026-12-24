@@ -107,7 +107,7 @@ func sidecarStartOverResultOf(started *sidecar.SidecarStartOverResult, err error
 		code = SidecarCodeStartOverStoreFailed
 	case errors.Is(err, sidecar.ErrSidecarRevoked):
 		code = SidecarCodeStartOverRevoked
-	case errors.Is(err, sidecar.ErrSidecarActMode):
+	case errors.Is(err, sidecar.ErrSidecarActMode), errors.Is(err, sidecar.ErrDaemonMethodPersonOnly):
 		code = SidecarCodeStartOverRefused
 	case errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		// nobody signed in to the app is no one's lost device either

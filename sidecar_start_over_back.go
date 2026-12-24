@@ -214,7 +214,7 @@ func sidecarTakeBackCode(err error) string {
 		return SidecarCodeTakeBackWrongPass
 	case errors.Is(err, sidecar.ErrSidecarStartOverNoPass):
 		return SidecarCodeTakeBackNoPass
-	case errors.Is(err, sidecar.ErrSidecarActMode):
+	case errors.Is(err, sidecar.ErrSidecarActMode), errors.Is(err, sidecar.ErrDaemonMethodPersonOnly):
 		return SidecarCodeStartOverRefused
 	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
 		return SidecarCodeStartOverLocked

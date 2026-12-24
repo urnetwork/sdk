@@ -227,7 +227,7 @@ func sidecarAppRecoveryCode(err error) string {
 		errors.Is(err, sidecar.ErrSidecarRecoveryUnavailable):
 		return SidecarCodeRecoveryNotReady
 	case errors.Is(err, sidecar.ErrSidecarRecoveryRefused), errors.Is(err, sidecar.ErrSidecarActRefused),
-		errors.Is(err, sidecar.ErrSidecarActMode):
+		errors.Is(err, sidecar.ErrSidecarActMode), errors.Is(err, sidecar.ErrDaemonMethodPersonOnly):
 		return SidecarCodeRecoveryRefused
 	case errors.Is(err, sidecar.ErrSidecarRecoveryStopped):
 		return SidecarCodeRecoveryStopped

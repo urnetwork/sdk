@@ -21,8 +21,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The codes UnlockWithRecoveryCode answers beside RecoverWithCode's words, checksum, too-many, local-only and not-ready
-// codes.
+// The codes UnlockWithRecoveryCode answers beside RecoverWithCode's words, checksum, too-many, refused, local-only and
+// not-ready codes.
 const (
 	// This sidecar cannot take a recovery unlock: its keychain is open, its store item is present, its unlock is
 	// pass-wrapped, it holds another network, its instance is not that of the person signed in, or it is revoked.
@@ -135,6 +135,9 @@ func sidecarRecoveryUnlockCode(err error) string {
 		return SidecarErrorOtherMember
 	case errors.Is(err, errSidecarRemoteNoMethod):
 		return SidecarErrorUnsupported
+	case errors.Is(err, sidecar.ErrSidecarActMode), errors.Is(err, sidecar.ErrDaemonMethodPersonOnly):
+		// asked by an agent's program, or not confirmed
+		return SidecarCodeRecoveryRefused
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return SidecarCodeRecoveryNotReady
 	case errors.Is(err, sidecar.ErrSidecarRecoveryUnlockUnavailable):

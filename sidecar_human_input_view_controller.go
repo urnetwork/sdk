@@ -61,6 +61,9 @@ type SidecarHumanInputSnapshot struct {
 	// A SidecarHumanInput* reason of the last request that ended without the person's word, "" for none, until the next
 	// one comes or DismissEnded.
 	EndedReason string
+	// why the check did not pass, for SidecarHumanInputNotConfirmed: a SidecarPresenceKey* value, "" where the app's
+	// signer does not say
+	EndedPresenceId string
 }
 
 // The app re-reads the snapshot on a change.
@@ -133,8 +136,10 @@ type sidecarInputPrompt struct {
 // The broker is initialized on first use after enrollment. Reopening a
 // screen leaves parked requests intact.
 type sidecarInputDialogs struct {
-	ctx        context.Context
-	check      sidecar.SidecarPresenceCheck
+	ctx   context.Context
+	check sidecar.SidecarPresenceCheck
+	// nil where the app's signer does not say how it stands
+	signer     sidecarStandingSigner
 	brokerLock sync.Mutex
 	owner      *sidecar.Sidecar
 	identity   *sidecar.SidecarIdentity
@@ -142,8 +147,10 @@ type sidecarInputDialogs struct {
 	stateLock  sync.Mutex
 	queue      []*sidecarInputPrompt
 	ended      string
-	version    int64
-	listeners  *connect.CallbackList[func()]
+	// the ended check's SidecarPresenceKey* value
+	endedPresenceId string
+	version         int64
+	listeners       *connect.CallbackList[func()]
 }
 
 // A platform without a signer has no local answering path.
@@ -152,7 +159,10 @@ func newSidecarInputDialogs(ctx context.Context, signer SidecarPresenceSigner) *
 		return nil
 	}
 	self := &sidecarInputDialogs{ctx: ctx, listeners: connect.NewCallbackList[func()]()}
-	self.check = self.checked(sidecarPresenceCheckOf(signer))
+	if standing, ok := signer.(sidecarStandingSigner); ok {
+		self.signer = standing
+	}
+	self.check = self.checked(sidecarActCheckOf(signer, SidecarPresenceActPrivateInput, ""))
 	return self
 }
 
@@ -161,16 +171,17 @@ func (self *sidecarInputDialogs) checked(check sidecar.SidecarPresenceCheck) sid
 	return func(countersignedBytes []byte) (*bridge.WebAuthnEvidence, error) {
 		evidence, err := check(countersignedBytes)
 		if err != nil {
-			self.end(SidecarHumanInputNotConfirmed)
+			self.end(SidecarHumanInputNotConfirmed, sidecarPresenceIdOf(err))
 		}
 		return evidence, err
 	}
 }
 
 // Says why the last request ended.
-func (self *sidecarInputDialogs) end(reason string) {
+func (self *sidecarInputDialogs) end(reason string, presenceId string) {
 	self.stateLock.Lock()
 	self.ended = reason
+	self.endedPresenceId = presenceId
 	self.version++
 	self.stateLock.Unlock()
 	self.notify()
@@ -232,11 +243,19 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	if ctx.Err() != nil || self.ctx.Err() != nil {
 		return nil, sidecar.ErrHumanInputDeclined
 	}
+	if self.signer != nil {
+		// nobody types a password that this device could not send
+		if statusId, _ := self.signer.standing(); statusId == SidecarPresenceKeyLost {
+			self.end(SidecarHumanInputNotConfirmed, statusId)
+			return nil, sidecar.ErrHumanInputDeclined
+		}
+	}
 	pending := &sidecarInputPrompt{ctx: ctx, request: *request, ready: make(chan struct{})}
 	pending.request.Fields = slices.Clone(request.Fields)
 	self.stateLock.Lock()
 	self.queue = append(self.queue, pending)
 	self.ended = ""
+	self.endedPresenceId = ""
 	self.version++
 	self.stateLock.Unlock()
 	self.notify()
@@ -384,6 +403,7 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	view := &SidecarHumanInputSnapshot{Version: self.version, Fields: &SidecarHumanInputFieldList{}}
 	if self.active && self.source.ctx.Err() == nil {
 		view.EndedReason = self.source.ended
+		view.EndedPresenceId = self.source.endedPresenceId
 	}
 	prompt := self.currentWithLock()
 	if prompt == nil {
@@ -431,7 +451,7 @@ func (self *SidecarHumanInputViewController) Decline(version int64) error {
 
 // The person read why the last request ended.
 func (self *SidecarHumanInputViewController) DismissEnded() {
-	self.source.end("")
+	self.source.end("", "")
 }
 
 // Resolve once under both locks, then the waiting broker retires this

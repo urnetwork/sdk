@@ -28,7 +28,7 @@ var sidecarKeysLostDaemonErrs = []error{
 	sidecar.ErrRecoveryCopyAbsent, sidecar.ErrSidecarPassLimited, sidecar.ErrSidecarRecoveryUnlockUnavailable,
 	sidecar.ErrSidecarStartOverNothingLost, sidecar.ErrSidecarKeystoreLost, sidecar.ErrSidecarRestored,
 	sidecar.ErrSidecarStoreLocked, sidecar.ErrSidecarStoreFailed, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarNoIdentity,
-	sidecar.ErrSidecarClosed, sidecar.ErrSidecarActMode, sidecar.ErrSidecarStartOverNothingKept,
+	sidecar.ErrSidecarClosed, sidecar.ErrSidecarActMode, sidecar.ErrDaemonMethodPersonOnly, sidecar.ErrSidecarStartOverNothingKept,
 	sidecar.ErrSidecarStartOverNoPass, sidecar.ErrSidecarStartOverAdmitted, sidecar.ErrSidecarStartOverUnchecked,
 	sidecar.ErrSidecarStartOverMachines, sidecar.ErrSidecarStartOverRevoked, sidecar.ErrSidecarPassRefused,
 }
