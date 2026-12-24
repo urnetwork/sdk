@@ -79,7 +79,9 @@ func TestSidecarKeptStorageDeletesOnlyWhatWasNamed(t *testing.T) {
 		connect.AssertEqual(t, source.removed, []string{olderRow.Key})
 
 		// a refusal leaves it, says why, and a read that fails hides nothing
-		source.set(func() { source.refusal, source.err = &SidecarResult{Code: SidecarSignOutFailed}, errors.New("no answer") })
+		source.set(func() {
+			source.refusal, source.err = &SidecarResult{Code: SidecarSignOutFailed}, errors.New("no answer")
+		})
 		view.Delete(newerRow.Key)
 		sidecarViewSettle()
 		newerRow.ErrorId = SidecarSignOutFailed
