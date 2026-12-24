@@ -32,7 +32,7 @@
   "program": {
     "unversioned": [
       "refresh", "loadOlderRuns", "loadNewerRuns", "setAtNewestRun", "setGraphColumns", "openGraphFold", "setFavorite",
-      "stopProgram", "unschedule", "revoke", "setNotifies", "openRun", "setInput", "setDueAtMillis", "startRun",
+      "stopProgram", "unschedule", "revoke", "narrow", "setNotifies", "openRun", "setInput", "setDueAtMillis", "startRun",
       "reviewTrust", "closeSheet"
     ],
     "left_out": {
@@ -61,10 +61,54 @@
     "unversioned": ["review"]
   },
   "programExport": {
-    "unversioned": ["refresh", "setForGoal", "setGoal", "setAllowHistory", "reviewEditor", "setHistory", "review", "back"],
+    "unversioned": [
+      "refresh", "setForGoal", "setGoal", "setAllowHistory", "reviewEditor", "setHistory", "review", "back"
+    ],
     "left_out": {
-      "share": "a file is not a share, which is a controller of its own"
+      "share": "this one writes a file",
+      "setAudience": "a file has no audience: who has it reads it"
     }
+  },
+  "programShare": {
+    "unversioned": [
+      "refresh", "setForGoal", "setGoal", "setAllowHistory", "reviewEditor", "setHistory", "setAudience", "review", "back"
+    ],
+    "left_out": {
+      "export": "this one makes a link"
+    }
+  },
+  "templates": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
+      "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "templateUpdate": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
+      "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "templateDrafts": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
+      "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "skills": {
+    "unversioned": ["refresh", "setSearch"]
+  },
+  "skillGet": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillLink": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillCopy": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillImport": {
+    "unversioned": ["refresh", "ask", "closeAct", "setLimit", "review", "closeFile", "talk", "closeTalk"]
   },
   "templateChecks": {
     "unversioned": ["refresh"]

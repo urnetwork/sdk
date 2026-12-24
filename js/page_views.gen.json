@@ -2447,6 +2447,14 @@
       "loadOlderRuns": {
         "params": []
       },
+      "narrow": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "openGraphFold": {
         "params": [
           {
@@ -2690,6 +2698,9 @@
       "page.links.host",
       "page.links.history",
       "page.links.created_at_millis",
+      "page.links.audience",
+      "page.links.audience_now",
+      "page.links.warning",
       "page.problems",
       "page.problems.key",
       "page.problems.title",
@@ -3168,6 +3179,7 @@
       "deciding",
       "proposal_problem",
       "history",
+      "audience",
       "review",
       "review.version",
       "review.stage",
@@ -3223,6 +3235,8 @@
       "contents.audience",
       "contents.link",
       "contents.warning",
+      "contents.audiences",
+      "contents.stranger_lines",
       "contents.until_indexer",
       "contents.lines",
       "contents.servers",
@@ -4025,6 +4039,324 @@
       "terms.template.draft_nano_usd"
     ]
   },
+  "programShare": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "acceptEditor": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "acceptPlan": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "acceptProposal": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "discardProposal": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "editProposal": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "instructions",
+            "kind": "text"
+          }
+        ]
+      },
+      "propose": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "reviewEditor": {
+        "params": []
+      },
+      "setAllowHistory": {
+        "params": [
+          {
+            "name": "allow",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAudience": {
+        "params": [
+          {
+            "name": "audience",
+            "kind": "text"
+          }
+        ]
+      },
+      "setBinary": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "included",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCitation": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "included",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setForGoal": {
+        "params": [
+          {
+            "name": "for_goal",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setGoal": {
+        "params": [
+          {
+            "name": "goal",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHistory": {
+        "params": [
+          {
+            "name": "history",
+            "kind": "bool"
+          }
+        ]
+      },
+      "share": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "act",
+      "program_id",
+      "for_goal",
+      "goal",
+      "allow_history",
+      "editor",
+      "editor.version",
+      "editor.stage",
+      "editor.problem",
+      "editor.reviewing",
+      "editor.acting",
+      "editor.can_review",
+      "editor.can_act",
+      "editor.expires_at_millis",
+      "editor.asks",
+      "editor.asks.key",
+      "editor.asks.kind",
+      "editor.asks.agents",
+      "editor.asks.disclosure",
+      "editor.asks.disclosure.version",
+      "editor.asks.disclosure.id",
+      "editor.asks.disclosure.text_version",
+      "editor.asks.disclosure.text_revision",
+      "editor.asks.disclosure.locale",
+      "editor.asks.disclosure.label_text",
+      "editor.asks.disclosure.summary",
+      "editor.asks.disclosure.exposed",
+      "editor.asks.disclosure.private",
+      "editor.asks.disclosure.asks",
+      "editor.asks.disclosure.asks_text",
+      "editor.asks.disclosure.acknowledged",
+      "editor.asks.disclosure.covered",
+      "editor.asks.disclosure.changed",
+      "editor.asks.unread",
+      "editor.asks.accepted",
+      "editor.texts_unread",
+      "editor_terms",
+      "editor_terms.goal",
+      "editor_terms.model",
+      "editor_terms.allow_history",
+      "proposal",
+      "proposal.version",
+      "proposal.expires_at_millis",
+      "proposal.name",
+      "proposal.description",
+      "proposal.goal",
+      "proposal.model",
+      "proposal.untrusted",
+      "proposal.agents",
+      "proposal.agents.name",
+      "proposal.agents.role",
+      "proposal.agents.model",
+      "proposal.agents.profile",
+      "proposal.agents.instructions",
+      "proposal.agents.hidden_count",
+      "proposal.agents.diff",
+      "proposal.agents.diff.kind",
+      "proposal.agents.diff.text",
+      "proposal.agents.diff.count",
+      "proposal.agents.left_out",
+      "proposal.agents.needs_plan",
+      "proposal.agents.plan_accepted",
+      "proposal.edges",
+      "proposal.edges.from",
+      "proposal.edges.to",
+      "proposal.edges.launches",
+      "proposal.citations",
+      "proposal.citations.key",
+      "proposal.citations.agent",
+      "proposal.citations.included",
+      "proposal.can_accept",
+      "proposal.accepted",
+      "deciding",
+      "proposal_problem",
+      "history",
+      "audience",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "contents",
+      "contents.name",
+      "contents.description",
+      "contents.goal",
+      "contents.agents",
+      "contents.agents.name",
+      "contents.agents.model",
+      "contents.history",
+      "contents.counts",
+      "contents.counts.id",
+      "contents.counts.count",
+      "contents.binary",
+      "contents.binary.key",
+      "contents.binary.type",
+      "contents.binary.byte_count",
+      "contents.binary.included",
+      "contents.removed",
+      "contents.removed.id",
+      "contents.removed.count",
+      "contents.removed_count",
+      "contents.byte_count",
+      "contents.audience",
+      "contents.link",
+      "contents.warning",
+      "contents.audiences",
+      "contents.stranger_lines",
+      "contents.until_indexer",
+      "contents.lines",
+      "contents.servers",
+      "contents.servers.key",
+      "contents.servers.name",
+      "contents.servers.enclave",
+      "written_byte_count",
+      "written_file"
+    ]
+  },
   "programs": {
     "params": [],
     "actions": {
@@ -4588,6 +4920,1157 @@
       "saved.caveats.rotate"
     ]
   },
+  "skillCopy": {
+    "params": [
+      {
+        "name": "name",
+        "kind": "text"
+      },
+      {
+        "name": "is_featured",
+        "kind": "bool"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "get": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setField": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setItem": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "enabled",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setLink": {
+        "params": [
+          {
+            "name": "link",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "skill",
+      "skill.key",
+      "skill.name",
+      "skill.category",
+      "skill.summary",
+      "skill.detail",
+      "skill.repository",
+      "skill.commit",
+      "skill.date",
+      "skill.harness",
+      "skill.commands",
+      "skill.commands.name",
+      "skill.commands.text",
+      "skill.sites",
+      "skill.setup_hosts",
+      "skill.licences",
+      "skill.licences.folder",
+      "skill.licences.licence",
+      "skill.licences.attribution",
+      "skill.licences.notice",
+      "skill.licences.before",
+      "skill.price_per_hour_nano_usd",
+      "skill.is_imported",
+      "skill.has_update",
+      "link",
+      "can_link",
+      "link_fits",
+      "install_state",
+      "copy_of",
+      "preview",
+      "preview.values",
+      "preview.values.name",
+      "preview.values.source",
+      "preview.values.ref",
+      "preview.values.commit",
+      "preview.values.harness",
+      "preview.values.model",
+      "preview.values.size",
+      "preview.values.setup_hosts",
+      "preview.values.egress",
+      "preview.values.runtime_hosts",
+      "preview.values.env",
+      "preview.values.env.name",
+      "preview.values.env.text",
+      "preview.values.repository",
+      "preview.values.on_count",
+      "preview.values.off_count",
+      "preview.values.idle_stop_minutes",
+      "preview.values.budget_month_nano_usd",
+      "preview.values.licences",
+      "preview.values.licences.folder",
+      "preview.values.licences.licence",
+      "preview.values.licences.attribution",
+      "preview.values.licences.notice",
+      "preview.values.licences.before",
+      "preview.values.is_featured",
+      "preview.offer",
+      "preview.offer.provider",
+      "preview.offer.label",
+      "preview.offer.price_per_hour_nano_usd",
+      "preview.offer.model",
+      "preview.offer.input_nano_usd_per_million",
+      "preview.offer.output_nano_usd_per_million",
+      "preview.offer.cached_input_nano_usd_per_million",
+      "preview.groups",
+      "preview.groups.kind",
+      "preview.groups.items",
+      "preview.groups.items.key",
+      "preview.groups.items.kind",
+      "preview.groups.items.name",
+      "preview.groups.items.folder",
+      "preview.groups.items.enabled",
+      "preview.groups.items.blocked",
+      "preview.groups.items.reason",
+      "preview.groups.items.swap_key",
+      "preview.groups.enabled_count",
+      "preview.item_count",
+      "preview.size",
+      "preview.setup_sites",
+      "preview.setup_sites.name",
+      "preview.setup_sites.text",
+      "preview.notices",
+      "preview.reach",
+      "preview.reach.version",
+      "preview.reach.id",
+      "preview.reach.text_version",
+      "preview.reach.text_revision",
+      "preview.reach.locale",
+      "preview.reach.label_text",
+      "preview.reach.summary",
+      "preview.reach.exposed",
+      "preview.reach.private",
+      "preview.reach.asks",
+      "preview.reach.asks_text",
+      "preview.reach.acknowledged",
+      "preview.reach.covered",
+      "preview.reach.changed",
+      "fields",
+      "fields.key",
+      "fields.text",
+      "fields.fits",
+      "changed",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "receipt",
+      "receipt.name",
+      "receipt.phase"
+    ]
+  },
+  "skillGet": {
+    "params": [
+      {
+        "name": "name",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "get": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setField": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setItem": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "enabled",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setLink": {
+        "params": [
+          {
+            "name": "link",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "skill",
+      "skill.key",
+      "skill.name",
+      "skill.category",
+      "skill.summary",
+      "skill.detail",
+      "skill.repository",
+      "skill.commit",
+      "skill.date",
+      "skill.harness",
+      "skill.commands",
+      "skill.commands.name",
+      "skill.commands.text",
+      "skill.sites",
+      "skill.setup_hosts",
+      "skill.licences",
+      "skill.licences.folder",
+      "skill.licences.licence",
+      "skill.licences.attribution",
+      "skill.licences.notice",
+      "skill.licences.before",
+      "skill.price_per_hour_nano_usd",
+      "skill.is_imported",
+      "skill.has_update",
+      "link",
+      "can_link",
+      "link_fits",
+      "install_state",
+      "copy_of",
+      "preview",
+      "preview.values",
+      "preview.values.name",
+      "preview.values.source",
+      "preview.values.ref",
+      "preview.values.commit",
+      "preview.values.harness",
+      "preview.values.model",
+      "preview.values.size",
+      "preview.values.setup_hosts",
+      "preview.values.egress",
+      "preview.values.runtime_hosts",
+      "preview.values.env",
+      "preview.values.env.name",
+      "preview.values.env.text",
+      "preview.values.repository",
+      "preview.values.on_count",
+      "preview.values.off_count",
+      "preview.values.idle_stop_minutes",
+      "preview.values.budget_month_nano_usd",
+      "preview.values.licences",
+      "preview.values.licences.folder",
+      "preview.values.licences.licence",
+      "preview.values.licences.attribution",
+      "preview.values.licences.notice",
+      "preview.values.licences.before",
+      "preview.values.is_featured",
+      "preview.offer",
+      "preview.offer.provider",
+      "preview.offer.label",
+      "preview.offer.price_per_hour_nano_usd",
+      "preview.offer.model",
+      "preview.offer.input_nano_usd_per_million",
+      "preview.offer.output_nano_usd_per_million",
+      "preview.offer.cached_input_nano_usd_per_million",
+      "preview.groups",
+      "preview.groups.kind",
+      "preview.groups.items",
+      "preview.groups.items.key",
+      "preview.groups.items.kind",
+      "preview.groups.items.name",
+      "preview.groups.items.folder",
+      "preview.groups.items.enabled",
+      "preview.groups.items.blocked",
+      "preview.groups.items.reason",
+      "preview.groups.items.swap_key",
+      "preview.groups.enabled_count",
+      "preview.item_count",
+      "preview.size",
+      "preview.setup_sites",
+      "preview.setup_sites.name",
+      "preview.setup_sites.text",
+      "preview.notices",
+      "preview.reach",
+      "preview.reach.version",
+      "preview.reach.id",
+      "preview.reach.text_version",
+      "preview.reach.text_revision",
+      "preview.reach.locale",
+      "preview.reach.label_text",
+      "preview.reach.summary",
+      "preview.reach.exposed",
+      "preview.reach.private",
+      "preview.reach.asks",
+      "preview.reach.asks_text",
+      "preview.reach.acknowledged",
+      "preview.reach.covered",
+      "preview.reach.changed",
+      "fields",
+      "fields.key",
+      "fields.text",
+      "fields.fits",
+      "changed",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "receipt",
+      "receipt.name",
+      "receipt.phase"
+    ]
+  },
+  "skillImport": {
+    "params": [
+      {
+        "name": "name",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "ask": {
+        "params": [
+          {
+            "name": "act",
+            "kind": "text"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeAct": {
+        "params": []
+      },
+      "closeFile": {
+        "params": []
+      },
+      "closeTalk": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openFile": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setLimit": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "talk": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "import",
+      "import.key",
+      "import.name",
+      "import.phase",
+      "import.values",
+      "import.values.name",
+      "import.values.source",
+      "import.values.ref",
+      "import.values.commit",
+      "import.values.harness",
+      "import.values.model",
+      "import.values.size",
+      "import.values.setup_hosts",
+      "import.values.egress",
+      "import.values.runtime_hosts",
+      "import.values.env",
+      "import.values.env.name",
+      "import.values.env.text",
+      "import.values.repository",
+      "import.values.on_count",
+      "import.values.off_count",
+      "import.values.idle_stop_minutes",
+      "import.values.budget_month_nano_usd",
+      "import.values.licences",
+      "import.values.licences.folder",
+      "import.values.licences.licence",
+      "import.values.licences.attribution",
+      "import.values.licences.notice",
+      "import.values.licences.before",
+      "import.values.is_featured",
+      "import.spent_nano_usd",
+      "import.limit_nano_usd",
+      "import.period",
+      "import.price_per_hour_nano_usd",
+      "import.commands",
+      "import.commands.name",
+      "import.commands.text",
+      "import.branches",
+      "import.branches.key",
+      "import.branches.branch",
+      "import.branches.pull",
+      "import.branches.pull.repository",
+      "import.branches.pull.target",
+      "import.branches.pull.branch",
+      "import.branches.pull.base",
+      "import.branches.pull.head",
+      "import.branches.pull.title",
+      "import.branches.pull.body",
+      "import.branches.pull.commits",
+      "import.branches.pull.commits.name",
+      "import.branches.pull.commits.text",
+      "import.branches.pull.files",
+      "import.usage",
+      "import.usage.host",
+      "import.usage.byte_count",
+      "import.usage.denied",
+      "import.setup_step",
+      "import.log",
+      "import.warning",
+      "import.warning.code",
+      "import.warning.reason",
+      "import.warning.advice",
+      "import.warning.date",
+      "import.warning.commit",
+      "import.has_update",
+      "import.can_talk",
+      "import.can_stop",
+      "import.can_retry",
+      "import.can_raise",
+      "reach",
+      "reach.version",
+      "reach.id",
+      "reach.text_version",
+      "reach.text_revision",
+      "reach.locale",
+      "reach.label_text",
+      "reach.summary",
+      "reach.exposed",
+      "reach.private",
+      "reach.asks",
+      "reach.asks_text",
+      "reach.acknowledged",
+      "reach.covered",
+      "reach.changed",
+      "is_removed",
+      "act",
+      "limit_text",
+      "limit_fits",
+      "terms",
+      "terms.act",
+      "terms.name",
+      "terms.commit",
+      "terms.pull",
+      "terms.pull.repository",
+      "terms.pull.target",
+      "terms.pull.branch",
+      "terms.pull.base",
+      "terms.pull.head",
+      "terms.pull.title",
+      "terms.pull.body",
+      "terms.pull.commits",
+      "terms.pull.commits.name",
+      "terms.pull.commits.text",
+      "terms.pull.files",
+      "terms.period",
+      "terms.spent_nano_usd",
+      "terms.limit_nano_usd",
+      "terms.new_limit_nano_usd",
+      "terms.warning",
+      "terms.warning.code",
+      "terms.warning.reason",
+      "terms.warning.advice",
+      "terms.warning.date",
+      "terms.warning.commit",
+      "terms.update",
+      "terms.update.after",
+      "terms.update.after.values",
+      "terms.update.after.values.name",
+      "terms.update.after.values.source",
+      "terms.update.after.values.ref",
+      "terms.update.after.values.commit",
+      "terms.update.after.values.harness",
+      "terms.update.after.values.model",
+      "terms.update.after.values.size",
+      "terms.update.after.values.setup_hosts",
+      "terms.update.after.values.egress",
+      "terms.update.after.values.runtime_hosts",
+      "terms.update.after.values.env",
+      "terms.update.after.values.env.name",
+      "terms.update.after.values.env.text",
+      "terms.update.after.values.repository",
+      "terms.update.after.values.on_count",
+      "terms.update.after.values.off_count",
+      "terms.update.after.values.idle_stop_minutes",
+      "terms.update.after.values.budget_month_nano_usd",
+      "terms.update.after.values.licences",
+      "terms.update.after.values.licences.folder",
+      "terms.update.after.values.licences.licence",
+      "terms.update.after.values.licences.attribution",
+      "terms.update.after.values.licences.notice",
+      "terms.update.after.values.licences.before",
+      "terms.update.after.values.is_featured",
+      "terms.update.after.offer",
+      "terms.update.after.offer.provider",
+      "terms.update.after.offer.label",
+      "terms.update.after.offer.price_per_hour_nano_usd",
+      "terms.update.after.offer.model",
+      "terms.update.after.offer.input_nano_usd_per_million",
+      "terms.update.after.offer.output_nano_usd_per_million",
+      "terms.update.after.offer.cached_input_nano_usd_per_million",
+      "terms.update.after.groups",
+      "terms.update.after.groups.kind",
+      "terms.update.after.groups.items",
+      "terms.update.after.groups.items.key",
+      "terms.update.after.groups.items.kind",
+      "terms.update.after.groups.items.name",
+      "terms.update.after.groups.items.folder",
+      "terms.update.after.groups.items.enabled",
+      "terms.update.after.groups.items.blocked",
+      "terms.update.after.groups.items.reason",
+      "terms.update.after.groups.items.swap_key",
+      "terms.update.after.groups.enabled_count",
+      "terms.update.after.item_count",
+      "terms.update.after.size",
+      "terms.update.after.setup_sites",
+      "terms.update.after.setup_sites.name",
+      "terms.update.after.setup_sites.text",
+      "terms.update.after.notices",
+      "terms.update.after.reach",
+      "terms.update.after.reach.version",
+      "terms.update.after.reach.id",
+      "terms.update.after.reach.text_version",
+      "terms.update.after.reach.text_revision",
+      "terms.update.after.reach.locale",
+      "terms.update.after.reach.label_text",
+      "terms.update.after.reach.summary",
+      "terms.update.after.reach.exposed",
+      "terms.update.after.reach.private",
+      "terms.update.after.reach.asks",
+      "terms.update.after.reach.asks_text",
+      "terms.update.after.reach.acknowledged",
+      "terms.update.after.reach.covered",
+      "terms.update.after.reach.changed",
+      "terms.update.changes",
+      "terms.update.changes.key",
+      "terms.update.changes.before",
+      "terms.update.changes.after",
+      "terms.update.items_on",
+      "terms.update.items_off",
+      "terms.update.licences",
+      "terms.update.licences.folder",
+      "terms.update.licences.licence",
+      "terms.update.licences.attribution",
+      "terms.update.licences.notice",
+      "terms.update.licences.before",
+      "terms.update.commits",
+      "terms.update.commits.commit",
+      "terms.update.commits.date",
+      "terms.update.commits.author",
+      "terms.update.commits.message",
+      "terms.update.files",
+      "terms.update.files.area",
+      "terms.update.files.files",
+      "terms.update.files.files.key",
+      "terms.update.files.files.is_new",
+      "terms.update.files.files.is_removed",
+      "terms.update.file_count",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "file",
+      "file.file",
+      "file.file.key",
+      "file.file.is_new",
+      "file.file.is_removed",
+      "file.loading",
+      "file.failed",
+      "file.binary",
+      "file.lines",
+      "file.lines.kind",
+      "file.lines.text",
+      "file.lines.count",
+      "file.added_count",
+      "file.removed_count",
+      "result",
+      "result.act",
+      "result.is_pending",
+      "talking",
+      "talk_failed",
+      "talk_agent_id"
+    ]
+  },
+  "skillLink": {
+    "params": [
+      {
+        "name": "link",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "get": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setField": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setItem": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "enabled",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setLink": {
+        "params": [
+          {
+            "name": "link",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "skill",
+      "skill.key",
+      "skill.name",
+      "skill.category",
+      "skill.summary",
+      "skill.detail",
+      "skill.repository",
+      "skill.commit",
+      "skill.date",
+      "skill.harness",
+      "skill.commands",
+      "skill.commands.name",
+      "skill.commands.text",
+      "skill.sites",
+      "skill.setup_hosts",
+      "skill.licences",
+      "skill.licences.folder",
+      "skill.licences.licence",
+      "skill.licences.attribution",
+      "skill.licences.notice",
+      "skill.licences.before",
+      "skill.price_per_hour_nano_usd",
+      "skill.is_imported",
+      "skill.has_update",
+      "link",
+      "can_link",
+      "link_fits",
+      "install_state",
+      "copy_of",
+      "preview",
+      "preview.values",
+      "preview.values.name",
+      "preview.values.source",
+      "preview.values.ref",
+      "preview.values.commit",
+      "preview.values.harness",
+      "preview.values.model",
+      "preview.values.size",
+      "preview.values.setup_hosts",
+      "preview.values.egress",
+      "preview.values.runtime_hosts",
+      "preview.values.env",
+      "preview.values.env.name",
+      "preview.values.env.text",
+      "preview.values.repository",
+      "preview.values.on_count",
+      "preview.values.off_count",
+      "preview.values.idle_stop_minutes",
+      "preview.values.budget_month_nano_usd",
+      "preview.values.licences",
+      "preview.values.licences.folder",
+      "preview.values.licences.licence",
+      "preview.values.licences.attribution",
+      "preview.values.licences.notice",
+      "preview.values.licences.before",
+      "preview.values.is_featured",
+      "preview.offer",
+      "preview.offer.provider",
+      "preview.offer.label",
+      "preview.offer.price_per_hour_nano_usd",
+      "preview.offer.model",
+      "preview.offer.input_nano_usd_per_million",
+      "preview.offer.output_nano_usd_per_million",
+      "preview.offer.cached_input_nano_usd_per_million",
+      "preview.groups",
+      "preview.groups.kind",
+      "preview.groups.items",
+      "preview.groups.items.key",
+      "preview.groups.items.kind",
+      "preview.groups.items.name",
+      "preview.groups.items.folder",
+      "preview.groups.items.enabled",
+      "preview.groups.items.blocked",
+      "preview.groups.items.reason",
+      "preview.groups.items.swap_key",
+      "preview.groups.enabled_count",
+      "preview.item_count",
+      "preview.size",
+      "preview.setup_sites",
+      "preview.setup_sites.name",
+      "preview.setup_sites.text",
+      "preview.notices",
+      "preview.reach",
+      "preview.reach.version",
+      "preview.reach.id",
+      "preview.reach.text_version",
+      "preview.reach.text_revision",
+      "preview.reach.locale",
+      "preview.reach.label_text",
+      "preview.reach.summary",
+      "preview.reach.exposed",
+      "preview.reach.private",
+      "preview.reach.asks",
+      "preview.reach.asks_text",
+      "preview.reach.acknowledged",
+      "preview.reach.covered",
+      "preview.reach.changed",
+      "fields",
+      "fields.key",
+      "fields.text",
+      "fields.fits",
+      "changed",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "receipt",
+      "receipt.name",
+      "receipt.phase"
+    ]
+  },
+  "skills": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "search",
+      "categories",
+      "categories.name",
+      "categories.skills",
+      "categories.skills.key",
+      "categories.skills.name",
+      "categories.skills.category",
+      "categories.skills.summary",
+      "categories.skills.detail",
+      "categories.skills.repository",
+      "categories.skills.commit",
+      "categories.skills.date",
+      "categories.skills.harness",
+      "categories.skills.commands",
+      "categories.skills.commands.name",
+      "categories.skills.commands.text",
+      "categories.skills.sites",
+      "categories.skills.setup_hosts",
+      "categories.skills.licences",
+      "categories.skills.licences.folder",
+      "categories.skills.licences.licence",
+      "categories.skills.licences.attribution",
+      "categories.skills.licences.notice",
+      "categories.skills.licences.before",
+      "categories.skills.price_per_hour_nano_usd",
+      "categories.skills.is_imported",
+      "categories.skills.has_update",
+      "skill_count",
+      "match_count",
+      "install_state",
+      "imports_read",
+      "imports_read.state",
+      "imports_read.stale",
+      "imports_read.can_retry",
+      "imports_read.refreshing",
+      "imports_read.updated_at_millis",
+      "imports_read.error_id",
+      "imports",
+      "imports.key",
+      "imports.name",
+      "imports.phase",
+      "imports.values",
+      "imports.values.name",
+      "imports.values.source",
+      "imports.values.ref",
+      "imports.values.commit",
+      "imports.values.harness",
+      "imports.values.model",
+      "imports.values.size",
+      "imports.values.setup_hosts",
+      "imports.values.egress",
+      "imports.values.runtime_hosts",
+      "imports.values.env",
+      "imports.values.env.name",
+      "imports.values.env.text",
+      "imports.values.repository",
+      "imports.values.on_count",
+      "imports.values.off_count",
+      "imports.values.idle_stop_minutes",
+      "imports.values.budget_month_nano_usd",
+      "imports.values.licences",
+      "imports.values.licences.folder",
+      "imports.values.licences.licence",
+      "imports.values.licences.attribution",
+      "imports.values.licences.notice",
+      "imports.values.licences.before",
+      "imports.values.is_featured",
+      "imports.spent_nano_usd",
+      "imports.limit_nano_usd",
+      "imports.period",
+      "imports.price_per_hour_nano_usd",
+      "imports.commands",
+      "imports.commands.name",
+      "imports.commands.text",
+      "imports.branches",
+      "imports.branches.key",
+      "imports.branches.branch",
+      "imports.branches.pull",
+      "imports.branches.pull.repository",
+      "imports.branches.pull.target",
+      "imports.branches.pull.branch",
+      "imports.branches.pull.base",
+      "imports.branches.pull.head",
+      "imports.branches.pull.title",
+      "imports.branches.pull.body",
+      "imports.branches.pull.commits",
+      "imports.branches.pull.commits.name",
+      "imports.branches.pull.commits.text",
+      "imports.branches.pull.files",
+      "imports.usage",
+      "imports.usage.host",
+      "imports.usage.byte_count",
+      "imports.usage.denied",
+      "imports.setup_step",
+      "imports.log",
+      "imports.warning",
+      "imports.warning.code",
+      "imports.warning.reason",
+      "imports.warning.advice",
+      "imports.warning.date",
+      "imports.warning.commit",
+      "imports.has_update",
+      "imports.can_talk",
+      "imports.can_stop",
+      "imports.can_retry",
+      "imports.can_raise"
+    ]
+  },
   "storage": {
     "params": [],
     "actions": {
@@ -5128,6 +6611,505 @@
       "problem"
     ]
   },
+  "templateDrafts": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeFile": {
+        "params": []
+      },
+      "install": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openFile": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setDay": {
+        "params": [
+          {
+            "name": "day",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDraftModel": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "setEvery": {
+        "params": [
+          {
+            "name": "every",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHours": {
+        "params": [
+          {
+            "name": "hours",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRepository": {
+        "params": [
+          {
+            "name": "repository",
+            "kind": "text"
+          }
+        ]
+      },
+      "setReviewer": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          },
+          {
+            "name": "quote",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTime": {
+        "params": [
+          {
+            "name": "hour",
+            "kind": "integer"
+          },
+          {
+            "name": "minute",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setZone": {
+        "params": [
+          {
+            "name": "zone",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "templates",
+      "templates.key",
+      "templates.name",
+      "templates.version",
+      "templates.summary",
+      "templates.languages",
+      "templates.installs",
+      "templates.when",
+      "templates.when.every",
+      "templates.when.hour",
+      "templates.when.minute",
+      "templates.when.days",
+      "templates.when.date",
+      "templates.when.hours",
+      "templates.when.hour_choices",
+      "templates.when.has_due",
+      "templates.when.due_hour",
+      "templates.when.due_minute",
+      "templates.when.due_minutes",
+      "templates.when.due_choices",
+      "templates.when.zone",
+      "templates.when.runner",
+      "templates.when.runners",
+      "templates.when.runners.key",
+      "templates.when.runners.name",
+      "templates.when.runners.unfit",
+      "templates.when.catch_up_minutes",
+      "templates.when.pause_minutes",
+      "templates.when.catch_up_choices",
+      "templates.when.pause_choices",
+      "templates.when.tools",
+      "templates.when.recipients",
+      "templates.when.domains",
+      "templates.when.sites",
+      "templates.when.allows_finish",
+      "templates.when.finishes",
+      "templates.when.finishes.key",
+      "templates.when.finishes.repository",
+      "templates.when.finishes.branch",
+      "templates.when.finishes.target",
+      "templates.when.finishes.remote",
+      "templates.when.finishes.destination",
+      "templates.when.finishes.practice",
+      "templates.when.run_budget",
+      "templates.when.month_budget",
+      "templates.when.reach_unread",
+      "templates.when.problems",
+      "templates.task",
+      "templates.can_draft",
+      "templates.sha256",
+      "install_state",
+      "form",
+      "form.template",
+      "form.template.key",
+      "form.template.name",
+      "form.template.version",
+      "form.template.summary",
+      "form.template.languages",
+      "form.template.installs",
+      "form.template.when",
+      "form.template.when.every",
+      "form.template.when.hour",
+      "form.template.when.minute",
+      "form.template.when.days",
+      "form.template.when.date",
+      "form.template.when.hours",
+      "form.template.when.hour_choices",
+      "form.template.when.has_due",
+      "form.template.when.due_hour",
+      "form.template.when.due_minute",
+      "form.template.when.due_minutes",
+      "form.template.when.due_choices",
+      "form.template.when.zone",
+      "form.template.when.runner",
+      "form.template.when.runners",
+      "form.template.when.runners.key",
+      "form.template.when.runners.name",
+      "form.template.when.runners.unfit",
+      "form.template.when.catch_up_minutes",
+      "form.template.when.pause_minutes",
+      "form.template.when.catch_up_choices",
+      "form.template.when.pause_choices",
+      "form.template.when.tools",
+      "form.template.when.recipients",
+      "form.template.when.domains",
+      "form.template.when.sites",
+      "form.template.when.allows_finish",
+      "form.template.when.finishes",
+      "form.template.when.finishes.key",
+      "form.template.when.finishes.repository",
+      "form.template.when.finishes.branch",
+      "form.template.when.finishes.target",
+      "form.template.when.finishes.remote",
+      "form.template.when.finishes.destination",
+      "form.template.when.finishes.practice",
+      "form.template.when.run_budget",
+      "form.template.when.month_budget",
+      "form.template.when.reach_unread",
+      "form.template.when.problems",
+      "form.template.task",
+      "form.template.can_draft",
+      "form.template.sha256",
+      "form.change",
+      "form.program_id",
+      "form.program_name",
+      "form.repository",
+      "form.when",
+      "form.when.every",
+      "form.when.hour",
+      "form.when.minute",
+      "form.when.days",
+      "form.when.date",
+      "form.when.hours",
+      "form.when.hour_choices",
+      "form.when.has_due",
+      "form.when.due_hour",
+      "form.when.due_minute",
+      "form.when.due_minutes",
+      "form.when.due_choices",
+      "form.when.zone",
+      "form.when.runner",
+      "form.when.runners",
+      "form.when.runners.key",
+      "form.when.runners.name",
+      "form.when.runners.unfit",
+      "form.when.catch_up_minutes",
+      "form.when.pause_minutes",
+      "form.when.catch_up_choices",
+      "form.when.pause_choices",
+      "form.when.tools",
+      "form.when.recipients",
+      "form.when.domains",
+      "form.when.sites",
+      "form.when.allows_finish",
+      "form.when.finishes",
+      "form.when.finishes.key",
+      "form.when.finishes.repository",
+      "form.when.finishes.branch",
+      "form.when.finishes.target",
+      "form.when.finishes.remote",
+      "form.when.finishes.destination",
+      "form.when.finishes.practice",
+      "form.when.run_budget",
+      "form.when.month_budget",
+      "form.when.reach_unread",
+      "form.when.problems",
+      "form.draft_model",
+      "form.whole",
+      "form.when_problem",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "plan",
+      "plan.template",
+      "plan.template.key",
+      "plan.template.name",
+      "plan.template.version",
+      "plan.template.summary",
+      "plan.template.languages",
+      "plan.template.installs",
+      "plan.template.when",
+      "plan.template.when.every",
+      "plan.template.when.hour",
+      "plan.template.when.minute",
+      "plan.template.when.days",
+      "plan.template.when.date",
+      "plan.template.when.hours",
+      "plan.template.when.hour_choices",
+      "plan.template.when.has_due",
+      "plan.template.when.due_hour",
+      "plan.template.when.due_minute",
+      "plan.template.when.due_minutes",
+      "plan.template.when.due_choices",
+      "plan.template.when.zone",
+      "plan.template.when.runner",
+      "plan.template.when.runners",
+      "plan.template.when.runners.key",
+      "plan.template.when.runners.name",
+      "plan.template.when.runners.unfit",
+      "plan.template.when.catch_up_minutes",
+      "plan.template.when.pause_minutes",
+      "plan.template.when.catch_up_choices",
+      "plan.template.when.pause_choices",
+      "plan.template.when.tools",
+      "plan.template.when.recipients",
+      "plan.template.when.domains",
+      "plan.template.when.sites",
+      "plan.template.when.allows_finish",
+      "plan.template.when.finishes",
+      "plan.template.when.finishes.key",
+      "plan.template.when.finishes.repository",
+      "plan.template.when.finishes.branch",
+      "plan.template.when.finishes.target",
+      "plan.template.when.finishes.remote",
+      "plan.template.when.finishes.destination",
+      "plan.template.when.finishes.practice",
+      "plan.template.when.run_budget",
+      "plan.template.when.month_budget",
+      "plan.template.when.reach_unread",
+      "plan.template.when.problems",
+      "plan.template.task",
+      "plan.template.can_draft",
+      "plan.template.sha256",
+      "plan.repository",
+      "plan.base",
+      "plan.previous",
+      "plan.blocked",
+      "plan.languages",
+      "plan.unsupported",
+      "plan.missing_pins",
+      "plan.checks",
+      "plan.checks.tool",
+      "plan.checks.version",
+      "plan.checks.language",
+      "plan.checks.licence",
+      "plan.checks.command",
+      "plan.checks.holds",
+      "plan.checks.seconds",
+      "plan.checks.sha256",
+      "plan.files",
+      "plan.files.key",
+      "plan.files.path",
+      "plan.files.action",
+      "plan.changes",
+      "plan.changes.key",
+      "plan.changes.path",
+      "plan.changes.action",
+      "plan.baseline",
+      "plan.instructions",
+      "plan.hidden_count",
+      "plan.prefix",
+      "plan.when",
+      "plan.when.every",
+      "plan.when.hour",
+      "plan.when.minute",
+      "plan.when.days",
+      "plan.when.date",
+      "plan.when.hours",
+      "plan.when.hour_choices",
+      "plan.when.has_due",
+      "plan.when.due_hour",
+      "plan.when.due_minute",
+      "plan.when.due_minutes",
+      "plan.when.due_choices",
+      "plan.when.zone",
+      "plan.when.runner",
+      "plan.when.runners",
+      "plan.when.runners.key",
+      "plan.when.runners.name",
+      "plan.when.runners.unfit",
+      "plan.when.catch_up_minutes",
+      "plan.when.pause_minutes",
+      "plan.when.catch_up_choices",
+      "plan.when.pause_choices",
+      "plan.when.tools",
+      "plan.when.recipients",
+      "plan.when.domains",
+      "plan.when.sites",
+      "plan.when.allows_finish",
+      "plan.when.finishes",
+      "plan.when.finishes.key",
+      "plan.when.finishes.repository",
+      "plan.when.finishes.branch",
+      "plan.when.finishes.target",
+      "plan.when.finishes.remote",
+      "plan.when.finishes.destination",
+      "plan.when.finishes.practice",
+      "plan.when.run_budget",
+      "plan.when.month_budget",
+      "plan.when.reach_unread",
+      "plan.when.problems",
+      "plan.runner_name",
+      "plan.create_nano_usd",
+      "plan.model",
+      "plan.hosted",
+      "plan.actions",
+      "plan.agents",
+      "plan.agents.name",
+      "plan.agents.model",
+      "plan.agents.label",
+      "plan.agents.reviewer",
+      "plan.agents.reviewer_model",
+      "plan.agents.reviewer_label",
+      "plan.agents.same_family",
+      "plan.agents.check_nano_usd",
+      "plan.agents.hold_nano_usd",
+      "plan.draft_model",
+      "plan.draft_label",
+      "plan.draft_nano_usd",
+      "plan.run_budget_nano_usd",
+      "plan.month_budget_nano_usd",
+      "plan.sha256",
+      "file",
+      "file.file",
+      "file.file.key",
+      "file.file.path",
+      "file.file.action",
+      "file.loading",
+      "file.lines",
+      "file.lines.kind",
+      "file.lines.text",
+      "file.lines.count",
+      "file.added_count",
+      "file.removed_count",
+      "receipt",
+      "receipt.program_id",
+      "receipt.branch",
+      "receipt.draft",
+      "receipt.parked",
+      "receipt.finding_count",
+      "receipt.waits"
+    ]
+  },
   "templateReport": {
     "params": [
       {
@@ -5254,6 +7236,999 @@
       "report.drafts.pull.ci",
       "sending_key",
       "problem"
+    ]
+  },
+  "templateUpdate": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeFile": {
+        "params": []
+      },
+      "install": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openFile": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setDay": {
+        "params": [
+          {
+            "name": "day",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDraftModel": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "setEvery": {
+        "params": [
+          {
+            "name": "every",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHours": {
+        "params": [
+          {
+            "name": "hours",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRepository": {
+        "params": [
+          {
+            "name": "repository",
+            "kind": "text"
+          }
+        ]
+      },
+      "setReviewer": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          },
+          {
+            "name": "quote",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTime": {
+        "params": [
+          {
+            "name": "hour",
+            "kind": "integer"
+          },
+          {
+            "name": "minute",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setZone": {
+        "params": [
+          {
+            "name": "zone",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "templates",
+      "templates.key",
+      "templates.name",
+      "templates.version",
+      "templates.summary",
+      "templates.languages",
+      "templates.installs",
+      "templates.when",
+      "templates.when.every",
+      "templates.when.hour",
+      "templates.when.minute",
+      "templates.when.days",
+      "templates.when.date",
+      "templates.when.hours",
+      "templates.when.hour_choices",
+      "templates.when.has_due",
+      "templates.when.due_hour",
+      "templates.when.due_minute",
+      "templates.when.due_minutes",
+      "templates.when.due_choices",
+      "templates.when.zone",
+      "templates.when.runner",
+      "templates.when.runners",
+      "templates.when.runners.key",
+      "templates.when.runners.name",
+      "templates.when.runners.unfit",
+      "templates.when.catch_up_minutes",
+      "templates.when.pause_minutes",
+      "templates.when.catch_up_choices",
+      "templates.when.pause_choices",
+      "templates.when.tools",
+      "templates.when.recipients",
+      "templates.when.domains",
+      "templates.when.sites",
+      "templates.when.allows_finish",
+      "templates.when.finishes",
+      "templates.when.finishes.key",
+      "templates.when.finishes.repository",
+      "templates.when.finishes.branch",
+      "templates.when.finishes.target",
+      "templates.when.finishes.remote",
+      "templates.when.finishes.destination",
+      "templates.when.finishes.practice",
+      "templates.when.run_budget",
+      "templates.when.month_budget",
+      "templates.when.reach_unread",
+      "templates.when.problems",
+      "templates.task",
+      "templates.can_draft",
+      "templates.sha256",
+      "install_state",
+      "form",
+      "form.template",
+      "form.template.key",
+      "form.template.name",
+      "form.template.version",
+      "form.template.summary",
+      "form.template.languages",
+      "form.template.installs",
+      "form.template.when",
+      "form.template.when.every",
+      "form.template.when.hour",
+      "form.template.when.minute",
+      "form.template.when.days",
+      "form.template.when.date",
+      "form.template.when.hours",
+      "form.template.when.hour_choices",
+      "form.template.when.has_due",
+      "form.template.when.due_hour",
+      "form.template.when.due_minute",
+      "form.template.when.due_minutes",
+      "form.template.when.due_choices",
+      "form.template.when.zone",
+      "form.template.when.runner",
+      "form.template.when.runners",
+      "form.template.when.runners.key",
+      "form.template.when.runners.name",
+      "form.template.when.runners.unfit",
+      "form.template.when.catch_up_minutes",
+      "form.template.when.pause_minutes",
+      "form.template.when.catch_up_choices",
+      "form.template.when.pause_choices",
+      "form.template.when.tools",
+      "form.template.when.recipients",
+      "form.template.when.domains",
+      "form.template.when.sites",
+      "form.template.when.allows_finish",
+      "form.template.when.finishes",
+      "form.template.when.finishes.key",
+      "form.template.when.finishes.repository",
+      "form.template.when.finishes.branch",
+      "form.template.when.finishes.target",
+      "form.template.when.finishes.remote",
+      "form.template.when.finishes.destination",
+      "form.template.when.finishes.practice",
+      "form.template.when.run_budget",
+      "form.template.when.month_budget",
+      "form.template.when.reach_unread",
+      "form.template.when.problems",
+      "form.template.task",
+      "form.template.can_draft",
+      "form.template.sha256",
+      "form.change",
+      "form.program_id",
+      "form.program_name",
+      "form.repository",
+      "form.when",
+      "form.when.every",
+      "form.when.hour",
+      "form.when.minute",
+      "form.when.days",
+      "form.when.date",
+      "form.when.hours",
+      "form.when.hour_choices",
+      "form.when.has_due",
+      "form.when.due_hour",
+      "form.when.due_minute",
+      "form.when.due_minutes",
+      "form.when.due_choices",
+      "form.when.zone",
+      "form.when.runner",
+      "form.when.runners",
+      "form.when.runners.key",
+      "form.when.runners.name",
+      "form.when.runners.unfit",
+      "form.when.catch_up_minutes",
+      "form.when.pause_minutes",
+      "form.when.catch_up_choices",
+      "form.when.pause_choices",
+      "form.when.tools",
+      "form.when.recipients",
+      "form.when.domains",
+      "form.when.sites",
+      "form.when.allows_finish",
+      "form.when.finishes",
+      "form.when.finishes.key",
+      "form.when.finishes.repository",
+      "form.when.finishes.branch",
+      "form.when.finishes.target",
+      "form.when.finishes.remote",
+      "form.when.finishes.destination",
+      "form.when.finishes.practice",
+      "form.when.run_budget",
+      "form.when.month_budget",
+      "form.when.reach_unread",
+      "form.when.problems",
+      "form.draft_model",
+      "form.whole",
+      "form.when_problem",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "plan",
+      "plan.template",
+      "plan.template.key",
+      "plan.template.name",
+      "plan.template.version",
+      "plan.template.summary",
+      "plan.template.languages",
+      "plan.template.installs",
+      "plan.template.when",
+      "plan.template.when.every",
+      "plan.template.when.hour",
+      "plan.template.when.minute",
+      "plan.template.when.days",
+      "plan.template.when.date",
+      "plan.template.when.hours",
+      "plan.template.when.hour_choices",
+      "plan.template.when.has_due",
+      "plan.template.when.due_hour",
+      "plan.template.when.due_minute",
+      "plan.template.when.due_minutes",
+      "plan.template.when.due_choices",
+      "plan.template.when.zone",
+      "plan.template.when.runner",
+      "plan.template.when.runners",
+      "plan.template.when.runners.key",
+      "plan.template.when.runners.name",
+      "plan.template.when.runners.unfit",
+      "plan.template.when.catch_up_minutes",
+      "plan.template.when.pause_minutes",
+      "plan.template.when.catch_up_choices",
+      "plan.template.when.pause_choices",
+      "plan.template.when.tools",
+      "plan.template.when.recipients",
+      "plan.template.when.domains",
+      "plan.template.when.sites",
+      "plan.template.when.allows_finish",
+      "plan.template.when.finishes",
+      "plan.template.when.finishes.key",
+      "plan.template.when.finishes.repository",
+      "plan.template.when.finishes.branch",
+      "plan.template.when.finishes.target",
+      "plan.template.when.finishes.remote",
+      "plan.template.when.finishes.destination",
+      "plan.template.when.finishes.practice",
+      "plan.template.when.run_budget",
+      "plan.template.when.month_budget",
+      "plan.template.when.reach_unread",
+      "plan.template.when.problems",
+      "plan.template.task",
+      "plan.template.can_draft",
+      "plan.template.sha256",
+      "plan.repository",
+      "plan.base",
+      "plan.previous",
+      "plan.blocked",
+      "plan.languages",
+      "plan.unsupported",
+      "plan.missing_pins",
+      "plan.checks",
+      "plan.checks.tool",
+      "plan.checks.version",
+      "plan.checks.language",
+      "plan.checks.licence",
+      "plan.checks.command",
+      "plan.checks.holds",
+      "plan.checks.seconds",
+      "plan.checks.sha256",
+      "plan.files",
+      "plan.files.key",
+      "plan.files.path",
+      "plan.files.action",
+      "plan.changes",
+      "plan.changes.key",
+      "plan.changes.path",
+      "plan.changes.action",
+      "plan.baseline",
+      "plan.instructions",
+      "plan.hidden_count",
+      "plan.prefix",
+      "plan.when",
+      "plan.when.every",
+      "plan.when.hour",
+      "plan.when.minute",
+      "plan.when.days",
+      "plan.when.date",
+      "plan.when.hours",
+      "plan.when.hour_choices",
+      "plan.when.has_due",
+      "plan.when.due_hour",
+      "plan.when.due_minute",
+      "plan.when.due_minutes",
+      "plan.when.due_choices",
+      "plan.when.zone",
+      "plan.when.runner",
+      "plan.when.runners",
+      "plan.when.runners.key",
+      "plan.when.runners.name",
+      "plan.when.runners.unfit",
+      "plan.when.catch_up_minutes",
+      "plan.when.pause_minutes",
+      "plan.when.catch_up_choices",
+      "plan.when.pause_choices",
+      "plan.when.tools",
+      "plan.when.recipients",
+      "plan.when.domains",
+      "plan.when.sites",
+      "plan.when.allows_finish",
+      "plan.when.finishes",
+      "plan.when.finishes.key",
+      "plan.when.finishes.repository",
+      "plan.when.finishes.branch",
+      "plan.when.finishes.target",
+      "plan.when.finishes.remote",
+      "plan.when.finishes.destination",
+      "plan.when.finishes.practice",
+      "plan.when.run_budget",
+      "plan.when.month_budget",
+      "plan.when.reach_unread",
+      "plan.when.problems",
+      "plan.runner_name",
+      "plan.create_nano_usd",
+      "plan.model",
+      "plan.hosted",
+      "plan.actions",
+      "plan.agents",
+      "plan.agents.name",
+      "plan.agents.model",
+      "plan.agents.label",
+      "plan.agents.reviewer",
+      "plan.agents.reviewer_model",
+      "plan.agents.reviewer_label",
+      "plan.agents.same_family",
+      "plan.agents.check_nano_usd",
+      "plan.agents.hold_nano_usd",
+      "plan.draft_model",
+      "plan.draft_label",
+      "plan.draft_nano_usd",
+      "plan.run_budget_nano_usd",
+      "plan.month_budget_nano_usd",
+      "plan.sha256",
+      "file",
+      "file.file",
+      "file.file.key",
+      "file.file.path",
+      "file.file.action",
+      "file.loading",
+      "file.lines",
+      "file.lines.kind",
+      "file.lines.text",
+      "file.lines.count",
+      "file.added_count",
+      "file.removed_count",
+      "receipt",
+      "receipt.program_id",
+      "receipt.branch",
+      "receipt.draft",
+      "receipt.parked",
+      "receipt.finding_count",
+      "receipt.waits"
+    ]
+  },
+  "templates": {
+    "params": [],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeFile": {
+        "params": []
+      },
+      "install": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openFile": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setDay": {
+        "params": [
+          {
+            "name": "day",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDraftModel": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      },
+      "setEvery": {
+        "params": [
+          {
+            "name": "every",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHours": {
+        "params": [
+          {
+            "name": "hours",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRepository": {
+        "params": [
+          {
+            "name": "repository",
+            "kind": "text"
+          }
+        ]
+      },
+      "setReviewer": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          },
+          {
+            "name": "quote",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTime": {
+        "params": [
+          {
+            "name": "hour",
+            "kind": "integer"
+          },
+          {
+            "name": "minute",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setZone": {
+        "params": [
+          {
+            "name": "zone",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "templates",
+      "templates.key",
+      "templates.name",
+      "templates.version",
+      "templates.summary",
+      "templates.languages",
+      "templates.installs",
+      "templates.when",
+      "templates.when.every",
+      "templates.when.hour",
+      "templates.when.minute",
+      "templates.when.days",
+      "templates.when.date",
+      "templates.when.hours",
+      "templates.when.hour_choices",
+      "templates.when.has_due",
+      "templates.when.due_hour",
+      "templates.when.due_minute",
+      "templates.when.due_minutes",
+      "templates.when.due_choices",
+      "templates.when.zone",
+      "templates.when.runner",
+      "templates.when.runners",
+      "templates.when.runners.key",
+      "templates.when.runners.name",
+      "templates.when.runners.unfit",
+      "templates.when.catch_up_minutes",
+      "templates.when.pause_minutes",
+      "templates.when.catch_up_choices",
+      "templates.when.pause_choices",
+      "templates.when.tools",
+      "templates.when.recipients",
+      "templates.when.domains",
+      "templates.when.sites",
+      "templates.when.allows_finish",
+      "templates.when.finishes",
+      "templates.when.finishes.key",
+      "templates.when.finishes.repository",
+      "templates.when.finishes.branch",
+      "templates.when.finishes.target",
+      "templates.when.finishes.remote",
+      "templates.when.finishes.destination",
+      "templates.when.finishes.practice",
+      "templates.when.run_budget",
+      "templates.when.month_budget",
+      "templates.when.reach_unread",
+      "templates.when.problems",
+      "templates.task",
+      "templates.can_draft",
+      "templates.sha256",
+      "install_state",
+      "form",
+      "form.template",
+      "form.template.key",
+      "form.template.name",
+      "form.template.version",
+      "form.template.summary",
+      "form.template.languages",
+      "form.template.installs",
+      "form.template.when",
+      "form.template.when.every",
+      "form.template.when.hour",
+      "form.template.when.minute",
+      "form.template.when.days",
+      "form.template.when.date",
+      "form.template.when.hours",
+      "form.template.when.hour_choices",
+      "form.template.when.has_due",
+      "form.template.when.due_hour",
+      "form.template.when.due_minute",
+      "form.template.when.due_minutes",
+      "form.template.when.due_choices",
+      "form.template.when.zone",
+      "form.template.when.runner",
+      "form.template.when.runners",
+      "form.template.when.runners.key",
+      "form.template.when.runners.name",
+      "form.template.when.runners.unfit",
+      "form.template.when.catch_up_minutes",
+      "form.template.when.pause_minutes",
+      "form.template.when.catch_up_choices",
+      "form.template.when.pause_choices",
+      "form.template.when.tools",
+      "form.template.when.recipients",
+      "form.template.when.domains",
+      "form.template.when.sites",
+      "form.template.when.allows_finish",
+      "form.template.when.finishes",
+      "form.template.when.finishes.key",
+      "form.template.when.finishes.repository",
+      "form.template.when.finishes.branch",
+      "form.template.when.finishes.target",
+      "form.template.when.finishes.remote",
+      "form.template.when.finishes.destination",
+      "form.template.when.finishes.practice",
+      "form.template.when.run_budget",
+      "form.template.when.month_budget",
+      "form.template.when.reach_unread",
+      "form.template.when.problems",
+      "form.template.task",
+      "form.template.can_draft",
+      "form.template.sha256",
+      "form.change",
+      "form.program_id",
+      "form.program_name",
+      "form.repository",
+      "form.when",
+      "form.when.every",
+      "form.when.hour",
+      "form.when.minute",
+      "form.when.days",
+      "form.when.date",
+      "form.when.hours",
+      "form.when.hour_choices",
+      "form.when.has_due",
+      "form.when.due_hour",
+      "form.when.due_minute",
+      "form.when.due_minutes",
+      "form.when.due_choices",
+      "form.when.zone",
+      "form.when.runner",
+      "form.when.runners",
+      "form.when.runners.key",
+      "form.when.runners.name",
+      "form.when.runners.unfit",
+      "form.when.catch_up_minutes",
+      "form.when.pause_minutes",
+      "form.when.catch_up_choices",
+      "form.when.pause_choices",
+      "form.when.tools",
+      "form.when.recipients",
+      "form.when.domains",
+      "form.when.sites",
+      "form.when.allows_finish",
+      "form.when.finishes",
+      "form.when.finishes.key",
+      "form.when.finishes.repository",
+      "form.when.finishes.branch",
+      "form.when.finishes.target",
+      "form.when.finishes.remote",
+      "form.when.finishes.destination",
+      "form.when.finishes.practice",
+      "form.when.run_budget",
+      "form.when.month_budget",
+      "form.when.reach_unread",
+      "form.when.problems",
+      "form.draft_model",
+      "form.whole",
+      "form.when_problem",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "plan",
+      "plan.template",
+      "plan.template.key",
+      "plan.template.name",
+      "plan.template.version",
+      "plan.template.summary",
+      "plan.template.languages",
+      "plan.template.installs",
+      "plan.template.when",
+      "plan.template.when.every",
+      "plan.template.when.hour",
+      "plan.template.when.minute",
+      "plan.template.when.days",
+      "plan.template.when.date",
+      "plan.template.when.hours",
+      "plan.template.when.hour_choices",
+      "plan.template.when.has_due",
+      "plan.template.when.due_hour",
+      "plan.template.when.due_minute",
+      "plan.template.when.due_minutes",
+      "plan.template.when.due_choices",
+      "plan.template.when.zone",
+      "plan.template.when.runner",
+      "plan.template.when.runners",
+      "plan.template.when.runners.key",
+      "plan.template.when.runners.name",
+      "plan.template.when.runners.unfit",
+      "plan.template.when.catch_up_minutes",
+      "plan.template.when.pause_minutes",
+      "plan.template.when.catch_up_choices",
+      "plan.template.when.pause_choices",
+      "plan.template.when.tools",
+      "plan.template.when.recipients",
+      "plan.template.when.domains",
+      "plan.template.when.sites",
+      "plan.template.when.allows_finish",
+      "plan.template.when.finishes",
+      "plan.template.when.finishes.key",
+      "plan.template.when.finishes.repository",
+      "plan.template.when.finishes.branch",
+      "plan.template.when.finishes.target",
+      "plan.template.when.finishes.remote",
+      "plan.template.when.finishes.destination",
+      "plan.template.when.finishes.practice",
+      "plan.template.when.run_budget",
+      "plan.template.when.month_budget",
+      "plan.template.when.reach_unread",
+      "plan.template.when.problems",
+      "plan.template.task",
+      "plan.template.can_draft",
+      "plan.template.sha256",
+      "plan.repository",
+      "plan.base",
+      "plan.previous",
+      "plan.blocked",
+      "plan.languages",
+      "plan.unsupported",
+      "plan.missing_pins",
+      "plan.checks",
+      "plan.checks.tool",
+      "plan.checks.version",
+      "plan.checks.language",
+      "plan.checks.licence",
+      "plan.checks.command",
+      "plan.checks.holds",
+      "plan.checks.seconds",
+      "plan.checks.sha256",
+      "plan.files",
+      "plan.files.key",
+      "plan.files.path",
+      "plan.files.action",
+      "plan.changes",
+      "plan.changes.key",
+      "plan.changes.path",
+      "plan.changes.action",
+      "plan.baseline",
+      "plan.instructions",
+      "plan.hidden_count",
+      "plan.prefix",
+      "plan.when",
+      "plan.when.every",
+      "plan.when.hour",
+      "plan.when.minute",
+      "plan.when.days",
+      "plan.when.date",
+      "plan.when.hours",
+      "plan.when.hour_choices",
+      "plan.when.has_due",
+      "plan.when.due_hour",
+      "plan.when.due_minute",
+      "plan.when.due_minutes",
+      "plan.when.due_choices",
+      "plan.when.zone",
+      "plan.when.runner",
+      "plan.when.runners",
+      "plan.when.runners.key",
+      "plan.when.runners.name",
+      "plan.when.runners.unfit",
+      "plan.when.catch_up_minutes",
+      "plan.when.pause_minutes",
+      "plan.when.catch_up_choices",
+      "plan.when.pause_choices",
+      "plan.when.tools",
+      "plan.when.recipients",
+      "plan.when.domains",
+      "plan.when.sites",
+      "plan.when.allows_finish",
+      "plan.when.finishes",
+      "plan.when.finishes.key",
+      "plan.when.finishes.repository",
+      "plan.when.finishes.branch",
+      "plan.when.finishes.target",
+      "plan.when.finishes.remote",
+      "plan.when.finishes.destination",
+      "plan.when.finishes.practice",
+      "plan.when.run_budget",
+      "plan.when.month_budget",
+      "plan.when.reach_unread",
+      "plan.when.problems",
+      "plan.runner_name",
+      "plan.create_nano_usd",
+      "plan.model",
+      "plan.hosted",
+      "plan.actions",
+      "plan.agents",
+      "plan.agents.name",
+      "plan.agents.model",
+      "plan.agents.label",
+      "plan.agents.reviewer",
+      "plan.agents.reviewer_model",
+      "plan.agents.reviewer_label",
+      "plan.agents.same_family",
+      "plan.agents.check_nano_usd",
+      "plan.agents.hold_nano_usd",
+      "plan.draft_model",
+      "plan.draft_label",
+      "plan.draft_nano_usd",
+      "plan.run_budget_nano_usd",
+      "plan.month_budget_nano_usd",
+      "plan.sha256",
+      "file",
+      "file.file",
+      "file.file.key",
+      "file.file.path",
+      "file.file.action",
+      "file.loading",
+      "file.lines",
+      "file.lines.kind",
+      "file.lines.text",
+      "file.lines.count",
+      "file.added_count",
+      "file.removed_count",
+      "receipt",
+      "receipt.program_id",
+      "receipt.branch",
+      "receipt.draft",
+      "receipt.parked",
+      "receipt.finding_count",
+      "receipt.waits"
     ]
   }
 }

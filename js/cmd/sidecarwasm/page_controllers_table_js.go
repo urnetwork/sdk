@@ -49,11 +49,19 @@ func (self pageControllerListener) ProgramScheduleChanged() { self() }
 
 func (self pageControllerListener) ProgramsChanged() { self() }
 
+func (self pageControllerListener) SkillGetChanged() { self() }
+
+func (self pageControllerListener) SkillImportChanged() { self() }
+
+func (self pageControllerListener) SkillsChanged() { self() }
+
 func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
 
 func (self pageControllerListener) TemplateResultsChanged() { self() }
+
+func (self pageControllerListener) TemplatesChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
@@ -822,6 +830,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"confirm":             {{"review_version", pageControllerArgInteger}},
 			"loadNewerRuns":       nil,
 			"loadOlderRuns":       nil,
+			"narrow":              {{"key", pageControllerArgText}},
 			"openGraphFold":       {{"name", pageControllerArgText}},
 			"openRun":             nil,
 			"refresh":             nil,
@@ -860,6 +869,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadNewerRuns()
 					case "loadOlderRuns":
 						controller.LoadOlderRuns()
+					case "narrow":
+						controller.Narrow(args.text("key"))
 					case "openGraphFold":
 						controller.OpenGraphFold(args.text("name"))
 					case "openRun":
@@ -1163,6 +1174,84 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"programShare": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"acceptEditor":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptPlan":      {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptProposal":  {{"proposal_version", pageControllerArgInteger}},
+			"back":            nil,
+			"discardProposal": {{"proposal_version", pageControllerArgInteger}},
+			"editProposal":    {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}},
+			"propose":         {{"review_version", pageControllerArgInteger}},
+			"refresh":         nil,
+			"review":          nil,
+			"reviewEditor":    nil,
+			"setAllowHistory": {{"allow", pageControllerArgBool}},
+			"setAudience":     {{"audience", pageControllerArgText}},
+			"setBinary":       {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setCitation":     {{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setForGoal":      {{"for_goal", pageControllerArgBool}},
+			"setGoal":         {{"goal", pageControllerArgText}},
+			"setHistory":      {{"history", pageControllerArgBool}},
+			"share":           {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramShareViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "acceptEditor":
+						controller.AcceptEditor(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "acceptPlan":
+						controller.AcceptPlan(args.integer("proposal_version"), args.text("agent"), args.bool("accepted"))
+					case "acceptProposal":
+						controller.AcceptProposal(args.integer("proposal_version"))
+					case "back":
+						controller.Back()
+					case "discardProposal":
+						controller.DiscardProposal(args.integer("proposal_version"))
+					case "editProposal":
+						controller.EditProposal(args.integer("proposal_version"), args.text("agent"), args.text("instructions"))
+					case "propose":
+						controller.Propose(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "reviewEditor":
+						controller.ReviewEditor()
+					case "setAllowHistory":
+						controller.SetAllowHistory(args.bool("allow"))
+					case "setAudience":
+						controller.SetAudience(args.text("audience"))
+					case "setBinary":
+						controller.SetBinary(args.integer("review_version"), args.text("key"), args.bool("included"))
+					case "setCitation":
+						controller.SetCitation(args.integer("proposal_version"), args.text("key"), args.bool("included"))
+					case "setForGoal":
+						controller.SetForGoal(args.bool("for_goal"))
+					case "setGoal":
+						controller.SetGoal(args.text("goal"))
+					case "setHistory":
+						controller.SetHistory(args.bool("history"))
+					case "share":
+						controller.Share(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"programs": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -1299,6 +1388,235 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetSearch(args.text("text"))
 					case "setSection":
 						controller.SetSection(args.text("section_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillCopy": {
+		params: pageControllerParams{{"name", pageControllerArgText}, {"is_featured", pageControllerArgBool}},
+		actions: map[string]pageControllerParams{
+			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":     nil,
+			"get":      {{"review_version", pageControllerArgInteger}},
+			"refresh":  nil,
+			"review":   nil,
+			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
+			"setLink":  {{"link", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillCopyViewController(nil, args.text("name"), args.bool("is_featured"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "get":
+						controller.Get(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setField":
+						controller.SetField(args.text("key"), args.text("text"))
+					case "setItem":
+						controller.SetItem(args.text("key"), args.bool("enabled"))
+					case "setLink":
+						controller.SetLink(args.text("link"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillGet": {
+		params: pageControllerParams{{"name", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":     nil,
+			"get":      {{"review_version", pageControllerArgInteger}},
+			"refresh":  nil,
+			"review":   nil,
+			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
+			"setLink":  {{"link", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillGetViewController(nil, args.text("name"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "get":
+						controller.Get(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setField":
+						controller.SetField(args.text("key"), args.text("text"))
+					case "setItem":
+						controller.SetItem(args.text("key"), args.bool("enabled"))
+					case "setLink":
+						controller.SetLink(args.text("link"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillImport": {
+		params: pageControllerParams{{"name", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"ask":       {{"act", pageControllerArgText}, {"key", pageControllerArgText}},
+			"closeAct":  nil,
+			"closeFile": nil,
+			"closeTalk": nil,
+			"confirm":   {{"review_version", pageControllerArgInteger}},
+			"openFile":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":   nil,
+			"review":    nil,
+			"setLimit":  {{"text", pageControllerArgText}},
+			"talk":      nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillImportViewController(nil, args.text("name"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "ask":
+						controller.Ask(args.text("act"), args.text("key"))
+					case "closeAct":
+						controller.CloseAct()
+					case "closeFile":
+						controller.CloseFile()
+					case "closeTalk":
+						controller.CloseTalk()
+					case "confirm":
+						controller.Confirm(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setLimit":
+						controller.SetLimit(args.text("text"))
+					case "talk":
+						controller.Talk()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillLink": {
+		params: pageControllerParams{{"link", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":     nil,
+			"get":      {{"review_version", pageControllerArgInteger}},
+			"refresh":  nil,
+			"review":   nil,
+			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
+			"setLink":  {{"link", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillLinkViewController(nil, args.text("link"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "get":
+						controller.Get(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setField":
+						controller.SetField(args.text("key"), args.text("text"))
+					case "setItem":
+						controller.SetItem(args.text("key"), args.bool("enabled"))
+					case "setLink":
+						controller.SetLink(args.text("link"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skills": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"refresh":   nil,
+			"setSearch": {{"search", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setSearch":
+						controller.SetSearch(args.text("search"))
 					}
 					return nil, nil
 				},
@@ -1463,6 +1781,78 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"templateDrafts": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":          nil,
+			"choose":        {{"key", pageControllerArgText}},
+			"closeFile":     nil,
+			"install":       {{"review_version", pageControllerArgInteger}},
+			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":       nil,
+			"review":        nil,
+			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"setEvery":      {{"every", pageControllerArgText}},
+			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setRepository": {{"repository", pageControllerArgText}},
+			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":       {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateDraftsViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "closeFile":
+						controller.CloseFile()
+					case "install":
+						controller.Install(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDraftModel":
+						controller.SetDraftModel(args.integer("review_version"), args.text("model"))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setRepository":
+						controller.SetRepository(args.text("repository"))
+					case "setReviewer":
+						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"templateReport": {
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
@@ -1484,6 +1874,148 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateUpdate": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":          nil,
+			"choose":        {{"key", pageControllerArgText}},
+			"closeFile":     nil,
+			"install":       {{"review_version", pageControllerArgInteger}},
+			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":       nil,
+			"review":        nil,
+			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"setEvery":      {{"every", pageControllerArgText}},
+			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setRepository": {{"repository", pageControllerArgText}},
+			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":       {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateUpdateViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "closeFile":
+						controller.CloseFile()
+					case "install":
+						controller.Install(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDraftModel":
+						controller.SetDraftModel(args.integer("review_version"), args.text("model"))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setRepository":
+						controller.SetRepository(args.text("repository"))
+					case "setReviewer":
+						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templates": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":          nil,
+			"choose":        {{"key", pageControllerArgText}},
+			"closeFile":     nil,
+			"install":       {{"review_version", pageControllerArgInteger}},
+			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":       nil,
+			"review":        nil,
+			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"setEvery":      {{"every", pageControllerArgText}},
+			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setRepository": {{"repository", pageControllerArgText}},
+			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":       {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplatesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "closeFile":
+						controller.CloseFile()
+					case "install":
+						controller.Install(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDraftModel":
+						controller.SetDraftModel(args.integer("review_version"), args.text("model"))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setRepository":
+						controller.SetRepository(args.text("repository"))
+					case "setReviewer":
+						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
 					}
 					return nil, nil
 				},
