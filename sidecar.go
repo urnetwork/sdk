@@ -65,6 +65,9 @@ type sidecarLocalOptions struct {
 	searchNow func() time.Time
 	// When a reopen has found the previous owner and is about to wait, if set.
 	stateDirWaiting func()
+	// The storage engines a phone's class holds its island with. Nil: the build's, which only a phone's links
+	// (sidecar_storage_engines.go), so a test on another system names them here.
+	storageEngines func(settings *sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines
 }
 
 // The factory of name: a test's in place of the registry's.
@@ -102,6 +105,9 @@ type Sidecar struct {
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
+	// An app's host: calls each for every storage that other people left on this device, and says whether one more couldn't
+	// be read (SidecarAppHost.LeftStorage). Set before anything else has this Sidecar; nil without such a host.
+	leftByOthers func(ctx context.Context, each func(byteCount int64, lastUsedAtMillis int64)) (partial bool, err error)
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class
@@ -283,6 +289,7 @@ func newSidecarLocal(
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
+	applySidecarStorageEngines(hostClass, coreSettings, options.storageEngines)
 
 	closeDone := make(chan struct{})
 	var stateDirOwner *sidecarStateDirOwner

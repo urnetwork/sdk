@@ -27,12 +27,20 @@ type sidecarAppSignOutSource struct {
 	host *SidecarAppHost
 }
 
-// See sidecarSignOutSource. The person who is signed in now has a Sidecar in this app.
+// See sidecarSignOutSource. The person who is signed in now has a Sidecar in this app, or has the state of one here: after
+// a new sign-in their storage is here before the phone is enrolled again. SidecarAppHost.MaySignOut goes by the same.
 func (self *sidecarAppSignOutSource) enrolled() bool {
-	self.host.stateLock.Lock()
-	defer self.host.stateLock.Unlock()
-	return self.host.account != nil && self.host.enrolledHereWithLock()
+	instance, signedIn, enrolled := func() (string, bool, bool) {
+		self.host.stateLock.Lock()
+		defer self.host.stateLock.Unlock()
+		signedIn := self.host.account != nil && !self.host.account.namesNobody()
+		return self.host.place.instance, signedIn, signedIn && self.host.enrolledHereWithLock()
+	}()
+	return enrolled || signedIn && self.host.platform.keepsState(instance)
 }
+
+// See sidecarSignOutSource.
+func (self *sidecarAppSignOutSource) answered() { self.host.leave(nil) }
 
 // The app's Sidecar once it has said whose it is, by the same rules as SidecarAppHost.SignOut: while it opens this waits.
 func (self *sidecarAppSignOutSource) owner(ctx context.Context) (*Sidecar, error) {

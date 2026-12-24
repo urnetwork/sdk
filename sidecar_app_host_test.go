@@ -97,6 +97,8 @@ type testAppRole struct {
 	closed  func()
 	// it has work that its end would cut
 	working bool
+	// an enclave of the person's own waits to be let in
+	makingEnclave bool
 	// each sign-out it was asked for, which the test answers
 	signOuts []func(*SidecarResult, error)
 }
@@ -168,7 +170,10 @@ func (self *testAppRole) unlock(answer func(*SidecarResult, error)) {
 	self.platform.set(func() { self.unlocks = append(self.unlocks, answer) })
 }
 
-func (self *testAppRole) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+func (self *testAppRole) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	if networkId != testAppNetworkId {
+		self.call("of " + networkId)
+	}
 	self.call(fmt.Sprintf("sign-out:%t:%t", deleteStorage, keepUnreadableStorage))
 	self.platform.set(func() { self.signOuts = append(self.signOuts, answer) })
 }
@@ -204,6 +209,11 @@ func (self *testAppRole) checkClock() {
 func (self *testAppRole) busy() (working bool) {
 	self.platform.set(func() { working = self.working })
 	return working
+}
+
+func (self *testAppRole) losesEnclave() (making bool) {
+	self.platform.set(func() { making = self.makingEnclave })
+	return making
 }
 
 func (self *testAppRole) setForeground(on bool) {
@@ -418,6 +428,10 @@ func (self *testAppPlatform) finishSignOut(record sidecarAppSignOutRecord) (ende
 		ended, err = self.signOutEnded, self.finishErr
 	})
 	return
+}
+
+func (self *testAppPlatform) leftStorage(except string) ([]sidecar.SidecarStateStorage, bool, error) {
+	return self.phone.leftStorage(except)
 }
 
 // How often it went on with a sign-out.
@@ -748,6 +762,25 @@ func TestSidecarAppHostOpensAnotherForOneThatEnded(t *testing.T) {
 				t.Errorf("the host asked %q", calls)
 			}
 		}
+	})
+}
+
+// What a quit would cut is asked of the Sidecar that is open, and of none that has closed: an enclave that waits to be let
+// in is no agent's turn, and an agent's turn is no such enclave.
+func TestSidecarAppHostSaysWhatAQuitCuts(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		check := func(busy bool, losesEnclave bool) {
+			t.Helper()
+			connect.AssertEqual(t, host.IsBusy(), busy)
+			connect.AssertEqual(t, host.QuitLosesEnclave(), losesEnclave)
+		}
+		check(false, false)
+		role := host.front("online", "")
+		check(false, false)
+		role.platform.settledSet(func() { role.makingEnclave = true })
+		check(false, true)
+		role.platform.settledSet(func() { role.makingEnclave, role.working = false, true })
+		check(true, false)
 	})
 }
 

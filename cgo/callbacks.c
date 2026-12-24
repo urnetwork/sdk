@@ -1009,6 +1009,13 @@ void urnet_invoke_kill_switch_notice(urnet_kill_switch_notice_cb cb, void* user_
 	cb(user_data);
 }
 
+void urnet_invoke_linux_service(urnet_linux_service_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_list_api_keys(urnet_list_api_keys_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -1997,6 +2004,13 @@ void urnet_invoke_sidecar_go_app_log_change(urnet_sidecar_go_app_log_change_cb c
 }
 
 void urnet_invoke_sidecar_go_apps_change(urnet_sidecar_go_apps_change_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_go_compiler_change(urnet_sidecar_go_compiler_change_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}

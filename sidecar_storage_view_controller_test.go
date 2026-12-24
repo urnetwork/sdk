@@ -205,6 +205,19 @@ func TestSidecarStorageViewShows(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Moving == nil, true)
 		connect.AssertEqual(t, snapshot.Sync.StateId, SidecarStorageSyncOffline)
 
+		// it started over and joined the storage of another device, which the page names; none is named where it's here
+		connect.AssertEqual(t, snapshot.JoinedAfterStartOver, false)
+		for _, c := range []struct {
+			reading *sidecarStorageReading
+			joined  bool
+		}{{testNetworkReading(nil), true}, {testIslandReading(), false}} {
+			c.reading.joined = true
+			page.source.show(c.reading, nil)
+			connect.AssertEqual(t, page.settled().JoinedAfterStartOver, c.joined)
+		}
+		page.source.show(testNetworkReading(nil), nil)
+		snapshot = page.settled()
+
 		// before the plan is known the page says so, and offers nothing that rests on it
 		connect.AssertEqual(t, snapshot.WhereNotKnown, false)
 		page.source.show(&sidecarStorageReading{status: testStorageStatus("", nil)}, nil)

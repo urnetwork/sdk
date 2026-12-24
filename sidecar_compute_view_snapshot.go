@@ -346,10 +346,10 @@ func (self *SidecarComputeSpendRowList) nameModels() {
 	rows := self.getAll()
 	counts := map[string]int{}
 	for _, row := range rows {
-		counts[sidecarModelShownName(nil, row.Name)] += 1
+		counts[sidecarModelNameOf("", sidecarShownText(row.Name))] += 1
 	}
 	for _, row := range rows {
-		if name := sidecarModelShownName(nil, row.Name); counts[name] == 1 {
+		if name := sidecarModelNameOf("", sidecarShownText(row.Name)); counts[name] == 1 {
 			row.Name = name
 		}
 	}
