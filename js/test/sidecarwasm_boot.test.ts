@@ -4,8 +4,8 @@
 // from M13a with the compute families and the full connect client (owner decision 794), whose Go tests
 // of the shell and of its compute part run here too, and the sidecar_http leg's of its taking no part.
 // The test builds its own binary with a known version, the way make build_sidecar_wasm and
-// build_sidecar_page_wasm do, so it never reads a stale wasm/ and the version it checks is the one it
-// set. GO names the go command, go by default.
+// build_sidecar_page_wasm do, the page leg's packed with cmd/packwasm, so it never reads a stale wasm/
+// and the version it checks is the one it set. GO names the go command, go by default.
 //
 // Go runs here as the page Worker runs it, with the one environment variable its loader gives
 // sidecar.wasm, GODEBUG=gcstoptheworld=1 (mmm's sidecar.ur.io/v1/worker.js, QD-909). A planted
@@ -61,6 +61,9 @@ const bootsAndPublishes = (leg: string, version: string, linkerFlags: string[]) 
       "-ldflags", [...linkerFlags, `-X github.com/urnetwork/sidecar.Version=${version}`].join(" "),
       "-o", wasmPath, "./cmd/sidecarwasm",
     ], {cwd: jsDirectory, env: {...process.env, GOOS: "js", GOARCH: "wasm", CGO_ENABLED: "0"}, stdio: ["ignore", "inherit", "inherit"]});
+    if (leg === "sidecar_page") {
+      execFileSync(goCommand, ["run", "./cmd/packwasm", wasmPath, wasmPath], {cwd: jsDirectory, stdio: ["ignore", "inherit", "inherit"]});
+    }
 
     const goroot = execFileSync(goCommand, ["env", "GOROOT"], {cwd: jsDirectory}).toString().trim();
     const scriptPath = join(directory, "boot.mjs");
@@ -84,7 +87,7 @@ test("sidecar.wasm boots in Node and publishes sidecar.Version", {timeout: 60000
   bootsAndPublishes("sidecar_http", "2026.11.8-boot", []);
 });
 
-// The page leg's main, stripped as make build_sidecar_page_wasm and sidecar's make size build it.
+// The page leg's main, stripped and packed as make build_sidecar_page_wasm and sidecar's make size build it.
 test("on the sidecar_page leg sidecar.wasm boots in Node and publishes sidecar.Version", {timeout: 600000}, () => {
   bootsAndPublishes("sidecar_page", "2026.11.30-page-boot", ["-s", "-w"]);
 });

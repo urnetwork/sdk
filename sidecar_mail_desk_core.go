@@ -489,7 +489,7 @@ func (self *sidecarMailOwnerSource) readSentFile(ctx context.Context, id string,
 
 func sidecarDeskMessageOf(read *sidecar.MailInboxRead) *sidecarDeskMessage {
 	message := &sidecarDeskMessage{
-		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail && sidecarMailUnsubscribes, text: read.Text,
+		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail, text: read.Text,
 		labelStatement: read.TlsStatement, replyFrom: read.ReplyFrom,
 	}
 	for _, header := range read.Headers {
@@ -730,7 +730,7 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 			createdMillis: site.CreatedMillis, updatedMillis: site.UpdatedMillis, burned: site.State == sidecarDeskCategoryBurned,
 		}
 	}
-	book := &sidecarDeskBook{coverage: state.Coverage, noTools: !sidecarMailHasTools, secretsBlocked: sidecarMailSecretsBlocked}
+	book := &sidecarDeskBook{coverage: state.Coverage, domainsInApp: sidecarMailDomainsInApp, secretsBlocked: sidecarMailSecretsBlocked}
 	if place := state.Place; place != nil {
 		book.place = &sidecarDeskPlace{
 			mode: place.Mode, receiver: place.Receiver, receiverClientId: idText(place.ReceiverClientId),

@@ -75,10 +75,10 @@
   "bridge": {
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
-      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule"
+      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
+      "addRule"
     ],
     "left_out": {
-      "addRule": "a rule is added in an app",
       "openDisclosure": "a browser tells the network nothing of itself",
       "acknowledgeDisclosure": "a browser tells the network nothing of itself",
       "setDeviceHidden": "a browser tells the network nothing of itself",
@@ -442,13 +442,14 @@
       "searchFiles",
       "showAsText",
       "showMessage",
-      "undo"
+      "undo",
+      "unsubscribeFrom"
     ],
     "left_out": {
       "dropFile": "a page's files come through file_take, not into a folder",
       "readFile": "a page's files come through file_take, not into a folder",
       "readPicture": "its answer does not cross yet",
-      "unsubscribe": "a browser cannot ask a list's own server"
+      "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
     "lists": {
       "file_list": "files"
@@ -611,6 +612,78 @@
       "setInAllInboxes",
       "showInbox"
     ]
+  },
+  "mailRecords": {
+    "unversioned": [
+      "applyFix",
+      "checkNow",
+      "closeFix",
+      "dismissTask",
+      "loadMoreDomains",
+      "loadMoreRecords",
+      "openFix",
+      "refresh",
+      "replaceKey",
+      "searchDomains",
+      "searchRecords",
+      "showDomain",
+      "skipKey",
+      "startAgain",
+      "turnOffHere",
+      "turnOnHere",
+      "turnOnMail"
+    ],
+    "left_out": {
+      "addDelivery": "a custom domain's mail is changed in the app",
+      "allowHost": "a custom domain's mail is changed in the app",
+      "closeCopy": "a custom domain's mail is changed in the app",
+      "closeStep": "a custom domain's mail is changed in the app",
+      "copyStep": "a custom domain's mail is changed in the app",
+      "manageDomain": "a custom domain's mail is changed in the app",
+      "openStep": "a custom domain's mail is changed in the app",
+      "openedProvider": "a custom domain's mail is changed in the app",
+      "protectDomain": "a custom domain's mail is changed in the app",
+      "setUpDomain": "a custom domain's mail is changed in the app",
+      "stopManaging": "a custom domain's mail is changed in the app"
+    },
+    "lists": {"domain_list": "domains", "page.record_list": "page.records"}
+  },
+  "mailTools": {
+    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "lists": {"list": "inboxes"}
+  },
+  "mailCleanup": {
+    "unversioned": [
+      "back",
+      "blockSender",
+      "choose",
+      "editCard",
+      "finish",
+      "more",
+      "refresh",
+      "showChange",
+      "showCleanup",
+      "showSender"
+    ]
+  },
+  "mailBlocked": {
+    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+  },
+  "mailIndexer": {
+    "unversioned": [
+      "allowSearch",
+      "closeReview",
+      "confirm",
+      "refresh",
+      "reviewDelete",
+      "reviewKeeper",
+      "reviewMailbox",
+      "reviewStop",
+      "setReserve"
+    ],
+    "left_out": {
+      "setUpStore": "the computer is asked over the devices' own pairing, which a browser has none of"
+    }
   },
   "agentSettings": {
     "unversioned": [
