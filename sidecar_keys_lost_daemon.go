@@ -30,7 +30,7 @@ var sidecarKeysLostDaemonErrs = []error{
 	sidecar.ErrSidecarStoreLocked, sidecar.ErrSidecarStoreFailed, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarNoIdentity,
 	sidecar.ErrSidecarClosed, sidecar.ErrSidecarActMode, sidecar.ErrSidecarStartOverNothingKept,
 	sidecar.ErrSidecarStartOverNoPass, sidecar.ErrSidecarStartOverAdmitted, sidecar.ErrSidecarStartOverUnchecked,
-	sidecar.ErrSidecarStartOverRevoked, sidecar.ErrSidecarPassRefused,
+	sidecar.ErrSidecarStartOverMachines, sidecar.ErrSidecarStartOverRevoked, sidecar.ErrSidecarPassRefused,
 }
 
 func sidecarKeysLostDaemonErr(err error) error {
