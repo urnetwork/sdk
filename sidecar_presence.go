@@ -46,12 +46,102 @@ var (
 	errSidecarPresenceEvidence = errors.New("the presence key's answer is no WebAuthnEvidence")
 )
 
+// Why a presence check of the person's did not pass, or stands (SidecarApprovalsSnapshot.OutcomePresenceId and its like).
+// Keep these untyped so gomobile exports them on every app platform.
+const (
+	SidecarPresenceKeyOk = "ok"
+	// this device holds no presence key: add one, or another device approves
+	SidecarPresenceKeyNone = "none"
+	// the person cancelled, or was not recognised
+	SidecarPresenceKeyRefused = "refused"
+	// the device has no passcode, so it can check nobody
+	SidecarPresenceKeyNoPasscode = "no_passcode"
+	// too many tries failed: the device wants its passcode first
+	SidecarPresenceKeyLockedOut = "locked_out"
+	// the network counts on a key that this device no longer has: another device removes it
+	SidecarPresenceKeyLost = "lost"
+	// it can't be read or used now
+	SidecarPresenceKeyFailed = "failed"
+	// this device can keep no such key
+	SidecarPresenceKeyUnsupported = "unsupported"
+)
+
+// What the person confirms (SidecarPresenceKeyHost.SignWithPresenceKey), which the app says in its own words. None is an
+// act with no words here: the app says that it is a change to the network.
+const (
+	SidecarPresenceActNone = ""
+	// subjectId is the item's action, or its kind where it is no agent's request
+	SidecarPresenceActApprove = "approve"
+	SidecarPresenceActDeny    = "deny"
+	// a sensitive answer, for the site and the agent the dialog named (T42)
+	SidecarPresenceActPrivateInput = "private_input"
+	SidecarPresenceActRevokeDevice = "revoke_device"
+	SidecarPresenceActRemoveMember = "remove_member"
+	SidecarPresenceActRecoveryCode = "recovery_code"
+	SidecarPresenceActStoreIndexer = "store_indexer"
+	SidecarPresenceActMailStore    = "mail_store"
+	SidecarPresenceActPairDevice   = "pair_device"
+	SidecarPresenceActUnpairDevice = "unpair_device"
+	SidecarPresenceActAddKey       = "add_key"
+	SidecarPresenceActRemoveKey    = "remove_key"
+)
+
+// An act as the person is asked for it: a SidecarPresenceAct* value and what it is about, "" for none.
+type sidecarPresenceAct struct {
+	id        string
+	subjectId string
+}
+
+// A signer that names the act to the person, and says why it signed nothing. An app's own signer does neither.
+type sidecarActSigner interface {
+	// §6.9's WebAuthnEvidence over message, encoded
+	signAct(act sidecarPresenceAct, message []byte) ([]byte, error)
+}
+
+// A signer that says beforehand whether it could sign.
+type sidecarStandingSigner interface {
+	// a SidecarPresenceKey* value, and the key it would ask for when that is SidecarPresenceKeyOk
+	standing() (statusId string, keyId []byte)
+}
+
+// An error that says why the person's check did not pass.
+type sidecarPresenceFailure interface {
+	error
+	// a SidecarPresenceKey* value
+	presenceId() string
+}
+
+// Why the check that ended in err did not pass, a SidecarPresenceKey* value; "" for an error of another kind, and where
+// the app's signer does not say.
+func sidecarPresenceIdOf(err error) string {
+	var failure sidecarPresenceFailure
+	if errors.As(err, &failure) {
+		return failure.presenceId()
+	}
+	return ""
+}
+
+// A signer that needs the core it signs for, given once as the Sidecar opens.
+type sidecarBoundSigner interface {
+	bind(ctx context.Context, local *sidecar.Sidecar)
+}
+
 // Calls signer's SignWithPresence over message, under trace, since a panic that crosses the binding would exit the
 // app: the evidence's encoded bytes, or an error for no signer, a refusal, a panic or an answer that does not decode.
 // The bytes are checked as far as their shape: a key_id and a signature. Whether they verify is the act's to say.
 func sidecarSignWithPresence(signer SidecarPresenceSigner, message []byte) ([]byte, error) {
+	return sidecarSignActWithPresence(signer, sidecarPresenceAct{id: SidecarPresenceActNone}, message)
+}
+
+// sidecarSignWithPresence, naming act to a signer that shows it.
+func sidecarSignActWithPresence(signer SidecarPresenceSigner, act sidecarPresenceAct, message []byte) ([]byte, error) {
 	if signer == nil {
 		return nil, errSidecarPresenceNoSigner
+	}
+	if actSigner, ok := signer.(sidecarActSigner); ok {
+		return traceWithReturnError(func() ([]byte, error) {
+			return actSigner.signAct(act, message)
+		})
 	}
 	answer, err := traceWithReturn(func() string {
 		return signer.SignWithPresence(base64.StdEncoding.EncodeToString(message))
@@ -76,11 +166,17 @@ func sidecarSignWithPresence(signer SidecarPresenceSigner, message []byte) ([]by
 // The core's presence check over the app's signer: the act's countersigned bytes in, §6.9's evidence out. Nil for no
 // signer, so an act the log covers answers ErrSidecarActPresence with nothing signed, as it does for a refusal.
 func sidecarPresenceCheckOf(signer SidecarPresenceSigner) sidecar.SidecarPresenceCheck {
+	return sidecarActCheckOf(signer, SidecarPresenceActNone, "")
+}
+
+// sidecarPresenceCheckOf for one act, which a signer that shows it names to the person.
+func sidecarActCheckOf(signer SidecarPresenceSigner, actId string, subjectId string) sidecar.SidecarPresenceCheck {
 	if signer == nil {
 		return nil
 	}
+	act := sidecarPresenceAct{id: actId, subjectId: subjectId}
 	return func(countersignedBytes []byte) (*bridge.WebAuthnEvidence, error) {
-		encoded, err := sidecarSignWithPresence(signer, countersignedBytes)
+		encoded, err := sidecarSignActWithPresence(signer, act, countersignedBytes)
 		if err != nil {
 			return nil, err
 		}
