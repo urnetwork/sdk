@@ -155,9 +155,9 @@ type sidecarThreadEvent struct {
 		Step string `json:"step"`
 		Why  string `json:"why"`
 	} `json:"cut"`
-	Plan      string `json:"plan"`
+	Plan string `json:"plan"`
 	// of provider_once
-	Provider string `json:"provider"`
+	Provider  string `json:"provider"`
 	ResetAtMs int64  `json:"resetAtMs"`
 
 	Id                string          `json:"id"`
