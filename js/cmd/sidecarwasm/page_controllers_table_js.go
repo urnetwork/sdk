@@ -1278,6 +1278,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"reply":            {{"message_id", pageControllerArgText}},
 			"retryOutcomes":    nil,
 			"send":             nil,
+			"sendAgain":        nil,
 			"setFrom":          {{"address", pageControllerArgText}},
 			"setQuoteLine":     {{"line", pageControllerArgText}},
 			"setRecipientText": {{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
@@ -1324,6 +1325,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.RetryOutcomes()
 					case "send":
 						controller.Send()
+					case "sendAgain":
+						controller.SendAgain()
 					case "setFrom":
 						controller.SetFrom(args.text("address"))
 					case "setQuoteLine":

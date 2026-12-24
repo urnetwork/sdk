@@ -4525,6 +4525,9 @@
       "send": {
         "params": []
       },
+      "sendAgain": {
+        "params": []
+      },
       "setFrom": {
         "params": [
           {
@@ -4686,6 +4689,7 @@
       "refused",
       "error_id",
       "maybe_sent",
+      "again",
       "can_send",
       "can_edit",
       "can_discard",
@@ -4740,6 +4744,7 @@
       "sent.can_cancel",
       "sent.cancelling",
       "sent.cancel_error_id",
+      "sent.can_send_again",
       "sent.can_remove"
     ]
   },
