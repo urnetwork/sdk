@@ -268,7 +268,7 @@ func TestLinuxServiceScript(t *testing.T) {
 	}
 	calls, err := run("dnf", file, hex.EncodeToString(sum[:]), "9999999999", "")
 	lines := strings.Split(calls, "\n")
-	if err != nil || len(lines) != 5 || !strings.HasPrefix(lines[0], "dnf install -y /var/tmp/urnetwork-install.") || lines[3] != "systemctl restart urnetworkd.service" {
+	if err != nil || len(lines) != 6 || !strings.HasPrefix(lines[0], "dnf install -y /var/tmp/urnetwork-install.") || lines[1] != "systemctl stop ur-unlock.service" || lines[4] != "systemctl restart urnetworkd.service" {
 		t.Errorf("install: %q %v", calls, err)
 	}
 	if left := strings.TrimPrefix(lines[0], "dnf install -y "); left != "" {
