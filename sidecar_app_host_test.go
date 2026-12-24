@@ -54,6 +54,11 @@ type testAppDevice struct {
 	networkId string
 	memberId  string
 	clientId  string
+	// who they are in their own account's network, "" for a sign-in that says nothing of it
+	userId string
+	// a team member's sign-in, and what the network is called
+	team        bool
+	networkName string
 }
 
 func newTestAppDevice() *testAppDevice {
@@ -229,6 +234,20 @@ type testAppPlatform struct {
 	// how far the phone's clock is ahead of the timers, which stand still while the OS holds the process
 	held time.Duration
 	over bool
+	// why the server ended each device's sign-in, and who listens for it
+	causes  map[Device]string
+	follows map[Device][]func(cause string)
+	// each erase the host asked for, which the test answers
+	erases []*testAppErase
+	// what it counts of unsaved work, and how often it was asked
+	unsaved      *sidecar.SidecarUnsavedWork
+	unsavedErr   error
+	countedCount int
+}
+
+type testAppErase struct {
+	record sidecarAppDeletedNetwork
+	answer chan error
 }
 
 func (self *testAppPlatform) set(change func()) {
@@ -249,6 +268,7 @@ func (self *testAppPlatform) account(device Device) *sidecarAppAccount {
 	}
 	return &sidecarAppAccount{
 		networkId: testAppId(signedIn.networkId), memberId: testAppId(signedIn.memberId), clientId: signedIn.clientId, device: device,
+		networkName: signedIn.networkName, team: signedIn.team, userId: testAppId(signedIn.userId),
 	}
 }
 
@@ -303,6 +323,77 @@ func (self *testAppPlatform) open(account *sidecarAppAccount, instance string, k
 func (self *testAppPlatform) setEnrolledUnder(instance string, clientId string) {
 	self.set(func() { self.enrolledCount += 1 })
 	self.phone.setEnrolledUnder(instance, clientId)
+}
+
+func (self *testAppPlatform) signInCause(device Device) (cause string) {
+	self.set(func() { cause = self.causes[device] })
+	return
+}
+
+func (self *testAppPlatform) followSignIn(device Device, ended func(cause string)) Sub {
+	self.set(func() {
+		if self.follows == nil {
+			self.follows = map[Device][]func(cause string){}
+		}
+		self.follows[device] = append(self.follows[device], ended)
+	})
+	return newSub(func() { self.set(func() { delete(self.follows, device) }) })
+}
+
+// The server ends the device's sign-in with cause, and whoever follows it hears so.
+func (self *testAppPlatform) ends(device Device, cause string) {
+	var follows []func(cause string)
+	self.settledSet(func() {
+		if self.causes == nil {
+			self.causes = map[Device]string{}
+		}
+		self.causes[device] = cause
+		follows = self.follows[device]
+	})
+	for _, ended := range follows {
+		ended(cause)
+	}
+	synctest.Wait()
+}
+
+func (self *testAppPlatform) deletedNetworks() []sidecarAppDeletedNetwork {
+	return self.phone.deletedNetworks()
+}
+
+func (self *testAppPlatform) keepDeletedNetwork(record sidecarAppDeletedNetwork) error {
+	return self.phone.keepDeletedNetwork(record)
+}
+
+func (self *testAppPlatform) keepsState(instance string) bool {
+	return self.phone.keepsState(instance)
+}
+
+func (self *testAppPlatform) unsavedWork(ctx context.Context, record sidecarAppDeletedNetwork) (unsaved *sidecar.SidecarUnsavedWork, err error) {
+	self.set(func() {
+		self.countedCount += 1
+		unsaved, err = self.unsaved, self.unsavedErr
+	})
+	return
+}
+
+func (self *testAppPlatform) erase(record sidecarAppDeletedNetwork) error {
+	erase := &testAppErase{record: record, answer: make(chan error, 1)}
+	self.set(func() {
+		if self.over {
+			erase.answer <- errors.New("the test is over")
+		}
+		self.erases = append(self.erases, erase)
+	})
+	if err := <-erase.answer; err != nil {
+		return err
+	}
+	return self.phone.keepDeletedNetwork(sidecarAppDeletedNetwork{NetworkId: record.NetworkId, Erased: true, instance: record.instance})
+}
+
+// The erases the host asked for so far.
+func (self *testAppPlatform) erased() (erases []*testAppErase) {
+	self.settledSet(func() { erases = slices.Clone(self.erases) })
+	return
 }
 
 func (self *testAppPlatform) checkDeviceClock(device Device) {
@@ -460,6 +551,12 @@ func testSidecarAppHost(t *testing.T, test func(t *testing.T, host *testAppHost)
 			for _, open := range platform.opens {
 				select {
 				case open.answer <- testAppOpened{err: errors.New("the test is over")}:
+				default:
+				}
+			}
+			for _, erase := range platform.erases {
+				select {
+				case erase.answer <- errors.New("the test is over"):
 				default:
 				}
 			}
