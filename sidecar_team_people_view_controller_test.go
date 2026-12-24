@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -203,6 +204,30 @@ func TestSidecarTeamPeoplePageIsChecked(t *testing.T) {
 	for _, after := range []string{first, second} {
 		if (&sidecarTeamPeoplePage{people: []sidecarTeamPerson{{memberId: first}}}).check(first, after) == nil {
 			t.Errorf("a page that begins at or before %s was taken", after)
+		}
+	}
+}
+
+// A person who waits for a seat waits for no admin: the server marks both as pending, and a
+// row says one of the two.
+func TestSidecarTeamPersonWaitsForASeat(t *testing.T) {
+	for _, test := range []struct {
+		wire           string
+		pending        bool
+		waitingForSeat bool
+	}{
+		{wire: `"role":"member"`},
+		{wire: `"role":"member","pending":true`, pending: true},
+		{wire: `"role":"member","pending":true,"waiting_for_seat":true`, waitingForSeat: true},
+	} {
+		member := &sidecarTeamServerMember{}
+		if err := json.Unmarshal([]byte(`{"member_id":"`+testTeamPersonId(7)+`",`+test.wire+`}`), member); err != nil {
+			t.Fatal(err)
+		}
+		person := sidecarTeamPersonOf(sidecarTeamMemberOf(member, nil, nil))
+		row := sidecarTeamPersonRowOf(&person)
+		if row.Key != testTeamPersonId(7) || row.Pending != test.pending || row.WaitingForSeat != test.waitingForSeat {
+			t.Errorf("%s: pending %t, waits for a seat %t", test.wire, row.Pending, row.WaitingForSeat)
 		}
 	}
 }
