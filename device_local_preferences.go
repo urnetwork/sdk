@@ -262,12 +262,6 @@ func (self *DeviceLocal) setConnectLocationChecked(location *ConnectLocation, re
 	return self.setDestinationChecked(location, locationProviderSpecs(location), rebuild)
 }
 
-// Sync defers this operation's notification until its service lock is released.
-func (self *DeviceLocal) setConnectLocationCheckedDeferred(location *ConnectLocation, rebuild bool) (func(), error) {
-	location = cloneConnectLocation(location)
-	return self.setDestinationCheckedDeferred(location, locationProviderSpecs(location), rebuild)
-}
-
 // The existing location record stores one selector, never a list of custom
 // provider specs. Autosave may not claim it can restore a different selector.
 func locationProviderSpecs(location *ConnectLocation) *ProviderSpecList {

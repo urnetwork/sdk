@@ -1430,6 +1430,15 @@ type DeviceLocalSettings struct {
 	//
 	//gomobile:noexport Go-only host hook.
 	HostedSmtpAttempt func() `json:"-"`
+	// FixedConnectLocation, when set on a hosted device, is the location the
+	// device keeps: a remote can disconnect it and connect it again, and
+	// change nothing else of its destination (device_local_fixed_location.go).
+	// The host sets the location itself, and answers the new one here before
+	// it moves the device. A nil answer lets no remote connect it. It runs
+	// under the device's locks and must not block.
+	//
+	//gomobile:noexport Go-only host hook.
+	FixedConnectLocation func() *ConnectLocation `json:"-"`
 
 	// UseExperimentalTunnelAddress, when set, assigns the TUN interface the
 	// 10.a.b.150 (RFC1918, DHCP-shaped) address of connect.TunnelLocalIpv4
