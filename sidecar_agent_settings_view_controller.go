@@ -276,6 +276,10 @@ func (self *sidecarAgentSettingsState) digestNow() *sidecarAgentDigest {
 	return self.digest
 }
 
+func (self *sidecarAgentSettingsState) isSaving() bool {
+	return self.nextParallel != nil || self.nextDeadlines != nil || self.nextDigest != nil
+}
+
 func (self *sidecarAgentSettingsState) paths() []string {
 	paths := []string{}
 	for _, folder := range self.folders {
@@ -594,7 +598,7 @@ func (self *SidecarAgentSettingsViewController) setDigest(next sidecarAgentDiges
 	})
 }
 
-// Shows a change as made, and that it can be put back for a while.
+// Shows a change as made, and that it can be put back.
 func (self *SidecarAgentSettingsViewController) beginChange(setting string, canUndo bool, undo sidecarAgentUndo, set func(state *sidecarAgentSettingsState)) {
 	self.undoWaits.drop()
 	self.change(func(state *sidecarAgentSettingsState) {
@@ -604,7 +608,12 @@ func (self *SidecarAgentSettingsViewController) beginChange(setting string, canU
 			state.undo = &undo
 		}
 	})
-	if !canUndo {
+}
+
+// Ends Undo a while after what it puts back was saved, which can take long where
+// a key confirms it.
+func (self *SidecarAgentSettingsViewController) waitForUndo() {
+	if state := self.current(); state.undo == nil || state.isSaving() {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.undoWaits, func(ctx context.Context) (bool, error) {
@@ -631,6 +640,7 @@ func (self *SidecarAgentSettingsViewController) write(setting string, write func
 				state.errorSetting, state.errorId = setting, errorId
 			}
 		})
+		self.waitForUndo()
 		read()
 	})
 }

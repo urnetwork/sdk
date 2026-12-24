@@ -104,6 +104,9 @@ type SidecarAgentSettingsSnapshot struct {
 	FolderCount int                        `json:"folder_count"`
 	MoreFolders bool                       `json:"more_folders"`
 
+	// A choice is shown and not saved yet, which on ur.io can wait for the
+	// person's key.
+	IsSaving bool `json:"is_saving"`
 	// nil for none
 	Review *SidecarAgentSettingsReview `json:"review"`
 	// The setting that Undo puts back, for a while after it was changed, "" for
@@ -132,6 +135,7 @@ func (self *sidecarAgentSettingsState) snapshot(version int64) *SidecarAgentSett
 		Version: version, Read: self.read.snapshot(), DigestRead: self.digestRead.snapshot(), ApprovalsRead: self.approvalsRead.snapshot(),
 		FoldersRead: self.foldersRead.snapshot(), Approvals: NewSidecarAgentApprovalRowList(), Folders: NewSidecarAgentFolderRowList(),
 		ErrorSetting: self.errorSetting, ErrorId: self.errorId,
+		IsSaving: self.isSaving(),
 	}
 	if self.defaults != nil && self.read.hidden == "" {
 		snapshot.CanChange = self.canChange()

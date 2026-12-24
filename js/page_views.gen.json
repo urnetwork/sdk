@@ -669,6 +669,7 @@
       "folders.warning",
       "folder_count",
       "more_folders",
+      "is_saving",
       "review",
       "review.revision",
       "review.kind",
