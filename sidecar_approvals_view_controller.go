@@ -321,6 +321,10 @@ type SidecarApprovalsSnapshot struct {
 	// one that was refused: the core's own line in English, for support, never in
 	// place of the words
 	OutcomeSupportText string `json:"outcome_support_text"`
+	// one that was refused because the vault or the storage can't be used now: a
+	// SidecarVault* or SidecarStorage* value, whose words say what to wait for;
+	// "" for none
+	OutcomeReasonId string `json:"outcome_reason_id"`
 	// why the person's check did not pass, for SidecarApprovalsOutcomePresence: a SidecarPresenceKey* value, "" where
 	// the app's signer does not say
 	OutcomePresenceId string `json:"outcome_presence_id"`
@@ -342,6 +346,8 @@ type sidecarApprovalAnswer struct {
 	outcomeId string
 	// the core's own line of one refused
 	support string
+	// a SidecarVault* or SidecarStorage* value of one refused, "" for none
+	reasonId string
 	// a SidecarPresenceKey* value, "" for none
 	presenceId string
 }
@@ -413,6 +419,7 @@ type sidecarApprovalsViewState struct {
 	decidingId        string
 	outcomeId         string
 	outcomeSupport    string
+	outcomeReasonId   string
 	outcomePresenceId string
 }
 
@@ -530,6 +537,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
 			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			card := state.cards[key]
 			if card == nil {
@@ -611,6 +619,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 			state.decidingId = decision
 			state.outcomeId = SidecarApprovalsOutcomeNone
 			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 		})
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
@@ -623,6 +632,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 				state.decidingId = ""
 				state.outcomeId = answer.outcomeId
 				state.outcomeSupport = answer.support
+				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
@@ -644,6 +654,7 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
 			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			state.closedId = SidecarApprovalsClosedNone
 		})
@@ -724,6 +735,7 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		DecidingId:         state.decidingId,
 		OutcomeId:          state.outcomeId,
 		OutcomeSupportText: state.outcomeSupport,
+		OutcomeReasonId:    state.outcomeReasonId,
 		OutcomePresenceId:  state.outcomePresenceId,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)

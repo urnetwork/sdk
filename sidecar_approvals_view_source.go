@@ -176,6 +176,11 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 	}
 	if outcomeId == SidecarApprovalsOutcomeRefused {
 		answer.support = sidecarShownText(result.Message)
+		switch result.Code {
+		case SidecarVaultNotReady, SidecarVaultOtherDevice, SidecarVaultKeyWaiting, SidecarVaultKeyNoDevice,
+			SidecarStorageSwitching, SidecarStorageSwitchingWaits:
+			answer.reasonId = result.Code
+		}
 	}
 	return answer
 }

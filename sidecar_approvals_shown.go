@@ -43,13 +43,14 @@ func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApp
 		card.issued = nil
 		delivery = &card
 	}
-	return sidecarApprovalsResultOf(self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
+	value, err := self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
 		if !sidecarApprovalSameShown(shown, item) {
 			// what was shown waits no more
 			return errSidecarApprovalUnknown
 		}
 		return nil
-	}))
+	})
+	return sidecarApprovalsResultIn(ctx, value, err)
 }
 
 // Decides the one pending item of id that check takes; delivery is the card a

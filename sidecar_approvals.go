@@ -778,7 +778,8 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 func (self *SidecarApprovals) DecideRequest(approvalId *Id, requestSha256 string, decision string, events *Int64List, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events))
+			value, err := self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -814,7 +815,8 @@ func (self *SidecarApprovals) decideRequestWithCtx(ctx context.Context, approval
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
+			value, err := self.decideWithCtx(ctx, approvalId, decision, selected, shown)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -836,7 +838,7 @@ func (self *SidecarApprovals) OpenDeviceAdmission(sidecarId *Id, memberId *Id, c
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
 			approvalId, err := self.openAdmission(ctx, device, member)
 			if err != nil {
-				return sidecarApprovalsResultOf("", err)
+				return sidecarApprovalsResultIn(ctx, "", err)
 			}
 			return sidecarApprovalsResultOf(approvalId.String(), nil)
 		}, connect.ApiCallback[*SidecarResult](callback))
@@ -980,7 +982,7 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, key
 		}
 	}
 	self.wakeListeners()
-	return sidecarApprovalsResultOf(value, err)
+	return sidecarApprovalsResultIn(ctx, value, err)
 }
 
 // The code a refusal carries (the SidecarCode values), "" for none.
@@ -1113,6 +1115,19 @@ func sidecarRevokeRefusalOf(err error) *SidecarRevokePlan {
 		plan.ParksSelfPosition = 0
 	}
 	return plan
+}
+
+// The same for a call whose ctx tells what a failure of the vault or the storage waits for: a SidecarVault* or
+// SidecarStorage* value as the code, where err's own code says no more than that it is unavailable or was refused. An
+// answer that was lost has none, since the decision may stand (sidecarVaultWaitingIn).
+func sidecarApprovalsResultIn(ctx context.Context, value string, err error) *SidecarResult {
+	result := sidecarApprovalsResultOf(value, err)
+	if result.Code == SidecarCodeUnavailable || result.Code == SidecarCodeApprovalRefused {
+		if reason := sidecarVaultWaitingIn(ctx, err); reason != "" {
+			result.Code = reason
+		}
+	}
+	return result
 }
 
 // §5.6's refusal as a daemon's reply carried it.
