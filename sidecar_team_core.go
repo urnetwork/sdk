@@ -448,6 +448,11 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 	reply := &sidecarControlMemberRevokePlanReply{}
 	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId))}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberPlan, params, false, reply); err != nil {
+		// the daemon's refusal carries the core's error as its words alone
+		var refusal *sidecarControlError
+		if errors.As(err, &refusal) && refusal.Message == sidecar.ErrMemberPlanNoMember.Error() {
+			return nil, sidecar.ErrMemberPlanNoMember
+		}
 		return nil, err
 	}
 	plan := &sidecarTeamRevokePlan{

@@ -260,6 +260,8 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			Migration:       storage.Migration,
 			Paired:          storage.Paired,
 			PairingPending:  storage.PairingPending,
+			Restored:        storage.Restored,
+			RestoredExport:  timeOf(storage.RestoredMs),
 		}
 	}
 	return core

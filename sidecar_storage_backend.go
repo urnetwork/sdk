@@ -573,7 +573,8 @@ func (self *sidecarStorageRemoteBackend) importExport(ctx context.Context, dir s
 	}
 	reply := &sidecarControlStorageImportReply{}
 	params := &sidecarControlStorageImportParams{Network: self.network(), Dir: dir}
-	if err := self.remote.call(ctx, sidecarControlMethodStorageImport, params, true, reply); err != nil {
+	// the daemon reads every object before it restores one, for as long as the export is large
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodStorageImport, params, true, reply); err != nil {
 		return "", err
 	}
 	if err := reply.Refusal.refusal(); err != nil {
@@ -599,7 +600,8 @@ func (self *sidecarStorageRemoteBackend) giveUpImport(ctx context.Context) error
 func (self *sidecarStorageRemoteBackend) exportLeft(ctx context.Context, dir string) (string, error) {
 	reply := &sidecarControlStorageLeftReply{}
 	params := &sidecarControlStorageFolderParams{Network: self.network(), Dir: dir}
-	if err := self.remote.call(ctx, sidecarControlMethodStorageLeftExport, params, true, reply); err != nil {
+	// as long as what is left is large; one cut short leaves a part of it in a folder the app can't name
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodStorageLeftExport, params, true, reply); err != nil {
 		return "", err
 	}
 	if err := reply.Refusal.refusal(); err != nil {
