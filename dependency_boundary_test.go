@@ -1153,6 +1153,11 @@ var (
 	sidecarImportRoleFileAllowed = map[string][]string{
 		// a Mac app hears what changed in the person's folders (owner decision 1227)
 		"sidecar_local_mac.go": {sidecarImportModulePath + "/macfolders"},
+		// a phone builds Go apps with the core's driver and the compiler in its own web engine (sidecar DESIGN-COMPUTE.md
+		// section 58, CO-193). The core links neither, and ur.io's page Worker, whose half is another file, may not
+		"sidecar_go_app_build.go": {sidecarImportModulePath + "/goapp", sidecarImportModulePath + "/goappbuilder"},
+		// what the page's half keeps of the driver's settings, as it can't import it, is held against the driver's own
+		"sidecar_go_app_build_test.go": {sidecarImportModulePath + "/goapp"},
 	}
 	sidecarImportDeviceAllowed = []string{
 		sidecarImportModulePath,
