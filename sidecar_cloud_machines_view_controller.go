@@ -85,6 +85,10 @@ type SidecarCloudMachinesSnapshot struct {
 	// the price is of another size or disk than it has: Resize
 	CanResize bool `json:"can_resize"`
 
+	// the cloud refused this device when it was asked to delete the machine that is
+	// open: offer DeleteRemoved, as "I've already deleted it in the cloud's console"
+	CanDeleteRemoved bool `json:"can_delete_removed"`
+
 	ActId         string `json:"act_id"`
 	NoticeId      string `json:"notice_id"`
 	NoticeErrorId string `json:"notice_error_id"`
@@ -107,6 +111,9 @@ type sidecarCloudMachinesViewSource interface {
 	stop(ctx context.Context, key string) error
 	resize(ctx context.Context, key string, sizeId string, diskGib int64) error
 	delete(ctx context.Context, key string, withStore bool) error
+	// takes one off the network's record that the person deleted in the cloud's own
+	// console, where the cloud lets this device in no more
+	deleteRemoved(ctx context.Context, key string, withStore bool) error
 }
 
 type sidecarCloudMachinesViewState struct {
@@ -132,6 +139,8 @@ type sidecarCloudMachinesViewState struct {
 	noticeId      string
 	noticeErrorId string
 	noticeText    string
+	// the cloud let this device in no more when it was to delete the machine open
+	deleteShutOut bool
 }
 
 func (self *sidecarCloudMachinesViewState) dropNotice() {
@@ -145,6 +154,7 @@ func (self *sidecarCloudMachinesViewState) dropPrice() {
 func (self *sidecarCloudMachinesViewState) dropMachine() {
 	self.key, self.machine, self.machineRead, self.needsSignIn = "", nil, sidecarRead{}, false
 	self.sizeIds, self.sizeId, self.diskGib = nil, "", 0
+	self.deleteShutOut = false
 	self.dropPrice()
 }
 
@@ -439,6 +449,9 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 			case refused:
 				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, refusal.id, sidecarShownText(refusal.text)
 				state.needsSignIn = state.needsSignIn || refusal.id == SidecarCloudErrorSignIn || refusal.id == SidecarCloudErrorAccessRemoved
+				if actId == SidecarCloudMachineActDelete {
+					state.deleteShutOut = refusal.id == SidecarCloudErrorAccessRemoved
+				}
 			default:
 				state.noticeId = SidecarCloudMachineNoticeCheck
 			}
@@ -558,20 +571,32 @@ func (self *SidecarCloudMachinesViewController) Resize(priceVersion int64) {
 // Deletes the machine and its disk. withStore is the person's explicit "Delete
 // the store too", without which one that holds the network's store stands.
 func (self *SidecarCloudMachinesViewController) Delete(key string, withStore bool) {
+	self.do(func() { self.deleteWith(key, withStore, self.source.delete) })
+}
+
+// Takes the machine off the list, once the person says that they deleted it in
+// the cloud's own console. Only where CanDeleteRemoved offers it.
+func (self *SidecarCloudMachinesViewController) DeleteRemoved(key string, withStore bool) {
 	self.do(func() {
-		machine := self.current().machine
-		if machine == nil || machine.Key != key || self.current().actId != "" {
-			return
+		if self.current().deleteShutOut {
+			self.deleteWith(key, withStore, self.source.deleteRemoved)
 		}
-		if machine.HoldsStore && !withStore {
-			self.change(func(state *sidecarCloudMachinesViewState) {
-				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, SidecarCloudErrorHoldsStore, ""
-			})
-			return
-		}
-		self.act(key, SidecarCloudMachineActDelete, SidecarCloudMachineNoticeDeleted, func(ctx context.Context) error {
-			return self.source.delete(ctx, key, withStore)
+	})
+}
+
+func (self *SidecarCloudMachinesViewController) deleteWith(key string, withStore bool, remove func(ctx context.Context, key string, withStore bool) error) {
+	machine := self.current().machine
+	if machine == nil || machine.Key != key || self.current().actId != "" {
+		return
+	}
+	if machine.HoldsStore && !withStore {
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, SidecarCloudErrorHoldsStore, ""
 		})
+		return
+	}
+	self.act(key, SidecarCloudMachineActDelete, SidecarCloudMachineNoticeDeleted, func(ctx context.Context) error {
+		return remove(ctx, key, withStore)
 	})
 }
 
@@ -591,24 +616,25 @@ func (self *SidecarCloudMachinesViewController) GetSnapshot() *SidecarCloudMachi
 func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int64) *SidecarCloudMachinesSnapshot {
 	state, version, _ := self.since(heldVersion)
 	snapshot := &SidecarCloudMachinesSnapshot{
-		Version:       version,
-		Read:          state.read.snapshot(),
-		Machines:      NewSidecarCloudMachineList(),
-		Machine:       state.machine,
-		MachineKey:    state.key,
-		MachineRead:   state.machineRead.snapshot(),
-		NeedsSignIn:   state.needsSignIn,
-		CanSignIn:     state.canSignIn(),
-		SignInPageId:  state.signInPageId,
-		SizeIds:       NewStringList(),
-		SizeId:        state.sizeId,
-		DiskGib:       state.diskGib,
-		PriceRead:     state.priceRead.snapshot(),
-		CanResize:     state.canResize() && state.actId == "",
-		ActId:         state.actId,
-		NoticeId:      state.noticeId,
-		NoticeErrorId: state.noticeErrorId,
-		NoticeText:    state.noticeText,
+		Version:          version,
+		Read:             state.read.snapshot(),
+		Machines:         NewSidecarCloudMachineList(),
+		Machine:          state.machine,
+		MachineKey:       state.key,
+		MachineRead:      state.machineRead.snapshot(),
+		NeedsSignIn:      state.needsSignIn,
+		CanSignIn:        state.canSignIn(),
+		SignInPageId:     state.signInPageId,
+		SizeIds:          NewStringList(),
+		SizeId:           state.sizeId,
+		DiskGib:          state.diskGib,
+		PriceRead:        state.priceRead.snapshot(),
+		CanResize:        state.canResize() && state.actId == "",
+		CanDeleteRemoved: state.deleteShutOut && state.actId == "",
+		ActId:            state.actId,
+		NoticeId:         state.noticeId,
+		NoticeErrorId:    state.noticeErrorId,
+		NoticeText:       state.noticeText,
 	}
 	snapshot.Machines.addAll(state.machines...)
 	for _, machine := range state.machines {
