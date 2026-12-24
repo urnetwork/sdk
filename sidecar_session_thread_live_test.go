@@ -422,6 +422,28 @@ func TestSidecarThreadDeliveryReviewShowsItsWordsAlone(t *testing.T) {
 	}
 }
 
+// A run on another device asks here too: the field says what a second try may cost, and the message says it no second
+// time. A question that isn't the harness's own can't claim it.
+func TestSidecarThreadQuestionSaysWhatMayHaveBeenCharged(t *testing.T) {
+	for _, test := range []struct {
+		beside string
+		says   bool
+	}{
+		{`"purpose":"model_failure","facts":{"maybe_charged":true}`, true},
+		{`"purpose":"model_failure","facts":{"code":"capacity"}`, false},
+		{`"purpose":"model_failure"`, false},
+		{`"purpose":"another","facts":{"maybe_charged":true}`, false},
+		{`"facts":{"maybe_charged":true}`, false},
+	} {
+		facts := foldSidecarThreadOn(foldSidecarThread(), `{"type":"ui_request","id":"u1","method":"select","title":"Remote model failure","message":"`+
+			sidecar.HarnessUiMaybeChargedText+`","options":["retry"],`+test.beside+`}`).facts
+		request := facts.waiting[0].Request
+		if request.MaybeCharged != test.says || (request.Message == "") != test.says || request.Options.Len() != 1 {
+			t.Errorf("%s: the dialog is %+v", test.beside, *request)
+		}
+	}
+}
+
 func TestSidecarThreadEndedAgentClosesWhatWaited(t *testing.T) {
 	live := foldSidecarThread(
 		`{"type":"agent_start"}`,

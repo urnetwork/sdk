@@ -122,6 +122,35 @@ func TestMailDeskIndexerIsNeverGuessed(t *testing.T) {
 	}
 }
 
+// What the mail's status says of the trash reaches the desk as it is, and nothing where it says nothing.
+func TestMailDeskStatusTellsTheTrash(t *testing.T) {
+	backend := newTestMailReadBackend()
+	source := newTestMailOwnerSource(t, backend)
+	for _, trash := range []*sidecarMailTrashStatus{nil, {Left: SidecarMailTrashClock, SinceTimeMillis: 1_800_000_000_000, UnerasedCount: 2}} {
+		backend.statusOf = &sidecarMailStatus{Enabled: true, Trash: trash}
+		status, err := source.readStatus(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if trash == nil && status.trash != nil ||
+			trash != nil && (status.trash == nil || *status.trash != sidecarDeskTrash{left: trash.Left, sinceMillis: trash.SinceTimeMillis, unerasedCount: trash.UnerasedCount}) {
+			t.Errorf("of %+v the desk has %+v", trash, status.trash)
+		}
+	}
+}
+
+// The core's words for why a trash is not emptied are the apps'.
+func TestMailTrashStatesAreTheCores(t *testing.T) {
+	for core, app := range map[string]string{
+		sidecar.MailTrashLeftClock: SidecarMailTrashClock, sidecar.MailTrashLeftOffline: SidecarMailTrashOffline, sidecar.MailTrashLeftBusy: SidecarMailTrashBusy,
+		sidecar.MailTrashLeftQueued: SidecarMailTrashQueued, sidecar.MailTrashLeftUnreadable: SidecarMailTrashUnreadable, sidecar.MailTrashLeftFailed: SidecarMailTrashFailed,
+	} {
+		if core != app {
+			t.Errorf("the core says %q, the apps know %q", core, app)
+		}
+	}
+}
+
 func TestMailDeskRefusals(t *testing.T) {
 	for _, test := range []struct {
 		err     error

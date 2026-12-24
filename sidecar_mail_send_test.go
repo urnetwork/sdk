@@ -1031,9 +1031,9 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	}
 }
 
-// A root daemon on socketPath hosting core as networkId's Sidecar, status answering online for it, and the send
+// A root daemon on socketPath hosting core, status answering online for it, and the send
 // methods over backends registered as ur daemon registers them; stopped at the test's end.
-func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Sidecar, networkId sidecar.Id, backends *sidecar.DaemonMailSendBackends) {
+func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Sidecar, backends *sidecar.DaemonMailSendBackends) {
 	t.Helper()
 	stateDirectory, err := os.MkdirTemp("", "ur")
 	if err != nil {
@@ -1053,7 +1053,7 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 	if err != nil {
 		t.Fatal(err)
 	}
-	sidecarId := sidecar.NewId()
+	identity := core.Identity()
 	if err := daemon.RegisterMethod(&sidecar.DaemonMethod{Name: sidecarControlMethodStatus, Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
 		return map[string]any{
 			"instance":   "default",
@@ -1061,8 +1061,8 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 			"generation": 1,
 			"key_store":  "keychain",
 			"networks": []map[string]any{{
-				"network_id": networkId,
-				"sidecar_id": sidecarId,
+				"network_id": identity.NetworkId,
+				"sidecar_id": identity.SidecarId,
 				"state":      "online",
 				"generation": 1,
 			}},
@@ -1075,7 +1075,7 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 			t.Fatal(err)
 		}
 	}
-	if err := daemon.AddSidecar(networkId, core); err != nil {
+	if err := daemon.AddSidecar(identity.NetworkId, core); err != nil {
 		t.Fatal(err)
 	}
 	ran := make(chan error, 1)
@@ -1169,13 +1169,11 @@ func (self *testMailSendDaemonBackends) drafts() ([]*sidecar.MailSendArgs, []*si
 	return slices.Clone(self.checked), slices.Clone(self.sent)
 }
 
-// A local Sidecar of a world of its own, for a daemon to host, closed after everything the test started.
+// An enrolled Sidecar for a daemon to host: without a network it knows no runs, and the daemon then takes the test's own
+// process for an agent's, which sends no mail.
 func testMailSendHostedCore(t *testing.T) *sidecar.Sidecar {
 	t.Helper()
-	world := newTestSidecarWorld(t)
-	local := world.open(t)
-	t.Cleanup(func() { world.close(t, local) })
-	return local.Core()
+	return newTestEnrolledSidecar(t).Core()
 }
 
 // End to end over the root's daemon on scripted backends: CheckSend reads a draft's domains and GetSendResult a known
@@ -1191,7 +1189,7 @@ func TestMailSendRemoteOverTheRootDaemon(t *testing.T) {
 		held:       true,
 	}
 	socketPath := testRemoteSocketPath(t)
-	startTestMailSendDaemon(t, socketPath, core, sidecar.NewId(), scripted.backends())
+	startTestMailSendDaemon(t, socketPath, core, scripted.backends())
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	mail := remote.GetMail()
 	if mail == nil {
@@ -1283,7 +1281,7 @@ func TestMailSendRemoteOverTheRootDaemon(t *testing.T) {
 func TestMailSendRemoteUnavailableOverTheRootDaemon(t *testing.T) {
 	core := testMailSendHostedCore(t)
 	socketPath := testRemoteSocketPath(t)
-	startTestMailSendDaemon(t, socketPath, core, sidecar.NewId(), nil)
+	startTestMailSendDaemon(t, socketPath, core, nil)
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	mail := remote.GetMail()
 

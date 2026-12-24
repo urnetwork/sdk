@@ -45,6 +45,24 @@ func sidecarHeldDeliveriesOf(items []*SidecarApprovalItem) []*sidecarHeldDeliver
 	return deliveries
 }
 
+// Whether no message that a run would send waits for the person in pending. What isn't read whole is no word for none.
+func sidecarNoDeliveryHeld(pending *SidecarApprovalList) bool {
+	return pending != nil && pending.requestsErr == nil && len(sidecarHeldDeliveriesOf(pending.getAll())) == 0
+}
+
+type sidecarNoDeliveryHeldFollower struct {
+	told func(none bool)
+}
+
+func (self *sidecarNoDeliveryHeldFollower) ApprovalsChanged(pending *SidecarApprovalList) {
+	self.told(sidecarNoDeliveryHeld(pending))
+}
+
+// Tells whether none waits, on any goroutine, once the approvals are read and at each change, until the answer closes.
+func (self *Sidecar) watchNoDeliveryHeld(told func(none bool)) Sub {
+	return self.GetApprovals().AddPendingListener(&sidecarNoDeliveryHeldFollower{told: told})
+}
+
 type sidecarDeliveriesFollower struct {
 	changed func()
 }
