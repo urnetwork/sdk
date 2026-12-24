@@ -20,6 +20,9 @@ const testingLogJwt = "eyJhbGciOiJub25lIn0.eyJuZXR3b3JrIjoic3ludGhldGljIn0.c3lud
 
 var testingLogSecretToken = regexp.MustCompile(`<(?:secret|token):[0-9a-f]{12}>`)
 
+// The digits of a token, which are others in each export.
+var testingLogMaskDigits = regexp.MustCompile(`:[0-9a-f]{12}>`)
+
 // Every entry of a raw export loses each kind of secret and nothing else.
 func TestLogSecretsOfARawExport(t *testing.T) {
 	restoreTestingLogDir(t)

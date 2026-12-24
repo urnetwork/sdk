@@ -9,12 +9,13 @@ package sdk
 // written to a file instead of posted: the same plan, the newest glog files of
 // every process under the log root that fit the upload's cap with the exit
 // diagnostics and crash files first, and the same zip writer. The app hands
-// the file to the share sheet. Like the upload, it holds the logs as they were
-// written. The developer bundle (ExportDiagnosticBundle) is the one with a
-// choice of files, a manifest and redaction.
+// the file to the share sheet. Its lines are masked as the upload's are. The
+// developer bundle (ExportDiagnosticBundle) is the one with a choice of files, a
+// manifest and redaction.
 //
 // View logs reads the last lines of each process's newest log, the files an
-// upload starts with.
+// upload starts with, with their secrets masked as in the raw export: a line
+// can be copied off the screen.
 //
 // Both read in this process. On ios that is the app, which shares the log root
 // with the network extension, so an export holds both processes' logs, as the
@@ -23,6 +24,7 @@ package sdk
 // ios_extension binding.
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"io"
@@ -136,7 +138,8 @@ func defaultLogTailSettings() *logTailSettings {
 	}
 }
 
-// Returns the last lines of the newest INFO log file of each process under
+// Returns the last lines, with their secrets masked
+// (logRedactor.withoutSecrets), of the newest INFO log file of each process under
 // the log root, else of this process's log directory, one tail per process in
 // source order. glog writes every line, whatever its severity, to the INFO
 // file, so a process's newest INFO file holds its latest lines. It flushes
@@ -169,6 +172,12 @@ func logTailsOf(logFileInfos []*LogFileInfo, settings *logTailSettings, log conn
 			newest.ModifiedMillis == logFileInfo.ModifiedMillis && newest.Name < logFileInfo.Name {
 			sourceLogFileInfos[logFileInfo.Source] = logFileInfo
 		}
+	}
+
+	redactor, err := newLogRedactor()
+	if err != nil {
+		log.Infof("[log]no tails: %v", err)
+		return NewLogTailList()
 	}
 
 	// The last lines of the file at path, oldest first: at most
@@ -210,6 +219,15 @@ func logTailsOf(logFileInfos []*LogFileInfo, settings *logTailSettings, log conn
 				return []string{}, true, nil
 			}
 			buffer = buffer[lineEnd+1:]
+		}
+
+		section := io.Reader(bytes.NewReader(buffer))
+		if truncated {
+			section = redactor.withoutCutPrivateKey(bufio.NewReader(section))
+		}
+		buffer, err = io.ReadAll(redactor.withoutSecrets(section))
+		if err != nil {
+			return nil, false, err
 		}
 
 		text := strings.TrimSuffix(string(buffer), "\n")
