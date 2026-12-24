@@ -104,8 +104,10 @@ type SidecarAttachedRun struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
 	Harness string `json:"harness"`
-	Model   string `json:"model"`
-	Effort  string `json:"effort"`
+	// the model's id, and what a person reads for it
+	Model     string `json:"model"`
+	ModelName string `json:"model_name"`
+	Effort    string `json:"effort"`
 	// what was asked, in the sender's words
 	Task       string `json:"task"`
 	SentMillis int64  `json:"sent_millis"`
@@ -182,7 +184,7 @@ func (self *SidecarAttachedRun) filter() string {
 
 // Whether words, in lower case, are in what a run is searched by: where it is, what was asked, and its tool.
 func (self *SidecarAttachedRun) has(words string) bool {
-	for _, text := range []string{self.Device, self.Session, self.Project, self.Harness, self.Model, self.Tool, self.Task} {
+	for _, text := range []string{self.Device, self.Session, self.Project, self.Harness, self.Model, self.ModelName, self.Tool, self.Task} {
 		if strings.Contains(strings.ToLower(text), words) {
 			return true
 		}
@@ -328,6 +330,7 @@ func (self *sidecarAttachedRunRead) shown(mark *sidecarAttachedMark, nowMillis i
 		Project:      self.project,
 		Harness:      self.harness,
 		Model:        self.model,
+		ModelName:    sidecarModelShownName(nil, self.model),
 		Effort:       self.effort,
 		Task:         self.task,
 		SentMillis:   self.sentMillis,
@@ -473,9 +476,10 @@ type SidecarAttachedSession struct {
 	Project string `json:"project"`
 	Session string `json:"session"`
 	Harness string `json:"harness"`
-	// the company's name for it, and the effort the run will have
-	Model  string `json:"model"`
-	Effort string `json:"effort"`
+	// the company's name for it, what a person reads for it, and the effort the run will have
+	Model     string `json:"model"`
+	ModelName string `json:"model_name"`
+	Effort    string `json:"effort"`
 	// what the session may do without asking, the harness's name for it: always shown
 	Permission string `json:"permission"`
 	Busy       bool   `json:"busy"`
@@ -553,6 +557,7 @@ func (self *sidecarAttachedOffer) shown(sessionKey string) *SidecarAttachedSessi
 		Session:    self.session,
 		Harness:    self.harness,
 		Model:      self.modelName,
+		ModelName:  sidecarModelShownName(nil, self.modelName),
 		Effort:     self.effort,
 		Permission: self.permission,
 		Busy:       self.busy,

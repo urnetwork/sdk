@@ -350,6 +350,7 @@ func TestSidecarCloudSetupSignInInTheBrowser(t *testing.T) {
 			page.source.pageOpens = func() bool { return false }
 		})
 		page.Refresh()
+		page.settled()
 		page.ChooseCloud(SidecarCloudGoogle)
 		page.OpenSignInPageAgain()
 		page.SignIn()
@@ -677,6 +678,7 @@ func testCloudMachinesPageShown(t *testing.T, test func(t *testing.T, page *test
 					{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexer, RegionId: "us-east-2", SizeId: "cpu-2", DiskByteCount: 20 << 30, StateId: SidecarCloudMachineRunning, HoldsStore: true},
 					{Key: "m2", CloudId: SidecarCloudGoogle, KindId: SidecarCloudKindAgentsEnclave, RegionId: "us-central1", SizeId: "cpu-4", DiskByteCount: 10 << 30, StateId: SidecarCloudMachineStopped},
 				},
+				person: make(chan error),
 			},
 			member: &testShownMember{},
 		}

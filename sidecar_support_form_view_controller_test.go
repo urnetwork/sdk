@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -84,7 +85,7 @@ func TestSidecarSupportFormSendsTheTextWithItsReasonAlone(t *testing.T) {
 	testSupportForm(t, func(t *testing.T, forms *testSupportForms) {
 		form, _ := forms.open()
 		snapshot := form.testSettled()
-		connect.AssertEqual(t, snapshot.Attached, "start: no_answer, app: 2026.12.3")
+		connect.AssertEqual(t, snapshot.Attached, "start: no_answer, app: "+testSupportFormApp)
 		connect.AssertEqual(t, snapshot.CanSend, false)
 		form.SetDraft("  ")
 		form.Send()
@@ -101,7 +102,7 @@ func TestSidecarSupportFormSendsTheTextWithItsReasonAlone(t *testing.T) {
 		connect.AssertEqual(t, snapshot.StateId, SidecarSupportFormSent)
 		connect.AssertEqual(t, snapshot.Draft, "")
 		connect.AssertEqual(t, snapshot.CanSend, false)
-		connect.AssertEqual(t, forms.messages(), []string{"Mail doesn't open.\n\nstart: no_answer, app: 2026.12.3"})
+		connect.AssertEqual(t, forms.messages(), []string{"Mail doesn't open.\n\nstart: no_answer, app: " + testSupportFormApp})
 		connect.AssertEqual(t, form.Save(), "")
 		// the app empties its field
 		form.SetDraft("")
@@ -109,6 +110,18 @@ func TestSidecarSupportFormSendsTheTextWithItsReasonAlone(t *testing.T) {
 		form.SetDraft("And")
 		connect.AssertEqual(t, form.testSettled().StateId, SidecarSupportFormWriting)
 	})
+}
+
+// The app and its version, as the line names them here.
+var testSupportFormApp = sidecarSupportFormPlatform(runtime.GOOS) + " 2026.12.3"
+
+// Whoever reads the message sees which of our apps it came from: the feedback has no field for it.
+func TestSidecarSupportFormNamesTheApp(t *testing.T) {
+	for goos, want := range map[string]string{
+		"ios": "ios", "darwin": "macos", "android": "android", "windows": "windows", "linux": "linux", "freebsd": "unknown", "": "unknown",
+	} {
+		connect.AssertEqual(t, sidecarSupportFormPlatform(goos), want)
+	}
 }
 
 // Nothing but an id and a version gets into the line, whatever the app gives.
@@ -124,11 +137,11 @@ func TestSidecarSupportFormAttachesNoText(t *testing.T) {
 			"locked\n\nstart: something_written": "unknown",
 		} {
 			form.SetReason(reasonId)
-			connect.AssertEqual(t, form.testSettled().Attached, "start: "+want+", app: 2026.12.3")
+			connect.AssertEqual(t, form.testSettled().Attached, "start: "+want+", app: "+testSupportFormApp)
 		}
 		for version, want := range map[string]string{"2026.12.3-play": "2026.12.3-play", "": "unknown", "Ann's phone": "unknown"} {
 			other := newSidecarSupportFormViewController(forms.ownerCtx, &testShownMember{}, forms, version)
-			connect.AssertEqual(t, other.GetSnapshot().Attached, "start: unknown, app: "+want)
+			connect.AssertEqual(t, other.GetSnapshot().Attached, "start: unknown, app: "+sidecarSupportFormPlatform(runtime.GOOS)+" "+want)
 			other.Close()
 		}
 	})
@@ -337,7 +350,7 @@ func TestSidecarSupportFormOverTheApi(t *testing.T) {
 	if err := json.Unmarshal(requests[0].body, &args); err != nil {
 		t.Fatal(err)
 	}
-	connect.AssertEqual(t, args.Needs.Other, "Help\n\nstart: open_failed, app: 2026.12.3")
+	connect.AssertEqual(t, args.Needs.Other, "Help\n\nstart: open_failed, app: "+testSupportFormApp)
 	connect.AssertEqual(t, args.StarCount, 0)
 
 	// the server refuses: the text stays

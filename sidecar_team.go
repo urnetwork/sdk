@@ -96,6 +96,8 @@ type sidecarTeamSettings struct {
 	UsageDayCount int
 	// The admin events a page asks for when the request names none: 100. The server bounds it.
 	AdminEventPageCount int
+	// The pages of invited people's requests one read takes, 100 a page: 10, as many as a device checks at once.
+	JoinPageCount int
 	// An approved DNS host display name, in bytes.
 	MailDnsProviderNameMaxBytes int
 	// Five minutes to read the CAA disclosure. Nonpositive disables new approvals.
@@ -117,6 +119,7 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		MessageMaxByteCount:         512,
 		UsageDayCount:               1,
 		AdminEventPageCount:         100,
+		JoinPageCount:               10,
 		MailDnsProviderNameMaxBytes: 80,
 		MailPolicyReviewLifetime:    5 * time.Minute,
 		MailPolicyNameMaxBytes:      253,
@@ -166,6 +169,8 @@ const (
 	sidecarTeamPartOauthClients = "oauth_clients"
 	sidecarTeamPartDns          = "dns"
 	sidecarTeamPartSettings     = "team_settings"
+	// the invited people's requests, for those who may invite
+	sidecarTeamPartJoins = "joins"
 )
 
 // The Account and Team screens' view controller (the file's comment). Safe for concurrent use.
@@ -310,6 +315,8 @@ type sidecarTeamMember struct {
 	ServerRole string `json:"server_role,omitempty"`
 	// §7.6's JIT state: an IdP sign-in made the member, and no admin device has admitted it yet.
 	Pending bool `json:"pending,omitempty"`
+	// The member joined while every paid seat was taken, and waits for one: nothing an admin's device admits.
+	WaitingForSeat bool `json:"waiting_for_seat,omitempty"`
 	// §7.6: without SCIM, the member's access ends here unless the IdP signs it in again; 0 for none.
 	ReauthDeadlineMillis int64 `json:"reauth_deadline_millis,omitempty"`
 	// The person's own membership.
@@ -409,7 +416,7 @@ type sidecarTeamDomain struct {
 
 // A part of the state that could not be read, and why.
 type sidecarTeamUnavailable struct {
-	// network, usage, members, devices, auth_keys, oauth_clients, dns or team_settings.
+	// network, usage, members, devices, auth_keys, oauth_clients, dns, team_settings or joins.
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
@@ -991,6 +998,11 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	state.Domains = sidecarTeamDomainsOf(verified, session.domains)
 
 	self.readRoles(state, members, credential)
+	if state.Team && sidecarTeamRoleHas(state.Role, sidecarTeamActInvite) {
+		if refusal := self.readJoins(ctx, api); refusal != nil {
+			unavailable(sidecarTeamPartJoins, refusal)
+		}
+	}
 	if settings != nil {
 		// without the settings, a refused read shows none of the session's word on the IdP, SCIM or domains either:
 		// the person may no longer be an Owner or Admin
@@ -1080,11 +1092,13 @@ type sidecarTeamMembersPage struct {
 
 // One member on the server's wire. The viewer is established locally.
 type sidecarTeamServerMember struct {
-	MemberId       *Id        `json:"member_id"`
-	UserId         *Id        `json:"user_id"`
-	Email          *string    `json:"email,omitempty"`
-	Role           string     `json:"role"`
+	MemberId *Id     `json:"member_id"`
+	UserId   *Id     `json:"user_id"`
+	Email    *string `json:"email,omitempty"`
+	Role     string  `json:"role"`
+	// The member reaches nothing yet: no admin admitted it, or it waits for a seat.
 	Pending        bool       `json:"pending,omitempty"`
+	WaitingForSeat bool       `json:"waiting_for_seat,omitempty"`
 	ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
 }
 
@@ -1094,7 +1108,8 @@ func sidecarTeamMemberOf(member *sidecarTeamServerMember, memberId *Id, signedRo
 		return nil
 	}
 	bound := &sidecarTeamMember{
-		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role, Pending: member.Pending,
+		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role,
+		Pending: member.Pending && !member.WaitingForSeat, WaitingForSeat: member.WaitingForSeat,
 		Me: memberId != nil && member.MemberId.Cmp(memberId) == 0,
 	}
 	if member.Email != nil {

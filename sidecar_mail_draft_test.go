@@ -267,7 +267,7 @@ func TestMailDraftCrossesWhole(t *testing.T) {
 		key: newSidecarMailSendKey(), kind: SidecarMailComposeForward, about: "202612/M", leavesFiles: true, maybeSent: true, stage: SidecarMailOutboxNotSent,
 		form: &sidecarMailForm{
 			from: testMailSam, to: testMailRecipients("a@x.example", "b@x.example"), cc: testMailRecipients("c@x.example", ""), bcc: testMailRecipients("d@x.example", ""),
-			subject: "s", text: "t", inReplyTo: "2@x.example", references: []string{"1@x.example"},
+			subject: "s", text: "t", inReplyTo: "2@x.example", references: []string{"1@x.example"}, replySubject: "Lease",
 			missing: []string{"Lease.pdf"},
 		},
 	}
@@ -277,7 +277,7 @@ func TestMailDraftCrossesWhole(t *testing.T) {
 	}
 	back := sidecarMailSendOf(draft)
 	if back.key != send.key || back.kind != send.kind || back.about != send.about || !back.leavesFiles || !back.maybeSent || back.stage != SidecarMailOutboxDraft ||
-		!back.form.sends(send.form) || back.form.inReplyTo != "2@x.example" || !slices.Equal(back.form.references, send.form.references) {
+		!back.form.sends(send.form) || back.form.inReplyTo != "2@x.example" || back.form.replySubject != "Lease" || !slices.Equal(back.form.references, send.form.references) {
 		t.Errorf("it came back as %+v with %+v", back, back.form)
 	}
 	if _, err := sidecarMailDraftOf(&sidecarMailSend{key: "no id", form: &sidecarMailForm{}}); err == nil {

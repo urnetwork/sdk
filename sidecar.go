@@ -194,6 +194,9 @@ type Sidecar struct {
 	autoApprovals *SidecarAutoApprovals
 	redactions    *SidecarRedactions
 
+	// the tunings this app runs itself (sidecar_tuning_here.go), made with the first page that shows them
+	tunings *sidecarTuningHere
+
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses    *SidecarRemoteHarnesses
 	harnessPreferences *SidecarHarnessPreferences
@@ -338,6 +341,7 @@ func newSidecarLocal(
 	if signer, ok := presenceSigner.(sidecarBoundSigner); ok {
 		signer.bind(cancelCtx, local)
 	}
+	installSidecarMacFolders(local, hostClass)
 	searchHost.core = local
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
@@ -481,6 +485,7 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	// exported components use only sockets, mail or forwarding.
 	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
+		hostSidecarMacSchedules(local, self.hostClass)
 	}
 	names := func() []string {
 		self.stateLock.Lock()
@@ -655,6 +660,7 @@ func (self *Sidecar) Close() {
 		var storage *SidecarStorage
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
+		var tunings *sidecarTuningHere
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -673,6 +679,7 @@ func (self *Sidecar) Close() {
 			storage = self.storage
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
+			tunings = self.tunings
 			return false
 		}()
 		if alreadyClosed {
@@ -737,9 +744,13 @@ func (self *Sidecar) Close() {
 			close(self.closeDone)
 			return
 		}
+		// a tuning stops before what it runs on, so it says that the app ended it
+		tunings.cancel()
 		local.Close()
 		go func() {
 			defer self.finishClose()
+			// what a tuning paid for is written down while the core still can
+			tunings.close()
 			// the instance outlives the run loop, which seals its last writes through it
 			local.CloseAndWait(context.Background())
 			self.cancel()

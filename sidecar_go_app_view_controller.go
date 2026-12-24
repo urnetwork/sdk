@@ -67,6 +67,9 @@ type sidecarGoAppState struct {
 	faultGroups   *SidecarGoAppFaultGroupList
 	faults        sidecarWindow[SidecarGoAppFault]
 
+	// the build that waits for a yes to the download of the tools, nil for none
+	toolsAsk *sidecarGoAppToolsAsk
+
 	// what the person chose of a publish, for the question with this digest
 	choiceDigest   string
 	audienceId     string
@@ -89,6 +92,11 @@ type sidecarGoAppState struct {
 	failedId         string
 	errorId          string
 	errorText        string
+}
+
+// A build that the person asked for. Immutable.
+type sidecarGoAppToolsAsk struct {
+	addModules bool
 }
 
 type SidecarGoAppViewController struct {
@@ -116,6 +124,10 @@ type SidecarGoAppViewController struct {
 	// shows it
 	made        bool
 	stoppedMade bool
+	// the core was asked to make its compiler ready, once for each page that opens:
+	// what the person ended is not begun again
+	prepared bool
+	prepares sidecarViewSends
 }
 
 // Opens the Go app of the member signed in to api that key names: the Key of a
@@ -145,7 +157,11 @@ func newSidecarGoAppViewController(
 			state.read.hidden = SidecarReadNotAllowed
 		},
 		start: self.start,
-		stop:  self.dropReview,
+		stop: func() {
+			self.dropReview()
+			// a page that comes back asks nothing that nobody waits for any more
+			self.dropToolsAsk()
+		},
 		forget: func(state *sidecarGoAppState) {
 			if state.read.hidden != "" {
 				*state = sidecarGoAppState{read: state.read, faultGroups: NewSidecarGoAppFaultGroupList()}
@@ -237,6 +253,14 @@ func (self *SidecarGoAppViewController) settle(err error) {
 			state.stopping = false
 		}
 	})
+	if page := self.current().actable(); page != nil && !self.prepared && page.canBuild() && page.toolsByteCount() == 0 {
+		self.prepared = true
+		// the core tells of it once it has begun, and why it could not be is said by
+		// the build that meets it
+		sidecarViewSend(self.sidecarView, &self.prepares, func(ctx context.Context) (bool, error) {
+			return true, self.source.prepare(ctx, page.app.key)
+		}, func(_ bool, err error) {})
+	}
 }
 
 // The page while it can be acted on, nil else.
@@ -248,7 +272,12 @@ func (self *sidecarGoAppState) actable() *sidecarGoAppPage {
 }
 
 func (self *sidecarGoAppPage) building() bool {
-	return self.app.building || self.build != nil && self.build.phaseId != SidecarGoAppPhaseNone
+	return self.app.building || self.build != nil && self.build.phaseId != SidecarGoAppPhaseNone && !self.preparing()
+}
+
+// The app's compiler gets ready, and nobody is building.
+func (self *sidecarGoAppPage) preparing() bool {
+	return !self.app.building && self.build != nil && self.build.phaseId == SidecarGoAppPhasePrepare
 }
 
 // There is a go file to build.
@@ -331,45 +360,109 @@ func (self *SidecarGoAppViewController) DismissError() {
 }
 
 // Builds the source. The file that was built before stays until this one is
-// there.
+// there. The first build in a browser downloads its tools, so it asks before
+// (Build.AsksTools).
 func (self *SidecarGoAppViewController) Build() {
-	self.do(func() { self.build("") })
+	self.do(func() { self.build(false) })
 }
 
-// Adds the module that has the package a fault misses to the go.mod, and builds.
-// faultKey is the fault's.
-func (self *SidecarGoAppViewController) AddModule(faultKey string) {
+// Adds the module of each of Build.MissingImports to the go.mod, and builds.
+func (self *SidecarGoAppViewController) AddModules() {
 	self.do(func() {
-		rows := self.current().faults.rows
-		if i := sidecarRowIndex(rows, faultKey); 0 <= i && rows[i].MissingImport != "" {
-			self.build(rows[i].MissingImport)
+		if page := self.current().actable(); page != nil && page.build != nil && 0 < len(page.build.missingImports()) {
+			self.build(true)
 		}
 	})
 }
 
-func (self *SidecarGoAppViewController) build(addImport string) {
-	if page := self.current().actable(); page != nil && page.canBuild() {
-		self.act(SidecarGoAppDoBuild, "", func(ctx context.Context, key string) error {
-			return self.source.build(ctx, key, addImport)
-		}, nil)
+func (self *SidecarGoAppViewController) build(addModules bool) {
+	page := self.current().actable()
+	if page == nil || self.current().makingId != "" || !page.canBuild() {
+		return
+	}
+	if 0 < page.toolsByteCount() {
+		self.change(func(state *sidecarGoAppState) { state.toolsAsk = &sidecarGoAppToolsAsk{addModules: addModules} })
+		return
+	}
+	self.startBuild(addModules)
+}
+
+func (self *SidecarGoAppViewController) startBuild(addModules bool) {
+	self.act(SidecarGoAppDoBuild, "", func(ctx context.Context, key string) error {
+		return self.source.build(ctx, key, addModules)
+	}, nil)
+}
+
+// The person's yes to the download of the build tools, of the size they were
+// shown (Build.ToolsByteCount), and the build that waited for it begins. One that
+// is of another size by now is asked again with that.
+func (self *SidecarGoAppViewController) AllowTools(byteCount int64) {
+	self.do(func() {
+		state := self.current()
+		page := state.actable()
+		if page == nil || !state.asksTools() || page.toolsByteCount() != byteCount {
+			return
+		}
+		self.change(func(state *sidecarGoAppState) { state.toolsAsk = nil })
+		self.startBuild(state.toolsAsk.addModules)
+	})
+}
+
+// Their no: nothing is downloaded, and nothing is built.
+func (self *SidecarGoAppViewController) DismissTools() {
+	self.do(self.dropToolsAsk)
+}
+
+func (self *SidecarGoAppViewController) dropToolsAsk() {
+	if self.current().toolsAsk != nil {
+		self.change(func(state *sidecarGoAppState) { state.toolsAsk = nil })
 	}
 }
 
-func (self *sidecarGoAppPage) canBuild() bool {
-	return self.hasSource() && !self.building()
+// The download is still to be asked for: nothing else brought the tools since.
+func (self *sidecarGoAppState) asksTools() bool {
+	page := self.actable()
+	return self.toolsAsk != nil && self.makingId == "" && page != nil && page.canBuild() && 0 < page.toolsByteCount()
 }
 
-// Ends the build that is out.
+func (self *sidecarGoAppPage) toolsByteCount() int64 {
+	if self.build == nil {
+		return 0
+	}
+	return self.build.toolsByteCount
+}
+
+// The packages that no module of the go.mod has, in the order of the faults.
+func (self *sidecarGoAppBuild) missingImports() []string {
+	names := []string{}
+	for _, fault := range self.faults {
+		if fault.missingImport != "" && !slices.Contains(names, fault.missingImport) {
+			names = append(names, fault.missingImport)
+		}
+	}
+	return names
+}
+
+// Not while this device can't, and not before the size of what it would download
+// is known.
+func (self *sidecarGoAppPage) canBuild() bool {
+	return self.hasSource() && !self.building() && 0 <= self.toolsByteCount() && (self.build == nil || self.build.cannotBuildId == "")
+}
+
+// Ends the build that is out, or what makes the compiler ready before one. The
+// next build makes it ready then, or the next page that opens.
 func (self *SidecarGoAppViewController) CancelBuild() {
 	self.do(func() {
-		if page := self.current().actable(); page != nil && page.building() {
+		if page := self.current().actable(); page != nil && (page.building() || page.preparing()) {
 			self.act(SidecarGoAppDoCancelBuild, "", self.source.cancelBuild, nil)
 		}
 	})
 }
 
+// An engine that is too old for the compiler is too old for a Go app too.
 func (self *sidecarGoAppPage) canRun() bool {
-	return self.app.file != nil && !self.runsHere() && !self.building()
+	return self.app.file != nil && !self.runsHere() && !self.building() &&
+		(self.build == nil || self.build.cannotBuildId != SidecarGoAppCannotBuildEngine)
 }
 
 // Runs the file here. One that ran here before starts at once, and for another
@@ -824,12 +917,12 @@ func (self *SidecarGoAppViewController) showFaults(state *sidecarGoAppState) {
 		row := &SidecarGoAppFault{
 			// two faults can be at one place
 			Key:           key + "#" + strconv.Itoa(keyCounts[key]),
-			Path:          sidecarGoAppLine(fault.path),
+			Path:          sidecarViewLine(fault.path),
 			Address:       fault.address,
 			Line:          fault.line,
 			Column:        fault.column,
 			Message:       sidecarShownText(fault.message),
-			MissingImport: sidecarGoAppLine(fault.missingImport),
+			MissingImport: sidecarViewLine(fault.missingImport),
 		}
 		if !sidecarGoAppFinds(words, row.Path, row.Message) {
 			continue

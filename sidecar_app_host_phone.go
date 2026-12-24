@@ -1,7 +1,7 @@
 //go:build !ios_extension && !js
 
 // What the app's sidecar host (sidecar_app_host.go) drives on a phone: the sdk's local Sidecar, the device's sign-in and
-// one small file an instance.
+// a few small files an instance.
 
 package sdk
 
@@ -40,7 +40,14 @@ func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 		if clientId == nil || networkId == (sidecar.Id{}) {
 			return nil
 		}
-		return &sidecarAppAccount{networkId: networkId, memberId: signIn.MemberId, clientId: clientId.String(), device: device}
+		account := &sidecarAppAccount{networkId: networkId, memberId: signIn.MemberId, clientId: clientId.String(), device: device}
+		if byJwt, err := device.GetNetworkSpace().GetAsyncLocalState().GetLocalState().ParseByJwt(); err == nil {
+			account.networkName, account.team = byJwt.NetworkName, byJwt.MemberId != nil
+			if byJwt.UserId != nil {
+				account.userId = sidecar.Id(byJwt.UserId.id)
+			}
+		}
+		return account
 	})
 	return account
 }
@@ -72,13 +79,11 @@ func (self *sidecarAppPhone) ownPlace(account *sidecarAppAccount) sidecarAppPlac
 
 func (self *sidecarAppPhone) claim(account *sidecarAppAccount) (sidecarAppPlace, error) {
 	shared := sidecar.SidecarInstanceForNetwork(account.networkId)
-	backend, err := sidecar.NewSidecarOsBackend(self.stateDir(shared))
+	args, err := self.instanceArgs(shared)
 	if err != nil {
 		return sidecarAppPlace{}, err
 	}
-	memberId, err := sidecar.SidecarStateMember(&sidecar.SidecarInstanceArgs{
-		Backend: backend, KeyStore: newSidecarKeyStoreAdapter(self.keyStore), MachineId: sidecar.SidecarMachineId(), Settings: sidecar.DefaultSidecarSettings(),
-	}, account.networkId)
+	memberId, err := sidecar.SidecarStateMember(args, account.networkId)
 	switch {
 	case err == nil && memberId == account.memberId:
 		return sidecarAppPlace{instance: shared, enrolledUnder: self.enrolledUnder(shared)}, nil
@@ -156,6 +161,106 @@ func (self *sidecarAppPhone) setEnrolledUnder(instance string, clientId string) 
 	}
 }
 
+// --- the networks that were deleted (sidecar_app_host_deleted.go) ---
+
+const sidecarAppDeletedSuffix = ".deleted_network"
+
+// Where the core looks for agents' folders in a state that has no place for them. A phone's always has one.
+const sidecarAppNoWorkspaceDirectory = ""
+
+// One that doesn't read says nothing: the server's refusal of the next sign-in there would say it again.
+func (self *sidecarAppPhone) deletedNetworks() []sidecarAppDeletedNetwork {
+	records := []sidecarAppDeletedNetwork{}
+	for instance, record := range readSidecarAppFiles[sidecarAppDeletedNetwork](self, sidecarAppDeletedSuffix) {
+		if record.NetworkId == "" {
+			continue
+		}
+		record.instance = instance
+		records = append(records, record)
+	}
+	return records
+}
+
+// On the disk before anything of the state goes.
+func (self *sidecarAppPhone) keepDeletedNetwork(record sidecarAppDeletedNetwork) error {
+	return self.keepFileBeside(record.instance, sidecarAppDeletedSuffix, &record)
+}
+
+// One that can't be read is there: what it holds isn't gone.
+func (self *sidecarAppPhone) keepsState(instance string) bool {
+	_, err := os.Stat(self.stateDir(instance))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// The state in instance as the core's calls take it while no Sidecar has it.
+func (self *sidecarAppPhone) instanceArgs(instance string) (*sidecar.SidecarInstanceArgs, error) {
+	backend, err := sidecar.NewSidecarOsBackend(self.stateDir(instance))
+	if err != nil {
+		return nil, err
+	}
+	return &sidecar.SidecarInstanceArgs{
+		Backend: backend, KeyStore: newSidecarKeyStoreAdapter(self.keyStore), MachineId: sidecar.SidecarMachineId(), Settings: sidecar.DefaultSidecarSettings(),
+	}, nil
+}
+
+func (self *sidecarAppPhone) unsavedWork(ctx context.Context, record sidecarAppDeletedNetwork) (*sidecar.SidecarUnsavedWork, error) {
+	networkId, err := sidecar.ParseId(record.NetworkId)
+	if err != nil {
+		return nil, err
+	}
+	args, err := self.instanceArgs(record.instance)
+	if err != nil {
+		return nil, err
+	}
+	return sidecar.SidecarStateUnsavedWork(ctx, args, sidecarAppNoWorkspaceDirectory, networkId)
+}
+
+func (self *sidecarAppPhone) erase(record sidecarAppDeletedNetwork) error {
+	if self.keepsState(record.instance) {
+		networkId, err := sidecar.ParseId(record.NetworkId)
+		if err != nil {
+			return err
+		}
+		signIn := sidecar.SidecarSignIn{}
+		if signIn.MemberId, err = sidecar.ParseId(record.MemberId); err != nil {
+			return err
+		}
+		if record.ClientId != "" {
+			if signIn.ClientId, err = sidecar.ParseId(record.ClientId); err != nil {
+				return err
+			}
+		}
+		args, err := self.instanceArgs(record.instance)
+		if err != nil {
+			return err
+		}
+		if err := sidecar.EraseSidecarState(context.Background(), args, sidecarAppNoWorkspaceDirectory, networkId, signIn, sidecar.SidecarActConfirmed); err != nil {
+			return err
+		}
+	}
+	// the host's own files last: until here the next start of the app would go on with it
+	if err := os.Remove(self.enrolledUnderPath(record.instance)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return self.keepDeletedNetwork(sidecarAppDeletedNetwork{NetworkId: record.NetworkId, Erased: true, instance: record.instance})
+}
+
+func (self *sidecarAppPhone) signInCause(device Device) string {
+	return device.GetAuthLogoutCause()
+}
+
+// A logout listener of a function.
+type sidecarAppLogoutListener func()
+
+// See AuthLogoutListener.
+func (self sidecarAppLogoutListener) AuthLogout() {
+	self()
+}
+
+func (self *sidecarAppPhone) followSignIn(device Device, ended func(cause string)) Sub {
+	return device.AddAuthLogoutListener(sidecarAppLogoutListener(func() { ended(device.GetAuthLogoutCause()) }))
+}
+
 func (self *sidecarAppPhone) checkDeviceClock(device Device) {
 	if clock, ok := device.(interface{ CheckClock() }); ok {
 		clock.CheckClock()
@@ -202,6 +307,11 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		core.closed = local.Closed()
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
+	core.logUnread = self.owner.logUnread()
+	if core.waitingBy == SidecarWaitingRemoved && core.stateId != SidecarAppHostRevoked {
+		// the log says so before the core has verified it, which takes keys that never come
+		core.stateId, core.reasonId = SidecarAppHostRevoked, ""
+	}
 	if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
 		core.sidecarId = sidecarId.String()
 	}
@@ -226,6 +336,10 @@ func (self *sidecarAppLocal) enroll(device Device, answer func(*SidecarResult, e
 
 func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
 	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
+}
+
+func (self *sidecarAppLocal) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	self.owner.signOut(deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
 }
 
 func (self *sidecarAppLocal) use(answer func(*SidecarResult, error)) {
@@ -271,8 +385,17 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 		// it ends a cloud sign-in that is under way
 		self.owner.CloudSetup().SetCloudKeyHost(services.cloudKeyHost)
 	}
+	if services.goAppEngines != served.goAppEngines {
+		self.owner.SetGoAppEngineHost(services.goAppEngines)
+	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
+	}
+}
+
+func (self *sidecarAppLocal) askLog() {
+	if local, _ := self.owner.backends(); local != nil {
+		local.AskNetworkLog()
 	}
 }
 

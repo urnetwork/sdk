@@ -39,8 +39,8 @@ const (
 	SidecarCodeInvalidArgument = "INVALID_ARGUMENT"
 	// No item of that id waits for this device: it was decided elsewhere, closed, or never listed here.
 	SidecarCodeApprovalUnknown = "APPROVAL_UNKNOWN"
-	// The request that waits under that id is not the one the call names as shown, or the call names none: nothing was
-	// signed, and GetPending has the request as it is now.
+	// The request that waits under that id is not the one the call names as shown, or the call names none, or this device
+	// can no longer show all of it: nothing was signed, and GetPending has the request as it is now, with the reason.
 	SidecarCodeApprovalChanged = "APPROVAL_CHANGED"
 	// This Sidecar decided the item already, or is deciding it: each item takes one decision (§16.8).
 	SidecarCodeApprovalDecided = "APPROVAL_DECIDED"
@@ -91,11 +91,17 @@ const (
 	SidecarDeviceRevoked = "revoked"
 )
 
-// PreviewRevokeDevice's reasons, SidecarRevoke's own (§7.9).
+// PreviewRevokeDevice's reasons, SidecarRevoke's own (§7.9). Their names are the log's, not the person's words: a
+// device that is lost or stolen goes as SidecarRevokeCompromise.
 const (
-	SidecarRevokeLost       = "lost"
+	// The ordinary removal, of a device the person still has. What it signed before still counts.
+	SidecarRevokeLost = "lost"
+	// What it did since the person last had it no longer counts.
 	SidecarRevokeCompromise = "compromise"
 )
+
+// SidecarDevice.RevokeReason of a device that signed out, or that an admin or a cleanup removed the ordinary way.
+const sidecarRevokedRemoved = "removed"
 
 // One of this member's admitted devices (§5.4's MemberDevice). json in the C ABI and js.
 type SidecarDevice struct {
@@ -113,6 +119,9 @@ type SidecarDevice struct {
 	CanApprove bool `json:"can_approve,omitempty"`
 	// live, pending (suspended while its revocation awaits cosigns), parked, stale or revoked.
 	State string `json:"state"`
+	// Why a revoked one was: SidecarRevokeLost, removed, SidecarRevokeCompromise, unpaired or reaped. Empty for one
+	// that stands, and where the log or an older daemon doesn't say.
+	RevokeReason string `json:"revoke_reason,omitempty"`
 	// In unix milliseconds; 0 for none known.
 	AdmittedMillis int64 `json:"admitted_millis,omitempty"`
 	// Its newest leaf change this device shows, in unix milliseconds; 0: none seen.

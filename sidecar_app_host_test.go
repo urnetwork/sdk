@@ -54,6 +54,11 @@ type testAppDevice struct {
 	networkId string
 	memberId  string
 	clientId  string
+	// who they are in their own account's network, "" for a sign-in that says nothing of it
+	userId string
+	// a team member's sign-in, and what the network is called
+	team        bool
+	networkName string
 }
 
 func newTestAppDevice() *testAppDevice {
@@ -92,6 +97,8 @@ type testAppRole struct {
 	closed  func()
 	// it has work that its end would cut
 	working bool
+	// each sign-out it was asked for, which the test answers
+	signOuts []func(*SidecarResult, error)
 }
 
 func (self *testAppRole) call(call string) {
@@ -161,6 +168,11 @@ func (self *testAppRole) unlock(answer func(*SidecarResult, error)) {
 	self.platform.set(func() { self.unlocks = append(self.unlocks, answer) })
 }
 
+func (self *testAppRole) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	self.call(fmt.Sprintf("sign-out:%t:%t", deleteStorage, keepUnreadableStorage))
+	self.platform.set(func() { self.signOuts = append(self.signOuts, answer) })
+}
+
 func (self *testAppRole) use(answer func(*SidecarResult, error)) {
 	self.call("use")
 	self.platform.set(func() { self.uses = append(self.uses, answer) })
@@ -179,6 +191,10 @@ func (self *testAppRole) setForwardingDevice(device Device) {
 
 func (self *testAppRole) serve(services sidecarAppServices) {
 	self.platform.set(func() { self.served = services })
+}
+
+func (self *testAppRole) askLog() {
+	self.call("log")
 }
 
 func (self *testAppRole) checkClock() {
@@ -242,6 +258,25 @@ type testAppPlatform struct {
 	// how far the phone's clock is ahead of the timers, which stand still while the OS holds the process
 	held time.Duration
 	over bool
+	// why the server ended each device's sign-in, and who listens for it
+	causes  map[Device]string
+	follows map[Device][]func(cause string)
+	// each erase the host asked for, which the test answers
+	erases []*testAppErase
+	// what it counts of unsaved work, and how often it was asked
+	unsaved      *sidecar.SidecarUnsavedWork
+	unsavedErr   error
+	countedCount int
+	// what going on with a sign-out finds, and how often it did
+	signOutEnded   bool
+	finishErr      error
+	finishedCount  int
+	keepSignOutErr error
+}
+
+type testAppErase struct {
+	record sidecarAppDeletedNetwork
+	answer chan error
 }
 
 func (self *testAppPlatform) set(change func()) {
@@ -262,6 +297,7 @@ func (self *testAppPlatform) account(device Device) *sidecarAppAccount {
 	}
 	return &sidecarAppAccount{
 		networkId: testAppId(signedIn.networkId), memberId: testAppId(signedIn.memberId), clientId: signedIn.clientId, device: device,
+		networkName: signedIn.networkName, team: signedIn.team, userId: testAppId(signedIn.userId),
 	}
 }
 
@@ -316,6 +352,106 @@ func (self *testAppPlatform) open(account *sidecarAppAccount, instance string, k
 func (self *testAppPlatform) setEnrolledUnder(instance string, clientId string) {
 	self.set(func() { self.enrolledCount += 1 })
 	self.phone.setEnrolledUnder(instance, clientId)
+}
+
+func (self *testAppPlatform) signInCause(device Device) (cause string) {
+	self.set(func() { cause = self.causes[device] })
+	return
+}
+
+func (self *testAppPlatform) followSignIn(device Device, ended func(cause string)) Sub {
+	self.set(func() {
+		if self.follows == nil {
+			self.follows = map[Device][]func(cause string){}
+		}
+		self.follows[device] = append(self.follows[device], ended)
+	})
+	return newSub(func() { self.set(func() { delete(self.follows, device) }) })
+}
+
+// The server ends the device's sign-in with cause, and whoever follows it hears so.
+func (self *testAppPlatform) ends(device Device, cause string) {
+	var follows []func(cause string)
+	self.settledSet(func() {
+		if self.causes == nil {
+			self.causes = map[Device]string{}
+		}
+		self.causes[device] = cause
+		follows = self.follows[device]
+	})
+	for _, ended := range follows {
+		ended(cause)
+	}
+	synctest.Wait()
+}
+
+func (self *testAppPlatform) deletedNetworks() []sidecarAppDeletedNetwork {
+	return self.phone.deletedNetworks()
+}
+
+func (self *testAppPlatform) keepDeletedNetwork(record sidecarAppDeletedNetwork) error {
+	return self.phone.keepDeletedNetwork(record)
+}
+
+func (self *testAppPlatform) keepsState(instance string) bool {
+	return self.phone.keepsState(instance)
+}
+
+func (self *testAppPlatform) signOuts() []sidecarAppSignOutRecord {
+	return self.phone.signOuts()
+}
+
+func (self *testAppPlatform) keepSignOut(record sidecarAppSignOutRecord) error {
+	if self.keepSignOutErr != nil {
+		return self.keepSignOutErr
+	}
+	return self.phone.keepSignOut(record)
+}
+
+func (self *testAppPlatform) dropSignOut(instance string) error {
+	return self.phone.dropSignOut(instance)
+}
+
+func (self *testAppPlatform) finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error) {
+	self.set(func() {
+		self.finishedCount += 1
+		ended, err = self.signOutEnded, self.finishErr
+	})
+	return
+}
+
+// How often it went on with a sign-out.
+func (self *testAppPlatform) finished() (count int) {
+	self.settledSet(func() { count = self.finishedCount })
+	return
+}
+
+func (self *testAppPlatform) unsavedWork(ctx context.Context, record sidecarAppDeletedNetwork) (unsaved *sidecar.SidecarUnsavedWork, err error) {
+	self.set(func() {
+		self.countedCount += 1
+		unsaved, err = self.unsaved, self.unsavedErr
+	})
+	return
+}
+
+func (self *testAppPlatform) erase(record sidecarAppDeletedNetwork) error {
+	erase := &testAppErase{record: record, answer: make(chan error, 1)}
+	self.set(func() {
+		if self.over {
+			erase.answer <- errors.New("the test is over")
+		}
+		self.erases = append(self.erases, erase)
+	})
+	if err := <-erase.answer; err != nil {
+		return err
+	}
+	return self.phone.keepDeletedNetwork(sidecarAppDeletedNetwork{NetworkId: record.NetworkId, Erased: true, instance: record.instance})
+}
+
+// The erases the host asked for so far.
+func (self *testAppPlatform) erased() (erases []*testAppErase) {
+	self.settledSet(func() { erases = slices.Clone(self.erases) })
+	return
 }
 
 func (self *testAppPlatform) checkDeviceClock(device Device) {
@@ -473,6 +609,12 @@ func testSidecarAppHost(t *testing.T, test func(t *testing.T, host *testAppHost)
 			for _, open := range platform.opens {
 				select {
 				case open.answer <- testAppOpened{err: errors.New("the test is over")}:
+				default:
+				}
+			}
+			for _, erase := range platform.erases {
+				select {
+				case erase.answer <- errors.New("the test is over"):
 				default:
 				}
 			}
@@ -1940,6 +2082,18 @@ func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
 		core.waitingBy = SidecarWaitingByAdmin
 		role.saysAll(core)
 		connect.AssertEqual(t, host.state(), "waiting admin")
+		// its code let it in, and another device removed it before it was used
+		core.stateId, core.waitingBy = "revoked", SidecarWaitingRemoved
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting removed")
+		_, answer := host.platform.guestRead()
+		answer(false, nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, SidecarAppHostActSignInAgain)
+		core.waiting, core.waitingBy = false, ""
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "revoked")
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+		core.stateId, core.waiting = "offline", true
 		// nobody started the network after all
 		core.start = SidecarNetworkStartAbsent
 		role.saysAll(core)
@@ -1947,6 +2101,54 @@ func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
 		core.start, core.waiting, core.stateId = "", false, "online"
 		role.saysAll(core)
 		connect.AssertEqual(t, host.state(), "online")
+	})
+}
+
+// A device that never read its network's log can't say where it stands: it is starting, for a while.
+func TestSidecarAppHostThatNeverReadItsLog(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		core := newTestAppCore(testAppMemberId, "online", "")
+		core.parentClientId, core.logUnread = testAppClientId, true
+		host.SetForeground(true)
+		role := host.openedWith(core)
+		role.called()
+		connect.AssertEqual(t, host.state(), "starting")
+		time.Sleep(sidecarAppLogWait - time.Second)
+		connect.AssertEqual(t, host.state(), "starting")
+		// more of the same starts no wait over
+		role.saysAll(core)
+		time.Sleep(time.Second)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		connect.AssertEqual(t, role.called(), "")
+
+		host.Retry()
+		connect.AssertEqual(t, host.state(), "starting")
+		connect.AssertEqual(t, role.called(), "log")
+		host.SetOffline(true)
+		time.Sleep(sidecarAppLogWaitOffline)
+		connect.AssertEqual(t, host.state(), "unavailable no_connection")
+		host.SetOffline(false)
+		connect.AssertEqual(t, host.state(), "starting")
+
+		// it was read: what it says stands, whatever the wait came to
+		core.logUnread, core.waiting = false, true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting")
+		core.waiting = false
+		role.saysAll(core)
+		time.Sleep(sidecarAppLogWait)
+		connect.AssertEqual(t, host.state(), "online")
+
+		// the person comes back to another wait
+		core.logUnread = true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "starting")
+		time.Sleep(sidecarAppLogWait)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		host.SetForeground(false)
+		host.SetForeground(true)
+		connect.AssertEqual(t, host.state(), "starting")
 	})
 }
 
