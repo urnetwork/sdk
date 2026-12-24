@@ -404,6 +404,28 @@ func testStorageBarKind(t *testing.T, answer string) string {
 	return bar.Kind
 }
 
+// A store's whole move up on an Owner's other device, whose own store is the hosted one by the middle of it: the bar goes on
+// from its holder's list until the holder says Done (DESIGN-UI ST1), and another person's device shows none.
+func TestSidecarStorageBarOfAMoveUpItsHolderReports(t *testing.T) {
+	status := &SidecarStorageStatus{Mode: SidecarStorageStoreHosted}
+	move := testStorageBarMigration(SidecarStorageStoreNetwork, string(sidecar.SidecarMigrationRunning),
+		testStorageBarRepo("moved", sidecar.SidecarMigrationStepFreed, 100), testStorageBarRepo("waits", sidecar.SidecarMigrationStepCopied, 200))
+	move.Reason, move.HeldElsewhere, move.SourceName = "upgrade", true, "nas"
+	move.Destination, move.DestinationName = SidecarStorageStoreHosted, ""
+	migrations := []*SidecarMigration{move}
+	if kind := testStorageBarKind(t, testStorageBarOf(status, migrations, true, 10)); kind != sidecarStorageBarMoving {
+		t.Errorf("an Owner's phone in the middle of the move shows %q", kind)
+	}
+	if kind := testStorageBarKind(t, testStorageBarOf(status, migrations, false, 10)); kind != sidecarStorageBarNone {
+		t.Errorf("a member's phone in the middle of the move shows %q", kind)
+	}
+	move.State = string(sidecar.SidecarMigrationDone)
+	move.Repos.getAll()[1].Step = string(sidecar.SidecarMigrationStepFreed)
+	if kind := testStorageBarKind(t, testStorageBarOf(status, migrations, true, 10)); kind != sidecarStorageBarNone {
+		t.Errorf("once the holder says Done the phone shows %q", kind)
+	}
+}
+
 // ST1's count over the migrations: what is still in the source, a move's progress against its whole, skipped repos
 // until a later migration frees them, the newest of a kind, and no line for the write queue alone.
 func TestSidecarStorageBarCountsWhatIsStillInTheSource(t *testing.T) {
