@@ -187,7 +187,9 @@ const (
 )
 
 type sidecarDeskStatus struct {
-	enabled     bool
+	enabled bool
+	// the network itself says that mail is off, which not enabled alone does not
+	off         bool
 	storageFull bool
 	// this device receives mail, and what it receives is served
 	receiving bool
