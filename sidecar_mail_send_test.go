@@ -446,6 +446,8 @@ func TestSendCopyText(t *testing.T) {
 			want: "Didn't send to plain.example: its mail server can't be authenticated, so an active URnetwork edge could read the message."},
 		{domain: &SidecarSendDomain{Domain: "plain.example", Outcome: SidecarSendOutcomeFailed},
 			want: "Couldn't send to plain.example."},
+		{domain: &SidecarSendDomain{Domain: "plain.example", Outcome: SidecarSendOutcomeUnconfirmed},
+			want: "We can't tell whether plain.example took this mail. Check with the recipient before you send it again: it could arrive twice."},
 		{domain: &SidecarSendDomain{Domain: "plain.example", Outcome: SidecarSendOutcomeUnknown}},
 	} {
 		got := ""
@@ -477,7 +479,7 @@ func TestSendCopyNamesNoIndexer(t *testing.T) {
 		}
 	}
 	result := &sidecar.SmtpSendResult{}
-	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeCancelled+1; kind += 1 {
+	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeUnconfirmed+1; kind += 1 {
 		for _, level := range []sidecar.SmtpTlsLevel{sidecar.SmtpTlsLevelUnreached, sidecar.SmtpTlsLevelDane, sidecar.SmtpTlsLevelUnauthenticated} {
 			result.Domains = append(result.Domains, &sidecar.SmtpDomainOutcome{
 				Domain: "plain.example", Mode: sidecar.SmtpModeData, ByteCount: testSendByteCount, CapByteCount: testSendCapByteCount,

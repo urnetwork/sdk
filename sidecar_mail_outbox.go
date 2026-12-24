@@ -70,6 +70,9 @@ const (
 	SidecarMailOutcomeTlsRefused = "tls_refused"
 	SidecarMailOutcomeFailed     = "failed"
 	SidecarMailOutcomeCancelled  = "cancelled"
+	// the domain's mail server got the whole mail and its answer never came: it may
+	// have arrived or not, and nothing sends it again by itself
+	SidecarMailOutcomeUnconfirmed = "unconfirmed"
 	// What an app draws of a queued one (SidecarMailSentDomain.Outcome), by who sends
 	// it: queued where a computer of the member's does, needs_computer where none
 	// can, and unknown where that is not known

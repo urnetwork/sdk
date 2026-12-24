@@ -366,7 +366,7 @@ func TestMailComposeOnTheCore(t *testing.T) {
 		{SidecarMailOutcomeDeferred, SidecarSendOutcomeDeferred}, {SidecarMailOutcomeTooLarge, SidecarSendOutcomeTooLarge},
 		{SidecarMailOutcomeRefused, SidecarSendOutcomeRefused}, {SidecarMailOutcomeTlsRefused, SidecarSendOutcomeTlsRefused},
 		{SidecarMailOutcomeFailed, SidecarSendOutcomeFailed}, {SidecarMailOutcomeCancelled, SidecarSendOutcomeCancelled},
-		{SidecarMailOutcomeUnknown, SidecarSendOutcomeUnknown},
+		{SidecarMailOutcomeUnconfirmed, SidecarSendOutcomeUnconfirmed}, {SidecarMailOutcomeUnknown, SidecarSendOutcomeUnknown},
 		{sidecarDeskPredictionOk, SidecarSendPredictionOk}, {sidecarDeskPredictionTooLarge, SidecarSendPredictionTooLarge},
 		{sidecarDeskPredictionUnknown, SidecarSendPredictionUnknown},
 	} {
