@@ -20,8 +20,19 @@ type sidecarComputeDisclosureReview struct {
 	locale   string
 }
 
-func (self *sidecarComputePlansCoreSource) disclosure(ctx context.Context, member sidecarComputeMember, provider string, version int64) (*sidecarComputeDisclosure, error) {
-	review, err := self.owner.openPersonalDisclosureReview(member.api, member.networkId, member.memberId, member.generation, member.locale)
+func (self *sidecarComputePlansCoreSource) disclosure(ctx context.Context, provider string, version int64) (*sidecarComputeDisclosure, error) {
+	// the member this source opened for, on the enrollment of now: the review
+	// refuses anyone else
+	signedIn, ok := self.signedIn.(*sidecarViewSignedIn)
+	if !ok {
+		return nil, errSidecarDisclosureSignInChanged
+	}
+	who := signedIn.person
+	if err := (&sidecarDisclosuresCoreSource{owner: self.owner, api: self.api, who: who}).signedIn(ctx); err != nil {
+		return nil, err
+	}
+	review, err := self.owner.openPersonalDisclosureReview(
+		self.api, who.networkId.String(), who.memberId.String(), self.generation(), self.owner.disclosureMemoryOf().localeNow())
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +52,9 @@ func (self *sidecarComputePlansCoreSource) disclosure(ctx context.Context, membe
 }
 
 // The row of the disclosure the start names: at that version, one that asks,
-// and one this person can still acknowledge for themselves.
+// and one this person can still acknowledge for themselves. An acknowledgment
+// the core could not read has no scope. It is not a changed text: the person
+// reads it, and accepting it again changes nothing if it was already accepted.
 func sidecarComputeDisclosureRow(list string, id string, version int64) (*sidecar.ComputeDisclosureView, error) {
 	disclosures := &sidecar.ComputeDisclosureList{}
 	if err := json.Unmarshal([]byte(list), disclosures); err != nil {
@@ -59,8 +72,10 @@ func sidecarComputeDisclosureRow(list string, id string, version int64) (*sideca
 			found = row
 		}
 	}
-	if found == nil || !found.Asks || int64(found.Version) != version || found.Scope != "person" || found.Version <= found.Acknowledged ||
-		found.AsksText == "" || found.Summary == "" {
+	if found == nil || !found.Asks || int64(found.Version) != version || found.AsksText == "" || found.Summary == "" {
+		return nil, sidecar.ErrDisclosureChanged
+	}
+	if found.Scope != "" && (found.Scope != sidecar.ComputeDisclosureScopePerson || found.Version <= found.Acknowledged) {
 		return nil, sidecar.ErrDisclosureChanged
 	}
 	return found, nil

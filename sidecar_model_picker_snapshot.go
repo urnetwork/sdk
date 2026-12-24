@@ -125,6 +125,10 @@ type SidecarModelRow struct {
 	// a SidecarModelGroup* value
 	Group string `json:"group"`
 	Name  string `json:"name"`
+	// under the title, a line each, wrapped and never cut: the catalog's name of
+	// each model of the row in the order that they run, none when the title says
+	// it. Privacy and the price come after them, on a line of their own
+	FullNames *StringList `json:"full_names"`
 	// a pair's two, and whether the second advises the first or stands in for it
 	Worker string `json:"worker"`
 	Mentor string `json:"mentor"`
@@ -189,7 +193,10 @@ func NewSidecarModelRowList() *SidecarModelRowList {
 
 // One model of a combination, with what the person is told of it.
 type SidecarModelMember struct {
-	Name         string `json:"name"`
+	Name string `json:"name"`
+	// the catalog's name whole, on a line of its own with its own Copy: what `ur
+	// models set` and the gateway take. "" only for a session, which has none
+	FullName     string `json:"full_name"`
 	Provider     string `json:"provider"`
 	ProviderName string `json:"provider_name"`
 	Label        string `json:"label"`
@@ -254,12 +261,14 @@ func NewSidecarModelCellList() *SidecarModelCellList {
 
 // Another provider's same model, which the calls may go to.
 type SidecarModelAlternate struct {
-	Key          string `json:"key"`
-	Name         string `json:"name"`
-	ProviderName string `json:"provider_name"`
-	Price        string `json:"price"`
-	Disclosure   string `json:"disclosure"`
-	On           bool   `json:"on"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	// as SidecarModelRow's. The provider is the row's title: the model is the same
+	FullNames    *StringList `json:"full_names"`
+	ProviderName string      `json:"provider_name"`
+	Price        string      `json:"price"`
+	Disclosure   string      `json:"disclosure"`
+	On           bool        `json:"on"`
 }
 
 type SidecarModelAlternateList struct {
@@ -412,10 +421,10 @@ func (self *sidecarModelPickerState) snapshot(version int64, held *sidecarModelP
 	snapshot.Baseline = sidecarShownText(list.picker.Baseline)
 	snapshot.PickKey = self.pick(list.picker)
 	if entry := list.picker.Entry(snapshot.PickKey); entry != nil {
-		snapshot.PickName = sidecarShownText(entry.Name)
+		snapshot.PickName = sidecarModelRowName(entry)
 	}
 	if own := sidecarModelOwn(list.picker); own != nil {
-		snapshot.OwnName = sidecarShownText(own.Name)
+		snapshot.OwnName = sidecarModelRowName(own)
 	}
 	for _, search := range list.search {
 		snapshot.Search.Add(&SidecarModelSearchRow{
@@ -426,7 +435,7 @@ func (self *sidecarModelPickerState) snapshot(version int64, held *sidecarModelP
 	if confirm := self.confirm; confirm != nil {
 		if entry := self.entry(confirm.task, confirm.id); entry != nil {
 			snapshot.Confirm = &SidecarModelReview{
-				Key: confirm.id, Revision: confirm.revision, Changed: confirm.changed, Name: sidecarShownText(entry.Name),
+				Key: confirm.id, Revision: confirm.revision, Changed: confirm.changed, Name: sidecarModelRowName(entry),
 				Price: sidecarShownText(entry.Price), Privacy: sidecarShownText(entry.Privacy), Members: sidecarModelMembersOf(entry),
 			}
 		}
@@ -490,7 +499,7 @@ func (self *sidecarModelPickerState) sources() *SidecarModelTagSourceList {
 // A row as the app draws it, without its version.
 func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sidecar.InferPickerRow, now time.Time) *SidecarModelRow {
 	row := &SidecarModelRow{
-		Key: entry.Id, Revision: sidecarModelRevision(entry), Group: sidecarModelGroupOf(entry), Name: sidecarShownText(entry.Name), Role: entry.Role,
+		Key: entry.Id, Revision: sidecarModelRevision(entry), Group: sidecarModelGroupOf(entry), Name: sidecarModelRowName(entry), FullNames: sidecarModelRowFullNames(entry), Role: entry.Role,
 		Price: sidecarShownText(entry.Price), Privacy: sidecarShownText(entry.Privacy), InputNanoUsdPerMillion: -1, OutputNanoUsdPerMillion: -1,
 		Local: entry.Local, Free: entry.Free, Own: entry.Own, LabelSigned: sidecarModelSigned(entry),
 		Why: sidecarShownText(entry.Why), WhyId: sidecarModelWhyOf(picker, entry), Rank: entry.Rank, Picked: entry.Id == self.pick(picker),
@@ -498,7 +507,7 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 		CanPick: sidecarModelPickable(entry) && !self.done(), Reason: sidecarShownText(entry.Disabled),
 	}
 	if entry.Mentor != nil {
-		row.Mentor = sidecarShownText(entry.Mentor.Name)
+		row.Mentor = sidecarModelShownName(entry.Mentor, "")
 	}
 	for _, member := range []*sidecar.InferModelsEntry{entry.Worker, entry.Mentor} {
 		if member != nil && member.DisclosureLine != "" {
@@ -509,7 +518,7 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 	if worker == nil {
 		return row
 	}
-	row.Worker, row.Holder = sidecarShownText(worker.Name), sidecarShownText(worker.HolderLine)
+	row.Worker, row.Holder = sidecarModelShownName(worker, ""), sidecarShownText(worker.HolderLine)
 	row.Provider, row.ProviderName, row.Label = worker.Provider, sidecarShownText(sidecarModelProviderName(worker.Provider)), string(worker.Label)
 	if 1 < len(worker.Efforts) {
 		for _, effort := range worker.Efforts {
@@ -671,8 +680,12 @@ func sidecarModelMembersOf(entry *sidecar.InferPickerRow) *SidecarModelMemberLis
 	members := NewSidecarModelMemberList()
 	for _, member := range []*sidecar.InferModelsEntry{entry.Worker, entry.Mentor} {
 		if member != nil {
+			fullName := ""
+			if member.Attached == nil {
+				fullName = sidecarShownText(member.Name)
+			}
 			members.Add(&SidecarModelMember{
-				Name: sidecarShownText(member.Name), Provider: member.Provider, ProviderName: sidecarShownText(sidecarModelProviderName(member.Provider)),
+				Name: sidecarModelShownName(member, ""), FullName: fullName, Provider: member.Provider, ProviderName: sidecarShownText(sidecarModelProviderName(member.Provider)),
 				Label: string(member.Label), LabelSigned: member.Signed, Disclosure: sidecarShownText(member.DisclosureLine),
 				Harness: string(member.HarnessStrength), HarnessMeasured: member.Measured, HarnessMeasuredOn: sidecarShownText(member.MeasuredOn),
 			})
@@ -706,7 +719,7 @@ func (self *sidecarModelPickerState) combination(picker *sidecar.InferPicker, en
 				cell.Absent = true
 			}
 			if own := sidecarModelOwn(list.picker); own != nil && own.Id != entry.Id {
-				cell.OwnName, cell.OwnTag = sidecarShownText(own.Name), sidecarModelTagOf(own)
+				cell.OwnName, cell.OwnTag = sidecarModelRowName(own), sidecarModelTagOf(own)
 			}
 		case list != nil && list.read.failed:
 			cell.State = SidecarReadFailed
@@ -719,7 +732,7 @@ func (self *sidecarModelPickerState) combination(picker *sidecar.InferPicker, en
 	}
 	for _, other := range self.alternates(entry) {
 		combination.Alternates.Add(&SidecarModelAlternate{
-			Key: other.Id, Name: sidecarShownText(other.Name), ProviderName: sidecarShownText(sidecarModelProviderName(other.Worker.Provider)),
+			Key: other.Id, Name: sidecarModelRowName(other), FullNames: sidecarModelRowFullNames(other), ProviderName: sidecarShownText(sidecarModelProviderName(other.Worker.Provider)),
 			Price: sidecarShownText(other.Price), Disclosure: sidecarShownText(other.Worker.DisclosureLine), On: slices.Contains(named, other.Id),
 		})
 	}

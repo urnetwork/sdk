@@ -29,6 +29,7 @@ import (
 // view's goroutine.
 type sidecarSkillGetSource interface {
 	sidecarViewMember
+	sidecarInstallSource
 	featured(ctx context.Context) ([]byte, error)
 	installed(ctx context.Context, name string) ([]byte, error)
 	// the core's review of a source, and of a file at a path
@@ -117,6 +118,9 @@ type SidecarSkillGetSnapshot struct {
 	Link     string `json:"link"`
 	CanLink  bool   `json:"can_link"`
 	LinkFits bool   `json:"link_fits"`
+	// SidecarInstallNotYet, or "". Then a skill of the release can be read, and the
+	// sentence stands where the link, the price and the review would
+	InstallState string `json:"install_state"`
 	// the name of what is copied, "" for no copy
 	CopyOf string `json:"copy_of"`
 
@@ -133,15 +137,16 @@ type SidecarSkillGetSnapshot struct {
 
 // The snapshot's state. Immutable.
 type sidecarSkillGetState struct {
-	read    sidecarRead
-	skill   *SidecarSkill
-	link    string
-	copyOf  string
-	preview *SidecarSkillPreview
-	fields  []*SidecarSkillField
-	changed bool
-	review  sidecarReviewState[SidecarSkillPreview]
-	receipt *SidecarSkillReceipt
+	read         sidecarRead
+	installState string
+	skill        *SidecarSkill
+	link         string
+	copyOf       string
+	preview      *SidecarSkillPreview
+	fields       []*SidecarSkillField
+	changed      bool
+	review       sidecarReviewState[SidecarSkillPreview]
+	receipt      *SidecarSkillReceipt
 }
 
 // What a page is opened for.
@@ -218,10 +223,6 @@ func newSidecarSkillGetViewController(
 	if target.isCopy {
 		state.copyOf = target.name
 	}
-	if target.name == "" {
-		// nothing to read before the source itself
-		state.read.answer(false)
-	}
 	self.sidecarView = newSidecarView(ownerCtx, viewSettings, state, sidecarViewHooks[sidecarSkillGetState]{
 		member: source,
 		left: func(state *sidecarSkillGetState) {
@@ -235,6 +236,11 @@ func newSidecarSkillGetViewController(
 		readOf: func(state *sidecarSkillGetState) *sidecarRead { return &state.read },
 		read:   self.readTarget,
 		set:    self.setTarget,
+		done: func(err error) {
+			if err == nil {
+				self.reviewGiven()
+			}
+		},
 	}
 	self.reviewer = newSidecarReviewer(self.sidecarView, sidecarReviewerConfig[sidecarSkillGetState, SidecarSkillPreview]{
 		settings:    settings,
@@ -255,7 +261,7 @@ func (self *SidecarSkillGetViewController) GetSnapshot() *SidecarSkillGetSnapsho
 	state, version, _ := self.since(0)
 	snapshot := &SidecarSkillGetSnapshot{
 		Version: version, Read: state.read.snapshot(), Skill: state.skill, Link: state.link, CanLink: self.target.name == "" && self.target.path == "",
-		LinkFits: sidecarSkillLinkFits(state.link), CopyOf: state.copyOf, Preview: state.preview, Fields: NewSidecarSkillFieldList(), Changed: state.changed,
+		LinkFits: sidecarSkillLinkFits(state.link), InstallState: state.installState, CopyOf: state.copyOf, Preview: state.preview, Fields: NewSidecarSkillFieldList(), Changed: state.changed,
 		Receipt: state.receipt,
 	}
 	snapshot.Fields.addAll(state.fields...)
@@ -270,17 +276,22 @@ func sidecarSkillLinkFits(link string) bool {
 
 // Whether the source can be reviewed with what is typed.
 func (self *SidecarSkillGetViewController) isWhole(state *sidecarSkillGetState) bool {
-	return state.read.answered && (self.target.name != "" || self.target.path != "" || sidecarSkillLinkFits(state.link)) &&
+	return state.read.answered && state.installState == "" && (self.target.name != "" || self.target.path != "" || sidecarSkillLinkFits(state.link)) &&
 		!slices.ContainsFunc(state.fields, func(field *SidecarSkillField) bool { return !field.Fits })
 }
 
 func (self *SidecarSkillGetViewController) start() {
 	self.reviewer.start()
-	switch state := self.current(); {
-	case !state.read.answered:
-		self.reader.ask(false)
-	case state.preview == nil && !state.review.reviewing && state.review.problem == "" && self.target.name == "" && self.isWhole(state):
-		// a link or a file that was given is read at once
+	if self.current().read.answered {
+		self.reviewGiven()
+		return
+	}
+	self.reader.ask(false)
+}
+
+// Reads a link or a file that was given at once.
+func (self *SidecarSkillGetViewController) reviewGiven() {
+	if state := self.current(); state.preview == nil && !state.review.reviewing && state.review.problem == "" && self.target.name == "" && self.isWhole(state) {
 		self.reviewer.ask()
 	}
 }
@@ -298,11 +309,18 @@ func (self *SidecarSkillGetViewController) Refresh() {
 }
 
 func (self *SidecarSkillGetViewController) readTarget(ctx context.Context) (*sidecarSkillGetTargetRead, error) {
+	installState := readSidecarInstallState(ctx, self.sidecarView, self.source, func(state *sidecarSkillGetState, installState string) {
+		state.installState = installState
+	})
+	if self.target.name == "" {
+		// a link or a file: nothing to read before the source itself
+		return &sidecarSkillGetTargetRead{}, nil
+	}
 	if !self.target.isFeatured {
 		original, err := self.readInstalled(ctx, self.target.name)
 		return &sidecarSkillGetTargetRead{original: original}, err
 	}
-	skills, err := readSidecarSkills(ctx, self.source)
+	skills, err := readSidecarSkills(ctx, self.source, installState)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +329,7 @@ func (self *SidecarSkillGetViewController) readTarget(ctx context.Context) (*sid
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
 	read := &sidecarSkillGetTargetRead{skill: skills[i]}
-	if self.target.isCopy {
+	if self.target.isCopy && installState == "" {
 		// the values of the release's, as its own review has them
 		preview, err := self.detect(ctx, sidecarSkillRequestOf(self.target.name))
 		if err != nil {

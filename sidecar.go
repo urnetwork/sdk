@@ -348,7 +348,7 @@ func newSidecarLocal(
 		socketsSettings = defaultSidecarSocketsSettings()
 	}
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                sidecarViewUseContext(cancelCtx, local),
 		cancel:             cancel,
 		networkSpace:       networkSpace,
 		settings:           settings,
@@ -765,10 +765,6 @@ func (self *Sidecar) Core() *sidecar.Sidecar {
 	return local
 }
 
-// What a compute call answers where its area has not filled its sdk file yet (§15.3; CSURF-M11-01): never a nil, an
-// empty success or a default in its place. Each area's task fills its file, and its calls stop answering this.
-var ErrSidecarComputeNotBuilt = errors.New("not built in this sdk yet")
-
 // What a compute wrapper's constructor and an area's sdk function are given: the Sidecar's ctx, which ends at its
 // Close, and its backends, the core on the local backend or the daemon on the remote one, whose methods are each
 // area's (sidecarBackend.call). Read before stateLock is taken, since a wrapper's constructor runs under it and must
@@ -822,18 +818,6 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.threads, self.threads != nil)
 	add(self.cloudSetup, self.cloudSetup != nil)
 	return wrappers
-}
-
-// The wrapper in slot, made by newWrapper at the first call, under stateLock, and the same one at every call after,
-// the Sidecar open or closed: a compute accessor never answers nil. newWrapper runs under stateLock, so it only builds.
-func sidecarComputeWrapperOf[T any](self *Sidecar, slot **T, newWrapper func(args *sidecarComputeArgs) *T) *T {
-	args := self.computeArgs()
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if *slot == nil {
-		*slot = newWrapper(args)
-	}
-	return *slot
 }
 
 // A Harness on this Sidecar (§15.3, §7): its settings as JSON, the agents it launches and the events it emits

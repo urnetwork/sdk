@@ -53,7 +53,7 @@ func checkLicenseReader(reader, lists []byte, imports types.Importer) error {
 	if err != nil {
 		return err
 	}
-	mobile, err := parser.ParseFile(files, "gomobile.go", lists, parser.SkipObjectResolution)
+	mobile, err := parser.ParseFile(files, "exported_list.go", lists, parser.SkipObjectResolution)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func checkLicenseReader(reader, lists []byte, imports types.Importer) error {
 			}
 		}
 	}
-	// gomobile.go also imports time for unrelated declarations.
+	// The declarations left out above may be the only ones to use an import of exported_list.go.
 	config := types.Config{Importer: imports, DisableUnusedImportCheck: true}
 	pkg, err := config.Check("sdk", files, unit, nil)
 	if err != nil {
@@ -152,7 +152,7 @@ func licenseReaderUnit(t *testing.T) ([]byte, []byte, types.Importer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lists, err := os.ReadFile("gomobile.go")
+	lists, err := os.ReadFile("exported_list.go")
 	if err != nil {
 		t.Fatal(err)
 	}

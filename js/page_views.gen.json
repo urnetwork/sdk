@@ -551,6 +551,141 @@
       "rows.text_byte_limit"
     ]
   },
+  "privacy": {
+    "params": [],
+    "actions": {
+      "decide": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
+          }
+        ]
+      },
+      "erase": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSection": {
+        "params": [
+          {
+            "name": "section_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "loading",
+      "busy",
+      "device_only",
+      "list_unavailable",
+      "saved_unavailable",
+      "rewrite_pending",
+      "rescan_pending",
+      "team_delivery_pending",
+      "note_id",
+      "question_count",
+      "decided_count",
+      "kept_count",
+      "saved_count",
+      "split",
+      "entries",
+      "entries.key",
+      "entries.index",
+      "entries.section_id",
+      "entries.kind",
+      "entries.state",
+      "entries.label",
+      "entries.masked_context",
+      "entries.tail",
+      "entries.run",
+      "entries.place",
+      "entries.decided_by",
+      "entries.decided_ms",
+      "entries.destination",
+      "entries.first_seen_ms",
+      "entries.last_used_ms",
+      "entries.kept",
+      "entries.can_redact",
+      "entries.can_keep",
+      "entries.can_redact_all",
+      "entries.can_erase",
+      "entries.recommended",
+      "entries.note_id",
+      "entries.caveats",
+      "entries.caveats.kind",
+      "entries.caveats.provider",
+      "entries.caveats.model",
+      "entries.caveats.label",
+      "entries.caveats.at_ms",
+      "entries.caveats.possible",
+      "entries.caveats.rotate",
+      "saved",
+      "saved.key",
+      "saved.index",
+      "saved.section_id",
+      "saved.kind",
+      "saved.state",
+      "saved.label",
+      "saved.masked_context",
+      "saved.tail",
+      "saved.run",
+      "saved.place",
+      "saved.decided_by",
+      "saved.decided_ms",
+      "saved.destination",
+      "saved.first_seen_ms",
+      "saved.last_used_ms",
+      "saved.kept",
+      "saved.can_redact",
+      "saved.can_keep",
+      "saved.can_redact_all",
+      "saved.can_erase",
+      "saved.recommended",
+      "saved.note_id",
+      "saved.caveats",
+      "saved.caveats.kind",
+      "saved.caveats.provider",
+      "saved.caveats.model",
+      "saved.caveats.label",
+      "saved.caveats.at_ms",
+      "saved.caveats.possible",
+      "saved.caveats.rotate"
+    ]
+  },
   "runPlan": {
     "params": [
       {
@@ -814,6 +949,134 @@
     "lists": {
       "items.list": "items.rows"
     }
+  },
+  "runPrivacy": {
+    "params": [
+      {
+        "name": "run",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "decide": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSection": {
+        "params": [
+          {
+            "name": "section_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "loading",
+      "busy",
+      "device_only",
+      "list_unavailable",
+      "saved_unavailable",
+      "rewrite_pending",
+      "rescan_pending",
+      "team_delivery_pending",
+      "note_id",
+      "question_count",
+      "decided_count",
+      "kept_count",
+      "saved_count",
+      "split",
+      "entries",
+      "entries.key",
+      "entries.index",
+      "entries.section_id",
+      "entries.kind",
+      "entries.state",
+      "entries.label",
+      "entries.masked_context",
+      "entries.tail",
+      "entries.run",
+      "entries.place",
+      "entries.decided_by",
+      "entries.decided_ms",
+      "entries.destination",
+      "entries.first_seen_ms",
+      "entries.last_used_ms",
+      "entries.kept",
+      "entries.can_redact",
+      "entries.can_keep",
+      "entries.can_redact_all",
+      "entries.can_erase",
+      "entries.recommended",
+      "entries.note_id",
+      "entries.caveats",
+      "entries.caveats.kind",
+      "entries.caveats.provider",
+      "entries.caveats.model",
+      "entries.caveats.label",
+      "entries.caveats.at_ms",
+      "entries.caveats.possible",
+      "entries.caveats.rotate",
+      "saved",
+      "saved.key",
+      "saved.index",
+      "saved.section_id",
+      "saved.kind",
+      "saved.state",
+      "saved.label",
+      "saved.masked_context",
+      "saved.tail",
+      "saved.run",
+      "saved.place",
+      "saved.decided_by",
+      "saved.decided_ms",
+      "saved.destination",
+      "saved.first_seen_ms",
+      "saved.last_used_ms",
+      "saved.kept",
+      "saved.can_redact",
+      "saved.can_keep",
+      "saved.can_redact_all",
+      "saved.can_erase",
+      "saved.recommended",
+      "saved.note_id",
+      "saved.caveats",
+      "saved.caveats.kind",
+      "saved.caveats.provider",
+      "saved.caveats.model",
+      "saved.caveats.label",
+      "saved.caveats.at_ms",
+      "saved.caveats.possible",
+      "saved.caveats.rotate"
+    ]
   },
   "sessionThread": {
     "params": [
@@ -1231,6 +1494,7 @@
       "part.cap_byte_count",
       "part.disk_byte_count",
       "part.disk_free_byte_count",
+      "part.cap_choices",
       "sync",
       "sync.state_id",
       "sync.holder_name",
@@ -1311,6 +1575,10 @@
             "kind": "text"
           }
         ]
+      },
+      "handOver": {
+        "params": [],
+        "answers": true
       },
       "keepEditing": {
         "params": []
@@ -1426,7 +1694,22 @@
           }
         ]
       },
+      "setVisible": {
+        "params": [
+          {
+            "name": "first_key",
+            "kind": "text"
+          },
+          {
+            "name": "last_key",
+            "kind": "text"
+          }
+        ]
+      },
       "showNewest": {
+        "params": []
+      },
+      "showUnread": {
         "params": []
       }
     },
@@ -1490,6 +1773,11 @@
       "counts.fixed_count",
       "counts.not_planned_count",
       "counts.closed_count",
+      "unread",
+      "unread.entry",
+      "unread.direction_id",
+      "scroll_key",
+      "scroll_version",
       "filter_status_id",
       "query",
       "banner_id",

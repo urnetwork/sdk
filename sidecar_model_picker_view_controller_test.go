@@ -728,6 +728,7 @@ func TestSidecarModelPickerAlternates(t *testing.T) {
 		alternates := vc.GetSnapshot().Combination.Alternates
 		connect.AssertEqual(t, alternates.Len(), 1)
 		connect.AssertEqual(t, []any{alternates.Get(0).Key, alternates.Get(0).On}, []any{"nearai-qwen", false})
+		connect.AssertEqual(t, len(alternates.Get(0).FullNames.getAll()), 1)
 		vc.SetAlternate("other-qwen", true)
 		vc.SetAlternate("nearai-qwen", true)
 		vc.SetAlternate("nearai-qwen", true)

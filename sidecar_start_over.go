@@ -6,8 +6,9 @@
 // starts fresh, and after it offered the recovery code first. The screen is the app's; this file binds only the call.
 //
 // The core does the work (sidecar/identity_start_over.go). It refuses unless this Sidecar's network lost its
-// keychain while the instance stayed open, moves the old sealed files out of the live network, keeps them until the
-// network's new enrollment commits and then removes them, and never revokes the old device. The answer's Value is
+// keychain while the instance stayed open and is the signed-in person's own, for a team is one network of several people;
+// moves the old sealed files out of the live network, keeps them until that person's new enrollment commits and then
+// removes them, and never revokes the old device. The answer's Value is
 // the old device's sidecar_id, for "Revoke the old device" on another of the person's devices. The state listeners
 // then read unenrolled with no reason, and EnrollWithDevice enrolls this phone as a new device of the same network.
 //
@@ -50,7 +51,8 @@ var errSidecarRemoteStartOver = errors.New("start over runs on the device whose 
 
 // Starts this phone over as a new device of its network, once the person has confirmed the start-over screen. The
 // result's Value is the old device's sidecar_id, which another of the person's devices may revoke; this call never
-// revokes it. A refusal's Code is one of SidecarCodeStartOver*, and nothing was changed.
+// revokes it. A refusal's Code is one of SidecarCodeStartOver*, or SidecarErrorOtherMember where the lost sidecar is
+// another member's than the one signed in, and nothing was changed.
 func (self *Sidecar) StartOverAsNewDevice(callback SidecarResultCallback) {
 	trace(func() {
 		local, remote := self.backends()
@@ -82,7 +84,8 @@ func (self *Sidecar) startOverAsNewDevice(local *sidecar.Sidecar, remote sidecar
 	defer self.enrollmentLock.Unlock()
 	ctx, cancel := context.WithCancel(self.ctx)
 	defer cancel()
-	started, err := local.StartOverAsNewDevice(ctx, sidecar.SidecarActConfirmed, false)
+	_, signIn := sidecarSignedInPerson(self.networkSpace)
+	started, err := local.StartOverAsNewDevice(ctx, signIn, sidecar.SidecarActConfirmed, false)
 	return sidecarStartOverResultOf(started, err)
 }
 
@@ -95,6 +98,8 @@ func sidecarStartOverResultOf(started *sidecar.SidecarStartOverResult, err error
 	switch {
 	case err == nil:
 		err = errors.New("the core answered no start over")
+	case errors.Is(err, sidecar.ErrSidecarOtherMember):
+		code = SidecarErrorOtherMember
 	case errors.Is(err, sidecar.ErrSidecarStartOverNothingLost):
 		code = SidecarCodeStartOverNothingLost
 	case errors.Is(err, sidecar.ErrSidecarStoreLocked):

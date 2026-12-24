@@ -2866,7 +2866,7 @@ export interface SidecarPlanStep {
   state: string;
   title: string;
   note: string;
-  after: IntList | null;
+  after: number[] | null;
   critical: boolean;
   blocked_by: string;
   later: boolean;
@@ -3812,6 +3812,7 @@ export interface SidecarTemplate {
   installs: string[] | null;
   when: SidecarProgramScheduleForm | null;
   task: string;
+  can_draft: boolean;
   sha256: string;
 }
 
@@ -4092,6 +4093,7 @@ export interface SidecarComputePlansSnapshot {
   invoice: SidecarComputeInvoice | null;
   request_state: string;
   request_error_id: string;
+  request_name: string;
   requests: SidecarComputeRequestRow[] | null;
   launch: SidecarComputeLaunch | null;
   enclaves: SidecarComputeEnclaveRow[] | null;
@@ -4108,6 +4110,7 @@ export interface SidecarComputePlanRow {
   plan: string;
   name: string;
   compute: boolean;
+  price_state: string;
   month_nano_usd: number;
   compute_credits: number;
   current: boolean;
@@ -4152,6 +4155,12 @@ export interface SidecarComputePurchase {
   url: string;
   limit_credits: number;
   limit_millis: number;
+  check_error_id: string;
+  again_millis: number;
+  can_pay_again: boolean;
+  has_balance: boolean;
+  balance_nano_usd: number;
+  page_open: boolean;
 }
 
 export interface SidecarComputeInvoice {
@@ -4454,6 +4463,7 @@ export interface SidecarModelRow {
   revision: string;
   group: string;
   name: string;
+  full_names: string[] | null;
   worker: string;
   mentor: string;
   role: string;
@@ -4489,6 +4499,7 @@ export interface SidecarModelRow {
 
 export interface SidecarModelMember {
   name: string;
+  full_name: string;
   provider: string;
   provider_name: string;
   label: string;
@@ -4527,6 +4538,7 @@ export interface SidecarModelCell {
 export interface SidecarModelAlternate {
   key: string;
   name: string;
+  full_names: string[] | null;
   provider_name: string;
   price: string;
   disclosure: string;
@@ -4582,6 +4594,7 @@ export interface SidecarModelSettingsSnapshot {
   residency_saved: SidecarModelResidency | null;
   residency_changed: boolean;
   can_save_residency: boolean;
+  places: string[] | null;
   team_residency: SidecarModelResidency | null;
   unnamed_holders: string[] | null;
   no_tee_providers: string[] | null;
@@ -4650,6 +4663,7 @@ export interface SidecarModelAllowRow {
   key: string;
   version: number;
   name: string;
+  full_names: string[] | null;
   provider: string;
   provider_name: string;
   label: string;
@@ -4690,6 +4704,7 @@ export interface SidecarModelResetReview {
 
 export interface SidecarModelCacheRow {
   name: string;
+  full_names: string[] | null;
   cached_basis_points: number;
 }
 
@@ -5428,6 +5443,7 @@ export interface SidecarStoragePart {
   cap_byte_count: number;
   disk_byte_count: number;
   disk_free_byte_count: number;
+  cap_choices: number[] | null;
 }
 
 export interface SidecarStorageSync {
@@ -5992,6 +6008,7 @@ export interface SidecarSessionsSnapshot {
   search: string;
   can_retry_search: boolean;
   switching: SidecarSessionSwitch | null;
+  join_denied_by: string;
   join: SidecarSessionJoin | null;
   join_list: SidecarListWindow | null;
   join_rows: SidecarSessionJoinRow[] | null;
@@ -6063,6 +6080,8 @@ export interface SidecarSessionJoin {
   device_id: string;
   device_name: string;
   state: string;
+  error_id: string;
+  files_elsewhere: boolean;
   sending: boolean;
   sent_count: number;
 }
@@ -6085,6 +6104,7 @@ export interface SidecarHarnessesSnapshot {
   ready_count: number;
   away_count: number;
   enclaves_listed: boolean;
+  devices_denied_by: string;
   query: string;
   filter: string;
   no_match: boolean;
@@ -6097,6 +6117,7 @@ export interface SidecarHarnessRow {
   kind: string;
   name: string;
   status: string;
+  denied_by: string;
   agents: SidecarHarnessAgentRow[] | null;
 }
 
@@ -6276,7 +6297,7 @@ export interface SidecarRunRequestsSnapshot {
   read: SidecarReadState | null;
   agent_id: string;
   requests: SidecarRunRequest[] | null;
-  disclosures: SidecarRunDisclosure[] | null;
+  disclosures: SidecarDisclosureText[] | null;
 }
 
 export interface SidecarRunRequest {

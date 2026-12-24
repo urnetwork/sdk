@@ -1,4 +1,19 @@
 {
+  "privacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
+  "runPrivacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "erase": "a run's card has no saved secret",
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
@@ -38,7 +53,8 @@
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
-      "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "setVisible", "showUnread", "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "handOver",
       "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents"
     ],
     "left_out": {

@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // What a message being written is. Keep these untyped so gomobile exports them
@@ -51,6 +53,15 @@ type sidecarMailComposeLimits struct {
 	TextMaxCount int
 	// The most of the message being answered that is quoted: 20,000 characters.
 	QuoteMaxCount int
+	// The longest Message-ID an answer names: 256 bytes, the core's own bound.
+	MessageIdMaxByteCount int
+	// The most ids of a thread it names before the one it answers: 20, the core's
+	// own bound.
+	ReferenceMaxCount int
+	// The most files that go with one message, 50, and the most bytes of them
+	// together, 35 MB: the core's own bounds.
+	FileMaxCount      int
+	FilesMaxByteCount int64
 }
 
 func defaultSidecarMailComposeLimits() *sidecarMailComposeLimits {
@@ -61,6 +72,10 @@ func defaultSidecarMailComposeLimits() *sidecarMailComposeLimits {
 		SubjectMaxByteCount:   512,
 		TextMaxCount:          200_000,
 		QuoteMaxCount:         20_000,
+		MessageIdMaxByteCount: 256,
+		ReferenceMaxCount:     20,
+		FileMaxCount:          50,
+		FilesMaxByteCount:     35 * 1000 * 1000,
 	}
 }
 
@@ -125,6 +140,16 @@ type sidecarMailForm struct {
 	bcc     sidecarMailRecipients
 	subject string
 	text    string
+	// of an answer: the message it answers and the thread before that, for the
+	// mail programs that show a thread together
+	inReplyTo  string
+	references []string
+	// the files that go with it, each kept beside the draft
+	files []*sidecar.MailDraftFile
+	// the names of those the person chose that were not copied when the screen or
+	// the app closed: it does not go out until they took each off, or attached it
+	// again
+	missing []string
 }
 
 func (self *sidecarMailForm) recipients() []string {
@@ -155,7 +180,7 @@ func (self *sidecarMailForm) enter() *sidecarMailForm {
 // address to write from is no content.
 func (self *sidecarMailForm) writtenSince(start *sidecarMailForm) bool {
 	now, then := self.enter(), start.enter()
-	return now.subject != then.subject || now.text != then.text ||
+	return now.subject != then.subject || now.text != then.text || !sidecarMailFilesEqual(now.files, then.files) || !slices.Equal(now.missing, then.missing) ||
 		!now.to.equal(then.to) || !now.cc.equal(then.cc) || !now.bcc.equal(then.bcc)
 }
 
@@ -167,11 +192,18 @@ type sidecarDeskDraft struct {
 	bcc     []string
 	subject string
 	text    string
+	// as sidecarMailForm's
+	inReplyTo  string
+	references []string
+	// the Outbox's key, by which its files are found
+	key   string
+	files []*sidecar.MailDraftFile
 }
 
 func (self *sidecarDeskDraft) equal(other *sidecarDeskDraft) bool {
 	return self != nil && other != nil && self.from == other.from && self.subject == other.subject && self.text == other.text &&
-		slices.Equal(self.to, other.to) && slices.Equal(self.cc, other.cc) && slices.Equal(self.bcc, other.bcc)
+		slices.Equal(self.to, other.to) && slices.Equal(self.cc, other.cc) && slices.Equal(self.bcc, other.bcc) &&
+		self.inReplyTo == other.inReplyTo && slices.Equal(self.references, other.references) && sidecarMailFilesEqual(self.files, other.files)
 }
 
 // The message to ask for, nil while the form is not one that could be sent.
@@ -183,6 +215,7 @@ func (self *sidecarMailForm) draft(limits *sidecarMailComposeLimits) *sidecarDes
 	}
 	return &sidecarDeskDraft{
 		from: self.from, to: self.to.all(), cc: self.cc.all(), bcc: self.bcc.all(), subject: self.subject, text: self.text,
+		inReplyTo: self.inReplyTo, references: self.references, files: self.files,
 	}
 }
 
@@ -426,12 +459,61 @@ func (self *sidecarMailComposeLimits) replyForm(message *sidecarDeskMessage, lin
 			quoted = append(quoted, "> "+text)
 		}
 	}
-	return &sidecarMailForm{
+	form := &sidecarMailForm{
 		from:    message.replyFrom,
 		to:      sidecarMailRecipients{entered: sidecarMailAddressesJoined(to, nil)},
 		subject: self.markedSubject("Re:", message.mail.subject),
 		text:    "\n\n" + line + "\n" + strings.Join(quoted, "\n"),
 	}
+	form.inReplyTo, form.references = self.thread(message)
+	return form
+}
+
+// What an answer to message names: its Message-ID, and the ids of the thread before
+// it, oldest first. Of a longer thread the first stays, by which a thread is found,
+// and the last ones. None for a message with no id that a header can name.
+func (self *sidecarMailComposeLimits) thread(message *sidecarDeskMessage) (inReplyTo string, references []string) {
+	ids := self.messageIds(message.header("Message-ID"))
+	if len(ids) == 0 {
+		return "", nil
+	}
+	inReplyTo = ids[0]
+	before := self.messageIds(message.header("References"))
+	if len(before) == 0 {
+		// more than one says nothing of which came first
+		if before = self.messageIds(message.header("In-Reply-To")); 1 < len(before) {
+			before = nil
+		}
+	}
+	before = slices.DeleteFunc(before, func(id string) bool { return id == inReplyTo })
+	if self.ReferenceMaxCount < len(before) {
+		before = append(before[:1:1], before[len(before)-self.ReferenceMaxCount+1:]...)
+	}
+	return inReplyTo, before
+}
+
+// The ids header values name in brackets, each once, less those the core would not
+// write again: it takes them in ASCII alone.
+func (self *sidecarMailComposeLimits) messageIds(values []string) []string {
+	ids := []string{}
+	for _, value := range values {
+		for {
+			_, after, ok := strings.Cut(value, "<")
+			if !ok {
+				break
+			}
+			id, rest, ok := strings.Cut(after, ">")
+			if !ok {
+				break
+			}
+			value = rest
+			if len(id) <= self.MessageIdMaxByteCount && strings.Contains(id, "@") && !strings.Contains(id, "<") && !slices.Contains(ids, id) &&
+				!strings.ContainsFunc(id, func(character rune) bool { return character <= ' ' || '~' < character }) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
 }
 
 // What message sent on starts as. The person says to whom, and from which
@@ -448,6 +530,17 @@ func (self *sidecarMailComposeLimits) forwardForm(message *sidecarDeskMessage, l
 		subject: self.markedSubject("Fwd:", message.mail.subject),
 		text:    "\n\n" + strings.Join(lines, "\n") + "\n\n" + self.quoted(message.text),
 	}
+}
+
+// What a link asks for, the addresses that are none left out.
+func (self *sidecarMailComposeLimits) linkForm(link *SidecarMailLinkMessage) *sidecarMailForm {
+	recipientsOf := func(texts *StringList) sidecarMailRecipients {
+		return sidecarMailRecipients{entered: sidecarMailAddressesJoined(nil, slices.DeleteFunc(slices.Clone(texts.getAll()), func(address string) bool {
+			return !self.isAddress(address)
+		}))}
+	}
+	text, _ := sidecarMailCutCount(sidecarMailText(link.Text), self.TextMaxCount)
+	return &sidecarMailForm{to: recipientsOf(link.To), cc: recipientsOf(link.Cc), subject: self.subject(sidecarMailLine(link.Subject)), text: text}
 }
 
 // A subject with its mark, which every mail app reads and none translates. One

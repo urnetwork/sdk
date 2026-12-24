@@ -13,6 +13,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"slices"
 	"strings"
@@ -374,6 +375,127 @@ func (self *sidecarMailOwnerSource) readMessage(ctx context.Context, id string) 
 	return message, err
 }
 
+// See sidecarMailSentSource. A ur daemon from before this shows none.
+func (self *sidecarMailOwnerSource) readSent(ctx context.Context, id string) (*sidecarDeskSent, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return nil, nil
+	}
+	sent, err := sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSent, error) {
+		backend, err := mail.readBackend()
+		if err != nil {
+			return nil, err
+		}
+		message, err := backend.readSent(ctx, ref)
+		var notLanded *sidecarMailNotLandedError
+		if errors.As(err, &notLanded) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return sidecarDeskSentOf(message), nil
+	})
+	if sidecarMailErrorIdOf(err) == sidecarMailCodeInvalid {
+		return nil, nil
+	}
+	return sent, err
+}
+
+// See sidecarMailSentSource.
+func (self *sidecarMailOwnerSource) readSentPicture(ctx context.Context, id string, number int) (*SidecarMailPictureCopy, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return nil, err
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*SidecarMailPictureCopy, error) {
+		backend, err := mail.readBackend()
+		if err != nil {
+			return nil, err
+		}
+		image, err := backend.readSentPicture(ctx, ref, number)
+		return sidecarMailPictureCopyOf(number, image, err)
+	})
+}
+
+// The core's picture as an app draws it. One this device never shows is an answer
+// and no error.
+func sidecarMailPictureCopyOf(number int, image *sidecar.MailSentImage, err error) (*SidecarMailPictureCopy, error) {
+	if errors.Is(err, sidecar.ErrMailSentPicture) {
+		return &SidecarMailPictureCopy{Number: number, ErrorId: SidecarMailPictureRefused}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &SidecarMailPictureCopy{Number: number, Type: image.Type, Width: image.Width, Height: image.Height, Data: image.Data}, nil
+}
+
+// See sidecarMailWebPictureSource.
+func (self *sidecarMailOwnerSource) loadPictures(ctx context.Context, id string) (string, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return "", err
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
+		backend, err := mail.readBackend()
+		if err != nil {
+			return "", err
+		}
+		load, err := backend.loadSentPictures(ctx, ref)
+		if errors.Is(err, sidecar.ErrMailSentPicturesOff) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		return load.String(), nil
+	})
+}
+
+// See sidecarMailWebPictureSource.
+func (self *sidecarMailOwnerSource) readLoadedPicture(ctx context.Context, id string, load string, number int) (*SidecarMailPictureCopy, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return nil, err
+	}
+	loadId, err := sidecar.ParseId(load)
+	if err != nil {
+		return nil, err
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*SidecarMailPictureCopy, error) {
+		backend, err := mail.readBackend()
+		if err != nil {
+			return nil, err
+		}
+		image, err := backend.readLoadedPicture(ctx, ref, loadId, number)
+		return sidecarMailPictureCopyOf(number, image, err)
+	})
+}
+
+// See sidecarMailFileSource. It takes the time a file needs, not a call's.
+func (self *sidecarMailOwnerSource) readSentFile(ctx context.Context, id string, number int, out io.Writer) error {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return err
+	}
+	mail, err := self.mail(ctx)
+	if err == nil {
+		var backend sidecarMailReadBackend
+		if backend, err = mail.readBackend(); err == nil {
+			ctx, cancel := context.WithTimeout(ctx, mail.settings.FileTimeout)
+			defer cancel()
+			err = backend.readSentFile(ctx, ref, number, out)
+		}
+	}
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sidecar.ErrMailViewEntryAbsent):
+		return errSidecarMailFileGone
+	}
+	return sidecarMailReadErrorOf(err)
+}
+
 func sidecarDeskMessageOf(read *sidecar.MailInboxRead) *sidecarDeskMessage {
 	message := &sidecarDeskMessage{
 		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail, text: read.Text,
@@ -399,16 +521,40 @@ type sidecarMailStored interface {
 	stored() (store *LocalState, networkId string, memberId string)
 }
 
+// What finishes this view's member's send or address once it is approved, nil where nothing here does.
+func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
+	return sidecarMailCompletionOf(mail.backend, self.memberId())
+}
+
+// The member this view is signed in as, zero where it knows none.
+func (self *sidecarMailOwnerSource) memberId() sidecar.Id {
+	member, ok := self.sidecarViewMember.(sidecarMailStored)
+	if !ok {
+		return sidecar.Id{}
+	}
+	_, _, text := member.stored()
+	memberId, err := sidecar.ParseId(text)
+	if err != nil {
+		return sidecar.Id{}
+	}
+	return memberId
+}
+
 // See sidecarMailDeskSource. A device finishes what a person approves where it
-// holds the gate itself, and offers that where it can keep the choice.
+// or its daemon holds the action, and offers that where it can keep the choice.
 func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {
 	mail, err := self.mail(ctx)
 	if err != nil {
 		return nil, err
 	}
 	member, ok := self.sidecarViewMember.(sidecarMailStored)
-	if _, completes := mail.backend.(sidecarMailCompletionBackend); !ok || !completes {
+	if !ok {
 		return &sidecarDeskSendChoice{}, nil
+	}
+	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	defer cancel()
+	if completes, err := sidecarMailCompletesOnApproval(callCtx, mail.backend, self.memberId()); err != nil || !completes {
+		return &sidecarDeskSendChoice{}, err
 	}
 	store, networkId, memberId := member.stored()
 	if store == nil {
@@ -586,7 +732,7 @@ func (self *sidecarMailOwnerSource) createAddress(ctx context.Context, localPart
 		return "", sidecarMailRefusalOf(err)
 	}
 	address, err := func() (string, error) {
-		if backend, ok := mail.backend.(sidecarMailCompletionBackend); ok && pending != nil {
+		if backend := self.completion(mail); backend != nil && pending != nil {
 			// until the approval's own end, the withdrawal or the mail's close
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
@@ -659,6 +805,7 @@ func sidecarMailRefusalOf(err error) error {
 		// it was asked, and no answer came
 		unknown: errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 			errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
+			errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
 			errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout,
 	}
 }

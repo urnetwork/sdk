@@ -52,6 +52,13 @@ type sidecarTestLinkHost struct {
 	// why the enclave stopped, "" where its cards can't be read
 	stopCause string
 
+	// whose device it is, how often they were asked for the permission to open it, why they were asked in vain, and
+	// whether it stands
+	memberId    sidecar.Id
+	askedCount  int
+	permitError string
+	isPermitted bool
+
 	views map[string]*sidecarTestLinkView
 	// where each watch that was served was asked to begin: "now", or after an event
 	asked []string
@@ -79,6 +86,7 @@ func newSidecarTestLinkHost(t *testing.T, harnessId string) *sidecarTestLinkHost
 		harnessId:   harnessId,
 		reach:       "allowed",
 		rosterState: map[bool]string{true: "reachable", false: "running"}[strings.HasPrefix(harnessId, "device:")],
+		memberId:    sidecar.NewId(),
 		views:       map[string]*sidecarTestLinkView{},
 		sentCount:   -1,
 	}
@@ -154,7 +162,21 @@ func (self *sidecarTestLinkHost) call(ctx context.Context, method string, params
 		return refused
 	}
 	agent := self.agent()
+	if isDevice := strings.HasPrefix(self.harnessId, "device:"); p.View == "" && isDevice != (p.ExpectedMemberId != nil && *p.ExpectedMemberId == self.memberId) {
+		return &sidecarControlError{Message: sidecar.ErrMemberTeamScopeRefused.Error()}
+	} else if p.Operation == "join" && !self.isPermitted {
+		return refused
+	}
 	switch p.Operation {
+	case sidecar.HarnessRemotePermit:
+		if !self.isPermitted {
+			self.askedCount += 1
+			if self.permitError != "" {
+				return &sidecarControlError{Message: self.permitError}
+			}
+			self.isPermitted = true
+		}
+		return nil
 	case "join", "attach":
 		var body struct{ Session string }
 		joined := p.Operation == "join"
@@ -270,7 +292,11 @@ func (self *sidecarTestLinkHost) app(t *testing.T, ownerCtx context.Context, cha
 		record:    self,
 		harnessId: self.harnessId,
 		eventWait: settings.EventWait,
-		callerOf:  func() (*sidecarHarnessCaller, error) { return harness.caller(), nil },
+		callerOf: func() (*sidecarHarnessCaller, error) {
+			caller := harness.caller()
+			caller.member = &sidecarHarnessMember{id: self.memberId}
+			return caller, nil
+		},
 	}
 	return newSidecarTestThreadAppOf(t, openSidecarLinkThread(ownerCtx, source, sidecarTestThreadAgentId, sidecarTestThreadRunId, settings, listSettings, nil)), harness
 }
@@ -740,6 +766,59 @@ func TestSidecarLinkThreadSaysWhyThereIsNoLink(t *testing.T) {
 				if snapshot := app.GetSnapshot(); snapshot.Follow != SidecarThreadLive || snapshot.LinkErrorId != "" {
 					t.Errorf("%s, then there: %s %q", want, snapshot.Follow, snapshot.LinkErrorId)
 				}
+				app.Close()
+			})
+		}
+	}
+}
+
+// The person is asked before a device's session is opened, once, and why it was not is told as that device's own reason
+// and not as one that doesn't answer. Nobody is asked again until they try again.
+func TestSidecarLinkThreadAsksForADevice(t *testing.T) {
+	for want, permitError := range map[string]string{
+		SidecarUnlockDeclined:        (&sidecar.HarnessLinkRefusal{Reason: sidecar.HarnessLinkUnlockPrefix + "declined"}).Error(),
+		SidecarHarnessDeniedByPolicy: (&sidecar.HarnessLinkRefusal{Reason: sidecar.RemoteHarnessDeniedByPolicy}).Error(),
+		SidecarReadNotAllowed:        sidecar.ErrMemberTeamScopeRefused.Error(),
+		SidecarErrorUnsupported:      "harness.remote: the params do not decode",
+	} {
+		for _, hasRecord := range []bool{true, false} {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				host := newSidecarTestLinkHost(t, sidecarTestLinkDevice)
+				host.thread.exchange(0, 1)
+				host.hasNoVault, host.permitError = !hasRecord, permitError
+				app, _ := host.app(t, ownerCtx, nil)
+				app.Start()
+				sidecarTestPass(time.Minute)
+				snapshot := app.GetSnapshot()
+				if snapshot.LinkErrorId != want || *snapshot.Can != (SidecarThreadCan{}) {
+					t.Errorf("%s: %q %+v", want, snapshot.LinkErrorId, *snapshot.Can)
+				}
+				if hasRecord {
+					checkSidecarTestLines(t, want, app.messages(), host.thread.texts)
+				} else if snapshot.Read.State != SidecarReadUnavailable || snapshot.Read.ErrorId != want {
+					t.Errorf("%s with no record: %s %q", want, snapshot.Read.State, snapshot.Read.ErrorId)
+				}
+				host.set(func(host *sidecarTestLinkHost) {
+					if host.askedCount != 1 || host.openCount != 0 {
+						t.Errorf("%s: asked %d times, opened %d times", want, host.askedCount, host.openCount)
+					}
+					host.hasNoVault, host.permitError = false, ""
+				})
+				app.Refresh()
+				sidecarTestPass(time.Second)
+				checkSidecarTestLines(t, want+", then permitted", app.messages(), host.thread.texts)
+				if snapshot := app.GetSnapshot(); snapshot.Follow != SidecarThreadLive || snapshot.LinkErrorId != "" {
+					t.Errorf("%s, then permitted: %s %q", want, snapshot.Follow, snapshot.LinkErrorId)
+				}
+				app.Stop()
+				sidecarTestPass(2 * sidecarThreadLinkKeep)
+				app.Start()
+				sidecarTestPass(time.Second)
+				host.set(func(host *sidecarTestLinkHost) {
+					if host.askedCount != 2 || host.openCount != 2 {
+						t.Errorf("%s, shown again: asked %d times, opened %d times", want, host.askedCount, host.openCount)
+					}
+				})
 				app.Close()
 			})
 		}

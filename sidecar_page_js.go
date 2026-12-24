@@ -25,8 +25,9 @@ type sidecarPageCore struct {
 	// 28.7)
 	supportLog *sidecarSupportLog
 	localWork  sync.WaitGroup
-	// made at the first call, under the Sidecar's stateLock
-	programs *SidecarPrograms
+	// each made at its first call (sidecarComputeWrapperOf)
+	programs   *SidecarPrograms
+	redactions *SidecarRedactions
 	// the Worker's remote control, nil where it has none, and this Sidecar's views by
 	// it (sidecar_harness_page.go)
 	harnesses    sidecar.HarnessPageRemote
@@ -41,7 +42,7 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	remoteSettings := defaultSidecarRemoteSettings()
 	self := &Sidecar{
-		ctx:             cancelCtx,
+		ctx:             sidecarViewUseContext(cancelCtx, core),
 		cancel:          cancel,
 		settings:        DefaultSidecarSettings(),
 		sidecarPageCore: sidecarPageCore{core: core},
@@ -139,10 +140,5 @@ func (self *Sidecar) beginLocalWork() bool {
 
 // The person's programs in the page's core. They end with the Sidecar's ctx.
 func (self *Sidecar) Programs() *SidecarPrograms {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if self.programs == nil {
-		self.programs = newSidecarPrograms(&sidecarComputeArgs{ctx: self.ctx, local: self.core})
-	}
-	return self.programs
+	return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
 }

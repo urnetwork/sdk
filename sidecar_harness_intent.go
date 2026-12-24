@@ -60,7 +60,8 @@ func (self *SidecarHarness) SetInstructions(vault string, before string, text st
 			return errSidecarHarnessNoCore
 		}
 		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, Before: &before, Text: &text}
-		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+		err = self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+		return sidecarRemoteKnown(err, sidecar.ErrHarnessInstructionsChanged, sidecar.ErrHarnessConfigConflict)
 	})
 }
 
@@ -132,6 +133,7 @@ func (self *SidecarHarness) RespondQuestion(agent string, run string, responseJs
 			return self.harness.AnswerQuestion(agentId, runId, response)
 		}
 		request := &sidecarControlAnswerQuestionParams{Network: self.network(), Agent: agentId.String(), Run: runId, Response: response}
-		return self.remote().call(self.ctx(), "harness.respond_question", request, true, &json.RawMessage{})
+		err = self.remote().call(self.ctx(), "harness.respond_question", request, true, &json.RawMessage{})
+		return sidecarRemoteKnown(err, sidecar.ErrHarnessQuestionNotPending)
 	})
 }

@@ -16,6 +16,9 @@ import (
 	"strings"
 )
 
+// The one template that has a model that drafts.
+const sidecarDraftTemplateKey = "evals"
+
 // A template of the release. Immutable.
 type SidecarTemplate struct {
 	// its id, for Choose
@@ -30,6 +33,8 @@ type SidecarTemplate struct {
 	When *SidecarProgramScheduleForm `json:"when"`
 	// the kind of work its model is chosen for
 	Task string `json:"task"`
+	// it can have a model that drafts beside its agents (SetDraftModel)
+	CanDraft bool `json:"can_draft"`
 	// of its archive, which is signed with this release
 	Sha256 string `json:"sha256"`
 
@@ -309,6 +314,7 @@ func newSidecarTemplates(encoded []byte) (*SidecarTemplateList, bool) {
 			return nil, false
 		}
 		template.When = template.trigger.shown("")
+		template.CanDraft = template.Key == sidecarDraftTemplateKey
 		keys[template.Key] = true
 		list.Add(template)
 	}
@@ -318,7 +324,7 @@ func newSidecarTemplates(encoded []byte) (*SidecarTemplateList, bool) {
 // The controls of a time that is shown and not changed.
 func (self sidecarProgramTrigger) shown(zone string) *SidecarProgramScheduleForm {
 	form := (&sidecarProgramScheduleDraft{trigger: self}).form()
-	form.Zone = zone
+	form.TimeZone = zone
 	form.Problems = NewStringList()
 	return form
 }
@@ -348,7 +354,7 @@ func newSidecarTemplateOffer(page sidecarJsonObject, programId string, isDrafts 
 	}
 	if isDrafts {
 		draftProgramId, _ := object.id("program_id")
-		offer.templateId = "evals"
+		offer.templateId = sidecarDraftTemplateKey
 		offer.installed = offer.version
 		offer.draftModel, _ = object.text("draft_model")
 		if !own || program.flag("schedule_paused") || !actions.Contains("schedule") || draftProgramId != programId ||
@@ -452,7 +458,7 @@ func (self *SidecarTemplatePlan) setDrafts(object sidecarJsonObject, request sid
 	var costRead bool
 	self.DraftNanoUsd, costRead = drafts.count("extra_nano_usd")
 	id, version, ok := drafts.disclosure(self.DraftLabel)
-	if !ok || !costRead || self.DraftModel == "" || self.DraftModel != asked || self.Template.Key != "evals" || !sidecarLabelKnown(self.DraftLabel) ||
+	if !ok || !costRead || self.DraftModel == "" || self.DraftModel != asked || !self.Template.CanDraft || !sidecarLabelKnown(self.DraftLabel) ||
 		self.RunBudgetNanoUsd < self.DraftNanoUsd {
 		return false
 	}

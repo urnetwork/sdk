@@ -19,6 +19,7 @@ func TestSidecarScreenControllersBind(t *testing.T) {
 	}{
 		{name: "SidecarShellViewController", openedBy: "Api", open: "OpenSidecarShellViewController"},
 		{name: "SidecarSupportViewController", openedBy: "Sidecar", open: "OpenSupportViewController"},
+		{name: "SidecarSupportFormViewController", openedBy: "Api", open: "OpenSidecarSupportFormViewController"},
 		{name: "SidecarApprovalsViewController", openedBy: "Sidecar", open: "OpenApprovalsViewController"},
 		{name: "SidecarAutoApprovalsViewController", openedBy: "Sidecar", open: "OpenAutoApprovalsViewController"},
 		{name: "SidecarOtherDevicesViewController", openedBy: "Sidecar", open: "OpenOtherDevicesViewController"},

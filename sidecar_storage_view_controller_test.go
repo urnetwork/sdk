@@ -189,9 +189,21 @@ func TestSidecarStorageViewShows(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ExportWaitsForName, "fixture-store")
 		connect.AssertEqual(t, snapshot.Backup == nil, true)
 
+		// before the plan is known the page says so, and offers nothing that rests on it
+		connect.AssertEqual(t, snapshot.WhereNotKnown, false)
+		page.source.show(&sidecarStorageReading{status: testStorageStatus("", nil)}, nil)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadContent)
+		connect.AssertEqual(t, snapshot.Where == nil, true)
+		connect.AssertEqual(t, snapshot.WhereNotKnown, true)
+		connect.AssertEqual(t, snapshot.Part == nil, true)
+		connect.AssertEqual(t, snapshot.CanChooseIndexer, false)
+		connect.AssertEqual(t, snapshot.CanExport, false)
+
 		// hosted storage has no cap of this device's, and no indexer to choose
 		page.source.show(&sidecarStorageReading{status: testStorageStatus(SidecarStorageStoreHosted, nil)}, nil)
 		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.WhereNotKnown, false)
 		connect.AssertEqual(t, snapshot.Part == nil, true)
 		connect.AssertEqual(t, snapshot.CanChooseIndexer, false)
 		connect.AssertEqual(t, snapshot.CanExport, false)
@@ -223,6 +235,8 @@ func TestSidecarStorageViewReads(t *testing.T) {
 		snapshot = page.settled()
 		connect.AssertEqual(t, snapshot.Read.Refreshing, false)
 		connect.AssertEqual(t, snapshot.Read.State, SidecarReadContent)
+		connect.AssertEqual(t, snapshot.Where.Id, SidecarStorageWhereIsland)
+		connect.AssertEqual(t, snapshot.WhereNotKnown, false)
 		connect.AssertEqual(t, snapshot.Read.Stale, SidecarStaleOffline)
 
 		// an old status is shown, and nothing is done with it
