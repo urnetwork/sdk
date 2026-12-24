@@ -956,18 +956,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"harnessThread": {
 		params: pageControllerParams{{"harness_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
-			"abort":       nil,
-			"closeOutput": nil,
-			"followUp":    {{"text", pageControllerArgText}},
-			"goToNewest":  nil,
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"prompt":      {{"text", pageControllerArgText}},
-			"readOutput":  {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
-			"refresh":     nil,
-			"respondUi":   {{"request_id", pageControllerArgText}, {"response_json", pageControllerArgText}},
-			"setAtNewest": {{"at_newest", pageControllerArgBool}},
-			"steer":       {{"text", pageControllerArgText}},
+			"answerDialog": {{"request_id", pageControllerArgText}, {"response_json", pageControllerArgText}},
+			"closeOutput":  nil,
+			"goToNewest":   nil,
+			"loadNewer":    nil,
+			"loadOlder":    nil,
+			"readOutput":   {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
+			"refresh":      nil,
+			"say":          {{"how", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setAtNewest":  {{"at_newest", pageControllerArgBool}},
+			"stopTurn":     nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessThreadViewController(nil, args.text("harness_id"), args.text("agent_id"), args.text("run_id"))
@@ -983,30 +981,26 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
-					case "abort":
-						return nil, controller.Abort()
+					case "answerDialog":
+						controller.AnswerDialog(args.text("request_id"), args.text("response_json"))
 					case "closeOutput":
 						controller.CloseOutput()
-					case "followUp":
-						return nil, controller.FollowUp(args.text("text"))
 					case "goToNewest":
 						controller.GoToNewest()
 					case "loadNewer":
 						controller.LoadNewer()
 					case "loadOlder":
 						controller.LoadOlder()
-					case "prompt":
-						return nil, controller.Prompt(args.text("text"))
 					case "readOutput":
 						controller.ReadOutput(args.text("key"), args.integer("offset"))
 					case "refresh":
 						controller.Refresh()
-					case "respondUi":
-						return nil, controller.RespondUi(args.text("request_id"), args.text("response_json"))
+					case "say":
+						controller.Say(args.text("how"), args.text("text"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
-					case "steer":
-						return nil, controller.Steer(args.text("text"))
+					case "stopTurn":
+						controller.StopTurn()
 					}
 					return nil, nil
 				},
