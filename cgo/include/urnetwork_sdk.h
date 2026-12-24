@@ -2944,6 +2944,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_UNLOCK_DECLINED "UNLOCK_DECLINED"
 #define URNET_SIDECAR_UNLOCK_ENDED "UNLOCK_ENDED"
 #define URNET_SIDECAR_UNLOCK_FAILED "UNLOCK_FAILED"
+#define URNET_SIDECAR_UNLOCK_KEYS_LOST "UNLOCK_KEYS_LOST"
+#define URNET_SIDECAR_UNLOCK_KEYS_LOST_OTHER "UNLOCK_KEYS_LOST_OTHER"
 #define URNET_SIDECAR_UNLOCK_KIND_CANNOT_ASK "cannot_ask"
 #define URNET_SIDECAR_UNLOCK_KIND_NONE ""
 #define URNET_SIDECAR_UNLOCK_KIND_QUIET "quiet"
@@ -7024,6 +7026,7 @@ void urnet_sidecar_mail_get_spam_block_batch(uint64_t self, urnet_sidecar_block_
 void urnet_sidecar_mail_get_used_at(uint64_t self, const char* entry_id, urnet_sidecar_used_at_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_get_vault_entries(uint64_t self, urnet_sidecar_vault_entries_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_mail_inbox(uint64_t self);
+char* urnet_sidecar_mail_lost_network(uint64_t self, uint64_t api);
 void urnet_sidecar_mail_mark_seen(uint64_t self, const char* message_ids_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_preview_block_sender(uint64_t self, const char* message_id, urnet_sidecar_block_batch_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_replace_mail_record_key(uint64_t self, const char* replacement, urnet_sidecar_mail_records_cb callback_result, void* callback_user_data);
@@ -15833,6 +15836,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   edits: SidecarListEditList | null
  */
 
+/* SidecarLostNetwork (json):
+ *   NetworkId: string (uuid) | null
+ *   Name: string
+ */
+
 /* SidecarMailAct (json):
  *   act: string
  *   leaves: boolean
@@ -20985,8 +20993,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   title?: string
  *   username?: string
  *   password?: string
+ *   has_password?: boolean
  *   urls?: StringList | null
  *   notes?: string
+ *   has_notes?: boolean
  *   has_totp?: boolean
  *   created_millis?: number
  *   updated_millis?: number

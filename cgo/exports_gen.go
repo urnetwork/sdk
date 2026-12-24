@@ -46660,6 +46660,28 @@ func urnet_sidecar_mail_inbox(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_mail_lost_network
+func urnet_sidecar_mail_lost_network(self C.uint64_t, api C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_lost_network")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_lost_network")
+	if !ok {
+		return nil
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_mail_lost_network")
+		if !ok {
+			return nil
+		}
+	}
+	r0 := self_.LostNetwork(api_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_lost_network")
+}
+
 //export urnet_sidecar_mail_mark_seen
 func urnet_sidecar_mail_mark_seen(self C.uint64_t, messageIds *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_mail_mark_seen")
