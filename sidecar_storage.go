@@ -810,8 +810,7 @@ func (self *SidecarStorage) keepOffline(repoId *Id, keep *bool, callback Sidecar
 // Migrations().Start. An app that holds its Sidecar itself, as a phone does, is refused: it holds no network's store.
 // STORAGE_REFUSED for any subject the signer refuses before anything is signed.
 func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callback SidecarResultCallback) {
-	switch {
-	case sidecarId != nil && enclaveId != nil:
+	if sidecarId != nil && enclaveId != nil {
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
 		return
 	}

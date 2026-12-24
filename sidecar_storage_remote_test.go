@@ -252,6 +252,7 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 		t.Fatalf("designate params %+v", designate)
 	}
 	// its removal, confirmed, which names no subject
+	daemon.on(sidecar.DaemonMethodStorageDesignate, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}})
 	if result := act(func(callback SidecarResultCallback) { storage.SetStoreIndexer(nil, nil, callback) }); !result.Ok {
 		t.Fatalf("remove: %+v", result)
 	}
