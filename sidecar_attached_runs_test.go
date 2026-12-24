@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 func TestAttachedRunAppActions(t *testing.T) {
@@ -88,5 +90,56 @@ func TestAttachedRunListener(t *testing.T) {
 		if _, err := runs.List(); err == nil {
 			t.Fatal("read after close")
 		}
+	})
+}
+
+// A daemon that tells the reads somebody waits for (sidecar.HolderWaited) from the others.
+type testWaitedRunsDaemon struct {
+	*testModelsDaemon
+	waited, unwaited atomic.Int32
+}
+
+func (self *testWaitedRunsDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if sidecar.HolderWaited(ctx) {
+		self.waited.Add(1)
+	} else {
+		self.unwaited.Add(1)
+	}
+	return self.testModelsDaemon.call(ctx, method, params, confirmed, result)
+}
+
+// The page's first read is its person's, as is the one after the person's own act; those that follow by the page's clock
+// have no absent holder redialed soon for as long as the page stands (DESIGN 9.9's away row).
+func TestAttachedRunsOpenPageAsksUnwaited(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		daemon := &testWaitedRunsDaemon{testModelsDaemon: newTestModelsDaemon(map[string][]any{
+			"runs.offers": {[]string{}}, "runs.list": {[]string{}}, "runs.stop": {true},
+		})}
+		ctx, cancel := context.WithCancel(sidecar.WithHolderWait(t.Context()))
+		defer cancel()
+		runs := newSidecarHarnessRuns(&sidecarComputeArgs{ctx: ctx, remote: daemon})
+		defer runs.close()
+		sub := runs.AddListener(&testAttachedListener{})
+		defer sub.Close()
+		expect := func(when string, waited int32, unwaited int32) {
+			t.Helper()
+			synctest.Wait()
+			if daemon.waited.Load() != waited || daemon.unwaited.Load() != unwaited {
+				t.Fatalf("%s: %d calls somebody waits for and %d nobody does, not %d and %d", when,
+					daemon.waited.Load(), daemon.unwaited.Load(), waited, unwaited)
+			}
+		}
+		expect("as the page opens", 2, 0)
+		for i := range int32(2) {
+			time.Sleep(runs.settings.RefreshInterval)
+			expect("by the page's clock", 2, 2*(i+1))
+		}
+		if err := runs.Stop("0123456789abcdef0123456789abcdef"); err != nil {
+			t.Fatal(err)
+		}
+		// the stop itself and the read it wakes
+		expect("after the person's act", 5, 4)
+		time.Sleep(runs.settings.RefreshInterval)
+		expect("by the page's clock again", 5, 6)
 	})
 }

@@ -1394,8 +1394,8 @@ func sidecarDirectoryMessageOf(err error) string {
 	return err.Error()
 }
 
-// One page for filter of what view holds now, listed under ctx, the view's own or its refresh's. A listing that fails still answers a page, which is not complete and
-// says why.
+// One page for filter of what view holds now, listed under ctx, the view's own or its refresh's. A listing that fails
+// still answers a page, which is not complete and says why.
 func (self *SidecarDirectory) page(ctx context.Context, view *sidecarDirectoryOpenView, filter *sidecar.DirectoryFilter, fetchErr error) (*SidecarDirectoryPage, []*sidecar.DirectoryItem) {
 	page := &SidecarDirectoryPage{
 		Announcements: NewSidecarAnnouncementList(),
