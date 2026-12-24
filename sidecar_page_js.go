@@ -28,7 +28,17 @@ type sidecarPageCore struct {
 	// each made at its first call (sidecarComputeWrapperOf)
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions
+	// the browser's own key, nil for none, set before a controller opens
+	presence SidecarPagePresence
 	sidecarPageMail
+}
+
+// The key that this browser's authenticator holds for the device, which the page's
+// Worker reaches through ur.io's page. Safe for concurrent use.
+type SidecarPagePresence interface {
+	Held() bool
+	// a check for the acts of one call: it asks the person until ctx ends
+	Check(ctx context.Context) sidecar.SidecarPresenceCheck
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -63,6 +73,35 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 		go self.deliver()
 	}
 	return self
+}
+
+// Gives the screens' acts the browser's own key. Set it before the first of them
+// opens.
+func (self *Sidecar) SetPagePresence(presence SidecarPagePresence) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.presence = presence
+}
+
+func (self *Sidecar) pagePresence() SidecarPagePresence {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.presence
+}
+
+func (self *Sidecar) pagePresenceHeld() bool {
+	presence := self.pagePresence()
+	return presence != nil && presence.Held()
+}
+
+// The check an act of ctx takes where the log covers it, nil in a browser with no
+// key.
+func (self *Sidecar) pagePresenceCheck(ctx context.Context) sidecar.SidecarPresenceCheck {
+	presence := self.pagePresence()
+	if presence == nil {
+		return nil
+	}
+	return presence.Check(ctx)
 }
 
 // The core's state: locked, unenrolled, offline, online or revoked.

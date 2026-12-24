@@ -37,15 +37,6 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-var (
-	// The app has no presence signer, so another device approves: an act the log covers is not signed here.
-	errSidecarPresenceNoSigner = errors.New("this app holds no presence key, so another device approves")
-	// The person refused the presence check, or the key failed: SignWithPresence answered "".
-	errSidecarPresenceRefused = errors.New("the presence check was refused")
-	// SignWithPresence answered something that is no base64 of an encoded WebAuthnEvidence naming a key.
-	errSidecarPresenceEvidence = errors.New("the presence key's answer is no WebAuthnEvidence")
-)
-
 // Calls signer's SignWithPresence over message, under trace, since a panic that crosses the binding would exit the
 // app: the evidence's encoded bytes, or an error for no signer, a refusal, a panic or an answer that does not decode.
 // The bytes are checked as far as their shape: a key_id and a signature. Whether they verify is the act's to say.
