@@ -3,7 +3,11 @@
 // The HTTP leg has no verified management transport.
 package sdk
 
-import "github.com/urnetwork/sidecar"
+import (
+	"context"
+
+	"github.com/urnetwork/sidecar"
+)
 
 // No host, local route or callback can be kept on this leg.
 type sidecarManagedHarnesses struct{}
@@ -29,6 +33,21 @@ func (self *SidecarHarness) Attach(harness string, sessionId string) (string, er
 // Joining requires a verified session transport.
 func (self *SidecarHarness) Join(harness string, sessionId string) (string, error) {
 	return traceWithReturnError(func() (string, error) { return "", ErrSidecarComputeNotBuilt })
+}
+
+// No device is opened on this leg, in nobody's name.
+type sidecarHarnessMember struct {
+	id      sidecar.Id
+	current func() bool
+}
+
+func (self *SidecarHarness) joinFor(ctx context.Context, member *sidecarHarnessMember, harness string, sessionId string) (string, error) {
+	return self.Join(harness, sessionId)
+}
+
+// See Manage.
+func (self *SidecarHarness) ManageForMember(expectedMemberId string, harness string) error {
+	return self.Manage(harness)
 }
 
 // A native management channel is required.

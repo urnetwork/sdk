@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -19,8 +20,9 @@ import (
 // See sidecarSessionsSource.
 type sidecarSessionsHarnessSource struct {
 	owner *Sidecar
-	// who the search is for, as the app is signed in
+	// who the search and a joined session are for, as the app is signed in
 	person sidecarViewPerson
+	member sidecarViewMember
 	// the most characters of a joined message kept
 	messageCharCount int
 }
@@ -31,7 +33,7 @@ func newSidecarSessionsSource(owner *Sidecar, member sidecarViewMember) sidecarS
 		messageCharCount: defaultSidecarSessionsSettings().JoinMessageCharCount,
 	}
 	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
-		self.person = signedIn.person
+		self.person, self.member = signedIn.person, member
 	}
 	return self
 }
@@ -62,7 +64,30 @@ func (self *sidecarSessionsHarnessSource) read(ctx context.Context) (*sidecarSes
 		return nil, err
 	}
 	read.deviceNames = sidecarDeviceNames(ctx, self.owner)
+	read.joinDeniedBy = self.joinDeniedBy(read)
 	return read, nil
+}
+
+// Why no session that another device runs can be joined from here, as the member's list of devices says it. It is asked
+// for only where there is such a session. A list that can't be read says nothing: joining answers for itself then.
+func (self *sidecarSessionsHarnessSource) joinDeniedBy(read *sidecarSessionsRead) string {
+	heldElsewhere := slices.ContainsFunc(read.runs, func(run sidecarSessionRun) bool {
+		return run.claimKnown && run.holder != "" && run.holder != sidecarSessionHolderDevice+read.deviceId
+	})
+	if !heldElsewhere || self.member == nil {
+		return ""
+	}
+	listJson, err := self.owner.RemoteHarnesses().ListForMember(self.person.memberId.String())
+	if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
+		return SidecarErrorUnsupported
+	}
+	listed := struct {
+		DevicesDeniedBy string `json:"devices_denied_by"`
+	}{}
+	if err != nil || json.Unmarshal([]byte(listJson), &listed) != nil {
+		return ""
+	}
+	return sidecarHarnessesDeniedByOf(listed.DevicesDeniedBy)
 }
 
 // The member's devices' names by their ids, those that can be read. Names are for people alone: a device without one is
@@ -313,7 +338,11 @@ func (self *sidecarSessionsHarnessSource) join(ctx context.Context, deviceId str
 		return nil, err
 	}
 	link := &sidecarSessionHarnessLink{harness: harness, holder: sidecarSessionHolderDevice + deviceId}
-	if link.agentId, err = harness.Join(link.holder, runId); err != nil {
+	var member *sidecarHarnessMember
+	if self.member != nil {
+		member = &sidecarHarnessMember{id: self.person.memberId, current: self.member.current}
+	}
+	if link.agentId, err = harness.joinFor(ctx, member, link.holder, runId); err != nil {
 		return nil, err
 	}
 	link.sub = harness.AddListener(&sidecarSessionHarnessListener{
@@ -334,6 +363,13 @@ func (self *sidecarSessionsHarnessSource) join(ctx context.Context, deviceId str
 		return nil, err
 	}
 	return link, nil
+}
+
+// See sidecarSessionsSource. ur daemon opens none of them: the core keeps a joined session's files open for its whole
+// process, and any program of this computer's user may call ur (COMPUTE §7.10, decided 2026-12-23).
+func (self *sidecarSessionsHarnessSource) joinedFilesElsewhere() bool {
+	_, remote := self.owner.backends()
+	return remote != nil
 }
 
 // See sidecarSessionLink.

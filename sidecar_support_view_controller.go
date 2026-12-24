@@ -85,6 +85,16 @@ type SidecarSupportCounts struct {
 	FixedCount      int `json:"fixed_count"`
 	NotPlannedCount int `json:"not_planned_count"`
 	ClosedCount     int `json:"closed_count"`
+
+	// where the oldest of the unread is, for the link that leads to it
+	unread sidecarSupportUnreadItem
+}
+
+// Keeps item when it is the first in the conversation with an unread reply so far.
+func (self *SidecarSupportCounts) sawUnread(item sidecarSupportUnreadItem) {
+	if 0 < item.count && (self.unread.entry == "" || compareSidecarSupportRows(item.place(), self.unread.place()) < 0) {
+		self.unread = item
+	}
 }
 
 // What goes, or would go, with a message.
@@ -146,6 +156,12 @@ type SidecarSupportSnapshot struct {
 	// the counts, the filters and the search show
 	ShowsFilters bool                  `json:"shows_filters"`
 	Counts       *SidecarSupportCounts `json:"counts"`
+	// the link to the oldest unread reply (ShowUnread), which says Counts.UnreadCount with an arrow the way it leads; nil for no
+	// link: none is unread, the oldest is on screen, or a filter or a search shows a part alone
+	Unread *SidecarSupportUnread `json:"unread"`
+	// go to the row ScrollKey, at the top of the screen, each time ScrollVersion rises: the window holds it
+	ScrollKey     string `json:"scroll_key"`
+	ScrollVersion int64  `json:"scroll_version"`
 	// what is shown of it: a SidecarSupportStatus* value and the words searched
 	// for, each "" for all
 	FilterStatusId string `json:"filter_status_id"`
@@ -259,6 +275,8 @@ type sidecarSupportViewSource interface {
 	sidecarSupportItemSource
 	// whose conversation it is: another person's is another id
 	ownerId() string
+	// who is signed in, whether or not a Sidecar runs, "" while nothing says it
+	personId() string
 	// tells of each change until ctx ends
 	follow(ctx context.Context, changed sidecarSupportChanged)
 	counts(ctx context.Context) (SidecarSupportCounts, error)
@@ -315,7 +333,11 @@ type sidecarSupportViewState struct {
 	window sidecarWindow[SidecarSupportRow]
 	counts SidecarSupportCounts
 	// the counts were read
-	counted        bool
+	counted bool
+	// the first and the last row on screen, as SetVisible said when it last changed what is shown
+	visible        [2]string
+	scrollKey      string
+	scrollVersion  int64
 	filterStatusId string
 	query          string
 
@@ -396,6 +418,47 @@ func (self *sidecarSupportViewState) shown() *SidecarReadState {
 	return read
 }
 
+// The oldest unread reply, as sidecarSupportOldestUnread names its place; none while a part alone is shown.
+func (self *sidecarSupportViewState) oldestUnread() (at int, ok bool) {
+	if filter := self.filter(); !filter.all() {
+		return 0, false
+	}
+	return sidecarSupportOldestUnread(&self.counts.unread, &self.window)
+}
+
+// The link to the oldest unread reply, nil for none.
+func (self *sidecarSupportViewState) unread() *SidecarSupportUnread {
+	at, ok := self.oldestUnread()
+	if !ok {
+		return nil
+	}
+	rows := self.window.rows
+	unread := &SidecarSupportUnread{Entry: self.counts.unread.entry, DirectionId: SidecarSupportUnreadUp}
+	switch {
+	case at < 0:
+		return unread
+	case at == len(rows):
+		unread.DirectionId = SidecarSupportUnreadDown
+		return unread
+	}
+	unread.Entry = rows[at].Entry
+	first, last := sidecarRowIndex(rows, self.visible[0]), sidecarRowIndex(rows, self.visible[1])
+	switch {
+	case first < 0 || last < 0 || first <= at && at <= last:
+		// it is on screen, or the page has not said yet what is
+		return nil
+	case last < at:
+		unread.DirectionId = SidecarSupportUnreadDown
+	}
+	return unread
+}
+
+// Has the page go to the row with key, which the window holds.
+func (self *sidecarSupportViewState) arrive(key string) {
+	self.scrollKey = key
+	self.scrollVersion += 1
+}
+
 // Where the person writes. Without the notice's text nothing is sent.
 func (self *sidecarSupportViewState) composer(read *SidecarReadState) string {
 	switch {
@@ -464,10 +527,15 @@ type SidecarSupportViewController struct {
 	*sidecarView[sidecarSupportViewState]
 	source   sidecarSupportViewSource
 	settings *sidecarSupportViewSettings
+	// who was signed in as it opened (sidecarSupportViewSource.personId)
+	openedFor string
 
-	// what is in the app's field, which Save answers at once
-	typedLock sync.Mutex
-	typed     string
+	// what is in the app's field, which Save answers at once, and since when it is on its way, 0 while it isn't
+	typedLock         sync.Mutex
+	typed             string
+	typedSentAtMillis int64
+	// what Save answers once the Sidecar ended under a person who is still signed in: the form goes on with it
+	leftover *sidecarSupportSaved
 
 	// the goroutine's own
 	list         *sidecarList[sidecarSupportViewState, SidecarSupportRow]
@@ -486,6 +554,8 @@ type SidecarSupportViewController struct {
 	checks       sidecarViewSends
 	// the replies marked read, or being marked, by item
 	seenSeqs map[string]int64
+	// the first and the last row on screen: see SetVisible
+	visible  [2]string
 	fileRoot string
 	// counts each opening of the attach sheet: a file checked for an earlier one
 	// is dropped
@@ -504,16 +574,17 @@ func newSidecarSupportViewController(
 	settings *sidecarSupportViewSettings,
 ) *SidecarSupportViewController {
 	self := &SidecarSupportViewController{
-		source:   source,
-		settings: settings,
-		rows:     &sidecarSupportRowSource{items: source, settings: settings},
-		seenSeqs: map[string]int64{},
+		source:    source,
+		settings:  settings,
+		openedFor: source.personId(),
+		rows:      &sidecarSupportRowSource{items: source, settings: settings},
+		seenSeqs:  map[string]int64{},
 	}
 	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarSupportViewState{}, sidecarViewHooks[sidecarSupportViewState]{
 		member: member,
 		left: func(state *sidecarSupportViewState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
-			self.setTyped("")
+			self.leaveTyped()
 		},
 		start: self.start,
 	})
@@ -523,6 +594,11 @@ func newSidecarSupportViewController(
 		windowOf: func(state *sidecarSupportViewState) *sidecarWindow[SidecarSupportRow] { return &state.window },
 		readOf:   func(state *sidecarSupportViewState) *sidecarRead { return &state.read },
 		compare:  compareSidecarSupportRows,
+		setFacts: func(state *sidecarSupportViewState, facts any) {
+			if arrival, ok := facts.(*sidecarSupportArrival); ok {
+				state.arrive(arrival.key)
+			}
+		},
 	})
 	self.noticeReader = &sidecarReader[sidecarSupportViewState, *SidecarDisclosureText]{
 		view:   self.sidecarView,
@@ -586,6 +662,7 @@ func (self *SidecarSupportViewController) readCounts() {
 			self.change(func(state *sidecarSupportViewState) {
 				state.counts = counts
 				state.counted = true
+				state.visible = self.visible
 			})
 		}
 	})
@@ -645,6 +722,42 @@ func (self *SidecarSupportViewController) LoadNewer() {
 // Goes to the newest message from wherever the window is.
 func (self *SidecarSupportViewController) ShowNewest() {
 	self.do(self.list.openNewest)
+}
+
+// The first and the last row on screen, by their keys, each time one of them changes: an unread reply between them has no link.
+func (self *SidecarSupportViewController) SetVisible(firstKey string, lastKey string) {
+	self.do(func() {
+		self.visible = [2]string{firstKey, lastKey}
+		self.change(func(state *sidecarSupportViewState) {
+			before, visible := state.unread(), state.visible
+			state.visible = self.visible
+			if after := state.unread(); before == nil && after == nil || before != nil && after != nil && *before == *after {
+				// a scroll that changes nothing tells no listener
+				state.visible = visible
+			}
+		})
+	})
+}
+
+// Goes to the oldest unread reply, wherever the window is: the page scrolls when ScrollVersion rises. Once it was on screen and
+// MarkSeen, Unread names the next one.
+func (self *SidecarSupportViewController) ShowUnread() {
+	self.do(func() {
+		state := self.current()
+		at, ok := state.oldestUnread()
+		if !ok {
+			return
+		}
+		if rows := state.window.rows; 0 <= at && at < len(rows) {
+			self.change(func(state *sidecarSupportViewState) {
+				state.arrive(rows[at].Key)
+			})
+			return
+		}
+		self.list.openAt(state.counts.unread.place())
+		// it may have been read or deleted on another device
+		self.readCounts()
+	})
 }
 
 // Shows the items of one status alone, a SidecarSupportStatus* value; "" for
@@ -831,6 +944,35 @@ func (self *SidecarSupportViewController) setTyped(text string) {
 	self.typed = text
 }
 
+func (self *SidecarSupportViewController) setTypedSentAt(sentAtMillis int64) {
+	self.typedLock.Lock()
+	defer self.typedLock.Unlock()
+	self.typedSentAtMillis = sentAtMillis
+}
+
+// The view's member left. It holds nothing more, but the text stays for the form where only the Sidecar ended.
+func (self *SidecarSupportViewController) leaveTyped() {
+	personId := self.source.personId()
+	self.typedLock.Lock()
+	defer self.typedLock.Unlock()
+	if personId != "" && personId == self.openedFor && self.typed != "" {
+		self.leftover = &sidecarSupportSaved{PersonId: personId, Text: self.typed, SentAtMillis: self.typedSentAtMillis}
+	}
+	self.typed = ""
+}
+
+// What leaveTyped kept, while the same person is signed in.
+func (self *SidecarSupportViewController) savedLeftover() string {
+	personId := self.source.personId()
+	self.typedLock.Lock()
+	defer self.typedLock.Unlock()
+	if self.leftover == nil || self.leftover.PersonId != personId {
+		self.leftover = nil
+		return ""
+	}
+	return self.leftover.encode()
+}
+
 // What is in the app's field, at each change of it. While a message is on its
 // way the field holds still, and this does nothing.
 func (self *SidecarSupportViewController) SetDraft(text string) {
@@ -934,6 +1076,7 @@ func (self *SidecarSupportViewController) KeepEditing() {
 }
 
 func (self *SidecarSupportViewController) send(message *sidecarSupportOutgoing) {
+	self.setTypedSentAt(message.sentAt.UnixMilli())
 	self.change(func(state *sidecarSupportViewState) {
 		state.sending = true
 		state.sentAtMillis = message.sentAt.UnixMilli()
@@ -962,6 +1105,7 @@ func (self *SidecarSupportViewController) sent(message *sidecarSupportOutgoing, 
 		self.taken()
 		return
 	}
+	self.setTypedSentAt(0)
 	self.change(func(state *sidecarSupportViewState) {
 		state.sending = false
 		switch sent.refusal {
@@ -992,6 +1136,7 @@ func (self *SidecarSupportViewController) sent(message *sidecarSupportOutgoing, 
 // The message is in the outbox: the next one starts with nothing.
 func (self *SidecarSupportViewController) taken() {
 	self.setTyped("")
+	self.setTypedSentAt(0)
 	self.change(func(state *sidecarSupportViewState) {
 		state.sending = false
 		state.setDraft("")
@@ -1018,6 +1163,7 @@ func (self *SidecarSupportViewController) findSent(message *sidecarSupportOutgoi
 			self.taken()
 			return
 		}
+		self.setTypedSentAt(0)
 		self.change(func(state *sidecarSupportViewState) {
 			state.sending = false
 			state.setRefusal(SidecarSupportRefusedUnknown, "", 0)
@@ -1045,57 +1191,98 @@ func (self *sidecarSupportItemPage) holds(message *sidecarSupportOutgoing) bool 
 	return false
 }
 
-// What Save keeps of a message not sent yet.
+// What Save keeps of a message not sent yet, here and in the form without a Sidecar, which keeps what it doesn't show.
 type sidecarSupportSaved struct {
-	Version int                  `json:"v"`
-	OwnerId string               `json:"owner_id"`
-	Text    string               `json:"text"`
-	Entry   string               `json:"entry"`
-	Files   []SidecarSupportFile `json:"files"`
-	Checked bool                 `json:"files_checked"`
+	Version int    `json:"v"`
+	OwnerId string `json:"owner_id"`
+	// who wrote it (sidecarSupportViewSource.personId), "" in one an earlier build saved
+	PersonId string               `json:"person_id,omitempty"`
+	Text     string               `json:"text"`
+	Entry    string               `json:"entry"`
+	Files    []SidecarSupportFile `json:"files"`
+	Checked  bool                 `json:"files_checked"`
 	// it was on its way, since then
 	SentAtMillis int64 `json:"sent_at_millis"`
 }
 
 const sidecarSupportSavedVersion = 1
 
-// The draft and what is attached, for Restore of the next controller, "" for
-// none. It is the person's own words: keep it only with the app's saved state.
-func (self *SidecarSupportViewController) Save() string {
-	// asked first: the draft may be an earlier member's, and the owner is read as it is now
-	if !self.checkMember() {
+func (self *sidecarSupportSaved) encode() string {
+	if self.OwnerId == "" && self.PersonId == "" || self.Text == "" && self.Entry == "" && len(self.Files) == 0 {
 		return ""
 	}
-	state := self.current()
-	saved := &sidecarSupportSaved{
-		Version: sidecarSupportSavedVersion,
-		OwnerId: self.source.ownerId(),
-		Text:    self.typedNow(),
-		Entry:   state.replyEntry,
-		Files:   state.attached.files,
-		Checked: state.attached.filesChecked,
-	}
-	if saved.OwnerId == "" || saved.Text == "" && saved.Entry == "" && len(saved.Files) == 0 {
-		return ""
-	}
-	if state.sending {
-		saved.SentAtMillis = state.sentAtMillis
-	}
-	encoded, err := json.Marshal(saved)
+	saved := *self
+	saved.Version = sidecarSupportSavedVersion
+	encoded, err := json.Marshal(&saved)
 	if err != nil {
 		return ""
 	}
 	return string(encoded)
 }
 
-// Takes what the last controller's Save answered, for the same person alone. A
-// message that was on its way then is looked for before it can be sent again.
-// The support bundle is not kept: it is previewed anew.
-func (self *SidecarSupportViewController) Restore(savedJson string) {
+// What encode wrote, nil for anything else.
+func parseSidecarSupportSaved(savedJson string) *sidecarSupportSaved {
 	saved := &sidecarSupportSaved{}
-	if json.Unmarshal([]byte(savedJson), saved) != nil || saved.Version != sidecarSupportSavedVersion ||
-		saved.OwnerId == "" || saved.OwnerId != self.source.ownerId() {
+	if json.Unmarshal([]byte(savedJson), saved) != nil || saved.Version != sidecarSupportSavedVersion {
+		return nil
+	}
+	return saved
+}
+
+// The draft and what is attached, for Restore of the next controller, "" for
+// none. It is the person's own words: keep it only with the app's saved state.
+func (self *SidecarSupportViewController) Save() string {
+	// asked first: the draft may be an earlier member's, and the owner is read as it is now
+	if !self.checkMember() {
+		return self.savedLeftover()
+	}
+	state := self.current()
+	saved := &sidecarSupportSaved{
+		OwnerId:  self.source.ownerId(),
+		PersonId: self.source.personId(),
+		Text:     self.typedNow(),
+		Entry:    state.replyEntry,
+		Files:    state.attached.files,
+		Checked:  state.attached.filesChecked,
+	}
+	if state.sending {
+		saved.SentAtMillis = state.sentAtMillis
+	}
+	return saved.encode()
+}
+
+// What Save answers, for the form, which has the message from now on (SidecarSupportFormViewController): the open
+// conversation gives up its text, so that it isn't sent twice, and keeps what the form can't send, its files and the item
+// it goes on with. A message that is on its way stays, and is still looked for.
+func (self *SidecarSupportViewController) HandOver() string {
+	saved := self.Save()
+	if !self.checkMember() || self.current().sending {
+		return saved
+	}
+	self.setTyped("")
+	self.do(func() {
+		self.change(func(state *sidecarSupportViewState) {
+			state.setDraft("")
+		})
+	})
+	return saved
+}
+
+// Takes what the last controller's Save answered, or the form's (SidecarSupportFormViewController), for the same person
+// alone. A message that was on its way then is looked for before it can be sent again. The support bundle is not kept:
+// it is previewed anew.
+func (self *SidecarSupportViewController) Restore(savedJson string) {
+	saved := parseSidecarSupportSaved(savedJson)
+	if saved == nil {
 		return
+	}
+	ownerId, personId := self.source.ownerId(), self.source.personId()
+	if saved.OwnerId == "" || saved.OwnerId != ownerId {
+		if saved.PersonId == "" || saved.PersonId != personId {
+			return
+		}
+		// another sidecar of this person's has another conversation
+		saved.Entry = ""
 	}
 	self.do(func() {
 		if self.typedNow() != "" || self.current().sending {
@@ -1103,6 +1290,7 @@ func (self *SidecarSupportViewController) Restore(savedJson string) {
 			return
 		}
 		self.setTyped(saved.Text)
+		self.setTypedSentAt(saved.SentAtMillis)
 		self.nextFileId += len(saved.Files)
 		sending := 0 < saved.SentAtMillis
 		self.change(func(state *sidecarSupportViewState) {
@@ -1530,6 +1718,9 @@ func (self *sidecarSupportViewState) snapshot(version int64, held *sidecarWindow
 		ShowsDays:          settings.SmallMessageCount < counts.MessageCount,
 		ShowsFilters:       settings.MediumMessageCount < counts.MessageCount || !filter.all(),
 		Counts:             &counts,
+		Unread:             self.unread(),
+		ScrollKey:          self.scrollKey,
+		ScrollVersion:      self.scrollVersion,
 		FilterStatusId:     self.filterStatusId,
 		Query:              self.query,
 		BannerId:           self.banner(read),

@@ -760,6 +760,10 @@ type sidecarMailRemoteBackend struct {
 	// Set only on temporary backends for a Book.State snapshot or an inbox wake.
 	bookSelection *sidecarMailNetworkSelection
 
+	stateLock sync.Mutex
+	// the network of the daemon's last keys_lost (sidecar_mail_secret.go)
+	lostNetworkId *sidecar.Id
+
 	heldLock sync.Mutex
 	// the daemon's action that waits for each approval (sidecar_mail_completion_remote.go)
 	approvalIdActions map[sidecar.Id]*sidecarMailHeldAction

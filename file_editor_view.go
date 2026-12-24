@@ -59,6 +59,24 @@ func NewFileEditorCardList() *FileEditorCardList {
 	}
 }
 
+// A file that a message names (T1, T43). Immutable.
+type FileEditorNamed struct {
+	// for Show, untrusted
+	Path string `json:"path"`
+	// nil for one named inside a sentence, which is a link alone
+	Card *FileEditorCard `json:"card"`
+}
+
+type FileEditorNamedList struct {
+	exportedList[*FileEditorNamed]
+}
+
+func NewFileEditorNamedList() *FileEditorNamedList {
+	return &FileEditorNamedList{
+		exportedList: *newExportedList[*FileEditorNamed](),
+	}
+}
+
 // The file that is open. Immutable.
 type FileEditorFile struct {
 	// untrusted, all of it
@@ -308,6 +326,78 @@ func newFileViewCards(encoded []byte) *fileViewCards {
 		cards.coverage.Add(sidecarShownText(place))
 	}
 	return cards
+}
+
+// The card of the one file that path names now, nil for none. The agent's folder
+// is where a path that is no ur:// link starts.
+func fileViewCardOf(read func(string) (string, error), path string, agentId string) *FileEditorCard {
+	target := fileViewSelect(path, agentId, true)
+	if !fileMentionHasPlace(target.Path, agentId) {
+		return nil
+	}
+	data, _ := json.Marshal(target)
+	raw, err := read(string(data))
+	if err != nil {
+		return nil
+	}
+	cards := newFileViewCards([]byte(raw))
+	if cards == nil || cards.cards.Len() != 1 || cards.cards.Get(0).Key != target.Path {
+		return nil
+	}
+	return cards.cards.Get(0)
+}
+
+// Whether path can be looked up: a link, or a path in an agent's folder.
+func fileMentionHasPlace(path string, agentId string) bool {
+	return path != "" && (agentId != "" || strings.HasPrefix(path, "ur://"))
+}
+
+// The most files that one message is given.
+const fileNamedCount = 10
+
+// The files that a message of an agent's names, in its order and each once. A
+// path on a line of its own is a file only where one is found, and has its card.
+// One inside a sentence is a link, which Show checks. Empty once the member left
+// or the view closed. It asks the core, so call it off the main thread; it needs
+// no Start.
+func (self *FileEditorViewController) NamedFiles(text string, agentId string) *FileEditorNamedList {
+	source := func() fileViewAccess {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.source
+	}()
+	named := NewFileEditorNamedList()
+	mentions := FileMentions(text, fileNamedCount)
+	if source == nil || mentions.Len() == 0 {
+		return named
+	}
+	alone := map[string]bool{}
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if inner, ok := strings.CutPrefix(line, "`"); ok {
+			if inner, ok = strings.CutSuffix(inner, "`"); ok {
+				line = strings.TrimSpace(inner)
+			}
+		}
+		alone[line] = true
+	}
+	for _, path := range mentions.getAll() {
+		if self.ctx.Err() != nil || !source.valid() {
+			return NewFileEditorNamedList()
+		}
+		if !fileMentionHasPlace(path, agentId) {
+			continue
+		}
+		if !alone[path] {
+			named.Add(&FileEditorNamed{Path: path})
+		} else if card := fileViewCardOf(source.Card, path, agentId); card != nil {
+			named.Add(&FileEditorNamed{Path: path, Card: card})
+		}
+	}
+	if self.ctx.Err() != nil || !source.valid() {
+		return NewFileEditorNamedList()
+	}
+	return named
 }
 
 // The paths a message names, each once and at most limit: ur:// links, paths with

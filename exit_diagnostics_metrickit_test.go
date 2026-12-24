@@ -213,7 +213,7 @@ func TestMetricKitHostileDiagnosticLeavesNothingSensitive(t *testing.T) {
 					"callStacks": []any{map[string]any{"callStackRootFrames": []any{map[string]any{
 						"binaryUUID": "70B89F27-1634-3580-A695-57CDB41D7743",
 						"binaryName": "alice-tools",
-						"address":    7170766264,
+						"address":    int64(7170766264),
 					}}}},
 				},
 				"diagnosticMetaData": map[string]any{
@@ -225,7 +225,7 @@ func TestMetricKitHostileDiagnosticLeavesNothingSensitive(t *testing.T) {
 					"regionFormat":            "US",
 					"pid":                     98765,
 					"exceptionType":           1,
-					"exceptionCode":           4400000000,
+					"exceptionCode":           int64(4400000000),
 					"signal":                  11,
 					"virtualMemoryRegionInfo": "0x0000000107a5c000 /Users/alice/Library",
 					"hangDuration":            "20 sec /Users/alice",

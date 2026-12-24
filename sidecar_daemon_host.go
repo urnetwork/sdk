@@ -94,10 +94,14 @@ func (self *sidecarDaemonDesktop) canStart() bool {
 // See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) findUr(urPath string) (string, string) {
 	if urPath != "" {
-		if !filepath.IsAbs(urPath) {
+		stamp := ""
+		if filepath.IsAbs(urPath) {
+			stamp = sidecarDaemonFileStamp(urPath)
+		}
+		if stamp == "" {
 			return "", ""
 		}
-		return urPath, sidecarDaemonFileStamp(urPath)
+		return urPath, stamp
 	}
 	for _, path := range sidecarDaemonUrPaths() {
 		stamp := sidecarDaemonFileStamp(path)

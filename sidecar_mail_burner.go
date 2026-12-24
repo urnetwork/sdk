@@ -449,11 +449,9 @@ type sidecarControlMailCode struct {
 	Code      string `json:"code"`
 	Source    string `json:"source"`
 	Address   string `json:"address,omitempty"`
-	EntryId   *Id    `json:"entry_id,omitempty"`
 	MessageId *Id    `json:"message_id,omitempty"`
 	Month     uint32 `json:"month,omitempty"`
 	TimeMs    int64  `json:"time_ms,omitempty"`
-	UntilMs   int64  `json:"until_ms,omitempty"`
 }
 
 type sidecarControlMailCodesReply struct {
@@ -546,7 +544,8 @@ func (self *sidecarMailRemoteBackend) mailedCodes(ctx context.Context, since tim
 	}), nil
 }
 
-// See sidecarMailBackend: mail.codes, a Confirm method, sent confirmed, as the vault's calls are.
+// See sidecarMailBackend: mail.codes, a Confirm method, sent confirmed, as the vault's calls are. They are the codes
+// mail brought: a login's own takes the computer's unlock (sidecar_mail_secret.go).
 func (self *sidecarMailRemoteBackend) oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
 	params := &sidecarControlMailCodesParams{Network: self.network()}
 	if !since.IsZero() {
@@ -562,8 +561,8 @@ func (self *sidecarMailRemoteBackend) oneTimeCodes(ctx context.Context, since ti
 			continue
 		}
 		codes = append(codes, &SidecarOneTimeCode{
-			Code: code.Code, Source: sidecarOneTimeCodeSourceOf(code.Source), Address: code.Address, EntryId: code.EntryId,
-			MessageId: code.MessageId, Month: int32(code.Month), TimeMillis: code.TimeMs, ExpiresMillis: code.UntilMs,
+			Code: code.Code, Source: sidecarOneTimeCodeSourceOf(code.Source), Address: code.Address,
+			MessageId: code.MessageId, Month: int32(code.Month), TimeMillis: code.TimeMs,
 		})
 	}
 	return codes, nil

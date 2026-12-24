@@ -17,6 +17,7 @@ import (
 type testJoinedHarness struct {
 	sidecarBackend
 	stateLock  sync.Mutex
+	member     sidecar.Id
 	agent      sidecar.HarnessManageAgent
 	handle     string
 	operations []string
@@ -38,12 +39,20 @@ func (self *testJoinedHarness) call(ctx context.Context, method string, params a
 	if !ok || method != sidecar.HarnessDaemonMethodRemote || !confirmed || p.Network != "example" || p.Harness != "device:e9fdc6f6-4d5a-49b4-b24c-3aa26b879a2c" || p.View != "" && p.View != self.handle {
 		return refuse()
 	}
+	if (p.View == "") != (p.ExpectedMemberId != nil) || p.ExpectedMemberId != nil && *p.ExpectedMemberId != self.member {
+		return refuse()
+	}
 	reply := result.(*sidecar.HarnessRemoteReply)
 	reply.Joined = !self.unverified
 	if p.Operation != "events" {
 		self.operations = append(self.operations, p.Operation)
 	}
 	switch p.Operation {
+	case sidecar.HarnessRemotePermit:
+		if len(p.Body) != 0 {
+			return refuse()
+		}
+		reply.Joined = false
 	case "join":
 		expected, _ := json.Marshal(map[string]string{"session": self.agent.Run.String()})
 		if string(expected) != string(p.Body) {
@@ -71,24 +80,27 @@ func (self *testJoinedHarness) call(ctx context.Context, method string, params a
 // The same typed prompt surface cannot steer, launch or stop a joined
 // agent. A lost handle stays unusable even for ordinary prompts.
 func TestSidecarHarnessJoinConfirmed(t *testing.T) {
-	backend := &testJoinedHarness{agent: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String(), unverified: true}
+	backend := &testJoinedHarness{member: sidecar.NewId(), agent: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String(), unverified: true}
 	view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
 	const name = "device:e9fdc6f6-4d5a-49b4-b24c-3aa26b879a2c"
 	run, agent := backend.agent.Run.String(), backend.agent.Id.String()
+	join := func(name string, run string) (string, error) {
+		return view.joinFor(t.Context(), &sidecarHarnessMember{id: backend.member}, name, run)
+	}
 	for _, alias := range []string{"device:desktop", "enclave:shell", name[7:], "device:00000000-0000-0000-0000-000000000000"} {
-		if _, err := view.Join(alias, run); err == nil {
+		if _, err := join(alias, run); err == nil {
 			t.Fatal("admitted unbound holder selector")
 		}
 	}
-	if _, err := view.Join(name, ""); err == nil {
+	if _, err := join(name, ""); err == nil {
 		t.Fatal("empty session")
 	}
-	if _, err := view.Join(name, run); err == nil {
+	if _, err := join(name, run); err == nil {
 		t.Fatal("old peer")
 	}
 	backend.unverified = false
 	for range 2 {
-		id, err := view.Join(name, run)
+		id, err := join(name, run)
 		if err != nil || id != agent {
 			t.Fatal("join", err)
 		}
@@ -96,7 +108,7 @@ func TestSidecarHarnessJoinConfirmed(t *testing.T) {
 	if view.Manage(name) == nil {
 		t.Fatal("replaced join with management")
 	}
-	if _, err := view.Join(name, sidecar.NewId().String()); err == nil {
+	if _, err := join(name, sidecar.NewId().String()); err == nil {
 		t.Fatal("replaced held run on same view")
 	}
 	if _, err := view.Attach(name, run); err == nil {
@@ -129,7 +141,7 @@ func TestSidecarHarnessJoinConfirmed(t *testing.T) {
 	}
 	backend.stateLock.Lock()
 	defer backend.stateLock.Unlock()
-	if backend.wrong || !slices.Equal(backend.operations, []string{"join", "join", "join", "command", "command", "watch", "unmanage"}) {
+	if backend.wrong || !slices.Equal(backend.operations, []string{"permit", "join", "permit", "join", "permit", "join", "permit", "command", "command", "watch", "unmanage"}) {
 		t.Fatalf("incorrect operations %v", backend.operations)
 	}
 }

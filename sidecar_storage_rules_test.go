@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 // A status, with what change makes of it.
@@ -32,6 +33,19 @@ func testStorageStatus(mode string, change func(status *SidecarStorageStatus)) *
 
 func testNetworkStatus(change func(status *SidecarStorageStatus)) *SidecarStorageStatus {
 	return testStorageStatus(SidecarStorageStoreNetwork, change)
+}
+
+// Until api told the plan, the core's own rules read hosted. The page says nothing then, or a free network would read that
+// it has a hosted copy.
+func TestSidecarStorageWhereWaitsForThePlan(t *testing.T) {
+	state := &sidecar.SidecarStorageState{Mode: "hosted", ModeUnknown: true}
+	if where := sidecarStorageWhereOf(sidecarStorageStatusOf(state)); where != nil {
+		t.Errorf("no plan known, and the page says %+v", where)
+	}
+	state.ModeUnknown = false
+	if where := sidecarStorageWhereOf(sidecarStorageStatusOf(state)); where == nil || where.Id != SidecarStorageWhereHosted {
+		t.Errorf("a hosted plan: %+v", where)
+	}
 }
 
 func TestSidecarStorageWhere(t *testing.T) {
