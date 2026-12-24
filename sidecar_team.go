@@ -259,9 +259,13 @@ type sidecarTeamState struct {
 	MembersMore bool                 `json:"members_more,omitempty"`
 	// The members the verified config holds that the server no longer lists: denials whose MemberRevoke no device has
 	// signed, so members still encrypt to their devices. Read only where the whole member list fit one page.
-	RemovalsOwed []*Id                 `json:"removals_owed,omitempty"`
-	Devices      []*sidecarTeamDevice  `json:"devices"`
-	AuthKeys     []*sidecarTeamAuthKey `json:"auth_keys"`
+	RemovalsOwed []*Id `json:"removals_owed,omitempty"`
+	// The network's connection key was due to change and no Owner's or Admin's device has changed it for a day, so a
+	// removed device still holds it: since when, unix milliseconds, and the words the screen shows.
+	SocketKeyOverdueMillis int64                 `json:"socket_key_overdue_millis,omitempty"`
+	SocketKeyOverdueNotice string                `json:"socket_key_overdue_notice,omitempty"`
+	Devices                []*sidecarTeamDevice  `json:"devices"`
+	AuthKeys               []*sidecarTeamAuthKey `json:"auth_keys"`
 	// The Delegations of pre-approved keys that may still admit a device by a copy of their key, a revoked key's among
 	// them, as this device's verified config holds them; RevokeAuthKey ends one by its delegation_id.
 	PreApprovals []*sidecarTeamPreApproval `json:"pre_approvals,omitempty"`
@@ -515,8 +519,8 @@ func (self *SidecarTeam) close() {
 	}
 }
 
-// The Sidecar's events that mean the team changed: a member's admission or removal the config verified, and a new
-// admission waiting. Never blocks.
+// The Sidecar's events that mean the team changed: a member's admission or removal the config verified, a new admission
+// waiting, and a connection key overdue to change. Never blocks.
 type sidecarTeamEventWake struct {
 	team *SidecarTeam
 }
@@ -526,7 +530,8 @@ func (self *sidecarTeamEventWake) SidecarEventReceived(event *SidecarEvent) {
 		return
 	}
 	switch sidecar.SidecarEventKind(event.Kind) {
-	case sidecar.SidecarEventMemberAdded, sidecar.SidecarEventMemberRemoved, sidecar.SidecarEventApprovalPending:
+	case sidecar.SidecarEventMemberAdded, sidecar.SidecarEventMemberRemoved, sidecar.SidecarEventApprovalPending,
+		sidecar.SidecarEventSocketKeyOverdue:
 		self.team.Refresh()
 	}
 }
@@ -998,6 +1003,9 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	state.Domains = sidecarTeamDomainsOf(verified, session.domains)
 
 	self.readRoles(state, members, credential)
+	if overdueMs := self.core.socketKeyOverdueSinceMs(ctx); overdueMs != 0 {
+		state.SocketKeyOverdueMillis, state.SocketKeyOverdueNotice = overdueMs, sidecar.SocketKeyOverdueNotice(time.UnixMilli(overdueMs))
+	}
 	if settings != nil {
 		// without the settings, a refused read shows none of the session's word on the IdP, SCIM or domains either:
 		// the person may no longer be an Owner or Admin

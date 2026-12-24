@@ -24,8 +24,8 @@ import (
 // One event. A field is set only for the kinds its comment names; the rest are zero. json in the C ABI and js.
 type SidecarEvent struct {
 	// The core's kind: state, approval_pending, member_added, member_removed, key_changed, refused, admission_alarm,
-	// recovery_rebind, recovery_window, recovery_unseen, admissions_near_cap, head_alarm, index_mismatch,
-	// index_malformed, search_alarm, history_drop, access_request, access_decided, directory_erasure, erasure,
+	// recovery_rebind, recovery_window, recovery_unseen, admissions_near_cap, head_alarm, socket_key_overdue,
+	// index_mismatch, index_malformed, search_alarm, history_drop, access_request, access_decided, directory_erasure, erasure,
 	// mail_send, evs_conflict, evs_alarm, evs_gap, credential_store, record_alarm, bridge_alarm, dns_alarm, ct_alarm,
 	// mail_receiver_alarm, storage, upgrade_required, disclosure_changed, and any a later component adds.
 	Kind string `json:"kind"`

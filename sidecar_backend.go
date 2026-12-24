@@ -107,6 +107,8 @@ type sidecarControlNetworkStatus struct {
 	State      string `json:"state"`
 	Reason     string `json:"reason"`
 	Generation int64  `json:"generation"`
+	// since when the network's K_sock is overdue to change, unix milliseconds; 0 while it is not
+	SocketKeyOverdueSinceMs int64 `json:"socket_key_overdue_since_ms,omitempty"`
 }
 
 // pair's params: the child's token, which the app minted and gives up, and the invite its person joined the Team by.

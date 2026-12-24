@@ -82,3 +82,33 @@ func TestStorageEventPreservesAbsentValues(t *testing.T) {
 		t.Error("a large count wrapped in the binding")
 	}
 }
+
+// Every field of the daemon's storage event reaches the listener as the status read answers it, one added later too: a
+// field sidecarCoreEventOf leaves out would undo at the next event what the read just showed, as an imported store's
+// wait for the 12 words.
+func TestStorageEventKeepsEveryFieldOfTheStatusRead(t *testing.T) {
+	storage := &sidecarControlEventStorage{}
+	value := reflect.ValueOf(storage).Elem()
+	for i := range value.NumField() {
+		field := value.Field(i)
+		switch field.Kind() {
+		case reflect.String:
+			field.SetString("synthetic-" + value.Type().Field(i).Name)
+		case reflect.Bool:
+			field.SetBool(true)
+		case reflect.Int, reflect.Int64:
+			field.SetInt(int64(1000 + i))
+		case reflect.Pointer:
+			field.Set(reflect.ValueOf(NewId()))
+		default:
+			t.Fatalf("%s is a %s, which this test does not fill", value.Type().Field(i).Name, field.Kind())
+		}
+	}
+	core := sidecarCoreEventOf(&sidecarControlEvent{Kind: "storage", Generation: 1, Storage: storage})
+	heard, read := reflect.ValueOf(newSidecarEventOf(&core).Storage).Elem(), reflect.ValueOf(storage.boundStatus()).Elem()
+	for i := range read.NumField() {
+		if !reflect.DeepEqual(heard.Field(i).Interface(), read.Field(i).Interface()) {
+			t.Errorf("%s: the event says %v, the read %v", read.Type().Field(i).Name, heard.Field(i).Interface(), read.Field(i).Interface())
+		}
+	}
+}

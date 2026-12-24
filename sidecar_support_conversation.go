@@ -612,19 +612,23 @@ func (self *SidecarSupport) Settings() (string, error) {
 	})
 }
 
-// on or off, as support.set takes a switch.
-func sidecarSupportSwitch(value bool) string {
-	if value {
+// on or off, as support.set takes a switch, and "" for one the person left as it stands.
+func sidecarSupportSwitch(value *bool) string {
+	switch {
+	case value == nil:
+		return ""
+	case *value:
 		return "on"
 	}
 	return "off"
 }
 
-// Sets the person's support key: their own act in the app's UI.
+// Sets the person's support key: their own act in the app's UI. A switch settingsJson leaves out stays as the person
+// last set it on any device of theirs, so an app names the one the person moved and no other, whose value here may be old.
 func (self *SidecarSupport) SetSettings(settingsJson string) error {
 	_, err := traceWithReturnError(func() (bool, error) {
-		key := &sidecar.SupportPersonKey{}
-		if err := json.Unmarshal([]byte(settingsJson), key); err != nil {
+		change := &sidecar.SupportPersonChange{}
+		if err := json.Unmarshal([]byte(settingsJson), change); err != nil {
 			return false, err
 		}
 		client, remote, err := self.backend()
@@ -633,12 +637,13 @@ func (self *SidecarSupport) SetSettings(settingsJson string) error {
 		}
 		if remote != nil {
 			params := &sidecarControlSupportParams{
-				Network: sidecarSupportNetwork(remote), Agents: sidecarSupportSwitch(key.Agents), AgentLogs: sidecarSupportSwitch(key.AgentLogs),
+				Network: sidecarSupportNetwork(remote), Agents: sidecarSupportSwitch(change.Agents), AgentLogs: sidecarSupportSwitch(change.AgentLogs),
 			}
 			// the person's own act in the app's UI, as support.set asks
 			return true, remote.call(self.ctx(), sidecarControlMethodSupportSet, params, true, &sidecar.SupportPersonKey{})
 		}
-		return true, client.SetPersonKey(key)
+		_, err = client.ChangePersonKey(change)
+		return err == nil, err
 	})
 	return err
 }

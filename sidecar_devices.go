@@ -163,7 +163,7 @@ type SidecarRevokePlan struct {
 	// compromise: where P starts, and its entry's time in unix milliseconds.
 	SinceN      int64 `json:"since_n,omitempty"`
 	SinceMillis int64 `json:"since_millis,omitempty"`
-	// §5.4's rows: park, void, stands, reseal, key.
+	// §5.4's rows: park, void, stands, reseal, key, and lose, a shared inbox the revoke may leave without its keys.
 	Items *SidecarRevokeItemList `json:"items,omitempty"`
 	// 1, or k for an AdminSet member's device.
 	Signatures int32 `json:"signatures,omitempty"`
