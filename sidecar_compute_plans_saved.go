@@ -113,7 +113,8 @@ func (self *SidecarComputePlansViewController) SavedState() string {
 
 func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment {
 	purchase := &self.purchase
-	if !purchase.waits() && purchase.money != SidecarComputeMoneyUnknown && purchase.state != SidecarComputePurchaseSignIn {
+	open := purchase.waits() || purchase.money == SidecarComputeMoneyUnknown || purchase.state == SidecarComputePurchaseSignIn
+	if purchase.state == SidecarComputePurchaseDone || !open {
 		return nil
 	}
 	payment := &sidecarComputeSavedPayment{

@@ -145,6 +145,21 @@ const sidecarMailHasTools = false
 const sidecarMailSecretsBlocked = SidecarMailSecretsInApp
 
 // See sidecarMailCategorySource.
+func (self *sidecarMailOwnerSource) unlocksItself() bool {
+	return false
+}
+
+// No daemon holds a vault for the page.
+func (self *sidecarMailOwnerSource) askSecret(ctx context.Context, entryId string, secret string) (*sidecarDeskSecret, error) {
+	return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
+}
+
+// See sidecarMailCategorySource.
+func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
+	return sidecarMailRefusalOf(errSidecarMailNotLanded("change a login's password"))
+}
+
+// See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
 	return "", sidecarMailRefusalOf(errSidecarMailNotLanded("make a password"))
 }
