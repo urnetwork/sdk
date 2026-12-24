@@ -179,6 +179,39 @@ func TestBurnerHomeKeepsTheLoginsAsMailComesOn(t *testing.T) {
 	})
 }
 
+// A login that was changed is found and sorted by its new name at once, and no more
+// by the old one: the home keeps the names it made of a book, and each read of the
+// vault is another book.
+func TestBurnerHomeFindsAChangedLoginByItsNewName(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailHome(0)
+		box.status = &sidecarDeskStatus{enabled: false, indexer: SidecarMailIndexerUnknown}
+		box.book = testMailOffBook(testLogins()...)
+		home := newTestBurnerHome(t, ownerCtx, box)
+		defer home.Close()
+		home.act(home.Start)
+		find := func(query string, names string) {
+			t.Helper()
+			home.act(func() { home.Search(query) })
+			if now := home.GetSnapshot(); testLoginNames(now) != names {
+				t.Errorf("a search for %q finds %q, not %q", query, testLoginNames(now), names)
+			}
+		}
+		find("bank", "bank")
+
+		// changed while the search shows it
+		changed := testLogins()
+		changed[0].title, changed[0].username, changed[0].urls = "A Ledger", "sam.two", []string{"https://ledger.example/in"}
+		home.act(func() { box.setBook(testMailOffBook(changed...)) })
+		if now := home.GetSnapshot(); testLoginNames(now) != "" || now.LoginCount != 3 {
+			t.Errorf("by its old name it is still found: %q of %d", testLoginNames(now), now.LoginCount)
+		}
+		find("ledger", "A Ledger")
+		find("sam.two", "A Ledger")
+		find("", "A Ledger, Atlas, (router)")
+	})
+}
+
 // Where only the status says that mail is off, the lists follow it with the same
 // book, and a burned category's logins are the last.
 func TestBurnerHomeFollowsTheStatusWithItsLogins(t *testing.T) {
