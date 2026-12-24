@@ -22,8 +22,10 @@ type testApprovalsBackend struct {
 	selections [][]uint32
 	// the sources no read reaches now
 	unread []sidecarApprovalSource
-	// the network the pairing names
-	networkId string
+	// whose items a read answers, what a read answers in place of them, and what comes in the middle of one
+	of      sidecarApprovalsReader
+	err     error
+	midRead func()
 	// the previews each read asked for
 	previews []bool
 }
@@ -34,16 +36,22 @@ func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
 	self.items = items
 }
 
-func (self *testApprovalsBackend) network() string {
+func (self *testApprovalsBackend) reader() sidecarApprovalsReader {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.networkId
+	return self.of
 }
 
 func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.previews = append(self.previews, preview)
+	if self.err != nil {
+		return nil, nil, self.err
+	}
+	if self.midRead != nil {
+		defer self.midRead()
+	}
 	items := []*SidecarApprovalItem{}
 	for _, item := range self.items {
 		if slices.Contains(self.unread, item.source) {
