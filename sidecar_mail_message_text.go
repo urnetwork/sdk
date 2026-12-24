@@ -10,7 +10,6 @@ package sdk
 // It is worked out once for each read, off the controller's goroutine.
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -99,7 +98,7 @@ type sidecarMailLink struct {
 }
 
 // White space and unseen characters end an address.
-var sidecarMailLinkPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s\p{Z}\p{C}<>"]+`)
+var sidecarMailLinkPattern = &lazyRegexp{expression: `(?i)\bhttps?://[^\s\p{Z}\p{C}<>"]+`}
 
 // What ends a sentence rather than the address in it.
 const sidecarMailLinkEnds = ".,;:!?'*_"
