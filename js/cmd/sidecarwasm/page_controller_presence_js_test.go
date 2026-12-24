@@ -48,7 +48,7 @@ func TestPageControllerPresenceTellsThePageItsCeremonyAndItsEnd(t *testing.T) {
 			post:      func(change []byte) { posted = append(posted, string(change)) },
 		}
 		connect.AssertEqual(t, presence.Held(), true)
-		evidence, checkErr := presence.Check(t.Context(), "")([]byte("one"))
+		evidence, checkErr := presence.Check(t.Context(), "", "")([]byte("one"))
 		connect.AssertEqual(t, checkErr, err)
 		connect.AssertEqual(t, evidence != nil, err == nil)
 		connect.AssertEqual(t, len(posted), 2)
@@ -63,7 +63,7 @@ func TestPageControllerPresenceWithoutAKeyHasNoCheck(t *testing.T) {
 	} {
 		presence := &pageControllerPresence{approvals: approvals, post: func([]byte) { t.Fatal("the page was asked") }}
 		connect.AssertEqual(t, presence.Held(), false)
-		connect.AssertEqual(t, presence.Check(t.Context(), "") == nil, true)
+		connect.AssertEqual(t, presence.Check(t.Context(), "", "") == nil, true)
 	}
 }
 
@@ -107,7 +107,7 @@ func TestPageControllerPresenceNamesTheSaveItAsksFor(t *testing.T) {
 		approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
 		post:      func(change []byte) { posted = append(posted, string(change)) },
 	}
-	_, err := presence.Check(t.Context(), string(sidecar.HarnessSaveInstructions))([]byte("one"))
+	_, err := presence.Check(t.Context(), string(sidecar.HarnessSaveInstructions), "")([]byte("one"))
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, len(posted), 2)
 	connect.AssertEqual(t, strings.Contains(posted[0], `"save":"instructions"`) && strings.Contains(posted[0], `"session_id":"one"`), true)
@@ -120,8 +120,28 @@ func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
 		approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
 		post:      func(change []byte) { t.Errorf("the page was asked: %s", change) },
 	}
-	connect.AssertEqual(t, presence.Check(t.Context(), "a_later_save") == nil, true)
-	for _, save := range []sidecar.HarnessSave{sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn, sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline} {
-		connect.AssertEqual(t, presence.Check(t.Context(), string(save)) != nil, true)
+	connect.AssertEqual(t, presence.Check(t.Context(), "a_later_save", "") == nil, true)
+	for _, save := range []sidecar.HarnessSave{
+		sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn, sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline,
+		sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer, sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveDisclosure,
+	} {
+		connect.AssertEqual(t, presence.Check(t.Context(), string(save), "") != nil, true)
+	}
+}
+
+// A provider that is accepted with a save is named to the page, no longer than the frame takes it, and only while asked.
+func TestPageControllerPresenceNamesTheProviderAccepted(t *testing.T) {
+	long := strings.Repeat("\u00e9", pagePresenceSubjectMaxLength+1)
+	for accepts, want := range map[string]string{"example": "example", long: strings.Repeat("\u00e9", pagePresenceSubjectMaxLength), "": ""} {
+		posted := []string{}
+		presence := &pageControllerPresence{
+			approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
+			post:      func(change []byte) { posted = append(posted, string(change)) },
+		}
+		_, err := presence.Check(t.Context(), string(sidecar.HarnessSaveDisclosure), accepts)([]byte("one"))
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, len(posted), 2)
+		connect.AssertEqual(t, strings.Contains(posted[0], `"subject":"`+want+`"`), want != "")
+		connect.AssertEqual(t, strings.Contains(posted[1], "subject"), false)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -455,6 +456,31 @@ func TestProgramActsAreMadeOnce(t *testing.T) {
 		connect.AssertEqual(t, SidecarReadNotAllowed, snapshot.Read.State)
 		connect.AssertEqual(t, true, snapshot.Page == nil)
 		connect.AssertEqual(t, 3, len(source.called()))
+	})
+}
+
+// An act that takes the browser's own key says why nothing was saved, and the next act clears it.
+func TestProgramActSaysThatTheKeyDidNotConfirmIt(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProgramSource()
+		app := newTestProgramApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		for _, current := range []struct {
+			err    error
+			reason string
+		}{
+			{fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner), SidecarSaveNoKey},
+			{sidecar.ErrSidecarActPresence, SidecarSaveNotConfirmed},
+			{errors.New("the connection was lost"), ""},
+		} {
+			source.set(func(source *testProgramSource) { source.actErr = current.err })
+			app.vc.SetParallelAttempts(testProgramVersion, false)
+			snapshot := app.settle()
+			connect.AssertEqual(t, SidecarProgramActAttempts, snapshot.Failed)
+			connect.AssertEqual(t, current.reason, snapshot.FailedReason)
+		}
 	})
 }
 

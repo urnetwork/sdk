@@ -19,6 +19,14 @@ const (
 	SidecarSaveNotConfirmed = "not_confirmed"
 )
 
+// Under it a save's context holds a *bool, set once the person is asked for the browser's key.
+type sidecarSaveAskedKey struct{}
+
+// A save the person confirmed on a screen of the app or the page.
+func (self *Sidecar) harnessSaveArgs() *sidecar.MemberHarnessConfigUpdateArgs {
+	return &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}
+}
+
 // One of the two, "" where the key was not the reason.
 func sidecarSaveKeyReason(err error) string {
 	switch {

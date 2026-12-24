@@ -39,7 +39,8 @@ type pageControllerPresenceChange struct {
 func pagePresenceNames(save string) bool {
 	switch sidecar.HarnessSave(save) {
 	case "", sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn,
-		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline:
+		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline, sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer,
+		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveDisclosure:
 		return true
 	}
 	return false
@@ -48,14 +49,19 @@ func pagePresenceNames(save string) bool {
 type pageControllerPresenceStep struct {
 	sidecar.PagePresenceStep
 	Save string `json:"save,omitempty"`
+	// the provider that is accepted with the save, untrusted
+	Subject string `json:"subject,omitempty"`
 }
+
+// As much of a provider's name as the frame takes.
+const pagePresenceSubjectMaxLength = 120
 
 func (self *pageControllerPresence) Held() bool {
 	approvals, err := self.approvals()
 	return err == nil && approvals.PresenceHeld()
 }
 
-func (self *pageControllerPresence) Check(ctx context.Context, save string) sidecar.SidecarPresenceCheck {
+func (self *pageControllerPresence) Check(ctx context.Context, save string, accepts string) sidecar.SidecarPresenceCheck {
 	if !pagePresenceNames(save) {
 		return nil
 	}
@@ -63,10 +69,14 @@ func (self *pageControllerPresence) Check(ctx context.Context, save string) side
 	if err != nil {
 		return nil
 	}
+	subject := accepts
+	if runes := []rune(accepts); pagePresenceSubjectMaxLength < len(runes) {
+		subject = string(runes[:pagePresenceSubjectMaxLength])
+	}
 	sessionId := ""
 	check := approvals.PresenceCheck(ctx, func(step *sidecar.PagePresenceStep) {
 		sessionId = step.SessionId
-		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step, Save: save})
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step, Save: save, Subject: subject})
 	})
 	if check == nil {
 		return nil

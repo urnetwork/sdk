@@ -943,6 +943,9 @@ func (self *SidecarModelPickerViewController) setRemoving(name string, on bool) 
 
 // What an act's error says. A rule refuses before anything changed.
 func sidecarModelErrorOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	switch {
 	case sidecarIsOffline(err):
 		return SidecarModelErrorOffline

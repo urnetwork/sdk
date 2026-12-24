@@ -47,14 +47,7 @@ func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sideca
 	case core != nil && edit == nil:
 		memory, err = core.HarnessMemory(ctx)
 	case core != nil:
-		args := self.owner.harnessSaveArgs()
-		if presence := args.Presence; presence != nil {
-			args.Presence = func(ctx context.Context, save sidecar.HarnessSave) sidecar.SidecarPresenceCheck {
-				*asked = true
-				return presence(ctx, save)
-			}
-		}
-		memory, err = core.EditHarnessMemory(ctx, args, edit)
+		memory, err = core.EditHarnessMemory(context.WithValue(ctx, sidecarSaveAskedKey{}, asked), self.owner.harnessSaveArgs(), edit)
 	case remote != nil:
 		memory, err = sidecarDaemonCall[sidecar.HarnessMemory](ctx, remote, sidecar.HarnessDaemonMethodMemory, true, func(network string) any {
 			return &sidecar.HarnessMemoryParams{Network: network, Edit: edit}
