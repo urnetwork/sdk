@@ -431,6 +431,8 @@ type SidecarThreadRequestView struct {
 	TimeoutMillis int64 `json:"timeout_millis"`
 	// a review of a delivery, whose own approval is the card to show (T70)
 	IsDeliveryReview bool `json:"is_delivery_review"`
+	// see SidecarRunRequest.MaybeCharged
+	MaybeCharged bool `json:"maybe_charged"`
 }
 
 // What the agent changed in its plan (T26).

@@ -173,6 +173,14 @@ func sidecarRunRequestReviewOf(request *sidecar.HarnessUiRequest) *SidecarDelive
 	return newSidecarDeliveryQuestion(newSidecarJsonObject(encoded))
 }
 
+// A question's message without what MaybeCharged says already, in the person's language.
+func sidecarMessageBesideCharge(message string, maybeCharged bool) string {
+	if !maybeCharged {
+		return message
+	}
+	return strings.TrimSpace(strings.TrimSuffix(message, sidecar.HarnessUiMaybeChargedText))
+}
+
 // A request as a view holds it, nil for one that no view can answer.
 func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequestAsked {
 	if request == nil || request.Id == "" {
@@ -215,6 +223,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.reason = sidecarSessionLine(facts.Reason)
 	asked.buyer = sidecarSessionLine(facts.Buyer)
 	asked.maybeCharged = facts.MaybeCharged
+	asked.message = sidecarAskedText(sidecarMessageBesideCharge(request.Message, facts.MaybeCharged))
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
 	asked.planRevision = int64(facts.PlanRevision)

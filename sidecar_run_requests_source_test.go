@@ -88,10 +88,14 @@ func TestSidecarRunRequestSaysWhatMayHaveBeenCharged(t *testing.T) {
 		for _, charged := range []bool{true, false} {
 			asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
 				Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{sidecar.HarnessFailureRetry}, Purpose: purpose,
-				Facts: &sidecar.HarnessUiFacts{Model: "claude", Code: sidecar.InferErrorCapacity, MaybeCharged: charged},
+				Message: "It went away. " + sidecar.HarnessUiMaybeChargedText,
+				Facts:   &sidecar.HarnessUiFacts{Model: "claude", Code: sidecar.InferErrorCapacity, MaybeCharged: charged},
 			})
 			shown := (&sidecarRunRequestsState{}).shown(&sidecarRunRequestEntry{request: asked})
 			connect.AssertEqual(t, shown.MaybeCharged, charged && says)
+			// the field says it, so the message doesn't say it a second time in English
+			connect.AssertEqual(t, strings.Contains(shown.Message, sidecar.HarnessUiMaybeChargedText), !shown.MaybeCharged)
+			connect.AssertEqual(t, strings.HasPrefix(shown.Message, "It went away."), true)
 		}
 	}
 }
