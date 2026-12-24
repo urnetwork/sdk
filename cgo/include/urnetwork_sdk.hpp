@@ -11539,6 +11539,7 @@ struct SidecarBridgeSignInSnapshot {
 	bool edited{};
 	bool can_save{};
 	bool edit_dropped{};
+	bool charges_pending{};
 	std::optional<SidecarBridgeSignInSave> save;
 };
 
@@ -45489,6 +45490,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarBridgeSignInSn
 	j["edited"] = v.edited;
 	j["can_save"] = v.can_save;
 	j["edit_dropped"] = v.edit_dropped;
+	j["charges_pending"] = v.charges_pending;
 	if (v.save) {
 		j["save"] = *v.save;
 	}
@@ -45559,6 +45561,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarBridgeSignIn
 	}
 	if (auto it = j.find("edit_dropped"); it != j.end() && !it->is_null()) {
 		it->get_to(v.edit_dropped);
+	}
+	if (auto it = j.find("charges_pending"); it != j.end() && !it->is_null()) {
+		it->get_to(v.charges_pending);
 	}
 	if (auto it = j.find("save"); it != j.end() && !it->is_null()) {
 		SidecarBridgeSignInSave tmp{};

@@ -47,6 +47,7 @@ func TestGoAppCompilerPlaceIsFreed(t *testing.T) {
 		source.did = func(source *testGoAppsSource, act string) { source.keptByteCount = 0 }
 		app := newTestGoCompilerApp(t, ownerCtx, source)
 		defer app.vc.Close()
+		app.vc.Start()
 		snapshot := app.settle()
 		connect.AssertEqual(t, SidecarReadContent, snapshot.Read.State)
 		connect.AssertEqual(t, int64(179000000), snapshot.KeptByteCount)
@@ -77,6 +78,7 @@ func TestGoAppCompilerPlaceStaysWhileOneIsBuilt(t *testing.T) {
 		source.actErr = &sidecarGoAppRefusal{id: SidecarGoAppErrorNotAllowed, text: "a Go app is being built"}
 		app := newTestGoCompilerApp(t, ownerCtx, source)
 		defer app.vc.Close()
+		app.vc.Start()
 		app.settle()
 		app.vc.Remove()
 		snapshot := app.settle()
@@ -94,6 +96,7 @@ func TestGoAppCompilerPlaceIsLeftOutWhereNothingIsBuilt(t *testing.T) {
 		source.err = errSidecarViewNotBuilt()
 		app := newTestGoCompilerApp(t, ownerCtx, source)
 		defer app.vc.Close()
+		app.vc.Start()
 		snapshot := app.settle()
 		connect.AssertEqual(t, SidecarReadUnavailable, snapshot.Read.State)
 		connect.AssertEqual(t, false, snapshot.CanRemove)
