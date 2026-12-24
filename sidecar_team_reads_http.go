@@ -26,3 +26,7 @@ func (self *SidecarTeam) changeGuidedMailPolicy(string, string, bool) (string, e
 func (self *SidecarTeam) changeMailPolicy(string, string, bool) (string, error) {
 	return sidecarTeamJson(&sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "Use an enrolled device to review this mail host."})
 }
+
+func (self *SidecarTeam) readsSettings() bool {
+	return self.owner != nil
+}

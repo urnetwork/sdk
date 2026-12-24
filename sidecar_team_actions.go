@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || !sidecar_page)
 
 // The team view controller's actions (sidecar_team.go's comment for the answers' shape), each the person's act in the
 // app's UI, one route each with the network credential, a removal the route and then the MemberRevoke:
@@ -77,8 +77,6 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
-
-	"github.com/urnetwork/sidecar"
 )
 
 // The server's refusal of a member-remove for a member it does not hold, as server's model.ErrNetworkMemberNotFound
@@ -581,64 +579,6 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 	})
 }
 
-// AcceptInvite's answer.
-type sidecarTeamAcceptAnswer struct {
-	sidecarTeamRefusal
-	NetworkId *Id `json:"network_id,omitempty"`
-	MemberId  *Id `json:"member_id,omitempty"`
-	// The role the invite names, which the device that admits the person's first device signs; the membership holds
-	// member until the config gives it.
-	InvitedRole string `json:"invited_role,omitempty"`
-}
-
-// Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
-// client-only fragment never leaves this call.
-func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
-	return traceWithReturnError(func() (string, error) {
-		request := &struct {
-			Invite string `json:"invite"`
-		}{}
-		if err := sidecarTeamDecode(requestJson, request); err != nil {
-			return "", err
-		}
-		answer := &sidecarTeamAcceptAnswer{}
-		invite, err := sidecar.ParseMemberInvite(strings.TrimSpace(request.Invite), nil)
-		request.Invite = ""
-		if err != nil {
-			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
-		}
-		defer invite.Erase()
-		body, err := sidecarTeamBody(&struct {
-			InviteBearer string `json:"invite_bearer"`
-		}{InviteBearer: invite.Bearer()})
-		if err != nil {
-			return "", err
-		}
-		// the fragment's prefix never rides in a request (§7.5)
-		if err := sidecar.CheckMemberInviteBody(body); err != nil {
-			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
-		}
-		result := &struct {
-			NetworkId   *Id                    `json:"network_id,omitempty"`
-			MemberId    *Id                    `json:"member_id,omitempty"`
-			InvitedRole string                 `json:"invited_role,omitempty"`
-			Error       *sidecarTeamRouteError `json:"error,omitempty"`
-		}{}
-		ctx, cancel := self.callCtx()
-		defer cancel()
-		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
-			return api.teamInviteAccept(ctx, body)
-		}, result); refusal != nil {
-			return self.answer(answer, refusal)
-		}
-		if result.Error != nil {
-			return self.answer(answer, self.routeRefusal(result.Error))
-		}
-		answer.NetworkId, answer.MemberId, answer.InvitedRole = result.NetworkId, result.MemberId, result.InvitedRole
-		return self.answer(answer, nil)
-	})
-}
-
 // PlanRemoveMember's answer.
 type sidecarTeamPlanAnswer struct {
 	sidecarTeamRefusal
@@ -680,7 +620,7 @@ func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 		}
 		ctx, cancel := self.callCtx()
 		defer cancel()
-		plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(memberId.id))
+		plan, err := self.core.planMemberRevoke(ctx, sidecarTeamId(memberId.id))
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
@@ -758,13 +698,13 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
 		}
 		if signed, ok := self.core.signedMembers(); ok {
-			if _, held := signed.role(sidecar.Id(memberId.id)); !held {
+			if _, held := signed.role(sidecarTeamId(memberId.id)); !held {
 				// never admitted: the denial is all there is. Were the member added at a newer state than this one, State
 				// lists the removal as owed once it is read
 				return self.answer(answer, nil)
 			}
 		}
-		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id))
+		revocation, err := self.core.signMemberRevoke(ctx, sidecarTeamId(memberId.id))
 		if err != nil {
 			// the denial stands; the removal is owed until a MemberRevoke lands
 			refusal := self.coreRefusal(err)
@@ -783,7 +723,7 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 // Whether tag is an opaque tag id: 32 lowercase hex characters, as POST /network/auth-keys takes them.
 func sidecarTeamTagIdValid(tag string) bool {
 	decoded, err := hex.DecodeString(tag)
-	return err == nil && len(decoded) == len(sidecar.Id{}) && tag == strings.ToLower(tag)
+	return err == nil && len(decoded) == len(sidecarTeamId{}) && tag == strings.ToLower(tag)
 }
 
 // CreateAuthKey's answer.
