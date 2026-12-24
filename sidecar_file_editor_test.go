@@ -127,7 +127,9 @@ func requireTestFolder(t *testing.T, folder string, names ...string) {
 	for _, entry := range entries {
 		found = append(found, entry.Name())
 	}
-	connect.AssertEqual(t, found, names)
+	if !slices.Equal(found, names) {
+		t.Fatalf("the folder holds %q, not %q", found, names)
+	}
 }
 
 // The view is of one member and one Sidecar, and there is none without both.
