@@ -141,7 +141,7 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		outcomeId = SidecarApprovalsOutcomeDone
 	default:
 		switch result.Code {
-		case SidecarCodeApprovalUnknown, SidecarCodeApprovalDecided:
+		case SidecarCodeApprovalUnknown, SidecarCodeApprovalChanged, SidecarCodeApprovalDecided:
 			outcomeId = SidecarApprovalsOutcomeChanged
 		case SidecarCodeRevokeCancelled:
 			outcomeId = SidecarApprovalsOutcomePresence

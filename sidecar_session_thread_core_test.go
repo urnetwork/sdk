@@ -124,13 +124,18 @@ func TestSidecarThreadOfARealRunIsItsJournals(t *testing.T) {
 	later := newSidecarTestCoreThreadApp(t, source, agentId)
 	later.Start()
 	later.until(t, "the thread opened later", func() bool { return slices.Equal(later.messages(), want) })
-	rowOf := func(app *sidecarTestThreadApp, kind string) *SidecarThreadRow {
-		return app.holder.rows[slices.IndexFunc(app.holder.rows, func(row *SidecarThreadRow) bool { return row.Kind == kind })]
+	// the controllers go on telling while this reads: a row itself is never written to
+	rowOf := func(app *sidecarTestThreadApp, kind string) (*SidecarThreadRow, string) {
+		app.app.lock.Lock()
+		defer app.app.lock.Unlock()
+		row := app.holder.rows[slices.IndexFunc(app.holder.rows, func(row *SidecarThreadRow) bool { return row.Kind == kind })]
+		return row, app.holder.texts[row.Key]
 	}
 	for _, app := range []*sidecarTestThreadApp{live, later} {
-		if prompt, call := rowOf(app, SidecarThreadUser), rowOf(app, SidecarThreadTool); !prompt.Person || prompt.Untrusted || !call.Untrusted ||
-			call.Tool.State != SidecarThreadToolDone || call.Tool.Summary != "limiter" || !call.Tool.CanReadOutput || app.holder.texts[call.Key] != "3 results" {
-			t.Errorf("the prompt is %+v and the call %+v with %q", *prompt, *call.Tool, app.holder.texts[call.Key])
+		prompt, _ := rowOf(app, SidecarThreadUser)
+		if call, text := rowOf(app, SidecarThreadTool); !prompt.Person || prompt.Untrusted || !call.Untrusted ||
+			call.Tool.State != SidecarThreadToolDone || call.Tool.Summary != "limiter" || !call.Tool.CanReadOutput || text != "3 results" {
+			t.Errorf("the prompt is %+v and the call %+v with %q", *prompt, *call.Tool, text)
 		}
 	}
 	// both go on with the next turn, the one from the record and the one from the events

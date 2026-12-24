@@ -17,6 +17,9 @@ import (
 )
 
 // The tunables of the agents' approvals.
+// The core's name of the action that a run's held result asks for, which has a page of its own.
+const sidecarDeliveryReview = "delivery_review"
+
 type sidecarAgentApprovalsSettings struct {
 	// The most requests shown, the newest. 50 whole texts are several screens; the rest are in Settings.
 	ShownCount int
@@ -32,6 +35,8 @@ func defaultSidecarAgentApprovalsSettings() *sidecarAgentApprovalsSettings {
 
 // One request, whole. Immutable.
 type SidecarAgentApproval struct {
+	// the approval's id as a run's thread names it (SidecarThreadItem's approval_id), without the "request:" of Detail.Key.
+	// Another text for a request that has no id, or one that another request has too: neither is decided here
 	Key string `json:"key"`
 	// rises when anything of it changes; Decide names it
 	Version int64 `json:"version"`
@@ -87,6 +92,8 @@ type SidecarAgentApprovalsListener interface {
 // A request as it was read. Immutable.
 type sidecarAgentApprovalCard struct {
 	*sidecarApprovalCard
+	// what key answers, "" for the row's own key
+	bareId      string
 	agentId     string
 	runId       string
 	reviewRunId string
@@ -94,7 +101,7 @@ type sidecarAgentApprovalCard struct {
 }
 
 func (self *sidecarAgentApprovalCard) key() string {
-	return self.row.Key
+	return cmp.Or(self.bareId, self.row.Key)
 }
 
 // Whether both show a person the same.
@@ -279,10 +286,11 @@ func (self *SidecarAgentApprovalsViewController) Retry() {
 	})
 }
 
-// Decides the request of key as it was shown at version: a SidecarDecision* value it offers.
+// Decides the request of key as it was shown at version: a SidecarDecision* value it offers. A key that two rows could
+// mean decides neither, and one of a run's held result, which has a page of its own, decides nothing.
 func (self *SidecarAgentApprovalsViewController) Decide(key string, version int64, decision string) {
 	self.do(func() {
-		i := self.indexOf(key)
+		i := self.askedIndexOf(key)
 		if i < 0 {
 			return
 		}
@@ -325,6 +333,28 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			}
 		})
 	})
+}
+
+// The one request that key names by its approval id. -1 where none does, where another row has the same id, whatever it
+// is, and where the row is a held result's: what a person decides is never looked for among another kind.
+func (self *SidecarAgentApprovalsViewController) askedIndexOf(key string) int {
+	found := -1
+	for i, entry := range self.current().entries {
+		if key == "" || entry.card.detail.ApprovalId != key {
+			continue
+		}
+		if 0 <= found {
+			return -1
+		}
+		found = i
+	}
+	if 0 <= found {
+		detail := self.current().entries[found].card.detail
+		if detail.KindId != SidecarApprovalKindRequest || detail.ActionId == sidecarDeliveryReview {
+			return -1
+		}
+	}
+	return found
 }
 
 func (self *SidecarAgentApprovalsViewController) indexOf(key string) int {

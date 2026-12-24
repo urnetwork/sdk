@@ -86,7 +86,7 @@ func testAgentApprovalCard(key string, agentId string, atMillis int64, text stri
 		sidecarApprovalCard: &sidecarApprovalCard{
 			row: SidecarApprovalRow{Key: key, AtMillis: atMillis, CanDecide: true},
 			detail: SidecarApprovalDetail{
-				Key: key, AtMillis: atMillis, Text: text, CanApprove: true, CanDeny: true,
+				Key: key, KindId: SidecarApprovalKindRequest, ApprovalId: key, AtMillis: atMillis, Text: text, CanApprove: true, CanDeny: true,
 				Fields: NewSidecarApprovalFieldList(), Flags: NewStringList(), Events: NewSidecarApprovalEventList(), Workers: NewSidecarApprovalWorkerList(),
 			},
 		},
