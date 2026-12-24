@@ -242,10 +242,10 @@ func TestMailListReadsOnlyWhatChangedSinceItShowed(t *testing.T) {
 		list := newTestMailList(t, ownerCtx, box)
 		defer list.Close()
 		list.ShowAllInboxes()
-		if list.act(); len(box.takeRequests()) != 0 || box.bookReads != 0 {
+		if list.act(); len(box.takeRequests()) != 0 || testMailHeld(box, &box.bookReads) != 0 {
 			t.Error("a hidden list was read")
 		}
-		if list.act(list.Start); len(box.takeRequests()) != 1 || box.bookReads != 1 {
+		if list.act(list.Start); len(box.takeRequests()) != 1 || testMailHeld(box, &box.bookReads) != 1 {
 			t.Error("a list that shows is read once")
 		}
 
@@ -267,7 +267,9 @@ func TestMailListReadsOnlyWhatChangedSinceItShowed(t *testing.T) {
 		// with no screen at all nothing is heard, so it is read again
 		other.Close()
 		list.act(list.Stop)
-		if len(box.listens) != 0 {
+		listenCount := 0
+		box.do(func() { listenCount = len(box.listens) })
+		if listenCount != 0 {
 			t.Error("the mail is still listened to")
 		}
 		box.takeRequests()
@@ -554,12 +556,12 @@ func TestMailListShowsAChangeAtOnce(t *testing.T) {
 		}
 		number := now.Notice.Number
 		list.Undo(number + 1)
-		if list.act(); len(box.flags) != 1 {
+		if list.act(); len(testMailHeld(box, &box.flags)) != 1 {
 			t.Error("a notice that does not show took something back")
 		}
 		now = list.act(func() { list.Undo(number) }, func() { list.Undo(number) })
 		list.check("taken back", "20 19 18 17 16 15")
-		if got := strings.Join(box.flags, ", "); got != "19 archive=true, 19 archive=false" || now.Notice != nil {
+		if got := strings.Join(testMailHeld(box, &box.flags), ", "); got != "19 archive=true, 19 archive=false" || now.Notice != nil {
 			t.Errorf("asked %s, with the notice %+v", got, now.Notice)
 		}
 
@@ -572,7 +574,7 @@ func TestMailListShowsAChangeAtOnce(t *testing.T) {
 		if now = list.act(); now.Notice != nil {
 			t.Errorf("reading says %+v", now.Notice)
 		}
-		if list.act(func() { list.Change(SidecarMailChangeTrash, "nothing") }); len(box.flags) != 3 {
+		if list.act(func() { list.Change(SidecarMailChangeTrash, "nothing") }); len(testMailHeld(box, &box.flags)) != 3 {
 			t.Error("a message the list does not hold was changed")
 		}
 		list.app.checkGiven()
@@ -670,7 +672,7 @@ func TestMailListSpamByThePerson(t *testing.T) {
 		}
 		now := list.act(func() { list.Change(SidecarMailChangeToInbox, testMailId(2)) })
 		list.check("in the inbox again", "")
-		if flags := box.flags[len(box.flags)-1]; !strings.Contains(flags, sidecarDeskVerdictNotSpam) || now.Notice == nil || !now.Notice.CanUndo {
+		if flags := testMailHeld(box, &box.flags); !strings.Contains(flags[len(flags)-1], sidecarDeskVerdictNotSpam) || now.Notice == nil || !now.Notice.CanUndo {
 			t.Errorf("it went back with %q, %+v", flags, now.Notice)
 		}
 		list.act(func() { list.Undo(now.Notice.Number) })
@@ -735,6 +737,9 @@ func TestMailListOfAGroup(t *testing.T) {
 			t.Error("mail was asked for before the book")
 		}
 		list.act()
+		// whether the mail's first news came before its first page or after it: this
+		// reads the page and one more either way
+		list.act(list.Refresh)
 		list.check("a group shown again", "12 10 8")
 
 		// another group at the address
@@ -944,11 +949,11 @@ func TestMailDeskSendsChangesInOrder(t *testing.T) {
 		list.Change(SidecarMailChangeUnflag, testMailId(20))
 		synctest.Wait()
 		list.Close()
-		if len(box.flags) != 1 {
-			t.Errorf("%d changes were asked at once", len(box.flags))
+		if len(testMailHeld(box, &box.flags)) != 1 {
+			t.Errorf("%d changes were asked at once", len(testMailHeld(box, &box.flags)))
 		}
 		sidecarViewSettle()
-		if got := strings.Join(box.flags, ", "); got != "20 flagged=true, 19 archive=true, 20 flagged=false" {
+		if got := strings.Join(testMailHeld(box, &box.flags), ", "); got != "20 flagged=true, 19 archive=true, 20 flagged=false" {
 			t.Errorf("asked %s", got)
 		}
 		// the next screen is told of what became of it
@@ -972,4 +977,23 @@ func TestMailDeskSendsChangesInOrder(t *testing.T) {
 			t.Error("the changes are out of order")
 		}
 	})
+}
+
+// Mail kept from an earlier read is dated once: by the read's own line where that
+// has a date, else by the receiver's.
+func TestMailReceiverIsDatedOnce(t *testing.T) {
+	place := &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "sam-laptop", offlineSinceMillis: 5}
+	for _, c := range []struct {
+		read *SidecarReadState
+		want int64
+	}{
+		{nil, 5},
+		{&SidecarReadState{Stale: SidecarStaleNone, UpdatedAtMillis: 3}, 5},
+		{&SidecarReadState{Stale: SidecarStaleOffline}, 5},
+		{&SidecarReadState{Stale: SidecarStaleOffline, UpdatedAtMillis: 3}, 0},
+	} {
+		if receiver := place.receiverOf(c.read); receiver.OfflineSinceMillis != c.want || receiver.Online || receiver.Name != "sam-laptop" {
+			t.Errorf("beside %+v: %+v", c.read, receiver)
+		}
+	}
 }

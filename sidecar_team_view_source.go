@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || !sidecar_page)
 
 package sdk
 
@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
-	"github.com/urnetwork/sidecar"
 )
 
 // The tunables of the source.
@@ -52,15 +51,6 @@ type sidecarTeamCoreSource struct {
 	// for again
 	factsState *sidecarTeamState
 	factsMade  *sidecarTeamFacts
-}
-
-func newSidecarTeamViewSource(owner *Sidecar, api *Api) *sidecarTeamCoreSource {
-	return &sidecarTeamCoreSource{
-		owner:    owner,
-		api:      api,
-		team:     owner.Team(),
-		settings: defaultSidecarTeamSourceSettings(),
-	}
 }
 
 // See sidecarTeamSource.
@@ -141,13 +131,12 @@ func (self *sidecarTeamCoreSource) facts() (*sidecarTeamFacts, time.Time) {
 	}()
 	now := *made
 	facts := &now
-	_, local := self.team.core.(*sidecarTeamLocalCore)
-	facts.standing.readsConfig = local
+	facts.standing.readsConfig, facts.standing.signsNothing = self.readsConfig(), self.signsNothing()
 	facts.standing.offline = self.offline()
 	if state.MemberId != nil {
 		if signed, ok := self.team.core.signedMembers(); ok {
 			// the role the config signs now, which may have moved since the read
-			role, held := signed.role(sidecar.Id(state.MemberId.id))
+			role, held := signed.role(sidecarTeamId(state.MemberId.id))
 			if held {
 				facts.standing.role, facts.standing.roleSigned = role, true
 			} else {
@@ -156,19 +145,6 @@ func (self *sidecarTeamCoreSource) facts() (*sidecarTeamFacts, time.Time) {
 		}
 	}
 	return facts, time.UnixMilli(state.ReadMillis)
-}
-
-// Whether this device's sidecar knows it has no connection.
-func (self *sidecarTeamCoreSource) offline() bool {
-	local, remote := self.owner.backends()
-	switch {
-	case local != nil:
-		return local.Status().State == sidecar.SidecarStateOffline
-	case remote != nil:
-		state, _ := remote.state()
-		return state == sidecarRemoteStateOffline
-	}
-	return false
 }
 
 // The state's plain values.
@@ -326,103 +302,6 @@ func sidecarTeamPeopleStamp(state *sidecarTeamState) uint64 {
 	return max(binary.BigEndian.Uint64(digest[:8]), 1)
 }
 
-// See sidecarTeamOverviewSource: the admissions among what waits for this device.
-func (self *sidecarTeamCoreSource) listenWaiting(waiting func(count int64)) Sub {
-	return sidecarAdmissionsWaiting(self.owner, waiting)
-}
-
-type sidecarTeamAdmissionsListener func(pending *SidecarApprovalList)
-
-func (self sidecarTeamAdmissionsListener) ApprovalsChanged(pending *SidecarApprovalList) {
-	self(pending)
-}
-
-// See sidecarTeamWaitingSource.
-func (self *sidecarTeamCoreSource) listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub {
-	approvals := self.owner.GetApprovals()
-	if approvals == nil {
-		return newSub(func() {})
-	}
-	return approvals.AddPendingListener(sidecarTeamAdmissionsListener(func(pending *SidecarApprovalList) {
-		changed(self.admissionsOf(pending))
-	}))
-}
-
-// See sidecarTeamWaitingSource.
-func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTeamAdmission, error) {
-	approvals := self.owner.GetApprovals()
-	if approvals == nil {
-		return nil, &sidecarTeamError{code: sidecarTeamCodeClosed}
-	}
-	pending := approvals.GetPending()
-	if pending == nil {
-		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
-	}
-	return self.admissionsOf(pending), nil
-}
-
-// The admissions of pending, each with its member's address where the Team lists
-// it.
-func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []sidecarTeamAdmission {
-	state := self.team.viewStateOf(self.api)
-	memberId := sidecarTeamCredentialOf(self.api.networkCredential()).memberId
-	admissions := []sidecarTeamAdmission{}
-	for _, item := range pending.getAll() {
-		if item.Kind != SidecarApprovalKindAdmission || item.ApprovalId == nil || item.SidecarId == nil || item.MemberId == nil {
-			continue
-		}
-		decisions := []string{}
-		if item.Decisions != nil {
-			decisions = item.Decisions.getAll()
-		}
-		admission := sidecarTeamAdmission{
-			id:               item.ApprovalId.String(),
-			sidecarId:        item.SidecarId.String(),
-			memberId:         item.MemberId.String(),
-			mine:             memberId != nil && item.MemberId.id == memberId.id,
-			raisedMillis:     item.RaisedMillis,
-			safetyNumber:     item.SafetyNumber,
-			signatureCount:   int64(item.SignatureCount),
-			signaturesNeeded: int64(item.SignaturesNeeded),
-			approvable:       slices.Contains(decisions, SidecarDecisionApprove),
-			signed:           len(decisions) == 0,
-		}
-		if state != nil {
-			for _, member := range state.Members {
-				if member.MemberId.id == item.MemberId.id {
-					admission.memberEmail = member.Email
-				}
-			}
-		}
-		admissions = append(admissions, admission)
-	}
-	return admissions
-}
-
-// See sidecarTeamWaitingSource. It waits for the answer whatever ends meanwhile,
-// since what is signed is signed.
-func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
-	approvals := self.owner.GetApprovals()
-	approvalId, err := ParseId(id)
-	if approvals == nil || err != nil {
-		return &sidecarTeamError{code: sidecarTeamCodeClosed}
-	}
-	answered := make(chan error, 1)
-	approvals.Decide(approvalId, SidecarDecisionApprove, connect.NewApiCallback(func(result *SidecarResult, err error) {
-		switch {
-		case err != nil || result == nil:
-			answered <- &sidecarTeamError{code: SidecarTeamErrorUnknown}
-		case result.Ok:
-			answered <- nil
-		case result.Code != "":
-			answered <- &sidecarTeamError{code: result.Code, message: result.Message}
-		default:
-			answered <- &sidecarTeamError{code: sidecarTeamCodeRefused, message: result.Message}
-		}
-	}))
-	return <-answered
-}
-
 // The refusal an action's answer is, nil for one that was done.
 func sidecarTeamAnswerError(refusal *sidecarTeamRefusal) error {
 	if refusal.Ok {
@@ -503,17 +382,6 @@ func (self *sidecarTeamCoreSource) switchNetwork(ctx context.Context, networkId 
 	return answer.ByJwt, nil
 }
 
-// See sidecarTeamOverviewSource. The check itself waits for a lock another call
-// holds, so a no is a no.
-func (self *sidecarTeamCoreSource) owns(ctx context.Context, target sidecarTeamTarget) error {
-	credential := sidecarTeamCredentialOf(self.api.networkCredential())
-	if credential.networkName != target.networkName ||
-		!self.team.IsOwnerForMemberWithApi(self.api, target.networkId, target.memberId) {
-		return &sidecarTeamError{code: SidecarTeamErrorRole}
-	}
-	return ctx.Err()
-}
-
 // See sidecarTeamOverviewSource. It waits for the server's answer whatever ends
 // meanwhile, since the sign-in must end with the Team.
 func (self *sidecarTeamCoreSource) deleteTeam(ctx context.Context, target sidecarTeamTarget) error {
@@ -560,12 +428,7 @@ func (self *sidecarTeamCoreSource) people(ctx context.Context, after string) (*s
 	answer := &sidecarTeamMembersAnswer{}
 	if err := self.steady(ctx, func() error {
 		*answer = sidecarTeamMembersAnswer{}
-		answerJson, err := "", error(nil)
-		if _, local := self.team.core.(*sidecarTeamLocalCore); local {
-			answerJson, err = self.team.membersForMemberWithApi(ctx, self.api, memberId, requestJson)
-		} else {
-			answerJson, err = self.team.members(ctx, requestJson, &memberId)
-		}
+		answerJson, err := self.membersFor(ctx, memberId, requestJson)
 		return sidecarTeamAnswerOf(answerJson, err, answer)
 	}); err != nil {
 		return nil, err
@@ -598,16 +461,17 @@ func (self *sidecarTeamCoreSource) planRemoval(ctx context.Context, memberId str
 		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
 	}
 	if signed, ok := self.team.core.signedMembers(); ok {
-		if _, held := signed.role(sidecar.Id(id.id)); !held {
+		if _, held := signed.role(sidecarTeamId(id.id)); !held {
 			// no admin admitted them: there is nothing to sign
 			return &sidecarTeamRemovalPlan{}, nil
 		}
 	}
-	plan, err := self.team.core.planMemberRevoke(ctx, sidecar.Id(id.id))
+	plan, err := self.team.core.planMemberRevoke(ctx, sidecarTeamId(id.id))
 	if err != nil {
 		return nil, sidecarTeamAnswerError(self.team.coreRefusal(err))
 	}
 	return &sidecarTeamRemovalPlan{
+		planId:         plan.PlanId,
 		role:           plan.Role,
 		signatureCount: plan.Signatures,
 		deviceIds:      sidecarTeamIdTexts(plan.DeviceIds),
@@ -646,14 +510,19 @@ func (self *sidecarTeamCoreSource) bound() error {
 }
 
 // See sidecarTeamPeopleSource.
-func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	if err := self.bound(); err != nil {
 		return nil, err
+	}
+	if self.signsNothing() {
+		// the server's denial alone would leave them in what the devices trust
+		return nil, &sidecarTeamError{code: SidecarTeamNotHere}
 	}
 	answer := &sidecarTeamRemoveAnswer{}
 	err := self.call(self.team.RemoveMember, &struct {
 		MemberId string `json:"member_id"`
-	}{MemberId: memberId}, answer)
+		PlanId   string `json:"plan_id,omitempty"`
+	}{MemberId: memberId, PlanId: planId}, answer)
 	if !answer.Denied && !answer.DeniedAlready {
 		return nil, sidecarTeamWriteError(err)
 	}
@@ -724,10 +593,7 @@ func (self *sidecarTeamCoreSource) addInvite(ctx context.Context, asked *sidecar
 	}{Email: asked.email, Role: asked.role, ExpireDays: asked.expireDays}
 	answer := &sidecarTeamInviteAnswer{}
 	err := self.call(func(requestJson string) (string, error) {
-		if _, local := self.team.core.(*sidecarTeamLocalCore); local {
-			return self.team.InviteForMemberWithApi(self.api, memberId, requestJson)
-		}
-		return self.team.InviteForMember(memberId, requestJson)
+		return self.inviteFor(memberId, requestJson)
 	}, request, answer)
 	if err != nil {
 		return nil, sidecarTeamWriteError(err)
@@ -840,7 +706,7 @@ func (self *sidecarTeamCoreSource) events(ctx context.Context, after int64, coun
 	}{After: after, Limit: count}, answer); err != nil {
 		return nil, false, err
 	}
-	names := self.names()
+	names, networkId := self.names()
 	rows := []*SidecarTeamAuditRow{}
 	last := after
 	for _, event := range answer.Events {
@@ -848,28 +714,38 @@ func (self *sidecarTeamCoreSource) events(ctx context.Context, after int64, coun
 			return nil, false, &sidecarTeamError{code: SidecarTeamErrorFailed}
 		}
 		last = event.Seq
-		row := &SidecarTeamAuditRow{
-			Key: sidecarTeamAuditKey(event.Seq), Seq: event.Seq, EventMillis: event.EventMillis,
-			ActorKindId: event.ActorKind, ActionId: event.Action, TargetKindId: event.TargetKind, ResultId: event.Result,
-		}
-		if event.ActorId != nil {
-			row.ActorId = event.ActorId.String()
-			row.ActorName = names[event.ActorId.id]
-		}
-		if event.TargetId != nil {
-			row.TargetId = event.TargetId.String()
-			row.TargetName = names[event.TargetId.id]
-		}
-		rows = append(rows, row)
+		rows = append(rows, sidecarTeamAuditRowOf(event, names, networkId))
 	}
 	return rows, answer.More, nil
 }
 
+// An event of the network networkId as the page shows it, who and what named by
+// names.
+func sidecarTeamAuditRowOf(event *sidecarTeamAdminEvent, names map[[16]byte]string, networkId *Id) *SidecarTeamAuditRow {
+	row := &SidecarTeamAuditRow{
+		Key: sidecarTeamAuditKey(event.Seq), Seq: event.Seq, EventMillis: event.EventMillis,
+		ActorKindId: event.ActorKind, ActionId: event.Action, TargetKindId: event.TargetKind, ResultId: event.Result,
+	}
+	row.WordId, row.ResultTold = sidecarTeamAuditWord(event.Action, event.Result)
+	row.ResultFailed = !row.ResultTold && sidecarTeamAuditFailures[event.Result]
+	if event.ActorId != nil {
+		row.ActorId = event.ActorId.String()
+		row.ActorName = names[event.ActorId.id]
+	}
+	if event.TargetId != nil {
+		row.TargetId = event.TargetId.String()
+		row.TargetName = names[event.TargetId.id]
+		row.TargetShown = row.TargetId != row.ActorId && (networkId == nil || event.TargetId.id != networkId.id)
+	}
+	return row
+}
+
 // The addresses of the Team's people that are listed, by their user and member
-// ids.
-func (self *sidecarTeamCoreSource) names() map[[16]byte]string {
-	names := map[[16]byte]string{}
+// ids, and the network's id, nil for none known.
+func (self *sidecarTeamCoreSource) names() (names map[[16]byte]string, networkId *Id) {
+	names = map[[16]byte]string{}
 	if state := self.team.viewStateOf(self.api); state != nil {
+		networkId = state.NetworkId
 		for _, member := range state.Members {
 			if member.Email == "" {
 				continue
@@ -880,7 +756,7 @@ func (self *sidecarTeamCoreSource) names() map[[16]byte]string {
 			}
 		}
 	}
-	return names
+	return names, networkId
 }
 
 // One call on the webhooks, with those there are after it.

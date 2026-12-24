@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -18,16 +19,17 @@ import (
 type sidecarSessionsOpenedHarness struct {
 	owner   *Sidecar
 	harness *SidecarHarness
-	// who the search is for, as the app is signed in
+	// who the search and a joined session are for, as the app is signed in
 	person sidecarViewPerson
+	member sidecarViewMember
 	// the most characters of a joined message kept
 	messageCharCount int
 }
 
 func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (sidecarSessionsHarness, error) {
-	person := sidecarViewPerson{}
+	person, joins := sidecarViewPerson{}, sidecarViewMember(nil)
 	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
-		person = signedIn.person
+		person, joins = signedIn.person, member
 	}
 	messageCharCount := defaultSidecarSessionsSettings().JoinMessageCharCount
 	return func() (sidecarSessionsHarness, error) {
@@ -35,7 +37,36 @@ func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (
 		if harness == nil {
 			return nil, errSidecarSessionsNoHarness
 		}
-		return &sidecarSessionsOpenedHarness{owner: owner, harness: harness, person: person, messageCharCount: messageCharCount}, nil
+		return &sidecarSessionsOpenedHarness{owner: owner, harness: harness, person: person, member: joins, messageCharCount: messageCharCount}, nil
+	}
+}
+
+// See sidecarSessionsHarnessSource.
+func sidecarSessionsDevicesDeniedByOf(owner *Sidecar, member sidecarViewMember) func() string {
+	signedIn, ok := member.(*sidecarViewSignedIn)
+	if !ok {
+		return nil
+	}
+	return func() string {
+		listJson, err := owner.RemoteHarnesses().ListForMember(signedIn.person.memberId.String())
+		if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
+			return SidecarErrorUnsupported
+		}
+		listed := struct {
+			DevicesDeniedBy string `json:"devices_denied_by"`
+		}{}
+		if err != nil || json.Unmarshal([]byte(listJson), &listed) != nil {
+			return ""
+		}
+		return sidecarHarnessesDeniedByOf(listed.DevicesDeniedBy)
+	}
+}
+
+// See sidecarSessionsHarnessSource.
+func sidecarSessionsFilesElsewhereOf(owner *Sidecar) func() bool {
+	return func() bool {
+		_, remote := owner.backends()
+		return remote != nil
 	}
 }
 
@@ -144,12 +175,17 @@ type sidecarSessionHarnessLink struct {
 func (self *sidecarSessionsOpenedHarness) join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
 	harness := self.harness
 	link := &sidecarSessionHarnessLink{harness: harness, holder: harnessId}
-	open := harness.Join
-	if !strings.HasPrefix(harnessId, sidecarSessionHolderDevice) {
-		open = harness.Attach
-	}
 	var err error
-	if link.agentId, err = open(harnessId, runId); err != nil {
+	if strings.HasPrefix(harnessId, sidecarSessionHolderDevice) {
+		var member *sidecarHarnessMember
+		if self.member != nil {
+			member = &sidecarHarnessMember{id: self.person.memberId, current: self.member.current}
+		}
+		link.agentId, err = harness.joinFor(ctx, member, harnessId, runId)
+	} else {
+		link.agentId, err = harness.Attach(harnessId, runId)
+	}
+	if err != nil {
 		return nil, err
 	}
 	link.sub = harness.AddListener(&sidecarSessionHarnessListener{

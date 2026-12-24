@@ -6,6 +6,7 @@ package sdk
 // row, and a calendar's events (§23.9).
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
@@ -18,18 +19,26 @@ func (self *SidecarApprovalDetail) row() SidecarApprovalRow {
 		KindId:     self.KindId,
 		ActionId:   self.ActionId,
 		DeviceName: self.DeviceName,
+		Subject:    self.Subject,
 		AtMillis:   self.AtMillis,
 		EventCount: int64(self.Events.Len()),
-		Refused:    self.RefusedText != "",
+		Refused:    self.Reasons.Len() != 0,
 		CanDecide:  self.CanApprove || self.CanDeny || self.CanRevoke,
 		rank:       sidecarApprovalRank(self.KindId),
 	}
 }
 
+// Adds a line that is a named choice: its word, and its English.
+func (self *SidecarApprovalFieldList) addWord(labelId string, wordId string, text string) {
+	field := &SidecarApprovalField{LabelId: labelId, Text: text, Values: NewSidecarApprovalNoteValueList()}
+	field.Values.Add(&SidecarApprovalNoteValue{Id: wordId, KindId: SidecarApprovalValueWord, Text: text})
+	self.Add(field)
+}
+
 // A line, where it has something to say.
 func (self *SidecarApprovalFieldList) addText(labelId string, text string) {
 	if text != "" {
-		self.Add(&SidecarApprovalField{LabelId: labelId, Text: sidecarShownText(text)})
+		self.Add(&SidecarApprovalField{LabelId: labelId, Text: sidecarShownText(text), Values: NewSidecarApprovalNoteValueList()})
 	}
 }
 
@@ -82,10 +91,12 @@ type SidecarCalendarApprovalCard struct {
 	// The message the agent says the event came from: its claim.
 	Source string `json:"source,omitempty"`
 	// That message's sender, subject and snippet as this device read them; empty where it read none.
-	SourceSender  string      `json:"source_sender,omitempty"`
-	SourceSubject string      `json:"source_subject,omitempty"`
-	SourceSnippet string      `json:"source_snippet,omitempty"`
-	Flags         *StringList `json:"flags"`
+	SourceSender  string `json:"source_sender,omitempty"`
+	SourceSubject string `json:"source_subject,omitempty"`
+	SourceSnippet string `json:"source_snippet,omitempty"`
+	// What the person should notice of the event, and the English sentence of each.
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	Flags    *StringList              `json:"flags"`
 }
 
 // A calendar write's cards, in index order.
@@ -110,18 +121,15 @@ type SidecarCalendarApprovalCards struct {
 	// Who will see the events: the sharing or publishing the provider reports, else that anyone who can see the
 	// calendar will.
 	Audience string `json:"audience"`
+	// SidecarApprovalWordCalendarViewers where Audience is that sentence of ours; empty where it is the provider's.
+	AudienceWordId string `json:"audience_word_id,omitempty"`
 	// Why this device signs nothing, the link gone or pointing at another calendar; empty where it checked. With it
 	// set the item offers deny alone.
 	Changed string                           `json:"changed,omitempty"`
 	Events  *SidecarCalendarApprovalCardList `json:"events"`
-	Flags   *StringList                      `json:"flags"`
-}
-
-// A list of the core's strings, never nil.
-func sidecarStringListOf(values []string) *StringList {
-	list := NewStringList()
-	list.addAll(values...)
-	return list
+	// What the person should notice of the calendar, and the English sentence of each.
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	Flags    *StringList              `json:"flags"`
 }
 
 // The core's cards as the app binds them; nil for none.
@@ -130,14 +138,16 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 		return nil
 	}
 	bound := &SidecarCalendarApprovalCards{
-		Label:    cards.Label,
-		Host:     cards.Host,
-		Name:     cards.Name,
-		Account:  cards.Account,
-		Audience: cards.Audience,
-		Changed:  cards.Changed,
-		Events:   NewSidecarCalendarApprovalCardList(),
-		Flags:    sidecarStringListOf(cards.Flags),
+		Label:          cards.Label,
+		Host:           cards.Host,
+		Name:           cards.Name,
+		Account:        cards.Account,
+		Audience:       cards.Audience,
+		AudienceWordId: cards.AudienceWord,
+		Changed:        cards.Changed,
+		Events:         NewSidecarCalendarApprovalCardList(),
+		Warnings:       sidecarApprovalNotesOf(cards.Warnings, cards.Flags),
+		Flags:          sidecarStringListOf(cards.Flags),
 	}
 	for _, card := range cards.Events {
 		if card == nil {
@@ -165,6 +175,7 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 			SourceSender:  card.SourceSender,
 			SourceSubject: card.SourceSubject,
 			SourceSnippet: card.SourceSnippet,
+			Warnings:      sidecarApprovalNotesOf(card.Warnings, card.Flags),
 			Flags:         sidecarStringListOf(card.Flags),
 		}
 		if before := card.Before; before != nil {
@@ -186,12 +197,19 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 	return bound
 }
 
-func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCards) {
+func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCards, names map[sidecar.Id]string) {
 	self.addField(SidecarApprovalFieldName, cards.Name)
 	self.addField(SidecarApprovalFieldLink, cards.Label)
 	self.addField(SidecarApprovalFieldHost, cards.Host)
 	self.addField(SidecarApprovalFieldAccount, cards.Account)
-	self.addField(SidecarApprovalFieldAudience, cards.Audience)
+	if cards.Account == "" {
+		self.Fields.addWord(SidecarApprovalFieldAccount, SidecarApprovalWordNotRead, "not read on this device")
+	}
+	if cards.AudienceWordId != "" {
+		self.Fields.addWord(SidecarApprovalFieldAudience, cards.AudienceWordId, cards.Audience)
+	} else {
+		self.addField(SidecarApprovalFieldAudience, cards.Audience)
+	}
 	if self.RefusedText == "" {
 		// the link moved: the item offers a denial alone
 		self.RefusedText = sidecarShownText(cards.Changed)
@@ -203,6 +221,7 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 			}
 		}
 	}
+	self.Warnings = sidecarApprovalNotesShown(cards.Warnings, names)
 	addShown(self.Flags, cards.Flags)
 	for _, card := range cards.Events.getAll() {
 		event := &SidecarApprovalEvent{
@@ -210,11 +229,43 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 			OperationId: card.Operation,
 			Title:       sidecarShownText(card.Title),
 			Fields:      NewSidecarApprovalFieldList(),
+			Warnings:    sidecarApprovalNotesShown(card.Warnings, names),
 			Flags:       NewStringList(),
 		}
 		event.addCard(card)
 		addShown(event.Flags, card.Flags)
 		self.Events.Add(event)
+	}
+}
+
+// What the page says in words of its own, after the calendar's: the notes about
+// one event are on that event's card. Why the item was refused, and why the
+// calendar link does not check, are said once, a reason with no id where the
+// core gave none. A reason keeps Approve away, one this app does not know too.
+func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[sidecar.Id]string) {
+	if page != nil {
+		self.Subject = sidecarShownText(page.Subject)
+		self.Reasons = sidecarApprovalNotesShown(page.Reasons, names)
+		self.Meanings = sidecarApprovalNotesShown(page.Meanings, names)
+		for _, note := range sidecarApprovalNotesShown(page.Warnings, names).getAll() {
+			if note.EventNumber == 0 && !slices.ContainsFunc(self.Warnings.getAll(), func(held *SidecarApprovalNote) bool {
+				return held.Id == note.Id && held.Text == note.Text
+			}) {
+				self.Warnings.Add(note)
+			}
+		}
+		self.Fields.addShown(page.Fields, names)
+		self.SupportFields.addShown(page.SupportFields, names)
+		self.Worded = page.Worded
+	}
+	if self.RefusedText != "" && !slices.ContainsFunc(self.Reasons.getAll(), func(held *SidecarApprovalNote) bool {
+		return held.Text == self.RefusedText
+	}) {
+		self.Reasons.Add(&SidecarApprovalNote{Text: self.RefusedText, Values: NewSidecarApprovalNoteValueList()})
+		self.Worded = false
+	}
+	if self.Reasons.Len() != 0 {
+		self.CanApprove = false
 	}
 }
 
@@ -236,6 +287,7 @@ func (self *SidecarApprovalEvent) addCard(card *SidecarCalendarApprovalCard) {
 		if held := was(before); text != "" || held != "" {
 			self.Fields.Add(&SidecarApprovalField{
 				LabelId: labelId, Text: sidecarShownText(text), Before: sidecarShownText(held), Changes: text != held,
+				Values: NewSidecarApprovalNoteValueList(),
 			})
 		}
 	}
@@ -259,6 +311,9 @@ func (self *SidecarApprovalEvent) addCard(card *SidecarCalendarApprovalCard) {
 	change(SidecarApprovalFieldAttendees, sidecarApprovalLines(card.Attendees), func(before *SidecarCalendarApprovalBefore) string { return sidecarApprovalLines(before.Attendees) })
 	change(SidecarApprovalFieldDescription, card.Description, func(before *SidecarCalendarApprovalBefore) string { return before.Description })
 	self.Fields.addText(SidecarApprovalFieldMails, sidecarApprovalLines(card.Mails))
+	if card.Mails == nil || card.Mails.Len() == 0 {
+		self.Fields.addWord(SidecarApprovalFieldMails, SidecarApprovalWordNobody, "no one")
+	}
 	self.Fields.addText(SidecarApprovalFieldSource, card.Source)
 	self.Fields.addText(SidecarApprovalFieldSender, card.SourceSender)
 	self.Fields.addText(SidecarApprovalFieldSubject, card.SourceSubject)

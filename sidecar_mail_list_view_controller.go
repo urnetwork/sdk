@@ -163,7 +163,8 @@ type SidecarMailReceiver struct {
 	// its client, "" where it is not known, for a name the app has
 	ClientId string `json:"client_id"`
 	Online   bool   `json:"online"`
-	// since when it is away, 0 where that is not known
+	// since when it is away, 0 where that is not known, or where the read beside it
+	// says when what is shown is from
 	OfflineSinceMillis int64 `json:"offline_since_millis"`
 	// this device can be paired with it, or a storage indexer set up in its place
 	CanPair         bool `json:"can_pair"`
@@ -872,7 +873,7 @@ func (self *sidecarMailListState) snapshot() *SidecarMailListSnapshot {
 		snapshot.Chips.Add(chip)
 	}
 	if self.book != nil {
-		snapshot.Receiver = self.book.place.receiverOf()
+		snapshot.Receiver = self.book.place.receiverOf(snapshot.Read)
 	}
 	switch self.place {
 	case SidecarMailListAll:
@@ -984,17 +985,23 @@ func (self *sidecarMailListState) canEditInbox() bool {
 	return false
 }
 
-// The line that says whose device the mail is on, nil where it is this one's.
-func (self *sidecarDeskPlace) receiverOf() *SidecarMailReceiver {
+// The line that says whose device the mail is on, nil where it is this one's. read
+// is the line that stands with it, nil for none: where that one is dated, this one
+// is not, so a page over mail kept from before says once when it is from.
+func (self *sidecarDeskPlace) receiverOf(read *SidecarReadState) *SidecarMailReceiver {
 	if self == nil || self.mode != sidecarDeskPlacePaired && self.mode != sidecarDeskPlaceElsewhere {
 		return nil
+	}
+	offlineSinceMillis := self.offlineSinceMillis
+	if read != nil && read.Stale != SidecarStaleNone && read.UpdatedAtMillis != 0 {
+		offlineSinceMillis = 0
 	}
 	return &SidecarMailReceiver{
 		Mode:               self.mode,
 		Name:               sidecarMailLine(self.receiver),
 		ClientId:           self.receiverClientId,
 		Online:             self.receiverOnline,
-		OfflineSinceMillis: self.offlineSinceMillis,
+		OfflineSinceMillis: offlineSinceMillis,
 		CanPair:            slices.Contains(self.offers, "pair"),
 		CanStoreIndexer:    slices.Contains(self.offers, "store_indexer"),
 	}

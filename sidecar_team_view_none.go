@@ -1,4 +1,4 @@
-//go:build !ios_extension && (sidecar_http || js)
+//go:build !ios_extension && (sidecar_http || (js && sidecar_page))
 
 package sdk
 
@@ -59,6 +59,14 @@ func (self *sidecarTeamNoSource) deleteTeam(ctx context.Context, target sidecarT
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) charges(ctx context.Context, memberId string) (*sidecarTeamChargesNow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) setCharges(ctx context.Context, memberId string, allowed bool) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
@@ -67,12 +75,16 @@ func (self *sidecarTeamNoSource) planRemoval(ctx context.Context, memberId strin
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub {
 	return newSub(func() {})
+}
+
+func (self *sidecarTeamNoSource) admitted(ctx context.Context, sidecarId string) bool {
+	return false
 }
 
 func (self *sidecarTeamNoSource) admissions(ctx context.Context) ([]sidecarTeamAdmission, error) {

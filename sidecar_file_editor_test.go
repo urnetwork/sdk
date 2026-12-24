@@ -123,7 +123,8 @@ func requireTestFolder(t *testing.T, folder string, names ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := []string{}
+	// nil for an empty folder, as names is when none is given
+	var found []string
 	for _, entry := range entries {
 		found = append(found, entry.Name())
 	}

@@ -797,6 +797,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"editNewInbox":         {{"text", pageControllerArgText}},
 			"loadMoreBurned":       nil,
 			"loadMoreCategories":   nil,
+			"loadMoreLogins":       nil,
 			"openNewInbox":         nil,
 			"refresh":              nil,
 			"saveNewInboxSettings": nil,
@@ -835,6 +836,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadMoreBurned()
 					case "loadMoreCategories":
 						controller.LoadMoreCategories()
+					case "loadMoreLogins":
+						controller.LoadMoreLogins()
 					case "openNewInbox":
 						controller.OpenNewInbox()
 					case "refresh":
@@ -1226,6 +1229,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"enterRecipients":  {{"field", pageControllerArgText}},
 			"forward":          {{"message_id", pageControllerArgText}},
 			"refresh":          nil,
+			"removeFile":       {{"id", pageControllerArgText}},
 			"removeRecipient":  {{"field", pageControllerArgText}, {"address", pageControllerArgText}},
 			"reply":            {{"message_id", pageControllerArgText}},
 			"retryOutcomes":    nil,
@@ -1236,6 +1240,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setSubject":       {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
 			"setText":          {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
 			"write":            {{"from", pageControllerArgText}},
+			"writeFromLink":    {{"message_id", pageControllerArgText}, {"number", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailComposeViewController(nil)
@@ -1263,6 +1268,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Forward(args.text("message_id"))
 					case "refresh":
 						controller.Refresh()
+					case "removeFile":
+						controller.RemoveFile(args.text("id"))
 					case "removeRecipient":
 						controller.RemoveRecipient(args.text("field"), args.text("address"))
 					case "reply":
@@ -1283,6 +1290,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetText(args.text("text"), args.integer("number"))
 					case "write":
 						controller.Write(args.text("from"))
+					case "writeFromLink":
+						controller.WriteFromLink(args.text("message_id"), int(args.integer("number")))
 					}
 					return nil, nil
 				},
@@ -1472,8 +1481,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"change":        {{"change", pageControllerArgText}},
 			"dismissNotice": {{"number", pageControllerArgInteger}},
 			"loadMoreFiles": nil,
+			"loadPictures":  nil,
 			"refresh":       nil,
 			"searchFiles":   {{"query", pageControllerArgText}},
+			"showAsText":    {{"on", pageControllerArgBool}},
 			"showMessage":   {{"id", pageControllerArgText}},
 			"undo":          {{"number", pageControllerArgInteger}},
 		},
@@ -1495,10 +1506,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.DismissNotice(args.integer("number"))
 					case "loadMoreFiles":
 						controller.LoadMoreFiles()
+					case "loadPictures":
+						controller.LoadPictures()
 					case "refresh":
 						controller.Refresh()
 					case "searchFiles":
 						controller.SearchFiles(args.text("query"))
+					case "showAsText":
+						controller.ShowAsText(args.bool("on"))
 					case "showMessage":
 						controller.ShowMessage(args.text("id"))
 					case "undo":
@@ -3178,8 +3193,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"storage": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"dismissNotice": nil,
-			"refresh":       nil,
+			"dismissNotice":           nil,
+			"dismissRepositoryAnswer": nil,
+			"makeRepository":          {{"name", pageControllerArgText}, {"for_team", pageControllerArgBool}},
+			"refresh":                 nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
@@ -3195,6 +3212,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "dismissNotice":
 						controller.DismissNotice()
+					case "dismissRepositoryAnswer":
+						controller.DismissRepositoryAnswer()
+					case "makeRepository":
+						controller.MakeRepository(args.text("name"), args.bool("for_team"))
 					case "refresh":
 						controller.Refresh()
 					}
@@ -3213,6 +3234,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"delete":            {{"entry", pageControllerArgText}},
 			"discard":           {{"client_ref", pageControllerArgText}},
 			"eraseRecord":       {{"entry", pageControllerArgText}},
+			"handOver":          nil,
 			"keepEditing":       nil,
 			"loadNewer":         nil,
 			"loadOlder":         nil,
@@ -3230,7 +3252,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAtNewest":       {{"at_newest", pageControllerArgBool}},
 			"setDraft":          {{"text", pageControllerArgText}},
 			"setFilter":         {{"status_id", pageControllerArgText}},
+			"setVisible":        {{"first_key", pageControllerArgText}, {"last_key", pageControllerArgText}},
 			"showNewest":        nil,
+			"showUnread":        nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSupportViewController(nil)
@@ -3258,6 +3282,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Discard(args.text("client_ref"))
 					case "eraseRecord":
 						controller.EraseRecord(args.text("entry"))
+					case "handOver":
+						return controller.HandOver(), nil
 					case "keepEditing":
 						controller.KeepEditing()
 					case "loadNewer":
@@ -3292,8 +3318,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDraft(args.text("text"))
 					case "setFilter":
 						controller.SetFilter(args.text("status_id"))
+					case "setVisible":
+						controller.SetVisible(args.text("first_key"), args.text("last_key"))
 					case "showNewest":
 						controller.ShowNewest()
+					case "showUnread":
+						controller.ShowUnread()
 					}
 					return nil, nil
 				},

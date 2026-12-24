@@ -85,6 +85,9 @@ type SidecarResult struct {
 	Code string `json:"code,omitempty"`
 	// What went wrong, for a person. Never a token, a key or a secret (I-7).
 	Message string `json:"message,omitempty"`
+
+	// why the person's check did not pass, for the screens' controllers: a SidecarPresenceKey* value, "" for none
+	presenceId string
 }
 
 // Answers once, with a result or an error (sdk/api.go's callbacks).
@@ -158,6 +161,8 @@ type SidecarEvent struct {
 	State string `json:"state,omitempty"`
 	// state: the reason of an unenrolled or revoked state.
 	Reason string `json:"reason,omitempty"`
+	// state locked: the idle time alone locked it, and the next thing the person does opens it.
+	IdleLocked bool `json:"idle_locked,omitempty"`
 	// member_added, member_removed: the group.
 	GroupId *Id `json:"group_id,omitempty"`
 	// The sidecar its kind names: a group's member, an admitted, recovered or rebinding device, key_changed's sidecar,

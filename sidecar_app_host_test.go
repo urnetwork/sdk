@@ -88,6 +88,7 @@ type testAppRole struct {
 	changed func()
 	enrolls []func(*SidecarResult, error)
 	unlocks []func(*SidecarResult, error)
+	uses    []func(*SidecarResult, error)
 	closed  func()
 }
 
@@ -156,6 +157,17 @@ func (self *testAppRole) enroll(device Device, answer func(*SidecarResult, error
 func (self *testAppRole) unlock(answer func(*SidecarResult, error)) {
 	self.call("unlock")
 	self.platform.set(func() { self.unlocks = append(self.unlocks, answer) })
+}
+
+func (self *testAppRole) use(answer func(*SidecarResult, error)) {
+	self.call("use")
+	self.platform.set(func() { self.uses = append(self.uses, answer) })
+}
+
+// The idle time closes its keychain, and it says so.
+func (self *testAppRole) idles() {
+	self.platform.settledSet(func() { self.said.stateId, self.said.reasonId, self.said.idle = "locked", "", true })
+	self.tells()
 }
 
 func (self *testAppRole) setForwardingDevice(device Device) {
@@ -1249,7 +1261,7 @@ func TestSidecarAppHostSaysStartingWhileItsKeychainOpens(t *testing.T) {
 	})
 }
 
-// A key store that never answers doesn't leave "Starting" for ever, and isn't asked twice.
+// A key store that never answers doesn't leave "Starting" for ever, and is asked again by the person alone.
 func TestSidecarAppHostSaysLockedWhenTheKeyStoreDoesNotAnswer(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		role := host.front("locked", "")
@@ -1257,16 +1269,152 @@ func TestSidecarAppHostSaysLockedWhenTheKeyStoreDoesNotAnswer(t *testing.T) {
 		connect.AssertEqual(t, host.state(), "starting")
 		testAppAfter(time.Second)
 		connect.AssertEqual(t, host.state(), "locked")
-		connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
-		host.Retry()
-		host.SetForeground(false)
-		host.SetForeground(true)
-		connect.AssertEqual(t, host.state(), "locked")
+		role.says("locked", "")
 		connect.AssertEqual(t, role.called(), "unlock")
-		// its answer still counts
+		// the person can ask again, and is told the same if nothing answers
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		host.Retry()
+		connect.AssertEqual(t, host.state(), "starting")
+		connect.AssertEqual(t, role.called(), "unlock")
+		testAppAfter(sidecarAppUnlockWait)
+		connect.AssertEqual(t, host.state(), "locked")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		// the first one's answer still counts
 		role.moves("offline", "")
 		role.unlocks[0](&SidecarResult{Ok: true}, nil)
 		connect.AssertEqual(t, host.state(), "offline")
+	})
+}
+
+// Nobody touched the app for a while: the page stays as it was, and the next touch opens the keychain without a word.
+func TestSidecarAppHostKeepsThePageWhileItsKeychainRests(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		sessionId := host.GetSnapshot().SessionId
+		role.called()
+		role.idles()
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, host.GetSnapshot().Shows, true)
+		// not by itself, or the keys would never leave memory
+		testAppAfter(time.Hour)
+		connect.AssertEqual(t, role.called(), "")
+
+		host.Used()
+		host.Used()
+		connect.AssertEqual(t, role.called(), "use")
+		connect.AssertEqual(t, host.state(), "online")
+		role.says("offline", "")
+		role.uses[0](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "offline")
+		connect.AssertEqual(t, host.GetSnapshot().SessionId, sessionId)
+		role.says("online", "")
+
+		// the next idle time is one more of the same
+		role.idles()
+		host.Used()
+		connect.AssertEqual(t, role.called(), "use")
+	})
+}
+
+// Every touch reports itself, and few of them reach the core.
+func TestSidecarAppHostCountsATouchNowAndThen(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.Used()
+		role := host.front("online", "")
+		role.called()
+		touch := func() string {
+			host.Used()
+			called := role.called()
+			for _, answer := range role.uses {
+				answer(&SidecarResult{Ok: true}, nil)
+			}
+			role.uses = nil
+			return called
+		}
+		connect.AssertEqual(t, touch(), "use")
+		connect.AssertEqual(t, touch(), "")
+		testAppAfter(sidecarAppUseInterval - time.Second)
+		connect.AssertEqual(t, touch(), "")
+		testAppAfter(time.Second)
+		connect.AssertEqual(t, touch(), "use")
+		// one that locked in between counts at once
+		role.idles()
+		connect.AssertEqual(t, touch(), "use")
+	})
+}
+
+// The key store is really locked, or fails: the page says so, and always has a button that asks again.
+func TestSidecarAppHostSaysWhyAUseIsRefused(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		result *SidecarResult
+		state  string
+	}{
+		{"locked", &SidecarResult{Code: sidecarAppCodeLocked, Message: "the store is locked"}, "locked"},
+		{"failed", &SidecarResult{Message: "no key"}, "unavailable keystore_failed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				role := host.front("online", "")
+				role.idles()
+				host.Used()
+				role.called()
+				role.uses[0](c.result, nil)
+				connect.AssertEqual(t, host.state(), c.state)
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+				// a touch doesn't ask it over and over
+				host.Used()
+				connect.AssertEqual(t, role.called(), "")
+				host.Retry()
+				connect.AssertEqual(t, role.called(), "unlock")
+				connect.AssertEqual(t, host.state(), "starting")
+				role.moves("online", "")
+				role.unlocks[0](&SidecarResult{Ok: true}, nil)
+				connect.AssertEqual(t, host.state(), "online")
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+			})
+		})
+	}
+}
+
+// A key store that never answers a use doesn't leave a page standing that nothing can read.
+func TestSidecarAppHostSaysLockedWhenAUseIsNotAnswered(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		role.idles()
+		host.Used()
+		role.called()
+		testAppAfter(sidecarAppUnlockWait - time.Second)
+		connect.AssertEqual(t, host.state(), "online")
+		testAppAfter(time.Second)
+		connect.AssertEqual(t, host.state(), "locked")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "unlock")
+		role.moves("online", "")
+		role.uses[0](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+	})
+}
+
+// A message that wakes the app is a use, and so is the person's return.
+func TestSidecarAppHostUsesItsKeychainForAMessageAndAReturn(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		role.idles()
+		role.called()
+		host.SetWindow(SidecarAppWindowWake, 10_000)
+		connect.AssertEqual(t, role.called(), "use")
+	})
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		role.idles()
+		host.SetForeground(false)
+		role.called()
+		host.SetForeground(true)
+		if calls := role.called(); !strings.Contains(calls, "use") {
+			t.Fatalf("the return was no use: %s", calls)
+		}
 	})
 }
 
@@ -1435,11 +1583,12 @@ func TestSidecarAppHostSetsUpOnceTheNetworkIsBack(t *testing.T) {
 				host.SetOffline(true)
 				role := host.front(state[0], state[1])
 				connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
-				connect.AssertEqual(t, host.state(), setUp)
+				// said before the attempt has failed
+				connect.AssertEqual(t, host.state(), "unavailable no_connection")
 				role.enrolls[0](nil, failed)
 				connect.AssertEqual(t, host.state(), "unavailable no_connection")
 				connect.AssertEqual(t, host.GetSnapshot().Message, "")
-				connect.AssertEqual(t, host.GetSnapshot().CanRetry, false)
+				connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
 				// said again, and still without one
 				host.SetOffline(true)
 				connect.AssertEqual(t, role.called(), "")
@@ -1497,6 +1646,184 @@ func TestSidecarAppHostSetsUpOnceTheNetworkIsBack(t *testing.T) {
 		connect.AssertEqual(t, role.called(), "back")
 		host.SetForeground(true)
 		connect.AssertEqual(t, role.called(), "front clock enroll")
+	})
+}
+
+// A set-up that the server doesn't answer says so, and is asked again by itself after 10 seconds, then 20, up to 5
+// minutes. The page stays as it is meanwhile.
+func TestSidecarAppHostAsksAServerThatDoesNotAnswerAgain(t *testing.T) {
+	silent := &SidecarResult{Code: SidecarErrorNoAnswer, Message: "http request attempts exhausted"}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		wait := sidecarAppEnrollAgainMin
+		for i := range 8 {
+			role.enrolls[i](silent, nil)
+			connect.AssertEqual(t, host.state(), "unavailable no_answer")
+			connect.AssertEqual(t, host.GetSnapshot().Message, "")
+			connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+			time.Sleep(wait - time.Second)
+			connect.AssertEqual(t, role.called(), "")
+			time.Sleep(time.Second)
+			connect.AssertEqual(t, role.called(), "enroll")
+			connect.AssertEqual(t, host.state(), "unavailable no_answer")
+			wait = min(2*wait, sidecarAppEnrollAgainMax)
+		}
+		connect.AssertEqual(t, wait, sidecarAppEnrollAgainMax)
+		// asked while one is under way: the page says so, and no other goes out
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "")
+		connect.AssertEqual(t, host.state(), "unenrolled")
+		role.enrolls[8](silent, nil)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		// asked between two: at once, and the waits start over
+		host.Retry()
+		connect.AssertEqual(t, role.called(), "enroll")
+		role.enrolls[9](silent, nil)
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "enroll")
+		role.platform.set(func() { role.said.stateId, role.said.reasonId = "online", "" })
+		role.enrolls[10](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+		time.Sleep(2 * sidecarAppEnrollAgainMax)
+		connect.AssertEqual(t, role.called(), "")
+	})
+	// a certificate it doesn't trust: asked again as well, and the page doesn't say that nothing answered
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.called()
+		role.enrolls[0](&SidecarResult{Code: SidecarErrorServerUntrusted, Message: "x509"}, nil)
+		connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+		connect.AssertEqual(t, host.GetSnapshot().CanRetry, true)
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "enroll")
+	})
+	// one that failed here, or that the server refused, waits for the person
+	for _, refusal := range []*SidecarResult{{Message: "the disk is full"}, {Code: "too_many"}} {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			role := host.front("unenrolled", "")
+			role.called()
+			role.enrolls[0](refusal, nil)
+			connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+			time.Sleep(2 * sidecarAppEnrollAgainMax)
+			connect.AssertEqual(t, role.called(), "")
+			host.SetOffline(true)
+			connect.AssertEqual(t, host.state(), "unavailable enroll_refused")
+			host.SetOffline(false)
+			connect.AssertEqual(t, role.called(), "")
+		})
+	}
+}
+
+// The network goes while the page says that the server didn't answer, and comes back while it is open.
+func TestSidecarAppHostSetsUpAsTheNetworkGoesAndReturns(t *testing.T) {
+	silent := &SidecarResult{Code: SidecarErrorNoAnswer}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.called()
+		role.enrolls[0](silent, nil)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		host.SetOffline(true)
+		connect.AssertEqual(t, host.state(), "unavailable no_connection")
+		// nothing is asked without a network
+		time.Sleep(2 * sidecarAppEnrollAgainMax)
+		connect.AssertEqual(t, role.called(), "")
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "enroll")
+		connect.AssertEqual(t, host.state(), "unenrolled")
+		role.enrolls[1](silent, nil)
+		connect.AssertEqual(t, host.state(), "unavailable no_answer")
+		// the person leaves: it waits for them
+		host.SetForeground(false)
+		role.called()
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "")
+		host.SetForeground(true)
+		connect.AssertEqual(t, role.called(), "front clock enroll")
+		// the network went and came while it was under way
+		host.SetOffline(true)
+		host.SetOffline(false)
+		role.enrolls[2](silent, nil)
+		connect.AssertEqual(t, role.called(), "enroll")
+	})
+	// one that closes asks nothing more
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("unenrolled", "")
+		role.enrolls[0](silent, nil)
+		role.called()
+		host.SetDevice(nil)
+		time.Sleep(2 * sidecarAppEnrollAgainMax)
+		connect.AssertEqual(t, strings.Contains(role.called(), "enroll"), false)
+	})
+	// a set-up device that loses its network is offline, and nothing is set up again
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.platform.phone.setEnrolledUnder(testAppInstance, testAppClientId)
+		role := host.front("online", "")
+		role.called()
+		host.SetOffline(true)
+		role.says("offline", "")
+		connect.AssertEqual(t, host.state(), "offline")
+		host.SetOffline(false)
+		role.says("online", "")
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, strings.Contains(role.called(), "enroll"), false)
+	})
+}
+
+// Support shows its form where no Sidecar can be written with, with the reason, and keeps it while the Sidecar is on its
+// way back. It never stays for another person.
+func TestSidecarAppHostSaysWhySupportHasNoSidecar(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		role := host.front("unenrolled", "")
+		// it is being set up for the first time
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		role.enrolls[0](&SidecarResult{Code: SidecarErrorNoAnswer}, nil)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoAnswer)
+		host.SetOffline(true)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoConnection)
+		connect.AssertEqual(t, host.GetSnapshot().Offline, true)
+		host.SetOffline(false)
+		connect.AssertEqual(t, host.GetSnapshot().Offline, false)
+		connect.AssertEqual(t, host.state(), "unenrolled")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoConnection)
+		host.SetForeground(false)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostNoConnection)
+		host.SetForeground(true)
+		role.platform.set(func() { role.said.stateId, role.said.reasonId = "online", "" })
+		role.enrolls[1](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		// the conversation works without a network: what is written waits
+		role.says("offline", "")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+	})
+	for _, c := range []struct {
+		state  [2]string
+		reason string
+	}{
+		{state: [2]string{"unenrolled", "session_ended"}, reason: "session_ended"},
+		{state: [2]string{"unenrolled", "keystore_lost"}, reason: "keystore_lost"},
+		{state: [2]string{"unenrolled", "expired"}},
+		{state: [2]string{"revoked", ""}, reason: "revoked"},
+		{state: [2]string{"dormant", ""}, reason: "unknown_state"},
+	} {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			host.platform.phone.setEnrolledUnder(testAppInstance, testAppClientId)
+			host.front(c.state[0], c.state[1])
+			connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, c.reason)
+		})
+	}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		host.lastOpen().answer <- testAppOpened{err: errors.New("the disk is full")}
+		connect.AssertEqual(t, host.state(), "unavailable open_failed")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, SidecarAppHostOpenFailed)
+		host.SetDevice(newTestAppOtherMembersDevice())
+		connect.AssertEqual(t, host.state(), "starting")
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
+		host.SetDevice(nil)
+		connect.AssertEqual(t, host.GetSnapshot().HelpReasonId, "")
 	})
 }
 

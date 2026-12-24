@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -25,6 +26,9 @@ func (self *sidecarMailOwnerSource) search(
 	query *sidecarDeskSearchQuery,
 	page func(page *sidecarDeskSearchPage),
 ) (func(), error) {
+	if query.paired {
+		return self.findPaired(ctx, query, page)
+	}
 	engine := self.owner.GetSearch()
 	if engine == nil {
 		return nil, &sidecarReadError{id: SidecarSearchCodeUnavailable}
@@ -52,6 +56,126 @@ func (self *sidecarMailOwnerSource) search(
 	handle := engine.Search(asked, sidecarSearchPages(page))
 	context.AfterFunc(ctx, handle.Cancel)
 	return func() { handle.More(0) }, nil
+}
+
+// Searches the mail of the device that receives it, which answers once.
+func (self *sidecarMailOwnerSource) findPaired(
+	ctx context.Context,
+	query *sidecarDeskSearchQuery,
+	page func(page *sidecarDeskSearchPage),
+) (func(), error) {
+	args := &sidecar.MailFindArgs{Text: query.text, SinceMillis: query.sinceMillis, Older: query.older}
+	for _, repoId := range query.repoIds {
+		id, err := sidecar.ParseId(repoId)
+		if err != nil {
+			// it would be searched everywhere without it
+			return nil, &sidecarReadError{id: SidecarSearchCodeInvalid}
+		}
+		args.RepoIds = append(args.RepoIds, id)
+	}
+	go func() {
+		result, err := sidecarViewCall(ctx, func(ctx context.Context) (*sidecar.MailFindResult, error) {
+			mail, err := self.mail(ctx)
+			if err != nil {
+				return nil, err
+			}
+			backend, ok := mail.backend.(sidecarMailFindBackend)
+			if !ok {
+				return nil, errSidecarMailNotLanded("search the paired device's mail")
+			}
+			ctx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+			defer cancel()
+			return backend.find(ctx, args)
+		})
+		if ctx.Err() == nil {
+			page(sidecarDeskFoundPageOf(result, err))
+		}
+	}()
+	// the answer is whole
+	return func() {}, nil
+}
+
+func sidecarDeskFoundPageOf(result *sidecar.MailFindResult, err error) *sidecarDeskSearchPage {
+	page := &sidecarDeskSearchPage{done: true}
+	switch {
+	case err != nil:
+		_, page.kept = sidecar.EvsHolderOfflineOf(err)
+		page.code = SidecarSearchCodeFailed
+		if errors.Is(err, sidecar.ErrMailSearchUnavailable) {
+			page.code = SidecarSearchCodeUnavailable
+		} else if errors.Is(err, sidecar.ErrMailSearchInvalid) {
+			page.code = SidecarSearchCodeInvalid
+		}
+		return page
+	case result == nil:
+		page.code = SidecarSearchCodeFailed
+		return page
+	}
+	page.hitCount, page.limited, page.kept = len(result.Hits), result.Limited, result.Kept
+	for _, hit := range result.Hits {
+		if hit == nil {
+			continue
+		}
+		shown := &sidecarDeskHit{
+			repoId: hit.RepoId.String(), messageId: hit.Id, timeMillis: hit.TimeMillis, title: hit.Subject, from: hit.From, snippet: hit.Snippet,
+			correction: hit.Correction, state: SidecarSearchHitPossible,
+		}
+		switch hit.State {
+		case sidecar.SearchVerified:
+			shown.state = SidecarSearchHitVerified
+		case sidecar.SearchConfirmed:
+			shown.state = SidecarSearchHitConfirmed
+		case sidecar.SearchNear:
+			shown.state = SidecarSearchHitNear
+		}
+		page.hits = append(page.hits, shown)
+	}
+	return page
+}
+
+// Searches the member's mail where it is: the core's MailClient.Find, or ur
+// daemon's mail.find.
+type sidecarMailFindBackend interface {
+	find(ctx context.Context, args *sidecar.MailFindArgs) (*sidecar.MailFindResult, error)
+}
+
+var (
+	_ sidecarMailFindBackend = (*sidecarMailCoreBackend)(nil)
+	_ sidecarMailFindBackend = (*sidecarMailRemoteBackend)(nil)
+)
+
+// See sidecarMailFindBackend.
+func (self *sidecarMailCoreBackend) find(ctx context.Context, args *sidecar.MailFindArgs) (*sidecar.MailFindResult, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.Find(ctx, args)
+}
+
+const sidecarControlMethodMailFind = "mail.find"
+
+type sidecarControlMailFindParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.MailFindArgs
+}
+
+type sidecarControlMailFindReply struct {
+	Hits    []*sidecar.MailFindHit `json:"hits"`
+	Limited bool                   `json:"limited,omitempty"`
+	Kept    bool                   `json:"kept,omitempty"`
+}
+
+// See sidecarMailFindBackend: for the person's own app.
+func (self *sidecarMailRemoteBackend) find(ctx context.Context, args *sidecar.MailFindArgs) (*sidecar.MailFindResult, error) {
+	var reply *sidecarControlMailFindReply
+	params := &sidecarControlMailFindParams{Network: self.network(), MailFindArgs: *args}
+	if err := self.remote.call(ctx, sidecarControlMethodMailFind, params, false, &reply); err != nil {
+		return nil, sidecarRemoteKnown(sidecarMailRemoteErr(err, "search mail through its daemon"), sidecar.ErrMailSearchUnavailable)
+	}
+	if reply == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return &sidecar.MailFindResult{Hits: reply.Hits, Limited: reply.Limited, Kept: reply.Kept}, nil
 }
 
 type sidecarSearchPages func(page *sidecarDeskSearchPage)

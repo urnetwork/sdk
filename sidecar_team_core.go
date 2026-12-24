@@ -30,55 +30,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The member device's side of the team: the local core, the daemon, or a test's.
-type sidecarTeamCore interface {
-	// The network this Sidecar is a member device of, false while it knows none.
-	networkId() (connect.Id, bool)
-	// The newest verified config's members, false where this backend reads none.
-	signedMembers() (sidecarTeamSignedMembers, bool)
-	// The MemberRevoke's plan at the newest verified state.
-	planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error)
-	// Signs and posts the MemberRevoke of memberId, the person having confirmed it in the app's UI.
-	signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error)
-}
-
-// The members of one verified config state.
-type sidecarTeamSignedMembers interface {
-	// The role the state signs for memberId, as GET /network/members names roles; false for a member it does not hold.
-	role(memberId sidecar.Id) (string, bool)
-	// The members the state holds that serverMemberIds, the server's whole member list, lacks, in id order.
-	unsignedRemovals(serverMemberIds []sidecar.Id) []sidecar.Id
-}
-
-// A MemberRevoke's plan as the app shows it before the person confirms: ids and counts, never a secret.
-type sidecarTeamRevokePlan struct {
-	MemberId *Id    `json:"member_id"`
-	Role     string `json:"role"`
-	// The member is in the AdminSet: the MemberRevoke is an authority statement, k of n.
-	AdminSet bool `json:"admin_set,omitempty"`
-	// The admins' signatures it needs, this device's the first; more than one goes as a proposal others cosign.
-	Signatures int `json:"signatures"`
-	// The member's untagged devices it revokes.
-	DeviceIds []*Id `json:"device_ids"`
-	// The tagged agents the member sponsors, which stay with their tags' grants.
-	AgentIds []*Id `json:"agent_ids"`
-	// The repos that need a new generation before their next write.
-	ReposRotating []*Id `json:"repos_rotating"`
-}
-
-// What signing a MemberRevoke did.
-type sidecarTeamRevocation struct {
-	// The authorization log position the MemberRevoke landed at, 0 while it pends.
-	EntryVersion uint64 `json:"entry_version,omitempty"`
-	// §7.9's proposal id, lowercase hex, while other admins' cosigns are owed.
-	ProposalId string `json:"proposal_id,omitempty"`
-	// Signed and kept, its post going again.
-	Pending bool `json:"pending,omitempty"`
-}
-
-// What a team core answers once its Sidecar is gone.
-var errSidecarTeamNoCore = errors.New("team: this Sidecar has no core, local or remote")
-
 // The bound ids of ids.
 func sidecarTeamIdsOf(ids []sidecar.Id) []*Id {
 	bound := make([]*Id, 0, len(ids))
@@ -92,6 +43,7 @@ func sidecarTeamIdsOf(ids []sidecar.Id) []*Id {
 func sidecarTeamRevokePlanOf(plan *sidecar.MemberRevokePlan) *sidecarTeamRevokePlan {
 	return &sidecarTeamRevokePlan{
 		MemberId:      newId([16]byte(plan.MemberId)),
+		PlanId:        plan.PlanId(),
 		Role:          sidecarMailRoleWord(plan.Role),
 		AdminSet:      plan.AdminSet,
 		Signatures:    plan.Signatures,
@@ -172,8 +124,9 @@ func (self *sidecarTeamLocalCore) planMemberRevoke(ctx context.Context, memberId
 
 // See sidecarTeamCore: confirmed, since the bound call is the person's act in the app's UI (D-CORE-13), with the app's
 // presence signer where the log covers the act. Signed and kept with its post going again is no failure.
-func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
-	revocation, err := self.local.SignMemberRevoke(ctx, memberId, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string) (*sidecarTeamRevocation, error) {
+	revocation, err := self.local.SignMemberRevoke(ctx, memberId, planId, sidecar.SidecarActConfirmed,
+		sidecarActCheckOf(self.presenceSigner, SidecarPresenceActRemoveMember, ""))
 	if revocation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
 		if err == nil {
 			err = sidecar.ErrSidecarActState
@@ -225,11 +178,14 @@ const (
 // strictly.
 type sidecarControlMemberRevokeParams struct {
 	MemberId *Id `json:"member_id"`
+	// the act's alone: the plan that the person confirmed
+	PlanId string `json:"plan_id,omitempty"`
 }
 
 // admin.members.plan's reply, as urMemberRevokePlanReply names it.
 type sidecarControlMemberRevokePlanReply struct {
 	MemberId      *Id    `json:"member_id"`
+	PlanId        string `json:"plan_id"`
 	Role          string `json:"role"`
 	AdminSet      bool   `json:"admin_set,omitempty"`
 	Signatures    int    `json:"signatures"`
@@ -288,6 +244,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 	}
 	plan := &sidecarTeamRevokePlan{
 		MemberId:      reply.MemberId,
+		PlanId:        reply.PlanId,
 		Role:          reply.Role,
 		AdminSet:      reply.AdminSet,
 		Signatures:    reply.Signatures,
@@ -307,34 +264,55 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 }
 
 // See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI.
-func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
+func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string) (*sidecarTeamRevocation, error) {
 	reply := &sidecarControlMemberRevokeActReply{}
-	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId))}
+	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), PlanId: planId}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
 		return nil, err
 	}
 	return &sidecarTeamRevocation{EntryVersion: reply.EntryVersion, ProposalId: reply.ProposalId, Pending: reply.Pending}, nil
 }
 
-// A closed Sidecar's side: it knows no network and signs nothing.
-type sidecarTeamNoCore struct{}
-
-// See sidecarTeamCore.
-func (self *sidecarTeamNoCore) networkId() (connect.Id, bool) {
-	return connect.Id{}, false
+// The team view controller of this Sidecar, made at the first call and the same one at every call after, the Sidecar
+// open or closed: a closed Sidecar's answers closed.
+func (self *Sidecar) Team() *SidecarTeam {
+	team, _ := traceWithReturn(func() *SidecarTeam {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.team == nil {
+			self.team = newSidecarTeam(self.ctx, sidecarTeamCoreOfWithLock(self), sidecarTeamFollowOf(self.events), defaultSidecarTeamSettings())
+			self.team.owner = self
+			if self.closed {
+				self.team.close()
+			}
+		}
+		return self.team
+	})
+	return team
 }
 
-// See sidecarTeamCore.
-func (self *sidecarTeamNoCore) signedMembers() (sidecarTeamSignedMembers, bool) {
-	return nil, false
+// Reads a team again at each of events that means it changed; nil for no events.
+func sidecarTeamFollowOf(events *sidecarEventDispatch) func(team *SidecarTeam) func() {
+	if events == nil {
+		return nil
+	}
+	return func(team *SidecarTeam) func() {
+		return events.addListener(&sidecarTeamEventWake{team: team})
+	}
 }
 
-// See sidecarTeamCore.
-func (self *sidecarTeamNoCore) planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error) {
-	return nil, errSidecarTeamNoCore
+// The Sidecar's events that mean the team changed: a member's admission or removal the config verified, and a new
+// admission waiting. Never blocks.
+type sidecarTeamEventWake struct {
+	team *SidecarTeam
 }
 
-// See sidecarTeamCore.
-func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
-	return nil, errSidecarTeamNoCore
+func (self *sidecarTeamEventWake) SidecarEventReceived(event *SidecarEvent) {
+	if event == nil {
+		return
+	}
+	switch sidecar.SidecarEventKind(event.Kind) {
+	case sidecar.SidecarEventMemberAdded, sidecar.SidecarEventMemberRemoved, sidecar.SidecarEventApprovalPending:
+		self.team.Refresh()
+	}
 }

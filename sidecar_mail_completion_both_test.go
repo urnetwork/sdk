@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -321,6 +322,10 @@ func TestSidecarMailCompletionAlikeOnBothBackends(t *testing.T) {
 		if last.From != draft.From || !slices.Equal(last.To, draft.To.getAll()) || !slices.Equal(last.Cc, draft.Cc.getAll()) ||
 			!slices.Equal(last.Bcc, draft.Bcc.getAll()) || last.Subject != draft.Subject || last.Text != draft.Body {
 			t.Errorf("%s sent other than what was written: %+v", name, last)
+		}
+		if last.InReplyTo != draft.InReplyTo || !slices.Equal(last.References, draft.References.getAll()) || last.DraftId != draft.filesId() ||
+			!reflect.DeepEqual(last.Files, draft.files) {
+			t.Errorf("%s sent another thread or other files: %+v", name, last)
 		}
 		// each other end is the same error, so a screen shows the same id
 		for _, refusal := range []error{sidecar.ErrApprovalDenied, sidecar.ErrApprovalExpired, sidecar.ErrApprovalRefused} {

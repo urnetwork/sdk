@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
@@ -35,10 +36,18 @@ type sidecarSessionsHarness interface {
 type sidecarSessionsHarnessSource struct {
 	// the harness now, or why there is none
 	harness func() (sidecarSessionsHarness, error)
+	// why none of the member's devices can be opened from here, "" for no such reason; nil where opening one says it
+	devicesDeniedBy func() string
+	// whether another program, ur daemon, holds the harness; nil for never
+	filesElsewhere func() bool
 }
 
 func newSidecarSessionsSource(owner *Sidecar, member sidecarViewMember) sidecarSessionsSource {
-	return &sidecarSessionsHarnessSource{harness: sidecarSessionsHarnessOf(owner, member)}
+	return &sidecarSessionsHarnessSource{
+		harness:         sidecarSessionsHarnessOf(owner, member),
+		devicesDeniedBy: sidecarSessionsDevicesDeniedByOf(owner, member),
+		filesElsewhere:  sidecarSessionsFilesElsewhereOf(owner),
+	}
 }
 
 // The bot has no harness open here, so its sessions cannot be read.
@@ -58,7 +67,26 @@ func (self *sidecarSessionsHarnessSource) read(ctx context.Context) (*sidecarSes
 	// after the runs, so an agent that started meanwhile is among them
 	read.agents = harness.agents()
 	read.deviceNames = harness.deviceNames(ctx)
+	read.joinDeniedBy = self.joinDeniedBy(read)
 	return read, nil
+}
+
+// Why no session that another device runs can be joined from here, as the member's list of devices says it. It is asked
+// for only where there is such a session. A list that can't be read says nothing: joining answers for itself then.
+func (self *sidecarSessionsHarnessSource) joinDeniedBy(read *sidecarSessionsRead) string {
+	heldElsewhere := slices.ContainsFunc(read.runs, func(run sidecarSessionRun) bool {
+		return run.claimKnown && run.holder != "" && run.holder != sidecarSessionHolderDevice+read.deviceId
+	})
+	if !heldElsewhere || self.devicesDeniedBy == nil {
+		return ""
+	}
+	return self.devicesDeniedBy()
+}
+
+// See sidecarSessionsSource. ur daemon opens none of them: the core keeps a joined session's files open for its whole
+// process, and any program of this computer's user may call ur (COMPUTE §7.10, decided 2026-12-23).
+func (self *sidecarSessionsHarnessSource) joinedFilesElsewhere() bool {
+	return self.filesElsewhere != nil && self.filesElsewhere()
 }
 
 func sidecarSessionRunsOf(sizes *sidecar.SessionSizes, err error) ([]sidecarSessionRun, error) {

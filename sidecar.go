@@ -329,6 +329,9 @@ func newSidecarLocal(
 		cancel()
 		return nil, err
 	}
+	if signer, ok := presenceSigner.(sidecarBoundSigner); ok {
+		signer.bind(cancelCtx, local)
+	}
 	searchHost.core = local
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
@@ -348,7 +351,7 @@ func newSidecarLocal(
 		socketsSettings = defaultSidecarSocketsSettings()
 	}
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                sidecarViewUseContext(cancelCtx, local),
 		cancel:             cancel,
 		networkSpace:       networkSpace,
 		settings:           settings,
