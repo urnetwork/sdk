@@ -114,8 +114,13 @@ type SidecarProgramTimes struct {
 	// 0 for no next run
 	NextRunAtMillis int64 `json:"next_run_at_millis"`
 	Paused          bool  `json:"paused"`
+	// it runs on the device in hand, as the form's OnThisDevice
+	OnThisDevice bool `json:"on_this_device"`
 	// what waiting for a cheaper price saved this month, 0 for nothing known
 	MonthSavingNanoUsd int64 `json:"month_saving_nano_usd"`
+
+	// the sidecar's id of the device it runs on
+	runner string
 }
 
 // What the program's first agent runs on, where this device may change it.
@@ -458,6 +463,7 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	}
 	self.Times = &SidecarProgramTimes{When: trigger.shown(schedule.plainText("zone")), Paused: schedule.flag("paused")}
 	self.Times.Key, _ = schedule.id("schedule_id")
+	self.Times.runner, _ = schedule.id("runner")
 	self.Times.NextRunAtMillis, _ = schedule.millis("next_run")
 
 	// Only the core that verified the schedule says what its waiting saved. One
