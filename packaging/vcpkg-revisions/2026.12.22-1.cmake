@@ -1,7 +1,7 @@
 
-# Port version 1. GCC refuses the C++ header of 2026.12.22: two structs have two
-# fields each with the name of the field's type. Write those types in full, as
-# later releases do. Nothing changes for programs that use the fields.
+# Port version 1. GCC 12 doesn't compile the C++ header of 2026.12.22: two structs
+# have two fields each with the name of the field's type. Write those types in
+# full. The fields keep their names and types.
 set(_ur_header "${CURRENT_PACKAGES_DIR}/include/urnetwork_sdk.hpp")
 file(READ "${_ur_header}" _ur_text)
 foreach(_ur_name BlockOverride RouteOverride)

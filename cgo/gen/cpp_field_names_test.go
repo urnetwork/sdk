@@ -12,7 +12,7 @@ import (
 )
 
 // In C++ a class may not use a name and then give it another meaning. With
-// `std::optional<BlockOverride> BlockOverride;` GCC refuses the whole header.
+// `std::optional<BlockOverride> BlockOverride;` GCC 12 refuses the whole header.
 // Clang accepts it, so the wrapper of 2026.12.22 went out like that.
 
 // hiddenTypes names every field of the wrapper's structs that has the name of a
@@ -50,7 +50,7 @@ func TestCppFieldsLeaveTheirStructsTypeNamesAlone(t *testing.T) {
 		t.Fatalf("saw only %d fields", count)
 	}
 	for _, name := range hidden {
-		t.Errorf("%s has the name of a type that its struct uses: GCC refuses the header", name)
+		t.Errorf("%s has the name of a type that its struct uses: GCC 12 refuses the header", name)
 	}
 }
 

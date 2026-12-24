@@ -161,7 +161,7 @@ target_link_libraries(consumer PRIVATE urnetwork::sdk)
 	}
 }
 
-// The C++ header of 2026.12.22 has four fields that GCC refuses. Port version 1
+// The C++ header of 2026.12.22 has four fields that GCC 12 refuses. Port version 1
 // repairs exactly those, and refuses a header where it doesn't find them: a
 // replacement that changes nothing would go unnoticed.
 func TestVcpkgRevisionRepairsTheHeader(t *testing.T) {

@@ -954,7 +954,7 @@ func (g *gen) hppDataTypes(b *strings.Builder) error {
 		for _, f := range fields {
 			cppType := cppTypeName.ReplaceAllStringFunc(f.cppType, func(name string) string {
 				// a field with a type's name hides the type in this struct,
-				// and GCC then refuses the struct: write that type in full
+				// and GCC 12 then refuses the struct: write that type in full
 				hides := slices.ContainsFunc(fields, func(f hppField) bool { return f.cppName == name })
 				if _, ok := g.dataTypes[name]; ok && hides {
 					return "urnet::" + name
