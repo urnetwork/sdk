@@ -56,7 +56,8 @@ const (
 	// ReasonId is SidecarNetworkStartAsked while this device is starting it
 	SidecarAppHostSetUp = "set_up"
 	// the network runs, and another device, or the person's recovery code, has to let this one in:
-	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known
+	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known, and
+	// SidecarWaitingRemoved for a device that was let in and removed before it was used
 	SidecarAppHostWaiting = "waiting"
 	// it can't run here: ReasonId
 	SidecarAppHostUnavailable = "unavailable"
@@ -111,6 +112,13 @@ const sidecarAppSessionApp = "app"
 
 // How long the key store may take to unlock the keychain before the person is told that it is locked.
 const sidecarAppUnlockWait = 10 * time.Second
+
+// How long a device that was never let in says that it is starting while it reads nothing of its network's log: it can't
+// tell then whether it waits, or whether anybody set the network up. A phone without a network says so earlier.
+const (
+	sidecarAppLogWaitOffline = 3 * time.Second
+	sidecarAppLogWait        = 20 * time.Second
+)
 
 // How long after a set-up without an answer the next one goes out: twice as long each time. A network that comes back, the
 // person's return and "Try again" don't wait for it, and start the waits over.
@@ -245,13 +253,16 @@ type sidecarAppCore struct {
 	parentClientId string
 	// the member whose sidecar it is, or who started over and hasn't finished; "" where nothing names one
 	memberId string
-	// it ended by itself: a start over was taken back, and the old device opens in another one
-	closed bool
 	// where it stands with its network's first record, a SidecarNetworkStart* value or ""
 	start string
-	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy* value
+	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy*
+	// value, or SidecarWaitingRemoved
 	waiting   bool
 	waitingBy string
+	// it was set up and never let in, as far as it can tell, and read nothing of its network's log yet
+	logUnread bool
+	// it ended by itself: a start over was taken back, and the old device opens in another one
+	closed bool
 }
 
 // Whether what is here is for account's person: theirs, or nothing at all. known is false while the core can't tell yet.
@@ -306,6 +317,8 @@ type sidecarAppRole interface {
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
 	checkClock()
+	// reads the network's log now
+	askLog()
 	setForeground(on bool)
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
@@ -401,6 +414,11 @@ type sidecarAppSession struct {
 	unlockId      int
 	unlockRefusal *sidecarAppRefusal
 
+	// how long the log that was never read has been waited for, and which wait it is
+	logWaited  time.Duration
+	logWaitId  int
+	logCounted int
+
 	// The idle time closed the keychain (DESIGN.md §5.9's auto-lock). core stays what it said before, and so does the
 	// screen, until something uses it.
 	idle bool
@@ -420,6 +438,12 @@ func (self *sidecarAppSession) enrollAnew() {
 	self.endEnrollWait()
 	self.enrollRefusal, self.enrollAgainIn = nil, 0
 	self.enrollTried = self.enrolling
+}
+
+// Waits for the network's log anew.
+func (self *sidecarAppSession) endLogWait() {
+	self.logWaited = 0
+	self.logWaitId += 1
 }
 
 func (self *sidecarAppSession) endEnrollWait() {
@@ -769,6 +793,10 @@ func (self *SidecarAppHost) retryWithLock() {
 	}
 	if session.idle {
 		self.useWithLock(session)
+	}
+	if session.logWaited != 0 {
+		session.endLogWait()
+		self.step(session.role.askLog)
 	}
 }
 
@@ -1219,6 +1247,7 @@ func (self *SidecarAppHost) followWithLock() {
 	}
 	if on := self.foreground; session.foreground != on {
 		session.foreground = on
+		session.endLogWait()
 		self.step(func() { role.setForeground(on) })
 		if on {
 			self.step(role.checkClock)
@@ -1242,6 +1271,7 @@ func (self *SidecarAppHost) followWithLock() {
 	if !self.foreground {
 		return
 	}
+	self.waitForLogWithLock(session)
 	if session.enrollRefusal != nil && (session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline ||
 		session.enrollUnanswered && !self.offline && session.enrollReturnCount != self.returnCount) {
 		// the refusal was the network's, which is back. A core that was never set up doesn't say so
@@ -1277,6 +1307,30 @@ func (self *SidecarAppHost) followWithLock() {
 						self.enrollLaterWithLock(session)
 					}
 				})
+			})
+		})
+	}
+}
+
+// Counts how long the log that was never read is waited for, once for each wait.
+func (self *SidecarAppHost) waitForLogWithLock(session *sidecarAppSession) {
+	if session.core == nil || !session.core.logUnread {
+		if session.logCounted == session.logWaitId {
+			session.endLogWait()
+		}
+		return
+	}
+	if session.logCounted == session.logWaitId {
+		return
+	}
+	session.logCounted = session.logWaitId
+	waitId := session.logWaitId
+	for _, wait := range []time.Duration{sidecarAppLogWaitOffline, sidecarAppLogWait} {
+		self.platform.after(wait, func() {
+			self.update(func() {
+				if session.logWaitId == waitId {
+					session.logWaited = wait
+				}
 			})
 		})
 	}
@@ -1327,8 +1381,8 @@ func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
 // Asks who can sign in again as soon as only that mends the state, each time the person comes back to it and at each
 // change of the credential: a guest may have added a sign-in since.
 func (self *SidecarAppHost) askSignInWithLock() {
-	_, reasonId, _ := self.stateWithLock(self.session)
-	needed := reasonId == SidecarAppHostPersonUnknown
+	stateId, reasonId, _ := self.stateWithLock(self.session)
+	needed := reasonId == SidecarAppHostPersonUnknown || stateId == SidecarAppHostWaiting && reasonId == SidecarWaitingRemoved
 	if reasonId == SidecarAppHostSessionEnded {
 		// an earlier sign-in's end is mended by this one's enrollment, which is under way
 		needed = self.enrolledHereWithLock()
@@ -1509,6 +1563,8 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		return SidecarAppHostUnavailable, SidecarAppHostOpenFailed, session.openRefusal.message
 	}
 	switch start := session.core.start; {
+	case session.core.stateId == SidecarAppHostRevoked && session.core.waiting:
+		return SidecarAppHostWaiting, session.core.waitingBy, ""
 	case session.core.stateId != SidecarAppHostOffline && session.core.stateId != SidecarAppHostOnline:
 	case start == SidecarNetworkStartAbsent:
 		return SidecarAppHostSetUp, "", ""
@@ -1516,6 +1572,13 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		return SidecarAppHostSetUp, SidecarNetworkStartAsked, ""
 	case session.core.waiting:
 		return SidecarAppHostWaiting, session.core.waitingBy, ""
+	case !session.core.logUnread || start != "":
+	case self.offline && sidecarAppLogWaitOffline <= session.logWaited:
+		return SidecarAppHostUnavailable, SidecarAppHostNoConnection, ""
+	case sidecarAppLogWait <= session.logWaited:
+		return SidecarAppHostUnavailable, SidecarAppHostNoAnswer, ""
+	default:
+		return SidecarAppHostStarting, "", ""
 	}
 	switch session.core.stateId {
 	case SidecarAppHostLocked:

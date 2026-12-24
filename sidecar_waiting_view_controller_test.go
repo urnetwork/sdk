@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"slices"
 	"strings"
@@ -30,6 +31,8 @@ type testWaitingSource struct {
 	answers []testWaitingAnswer
 	// the words of the last entry, which the controller clears
 	secret *sidecarTeamSecret
+	// each read of the log waits for one
+	log chan error
 }
 
 type testWaitingAnswer struct {
@@ -72,6 +75,17 @@ func (self *testWaitingSource) follow(ctx context.Context, changed func()) {
 
 func (self *testWaitingSource) askLog() {
 	self.set(func() { self.calls = append(self.calls, "ask") })
+}
+
+func (self *testWaitingSource) readLog(ctx context.Context) error {
+	var held chan error
+	self.set(func() { self.calls, held = append(self.calls, "read"), self.log })
+	select {
+	case err := <-held:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (self *testWaitingSource) postAgain(ctx context.Context) {
@@ -160,12 +174,74 @@ func TestSidecarWaitingSaysWhoLetsTheDeviceIn(t *testing.T) {
 			{waiting: sidecar.SidecarWaiting{State: sidecar.SidecarWaitNoFirstDevice}, shown: "no_first_device"},
 			{waiting: sidecar.SidecarWaiting{State: sidecar.SidecarWaitAdmitted}, shown: "let_in"},
 			{waiting: sidecar.SidecarWaiting{State: sidecar.SidecarWaitRevoked}, shown: "removed"},
+			{
+				waiting: sidecar.SidecarWaiting{
+					State: sidecar.SidecarWaitRevoked, Recovery: &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, Ended: sidecar.SidecarRecoveryRemoved},
+				},
+				shown: "removed removed",
+			},
 		} {
 			source.says(test.waiting)
 			connect.AssertEqual(t, view.shown(), test.shown)
 			connect.AssertEqual(t, view.GetSnapshot().SafetyNumber == sidecarSafetyNumberLines(testWaitingNumber), test.number)
 			connect.AssertEqual(t, view.GetSnapshot().UrCommand == "ur approve device this-device", test.number)
 		}
+		view.Close()
+	})
+}
+
+// A request that looks unanswered: the person has the log read once more, and the page shows what it says then.
+func TestSidecarWaitingLooksAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		unanswered := testWaitingBy(sidecar.SidecarAdmitterDevice, true, 72*time.Hour)
+		unanswered.Recovery = &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, Proposal: true, Ended: sidecar.SidecarRecoveryExpired}
+		source := &testWaitingSource{now: sidecarWaitingRead{waiting: testWaitingBy(sidecar.SidecarAdmitterDevice, true, 72*time.Hour)}, log: make(chan error)}
+		view := openTestWaitingView(t, ownerCtx, source)
+		looks := func(can bool, looking bool) {
+			t.Helper()
+			sidecarViewSettle()
+			connect.AssertEqual(t, view.GetSnapshot().CanLookAgain, can)
+			connect.AssertEqual(t, view.GetSnapshot().Looking, looking)
+		}
+		looks(false, false)
+		view.LookAgain()
+		looks(false, false)
+		connect.AssertEqual(t, source.called(), "ask")
+
+		source.says(unanswered)
+		connect.AssertEqual(t, view.shown(), "waiting device expired code?")
+		view.LookAgain()
+		view.LookAgain()
+		looks(true, true)
+		connect.AssertEqual(t, source.called(), "read")
+		source.log <- errors.New("synthetic: no answer")
+		connect.AssertEqual(t, view.shown(), "waiting device expired unread code?")
+		looks(true, false)
+
+		// the page goes behind while it looks
+		view.LookAgain()
+		looks(true, true)
+		connect.AssertEqual(t, view.shown(), "waiting device expired code?")
+		view.Stop()
+		looks(true, false)
+		view.Start()
+		sidecarViewSettle()
+		source.called()
+
+		// the log has more now: the device is in
+		view.LookAgain()
+		sidecarViewSettle()
+		source.set(func() { source.now.waiting = sidecar.SidecarWaiting{State: sidecar.SidecarWaitAdmitted} })
+		source.log <- nil
+		connect.AssertEqual(t, view.shown(), "let_in")
+		looks(false, false)
+
+		// a second request that the network refuses leaves the first one's end, with the refusal beside it
+		source.answers = []testWaitingAnswer{{err: sidecar.ErrSidecarRecoveryRefused}}
+		source.says(unanswered)
+		sidecarViewSettle()
+		view.EnterCode([]byte("synthetic words"))
+		connect.AssertEqual(t, view.shown(), "waiting device expired refused code?")
 		view.Close()
 	})
 }
@@ -216,22 +292,31 @@ func TestSidecarWaitingACodeWaitsOutItsWindow(t *testing.T) {
 		connect.AssertEqual(t, source.called(), "code:"+testWaitingWords)
 
 		at := time.UnixMilli(1_800_000_000_000)
+		ends := at.Add(4 * 24 * time.Hour)
 		for _, test := range []struct {
-			recovery sidecar.SidecarRecovery
-			shown    string
-			atMillis int64
+			recovery    sidecar.SidecarRecovery
+			activator   sidecar.SidecarWaitActivator
+			shown       string
+			atMillis    int64
+			untilMillis int64
 		}{
-			{recovery: sidecar.SidecarRecovery{ActivatesAfter: at}, shown: "waiting device counts", atMillis: at.UnixMilli()},
+			{recovery: sidecar.SidecarRecovery{ActivatesAfter: at}, shown: "waiting device sent"},
+			{recovery: sidecar.SidecarRecovery{ActivatesAfter: at}, activator: sidecar.SidecarWaitActivatorServer, shown: "waiting device counts", atMillis: at.UnixMilli()},
+			{
+				recovery: sidecar.SidecarRecovery{ActivatesAfter: at}, activator: sidecar.SidecarWaitActivatorHolder, shown: "waiting device counts_by_holder",
+				atMillis: at.UnixMilli(), untilMillis: ends.Add(-24 * time.Hour).UnixMilli(),
+			},
 			{recovery: sidecar.SidecarRecovery{ProposalKind: bridge.ProposalKind_PROPOSAL_KIND_RECOVERY_SCOPED}, shown: "waiting device admin"},
 			{recovery: sidecar.SidecarRecovery{Ended: sidecar.SidecarRecoveryVetoed}, shown: "waiting device stopped code?"},
 			{recovery: sidecar.SidecarRecovery{Ended: sidecar.SidecarRecoveryVoided}, shown: "waiting device ended code?"},
-			{recovery: sidecar.SidecarRecovery{Ended: sidecar.SidecarRecoveryExpired}, shown: "waiting device ended code?"},
+			{recovery: sidecar.SidecarRecovery{Ended: sidecar.SidecarRecoveryExpired}, shown: "waiting device expired code?"},
 		} {
 			test.recovery.Phase, test.recovery.Proposal = sidecar.SidecarRecoveryPending, true
-			waiting.Recovery = &test.recovery
+			waiting.Recovery, waiting.Activator, waiting.RequestEnds = &test.recovery, test.activator, ends
 			source.says(waiting)
 			connect.AssertEqual(t, view.shown(), test.shown)
 			connect.AssertEqual(t, view.GetSnapshot().CodeAtMillis, test.atMillis)
+			connect.AssertEqual(t, view.GetSnapshot().CodeUntilMillis, test.untilMillis)
 		}
 
 		admitted := &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryAdmitted, Proposal: true}
@@ -245,6 +330,35 @@ func TestSidecarWaitingACodeWaitsOutItsWindow(t *testing.T) {
 		connect.AssertEqual(t, view.shown(), "let_in")
 		// the device's keys came a moment later, and the one entry was enough
 		connect.AssertEqual(t, source.called(), "code:"+testWaitingWords+" code:"+testWaitingWords)
+		view.requireNoWordTold()
+		view.Close()
+	})
+}
+
+// Its code let the device in, and another device removed it before the code was entered again. No words help on it any more,
+// so the page takes none.
+func TestSidecarWaitingADeviceThatWasLetInAndRemoved(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testWaitingSource{answers: []testWaitingAnswer{{err: sidecar.ErrSidecarRevoked}}}
+		source.says(sidecar.SidecarWaiting{
+			State: sidecar.SidecarWaitAdmitted, Recovery: &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryAdmitted, Proposal: true},
+		})
+		view := openTestWaitingView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "let_in again code?")
+		source.called()
+		// the page hasn't heard of it yet
+		source.set(func() {
+			source.now.waiting = sidecar.SidecarWaiting{
+				State:    sidecar.SidecarWaitRevoked,
+				Recovery: &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, Proposal: true, Ended: sidecar.SidecarRecoveryRemoved},
+			}
+		})
+		view.EnterCode([]byte(testWaitingWords))
+		connect.AssertEqual(t, view.shown(), "removed removed")
+		connect.AssertEqual(t, source.called(), "code:"+testWaitingWords)
+		view.EnterCode([]byte(testWaitingWords))
+		connect.AssertEqual(t, view.shown(), "removed removed")
+		connect.AssertEqual(t, source.called(), "")
 		view.requireNoWordTold()
 		view.Close()
 	})
@@ -278,6 +392,7 @@ func TestSidecarWaitingSaysWhyACodeChangedNothing(t *testing.T) {
 		{err: errors.New("no route"), shown: "offline"},
 		// another device was faster
 		{err: sidecar.ErrSidecarRecoveryAdmitted, shown: ""},
+		{err: sidecar.ErrSidecarRevoked, shown: ""},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			source := &testWaitingSource{answers: []testWaitingAnswer{{err: test.err}}}
@@ -306,6 +421,35 @@ func TestSidecarWaitingOfAnotherNetworkEnds(t *testing.T) {
 		view.EnterCode([]byte(testWaitingWords))
 		connect.AssertEqual(t, view.shown(), "let_in other_network")
 		connect.AssertEqual(t, source.called(), "ask")
+		view.Close()
+	})
+}
+
+// The key origin's frame hands over what was typed as text, and has its answer at once where that is no code.
+func TestSidecarWaitingTakesTheWordsAsText(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		code, err := sidecar.NewRecoveryCode(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		words, err := code.Words()
+		if err != nil {
+			t.Fatal(err)
+		}
+		typed := strings.Join(words, " ")
+		source := &testWaitingSource{answers: []testWaitingAnswer{{recovery: &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, Proposal: true}}}}
+		source.says(testWaitingBy(sidecar.SidecarAdmitterDevice, true, 72*time.Hour))
+		view := openTestWaitingView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "waiting device code?")
+		source.called()
+		for _, none := range []string{"", "synthetic words", strings.Join(words[:11], " ")} {
+			connect.AssertEqual(t, view.enterWords(none), false)
+		}
+		connect.AssertEqual(t, view.shown(), "waiting device code?")
+		connect.AssertEqual(t, source.called(), "")
+		connect.AssertEqual(t, view.enterWords(typed), true)
+		view.shown()
+		connect.AssertEqual(t, source.called(), "code:"+typed)
 		view.Close()
 	})
 }
