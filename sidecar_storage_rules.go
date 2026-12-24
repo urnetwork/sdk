@@ -95,6 +95,27 @@ type SidecarStorageSync struct {
 	QueuedCount int64  `json:"queued_count"`
 }
 
+// How this device's move to the network's store stands (SidecarStorageMoving.StateId). A read or a save that fails
+// meanwhile has the same names.
+const (
+	// "Your storage is moving. Try again in a moment."
+	SidecarStorageMovingNow = "storage_moving"
+	// "Your storage is moving. The last upload is being finished."
+	SidecarStorageMovingFinishes = "storage_finishing_writes"
+	// "Your storage is still moving. It continues when nas is online."
+	SidecarStorageMovingWaits = "storage_moving_waits"
+	// the same for a device whose name isn't known
+	SidecarStorageMovingWaitsUnnamed = "storage_moving_waits_unnamed"
+)
+
+// This device changes over to the network's store: until it has, its reads and saves fail and none is lost.
+type SidecarStorageMoving struct {
+	// a SidecarStorageMoving* value
+	StateId string `json:"state_id"`
+	// the device it waits for, "" in every other state
+	HolderName string `json:"holder_name"`
+}
+
 // Where the data lives; nil where the status does not say all that the sentence
 // names, which is never drawn with a hole in it.
 func sidecarStorageWhereOf(status *SidecarStorageStatus) *SidecarStorageWhere {
@@ -187,15 +208,37 @@ func sidecarStorageCapChoices(capByteCount int64, diskByteCount int64) []int64 {
 	return choices
 }
 
+// The move under way, nil for none.
+func sidecarStorageMovingOf(status *SidecarStorageStatus) *SidecarStorageMoving {
+	switch {
+	case status == nil || !status.Switching:
+		return nil
+	case status.SwitchingWaits:
+		if holderName := sidecarShownName(status.Holder); holderName != "" {
+			return &SidecarStorageMoving{StateId: SidecarStorageMovingWaits, HolderName: holderName}
+		}
+		return &SidecarStorageMoving{StateId: SidecarStorageMovingWaitsUnnamed}
+	case status.FinishingWrites:
+		return &SidecarStorageMoving{StateId: SidecarStorageMovingFinishes}
+	}
+	return &SidecarStorageMoving{StateId: SidecarStorageMovingNow}
+}
+
+// The holder's connection is lost. While this device changes over to that store it has none yet, which is no loss.
+func (self *SidecarStorageStatus) holderAway() bool {
+	return !self.HolderReachable && !self.Switching
+}
+
 // The sync status's line: nil while nothing waits and the holder answers, and on
-// a device with no write queue, which an island and the holder have not.
+// a device with no write queue, which an island and the holder have not. A move
+// has its own line (sidecarStorageMovingOf), so there it's never "offline".
 func sidecarStorageSyncOf(status *SidecarStorageStatus) *SidecarStorageSync {
 	if status == nil || status.Mode != SidecarStorageStoreNetwork || status.HolderThis || status.QueuedCount < 0 ||
-		status.HolderReachable && status.QueuedCount == 0 {
+		!status.holderAway() && (!status.HolderReachable || status.QueuedCount == 0) {
 		return nil
 	}
 	sync := &SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: sidecarShownName(status.Holder), QueuedCount: int64(status.QueuedCount)}
-	if !status.HolderReachable {
+	if status.holderAway() {
 		sync.StateId = SidecarStorageSyncOffline
 	}
 	if sync.HolderName == "" {
