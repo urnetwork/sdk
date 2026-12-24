@@ -498,6 +498,7 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	}
 	state := emptyState()
 	unavailable := func(part string, err error) {
+		err = sidecarMailPartError(ctx, err)
 		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 
