@@ -713,6 +713,67 @@ func TestArchiveOffersOnlyWhatTheNetworkAllows(t *testing.T) {
 	})
 }
 
+// A later core can name an audience that this version has no word for. The sheet
+// then says nothing of who can open the link: no pick stays, no share goes out, and
+// a review that can be read brings the choice back.
+func TestArchiveNamesNoAudienceItDoesNotKnow(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestArchiveSource(true)
+		app := newTestArchiveApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		known := app.settle()
+		connect.AssertEqual(t, 2, known.Audiences.Len())
+		source.set(func(source *testArchiveSource) {
+			source.change["review"] = func(review map[string]any) {
+				review["audience"], review["audiences"] = "partners", []string{"team", "partners"}
+			}
+		})
+		app.vc.SetAudience(SidecarShareAnyone)
+		snapshot := app.settle()
+		if snapshot.Audience != "" || snapshot.Audiences.Len() != 0 || snapshot.Contents != nil || snapshot.Review.CanAct || snapshot.Review.Problem == "" {
+			t.Fatalf("a share for partners: %q of %d, %+v", snapshot.Audience, snapshot.Audiences.Len(), snapshot.Review)
+		}
+		app.vc.Share(known.Review.Version)
+		app.vc.SetAudience(SidecarShareAnyone)
+		app.settle()
+		connect.AssertEqual(t, 0, source.callsOf("act"))
+		connect.AssertEqual(t, 2, source.callsOf("review"))
+
+		// it is one of several now, and the share is for the members
+		source.set(func(source *testArchiveSource) {
+			source.change["review"] = func(review map[string]any) { review["audiences"] = []string{"team", "partners", "anyone"} }
+		})
+		app.vc.Review()
+		snapshot = app.settle()
+		if snapshot.Audience != SidecarShareTeam || snapshot.Contents == nil || snapshot.Contents.Audience != SidecarShareTeam || !snapshot.Review.CanAct {
+			t.Fatalf("a share for the members: %q, %+v", snapshot.Audience, snapshot.Review)
+		}
+		connect.AssertEqual(t, []string{SidecarShareTeam, SidecarShareAnyone}, snapshot.Audiences.getAll())
+		app.vc.SetAudience("partners")
+		app.settle()
+		connect.AssertEqual(t, 3, source.callsOf("review"))
+	})
+}
+
+// The choice stays in its place while what it changes is reviewed again, and after
+// a review that failed for another reason.
+func TestArchiveKeepsTheAudiencesWhileItReviewsAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestArchiveSource(true)
+		app := newTestArchiveApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		source.set(func(source *testArchiveSource) { source.errs["review"] = errors.New("the store is busy") })
+		app.vc.SetAudience(SidecarShareAnyone)
+		snapshot := app.settle()
+		if snapshot.Contents != nil || snapshot.Audience != SidecarShareTeam || snapshot.Audiences.Len() != 2 {
+			t.Fatalf("after a failed review: %q of %d", snapshot.Audience, snapshot.Audiences.Len())
+		}
+	})
+}
+
 // A sheet for others than were asked for is refused, and so is one open to
 // strangers that does not say what they read.
 func TestArchiveRefusesAShareForOthersThanWereChosen(t *testing.T) {
