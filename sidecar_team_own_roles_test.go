@@ -1,0 +1,157 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// ur daemon as a role's person asks it: a plan without its people's members answers which it needs.
+type testOwnRolesDaemon struct {
+	testAuthFeaturesDaemon
+	needs []string
+}
+
+func (self *testOwnRolesDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if err := self.testAuthFeaturesDaemon.call(ctx, method, params, confirmed, result); err != nil {
+		return err
+	}
+	request, ok := params.(*sidecar.TeamRoleRequest)
+	if plan, isPlan := result.(*sidecar.TeamRolePlanAnswer); ok && isPlan && request.Members == nil && 0 < len(self.needs) {
+		*plan = sidecar.TeamRolePlanAnswer{NeedMembers: self.needs}
+	}
+	return nil
+}
+
+// A team's own roles over ur daemon: the list as it answers it, a plan whose people this device looks up among the
+// team's members, and a save with that plan's digest, the one confirmed call.
+func TestSidecarTeamOwnRolesAreTheDaemonsAnswers(t *testing.T) {
+	digest := strings.Repeat("cd", 32)
+	memberId, err := sidecar.ParseId(teamTestOtherMemberId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	role := &sidecar.TeamRoleAnswer{
+		RoleId: memberId, Name: "contractors", Group: "contractors", Tag: "contractors", Range: "100.80.32.0/24", HostCount: 254, HeldCount: 1,
+		People: []*sidecar.TeamRolePersonAnswer{{Email: "lena@team-test.example", MemberId: &memberId, Role: "member"}},
+		Reach:  []*sidecar.AclTeamRoleReach{{To: []string{"tag:build"}, Ports: []string{"tcp:22"}, Allow: []string{"dial"}}},
+	}
+	daemon := &testOwnRolesDaemon{needs: []string{"lena@team-test.example"}, testAuthFeaturesDaemon: testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminRolesList: &sidecar.TeamRolesAnswer{Roles: []*sidecar.TeamRoleAnswer{role}},
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest, Role: role, RulesAdded: 1},
+		sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 12},
+	}}}
+	server := newTeamTestServer()
+	server.set("GET /network/members", 0, `{"members":[{"member_id":"`+teamTestMemberId+`","email":"sam@team-test.example","role":"admin"},`+
+		`{"member_id":"`+teamTestOtherMemberId+`","email":"Lena@team-test.example","role":"member"}]}`)
+	team, _, _ := newTestTeamWithApi(t, server, &sidecarTeamRemoteCore{remote: daemon}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	answerOf := teamTestAnswerOf(t)
+
+	roles, _ := answerOf(team.OwnRoles())["roles"].([]any)
+	if len(roles) != 1 {
+		t.Fatalf("the roles: %v", roles)
+	}
+	listed, _ := roles[0].(map[string]any)
+	connect.AssertEqual(t, listed["name"], "contractors")
+	connect.AssertEqual(t, listed["range"], "100.80.32.0/24")
+
+	change := `"name":"contractors","new":true,"add_people":["lena@team-test.example"],"add_reach":[{"to":["tag:build"],"ports":["tcp:22"]}]`
+	members := `,"members":{"lena@team-test.example":"` + teamTestOtherMemberId + `"}`
+	planned := answerOf(team.PlanOwnRole("{" + change + "}"))
+	connect.AssertEqual(t, planned["ok"], true)
+	plan, _ := planned["plan"].(map[string]any)
+	connect.AssertEqual(t, plan["digest"], digest)
+	saved := answerOf(team.SaveOwnRole("{" + change + `,"digest":"` + digest + `"}`))
+	connect.AssertEqual(t, saved["ok"], true)
+	entry, _ := saved["saved"].(map[string]any)
+	connect.AssertEqual(t, entry["entry_version"], float64(12))
+	calls := daemon.taken()
+	for i, want := range []struct {
+		method    string
+		confirmed bool
+		params    string
+	}{
+		{sidecarControlMethodAdminRolesList, false, "null"},
+		{sidecarControlMethodAdminRolesPlan, false, "{" + change + "}"},
+		{sidecarControlMethodAdminRolesPlan, false, "{" + change + members + "}"},
+		{sidecarControlMethodAdminRolesPlan, false, "{" + change + `,"digest":"` + digest + `"}`},
+		{sidecarControlMethodAdminRolesPlan, false, "{" + change + members + `,"digest":"` + digest + `"}`},
+		{sidecarControlMethodAdminRolesSave, true, "{" + change + members + `,"digest":"` + digest + `"}`},
+	} {
+		if len(calls) <= i {
+			t.Fatalf("the daemon heard %d calls", len(calls))
+		}
+		connect.AssertEqual(t, calls[i].method, want.method)
+		connect.AssertEqual(t, calls[i].confirmed, want.confirmed)
+		connect.AssertEqual(t, string(calls[i].params), want.params)
+	}
+	connect.AssertEqual(t, len(calls), 6)
+
+	// what no device is asked for: a change nobody can read, one nobody looked at, and a person who is no member
+	for name, answer := range map[string]map[string]any{
+		"a word":    answerOf(team.PlanOwnRole(`{"name":"contractors","management_role":"king"}`)),
+		"no digest": answerOf(team.SaveOwnRole(`{"name":"contractors","remove":true}`)),
+	} {
+		if answer["ok"] == true || answer["code"] != sidecarTeamCodeRequest {
+			t.Errorf("%s: %v", name, answer)
+		}
+	}
+	connect.AssertEqual(t, len(daemon.taken()), len(calls))
+	daemon.needs = []string{"nobody@team-test.example"}
+	nobody := answerOf(team.PlanOwnRole(`{"name":"contractors","add_people":["nobody@team-test.example"]}`))
+	if message, _ := nobody["message"].(string); nobody["ok"] == true || !strings.Contains(message, "no member nobody@team-test.example") {
+		t.Errorf("a person who is no member: %v", nobody)
+	}
+
+	daemon.refusal = &sidecarControlError{Code: sidecarControlCodeFailedPrecondition, Message: sidecar.ErrTeamRoleRange.Error()}
+	refused := answerOf(team.PlanOwnRole(`{"name":"contractors","range":"/19"}`))
+	if message, _ := refused["message"].(string); refused["ok"] == true || !strings.Contains(message, sidecar.ErrTeamRoleRange.Error()) {
+		t.Errorf("a refused range: %v", refused)
+	}
+	none := newTestTeam(t, &sidecarTeamNoCore{})
+	if answer := answerOf(none.OwnRoles()); answer["ok"] == true || answer["code"] != sidecarTeamCodeClosed {
+		t.Errorf("a team with no device of its own: %v", answer)
+	}
+}
+
+// A change reads the same through JSON as the plan of it, and one that is none is refused before anything is asked.
+func TestSidecarTeamOwnRoleRequest(t *testing.T) {
+	request := &sidecar.TeamRoleRequest{}
+	if err := json.Unmarshal([]byte(`{"name":"contractors","management_role":"none"}`), request); err != nil {
+		t.Fatal(err)
+	}
+	if change, err := request.Change(); err != nil || change.ManagementRole == nil || *change.ManagementRole != 0 {
+		t.Fatalf("no management role: %+v, %v", change, err)
+	}
+	if _, err := request.PlanDigest(); !errors.Is(err, sidecar.ErrAclSaveUnconfirmed) {
+		t.Errorf("a save nobody looked at: %v", err)
+	}
+	request.AddReach = []*sidecar.AclTeamRoleReach{nil}
+	if _, err := request.Change(); !errors.Is(err, sidecar.ErrTeamRoleChange) {
+		t.Errorf("an access that is none: %v", err)
+	}
+}
+
+// The daemon's own-role methods are ur's; their bodies are one type in both.
+func TestSidecarTeamRemoteOwnRoleMethodsMatchUr(t *testing.T) {
+	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "admin_roles_cmd.go"))
+	for own, name := range map[string]string{
+		sidecarControlMethodAdminRolesList: "urMethodAdminRolesList",
+		sidecarControlMethodAdminRolesPlan: "urMethodAdminRolesPlan",
+		sidecarControlMethodAdminRolesSave: "urMethodAdminRolesSave",
+	} {
+		if !strings.Contains(cli[name], strconv.Quote(own)) {
+			t.Errorf("%s is not %q: %s", name, own, cli[name])
+		}
+	}
+}
