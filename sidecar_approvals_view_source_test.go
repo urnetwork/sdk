@@ -120,7 +120,7 @@ func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
 	for _, field := range cards[0].detail.Events.Get(0).Fields.getAll() {
 		fields[field.LabelId] = field
 	}
-	connect.AssertEqual(t, *fields[SidecarApprovalFieldTitle], SidecarApprovalField{LabelId: SidecarApprovalFieldTitle, Text: "Event", Before: "Before", Changes: true})
+	connect.AssertEqual(t, *fields[SidecarApprovalFieldTitle], SidecarApprovalField{LabelId: SidecarApprovalFieldTitle, Text: "Event", Before: "Before", Changes: true, Values: NewSidecarApprovalNoteValueList()})
 	connect.AssertEqual(t, fields[SidecarApprovalFieldSubject].Text, "Dinner")
 	connect.AssertEqual(t, fields[SidecarApprovalFieldLocation] == nil, true)
 

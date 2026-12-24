@@ -30,6 +30,12 @@ type testSessionsSource struct {
 	sendErr   error
 	joinErr   error
 	promptErr error
+	// what the member's other harnesses have open, asked apart from the calls above
+	open           []sidecarSessionElsewhere
+	openErr        error
+	elsewhereCount int
+	// an app attached to ur daemon
+	filesElsewhere bool
 	// how long each call takes, by its name
 	delays map[string]time.Duration
 	// the open links, and what each receives with
@@ -143,7 +149,14 @@ func (self *testSessionsSource) continueRun(ctx context.Context, runId string, m
 	return self.agentId, self.sendErr
 }
 
-func (self *testSessionsSource) join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
+func (self *testSessionsSource) elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.elsewhereCount += 1
+	return self.open, self.openErr
+}
+
+func (self *testSessionsSource) join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
 	if err := self.call(ctx, "join", runId); err != nil {
 		return nil, err
 	}
@@ -154,6 +167,10 @@ func (self *testSessionsSource) join(ctx context.Context, deviceId string, runId
 	}
 	self.receives = append(self.receives, receive)
 	return &testSessionLink{source: self}, nil
+}
+
+func (self *testSessionsSource) joinedFilesElsewhere() bool {
+	return self.filesElsewhere
 }
 
 type testSessionLink struct {
@@ -874,18 +891,19 @@ func TestSidecarSessionsJoin(t *testing.T) {
 		source := newTestSessionsSource(testSessionRun("a", 1, testSessionHeldBy(testSessionsElsewhere)))
 		source.delays["join"] = time.Second
 		source.delays["prompt"] = time.Second
+		source.filesElsewhere = true
 		screen := openTestSessions(t, ownerCtx, source)
 		screen.Start()
 		screen.settled()
 		source.take()
 		screen.choose("a")
 		synctest.Wait()
-		if join := screen.app.read().Join; join.State != SidecarSessionJoinConnecting || join.DeviceId != testSessionsElsewhere || join.DeviceName != "desk" {
+		if join := screen.app.read().Join; join.State != SidecarSessionJoinConnecting || !join.FilesElsewhere || join.DeviceId != testSessionsElsewhere || join.DeviceName != "desk" {
 			t.Fatalf("while it connects: %+v", *join)
 		}
 		screen.SendToJoined("too soon")
 		screen.calls("join a")
-		if join := screen.settled().Join; join.State != SidecarSessionJoinLive {
+		if join := screen.settled().Join; join.State != SidecarSessionJoinLive || !join.FilesElsewhere {
 			t.Fatalf("once it is joined: %+v", *join)
 		}
 		receive := source.receives[0]
@@ -928,6 +946,103 @@ func TestSidecarSessionsJoin(t *testing.T) {
 			t.Fatal("it is still shown")
 		}
 		screen.Close()
+	})
+}
+
+func TestSidecarSessionsOfOtherHarnessesAreAskedAfterTheRecord(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource(testSessionRun("a", 1))
+		source.open = []sidecarSessionElsewhere{{harnessId: "enclave:build-box", harnessName: "build-box", deviceId: "enclave:build-box", agentId: "e1", name: "notes", runId: "z"}}
+		screen := openTestSessions(t, ownerCtx, source)
+		screen.Start()
+		if screen.settled(); screen.keys() != "z a" {
+			t.Fatalf("the rows are %s", screen.keys())
+		}
+		time.Sleep(24 * time.Hour)
+		if source.elsewhereCount != 1 {
+			t.Fatalf("the harnesses were asked %d times", source.elsewhereCount)
+		}
+		screen.choose("z")
+		join := screen.settled().Join
+		if join == nil || join.HarnessId != "enclave:build-box" || join.DeviceName != "build-box" || join.Label != "notes" || join.State != SidecarSessionJoinLive {
+			t.Fatalf("the enclave's session is %+v", join)
+		}
+		screen.LeaveJoined()
+		screen.settled()
+
+		// harnesses that do not answer take their rows with them, and none of the record's
+		source.set(func(source *testSessionsSource) {
+			source.openErr = errors.New("no answer")
+		})
+		screen.Retry()
+		if snapshot := screen.settled(); screen.keys() != "a" || snapshot.Read.State != SidecarReadContent {
+			t.Fatalf("the rows are %s: %+v", screen.keys(), *snapshot.Read)
+		}
+		screen.Close()
+	})
+}
+
+// A device that was not opened says why, by an id the page has words for, and nothing of an earlier try stays.
+func TestSidecarSessionsJoinSaysWhyNot(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource(testSessionRun("a", 1, testSessionHeldBy(testSessionsElsewhere)))
+		screen := openTestSessions(t, ownerCtx, source)
+		screen.Start()
+		screen.settled()
+		for _, test := range []struct {
+			err error
+			id  string
+		}{
+			{err: &sidecarReadError{id: SidecarUnlockDeclined}, id: SidecarUnlockDeclined},
+			{err: &sidecarReadError{id: SidecarHarnessDeniedByFeature}, id: SidecarHarnessDeniedByFeature},
+			{err: errors.New("away"), id: ""},
+		} {
+			source.set(func(source *testSessionsSource) {
+				source.joinErr = test.err
+			})
+			screen.choose("a")
+			if join := screen.settled().Join; join.State != SidecarSessionJoinEnded || join.ErrorId != test.id {
+				t.Errorf("%v: %+v", test.err, *join)
+			}
+			screen.LeaveJoined()
+			screen.settled()
+		}
+		source.set(func(source *testSessionsSource) {
+			source.joinErr = nil
+		})
+		screen.choose("a")
+		if join := screen.settled().Join; join.State != SidecarSessionJoinLive || join.ErrorId != "" {
+			t.Errorf("once it opens: %+v", *join)
+		}
+	})
+}
+
+// Where nothing on another device can be opened, its session offers no Join that would fail, and the page is told why.
+func TestSidecarSessionsOffersNoJoinThatWouldFail(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource(testSessionRun("a", 1, testSessionHeldBy(testSessionsElsewhere)), testSessionRun("b", 2))
+		source.answer.joinDeniedBy = SidecarUnlockUnsupported
+		screen := openTestSessions(t, ownerCtx, source)
+		screen.Start()
+		snapshot := screen.settled()
+		if row := screen.row("a"); snapshot.JoinDeniedBy != SidecarUnlockUnsupported || row.Action != SidecarSessionActionUnavailable || row.HolderDeviceId != testSessionsElsewhere {
+			t.Fatalf("denied by %q: %+v", snapshot.JoinDeniedBy, *row)
+		}
+		if action := screen.row("b").Action; action != SidecarSessionActionSwitch {
+			t.Errorf("a session that no device runs: %s", action)
+		}
+		screen.choose("a")
+		if screen.settled().Join != nil {
+			t.Error("it was joined")
+		}
+		source.set(func(source *testSessionsSource) {
+			source.answer.joinDeniedBy = ""
+		})
+		screen.Retry()
+		snapshot = screen.settled()
+		if action := screen.row("a").Action; snapshot.JoinDeniedBy != "" || action != SidecarSessionActionJoin {
+			t.Errorf("once it can be opened: %q, %s", snapshot.JoinDeniedBy, action)
+		}
 	})
 }
 

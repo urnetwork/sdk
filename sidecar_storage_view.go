@@ -32,7 +32,7 @@ type sidecarStorageView struct {
 // The part that could not be read, nil where it was.
 func (self *sidecarStorageView) unread(part string) *sidecarStorageUnavailable {
 	for _, unavailable := range self.Unavailable {
-		if unavailable.Part == part {
+		if unavailable.Part == part && !unavailable.isAnswer() {
 			return unavailable
 		}
 	}

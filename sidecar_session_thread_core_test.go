@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,8 @@ import (
 type sidecarTestCoreThreadSource struct {
 	*sidecarTestThread
 	harness *sidecar.Harness
+	// what happens from now on reaches the thread as it goes, and what came before is only in the record
+	openedCount atomic.Int32
 }
 
 func (self *sidecarTestCoreThreadSource) open(ctx context.Context, agentId string, runId string) (*sidecarThreadStart, func(), error) {
@@ -33,7 +36,11 @@ func (self *sidecarTestCoreThreadSource) open(ctx context.Context, agentId strin
 	if err != nil {
 		return nil, nil, err
 	}
-	return openSidecarHarnessThread(self.harness, id)
+	start, end, err := openSidecarHarnessThread(self.harness, id)
+	if err == nil {
+		self.openedCount.Add(1)
+	}
+	return start, end, err
 }
 
 func (self *sidecarTestCoreThreadSource) events(ctx context.Context, agentId string, after uint64, wait bool) (*sidecarThreadEvents, error) {
@@ -84,6 +91,8 @@ func TestSidecarThreadOfARealRunIsItsJournals(t *testing.T) {
 	source := &sidecarTestCoreThreadSource{sidecarTestThread: newSidecarTestThread(t), harness: world.harness}
 	live := newSidecarTestCoreThreadApp(t, source, agentId)
 	live.Start()
+	// this record is filled only later, so a prompt sent before that is in neither
+	live.until(t, "the thread is open", func() bool { return source.openedCount.Load() == 1 })
 	want := []string{}
 	turn := func(prompt string, answers ...string) {
 		t.Helper()
@@ -268,5 +277,37 @@ func TestSidecarThreadReadsTheCoresOwnEvents(t *testing.T) {
 	}
 	if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.State != SidecarThreadToolParked || tool.ParkedOn != "the person" || tool.ApprovalId != approvalId.String() {
 		t.Errorf("the call is %+v", *tool)
+	}
+}
+
+// A call that a person refused says so on a thread that opens later too: the core's own words for it are in the call's
+// result, live and in the record. Words that only look like them, or that came with success, are the tool's.
+func TestSidecarThreadRefusedCallSaysSo(t *testing.T) {
+	approvalId := sidecar.NewId().String()
+	refused := sidecar.ErrHarnessApprovalRefused.Error()
+	for _, test := range []struct {
+		text       string
+		isError    bool
+		outcome    string
+		approvalId string
+	}{
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied), isError: true, outcome: "denied", approvalId: approvalId},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusExpired), isError: true, outcome: "expired", approvalId: approvalId},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusCancelled), isError: true, outcome: "withdrawn", approvalId: approvalId},
+		{text: fmt.Errorf("%w: %w", sidecar.ErrHarnessApprovalRefused, sidecar.ErrApprovalDenied).Error(), isError: true, outcome: "denied"},
+		{text: fmt.Errorf("%w: %w", sidecar.ErrHarnessApprovalRefused, sidecar.ErrApprovalCancelled).Error(), isError: true, outcome: "withdrawn"},
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied)},
+		{text: "exit 1\n" + refused + ": approval " + approvalId + " is denied", isError: true},
+		{text: refused + ": approval " + approvalId + " is denied\nand more", isError: true},
+	} {
+		content, err := json.Marshal([]map[string]string{{"type": "text", "text": test.text}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := foldSidecarThread(`{"type":"tool_execution_start","toolCallId":"c1","toolName":"send_mail"}`,
+			fmt.Sprintf(`{"type":"tool_execution_end","toolCallId":"c1","toolName":"send_mail","isError":%t,"result":{"content":%s}}`, test.isError, content))
+		if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.ParkedOutcome != test.outcome || tool.ApprovalId != test.approvalId {
+			t.Errorf("%q is %+v", test.text, *tool)
+		}
 	}
 }

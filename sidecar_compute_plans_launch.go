@@ -37,9 +37,9 @@ type sidecarComputeEnclaveSource interface {
 	launchPlan(ctx context.Context, spec sidecarComputeLaunchSpec) (*sidecarComputeLaunchPlan, error)
 	// Starts exactly the plan, after the person's approval on the device.
 	launch(ctx context.Context, plan *sidecarComputeLaunchPlan) error
-	// The signed disclosure of the provider at the version, as this member must
-	// acknowledge it.
-	disclosure(ctx context.Context, member sidecarComputeMember, provider string, version int64) (*sidecarComputeDisclosure, error)
+	// The signed disclosure of the provider at the version, as the member signed
+	// in here must acknowledge it, in the locale of Sidecar.SetDisclosureLocale.
+	disclosure(ctx context.Context, provider string, version int64) (*sidecarComputeDisclosure, error)
 	// Records that the text was shown, and then that the person acknowledged it.
 	markDisclosure(ctx context.Context, disclosure *sidecarComputeDisclosure, acknowledged bool) error
 }
@@ -49,16 +49,6 @@ type sidecarComputeLaunchPlan struct {
 	terms   *sidecarComputeLaunchTerms
 	restart bool
 	origin  any
-}
-
-// Who acknowledges a disclosure, as the app has them signed in, and in which
-// language the text is.
-type sidecarComputeMember struct {
-	api        *Api
-	networkId  string
-	memberId   string
-	generation int64
-	locale     string
 }
 
 // A disclosure's signed text.
@@ -608,24 +598,6 @@ func (self *SidecarComputePlansViewController) MoreSellers() {
 
 // -- the review and the start
 
-// Who is signed in, for a disclosure's acknowledgment: the app's Api, the
-// network, the member, the enrollment's generation, and the language shown.
-func (self *SidecarComputePlansViewController) SetMember(api *Api, networkId string, memberId string, generation int64, locale string) {
-	self.do(func() {
-		member := sidecarComputeMember{api: api, networkId: networkId, memberId: memberId, generation: generation, locale: locale}
-		if self.member == member {
-			return
-		}
-		self.member = member
-		if self.current().launch.disclosure != nil {
-			// it was opened for another member or in another language
-			self.change(func(state *sidecarComputePlansState) {
-				state.launch.clearReview()
-			})
-		}
-	})
-}
-
 type sidecarComputeReviewAnswer struct {
 	catalog *sidecarComputeCatalog
 	market  *sidecarComputeMarketAnswer
@@ -641,7 +613,6 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 	state := self.current()
 	choice := state.launchChoice()
 	clouds, cloudsWait := state.launch.clouds, state.launch.cloudsWait
-	member := self.member
 	self.change(func(state *sidecarComputePlansState) {
 		state.launch.clearReview()
 		state.launch.state = SidecarComputeLaunchChecking
@@ -688,7 +659,7 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 			return answer, changed
 		}
 		if plan.terms.needsDisclosure {
-			answer.disclosure, err = self.source.disclosure(ctx, member, plan.terms.provider, plan.terms.disclosureVersion)
+			answer.disclosure, err = self.source.disclosure(ctx, plan.terms.provider, plan.terms.disclosureVersion)
 			if err != nil {
 				return answer, err
 			}

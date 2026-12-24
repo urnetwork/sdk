@@ -59,6 +59,9 @@ type sidecarDaemonChannel struct {
 
 // See sidecarControlChannel. The daemon's refusal crosses as a *sidecarControlError.
 func (self *sidecarDaemonChannel) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if isSidecarQuiet(ctx) {
+		ctx = sidecar.WithDaemonQuiet(ctx)
+	}
 	err := self.client.Call(ctx, method, params, confirmed, result)
 	var refusal *sidecar.DaemonRpcError
 	if errors.As(err, &refusal) {

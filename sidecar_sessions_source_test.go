@@ -47,7 +47,7 @@ func (self *testSessionsHistory) SearchRuns(ctx context.Context, filter *sidecar
 
 func newTestSessionsHarnessSource(t *testing.T, history sidecarHarnessHistory) *sidecarSessionsHarnessSource {
 	harness := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context()}, history: history}
-	return &sidecarSessionsHarnessSource{owner: &Sidecar{openedHarness: harness}, messageCharCount: 8}
+	return &sidecarSessionsHarnessSource{harness: sidecarSessionsHarnessOf(&Sidecar{openedHarness: harness}, nil)}
 }
 
 func TestSidecarSessionsSourceNeedsTheBotsHarness(t *testing.T) {
@@ -56,6 +56,16 @@ func TestSidecarSessionsSourceNeedsTheBotsHarness(t *testing.T) {
 	var readError *sidecarReadError
 	if !errors.As(err, &readError) || readError.state != SidecarReadUnavailable || readError.id != SidecarSessionErrorNoHarness {
 		t.Fatalf("with no harness: %v", err)
+	}
+}
+
+// An app that runs the sidecar itself opens a joined session's files, and one attached to ur daemon does not.
+func TestSidecarSessionsSourceSaysWhereJoinedFilesOpen(t *testing.T) {
+	if newSidecarSessionsSource(&Sidecar{local: &sidecar.Sidecar{}}, nil).joinedFilesElsewhere() {
+		t.Error("an app with its own sidecar says that the files are elsewhere")
+	}
+	if !newSidecarSessionsSource(&Sidecar{remote: &sidecarRemoteBackend{}}, nil).joinedFilesElsewhere() {
+		t.Error("an app attached to ur says that it opens the files")
 	}
 }
 
@@ -75,7 +85,7 @@ func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 		{},
 		nil,
 	}}
-	runs, err := newTestSessionsHarnessSource(t, history).runs(t.Context(), &SidecarHarness{history: history})
+	runs, err := sidecarSessionRunsOf(&sidecar.SessionSizes{Runs: history.runs}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

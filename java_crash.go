@@ -162,7 +162,7 @@ func javaCrashRecord(pending string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mask := redactor.maskLogLine
+	mask := redactor.linesOf(redactor.maskLogLine)
 	record := &strings.Builder{}
 	record.WriteString(javaCrashRecordPrefix)
 	record.WriteString(time.UnixMilli(timeMillis).UTC().Format(time.RFC3339Nano))

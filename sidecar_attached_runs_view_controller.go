@@ -69,9 +69,10 @@ type SidecarAttachedSend struct {
 	// a SidecarAttachedSend* value
 	Step string `json:"step"`
 	// what is sent
-	Task     string `json:"task"`
-	Model    string `json:"model"`
-	WhenBusy string `json:"when_busy"`
+	Task      string `json:"task"`
+	Model     string `json:"model"`
+	ModelName string `json:"model_name"`
+	WhenBusy  string `json:"when_busy"`
 
 	// to pick from, with how many there are, limited to words
 	Sessions     *SidecarAttachedSessionList `json:"sessions"`
@@ -352,6 +353,7 @@ func (self *SidecarAttachedRunsViewController) sendOf(state *sidecarAttachedRuns
 	shown.Step = send.step
 	shown.Task = send.task
 	shown.Model = send.model
+	shown.ModelName = sidecarModelShownName(nil, send.model)
 	shown.WhenBusy = send.whenBusy
 	shown.SessionCount = len(send.rows)
 	shown.CanSearch = self.settings.SearchRowCount <= len(send.rows)

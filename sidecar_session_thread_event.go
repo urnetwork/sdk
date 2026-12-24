@@ -10,6 +10,7 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -115,12 +116,14 @@ type sidecarThreadEvent struct {
 	LeftOpen     []sidecarThreadLeft    `json:"leftOpen"`
 	Remembered   []sidecarThreadLearned `json:"remembered"`
 
-	ApprovalId string   `json:"approvalId"`
-	Kind       string   `json:"kind"`
-	Text       string   `json:"text"`
-	Tainted    bool     `json:"tainted"`
-	Evidence   []string `json:"evidence"`
-	State      string   `json:"state"`
+	ApprovalId string `json:"approvalId"`
+	Kind       string `json:"kind"`
+	Text       string `json:"text"`
+	// the core's page of the request
+	Page     json.RawMessage `json:"page"`
+	Tainted  bool            `json:"tainted"`
+	Evidence []string        `json:"evidence"`
+	State    string          `json:"state"`
 	// the device's own check decided
 	Auto json.RawMessage `json:"auto"`
 	Note string          `json:"note"`
@@ -180,6 +183,7 @@ type sidecarThreadContent struct {
 }
 
 type sidecarThreadWaited struct {
+	Cause      string `json:"cause"`
 	On         string `json:"on"`
 	Call       string `json:"call"`
 	DurationMs int64  `json:"duration_ms"`
@@ -224,6 +228,8 @@ type sidecarThreadParked struct {
 	// the zero id for one that waits for something else
 	Approval    string `json:"approval"`
 	WaitingOn   string `json:"waiting_on"`
+	Need        string `json:"need"`
+	NeedOf      string `json:"need_of"`
 	ChangedFrom string `json:"changed_from"`
 	Outcome     string `json:"outcome"`
 }
@@ -360,6 +366,7 @@ func sidecarThreadToolOf(callId string, name string, commandTool string, argumen
 func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessage) {
 	value := struct {
 		Kind       string                       `json:"kind"`
+		Need       string                       `json:"need"`
 		Diff       string                       `json:"diff"`
 		Objective  string                       `json:"objective"`
 		Queries    []string                     `json:"queries"`
@@ -374,6 +381,11 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		return
 	}
 	tool.Diff = sidecarThreadDiffOf(sidecarShownText(value.Diff))
+	// The core says it of a call that it refused, which then failed. The details of a parked call have its need too,
+	// which may be over since, and a tool's own details may say anything
+	if value.Need == SidecarThreadNeedsPrivateInputNotHere && tool.State == SidecarThreadToolFailed {
+		tool.Needs = value.Need
+	}
 	if value.Kind != "web_search" {
 		return
 	}
@@ -398,6 +410,31 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		})
 	}
 	tool.Search = search
+}
+
+// What the core says as the result of a call whose approval was not given, and that alone (HarnessRun.Outward): with the
+// approval it asked for, or without where the answer came at once.
+const sidecarThreadRefusalText = "the outward action was refused: "
+
+var sidecarThreadRefusalPattern = regexp.MustCompile(
+	`^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`)
+
+// Shows a call as refused, from its own result. The record holds an approval apart from the call it was for, so on a
+// thread that opens later this is what tells that the person was asked.
+func sidecarThreadSetRefusal(tool *SidecarThreadToolView, text string) {
+	found := sidecarThreadRefusalPattern.FindStringSubmatch(strings.TrimSpace(text))
+	if tool.State != SidecarThreadToolFailed || found == nil {
+		return
+	}
+	tool.ApprovalId = found[1]
+	switch found[2] + found[3] {
+	case "cancelled":
+		tool.ParkedOutcome = "withdrawn"
+	case "expired":
+		tool.ParkedOutcome = "expired"
+	default:
+		tool.ParkedOutcome = "denied"
+	}
 }
 
 // Sets a call's output, and its row's text to the end of it.
@@ -483,6 +520,7 @@ func sidecarThreadReviewOf(encoded []byte) *SidecarThreadReviewView {
 		Criteria: NewStringList(),
 		Reasons:  NewSidecarThreadReviewReasonList(),
 	}
+	view.ModelName = sidecarModelShownName(nil, view.Model)
 	var passed *bool
 	var criteria []*string
 	var reasons []map[string]*string

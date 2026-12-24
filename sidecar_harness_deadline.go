@@ -98,7 +98,12 @@ func (self *SidecarHarness) runCardOf(params *sidecar.HarnessDeadlineParams) (*s
 	if self.harness == nil {
 		params.Network = self.network()
 		card = &sidecar.HarnessRunCard{}
-		if err := self.remote().call(self.ctx(), "harness.deadline", params, true, card); err != nil {
+		err := sidecarRemoteKnown(self.remote().call(self.ctx(), "harness.deadline", params, true, card),
+			sidecar.ErrHarnessNotPrompted, sidecar.ErrHarnessAgentUnknown)
+		if errors.Is(err, sidecar.ErrHarnessAgentUnknown) {
+			return nil, errSidecarHarnessAgent
+		}
+		if err != nil {
 			return nil, err
 		}
 	} else {
@@ -111,7 +116,7 @@ func (self *SidecarHarness) runCardOf(params *sidecar.HarnessDeadlineParams) (*s
 			return nil, err
 		}
 	}
-	if card.Agent.String() != params.Agent || card.Clock.Run == (sidecar.Id{}) || params.Run != (sidecar.Id{}) && params.Run != card.Clock.Run {
+	if !sidecarRunCardAnswers(card, params) {
 		return nil, errors.New("the run card changed")
 	}
 	return card, nil

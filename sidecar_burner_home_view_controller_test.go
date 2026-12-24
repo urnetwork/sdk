@@ -306,7 +306,7 @@ func TestBurnerHomeListsWhatIsThePersons(t *testing.T) {
 		box.book.groups = append(box.book.groups, box.book.groups[0], &sidecarDeskGroup{address: "others@net.example", repoId: "3"})
 		home := newTestBurnerHome(t, ownerCtx, box)
 		defer home.Close()
-		if now := home.act(); now.Body != SidecarBurnerHomeNone || now.Read.State != SidecarReadLoading || box.bookReads != 0 {
+		if now := home.act(); now.Body != SidecarBurnerHomeNone || now.Read.State != SidecarReadLoading || testMailHeld(box, &box.bookReads) != 0 {
 			t.Errorf("a hidden home is %+v", now)
 		}
 		now := home.act(home.Start)
@@ -505,9 +505,9 @@ func TestBurnerHomeKeepsTheIndexerToTheLastRead(t *testing.T) {
 		}
 		// hidden for long, it is asked again before it says anything
 		home.act(home.Stop)
-		reads := box.statusReads
+		reads := testMailHeld(box, &box.statusReads)
 		time.Sleep(time.Hour)
-		if home.act(); box.statusReads != reads {
+		if home.act(); testMailHeld(box, &box.statusReads) != reads {
 			t.Error("a hidden home reads the status")
 		}
 	})
@@ -555,10 +555,10 @@ func TestBurnerHomeShowsLiveCodesAlone(t *testing.T) {
 		if got := testBurnerCodeText(home.act()); got != "" {
 			t.Errorf("after they all ended the codes are %s", got)
 		}
-		reads := box.codeReads
+		reads := testMailHeld(box, &box.codeReads)
 		time.Sleep(time.Hour)
-		if home.act(); box.codeReads != reads {
-			t.Errorf("with no live code they were read %d times", box.codeReads-reads)
+		if home.act(); testMailHeld(box, &box.codeReads) != reads {
+			t.Errorf("with no live code they were read %d times", testMailHeld(box, &box.codeReads)-reads)
 		}
 
 		// hidden, none is held, nor in a version the app has
@@ -603,7 +603,7 @@ func TestBurnerHomeCreatesTheFirstAddress(t *testing.T) {
 		home.EditName("Sa")
 		time.Sleep(100 * time.Millisecond)
 		now = home.act(func() { home.EditName("Sa m") })
-		if got := strings.Join(box.asked, ", "); got != "check sam" {
+		if got := strings.Join(testMailHeld(box, &box.asked), ", "); got != "check sam" {
 			t.Errorf("typing asked %s", got)
 		}
 		if now.Create.Check != SidecarAddressCheckTaken || now.Create.CanCreate || now.Create.FillNumber != fill {
@@ -675,8 +675,8 @@ func TestBurnerHomeReadsTheProfileName(t *testing.T) {
 			if now.Create != nil {
 				text = now.Create.Text
 			}
-			if text != vector.text || box.profileReads != vector.reads {
-				t.Errorf("%s: the name is %q after %d reads", vector.name, text, box.profileReads)
+			if text != vector.text || testMailHeld(box, &box.profileReads) != vector.reads {
+				t.Errorf("%s: the name is %q after %d reads", vector.name, text, testMailHeld(box, &box.profileReads))
 			}
 			if vector.first && (now.Create == nil || now.Create.CheckErrorId != "") {
 				t.Errorf("%s: the form is %+v", vector.name, now.Create)
@@ -819,12 +819,12 @@ func TestBurnerHomeSaysWhyAnAddressWasNotMade(t *testing.T) {
 			home := newTestBurnerHome(t, ownerCtx, box)
 			defer home.Close()
 			home.act(home.Start, func() { home.EditName("sam") })
-			reads := box.bookReads
+			reads := testMailHeld(box, &box.bookReads)
 			now := home.act(home.CreateAddress)
 			if form := now.Create; form.Result != vector.result || form.ResultErrorId != vector.id || form.Check != vector.check || form.Creating {
 				t.Errorf("%+v shows %+v", vector, form)
 			}
-			if box.bookReads == reads {
+			if testMailHeld(box, &box.bookReads) == reads {
 				t.Error("the addresses were not read again")
 			}
 			// never by itself again
@@ -989,8 +989,8 @@ func TestBurnerHomeCostsNoMoreWithManyCategories(t *testing.T) {
 			if len(home.categories.rows) != 100 || now.CategoryCount != categoryCount || now.Codes.Len() != 100 {
 				t.Fatalf("it opens with %d of %d categories and %d codes", len(home.categories.rows), now.CategoryCount, now.Codes.Len())
 			}
-			if box.bookReads != 1 || box.unreadReads != 1 || box.statusReads != 1 || box.codeReads != 1 {
-				t.Errorf("it opens with %d, %d, %d and %d reads", box.bookReads, box.unreadReads, box.statusReads, box.codeReads)
+			if testMailHeld(box, &box.bookReads) != 1 || testMailHeld(box, &box.unreadReads) != 1 || testMailHeld(box, &box.statusReads) != 1 || testMailHeld(box, &box.codeReads) != 1 {
+				t.Errorf("it opens with %d, %d, %d and %d reads", testMailHeld(box, &box.bookReads), testMailHeld(box, &box.unreadReads), testMailHeld(box, &box.statusReads), testMailHeld(box, &box.codeReads))
 			}
 			if calls := home.app.calls(); 5 < calls {
 				t.Errorf("opening told the app %d times", calls)

@@ -364,3 +364,44 @@ func TestSidecarModelPullsAndRates(t *testing.T) {
 	connect.AssertEqual(t, sidecarModelFastestRate(local).Device, "Pixel 9 Pro")
 	connect.AssertEqual(t, sidecarModelFastestRate(&sidecar.InferModelsLocal{}) == nil, true)
 }
+
+// A row says its models' shown names, and an effort only where it is not the
+// model's own.
+func TestSidecarModelRowNames(t *testing.T) {
+	expert := testModelEntry("chatgpt-gpt-6.2-sol-high", "plan", "none")
+	google := testModelEntry("google-gemini-4-carbon-high", "plan", "none")
+	attached := &sidecar.InferModelsEntry{Name: "harness/claude/claude-opus-5-5", Attached: &sidecar.AttachedModelChoice{Model: "Opus 5.5"}}
+	for _, test := range []struct {
+		row  sidecar.InferPickerRow
+		name string
+		// a line each, in the order that they run
+		fullNames []string
+	}{
+		{
+			row:  sidecar.InferPickerRow{Id: "chutes-qwen3.8-27b", Name: "chutes-qwen3.8-27b", Worker: testQwen()},
+			name: "Qwen3.8 27B", fullNames: []string{"chutes-qwen3.8-27b"},
+		},
+		{
+			row:  sidecar.InferPickerRow{Id: "chutes-qwen3.8-27b-high", Name: "chutes-qwen3.8-27b-high", Worker: testQwen()},
+			name: "Qwen3.8 27B · high", fullNames: []string{"chutes-qwen3.8-27b-high"},
+		},
+		{
+			row: sidecar.InferPickerRow{
+				Id: "chutes-qwen3.8-27b+fallback:chatgpt-gpt-6.2-sol-high", Name: "chutes-qwen3.8-27b with chatgpt-gpt-6.2-sol-high as backup",
+				Worker: testQwen(), Mentor: expert, Role: "fallback",
+			},
+			name: "Qwen3.8 27B with GPT-6.2 Sol as backup", fullNames: []string{"chutes-qwen3.8-27b", "chatgpt-gpt-6.2-sol-high"},
+		},
+		{
+			row:  sidecar.InferPickerRow{Id: "google-gemini-4-carbon-high@machine-1", Name: "google-gemini-4-carbon-high on studio", Worker: google},
+			name: "Gemini 4 Carbon on studio", fullNames: []string{"google-gemini-4-carbon-high"},
+		},
+		{row: sidecar.InferPickerRow{Id: "engy-glm-5.2-low", Name: "engy-glm-5.2-low"}, name: "GLM-5.2 · low", fullNames: []string{"engy-glm-5.2-low"}},
+		// a title that says it is not said twice, and a session has no such name
+		{row: sidecar.InferPickerRow{Id: "house-7b", Name: "house-7b"}, name: "house-7b", fullNames: []string{}},
+		{row: sidecar.InferPickerRow{Id: "attached+1", Name: "Opus 5.5 · Claude Code", Worker: attached}, name: "Opus 5.5 · Claude Code", fullNames: []string{}},
+	} {
+		connect.AssertEqual(t, sidecarModelRowName(&test.row), test.name)
+		connect.AssertEqual(t, append([]string{}, sidecarModelRowFullNames(&test.row).getAll()...), test.fullNames)
+	}
+}

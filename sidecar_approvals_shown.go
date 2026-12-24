@@ -4,8 +4,10 @@ package sdk
 
 // sidecar_approvals_shown.go -- a decision on the very item a person was shown.
 // Decide names an item by its id alone, and looks the id up among the authority
-// items, the requests and the access requests. decideShown names where the item
-// came from and everything that was shown of it, and refuses another.
+// items and the access requests. decideShown names where the item came from and
+// everything that was shown of it, and refuses another. A request's hash is part
+// of that, and goes on to the signature, so a request that changes after this
+// comparison is refused there.
 
 import (
 	"context"

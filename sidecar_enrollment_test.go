@@ -21,6 +21,10 @@ import (
 func requireTestSidecarEnrollment(t *testing.T, local *Sidecar, want sidecar.SidecarEnrollment) {
 	t.Helper()
 	want.Version = sidecar.SidecarEnrollmentVersion
+	if want.Enrolled {
+		// whose tokens these fixtures enroll with
+		want.MemberId = credentialTestUserId
+	}
 	encoded, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)
@@ -67,9 +71,9 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 				return http.StatusBadRequest, nil
 			}
 			childId, childToken := firstChild, firstChildToken
-			if request.authorization == "Bearer "+secondParentToken && sidecar.Id(args.SourceClientId) == secondParent {
+			if request.authorization == "Bearer "+secondParentToken && args.SourceClientId != nil && sidecar.Id(*args.SourceClientId) == secondParent {
 				childId, childToken = secondChild, secondChildToken
-			} else if request.authorization != "Bearer "+firstParentToken || sidecar.Id(args.SourceClientId) != firstParent {
+			} else if request.authorization != "Bearer "+firstParentToken || args.SourceClientId == nil || sidecar.Id(*args.SourceClientId) != firstParent {
 				return http.StatusBadRequest, nil
 			}
 			return http.StatusOK, map[string]any{"by_client_jwt": childToken, "client_id": childId, "admin_refused": true, "strict_exp": true}

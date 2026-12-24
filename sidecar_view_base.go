@@ -72,6 +72,25 @@ type sidecarViewMember interface {
 	current() bool
 }
 
+// The keychain that a view's reads and writes need, which the idle time can
+// close (sidecar_use.go). Its owner's ctx names it, and none where there is
+// none to open. Both calls wait, so neither is for the view's goroutine.
+type sidecarViewUser interface {
+	// Before what the person asked for: opens the keychain again, and for what
+	// sends waits for the client too. The call after it says what is wrong.
+	use(ctx context.Context, sends bool)
+	// Before what the view reads by itself: waits until the person used it.
+	awaitUse(ctx context.Context)
+}
+
+type sidecarViewUserKey struct{}
+
+// The keychain that ctx names, nil for none.
+func sidecarViewUserOf(ctx context.Context) sidecarViewUser {
+	user, _ := ctx.Value(sidecarViewUserKey{}).(sidecarViewUser)
+	return user
+}
+
 // What a write answers when the member is no longer the one the view opened
 // for: nothing was written.
 var errSidecarViewLeft = errors.New("the signed in member changed")
@@ -121,6 +140,7 @@ type sidecarSharedView[S any] struct {
 
 	settings *sidecarViewSettings
 	hooks    sidecarSharedViewHooks[S]
+	user     sidecarViewUser
 
 	listeners *connect.CallbackList[func()]
 
@@ -147,6 +167,10 @@ type sidecarSharedView[S any] struct {
 	asks map[*sidecarViewAsks]bool
 	// it was stopped, and has not started since
 	stopped bool
+	// what is asked now: by a view that starts, which the person opened, and by
+	// news, which nobody asked for
+	starting bool
+	quiet    bool
 }
 
 // A view that runs until it closes or its owner's ctx ends.
@@ -162,6 +186,7 @@ func newSidecarSharedView[S any](ownerCtx context.Context, settings *sidecarView
 		cancel:       cancel,
 		settings:     settings,
 		hooks:        hooks,
+		user:         sidecarViewUserOf(ownerCtx),
 		listeners:    connect.NewCallbackList[func()](),
 		workMonitor:  connect.NewMonitor(),
 		stateMonitor: connect.NewMonitor(),
@@ -193,6 +218,8 @@ func (self *sidecarSharedView[S]) Start() {
 		self.actions = append(self.actions, func() {
 			self.stopped = false
 			if self.hooks.start != nil {
+				self.starting = true
+				defer func() { self.starting = false }()
 				self.hooks.start()
 			}
 		})
@@ -534,6 +561,15 @@ func (self *sidecarViewAsks) asking() bool {
 	return self.cancel != nil
 }
 
+// Runs ask, whose reads are the view's own when quiet, and the person's
+// otherwise (sidecarViewUser).
+func (self *sidecarSharedView[S]) asking(quiet bool, ask func()) {
+	last := self.quiet
+	self.quiet = quiet && !self.starting
+	defer func() { self.quiet = last }()
+	ask()
+}
+
 // Reads a source off the view's goroutine, then runs done with the answer on
 // it. A later ask of asks, a Stop or a Close cancels the read's ctx and drops
 // its answer: done is not run for it, nor for one that was read before or after
@@ -554,9 +590,24 @@ func sidecarViewAsk[S any, T any](
 	ctx, cancel := context.WithCancel(view.ctx)
 	asks.cancel = cancel
 	view.asks[asks] = true
+	quiet := view.quiet
 	go func() {
 		defer cancel()
-		answer, err := sidecarViewCall(ctx, read)
+		answer, err := sidecarViewCall(ctx, func(ctx context.Context) (answer T, err error) {
+			switch {
+			case view.user == nil:
+			case quiet:
+				view.user.awaitUse(ctx)
+				if ctx.Err() != nil {
+					// the person asked meanwhile, or closed the page
+					return answer, ctx.Err()
+				}
+				ctx = sidecarQuiet(ctx)
+			default:
+				view.user.use(ctx, false)
+			}
+			return read(ctx)
+		})
 		view.do(func() {
 			if generation != asks.generation {
 				// a later ask replaced it, or the view stopped
@@ -634,6 +685,24 @@ func (self *sidecarViewSends) run() {
 	}
 }
 
+// The context key of the lifetime of the view that a send was made in.
+type sidecarViewOpenKey struct{}
+
+// ctx, ended also by the close of the view whose send it is: for what the person
+// does on the view's screen while the send is under way, and nothing else of it.
+func sidecarViewOpenCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	openCtx, cancel := context.WithCancel(ctx)
+	view, ok := ctx.Value(sidecarViewOpenKey{}).(context.Context)
+	if !ok {
+		return openCtx, cancel
+	}
+	stop := context.AfterFunc(view, cancel)
+	return openCtx, func() {
+		stop()
+		cancel()
+	}
+}
+
 // Writes to a source off the view's goroutine, after the writes of sends made
 // before it, then runs done with the answer on the goroutine. The person asked
 // for it, so Stop and Close do not cancel it: ctx ends with the owner alone,
@@ -648,7 +717,11 @@ func sidecarViewSend[S any, T any](
 	done func(answer T, err error),
 ) {
 	sends.add(func() {
-		answer, err := sidecarViewCall(view.ownerCtx, func(ctx context.Context) (answer T, err error) {
+		sendCtx := context.WithValue(view.ownerCtx, sidecarViewOpenKey{}, view.ctx)
+		answer, err := sidecarViewCall(sendCtx, func(ctx context.Context) (answer T, err error) {
+			if view.user != nil && view.checkMember() {
+				view.user.use(ctx, true)
+			}
 			if !view.checkMember() {
 				err = errSidecarViewLeft
 				return

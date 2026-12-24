@@ -10,6 +10,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -31,6 +32,8 @@ type testMailSearch struct {
 	mode     string
 	allowed  []string
 	allowErr error
+	// how long an answer to the notice is on its way
+	allowDelay time.Duration
 }
 
 func newTestMailSearch(count int) *testMailSearch {
@@ -60,10 +63,15 @@ func (self *testMailSearch) readSearchMode(ctx context.Context) (string, error) 
 }
 
 func (self *testMailSearch) allowSearch(ctx context.Context, memberId string, allow bool) error {
-	self.lock.Lock()
-	defer self.lock.Unlock()
-	self.allowed = append(self.allowed, fmt.Sprintf("%s %t", memberId, allow))
-	return self.allowErr
+	var delay time.Duration
+	self.do(func() {
+		self.allowed = append(self.allowed, fmt.Sprintf("%s %t", memberId, allow))
+		delay = self.allowDelay
+	})
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return err
+	}
+	return testMailHeld(self, &self.allowErr)
 }
 
 func (self *testMailSearch) start(ctx context.Context) *SidecarMailSearchViewController {
@@ -251,8 +259,8 @@ func TestMailSearchPages(t *testing.T) {
 			view.LoadMore()
 			view.LoadMore()
 			time.Sleep(time.Second)
-			if run.mores != i+1 {
-				t.Fatalf("it asked for more %d times, not %d", run.mores, i+1)
+			if testMailHeld(source, &run.mores) != i+1 {
+				t.Fatalf("it asked for more %d times, not %d", testMailHeld(source, &run.mores), i+1)
 			}
 			run.deliver(pageOf(3000+1000*i, 50))
 		}
@@ -375,26 +383,29 @@ func TestMailSearchNotice(t *testing.T) {
 		view.AnswerNotice(notice.Number, true)
 		view.AnswerNotice(notice.Number+1, false)
 		time.Sleep(time.Second)
-		if len(source.allowed) != 0 {
-			t.Fatalf("it answered %q", source.allowed)
+		if len(testMailHeld(source, &source.allowed)) != 0 {
+			t.Fatalf("it answered %q", testMailHeld(source, &source.allowed))
 		}
 		run.deliver(noticeOf("nas", "Ana"))
 		notice = view.GetSnapshot().Notice
 		if !notice.CanAllow || notice.Device != "nas" || notice.Member != "Ana" || notice.Inbox != testMailFamily {
 			t.Fatalf("the notice is %+v", notice)
 		}
-		source.do(func() { source.allowErr = &sidecarMailRefusal{code: "SEARCH_REFUSED"} })
+		// pressed twice while it is on its way it is answered once
+		source.do(func() {
+			source.allowErr, source.allowDelay = &sidecarMailRefusal{code: "SEARCH_REFUSED"}, 100*time.Millisecond
+		})
 		view.AnswerNotice(notice.Number, true)
 		view.AnswerNotice(notice.Number, true)
 		time.Sleep(time.Second)
-		if task := view.GetSnapshot().Notice.Task; task.State != SidecarMailTaskRefused || len(source.allowed) != 1 || source.runCount() != 2 {
-			t.Fatalf("refused it is %+v after %q", task, source.allowed)
+		if task := view.GetSnapshot().Notice.Task; task.State != SidecarMailTaskRefused || len(testMailHeld(source, &source.allowed)) != 1 || source.runCount() != 2 {
+			t.Fatalf("refused it is %+v after %q", task, testMailHeld(source, &source.allowed))
 		}
 		source.do(func() { source.allowErr = nil })
 		view.AnswerNotice(notice.Number, false)
 		time.Sleep(time.Second)
-		if !slices.Equal(source.allowed, []string{"02 true", "02 false"}) || source.runCount() != 3 || !source.last().query.older {
-			t.Fatalf("answered %q it ran %d searches", source.allowed, source.runCount())
+		if !slices.Equal(testMailHeld(source, &source.allowed), []string{"02 true", "02 false"}) || source.runCount() != 3 || !source.last().query.older {
+			t.Fatalf("answered %q it ran %d searches", testMailHeld(source, &source.allowed), source.runCount())
 		}
 		view.Close()
 	})
@@ -431,6 +442,84 @@ func TestMailSearchIndexerAway(t *testing.T) {
 		time.Sleep(2 * time.Minute)
 		if view.GetSnapshot().IndexerOffline {
 			t.Fatal("none is to be asked, and one is away")
+		}
+		view.Close()
+	})
+}
+
+// A paired device's search is the receiver's, all of its mail where no landing
+// was read, and it says when the receiver is away and only what was kept was
+// searched (Q-UI-82).
+func TestMailSearchPaired(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailSearch(10)
+		place := func(online bool) {
+			source.do(func() {
+				book := *source.book
+				book.place = &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "sam-laptop", receiverOnline: online}
+				source.book = &book
+			})
+		}
+		place(true)
+		// no indexer of the person's has a say in it
+		source.indexers = []*sidecarDeskSearchIndexer{{sidecarId: "2", name: "attic", own: true, state: "unreachable"}}
+		view := source.start(ctx)
+		testSearchFor(view, "invoice")
+		if query := source.last().query; source.runCount() != 1 || !query.paired || !slices.Equal(query.repoIds, []string{testMailRepo, testMailGroup}) {
+			t.Fatalf("it asked %d times, at last %+v", source.runCount(), query)
+		}
+		source.last().deliver(&sidecarDeskSearchPage{hits: []*sidecarDeskHit{testHit(testMailRepo, 1)}, limited: true, done: true})
+		snapshot := view.GetSnapshot()
+		if snapshot.IndexerOffline || !snapshot.Limited || !snapshot.CanSearchOlder || !slices.Equal(testMatchNumbers(snapshot), []int{1}) {
+			t.Fatalf("the receiver's answer is %+v", snapshot)
+		}
+		view.SearchOlder()
+		time.Sleep(time.Second)
+		if query := source.last().query; source.runCount() != 2 || !query.paired || !query.older {
+			t.Fatalf("older mail was asked %+v", query)
+		}
+		// away before the book knew it
+		source.last().deliver(&sidecarDeskSearchPage{hits: []*sidecarDeskHit{testHit(testMailRepo, 2)}, limited: true, kept: true, done: true})
+		if snapshot := view.GetSnapshot(); !snapshot.IndexerOffline || snapshot.IndexerOfflineName != "sam-laptop" || !slices.Equal(testMatchNumbers(snapshot), []int{2}) {
+			t.Fatalf("with the receiver away it is %+v", snapshot)
+		}
+		view.Close()
+	})
+}
+
+// It searches again once the receiver is back, and all of the mail where this
+// device could not read where it lands.
+func TestMailSearchPairedAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailSearch(10)
+		place := func(online bool) {
+			source.do(func() {
+				book := *source.book
+				book.place = &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "sam-laptop", receiverOnline: online}
+				source.book = &book
+			})
+		}
+		place(false)
+		source.do(func() { source.mailErr = errors.New("away") })
+		view := source.start(ctx)
+		testSearchFor(view, "invoice")
+		query := source.last().query
+		if source.runCount() != 1 || !query.paired || len(query.repoIds) != 0 {
+			t.Fatalf("it asked %d times, at last %+v", source.runCount(), query)
+		}
+		if snapshot := view.GetSnapshot(); !snapshot.IndexerOffline || snapshot.IndexerOfflineName != "sam-laptop" {
+			t.Fatalf("with the receiver away it is %+v", snapshot)
+		}
+		source.last().deliver(&sidecarDeskSearchPage{hits: []*sidecarDeskHit{testHit(testMailRepo, 3)}, limited: true, kept: true, done: true})
+		if numbers := testMatchNumbers(view.GetSnapshot()); !slices.Equal(numbers, []int{3}) {
+			t.Fatalf("a match of a repo it did not name is left out: %v", numbers)
+		}
+		place(true)
+		source.do(func() { source.mailErr = nil })
+		source.tell(true)
+		time.Sleep(time.Minute)
+		if query := source.last().query; source.runCount() < 2 || !slices.Contains(query.repoIds, testMailRepo) || view.GetSnapshot().IndexerOffline {
+			t.Fatalf("with the receiver back it asked %d times, at last %+v", source.runCount(), query)
 		}
 		view.Close()
 	})

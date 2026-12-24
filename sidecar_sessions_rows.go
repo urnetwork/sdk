@@ -6,8 +6,9 @@ package sdk
 // agents of this device's harness and the session the bot shows now.
 //
 // A run and the runs that continue it are one session, so a run that another listed one continues has no row, unless an
-// agent here or another device holds it. The rows are the runs' own order, newest first; an agent whose run the record
-// does not list yet, its first entries not written, stands before them.
+// agent here or another harness holds it. The rows are the runs' own order, newest first; an agent whose run the record
+// does not list yet, its first entries not written, stands before them, and so does a session that only the harness of
+// another device, or of an enclave, lists.
 //
 // A row is made when a page of the list is read. Everything over the whole history is found once, when the runs are
 // read, so a session that starts or stops costs the same with ten runs and with a hundred thousand.
@@ -73,6 +74,19 @@ type sidecarSessionAgent struct {
 	running       bool
 	contextTokens int64
 	contextWindow int64
+}
+
+// An agent that is open on another harness of the member, as that harness lists it. The texts are cleaned by the source.
+type sidecarSessionElsewhere struct {
+	// "device:" and its id, or "enclave:" and its name, as a call to the harness takes it
+	harnessId string
+	// a person's text, "" for none
+	harnessName string
+	// the device it is, "" for one not known
+	deviceId string
+	agentId  string
+	name     string
+	runId    string
 }
 
 // A run a search found, and the files it names that may be opened.
@@ -181,13 +195,17 @@ type sidecarSessionsScope struct {
 	settings *sidecarSessionsSettings
 	// the agents of this device's harness
 	agents []sidecarSessionAgent
+	// those of the member's other harnesses, as far as they answered
+	elsewhere []sidecarSessionElsewhere
 	// the agent whose session the bot shows, "" for none
 	currentAgentId string
 	// this device, "" when it is not known
 	deviceId string
 	// the names of the person's devices, by id
 	deviceNames map[string]string
-	days        sidecarSessionDays
+	// why no session that another device runs can be joined from here, "" for no such reason
+	joinDeniedBy string
+	days         sidecarSessionDays
 }
 
 // The sessions as they are listed. It is never written once made.
@@ -199,9 +217,11 @@ type sidecarSessions struct {
 
 	// the place in agents of each run held here
 	agentPlaces map[string]int
-	// the agents whose runs are not listed yet, in the order of their rows
-	fresh []int
-	// the places of the runs with a row, in order, and of those that have one only because an agent here holds them
+	// the place in elsewhere of each run that another harness has open
+	elsewherePlaces map[string]int
+	// the runs that agents have open and the record does not list, in the order of their rows
+	fresh []sidecarSessionRun
+	// the places of the runs with a row, in order, and of those that have one only because an agent holds them
 	listed []int32
 	held   []int32
 }
@@ -210,27 +230,35 @@ type sidecarSessions struct {
 // lists, "" for all.
 func newSidecarSessions(scope *sidecarSessionsScope, runs *sidecarSessionRuns, shownDeviceId string) *sidecarSessions {
 	self := newSidecarSessionsOf(scope, runs, nil)
-	for i := range scope.agents {
-		runId := scope.agents[i].runId
-		if runId == "" || self.agentPlaces[runId] != i {
-			continue
-		}
+	add := func(runId string, deviceId string) {
 		place, ok := runs.places[runId]
-		if !ok {
-			if shownDeviceId == "" || shownDeviceId == scope.deviceId {
-				self.fresh = append(self.fresh, i)
-			}
-			continue
+		if ok {
+			deviceId = runs.runs[place].deviceId
 		}
-		if shownDeviceId != "" && shownDeviceId != runs.runs[place].deviceId {
-			continue
+		if shownDeviceId != "" && shownDeviceId != deviceId {
+			return
+		}
+		if !ok {
+			self.fresh = append(self.fresh, sidecarSessionRun{runId: runId, deviceId: deviceId})
+			return
 		}
 		if _, listed := slices.BinarySearch(runs.listed, int32(place)); !listed {
 			self.held = append(self.held, int32(place))
 		}
 	}
-	slices.SortFunc(self.fresh, func(a int, b int) int {
-		return strings.Compare(scope.agents[b].runId, scope.agents[a].runId)
+	for i := range scope.agents {
+		if runId := scope.agents[i].runId; runId != "" && self.agentPlaces[runId] == i {
+			add(runId, scope.deviceId)
+		}
+	}
+	for i := range scope.elsewhere {
+		open := &scope.elsewhere[i]
+		if place, ok := self.elsewherePlaces[open.runId]; ok && place == i {
+			add(open.runId, open.deviceId)
+		}
+	}
+	slices.SortFunc(self.fresh, func(a sidecarSessionRun, b sidecarSessionRun) int {
+		return strings.Compare(b.runId, a.runId)
 	})
 	slices.Sort(self.held)
 	return self
@@ -242,11 +270,18 @@ func newSidecarSessionsOf(scope *sidecarSessionsScope, runs *sidecarSessionRuns,
 		runs:                 runs,
 		files:                files,
 		agentPlaces:          map[string]int{},
+		elsewherePlaces:      map[string]int{},
 		listed:               runs.listed,
 	}
 	for i := range scope.agents {
 		// the last agent named holds the run
 		self.agentPlaces[scope.agents[i].runId] = i
+	}
+	for i := range scope.elsewhere {
+		runId := scope.elsewhere[i].runId
+		if _, here := self.agentPlaces[runId]; runId != "" && !here {
+			self.elsewherePlaces[runId] = i
+		}
 	}
 	return self
 }
@@ -290,7 +325,7 @@ func (self *sidecarSessions) count() int {
 	return len(self.fresh) + len(self.listed) + len(self.held)
 }
 
-// The place in the runs of the row at index, 0 the newest; -1 for an agent's run that is not listed yet, which are the
+// The place in the runs of the row at index, 0 the newest; -1 for an agent's run that is not listed, which are the
 // first rows.
 func (self *sidecarSessions) placeAt(index int) int {
 	index -= len(self.fresh)
@@ -314,8 +349,8 @@ func (self *sidecarSessions) placeAt(index int) int {
 func (self *sidecarSessions) indexOf(runId string) int {
 	place, ok := self.runs.places[runId]
 	if !ok {
-		return slices.IndexFunc(self.fresh, func(agent int) bool {
-			return self.agents[agent].runId == runId
+		return slices.IndexFunc(self.fresh, func(run sidecarSessionRun) bool {
+			return run.runId == runId
 		})
 	}
 	at, listed := slices.BinarySearch(self.listed, int32(place))
@@ -355,7 +390,20 @@ func (self *sidecarSessions) run(index int) sidecarSessionRun {
 	if place := self.placeAt(index); 0 <= place {
 		return self.runs.runs[place]
 	}
-	return sidecarSessionRun{runId: self.agents[self.fresh[index]].runId, deviceId: self.deviceId}
+	return self.fresh[index]
+}
+
+// The name of a device: the member's own, else the one its harness gives.
+func (self *sidecarSessions) nameOf(deviceId string) string {
+	if name := self.deviceNames[deviceId]; name != "" || deviceId == "" {
+		return name
+	}
+	for i := range self.elsewhere {
+		if self.elsewhere[i].deviceId == deviceId {
+			return self.elsewhere[i].harnessName
+		}
+	}
+	return ""
 }
 
 // The row at index.
@@ -371,7 +419,7 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 		LastMillis:     run.lastMillis,
 		Period:         self.period(run.lastMillis),
 		DeviceId:       run.deviceId,
-		DeviceName:     self.deviceNames[run.deviceId],
+		DeviceName:     self.nameOf(run.deviceId),
 		Here:           self.deviceId != "" && run.deviceId == self.deviceId,
 		ContextPercent: -1,
 		Files:          NewSidecarSessionFileList(),
@@ -395,11 +443,29 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 	}
 	heldElsewhere := run.claimKnown && run.holder != "" && run.holder != sidecarSessionHolderDevice+self.deviceId
 	if heldElsewhere {
+		row.HarnessId = run.holder
 		row.HolderDeviceId = strings.TrimPrefix(run.holder, sidecarSessionHolderDevice)
-		row.HolderName = self.deviceNames[row.HolderDeviceId]
+		row.HolderName = self.nameOf(row.HolderDeviceId)
 	}
+	if i, ok := self.elsewherePlaces[run.runId]; ok {
+		// the harness that has it open says so itself, which is newer than what the record holds here
+		open := &self.elsewhere[i]
+		heldElsewhere = true
+		row.HarnessId = open.harnessId
+		row.HarnessAgentId = open.agentId
+		row.HolderDeviceId = open.deviceId
+		row.HolderName = open.harnessName
+		if row.HolderName == "" {
+			row.HolderName = self.nameOf(open.deviceId)
+		}
+		if row.Label == "" {
+			row.Label = open.name
+		}
+	}
+	// the devices' reason says nothing of an enclave
+	joinable := self.joinDeniedBy == "" || !strings.HasPrefix(row.HarnessId, sidecarSessionHolderDevice)
 	switch {
-	case heldElsewhere && agent == nil && self.deviceId != "":
+	case heldElsewhere && agent == nil && self.deviceId != "" && joinable:
 		row.Action = SidecarSessionActionJoin
 	case heldElsewhere:
 		row.Action = SidecarSessionActionUnavailable
@@ -427,7 +493,7 @@ func sidecarPercentOf(part int64, whole int64) int64 {
 // A run whose first entry is not written yet, or of a day still to come, is today's.
 func (self *sidecarSessions) period(lastMillis int64) string {
 	switch {
-	case self.count() <= self.settings.PlainRowCount || self.days.todayStartMillis <= 0:
+	case self.days.todayStartMillis <= 0:
 		return SidecarSessionPeriodNone
 	case lastMillis == 0 || self.days.todayStartMillis <= lastMillis:
 		return SidecarSessionPeriodToday
@@ -439,7 +505,7 @@ func (self *sidecarSessions) period(lastMillis int64) string {
 	return SidecarSessionPeriodEarlier
 }
 
-// How many rows each heading stands over, those with none left out; no headings for a short list.
+// How many rows each heading stands over, those with none left out; no headings before the app named its days.
 func (self *sidecarSessions) groups() *SidecarSessionGroupList {
 	groups := NewSidecarSessionGroupList()
 	if self.period(0) == SidecarSessionPeriodNone {
@@ -466,14 +532,14 @@ func (self *sidecarSessions) devices() *SidecarSessionDeviceList {
 	for _, place := range self.held {
 		counts[self.runs.runs[place].deviceId] += 1
 	}
-	if 0 < len(self.fresh) {
-		counts[self.deviceId] += len(self.fresh)
+	for i := range self.fresh {
+		counts[self.fresh[i].deviceId] += 1
 	}
 	devices := NewSidecarSessionDeviceList()
 	for deviceId, count := range counts {
 		devices.Add(&SidecarSessionDevice{
 			DeviceId: deviceId,
-			Name:     self.deviceNames[deviceId],
+			Name:     self.nameOf(deviceId),
 			Here:     deviceId != "" && deviceId == self.deviceId,
 			Count:    count,
 		})

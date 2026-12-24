@@ -46,6 +46,7 @@ import (
 	"errors"
 	"net/url"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 	_ "github.com/urnetwork/sidecar/protocol"
@@ -114,6 +115,10 @@ type pageWorker struct {
 
 	stateLock sync.Mutex
 	opened    *pageNetwork
+
+	// one remove at a time, and what it still has to delete (remove_js.go)
+	removeLock sync.Mutex
+	removal    *pageRemoval
 }
 
 // A page Worker that opens nothing until worker.js asks.
@@ -128,8 +133,10 @@ type pageNetwork struct {
 	memberDevice bool
 	networkId    sidecar.Id
 	// whose sidecar it is; zero for a quick burner
-	memberId   sidecar.Id
-	settings   *sidecar.SidecarSettings
+	memberId sidecar.Id
+	settings *sidecar.SidecarSettings
+	// the person's database; nil for a quick burner
+	database   *indexedDb
 	instance   *sidecar.SidecarInstance
 	local      *sidecar.Sidecar
 	worker     *sidecarworker.Worker
@@ -149,15 +156,29 @@ type pageNetwork struct {
 	cardsEvs    *sidecar.EvsClient
 }
 
+// How long an operation waits for a keychain that auto-lock closed. Past it the operation says itself what is wrong.
+const pageUseTimeout = 5 * time.Second
+
 // Checks the browser's TLS group before creating or reopening the network's
 // keychain. An unread answer leaves it locked for the next operation to retry.
+// Each operation of the page counts as a use, and opens a keychain that the
+// idle time closed (§5.9's auto-lock); the Worker's own traffic asks the gate.
 func (self *pageNetwork) Ready(ctx context.Context) error {
 	if self.tlsGroup != nil {
 		if err := self.tlsGroup.Ready(ctx); err != nil {
 			return err
 		}
 	}
-	self.unlockOnce.Do(self.unlock)
+	first := false
+	self.unlockOnce.Do(func() {
+		first = true
+		self.unlock()
+	})
+	if !first {
+		ctx, cancel := context.WithTimeout(ctx, pageUseTimeout)
+		defer cancel()
+		self.local.Use(ctx)
+	}
 	return nil
 }
 
@@ -250,6 +271,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		memberId:     memberId,
 		memberDevice: memberDevice,
 		settings:     settings,
+		database:     database,
 		instance:     instance,
 		local:        local,
 		supportLog:   supportLog,
@@ -330,7 +352,8 @@ func (self *pageWorker) conditions(conditions *sidecarworker.WorkerConditions) {
 	network.worker.SetConditions(conditions)
 }
 
-// Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended.
+// Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended, then its database. A
+// run loop that did not end by ctx writes nothing more, for the database closes under it.
 func (self *pageWorker) close(ctx context.Context) error {
 	network := func() *pageNetwork {
 		self.stateLock.Lock()
@@ -349,6 +372,9 @@ func (self *pageWorker) close(ctx context.Context) error {
 	network.closeReplica()
 	err := network.local.CloseAndWait(ctx)
 	network.instance.Close()
+	if network.database != nil {
+		network.database.close()
+	}
 	return err
 }
 

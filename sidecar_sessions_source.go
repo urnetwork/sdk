@@ -1,50 +1,54 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
-// sidecar_sessions_source.go -- the sessions screen's reads and acts, over the harness the bot opened on this Sidecar,
-// in this process or in the daemon. Nothing here opens one. What the record and the models wrote is cleaned here, so
-// the controller holds only ids, times and text that can be drawn.
+// sidecar_sessions_source.go -- the sessions screen's reads and acts, over the harness that the bot opened on this
+// Sidecar (sidecar_sessions_source_harness.go) or that of ur.io's page Worker (sidecar_sessions_source_page.go). What the
+// record and the models wrote is cleaned here, so the controller holds only ids, times and text that can be drawn.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/urnetwork/sidecar"
 )
 
+// The harness whose sessions are shown.
+type sidecarSessionsHarness interface {
+	// this device's id, "" when it is not known
+	deviceId() string
+	agents() []sidecarSessionAgent
+	runs(ctx context.Context) (*sidecar.SessionSizes, error)
+	search(ctx context.Context, query string) (*sidecar.SessionSearchResult, error)
+	plan(ctx context.Context, spec *sidecar.SessionContinueSpec) (*sidecar.SessionContinuePlan, error)
+	continueRun(ctx context.Context, spec *sidecar.SessionContinueSpec) (*sidecar.SessionContinued, error)
+	// the member's devices, for their names alone
+	deviceNames(ctx context.Context) map[string]string
+	// see sidecarSessionsSource
+	elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error)
+	join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error)
+}
+
 // See sidecarSessionsSource.
 type sidecarSessionsHarnessSource struct {
-	owner *Sidecar
-	// who the search is for, as the app is signed in
-	person sidecarViewPerson
-	// the most characters of a joined message kept
-	messageCharCount int
+	owner  *Sidecar
+	member sidecarViewMember
+	// the harness now, or why there is none
+	harness func() (sidecarSessionsHarness, error)
 }
 
 func newSidecarSessionsSource(owner *Sidecar, member sidecarViewMember) sidecarSessionsSource {
-	self := &sidecarSessionsHarnessSource{
-		owner:            owner,
-		messageCharCount: defaultSidecarSessionsSettings().JoinMessageCharCount,
-	}
-	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
-		self.person = signedIn.person
-	}
-	return self
+	return &sidecarSessionsHarnessSource{owner: owner, member: member, harness: sidecarSessionsHarnessOf(owner, member)}
 }
 
 // The bot has no harness open here, so its sessions cannot be read.
 var errSidecarSessionsNoHarness = &sidecarReadError{state: SidecarReadUnavailable, id: SidecarSessionErrorNoHarness}
 
-func (self *sidecarSessionsHarnessSource) harness() (*SidecarHarness, error) {
-	if harness := self.owner.botHarness(); harness != nil {
-		return harness, nil
-	}
-	return nil, errSidecarSessionsNoHarness
-}
+// A request that names no run, or an answer that says nothing.
+var errSidecarSessionsRequest = errors.New("sessions: the request or its answer is malformed")
 
 // See sidecarSessionsSource.
 func (self *sidecarSessionsHarnessSource) read(ctx context.Context) (*sidecarSessionsRead, error) {
@@ -52,48 +56,38 @@ func (self *sidecarSessionsHarnessSource) read(ctx context.Context) (*sidecarSes
 	if err != nil {
 		return nil, err
 	}
-	read := &sidecarSessionsRead{}
-	if deviceId := self.owner.GetSidecarId(); deviceId != nil {
-		read.deviceId = deviceId.String()
-	}
-	read.runs, read.runsErr = self.runs(ctx, harness)
+	read := &sidecarSessionsRead{deviceId: harness.deviceId()}
+	read.runs, read.runsErr = sidecarSessionRunsOf(harness.runs(ctx))
 	// after the runs, so an agent that started meanwhile is among them
-	if read.agents, err = self.agentsOf(harness); err != nil {
-		return nil, err
-	}
-	read.deviceNames = sidecarDeviceNames(ctx, self.owner)
+	read.agents = harness.agents()
+	read.deviceNames = harness.deviceNames(ctx)
+	read.joinDeniedBy = self.joinDeniedBy(read)
 	return read, nil
 }
 
-// The member's devices' names by their ids, those that can be read. Names are for people alone: a device without one is
-// still told by its id.
-func sidecarDeviceNames(ctx context.Context, owner *Sidecar) map[string]string {
-	names := map[string]string{}
-	approvals := owner.GetApprovals()
-	if approvals == nil {
-		return names
+// Why no session that another device runs can be joined from here, as the member's list of devices says it. It is asked
+// for only where there is such a session.
+func (self *sidecarSessionsHarnessSource) joinDeniedBy(read *sidecarSessionsRead) string {
+	heldElsewhere := slices.ContainsFunc(read.runs, func(run sidecarSessionRun) bool {
+		return run.claimKnown && run.holder != "" && run.holder != sidecarSessionHolderDevice+read.deviceId
+	})
+	if !heldElsewhere {
+		return ""
 	}
-	devices, err := approvals.backend.devices(ctx)
-	if err != nil {
-		return names
-	}
-	for _, device := range devices {
-		names[device.SidecarId.String()] = sidecarSessionLine(device.Name)
-	}
-	return names
+	return sidecarSessionsDevicesDeniedBy(self.owner, self.member)
 }
 
-func (self *sidecarSessionsHarnessSource) runs(ctx context.Context, harness *SidecarHarness) ([]sidecarSessionRun, error) {
-	storage, err := harness.storageOf()
-	if err != nil {
-		return nil, err
-	}
-	sizes, err := storage.Runs(ctx, &sidecar.SessionSizesFilter{})
+// See sidecarSessionsSource.
+func (self *sidecarSessionsHarnessSource) joinedFilesElsewhere() bool {
+	return sidecarSessionsFilesElsewhere(self.owner)
+}
+
+func sidecarSessionRunsOf(sizes *sidecar.SessionSizes, err error) ([]sidecarSessionRun, error) {
 	if err != nil {
 		return nil, sidecarSessionErrorOf(err)
 	}
 	if sizes == nil {
-		return nil, errSidecarHarnessRequest
+		return nil, errSidecarSessionsRequest
 	}
 	runs := make([]sidecarSessionRun, 0, len(sizes.Runs))
 	for _, size := range sizes.Runs {
@@ -131,56 +125,62 @@ func sidecarSessionRunOf(size *sidecar.SessionRunSize) (sidecarSessionRun, bool)
 	return run, true
 }
 
+// A malformed or ambiguous claim must never be interpreted as free, or
+// as a route to a device suggested by untrusted display text.
+func sidecarSessionClaimsValid(rows []*sidecar.SessionRunSize) bool {
+	for _, row := range rows {
+		if row == nil {
+			return false
+		}
+		if len(row.ClaimedBy) == 0 {
+			continue
+		}
+		if !row.ClaimKnown || len(row.ClaimedBy) != 1 {
+			return false
+		}
+		device, found := strings.CutPrefix(row.ClaimedBy[0], "device:")
+		id, err := sidecar.ParseId(device)
+		if !found || err != nil || id == (sidecar.Id{}) || id.String() != device {
+			return false
+		}
+	}
+	return true
+}
+
 // See sidecarSessionsSource.
 func (self *sidecarSessionsHarnessSource) agents(ctx context.Context) ([]sidecarSessionAgent, error) {
 	harness, err := self.harness()
 	if err != nil {
 		return nil, err
 	}
-	return self.agentsOf(harness)
+	return harness.agents(), nil
 }
 
-func (self *sidecarSessionsHarnessSource) agentsOf(harness *SidecarHarness) ([]sidecarSessionAgent, error) {
-	agents := []sidecarSessionAgent{}
-	for _, state := range harness.agentStates() {
-		agents = append(agents, sidecarSessionAgent{
-			agentId:       state.Agent,
-			name:          sidecarSessionLine(state.Name),
-			runId:         state.Run,
-			running:       state.Running,
-			contextTokens: state.ContextTokens,
-			contextWindow: state.ContextWindow,
-		})
-	}
-	return agents, nil
-}
-
-// See sidecarSessionsSource. In this process it is the member's own search, which proves the member and what they may
-// read; the daemon searches for the member it is enrolled as.
+// See sidecarSessionsSource.
 func (self *sidecarSessionsHarnessSource) search(ctx context.Context, query string) (*sidecarSessionsFound, error) {
 	harness, err := self.harness()
 	if err != nil {
 		return nil, err
 	}
-	result := &sidecar.SessionSearchResult{}
-	if harness.harness != nil && harness.args != nil && harness.args.local != nil {
-		answer, err := harness.args.local.SearchSessionsForMember(ctx, self.person.networkId, self.person.memberId, harness.harness, query)
-		if err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(answer), result); err != nil {
-			return nil, err
-		}
-	} else {
-		storage, err := harness.storageOf()
-		if err != nil {
-			return nil, err
-		}
-		if result, err = storage.SearchRuns(ctx, &sidecar.SessionSearchFilter{Query: query}); err != nil {
-			return nil, sidecarSessionErrorOf(err)
-		}
+	result, err := harness.search(ctx, query)
+	if err != nil {
+		return nil, sidecarSessionErrorOf(err)
 	}
 	return sidecarSessionsFoundOf(result), nil
+}
+
+// The member's own search in this process, which proves the member and what they may read.
+func sidecarSessionsSearch(ctx context.Context, core *sidecar.Sidecar, harness *sidecar.Harness, networkId sidecar.Id, memberId sidecar.Id,
+	query string) (*sidecar.SessionSearchResult, error) {
+	answer, err := core.SearchSessionsForMember(ctx, networkId, memberId, harness, query)
+	if err != nil {
+		return nil, err
+	}
+	result := &sidecar.SessionSearchResult{}
+	if err := json.Unmarshal([]byte(answer), result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func sidecarSessionsFoundOf(result *sidecar.SessionSearchResult) *sidecarSessionsFound {
@@ -215,7 +215,7 @@ func sidecarSessionsFoundOf(result *sidecar.SessionSearchResult) *sidecarSession
 func sidecarSessionSpecOf(runId string, model string) (*sidecar.SessionContinueSpec, error) {
 	id, err := sidecar.ParseId(runId)
 	if err != nil || id == (sidecar.Id{}) {
-		return nil, errSidecarHarnessRequest
+		return nil, errSidecarSessionsRequest
 	}
 	return &sidecar.SessionContinueSpec{RunId: id, Act: sidecar.SessionContinueActContinue, Model: model}, nil
 }
@@ -230,11 +230,7 @@ func (self *sidecarSessionsHarnessSource) plan(ctx context.Context, runId string
 	if err != nil {
 		return nil, err
 	}
-	history, err := harness.historyOf()
-	if err != nil {
-		return nil, err
-	}
-	plan, err := history.ContinuePlan(ctx, spec)
+	plan, err := harness.plan(ctx, spec)
 	if err != nil {
 		return nil, sidecarSessionErrorOf(err)
 	}
@@ -277,6 +273,27 @@ func (self *sidecarSessionsHarnessSource) continueRun(ctx context.Context, runId
 	return continued.AgentId.String(), nil
 }
 
+// See sidecarSessionsSource. A harness that does not answer lists nothing, and is no error.
+func (self *sidecarSessionsHarnessSource) elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error) {
+	harness, err := self.harness()
+	if err != nil {
+		return nil, err
+	}
+	return harness.elsewhere(ctx)
+}
+
+// See sidecarSessionsSource.
+func (self *sidecarSessionsHarnessSource) join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
+	harness, err := self.harness()
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return harness.join(ctx, harnessId, runId, receive)
+}
+
 // The refusals the screen has words for.
 func sidecarSessionErrorOf(err error) error {
 	id := ""
@@ -295,138 +312,30 @@ func sidecarSessionErrorOf(err error) error {
 	return &sidecarReadError{id: id}
 }
 
-// One joined session, on the bot's harness.
-type sidecarSessionHarnessLink struct {
-	harness *SidecarHarness
-	holder  string
-	agentId string
-	sub     Sub
-}
-
-// See sidecarSessionsSource.
-func (self *sidecarSessionsHarnessSource) join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
-	harness, err := self.harness()
-	if err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	link := &sidecarSessionHarnessLink{harness: harness, holder: sidecarSessionHolderDevice + deviceId}
-	if link.agentId, err = harness.Join(link.holder, runId); err != nil {
-		return nil, err
-	}
-	link.sub = harness.AddListener(&sidecarSessionHarnessListener{
-		holder:           link.holder,
-		agentId:          link.agentId,
-		messageCharCount: self.messageCharCount,
-		receive:          receive,
-	})
-	options, err := json.Marshal(&sidecar.HarnessWatchOptions{Agents: []string{link.agentId}})
-	if err == nil {
-		err = harness.Watch(link.holder, string(options))
-	}
-	if err == nil {
-		err = ctx.Err()
-	}
-	if err != nil {
-		link.close()
-		return nil, err
-	}
-	return link, nil
-}
-
-// See sidecarSessionLink.
-func (self *sidecarSessionHarnessLink) prompt(ctx context.Context, text string) error {
-	return self.harness.Prompt(self.agentId, text)
-}
-
-// See sidecarSessionLink. The agent goes on on its device.
-func (self *sidecarSessionHarnessLink) close() {
-	self.sub.Close()
-	self.harness.Unmanage(self.holder)
-}
-
-// The messages of the one joined agent, out of all that the harness says. An event of any other device or agent is not
-// read past its envelope, and nothing in a message is followed as an instruction.
-type sidecarSessionHarnessListener struct {
-	holder           string
-	agentId          string
-	messageCharCount int
-	receive          func(message *sidecarSessionMessage)
-}
-
-// See SidecarHarnessListener.
-func (self *sidecarSessionHarnessListener) OnEvent(eventJson string) {
-	event := &sidecar.HarnessEvent{}
-	if json.Unmarshal([]byte(eventJson), event) != nil || event.Enclave != self.holder || event.Agent != self.agentId {
-		return
-	}
-	switch event.Type {
-	case sidecar.HarnessEventAttachStatus:
-		var mode, harness, state string
-		if event.Decode("mode", &mode) && event.Decode("harness", &harness) && event.Decode("state", &state) &&
-			mode == "session" && harness == self.holder && state == "detached" {
-			self.receive(nil)
-		}
-	case sidecar.HarnessEventMessageStart, sidecar.HarnessEventMessageEnd:
-		var message struct {
-			Role    string          `json:"role"`
-			Content json.RawMessage `json:"content"`
-		}
-		person := event.Type == sidecar.HarnessEventMessageStart
-		role := "assistant"
-		if person {
-			role = "user"
-		}
-		if event.Seq == 0 || !event.Decode("message", &message) || message.Role != role {
-			return
-		}
-		text := sidecar.HarnessSanitize(sidecarSessionContentText(message.Content))
-		self.receive(&sidecarSessionMessage{
-			sequence: int64(event.Seq),
-			person:   person,
-			text:     sidecarSessionTextEnd(text, self.messageCharCount),
-		})
-	}
-}
-
-// The text of a message's content: a string, or the text parts of a list.
-func sidecarSessionContentText(content json.RawMessage) string {
-	text := ""
-	if json.Unmarshal(content, &text) == nil {
-		return text
-	}
-	parts := []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}{}
-	if json.Unmarshal(content, &parts) != nil {
-		return ""
-	}
-	texts := []string{}
-	for _, part := range parts {
-		if part.Type == "text" {
-			texts = append(texts, part.Text)
-		}
-	}
-	return strings.Join(texts, "")
-}
-
-// The last charCount characters of text.
-func sidecarSessionTextEnd(text string, charCount int) string {
-	if len(text) <= charCount {
-		return text
-	}
-	start := len(text)
-	for ; 0 < start && 0 < charCount; charCount -= 1 {
-		_, size := utf8.DecodeLastRuneInString(text[:start])
-		start -= size
-	}
-	return text[start:]
-}
-
 // Text on one line, without what draws nothing or turns the text around it.
 func sidecarSessionLine(text string) string {
 	return strings.TrimSpace(sidecar.HarnessSanitizeLine(strings.ReplaceAll(text, "\n", " ")))
+}
+
+// The sessions that the harnesses say are open there. An enclave is no device that is known here, so its own name, as a
+// call to it takes it, stands for one.
+func sidecarSessionsElsewhereOf(answer *sidecarHarnessesAnswer) []sidecarSessionElsewhere {
+	open := []sidecarSessionElsewhere{}
+	for _, harness := range answer.rows {
+		deviceId, _ := strings.CutPrefix(harness.Key, sidecarSessionHolderDevice)
+		for _, agent := range harness.Agents.values {
+			if agent.RunId == "" || agent.Status == SidecarHarnessAgentOffline {
+				continue
+			}
+			open = append(open, sidecarSessionElsewhere{
+				harnessId:   harness.Key,
+				harnessName: harness.Name,
+				deviceId:    deviceId,
+				agentId:     agent.AgentId,
+				name:        agent.Name,
+				runId:       agent.RunId,
+			})
+		}
+	}
+	return open
 }

@@ -87,6 +87,12 @@ type SidecarProgramLink struct {
 	// its history went with it
 	History         bool  `json:"history"`
 	CreatedAtMillis int64 `json:"created_at_millis"`
+	// whom it was shared with, a SidecarShare* audience, and whom the network lets
+	// in now, "" for no one
+	Audience    string `json:"audience"`
+	AudienceNow string `json:"audience_now"`
+	// a SidecarShare* warning
+	Warning string `json:"warning"`
 }
 
 type SidecarProgramLinkList struct {
@@ -321,6 +327,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	for _, one := range object.objects("shares") {
 		link := &SidecarProgramLink{Key: one.plainText("share_id"), Host: one.plainText("host"), History: one.flag("history")}
 		link.CreatedAtMillis, _ = one.millis("created")
+		link.Audience, link.AudienceNow, link.Warning = one.plainText("audience"), one.plainText("audience_now"), one.plainText("warning")
 		if linkProgramId, _ := one.id("program_id"); linkProgramId == programId && link.Key != "" && link.Host != "" {
 			page.Links.Add(link)
 		}
@@ -351,7 +358,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	page.CanSchedule = actions.Contains("schedule") && page.Trusted
 	page.CanUnschedule = actions.Contains("schedule") && page.Times != nil && page.Times.Key != ""
 	page.CanTrust = actions.Contains("trust") && !page.Trusted
-	page.CanRefine = page.IsOwner && refineRead
+	page.CanRefine = page.IsOwner && refineRead && sidecarProgramRefines
 	// an older daemon does not say whether a run ends. One with a deadline does
 	page.CanRunBy = page.CanRun && !object.has("item_deadline_seconds") && !object.flag("open_ended") && (object.has("open_ended") || 0 < page.DeadlineSeconds)
 
@@ -460,7 +467,7 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	state, _ := schedule.text("state")
 	saving, _ := schedule.count("saved_by_waiting_nano_usd")
 	_, spendRead := program.count("spend_today_nano_usd")
-	if !self.IsOwner || !self.Trusted || !spendRead || self.Times.Key == "" || self.Times.Paused || state != "active" || self.Times.When.Zone == "" ||
+	if !self.IsOwner || !self.Trusted || !spendRead || self.Times.Key == "" || self.Times.Paused || state != "active" || self.Times.When.TimeZone == "" ||
 		len(listed) != len(schedule)-1 {
 		return
 	}

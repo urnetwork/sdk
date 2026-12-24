@@ -91,16 +91,50 @@ func (self *sidecarApprovalsCoreSource) pending(ctx context.Context) ([]*sidecar
 	items = slices.DeleteFunc(items, func(item *SidecarApprovalItem) bool {
 		return item.ApprovalId != nil && approvals.isDecided(sidecar.Id(item.ApprovalId.id))
 	})
-	return sidecarApprovalCardsOf(items, approvals.deviceNames(ctx)), nil
+	devices, _ := approvals.backend.devices(ctx)
+	cards := sidecarApprovalCardsOf(items, sidecarDeviceNamesOf(devices))
+	for _, card := range cards {
+		if item := card.proof.(*SidecarApprovalItem); item.Kind == SidecarApprovalKindRequest {
+			card.answerDevices = sidecarAnswerDevicesOf(devices, item.SidecarId)
+		}
+	}
+	if slices.ContainsFunc(cards, (*sidecarApprovalCard).asksOwnKey) {
+		switch statusId := self.owner.ownPresenceId(); statusId {
+		case SidecarPresenceKeyNone, SidecarPresenceKeyLost, SidecarPresenceKeyUnsupported:
+			for _, card := range cards {
+				card.elsewhere(statusId)
+			}
+		}
+	}
+	return cards, nil
+}
+
+// The channel of what this device's own agent asks: its answer needs the device's presence key beside its signature.
+const sidecarApprovalPresenceChannel = "presence"
+
+func (self *sidecarApprovalCard) asksOwnKey() bool {
+	item, ok := self.proof.(*SidecarApprovalItem)
+	return ok && item.Channel == sidecarApprovalPresenceChannel && self.row.CanDecide
+}
+
+// Offers nothing of an item that this device can't sign for, for want of a presence key: statusId says why.
+func (self *sidecarApprovalCard) elsewhere(statusId string) {
+	if !self.asksOwnKey() {
+		return
+	}
+	self.row.ElsewhereId, self.detail.ElsewhereId = statusId, statusId
+	self.row.CanDecide = false
+	self.detail.CanApprove, self.detail.CanDeny, self.detail.CanRevoke = false, false, false
 }
 
 // The names of this member's own devices, none where they cannot be read.
 func (self *SidecarApprovals) deviceNames(ctx context.Context) map[sidecar.Id]string {
+	devices, _ := self.backend.devices(ctx)
+	return sidecarDeviceNamesOf(devices)
+}
+
+func sidecarDeviceNamesOf(devices []*SidecarDevice) map[sidecar.Id]string {
 	names := map[sidecar.Id]string{}
-	devices, err := self.backend.devices(ctx)
-	if err != nil {
-		return names
-	}
 	for _, device := range devices {
 		if device != nil && device.SidecarId != nil {
 			names[sidecar.Id(device.SidecarId.id)] = sidecarShownText(device.Name)
@@ -133,7 +167,7 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		outcomeId = SidecarApprovalsOutcomeDone
 	default:
 		switch result.Code {
-		case SidecarCodeApprovalUnknown, SidecarCodeApprovalDecided:
+		case SidecarCodeApprovalUnknown, SidecarCodeApprovalChanged, SidecarCodeApprovalDecided:
 			outcomeId = SidecarApprovalsOutcomeChanged
 		case SidecarCodeRevokeCancelled:
 			outcomeId = SidecarApprovalsOutcomePresence
@@ -144,6 +178,9 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		}
 	}
 	answer := sidecarApprovalAnswer{outcomeId: outcomeId}
+	if outcomeId == SidecarApprovalsOutcomePresence {
+		answer.presenceId = result.presenceId
+	}
 	if outcomeId == SidecarApprovalsOutcomeRefused {
 		answer.text = sidecarShownText(result.Message)
 	}
@@ -214,23 +251,30 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		ClaimedMemberEmail: sidecarShownText(item.ClaimedMemberEmail),
 		ClaimedMemberMine:  item.ClaimedMemberMine,
 
-		AtMillis:     item.RaisedMillis,
-		SafetyNumber: sidecarSafetyNumberLines(item.SafetyNumber),
-		Text:         sidecarShownText(item.Text),
-		UseCount:     item.Uses,
-		Template:     item.Template,
-		RefusedText:  sidecarShownText(item.Refused),
-		Fields:       NewSidecarApprovalFieldList(),
-		Flags:        NewStringList(),
-		Events:       NewSidecarApprovalEventList(),
-		Workers:      NewSidecarApprovalWorkerList(),
-		CanApprove:   offers(SidecarDecisionApprove),
-		CanDeny:      offers(SidecarDecisionDeny),
-		CanRevoke:    offers(SidecarDecisionRevoke),
+		AtMillis:      item.RaisedMillis,
+		SafetyNumber:  sidecarSafetyNumberLines(item.SafetyNumber),
+		Text:          sidecarShownText(item.Text),
+		UseCount:      item.Uses,
+		Template:      item.Template,
+		RefusedText:   sidecarShownText(item.Refused),
+		Fields:        NewSidecarApprovalFieldList(),
+		SupportFields: NewSidecarApprovalFieldList(),
+		Reasons:       NewSidecarApprovalNoteList(),
+		Warnings:      NewSidecarApprovalNoteList(),
+		Meanings:      NewSidecarApprovalNoteList(),
+		Flags:         NewStringList(),
+		Events:        NewSidecarApprovalEventList(),
+		Workers:       NewSidecarApprovalWorkerList(),
+		CanApprove:    offers(SidecarDecisionApprove),
+		CanDeny:       offers(SidecarDecisionDeny),
+		CanRevoke:     offers(SidecarDecisionRevoke),
 	}
 	if (item.Kind == SidecarApprovalKindAdmission || item.Kind == SidecarApprovalKindAdmissionAlarm) && detail.SafetyNumber == "" {
 		// a device is let in only by a number the person compared
 		detail.CanApprove = false
+	}
+	if item.Kind == SidecarApprovalKindAdmission {
+		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalAdmissionMeaning()}, nil)
 	}
 	card := &sidecarApprovalCard{proof: item}
 	if len(item.ProposalId) != 0 {
@@ -240,11 +284,12 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		detail.addAccess(item.AccessRequest)
 	}
 	if item.Calendar != nil {
-		detail.addCalendar(item.Calendar)
+		detail.addCalendar(item.Calendar, names)
 		for _, event := range detail.Events.getAll() {
 			card.eventIndexes = append(card.eventIndexes, event.Index)
 		}
 	}
+	detail.addPage(item.Page, names)
 	if item.Cleanup != nil {
 		detail.AsksPresence = item.Cleanup.Presence
 		for _, worker := range item.Cleanup.Workers.getAll() {
@@ -259,6 +304,9 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 	} else if item.Kind == SidecarApprovalKindAdmissionsNearCap {
 		// the list a revocation signs could not be shown
 		detail.CanRevoke = false
+	}
+	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
+		detail.Subject = events[0].Title
 	}
 	card.detail = detail
 	card.row = detail.row()

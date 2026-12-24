@@ -24,6 +24,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,8 +89,6 @@ const (
 
 // The tunables of the sessions.
 type sidecarSessionsSettings struct {
-	// The most sessions listed with no headings. 12 is the design's small size: about a screen.
-	PlainRowCount int
 	// The fewest sessions that can be narrowed to one device. 101 is the design's large size (T9).
 	FilterRowCount int
 	// The share of the model's window from which the current session's meter warns, in percent. 90 as in the bot (Q-UI-37).
@@ -111,7 +110,6 @@ func defaultSidecarSessionsSettings() *sidecarSessionsSettings {
 	// the pages are read from memory
 	list.RefreshInterval = 0
 	return &sidecarSessionsSettings{
-		PlainRowCount:        12,
 		FilterRowCount:       101,
 		ContextWarnPercent:   90,
 		SearchDelay:          300 * time.Millisecond,
@@ -166,7 +164,11 @@ type SidecarSessionRow struct {
 	ContextWindow   int64 `json:"context_window"`
 	ContextPercent  int64 `json:"context_percent"`
 	ContextNearFull bool  `json:"context_near_full"`
-	// the other device that holds it now, "" for none
+	// the other harness that has it open now, "" for none: "device:" and an id or "enclave:" and a name, as a call to it
+	// takes it, with its agent there where that is known
+	HarnessId      string `json:"harness_id"`
+	HarnessAgentId string `json:"harness_agent_id"`
+	// the device that is, an enclave's harness id where its device is not known, and the harness's name
 	HolderDeviceId string `json:"holder_device_id"`
 	HolderName     string `json:"holder_name"`
 	// a SidecarSessionAction* value
@@ -249,6 +251,9 @@ type SidecarSessionSwitch struct {
 	// the model it goes on with, "" while the person has to choose one, and the one it used
 	Model    string `json:"model"`
 	OldModel string `json:"old_model"`
+	// both as every screen names them, "" where they are
+	ModelName    string `json:"model_name"`
+	OldModelName string `json:"old_model_name"`
 	// this device can run the old one
 	OldModelHere bool `json:"old_model_here"`
 	// what comes over: it has read outside content, it is private, its use is limited
@@ -259,15 +264,22 @@ type SidecarSessionSwitch struct {
 	Cut bool `json:"cut"`
 }
 
-// A session another device runs, watched from here. Its messages are JoinRows.
+// A session another harness runs, watched from here. Its messages are JoinRows.
 type SidecarSessionJoin struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
-	// the device that runs it
+	// the harness that runs it, and the device that is
+	HarnessId  string `json:"harness_id"`
 	DeviceId   string `json:"device_id"`
 	DeviceName string `json:"device_name"`
 	// a SidecarSessionJoin* value
 	State string `json:"state"`
+	// why no link was opened, "" for a link that ended: a SidecarUnlock* or SidecarHarnessDeniedBy* value,
+	// SidecarErrorUnsupported from an older ur, or SidecarReadNotAllowed for a ur of another member's
+	ErrorId string `json:"error_id"`
+	// its files can be opened on its own device alone: an app attached to ur daemon says so, and offers no file, change or
+	// editor of it
+	FilesElsewhere bool `json:"files_elsewhere"`
 	// a prompt is on its way
 	Sending bool `json:"sending"`
 	// how many prompts arrived: the composer clears when it rises
@@ -315,7 +327,7 @@ type SidecarSessionsSnapshot struct {
 	// the rows, narrowed by the words and the device, newest first
 	List *SidecarListWindow     `json:"list"`
 	Rows *SidecarSessionRowList `json:"rows"`
-	// the headings over all of them, empty for a short list
+	// the headings over all of them, by when each last ran; empty until the screen named its days (SetDays)
 	Groups *SidecarSessionGroupList `json:"groups"`
 
 	// how many sessions there are, before the words and the device narrow them
@@ -334,6 +346,10 @@ type SidecarSessionsSnapshot struct {
 	// nil when none is open
 	Switching *SidecarSessionSwitch `json:"switching"`
 
+	// why no session that another device runs can be joined from here, "" for no such reason: a SidecarHarnessDeniedBy*
+	// value, SidecarUnlockUnsupported, or SidecarErrorUnsupported for an older ur. Their rows then offer nothing
+	// (SidecarSessionActionUnavailable), and a screen says this in words
+	JoinDeniedBy string `json:"join_denied_by"`
 	// nil when none is joined
 	Join      *SidecarSessionJoin        `json:"join"`
 	JoinList  *SidecarListWindow         `json:"join_list"`
@@ -353,7 +369,9 @@ type SidecarSessionsListener interface {
 type sidecarSessionsRead struct {
 	deviceId    string
 	deviceNames map[string]string
-	runs        []sidecarSessionRun
+	// see SidecarSessionsSnapshot
+	joinDeniedBy string
+	runs         []sidecarSessionRun
 	// the history could not be read, and the agents could
 	runsErr error
 	agents  []sidecarSessionAgent
@@ -393,8 +411,12 @@ type sidecarSessionsSource interface {
 	plan(ctx context.Context, runId string, model string) (*sidecarSessionPlan, error)
 	// goes on with the run, and names the agent here that does, "" when it is not known
 	continueRun(ctx context.Context, runId string, model string) (agentId string, err error)
-	// links to the device that runs it. Its messages come to receive until close, and nil when the link ends
-	join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error)
+	// the sessions open on the member's other harnesses, which are asked: it may take longer than the record
+	elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error)
+	// links to the harness that runs it. Its messages come to receive until close, and nil when the link ends
+	join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error)
+	// whether the files of a joined session can be opened on its own device alone
+	joinedFilesElsewhere() bool
 }
 
 // One message of a joined session, whole.
@@ -422,6 +444,8 @@ type sidecarSessionsState struct {
 	devices      *SidecarSessionDeviceList
 	sessionCount int
 	deviceId     string
+	// see SidecarSessionsSnapshot
+	joinDeniedBy string
 
 	query  string
 	search string
@@ -445,6 +469,8 @@ type sidecarSessionsShown struct {
 	devices *SidecarSessionDeviceList
 	// before the words and the device narrow them
 	sessionCount int
+	// see SidecarSessionsSnapshot
+	joinDeniedBy string
 }
 
 // The pages of the rows, read from memory.
@@ -531,10 +557,11 @@ type SidecarSessionsViewController struct {
 	source   sidecarSessionsSource
 	settings *sidecarSessionsSettings
 
-	reads      sidecarViewAsks
-	agentReads sidecarViewAsks
-	answeredAt time.Time
-	scope      sidecarSessionsScope
+	reads          sidecarViewAsks
+	agentReads     sidecarViewAsks
+	elsewhereReads sidecarViewAsks
+	answeredAt     time.Time
+	scope          sidecarSessionsScope
 	// the runs of the last read, nil before one, and those of the device chosen
 	runs      *sidecarSessionRuns
 	shownRuns *sidecarSessionRuns
@@ -612,6 +639,7 @@ func newSidecarSessionsViewController(ctx context.Context, source sidecarSession
 			state.groups = shown.groups
 			state.devices = shown.devices
 			state.sessionCount = shown.sessionCount
+			state.joinDeniedBy = shown.joinDeniedBy
 			state.read.empty = shown.sessionCount == 0
 		},
 	})
@@ -654,8 +682,9 @@ func (self *SidecarSessionsViewController) GetSnapshotSince(version int64) *Side
 		Search:       now.search,
 		CanRetrySearch: now.search == SidecarSessionSearchFailed || now.search == SidecarSessionSearchPartial ||
 			now.search == SidecarSessionSearchUnavailable,
-		JoinRows:    NewSidecarSessionJoinRowList(),
-		OpenAgentId: now.openAgentId,
+		JoinDeniedBy: now.joinDeniedBy,
+		JoinRows:     NewSidecarSessionJoinRowList(),
+		OpenAgentId:  now.openAgentId,
 	}
 	if now.read.answered && !now.listRead.answered {
 		// the sessions were read, and their first page is on its way
@@ -811,7 +840,7 @@ func (self *SidecarSessionsViewController) Choose(key string, version int64) {
 		}
 		// the row as it is now, which the app cannot have written to
 		row := self.sessions.row(index)
-		if row.Action != shown.Action || row.HolderDeviceId != shown.HolderDeviceId || row.AgentId != shown.AgentId {
+		if row.Action != shown.Action || row.HarnessId != shown.HarnessId || row.AgentId != shown.AgentId {
 			return
 		}
 		switch row.Action {
@@ -981,6 +1010,7 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 			self.agentReads.drop()
 			self.scope.deviceId = read.deviceId
 			self.scope.deviceNames = read.deviceNames
+			self.scope.joinDeniedBy = read.joinDeniedBy
 			self.scope.agents = read.agents
 			err = read.runsErr
 		} else {
@@ -1000,6 +1030,23 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 		}
 		self.show(false)
 		self.place(read.sidecarSessionsRead, err)
+		if err == nil {
+			self.readElsewhere()
+		}
+	})
+}
+
+// Asks the member's other harnesses for the sessions open there. The rows are shown before they answer, and stay as the
+// record has them where they do not.
+func (self *SidecarSessionsViewController) readElsewhere() {
+	sidecarViewAsk(self.sidecarView, &self.elsewhereReads, self.source.elsewhere, func(elsewhere []sidecarSessionElsewhere, err error) {
+		if err != nil {
+			elsewhere = nil
+		}
+		if !slices.Equal(elsewhere, self.scope.elsewhere) {
+			self.scope.elsewhere = elsewhere
+			self.show(false)
+		}
 	})
 }
 
@@ -1013,6 +1060,7 @@ func (self *SidecarSessionsViewController) readFailed(err error) {
 			state.groups = NewSidecarSessionGroupList()
 			state.devices = NewSidecarSessionDeviceList()
 			state.sessionCount = 0
+			state.joinDeniedBy = ""
 		}
 	})
 	if hidden {
@@ -1046,6 +1094,7 @@ func (self *SidecarSessionsViewController) show(others bool) {
 		groups:       rows.groups(),
 		devices:      self.sessions.devices(),
 		sessionCount: self.sessions.count(),
+		joinDeniedBy: scope.joinDeniedBy,
 	})
 	if others {
 		self.list.openNewest()
@@ -1122,7 +1171,7 @@ func (self *SidecarSessionsViewController) place(read *sidecarSessionsRead, err 
 	}
 	row := sessions.row(index)
 	switch {
-	case row.HolderDeviceId != "":
+	case row.HarnessId != "":
 		self.refuseSwitch(SidecarSessionErrorHeld)
 	case row.AgentId != "":
 		self.endSwitch()
@@ -1212,6 +1261,8 @@ func (self *SidecarSessionsViewController) planSwitch() {
 			if plan.oldModelHere || model != "" {
 				switching.Model = plan.model
 			}
+			switching.ModelName = sidecarModelShownName(nil, switching.Model)
+			switching.OldModelName = sidecarModelShownName(nil, switching.OldModel)
 			switching.Tainted = plan.tainted
 			switching.Private = plan.private
 			switching.LimitedUse = plan.limitedUse
@@ -1270,13 +1321,16 @@ func (self *SidecarSessionsViewController) openJoin(row *SidecarSessionRow) {
 	joined := &sidecarSessionJoined{}
 	joined.ctx, joined.cancel = context.WithCancel(self.ownerCtx)
 	self.joined = joined
+	filesElsewhere := self.source.joinedFilesElsewhere()
 	self.change(func(state *sidecarSessionsState) {
 		state.join = &SidecarSessionJoin{
-			Key:        row.Key,
-			Label:      row.Label,
-			DeviceId:   row.HolderDeviceId,
-			DeviceName: row.HolderName,
-			State:      SidecarSessionJoinConnecting,
+			Key:            row.Key,
+			Label:          row.Label,
+			HarnessId:      row.HarnessId,
+			DeviceId:       row.HolderDeviceId,
+			DeviceName:     row.HolderName,
+			State:          SidecarSessionJoinConnecting,
+			FilesElsewhere: filesElsewhere,
 		}
 	})
 	self.joinList.openNewest()
@@ -1286,7 +1340,7 @@ func (self *SidecarSessionsViewController) openJoin(row *SidecarSessionRow) {
 		})
 	}
 	sidecarViewSend(self.sidecarView, &self.joinSends, func(context.Context) (struct{}, error) {
-		link, err := self.source.join(joined.ctx, row.HolderDeviceId, row.Key, receive)
+		link, err := self.source.join(joined.ctx, row.HarnessId, row.Key, receive)
 		joined.link = link
 		return struct{}{}, err
 	}, func(_ struct{}, err error) {
@@ -1294,6 +1348,9 @@ func (self *SidecarSessionsViewController) openJoin(row *SidecarSessionRow) {
 		case self.joined != joined:
 		case err != nil:
 			self.endJoin()
+			self.changeJoin(func(join *SidecarSessionJoin) {
+				join.ErrorId = sidecarErrorIdOf(err)
+			})
 		default:
 			self.changeJoin(func(join *SidecarSessionJoin) {
 				join.State = SidecarSessionJoinLive

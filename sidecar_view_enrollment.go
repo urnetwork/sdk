@@ -24,7 +24,8 @@ func (self *sidecarViewEnrollment) is(later *sidecarViewEnrollment) bool {
 }
 
 // The enrollment of owner's device, on its core or as its daemon says; false once closed, and while it is locked,
-// revoked or not enrolled.
+// revoked or not enrolled. One that the idle time alone locked is enrolled still: what is shown stays, and the next use
+// opens it (sidecar_use.go).
 func sidecarViewEnrollmentOf(owner *Sidecar) (sidecarViewEnrollment, bool) {
 	if owner == nil {
 		return sidecarViewEnrollment{}, false
@@ -40,7 +41,7 @@ func sidecarViewEnrollmentOf(owner *Sidecar) (sidecarViewEnrollment, bool) {
 	}
 	switch {
 	case local != nil:
-		return sidecarViewLocalEnrollmentOf(local.Status().State, local.Identity())
+		return sidecarViewLocalEnrollmentOf(local.Status(), local.Identity())
 	case remote != nil:
 		state, _ := remote.state()
 		networkId, err := sidecar.ParseId(sidecarBackendNetwork(remote))
@@ -56,8 +57,9 @@ func sidecarViewEnrollmentOf(owner *Sidecar) (sidecarViewEnrollment, bool) {
 	return sidecarViewEnrollment{}, false
 }
 
-func sidecarViewLocalEnrollmentOf(state sidecar.SidecarState, identity *sidecar.SidecarIdentity) (sidecarViewEnrollment, bool) {
-	if identity == nil || state != sidecar.SidecarStateOnline && state != sidecar.SidecarStateOffline {
+func sidecarViewLocalEnrollmentOf(status sidecar.SidecarStatus, identity *sidecar.SidecarIdentity) (sidecarViewEnrollment, bool) {
+	open := status.State == sidecar.SidecarStateOnline || status.State == sidecar.SidecarStateOffline
+	if identity == nil || !open && !status.IdleLocked {
 		return sidecarViewEnrollment{}, false
 	}
 	return sidecarViewEnrollment{

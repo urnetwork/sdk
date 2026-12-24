@@ -123,11 +123,15 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 
 func newSidecarPendingPageDetail(kind string) SidecarApprovalDetail {
 	return SidecarApprovalDetail{
-		KindId:  kind,
-		Fields:  NewSidecarApprovalFieldList(),
-		Flags:   NewStringList(),
-		Events:  NewSidecarApprovalEventList(),
-		Workers: NewSidecarApprovalWorkerList(),
+		KindId:        kind,
+		Fields:        NewSidecarApprovalFieldList(),
+		SupportFields: NewSidecarApprovalFieldList(),
+		Reasons:       NewSidecarApprovalNoteList(),
+		Warnings:      NewSidecarApprovalNoteList(),
+		Meanings:      NewSidecarApprovalNoteList(),
+		Flags:         NewStringList(),
+		Events:        NewSidecarApprovalEventList(),
+		Workers:       NewSidecarApprovalWorkerList(),
 	}
 }
 
@@ -156,6 +160,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)
 	if len(item.ProposalId) != 0 {
 		detail.addField(SidecarApprovalFieldProposal, hex.EncodeToString(item.ProposalId))
+	}
+	if item.Kind == SidecarApprovalKindAdmission {
+		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalAdmissionMeaning()}, nil)
 	}
 	switch item.Kind {
 	case SidecarApprovalKindAdmission, SidecarApprovalKindAdmissionAlarm:
@@ -192,13 +199,25 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 		}
 	}
 	if request.Calendar != nil {
-		detail.addCalendar(sidecarCalendarCardsOf(request.Calendar))
+		detail.addCalendar(sidecarCalendarCardsOf(request.Calendar), names)
 		for _, event := range detail.Events.getAll() {
 			card.eventIndexes = append(card.eventIndexes, event.Index)
 		}
 	}
+	detail.addPage(sidecarPageApprovalPageOf(request), names)
+	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
+		detail.Subject = events[0].Title
+	}
 	card.detail = detail
 	return card
+}
+
+// What the core says of a request in words that the app has too; nil for one that this device shows refused.
+func sidecarPageApprovalPageOf(request *sidecar.SidecarRequestItem) *SidecarApprovalPage {
+	if request.Render == nil {
+		return nil
+	}
+	return sidecarApprovalPageOf(request.Render.Page(), request.Calendar)
 }
 
 // See sidecarApprovalsViewSource.

@@ -30,6 +30,15 @@ package sdk
 //	          is the same, so an app reads its text again only when it changed.
 //	          Once answered they are rows, at the place where they were asked.
 //	          Answer them with SidecarHarness.RespondUi and Sidecar's approvals.
+//	others'   OpenHarnessThreadViewController(api, harnessId, agentId, runId) is the
+//	          same thread for an agent on another device or in an enclave. It opens
+//	          the session itself and lets go of it at Close. Snapshot.Can says what the
+//	          composer may offer, for any agent: nothing before the thread has opened,
+//	          so keep the composer's place. LinkErrorId says why nothing follows, also when the
+//	          record is shown; Refresh tries again. Incomplete is one quiet line, that
+//	          earlier messages are not here yet. On ur.io, which has no SidecarHarness,
+//	          the thread itself takes Prompt, Steer, FollowUp, Abort and RespondUi for
+//	          such an agent (sidecar_harness_page.go).
 //	output    A tool's row has the end of its output. ReadOutput reads any part of
 //	          the whole, into Snapshot.Output.
 //
@@ -61,7 +70,42 @@ const (
 	SidecarThreadReconnecting = "reconnecting"
 	// the run has no agent on this device: what is shown is its record
 	SidecarThreadRecorded = "recorded"
+	// the link to the other device ended: what was shown stays, until Close
+	SidecarThreadEnded = "ended"
 )
+
+// Why nothing follows an agent on another device or in an enclave
+// (SidecarThreadSnapshot.LinkErrorId). With no record here either it is also the
+// Read's ErrorId, with the state unavailable.
+//
+// Of a device it can also be why this one may not open it, as SidecarHarnesses' links say it: a SidecarHarnessDeniedBy*
+// value, a SidecarUnlock* value where the person was asked for this computer's unlock and it did not come,
+// SidecarErrorUnsupported from an older ur, or SidecarReadNotAllowed for a ur of another member's. Refresh asks again.
+const (
+	// the other device needs an update before it can show a session this long
+	SidecarThreadLinkOlder = "harness_older"
+	// it cannot be reached now
+	SidecarThreadLinkNotAnswering = "harness_not_answering"
+	// the enclave is stopped, and for want of credit where that is known
+	SidecarThreadLinkStopped       = "harness_stopped"
+	SidecarThreadLinkStoppedCredit = "harness_stopped_credit"
+	// this device may not attach to it
+	SidecarThreadLinkDenied = "harness_denied"
+	// it answers, and has the session no more: the record is all of it
+	SidecarThreadLinkSessionEnded = "session_ended"
+)
+
+// What the person can tell the agent of a thread now, by SidecarHarness's calls.
+// None of it before the thread is open, where nothing follows, or while the agent's
+// Sidecar is not reached.
+type SidecarThreadCan struct {
+	Prompt bool `json:"prompt"`
+	// Steer and FollowUp
+	Steer bool `json:"steer"`
+	Stop  bool `json:"stop"`
+	// RespondUi, for a dialog in Waiting
+	Answer bool `json:"answer"`
+}
 
 // What a thread shows. Immutable. Version rises with every change.
 type SidecarThreadSnapshot struct {
@@ -72,6 +116,10 @@ type SidecarThreadSnapshot struct {
 	Read *SidecarReadState `json:"read"`
 	// a SidecarThread* value
 	Follow string `json:"follow"`
+	// a SidecarThreadLink* value or one of those named with them, "" for none
+	LinkErrorId string `json:"link_error_id"`
+	// what the person can tell the agent
+	Can *SidecarThreadCan `json:"can"`
 
 	List  *SidecarListWindow    `json:"list"`
 	Rows  *SidecarThreadRowList `json:"rows"`
@@ -98,7 +146,8 @@ type SidecarThreadSnapshot struct {
 	// older text is with the agent's Sidecar, which is from an earlier version and
 	// cannot page it: only what came since the thread opened is shown
 	OlderUnavailable bool `json:"older_unavailable"`
-	// the vault was not read to its end yet, or a text could not be fetched
+	// earlier messages are not here yet: the vault was not read to its end, or a text
+	// could not be fetched
 	Incomplete bool `json:"incomplete"`
 
 	// the last ReadOutput; nil for none
@@ -159,6 +208,26 @@ type sidecarThreadState struct {
 	pages    sidecarThreadRecordFacts
 	atNewest bool
 	output   *SidecarThreadOutput
+	// the devices that can answer an approval (sidecar_session_thread_answer.go)
+	answerDevices sidecarAnswerDevices
+	// the thread was opened once. Until then nothing says whether there is an agent
+	// to tell anything
+	isOpen bool
+	// what the thread's start said (sidecarThreadStart)
+	linkErrorId string
+	isBehind    bool
+	promptOnly  bool
+}
+
+// See SidecarThreadCan. An agent that closed is told nothing.
+func (self *sidecarThreadState) can() *SidecarThreadCan {
+	follows := self.isOpen && self.follow == SidecarThreadLive && !self.facts.closed
+	return &SidecarThreadCan{
+		Prompt: follows,
+		Steer:  follows && !self.promptOnly,
+		Stop:   follows && !self.promptOnly,
+		Answer: follows && !self.promptOnly,
+	}
 }
 
 // A thread's controller. Safe for concurrent use.
@@ -178,10 +247,15 @@ type SidecarSessionThreadViewController struct {
 	// the rest is the goroutine's own: the read of events, and of an output
 	follows sidecarViewAsks
 	outputs sidecarViewAsks
+	// the devices that can answer an approval, and the approval they were read for
+	answers    sidecarViewAsks
+	answersFor string
 	// the thread began, and has all events up to after, unless some were missed
 	began  bool
 	missed bool
 	after  uint64
+	// what the start that it began with said of its events (sidecarThreadStart)
+	restartCount int
 	// reads of events that failed in a row, and when the last one brought some
 	failures int
 	toldAt   time.Time
@@ -219,9 +293,15 @@ func newSidecarSessionThreadViewController(
 		atNewest: true,
 	}, sidecarViewHooks[sidecarThreadState]{
 		member: member,
-		left:   func(state *sidecarThreadState) { state.read.hidden = SidecarReadNotAllowed },
-		start:  self.start,
-		stop:   self.stop,
+		left: func(state *sidecarThreadState) {
+			state.read.hidden = SidecarReadNotAllowed
+			if linked, ok := source.(interface{ close() }); ok {
+				// it is another person's from here on
+				go linked.close()
+			}
+		},
+		start: self.start,
+		stop:  self.stop,
 	})
 	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarThreadState, SidecarThreadRow]{
 		source:   self.pages,
@@ -260,6 +340,8 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		RunId:            state.runId,
 		Read:             state.read.snapshot(),
 		Follow:           state.follow,
+		LinkErrorId:      state.linkErrorId,
+		Can:              state.can(),
 		List:             sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:             rows,
 		Texts:            sidecarTextEditsOf(&state.window, heldWindow),
@@ -273,10 +355,12 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		Waits:            NewSidecarThreadWaitList(),
 		AtNewest:         state.atNewest,
 		OlderUnavailable: state.pages.unavailable,
-		Incomplete:       state.pages.incomplete,
+		Incomplete:       state.pages.incomplete || state.isBehind,
 		Output:           state.output,
 	}
-	snapshot.Waiting.addAll(state.facts.waiting...)
+	for _, row := range state.facts.waiting {
+		snapshot.Waiting.Add(state.waitingRowOf(row))
+	}
 	snapshot.Steering.addAll(state.facts.steering...)
 	snapshot.FollowUp.addAll(state.facts.followUp...)
 	snapshot.Waits.addAll(state.facts.waits...)
@@ -333,8 +417,13 @@ func (self *SidecarSessionThreadViewController) showAtNewest() {
 func (self *SidecarSessionThreadViewController) Refresh() {
 	self.do(func() {
 		self.pages.goOnline()
-		if self.began && self.current().read.hidden == "" {
+		if state := self.current(); self.began && state.read.hidden == "" {
 			self.list.refresh(true)
+			if state.linkErrorId != "" {
+				// the other device is tried again
+				self.failures = 0
+				self.open()
+			}
 			return
 		}
 		self.change(func(state *sidecarThreadState) {
@@ -398,6 +487,7 @@ func (self *SidecarSessionThreadViewController) setOutput(output *SidecarThreadO
 func (self *SidecarSessionThreadViewController) start() {
 	self.askedOnline = false
 	self.failures = 0
+	self.answersFor = ""
 	self.hold.begin()
 	self.open()
 }
@@ -424,6 +514,7 @@ func (self *SidecarSessionThreadViewController) open() {
 	wait := self.waitBeforeRead()
 	after := self.after
 	goesOn := self.began && !self.missed
+	restartCount := self.restartCount
 	run := self.live.run()
 	runId := self.runId
 	if runId == "" {
@@ -438,7 +529,8 @@ func (self *SidecarSessionThreadViewController) open() {
 			return nil, err
 		}
 		self.hold.keep(release)
-		opened := &sidecarThreadOpened{start: start, goesOn: goesOn && start.runId == run.runId && start.isRecord == (run.isRecord || run.closed)}
+		opened := &sidecarThreadOpened{start: start, goesOn: goesOn && start.runId == run.runId &&
+			start.isRecord == (run.isRecord || run.closed) && start.restartCount == restartCount}
 		switch {
 		case start.isRecord:
 			opened.events = &sidecarThreadEvents{}
@@ -460,13 +552,22 @@ func (self *SidecarSessionThreadViewController) open() {
 			self.openFailed(err)
 			return
 		}
+		if opened.start.linkErrorId != "" && self.began && !self.live.run().isRecord {
+			// what the events said stays: the record may not have all of it yet
+			self.linkEnded(opened.start.linkErrorId)
+			return
+		}
 		follow := SidecarThreadLive
 		if opened.start.isRecord {
 			follow = SidecarThreadRecorded
 		}
 		self.change(func(state *sidecarThreadState) {
+			state.isOpen = true
 			state.runId = opened.start.runId
 			state.follow = follow
+			state.linkErrorId = opened.start.linkErrorId
+			state.isBehind = opened.start.isBehind
+			state.promptOnly = opened.start.promptOnly
 		})
 		if opened.events.gap {
 			// its newest events are gone already, so it is asked again more slowly
@@ -484,9 +585,11 @@ func (self *SidecarSessionThreadViewController) open() {
 			// the page reads these rows with the record's, so that both come at once
 			changes := self.live.apply(opened.events.events)
 			self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+			self.readAnswerDevices()
 			first := !self.began
 			self.began = true
 			self.missed = false
+			self.restartCount = opened.start.restartCount
 			if first || self.list.atNewest {
 				self.list.openNewest()
 			} else {
@@ -507,6 +610,9 @@ func (self *SidecarSessionThreadViewController) openFailed(err error) {
 	stays := errors.As(err, &readError) && readError.state != ""
 	self.change(func(state *sidecarThreadState) {
 		state.follow = SidecarThreadReconnecting
+		if stays && readError.id != "" {
+			state.follow, state.linkErrorId = SidecarThreadEnded, readError.id
+		}
 		if !stays && self.began {
 			return
 		}
@@ -529,6 +635,10 @@ func (self *SidecarSessionThreadViewController) goOn(agentId string, applied *si
 		// what was missed is in the record by now
 		self.missed = true
 		self.open()
+		return
+	}
+	if applied.ended {
+		self.linkEnded(applied.linkErrorId)
 		return
 	}
 	if applied.closed {
@@ -557,6 +667,28 @@ func (self *SidecarSessionThreadViewController) goOn(agentId string, applied *si
 			self.applied(self.live.apply(events.events))
 		}
 		self.goOn(agentId, events)
+	})
+}
+
+// The link to another device ended for a reason that stays, until Refresh or the next
+// Start. Nothing that waited on the person can be answered.
+func (self *SidecarSessionThreadViewController) linkEnded(linkErrorId string) {
+	self.applied(self.live.lost())
+	// a link after this one tells all of it again
+	self.missed = true
+	self.change(func(state *sidecarThreadState) {
+		state.follow = SidecarThreadEnded
+		state.linkErrorId = linkErrorId
+	})
+}
+
+// The record has more now than when a page was read from it. Safe to call from any
+// goroutine.
+func (self *SidecarSessionThreadViewController) recordCame() {
+	self.do(func() {
+		if self.began && self.current().read.hidden == "" {
+			self.list.refresh(false)
+		}
 	})
 }
 
@@ -593,6 +725,7 @@ func (self *SidecarSessionThreadViewController) applied(changes *sidecarThreadCh
 		}
 	}
 	self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+	self.readAnswerDevices()
 }
 
 // Reads what is shown again with the network, once for each time the thread is

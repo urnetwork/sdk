@@ -23,8 +23,10 @@ func (self *sidecarMailCategoryState) canEditLogins() bool {
 	return self.category() != nil && self.current() && !self.busy() && self.vaultOpen() && self.book.secretsBlocked == ""
 }
 
+// A new login is for the category's address now, or, among the logins with no
+// category, for none.
 func (self *sidecarMailCategoryState) canAddLogin() bool {
-	return self.canEditLogins() && self.canManage() && self.category().currentAddress != ""
+	return self.canEditLogins() && (self.label == sidecarMailLoginsKey || self.canManage() && self.category().currentAddress != "")
 }
 
 // Opens the form of a login, or of a new one with "".
@@ -223,8 +225,9 @@ func (self *SidecarMailCategoryViewController) SaveLogin() {
 		change := &sidecarDeskLoginChange{entryId: form.entryId}
 		if form.entryId == "" {
 			name := strings.TrimSpace(draft.name)
-			address := form.address
-			change.address = &address
+			if address := form.address; address != "" {
+				change.address = &address
+			}
 			change.name = &name
 			change.url = &name
 		}

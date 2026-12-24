@@ -14,7 +14,7 @@ func TestSidecarFeedAgentsOfRefusesWhatItCannotPlace(t *testing.T) {
 	now := time.UnixMilli(100_000)
 	agents, err := sidecarFeedAgentsOf([]*sidecar.AgentListEntry{
 		{Name: "me", Person: true}, {Name: "gone", Retired: "2026-12-22T00:00:00Z"},
-		{Name: "fix", Host: "build1\nx", State: "working", Updated: "1970-01-01T00:01:00Z", Activity: "a\u202eb", Summary: "one\ntwo", SummaryAge: 40, Parent: "lead", Trusted: true},
+		{Name: "fix", Host: "build1\nx", State: "working", Updated: "1970-01-01T00:01:00Z", Activity: "a\u202eb", Task: "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", Summary: "one\ntwo", SummaryAge: 40, Parent: "lead", Trusted: true},
 		{Name: "odd", State: "dancing"},
 	}, 3, now)
 	if err != nil {
@@ -24,7 +24,7 @@ func TestSidecarFeedAgentsOfRefusesWhatItCannotPlace(t *testing.T) {
 		t.Fatalf("the agents: %+v", agents)
 	}
 	fix := agents.agents[0]
-	if fix.hostName != "build1 x" || fix.activity != "ab" || fix.summary != "one\ntwo" || fix.updatedMillis != 60_000 || fix.summaryAtMillis != 60_000 || !fix.trusted {
+	if fix.hostName != "build1 x" || fix.activity != `a\u{202E}b` || fix.task != "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645" || fix.summary != "one\ntwo" || fix.updatedMillis != 60_000 || fix.summaryAtMillis != 60_000 || !fix.trusted {
 		t.Errorf("one of them: %+v", fix)
 	}
 	if agents.agents[1].state != SidecarAgentStateUnknown {
@@ -44,7 +44,7 @@ func TestSidecarFeedAgentsOfRefusesWhatItCannotPlace(t *testing.T) {
 
 func TestSidecarFeedThreadsOfKeepWhoWroteWhat(t *testing.T) {
 	inbox := &sidecar.AgentPersonInbox{Threads: []*sidecar.AgentPersonThread{{Thread: "t", Latest: "1970-01-01T00:00:09Z", Messages: []*sidecar.AgentInboxMessage{
-		{Id: "1", Seq: 1, Kind: "message", From: "person", Trust: "person", FromVerified: true, To: "*", Body: "hello"},
+		{Id: "1", Seq: 1, Kind: "message", From: "person", Trust: "person", FromVerified: true, To: "*", Subject: "pay\u200cpal", Body: "hello\u200b\n\tyou"},
 		{Id: "2", Seq: 2, Kind: "ack", From: "fix", Trust: "member_run", FromVerified: true, To: "me"},
 		{Id: "3", Seq: 3, Kind: "message", From: "0f", Trust: "untrusted", To: "me", Withheld: true, Body: "never shown"},
 		{Id: "4", Seq: 4, Kind: "message", From: "x", Trust: "refused", To: "me"},
@@ -55,6 +55,9 @@ func TestSidecarFeedThreadsOfKeepWhoWroteWhat(t *testing.T) {
 		t.Fatalf("the threads: %+v, %v", threads, err)
 	}
 	first, second, third := threads[0].messages[0], threads[0].messages[1], threads[0].messages[2]
+	if first.subject != `pay\u{200C}pal` || first.body != "hello\\u{200B}\n\tyou" {
+		t.Errorf("its words are %q, %q", first.subject, first.body)
+	}
 	if !first.person || first.fromName != "" || first.toName != "" || first.createdMillis != 9000 {
 		t.Errorf("the person's: %+v", first)
 	}
@@ -71,7 +74,11 @@ func TestSidecarFeedThreadsOfKeepWhoWroteWhat(t *testing.T) {
 
 func TestSidecarFeedListenerReadsWhatTheCoreTells(t *testing.T) {
 	heard := []sidecarFeedMessage{}
-	listener := &sidecarFeedListener{heard: func(message sidecarFeedMessage) { heard = append(heard, message) }, changed: func() {}}
+	listener := &sidecarFeedListener{heard: func(message *sidecar.AgentThreadMessage) {
+		if shown, ok := sidecarFeedHeardMessageOf(message); ok {
+			heard = append(heard, shown)
+		}
+	}, changed: func() {}}
 	tell := func(message *sidecar.AgentThreadMessage) {
 		encoded, err := json.Marshal(message)
 		if err != nil {

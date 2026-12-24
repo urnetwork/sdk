@@ -285,6 +285,57 @@ func TestPageWorkerWaitsToOpenItsKeychain(t *testing.T) {
 	}
 }
 
+// A tab nobody used for a while: the idle time closes the Worker's keychain, and the page's next operation opens it.
+func TestPageOperationOpensAKeychainThatTheIdleTimeClosed(t *testing.T) {
+	testFakeIndexedDb(t)
+	database, err := openIndexedDb(indexedDbNetworkName(testDatabaseNamePrefix(t), sidecar.NewId()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyStore := newWebCryptoKeyStore(database)
+	settings := newPageSettings()
+	settings.KeychainSettings.AutoLockTimeout = 2 * time.Second
+	if err := applyPageServiceUrls(settings, testPageServiceUrls()); err != nil {
+		t.Fatal(err)
+	}
+	instance, err := sidecar.NewSidecarInstance(t.Context(), &sidecar.SidecarInstanceArgs{
+		Backend:  newIndexedDbStoreBackend(database),
+		KeyStore: keyStore,
+		Settings: settings,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer instance.Close()
+	local, _, err := newPageSidecar(t.Context(), &pageHost{instance: instance, keyStore: keyStore}, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	network := &pageNetwork{ctx: t.Context(), instance: instance, local: local}
+	await := func(state sidecar.SidecarInstanceState) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			now, _ := instance.State()
+			if now == state {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the keychain stayed %v", now)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	for range 2 {
+		if err := network.Ready(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		await(sidecar.SidecarInstanceOpen)
+		await(sidecar.SidecarInstanceLocked)
+	}
+}
+
 // Once enrolled, a later answer from one of the network's hosts naming another group stops the network: that answer is
 // refused through the api transport the Sidecar sends by, and every operation after answers update_browser, its
 // sign-out included, which would sign.

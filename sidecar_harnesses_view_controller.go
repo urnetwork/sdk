@@ -43,6 +43,17 @@ const (
 	SidecarHarnessNotOpen = "not_open"
 )
 
+// What keeps the person's own devices apart (SidecarHarnessesSnapshot.DevicesDeniedBy, SidecarHarnessRow.DeniedBy).
+const (
+	// the network can't do it yet: it isn't open there
+	SidecarHarnessDeniedByFeature = "enclaves_off"
+	// the network's access policy has no rule that allows it
+	SidecarHarnessDeniedByPolicy = "access_policy"
+	// one device's alone, never the whole list's: this device or the other is suspended, removed, tagged, read-only or
+	// no longer approved
+	SidecarHarnessDeniedByDevice = "device_not_standing"
+)
+
 // What the rows are limited to (SetFilter), "" for all.
 const (
 	SidecarHarnessFilterWorking = "working"
@@ -82,8 +93,12 @@ type SidecarHarnessAgentRow struct {
 	// a person's or a model's text
 	Name  string `json:"name"`
 	Model string `json:"model"`
+	// the model as every screen names it, "" where Model is
+	ModelName string `json:"model_name"`
 	// a SidecarHarnessAgent* value
 	Status string `json:"status"`
+	// the session it has open, "" for none
+	RunId string `json:"run_id"`
 }
 
 type SidecarHarnessAgentRowList struct {
@@ -106,8 +121,10 @@ type SidecarHarnessRow struct {
 	// a person's text, "" for none
 	Name string `json:"name"`
 	// a SidecarHarness* status
-	Status string                      `json:"status"`
-	Agents *SidecarHarnessAgentRowList `json:"agents"`
+	Status string `json:"status"`
+	// a SidecarHarnessDeniedBy* value where the network's setting is why it is denied, else ""
+	DeniedBy string                      `json:"denied_by"`
+	Agents   *SidecarHarnessAgentRowList `json:"agents"`
 }
 
 func (self *SidecarHarnessRow) rowKey() string {
@@ -165,6 +182,11 @@ type SidecarHarnessesSnapshot struct {
 	AwayCount    int `json:"away_count"`
 	// the enclaves are among them. When not, this build cannot list them
 	EnclavesListed bool `json:"enclaves_listed"`
+	// why none of the person's devices can be opened from here, "" for no such reason: a SidecarHarnessDeniedBy* value for
+	// a setting of the network, or SidecarUnlockUnsupported on a computer that has no unlock to ask the person for. With
+	// SidecarHarnessDeniedByFeature no device is in the rows, however many the person has. A screen says it in words, and
+	// offers to open none of them
+	DevicesDeniedBy string `json:"devices_denied_by"`
 
 	// what the rows are limited to: the words, and a SidecarHarnessFilter* value or ""
 	Query   string `json:"query"`
@@ -183,6 +205,8 @@ type SidecarHarnessesListener interface {
 type sidecarHarnessesAnswer struct {
 	rows           []*SidecarHarnessRow
 	enclavesListed bool
+	// see SidecarHarnessesSnapshot
+	devicesDeniedBy string
 	// the list is refused for this account now, so there are no rows. It is an answer, not an error: nothing of an
 	// earlier one stays
 	refused bool
@@ -242,7 +266,9 @@ type sidecarHarnessesFacts struct {
 	readyCount     int
 	awayCount      int
 	enclavesListed bool
-	refused        bool
+	// see SidecarHarnessesSnapshot
+	devicesDeniedBy string
+	refused         bool
 }
 
 type sidecarHarnessesState struct {
@@ -353,19 +379,20 @@ func (self *SidecarHarnessesViewController) GetSnapshotSince(version int64) *Sid
 	facts := &state.facts
 	key := state.key
 	snapshot := &SidecarHarnessesSnapshot{
-		Version:        nowVersion,
-		Read:           state.read.snapshot(),
-		Rows:           NewSidecarHarnessRowList(),
-		DeviceCount:    facts.deviceCount,
-		EnclaveCount:   facts.enclaveCount,
-		WorkingCount:   facts.workingCount,
-		ReadyCount:     facts.readyCount,
-		AwayCount:      facts.awayCount,
-		EnclavesListed: facts.enclavesListed,
-		Query:          state.query,
-		Filter:         state.filter,
-		NoMatch:        state.read.answered && state.window.empty() && 0 < facts.deviceCount+facts.enclaveCount,
-		Key:            &key,
+		Version:         nowVersion,
+		Read:            state.read.snapshot(),
+		Rows:            NewSidecarHarnessRowList(),
+		DeviceCount:     facts.deviceCount,
+		EnclaveCount:    facts.enclaveCount,
+		WorkingCount:    facts.workingCount,
+		ReadyCount:      facts.readyCount,
+		AwayCount:       facts.awayCount,
+		EnclavesListed:  facts.enclavesListed,
+		DevicesDeniedBy: facts.devicesDeniedBy,
+		Query:           state.query,
+		Filter:          state.filter,
+		NoMatch:         state.read.answered && state.window.empty() && 0 < facts.deviceCount+facts.enclaveCount,
+		Key:             &key,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	if facts.refused && snapshot.Read.State == SidecarReadEmpty {
@@ -559,7 +586,7 @@ func (self *SidecarHarnessRow) has(text string) bool {
 }
 
 func (self *sidecarHarnessesAnswer) facts() sidecarHarnessesFacts {
-	facts := sidecarHarnessesFacts{enclavesListed: self.enclavesListed, refused: self.refused}
+	facts := sidecarHarnessesFacts{enclavesListed: self.enclavesListed, devicesDeniedBy: self.devicesDeniedBy, refused: self.refused}
 	for _, row := range self.rows {
 		if row.Kind == SidecarHarnessEnclave {
 			facts.enclaveCount += 1

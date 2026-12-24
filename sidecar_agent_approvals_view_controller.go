@@ -17,6 +17,9 @@ import (
 )
 
 // The tunables of the agents' approvals.
+// The core's name of the action that a run's held result asks for, which has a page of its own.
+const sidecarDeliveryReview = "delivery_review"
+
 type sidecarAgentApprovalsSettings struct {
 	// The most requests shown, the newest. 50 whole texts are several screens; the rest are in Settings.
 	ShownCount int
@@ -32,6 +35,8 @@ func defaultSidecarAgentApprovalsSettings() *sidecarAgentApprovalsSettings {
 
 // One request, whole. Immutable.
 type SidecarAgentApproval struct {
+	// the approval's id as a run's thread names it (SidecarThreadItem's approval_id), without the "request:" of Detail.Key.
+	// Another text for a request that has no id, or one that another request has too: neither is decided here
 	Key string `json:"key"`
 	// rises when anything of it changes; Decide names it
 	Version int64 `json:"version"`
@@ -42,6 +47,11 @@ type SidecarAgentApproval struct {
 	Tainted bool `json:"tainted"`
 	// what is asked, as the decision signs it
 	Detail *SidecarApprovalDetail `json:"detail"`
+	// The member's other devices that can answer it, by name, the one added last first: to be named where this device
+	// may not decide it, never as one that is on now. At most three, or two and AnswerDevicesMore: or another of the
+	// person's devices. Empty where none is known, and then no device is named
+	AnswerDevices     *StringList `json:"answer_devices"`
+	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// a run's result that did not pass review, "" for none: it is read and decided on its own page
 	ReviewRunId string `json:"review_run_id"`
 	// the decision that is on its way, a SidecarDecision* value, "" for none
@@ -49,6 +59,8 @@ type SidecarAgentApproval struct {
 	// what came of the last one, a SidecarApprovalsOutcome* value, and the core's own line for one refused
 	OutcomeId   string `json:"outcome_id"`
 	OutcomeText string `json:"outcome_text"`
+	// see SidecarApprovalsSnapshot
+	OutcomePresenceId string `json:"outcome_presence_id"`
 }
 
 type SidecarAgentApprovalList struct {
@@ -82,6 +94,8 @@ type SidecarAgentApprovalsListener interface {
 // A request as it was read. Immutable.
 type sidecarAgentApprovalCard struct {
 	*sidecarApprovalCard
+	// what key answers, "" for the row's own key
+	bareId      string
 	agentId     string
 	runId       string
 	reviewRunId string
@@ -89,13 +103,14 @@ type sidecarAgentApprovalCard struct {
 }
 
 func (self *sidecarAgentApprovalCard) key() string {
-	return self.row.Key
+	return cmp.Or(self.bareId, self.row.Key)
 }
 
 // Whether both show a person the same.
 func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool {
 	return self.agentId == other.agentId && self.runId == other.runId && self.reviewRunId == other.reviewRunId &&
-		self.tainted == other.tainted && reflect.DeepEqual(&self.detail, &other.detail)
+		self.tainted == other.tainted && self.answerDevices.equal(other.answerDevices) &&
+		reflect.DeepEqual(&self.detail, &other.detail)
 }
 
 // Where the requests are. Safe for concurrent use.
@@ -115,6 +130,7 @@ type sidecarAgentApprovalEntry struct {
 	decidingId  string
 	outcomeId   string
 	outcomeText string
+	presenceId  string
 }
 
 type sidecarAgentApprovalsState struct {
@@ -219,8 +235,11 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	detail := self.card.detail
 	detail.Version = self.version
 	// every list is a new one: the app could write to it
-	detail.Fields = NewSidecarApprovalFieldList()
-	detail.Fields.addAll(self.card.detail.Fields.getAll()...)
+	detail.Fields = self.card.detail.Fields.copied()
+	detail.SupportFields = self.card.detail.SupportFields.copied()
+	detail.Reasons = self.card.detail.Reasons.copied()
+	detail.Warnings = self.card.detail.Warnings.copied()
+	detail.Meanings = self.card.detail.Meanings.copied()
 	detail.Flags = NewStringList()
 	detail.Flags.addAll(self.card.detail.Flags.getAll()...)
 	detail.Workers = NewSidecarApprovalWorkerList()
@@ -228,6 +247,7 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	for _, event := range self.card.detail.Events.getAll() {
 		shown := *event
 		shown.Version = self.version
+		shown.Warnings = event.Warnings.copied()
 		// the whole of a calendar write is decided here. Its events one by one are Settings'
 		shown.On = true
 		detail.Events.Add(&shown)
@@ -238,16 +258,20 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	detail.CanDeny = detail.CanDeny && isFree
 	detail.CanRevoke = false
 	return &SidecarAgentApproval{
-		Key:         self.card.key(),
-		Version:     self.version,
-		AgentId:     self.card.agentId,
-		RunId:       self.card.runId,
-		Tainted:     self.card.tainted,
-		Detail:      &detail,
-		ReviewRunId: self.card.reviewRunId,
-		DecidingId:  self.decidingId,
-		OutcomeId:   self.outcomeId,
-		OutcomeText: self.outcomeText,
+		Key:               self.card.key(),
+		Version:           self.version,
+		AgentId:           self.card.agentId,
+		RunId:             self.card.runId,
+		Tainted:           self.card.tainted,
+		Detail:            &detail,
+		AnswerDevices:     self.card.answerDevices.list(),
+		AnswerDevicesMore: self.card.answerDevices.more,
+		ReviewRunId:       self.card.reviewRunId,
+		DecidingId:        self.decidingId,
+		OutcomeId:         self.outcomeId,
+		OutcomeText:       self.outcomeText,
+
+		OutcomePresenceId: self.presenceId,
 	}
 }
 
@@ -267,10 +291,11 @@ func (self *SidecarAgentApprovalsViewController) Retry() {
 	})
 }
 
-// Decides the request of key as it was shown at version: a SidecarDecision* value it offers.
+// Decides the request of key as it was shown at version: a SidecarDecision* value it offers. A key that two rows could
+// mean decides neither, and one of a run's held result, which has a page of its own, decides nothing.
 func (self *SidecarAgentApprovalsViewController) Decide(key string, version int64, decision string) {
 	self.do(func() {
-		i := self.indexOf(key)
+		i := self.askedIndexOf(key)
 		if i < 0 {
 			return
 		}
@@ -282,6 +307,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			entry.decidingId = decision
 			entry.outcomeId = SidecarApprovalsOutcomeNone
 			entry.outcomeText = ""
+			entry.presenceId = ""
 		})
 		card := entry.card
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
@@ -302,6 +328,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			self.set(key, func(entry *sidecarAgentApprovalEntry) {
 				entry.outcomeId = answer.outcomeId
 				entry.outcomeText = answer.text
+				entry.presenceId = answer.presenceId
 				if answer.outcomeId != SidecarApprovalsOutcomeUnknown {
 					entry.decidingId = ""
 				}
@@ -313,6 +340,28 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			}
 		})
 	})
+}
+
+// The one request that key names by its approval id. -1 where none does, where another row has the same id, whatever it
+// is, and where the row is a held result's: what a person decides is never looked for among another kind.
+func (self *SidecarAgentApprovalsViewController) askedIndexOf(key string) int {
+	found := -1
+	for i, entry := range self.current().entries {
+		if key == "" || entry.card.detail.ApprovalId != key {
+			continue
+		}
+		if 0 <= found {
+			return -1
+		}
+		found = i
+	}
+	if 0 <= found {
+		detail := self.current().entries[found].card.detail
+		if detail.KindId != SidecarApprovalKindRequest || detail.ActionId == sidecarDeliveryReview {
+			return -1
+		}
+	}
+	return found
 }
 
 func (self *SidecarAgentApprovalsViewController) indexOf(key string) int {

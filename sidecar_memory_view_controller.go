@@ -41,7 +41,8 @@ const (
 	SidecarMemoryActEraseAll   = "erase_all"
 )
 
-// Why an act was not done (SidecarMemorySnapshot.FailedReason).
+// Why an act was not done (SidecarMemorySnapshot.FailedReason), beside
+// SidecarSaveNoKey and SidecarSaveNotConfirmed.
 const (
 	SidecarMemoryFailed  = "failed"
 	SidecarMemoryOffline = "offline"
@@ -52,6 +53,10 @@ const (
 	// the text is empty, or longer than the row's TextByteLimit
 	SidecarMemoryTextInvalid = "text_invalid"
 )
+
+// The memory is kept, and this device waits for another of the person's devices
+// before it can read it (SidecarMemorySnapshot.Read.ErrorId, with State failed).
+const SidecarMemoryWaitingForDevice = "waiting_for_device"
 
 // A remembered thing. Immutable.
 type SidecarMemoryRow struct {
@@ -117,6 +122,9 @@ type SidecarMemorySnapshot struct {
 	Revision string `json:"revision"`
 	// the acts are allowed now
 	CanAct bool `json:"can_act"`
+	// the person has nothing on any device yet that could keep a memory: leave
+	// the switch out until their first record makes it
+	NoVault bool `json:"no_vault"`
 	// the act under way, a SidecarMemoryAct* value or "", and its row or ""
 	Act    string `json:"act"`
 	ActKey string `json:"act_key"`
@@ -138,6 +146,8 @@ type sidecarMemoryAnswer struct {
 	// names this content of this vault: another one after every change
 	revision string
 	enabled  bool
+	// no device of the member made their vault yet: nothing is remembered, and no change can be kept
+	noVault bool
 	// the oldest first
 	rows []*SidecarMemoryRow
 }
@@ -159,6 +169,8 @@ type sidecarMemoryEdit struct {
 	text      string
 	eraseKey  string
 	eraseAll  bool
+	// set by the source: the person was asked for the browser's key for it
+	asked bool
 }
 
 // Where the memory is. Both answer what is remembered after them, off the view's
@@ -174,6 +186,7 @@ var errSidecarMemoryChanged = errors.New("the memory changed since it was shown"
 type sidecarMemoryFacts struct {
 	revision        string
 	enabled         bool
+	noVault         bool
 	preferenceCount int
 	successCount    int
 	repairCount     int
@@ -296,6 +309,7 @@ func (self *SidecarMemoryViewController) GetSnapshotSince(version int64) *Sideca
 		NoMatch:         state.read.answered && state.window.empty() && 0 < state.facts.count(),
 		Revision:        state.facts.revision,
 		CanAct:          state.canAct(),
+		NoVault:         state.facts.noVault,
 		Act:             state.act,
 		ActKey:          state.actKey,
 		FailedAct:       state.failedAct,
@@ -449,7 +463,7 @@ func (self *SidecarMemoryViewController) beginRow(id string, key string, version
 }
 
 func (self *sidecarMemoryState) canAct() bool {
-	return self.act == "" && self.read.answered && !self.read.offline
+	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.noVault
 }
 
 // Sends an act, one at a time: a second one while the first is under way does
@@ -474,7 +488,8 @@ func (self *SidecarMemoryViewController) begin(act *sidecarMemoryAct) {
 }
 
 // Makes an act. When its answer is an error, the memory now says whether it was
-// made all the same, and whether it may be made again.
+// made all the same, and whether it may be made again, which it isn't once the
+// person was asked for their key: one press asks at most once.
 func (self *SidecarMemoryViewController) make(ctx context.Context, act *sidecarMemoryAct) (*sidecarMemoryAnswer, error) {
 	answer, err := self.source.edit(ctx, &act.edit)
 	if err == nil {
@@ -486,9 +501,9 @@ func (self *SidecarMemoryViewController) make(ctx context.Context, act *sidecarM
 		return nil, err
 	case act.isDone(now):
 		return now, nil
-	case now.revision == act.edit.revision:
+	case now.revision == act.edit.revision, sidecarSaveKeyReason(err) != "":
 		return now, err
-	case !act.isAsShown(now):
+	case act.edit.asked, !act.isAsShown(now):
 		return now, errSidecarMemoryChanged
 	}
 	edit := act.edit
@@ -542,6 +557,9 @@ func (self *SidecarMemoryViewController) fail(act string, key string, reason str
 }
 
 func sidecarMemoryFailedReason(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var readError *sidecarReadError
 	switch {
 	case errors.Is(err, errSidecarMemoryChanged):
@@ -555,7 +573,7 @@ func sidecarMemoryFailedReason(err error) string {
 }
 
 func (self *sidecarMemoryAnswer) facts() sidecarMemoryFacts {
-	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled}
+	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled, noVault: self.noVault}
 	for _, row := range self.rows {
 		switch row.Kind {
 		case SidecarMemoryPreference:

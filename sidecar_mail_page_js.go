@@ -106,6 +106,12 @@ func (self *Sidecar) mailOutboxOf(api *Api, source sidecarMailOutboxSource) *sid
 	return outbox
 }
 
+// Nothing in the page's Worker finishes a send or an address once it is approved:
+// the person presses again.
+func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
+	return nil
+}
+
 // See sidecarMailDeskSource. Only a device that holds the gate can finish what a
 // person approves, and the page's is not asked to.
 func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {
@@ -137,6 +143,21 @@ const sidecarMailHasTools = false
 // What a login holds, its codes among them, stays in the key origin: ur.io's own
 // script, which whoever serves the page can change, never has it (§18.8).
 const sidecarMailSecretsBlocked = SidecarMailSecretsInApp
+
+// See sidecarMailCategorySource.
+func (self *sidecarMailOwnerSource) unlocksItself() bool {
+	return false
+}
+
+// No daemon holds a vault for the page.
+func (self *sidecarMailOwnerSource) askSecret(ctx context.Context, entryId string, secret string) (*sidecarDeskSecret, error) {
+	return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
+}
+
+// See sidecarMailCategorySource.
+func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
+	return sidecarMailRefusalOf(errSidecarMailNotLanded("change a login's password"))
+}
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {

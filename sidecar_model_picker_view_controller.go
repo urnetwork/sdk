@@ -524,7 +524,7 @@ func sidecarModelMatches(entry *sidecar.InferPickerRow, query string) bool {
 	said := []string{entry.Name, entry.Id}
 	for _, member := range []*sidecar.InferModelsEntry{entry.Worker, entry.Mentor} {
 		if member != nil {
-			said = append(said, member.Alias, member.Provider, sidecarModelProviderName(member.Provider))
+			said = append(said, member.Alias, member.Provider, sidecarModelProviderName(member.Provider), sidecarModelShownName(member, ""))
 		}
 	}
 	text := strings.ToLower(strings.Join(said, "\n"))
@@ -943,6 +943,9 @@ func (self *SidecarModelPickerViewController) setRemoving(name string, on bool) 
 
 // What an act's error says. A rule refuses before anything changed.
 func sidecarModelErrorOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	switch {
 	case sidecarIsOffline(err):
 		return SidecarModelErrorOffline

@@ -50,6 +50,11 @@ type testImportSource struct {
 
 	reviewCount int
 	acted       []string
+	closes      int
+}
+
+func (self *testImportSource) close() {
+	self.set(func(source *testImportSource) { source.closes += 1 })
 }
 
 func (self *testImportSource) set(set func(source *testImportSource)) {
@@ -330,5 +335,21 @@ func TestImportCostsLittle(t *testing.T) {
 		connect.AssertEqual(t, true, slices.IsSortedFunc(held, func(a *SidecarProgramImportAgent, b *SidecarProgramImportAgent) int {
 			return strings.Compare(a.Name, b.Name)
 		}))
+	})
+}
+
+// A hidden view keeps the file it opened, and one that closed lets it go.
+func TestImportLetsItsFileGoWhenItCloses(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testImportSource{}
+		app := newTestImportApp(t, ownerCtx, source)
+		app.vc.Start()
+		app.settle()
+		app.vc.Stop()
+		app.settle()
+		connect.AssertEqual(t, 0, source.closes)
+		app.vc.Close()
+		testReviewSettle()
+		connect.AssertEqual(t, 1, source.closes)
 	})
 }

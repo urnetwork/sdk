@@ -98,14 +98,30 @@ const (
 	SidecarApprovalFieldProposal = "proposal"
 	// true for a request a run filed after it read outside content
 	SidecarApprovalFieldTainted = "tainted"
+	// what only a note holds (SidecarApprovalNoteValue): an address, and a link
+	// found in a text
+	SidecarApprovalFieldAddress = "address"
+	SidecarApprovalFieldUrl     = "url"
 )
 
 // One line of an item. A value is as its core or its writer gave it: shown,
 // never followed.
 type SidecarApprovalField struct {
-	// a SidecarApprovalField* value
+	// a SidecarApprovalField* value, one this app does not know, or "" for a
+	// line the core has no id for
 	LabelId string `json:"label_id"`
-	Text    string `json:"text"`
+	// what the line is called in English where the app has no label for LabelId
+	Name string `json:"name"`
+	// the values, each to be written as its kind is (SidecarApprovalValue*);
+	// empty for a line that is its Text alone
+	Values *SidecarApprovalNoteValueList `json:"values"`
+	// the whole line, the values in English
+	Text string `json:"text"`
+	// what an agent or somebody else wrote, which keeps the page's mark for it
+	Outside bool `json:"outside"`
+	// which entry of several the line belongs to, from 1: the second file's
+	// path; 0 where there is one
+	EntryNumber int64 `json:"entry_number"`
 	// what a change replaces: Changes says whether it does, since either can be
 	// empty
 	Before  string `json:"before"`
@@ -133,8 +149,9 @@ type SidecarApprovalEvent struct {
 	OperationId string                    `json:"operation_id"`
 	Title       string                    `json:"title"`
 	Fields      *SidecarApprovalFieldList `json:"fields"`
-	// what this device warns of
-	Flags *StringList `json:"flags"`
+	// what this device warns of, and the English of it alone
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	Flags    *StringList              `json:"flags"`
 }
 
 type SidecarApprovalEventList struct {
@@ -178,6 +195,10 @@ type SidecarApprovalRow struct {
 	ActionId string `json:"action_id"`
 	// the device it is about, "" where this device has no name for it
 	DeviceName string `json:"device_name"`
+	// what it is about in a few words: a record's name, an address, an event's
+	// title. Somebody's own words, whole, never ours: an app cuts and isolates
+	// them. "" for none
+	Subject string `json:"subject"`
 	// 0 for no time
 	AtMillis int64 `json:"at_millis"`
 	// a calendar write's events
@@ -186,6 +207,8 @@ type SidecarApprovalRow struct {
 	Refused bool `json:"refused"`
 	// this device decides it
 	CanDecide bool `json:"can_decide"`
+	// why another of the person's devices decides it; see SidecarApprovalDetail
+	ElsewhereId string `json:"elsewhere_id"`
 
 	// its place: a device's admission or alarm before a request, and a request
 	// before someone's asking for access
@@ -237,23 +260,42 @@ type SidecarApprovalDetail struct {
 	ClaimedDeviceName  string `json:"claimed_device_name"`
 	ClaimedMemberEmail string `json:"claimed_member_email"`
 	ClaimedMemberMine  bool   `json:"claimed_member_mine"`
-	AtMillis           int64  `json:"at_millis"`
+	// the row's
+	Subject  string `json:"subject"`
+	AtMillis int64  `json:"at_millis"`
 	// the number to compare with the other device's, in lines of four groups; ""
 	// for none
 	SafetyNumber string `json:"safety_number"`
 	// the act as the core built it, whole, with the agent's words under their own
-	// heading: untrusted
+	// heading, in English: untrusted. An app draws it beside the rest unless Worded
 	Text string `json:"text"`
+	// Meanings, Fields, SupportFields, Warnings, Reasons and Events hold all that
+	// Text does, and this app has words for every id in them: no Text is drawn.
+	// False is always safe: an unfinished kind, an older ur, an id of a later one
+	Worded bool `json:"worded"`
 	// a template covers this many acts; 1 for one act, 0 for no count
 	UseCount int64 `json:"use_count"`
 	Template bool  `json:"template"`
 	// why this device takes no approval of it, "" for none
-	RefusedText string                     `json:"refused_text"`
-	Fields      *SidecarApprovalFieldList  `json:"fields"`
-	Flags       *StringList                `json:"flags"`
-	Events      *SidecarApprovalEventList  `json:"events"`
-	OnCount     int64                      `json:"on_count"`
-	Workers     *SidecarApprovalWorkerList `json:"workers"`
+	RefusedText string `json:"refused_text"`
+	// its answer needs this device's presence key, and why that can't sign: a SidecarPresenceKey* value. Another of the
+	// person's devices decides it, so this one offers nothing. "" where this one decides
+	ElsewhereId string `json:"elsewhere_id"`
+	// why this device takes no approval of it, shown where Approve would be;
+	// empty for none
+	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what approving does, a sentence each, under the request's name; empty where
+	// the name says it
+	Meanings *SidecarApprovalNoteList  `json:"meanings"`
+	Fields   *SidecarApprovalFieldList `json:"fields"`
+	// what only support asks for: ids and hashes, drawn last
+	SupportFields *SidecarApprovalFieldList `json:"support_fields"`
+	// what this device warns of, and the English of it alone
+	Warnings *SidecarApprovalNoteList   `json:"warnings"`
+	Flags    *StringList                `json:"flags"`
+	Events   *SidecarApprovalEventList  `json:"events"`
+	OnCount  int64                      `json:"on_count"`
+	Workers  *SidecarApprovalWorkerList `json:"workers"`
 	// a revocation asks for the person's fingerprint or key
 	AsksPresence bool `json:"asks_presence"`
 	// a device is let in only once the person says they compared the number
@@ -284,6 +326,9 @@ type SidecarApprovalsSnapshot struct {
 	OutcomeId string `json:"outcome_id"`
 	// the core's own line, for one that was refused
 	OutcomeText string `json:"outcome_text"`
+	// why the person's check did not pass, for SidecarApprovalsOutcomePresence: a SidecarPresenceKey* value, "" where
+	// the app's signer does not say
+	OutcomePresenceId string `json:"outcome_presence_id"`
 }
 
 // One item as the source gives it. Immutable.
@@ -294,6 +339,8 @@ type sidecarApprovalCard struct {
 	eventIndexes []int64
 	// what the source decides it by
 	proof any
+	// an agent's request: the names of the devices that can answer it (sidecarAnswerDevicesOf)
+	answerDevices sidecarAnswerDevices
 }
 
 // Each kind's place: what is about who may enter comes before what an agent
@@ -313,6 +360,8 @@ type sidecarApprovalAnswer struct {
 	// a SidecarApprovalsOutcome* value
 	outcomeId string
 	text      string
+	// a SidecarPresenceKey* value, "" for none
+	presenceId string
 }
 
 // Where the controller reads and decides. Safe for concurrent use.
@@ -375,13 +424,14 @@ type sidecarApprovalsViewState struct {
 
 	open *sidecarApprovalCard
 	// the version of what is shown of it, and its events that go
-	openVersion int64
-	compared    bool
-	onIndexes   []int64
-	closedId    string
-	decidingId  string
-	outcomeId   string
-	outcomeText string
+	openVersion       int64
+	compared          bool
+	onIndexes         []int64
+	closedId          string
+	decidingId        string
+	outcomeId         string
+	outcomeText       string
+	outcomePresenceId string
 }
 
 // Without what the request says of its device, which no decision is about.
@@ -505,6 +555,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
 			state.outcomeText = ""
+			state.outcomePresenceId = ""
 			card := state.cards[key]
 			if card == nil {
 				// it left as the person touched it
@@ -585,6 +636,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 			state.decidingId = decision
 			state.outcomeId = SidecarApprovalsOutcomeNone
 			state.outcomeText = ""
+			state.outcomePresenceId = ""
 		})
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
 			return self.source.decide(ctx, card, decision, eventIndexes)
@@ -596,6 +648,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 				state.decidingId = ""
 				state.outcomeId = answer.outcomeId
 				state.outcomeText = answer.text
+				state.outcomePresenceId = answer.presenceId
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
 					// there is nothing left to decide here, or it must be read again first
@@ -616,6 +669,7 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
 			state.outcomeText = ""
+			state.outcomePresenceId = ""
 			state.closedId = SidecarApprovalsClosedNone
 		})
 	})
@@ -649,12 +703,16 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 	}
 	detail := self.open.detail
 	detail.Version = self.openVersion
-	detail.Fields = NewSidecarApprovalFieldList()
-	detail.Fields.addAll(self.open.detail.Fields.getAll()...)
+	detail.Fields = self.open.detail.Fields.copied()
+	detail.SupportFields = self.open.detail.SupportFields.copied()
+	detail.Reasons = self.open.detail.Reasons.copied()
+	detail.Warnings = self.open.detail.Warnings.copied()
+	detail.Meanings = self.open.detail.Meanings.copied()
 	detail.Events = NewSidecarApprovalEventList()
 	for _, event := range self.open.detail.Events.getAll() {
 		shown := *event
 		shown.Version = self.openVersion
+		shown.Warnings = event.Warnings.copied()
 		shown.On = slices.Contains(self.onIndexes, event.Index)
 		detail.Events.Add(&shown)
 	}
@@ -691,6 +749,8 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		DecidingId:  state.decidingId,
 		OutcomeId:   state.outcomeId,
 		OutcomeText: state.outcomeText,
+
+		OutcomePresenceId: state.outcomePresenceId,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

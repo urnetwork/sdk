@@ -857,11 +857,16 @@ func (self *sidecarMailIndexerState) owner() bool {
 
 // The ways, and the read they are of.
 func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) {
+	read = self.allowRead
+	if self.ask() == SidecarBurnerAskAdmin && read.hidden == SidecarReadNotAllowed {
+		// the page tells this member whom to ask, which says why already
+		read = sidecarRead{answered: true}
+	}
 	switch {
 	case self.standing() != SidecarMailIndexerNone:
 		return nil, sidecarRead{}
-	case !self.allowRead.answered:
-		return nil, self.allowRead
+	case !read.answered:
+		return nil, read
 	case self.book == nil:
 		return nil, self.bookRead
 	case self.book.misses(sidecarDeskPartPlace):
@@ -890,7 +895,7 @@ func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) 
 	if community && self.ask() == SidecarBurnerAskSetUp && self.owner() {
 		ids = append(ids, SidecarMailIndexerMove)
 	}
-	return ids, self.allowRead
+	return ids, read
 }
 
 func (self *sidecarMailIndexerState) reserveOf(enclaveId string) (reserve *sidecarDeskReserve, known bool) {
