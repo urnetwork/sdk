@@ -9,8 +9,10 @@ package sdk
 // Nothing here is logged.
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -67,10 +69,13 @@ func (self *sidecarMailCoreBackend) dropDraft(ctx context.Context, id sidecar.Id
 
 type sidecarControlMailDraftsParams struct {
 	Network string `json:"network,omitempty"`
+	// the drafts the answer before named and did not hold, none for the first call
+	Ids []sidecar.Id `json:"ids,omitempty"`
 }
 
 type sidecarControlMailDraftsReply struct {
 	Drafts []*sidecar.MailDraft `json:"drafts"`
+	Rest   []sidecar.Id         `json:"rest,omitempty"`
 }
 
 type sidecarControlMailKeepDraftParams struct {
@@ -88,12 +93,35 @@ type sidecarControlMailDropDraftParams struct {
 }
 
 // See sidecarMailDraftBackend: the daemon's mail.drafts, for the person's own app.
+// An answer holds as many as fit it, and names the others, which the next call
+// asks for.
 func (self *sidecarMailRemoteBackend) drafts(ctx context.Context) ([]*sidecar.MailDraft, error) {
-	reply := &sidecarControlMailDraftsReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodMailDrafts, &sidecarControlMailDraftsParams{Network: self.network()}, false, reply); err != nil {
-		return nil, sidecarMailRemoteErr(err, "read drafts through its daemon")
+	drafts := []*sidecar.MailDraft{}
+	params := &sidecarControlMailDraftsParams{Network: self.network()}
+	for {
+		reply := &sidecarControlMailDraftsReply{}
+		if err := self.remote.call(ctx, sidecarControlMethodMailDrafts, params, false, reply); err != nil {
+			return nil, sidecarMailRemoteErr(err, "read drafts through its daemon")
+		}
+		for _, draft := range reply.Drafts {
+			if draft != nil {
+				drafts = append(drafts, draft)
+			}
+		}
+		if len(reply.Rest) == 0 {
+			break
+		}
+		if params.Ids != nil && len(params.Ids) <= len(reply.Rest) {
+			// a part that names as many again would never end
+			return nil, sidecarMailRemoteErr(errors.New("drafts without an end"), "read drafts through its daemon")
+		}
+		params.Ids = reply.Rest
 	}
-	return reply.Drafts, nil
+	// one that was kept again between two parts is now the first
+	slices.SortStableFunc(drafts, func(a *sidecar.MailDraft, b *sidecar.MailDraft) int {
+		return cmp.Compare(b.UpdatedMillis, a.UpdatedMillis)
+	})
+	return drafts, nil
 }
 
 // See sidecarMailDraftBackend: the daemon's mail.keep_draft, alike.

@@ -320,6 +320,48 @@ func TestMailDraftCrossesWhole(t *testing.T) {
 	}
 }
 
+// Drafts that come in two parts are read to the end: one that was kept again in between is there once, as it is now and
+// first, and one that went is not. A daemon that never ends is not asked for ever.
+func TestMailDraftsComeInParts(t *testing.T) {
+	draftOf := func(text string, updatedMillis int64) *sidecar.MailDraft {
+		return &sidecar.MailDraft{Id: sidecar.NewId(), Text: text, UpdatedMillis: updatedMillis}
+	}
+	newest, middle, gone, oldest := draftOf("newest", 40), draftOf("middle", 30), draftOf("gone", 20), draftOf("oldest", 10)
+	asked := [][]sidecar.Id{}
+	endless := false
+	backend := &sidecarMailRemoteBackend{remote: &testMailDraftDaemon{answer: func(method string, params any, reply any) error {
+		ids := params.(*sidecarControlMailDraftsParams).Ids
+		asked = append(asked, ids)
+		answer := &sidecarControlMailDraftsReply{}
+		if len(ids) == 0 {
+			answer.Drafts, answer.Rest = []*sidecar.MailDraft{newest, nil, middle}, []sidecar.Id{gone.Id, oldest.Id}
+		} else if endless {
+			answer.Rest = ids
+		} else {
+			again := *oldest
+			again.Text, again.UpdatedMillis = "again", 50
+			answer.Drafts = []*sidecar.MailDraft{&again}
+		}
+		encoded, err := json.Marshal(answer)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(encoded, reply)
+	}}}
+	drafts, err := backend.drafts(t.Context())
+	texts := []string{}
+	for _, draft := range drafts {
+		texts = append(texts, draft.Text)
+	}
+	if err != nil || strings.Join(texts, " ") != "again newest middle" || len(asked) != 2 || !slices.Equal(asked[1], []sidecar.Id{gone.Id, oldest.Id}) {
+		t.Errorf("the drafts are %q after %v: %v", texts, asked, err)
+	}
+	asked, endless = nil, true
+	if drafts, err := backend.drafts(t.Context()); err == nil || len(asked) != 2 {
+		t.Errorf("without an end it has %d drafts after %d calls: %v", len(drafts), len(asked), err)
+	}
+}
+
 // ur daemon's draft methods, as answer answers them.
 type testMailDraftDaemon struct {
 	sidecarBackend
