@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
@@ -65,14 +67,19 @@ func requireSidecarRecoveryUnlockRefusal(t *testing.T, result *SidecarResult, co
 	}
 }
 
-// A local app sidecar whose recorded network's key store item is lost: opened under the network's own instance
-// name, as an app opens each network, recorded, closed, its store wiped, and opened again at keystore_lost.
+// A local app sidecar whose recorded network's key store item is lost: opened under the instance name of the person
+// signed in, as an app opens each, recorded, closed, its store wiped, and opened again at keystore_lost.
 func newTestSidecarRecoveryUnlockWorld(t *testing.T) (*testSidecarWorld, *Sidecar) {
 	t.Helper()
 	world := newTestSidecarWorld(t)
-	networkId := sidecar.NewId()
+	networkId, memberId := sidecar.NewId(), sidecar.NewId()
+	instance := sidecar.SidecarInstanceForMember(networkId, memberId)
+	state := NewAsyncLocalState(t.TempDir())
+	t.Cleanup(state.Close)
+	world.space.asyncLocalState = state
+	signInTestSidecarWorld(t, world, networkId, memberId.String())
 	settings := DefaultSidecarSettings()
-	settings.Instance = sidecar.SidecarInstanceForNetwork(networkId)
+	settings.Instance = instance
 	first := world.openWith(t, settings, &sidecarLocalOptions{})
 	awaitTestSidecarState(t, first, sidecar.SidecarStateUnenrolled, "")
 	record := sidecar.SidecarNetworkRecord{
@@ -88,10 +95,40 @@ func newTestSidecarRecoveryUnlockWorld(t *testing.T) (*testSidecarWorld, *Sideca
 	world.keyStore.lose()
 
 	settings = DefaultSidecarSettings()
-	settings.Instance = sidecar.SidecarInstanceForNetwork(networkId)
+	settings.Instance = instance
 	second := world.openWith(t, settings, &sidecarLocalOptions{})
 	awaitTestSidecarState(t, second, sidecar.SidecarStateUnenrolled, sidecar.SidecarReasonKeystoreLost)
 	return world, second
+}
+
+// The app of the world is signed in as memberId of a team, "" for a sign-in that names nobody.
+func signInTestSidecarWorld(t *testing.T, world *testSidecarWorld, networkId sidecar.Id, memberId string) {
+	t.Helper()
+	byJwt := credentialTestJwt(t, gojwt.MapClaims{"network_id": networkId.String(), "user_id": sidecar.NewId().String(), "member_id": memberId})
+	if err := world.space.GetAsyncLocalState().GetLocalState().SetByJwt(byJwt); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The core is told who is signed in as the person asks, and refuses anybody but the one whose instance this is before it
+// parses a word (whose the state is inside, the core's own tests prove).
+func TestUnlockWithRecoveryCodeIsForThePersonSignedIn(t *testing.T) {
+	world, local := newTestSidecarRecoveryUnlockWorld(t)
+	networkId, memberId := sidecarSignedInPerson(world.space)
+	before := world.stateFiles(t)
+	for _, c := range []struct {
+		memberId string
+		code     string
+	}{
+		{memberId: sidecar.NewId().String(), code: SidecarCodeRecoveryUnlockUnavailable},
+		{memberId: "", code: SidecarCodeRecoveryUnlockUnavailable},
+		{memberId: memberId.String(), code: SidecarCodeRecoveryWords},
+	} {
+		signInTestSidecarWorld(t, world, networkId, c.memberId)
+		result := testSidecarUnlockWithRecoveryCode(t, local, []byte("synthetic invalid recovery entry"))
+		requireSidecarRecoveryUnlockRefusal(t, result, c.code, nil)
+	}
+	requireSameTestStateFiles(t, before, world.stateFiles(t))
 }
 
 // Through the real core: a bad word, a bad checksum, a valid code for a network whose keychain is gone, and a store

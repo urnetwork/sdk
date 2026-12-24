@@ -292,7 +292,10 @@ func (self *sidecarMailPages) readMail(ctx context.Context, cursor string, limit
 		limit:    limit,
 	}
 	if self.scope.address != "" {
+		// one address of a category is less than its label, and the source adds up
+		// what it is given
 		request.addresses = []string{self.scope.address}
+		request.category = ""
 	}
 	page, err := self.source.readMail(ctx, request)
 	if err != nil {

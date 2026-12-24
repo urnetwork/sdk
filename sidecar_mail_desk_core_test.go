@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -43,6 +44,29 @@ func TestMailDeskCursorIsTheCores(t *testing.T) {
 func TestMailHostDisclosureIsTheCores(t *testing.T) {
 	if sidecarMailHostDisclosure != sidecar.DnsCustomHostWeakDisclosure {
 		t.Fatal("the disclosure changed: the apps' own words, and their id, change with it")
+	}
+}
+
+// A code that a login makes never gets to the home, whatever the source answers,
+// and one that arrived by mail does (B1, UI-90).
+func TestMailDeskGivesTheHomeMailedCodesAlone(t *testing.T) {
+	backend := newTestMailReadBackend()
+	entryId := newId([16]byte{0x21})
+	ends := time.Now().Add(time.Hour).UnixMilli()
+	backend.codesAnswer = []*SidecarOneTimeCode{
+		{Code: "418207", Source: sidecarOneTimeCodeSourceVault, EntryId: entryId, ExpiresMillis: ends},
+		{Code: "418208", Source: sidecarOneTimeCodeSourceMail, EntryId: entryId, ExpiresMillis: ends},
+		{Code: "482913", Source: sidecarOneTimeCodeSourceMail, Address: "x@otter-52.net.example", TimeMillis: 7},
+	}
+	source := newTestMailOwnerSource(t, backend)
+	codes, err := source.readMailedCodes(t.Context(), 0)
+	if err != nil || len(codes) != 1 || *codes[0] != (sidecarDeskMailedCode{code: "482913", address: "x@otter-52.net.example", timeMillis: 7}) {
+		t.Fatalf("the home gets %d codes, %v", len(codes), err)
+	}
+	// it is its login's, for a person who unlocked
+	secret, err := source.readSecret(t.Context(), entryId.String(), SidecarMailSecretCode)
+	if err != nil || secret.text != "418207" || secret.expiresMillis != ends {
+		t.Fatalf("the login's code is not its own: %v", err)
 	}
 }
 

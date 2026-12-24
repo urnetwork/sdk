@@ -11,15 +11,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	"github.com/urnetwork/sidecar"
-)
-
-// sidecar_harness.go's, which no page has.
-var (
-	errSidecarHarnessRequest = errors.New("harness: the request is malformed")
-	errSidecarHarnessAgent   = errors.New("harness: no such agent is open")
 )
 
 // Gives a page's Sidecar the Worker's remote control, before a thread is opened by

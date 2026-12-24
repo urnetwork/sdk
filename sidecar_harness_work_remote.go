@@ -15,6 +15,38 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// Work opens the view for a pair returned by Agents. Reopened live runs
+// use their recovered state. The view never follows an agent to a different run.
+func (self *SidecarHarness) Work(agentId, runId string) (*SidecarHarnessWork, error) {
+	return traceWithReturnError(func() (*SidecarHarnessWork, error) {
+		agent, run, err := sidecarHarnessWorkIds(agentId, runId)
+		if err != nil {
+			return nil, err
+		}
+		work := &SidecarHarnessWork{ctx: self.ctx(), harness: self.harness, clock: self.clock, agentId: agent, runId: run}
+		if self.args != nil && self.args.harnessWorkCtx != nil {
+			work.ctx = self.args.harnessWorkCtx
+			work.ownerClosed = self.args.harnessWorkClosed
+		}
+		if self.harness == nil {
+			work.remote = &sidecarHarnessWorkRemote{
+				backend: self.remote(), network: self.network(), settings: self.settings, agentId: agent, runId: run,
+			}
+		}
+		return work.opened()
+	})
+}
+
+// The work of a run that the bot's harness has: SidecarHarness.Work of the one that
+// the app opened, unavailable before it has.
+func (self *Sidecar) harnessWork(agentId string, runId string) (*SidecarHarnessWork, error) {
+	harness := self.botHarness()
+	if harness == nil {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	return harness.Work(agentId, runId)
+}
+
 // One run's work in the daemon.
 type sidecarHarnessWorkRemote struct {
 	backend  sidecarBackend
@@ -82,8 +114,8 @@ type sidecarControlHarnessWorkEarlierParams struct {
 
 const sidecarControlMethodHarnessWorkEarlier = "harness.work.earlier"
 
-func (self *sidecarHarnessWorkRemote) earlierGoals(ctx context.Context, before uint64) (*sidecar.HarnessWorkEarlierReply, error) {
-	page := &sidecar.HarnessWorkEarlierReply{}
+func (self *sidecarHarnessWorkRemote) earlierGoals(ctx context.Context, before uint64) (*sidecarHarnessWorkEarlier, error) {
+	page := &sidecarHarnessWorkEarlier{}
 	params := &sidecarControlHarnessWorkEarlierParams{Network: self.network, Agent: self.agentId, Run: self.runId, Before: before}
 	if err := sidecarRemoteCall(ctx, self.backend, sidecarControlMethodHarnessWorkEarlier, params, true, page); err != nil {
 		return nil, sidecarHarnessWorkError(err)
@@ -93,16 +125,16 @@ func (self *sidecarHarnessWorkRemote) earlierGoals(ctx context.Context, before u
 
 // Follows the run on a session of its own: the state now, which the caller waits for, then each newer one, then that
 // the agent closed. The daemon sets the pace.
-func (self *SidecarHarnessWork) subscribeRemote(listener SidecarHarnessWorkListener) (Sub, error) {
+func (self *sidecarHarnessWorkRemote) subscribe(work *SidecarHarnessWork, listener SidecarHarnessWorkListener) (Sub, error) {
 	if listener == nil {
 		return nil, errSidecarHarnessRequest
 	}
-	if err := self.check(); err != nil {
+	if err := work.check(); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(self.ctx)
-	session := newSidecarRemoteSession(self.remote.backend)
-	first, err := self.remote.next(ctx, session, 0)
+	ctx, cancel := context.WithCancel(work.ctx)
+	session := newSidecarRemoteSession(self.backend)
+	first, err := self.next(ctx, session, 0)
 	if err == nil && first.State == nil {
 		err = errSidecarHarnessRequest
 	}
@@ -120,7 +152,7 @@ func (self *SidecarHarnessWork) subscribeRemote(listener SidecarHarnessWorkListe
 		defer session.close()
 		// a callback's panic can hold private report text
 		_ = trace(func() {
-			self.followRemote(ctx, listener, session, first)
+			self.follow(ctx, work, listener, session, first)
 		})
 	}()
 	return newSub(cancel), nil
@@ -142,10 +174,10 @@ func (self *sidecarHarnessWorkRemote) next(ctx context.Context, session *sidecar
 	return reply, nil
 }
 
-func (self *SidecarHarnessWork) followRemote(ctx context.Context, listener SidecarHarnessWorkListener, session *sidecarRemoteSession,
-	reply *sidecar.HarnessWorkStateReply) {
+func (self *sidecarHarnessWorkRemote) follow(ctx context.Context, work *SidecarHarnessWork, listener SidecarHarnessWorkListener,
+	session *sidecarRemoteSession, reply *sidecar.HarnessWorkStateReply) {
 	deliver := func(value any) bool {
-		encoded, err := self.json(value)
+		encoded, err := work.json(value)
 		if err != nil || ctx.Err() != nil {
 			return false
 		}
@@ -168,7 +200,7 @@ func (self *SidecarHarnessWork) followRemote(ctx context.Context, listener Sidec
 			})
 			return
 		}
-		answer, err := self.remote.next(ctx, session, reply.Version)
+		answer, err := self.next(ctx, session, reply.Version)
 		if ctx.Err() != nil {
 			return
 		}
@@ -182,7 +214,7 @@ func (self *SidecarHarnessWork) followRemote(ctx context.Context, listener Sidec
 		default:
 			failureCount += 1
 			reply = &sidecar.HarnessWorkStateReply{Version: reply.Version}
-			if !self.waitRemote(ctx, failureCount) {
+			if !self.wait(ctx, failureCount) {
 				return
 			}
 		}
@@ -190,8 +222,8 @@ func (self *SidecarHarnessWork) followRemote(ctx context.Context, listener Sidec
 }
 
 // Waits before another try, longer after each failure in a row. False once the view ended.
-func (self *SidecarHarnessWork) waitRemote(ctx context.Context, failureCount int) bool {
-	settings := self.remote.settings
+func (self *sidecarHarnessWorkRemote) wait(ctx context.Context, failureCount int) bool {
+	settings := self.settings
 	wait := settings.ManageLinkReconnectBase
 	for i := 1; i < failureCount && wait < settings.ManageLinkReconnectMax; i += 1 {
 		wait *= 2

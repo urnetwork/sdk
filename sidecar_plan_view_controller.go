@@ -72,9 +72,14 @@ type SidecarPlanItems struct {
 	StepKey string            `json:"step_key"`
 	Read    *SidecarReadState `json:"read"`
 	// a SidecarWorkStep* state to show alone, "" for all; and a name's part
-	State  string             `json:"state"`
-	Search string             `json:"search"`
-	List   *SidecarListWindow `json:"list"`
+	State  string `json:"state"`
+	Search string `json:"search"`
+	// the whole of the items that match, at most as many cells as SetItemsCellCount
+	// said: empty until they are read, and where an older daemon has none
+	Cells *SidecarPlanCellList `json:"cells"`
+	// the cell whose items the list shows alone, -1 for all
+	Cell int64              `json:"cell"`
+	List *SidecarListWindow `json:"list"`
 	// what the list's splices take from the version the app holds
 	Rows *SidecarPlanItemList `json:"rows"`
 	// another device runs it, and holds the names: the step's counts still stand
@@ -154,7 +159,10 @@ type sidecarPlanState struct {
 	itemsRead   sidecarRead
 	itemsState  string
 	itemsSearch string
-	items       sidecarWindow[SidecarPlanItem]
+	itemsCells  []*SidecarPlanCell
+	// -1 for none
+	itemsCell int
+	items     sidecarWindow[SidecarPlanItem]
 }
 
 type SidecarPlanViewController struct {
@@ -173,6 +181,8 @@ type SidecarPlanViewController struct {
 
 	items       *sidecarList[sidecarPlanState, SidecarPlanItem]
 	itemsSource *sidecarPlanItemsSource
+	// how many cells fit where the app draws them
+	cellCount int
 
 	ticks    sidecarViewAsks
 	searches sidecarViewAsks
@@ -201,7 +211,7 @@ func newSidecarPlanViewController(
 		run:         run,
 		itemsSource: &sidecarPlanItemsSource{source: source},
 	}
-	self.sidecarView = newSidecarView(ownerCtx, viewSettings, sidecarPlanState{status: newSidecarWorkStatus(SidecarWorkLoading)}, sidecarViewHooks[sidecarPlanState]{
+	self.sidecarView = newSidecarView(ownerCtx, viewSettings, sidecarPlanState{status: newSidecarWorkStatus(SidecarWorkLoading), itemsCell: -1}, sidecarViewHooks[sidecarPlanState]{
 		member: source,
 		left: func(state *sidecarPlanState) {
 			state.read.hidden = SidecarReadNotAllowed
@@ -216,6 +226,10 @@ func newSidecarPlanViewController(
 		// the first item stands where a mailbox has its newest
 		compare:     func(a *SidecarPlanItem, b *SidecarPlanItem) int { return strings.Compare(b.Key, a.Key) },
 		newestFirst: true,
+		setFacts: func(state *sidecarPlanState, facts any) {
+			state.itemsCells = facts.([]*SidecarPlanCell)
+			state.itemsCell = min(state.itemsCell, len(state.itemsCells)-1)
+		},
 	})
 	return self
 }
@@ -271,8 +285,10 @@ func (self *SidecarPlanViewController) GetSnapshotSince(version int64) *SidecarP
 			heldItems = &held.items
 		}
 		snapshot.Items = &SidecarPlanItems{
-			StepKey: state.stepKey, Read: state.itemsRead.snapshot(), State: state.itemsState, Search: state.itemsSearch, Rows: NewSidecarPlanItemList(),
+			StepKey: state.stepKey, Read: state.itemsRead.snapshot(), State: state.itemsState, Search: state.itemsSearch, Cells: NewSidecarPlanCellList(), Cell: int64(state.itemsCell),
+			Rows: NewSidecarPlanItemList(),
 		}
+		snapshot.Items.Cells.addAll(state.itemsCells...)
 		snapshot.Items.Elsewhere = snapshot.Items.Read.ErrorId == sidecarPlanItemsElsewhere
 		snapshot.Items.List = sidecarListWindowOf(&state.items, heldItems, func(row *SidecarPlanItem) {
 			snapshot.Items.Rows.Add(row)
@@ -533,7 +549,7 @@ func (self *SidecarPlanViewController) LoadEarlier() {
 func (self *SidecarPlanViewController) OpenStep(key string) {
 	self.do(func() {
 		if state := self.current(); state.stepKey != key && state.step(key) != nil {
-			self.openItems(key, "", "", 0)
+			self.openItems(key, "", "", -1, 0)
 		}
 	})
 }
@@ -549,6 +565,8 @@ func (self *SidecarPlanViewController) closeStep() {
 		state.stepKey = ""
 		state.itemsState = ""
 		state.itemsSearch = ""
+		state.itemsCells = nil
+		state.itemsCell = -1
 		state.items = sidecarWindow[SidecarPlanItem]{}
 		state.itemsRead = sidecarRead{}
 	})
@@ -560,7 +578,7 @@ func (self *SidecarPlanViewController) SetItemsState(itemsState string) {
 		state := self.current()
 		known := itemsState == "" || (&SidecarPlanCounts{Todo: 1, Doing: 1, Blocked: 1, Done: 1, Failed: 1, Skipped: 1}).of(itemsState) == 1
 		if state.stepKey != "" && state.itemsState != itemsState && known {
-			self.openItems(state.stepKey, itemsState, state.itemsSearch, 0)
+			self.openItems(state.stepKey, itemsState, state.itemsSearch, -1, 0)
 		}
 	})
 }
@@ -569,14 +587,54 @@ func (self *SidecarPlanViewController) SetItemsState(itemsState string) {
 func (self *SidecarPlanViewController) SetItemsSearch(search string) {
 	self.do(func() {
 		if state := self.current(); state.stepKey != "" && state.itemsSearch != search {
-			self.openItems(state.stepKey, state.itemsState, search, self.settings.SearchDelay)
+			self.openItems(state.stepKey, state.itemsState, search, -1, self.settings.SearchDelay)
 		}
 	})
 }
 
-// Shows the items of a step, read after wait.
-func (self *SidecarPlanViewController) openItems(key string, itemsState string, search string, wait time.Duration) {
+// Shows one cell's items alone, by its place in the strip, and all of them with
+// -1.
+func (self *SidecarPlanViewController) SetItemsCell(cell int64) {
+	self.do(func() {
+		state := self.current()
+		if state.stepKey != "" && state.itemsCell != int(cell) && -1 <= cell && cell < int64(len(state.itemsCells)) {
+			self.openItems(state.stepKey, state.itemsState, state.itemsSearch, int(cell), 0)
+		}
+	})
+}
+
+// How many cells the strip has room for, as the app lays it out. With none said
+// there is no strip.
+func (self *SidecarPlanViewController) SetItemsCellCount(count int64) {
+	self.do(func() {
+		cellCount := int(min(max(count, 0), int64(self.settings.Items.PageRowCount)))
+		if self.cellCount == cellCount {
+			return
+		}
+		self.cellCount = cellCount
+		state := self.current()
+		switch {
+		case state.stepKey == "":
+		case 0 <= state.itemsCell:
+			// the cells are other ones now
+			self.openItems(state.stepKey, state.itemsState, state.itemsSearch, -1, 0)
+		case state.itemsRead.answered:
+			// the list keeps its place
+			self.setItemsQuery()
+			self.items.refresh(false)
+		default:
+			self.readItems(0)
+		}
+	})
+}
+
+// Shows the items of a step, or of one cell of them, read after wait.
+func (self *SidecarPlanViewController) openItems(key string, itemsState string, search string, cell int, wait time.Duration) {
 	self.change(func(state *sidecarPlanState) {
+		if state.stepKey != key || state.itemsState != itemsState {
+			state.itemsCells = nil
+		}
+		state.itemsCell = cell
 		if state.stepKey != key || wait == 0 {
 			// under a search the rows stay until the next ones come
 			state.items = sidecarWindow[SidecarPlanItem]{}
@@ -591,14 +649,26 @@ func (self *SidecarPlanViewController) openItems(key string, itemsState string, 
 
 // Reads the first of the items the state asks for, after wait.
 func (self *SidecarPlanViewController) readItems(wait time.Duration) {
-	state := self.current()
 	sidecarViewAsk(self.sidecarView, &self.searches, func(ctx context.Context) (bool, error) {
 		return true, sidecarViewWait(ctx, wait)
 	}, func(_ bool, err error) {
 		if err == nil {
-			self.itemsSource.set(state.goalRevision, state.stepKey, state.itemsState, strings.TrimSpace(state.itemsSearch))
+			self.setItemsQuery()
 			self.items.openNewest()
 		}
+	})
+}
+
+// What the next read of the items asks for.
+func (self *SidecarPlanViewController) setItemsQuery() {
+	state := self.current()
+	self.itemsSource.set(&sidecarPlanItemsQuery{
+		goalRevision: state.goalRevision,
+		step:         state.stepKey,
+		state:        state.itemsState,
+		search:       strings.TrimSpace(state.itemsSearch),
+		cell:         state.itemsCell,
+		cellCount:    self.cellCount,
 	})
 }
 
@@ -628,6 +698,10 @@ func (self *SidecarPlanViewController) SetItemsAtStart(atStart bool) {
 	})
 }
 
+// The read's ErrorId when this device's Harness does not have the run open: another
+// device or an enclave runs it, or it is over. The plan is then unavailable.
+const SidecarPlanRunNotHere = "run_not_here"
+
 // The id of the refusal when another device runs the plan and holds the items
 // (sidecar.ErrProgramItemsElsewhere).
 const sidecarPlanItemsElsewhere = "items_elsewhere"
@@ -639,6 +713,8 @@ type sidecarPlanItemsSource struct {
 
 	stateLock sync.Mutex
 	query     *sidecarPlanItemsQuery
+	// an older daemon refuses to be asked for cells
+	noCells bool
 }
 
 // What is asked for, and where the pages read so far begin.
@@ -647,7 +723,10 @@ type sidecarPlanItemsQuery struct {
 	step         string
 	state        string
 	search       string
-	pages        []sidecarPlanItemsPage
+	// the one cell to page, -1 for the whole list, and how many cells to ask for
+	cell      int
+	cellCount int
+	pages     []sidecarPlanItemsPage
 }
 
 type sidecarPlanItemsPage struct {
@@ -655,12 +734,14 @@ type sidecarPlanItemsPage struct {
 	cursor string
 	// the last item before it, "" for none
 	after string
+	// how many items of the one cell are from here on, 0 for the whole list
+	left int
 }
 
-func (self *sidecarPlanItemsSource) set(goalRevision int64, step string, state string, search string) {
+func (self *sidecarPlanItemsSource) set(query *sidecarPlanItemsQuery) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.query = &sidecarPlanItemsQuery{goalRevision: goalRevision, step: step, state: state, search: search}
+	self.query = query
 }
 
 // Lets the cursors go: they are of one state of the list.
@@ -718,8 +799,21 @@ func (self *sidecarPlanItemsSource) walk(
 	pages []sidecarPlanItemsPage,
 	request *sidecarPageRequest[SidecarPlanItem],
 ) (*sidecarPage[SidecarPlanItem], []sidecarPlanItemsPage, error) {
+	result := &sidecarPage[SidecarPlanItem]{}
 	if len(pages) == 0 {
-		pages = []sidecarPlanItemsPage{{}}
+		first := sidecarPlanItemsPage{}
+		if 0 <= query.cell {
+			// the cell is where the list as it is now has it
+			answer, err := self.readAt(ctx, query, first)
+			if err != nil {
+				return nil, nil, err
+			}
+			if 0 < len(answer.cells) {
+				first = answer.cellPages[min(query.cell, len(answer.cells)-1)]
+			}
+			result.facts = answer.cells
+		}
+		pages = []sidecarPlanItemsPage{first}
 	}
 	// the first item stands where the newest row would, so older is onward
 	onward := request.older
@@ -741,22 +835,31 @@ func (self *sidecarPlanItemsSource) walk(
 		return onward == (request.from.Key < item.Key)
 	}
 
-	result := &sidecarPage[SidecarPlanItem]{}
 	next := func() (rows []*SidecarPlanItem, ended bool, err error) {
-		items, cursor, count, err := self.readAt(ctx, query, pages[at])
+		answer, err := self.readAt(ctx, query, pages[at])
 		if err != nil {
 			return nil, false, err
 		}
-		result.totalCount = count
-		if cursor != "" && at+1 == len(pages) {
-			pages = append(pages, sidecarPlanItemsPage{cursor: cursor, after: items[len(items)-1].Key})
+		result.totalCount = answer.count
+		if 0 < pages[0].left {
+			result.totalCount = pages[0].left
 		}
-		for _, item := range items {
+		if answer.cells != nil {
+			result.facts = answer.cells
+		}
+		if answer.cursor != "" && at+1 == len(pages) {
+			next := sidecarPlanItemsPage{cursor: answer.cursor, after: answer.items[len(answer.items)-1].Key}
+			if 0 < pages[at].left {
+				next.left = pages[at].left - len(answer.items)
+			}
+			pages = append(pages, next)
+		}
+		for _, item := range answer.items {
 			if wanted(item) {
 				rows = append(rows, item)
 			}
 		}
-		return rows, cursor == "", nil
+		return rows, answer.cursor == "", nil
 	}
 	if onward {
 		for {
@@ -798,22 +901,47 @@ func (self *sidecarPlanItemsSource) walk(
 	return result, pages, nil
 }
 
-// One page of the core's, checked: its items, the cursor of the next, "" at the
-// end, and how many the whole list has, 0 when that is not known.
-func (self *sidecarPlanItemsSource) readAt(ctx context.Context, query *sidecarPlanItemsQuery, page sidecarPlanItemsPage) ([]*SidecarPlanItem, string, int, error) {
-	asked := map[string]string{"step": query.step}
+// One page of the core's, checked.
+type sidecarPlanItemsAnswer struct {
+	items []*SidecarPlanItem
+	// of the next page, "" at the end
+	cursor string
+	// how many the whole list has, 0 when that is not known
+	count int
+	// the whole list, with the page each cell begins; nil when not asked for
+	cells     []*SidecarPlanCell
+	cellPages []sidecarPlanItemsPage
+}
+
+func (self *sidecarPlanItemsSource) readAt(ctx context.Context, query *sidecarPlanItemsQuery, page sidecarPlanItemsPage) (*sidecarPlanItemsAnswer, error) {
+	asked := map[string]any{"step": query.step}
 	for name, value := range map[string]string{"state": query.state, "search": query.search, "cursor": page.cursor} {
 		if value != "" {
 			asked[name] = value
 		}
 	}
-	encodedQuery, err := json.Marshal(asked)
-	if err != nil {
-		return nil, "", 0, err
+	// the first page of the list says them, whichever page is shown
+	asksCells := 0 < query.cellCount && page == sidecarPlanItemsPage{} && !self.hasNoCells()
+	if asksCells {
+		asked["cells"] = query.cellCount
 	}
-	encoded, err := self.source.items(ctx, query.goalRevision, encodedQuery)
+	read := func() ([]byte, error) {
+		encodedQuery, err := json.Marshal(asked)
+		if err != nil {
+			return nil, err
+		}
+		return self.source.items(ctx, query.goalRevision, encodedQuery)
+	}
+	encoded, err := read()
+	var readError *sidecarReadError
+	if err != nil && asksCells && ctx.Err() == nil && !(errors.As(err, &readError) && readError.state != "") {
+		delete(asked, "cells")
+		if encoded, err = read(); err == nil {
+			self.setNoCells()
+		}
+	}
 	if err != nil {
-		return nil, "", 0, err
+		return nil, err
 	}
 	object := newSidecarJsonObject(encoded)
 	summary := object.object("summary")
@@ -824,9 +952,9 @@ func (self *sidecarPlanItemsSource) readAt(ctx context.Context, query *sidecarPl
 	cursor, _ := object.text("cursor")
 	if !knownRead || !totalRead || !countsRead || !itemsRead || total < known || counts.all() != known ||
 		cursor != "" && (len(objects) == 0 || cursor == page.cursor) {
-		return nil, "", 0, &sidecarReadError{}
+		return nil, &sidecarReadError{}
 	}
-	items := []*SidecarPlanItem{}
+	answer := &sidecarPlanItemsAnswer{cursor: cursor}
 	after := page.after
 	for _, one := range objects {
 		item := &SidecarPlanItem{Name: one.shownText("name"), Note: one.shownText("note")}
@@ -834,18 +962,71 @@ func (self *sidecarPlanItemsSource) readAt(ctx context.Context, query *sidecarPl
 		item.State, _ = one.text("state")
 		// in the order of their ids, so none comes twice
 		if item.Key <= after || item.Name == "" || counts.of(item.State) == 0 || query.state != "" && item.State != query.state {
-			return nil, "", 0, &sidecarReadError{}
+			return nil, &sidecarReadError{}
 		}
 		after = item.Key
-		items = append(items, item)
+		answer.items = append(answer.items, item)
 	}
-	count := 0
 	switch {
 	case query.search != "":
 	case query.state != "":
-		count = int(counts.of(query.state))
+		answer.count = int(counts.of(query.state))
 	default:
-		count = int(known)
+		answer.count = int(known)
 	}
-	return items, cursor, count, nil
+	if asksCells {
+		if err := answer.setCells(object, counts); err != nil {
+			return nil, err
+		}
+	}
+	if 0 < page.left {
+		if page.left <= len(answer.items) {
+			answer.items, answer.cursor = answer.items[:page.left], ""
+		} else if answer.cursor == "" {
+			return nil, &sidecarReadError{}
+		}
+	}
+	return answer, nil
+}
+
+// The cells of a page. They are of the whole list, so their items add up to it.
+func (self *sidecarPlanItemsAnswer) setCells(object sidecarJsonObject, counts *SidecarPlanCounts) error {
+	objects, ok := object.wholeObjects("cells")
+	if !ok {
+		return &sidecarReadError{}
+	}
+	self.cells = []*SidecarPlanCell{}
+	if len(objects) == 0 {
+		// none to show, or an older daemon that didn't say
+		return nil
+	}
+	sum := 0
+	for i, one := range objects {
+		cell := &SidecarPlanCell{}
+		cell.State, _ = one.text("state")
+		cell.Count, _ = one.count("count")
+		cursor, _ := one.text("cursor")
+		if counts.of(cell.State) == 0 || cell.Count < 1 || (cursor == "") != (i == 0) {
+			return &sidecarReadError{}
+		}
+		sum += int(cell.Count)
+		self.cells = append(self.cells, cell)
+		self.cellPages = append(self.cellPages, sidecarPlanItemsPage{cursor: cursor, left: int(cell.Count)})
+	}
+	if self.count != 0 && self.count != sum {
+		return &sidecarReadError{}
+	}
+	return nil
+}
+
+func (self *sidecarPlanItemsSource) hasNoCells() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.noCells
+}
+
+func (self *sidecarPlanItemsSource) setNoCells() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.noCells = true
 }

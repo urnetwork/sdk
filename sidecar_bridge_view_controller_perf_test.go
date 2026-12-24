@@ -98,11 +98,18 @@ func TestSidecarBridgeSendsOnlyWhatChanged(t *testing.T) {
 					sidecarViewSettle()
 				}
 			}
+			// what crosses in all, since a change may be told in more than one call
+			endpoints, devices := []*SidecarBridgeEntryRow{}, 0
+			apply := view.app.apply
+			view.app.apply = func(snapshot *SidecarBridgeSnapshot) {
+				apply(snapshot)
+				endpoints = append(endpoints, snapshot.EndpointRows.getAll()...)
+				devices += snapshot.DeviceRows.Len()
+			}
 			source.set(true, func(source *testBridgeSource) { source.listJson = testBridgeNetwork(deviceCount, 10, 7) })
 			sidecarViewSettle()
-			snapshot, _ := view.app.lastSnapshot()
-			if snapshot.EndpointRows.Len() != 1 || snapshot.EndpointRows.Get(0).Description != "changed" || snapshot.DeviceRows.Len() != 0 {
-				t.Fatalf("%d of %d endpoints and %d devices cross for one", snapshot.EndpointRows.Len(), snapshot.Endpoints.Count, snapshot.DeviceRows.Len())
+			if len(endpoints) != 1 || endpoints[0].Description != "changed" || devices != 0 {
+				t.Fatalf("%d endpoints and %d devices cross for one", len(endpoints), devices)
 			}
 			// the same answer again wakes nobody
 			calls := view.app.calls()
@@ -111,13 +118,13 @@ func TestSidecarBridgeSendsOnlyWhatChanged(t *testing.T) {
 			if view.app.calls() != calls {
 				t.Fatal("an answer that says the same is a change")
 			}
+			endpoints, devices = nil, 0
 			source.set(true, func(source *testBridgeSource) {
 				source.listJson = strings.Replace(source.listJson, `"devices":[`, `"devices":[{"sidecar":"new","whose":"own","online":true,"entries":[]},`, 1)
 			})
 			sidecarViewSettle()
-			snapshot, _ = view.app.lastSnapshot()
-			if snapshot.EndpointRows.Len() != 0 || snapshot.DeviceRows.Len() != 1 || view.devices.rows[0].Key != "new" {
-				t.Fatalf("%d endpoints and %d devices cross for a new device", snapshot.EndpointRows.Len(), snapshot.DeviceRows.Len())
+			if len(endpoints) != 0 || devices != 1 || view.devices.rows[0].Key != "new" {
+				t.Fatalf("%d endpoints and %d devices cross for a new device", len(endpoints), devices)
 			}
 		})
 	}

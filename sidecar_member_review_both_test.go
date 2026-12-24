@@ -352,7 +352,7 @@ func TestSidecarOtherDevicesAlikeOnBothBackends(t *testing.T) {
 func TestSidecarReviewDevicesRepliesAreTheDaemons(t *testing.T) {
 	id := func(first byte) sidecar.Id { return sidecar.Id{first} }
 	list := &sidecar.MemberReviewDevicesListReply{Review: id(1), DaemonDevicesListReply: sidecar.DaemonDevicesListReply{
-		Devices: []*sidecar.DaemonDevice{{SidecarId: id(2), Name: "laptop", This: true, ReadOnly: true, Ephemeral: true, State: "admitted", AdmittedAtMs: 3, LastChangeMs: 4}},
+		Devices: []*sidecar.DaemonDevice{{SidecarId: id(2), Name: "laptop", This: true, ReadOnly: true, Ephemeral: true, CanApprove: true, State: "admitted", AdmittedAtMs: 3, LastChangeMs: 4}},
 	}}
 	preview := &sidecar.MemberReviewDevicesPreviewReply{Review: id(1), DaemonDevicesPreviewReply: sidecar.DaemonDevicesPreviewReply{
 		Plan: &sidecar.DaemonDeviceRevokePlan{

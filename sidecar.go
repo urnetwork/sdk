@@ -94,7 +94,9 @@ type Sidecar struct {
 	cancel         context.CancelFunc
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
-	events         *sidecarEventDispatch
+	// the app's, which says who is signed in; nil on the remote backend
+	networkSpace *NetworkSpace
+	events       *sidecarEventDispatch
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
@@ -348,6 +350,7 @@ func newSidecarLocal(
 	self := &Sidecar{
 		ctx:                cancelCtx,
 		cancel:             cancel,
+		networkSpace:       networkSpace,
 		settings:           settings,
 		presenceSigner:     presenceSigner,
 		events:             newSidecarEventDispatch(cancelCtx, eventSettings),
