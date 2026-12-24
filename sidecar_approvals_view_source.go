@@ -193,7 +193,12 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		answer.presenceId = result.presenceId
 	}
 	if outcomeId == SidecarApprovalsOutcomeRefused {
-		answer.text = sidecarShownText(result.Message)
+		answer.support = sidecarShownText(result.Message)
+		switch result.Code {
+		case SidecarVaultNotReady, SidecarVaultOtherDevice, SidecarVaultKeyWaiting, SidecarVaultKeyNoDevice,
+			SidecarStorageSwitching, SidecarStorageSwitchingWaits:
+			answer.reasonId = result.Code
+		}
 	}
 	return answer
 }
@@ -300,7 +305,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 			card.eventIndexes = append(card.eventIndexes, event.Index)
 		}
 	}
-	detail.addPage(item.Page, names)
+	detail.addPage(item.Page, names, item.Refused != "")
 	if item.Cleanup != nil {
 		detail.AsksPresence = item.Cleanup.Presence
 		for _, worker := range item.Cleanup.Workers.getAll() {

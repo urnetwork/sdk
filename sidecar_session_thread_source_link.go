@@ -64,6 +64,7 @@ func openSidecarLinkThread(
 ) *SidecarSessionThreadViewController {
 	controller := newSidecarSessionThreadViewController(ownerCtx, source, agentId, runId, settings, defaultSidecarViewSettings(), listSettings, member)
 	source.recordCame = controller.recordCame
+	source.opening = make(chan struct{}, 1)
 	context.AfterFunc(controller.ctx, source.close)
 	return controller
 }
@@ -85,6 +86,8 @@ type sidecarLinkThreadSource struct {
 	filesElsewhere func() bool
 	// the record has more than when a page was read from it
 	recordCame func()
+	// one opening at a time: of two at once each would open a link, and one be left
+	opening chan struct{}
 
 	stateLock sync.Mutex
 	closed    bool
@@ -173,8 +176,15 @@ func (self *sidecarLinkThreadSource) open(ctx context.Context, agentId string, r
 	return start, sync.OnceFunc(self.release), nil
 }
 
-// The link that the thread has, or a new one.
+// The link that the thread has, or a new one. An opening that comes while another is
+// under way has the link of that one.
 func (self *sidecarLinkThreadSource) linkTo(ctx context.Context, caller *sidecarHarnessCaller, agentId string, runId string) (link *sidecarHarnessThreadLink, isNew bool, err error) {
+	select {
+	case self.opening <- struct{}{}:
+	case <-ctx.Done():
+		return nil, false, ctx.Err()
+	}
+	defer func() { <-self.opening }()
 	held, log := func() (*sidecarHarnessThreadLink, *sidecar.HarnessLinkLog) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()

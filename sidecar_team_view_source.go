@@ -30,12 +30,18 @@ type sidecarTeamSourceSettings struct {
 	// a person does not notice.
 	RetryCount int
 	RetryWait  time.Duration
+	// How often the page asks how far the check of the network's log is: 1 s while
+	// one runs, and 10 s for one that starts while the page is open.
+	CheckingInterval     time.Duration
+	CheckingIdleInterval time.Duration
 }
 
 func defaultSidecarTeamSourceSettings() *sidecarTeamSourceSettings {
 	return &sidecarTeamSourceSettings{
-		RetryCount: 4,
-		RetryWait:  100 * time.Millisecond,
+		RetryCount:           4,
+		RetryWait:            100 * time.Millisecond,
+		CheckingInterval:     1 * time.Second,
+		CheckingIdleInterval: 10 * time.Second,
 	}
 }
 
@@ -567,12 +573,17 @@ func (self *sidecarTeamCoreSource) add(ctx context.Context, asked *sidecarTeamAs
 		}
 		return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(answer.ClientSecret)), clientId: answer.ClientId}, nil
 	}
+	tagIds, err := self.keyTagIds(ctx, asked.keyRole)
+	if err != nil {
+		return nil, err
+	}
 	answer := &sidecarTeamAuthKeyAnswer{}
 	if err := self.call(self.team.CreateAuthKey, &struct {
-		DurationSeconds int64 `json:"duration_seconds"`
-		MaxUses         int64 `json:"max_uses"`
-		Ephemeral       bool  `json:"ephemeral,omitempty"`
-	}{DurationSeconds: asked.expireSeconds, MaxUses: asked.uses, Ephemeral: asked.ephemeral}, answer); err != nil {
+		DurationSeconds int64    `json:"duration_seconds"`
+		MaxUses         int64    `json:"max_uses"`
+		Tags            []string `json:"tags,omitempty"`
+		Ephemeral       bool     `json:"ephemeral,omitempty"`
+	}{DurationSeconds: asked.expireSeconds, MaxUses: asked.uses, Tags: tagIds, Ephemeral: asked.ephemeral}, answer); err != nil {
 		return nil, sidecarTeamWriteError(err)
 	}
 	return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(answer.AuthKey)), expireMillis: answer.ExpireMillis}, nil

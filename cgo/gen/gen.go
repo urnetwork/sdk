@@ -252,6 +252,11 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeamDomainsViewController":    true,
 	"SidecarTeamAuditViewController":      true,
 	"SidecarTeamJoinViewController":       true,
+	"SidecarTeamPlanViewController":       true,
+	"SidecarTeamAskViewController":        true,
+	"SidecarTeamRolesViewController":      true,
+	"SidecarTeamRulesViewController":      true,
+	"SidecarTeamBillingViewController":    true,
 	"SidecarSetUpViewController":          true,
 	"SidecarWaitingDevicesViewController": true,
 	"SidecarWaitingViewController":        true,
@@ -260,6 +265,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarBridgeViewController":         true,
 	"SidecarBridgeSignInViewController":   true,
 	"SidecarConnectedAppsViewController":  true,
+	"SidecarDeletedNetworkViewController": true,
+	"SidecarSignOutViewController":        true,
+	"SidecarKeptStorageViewController":    true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
@@ -301,7 +309,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelPickerViewController":    true,
 	"SidecarModelProvidersViewController": true,
 	"SidecarModelSettingsViewController":  true,
+	"SidecarModelTuningViewController":    true,
 	"SidecarPersonalPlansViewController":  true,
+	"SidecarProviderKeysViewController":   true,
+	"SidecarTuningViewController":         true,
 	// what the Bot's programs tell the person
 	"SidecarProgramNoticesViewController": true,
 	// Local settings access survives a closed foreground Harness.
@@ -372,6 +383,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetupViewController":     true,
 	"SidecarConnectionsViewController":    true,
 	"SidecarDisclosuresViewController":    true,
+	"SidecarGitViewController":            true,
+	"SidecarKeptViewController":           true,
 	"SidecarOtherDevicesViewController":   true,
 	"SidecarShellViewController":          true,
 	"SidecarStorageMoveViewController":    true,

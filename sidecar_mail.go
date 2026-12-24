@@ -124,6 +124,8 @@ const (
 	// The address is another's already, a burner's use made and burned its burner since, or a category's address was
 	// rotated already, so only its current one rotates (§15.9's Rotation).
 	sidecarMailCodeTaken = "MAIL_TAKEN"
+	// A send that no longer waits is not taken back: it went, it ended, or a computer is sending it.
+	sidecarMailCodeNotWaiting = "MAIL_NOT_WAITING"
 	// The selected group no longer stands at the address.
 	sidecarMailCodeGroupChanged = "group_changed"
 	// a file of the message is not on this device as it was attached
@@ -212,6 +214,9 @@ type SidecarDraft struct {
 	// each without its brackets, so mail programs keep the thread together. "" and none for a new message.
 	InReplyTo  string      `json:"in_reply_to,omitempty"`
 	References *StringList `json:"references,omitempty"`
+	// The subject of the message it answers, on one line, for the person who is asked before it goes; "" where it isn't
+	// known, and for a new message. It is no part of the message.
+	ReplySubject string `json:"reply_subject,omitempty"`
 
 	// the draft its files were attached to, and they (sidecar_mail_attach.go)
 	key   string
@@ -342,7 +347,24 @@ func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) 
 	}()
 }
 
-// The code of err (the file's comment): "" for none.
+// Whether err leaves it open that what was asked for was done: it was asked, and no answer came.
+func sidecarMailMayBeDone(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
+		errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
+		errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout
+}
+
+// The error of a part that a view reads, with the reason where the person's storage is moving (sidecarViewCall): a part
+// that fails fails no read, which is what the view's own call would have told of.
+func sidecarMailPartError(ctx context.Context, err error) error {
+	_, told := sidecarViewCall(ctx, func(context.Context) (struct{}, error) { return struct{}{}, err })
+	return told
+}
+
+// The code of err (the file's comment): "" for none. That the logins or their storage can't be used now
+// (sidecarVaultWaiting) comes before a code that says no more than that it failed, except where it may have been done.
 func sidecarMailCodeOf(err error) string {
 	var notLanded *sidecarMailNotLandedError
 	var refusal *sidecarControlError
@@ -360,6 +382,8 @@ func sidecarMailCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
+	case !sidecarMailMayBeDone(err) && sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case errors.Is(err, sidecar.ErrEvsHolderOffline):
 		// the paired receiver is away: an act, or a read this device did not keep, never queued
 		return sidecarMailCodeHolderOffline
@@ -378,6 +402,8 @@ func sidecarMailCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrMailConfigAddressTaken), errors.Is(err, sidecar.ErrMailConfigBurned),
 		errors.Is(err, sidecar.ErrMailConfigRotated):
 		return sidecarMailCodeTaken
+	case errors.Is(err, sidecar.ErrMailSendNotWaiting):
+		return sidecarMailCodeNotWaiting
 	case errors.Is(err, sidecar.ErrMailClientInvalid), errors.Is(err, sidecar.ErrMailVaultEntryInvalid),
 		errors.Is(err, sidecar.ErrMailVaultEntryAbsent), errors.Is(err, sidecar.ErrMailVaultEntryDeleted),
 		errors.Is(err, sidecar.ErrMailSendInvalid), errors.Is(err, sidecar.ErrMailSendUnknown),
@@ -438,6 +464,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
+		{sidecar.ErrMailSendNotWaiting, sidecarMailCodeNotWaiting},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailClientInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailVaultEntryInvalid, sidecarMailCodeInvalid},

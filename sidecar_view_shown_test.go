@@ -20,3 +20,23 @@ func TestSidecarShownText(t *testing.T) {
 		}
 	}
 }
+
+// A line stays one line, whatever stands in it for a break, and is never two
+// words run together by one.
+func TestSidecarViewLineIsOneLine(t *testing.T) {
+	for text, want := range map[string]string{
+		"nas":                         "nas",
+		"nas\nAllowed by you":         "nas Allowed by you",
+		"nas\r\nAllowed by you":       "nas Allowed by you",
+		"a\u2028b\u2029c":             "a b c",
+		"a\tb\u00a0c":                 "a b c",
+		"\n\t nas \u2029\n":           "nas",
+		"\n\n":                        "",
+		"nas\u202egnp.\x07":           "nasgnp.",
+		"\u05e9\u05dc \u05d5\n\u05dd": "\u05e9\u05dc \u05d5 \u05dd",
+	} {
+		if got := sidecarViewLine(text); got != want {
+			t.Errorf("%q is the line %q, want %q", text, got, want)
+		}
+	}
+}

@@ -9,7 +9,6 @@ package sdk
 // copy (Q-UI-11).
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
@@ -29,11 +28,11 @@ var sidecarModelLines = map[string]string{
 var sidecarModelWords = map[string]string{"mini": "mini", "nano": "nano", "it": "IT", "vl": "VL", "moe": "MoE"}
 
 var (
-	sidecarModelLineVersion = regexp.MustCompile(`^([a-z]+)([0-9][0-9.]*)$`)
-	sidecarModelVersion     = regexp.MustCompile(`^[0-9][0-9.]*[a-z]?$`)
+	sidecarModelLineVersion = &lazyRegexp{expression: `^([a-z]+)([0-9][0-9.]*)$`}
+	sidecarModelVersion     = &lazyRegexp{expression: `^[0-9][0-9.]*[a-z]?$`}
 	// 27b, a3b, e4b, v4.1, k3
-	sidecarModelSize      = regexp.MustCompile(`^([0-9][0-9.]*[bmt]|[ae][0-9]+b|[a-z][0-9][0-9.]*)$`)
-	sidecarModelClaudeOne = regexp.MustCompile(`^claude-([a-z]+)-([0-9]+)(?:-([0-9]{1,2}))?(?:-[0-9]{8})?$`)
+	sidecarModelSize      = &lazyRegexp{expression: `^([0-9][0-9.]*[bmt]|[ae][0-9]+b|[a-z][0-9][0-9.]*)$`}
+	sidecarModelClaudeOne = &lazyRegexp{expression: `^claude-([a-z]+)-([0-9]+)(?:-([0-9]{1,2}))?(?:-[0-9]{8})?$`}
 )
 
 // The model's name without its provider, its effort and where it runs, which a

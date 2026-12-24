@@ -47,6 +47,7 @@ const (
 	SidecarTeamRowAuthKeys         = "auth_keys"
 	SidecarTeamRowOauthClients     = "oauth_clients"
 	SidecarTeamRowRoles            = "roles"
+	SidecarTeamRowAccessRules      = "access_rules"
 	SidecarTeamRowIdentityProvider = "identity_provider"
 	SidecarTeamRowCustomDomain     = "custom_domain"
 	SidecarTeamRowAuditLog         = "audit_log"
@@ -189,6 +190,10 @@ type SidecarTeamSnapshot struct {
 	SeatsPaid  int64  `json:"seats_paid"`
 	SeatsUsed  int64  `json:"seats_used"`
 
+	// how far this device is with the check of the network's log, nil for no check:
+	// until it is through, no role is verified here and nothing can be changed
+	Checking *SidecarTeamChecking `json:"checking"`
+
 	// what waits for the person, the most urgent first
 	Attention *SidecarTeamAttentionList `json:"attention"`
 	Sections  *SidecarTeamSectionList   `json:"sections"`
@@ -243,6 +248,7 @@ type sidecarTeamViewState struct {
 	facts        *sidecarTeamFacts
 	waitingKnown bool
 	waitingCount int64
+	checking     *SidecarTeamChecking
 	networksRead sidecarRead
 	networks     sidecarTeamNetworks
 	switching    *sidecarTeamSwitch
@@ -320,6 +326,7 @@ func forgetSidecarTeamView(state *sidecarTeamViewState) {
 		state.waitingKnown = false
 		state.waitingCount = 0
 		state.charges = sidecarTeamChargesState{}
+		state.checking = nil
 	}
 	if state.networksRead.hidden != "" {
 		state.networks = sidecarTeamNetworks{}
@@ -339,6 +346,17 @@ func (self *SidecarTeamViewController) start() {
 				state.waitingKnown = true
 				state.waitingCount = count
 			})
+		})
+	}))
+	self.keep(self.source.listenChecking(func(checking *SidecarTeamChecking) {
+		self.do(func() {
+			self.change(func(state *sidecarTeamViewState) {
+				state.checking = checking
+			})
+			if checking == nil {
+				// the roles are verified now
+				self.reading.take()
+			}
 		})
 	}))
 	self.reading.start()
@@ -605,6 +623,10 @@ func (self *sidecarTeamViewState) snapshot(version int64) *SidecarTeamSnapshot {
 
 func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *sidecarTeamFacts) {
 	standing := &facts.standing
+	if self.checking != nil {
+		checking := *self.checking
+		snapshot.Checking = &checking
+	}
 	snapshot.NetworkName = facts.networkName
 	snapshot.TierId = facts.tier
 	switch {
@@ -625,7 +647,10 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		snapshot.ShowServices = true
 	}
 	snapshot.ShowAdd = standing.sees(sidecarTeamActInvite)
-	snapshot.AddReasonId = standing.not(sidecarTeamActInvite)
+	if snapshot.AddReasonId = standing.not(sidecarTeamActInvite); snapshot.AddReasonId == SidecarTeamNotHere {
+		// the page behind it has other ways, and says so of the invite
+		snapshot.AddReasonId = ""
+	}
 	snapshot.ShowDelete = standing.sees(sidecarTeamActDelete)
 	snapshot.DeleteReasonId = standing.not(sidecarTeamActDelete)
 	if self.deletion != nil && (self.deletion.step == SidecarTeamStepSending || self.deletion.step == SidecarTeamStepDone) {
@@ -668,11 +693,11 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		sidecarTeamRowOf(SidecarTeamRowDevices, facts.devices, facts.unread[sidecarTeamViewDevices]),
 		waitingRow,
 	)
-	// roles and access rules, and billing, come here once something answers for them
-	// (SDK-GAPS, TM5 to TM7 and A4): a row that opens nothing is left out
 	section(SidecarTeamSectionAccess,
 		row(sidecarTeamActOwnKeys, SidecarTeamRowAuthKeys, facts.authKeys, sidecarTeamViewAuthKeys),
 		row(sidecarTeamActManageKeys, SidecarTeamRowOauthClients, facts.oauthClients, sidecarTeamViewOauthClients),
+		row(sidecarTeamActReadRules, SidecarTeamRowRoles, sidecarTeamCount{}, ""),
+		row(sidecarTeamActReadRules, SidecarTeamRowAccessRules, sidecarTeamCount{}, ""),
 	)
 	var chargesRow *SidecarTeamRow
 	if snapshot.Charges = self.chargesSnapshot(); snapshot.Charges != nil {
@@ -682,6 +707,7 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		row(sidecarTeamActReadSettings, SidecarTeamRowIdentityProvider, sidecarTeamCount{}, ""),
 		row(sidecarTeamActReadSettings, SidecarTeamRowCustomDomain, sidecarTeamCount{}, ""),
 		row(sidecarTeamActReadAudit, SidecarTeamRowAuditLog, sidecarTeamCount{}, ""),
+		row(sidecarTeamActBuySeats, SidecarTeamRowBilling, sidecarTeamCount{}, ""),
 		chargesRow,
 	)
 }

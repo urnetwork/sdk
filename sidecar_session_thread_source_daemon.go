@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -20,7 +21,7 @@ type sidecarThreadDaemonSource struct {
 	pollLock   sync.Mutex
 	poll       *sidecarHarnessRemotePoll
 	pollRemote sidecarBackend
-	// threads opened there: the last one's release ends the channel
+	// the threads that are open there: the last one's release ends the channel
 	openCount int
 }
 
@@ -29,26 +30,27 @@ func newSidecarThreadDaemon() sidecarThreadDaemon {
 }
 
 func (self *sidecarThreadDaemonSource) open(ctx context.Context, remote sidecarBackend, agentId string, runId string) (*sidecarThreadStart, func(), error) {
-	opened := func() int {
+	func() {
 		self.pollLock.Lock()
 		defer self.pollLock.Unlock()
 		self.openCount += 1
-		return self.openCount
 	}()
-	release := func() {
+	release := sync.OnceFunc(func() {
 		self.pollLock.Lock()
 		defer self.pollLock.Unlock()
-		if self.poll != nil && self.openCount == opened {
+		self.openCount -= 1
+		if self.poll != nil && self.openCount == 0 {
 			self.poll.close()
 			self.poll = nil
 		}
-	}
+	})
 	reply, err := self.call(ctx, remote, &sidecarControlHarnessEventsParams{Agent: agentId, Thread: true})
 	var refusal *sidecarControlError
 	switch {
 	case err == nil && reply.Thread != nil:
 		return sidecarThreadStartOf(reply.Thread), release, nil
 	case err != nil && !errors.As(err, &refusal):
+		release()
 		return nil, nil, err
 	}
 	// a daemon from an earlier version, or an agent it does not have
@@ -68,6 +70,10 @@ func (self *sidecarThreadDaemonSource) call(
 ) (*sidecarControlHarnessEventsReply, error) {
 	self.pollLock.Lock()
 	defer self.pollLock.Unlock()
+	if err := ctx.Err(); err != nil {
+		// a read that was given up is not to open the channel again
+		return nil, err
+	}
 	if self.poll == nil || self.pollRemote != remote {
 		if self.poll != nil {
 			self.poll.close()
@@ -106,6 +112,27 @@ func (self *sidecarThreadDaemonSource) part(ctx context.Context, remote sidecarB
 	return sidecarDaemonCall[sidecar.SessionPartRange](ctx, remote, sidecar.HarnessDaemonMethodSessionPart, true, func(network string) any {
 		return &sidecar.HarnessSessionPartParams{Network: network, SessionPartArgs: *args}
 	})
+}
+
+func (self *sidecarThreadDaemonSource) deviceNames(ctx context.Context, remote sidecarBackend) (map[sidecar.Id]string, error) {
+	reply, err := sidecarDaemonCall[sidecarControlDevicesListReply](ctx, remote, sidecarControlMethodDevicesList, false, func(network string) any {
+		return &sidecarControlDevicesParams{Network: network}
+	})
+	if err != nil {
+		return nil, err
+	}
+	names := map[sidecar.Id]string{}
+	for _, device := range sidecarDevicesOfControl(reply.Devices) {
+		names[sidecar.Id(device.SidecarId.id)] = sidecarShownText(device.Name)
+	}
+	return names, nil
+}
+
+func (self *sidecarThreadDaemonSource) stopAskingAway(ctx context.Context, remote sidecarBackend, agentId string) error {
+	_, err := sidecarDaemonCall[json.RawMessage](ctx, remote, sidecar.HarnessDaemonMethodStopAskingAway, true, func(network string) any {
+		return &sidecar.HarnessStopAskingAwayParams{Network: network, Agent: agentId}
+	})
+	return err
 }
 
 // Told apart: a daemon that has no such method yet, and one that lets the

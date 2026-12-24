@@ -37,6 +37,9 @@ const (
 	SidecarMailWebPicturesFailed = "failed"
 	// this device has no way to load them
 	SidecarMailWebPicturesOff = "off"
+	// this is a browser's page, which has no exit to load them by and never will: the
+	// page says that an app of theirs shows them, and has no button
+	SidecarMailWebPicturesBrowser = "browser"
 )
 
 // What loads a message's pictures from the web, for a source that can. Each call
@@ -177,12 +180,16 @@ func (self *SidecarMailContent) webPictureNumbers() []int {
 	return numbers
 }
 
-// What the page offers now, by whether its source can load them.
-func (self *sidecarMailMessageState) shownWebPictures(can bool) string {
+// What the page offers now, by whether its source can load them, and whether it is a
+// browser's page. One that is paired with the device that has the mail has them
+// loaded there.
+func (self *sidecarMailMessageState) shownWebPictures(can bool, inBrowser bool) string {
 	content := self.shownContent()
 	switch {
 	case content == nil || content.WebPictureCount == 0:
 		return SidecarMailWebPicturesNone
+	case inBrowser && (self.book == nil || self.book.place == nil || self.book.place.mode != sidecarDeskPlacePaired):
+		return SidecarMailWebPicturesBrowser
 	case !can:
 		return SidecarMailWebPicturesOff
 	case self.webPictures == "":
@@ -201,7 +208,7 @@ func (self *SidecarMailMessageViewController) LoadPictures() {
 		if !ok || !self.showing || !self.checkMember() {
 			return
 		}
-		if offered := state.shownWebPictures(true); offered != SidecarMailWebPicturesOffered && offered != SidecarMailWebPicturesFailed {
+		if offered := state.shownWebPictures(true, self.settings.InBrowser); offered != SidecarMailWebPicturesOffered && offered != SidecarMailWebPicturesFailed {
 			return
 		}
 		ctx, cancel := context.WithCancel(self.ctx)

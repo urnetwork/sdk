@@ -143,6 +143,11 @@ var sidecarRunRequestChoices = map[sidecar.HarnessUiPurpose]map[string]string{
 		sidecar.PlanLimitPaid:  SidecarRunChoicePaidModel,
 	},
 	sidecar.HarnessUiPurposePaidModel: {},
+	sidecar.HarnessUiPurposeProviderKey: {
+		sidecar.HarnessFailureRetry: SidecarRunChoiceRetry,
+		sidecar.HarnessFailureLocal: SidecarRunChoiceLocalModel,
+		sidecar.PlanLimitPaid:       SidecarRunChoicePaidModel,
+	},
 	sidecar.HarnessUiPurposePlanReview: {
 		sidecar.HarnessPlanGo:    SidecarRunChoiceGo,
 		sidecar.HarnessPlanSteer: SidecarRunChoiceSteer,
@@ -212,6 +217,12 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
 	asked.planRevision = int64(facts.PlanRevision)
+	if request.Purpose == sidecar.HarnessUiPurposeProviderKey {
+		if slug, modelId, isCut := strings.Cut(facts.Model, "-"); isCut && modelId != "" && sidecar.ProviderKeySlug(slug) {
+			asked.providerKey = slug
+		}
+		asked.ProviderText = facts.ProviderText
+	}
 	if question := sidecarRunRequestReviewOf(request); question != nil {
 		choices = sidecarRunReviewChoices
 		asked.purpose = SidecarRunPurposeDeliveryReview

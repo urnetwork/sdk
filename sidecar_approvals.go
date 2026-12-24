@@ -83,6 +83,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // What an app's approvals calls are held to.
@@ -163,6 +164,12 @@ type SidecarApprovalItem struct {
 	// or where this device's does not count, which Decisions say.
 	SignatureCount   int32 `json:"signature_count,omitempty"`
 	SignaturesNeeded int32 `json:"signatures_needed,omitempty"`
+	// admission of an invited person's first device: the invite this device made, whom approving also lets in; nil for
+	// any other device, and where this one holds no invite that the device proved.
+	Invite *SidecarApprovalInvite `json:"invite,omitempty"`
+	// admission: why this device offers no approval of it, one of the SidecarAdmission reasons (sidecar_admission_reasons.go)
+	// or one a later core adds; empty where Decisions alone say it.
+	RefusalId string `json:"refusal_id,omitempty"`
 	// admission and admission_alarm: what the request says of the device, which no one has checked and no decision is
 	// about: the name it gave itself, and whose device it is said to be, by their address or as this device's own
 	// member. An app shows them as the request's own words, beside the number that the person compares. Each is empty
@@ -200,6 +207,20 @@ type SidecarApprovalItem struct {
 
 	// where the backend found it, which Decide dispatches by; never crosses
 	source sidecarApprovalSource
+}
+
+// What approving an invited person's first device also does, as this device kept its own invite: never the server's word.
+type SidecarApprovalInvite struct {
+	InviteId *Id `json:"invite_id"`
+	// The address as the inviting person typed it.
+	Email string `json:"email"`
+	// The role the invite names, and the one approving gives, which differ for an admin role: that is given afterwards.
+	Role         string `json:"role"`
+	AdmitRole    string `json:"admit_role"`
+	MadeMillis   int64  `json:"made_millis"`
+	ExpireMillis int64  `json:"expire_millis"`
+	// The person is in the network already: approving lets the device in and changes no role.
+	MemberStands bool `json:"member_stands,omitempty"`
 }
 
 // Where an item comes from, inside a backend.
@@ -611,7 +632,8 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 func (self *SidecarApprovals) DecideRequest(approvalId *Id, requestSha256 string, decision string, events *Int64List, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events))
+			value, err := self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -647,7 +669,8 @@ func (self *SidecarApprovals) decideRequestWithCtx(ctx context.Context, approval
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
+			value, err := self.decideWithCtx(ctx, approvalId, decision, selected, shown)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -669,7 +692,7 @@ func (self *SidecarApprovals) OpenDeviceAdmission(sidecarId *Id, memberId *Id, c
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
 			approvalId, err := self.openAdmission(ctx, device, member)
 			if err != nil {
-				return sidecarApprovalsResultOf("", err)
+				return sidecarApprovalsResultIn(ctx, "", err)
 			}
 			return sidecarApprovalsResultOf(approvalId.String(), nil)
 		}, connect.ApiCallback[*SidecarResult](callback))
@@ -801,7 +824,7 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, key
 	}
 	outcome, err := self.backend.revoke(ctx, planId, keyIds, self.signer)
 	self.wakeListeners()
-	return sidecarRevokeResultOf(outcome, err)
+	return sidecarRevokeResultOf(ctx, outcome, err)
 }
 
 // The error of a daemon's refusal, nil for none.
@@ -858,10 +881,18 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
+			RefusalId:        sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(coreItem.Refusal)),
 
 			ClaimedDeviceName:  claims[coreItem.ApprovalId].DeviceName,
 			ClaimedMemberEmail: claims[coreItem.ApprovalId].MemberEmail,
 			ClaimedMemberMine:  claims[coreItem.ApprovalId].MemberMine,
+		}
+		if invite := coreItem.Invite; invite != nil {
+			item.Invite = &SidecarApprovalInvite{
+				InviteId: newId([16]byte(invite.InviteId)), Email: invite.Email, Role: sidecarMailRoleWord(invite.Role),
+				AdmitRole: sidecarMailRoleWord(invite.AdmitRole), MadeMillis: sidecarMillisOf(invite.MadeAt),
+				ExpireMillis: sidecarMillisOf(invite.ExpireAt), MemberStands: invite.MemberStands,
+			}
 		}
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
@@ -1083,12 +1114,25 @@ type sidecarControlApprovalItem struct {
 	SafetyNumber string   `json:"safety_number,omitempty"`
 	Decisions    []string `json:"decisions"`
 
-	SignatureCount   int `json:"signature_count,omitempty"`
-	SignaturesNeeded int `json:"signatures_needed,omitempty"`
+	SignatureCount   int                   `json:"signature_count,omitempty"`
+	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
+	Invite           *sidecarControlInvite `json:"invite,omitempty"`
+	RefusalId        string                `json:"refusal_id,omitempty"`
 
 	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
 	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
 	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
+}
+
+// approvals.list's invite, as the daemon's members methods name one (sidecar/daemon_member_invites.go).
+type sidecarControlInvite struct {
+	InviteId     *Id    `json:"invite_id"`
+	Email        string `json:"email"`
+	Role         int32  `json:"role"`
+	AdmitRole    int32  `json:"admit_role"`
+	MadeAtMs     int64  `json:"made_at_ms"`
+	ExpireAtMs   int64  `json:"expire_at_ms"`
+	MemberStands bool   `json:"member_stands,omitempty"`
 }
 
 // approvals.open's params.
@@ -1330,10 +1374,18 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
+			RefusalId:        sidecarAdmissionReasonOf(replyItem.RefusalId),
 
 			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
 			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,
 			ClaimedMemberMine:  replyItem.ClaimedMemberMine,
+		}
+		if invite := replyItem.Invite; invite != nil && invite.InviteId != nil {
+			item.Invite = &SidecarApprovalInvite{
+				InviteId: invite.InviteId, Email: invite.Email, Role: sidecarMailRoleWord(bridge.MemberRole(invite.Role)),
+				AdmitRole: sidecarMailRoleWord(bridge.MemberRole(invite.AdmitRole)), MadeMillis: invite.MadeAtMs,
+				ExpireMillis: invite.ExpireAtMs, MemberStands: invite.MemberStands,
+			}
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}

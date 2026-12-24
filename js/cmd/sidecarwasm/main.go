@@ -9,7 +9,7 @@
 // imported package's init, connect's IP stack included. The module requires both, and sdk/dependency_boundary_test.go's
 // leg for this main fails on any connect, gVisor, sdk, net/rpc or template package in its closure. On the sidecar_page
 // leg, ur.io's page Worker's from M13a (DESIGN-COMPUTE §7.5, D-HARN-15), it links the apps' leg of the root with its
-// compute families and the full connect client, the server engines' hosts left out, under the gate sidecar's make size
+// compute families, the full connect client and the storage service with its engines, under the gate sidecar's make size
 // holds (check/size_page_test.go). The leg's own files say what differs (leg_http_js.go, leg_page_js.go), and each part
 // a leg adds to an opened network registers from its own file (components_js.go), so main.go is the same on both.
 //
@@ -258,6 +258,9 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		}
 	}
 	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
+	if memberDevice {
+		applyPageStore(settings, sidecar.SidecarInstanceForMember(networkId, memberId))
+	}
 	supportLog := newPageSupportLog(settings, memberDevice)
 	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
 	if err != nil {

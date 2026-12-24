@@ -124,6 +124,8 @@ type sidecarControlNetworkStatus struct {
 	IdleLocked bool `json:"idle_locked"`
 	// the old devices a start over kept there (sidecar_start_over_back.go); none from an older daemon
 	KeptDevices []*sidecarControlKeptDevice `json:"kept_devices"`
+	// how far a new device's check of the network's log is, nil for none (sidecar_team_checking_source.go)
+	ConfigChecking *sidecarControlConfigChecking `json:"config_checking,omitempty"`
 }
 
 // One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.
@@ -132,6 +134,11 @@ type sidecarControlKeptDevice struct {
 	RetainedAtMillis int64 `json:"retained_at_ms"`
 	CodeOpens        bool  `json:"code_opens"`
 	PassOpens        bool  `json:"pass_opens"`
+}
+
+type sidecarControlConfigChecking struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // pair's params: the child's token, which the app minted and gives up.
@@ -174,6 +181,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Pin       []byte `json:"pin"`
 	Witnessed bool   `json:"witnessed"`
 	Fork      bool   `json:"fork"`
+	// The bridge.AuthPin of the base the daemon's sidecar refused, encoded; absent for any other fork.
+	Refused []byte `json:"refused,omitempty"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
 }

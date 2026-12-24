@@ -110,6 +110,16 @@ type sidecarMailStatus struct {
 	Serving   bool `json:"serving"`
 	// Why the receiver does not run or serve, "" when it does.
 	ReceiverProblem string `json:"receiver_problem,omitempty"`
+	// The approval by which a person lets this device receive, "" for none that waits; and that a person said no.
+	ReceiverApprovalId string `json:"receiver_approval_id,omitempty"`
+	ReceiverRefused    bool   `json:"receiver_refused,omitempty"`
+	// When this device's permission to receive ends, 0 where it has no end: until mail is turned off here, the device is
+	// removed or an admin takes it back.
+	ReceiveEndTimeMillis int64 `json:"receive_end_time_ms,omitempty"`
+	// Mail was turned off on this device, though the network has it.
+	OffHere bool `json:"off_here,omitempty"`
+	// This device is not one to receive now, as a phone whose mail another device takes: ReceiverProblem is no fault then.
+	NotReceiver bool `json:"not_receiver,omitempty"`
 	// Whether a mail indexer stands for the network, and whether that could be told.
 	MailIndexer      bool `json:"mail_indexer"`
 	MailIndexerKnown bool `json:"mail_indexer_known"`
@@ -302,7 +312,15 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 	}
 	bound := &sidecarMailStatus{
 		Enabled: status.Enabled, Receiving: status.Receiver.Running, Listening: status.Receiver.Listening, Serving: status.Receiver.Serving,
-		ReceiverProblem: sidecarMailReceiverProblem(&status.Receiver), MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
+		ReceiverProblem: sidecarMailReceiverProblem(&status.Receiver), ReceiverRefused: status.Receiver.Refused, OffHere: status.DisabledHere,
+		NotReceiver: status.Receiver.NotReceiver,
+		MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
+	}
+	if status.Receiver.ApprovalId != nil {
+		bound.ReceiverApprovalId = status.Receiver.ApprovalId.String()
+	}
+	if end := status.Receiver.GrantEndTime; !end.IsZero() {
+		bound.ReceiveEndTimeMillis = end.UnixMilli()
 	}
 	if status.Network != nil {
 		bound.NetworkKnown = true
@@ -395,16 +413,21 @@ type sidecarControlMailFlagsParams struct {
 
 // mail.status's reply, the fields the inbox shows of ur mail status's.
 type sidecarControlMailStatusReply struct {
-	Enabled          bool   `json:"enabled"`
-	NetworkKnown     bool   `json:"network_known"`
-	StorageFull      bool   `json:"storage_full,omitempty"`
-	Receiving        bool   `json:"receiving"`
-	Listening        bool   `json:"listening"`
-	Serving          bool   `json:"serving"`
-	Problem          string `json:"problem,omitempty"`
-	MailIndexer      bool   `json:"mail_indexer"`
-	MailIndexerKnown bool   `json:"mail_indexer_known"`
-	Prompt           string `json:"prompt,omitempty"`
+	Enabled          bool        `json:"enabled"`
+	NetworkKnown     bool        `json:"network_known"`
+	StorageFull      bool        `json:"storage_full,omitempty"`
+	Receiving        bool        `json:"receiving"`
+	Listening        bool        `json:"listening"`
+	Serving          bool        `json:"serving"`
+	ApprovalId       *sidecar.Id `json:"approval_id,omitempty"`
+	Refused          bool        `json:"refused,omitempty"`
+	OffHere          bool        `json:"off_here,omitempty"`
+	NotReceiver      bool        `json:"not_receiver,omitempty"`
+	EndTimeMillis    int64       `json:"receive_end_time_ms,omitempty"`
+	Problem          string      `json:"problem,omitempty"`
+	MailIndexer      bool        `json:"mail_indexer"`
+	MailIndexerKnown bool        `json:"mail_indexer_known"`
+	Prompt           string      `json:"prompt,omitempty"`
 }
 
 // A null reply of a read: none.
@@ -586,10 +609,16 @@ func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailS
 	if err := self.remote.call(ctx, sidecarControlMethodMailStatus, &sidecarControlMailParams{Network: self.network()}, false, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "read mail's status through its daemon")
 	}
-	return &sidecarMailStatus{
+	status := &sidecarMailStatus{
 		Enabled: reply.Enabled, NetworkKnown: reply.NetworkKnown, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
-		ReceiverProblem: reply.Problem, MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt,
-	}, nil
+		ReceiverProblem: reply.Problem, ReceiverRefused: reply.Refused, OffHere: reply.OffHere, ReceiveEndTimeMillis: reply.EndTimeMillis,
+		NotReceiver: reply.NotReceiver,
+		MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt,
+	}
+	if reply.ApprovalId != nil {
+		status.ReceiverApprovalId = reply.ApprovalId.String()
+	}
+	return status, nil
 }
 
 // See sidecarMailReadBackend: none, so the inbox's refresh tells what the daemon's mail took.
