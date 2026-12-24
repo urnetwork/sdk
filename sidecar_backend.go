@@ -124,6 +124,8 @@ type sidecarControlNetworkStatus struct {
 	IdleLocked bool `json:"idle_locked"`
 	// the old devices a start over kept there (sidecar_start_over_back.go); none from an older daemon
 	KeptDevices []*sidecarControlKeptDevice `json:"kept_devices"`
+	// why none of them can come back now, "" where one can: the daemon's own word (sidecarDaemonTakeBackRefusal)
+	TakeBackState string `json:"take_back_state"`
 }
 
 // One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.

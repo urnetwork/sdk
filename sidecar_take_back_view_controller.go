@@ -7,9 +7,11 @@ package sdk
 // the start over until the network lets the new device in, on the page of a device that
 // waits and in Storage.
 //
-//   - It brings the old device back, and what this device stored since the start over is
-//     deleted with the new one. The snapshot says so from the first look (LosesAll,
-//     StartedAtMillis), above the only button, and nothing is chosen beforehand.
+//   - It brings the old device back, and the new one goes with its keys. Where this device
+//     started a storage of its own and that holds anything, going back is refused (Stored):
+//     nothing is deleted to go back (owner decision 1245). Where the network's storage is
+//     elsewhere, what goes is what this device kept for itself since then, and the snapshot
+//     says so from the first look (LosesSince), above the only button.
 //   - The pass that the old keys had, or the recovery code, is the person's yes. Both stay
 //     the app's: they are copied for the one try and cleared, and no snapshot has them.
 //   - Once it is done this Sidecar is closed and the app's next session is the old device,
@@ -18,6 +20,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"errors"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -45,9 +48,13 @@ type SidecarTakeBackSnapshot struct {
 	StateId string `json:"state_id"`
 	// when this device started new, in ms since the epoch
 	StartedAtMillis int64 `json:"started_at_millis"`
-	// the network's storage is on this device alone: everything in it goes, mail that
-	// arrived since included. Else what this device stored since the start over does
-	LosesAll bool `json:"loses_all"`
+	// this device's new storage holds something since then, which going back would delete:
+	// the page says so in place of its fields
+	Stored bool `json:"stored"`
+	// whether it does can't be told, and the page says that instead: Refresh reads it again
+	Unread bool `json:"unread"`
+	// the network's storage is elsewhere, and what this device kept for itself since then goes
+	LosesSince bool `json:"loses_since"`
 
 	// what brings the old device back: the pass it had, whose field comes first, and the
 	// recovery code
@@ -70,10 +77,13 @@ type SidecarTakeBackSnapshot struct {
 // What a start over kept here. Immutable.
 type sidecarTakeBackRead struct {
 	startedAtMillis int64
-	losesAll        bool
-	hasPassField    bool
-	hasCodeField    bool
-	nextTryIn       time.Duration
+	stored          bool
+	// whether it holds anything can't be told now
+	unread       bool
+	losesSince   bool
+	hasPassField bool
+	hasCodeField bool
+	nextTryIn    time.Duration
 }
 
 // Where the page's calls go. Safe for concurrent use.
@@ -96,7 +106,8 @@ type sidecarTakeBackState struct {
 }
 
 func (self *sidecarTakeBackState) canTakeBack() bool {
-	return self.step == SidecarTakeBackChoose && self.kept != nil && self.read.hidden == "" && self.kept.nextTryIn <= 0
+	return self.step == SidecarTakeBackChoose && self.kept != nil && self.read.hidden == "" && self.kept.nextTryIn <= 0 &&
+		!self.kept.stored && !self.kept.unread
 }
 
 // The controller. Safe for concurrent use.
@@ -168,7 +179,7 @@ func (self *SidecarTakeBackViewController) waitForNextTry() {
 }
 
 // Goes back to the old device with the 12 words the person typed, in any case and apart by
-// any space. The page said what is deleted. words is copied: clear it after the call.
+// any space. The page said what goes. words is copied: clear it after the call.
 func (self *SidecarTakeBackViewController) TakeBackWithCode(words []byte) {
 	self.takeBack(newSidecarTeamSecret(bytes.Clone(words)), false)
 }
@@ -212,6 +223,12 @@ func (self *SidecarTakeBackViewController) takeBack(secret *sidecarTeamSecret, i
 				if result != nil && result.Code != "" {
 					state.errorId = result.Code
 				}
+				if state.errorId == SidecarCodeTakeBackStored && state.kept != nil {
+					// something came in between the look and the act: the page says that instead
+					kept := *state.kept
+					kept.stored = true
+					state.kept, state.errorId = &kept, ""
+				}
 			})
 			// a wrong one may have been the last try for now, and what is kept may be gone
 			self.reader.ask(false)
@@ -232,7 +249,8 @@ func (self *SidecarTakeBackViewController) GetSnapshot() *SidecarTakeBackSnapsho
 		CodeWordPosition: int64(state.wordPosition),
 	}
 	if kept := state.kept; kept != nil {
-		snapshot.StartedAtMillis, snapshot.LosesAll = kept.startedAtMillis, kept.losesAll
+		snapshot.StartedAtMillis, snapshot.Stored, snapshot.LosesSince = kept.startedAtMillis, kept.stored, kept.losesSince
+		snapshot.Unread = kept.unread && !kept.stored
 		snapshot.HasPassField, snapshot.HasCodeField = kept.hasPassField, kept.hasCodeField
 		if 0 < kept.nextTryIn {
 			snapshot.RetryAfterSeconds = int64((kept.nextTryIn + time.Second - 1) / time.Second)
@@ -258,12 +276,23 @@ func (self *sidecarTakeBackCoreSource) kept(ctx context.Context) (*sidecarTakeBa
 	if len(devices) == 0 {
 		return nil, nil
 	}
+	stored, err := local.StartOverStored(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if errors.Is(err, sidecar.ErrSidecarStartOverNothingKept) {
+		// it ended since the list above
+		return nil, nil
+	}
 	where := sidecarStorageWhereOf(sidecarStorageStatusOf(local.StorageStatus()))
 	read := &sidecarTakeBackRead{
 		// the newest comes first
 		startedAtMillis: devices[0].RetainedAtMillis,
-		losesAll:        where != nil && (where.HolderThis || where.Id == SidecarStorageWhereIsland),
-		nextTryIn:       local.KeyTryWait(),
+		stored:          stored,
+		unread:          err != nil,
+		// nothing goes with a storage of its own, which is empty here or stands in the way
+		losesSince: where == nil || !where.HolderThis && where.Id != SidecarStorageWhereIsland,
+		nextTryIn:  local.KeyTryWait(),
 	}
 	for _, device := range devices {
 		read.hasPassField = read.hasPassField || device.PassOpens
