@@ -49,6 +49,8 @@ type testDirectoryStore struct {
 	viewsOpened int
 	viewsClosed int
 	fetchCount  int
+	// the fetches that somebody waits for (sidecar.HolderWaited)
+	waitedCount int
 	// how often each stream was read
 	streamReads map[sidecar.Id]int
 	viewArgs    []*sidecar.DirectoryViewArgs
@@ -285,6 +287,9 @@ func (self *testDirectoryView) fetch(ctx context.Context) error {
 		}
 	}()
 	self.store.fetchCount += 1
+	if sidecar.HolderWaited(ctx) {
+		self.store.waitedCount += 1
+	}
 	if self.closed {
 		return sidecar.ErrDirectoryViewClosed
 	}
@@ -873,6 +878,14 @@ func TestNoFetchWithNoOpenView(t *testing.T) {
 			t.Fatal("the open view did not refresh")
 		}
 	}
+	// the person waited for the page that List asked for, and for none of those that the view's own clock fetched
+	func() {
+		store.stateLock.Lock()
+		defer store.stateLock.Unlock()
+		if store.waitedCount != 1 || store.fetchCount < 3 {
+			t.Errorf("somebody waited for %d of %d fetches", store.waitedCount, store.fetchCount)
+		}
+	}()
 	view := testDirectoryOpenView(directory)
 	sub.Close()
 	// safe to call again
