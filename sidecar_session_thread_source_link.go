@@ -447,3 +447,38 @@ func (self *sidecarLinkThreadSource) page(ctx context.Context, request *sidecarT
 func (self *sidecarLinkThreadSource) part(ctx context.Context, request *sidecarThreadPartRequest) (*sidecarThreadPart, error) {
 	return self.record.part(ctx, request)
 }
+
+// By the thread's own link, and by no other view of the agent.
+func (self *sidecarLinkThreadSource) tell(mode string, text string) error {
+	link := self.openLink()
+	if link == nil {
+		return errSidecarThreadLinkLost
+	}
+	known, err := link.caller.tell(link.agentId, mode, text)
+	if !known {
+		return errSidecarHarnessAgent
+	}
+	return err
+}
+
+func (self *sidecarLinkThreadSource) respond(response *sidecar.HarnessUiResponse) error {
+	link := self.openLink()
+	if link == nil {
+		return errSidecarThreadLinkLost
+	}
+	known, err := link.caller.respond(response)
+	if !known {
+		return errSidecarHarnessRequest
+	}
+	return err
+}
+
+// The link while it has not ended.
+func (self *sidecarLinkThreadSource) openLink() *sidecarHarnessThreadLink {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed || self.link == nil || self.link.ended() != nil {
+		return nil
+	}
+	return self.link
+}

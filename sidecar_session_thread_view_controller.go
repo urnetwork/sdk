@@ -36,9 +36,8 @@ package sdk
 //	          composer may offer, for any agent: nothing before the thread has opened,
 //	          so keep the composer's place. LinkErrorId says why nothing follows, also when the
 //	          record is shown; Refresh tries again. Incomplete is one quiet line, that
-//	          earlier messages are not here yet. On ur.io, which has no SidecarHarness,
-//	          the thread itself takes Prompt, Steer, FollowUp, Abort and RespondUi for
-//	          such an agent (sidecar_harness_page.go).
+//	          earlier messages are not here yet. Say, StopTurn and AnswerDialog tell such
+//	          an agent something, and Snapshot.Told what became of it.
 //	output    A tool's row has the end of its output. ReadOutput reads any part of
 //	          the whole, into Snapshot.Output.
 //
@@ -120,6 +119,8 @@ type SidecarThreadSnapshot struct {
 	LinkErrorId string `json:"link_error_id"`
 	// what the person can tell the agent
 	Can *SidecarThreadCan `json:"can"`
+	// what became of it: Say, StopTurn and AnswerDialog (sidecar_session_thread_tell.go)
+	Told *SidecarThreadTold `json:"told"`
 
 	List  *SidecarListWindow    `json:"list"`
 	Rows  *SidecarThreadRowList `json:"rows"`
@@ -217,6 +218,7 @@ type sidecarThreadState struct {
 	linkErrorId string
 	isBehind    bool
 	promptOnly  bool
+	told        SidecarThreadTold
 }
 
 // See SidecarThreadCan. An agent that closed is told nothing.
@@ -247,6 +249,8 @@ type SidecarSessionThreadViewController struct {
 	// the rest is the goroutine's own: the read of events, and of an output
 	follows sidecarViewAsks
 	outputs sidecarViewAsks
+	says    sidecarViewSends
+	stops   sidecarViewSends
 	// the devices that can answer an approval, and the approval they were read for
 	answers    sidecarViewAsks
 	answersFor string
@@ -334,6 +338,7 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		heldWindow = &held.window
 	}
 	rows := NewSidecarThreadRowList()
+	told := state.told
 	snapshot := &SidecarThreadSnapshot{
 		Version:          nowVersion,
 		AgentId:          self.agentId,
@@ -342,6 +347,7 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		Follow:           state.follow,
 		LinkErrorId:      state.linkErrorId,
 		Can:              state.can(),
+		Told:             &told,
 		List:             sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:             rows,
 		Texts:            sidecarTextEditsOf(&state.window, heldWindow),
