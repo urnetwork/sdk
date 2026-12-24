@@ -3459,7 +3459,7 @@ func (self *DeviceRemote) AddAuthLogoutListener(listener AuthLogoutListener) Sub
 }
 
 // Why the server ended this remote's sign-in when its AuthLogout fired:
-// AuthLogoutCauseSessionRevoked or "" (Device.GetAuthLogoutCause).
+// an AuthLogoutCause or "" (Device.GetAuthLogoutCause).
 func (self *DeviceRemote) GetAuthLogoutCause() string {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
