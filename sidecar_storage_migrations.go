@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -242,6 +243,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		EstimateMillis: record.Estimate.Milliseconds(),
 		NeedsReview:    record.NeedsReview,
 		Reviewed:       record.Reviewed,
+		Notice:         strings.Join(sidecar.StoreRemovalNotice(record), "\n"),
 		Readmit:        NewSidecarDeviceList(),
 		Message:        record.Error,
 	}
@@ -371,6 +373,7 @@ type sidecarControlStorageMigration struct {
 	Choices           []sidecarControlStorageStore           `json:"choices"`
 	Destination       *sidecarControlStorageStore            `json:"destination,omitempty"`
 	Driver            *Id                                    `json:"driver,omitempty"`
+	Notice            []string                               `json:"notice,omitempty"`
 	Readmit           []*sidecarControlStorageReadmit        `json:"readmit,omitempty"`
 	Repos             []*sidecarControlStorageMigrationRepo  `json:"repos"`
 	Clashes           []*sidecarControlStorageMigrationClash `json:"clashes,omitempty"`
@@ -434,6 +437,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		EstimateMillis: self.EstimateMs,
 		NeedsReview:    self.NeedsReview,
 		Reviewed:       self.Reviewed,
+		Notice:         strings.Join(self.Notice, "\n"),
 		Running:        self.Running,
 		Readmit:        NewSidecarDeviceList(),
 		Message:        self.Error,

@@ -461,10 +461,6 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 			t.Errorf("a malformed act: %+v", result)
 		}
 	}
-	// the store indexer's removal is not built: refused, nothing sent
-	if result := resultOf(func(callback SidecarResultCallback) { storage.SetStoreIndexer(nil, nil, callback) }); result.Ok || result.Code != sidecarStorageRefused {
-		t.Errorf("a removal: %+v", result)
-	}
 	if acts := backend.acts(); len(acts) != sent {
 		t.Fatalf("a refused act was sent: %v", acts[sent:])
 	}

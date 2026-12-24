@@ -15,7 +15,8 @@
 //	SetCacheCap        the cache of a store another device holds: 0 none, -1 the host class's default (storage.cache)
 //	SetKeepOffline     whether that cache keeps a repo offline, evicting nothing of it, and KeepsOffline, whether it
 //	                   does (storage.keep)
-//	SetStoreIndexer    an Owner's designation of the network's store indexer (storage.designate, confirmed)
+//	SetStoreIndexer    an Owner's designation of the network's store indexer, or with neither id its removal
+//	                   (storage.designate, confirmed)
 //	Export             the held store, sealed, into a folder; resumable; Value the bytes written (storage.export)
 //	Import             checks an export's manifest (storage.import, confirmed)
 //	SetFolders         the app host's folder seam for Export and Import (§18.7's storage hosts)
@@ -31,8 +32,7 @@
 // an answer, SidecarResult{Ok: false, Code: STORAGE_..., Message}; an error is a fault: a closed Sidecar, a daemon
 // that does not answer, a store that cannot be read. Nothing here logs a path, a name or an id (I-13).
 //
-// Incomplete: the local backend's migration acts (sidecar_storage_migrations.go) and a store indexer's removal
-// (SetStoreIndexer with neither id) answer UNAVAILABLE and STORAGE_REFUSED. A phone, or a desktop app's own Sidecar,
+// Incomplete: the local backend's migration acts (sidecar_storage_migrations.go) answer UNAVAILABLE. A phone, or a desktop app's own Sidecar,
 // holds its own island on Community with no store indexer, through the engines this sdk hands the core
 // (sidecar_storage_engines.go), and never the network store. The core's storage component asks api for the limits at
 // each generation on this sdk's hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
@@ -111,7 +111,6 @@ const (
 // The sdk's own refusals' words. None names an id or a path (I-13).
 const (
 	sidecarStorageRefusedBackupHost     = "only a phone's island goes into its OS backup"
-	sidecarStorageRefusedIndexerRemove  = "removing the store indexer is not built yet"
 	sidecarStorageRefusedExportRunning  = "an export of this network is running into another folder"
 	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but bringing it back over the store this device uses is not built yet"
 )
@@ -805,15 +804,15 @@ func (self *SidecarStorage) keepOffline(repoId *Id, keep *bool, callback Sidecar
 
 // An Owner's designation of the network's store indexer, the person's act in the app's UI (storage.designate,
 // confirmed): sidecarId a ur daemon this device's store admits, or enclaveId the network's indexer enclave; exactly one.
-// With neither, the store indexer's removal, which is not built: STORAGE_REFUSED. STORAGE_REFUSED for any subject the
-// signer refuses before anything is signed.
+// With neither, the store indexer's removal: the network's store goes back into the own storage of the computer this
+// app's ur daemon runs on, wherever it is held now. That records a migration of reason store_removed, whose Notice says
+// what moves, what each other device keeps and loses and what stays readable; nothing is signed or moved before
+// Migrations().Start. An app that holds its Sidecar itself, as a phone does, is refused: it holds no network's store.
+// STORAGE_REFUSED for any subject the signer refuses before anything is signed.
 func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callback SidecarResultCallback) {
 	switch {
 	case sidecarId != nil && enclaveId != nil:
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
-		return
-	case sidecarId == nil && enclaveId == nil:
-		self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedIndexerRemove})
 		return
 	}
 	self.run1(func(ctx context.Context) error {
