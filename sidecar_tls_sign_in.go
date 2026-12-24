@@ -81,6 +81,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -106,11 +107,20 @@ type sidecarTlsSignInSettings struct {
 	// How often the names are read again while a listener is held, which is how another device's change of the rules
 	// or of a publish shows; non-positive reads only on Refresh, an action and a change of network.
 	RefreshInterval time.Duration
+	// How long an Off cutover asks api again, and how often, while api still answers that the endpoint asks visitors to
+	// pay: its copy of the network's settings comes a moment after this device's. A non-positive wait asks once.
+	ChargesEndWait     time.Duration
+	ChargesEndInterval time.Duration
 }
 
 // The screen's normal call bound and refresh cadence, Connected apps' own.
 func defaultSidecarTlsSignInSettings() sidecarTlsSignInSettings {
-	return sidecarTlsSignInSettings{CallTimeout: 30 * time.Second, RefreshInterval: time.Minute}
+	return sidecarTlsSignInSettings{
+		CallTimeout:        30 * time.Second,
+		RefreshInterval:    time.Minute,
+		ChargesEndWait:     15 * time.Second,
+		ChargesEndInterval: time.Second,
+	}
 }
 
 // The codes of the file header's list.
@@ -1153,6 +1163,25 @@ func (self *SidecarTlsSignIn) chargeSession() *apiTeamMemberSession {
 	return api.captureTeamMemberSession()
 }
 
+// Whether api refused the end because its copy of the network's settings still has the endpoint asking visitors to pay.
+func apiStillAsksVisitors(err error) bool {
+	var status *connect.HttpStatusError
+	return errors.As(err, &status) && status.StatusCode == http.StatusConflict
+}
+
+// Waits until api may be asked again, false once ctx ended.
+func (self *SidecarTlsSignIn) waitChargesEnd(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-self.after(self.settings.ChargesEndInterval):
+		return true
+	}
+}
+
 // Ends every visitor's charge at the endpoint, each of serverNames on port, at api under the person's network sign-in
 // for networkId (QD-1868): nil once api answered for each, else charges_pending, whose same call again finishes it.
 func (self *SidecarTlsSignIn) endCharges(ctx context.Context, networkId string, serverNames []string, port int) *sidecarTlsSignInAnswer {
@@ -1171,12 +1200,17 @@ func (self *SidecarTlsSignIn) endCharges(ctx context.Context, networkId string, 
 	if len(serverNames) == 0 || port <= 0 {
 		return pending("The name's endpoint could not be read. Change it again here.")
 	}
+	waitCtx, cancel := context.WithTimeout(ctx, self.settings.ChargesEndWait)
+	defer cancel()
 	for _, host := range serverNames {
 		body, err := json.Marshal(&apiEndpointChargesEndArgs{Host: host, Port: port})
 		if err != nil {
 			return pending("The charges could not be ended yet. Change it again here.")
 		}
 		response, err := session.send(ctx, session.api.apiUrl+apiEndpointChargesEndPath, body)
+		for apiStillAsksVisitors(err) && self.waitChargesEnd(waitCtx) {
+			response, err = session.send(ctx, session.api.apiUrl+apiEndpointChargesEndPath, body)
+		}
 		var result apiEndpointChargesEndResult
 		if err != nil || json.Unmarshal(response, &result) != nil || result.GrantIds == nil {
 			return pending("The charges could not be ended yet. Change it again here.")
