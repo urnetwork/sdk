@@ -58,6 +58,11 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 		if err != nil {
 			return nil, sidecar.ErrSidecarApiReply
 		}
+		// The frame asked the same of a client it minted, but another tab's comes sealed through it, and this database is
+		// one person's.
+		if memberId, ok := sidecar.SidecarTokenMemberId(token.String()); !self.ephemeral && (!ok || memberId != self.memberId) {
+			return nil, sidecar.ErrSidecarOtherMember
+		}
 		marked := func(key string) bool {
 			value := reply.Get(key)
 			return value.Type() == js.TypeBoolean && value.Bool()

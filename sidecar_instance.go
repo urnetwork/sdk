@@ -18,9 +18,10 @@ func SidecarInstanceForMember(networkId *Id, memberId *Id) string {
 	return name
 }
 
-// The network that the app of networkSpace is signed in to, and the person it is signed in as there. Both are zero while
-// nobody is or while the account asks for a new sign-in, and the person alone for a sign-in that names nobody.
-func sidecarSignedInPerson(networkSpace *NetworkSpace) (networkId sidecar.Id, memberId sidecar.Id) {
+// The network that the app of networkSpace is signed in to, and the sign-in as the core asks for it: the person it is of
+// there, and the device client it holds. All zero while nobody is signed in or while the account asks for a new sign-in,
+// and the person alone for a sign-in that names nobody.
+func sidecarSignedInPerson(networkSpace *NetworkSpace) (networkId sidecar.Id, signIn sidecar.SidecarSignIn) {
 	if networkSpace == nil || networkSpace.GetAsyncLocalState() == nil {
 		return
 	}
@@ -30,7 +31,11 @@ func sidecarSignedInPerson(networkSpace *NetworkSpace) (networkId sidecar.Id, me
 	}
 	if signedIn, ok := credentialNetworkId(auth.GetByJwt()); ok {
 		person, _ := credentialMemberId(auth.GetByJwt())
-		networkId, memberId = sidecar.Id(signedIn), sidecar.Id(person)
+		networkId, signIn.MemberId = sidecar.Id(signedIn), sidecar.Id(person)
+		if clientNetworkId, ok := credentialNetworkId(auth.GetByClientJwt()); ok && clientNetworkId == signedIn {
+			clientId, _ := parseByJwtClientId(auth.GetByClientJwt())
+			signIn.ClientId = sidecar.Id(clientId)
+		}
 	}
 	return
 }

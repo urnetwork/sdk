@@ -732,6 +732,16 @@ type sidecarMailRemoteBackend struct {
 	stateLock sync.Mutex
 	// the network of the daemon's last keys_lost (sidecar_mail_secret.go)
 	lostNetworkId *sidecar.Id
+
+	heldLock sync.Mutex
+	// the daemon's action that waits for each approval (sidecar_mail_completion_remote.go)
+	approvalIdActions map[sidecar.Id]*sidecarMailHeldAction
+}
+
+// An action that `ur daemon` holds until its approval is answered, on the network it was started for.
+type sidecarMailHeldAction struct {
+	network  string
+	actionId sidecar.Id
 }
 
 // Ordinary calls use the pairing's network. Snapshots and wakes pin reads to the followed network.

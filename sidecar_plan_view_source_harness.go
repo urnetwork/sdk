@@ -1,14 +1,16 @@
-//go:build !ios_extension && !js && !sidecar_http
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_plan_view_source_harness.go -- the plan of a run of this device's own
-// Harness.
+// Harness: the app's, the daemon's, or the one in ur.io's page Worker.
 
 import (
 	"context"
 	"errors"
 	"strconv"
+
+	"github.com/urnetwork/sidecar"
 )
 
 type sidecarHarnessPlanSource struct {
@@ -30,14 +32,15 @@ func (self *Sidecar) OpenRunPlanViewController(api *Api, agentId string, runId s
 	return newSidecarPlanViewController(self.ctx, source, agentId, runId, defaultSidecarViewSettings(), defaultSidecarPlanSettings())
 }
 
-// The harness is asked for at each read, since the bot may open it after the page.
+// The harness is asked for at each read, since the bot may open it after the page. An
+// agent that is not open in it, which another device or an enclave may run, or whose run
+// is another by now, has no plan to read here.
 func (self *sidecarHarnessPlanSource) work() (*SidecarHarnessWork, error) {
-	harness := self.owner.botHarness()
-	if harness == nil {
-		return nil, &sidecarReadError{state: SidecarReadUnavailable}
-	}
-	work, err := harness.Work(self.agentId, self.runId)
-	if errors.Is(err, errSidecarRemoteNoMethod) {
+	work, err := self.owner.harnessWork(self.agentId, self.runId)
+	switch {
+	case errors.Is(err, sidecar.ErrHarnessAgentUnknown):
+		err = &sidecarReadError{state: SidecarReadUnavailable, id: SidecarPlanRunNotHere}
+	case errors.Is(err, errSidecarRemoteNoMethod):
 		err = &sidecarReadError{state: SidecarReadUnavailable, id: SidecarErrorUnsupported}
 	}
 	return work, err

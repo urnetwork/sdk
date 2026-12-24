@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 // Both backends use the same list operations. A paired desktop confirms only
 // changes and discards a reply if the network or owner changed during a call.
