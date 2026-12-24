@@ -275,3 +275,10 @@ func (self *sidecarSharedReader[S, T]) answered(answer T, err error) {
 		})
 	})
 }
+
+// A list of the core's strings, never nil.
+func sidecarStringListOf(values []string) *StringList {
+	list := NewStringList()
+	list.addAll(values...)
+	return list
+}
