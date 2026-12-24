@@ -215,6 +215,7 @@ func TestSidecarDeletedNetworkOfAComputer(t *testing.T) {
 // on the phone stays as it was, for them to find.
 func TestSidecarAppHostErasesTheRealState(t *testing.T) {
 	phone := newTestAppPhone(t)
+	phone.settings.WorkspaceDirectory = t.TempDir()
 	colleague := phone.sidecarOf(testAppMemberClaims(testAppOtherMemberId))
 	phone.signOut()
 	kept := phone.sealedFiles(testAppOtherMembersInstance)
