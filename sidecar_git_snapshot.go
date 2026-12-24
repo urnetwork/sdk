@@ -46,10 +46,26 @@ const (
 	SidecarGitAskPersonCommit = "commit"
 )
 
+// Where the address of Suggested stands in Burner (SidecarGitSnapshot.AddressId):
+// a host sends a check to it, so it must receive mail.
+const (
+	// nobody knows, or there is no such address to speak of
+	SidecarGitAddressUnknown = ""
+	// it receives mail
+	SidecarGitAddressThere = "there"
+	// it isn't made yet: SetPerson makes it, where the person wants that
+	SidecarGitAddressFree = "free"
+	// this network has no mail yet, so it receives none
+	SidecarGitAddressNotReady = "not_ready"
+)
+
 // How the last act went (SidecarGitSnapshot.NoticeId).
 const (
 	SidecarGitNoticeNone        = ""
 	SidecarGitNoticePersonSaved = "person_saved"
+	// the name and address are saved, and the address couldn't be made: the person
+	// makes it in Burner
+	SidecarGitNoticePersonNoAddress = "person_no_address"
 	// NewKey goes to a host now, by its public half
 	SidecarGitNoticeKeySaved = "key_saved"
 	// NewKey goes to its hosts anew, and the old one still stands there
@@ -247,6 +263,9 @@ type SidecarGitSnapshot struct {
 	// where there is nothing to offer, as in a team
 	Person    *SidecarGitPerson `json:"person"`
 	Suggested *SidecarGitPerson `json:"suggested"`
+	// a SidecarGitAddress* value for Suggested's address, while the person has none
+	// or has that one
+	AddressId string `json:"address_id"`
 	// a SidecarGitAskPerson* value: whether to ask for the name now, and why
 	AskPersonId  string                    `json:"ask_person_id"`
 	Keys         *SidecarGitKeyList        `json:"keys"`

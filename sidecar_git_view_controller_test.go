@@ -32,6 +32,9 @@ type testGitSource struct {
 	reads     int
 	calls     []string
 	next      []testGitAnswer
+	// where the offered address stands, and what making it answers
+	addressId  string
+	addressErr error
 	// the bytes a key was brought with, and what it was given
 	brought [][]byte
 	read    []string
@@ -80,6 +83,24 @@ func (self *testGitSource) answer(ctx context.Context, format string, args ...an
 
 func (self *testGitSource) setPerson(ctx context.Context, person *SidecarGitPerson) (*sidecarGitEnd, error) {
 	return self.answer(ctx, "person %s <%s>", person.Name, person.Email)
+}
+
+func (self *testGitSource) address(ctx context.Context, email string) (addressId string, err error) {
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return "", err
+	}
+	self.set(func() { addressId, err = self.addressId, self.addressErr })
+	return
+}
+
+func (self *testGitSource) makeAddress(ctx context.Context, email string) (err error) {
+	self.set(func() {
+		self.calls = append(self.calls, "make "+email)
+		if err = self.addressErr; err == nil {
+			self.addressId = SidecarGitAddressThere
+		}
+	})
+	return
 }
 
 func (self *testGitSource) saveKey(ctx context.Context, replacesKey string, name string, private []byte, passphrase []byte) (*sidecarGitEnd, error) {
@@ -229,7 +250,7 @@ func TestSidecarGitPersonIsAskedFor(t *testing.T) {
 		}
 
 		page.answers(&sidecarGitEnd{refusalId: SidecarGitRefusedName})
-		page.SetPerson(" ada ", "nobody")
+		page.SetPerson(" ada ", "nobody", false)
 		shown = page.settled()
 		connect.AssertEqual(t, shown.NoticeId, SidecarGitNoticeRefused)
 		connect.AssertEqual(t, shown.RefusalId, SidecarGitRefusedName)
@@ -240,7 +261,7 @@ func TestSidecarGitPersonIsAskedFor(t *testing.T) {
 			reading.personWanted = true
 		})))
 		reads := page.source.reads
-		page.SetPerson(" ada ", " git@ada.users.example ")
+		page.SetPerson(" ada ", " git@ada.users.example ", false)
 		synctest.Wait()
 		connect.AssertEqual(t, page.app.read().ActId, SidecarGitActSetPerson)
 		shown = page.settled()
@@ -254,6 +275,53 @@ func TestSidecarGitPersonIsAskedFor(t *testing.T) {
 
 		page.DismissNotice()
 		connect.AssertEqual(t, page.settled().NoticeId, SidecarGitNoticeNone)
+	})
+}
+
+// The offered address is made with the name where the person wants that and it is
+// free, and never another. The name stands where it couldn't be made.
+func TestSidecarGitMakesTheAddress(t *testing.T) {
+	offered := "git@ada.users.example"
+	testGitPageShown(t, testGitReading(nil), func(t *testing.T, page *testGitPage) {
+		connect.AssertEqual(t, page.settled().AddressId, SidecarGitAddressUnknown)
+		page.SetPerson("ada", offered, true)
+		page.settled()
+		// it isn't known to be free
+		connect.AssertEqual(t, page.calls(), []string{"person ada <" + offered + ">"})
+
+		page.source.set(func() { page.source.addressId = SidecarGitAddressFree })
+		page.Refresh()
+		connect.AssertEqual(t, page.settled().AddressId, SidecarGitAddressFree)
+		page.SetPerson("ada", "ada@other.example", true)
+		page.settled()
+		page.SetPerson("ada", offered, false)
+		page.settled()
+		page.answers(&sidecarGitEnd{refusalId: SidecarGitRefusedName})
+		page.SetPerson("ada", offered, true)
+		page.settled()
+		connect.AssertEqual(t, page.calls(), []string{"person ada <ada@other.example>", "person ada <" + offered + ">", "person ada <" + offered + ">"})
+
+		page.source.set(func() { page.source.addressErr = errors.New("no") })
+		page.SetPerson("ada", offered, true)
+		shown := page.settled()
+		connect.AssertEqual(t, page.calls(), []string{"person ada <" + offered + ">", "make " + offered})
+		connect.AssertEqual(t, shown.NoticeId+" "+shown.RefusalId, SidecarGitNoticePersonNoAddress+" ")
+
+		page.source.set(func() { page.source.addressErr = nil })
+		page.SetPerson("ada", offered, true)
+		shown = page.settled()
+		connect.AssertEqual(t, page.calls(), []string{"person ada <" + offered + ">", "make " + offered})
+		connect.AssertEqual(t, shown.NoticeId, SidecarGitNoticePersonSaved)
+		connect.AssertEqual(t, shown.AddressId, SidecarGitAddressThere)
+
+		// the person has another address: nothing is said of the offered one
+		page.source.set(func() {
+			page.source.reading = testGitReading(func(reading *sidecarGitReading) {
+				reading.person = &SidecarGitPerson{Name: "ada", Email: "ada@other.example"}
+			})
+		})
+		page.Refresh()
+		connect.AssertEqual(t, page.settled().AddressId, SidecarGitAddressUnknown)
 	})
 }
 
@@ -516,7 +584,7 @@ func TestSidecarGitChangesNothing(t *testing.T) {
 		connect.AssertEqual(t, shown.CanChange || shown.AskPersonId != SidecarGitAskPersonNone, false)
 		connect.AssertEqual(t, shown.OffId, SidecarGitRefusedOff)
 		connect.AssertEqual(t, shown.Repositories.Len(), 1)
-		page.SetPerson("ada", "ada@users.example")
+		page.SetPerson("ada", "ada@users.example", true)
 		page.MakeKey("", "")
 		page.BringKey("", "", []byte("private"), nil)
 		page.AddHost("git.example")

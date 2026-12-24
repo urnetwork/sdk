@@ -29,6 +29,7 @@
       "suggested",
       "suggested.name",
       "suggested.email",
+      "address_id",
       "ask_person_id",
       "keys",
       "keys.key",
