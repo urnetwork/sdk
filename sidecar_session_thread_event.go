@@ -52,6 +52,7 @@ const (
 	sidecarThreadEventWork             = "work_update"
 	sidecarThreadEventPlanCut          = "plan_cut"
 	sidecarThreadEventPlanLimit        = "plan_limit"
+	sidecarThreadEventProviderOnce     = "provider_once"
 )
 
 const (
@@ -153,6 +154,8 @@ type sidecarThreadEvent struct {
 		Why  string `json:"why"`
 	} `json:"cut"`
 	Plan      string `json:"plan"`
+	// of provider_once
+	Provider string `json:"provider"`
 	ResetAtMs int64  `json:"resetAtMs"`
 
 	Id                string          `json:"id"`

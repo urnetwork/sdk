@@ -82,6 +82,8 @@ const (
 	// the plan's limit was reached: Text is the plan, First when it ends in
 	// milliseconds since 1970, and Second 1 when the run waits for that
 	SidecarThreadLinePlanLimit = "plan_limit"
+	// a provider chosen for always answers this once, and nothing was saved: Text is its name. In a browser only
+	SidecarThreadLineProviderOnce = "provider_once"
 	// the agent ended with its Sidecar
 	SidecarThreadLineEnded = "ended"
 )

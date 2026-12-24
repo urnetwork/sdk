@@ -185,10 +185,12 @@ func TestSidecarThreadLinesOfARun(t *testing.T) {
 		`{"type":"agent_exited","child":"c","name":"reviewer"}`,
 		`{"type":"plan_cut","cut":{"step":"Update docs","why":"no time left"}}`,
 		`{"type":"plan_limit","plan":"Pro","resetAtMs":1700000000000,"wait":true}`,
+		`{"type":"provider_once","provider":"engy/deepseek-r2","model":"deepseek-r2"}`,
+		`{"type":"provider_once","withheld":true}`,
 		`{"type":"agent_settled","aborted":true}`,
 	)
 	checkSidecarTestLines(t, "the thread", sidecarThreadLinesOf(live), []string{
-		"line compacted", "line retrying", "line spawned reviewer", "line exited reviewer", "line plan_cut Update docs", "line plan_limit Pro", "line aborted",
+		"line compacted", "line retrying", "line spawned reviewer", "line exited reviewer", "line plan_cut Update docs", "line plan_limit Pro", "line provider_once engy/deepseek-r2", "line aborted",
 	})
 	rows := live.view().rows
 	if rows[0].Line.First != 79000 || rows[0].Line.Second != 12000 || rows[1].Line.First != 2 || rows[1].Line.Second != 3 ||
