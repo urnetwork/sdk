@@ -292,7 +292,6 @@
       "approvals.detail.workers.device_id",
       "approvals.detail.workers.member_id",
       "approvals.detail.workers.admitted_at_millis",
-      "approvals.detail.workers.changed_at_millis",
       "approvals.detail.workers.signature_count",
       "approvals.detail.asks_presence",
       "approvals.detail.asks_compare",
@@ -1267,7 +1266,6 @@
       "detail.workers.device_id",
       "detail.workers.member_id",
       "detail.workers.admitted_at_millis",
-      "detail.workers.changed_at_millis",
       "detail.workers.signature_count",
       "detail.asks_presence",
       "detail.asks_compare",
@@ -7102,6 +7100,14 @@
   "otherDevices": {
     "params": [],
     "actions": {
+      "answer": {
+        "params": [
+          {
+            "name": "reason_id",
+            "kind": "text"
+          }
+        ]
+      },
       "back": {
         "params": []
       },
@@ -7131,14 +7137,6 @@
       "preview": {
         "params": [
           {
-            "name": "reason_id",
-            "kind": "text"
-          },
-          {
-            "name": "held_at_millis",
-            "kind": "integer"
-          },
-          {
             "name": "since_n",
             "kind": "integer"
           }
@@ -7154,6 +7152,14 @@
         "params": [
           {
             "name": "revocation_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setHeldAt": {
+        "params": [
+          {
+            "name": "held_at_millis",
             "kind": "integer"
           }
         ]
@@ -7201,15 +7207,16 @@
       "rows.read_only",
       "rows.ephemeral",
       "rows.admitted_at_millis",
-      "rows.changed_at_millis",
       "rows.can_revoke",
       "revocation",
       "revocation.version",
       "revocation.device_key",
       "revocation.device_name",
       "revocation.step_id",
+      "revocation.removed",
       "revocation.reason_id",
       "revocation.held_at_millis",
+      "revocation.can_preview",
       "revocation.since_n",
       "revocation.since_at_millis",
       "revocation.list",
@@ -7245,6 +7252,7 @@
       "revocation.can_revoke",
       "revocation.refusal_id",
       "revocation.refusal_text",
+      "revocation.another_can_revoke",
       "outcome_id",
       "outcome_name"
     ],
@@ -11641,6 +11649,8 @@
       "offline",
       "has_words",
       "code_only",
+      "replaces",
+      "can_create_code",
       "own_store",
       "starter_name",
       "starter_sidecar_id"
@@ -15250,6 +15260,52 @@
       "receipt.parked",
       "receipt.finding_count",
       "receipt.waits"
+    ]
+  },
+  "waiting": {
+    "params": [],
+    "actions": {
+      "lookAgain": {
+        "params": []
+      },
+      "setOffline": {
+        "params": [
+          {
+            "name": "offline",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "frame": {
+      "enterWords": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "by_id",
+      "code_id",
+      "error_id",
+      "code_word_position",
+      "offline",
+      "safety_number",
+      "ur_command",
+      "can_enter_code",
+      "can_look_again",
+      "looking",
+      "code_wait_hours",
+      "code_needs_admin",
+      "codes_used",
+      "code_at_millis",
+      "code_until_millis"
     ]
   }
 }

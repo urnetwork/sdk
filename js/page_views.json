@@ -330,7 +330,7 @@
     "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
   },
   "otherDevices": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -345,6 +345,16 @@
       "wroteDown": "it starts the network, which only a person's tap in the frame does"
     },
     "before_admission": "it starts the network that admits this browser"
+  },
+  "waiting": {
+    "unversioned": ["enterWords", "lookAgain", "setOffline"],
+    "left_out": {
+      "enterCode": "takes the recovery code as bytes; the frame's enterWords is the page's"
+    },
+    "frame": {
+      "enterWords": "the recovery words are the person's alone"
+    },
+    "before_admission": "it shows how this browser is let in"
   },
   "support": {
     "unversioned": [
