@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -104,6 +105,27 @@ func (self *testMailReadBackend) unread(ctx context.Context) (*sidecar.MailInbox
 	}
 	copied := *self.counts
 	return &copied, nil
+}
+
+// It has no HTML and no picture.
+func (self *testMailReadBackend) readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error) {
+	return &sidecar.MailSentMessage{}, nil
+}
+
+func (self *testMailReadBackend) readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error) {
+	return nil, sidecar.ErrMailSentPicture
+}
+
+func (self *testMailReadBackend) loadSentPictures(ctx context.Context, ref sidecar.MailMessageRef) (sidecar.Id, error) {
+	return sidecar.Id{}, sidecar.ErrMailSentPicturesOff
+}
+
+func (self *testMailReadBackend) readLoadedPicture(ctx context.Context, ref sidecar.MailMessageRef, load sidecar.Id, number int) (*sidecar.MailSentImage, error) {
+	return nil, sidecar.ErrMailSentPicture
+}
+
+func (self *testMailReadBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
+	return sidecar.ErrMailClientInvalid
 }
 
 func (self *testMailReadBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {

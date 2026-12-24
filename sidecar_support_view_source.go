@@ -33,6 +33,8 @@ const sidecarSupportDisclosureId = "support:urnetwork"
 type sidecarSupportCoreSource struct {
 	owner   *Sidecar
 	support *SidecarSupport
+	// whose sign-in it is, nil in ur.io's page
+	api *Api
 
 	stateLock sync.Mutex
 	// reads the pages and marks their replies: see page
@@ -48,6 +50,7 @@ func newSidecarSupportCoreSource(owner *Sidecar) *sidecarSupportCoreSource {
 // nothing once they are not.
 func (self *Sidecar) OpenSupportViewController(api *Api) *SidecarSupportViewController {
 	source := newSidecarSupportCoreSource(self)
+	source.api = api
 	return newSidecarSupportViewController(source.support.ctx(), newSidecarViewMember(self, api), source, defaultSidecarSupportViewSettings())
 }
 
@@ -57,6 +60,11 @@ func (self *sidecarSupportCoreSource) ownerId() string {
 		return sidecarId.String()
 	}
 	return ""
+}
+
+// See sidecarSupportViewSource.
+func (self *sidecarSupportCoreSource) personId() string {
+	return sidecarSupportPersonOf(self.api).id()
 }
 
 // Whether the core, or the daemon in the core's words, refused a handle's

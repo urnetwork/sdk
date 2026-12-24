@@ -7,7 +7,9 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -38,8 +40,33 @@ func TestSidecarRemoteHarnessesAlikeOnBothBackends(t *testing.T) {
 		attached, err = remote.RemoteHarnesses().ListForMember(owner.memberId.String())
 		return err
 	})
-	if attached != local {
+	// this ur has no unlock to ask for, which it says where no setting of the network comes first
+	ofLocal, ofAttached := &sidecar.RemoteHarnessList{}, &sidecar.RemoteHarnessList{}
+	if err := errors.Join(json.Unmarshal([]byte(local), ofLocal), json.Unmarshal([]byte(attached), ofAttached)); err != nil {
+		t.Fatal(err)
+	}
+	if ofLocal.DevicesDeniedBy == "" {
+		ofLocal.DevicesDeniedBy = sidecar.HarnessLinkUnlockUnsupported
+	}
+	if !reflect.DeepEqual(ofAttached, ofLocal) {
 		t.Errorf("over ur the devices are %s, want %s", attached, local)
+	}
+
+	// the sessions page asks only where another device runs a session, and says the same
+	elsewhere := &sidecarSessionsRead{deviceId: sidecar.NewId().String(), runs: []sidecarSessionRun{{claimKnown: true, holder: sidecarSessionHolderDevice + sidecar.NewId().String()}}}
+	member := &sidecarViewSignedIn{person: sidecarViewPerson{memberId: sidecar.Id(owner.memberId)}}
+	for name, view := range map[string]*Sidecar{"in process": owner.local, "over ur": remote} {
+		source := newSidecarSessionsSource(view, member).(*sidecarSessionsHarnessSource)
+		want := sidecarHarnessesDeniedByOf(ofLocal.DevicesDeniedBy)
+		if name == "in process" && ofLocal.DevicesDeniedBy == sidecar.HarnessLinkUnlockUnsupported {
+			want = ""
+		}
+		if deniedBy := source.joinDeniedBy(elsewhere); deniedBy != want {
+			t.Errorf("%s joining is denied by %q, want %q", name, deniedBy, want)
+		}
+		if deniedBy := source.joinDeniedBy(&sidecarSessionsRead{}); deniedBy != "" {
+			t.Errorf("%s with no session elsewhere: %q", name, deniedBy)
+		}
 	}
 
 	// somebody else's app on this computer

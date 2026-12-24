@@ -576,6 +576,9 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarTeamJoinOpening{},
 		sdk.SidecarStorageBackup{},
 		sdk.SidecarStorageExport{},
+		sdk.SidecarStorageRepositories{},
+		sdk.SidecarStorageRepository{},
+		sdk.SidecarStorageRepositoryAnswer{},
 		sdk.SidecarStoragePairingSnapshot{},
 		sdk.SidecarStoragePairingRow{},
 		sdk.SidecarStoragePairingNumber{},
@@ -587,6 +590,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageMoveRepoRow{},
 		// a run's thread
 		sdk.SidecarThreadSnapshot{},
+		sdk.SidecarThreadCan{},
 		sdk.SidecarThreadRow{},
 		sdk.SidecarThreadToolView{},
 		sdk.SidecarThreadDiff{},

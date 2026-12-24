@@ -27,6 +27,7 @@ type testSupportSource struct {
 	followed bool
 
 	owner    string
+	person   string
 	pages    testSupportPages
 	pageErr  error
 	state    sidecarSupportService
@@ -100,6 +101,11 @@ func (self *testSupportSource) wait(ctx context.Context) error {
 
 func (self *testSupportSource) ownerId() string {
 	return self.owner
+}
+
+func (self *testSupportSource) personId() (personId string) {
+	self.set(func() { personId = self.person })
+	return
 }
 
 func (self *testSupportSource) follow(ctx context.Context, changed sidecarSupportChanged) {

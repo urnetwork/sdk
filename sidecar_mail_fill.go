@@ -7,9 +7,12 @@
 package sdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -77,8 +80,9 @@ func (self *SidecarMailBook) fillRead(action func(context.Context, sidecarMailFi
 	return encoded, nil
 }
 
-// Return bounded account labels for one HTTPS origin, one relying party or the person's native-app chooser.
-// The chooser receives no passwords, private keys, URL paths, code seeds or codes.
+// Return one page of account labels for one HTTPS origin, one relying party or the person's native-app chooser.
+// The chooser receives no passwords, private keys, URL paths, code seeds or codes. query holds the words a person typed,
+// and cursor is the answer's own, which asks for the page after it; a page with more after it can hold no login.
 func (self *SidecarMailBook) FillLogins(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		query := &sidecar.MailFillQuery{}
@@ -151,17 +155,48 @@ type sidecarMailFillCategories struct {
 	Receiver  string   `json:"receiver,omitempty"`
 	Addresses []string `json:"addresses"`
 	More      bool     `json:"more"`
+	// Asks for the page after this one, where there is More.
+	Cursor string `json:"cursor,omitempty"`
 }
 
-// Read the category choices for a sign-up. An offline paired device does not create a substitute local address.
+// A category's place in the choices, which are newest first: where a page ended, also once that category is gone.
+type sidecarMailFillPlace struct {
+	createdMillis int64
+	label         string
+}
+
+func (self sidecarMailFillPlace) compare(other sidecarMailFillPlace) int {
+	return cmp.Or(cmp.Compare(other.createdMillis, self.createdMillis), cmp.Compare(self.label, other.label))
+}
+
+func (self sidecarMailFillPlace) cursor() string {
+	return strconv.FormatInt(self.createdMillis, 10) + "." + self.label
+}
+
+func sidecarMailFillPlaceOf(cursor string) (sidecarMailFillPlace, bool) {
+	millis, label, found := strings.Cut(cursor, ".")
+	createdMillis, err := strconv.ParseInt(millis, 10, 64)
+	return sidecarMailFillPlace{createdMillis: createdMillis, label: label}, found && err == nil && label != ""
+}
+
+// Read one page of the category choices for a sign-up, newest first: those whose address holds every word of query,
+// after cursor. An offline paired device does not create a substitute local address.
 func (self *SidecarMailBook) FillCategories(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
-			Max int `json:"max"`
+			Max    int    `json:"max"`
+			Query  string `json:"query"`
+			Cursor string `json:"cursor"`
 		}{}
-		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Max <= 0 {
+		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Max <= 0 ||
+			len(request.Query) > sidecar.DefaultMailVaultSettings().FillQueryMaxByteCount {
 			return "", errSidecarMailBookRequest
 		}
+		after, ok := sidecarMailFillPlaceOf(request.Cursor)
+		if !ok && request.Cursor != "" {
+			return "", errSidecarMailBookRequest
+		}
+		words := strings.Fields(strings.ToLower(request.Query))
 		return self.fillRead(func(ctx context.Context, _ sidecarMailFillBackend) (*sidecarMailFillReply, error) {
 			place, err := self.mail.mailPlace(ctx)
 			if err != nil {
@@ -191,16 +226,26 @@ func (self *SidecarMailBook) FillCategories(requestJson string) (string, error) 
 			if err != nil {
 				return nil, err
 			}
-			for _, category := range sidecarMailBookCategoriesOf(burners, sidecarMailBookZoneOf(aliases)) {
+			placeOf := func(category *sidecarMailBookCategory) sidecarMailFillPlace {
+				return sidecarMailFillPlace{createdMillis: category.CreatedMillis, label: category.Label}
+			}
+			live := sidecarMailBookCategoriesOf(burners, sidecarMailBookZoneOf(aliases))
+			slices.SortFunc(live, func(a *sidecarMailBookCategory, b *sidecarMailBookCategory) int {
+				return placeOf(a).compare(placeOf(b))
+			})
+			last := ""
+			for _, category := range live {
 				address := category.CurrentAddress
-				if category.State != "live" || address == "" || slices.Contains(categories.Addresses, address) {
+				if category.State != "live" || address == "" || request.Cursor != "" && placeOf(category).compare(after) <= 0 ||
+					slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(address, word) }) {
 					continue
 				}
 				if len(categories.Addresses) >= request.Max {
-					categories.More = true
+					categories.More, categories.Cursor = true, last
 					break
 				}
 				categories.Addresses = append(categories.Addresses, address)
+				last = placeOf(category).cursor()
 			}
 			return answer, nil
 		})

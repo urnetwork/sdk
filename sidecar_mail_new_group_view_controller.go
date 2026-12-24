@@ -209,7 +209,7 @@ func (self *SidecarNewGroupViewController) GetSnapshotSince(version int64) *Side
 		Created:    now.created,
 	}
 	if now.book != nil {
-		snapshot.Receiver = now.book.place.receiverOf()
+		snapshot.Receiver = now.book.place.receiverOf(nil)
 	}
 	snapshot.CanCreate = now.canCreate(snapshot.People.Scope)
 	var heldPeople *sidecarWindow[SidecarMailPerson]

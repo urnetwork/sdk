@@ -48,6 +48,9 @@ const (
 	// nothing here can review it, or this person may not
 	SidecarReviewProblemUnavailable = "unavailable"
 	SidecarReviewProblemNotAllowed  = "not_allowed"
+	// nobody can do it yet, on any device, as SidecarInstallNotYet says. Another
+	// review would say the same, so none is offered
+	SidecarReviewProblemNotYet = "not_yet"
 )
 
 var (
@@ -236,7 +239,7 @@ func (self *sidecarReviewState[R]) snapshot(whole bool, ready bool) *SidecarRevi
 		review.Stage = SidecarReviewStageForm
 	}
 	review.Asks.addAll(self.asks...)
-	review.CanReview = whole && review.Stage == SidecarReviewStageForm && !self.reviewing
+	review.CanReview = whole && review.Stage == SidecarReviewStageForm && !self.reviewing && self.problem != SidecarReviewProblemNotYet
 	review.CanAct = ready && review.Stage == SidecarReviewStageReview && !self.reviewing && !self.acting && self.shown != nil &&
 		!slices.ContainsFunc(self.asks, func(ask *SidecarReviewAsk) bool { return !ask.Accepted })
 	return review
@@ -388,6 +391,8 @@ func sidecarReviewProblem(err error, problem string) string {
 		return SidecarReviewProblemOffline
 	case !errors.As(err, &readError):
 		return problem
+	case readError.id == SidecarInstallNotYet:
+		return SidecarReviewProblemNotYet
 	case readError.state == SidecarReadUnavailable:
 		return SidecarReviewProblemUnavailable
 	case readError.state == SidecarReadNotAllowed:

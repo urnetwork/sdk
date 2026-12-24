@@ -285,6 +285,8 @@ type SidecarBridgeSnapshot struct {
 	EndpointsSizeId string `json:"endpoints_size_id"`
 	// the search of the list that is open
 	Query string `json:"query"`
+	// the search of the devices, for an app that shows them beside the endpoints
+	DevicesQuery string `json:"devices_query"`
 
 	Devices *SidecarListWindow `json:"devices"`
 	// the rows Devices' edits add
@@ -1018,24 +1020,37 @@ func (self *sidecarBridgeState) query() string {
 // Searches the devices, or the endpoints where they are open.
 func (self *SidecarBridgeViewController) SetQuery(query string) {
 	self.do(func() {
-		if runes := []rune(query); self.settings.QueryRuneCount < len(runes) {
-			query = string(runes[:self.settings.QueryRuneCount])
+		self.setQuery(query, self.current().endpointsOpen)
+	})
+}
+
+// Searches the devices, whether or not the endpoints are open.
+func (self *SidecarBridgeViewController) SetDevicesQuery(query string) {
+	self.do(func() {
+		self.setQuery(query, false)
+	})
+}
+
+func (self *SidecarBridgeViewController) setQuery(query string, endpoints bool) {
+	if runes := []rune(query); self.settings.QueryRuneCount < len(runes) {
+		query = string(runes[:self.settings.QueryRuneCount])
+	}
+	typed := func(state *sidecarBridgeState) *string {
+		if endpoints {
+			return &state.endpointsQuery
 		}
-		if query == self.current().query() {
-			return
-		}
-		self.change(func(state *sidecarBridgeState) {
-			if state.endpointsOpen {
-				state.endpointsQuery = query
-			} else {
-				state.devicesQuery = query
-			}
-		})
-		sidecarViewAsk(self.sidecarView, &self.queryAsks, func(ctx context.Context) (bool, error) {
-			return true, sidecarViewWait(ctx, self.settings.QueryWait)
-		}, func(_ bool, err error) {
-			self.search()
-		})
+		return &state.devicesQuery
+	}
+	if query == *typed(self.current()) {
+		return
+	}
+	self.change(func(state *sidecarBridgeState) {
+		*typed(state) = query
+	})
+	sidecarViewAsk(self.sidecarView, &self.queryAsks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, self.settings.QueryWait)
+	}, func(_ bool, err error) {
+		self.search()
 	})
 }
 
@@ -1371,6 +1386,7 @@ func (self *SidecarBridgeViewController) GetSnapshotSince(version int64) *Sideca
 		Block:             state.block,
 		Live:              state.live.snapshot(),
 		Query:             state.query(),
+		DevicesQuery:      state.devicesQuery,
 		Devices:           sidecarListWindowOf(&state.devices, heldDevices, deviceRows.Add),
 		DeviceRows:        deviceRows,
 		EndpointsOpen:     state.endpointsOpen,

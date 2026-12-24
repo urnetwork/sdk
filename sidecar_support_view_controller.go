@@ -275,6 +275,8 @@ type sidecarSupportViewSource interface {
 	sidecarSupportItemSource
 	// whose conversation it is: another person's is another id
 	ownerId() string
+	// who is signed in, whether or not a Sidecar runs, "" while nothing says it
+	personId() string
 	// tells of each change until ctx ends
 	follow(ctx context.Context, changed sidecarSupportChanged)
 	counts(ctx context.Context) (SidecarSupportCounts, error)
@@ -525,10 +527,15 @@ type SidecarSupportViewController struct {
 	*sidecarView[sidecarSupportViewState]
 	source   sidecarSupportViewSource
 	settings *sidecarSupportViewSettings
+	// who was signed in as it opened (sidecarSupportViewSource.personId)
+	openedFor string
 
-	// what is in the app's field, which Save answers at once
-	typedLock sync.Mutex
-	typed     string
+	// what is in the app's field, which Save answers at once, and since when it is on its way, 0 while it isn't
+	typedLock         sync.Mutex
+	typed             string
+	typedSentAtMillis int64
+	// what Save answers once the Sidecar ended under a person who is still signed in: the form goes on with it
+	leftover *sidecarSupportSaved
 
 	// the goroutine's own
 	list         *sidecarList[sidecarSupportViewState, SidecarSupportRow]
@@ -567,16 +574,17 @@ func newSidecarSupportViewController(
 	settings *sidecarSupportViewSettings,
 ) *SidecarSupportViewController {
 	self := &SidecarSupportViewController{
-		source:   source,
-		settings: settings,
-		rows:     &sidecarSupportRowSource{items: source, settings: settings},
-		seenSeqs: map[string]int64{},
+		source:    source,
+		settings:  settings,
+		openedFor: source.personId(),
+		rows:      &sidecarSupportRowSource{items: source, settings: settings},
+		seenSeqs:  map[string]int64{},
 	}
 	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarSupportViewState{}, sidecarViewHooks[sidecarSupportViewState]{
 		member: member,
 		left: func(state *sidecarSupportViewState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
-			self.setTyped("")
+			self.leaveTyped()
 		},
 		start: self.start,
 	})
@@ -936,6 +944,35 @@ func (self *SidecarSupportViewController) setTyped(text string) {
 	self.typed = text
 }
 
+func (self *SidecarSupportViewController) setTypedSentAt(sentAtMillis int64) {
+	self.typedLock.Lock()
+	defer self.typedLock.Unlock()
+	self.typedSentAtMillis = sentAtMillis
+}
+
+// The view's member left. It holds nothing more, but the text stays for the form where only the Sidecar ended.
+func (self *SidecarSupportViewController) leaveTyped() {
+	personId := self.source.personId()
+	self.typedLock.Lock()
+	defer self.typedLock.Unlock()
+	if personId != "" && personId == self.openedFor && self.typed != "" {
+		self.leftover = &sidecarSupportSaved{PersonId: personId, Text: self.typed, SentAtMillis: self.typedSentAtMillis}
+	}
+	self.typed = ""
+}
+
+// What leaveTyped kept, while the same person is signed in.
+func (self *SidecarSupportViewController) savedLeftover() string {
+	personId := self.source.personId()
+	self.typedLock.Lock()
+	defer self.typedLock.Unlock()
+	if self.leftover == nil || self.leftover.PersonId != personId {
+		self.leftover = nil
+		return ""
+	}
+	return self.leftover.encode()
+}
+
 // What is in the app's field, at each change of it. While a message is on its
 // way the field holds still, and this does nothing.
 func (self *SidecarSupportViewController) SetDraft(text string) {
@@ -1039,6 +1076,7 @@ func (self *SidecarSupportViewController) KeepEditing() {
 }
 
 func (self *SidecarSupportViewController) send(message *sidecarSupportOutgoing) {
+	self.setTypedSentAt(message.sentAt.UnixMilli())
 	self.change(func(state *sidecarSupportViewState) {
 		state.sending = true
 		state.sentAtMillis = message.sentAt.UnixMilli()
@@ -1067,6 +1105,7 @@ func (self *SidecarSupportViewController) sent(message *sidecarSupportOutgoing, 
 		self.taken()
 		return
 	}
+	self.setTypedSentAt(0)
 	self.change(func(state *sidecarSupportViewState) {
 		state.sending = false
 		switch sent.refusal {
@@ -1097,6 +1136,7 @@ func (self *SidecarSupportViewController) sent(message *sidecarSupportOutgoing, 
 // The message is in the outbox: the next one starts with nothing.
 func (self *SidecarSupportViewController) taken() {
 	self.setTyped("")
+	self.setTypedSentAt(0)
 	self.change(func(state *sidecarSupportViewState) {
 		state.sending = false
 		state.setDraft("")
@@ -1123,6 +1163,7 @@ func (self *SidecarSupportViewController) findSent(message *sidecarSupportOutgoi
 			self.taken()
 			return
 		}
+		self.setTypedSentAt(0)
 		self.change(func(state *sidecarSupportViewState) {
 			state.sending = false
 			state.setRefusal(SidecarSupportRefusedUnknown, "", 0)
@@ -1150,57 +1191,98 @@ func (self *sidecarSupportItemPage) holds(message *sidecarSupportOutgoing) bool 
 	return false
 }
 
-// What Save keeps of a message not sent yet.
+// What Save keeps of a message not sent yet, here and in the form without a Sidecar, which keeps what it doesn't show.
 type sidecarSupportSaved struct {
-	Version int                  `json:"v"`
-	OwnerId string               `json:"owner_id"`
-	Text    string               `json:"text"`
-	Entry   string               `json:"entry"`
-	Files   []SidecarSupportFile `json:"files"`
-	Checked bool                 `json:"files_checked"`
+	Version int    `json:"v"`
+	OwnerId string `json:"owner_id"`
+	// who wrote it (sidecarSupportViewSource.personId), "" in one an earlier build saved
+	PersonId string               `json:"person_id,omitempty"`
+	Text     string               `json:"text"`
+	Entry    string               `json:"entry"`
+	Files    []SidecarSupportFile `json:"files"`
+	Checked  bool                 `json:"files_checked"`
 	// it was on its way, since then
 	SentAtMillis int64 `json:"sent_at_millis"`
 }
 
 const sidecarSupportSavedVersion = 1
 
-// The draft and what is attached, for Restore of the next controller, "" for
-// none. It is the person's own words: keep it only with the app's saved state.
-func (self *SidecarSupportViewController) Save() string {
-	// asked first: the draft may be an earlier member's, and the owner is read as it is now
-	if !self.checkMember() {
+func (self *sidecarSupportSaved) encode() string {
+	if self.OwnerId == "" && self.PersonId == "" || self.Text == "" && self.Entry == "" && len(self.Files) == 0 {
 		return ""
 	}
-	state := self.current()
-	saved := &sidecarSupportSaved{
-		Version: sidecarSupportSavedVersion,
-		OwnerId: self.source.ownerId(),
-		Text:    self.typedNow(),
-		Entry:   state.replyEntry,
-		Files:   state.attached.files,
-		Checked: state.attached.filesChecked,
-	}
-	if saved.OwnerId == "" || saved.Text == "" && saved.Entry == "" && len(saved.Files) == 0 {
-		return ""
-	}
-	if state.sending {
-		saved.SentAtMillis = state.sentAtMillis
-	}
-	encoded, err := json.Marshal(saved)
+	saved := *self
+	saved.Version = sidecarSupportSavedVersion
+	encoded, err := json.Marshal(&saved)
 	if err != nil {
 		return ""
 	}
 	return string(encoded)
 }
 
-// Takes what the last controller's Save answered, for the same person alone. A
-// message that was on its way then is looked for before it can be sent again.
-// The support bundle is not kept: it is previewed anew.
-func (self *SidecarSupportViewController) Restore(savedJson string) {
+// What encode wrote, nil for anything else.
+func parseSidecarSupportSaved(savedJson string) *sidecarSupportSaved {
 	saved := &sidecarSupportSaved{}
-	if json.Unmarshal([]byte(savedJson), saved) != nil || saved.Version != sidecarSupportSavedVersion ||
-		saved.OwnerId == "" || saved.OwnerId != self.source.ownerId() {
+	if json.Unmarshal([]byte(savedJson), saved) != nil || saved.Version != sidecarSupportSavedVersion {
+		return nil
+	}
+	return saved
+}
+
+// The draft and what is attached, for Restore of the next controller, "" for
+// none. It is the person's own words: keep it only with the app's saved state.
+func (self *SidecarSupportViewController) Save() string {
+	// asked first: the draft may be an earlier member's, and the owner is read as it is now
+	if !self.checkMember() {
+		return self.savedLeftover()
+	}
+	state := self.current()
+	saved := &sidecarSupportSaved{
+		OwnerId:  self.source.ownerId(),
+		PersonId: self.source.personId(),
+		Text:     self.typedNow(),
+		Entry:    state.replyEntry,
+		Files:    state.attached.files,
+		Checked:  state.attached.filesChecked,
+	}
+	if state.sending {
+		saved.SentAtMillis = state.sentAtMillis
+	}
+	return saved.encode()
+}
+
+// What Save answers, for the form, which has the message from now on (SidecarSupportFormViewController): the open
+// conversation gives up its text, so that it isn't sent twice, and keeps what the form can't send, its files and the item
+// it goes on with. A message that is on its way stays, and is still looked for.
+func (self *SidecarSupportViewController) HandOver() string {
+	saved := self.Save()
+	if !self.checkMember() || self.current().sending {
+		return saved
+	}
+	self.setTyped("")
+	self.do(func() {
+		self.change(func(state *sidecarSupportViewState) {
+			state.setDraft("")
+		})
+	})
+	return saved
+}
+
+// Takes what the last controller's Save answered, or the form's (SidecarSupportFormViewController), for the same person
+// alone. A message that was on its way then is looked for before it can be sent again. The support bundle is not kept:
+// it is previewed anew.
+func (self *SidecarSupportViewController) Restore(savedJson string) {
+	saved := parseSidecarSupportSaved(savedJson)
+	if saved == nil {
 		return
+	}
+	ownerId, personId := self.source.ownerId(), self.source.personId()
+	if saved.OwnerId == "" || saved.OwnerId != ownerId {
+		if saved.PersonId == "" || saved.PersonId != personId {
+			return
+		}
+		// another sidecar of this person's has another conversation
+		saved.Entry = ""
 	}
 	self.do(func() {
 		if self.typedNow() != "" || self.current().sending {
@@ -1208,6 +1290,7 @@ func (self *SidecarSupportViewController) Restore(savedJson string) {
 			return
 		}
 		self.setTyped(saved.Text)
+		self.setTypedSentAt(saved.SentAtMillis)
 		self.nextFileId += len(saved.Files)
 		sending := 0 < saved.SentAtMillis
 		self.change(func(state *sidecarSupportViewState) {
