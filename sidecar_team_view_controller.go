@@ -47,6 +47,7 @@ const (
 	SidecarTeamRowAuthKeys         = "auth_keys"
 	SidecarTeamRowOauthClients     = "oauth_clients"
 	SidecarTeamRowRoles            = "roles"
+	SidecarTeamRowAccessRules      = "access_rules"
 	SidecarTeamRowIdentityProvider = "identity_provider"
 	SidecarTeamRowCustomDomain     = "custom_domain"
 	SidecarTeamRowAuditLog         = "audit_log"
@@ -658,27 +659,17 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		sidecarTeamRowOf(SidecarTeamRowDevices, facts.devices, facts.unread[sidecarTeamViewDevices]),
 		sidecarTeamRowOf(SidecarTeamRowWaiting, waiting, nil),
 	)
-	var roles *SidecarTeamRow
-	if standing.sees(sidecarTeamActReadPeople) {
-		// nothing lists a role's ranges or an access rule yet (SDK-GAPS, TM5 to TM7)
-		roles = &SidecarTeamRow{Id: SidecarTeamRowRoles, ReasonId: SidecarViewNotBuilt}
-	}
 	section(SidecarTeamSectionAccess,
 		row(sidecarTeamActOwnKeys, SidecarTeamRowAuthKeys, facts.authKeys, sidecarTeamViewAuthKeys),
 		row(sidecarTeamActManageKeys, SidecarTeamRowOauthClients, facts.oauthClients, sidecarTeamViewOauthClients),
-		roles,
+		row(sidecarTeamActReadRules, SidecarTeamRowRoles, sidecarTeamCount{}, ""),
+		row(sidecarTeamActReadRules, SidecarTeamRowAccessRules, sidecarTeamCount{}, ""),
 	)
-	billing := row(sidecarTeamActBuySeats, SidecarTeamRowBilling, sidecarTeamCount{}, "")
-	if billing != nil {
-		// the seats are sold on ur.io, and nothing here reads or changes them yet
-		// (SDK-GAPS, A4)
-		billing.Enabled, billing.ReasonId = false, SidecarViewNotBuilt
-	}
 	section(SidecarTeamSectionSettings,
 		row(sidecarTeamActReadSettings, SidecarTeamRowIdentityProvider, sidecarTeamCount{}, ""),
 		row(sidecarTeamActReadSettings, SidecarTeamRowCustomDomain, sidecarTeamCount{}, ""),
 		row(sidecarTeamActReadAudit, SidecarTeamRowAuditLog, sidecarTeamCount{}, ""),
-		billing,
+		row(sidecarTeamActBuySeats, SidecarTeamRowBilling, sidecarTeamCount{}, ""),
 	)
 }
 

@@ -166,6 +166,14 @@ type SidecarTeamAddForm struct {
 	UsesErrorId   string `json:"uses_error_id"`
 	ExpireSeconds int64  `json:"expire_seconds"`
 	Ephemeral     bool   `json:"ephemeral"`
+	// the role its devices take, nil for none: they are then the person's own. The
+	// roles to choose are the tags of the Team's access policy that the person may
+	// give a device, and KeyRoleReasonId says why there are none to choose: a
+	// SidecarTeamNot* value, SidecarTeamAccessNotHeld or another reason of the
+	// access pages, "" where they are listed
+	KeyRole         *SidecarTeamAccessChoice     `json:"key_role"`
+	KeyRoles        *SidecarTeamAccessChoiceList `json:"key_roles"`
+	KeyRoleReasonId string                       `json:"key_role_reason_id"`
 	// why a key cannot be approved beforehand
 	PreApprovedReasonId string `json:"pre_approved_reason_id"`
 
@@ -252,8 +260,20 @@ type sidecarTeamAsked struct {
 	uses          int64
 	expireSeconds int64
 	ephemeral     bool
+	// nil for the person's own devices
+	keyRole *sidecarTeamKeyRole
 
 	scopes []string
+}
+
+// A tag that a key can give its devices, as the verified policy has it. Immutable.
+type sidecarTeamKeyRole struct {
+	key  string
+	name string
+	// what the server knows it by
+	tagId string
+	// the person is one of the tag's owners
+	owned bool
 }
 
 // What was made.
@@ -270,6 +290,8 @@ type sidecarTeamAddSource interface {
 	listenWaiting(waiting func(count int64)) Sub
 	// Makes what asked says, once.
 	add(ctx context.Context, asked *sidecarTeamAsked) (*sidecarTeamMade, error)
+	// The tags of the policy that this device verified. It asks no server.
+	keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error)
 	// Ends the key or the client of a way, once. Whether a copy of the key still
 	// admits devices.
 	end(ctx context.Context, way string, id string) (keyStillAdmits bool, err error)
@@ -303,6 +325,10 @@ type sidecarTeamAddState struct {
 	waiting      int64
 	form         *sidecarTeamAddForm
 	end          *sidecarTeamKeyEnd
+
+	// read as a key's form opens
+	keyRolesRead sidecarRead
+	keyRoles     []*sidecarTeamKeyRole
 }
 
 // The controller. Safe for concurrent use.
@@ -312,9 +338,10 @@ type SidecarTeamAddViewController struct {
 	settings *sidecarTeamAddSettings
 
 	// the goroutine's own
-	reading *sidecarTeamReading[sidecarTeamAddState]
-	sends   sidecarViewSends
-	nextId  int64
+	reading  *sidecarTeamReading[sidecarTeamAddState]
+	keyRoles *sidecarReader[sidecarTeamAddState, []*sidecarTeamKeyRole]
+	sends    sidecarViewSends
+	nextId   int64
 }
 
 // The ways into the Team of the person signed in to api. Close it with the
@@ -345,6 +372,21 @@ func newSidecarTeamAddViewController(ctx context.Context, source sidecarTeamAddS
 		readOf:  func(state *sidecarTeamAddState) *sidecarRead { return &state.read },
 		factsOf: func(state *sidecarTeamAddState) **sidecarTeamFacts { return &state.facts },
 		moved:   self.factsMoved,
+	}
+	self.keyRoles = &sidecarReader[sidecarTeamAddState, []*sidecarTeamKeyRole]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarTeamAddState) *sidecarRead { return &state.keyRolesRead },
+		read: func(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
+			roles, err := source.keyRoles(ctx)
+			if err != nil {
+				return nil, sidecarTeamReadError(err, false)
+			}
+			return roles, nil
+		},
+		set: func(state *sidecarTeamAddState, roles []*sidecarTeamKeyRole) bool {
+			state.keyRoles = roles
+			return len(roles) == 0
+		},
 	}
 	return self
 }
@@ -423,6 +465,9 @@ func (self *SidecarTeamAddViewController) OpenForm(wayId string) {
 			asked.role, asked.expireDays = SidecarTeamRoleMember, self.settings.InviteDayCount
 		case SidecarTeamWayQrCode, SidecarTeamWayAuthKey, SidecarTeamWayMdmProfile:
 			asked.uses, asked.expireSeconds = 1, self.settings.KeySeconds
+			if sidecarTeamWayTakesRole(wayId) && state.facts.standing.sees(sidecarTeamActTagKeys) {
+				self.keyRoles.ask(true)
+			}
 		case SidecarTeamWayOauthClient:
 		default:
 			return
@@ -504,6 +549,49 @@ func (self *SidecarTeamAddViewController) SetEphemeral(id int64, ephemeral bool)
 	})
 }
 
+// Whether a way's key can give its devices a role. A code is for one device of the
+// person's own.
+func sidecarTeamWayTakesRole(way string) bool {
+	return way == SidecarTeamWayAuthKey || way == SidecarTeamWayMdmProfile
+}
+
+// The roles the person can give a key's devices: any for an Owner or Admin, and
+// for a Network admin the ones they own (DESIGN §7.8).
+func (self *sidecarTeamAddState) keyRolesOffered() []*sidecarTeamKeyRole {
+	if self.facts == nil || self.facts.refused != nil || !self.keyRolesRead.answered || self.facts.standing.not(sidecarTeamActTagKeys) != "" {
+		return nil
+	}
+	if self.facts.standing.sees(sidecarTeamActManageKeys) {
+		return self.keyRoles
+	}
+	offered := []*sidecarTeamKeyRole{}
+	for _, role := range self.keyRoles {
+		if role.owned {
+			offered = append(offered, role)
+		}
+	}
+	return offered
+}
+
+// The role of a key's devices, by the key of one of the form's KeyRoles; "" for the
+// person's own devices.
+func (self *SidecarTeamAddViewController) SetKeyRole(id int64, key string) {
+	self.edit(id, func(form *sidecarTeamAddForm) {
+		if key == "" {
+			form.asked.keyRole = nil
+			return
+		}
+		if !sidecarTeamWayTakesRole(form.asked.way) {
+			return
+		}
+		for _, role := range self.current().keyRolesOffered() {
+			if role.key == key {
+				form.asked.keyRole = role
+			}
+		}
+	})
+}
+
 // Chooses a scope or takes it back. SidecarTeamScopeAll stands alone.
 func (self *SidecarTeamAddViewController) SetScope(id int64, scope string, chosen bool) {
 	self.edit(id, func(form *sidecarTeamAddForm) {
@@ -549,6 +637,19 @@ func (self *sidecarTeamAsked) whole(settings *sidecarTeamAddSettings) bool {
 	return 1 <= self.uses && self.uses <= settings.KeyMaxUses
 }
 
+// Why what is asked is not the person's to send now, "" where it is.
+func (self *sidecarTeamAsked) notSendable(facts *sidecarTeamFacts) string {
+	if self.keyRole != nil {
+		if not := facts.standing.not(sidecarTeamActTagKeys); not != "" {
+			return not
+		}
+		if !self.keyRole.owned && !facts.standing.sees(sidecarTeamActManageKeys) {
+			return SidecarTeamNotRole
+		}
+	}
+	return facts.standing.not(sidecarTeamWayAct(self.way))
+}
+
 // Closes the form of id with what it made, unless it is being sent.
 func (self *SidecarTeamAddViewController) CloseForm(id int64) {
 	self.do(func() {
@@ -569,7 +670,7 @@ func (self *SidecarTeamAddViewController) Send(id int64) {
 		state := self.current()
 		form := state.form
 		if form == nil || form.id != id || !form.editable() || !form.asked.whole(self.settings) ||
-			state.facts.standing.not(sidecarTeamWayAct(form.asked.way)) != "" || state.facts.target() != form.target {
+			form.asked.notSendable(state.facts) != "" || state.facts.target() != form.target {
 			return
 		}
 		sending := *form
@@ -752,6 +853,34 @@ func (self *SidecarTeamAddViewController) addRows(state *sidecarTeamAddState, sn
 	}
 }
 
+func (self *sidecarTeamKeyRole) choice() *SidecarTeamAccessChoice {
+	return &SidecarTeamAccessChoice{Key: self.key, KindId: SidecarTeamAccessTag, Name: sidecarViewLine(self.name)}
+}
+
+func (self *sidecarTeamAddState) addKeyRoles(snapshot *SidecarTeamAddForm, chosen *sidecarTeamKeyRole) {
+	if chosen != nil {
+		snapshot.KeyRole = chosen.choice()
+	}
+	snapshot.KeyRoleReasonId = SidecarTeamNotUnread
+	if self.facts == nil || self.facts.refused != nil {
+		return
+	}
+	if not := self.facts.standing.not(sidecarTeamActTagKeys); not != "" {
+		snapshot.KeyRoleReasonId = not
+		return
+	}
+	if !self.keyRolesRead.answered {
+		if self.keyRolesRead.errorId != "" {
+			snapshot.KeyRoleReasonId = self.keyRolesRead.errorId
+		}
+		return
+	}
+	snapshot.KeyRoleReasonId = ""
+	for _, role := range self.keyRolesOffered() {
+		snapshot.KeyRoles.Add(role.choice())
+	}
+}
+
 func (self *SidecarTeamAddViewController) formSnapshot(state *sidecarTeamAddState) *SidecarTeamAddForm {
 	form := state.form
 	asked := &form.asked
@@ -759,7 +888,7 @@ func (self *SidecarTeamAddViewController) formSnapshot(state *sidecarTeamAddStat
 		Id: form.id, WayId: asked.way, StateId: form.step,
 		Email: asked.email, RoleId: asked.role, Roles: NewStringList(), ExpireDays: asked.expireDays,
 		Uses: asked.uses, ExpireSeconds: asked.expireSeconds, Ephemeral: asked.ephemeral,
-		Scopes: NewStringList(), ChosenScopes: NewStringList(),
+		KeyRoles: &SidecarTeamAccessChoiceList{}, Scopes: NewStringList(), ChosenScopes: NewStringList(),
 	}
 	switch asked.way {
 	case SidecarTeamWayInvite:
@@ -777,6 +906,9 @@ func (self *SidecarTeamAddViewController) formSnapshot(state *sidecarTeamAddStat
 	default:
 		snapshot.MaxUses = self.settings.KeyMaxUses
 		snapshot.PreApprovedReasonId = SidecarViewNotBuilt
+		if sidecarTeamWayTakesRole(asked.way) {
+			state.addKeyRoles(snapshot, asked.keyRole)
+		}
 		switch {
 		case asked.uses == 0:
 			snapshot.UsesErrorId = SidecarTeamFieldEmpty
@@ -785,7 +917,7 @@ func (self *SidecarTeamAddViewController) formSnapshot(state *sidecarTeamAddStat
 		}
 	}
 	if form.editable() && asked.whole(self.settings) && state.facts != nil {
-		snapshot.SendReasonId = state.facts.standing.not(sidecarTeamWayAct(asked.way))
+		snapshot.SendReasonId = asked.notSendable(state.facts)
 		snapshot.CanSend = snapshot.SendReasonId == ""
 	}
 	if made := form.made; made != nil {

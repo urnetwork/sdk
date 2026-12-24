@@ -332,12 +332,12 @@ func testTeamRow(t *testing.T, snapshot *SidecarTeamSnapshot, id string) *Sideca
 func TestSidecarTeamViewShowsWhatTheRoleHas(t *testing.T) {
 	member := "people/devices people/waiting access/auth_keys"
 	for role, rows := range map[string]string{
-		SidecarTeamRoleOwner: "people/people people/devices people/waiting access/auth_keys access/oauth_clients !access/roles " +
-			"settings/identity_provider settings/custom_domain settings/audit_log !settings/billing",
-		SidecarTeamRoleAdmin: "people/people people/devices people/waiting access/auth_keys access/oauth_clients !access/roles " +
+		SidecarTeamRoleOwner: "people/people people/devices people/waiting access/auth_keys access/oauth_clients access/roles access/access_rules " +
+			"settings/identity_provider settings/custom_domain settings/audit_log settings/billing",
+		SidecarTeamRoleAdmin: "people/people people/devices people/waiting access/auth_keys access/oauth_clients access/roles access/access_rules " +
 			"settings/identity_provider settings/custom_domain settings/audit_log",
-		SidecarTeamRoleItAdmin:      member + " settings/audit_log",
-		SidecarTeamRoleBillingAdmin: member + " settings/audit_log !settings/billing",
+		SidecarTeamRoleItAdmin:      member + " access/roles access/access_rules settings/audit_log",
+		SidecarTeamRoleBillingAdmin: member + " access/roles access/access_rules settings/audit_log settings/billing",
 		SidecarTeamRoleMember:       member,
 	} {
 		t.Run(role, func(t *testing.T) {
