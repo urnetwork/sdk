@@ -1,0 +1,228 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_approval_notes.go -- what an approval page says in words of its own:
+// each sentence comes as a note, by its id, the line it is about and its
+// values, and the app says it in the person's language (owner decision 1161).
+//
+// The app's words for an id are localizations' approval_note_<id>. They name
+// the note's line, {field}, by the name the page gives that line, and each
+// value that is not content by its id: {count}. A value of kind content is what
+// the request holds or what came from outside. It stands on a line of its own
+// under the sentence, labelled by its id as any line of the page is, never in
+// the sentence, where it could pass for the page's words.
+//
+// A note is never left out. One whose id the app has no words for shows Text,
+// the core's English, and so does one without an id, which an older core sent.
+// A count is the one number that a language's words bend to: its key has
+// plurals, and a note holds one at most.
+
+// What a note says (SidecarApprovalNote.Id).
+const (
+	// the calendar's server name is not valid: host
+	SidecarApprovalNoteCalendarHost = "calendar_host"
+	// the line, or what it replaces, holds characters that can't be seen, which
+	// are shown as codes
+	SidecarApprovalNoteEventHidden       = "event_hidden"
+	SidecarApprovalNoteEventHiddenBefore = "event_hidden_before"
+	// an address on the line, or on what it replaces, whose domain is not valid:
+	// address
+	SidecarApprovalNoteEventAddress       = "event_address"
+	SidecarApprovalNoteEventAddressBefore = "event_address_before"
+	// a link in the event, which a calendar app may make one to tap: url, host
+	SidecarApprovalNoteEventLink = "event_link"
+	// a link whose host is not valid: url
+	SidecarApprovalNoteEventLinkHost = "event_link_host"
+	// a link that leads to no host this device can read: url
+	SidecarApprovalNoteEventLinkUnknown = "event_link_unknown"
+	// this device could not read the message the agent cites
+	SidecarApprovalNoteEventSourceUnread = "event_source_unread"
+	// the message the agent cites does not hold the event's title, or a link in
+	// its location
+	SidecarApprovalNoteEventSourceTitle    = "event_source_title"
+	SidecarApprovalNoteEventSourceLocation = "event_source_location"
+	// some text of the request holds characters that can't be seen, which are
+	// shown as codes
+	SidecarApprovalNoteRequestHidden = "request_hidden"
+	// it counts as high risk
+	SidecarApprovalNoteRequestHighRisk = "request_high_risk"
+	// what asks had read content from outside
+	SidecarApprovalNoteRequestReadOutside = "request_read_outside"
+	// a host written in its encoded form, as its name has letters a host's own
+	// form does not hold: host
+	SidecarApprovalNoteHostInternational = "host_international"
+)
+
+// What a note says that approving a request exposes (SidecarApprovalDetail.Warnings).
+const (
+	// whoever holds the machine could read what the person's devices hold, and
+	// from an indexer every member's mail
+	SidecarApprovalNoteHolderReads     = "holder_reads"
+	SidecarApprovalNoteHolderReadsMail = "holder_reads_mail"
+	// who can run commands inside a Cathedral enclave, and read its mail
+	SidecarApprovalNoteCathedralCommands  = "cathedral_commands"
+	SidecarApprovalNoteCathedralReadsMail = "cathedral_reads_mail"
+	// an indexer reads every member's incoming mail
+	SidecarApprovalNoteIndexerReadsMail = "indexer_reads_mail"
+	// a schedule's runs spend the person's own plan with nobody watching
+	SidecarApprovalNoteRunsUnwatched = "runs_unwatched"
+	// who will read a message to support
+	SidecarApprovalNoteSupportReaders       = "support_readers"
+	SidecarApprovalNoteSupportReadersPerson = "support_readers_person"
+	SidecarApprovalNoteSupportReadersTriage = "support_readers_triage"
+	// an import's network, and what it can read
+	SidecarApprovalNoteImportOffline    = "import_offline"
+	SidecarApprovalNoteImportOnline     = "import_online"
+	SidecarApprovalNoteImportReadsAll   = "import_reads_all"
+	SidecarApprovalNoteImportReadsRepos = "import_reads_repos"
+)
+
+// What a note says that keeps Approve away (SidecarApprovalDetail.Reasons).
+const (
+	// a text or a list is longer than this device shows whole
+	SidecarApprovalNoteRequestLong = "request_long"
+	// this version of the app does not show all of it
+	SidecarApprovalNoteRequestNewer = "request_newer"
+	// a sealed part did not open on this device
+	SidecarApprovalNoteRequestSealed = "request_sealed"
+	// this device could not read all that it holds or names
+	SidecarApprovalNoteRequestUnread = "request_unread"
+	// what it shows is not what it would do
+	SidecarApprovalNoteRequestMismatch = "request_mismatch"
+	// this device could not check the name it gives
+	SidecarApprovalNoteRequestName = "request_name"
+	// a disclosure that comes with it can't be shown here
+	SidecarApprovalNoteDisclosureMissing = "disclosure_missing"
+	// its link's host is not valid; its link leads to no host this device reads
+	SidecarApprovalNoteLinkHost    = "link_host"
+	SidecarApprovalNoteLinkUnknown = "link_unknown"
+	// a support message's files can't be shown here
+	SidecarApprovalNoteSupportFiles = "support_files"
+	// the calendar link it names can't be read here, is gone, or leads to
+	// another calendar now
+	SidecarApprovalNoteCalendarLinkUnread  = "calendar_link_unread"
+	SidecarApprovalNoteCalendarLinkGone    = "calendar_link_gone"
+	SidecarApprovalNoteCalendarLinkChanged = "calendar_link_changed"
+)
+
+// What a note's value is (SidecarApprovalNoteValue.KindId).
+const (
+	// Text, exactly as the request holds it: on a line of its own
+	SidecarApprovalValueContent = "content"
+	// Number, a count
+	SidecarApprovalValueCount = "count"
+	// Number, in unix milliseconds
+	SidecarApprovalValueTime = "time"
+	// Number, in billionths of the currency Text names: USD
+	SidecarApprovalValueAmount = "amount"
+	// Text, the name of a device of the person's own, on one line, cut, and
+	// isolated from the direction of the sentence around it
+	SidecarApprovalValueDevice = "device"
+	// a line's alone: Text, a member's id. The app shows the name it has for the
+	// member beside the id cut short, and the id alone where it has none; the
+	// member chose that name, so it never stands in a sentence
+	SidecarApprovalValueMember = "member"
+	// a line's alone: a named choice, whose Id is one of the SidecarApprovalWord*
+	// values, each with its words in localizations' approval_word_<id>
+	SidecarApprovalValueWord = "word"
+	// a line's alone: Text, an id or a hash, in a face of equal width
+	SidecarApprovalValueCode = "code"
+)
+
+type SidecarApprovalNoteValue struct {
+	// its name in the note's words, or for content a SidecarApprovalField* value
+	Id string `json:"id"`
+	// a SidecarApprovalValue* value
+	KindId string `json:"kind_id"`
+	Text   string `json:"text"`
+	Number int64  `json:"number"`
+}
+
+type SidecarApprovalNoteValueList struct {
+	exportedList[*SidecarApprovalNoteValue]
+}
+
+func NewSidecarApprovalNoteValueList() *SidecarApprovalNoteValueList {
+	return &SidecarApprovalNoteValueList{
+		exportedList: *newExportedList[*SidecarApprovalNoteValue](),
+	}
+}
+
+// One sentence of an approval page.
+type SidecarApprovalNote struct {
+	// a SidecarApprovalNote* value, one this app does not know, or "" for none
+	Id string `json:"id"`
+	// the number of the event it is about, counted from 1; 0 for the whole item
+	EventNumber int64 `json:"event_number"`
+	// a SidecarApprovalField* value, "" for none
+	FieldId string                        `json:"field_id"`
+	Values  *SidecarApprovalNoteValueList `json:"values"`
+	// the whole sentence in English
+	Text string `json:"text"`
+}
+
+type SidecarApprovalNoteList struct {
+	exportedList[*SidecarApprovalNote]
+}
+
+func NewSidecarApprovalNoteList() *SidecarApprovalNoteList {
+	return &SidecarApprovalNoteList{
+		exportedList: *newExportedList[*SidecarApprovalNote](),
+	}
+}
+
+// What a request's page says in words of its own, beside its text.
+type SidecarApprovalPage struct {
+	// why this device takes no approval of it
+	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what this device warns of
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	// what it is about in a few words, whole, "" for nothing a person knows by name
+	Subject string `json:"subject"`
+	// what approving does
+	Meanings *SidecarApprovalNoteList `json:"meanings"`
+	// what the request holds, and what of it only support asks for
+	Fields        *SidecarApprovalFieldList `json:"fields"`
+	SupportFields *SidecarApprovalFieldList `json:"support_fields"`
+}
+
+// The notes in a list of their own, which an app may write to; empty for nil.
+func (self *SidecarApprovalNoteList) copied() *SidecarApprovalNoteList {
+	list := NewSidecarApprovalNoteList()
+	if self == nil {
+		return list
+	}
+	for _, note := range self.getAll() {
+		copied := *note
+		copied.Values = note.Values.copied()
+		list.Add(&copied)
+	}
+	return list
+}
+
+func (self *SidecarApprovalNoteValueList) copied() *SidecarApprovalNoteValueList {
+	list := NewSidecarApprovalNoteValueList()
+	if self == nil {
+		return list
+	}
+	for _, value := range self.getAll() {
+		copied := *value
+		list.Add(&copied)
+	}
+	return list
+}
+
+// The lines in a list of their own, as the notes' copied is.
+func (self *SidecarApprovalFieldList) copied() *SidecarApprovalFieldList {
+	list := NewSidecarApprovalFieldList()
+	if self == nil {
+		return list
+	}
+	for _, field := range self.getAll() {
+		copied := *field
+		copied.Values = field.Values.copied()
+		list.Add(&copied)
+	}
+	return list
+}
