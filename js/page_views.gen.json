@@ -174,17 +174,71 @@
       "approvals.detail.device_name",
       "approvals.detail.device_id",
       "approvals.detail.member_id",
+      "approvals.detail.subject",
       "approvals.detail.at_millis",
       "approvals.detail.safety_number",
       "approvals.detail.text",
+      "approvals.detail.worded",
       "approvals.detail.use_count",
       "approvals.detail.template",
       "approvals.detail.refused_text",
+      "approvals.detail.elsewhere_id",
+      "approvals.detail.reasons",
+      "approvals.detail.reasons.id",
+      "approvals.detail.reasons.event_number",
+      "approvals.detail.reasons.field_id",
+      "approvals.detail.reasons.values",
+      "approvals.detail.reasons.values.id",
+      "approvals.detail.reasons.values.kind_id",
+      "approvals.detail.reasons.values.text",
+      "approvals.detail.reasons.values.number",
+      "approvals.detail.reasons.text",
+      "approvals.detail.meanings",
+      "approvals.detail.meanings.id",
+      "approvals.detail.meanings.event_number",
+      "approvals.detail.meanings.field_id",
+      "approvals.detail.meanings.values",
+      "approvals.detail.meanings.values.id",
+      "approvals.detail.meanings.values.kind_id",
+      "approvals.detail.meanings.values.text",
+      "approvals.detail.meanings.values.number",
+      "approvals.detail.meanings.text",
       "approvals.detail.fields",
       "approvals.detail.fields.label_id",
+      "approvals.detail.fields.name",
+      "approvals.detail.fields.values",
+      "approvals.detail.fields.values.id",
+      "approvals.detail.fields.values.kind_id",
+      "approvals.detail.fields.values.text",
+      "approvals.detail.fields.values.number",
       "approvals.detail.fields.text",
+      "approvals.detail.fields.outside",
+      "approvals.detail.fields.entry_number",
       "approvals.detail.fields.before",
       "approvals.detail.fields.changes",
+      "approvals.detail.support_fields",
+      "approvals.detail.support_fields.label_id",
+      "approvals.detail.support_fields.name",
+      "approvals.detail.support_fields.values",
+      "approvals.detail.support_fields.values.id",
+      "approvals.detail.support_fields.values.kind_id",
+      "approvals.detail.support_fields.values.text",
+      "approvals.detail.support_fields.values.number",
+      "approvals.detail.support_fields.text",
+      "approvals.detail.support_fields.outside",
+      "approvals.detail.support_fields.entry_number",
+      "approvals.detail.support_fields.before",
+      "approvals.detail.support_fields.changes",
+      "approvals.detail.warnings",
+      "approvals.detail.warnings.id",
+      "approvals.detail.warnings.event_number",
+      "approvals.detail.warnings.field_id",
+      "approvals.detail.warnings.values",
+      "approvals.detail.warnings.values.id",
+      "approvals.detail.warnings.values.kind_id",
+      "approvals.detail.warnings.values.text",
+      "approvals.detail.warnings.values.number",
+      "approvals.detail.warnings.text",
       "approvals.detail.flags",
       "approvals.detail.events",
       "approvals.detail.events.version",
@@ -194,9 +248,27 @@
       "approvals.detail.events.title",
       "approvals.detail.events.fields",
       "approvals.detail.events.fields.label_id",
+      "approvals.detail.events.fields.name",
+      "approvals.detail.events.fields.values",
+      "approvals.detail.events.fields.values.id",
+      "approvals.detail.events.fields.values.kind_id",
+      "approvals.detail.events.fields.values.text",
+      "approvals.detail.events.fields.values.number",
       "approvals.detail.events.fields.text",
+      "approvals.detail.events.fields.outside",
+      "approvals.detail.events.fields.entry_number",
       "approvals.detail.events.fields.before",
       "approvals.detail.events.fields.changes",
+      "approvals.detail.events.warnings",
+      "approvals.detail.events.warnings.id",
+      "approvals.detail.events.warnings.event_number",
+      "approvals.detail.events.warnings.field_id",
+      "approvals.detail.events.warnings.values",
+      "approvals.detail.events.warnings.values.id",
+      "approvals.detail.events.warnings.values.kind_id",
+      "approvals.detail.events.warnings.values.text",
+      "approvals.detail.events.warnings.values.number",
+      "approvals.detail.events.warnings.text",
       "approvals.detail.events.flags",
       "approvals.detail.on_count",
       "approvals.detail.workers",
@@ -218,6 +290,7 @@
       "approvals.deciding_id",
       "approvals.outcome_id",
       "approvals.outcome_text",
+      "approvals.outcome_presence_id",
       "waiting_count",
       "decidable_count"
     ]
@@ -280,7 +353,6 @@
       "instructions.has_newer",
       "instructions.can_edit",
       "instructions.can_save",
-      "instructions.change_elsewhere",
       "is_saving",
       "failed_reason"
     ]
@@ -494,6 +566,198 @@
       "review.texts_unread",
       "accepted_model",
       "accepted_quote"
+    ]
+  },
+  "agentSettings": {
+    "params": [],
+    "actions": {
+      "askRemoveFolder": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      },
+      "askRevoke": {
+        "params": [
+          {
+            "name": "approval_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelReview": {
+        "params": []
+      },
+      "clearError": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadMoreApprovals": {
+        "params": []
+      },
+      "loadMoreFolders": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setDefaultMinutes": {
+        "params": [
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setDigest": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          },
+          {
+            "name": "day",
+            "kind": "integer"
+          },
+          {
+            "name": "hour",
+            "kind": "integer"
+          },
+          {
+            "name": "minute",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setFolderQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHedge": {
+        "params": [
+          {
+            "name": "hedge",
+            "kind": "text"
+          }
+        ]
+      },
+      "setNotifyFirstPass": {
+        "params": [
+          {
+            "name": "notify",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setProposalCapMinutes": {
+        "params": [
+          {
+            "name": "minutes",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setWhenBusy": {
+        "params": [
+          {
+            "name": "when_busy",
+            "kind": "text"
+          }
+        ]
+      },
+      "undo": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "can_change",
+      "instructions_byte_count",
+      "instructions_changed_millis",
+      "hedge",
+      "when_busy",
+      "default_minutes",
+      "proposal_cap_minutes",
+      "notify_first_pass",
+      "digest_read",
+      "digest_read.state",
+      "digest_read.stale",
+      "digest_read.can_retry",
+      "digest_read.refreshing",
+      "digest_read.updated_at_millis",
+      "digest_read.error_id",
+      "digest_on",
+      "digest_day",
+      "digest_hour",
+      "digest_minute",
+      "approvals_read",
+      "approvals_read.state",
+      "approvals_read.stale",
+      "approvals_read.can_retry",
+      "approvals_read.refreshing",
+      "approvals_read.updated_at_millis",
+      "approvals_read.error_id",
+      "approvals",
+      "approvals.key",
+      "approvals.repository",
+      "approvals.remote",
+      "approvals.destination",
+      "approvals.target",
+      "approvals.practice",
+      "approvals.standing",
+      "approval_count",
+      "more_approvals",
+      "folders_read",
+      "folders_read.state",
+      "folders_read.stale",
+      "folders_read.can_retry",
+      "folders_read.refreshing",
+      "folders_read.updated_at_millis",
+      "folders_read.error_id",
+      "folders",
+      "folders.path",
+      "folders.state",
+      "folders.file_count",
+      "folders.repository_count",
+      "folders.warning",
+      "folder_count",
+      "more_folders",
+      "is_saving",
+      "review",
+      "review.revision",
+      "review.kind",
+      "review.approval",
+      "review.approval.key",
+      "review.approval.repository",
+      "review.approval.remote",
+      "review.approval.destination",
+      "review.approval.target",
+      "review.approval.practice",
+      "review.approval.standing",
+      "review.path",
+      "undo_setting",
+      "error_setting",
+      "error_id"
     ]
   },
   "agentsFeed": {
@@ -843,10 +1107,12 @@
       "rows.kind_id",
       "rows.action_id",
       "rows.device_name",
+      "rows.subject",
       "rows.at_millis",
       "rows.event_count",
       "rows.refused",
       "rows.can_decide",
+      "rows.elsewhere_id",
       "detail",
       "detail.version",
       "detail.key",
@@ -856,17 +1122,71 @@
       "detail.device_name",
       "detail.device_id",
       "detail.member_id",
+      "detail.subject",
       "detail.at_millis",
       "detail.safety_number",
       "detail.text",
+      "detail.worded",
       "detail.use_count",
       "detail.template",
       "detail.refused_text",
+      "detail.elsewhere_id",
+      "detail.reasons",
+      "detail.reasons.id",
+      "detail.reasons.event_number",
+      "detail.reasons.field_id",
+      "detail.reasons.values",
+      "detail.reasons.values.id",
+      "detail.reasons.values.kind_id",
+      "detail.reasons.values.text",
+      "detail.reasons.values.number",
+      "detail.reasons.text",
+      "detail.meanings",
+      "detail.meanings.id",
+      "detail.meanings.event_number",
+      "detail.meanings.field_id",
+      "detail.meanings.values",
+      "detail.meanings.values.id",
+      "detail.meanings.values.kind_id",
+      "detail.meanings.values.text",
+      "detail.meanings.values.number",
+      "detail.meanings.text",
       "detail.fields",
       "detail.fields.label_id",
+      "detail.fields.name",
+      "detail.fields.values",
+      "detail.fields.values.id",
+      "detail.fields.values.kind_id",
+      "detail.fields.values.text",
+      "detail.fields.values.number",
       "detail.fields.text",
+      "detail.fields.outside",
+      "detail.fields.entry_number",
       "detail.fields.before",
       "detail.fields.changes",
+      "detail.support_fields",
+      "detail.support_fields.label_id",
+      "detail.support_fields.name",
+      "detail.support_fields.values",
+      "detail.support_fields.values.id",
+      "detail.support_fields.values.kind_id",
+      "detail.support_fields.values.text",
+      "detail.support_fields.values.number",
+      "detail.support_fields.text",
+      "detail.support_fields.outside",
+      "detail.support_fields.entry_number",
+      "detail.support_fields.before",
+      "detail.support_fields.changes",
+      "detail.warnings",
+      "detail.warnings.id",
+      "detail.warnings.event_number",
+      "detail.warnings.field_id",
+      "detail.warnings.values",
+      "detail.warnings.values.id",
+      "detail.warnings.values.kind_id",
+      "detail.warnings.values.text",
+      "detail.warnings.values.number",
+      "detail.warnings.text",
       "detail.flags",
       "detail.events",
       "detail.events.version",
@@ -876,9 +1196,27 @@
       "detail.events.title",
       "detail.events.fields",
       "detail.events.fields.label_id",
+      "detail.events.fields.name",
+      "detail.events.fields.values",
+      "detail.events.fields.values.id",
+      "detail.events.fields.values.kind_id",
+      "detail.events.fields.values.text",
+      "detail.events.fields.values.number",
       "detail.events.fields.text",
+      "detail.events.fields.outside",
+      "detail.events.fields.entry_number",
       "detail.events.fields.before",
       "detail.events.fields.changes",
+      "detail.events.warnings",
+      "detail.events.warnings.id",
+      "detail.events.warnings.event_number",
+      "detail.events.warnings.field_id",
+      "detail.events.warnings.values",
+      "detail.events.warnings.values.id",
+      "detail.events.warnings.values.kind_id",
+      "detail.events.warnings.values.text",
+      "detail.events.warnings.values.number",
+      "detail.events.warnings.text",
       "detail.events.flags",
       "detail.on_count",
       "detail.workers",
@@ -897,7 +1235,8 @@
       "closed_id",
       "deciding_id",
       "outcome_id",
-      "outcome_text"
+      "outcome_text",
+      "outcome_presence_id"
     ]
   },
   "attachedRuns": {
@@ -1980,6 +2319,9 @@
       "loadMoreCategories": {
         "params": []
       },
+      "loadMoreLogins": {
+        "params": []
+      },
       "openNewInbox": {
         "params": []
       },
@@ -2197,6 +2539,36 @@
       "codes.category_key",
       "codes.code",
       "codes.code_text",
+      "login_count",
+      "login_list",
+      "login_list.count",
+      "login_list.total_count",
+      "login_list.has_older",
+      "login_list.has_newer",
+      "login_list.older",
+      "login_list.newer",
+      "login_list.reset",
+      "login_list.edits",
+      "login_list.edits.start",
+      "login_list.edits.removed",
+      "login_list.edits.added",
+      "logins",
+      "logins.key",
+      "logins.version",
+      "logins.name",
+      "logins.url",
+      "logins.username",
+      "logins.address",
+      "logins.group",
+      "logins.has_password",
+      "logins.has_notes",
+      "logins.has_code",
+      "logins.has_passkey",
+      "logins.can_rotate",
+      "logins.updated_millis",
+      "logins.page_key",
+      "add_login_key",
+      "logins_need_mail",
       "inboxes_error_id",
       "groups_error_id",
       "categories_error_id",
@@ -2206,7 +2578,8 @@
       "burned_list": "burned",
       "category_list": "categories",
       "group_list": "groups",
-      "inbox_list": "inboxes"
+      "inbox_list": "inboxes",
+      "login_list": "logins"
     }
   },
   "connections": {
@@ -3747,6 +4120,7 @@
       "logins.has_passkey",
       "logins.can_rotate",
       "logins.updated_millis",
+      "logins.page_key",
       "login_count",
       "logins_by_group",
       "login_days",
@@ -3924,6 +4298,14 @@
       "refresh": {
         "params": []
       },
+      "removeFile": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "removeRecipient": {
         "params": [
           {
@@ -4013,6 +4395,18 @@
             "kind": "text"
           }
         ]
+      },
+      "writeFromLink": {
+        "params": [
+          {
+            "name": "message_id",
+            "kind": "text"
+          },
+          {
+            "name": "number",
+            "kind": "integer"
+          }
+        ]
       }
     },
     "fields": [
@@ -4033,6 +4427,7 @@
       "quote.sender_address",
       "quote.time_millis",
       "start_number",
+      "from_link",
       "from",
       "froms",
       "to",
@@ -4100,6 +4495,23 @@
       "can_edit",
       "can_discard",
       "leaves_files",
+      "files",
+      "files.id",
+      "files.name",
+      "files.kind",
+      "files.format",
+      "files.byte_count",
+      "files.reading",
+      "files.missing",
+      "files_byte_count",
+      "file_max_count",
+      "files_max_byte_count",
+      "can_attach",
+      "files_on_receiver",
+      "receiver",
+      "attach_error_id",
+      "attach_error_name",
+      "kept",
       "sent",
       "sent.state",
       "sent.from",
@@ -4651,6 +5063,9 @@
       "loadMoreFiles": {
         "params": []
       },
+      "loadPictures": {
+        "params": []
+      },
       "refresh": {
         "params": []
       },
@@ -4659,6 +5074,14 @@
           {
             "name": "query",
             "kind": "text"
+          }
+        ]
+      },
+      "showAsText": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
           }
         ]
       },
@@ -4716,6 +5139,46 @@
       "message.reply_blocked",
       "message.can_block_sender",
       "content",
+      "content.blocks",
+      "content.blocks.kind",
+      "content.blocks.level",
+      "content.blocks.quote",
+      "content.blocks.list",
+      "content.blocks.number",
+      "content.blocks.right_to_left",
+      "content.blocks.spans",
+      "content.blocks.spans.text",
+      "content.blocks.spans.bold",
+      "content.blocks.spans.italic",
+      "content.blocks.spans.strike",
+      "content.blocks.spans.code",
+      "content.blocks.spans.link",
+      "content.blocks.spans.link.number",
+      "content.blocks.spans.link.url",
+      "content.blocks.spans.link.host",
+      "content.blocks.spans.link.other_host",
+      "content.blocks.spans.link.mail_to",
+      "content.blocks.spans.link.mail_to.to",
+      "content.blocks.spans.link.mail_to.cc",
+      "content.blocks.spans.link.mail_to.subject",
+      "content.blocks.spans.link.mail_to.text",
+      "content.blocks.picture",
+      "content.blocks.picture.number",
+      "content.blocks.picture.text",
+      "content.blocks.picture.width",
+      "content.blocks.picture.height",
+      "content.blocks.picture.inside",
+      "content.blocks.picture.host",
+      "content.blocks.link",
+      "content.blocks.link.number",
+      "content.blocks.link.url",
+      "content.blocks.link.host",
+      "content.blocks.link.other_host",
+      "content.blocks.link.mail_to",
+      "content.blocks.link.mail_to.to",
+      "content.blocks.link.mail_to.cc",
+      "content.blocks.link.mail_to.subject",
+      "content.blocks.link.mail_to.text",
       "content.parts",
       "content.parts.block",
       "content.parts.text",
@@ -4724,7 +5187,13 @@
       "content.headers",
       "content.headers.name",
       "content.headers.value",
+      "content.left_out",
+      "content.web_picture_count",
       "keep_content",
+      "can_show_as_text",
+      "as_text",
+      "web_pictures",
+      "web_picture_load",
       "file_list",
       "file_list.count",
       "file_list.total_count",
@@ -4740,10 +5209,17 @@
       "files",
       "files.key",
       "files.version",
+      "files.number",
       "files.name",
       "files.type",
       "files.kind",
       "files.byte_count",
+      "files.format",
+      "files.name_format",
+      "files.disagrees",
+      "files.runs",
+      "files.can_save",
+      "files.can_open",
       "file_count",
       "file_byte_count",
       "files_by_kind",
@@ -4789,6 +5265,7 @@
       "version",
       "count",
       "state",
+      "kept",
       "list",
       "list.count",
       "list.total_count",
@@ -5087,7 +5564,6 @@
       "failed_act",
       "failed_key",
       "failed_reason",
-      "change_elsewhere",
       "list",
       "list.count",
       "list.total_count",
@@ -10385,6 +10861,7 @@
       "switching.private",
       "switching.limited_use",
       "switching.cut",
+      "join_denied_by",
       "join",
       "join.key",
       "join.label",
@@ -10392,6 +10869,8 @@
       "join.device_id",
       "join.device_name",
       "join.state",
+      "join.error_id",
+      "join.files_elsewhere",
       "join.sending",
       "join.sent_count",
       "join_list",

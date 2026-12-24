@@ -19,6 +19,8 @@ func (self pageControllerListener) AgentChanged() { self() }
 
 func (self pageControllerListener) AgentInstructionsChanged() { self() }
 
+func (self pageControllerListener) AgentSettingsViewChanged() { self() }
+
 func (self pageControllerListener) AgentsFeedChanged() { self() }
 
 func (self pageControllerListener) ApprovalsViewChanged() { self() }
@@ -287,6 +289,76 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Refresh()
 					case "save":
 						controller.Save(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"agentSettings": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"askRemoveFolder":       {{"path", pageControllerArgText}},
+			"askRevoke":             {{"approval_key", pageControllerArgText}},
+			"cancelReview":          nil,
+			"clearError":            nil,
+			"confirm":               {{"revision", pageControllerArgText}},
+			"loadMoreApprovals":     nil,
+			"loadMoreFolders":       nil,
+			"refresh":               nil,
+			"setDefaultMinutes":     {{"minutes", pageControllerArgInteger}},
+			"setDigest":             {{"on", pageControllerArgBool}, {"day", pageControllerArgInteger}, {"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setFolderQuery":        {{"query", pageControllerArgText}},
+			"setHedge":              {{"hedge", pageControllerArgText}},
+			"setNotifyFirstPass":    {{"notify", pageControllerArgBool}},
+			"setProposalCapMinutes": {{"minutes", pageControllerArgInteger}},
+			"setWhenBusy":           {{"when_busy", pageControllerArgText}},
+			"undo":                  nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentSettingsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askRemoveFolder":
+						controller.AskRemoveFolder(args.text("path"))
+					case "askRevoke":
+						controller.AskRevoke(args.text("approval_key"))
+					case "cancelReview":
+						controller.CancelReview()
+					case "clearError":
+						controller.ClearError()
+					case "confirm":
+						controller.Confirm(args.text("revision"))
+					case "loadMoreApprovals":
+						controller.LoadMoreApprovals()
+					case "loadMoreFolders":
+						controller.LoadMoreFolders()
+					case "refresh":
+						controller.Refresh()
+					case "setDefaultMinutes":
+						controller.SetDefaultMinutes(args.integer("minutes"))
+					case "setDigest":
+						controller.SetDigest(args.bool("on"), int(args.integer("day")), int(args.integer("hour")), int(args.integer("minute")))
+					case "setFolderQuery":
+						controller.SetFolderQuery(args.text("query"))
+					case "setHedge":
+						controller.SetHedge(args.text("hedge"))
+					case "setNotifyFirstPass":
+						controller.SetNotifyFirstPass(args.bool("notify"))
+					case "setProposalCapMinutes":
+						controller.SetProposalCapMinutes(args.integer("minutes"))
+					case "setWhenBusy":
+						controller.SetWhenBusy(args.text("when_busy"))
+					case "undo":
+						controller.Undo()
 					}
 					return nil, nil
 				},
@@ -725,6 +797,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"editNewInbox":         {{"text", pageControllerArgText}},
 			"loadMoreBurned":       nil,
 			"loadMoreCategories":   nil,
+			"loadMoreLogins":       nil,
 			"openNewInbox":         nil,
 			"refresh":              nil,
 			"saveNewInboxSettings": nil,
@@ -763,6 +836,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadMoreBurned()
 					case "loadMoreCategories":
 						controller.LoadMoreCategories()
+					case "loadMoreLogins":
+						controller.LoadMoreLogins()
 					case "openNewInbox":
 						controller.OpenNewInbox()
 					case "refresh":
@@ -1154,6 +1229,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"enterRecipients":  {{"field", pageControllerArgText}},
 			"forward":          {{"message_id", pageControllerArgText}},
 			"refresh":          nil,
+			"removeFile":       {{"id", pageControllerArgText}},
 			"removeRecipient":  {{"field", pageControllerArgText}, {"address", pageControllerArgText}},
 			"reply":            {{"message_id", pageControllerArgText}},
 			"retryOutcomes":    nil,
@@ -1164,6 +1240,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setSubject":       {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
 			"setText":          {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
 			"write":            {{"from", pageControllerArgText}},
+			"writeFromLink":    {{"message_id", pageControllerArgText}, {"number", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailComposeViewController(nil)
@@ -1191,6 +1268,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Forward(args.text("message_id"))
 					case "refresh":
 						controller.Refresh()
+					case "removeFile":
+						controller.RemoveFile(args.text("id"))
 					case "removeRecipient":
 						controller.RemoveRecipient(args.text("field"), args.text("address"))
 					case "reply":
@@ -1211,6 +1290,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetText(args.text("text"), args.integer("number"))
 					case "write":
 						controller.Write(args.text("from"))
+					case "writeFromLink":
+						controller.WriteFromLink(args.text("message_id"), int(args.integer("number")))
 					}
 					return nil, nil
 				},
@@ -1400,8 +1481,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"change":        {{"change", pageControllerArgText}},
 			"dismissNotice": {{"number", pageControllerArgInteger}},
 			"loadMoreFiles": nil,
+			"loadPictures":  nil,
 			"refresh":       nil,
 			"searchFiles":   {{"query", pageControllerArgText}},
+			"showAsText":    {{"on", pageControllerArgBool}},
 			"showMessage":   {{"id", pageControllerArgText}},
 			"undo":          {{"number", pageControllerArgInteger}},
 		},
@@ -1423,10 +1506,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.DismissNotice(args.integer("number"))
 					case "loadMoreFiles":
 						controller.LoadMoreFiles()
+					case "loadPictures":
+						controller.LoadPictures()
 					case "refresh":
 						controller.Refresh()
 					case "searchFiles":
 						controller.SearchFiles(args.text("query"))
+					case "showAsText":
+						controller.ShowAsText(args.bool("on"))
 					case "showMessage":
 						controller.ShowMessage(args.text("id"))
 					case "undo":
