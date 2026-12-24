@@ -549,6 +549,8 @@ type SidecarAppHost struct {
 	deletionListeners *connect.CallbackList[func()]
 	// the sign-outs, by the instance of the state (sidecar_app_host_sign_out.go)
 	signOuts map[string]*sidecarAppSignOut
+	// the sign-in that the app may leave without a question, nil for none (sidecar_app_host_leave.go)
+	leavingAccount *sidecarAppAccount
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -579,6 +581,7 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 		signOuts:          map[string]*sidecarAppSignOut{},
 	}
 	self.snapshot = self.snapshotWithLock()
+	self.setRunning(true)
 	return self
 }
 
@@ -930,6 +933,7 @@ func (self *SidecarAppHost) serve(change func(services *sidecarAppServices)) {
 
 // Ends the host for good. The Sidecar closes and keeps its state.
 func (self *SidecarAppHost) Close() {
+	self.setRunning(false)
 	self.setShell(nil)
 	self.update(func() {
 		self.closed = true
