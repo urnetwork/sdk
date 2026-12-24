@@ -11,6 +11,7 @@ package sdk
 //   - Changes are followed, and the devices asked live, once the person has
 //     acknowledged what publishing tells others, and never before. What is
 //     acknowledged is the text the person opened: another one is asked for again.
+//     A page publishes nothing, so it follows them at once.
 //   - An address is copied, and a link opened, only once the lists were read again
 //     and hold that endpoint as it is shown.
 //   - Hiding is done at once. Showing something again tells others of it, so it is
@@ -285,6 +286,8 @@ type SidecarBridgeSnapshot struct {
 	EndpointsSizeId string `json:"endpoints_size_id"`
 	// the search of the list that is open
 	Query string `json:"query"`
+	// the search of the devices, for an app that shows them beside the endpoints
+	DevicesQuery string `json:"devices_query"`
 
 	Devices *SidecarListWindow `json:"devices"`
 	// the rows Devices' edits add
@@ -322,6 +325,9 @@ type sidecarBridgeSource interface {
 	// This device's sidecar id, "" for none. From memory.
 	deviceId() string
 
+	// Whether following the lists tells the others what this device has. A page
+	// tells nothing, so there is nothing to acknowledge before it follows them.
+	tellsOthers() bool
 	// The disclosure's text now, and whether it is the person's to acknowledge.
 	disclosure(ctx context.Context) (text *SidecarDisclosureText, person bool, err error)
 	listenDisclosure(changed func()) Sub
@@ -812,6 +818,12 @@ func (self *SidecarBridgeViewController) take(answer *sidecarBridgeAnswer, err e
 
 // Reads the disclosure, and follows the network, or stops, as it says.
 func (self *SidecarBridgeViewController) readDisclosure() {
+	if !self.source.tellsOthers() {
+		if self.follow == nil {
+			self.startFollowing()
+		}
+		return
+	}
 	type read struct {
 		text   *SidecarDisclosureText
 		person bool
@@ -1018,24 +1030,37 @@ func (self *sidecarBridgeState) query() string {
 // Searches the devices, or the endpoints where they are open.
 func (self *SidecarBridgeViewController) SetQuery(query string) {
 	self.do(func() {
-		if runes := []rune(query); self.settings.QueryRuneCount < len(runes) {
-			query = string(runes[:self.settings.QueryRuneCount])
+		self.setQuery(query, self.current().endpointsOpen)
+	})
+}
+
+// Searches the devices, whether or not the endpoints are open.
+func (self *SidecarBridgeViewController) SetDevicesQuery(query string) {
+	self.do(func() {
+		self.setQuery(query, false)
+	})
+}
+
+func (self *SidecarBridgeViewController) setQuery(query string, endpoints bool) {
+	if runes := []rune(query); self.settings.QueryRuneCount < len(runes) {
+		query = string(runes[:self.settings.QueryRuneCount])
+	}
+	typed := func(state *sidecarBridgeState) *string {
+		if endpoints {
+			return &state.endpointsQuery
 		}
-		if query == self.current().query() {
-			return
-		}
-		self.change(func(state *sidecarBridgeState) {
-			if state.endpointsOpen {
-				state.endpointsQuery = query
-			} else {
-				state.devicesQuery = query
-			}
-		})
-		sidecarViewAsk(self.sidecarView, &self.queryAsks, func(ctx context.Context) (bool, error) {
-			return true, sidecarViewWait(ctx, self.settings.QueryWait)
-		}, func(_ bool, err error) {
-			self.search()
-		})
+		return &state.devicesQuery
+	}
+	if query == *typed(self.current()) {
+		return
+	}
+	self.change(func(state *sidecarBridgeState) {
+		*typed(state) = query
+	})
+	sidecarViewAsk(self.sidecarView, &self.queryAsks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, self.settings.QueryWait)
+	}, func(_ bool, err error) {
+		self.search()
 	})
 }
 
@@ -1371,6 +1396,7 @@ func (self *SidecarBridgeViewController) GetSnapshotSince(version int64) *Sideca
 		Block:             state.block,
 		Live:              state.live.snapshot(),
 		Query:             state.query(),
+		DevicesQuery:      state.devicesQuery,
 		Devices:           sidecarListWindowOf(&state.devices, heldDevices, deviceRows.Add),
 		DeviceRows:        deviceRows,
 		EndpointsOpen:     state.endpointsOpen,

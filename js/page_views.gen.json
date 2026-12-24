@@ -254,6 +254,372 @@
       "history": "rows"
     }
   },
+  "bridge": {
+    "params": [],
+    "actions": {
+      "closeEndpoints": {
+        "params": []
+      },
+      "closeEntry": {
+        "params": []
+      },
+      "closeUse": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadEarlierDevices": {
+        "params": []
+      },
+      "loadEarlierEndpoints": {
+        "params": []
+      },
+      "loadMoreDevices": {
+        "params": []
+      },
+      "loadMoreEndpoints": {
+        "params": []
+      },
+      "openDevice": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openEndpoints": {
+        "params": [
+          {
+            "name": "filter_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openEntry": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "retryRule": {
+        "params": []
+      },
+      "setAtStart": {
+        "params": [
+          {
+            "name": "devices",
+            "kind": "bool"
+          },
+          {
+            "name": "endpoints",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDevicesQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "useEntry": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "act_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "network_name",
+      "block",
+      "own_lists_only",
+      "subnets_incomplete",
+      "live",
+      "live.state_id",
+      "live.disclosure",
+      "live.disclosure.version",
+      "live.disclosure.id",
+      "live.disclosure.text_version",
+      "live.disclosure.text_revision",
+      "live.disclosure.locale",
+      "live.disclosure.label_text",
+      "live.disclosure.summary",
+      "live.disclosure.exposed",
+      "live.disclosure.private",
+      "live.disclosure.asks",
+      "live.disclosure.asks_text",
+      "live.disclosure.acknowledged",
+      "live.disclosure.covered",
+      "live.disclosure.changed",
+      "live.can_acknowledge",
+      "live.working",
+      "live.failed",
+      "device_count",
+      "endpoint_count",
+      "blocked_count",
+      "devices_size_id",
+      "endpoints_size_id",
+      "query",
+      "devices_query",
+      "devices",
+      "devices.count",
+      "devices.total_count",
+      "devices.has_older",
+      "devices.has_newer",
+      "devices.older",
+      "devices.newer",
+      "devices.reset",
+      "devices.edits",
+      "devices.edits.start",
+      "devices.edits.removed",
+      "devices.edits.added",
+      "device_rows",
+      "device_rows.key",
+      "device_rows.version",
+      "device_rows.name",
+      "device_rows.private_name",
+      "device_rows.address",
+      "device_rows.whose_id",
+      "device_rows.status_id",
+      "device_rows.waiting_id",
+      "device_rows.updated_millis",
+      "device_rows.asked_live",
+      "device_rows.truncated",
+      "device_rows.public_count",
+      "device_rows.port_count",
+      "device_rows.subnet_count",
+      "device_rows.lan_device_count",
+      "device_rows.offers_nothing",
+      "endpoints_open",
+      "endpoints_device_id",
+      "filter_id",
+      "filters",
+      "filters.id",
+      "filters.count",
+      "endpoints_empty",
+      "endpoints",
+      "endpoints.count",
+      "endpoints.total_count",
+      "endpoints.has_older",
+      "endpoints.has_newer",
+      "endpoints.older",
+      "endpoints.newer",
+      "endpoints.reset",
+      "endpoints.edits",
+      "endpoints.edits.start",
+      "endpoints.edits.removed",
+      "endpoints.edits.added",
+      "endpoint_rows",
+      "endpoint_rows.key",
+      "endpoint_rows.version",
+      "endpoint_rows.device_id",
+      "endpoint_rows.device_name",
+      "endpoint_rows.section_id",
+      "endpoint_rows.kind_id",
+      "endpoint_rows.proto_id",
+      "endpoint_rows.port",
+      "endpoint_rows.address",
+      "endpoint_rows.private_name",
+      "endpoint_rows.name",
+      "endpoint_rows.description",
+      "endpoint_rows.described_by_id",
+      "endpoint_rows.destination",
+      "endpoint_rows.until_millis",
+      "endpoint_rows.audience_id",
+      "endpoint_rows.shared",
+      "endpoint_rows.shadowed",
+      "endpoint_rows.address_uncertain",
+      "endpoint_rows.badge_id",
+      "endpoint_rows.rule",
+      "endpoint_rows.can_ask_access",
+      "endpoint_rows.can_copy",
+      "endpoint_rows.can_open",
+      "endpoint_rows.can_sign_in",
+      "device",
+      "device.key",
+      "device.version",
+      "device.name",
+      "device.private_name",
+      "device.address",
+      "device.whose_id",
+      "device.status_id",
+      "device.waiting_id",
+      "device.updated_millis",
+      "device.asked_live",
+      "device.truncated",
+      "device.public_count",
+      "device.port_count",
+      "device.subnet_count",
+      "device.lan_device_count",
+      "device.offers_nothing",
+      "local",
+      "local.device_id",
+      "local.hidden",
+      "local.unconfirmed",
+      "local.ports",
+      "local.ports.key",
+      "local.ports.proto_id",
+      "local.ports.port",
+      "local.ports.hidden",
+      "local.ports.label",
+      "local.ports.description",
+      "entry",
+      "entry.key",
+      "entry.version",
+      "entry.device_id",
+      "entry.device_name",
+      "entry.section_id",
+      "entry.kind_id",
+      "entry.proto_id",
+      "entry.port",
+      "entry.address",
+      "entry.private_name",
+      "entry.name",
+      "entry.description",
+      "entry.described_by_id",
+      "entry.destination",
+      "entry.until_millis",
+      "entry.audience_id",
+      "entry.shared",
+      "entry.shadowed",
+      "entry.address_uncertain",
+      "entry.badge_id",
+      "entry.rule",
+      "entry.can_ask_access",
+      "entry.can_copy",
+      "entry.can_open",
+      "entry.can_sign_in",
+      "rule",
+      "rule.read",
+      "rule.read.state",
+      "rule.read.stale",
+      "rule.read.can_retry",
+      "rule.read.refreshing",
+      "rule.read.updated_at_millis",
+      "rule.read.error_id",
+      "rule.id",
+      "rule.fix",
+      "rule.unplanned_id",
+      "rule.rule",
+      "rule.own_count",
+      "rule.member_count",
+      "rule.tagged_count",
+      "rule.can_add",
+      "rule.step_id",
+      "use",
+      "use.id",
+      "use.key",
+      "use.act_id",
+      "use.state_id",
+      "use.text",
+      "change",
+      "change.id",
+      "change.act_id",
+      "change.port_key",
+      "change.hide",
+      "change.state_id"
+    ],
+    "lists": {
+      "devices": "device_rows",
+      "endpoints": "endpoint_rows"
+    }
+  },
+  "bridgeSignIn": {
+    "params": [
+      {
+        "name": "host",
+        "kind": "text"
+      },
+      {
+        "name": "port",
+        "kind": "integer"
+      }
+    ],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "host",
+      "port",
+      "url",
+      "expires_millis",
+      "can_edit_rules",
+      "fixed_id",
+      "sign_in_on",
+      "audience_id",
+      "visitors_pay_id",
+      "routes",
+      "routes.prefix",
+      "routes.mode_id",
+      "routes.edited",
+      "routes.fixed",
+      "invites",
+      "invites.email",
+      "invites.edited",
+      "route_error_id",
+      "invite_error_id",
+      "edited",
+      "can_save",
+      "edit_dropped",
+      "save",
+      "save.id",
+      "save.state_id",
+      "save.parts",
+      "save.parts.id",
+      "save.parts.state_id",
+      "save.ends_charges",
+      "save.part_id",
+      "save.approval_id",
+      "save.error_id"
+    ]
+  },
   "burnerHome": {
     "params": [],
     "actions": {

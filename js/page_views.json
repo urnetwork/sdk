@@ -45,6 +45,41 @@
       "cancelSignIn": "a page runs no sign-in to a service"
     }
   },
+  "bridge": {
+    "unversioned": [
+      "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
+      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule"
+    ],
+    "left_out": {
+      "addRule": "a rule is added in an app",
+      "openDisclosure": "a browser tells the network nothing of itself",
+      "acknowledgeDisclosure": "a browser tells the network nothing of itself",
+      "setDeviceHidden": "a browser tells the network nothing of itself",
+      "confirmDevice": "a browser tells the network nothing of itself",
+      "setPortHidden": "a browser tells the network nothing of itself",
+      "setPortLabel": "a browser tells the network nothing of itself",
+      "confirmChange": "a browser tells the network nothing of itself",
+      "closeChange": "a browser tells the network nothing of itself"
+    },
+    "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
+  },
+  "bridgeSignIn": {
+    "unversioned": ["refresh"],
+    "left_out": {
+      "setSignInOn": "the sign-in is changed on the device that publishes the name",
+      "setAudience": "the sign-in is changed on the device that publishes the name",
+      "setVisitorsPay": "the sign-in is changed on the device that publishes the name",
+      "addRoute": "the sign-in is changed on the device that publishes the name",
+      "setRouteMode": "the sign-in is changed on the device that publishes the name",
+      "removeRoute": "the sign-in is changed on the device that publishes the name",
+      "addInvites": "the sign-in is changed on the device that publishes the name",
+      "removeInvite": "the sign-in is changed on the device that publishes the name",
+      "revertEdits": "the sign-in is changed on the device that publishes the name",
+      "openSave": "the sign-in is changed on the device that publishes the name",
+      "closeSave": "the sign-in is changed on the device that publishes the name",
+      "confirmSave": "the sign-in is changed on the device that publishes the name"
+    }
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
