@@ -1,0 +1,165 @@
+package sdk
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// While the requests can't be read in time, as when a device catches up with a record hundreds of runs write to, the
+// list keeps the authority items and the requests it read whole before, and says that more may wait. A decision on one
+// it can't check signs nothing and may be tried again; one decided here meanwhile is gone.
+func TestPendingSaysThatItsRequestsAreUnread(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	backend := &testApprovalsBackend{}
+	settings := defaultSidecarApprovalsSettings()
+	settings.PendingRefreshInterval = 0
+	local.stateLock.Lock()
+	local.approvalsBackend, local.approvalsSettings = backend, settings
+	local.stateLock.Unlock()
+	approvals := local.GetApprovals()
+	item := func(kind string, source sidecarApprovalSource) *SidecarApprovalItem {
+		return &SidecarApprovalItem{ApprovalId: NewId(), Kind: kind, source: source,
+			Decisions: newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny})}
+	}
+	admission := item(SidecarApprovalKindAdmission, sidecarApprovalSourceAuthority)
+	first, second := item(SidecarApprovalKindRequest, sidecarApprovalSourceRequest), item(SidecarApprovalKindRequest, sidecarApprovalSourceRequest)
+	access := item(SidecarApprovalKindAccessRequest, sidecarApprovalSourceAccess)
+	unread := func(sources ...sidecarApprovalSource) {
+		backend.stateLock.Lock()
+		defer backend.stateLock.Unlock()
+		backend.unread = sources
+	}
+	// the ids listed, in order
+	listed := func(want ...*SidecarApprovalItem) {
+		t.Helper()
+		pending := approvals.GetPending()
+		if pending == nil || pending.Len() != len(want) {
+			t.Fatalf("%d items wanted: %+v", len(want), pending)
+		}
+		for i, each := range want {
+			if pending.Get(i).ApprovalId.Cmp(each.ApprovalId) != 0 {
+				t.Fatalf("item %d: %+v", i, pending.Get(i))
+			}
+		}
+	}
+
+	// never read yet: the authority items alone, and the app knows that this is not all
+	backend.set(admission, first, second, access)
+	unread(sidecarApprovalSourceRequest, sidecarApprovalSourceAccess)
+	listed(admission)
+	if !approvals.GetPendingUnread() {
+		t.Fatal("a list without its requests reads as whole")
+	}
+
+	unread()
+	listed(admission, first, second, access)
+	if approvals.GetPendingUnread() {
+		t.Fatal("a whole list reads as one that lacks requests")
+	}
+
+	// the requests can't be read: those read before stand, in their place before the access request
+	unread(sidecarApprovalSourceRequest)
+	listed(admission, first, second, access)
+	if !approvals.GetPendingUnread() {
+		t.Fatal("requests of an earlier read stand as the newest")
+	}
+	if result := testRequestDecide(t, approvals, sidecar.Id(first.ApprovalId.id), SidecarDecisionApprove); result.Ok || result.Code != SidecarCodeUnavailable {
+		t.Fatalf("a decision on a request that can't be read: %+v", result)
+	}
+	backend.stateLock.Lock()
+	decided := len(backend.decided)
+	backend.stateLock.Unlock()
+	if decided != 0 {
+		t.Fatal("a request that could not be read was decided")
+	}
+
+	unread()
+	if result := testRequestDecide(t, approvals, sidecar.Id(first.ApprovalId.id), SidecarDecisionApprove); !result.Ok {
+		t.Fatalf("the same decision once the request was read: %+v", result)
+	}
+	unread(sidecarApprovalSourceRequest)
+	listed(admission, second, access)
+
+	// a read that came through settles it: another device answered the second meanwhile
+	unread()
+	backend.set(admission, access)
+	listed(admission, access)
+	unread(sidecarApprovalSourceRequest)
+	listed(admission, access)
+}
+
+// A listener hears the list again by itself, soon after one that lacked requests.
+func TestPendingListenerReadsAgainAfterAnUnreadList(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	backend := &testApprovalsBackend{unread: []sidecarApprovalSource{sidecarApprovalSourceRequest}}
+	settings := defaultSidecarApprovalsSettings()
+	settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, 1
+	local.stateLock.Lock()
+	local.approvalsBackend, local.approvalsSettings = backend, settings
+	local.stateLock.Unlock()
+	backend.set(&SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, source: sidecarApprovalSourceRequest,
+		Decisions: newSidecarDecisionList([]string{SidecarDecisionDeny})})
+	listener := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 1024)}
+	sub := local.GetApprovals().AddPendingListener(listener)
+	defer sub.Close()
+	listener.next(t, 0)
+	backend.stateLock.Lock()
+	backend.unread = nil
+	backend.stateLock.Unlock()
+	listener.next(t, 1)
+}
+
+// A desktop whose daemon could not read its requests lists the authority items and says so; a daemon without a record
+// has none, which is a whole answer.
+func TestPendingUnreadThroughTheDaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	authorityId, requestId := sidecar.NewId(), sidecar.NewId()
+	states := []string{"unread", "read", "unread", "no record"}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodApprovalsList:
+			return map[string]any{"items": []map[string]any{{"approval_id": authorityId, "kind": "admission", "decisions": []string{"approve", "deny"}}}}, nil, true
+		case sidecarControlMethodApprovalsAppRequests:
+			state := states[0]
+			states = states[1:]
+			switch state {
+			case "unread":
+				return map[string]any{"items": []map[string]any{}, "unread": true}, nil, true
+			case "read":
+				return map[string]any{"items": []map[string]any{{"approval_id": requestId, "entry_id": sidecar.NewId(), "sidecar_id": sidecar.NewId(),
+					"kind": "dns_set", "text": "request: dns_set", "channel": "device", "decisions": []string{"approve", "deny"}}}}, nil, true
+			}
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no record"}, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	approvals := remote.GetApprovals()
+	for step, want := range []struct {
+		ids    []sidecar.Id
+		unread bool
+	}{
+		{[]sidecar.Id{authorityId}, true},
+		{[]sidecar.Id{authorityId, requestId}, false},
+		{[]sidecar.Id{authorityId, requestId}, true},
+		{[]sidecar.Id{authorityId}, false},
+	} {
+		ids := []sidecar.Id{}
+		pending := approvals.GetPending()
+		if pending == nil {
+			t.Fatalf("read %d answered nothing", step)
+		}
+		for _, item := range pending.getAll() {
+			ids = append(ids, sidecar.Id(item.ApprovalId.id))
+		}
+		if !slices.Equal(ids, want.ids) || approvals.GetPendingUnread() != want.unread {
+			t.Errorf("read %d: %v, unread %t; want %v, %t", step, ids, approvals.GetPendingUnread(), want.ids, want.unread)
+		}
+	}
+}

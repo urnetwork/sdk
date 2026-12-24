@@ -20,6 +20,8 @@ type testApprovalsBackend struct {
 	decided   []string
 	// each decision's selection, nil for none
 	selections [][]uint32
+	// the sources no read reaches now
+	unread []sidecarApprovalSource
 	// the previews each read asked for
 	previews []bool
 }
@@ -30,16 +32,19 @@ func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
 	self.items = items
 }
 
-func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error) {
+func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.previews = append(self.previews, preview)
 	items := []*SidecarApprovalItem{}
 	for _, item := range self.items {
+		if slices.Contains(self.unread, item.source) {
+			continue
+		}
 		copied := *item
 		items = append(items, &copied)
 	}
-	return items, nil
+	return items, slices.Clone(self.unread), nil
 }
 
 func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
