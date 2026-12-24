@@ -103,6 +103,15 @@ const (
 	SidecarBridgeFieldFull = "full"
 )
 
+// Why a name's paths and invites may not be changed here
+// (SidecarBridgeSignInSnapshot.RulesReasonId, and a save's ErrorId).
+const (
+	// this device writes nothing of the network's config
+	SidecarBridgeRulesDevice = "not_config_writer"
+	// the person's role: an Owner, an Admin or a Network admin changes them
+	SidecarBridgeRulesRole = "role"
+)
+
 type sidecarBridgeSignInSettings struct {
 	// The core's own bounds of a name's paths and invites, for what the app can
 	// say before it asks. The core decides.
@@ -204,6 +213,8 @@ type SidecarBridgeSignInSnapshot struct {
 
 	// the paths and invites may be changed here
 	CanEditRules bool `json:"can_edit_rules"`
+	// why they may not, a SidecarBridgeRules* value; "" where they may
+	RulesReasonId string `json:"rules_reason_id"`
 	// a SidecarBridgeFixed* value: why the rest may not, "" where it may
 	FixedId string `json:"fixed_id"`
 
@@ -242,8 +253,10 @@ type sidecarBridgeName struct {
 	Routes      []sidecarBridgeNameRoute `json:"routes"`
 	Invites     []string                 `json:"invites"`
 
-	// this device writes the network's rules
-	writer bool
+	// this device writes the network's rules, and where it does not, whether the
+	// person's role is why
+	writer      bool
+	roleRefused bool
 }
 
 type sidecarBridgeNameRoute struct {
@@ -256,6 +269,7 @@ type sidecarBridgeNameRoute struct {
 func sidecarBridgeNameOf(stateJson []byte, name string) (*sidecarBridgeName, error) {
 	state := &struct {
 		MayEditRules bool                 `json:"may_edit_rules"`
+		RoleRefused  bool                 `json:"role_refused"`
 		Endpoints    []*sidecarBridgeName `json:"endpoints"`
 		Unavailable  *struct {
 			Code string `json:"code"`
@@ -293,7 +307,7 @@ func sidecarBridgeNameOf(stateJson []byte, name string) (*sidecarBridgeName, err
 	if !seen["/"] {
 		found.Routes = append([]sidecarBridgeNameRoute{{Prefix: "/", Mode: SidecarBridgeRouteRequired}}, found.Routes...)
 	}
-	found.writer = state.MayEditRules
+	found.writer, found.roleRefused = state.MayEditRules, state.RoleRefused
 	return found, nil
 }
 
@@ -545,7 +559,7 @@ func (self *sidecarBridgeName) same(other *sidecarBridgeName) bool {
 	a, b := *self, *other
 	routes, invites := slices.Equal(a.Routes, b.Routes), slices.Equal(a.Invites, b.Invites)
 	return routes && invites && a.Host == b.Host && a.Port == b.Port && a.Published == b.Published && a.Granted == b.Granted && a.Agreed == b.Agreed &&
-		a.Audience == b.Audience && a.AppMode == b.AppMode && a.VisitorPays == b.VisitorPays && a.writer == b.writer && a.ExpiresMs == b.ExpiresMs
+		a.Audience == b.Audience && a.AppMode == b.AppMode && a.VisitorPays == b.VisitorPays && a.writer == b.writer && a.roleRefused == b.roleRefused && a.ExpiresMs == b.ExpiresMs
 }
 
 // Changes the edits of a part, unless a save is out or it may not be edited.
@@ -938,6 +952,13 @@ func (self *SidecarBridgeSignInViewController) GetSnapshot() *SidecarBridgeSignI
 	snapshot.Url = name.shownUrl()
 	snapshot.ExpiresMillis = name.ExpiresMs
 	snapshot.CanEditRules = name.writer
+	switch {
+	case name.writer:
+	case name.roleRefused:
+		snapshot.RulesReasonId = SidecarBridgeRulesRole
+	default:
+		snapshot.RulesReasonId = SidecarBridgeRulesDevice
+	}
 	snapshot.FixedId = name.fixed(time.Now())
 	signIn, routes, invites := state.edits.over(name)
 	snapshot.SignInOn = slices.Contains(sidecarBridgeSignInAudiences, signIn.audience)
