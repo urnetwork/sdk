@@ -10825,7 +10825,7 @@ func (self *DeviceLocal) networkPeersChanged(networkPeers *NetworkPeers) {
 // upload's cap (log_upload.go). On ios this runs in the network extension,
 // whose sockets stay outside the tunnel, and the root is the app group's Logs,
 // so the zip holds the app's logs as well as the extension's. Refused on a
-// hosted device, where developer tools are not available.
+// hosted device, where this tool is not available.
 func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallback) error {
 	if self.hostedIncompatibleGuarded("UploadLogs") {
 		return errUploadLogsHosted
@@ -10893,7 +10893,11 @@ func (self *DeviceLocal) DiagnosticManifestJson() string {
 
 // FlushGlog flushes this process's buffered glog output to disk, so a
 // diagnostic bundle assembled in another process sees the most recent lines.
+// Nothing on a hosted device, which has no log upload.
 func (self *DeviceLocal) FlushGlog() {
+	if self.hostedIncompatibleGuarded("FlushGlog") {
+		return
+	}
 	FlushGlog()
 }
 

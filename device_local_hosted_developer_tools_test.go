@@ -2,18 +2,24 @@
 
 package sdk
 
-// Developer tools are not available on a hosted device. The devices are served
-// as the proxy host serves them, connected through a stub window.
+// The network change drill, the log upload and the log flush are not available
+// on a hosted device. The devices are served as the proxy host serves them,
+// connected through a stub window.
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/glog"
 )
 
 // A connected hosted device, and the rpc client of a remote synced with it.
@@ -172,5 +178,61 @@ func TestHostedDeviceHasNoLogUpload(t *testing.T) {
 	}
 	if deviceRemote.getService() != service {
 		t.Error("a refused upload ended the rpc session")
+	}
+}
+
+// Whether flush puts the lines logged before it into the files under dir. glog
+// flushes on its own too, now and then, so flush did it only when each of a
+// few lines is there right after its call.
+func testingFlushesLog(t *testing.T, dir string, flush func()) bool {
+	t.Helper()
+	for i := range 3 {
+		line := fmt.Sprintf("flush line %d of %s", i, NewId())
+		glog.Info(line)
+		flush()
+		logged := false
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read the log directory: %v", err)
+		}
+		for _, entry := range entries {
+			logBytes, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+			if err != nil {
+				t.Fatalf("read a log file: %v", err)
+			}
+			logged = logged || strings.Contains(string(logBytes), line)
+		}
+		if !logged {
+			return false
+		}
+	}
+	return true
+}
+
+func TestHostedDeviceHasNoLogFlush(t *testing.T) {
+	restoreTestingLogDir(t)
+	dir := t.TempDir()
+	if err := SetLogDir(dir); err != nil {
+		t.Fatalf("SetLogDir: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	hosted, _, service := testing_newHostedToolsDevice(t, ctx)
+
+	if testingFlushesLog(t, dir, hosted.deviceLocal.FlushGlog) {
+		t.Error("the device flushed the log")
+	}
+	flushOverRpc := func() {
+		if err := rpcCallNoArgVoid(service, "DeviceLocalRpc.FlushGlog", func() {}); err != nil {
+			t.Errorf("the rpc answered %v", err)
+		}
+	}
+	if testingFlushesLog(t, dir, flushOverRpc) {
+		t.Error("the rpc flushed the log")
+	}
+	// the tool stays for a device that is not hosted
+	device := &DeviceLocal{settings: &DeviceLocalSettings{}}
+	if !testingFlushesLog(t, dir, device.FlushGlog) {
+		t.Error("a device that is not hosted did not flush the log")
 	}
 }

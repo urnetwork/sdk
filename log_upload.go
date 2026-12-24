@@ -75,8 +75,7 @@ const uploadLogsEntryByteCount = int64(1024)
 // far more descriptors than any log directory holds.
 const uploadLogsMaxOpenFileCount = 64
 
-// The upload's answer on a hosted device, where developer tools are not
-// available.
+// The upload's answer on a hosted device, where this tool is not available.
 var errUploadLogsHosted = errors.New("log upload is not available on a hosted device")
 
 // Bounds the length of a folder name (UploadLogsFile.Source).

@@ -14777,6 +14777,9 @@ func (self *DeviceLocalRpc) DiagnosticManifestJson(_ RpcNoArg, manifestJson *str
 }
 
 func (self *DeviceLocalRpc) FlushGlog(_ RpcNoArg, _ RpcVoid) error {
+	if self.hostedIncompatibleRpcGuarded("FlushGlog") {
+		return nil
+	}
 	self.deviceLocal.FlushGlog()
 	return nil
 }

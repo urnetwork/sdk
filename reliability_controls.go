@@ -1023,7 +1023,7 @@ func (self *DeviceLocal) ProbeAllExits() int32 {
 // exists for becomes one tap instead of physically moving between networks. It
 // routes through the same production path as NotifyNetworkChange so the drill
 // cannot drift from it. No-op while disconnected, and on a hosted device, where
-// developer tools are not available.
+// this tool is not available.
 func (self *DeviceLocal) SimulateNetworkChange() {
 	if self.hostedIncompatibleGuarded("SimulateNetworkChange") {
 		return
