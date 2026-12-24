@@ -15,9 +15,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Canonical action name returned by the verified approval renderer.
-const sidecarDeliveryReview = "delivery_review"
-
 // The proof remains private to the paired native control path. The public
 // item can be copied or edited by bindings without altering this evidence.
 type sidecarDeliveryCard struct {
