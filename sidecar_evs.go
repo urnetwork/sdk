@@ -432,7 +432,8 @@ type SidecarEvs struct {
 
 // A SidecarEvs on backend until ctx ends or close.
 func newSidecarEvs(ctx context.Context, backend sidecarEvsBackend, settings *sidecarEvsSettings) *SidecarEvs {
-	cancelCtx, cancel := context.WithCancel(ctx)
+	// whoever calls it waits for the answer at this app
+	cancelCtx, cancel := context.WithCancel(sidecar.WithHolderWait(ctx))
 	return &SidecarEvs{
 		ctx:            cancelCtx,
 		cancel:         cancel,

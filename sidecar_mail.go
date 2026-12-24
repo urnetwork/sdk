@@ -300,7 +300,8 @@ type SidecarMail struct {
 
 // A SidecarMail on backend until ctx ends or close.
 func newSidecarMail(ctx context.Context, backend sidecarMailBackend, settings *sidecarMailSettings) *SidecarMail {
-	cancelCtx, cancel := context.WithCancel(ctx)
+	// whoever calls it waits for the answer at this app
+	cancelCtx, cancel := context.WithCancel(sidecar.WithHolderWait(ctx))
 	return &SidecarMail{
 		ctx:      cancelCtx,
 		cancel:   cancel,

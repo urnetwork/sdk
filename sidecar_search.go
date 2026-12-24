@@ -145,7 +145,8 @@ type SidecarSearch struct {
 
 // A SidecarSearch on backend until ctx ends or close.
 func newSidecarSearch(ctx context.Context, backend sidecarSearchBackend, settings *sidecarSearchSettings, host *sidecarSearchHost) *SidecarSearch {
-	cancelCtx, cancel := context.WithCancel(ctx)
+	// whoever calls it waits for the answer at this app
+	cancelCtx, cancel := context.WithCancel(sidecar.WithHolderWait(ctx))
 	return &SidecarSearch{
 		ctx:      cancelCtx,
 		cancel:   cancel,
