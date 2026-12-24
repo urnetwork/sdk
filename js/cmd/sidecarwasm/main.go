@@ -114,6 +114,10 @@ type pageWorker struct {
 
 	stateLock sync.Mutex
 	opened    *pageNetwork
+
+	// one remove at a time, and what it still has to delete (remove_js.go)
+	removeLock sync.Mutex
+	removal    *pageRemoval
 }
 
 // A page Worker that opens nothing until worker.js asks.
@@ -128,8 +132,10 @@ type pageNetwork struct {
 	memberDevice bool
 	networkId    sidecar.Id
 	// whose sidecar it is; zero for a quick burner
-	memberId   sidecar.Id
-	settings   *sidecar.SidecarSettings
+	memberId sidecar.Id
+	settings *sidecar.SidecarSettings
+	// the person's database; nil for a quick burner
+	database   *indexedDb
 	instance   *sidecar.SidecarInstance
 	local      *sidecar.Sidecar
 	worker     *sidecarworker.Worker
@@ -250,6 +256,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		memberId:     memberId,
 		memberDevice: memberDevice,
 		settings:     settings,
+		database:     database,
 		instance:     instance,
 		local:        local,
 		supportLog:   supportLog,
@@ -330,7 +337,8 @@ func (self *pageWorker) conditions(conditions *sidecarworker.WorkerConditions) {
 	network.worker.SetConditions(conditions)
 }
 
-// Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended.
+// Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended, then its database. A
+// run loop that did not end by ctx writes nothing more, for the database closes under it.
 func (self *pageWorker) close(ctx context.Context) error {
 	network := func() *pageNetwork {
 		self.stateLock.Lock()
@@ -349,6 +357,9 @@ func (self *pageWorker) close(ctx context.Context) error {
 	network.closeReplica()
 	err := network.local.CloseAndWait(ctx)
 	network.instance.Close()
+	if network.database != nil {
+		network.database.close()
+	}
 	return err
 }
 
