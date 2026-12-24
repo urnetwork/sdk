@@ -66,6 +66,11 @@ const (
 	sidecarTeamActManageSignIn
 	sidecarTeamActManageDomains
 	sidecarTeamActReadAudit
+	// what this device took from a shortened log
+	sidecarTeamActReadDecided
+	// the roles and the access rules, which this device holds
+	sidecarTeamActReadRules
+	sidecarTeamActEditRules
 	sidecarTeamActManageWebhooks
 	sidecarTeamActBuySeats
 	sidecarTeamActDelete
@@ -82,15 +87,16 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 	case sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActManageKeys,
 		sidecarTeamActReadSettings:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin
-	case sidecarTeamActTagKeys:
+	case sidecarTeamActTagKeys, sidecarTeamActEditRules:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleNetworkAdmin
 	case sidecarTeamActApproveDevices:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleItAdmin
-	case sidecarTeamActReadAudit:
+	case sidecarTeamActReadAudit, sidecarTeamActReadRules:
 		return sidecarTeamRoleKnown(role) && role != SidecarTeamRoleMember
 	case sidecarTeamActBuySeats:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleBillingAdmin
-	case sidecarTeamActManageSignIn, sidecarTeamActManageDomains, sidecarTeamActManageWebhooks, sidecarTeamActDelete:
+	case sidecarTeamActManageSignIn, sidecarTeamActManageDomains, sidecarTeamActManageWebhooks, sidecarTeamActReadDecided,
+		sidecarTeamActDelete:
 		return role == SidecarTeamRoleOwner
 	}
 	return false

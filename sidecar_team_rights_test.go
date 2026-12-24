@@ -19,15 +19,16 @@ func TestSidecarTeamRightsByRole(t *testing.T) {
 	admin := []sidecarTeamAct{
 		sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices,
 		sidecarTeamActOwnKeys, sidecarTeamActManageKeys, sidecarTeamActTagKeys, sidecarTeamActReadSettings, sidecarTeamActReadAudit,
+		sidecarTeamActReadRules, sidecarTeamActEditRules,
 	}
 	offered := map[string][]sidecarTeamAct{
 		SidecarTeamRoleOwner: append(slices.Clone(admin), sidecarTeamActManageSignIn, sidecarTeamActManageDomains,
-			sidecarTeamActManageWebhooks, sidecarTeamActBuySeats, sidecarTeamActDelete),
+			sidecarTeamActManageWebhooks, sidecarTeamActReadDecided, sidecarTeamActBuySeats, sidecarTeamActDelete),
 		SidecarTeamRoleAdmin:        admin,
-		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActReadAudit},
-		SidecarTeamRoleItAdmin:      {sidecarTeamActApproveDevices, sidecarTeamActOwnKeys, sidecarTeamActReadAudit},
-		SidecarTeamRoleBillingAdmin: {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActBuySeats},
-		SidecarTeamRoleAuditor:      {sidecarTeamActOwnKeys, sidecarTeamActReadAudit},
+		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules, sidecarTeamActEditRules},
+		SidecarTeamRoleItAdmin:      {sidecarTeamActApproveDevices, sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules},
+		SidecarTeamRoleBillingAdmin: {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules, sidecarTeamActBuySeats},
+		SidecarTeamRoleAuditor:      {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules},
 		SidecarTeamRoleMember:       {sidecarTeamActOwnKeys},
 	}
 	for _, role := range testSidecarTeamRoles {

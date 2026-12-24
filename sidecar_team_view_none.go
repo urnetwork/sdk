@@ -95,7 +95,31 @@ func (self *sidecarTeamNoSource) approve(ctx context.Context, id string) error {
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) bills(ctx context.Context) (*sidecarTeamBills, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) access(ctx context.Context) (*sidecarTeamAccess, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) check(ctx context.Context, question *sidecarTeamAccessQuestion) (*sidecarTeamAccessAnswer, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) add(ctx context.Context, asked *sidecarTeamAsked) (*sidecarTeamMade, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 

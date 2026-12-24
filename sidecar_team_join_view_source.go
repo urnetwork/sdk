@@ -159,11 +159,11 @@ func (self *sidecarTeamJoinApiSource) open(ctx context.Context, networkId string
 }
 
 // The link that opens an app on joining with invite, which is a secret as the
-// invitation is. The invitation is behind the "#", which no browser sends. invite
-// itself where the network has no such link.
+// invitation is. The invitation is behind the "#", which no browser sends, and
+// its own "#" is %23 there. invite itself where the network has no such link.
 func (self *Api) teamInviteLink(invite string) string {
 	if invite == "" || self.linkHostName == "" {
 		return invite
 	}
-	return "https://" + self.linkHostName + "/c#" + invite
+	return "https://" + self.linkHostName + "/c#" + strings.Replace(invite, "#", "%23", 1)
 }

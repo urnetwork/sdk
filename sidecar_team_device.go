@@ -24,6 +24,8 @@ type sidecarTeamCore interface {
 	// Signs and posts the MemberRevoke of memberId, the person having confirmed in the app's UI the plan of planId, its
 	// PlanId. Nothing is signed where the removal does something else by now.
 	signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string) (*sidecarTeamRevocation, error)
+	// Invites and an invited person's first device (sidecar_team_core_invites.go).
+	sidecarTeamInviteCore
 }
 
 // The members of one verified config state.

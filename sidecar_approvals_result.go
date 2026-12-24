@@ -119,6 +119,8 @@ func sidecarApprovalsCodeOf(err error) string {
 		return SidecarCodeApprovalUnknown
 	case errors.Is(err, sidecar.ErrApprovalNotShown):
 		return SidecarCodeApprovalChanged
+	case sidecar.SidecarAdmissionRefusalId(err) != "":
+		return sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(err))
 	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
 		errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrApprovalOwnRequest),
 		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly):
@@ -142,6 +144,9 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		if strings.Contains(message, code) {
 			return code
 		}
+	}
+	if reason := sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalIdOfText(message)); reason != "" {
+		return reason
 	}
 	texts := []struct {
 		err  error

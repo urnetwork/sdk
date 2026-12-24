@@ -882,7 +882,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urApprovalItem":             {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"raised_ms,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`, `json:"signature_count,omitempty"`, `json:"signatures_needed,omitempty"`},
+		"urApprovalItem":             {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"raised_ms,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`, `json:"signature_count,omitempty"`, `json:"signatures_needed,omitempty"`, `json:"invite,omitempty"`, `json:"refusal_id,omitempty"`},
 		"urOpenAdmissionParams":      {`json:"sidecar_id"`, `json:"member_id"`},
 		"urOpenAdmissionReply":       {`json:"approval_id"`},
 		"urApprovalsReply":           {`json:"items"`},
@@ -899,7 +899,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_devices.go"), filepath.Join("..", "sidecar", "daemon_approvals_app.go"),
-		filepath.Join("..", "sidecar", "daemon_approvals.go"))
+		filepath.Join("..", "sidecar", "daemon_approvals.go"), filepath.Join("..", "sidecar", "daemon_member_invites.go"))
 	for own, name := range map[string]string{
 		sidecarControlMethodDevicesList:           "DaemonMethodDevicesList",
 		sidecarControlMethodDevicesPreview:        "DaemonMethodDevicesPreview",
@@ -931,6 +931,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"request_sha256"`, `json:"decision"`, `json:"selected,omitempty"`},
 		"DaemonApprovalsDecideParams":    {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`},
 		"DaemonApprovalsDecideReply":     {`json:"pending,omitempty"`, `json:"refusal,omitempty"`},
+		"DaemonMemberInvite":             {`json:"invite_id"`, `json:"email"`, `json:"role"`, `json:"admit_role"`, `json:"made_at_ms"`, `json:"expire_at_ms"`, `json:"member_stands,omitempty"`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(root[declaration], field) {

@@ -114,6 +114,13 @@ type sidecarControlNetworkStatus struct {
 	Generation int64  `json:"generation"`
 	// locked by the idle time alone (sidecarRemoteIdle)
 	IdleLocked bool `json:"idle_locked"`
+	// how far a new device's check of the network's log is, nil for none (sidecar_team_checking_source.go)
+	ConfigChecking *sidecarControlConfigChecking `json:"config_checking,omitempty"`
+}
+
+type sidecarControlConfigChecking struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // pair's params: the child's token, which the app minted and gives up.
@@ -156,6 +163,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Pin       []byte `json:"pin"`
 	Witnessed bool   `json:"witnessed"`
 	Fork      bool   `json:"fork"`
+	// The bridge.AuthPin of the base the daemon's sidecar refused, encoded; absent for any other fork.
+	Refused []byte `json:"refused,omitempty"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
 }

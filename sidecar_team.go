@@ -96,6 +96,8 @@ type sidecarTeamSettings struct {
 	UsageDayCount int
 	// The admin events a page asks for when the request names none: 100. The server bounds it.
 	AdminEventPageCount int
+	// The pages of invited people's requests one read takes, 100 a page: 10, as many as a device checks at once.
+	JoinPageCount int
 	// An approved DNS host display name, in bytes.
 	MailDnsProviderNameMaxBytes int
 	// Five minutes to read the CAA disclosure. Nonpositive disables new approvals.
@@ -117,6 +119,7 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		MessageMaxByteCount:         512,
 		UsageDayCount:               1,
 		AdminEventPageCount:         100,
+		JoinPageCount:               10,
 		MailDnsProviderNameMaxBytes: 80,
 		MailPolicyReviewLifetime:    5 * time.Minute,
 		MailPolicyNameMaxBytes:      253,
@@ -166,6 +169,8 @@ const (
 	sidecarTeamPartOauthClients = "oauth_clients"
 	sidecarTeamPartDns          = "dns"
 	sidecarTeamPartSettings     = "team_settings"
+	// the invited people's requests, for those who may invite
+	sidecarTeamPartJoins = "joins"
 )
 
 // The Account and Team screens' view controller (the file's comment). Safe for concurrent use.
@@ -409,7 +414,7 @@ type sidecarTeamDomain struct {
 
 // A part of the state that could not be read, and why.
 type sidecarTeamUnavailable struct {
-	// network, usage, members, devices, auth_keys, oauth_clients, dns or team_settings.
+	// network, usage, members, devices, auth_keys, oauth_clients, dns, team_settings or joins.
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
@@ -991,6 +996,11 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	state.Domains = sidecarTeamDomainsOf(verified, session.domains)
 
 	self.readRoles(state, members, credential)
+	if state.Team && sidecarTeamRoleInvites(state.Role) {
+		if refusal := self.readJoins(ctx, api); refusal != nil {
+			unavailable(sidecarTeamPartJoins, refusal)
+		}
+	}
 	if settings != nil {
 		// without the settings, a refused read shows none of the session's word on the IdP, SCIM or domains either:
 		// the person may no longer be an Owner or Admin
