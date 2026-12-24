@@ -95,6 +95,8 @@ type testAppRole struct {
 	unlocks []func(*SidecarResult, error)
 	uses    []func(*SidecarResult, error)
 	closed  func()
+	// it has work that its end would cut
+	working bool
 	// each sign-out it was asked for, which the test answers
 	signOuts []func(*SidecarResult, error)
 }
@@ -197,6 +199,11 @@ func (self *testAppRole) askLog() {
 
 func (self *testAppRole) checkClock() {
 	self.call("clock")
+}
+
+func (self *testAppRole) busy() (working bool) {
+	self.platform.set(func() { working = self.working })
+	return working
 }
 
 func (self *testAppRole) setForeground(on bool) {
