@@ -289,10 +289,10 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 			return nil, nil, false
 		}
 		params := &sidecarControlLoginAdmissionParams{}
-		if err := json.Unmarshal(request.Params, params); err != nil || params.NetworkId == nil || params.NetworkId.toConnectId() != networkId {
+		if err := json.Unmarshal(request.Params, params); err != nil || params.NetworkId == nil || sidecar.Id(params.NetworkId.id) != daemon.networkId {
 			t.Errorf("the app asks of %s: %v", request.Params, err)
 		}
-		return map[string]any{"network_id": networkId.String(), "waiting": true, "safety_number": number}, nil, true
+		return map[string]any{"network_id": daemon.networkId.String(), "waiting": true, "safety_number": number}, nil, true
 	})
 	shown := teamTestAnswerOf(t)(remote.Team().DeviceAdmission())
 	if shown["ok"] != true || shown["waiting"] != true || shown["admitted"] != false || shown["safety_number"] != number {
