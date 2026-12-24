@@ -1382,7 +1382,7 @@ func (self *SidecarDirectory) runView(view *sidecarDirectoryOpenView) {
 		if view.ctx.Err() != nil {
 			return
 		}
-		self.publish(view, fetchErr)
+		self.publish(ctx, view, fetchErr)
 	}
 }
 
@@ -1394,15 +1394,15 @@ func sidecarDirectoryMessageOf(err error) string {
 	return err.Error()
 }
 
-// One page for filter of what view holds now. A listing that fails still answers a page, which is not complete and
+// One page for filter of what view holds now, listed under ctx, the view's own or its refresh's. A listing that fails still answers a page, which is not complete and
 // says why.
-func (self *SidecarDirectory) page(view *sidecarDirectoryOpenView, filter *sidecar.DirectoryFilter, fetchErr error) (*SidecarDirectoryPage, []*sidecar.DirectoryItem) {
+func (self *SidecarDirectory) page(ctx context.Context, view *sidecarDirectoryOpenView, filter *sidecar.DirectoryFilter, fetchErr error) (*SidecarDirectoryPage, []*sidecar.DirectoryItem) {
 	page := &SidecarDirectoryPage{
 		Announcements: NewSidecarAnnouncementList(),
 		Message:       sidecarDirectoryMessageOf(fetchErr),
 	}
 	viewPage, err := traceWithReturnError(func() (*sidecarDirectoryViewPage, error) {
-		return view.backend.list(view.ctx, filter)
+		return view.backend.list(ctx, filter)
 	})
 	if err != nil || viewPage == nil {
 		page.Coverage = sidecarDirectoryCoverageOf(nil)
@@ -1436,7 +1436,7 @@ func (self *SidecarDirectory) page(view *sidecarDirectoryOpenView, filter *sidec
 }
 
 // Delivers view's state to each of its listings, and keeps what Get answers from.
-func (self *SidecarDirectory) publish(view *sidecarDirectoryOpenView, fetchErr error) {
+func (self *SidecarDirectory) publish(ctx context.Context, view *sidecarDirectoryOpenView, fetchErr error) {
 	listings := func() []*sidecarDirectoryListing {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -1453,7 +1453,7 @@ func (self *SidecarDirectory) publish(view *sidecarDirectoryOpenView, fetchErr e
 		return
 	}
 	// everything the view holds, private markers included, for Get
-	all, _ := self.page(view, &sidecar.DirectoryFilter{IncludePrivate: true}, nil)
+	all, _ := self.page(ctx, view, &sidecar.DirectoryFilter{IncludePrivate: true}, nil)
 	announcements := map[sidecar.Id]*SidecarAnnouncement{}
 	for _, announcement := range all.Announcements.getAll() {
 		announcementId := sidecar.Id(announcement.AnnouncementId.id)
@@ -1466,7 +1466,7 @@ func (self *SidecarDirectory) publish(view *sidecarDirectoryOpenView, fetchErr e
 	}
 	pages := make([]*SidecarDirectoryPage, 0, len(listings))
 	for _, listing := range listings {
-		page, _ := self.page(view, listing.filter, fetchErr)
+		page, _ := self.page(ctx, view, listing.filter, fetchErr)
 		pages = append(pages, page)
 	}
 	self.stateLock.Lock()

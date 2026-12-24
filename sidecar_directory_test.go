@@ -51,6 +51,8 @@ type testDirectoryStore struct {
 	fetchCount  int
 	// the fetches that somebody waits for (sidecar.HolderWaited)
 	waitedCount int
+	// the listings that somebody waits for
+	waitedListCount int
 	// how often each stream was read
 	streamReads map[sidecar.Id]int
 	viewArgs    []*sidecar.DirectoryViewArgs
@@ -317,6 +319,9 @@ func (self *testDirectoryView) fetch(ctx context.Context) error {
 func (self *testDirectoryView) list(ctx context.Context, filter *sidecar.DirectoryFilter) (*sidecarDirectoryViewPage, error) {
 	self.store.stateLock.Lock()
 	defer self.store.stateLock.Unlock()
+	if sidecar.HolderWaited(ctx) {
+		self.store.waitedListCount += 1
+	}
 	if filter == nil {
 		filter = &sidecar.DirectoryFilter{}
 	}
@@ -884,6 +889,10 @@ func TestNoFetchWithNoOpenView(t *testing.T) {
 		defer store.stateLock.Unlock()
 		if store.waitedCount != 1 || store.fetchCount < 3 {
 			t.Errorf("somebody waited for %d of %d fetches", store.waitedCount, store.fetchCount)
+		}
+		// that page's own listing and the one of everything the view holds, for Get
+		if store.waitedListCount != 2 {
+			t.Errorf("somebody waited for %d listings", store.waitedListCount)
 		}
 	}()
 	view := testDirectoryOpenView(directory)
