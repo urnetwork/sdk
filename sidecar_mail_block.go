@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's Block Wizard (§15.9.2, §18.5). List wrappers expose the same
 // ordered cards, subjects and reasons to native apps and the JSON ABI.

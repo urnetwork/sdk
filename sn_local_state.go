@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -25,7 +24,7 @@ const (
 	snArtifactMode = 0700
 )
 
-var snHexRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var snHexRe = &lazyRegexp{expression: `^[0-9a-f]{64}$`}
 
 func (self *LocalState) snPath(name string) string {
 	return filepath.Join(self.localStorageDir, name)

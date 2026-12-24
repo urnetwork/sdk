@@ -33,6 +33,7 @@ type testBridgeSignInSource struct {
 	stateLock sync.Mutex
 	name      *sidecarBridgeName
 	writer    bool
+	role      bool
 	failure   string
 	read      bool
 
@@ -86,7 +87,7 @@ func (self *testBridgeSignInSource) names() ([]byte, bool) {
 	if self.name != nil {
 		names = append(names, self.name)
 	}
-	state := map[string]any{"may_edit_rules": self.writer, "endpoints": names}
+	state := map[string]any{"may_edit_rules": self.writer, "role_refused": self.role, "endpoints": names}
 	if self.failure != "" {
 		state = map[string]any{"may_edit_rules": false, "endpoints": []string{}, "unavailable": map[string]string{"code": self.failure}}
 	}
@@ -161,7 +162,7 @@ func (self *testBridgeSignInSource) settle(ctx context.Context, name string, rou
 
 func (self *testBridgeSignInSource) setSignIn(ctx context.Context, name string, audience string, visitorsPay string) (*sidecarBridgeSignInAnswer, error) {
 	return self.write(ctx, fmt.Sprintf("sign_in:%s:%s:%s", name, audience, visitorsPay), &sidecarBridgeSignInAnswer{Ok: true, SignIn: "saved"}, func(held *sidecarBridgeName) {
-		held.Audience, held.VisitorPays = audience, visitorsPay
+		held.Audience, held.VisitorPays, held.ChargesPending = audience, visitorsPay, false
 	})
 }
 
@@ -308,8 +309,13 @@ func TestSidecarBridgeSignInEditsWhatMayBeEdited(t *testing.T) {
 		view.SetRouteMode("/", SidecarBridgeRoutePublic)
 		view.AddInvites("me@inbox.example")
 		sidecarViewSettle()
-		if snapshot := view.GetSnapshot(); snapshot.Edited || snapshot.CanEditRules {
+		if snapshot := view.GetSnapshot(); snapshot.Edited || snapshot.CanEditRules || snapshot.RulesReasonId != SidecarBridgeRulesDevice {
 			t.Fatalf("someone who writes no rules edits them: %+v", snapshot)
+		}
+		source.set(func(source *testBridgeSignInSource) { source.role = true })
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.CanEditRules || snapshot.RulesReasonId != SidecarBridgeRulesRole {
+			t.Fatalf("a role that sets no rules: %+v", snapshot)
 		}
 		for what, change := range map[string]func(name *sidecarBridgeName){
 			SidecarBridgeFixedNotPublisher: func(name *sidecarBridgeName) { name.Published = false },
@@ -330,8 +336,13 @@ func TestSidecarBridgeSignInEditsWhatMayBeEdited(t *testing.T) {
 				t.Fatalf("%s is %+v", what, snapshot)
 			}
 		}
-		source.set(func(source *testBridgeSignInSource) { source.name, source.writer = testBridgeName(), true })
+		source.set(func(source *testBridgeSignInSource) {
+			source.name, source.writer, source.role = testBridgeName(), true, false
+		})
 		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); !snapshot.CanEditRules || snapshot.RulesReasonId != "" {
+			t.Fatalf("someone who writes the rules: %+v", snapshot)
+		}
 		for _, audience := range sidecarBridgeSignInAudiences {
 			for _, pays := range sidecarBridgePays {
 				view.SetAudience(audience)
@@ -535,12 +546,71 @@ func TestSidecarBridgeSignInApprovalAndCharges(t *testing.T) {
 			t.Fatalf("did %s: %+v", source.did(), save)
 		}
 		// the publication says off already, and the save still stands
-		source.set(func(source *testBridgeSignInSource) { source.name.VisitorPays = SidecarBridgePayOff })
+		source.set(func(source *testBridgeSignInSource) {
+			source.name.VisitorPays, source.name.ChargesPending = SidecarBridgePayOff, true
+		})
 		sidecarViewSettle()
 		view.ConfirmSave(save.Id)
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.Save.StateId != SidecarBridgeStepDone || strings.Count(source.did(), "sign_in") != 3 || snapshot.VisitorsPayId != SidecarBridgePayOff || snapshot.Edited {
 			t.Fatalf("did %s: %+v", source.did(), snapshot.Save)
+		}
+	})
+}
+
+// Payment that is off and still costs visitors says so with every save closed, on a
+// page that is opened anew too, and can be saved again with nothing edited. Once
+// it has ended by itself the page says nothing of it, and a save that waited for it
+// is done.
+func TestSidecarBridgeSignInSaysThatChargesAreStillEnding(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestBridgeSignInSource(t)
+		source.answers = []*sidecarBridgeSignInAnswer{{Code: "charges_pending"}, {Code: "charges_pending"}}
+		first := openTestBridgeSignInView(t, ownerCtx, source)
+		first.SetVisitorsPay(SidecarBridgePayOff)
+		save := first.save()
+		source.set(func(source *testBridgeSignInSource) {
+			source.name.VisitorPays, source.name.ChargesPending = SidecarBridgePayOff, true
+		})
+		first.CloseSave(save.Id)
+		sidecarViewSettle()
+		second := openTestBridgeSignInView(t, ownerCtx, source)
+		for _, view := range []*testBridgeSignInView{first, second} {
+			if snapshot := view.GetSnapshot(); !snapshot.ChargesPending || !snapshot.CanSave || snapshot.Edited || snapshot.Save != nil || snapshot.VisitorsPayId != SidecarBridgePayOff {
+				t.Fatalf("with the charges still ending: %+v", snapshot)
+			}
+		}
+
+		// the save is the one that waited, and asks again
+		second.OpenSave()
+		sidecarViewSettle()
+		save = second.GetSnapshot().Save
+		if save == nil || save.StateId != SidecarBridgeSaveCharges || !save.EndsCharges || testBridgeParts(save) != "sign_in=charges" {
+			t.Fatalf("shown as %+v", save)
+		}
+		second.ConfirmSave(save.Id)
+		sidecarViewSettle()
+		if save := second.GetSnapshot().Save; save.StateId != SidecarBridgeSaveCharges || strings.Count(source.did(), "sign_in:tls/443/inbox:members-device:off") != 2 {
+			t.Fatalf("did %s: %+v", source.did(), save)
+		}
+
+		// another edit is saved with it, and still says that it ends them
+		first.SetAudience(SidecarBridgeAudienceAccounts)
+		first.OpenSave()
+		sidecarViewSettle()
+		if save := first.GetSnapshot().Save; save == nil || save.StateId != SidecarBridgeStepConfirm || !save.EndsCharges {
+			t.Fatalf("shown as %+v", save)
+		}
+		first.RevertEdits()
+
+		// the device ended them by itself
+		source.set(func(source *testBridgeSignInSource) { source.name.ChargesPending = false })
+		sidecarViewSettle()
+		if snapshot := second.GetSnapshot(); snapshot.ChargesPending || snapshot.CanSave || snapshot.Save.StateId != SidecarBridgeStepDone || testBridgeParts(snapshot.Save) != "sign_in=done" {
+			t.Fatalf("once they have ended: %+v, %+v", snapshot, snapshot.Save)
+		}
+		if snapshot := first.GetSnapshot(); snapshot.ChargesPending || snapshot.CanSave || snapshot.Save != nil || strings.Count(source.did(), "sign_in") != 2 {
+			t.Fatalf("did %s: %+v", source.did(), snapshot)
 		}
 	})
 }

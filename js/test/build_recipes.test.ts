@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,7 +16,7 @@ let root = "";
 before(() => { root = mkdtempSync(join(tmpdir(), "urnetwork-js-build-recipes-")); });
 after(() => { if (root) rmSync(root, { recursive: true, force: true }); });
 
-function fixture(compile: "fails" | "succeeds", files: Record<string, string>) {
+function fixture(compile: "fails" | "succeeds", files: Record<string, string>, pack: "fails" | "succeeds" = "succeeds") {
   const dir = mkdtempSync(join(root, "case-"));
   copyFileSync(join(jsDir, "Makefile"), join(dir, "Makefile"));
   mkdirSync(join(dir, "goroot/lib/wasm"), { recursive: true });
@@ -29,10 +29,15 @@ function fixture(compile: "fails" | "succeeds", files: Record<string, string>) {
   const build = compile === "fails"
     ? `echo "compile failed" >&2; exit 1`
     : `while [ $# -gt 0 ]; do if [ "$1" = -o ]; then printf 'fresh wasm\\n' > "$2"; exit 0; fi; shift; done; exit 2`;
+  // go run ./cmd/packwasm <in> <out>
+  const run = pack === "fails"
+    ? `echo "pack failed" >&2; exit 1`
+    : `[ "$2" = ./cmd/packwasm ] || exit 93; { printf 'packed '; cat "$3"; } > "$4"`;
   mkdirSync(join(dir, "bin"));
   writeFileSync(join(dir, "bin/go"), `#!/bin/sh
 case "$1" in
   build) printf '%s|%s|%s\\n' "$GOOS" "$GOARCH" "$CGO_ENABLED" > build.env; ${build} ;;
+  run) ${run} ;;
   env) printf '%s\\n' "$CGO_ENABLED" > native.env; echo ${quote(join(dir, "goroot"))} ;;
   version) echo "go version go0.0-fixture js/wasm" ;;
   *) echo "unexpected-go $*" >&2; exit 91 ;;
@@ -86,6 +91,27 @@ test("a successful build_bundle packages the freshly built wasm", () => {
   assert.match(result.stdout, /wasm_exec\.js paired with go0\.0-fixture/);
   assert.equal(readFileSync(join(dir, "build/URnetworkSdkJs/sdk.wasm"), "utf8"), "fresh wasm\n");
   assert.ok(existsSync(join(dir, "build/URnetworkSdkJs.zip")));
+});
+
+// What a release sums and serves of the page Worker's program is the packed file, and there is no other.
+const wasmFiles = (dir: string) => readdirSync(join(dir, "wasm")).sort();
+
+test("build_sidecar_page_wasm leaves the packed program alone", () => {
+  const dir = fixture("succeeds", { "wasm/sidecar_page.wasm": "stale wasm\n", "wasm/sidecar.wasm": "the other leg\n" });
+  const result = make(dir, "build_sidecar_page_wasm");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(dir, "wasm/sidecar_page.wasm"), "utf8"), "packed fresh wasm\n");
+  assert.deepEqual(wasmFiles(dir), ["sidecar.wasm", "sidecar_page.wasm", "wasm_exec.js"]);
+});
+
+test("a program that is not packed or not compiled is no build_sidecar_page_wasm", () => {
+  for (const [compile, pack, said] of [["succeeds", "fails", /pack failed/], ["fails", "succeeds", /compile failed/]] as const) {
+    const dir = fixture(compile, { "wasm/sidecar_page.wasm": "stale wasm\n" }, pack);
+    const result = make(dir, "build_sidecar_page_wasm");
+    assert.notEqual(result.status, 0, `build_sidecar_page_wasm succeeded although ${said}`);
+    assert.match(result.stderr, said);
+    assert.deepEqual(wasmFiles(dir), []);
+  }
 });
 
 test("build_wasm owns cgo only for its wasm compile", () => {

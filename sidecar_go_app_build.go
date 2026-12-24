@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 
@@ -19,6 +20,8 @@ const goAppsInPage = false
 
 // What builds keep in memory between them, while the app is open.
 const goAppKeptMaxByteCount = 64 * 1024 * 1024
+
+var errGoAppNoTools = errors.New("this app came without the Go compiler")
 
 // Every build holds the engine from its start to its end, so the compiler is loaded once for all of its calls.
 type goAppPhoneBuilder struct {
@@ -42,13 +45,17 @@ func (self *goAppPhoneBuilder) GoAppToolchain() (goVersion string, toolsByteCoun
 	return self.builder.GoAppToolchain()
 }
 
-// See sidecar.GoAppBuilderLimit. A phone's web view is asked by the first build, which has nothing to download.
+// See sidecar.GoAppBuilderLimit. Whether a phone's web view is too old is known after the first build, which has nothing to
+// download.
 func (self *goAppPhoneBuilder) GoAppCannotBuild() string {
 	return self.tools.cannotBuild()
 }
 
 // See sidecar.GoAppBuilder.
 func (self *goAppPhoneBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoAppBuildRun) (*sidecar.GoAppBuilt, error) {
+	if !self.tools.hasToolchain {
+		return nil, errGoAppNoTools
+	}
 	_, release := self.tools.hold()
 	defer release()
 	return self.builder.BuildGoApp(ctx, run)

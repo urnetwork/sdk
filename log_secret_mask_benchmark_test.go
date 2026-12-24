@@ -49,6 +49,7 @@ func BenchmarkLogSecretsLargeLog(b *testing.B) {
 	without.settings = settings
 	privateKey := &logPrivateKeyLines{}
 	exportLines, uploadLines := with.linesOf(with.redactLine), with.linesOf(with.maskLogLine)
+	rawLines := with.linesOf(with.maskLineSecrets)
 	for _, c := range []struct {
 		name string
 		mask func(line string) int
@@ -57,6 +58,7 @@ func BenchmarkLogSecretsLargeLog(b *testing.B) {
 		{"private-keys", func(line string) int { return len(privateKey.maskLine(line)) }},
 		{"export-without", func(line string) int { return len(without.redactLine(line)) }},
 		{"export-with", func(line string) int { return len(exportLines(line)) }},
+		{"raw-export", func(line string) int { return len(rawLines(line)) }},
 		{"upload-without", func(line string) int { return len(without.maskLogLine(line)) }},
 		{"upload-with", func(line string) int { return len(uploadLines(line)) }},
 	} {

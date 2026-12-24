@@ -254,6 +254,24 @@ func TestSidecarThreadResultKeepsProblemsAndLongWaits(t *testing.T) {
 	}
 }
 
+// Notes that a run couldn't store are a line, beside its result too, and a reason
+// this version doesn't know is the general one.
+func TestSidecarThreadSaysWhichNotesArentStored(t *testing.T) {
+	live := foldSidecarThread(
+		`{"type":"agent_end","check":"none","notesNotStored":{"id":"memory_not_read","count":2}}`,
+		`{"type":"agent_end","check":"none","checkDetail":"no check","notesNotStored":{"id":"a_later_reason","count":1}}`,
+		`{"type":"agent_end","check":"none","notesNotStored":{"id":"memory_not_read","count":0}}`,
+		`{"type":"agent_end","check":"none"}`)
+	checkSidecarTestLines(t, "the thread", sidecarThreadLinesOf(live), []string{"line notes_not_stored", "result none", "line notes_not_stored"})
+	rows := live.view().rows
+	if line := rows[0].Line; line.Detail != SidecarThreadNotesNotRead || line.First != 2 {
+		t.Errorf("not read to its end: %+v", *line)
+	}
+	if line := rows[2].Line; line.Detail != SidecarThreadNotesUnavailable || line.First != 1 {
+		t.Errorf("a reason of a later version: %+v", *line)
+	}
+}
+
 // T29: the check, the tries, what is left open and what is remembered are one card,
 // which takes the place of a line for each problem.
 func TestSidecarThreadCheckedRunEndsWithItsResult(t *testing.T) {
@@ -401,6 +419,28 @@ func TestSidecarThreadDeliveryReviewShowsItsWordsAlone(t *testing.T) {
 	facts := foldSidecarThreadOn(foldSidecarThread(), `{"type":"ui_request","id":"delivery_review/7","method":"select","title":"{\"pass\":false}\nSend it anyway?","options":["Send","Hold"]}`).facts
 	if request := facts.waiting[0].Request; !request.IsDeliveryReview || request.Title != "Send it anyway?" || request.Options.Len() != 2 {
 		t.Errorf("the dialog is %+v", *request)
+	}
+}
+
+// A run on another device asks here too: the field says what a second try may cost, and the message says it no second
+// time. A question that isn't the harness's own can't claim it.
+func TestSidecarThreadQuestionSaysWhatMayHaveBeenCharged(t *testing.T) {
+	for _, test := range []struct {
+		beside string
+		says   bool
+	}{
+		{`"purpose":"model_failure","facts":{"maybe_charged":true}`, true},
+		{`"purpose":"model_failure","facts":{"code":"capacity"}`, false},
+		{`"purpose":"model_failure"`, false},
+		{`"purpose":"another","facts":{"maybe_charged":true}`, false},
+		{`"facts":{"maybe_charged":true}`, false},
+	} {
+		facts := foldSidecarThreadOn(foldSidecarThread(), `{"type":"ui_request","id":"u1","method":"select","title":"Remote model failure","message":"`+
+			sidecar.HarnessUiMaybeChargedText+`","options":["retry"],`+test.beside+`}`).facts
+		request := facts.waiting[0].Request
+		if request.MaybeCharged != test.says || (request.Message == "") != test.says || request.Options.Len() != 1 {
+			t.Errorf("%s: the dialog is %+v", test.beside, *request)
+		}
 	}
 }
 

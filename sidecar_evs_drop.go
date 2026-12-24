@@ -233,8 +233,8 @@ type SidecarDropPreview struct {
 	// The versions the drop lists, in all.
 	VersionCount int64 `json:"version_count,omitempty"`
 	// What evs's dry run reported: bytes only the listed versions name, which the drop frees; bytes a kept version
-	// shares, which stay; the listed versions' inline records, kept until a compaction; candidates in packs; and
-	// candidates too young to delete yet, which a later round deletes.
+	// shares, which stay; the listed versions' inline records, small files the drop leaves in storage, sealed and never
+	// served; candidates in packs, which stay too; and candidates too young to delete yet, which a later round deletes.
 	FreedBytes  int64 `json:"freed_bytes,omitempty"`
 	SharedBytes int64 `json:"shared_bytes,omitempty"`
 	InlineBytes int64 `json:"inline_bytes,omitempty"`

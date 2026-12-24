@@ -495,18 +495,23 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 	}
 }
 
-// What starts a network, and the recovery words, are the frame's alone, and only the set-up opens before the admission.
+// What starts a network, and the recovery words, shown or typed, are the frame's alone, and only the set-up and a restore
+// from an export open before the admission.
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
+	early := map[string][2][]string{
+		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
+		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
+	}
 	for name, opener := range pageControllerOpeners {
 		frame := slices.Sorted(maps.Keys(opener.frame))
-		if name != "setUp" {
+		want, opensEarly := early[name]
+		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
+		if !opensEarly {
 			connect.AssertEqual(t, len(frame), 0)
-			connect.AssertEqual(t, opener.beforeAdmission, false)
 			continue
 		}
-		connect.AssertEqual(t, opener.beforeAdmission, true)
-		connect.AssertEqual(t, frame, []string{"later", "setUp", "words", "wroteDown"})
-		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), []string{"createCode", "setOffline"})
+		connect.AssertEqual(t, frame, want[0])
+		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), want[1])
 	}
 }
 
@@ -610,27 +615,38 @@ func TestPageControllersHarnessThread(t *testing.T) {
 	if snapshot.Follow != sdk.SidecarThreadLive || !snapshot.Running || *snapshot.Can != (sdk.SidecarThreadCan{Prompt: true, Steer: true, Stop: true, Answer: true}) {
 		t.Fatalf("the thread is %s, running %t, and can %+v", snapshot.Follow, snapshot.Running, *snapshot.Can)
 	}
-	for _, act := range []struct {
-		action string
-		args   pageControllerArgs
-	}{
-		{"prompt", pageControllerArgs{"text": "one"}},
-		{"steer", pageControllerArgs{"text": "two"}},
-		{"followUp", pageControllerArgs{"text": "three"}},
-		{"abort", nil},
-		{"respondUi", pageControllerArgs{"request_id": "ask", "response_json": `{"confirmed":true}`}},
-	} {
-		if _, err := calls.act(act.action, act.args); err != nil {
-			t.Errorf("%s: %v", act.action, err)
+	act := func(action string, args pageControllerArgs) {
+		t.Helper()
+		if _, err := calls.act(action, args); err != nil {
+			t.Fatalf("%s: %v", action, err)
 		}
 	}
+	for i, say := range []pageControllerArgs{
+		{"how": sdk.SidecarThreadSayPrompt, "text": "one"},
+		{"how": sdk.SidecarThreadSaySteer, "text": "two"},
+		{"how": sdk.SidecarThreadSayFollowUp, "text": "three"},
+	} {
+		act("say", say)
+		wait("a text there", func(snapshot *sdk.SidecarThreadSnapshot) bool { return snapshot.Told.SentCount == int64(i+1) })
+	}
+	act("stopTurn", nil)
+	wait("the stop there", func(snapshot *sdk.SidecarThreadSnapshot) bool {
+		return !snapshot.Told.Stopping && slices.Contains(harnesses.said(), "command abort")
+	})
+	answer := pageControllerArgs{"request_id": "ask", "response_json": `{"confirmed":true}`}
+	act("answerDialog", answer)
+	answered := wait("the answer there", func(snapshot *sdk.SidecarThreadSnapshot) bool {
+		return snapshot.Told.AnsweringId == "" && slices.Contains(harnesses.said(), "respond_ui ask")
+	})
+	if answered.Told.Failed != "" {
+		t.Fatalf("told %+v", *answered.Told)
+	}
 	// a dialog is answered once, and nothing is told without words
-	if _, err := calls.act("respondUi", pageControllerArgs{"request_id": "ask", "response_json": `{"confirmed":true}`}); err == nil {
-		t.Error("a dialog was answered twice")
-	}
-	if _, err := calls.act("prompt", pageControllerArgs{"text": ""}); err == nil {
-		t.Error("an empty prompt was sent")
-	}
+	act("answerDialog", answer)
+	wait("the second answer refused", func(snapshot *sdk.SidecarThreadSnapshot) bool {
+		return snapshot.Told.Failed == sdk.SidecarThreadToldAnswer && snapshot.Told.FailedId == sdk.SidecarThreadTellNotSent && snapshot.Told.RequestId == "ask"
+	})
+	act("say", pageControllerArgs{"how": sdk.SidecarThreadSayPrompt, "text": ""})
 
 	// the Worker ends the owner before its views (pageControllers.endAll)
 	endOwner()

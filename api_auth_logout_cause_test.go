@@ -31,6 +31,9 @@ import (
 // Status: 401}: its HttpErrorResultBody marshaled, then a newline.
 const testingSessionRevokedBody = `{"code":"session_revoked","error":"Session request could not be completed."}` + "\n"
 
+// Its answer to a request whose network was deleted, the same but for the code.
+const testingNetworkDeletedBody = `{"code":"network_deleted","error":"Session request could not be completed."}` + "\n"
+
 var testingLogoutCauseStepLimit = testingScaled(15 * time.Second)
 
 func testingWriteSessionRevoked(w http.ResponseWriter) {
@@ -213,12 +216,14 @@ func TestGenericRejectionHasNoCause(t *testing.T) {
 		{name: "generic 401", status: http.StatusUnauthorized, contentType: "text/plain; charset=utf-8", body: "Not authorized.\n", logout: true},
 		{name: "another code", status: http.StatusUnauthorized, contentType: "application/json", body: `{"code":"credential_rejected","error":"Session request could not be completed."}`, logout: true},
 		{name: "duplicated code", status: http.StatusUnauthorized, contentType: "application/json", body: `{"code":"credential_rejected","code":"session_revoked"}`, logout: true},
+		{name: "two trusted codes", status: http.StatusUnauthorized, contentType: "application/json", body: `{"code":"session_revoked","code":"network_deleted"}`, logout: true},
 		{name: "case-folded code", status: http.StatusUnauthorized, contentType: "application/json", body: `{"Code":"session_revoked"}`, logout: true},
 		{name: "code not in an object", status: http.StatusUnauthorized, contentType: "application/json", body: `"session_revoked"`, logout: true},
 		{name: "trailing json", status: http.StatusUnauthorized, contentType: "application/json", body: `{"code":"session_revoked"}{}`, logout: true},
 		{name: "empty body", status: http.StatusUnauthorized, contentType: "application/json", body: "", logout: true},
 		{name: "forbidden", status: http.StatusForbidden, contentType: "application/json", body: testingSessionRevokedBody, logout: false},
 		{name: "unavailable", status: http.StatusServiceUnavailable, contentType: "application/json", body: testingSessionRevokedBody, logout: false},
+		{name: "forbidden deletion", status: http.StatusForbidden, contentType: "application/json", body: testingNetworkDeletedBody, logout: false},
 	} {
 		_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", c.contentType)
@@ -249,9 +254,10 @@ func TestGenericRejectionHasNoCause(t *testing.T) {
 	}
 }
 
-// Every leaf of a joined verdict must be the structured code.
+// Every leaf of a joined verdict must be the same structured code.
 func TestRejectionCauseRequiresEveryLeaf(t *testing.T) {
 	revoked := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "401 Unauthorized", Body: []byte(testingSessionRevokedBody)}
+	deleted := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "401 Unauthorized", Body: []byte(testingNetworkDeletedBody)}
 	generic := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "401 Unauthorized", Body: []byte("Not authorized.\n")}
 	for _, c := range []struct {
 		name string
@@ -261,6 +267,12 @@ func TestRejectionCauseRequiresEveryLeaf(t *testing.T) {
 		{name: "revoked", err: revoked, want: AuthLogoutCauseSessionRevoked},
 		{name: "wrapped", err: fmt.Errorf("request: %w", revoked), want: AuthLogoutCauseSessionRevoked},
 		{name: "joined revoked", err: errors.Join(revoked, revoked), want: AuthLogoutCauseSessionRevoked},
+		{name: "deleted", err: fmt.Errorf("request: %w", deleted), want: AuthLogoutCauseNetworkDeleted},
+		{name: "joined deleted", err: errors.Join(deleted, deleted), want: AuthLogoutCauseNetworkDeleted},
+		{name: "joined, revoked first", err: errors.Join(revoked, deleted), want: ""},
+		{name: "joined, deleted first", err: errors.Join(deleted, deleted, revoked), want: ""},
+		{name: "joined deleted and generic", err: errors.Join(deleted, generic), want: ""},
+		{name: "joined with nothing", err: errors.Join(deleted, errors.Join()), want: AuthLogoutCauseNetworkDeleted},
 		{name: "joined generic", err: errors.Join(revoked, generic), want: ""},
 		{name: "joined timeout", err: errors.Join(revoked, context.DeadlineExceeded), want: ""},
 		{name: "untyped text", err: errors.New(revoked.Error()), want: ""},
@@ -460,6 +472,86 @@ func TestSelfSignOutCarriesNoCause(t *testing.T) {
 	recorder.requireCauses(t, "")
 	if api.GetAuthLogoutCause() != "" {
 		t.Fatalf("a sign-out made here reported %q", api.GetAuthLogoutCause())
+	}
+}
+
+func testingWriteNetworkDeleted(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	_, _ = w.Write([]byte(testingNetworkDeletedBody))
+}
+
+// The account or team is gone, so its refusal signs the whole app out and says why, also where the client's own sign-in
+// carries another session. A revoked session leaves that client signed in.
+func TestNetworkDeletedEndsTheWholeSignIn(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		write  func(w http.ResponseWriter)
+		causes []string
+	}{
+		{name: "deleted", write: testingWriteNetworkDeleted, causes: []string{AuthLogoutCauseNetworkDeleted}},
+		{name: "revoked", write: testingWriteSessionRevoked},
+	} {
+		_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { c.write(w) }))
+		api.SetByJwt(taggedSessionTestJwt(t, testingSessionId(), ""))
+		clientJwt := taggedSessionTestJwt(t, testingSessionId(), credentialTestKeyClientId)
+		installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+		recorder := newTestingLogoutRecorder()
+		api.AddAuthLogoutListener(recorder.listener(api.GetAuthLogoutCause))
+
+		if _, err := api.networkSessions(t.Context()); !ConfirmedClientRefreshRejection(err) {
+			t.Fatalf("%s: err = %v, want the server's 401", c.name, err)
+		}
+		recorder.requireCauses(t, c.causes...)
+		if signedIn := api.GetByJwt() == clientJwt; signedIn != (len(c.causes) == 0) || api.HasNetworkCredential() {
+			t.Fatalf("%s: the client is signed in: %t, the account: %t", c.name, signedIn, api.HasNetworkCredential())
+		}
+	}
+}
+
+// The app that deleted the team itself is told nothing by the refusals that follow. An app whose request was refused, or
+// a member who deleted their own account while the team goes on, still hears of the team's end from somebody else.
+func TestADeletionMadeHereCarriesNoCause(t *testing.T) {
+	member := credentialTestJwt(t, gojwt.MapClaims{"network_id": credentialTestNetworkId, "user_id": credentialTestUserId, "member_id": credentialTestKeyClientId})
+	personal := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	for _, c := range []struct {
+		name   string
+		byJwt  string
+		team   bool
+		answer string
+		cause  string
+	}{
+		{name: "the team", byJwt: member, team: true, answer: "{}"},
+		{name: "the account", byJwt: personal, answer: `{"deleted_network_id":"` + credentialTestNetworkId + `"}`},
+		{name: "a refused team", byJwt: member, team: true, answer: `{"error":{"message":"retry"}}`, cause: AuthLogoutCauseNetworkDeleted},
+		{name: "a member's account", byJwt: member, answer: `{"deleted_network_id":"` + credentialTestOtherNetworkId + `"}`, cause: AuthLogoutCauseNetworkDeleted},
+		{name: "an answer that names no network", byJwt: personal, answer: "{}", cause: AuthLogoutCauseNetworkDeleted},
+	} {
+		_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/network/team-delete", "/auth/network-delete":
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(c.answer))
+			default:
+				testingWriteNetworkDeleted(w)
+			}
+		}))
+		api.SetByJwt(c.byJwt)
+		recorder := newTestingLogoutRecorder()
+		api.AddAuthLogoutListener(recorder.listener(api.GetAuthLogoutCause))
+		if err := awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) {
+			if c.team {
+				api.TeamDelete(credentialTestNetworkId, "confirmed-team", credentialTestKeyClientId, cb)
+			} else {
+				api.NetworkDelete(cb)
+			}
+		}); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if _, err := api.networkSessions(t.Context()); !ConfirmedClientRefreshRejection(err) {
+			t.Fatalf("%s: err = %v, want the server's 401", c.name, err)
+		}
+		recorder.requireCauses(t, c.cause)
 	}
 }
 

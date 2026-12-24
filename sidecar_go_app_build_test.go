@@ -155,6 +155,43 @@ func TestGoAppToolsReplacesALostEngine(t *testing.T) {
 	}
 }
 
+// A build that waits for its turn as another one is stopped goes on with the next engine.
+func TestGoAppToolsOutliveAnotherBuildsStop(t *testing.T) {
+	var runId *int
+	host := &testingGoAppHost{page: func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		switch {
+		case head.Type == "tool" && head.Module == "endless":
+			runId = head.Run
+		case head.Type == "stop":
+			engine.say(&goAppMessageHead{Type: "ended", Run: runId, Reason: "stopped"}, nil)
+		default:
+			engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "exited", Code: json.RawMessage("0"), Outputs: json.RawMessage("[]")}, nil)
+		}
+	}}
+	tools := newGoAppTools(host, time.Hour)
+	engines := []*testingGoAppEngine{}
+	err := tools.use(func(engine *goAppWebEngine) error {
+		engines = append(engines, host.engine)
+		if len(engines) == 1 {
+			stopped, cancel := context.WithCancel(testingGoAppContext(t))
+			cancel()
+			if _, err := engine.runTool(stopped, &goAppTool{module: "endless"}); !errors.Is(err, context.Canceled) {
+				t.Errorf("the stopped build: %v", err)
+			}
+		}
+		_, err := engine.runTool(testingGoAppContext(t), &goAppTool{module: "other"})
+		return err
+	})
+	if err != nil || len(engines) != 2 || engines[0] == engines[1] {
+		t.Errorf("the other build: %v, with %d engines", err, len(engines))
+	}
+	select {
+	case <-engines[0].closed:
+	default:
+		t.Error("the stopped program's web view stays")
+	}
+}
+
 func TestGoAppKeptFilesHaveACeiling(t *testing.T) {
 	kept := &goAppKeptFiles{maxByteCount: 10, nameFiles: map[string][]byte{}}
 	kept.put("a", make([]byte, 4))
@@ -453,8 +490,22 @@ func TestGoAppPageBuilderDownloadsNoMoreThanItSaid(t *testing.T) {
 	}
 }
 
+// An app that came without the compiler says so before anybody tries, and opens no engine for it.
+func TestGoAppPhoneBuilderWithoutToolchain(t *testing.T) {
+	host := &testingGoAppHost{withoutToolchain: true}
+	builder := newGoAppWebBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {})
+	if code := builder.(sidecar.GoAppBuilderLimit).GoAppCannotBuild(); code != sidecar.GoAppCannotBuildTools {
+		t.Errorf("why it builds nothing: %q", code)
+	}
+	if _, err := builder.BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}}); !errors.Is(err, errGoAppNoTools) || host.engine != nil {
+		t.Errorf("the build gave %v, an engine %v", err, host.engine != nil)
+	}
+}
+
 // A browser that can't open an engine at all.
 type testingOldGoAppHost struct{}
+
+func (testingOldGoAppHost) HasGoToolchain() bool { return true }
 
 func (testingOldGoAppHost) OpenGoAppEngine(_ []byte, _ bool, listener GoAppEngineListener) GoAppEngine {
 	listener.Ended(goAppEngineUnsupported)
@@ -519,7 +570,7 @@ func (self *testingGoAppModuleSession) Close() error {
 // Every download leaves by the session, a session whose way is gone is replaced, and each is closed.
 func TestGoAppModuleFetcherLeavesByItsSession(t *testing.T) {
 	sessions := []*testingGoAppModuleSession{}
-	fetcher := newGoAppModuleFetcher(func(context.Context) (sidecar.FetchSession, error) {
+	fetcher := newGoAppModuleFetcher(testingGoAppContext(t), func(context.Context) (sidecar.FetchSession, error) {
 		sessions = append(sessions, &testingGoAppModuleSession{})
 		return sessions[len(sessions)-1], nil
 	})
@@ -539,5 +590,26 @@ func TestGoAppModuleFetcherLeavesByItsSession(t *testing.T) {
 	}
 	if _, err := fetcher.fetch(testingGoAppContext(t), goAppModuleProxyUrl+"notes.example/@latest", 100); !errors.Is(err, net.ErrClosed) {
 		t.Errorf("a download after the build: %v", err)
+	}
+}
+
+// A session that is still being opened as the build ends is given up. The download's own context doesn't end it.
+func TestGoAppModuleFetcherClosesWhileItOpens(t *testing.T) {
+	ctx := testingGoAppContext(t)
+	opening := make(chan struct{})
+	fetcher := newGoAppModuleFetcher(ctx, func(sessionCtx context.Context) (sidecar.FetchSession, error) {
+		close(opening)
+		<-sessionCtx.Done()
+		return nil, sessionCtx.Err()
+	})
+	fetched := make(chan error, 1)
+	go func() {
+		_, err := fetcher.fetch(ctx, goAppModuleProxyUrl+"notes.example/@latest", 100)
+		fetched <- err
+	}()
+	<-opening
+	fetcher.close()
+	if err := <-fetched; !errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		t.Errorf("a download as the build ended: %v, %v", err, ctx.Err())
 	}
 }

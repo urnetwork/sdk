@@ -229,7 +229,11 @@ func (self *SidecarMailInbox) read(ctx context.Context) *sidecarMailInboxState {
 	if err != nil {
 		return sidecarMailInboxStateOf(nil, err)
 	}
-	return sidecarMailInboxStateOf(backend.unread(ctx))
+	unread, err := backend.unread(ctx)
+	if err != nil {
+		err = sidecarMailPartError(ctx, err)
+	}
+	return sidecarMailInboxStateOf(unread, err)
 }
 
 // Renders the same counts and refusal details for a state read and a wake.

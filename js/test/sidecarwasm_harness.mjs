@@ -1,5 +1,6 @@
-// Runs a js/wasm Go test binary of cmd/sidecarwasm in Node with the fake IndexedDB installed, the way the page Worker
-// runs sidecar.wasm with the browser's: node test/sidecarwasm_harness.mjs <test.wasm> <wasm_exec.js> [go test args].
+// Runs a js/wasm Go test binary of cmd/sidecarwasm in Node with the fake IndexedDB and the fake private file system
+// (fake_opfs.mjs) installed, the way the page Worker runs sidecar.wasm with the
+// browser's: node test/sidecarwasm_harness.mjs <test.wasm> <wasm_exec.js> [go test args].
 // Exits with the binary's code. Node's own crypto.subtle is WebCrypto, so the key store runs on the real thing.
 //
 // The binary gets the environment the page Worker's loader gives sidecar.wasm, GODEBUG=gcstoptheworld=1 (mmm's
@@ -10,9 +11,11 @@
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {installFakeIndexedDb} from "./fake_indexeddb.mjs";
+import {installFakeOpfs} from "./fake_opfs.mjs";
 
 const [wasmPath, wasmExecPath, ...args] = process.argv.slice(2);
 installFakeIndexedDb(globalThis);
+installFakeOpfs(globalThis);
 // Node has a WebSocket of its own, which C4's carrier would dial: without it a test reaches no network unless it
 // installs a WebSocket itself (connect_js_test.go).
 delete globalThis.WebSocket;

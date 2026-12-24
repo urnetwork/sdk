@@ -600,8 +600,8 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	return role.restart(deps)
 }
 
-// The app's witnessed pin and fork for networkId (§18.6's witness row).
-func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+// The app's witnessed pin and fork for networkId (§18.6's witness row), and the base it refused, nil for none.
+func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	if err := self.beginWork(); err != nil {
 		return err
 	}
@@ -613,7 +613,7 @@ func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge
 	if role == nil {
 		return errDeviceBridgeLegacy
 	}
-	return role.witness(pin, fork)
+	return role.witness(pin, fork, refused)
 }
 
 // Every role's status, in the order the networks joined.
@@ -1037,13 +1037,17 @@ func (self *deviceLocalForwarding) currentClock() sidecar.Clock {
 	return self.clockWithLock()
 }
 
-// The app's witnessed pin and fork, to the Forwarder.
-func (self *deviceLocalForwarding) witness(pin *bridge.AuthPin, fork bool) error {
+// The app's witnessed pin and fork, to the Forwarder, and then the base it refused, whose state goes while the fork
+// holds it.
+func (self *deviceLocalForwarding) witness(pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	forwarder := self.currentForwarder()
 	if forwarder == nil {
 		return errors.New("no forwarder runs for the network")
 	}
-	return forwarder.Witness(pin, fork)
+	if err := forwarder.Witness(pin, fork); err != nil || refused == nil {
+		return err
+	}
+	return forwarder.WitnessRefused(refused)
 }
 
 // F's refresh by its own proofs at its window's point, the new token kept before it is presented (the file's comment).
@@ -1449,6 +1453,13 @@ func (self *deviceForwardSink) SetFork(fork bool) error {
 	self.role.witnessFork = fork
 	self.role.stateLock.Unlock()
 	return self.applyFork()
+}
+
+// The app's sidecar role refused the base at from.
+func (self *deviceForwardSink) DropState(from uint64) error {
+	return self.onRole(false, func(bridge deviceBridgeOwned) error {
+		return bridge.DropState(from)
+	})
 }
 
 // Puts the fork hold on the posture: a witness's fork or a lapsed F. The hold is read inside the owner's call, under the

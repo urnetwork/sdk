@@ -91,6 +91,14 @@ func sidecarMailErrorIdOf(err error) string {
 	return ""
 }
 
+// sidecarMailErrorIdOf for a message: it was refused, whatever the policy names.
+func sidecarMailSendErrorIdOf(err error) string {
+	if errorId := sidecarMailErrorIdOf(err); errorId != SidecarMailErrorNotAllowed {
+		return errorId
+	}
+	return sidecarMailErrorRefused
+}
+
 // The MAIL_ codes the controllers themselves act on (sidecar_mail.go).
 const (
 	sidecarMailErrorTaken      = "MAIL_TAKEN"
@@ -99,6 +107,13 @@ const (
 	sidecarMailErrorRefused    = "MAIL_REFUSED"
 	sidecarMailErrorOnReceiver = "MAIL_ON_RECEIVER"
 )
+
+// The network's policy doesn't let this device have the address.
+const SidecarMailErrorNotAllowed = "MAIL_NOT_ALLOWED"
+
+// Another of the network's devices began to turn mail on and never finished
+// (SidecarMailRecordsSnapshot.Unfinished).
+const SidecarMailErrorBegunElsewhere = "MAIL_BEGUN_ELSEWHERE"
 
 // This device was not given the network's logins (VaultErrorId).
 const SidecarMailErrorNotConsented = "MAIL_NOT_CONSENTED"

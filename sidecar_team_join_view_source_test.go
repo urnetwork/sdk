@@ -54,7 +54,7 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 
 	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","invited_role":"admin"}`)
 	joined, err := source.join(ctx, invite)
-	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin {
+	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin || joined.waitingForSeat {
 		t.Fatalf("joined %+v, %v", joined, err)
 	}
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
@@ -74,6 +74,12 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+networkJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
 	if secret, err := source.open(ctx, joined.networkId); err == nil || secret != nil {
 		t.Fatal("took another network's sign-in")
+	}
+
+	// every seat of the Team is taken
+	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","waiting_for_seat":true}`)
+	if joined, err := source.join(ctx, invite); err != nil || !joined.waitingForSeat || joined.role != SidecarTeamRoleMember {
+		t.Fatalf("waits as %+v, %v", joined, err)
 	}
 }
 
@@ -132,4 +138,9 @@ func TestSidecarTeamInviteLink(t *testing.T) {
 	connect.AssertEqual(t, api.teamInviteLink(invite), "https://link.example/c#"+invite)
 	connect.AssertEqual(t, api.teamInviteLink(""), "")
 	connect.AssertEqual(t, sidecarTeamInviteOf(api.teamInviteLink(invite)), invite)
+	// a part for the invited device stays one with the link in every app that finds links in text
+	link := api.teamInviteLink(invite + "#" + testTeamInviteFragment)
+	connect.AssertEqual(t, link, "https://link.example/c#"+invite+"%23"+testTeamInviteFragment)
+	connect.AssertEqual(t, sidecarTeamInviteOf(link), invite)
+	connect.AssertEqual(t, sidecarTeamWholeInviteOf(link), invite+"#"+testTeamInviteFragment)
 }

@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"context"
+	"runtime"
 )
 
 type sidecarProgramScheduleCoreSource struct {
@@ -33,16 +34,19 @@ func (self *sidecarProgramScheduleCoreSource) page(ctx context.Context) ([]byte,
 	return []byte(encoded), nil
 }
 
-func (self *sidecarProgramScheduleCoreSource) runners(ctx context.Context) ([]*SidecarProgramRunner, error) {
+func (self *sidecarProgramScheduleCoreSource) runners(ctx context.Context, hosted bool) ([]*SidecarProgramRunner, error) {
 	devices := sidecarProgramDevices(self.owner)
 	if devices == nil {
 		return nil, &sidecarReadError{}
 	}
-	_, remote := self.owner.backends()
+	unhosted := SidecarRunnerFits
+	if !hosted {
+		unhosted = sidecarRunnerUnhosted(runtime.GOOS)
+	}
 	runners := []*SidecarProgramRunner{}
 	for _, device := range devices.getAll() {
 		if device.SidecarId != nil {
-			runners = append(runners, newSidecarProgramRunner(device, remote != nil))
+			runners = append(runners, newSidecarProgramRunner(device, unhosted))
 		}
 	}
 	return runners, nil

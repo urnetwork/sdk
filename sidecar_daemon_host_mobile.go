@@ -27,8 +27,28 @@ func (self *sidecarDaemonPhone) reasonOf(err error) (string, string) {
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) unlockErrorOf(err error) string {
+	return SidecarDaemonErrorFailed
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonPhone) canStart() bool {
 	return false
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) hasInApp() bool {
+	return false
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) isInApp() bool {
+	return false
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
+	return errSidecarRemoteUnsupported
 }
 
 // See sidecarDaemonHost.

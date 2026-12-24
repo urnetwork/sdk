@@ -65,6 +65,37 @@ func TestPageFilesRefuseALargeOneUnread(t *testing.T) {
 	}
 }
 
+// An export is given back on a device that isn't let in yet, and on no other than an enrolled one.
+func TestPageFilesTakeAnExportBeforeTheAdmission(t *testing.T) {
+	const put = `"op":"file_put","purpose":"store_import"`
+	controllers := newTestPageControllers(t)
+	controllers.isAdmitted = false
+	directory := sidecar.StorageExportDirectoryName(sidecar.NewId(), sidecar.NewId())
+	list := testPageStorageImportList(map[string]js.Value{directory + "/manifest": testPageStorageImportBlob([]byte("one"))}, false)
+	reply := controllers.put(t, put, list)
+	if !strings.HasPrefix(reply.File, "page-file-") {
+		t.Fatalf("answered %+v", reply)
+	}
+	if again := controllers.put(t, put, list); !again.Ok || again.File == reply.File {
+		t.Fatalf("a second pick answered %+v", again)
+	}
+	if reply := controllers.put(t, testPageFilePut, testPageStorageImportBlob([]byte("one"))); reply.Code != "unavailable" {
+		t.Fatalf("another file before the admission answered %+v", reply)
+	}
+	for _, other := range []js.Value{js.Undefined(), js.Null(), js.ValueOf(directory), js.Global().Get("Array").New(), testPageStorageImportBlob([]byte("one"))} {
+		if reply := controllers.put(t, put, other); reply.Code != "invalid" {
+			t.Fatalf("%v answered %+v", other, reply)
+		}
+	}
+	if reply := controllers.put(t, put+`,"file":"`+reply.File+`"`, list); reply.Code != "invalid" {
+		t.Fatalf("a name of the page's own answered %+v", reply)
+	}
+	controllers.isEnrolled = false
+	if reply := controllers.put(t, put, list); reply.Code != "unavailable" {
+		t.Fatalf("with nobody enrolled: %+v", reply)
+	}
+}
+
 func TestPageFilesAreOfTheMember(t *testing.T) {
 	controllers := newTestPageControllers(t)
 	blob := pageProgramsTestBlob([]byte("picked"))
