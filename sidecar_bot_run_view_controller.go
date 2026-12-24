@@ -86,6 +86,16 @@ func sidecarBotCommands() []string {
 	}
 }
 
+// Why something was not taken, where there is more to say to the person than that it wasn't (FailedId).
+const (
+	// this device can't read the agents' settings yet. It goes on by itself, so trying again later helps
+	SidecarBotFailedNotReady = "not_ready"
+	// the person holds no vault to keep those settings in, or this device is one that reads none
+	SidecarBotFailedNoVault = "no_vault"
+	// the session is short enough: there was nothing to cut
+	SidecarBotFailedNothingToCompact = "nothing_to_compact"
+)
+
 // What is said above the composer (SidecarBotRunNotice.Id).
 const (
 	// Text is the command that is none of these
@@ -96,7 +106,8 @@ const (
 	SidecarBotNoticeNextModel = "next_model"
 	// there is no session to do it in
 	SidecarBotNoticeNoSession = "no_session"
-	// a message was not taken, and Text is the core's own reason
+	// a message was not taken. FailedId says why, where this build knows; Text is the core's own error, in English and for
+	// a log: no app shows it
 	SidecarBotNoticeSendFailed  = "send_failed"
 	SidecarBotNoticeSendOffline = "send_offline"
 	// its answer was lost: it may have been taken, which the run shows
@@ -191,6 +202,8 @@ type SidecarBotRunNotice struct {
 	// a SidecarBotNotice* value
 	Id   string `json:"id"`
 	Text string `json:"text"`
+	// a SidecarBotFailed* value, "" where this build knows none
+	FailedId string `json:"failed_id"`
 }
 
 // A change of the session's model, with what it costs.
@@ -206,12 +219,14 @@ type SidecarBotRunModelChange struct {
 	ToModelName   string `json:"to_model_name"`
 	// the context that the new model reads for the first time, what that costs, and what the old one would cost for it,
 	// of which it holds this share
-	ContextTokens int64  `json:"context_tokens"`
-	WriteNanoUsd  int64  `json:"write_nano_usd"`
-	ReadNanoUsd   int64  `json:"read_nano_usd"`
-	CachedPercent int64  `json:"cached_percent"`
-	Offline       bool   `json:"offline"`
-	FailedText    string `json:"failed_text"`
+	ContextTokens int64 `json:"context_tokens"`
+	WriteNanoUsd  int64 `json:"write_nano_usd"`
+	ReadNanoUsd   int64 `json:"read_nano_usd"`
+	CachedPercent int64 `json:"cached_percent"`
+	Offline       bool  `json:"offline"`
+	// see SidecarBotRunNotice, and SidecarBotNoticeSendFailed for the text
+	FailedId   string `json:"failed_id"`
+	FailedText string `json:"failed_text"`
 }
 
 // The session's compaction.
@@ -222,9 +237,10 @@ type SidecarBotRunCompact struct {
 	ContextWindow int64  `json:"context_window"`
 	// what the summary is to keep, as the command said it: the field starts with it
 	Focus string `json:"focus"`
-	// the last one failed
+	// the last one failed. For the other three see SidecarBotRunModelChange
 	Failed     bool   `json:"failed"`
 	Offline    bool   `json:"offline"`
+	FailedId   string `json:"failed_id"`
 	FailedText string `json:"failed_text"`
 }
 
@@ -471,6 +487,7 @@ type sidecarBotRunCompactState struct {
 	compacting bool
 	failed     bool
 	offline    bool
+	failedId   string
 	failedText string
 }
 
@@ -770,6 +787,7 @@ func (self *sidecarBotRunState) shownCompact() *SidecarBotRunCompact {
 		Focus:      self.compact.focus,
 		Failed:     self.compact.failed,
 		Offline:    self.compact.offline,
+		FailedId:   self.compact.failedId,
 		FailedText: self.compact.failedText,
 	}
 	if session := self.session; session != nil {
@@ -1113,11 +1131,26 @@ func (self *SidecarBotRunViewController) sayFailed(err error) {
 	case sidecarIsOffline(err):
 		self.say(SidecarBotNoticeSendOffline, "")
 	default:
-		self.say(SidecarBotNoticeSendFailed, sidecarBotErrorText(err))
+		self.change(func(state *sidecarBotRunState) {
+			state.notice = SidecarBotRunNotice{Id: SidecarBotNoticeSendFailed, Text: sidecarBotErrorText(err), FailedId: sidecarBotFailedIdOf(err)}
+		})
 	}
 }
 
 // The core's own words for why it refused.
+// See SidecarBotFailedNotReady and the others.
+func sidecarBotFailedIdOf(err error) string {
+	switch {
+	case errors.Is(err, sidecar.ErrHarnessConfigNoVault):
+		return SidecarBotFailedNoVault
+	case errors.Is(err, sidecar.ErrHarnessConfigUnavailable):
+		return SidecarBotFailedNotReady
+	case errors.Is(err, sidecar.ErrHarnessNothingToCompact):
+		return SidecarBotFailedNothingToCompact
+	}
+	return ""
+}
+
 func sidecarBotErrorText(err error) string {
 	return sidecarShownText(err.Error())
 }
@@ -1275,10 +1308,10 @@ func (self *SidecarBotRunViewController) failChange(err error) {
 	self.setChange(func(change *SidecarBotRunModelChange) {
 		change.State = SidecarBotModelChangeFailed
 		change.Offline = sidecarIsOffline(err)
-		change.FailedText = ""
+		change.FailedId, change.FailedText = "", ""
 		var readError *sidecarReadError
 		if !change.Offline && !errors.As(err, &readError) {
-			change.FailedText = sidecarBotErrorText(err)
+			change.FailedId, change.FailedText = sidecarBotFailedIdOf(err), sidecarBotErrorText(err)
 		}
 	})
 }
@@ -1386,7 +1419,7 @@ func (self *SidecarBotRunViewController) Compact(focus string) {
 				}
 				failed := &sidecarBotRunCompactState{focus: focus, failed: true, offline: sidecarIsOffline(err)}
 				if !failed.offline {
-					failed.failedText = sidecarBotErrorText(err)
+					failed.failedId, failed.failedText = sidecarBotFailedIdOf(err), sidecarBotErrorText(err)
 				}
 				state.compact = failed
 			})
