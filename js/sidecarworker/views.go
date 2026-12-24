@@ -177,6 +177,9 @@ func codeOf(err error) string {
 		return CodeUpdateBrowser
 	case errors.Is(err, ErrTlsGroupUnread):
 		return CodeUnavailable
+	case errors.Is(err, sidecar.ErrEvsReplyCut), errors.Is(err, sidecar.ErrEvsReplyLate):
+		// before the next: a store too slow for the request's own time ends it with a cancel that nobody asked for
+		return CodeUnavailable
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return CodeCancelled
 	case errors.Is(err, errWorkerTooLarge):
@@ -201,7 +204,7 @@ func codeOf(err error) string {
 		return CodeUnverified
 	case errors.Is(err, sidecar.ErrEvsFormatUnsupported):
 		return CodeUnsupported
-	case errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrEvsReplyCut), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
+	case errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReceiptGate), errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, sidecar.ErrDirectoryCardsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReadStale):
 		return CodeUnavailable

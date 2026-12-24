@@ -216,6 +216,8 @@ func TestErrorsAnswerTheirCodeAlone(t *testing.T) {
 		{err: sidecar.ErrEvsChainBroken, code: CodeUnverified},
 		{err: sidecar.ErrEvsReplyInvalid, code: CodeUnverified},
 		{err: fmt.Errorf("%w: unexpected EOF", sidecar.ErrEvsReplyCut), code: CodeUnavailable},
+		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyCut, context.Canceled), code: CodeUnavailable},
+		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyLate, context.Canceled), code: CodeUnavailable},
 		{err: sidecar.ErrEvsFormatUnsupported, code: CodeUnsupported},
 		{err: sidecar.ErrGkmUnavailable, code: CodeUnavailable},
 		{err: sidecar.ErrEvsNoConfig, code: CodeUnavailable},
