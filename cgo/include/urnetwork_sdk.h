@@ -4223,6 +4223,7 @@ char* urnet_sidecar_compute_raise_budget(uint64_t self, const char* request_json
 char* urnet_sidecar_compute_redeem(uint64_t self, const char* code, char** out_error);
 bool urnet_sidecar_compute_request(uint64_t self, const char* action, char** out_error);
 char* urnet_sidecar_compute_reserve(uint64_t self, const char* enclave, bool on, char** out_error);
+void urnet_sidecar_compute_set_api(uint64_t self, uint64_t api);
 char* urnet_sidecar_compute_spend(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_statement(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_storage_estimate(uint64_t self, int64_t added_bytes, char** out_error);

@@ -33749,6 +33749,24 @@ func urnet_sidecar_compute_reserve(self C.uint64_t, enclave *C.char, on C.bool, 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_compute_set_api
+func urnet_sidecar_compute_set_api(self C.uint64_t, api C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_compute_set_api")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_set_api")
+	if !ok {
+		return
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_compute_set_api")
+		if !ok {
+			return
+		}
+	}
+	self_.SetApi(api_)
+}
+
 //export urnet_sidecar_compute_spend
 func urnet_sidecar_compute_spend(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_spend")

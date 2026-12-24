@@ -59,9 +59,29 @@ func (self *SidecarCompute) Tiers() (string, error) {
 	})
 }
 
+// The plans as the person may buy them. Where api takes the owner's own
+// sign-in for a purchase the device may not buy, and the sign-in may.
+func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
+	word, plans, err := self.deviceTiers()
+	if err != nil || plans == nil || plans.MayBuy {
+		return word, plans, err
+	}
+	mayBuy, err := self.signInMayBuy(plans)
+	if err != nil {
+		word, err := sidecarComputeJson(nil, err)
+		return word, nil, err
+	}
+	if !mayBuy {
+		return word, plans, nil
+	}
+	plans.MayBuy = true
+	word, err = sidecarComputeJson(plans, nil)
+	return word, plans, err
+}
+
 // Bind local prices to the enrolled network, never an id from the
 // server response. Only the remote control daemon supplies its own id.
-func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
+func (self *SidecarCompute) deviceTiers() (string, *sidecar.ComputeTiers, error) {
 	client, remote, err := self.backend()
 	if err != nil {
 		return "", nil, err
@@ -164,17 +184,35 @@ func (self *SidecarCompute) BuyCredits(usd int64, method string) (string, error)
 		if err != nil {
 			return "", err
 		}
+		var raw json.RawMessage
 		if remote != nil {
-			var raw json.RawMessage
 			if err := remote.call(self.ctx(), sidecarControlMethodComputeInvoice, &sidecarControlComputeInvoice{
 				Network: sidecarSupportNetwork(remote), Asset: asset, Usd: usd,
 			}, false, &raw); err != nil {
 				return "", err
 			}
-			return sidecarComputeJson(sidecar.ReadComputeInvoice(raw, asset, quantity))
 		}
-		return sidecarComputeJson(client.Invoice(self.ctx(), usd, asset))
+		var invoice *sidecar.ComputeInvoice
+		if remote != nil {
+			invoice, err = sidecar.ReadComputeInvoice(raw, asset, quantity)
+		} else {
+			invoice, err = client.Invoice(self.ctx(), usd, asset)
+		}
+		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
+			invoice, err = self.invoiceSignedIn(refusal.Refusal, asset, quantity)
+		}
+		return sidecarComputeJson(invoice, err)
 	})
+}
+
+// The invoice api refused the device, made with the person's own sign-in
+// where api takes that.
+func (self *SidecarCompute) invoiceSignedIn(refusal *sidecarComputeRefusal, asset string, quantity int64) (*sidecar.ComputeInvoice, error) {
+	body, err := self.actSignedIn(refusal, "/compute/credits/crypto", map[string]any{"asset": asset, "quantity": quantity})
+	if err != nil {
+		return nil, err
+	}
+	return sidecar.ReadComputeInvoice(body, asset, quantity)
 }
 
 // State and usage only. Setup remains on the signed-in website.

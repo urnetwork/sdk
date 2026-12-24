@@ -3891,6 +3891,8 @@ def bind(lib):
     lib.urnet_sidecar_compute_request.restype = c_bool
     lib.urnet_sidecar_compute_reserve.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_reserve.restype = c_void_p
+    lib.urnet_sidecar_compute_set_api.argtypes = [c_uint64, c_uint64]
+    lib.urnet_sidecar_compute_set_api.restype = None
     lib.urnet_sidecar_compute_spend.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_spend.restype = c_void_p
     lib.urnet_sidecar_compute_statement.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

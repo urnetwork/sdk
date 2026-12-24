@@ -50,10 +50,25 @@ func (self *SidecarCompute) Terms() (string, error) {
 		if err != nil {
 			return "", err
 		}
+		word := ""
 		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputeTerms, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+			word, err = self.remoteJson(remote, sidecarControlMethodComputeTerms, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+		} else {
+			word, err = sidecarComputeJson(client.Terms(self.ctx()))
 		}
-		return sidecarComputeJson(client.Terms(self.ctx()))
+		refusal := sidecarComputeRemoteRefusal(word)
+		if err != nil || refusal == nil {
+			return word, err
+		}
+		// the terms name no id the core would label, so api's answer to the person's sign-in is read here
+		command, body, err := self.viewSignedIn(refusal, sidecar.ComputeTermsCommand)
+		if err != nil {
+			return sidecarComputeJson(nil, err)
+		}
+		if command == nil {
+			return word, nil
+		}
+		return sidecarComputeJson(sidecar.ReadComputeTerms(body))
 	})
 }
 
@@ -72,9 +87,9 @@ func (self *SidecarCompute) AcceptTerms(version string) error {
 		if remote == nil {
 			_, err := client.AcceptTerms(self.ctx(), termsVersion)
 			if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-				return &sidecarComputeRefusalError{code: refusal.Refusal.Code}
+				err = self.acceptTermsSignedIn(refusal.Refusal, termsVersion)
 			}
-			return err
+			return sidecarComputeErrorOf(err)
 		}
 		params := &sidecarControlComputeTermsAcceptParams{Network: sidecarSupportNetwork(remote), Version: termsVersion}
 		reply := &struct {
@@ -85,7 +100,7 @@ func (self *SidecarCompute) AcceptTerms(version string) error {
 			return err
 		}
 		if reply.Refusal != nil {
-			return &sidecarComputeRefusalError{code: reply.Refusal.Code}
+			return sidecarComputeErrorOf(self.acceptTermsSignedIn(reply.Refusal, termsVersion))
 		}
 		for _, receipt := range reply.Accepted {
 			if receipt != nil && receipt.Clause == sidecar.ComputeTermsClauseWebSearch && receipt.Version >= termsVersion &&
@@ -95,4 +110,14 @@ func (self *SidecarCompute) AcceptTerms(version string) error {
 		}
 		return fmt.Errorf("%w: no receipt for the submitted web search clause version", sidecar.ErrSidecarApiReply)
 	})
+}
+
+// The acceptance api refused the device, made with the person's own sign-in where api takes that.
+func (self *SidecarCompute) acceptTermsSignedIn(refusal *sidecarComputeRefusal, version int64) error {
+	body, err := self.actSignedIn(refusal, "/compute/terms", map[string]any{"clause": sidecar.ComputeTermsClauseWebSearch, "version": version})
+	if err != nil {
+		return err
+	}
+	_, err = sidecar.ReadComputeAcceptedTerms(body, version)
+	return err
 }
