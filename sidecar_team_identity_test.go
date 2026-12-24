@@ -50,7 +50,8 @@ type teamMemberTestReceipt struct {
 }
 
 // Defines both route calls used throughout the identity tests.
-func teamMemberTestActions() []teamMemberTestAction {
+func teamMemberTestActions(t *testing.T) []teamMemberTestAction {
+	t.Helper()
 	return []teamMemberTestAction{
 		{
 			method:   http.MethodGet,
@@ -63,7 +64,7 @@ func teamMemberTestActions() []teamMemberTestAction {
 		{
 			method:   http.MethodPost,
 			path:     "/network/member-invite",
-			response: `{"invite_id":"` + teamTestInviteId + `","invite_bearer":"ur-invite-testbearer"}`,
+			response: `{"invite_id":"` + teamTestInviteId + `","invite_bearer":"` + teamTestInviteBearer(t, teamTestInviteId, 0x51) + `"}`,
 			run: func(team *SidecarTeam, expectedMemberId string) (string, error) {
 				return team.InviteForMember(expectedMemberId, `{"email":"new@team-test.example"}`)
 			},
@@ -123,7 +124,7 @@ func TestSidecarTeamMemberBoundRefusesMismatchedIdentity(t *testing.T) {
 	} {
 		api.SetByJwt(test.byJwt)
 		core.networkKnown = test.networkKnown
-		for _, action := range teamMemberTestActions() {
+		for _, action := range teamMemberTestActions(t) {
 			answer := action.call(t, team, test.expectedMember)
 			if answer.Ok || answer.Code != test.code {
 				t.Errorf("%s %s: unexpected result for %s", action.method, action.path, test.name)
@@ -141,7 +142,7 @@ func TestSidecarTeamMemberBoundKeepsSessionThroughDispatch(t *testing.T) {
 	memberJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
 	replacementJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestOtherMemberId)
 	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "team-member-test")
-	for _, action := range teamMemberTestActions() {
+	for _, action := range teamMemberTestActions(t) {
 		api := newApi(t.Context(), nil, teamMemberTestApiUrl)
 		t.Cleanup(api.Close)
 		api.SetByJwt(memberJwt)
@@ -177,7 +178,8 @@ func TestSidecarTeamMemberBoundKeepsSessionThroughDispatch(t *testing.T) {
 			if !answer.More || len(answer.Members) != 2 || !answer.Members[0].Me || answer.Members[1].Me {
 				t.Fatal("the returned page used the replacement identity")
 			}
-		} else if answer.InviteId == nil || answer.InviteId.String() != teamTestInviteId || answer.Invite != "ur-invite-testbearer" {
+		} else if answer.InviteId == nil || answer.InviteId.String() != teamTestInviteId ||
+			!strings.HasPrefix(answer.Invite, teamTestInviteBearer(t, teamTestInviteId, 0x51)+"#") {
 			t.Fatal("the invitation did not return the route's receipt")
 		}
 	}
@@ -187,7 +189,7 @@ func TestSidecarTeamMemberBoundKeepsSessionThroughDispatch(t *testing.T) {
 // A still-current rejection ends the captured credential for either route.
 func TestSidecarTeamMemberBoundRejectsOnlyTheCapturedSignIn(t *testing.T) {
 	memberJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
-	for _, action := range teamMemberTestActions() {
+	for _, action := range teamMemberTestActions(t) {
 		for _, replacement := range []string{"none", "at identity check", "at transport"} {
 			api := newApi(t.Context(), nil, teamMemberTestApiUrl)
 			t.Cleanup(api.Close)
@@ -262,7 +264,7 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRefusals(t *testing.T) {
 			limitKey: "team",
 		},
 	} {
-		for _, action := range teamMemberTestActions() {
+		for _, action := range teamMemberTestActions(t) {
 			api.SetByJwt(memberJwt)
 			setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
 				if test.panics {
@@ -311,7 +313,7 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRouteReplies(t *testing.T) {
 		setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
 			return []byte(test.reply), nil
 		})
-		for _, action := range teamMemberTestActions() {
+		for _, action := range teamMemberTestActions(t) {
 			if action.method != test.action {
 				continue
 			}

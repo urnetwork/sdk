@@ -194,7 +194,7 @@ func TestSidecarTeamReadsThroughRegisteredDaemon(t *testing.T) {
 			return []byte(`{"limits":{"tier":"team"}}`), nil
 		case "/network/dns":
 			return []byte(`{"custom_domains":[{"domain":"verified.example","acme_challenge_target":"target.example"}]}`), nil
-		case "/network/members", "/network/clients", "/network/auth-keys", "/network/oauth-clients":
+		case "/network/members", "/network/clients", "/network/auth-keys", "/network/oauth-clients", "/network/member-invite-joins":
 			return []byte("{}"), nil
 		default:
 			t.Error("unexpected Team GET")
