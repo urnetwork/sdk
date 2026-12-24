@@ -2145,6 +2145,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_compute_redeem(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_compute_request(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_reserve(long a0, String a1, byte a2, PointerByReference a3);
+  void urnet_sidecar_compute_set_api(long a0, long a1);
   Pointer urnet_sidecar_compute_spend(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_statement(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_storage_estimate(long a0, long a1, PointerByReference a2);

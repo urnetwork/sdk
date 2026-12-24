@@ -41716,6 +41716,7 @@ public:
 	std::string redeem(const std::string& code) const;
 	void request(const std::string& action) const;
 	std::string reserve(const std::string& enclave, bool on) const;
+	void setApi(const Api& api) const;
 	std::string spend(const std::string& request_json) const;
 	std::string statement(const std::string& request_json) const;
 	std::string storageEstimate(int64_t added_bytes) const;
@@ -64054,6 +64055,9 @@ inline std::string SidecarCompute::reserve(const std::string& enclave, bool on) 
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarCompute::setApi(const Api& api) const {
+	urnet_sidecar_compute_set_api(handle(), api.handle());
 }
 inline std::string SidecarCompute::spend(const std::string& request_json) const {
 	char* err_c = nullptr;
