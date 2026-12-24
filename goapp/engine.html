@@ -1281,7 +1281,8 @@ modules.worker = (() => {
 //           driver in the core reads
 //   file    {name, last} + bytes: the next part of the toolchain's file that was asked for; or {name, missing: true}
 //   start   {run, args, areas, maxMemoryByteCount, maxFileByteCount} + bytes: runs a Go app's file. `areas` is a list of
-//           [import module, its functions' names]
+//           [import module, its functions' names]. With {module} and no bytes it runs a file of the toolchain in the same way:
+//           on ur.io the builds' driver is one, since nothing that builds may be in the page Worker
 //   answer  {run, id, code} + bytes: the answer to a call. One that comes after its run is dropped
 // To the app:
 //   want    {name, plain}: the toolchain's file is needed, as it lies in the app, compressed with gzip, or unpacked where
@@ -1530,7 +1531,8 @@ class EngineWorker {
   // Ends when the app does. A file without ur_start is an ordinary wasip1 program and runs to its end at once.
   async runApp(head, bytes) {
     const startTime = performance.now();
-    const module = await WebAssembly.compile(limitMemory(bytes, head.maxMemoryByteCount ?? DEFAULT_MEMORY_BYTE_COUNT));
+    const maxMemoryByteCount = head.maxMemoryByteCount ?? DEFAULT_MEMORY_BYTE_COUNT;
+    const module = await (head.module ? this.module(head.module, maxMemoryByteCount) : WebAssembly.compile(limitMemory(bytes, maxMemoryByteCount)));
     const areas = new Map((head.areas ?? []).map(([area, names]) => [area, new Set(names)]));
     const used = checkImports(
       module,

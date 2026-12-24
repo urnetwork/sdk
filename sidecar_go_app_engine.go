@@ -196,7 +196,9 @@ type goAppToolResult struct {
 // One Go app's run.
 type goAppRun struct {
 	file []byte
-	args []string
+	// instead of file, one of the toolchain's, in an engine that was opened to build
+	module string
+	args   []string
 	// the areas that the app offers, an import module and its functions' names; the file's import list has to lie within
 	areas              map[string][]string
 	maxMemoryByteCount int64
@@ -491,6 +493,7 @@ func (self *goAppWebEngine) runApp(ctx context.Context, app *goAppRun) (*goAppEn
 	}
 	head := &goAppMessageHead{
 		Type:               "start",
+		Module:             app.module,
 		Args:               app.args,
 		Areas:              areas,
 		MaxMemoryByteCount: app.maxMemoryByteCount,

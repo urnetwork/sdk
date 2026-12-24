@@ -45,9 +45,9 @@ class Engine {
     this.send({ type: "file", name, last: true }, bytes.subarray(half));
   }
 
-  async next(type) {
+  async next(...types) {
     for (;;) {
-      const at = this.messages.findIndex((message) => message.type === type);
+      const at = this.messages.findIndex((message) => types.includes(message.type));
       if (0 <= at) {
         return this.messages.splice(at, 1)[0];
       }
@@ -168,5 +168,19 @@ test("a file of the toolchain is read as it is, and one it doesn't have is refus
   const { bytes, ...ended } = await engine.next("ended");
   assert.deepEqual([ended.run, ended.reason, decode(bytes)], [1, "exited", "{}"]);
   engine.send({ type: "read", run: 2, name: "manifest" });
+  assert.equal((await engine.next("ended")).code, "no_file");
+});
+
+test("a file of the toolchain runs as an app does, with calls", async () => {
+  const engine = new Engine({ "driver.wasm": buildGo("echo", ["-buildmode=c-shared"]) });
+  const start = { type: "start", args: ["driver"], areas: [["ur.echo", ["echo"]]] };
+  engine.send({ ...start, run: 1, module: "driver.wasm" });
+  let message = await engine.next("call", "ended");
+  while (message.type === "call") {
+    engine.send({ type: "answer", run: 1, id: message.id, code: 0 }, message.bytes);
+    message = await engine.next("call", "ended");
+  }
+  assert.deepEqual([message.reason, message.code], ["exited", 0]);
+  engine.send({ ...start, run: 2, module: "other.wasm" });
   assert.equal((await engine.next("ended")).code, "no_file");
 });
