@@ -292,7 +292,6 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 				DeviceId:         sidecarApprovalIdText(worker.SidecarId),
 				MemberId:         sidecarApprovalIdText(worker.MemberId),
 				AdmittedAtMillis: worker.AdmittedMillis,
-				ChangedAtMillis:  worker.LastChangeMillis,
 				SignatureCount:   int64(worker.Signatures),
 			})
 		}

@@ -11,3 +11,8 @@ func (self *Sidecar) OpenWaitingViewController() *SidecarWaitingViewController {
 func (self *SidecarWaitingViewController) GetSnapshotSince(version int64) *SidecarWaitingSnapshot {
 	return self.GetSnapshot()
 }
+
+// Tries the 12 words that were typed in the key origin's own frame. See enterWords.
+func (self *SidecarWaitingViewController) EnterWords(words string) bool {
+	return self.enterWords(words)
+}

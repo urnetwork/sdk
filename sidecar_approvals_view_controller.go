@@ -169,8 +169,6 @@ type SidecarApprovalWorker struct {
 	DeviceId         string `json:"device_id"`
 	MemberId         string `json:"member_id"`
 	AdmittedAtMillis int64  `json:"admitted_at_millis"`
-	// 0 for none seen
-	ChangedAtMillis int64 `json:"changed_at_millis"`
 	// how many admins must sign its removal
 	SignatureCount int64 `json:"signature_count"`
 }
