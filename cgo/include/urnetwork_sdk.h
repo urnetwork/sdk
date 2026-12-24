@@ -9600,6 +9600,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   channel?: string
  *   text?: string
  *   refused?: string
+ *   answer_unsent?: boolean
  *   access_request?: SidecarAccessRequest | null
  *   cleanup?: SidecarCleanupList | null
  *   calendar?: SidecarCalendarApprovalCards | null

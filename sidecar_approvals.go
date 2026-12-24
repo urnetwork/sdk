@@ -185,6 +185,9 @@ type SidecarApprovalItem struct {
 	Text string `json:"text,omitempty"`
 	// request: why this device shows it refused and takes no approval of it; empty for none.
 	Refused string `json:"refused,omitempty"`
+	// request: this device's person answered it, and the answer has not gone out yet: the app says so beside the item,
+	// which takes no other decision and leaves the list once the answer went.
+	AnswerUnsent bool `json:"answer_unsent,omitempty"`
 	// access_request: the request, its reason in its untrusted text.
 	AccessRequest *SidecarAccessRequest `json:"access_request,omitempty"`
 	// admissions_near_cap: the list a revoke signs, as this device showed it.
@@ -814,6 +817,9 @@ func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected [
 			if item == nil {
 				return sidecarApprovalsResultOf("", errSidecarApprovalUnknown)
 			}
+			if item.AnswerUnsent {
+				return sidecarApprovalsResultOf("", sidecar.ErrSidecarApprovalAnswered)
+			}
 			if shown != nil || item.Action == sidecarDeliveryReview {
 				if selected != nil || shown == nil || !shown.matches(item, decision, self) {
 					return sidecarApprovalsResultOf("", errSidecarApprovalDecision)
@@ -1002,7 +1008,7 @@ func sidecarApprovalsCodeOf(err error) string {
 		return SidecarCodeRevokeCancelled
 	case errors.Is(err, sidecar.ErrSidecarActRefused):
 		return SidecarCodeRevokeRefused
-	case errors.Is(err, errSidecarApprovalDecided):
+	case errors.Is(err, errSidecarApprovalDecided), errors.Is(err, sidecar.ErrSidecarApprovalAnswered):
 		return SidecarCodeApprovalDecided
 	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, sidecar.ErrSidecarApprovalUnknown),
 		errors.Is(err, sidecar.ErrDirectoryRequestDecided), errors.Is(err, sidecar.ErrSidecarRevokeProposalUnknown):
@@ -1036,6 +1042,7 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrSidecarApprovalAnswered, SidecarCodeApprovalDecided},
 		{sidecar.ErrSidecarApprovalUnknown, SidecarCodeApprovalUnknown},
 		{sidecar.ErrSidecarApprovalDecision, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalNotEligible, SidecarCodeApprovalNotEligible},
@@ -1219,6 +1226,8 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		Channel:   sidecarApprovalChannelName(request.Channel),
 		Decisions: newSidecarDecisionList(request.Decisions),
 		source:    sidecarApprovalSourceRequest,
+
+		AnswerUnsent: request.AnswerUnsent,
 	}
 	if request.Render != nil {
 		item.ApprovalId = newId([16]byte(request.ApprovalId))
@@ -1471,6 +1480,8 @@ type sidecarControlRequestItem struct {
 	Refused   string   `json:"refused,omitempty"`
 	Channel   string   `json:"channel,omitempty"`
 	Decisions []string `json:"decisions"`
+	// The person answered it, and the answer has not gone out yet.
+	AnswerUnsent bool `json:"answer_unsent,omitempty"`
 	// A calendar write's cards (daemon_approvals_app.go's DaemonApprovalsAppItem.Calendar).
 	Calendar *sidecar.CalendarActionCards `json:"calendar,omitempty"`
 }
@@ -1657,6 +1668,8 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Decisions:  newSidecarDecisionList(request.Decisions),
 			Calendar:   sidecarCalendarCardsOf(request.Calendar),
 			source:     sidecarApprovalSourceRequest,
+
+			AnswerUnsent: request.AnswerUnsent,
 		}
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarControlIdOf(request.ReviewRunId), request.ReviewBinding, true)

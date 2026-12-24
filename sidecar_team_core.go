@@ -113,7 +113,7 @@ type sidecarTeamRevokeInbox struct {
 	Keys string `json:"keys"`
 	// What the removal does to the inbox and what to do first, for the person.
 	Notice string `json:"notice"`
-	// RemoveMember is held for it, unless the person removes the member all the same (lose_inboxes).
+	// RemoveMember or ChangeRole is held for it, unless the person goes on all the same (lose_inboxes).
 	Holds bool `json:"holds,omitempty"`
 }
 
@@ -126,8 +126,13 @@ func sidecarTeamRevokeInboxOf(inbox *sidecar.InboxKeys) *sidecarTeamRevokeInbox 
 
 // What holds the removal, in words for the person; empty when nothing does.
 func (self *sidecarTeamRevokePlan) heldBy() string {
+	return sidecarTeamInboxesHeldBy(self.Inboxes)
+}
+
+// What holds an act that would lose inboxes' keys, in words for the person; empty when nothing does.
+func sidecarTeamInboxesHeldBy(inboxes []*sidecarTeamRevokeInbox) string {
 	notices := []string{}
-	for _, inbox := range self.Inboxes {
+	for _, inbox := range inboxes {
 		if inbox != nil && inbox.Holds {
 			notices = append(notices, inbox.Notice)
 		}

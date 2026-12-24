@@ -6349,6 +6349,7 @@ struct SidecarApprovalItem {
 	std::optional<std::string> channel;
 	std::optional<std::string> text;
 	std::optional<std::string> refused;
+	std::optional<bool> answer_unsent;
 	std::optional<SidecarAccessRequest> access_request;
 	std::optional<SidecarCleanupList> cleanup;
 	std::optional<SidecarCalendarApprovalCards> calendar;
@@ -27785,6 +27786,9 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	if (v.refused) {
 		j["refused"] = *v.refused;
 	}
+	if (v.answer_unsent) {
+		j["answer_unsent"] = *v.answer_unsent;
+	}
 	if (v.access_request) {
 		j["access_request"] = *v.access_request;
 	}
@@ -27882,6 +27886,11 @@ inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.refused = std::move(tmp);
+	}
+	if (auto it = j.find("answer_unsent"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.answer_unsent = std::move(tmp);
 	}
 	if (auto it = j.find("access_request"); it != j.end() && !it->is_null()) {
 		SidecarAccessRequest tmp{};

@@ -225,7 +225,7 @@ func (self *testTeamCore) planMemberRole(ctx context.Context, memberId sidecar.I
 	return nil, errSidecarTeamNoCore
 }
 
-func (self *testTeamCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole) (*sidecarTeamRevocation, error) {
+func (self *testTeamCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	return nil, errSidecarTeamNoCore
 }
 
