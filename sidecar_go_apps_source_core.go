@@ -2,8 +2,8 @@
 
 package sdk
 
-// sidecar_go_apps_source_core.go -- the Go apps of the core in this process (the
-// core's go_apps.go; DESIGN-COMPUTE.md §58), as their screens ask for them.
+// sidecar_go_apps_source_core.go -- the core's Go apps (its go_apps.go;
+// DESIGN-COMPUTE.md §58), as their screens ask for them.
 //
 // What the core cannot say yet, and what the screens show for it:
 //
@@ -20,7 +20,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The core's Go apps: *sidecar.GoApps.
+// The core's Go apps: *sidecar.GoApps, or those of the daemon that has the core
+// (sidecar_go_apps_source_daemon.go).
 type sidecarGoAppsCore interface {
 	List(ctx context.Context) ([]*sidecar.GoApp, error)
 	Follow(changed func(key string, logOnly bool)) func()
@@ -51,8 +52,11 @@ type sidecarGoAppsCoreSource struct {
 
 func newSidecarGoAppsSource(owner *Sidecar, api *Api) sidecarGoAppsSource {
 	member := newSidecarViewMember(owner, api)
-	core, _ := owner.backends()
+	core, _ := owner.viewBackends()
 	if core == nil {
+		if daemon := newSidecarGoAppsDaemon(owner); daemon != nil {
+			return &sidecarGoAppsCoreSource{sidecarViewMember: member, core: daemon}
+		}
 		return sidecarGoAppsNoSource{sidecarViewMember: member}
 	}
 	goApps, err := core.GoApps()
