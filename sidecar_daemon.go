@@ -83,7 +83,7 @@ const (
 )
 
 // SidecarDaemonSnapshot.Action: the one thing the person can do, "" for none. The app has a call for retry, restart and
-// pair; the others it only says. Busy names restart, pair, start or background.
+// pair; the others it only says. Busy names restart, pair, start, background or other.
 const (
 	SidecarDaemonActionRetry     = "retry"
 	SidecarDaemonActionSignIn    = "sign_in"
@@ -96,6 +96,9 @@ const (
 	SidecarDaemonActionUnlock = "unlock"
 	// Busy alone: the app starts the daemon itself.
 	SidecarDaemonActionStart = "start"
+	// Busy alone: what somebody pressed runs on, and another person is signed in now. They read no more than that this
+	// computer is busy.
+	SidecarDaemonBusyOther = "other"
 )
 
 // SidecarDaemonSnapshot.ActionError.
@@ -313,6 +316,8 @@ type SidecarDaemon struct {
 	retried bool
 	starter SidecarDaemonStarter
 
+	// who pressed the action that Busy or ActionError tells of
+	actionPerson sidecarPerson
 	// the pairing refused because the daemon's sidecar is another member's
 	refusedPairing *sidecarDaemonRefusedPairing
 
@@ -381,7 +386,7 @@ func (self *SidecarDaemon) GetSnapshot() *SidecarDaemonSnapshot {
 
 // The attached Sidecar, the same one until Generation moves; nil while there is none. This closes it: the app does not.
 func (self *SidecarDaemon) GetSidecar() *Sidecar {
-	person, _ := sidecarPersonOf(self.api.GetByJwt())
+	person := self.person()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.closed || self.attached == nil || self.attached.identity.sidecarPerson != person {
@@ -422,7 +427,7 @@ func (self *SidecarDaemon) SetStarter(starter SidecarDaemonStarter) {
 
 // Restarts the daemon on the release that is installed, ending what it has open. Only while Action is restart.
 func (self *SidecarDaemon) Restart() {
-	self.act(SidecarDaemonActionRestart, self.tuning.RestartTimeout, func(ctx context.Context) string {
+	self.act(SidecarDaemonActionRestart, self.tuning.RestartTimeout, func(ctx context.Context, _ sidecarPerson) string {
 		path, _ := self.host.findUr(self.settings.UrPath)
 		if path == "" {
 			return SidecarDaemonErrorRestartFailed
@@ -438,28 +443,35 @@ func (self *SidecarDaemon) Restart() {
 // Sets this computer up for the signed-in network (§5.8's pairing): mints the daemon's child client under this
 // sign-in's client and gives it to the daemon. No tunnel or device session is needed. Only while Action is pair.
 func (self *SidecarDaemon) Pair() {
-	self.act(SidecarDaemonActionPair, self.tuning.PairTimeout, func(ctx context.Context) string {
-		identity, reason := self.identity()
-		deviceJwt := self.clientJwt()
-		if reason != "" || deviceJwt == "" {
-			return SidecarDaemonErrorPairRefused
-		}
-		owner, backend, err := self.open(identity)
-		if err != nil {
-			return SidecarDaemonErrorFailed
-		}
-		defer owner.Close()
-		_, err = owner.pairWithDeviceJwt(ctx, backend, self.api, deviceJwt)
-		if errors.Is(err, errSidecarRemotePairOtherMember) {
-			// the next look says whose it is, which no second try changes
-			enrollment, _ := owner.readEnrollment()
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			self.refusedPairing = &sidecarDaemonRefusedPairing{identity: identity, enrollment: enrollment}
-			return ""
-		}
-		return sidecarDaemonPairErrorOf(err)
-	})
+	self.act(SidecarDaemonActionPair, self.tuning.PairTimeout, self.pair)
+}
+
+// Sets the daemon up for person, who pressed Pair, if nobody else is signed in by now. The answer is an ActionError.
+func (self *SidecarDaemon) pair(ctx context.Context, person sidecarPerson) string {
+	identity, reason := self.identity()
+	deviceJwt := self.clientJwt()
+	if reason != "" || deviceJwt == "" {
+		return SidecarDaemonErrorPairRefused
+	}
+	if device, ok := sidecarPersonOf(deviceJwt); !ok || device != person || identity.sidecarPerson != person {
+		// another person's page would set the computer up for them
+		return SidecarDaemonErrorPairRefused
+	}
+	owner, backend, err := self.open(identity)
+	if err != nil {
+		return SidecarDaemonErrorFailed
+	}
+	defer owner.Close()
+	_, err = owner.pairWithDeviceJwt(ctx, backend, self.api, deviceJwt)
+	if errors.Is(err, errSidecarRemotePairOtherMember) {
+		// the next look says whose it is, which no second try changes
+		enrollment, _ := owner.readEnrollment()
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.refusedPairing = &sidecarDaemonRefusedPairing{identity: identity, enrollment: enrollment}
+		return ""
+	}
+	return sidecarDaemonPairErrorOf(err)
 }
 
 // Ends the hold and closes its Sidecar. The daemon runs on. Safe to call again.
@@ -501,11 +513,14 @@ func sidecarDaemonPairErrorOf(err error) string {
 }
 
 // Runs an action the snapshot names, alone, and looks again after it. f answers an error id.
-func (self *SidecarDaemon) act(action string, timeout time.Duration, f func(ctx context.Context) string) {
+func (self *SidecarDaemon) act(action string, timeout time.Duration, f func(ctx context.Context, person sidecarPerson) string) {
+	var person sidecarPerson
 	begun := self.change(func(snapshot *SidecarDaemonSnapshot) bool {
 		if snapshot.Action != action || snapshot.Busy != "" {
 			return false
 		}
+		person = self.person()
+		self.actionPerson = person
 		snapshot.Busy, snapshot.ActionError = action, ""
 		return true
 	})
@@ -516,12 +531,16 @@ func (self *SidecarDaemon) act(action string, timeout time.Duration, f func(ctx 
 		errorId, err := traceWithReturn(func() string {
 			ctx, cancel := context.WithTimeout(self.ctx, timeout)
 			defer cancel()
-			return f(ctx)
+			return f(ctx, person)
 		})
 		if err != nil {
 			errorId = SidecarDaemonErrorFailed
 		}
 		self.change(func(snapshot *SidecarDaemonSnapshot) bool {
+			if self.person() != person {
+				// it ended on another person's page
+				errorId = ""
+			}
 			snapshot.Busy, snapshot.ActionError = "", errorId
 			return true
 		})
@@ -576,6 +595,7 @@ func (self *SidecarDaemon) publish() {
 func (self *SidecarDaemon) followSignIn() {
 	for {
 		changed := self.api.byJwtChanged()
+		self.forgetOtherAction()
 		if self.detachOther() || self.GetSnapshot().State == SidecarDaemonStateUnavailable {
 			self.lookNow()
 		}
@@ -589,7 +609,7 @@ func (self *SidecarDaemon) followSignIn() {
 
 // Ends a hold that is not the signed-in person's. True if it ended one.
 func (self *SidecarDaemon) detachOther() bool {
-	person, _ := sidecarPersonOf(self.api.GetByJwt())
+	person := self.person()
 	var ended *Sidecar
 	self.change(func(snapshot *SidecarDaemonSnapshot) bool {
 		if self.attached == nil || self.attached.identity.sidecarPerson == person {
@@ -606,6 +626,24 @@ func (self *SidecarDaemon) detachOther() bool {
 	}
 	ended.Close()
 	return true
+}
+
+// Leaves nobody but who pressed an action to read which one it is and what became of it. One that still runs goes on: cut
+// off, it would leave open what the daemon did of it. The next person sees Busy until then, as other.
+func (self *SidecarDaemon) forgetOtherAction() {
+	self.change(func(snapshot *SidecarDaemonSnapshot) bool {
+		if self.actionPerson == self.person() {
+			return false
+		}
+		snapshot.ActionError = ""
+		switch snapshot.Busy {
+		case "", SidecarDaemonActionStart:
+			// nobody pressed anything
+		default:
+			snapshot.Busy = SidecarDaemonBusyOther
+		}
+		return true
+	})
 }
 
 // Drops what the daemon said of the person whose it is.
@@ -679,6 +717,12 @@ func (self *SidecarDaemon) identity() (sidecarDaemonIdentity, string) {
 		return sidecarDaemonIdentity{}, SidecarDaemonReasonNoDevice
 	}
 	return sidecarDaemonIdentity{sidecarPerson: person, clientId: clientId}, ""
+}
+
+// Who is signed in, the zero person where nobody is.
+func (self *SidecarDaemon) person() sidecarPerson {
+	person, _ := sidecarPersonOf(self.api.GetByJwt())
+	return person
 }
 
 // The token of the client desktopClientId names, which identity checked is of the same person.
