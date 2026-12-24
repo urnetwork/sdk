@@ -334,6 +334,7 @@ func newSidecarLocal(
 	if signer, ok := presenceSigner.(sidecarBoundSigner); ok {
 		signer.bind(cancelCtx, local)
 	}
+	installSidecarMacFolders(local, hostClass)
 	searchHost.core = local
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
@@ -477,6 +478,7 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	// exported components use only sockets, mail or forwarding.
 	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
+		hostSidecarMacSchedules(local, self.hostClass)
 	}
 	names := func() []string {
 		self.stateLock.Lock()
