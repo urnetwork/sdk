@@ -411,7 +411,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 	if status := reading.status; status != nil {
 		snapshot.KeysMissing = status.BackupRecovery
 		snapshot.PairedCount = int64(status.PairedCount)
-		snapshot.CanChooseIndexer = state.owns && status.Mode != SidecarStorageStoreHosted
+		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 	}
 	return snapshot
 }
