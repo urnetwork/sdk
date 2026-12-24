@@ -328,6 +328,31 @@ func TestSidecarSignOutOverAPageThatGoesAway(t *testing.T) {
 	})
 }
 
+// A device that turns out to be in no network, as one whose enrollment was cut off, signs out unasked.
+func TestSidecarSignOutOfADeviceThatWasNeverLetIn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSignOutSource{err: fmt.Errorf("storage: %w", sidecar.ErrSidecarNoIdentity), results: []*SidecarResult{{Code: SidecarSignOutNotEnrolled}}}
+		view := openTestSignOutView(t, ownerCtx, source)
+		view.Ask()
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepDone)
+		connect.AssertEqual(t, source.called(), "read sign_out(false,false)")
+		view.Close()
+	})
+}
+
+// While a start over waits for its new device, another try changes nothing: the page can tell that from a failure.
+func TestSidecarSignOutWhileAStartOverWaits(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSignOutSource{err: sidecar.ErrSidecarStartOverPending}
+		view := openTestSignOutView(t, ownerCtx, source)
+		view.Ask()
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepFailed)
+		connect.AssertEqual(t, view.GetSnapshot().ErrorId, SidecarSignOutStartOver)
+		connect.AssertEqual(t, source.called(), "read")
+		view.Close()
+	})
+}
+
 // A device that can't leave its network now never holds the person in the app, and leaving it asks nothing of it.
 func TestSidecarSignOutThatLeavesEverythingHere(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -335,7 +360,7 @@ func TestSidecarSignOutThatLeavesEverythingHere(t *testing.T) {
 		moving.storage.Moving = true
 		for _, source := range []*testSignOutSource{
 			{now: testSignOutRead(SidecarSignOutStorageShared)}, {now: moving},
-			{err: errSidecarSignOutNotOpen}, {err: sidecar.ErrSidecarStoreLocked},
+			{err: errSidecarSignOutNotOpen}, {err: sidecar.ErrSidecarStoreLocked}, {err: sidecar.ErrSidecarStartOverPending},
 		} {
 			view := openTestSignOutView(t, ownerCtx, source)
 			view.Ask()
