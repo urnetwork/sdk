@@ -1778,6 +1778,443 @@
       "rows.text_byte_limit"
     ]
   },
+  "modelPicker": {
+    "params": [
+      {
+        "name": "use",
+        "kind": "text"
+      },
+      {
+        "name": "task",
+        "kind": "text"
+      },
+      {
+        "name": "program_id",
+        "kind": "text"
+      },
+      {
+        "name": "program_version",
+        "kind": "text"
+      },
+      {
+        "name": "pick",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "cancelPick": {
+        "params": []
+      },
+      "clearError": {
+        "params": []
+      },
+      "closeCombination": {
+        "params": []
+      },
+      "confirmPick": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openCombination": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "pick": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAlternate": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setShowAll": {
+        "params": [
+          {
+            "name": "show_all",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setTask": {
+        "params": [
+          {
+            "name": "task",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTeeOnly": {
+        "params": [
+          {
+            "name": "tee_only",
+            "kind": "bool"
+          }
+        ]
+      },
+      "toggleDetail": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "use",
+      "task",
+      "show_all",
+      "query",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "baseline",
+      "pick_key",
+      "pick_name",
+      "own_name",
+      "recommended",
+      "recommended.key",
+      "recommended.version",
+      "recommended.revision",
+      "recommended.group",
+      "recommended.name",
+      "recommended.full_names",
+      "recommended.worker",
+      "recommended.mentor",
+      "recommended.role",
+      "recommended.provider",
+      "recommended.provider_name",
+      "recommended.label",
+      "recommended.holder",
+      "recommended.price",
+      "recommended.privacy",
+      "recommended.input_nano_usd_per_million",
+      "recommended.output_nano_usd_per_million",
+      "recommended.local",
+      "recommended.free",
+      "recommended.own",
+      "recommended.label_signed",
+      "recommended.why_id",
+      "recommended.why",
+      "recommended.rank",
+      "recommended.picked",
+      "recommended.efforts",
+      "recommended.disclosures",
+      "recommended.tag",
+      "recommended.tag.state",
+      "recommended.tag.text",
+      "recommended.tag.detail",
+      "recommended.tag.measured",
+      "recommended.tag_open",
+      "recommended.can_pick",
+      "recommended.reason",
+      "recommended.fix",
+      "recommended.on_device",
+      "recommended.on_device.state",
+      "recommended.on_device.byte_count",
+      "recommended.on_device.done_byte_count",
+      "recommended.on_device.percent",
+      "recommended.on_device.error_id",
+      "recommended.on_device.min_memory_byte_count",
+      "recommended.on_device.tokens_per_second",
+      "recommended.on_device.rate_device",
+      "recommended.session",
+      "recommended.session.offer_id",
+      "recommended.session.state",
+      "recommended.session.model",
+      "recommended.session.harness",
+      "recommended.session.device",
+      "recommended.session.project",
+      "recommended.session.effort",
+      "recommended.session.permission",
+      "recommended.session.path",
+      "recommended.seller_eligible",
+      "recommended.any_seller",
+      "recommended.sellers",
+      "recommended.sellers.count",
+      "recommended.sellers.from_provider_name",
+      "recommended.sellers.from_input_nano_usd_per_million",
+      "recommended.sellers.from_output_nano_usd_per_million",
+      "recommended.sellers.to_input_nano_usd_per_million",
+      "recommended.sellers.to_output_nano_usd_per_million",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.revision",
+      "rows.group",
+      "rows.name",
+      "rows.full_names",
+      "rows.worker",
+      "rows.mentor",
+      "rows.role",
+      "rows.provider",
+      "rows.provider_name",
+      "rows.label",
+      "rows.holder",
+      "rows.price",
+      "rows.privacy",
+      "rows.input_nano_usd_per_million",
+      "rows.output_nano_usd_per_million",
+      "rows.local",
+      "rows.free",
+      "rows.own",
+      "rows.label_signed",
+      "rows.why_id",
+      "rows.why",
+      "rows.rank",
+      "rows.picked",
+      "rows.efforts",
+      "rows.disclosures",
+      "rows.tag",
+      "rows.tag.state",
+      "rows.tag.text",
+      "rows.tag.detail",
+      "rows.tag.measured",
+      "rows.tag_open",
+      "rows.can_pick",
+      "rows.reason",
+      "rows.fix",
+      "rows.on_device",
+      "rows.on_device.state",
+      "rows.on_device.byte_count",
+      "rows.on_device.done_byte_count",
+      "rows.on_device.percent",
+      "rows.on_device.error_id",
+      "rows.on_device.min_memory_byte_count",
+      "rows.on_device.tokens_per_second",
+      "rows.on_device.rate_device",
+      "rows.session",
+      "rows.session.offer_id",
+      "rows.session.state",
+      "rows.session.model",
+      "rows.session.harness",
+      "rows.session.device",
+      "rows.session.project",
+      "rows.session.effort",
+      "rows.session.permission",
+      "rows.session.path",
+      "rows.seller_eligible",
+      "rows.any_seller",
+      "rows.sellers",
+      "rows.sellers.count",
+      "rows.sellers.from_provider_name",
+      "rows.sellers.from_input_nano_usd_per_million",
+      "rows.sellers.from_output_nano_usd_per_million",
+      "rows.sellers.to_input_nano_usd_per_million",
+      "rows.sellers.to_output_nano_usd_per_million",
+      "hidden_count",
+      "search",
+      "search.key",
+      "search.provider",
+      "search.provider_name",
+      "search.label",
+      "search.usd_per_search",
+      "search.disclosure",
+      "sources",
+      "sources.source",
+      "sources.price_date",
+      "sources.opens",
+      "can_connect_google",
+      "settings_read",
+      "settings_read.state",
+      "settings_read.stale",
+      "settings_read.can_retry",
+      "settings_read.refreshing",
+      "settings_read.updated_at_millis",
+      "settings_read.error_id",
+      "tee_only",
+      "can_set_tee_only",
+      "team_tee_only",
+      "settings_unreadable",
+      "confirm",
+      "confirm.key",
+      "confirm.revision",
+      "confirm.changed",
+      "confirm.name",
+      "confirm.price",
+      "confirm.privacy",
+      "confirm.members",
+      "confirm.members.name",
+      "confirm.members.full_name",
+      "confirm.members.provider",
+      "confirm.members.provider_name",
+      "confirm.members.label",
+      "confirm.members.label_signed",
+      "confirm.members.disclosure",
+      "confirm.members.harness",
+      "confirm.members.harness_measured",
+      "confirm.members.harness_measured_on",
+      "combination",
+      "combination.row",
+      "combination.row.key",
+      "combination.row.version",
+      "combination.row.revision",
+      "combination.row.group",
+      "combination.row.name",
+      "combination.row.full_names",
+      "combination.row.worker",
+      "combination.row.mentor",
+      "combination.row.role",
+      "combination.row.provider",
+      "combination.row.provider_name",
+      "combination.row.label",
+      "combination.row.holder",
+      "combination.row.price",
+      "combination.row.privacy",
+      "combination.row.input_nano_usd_per_million",
+      "combination.row.output_nano_usd_per_million",
+      "combination.row.local",
+      "combination.row.free",
+      "combination.row.own",
+      "combination.row.label_signed",
+      "combination.row.why_id",
+      "combination.row.why",
+      "combination.row.rank",
+      "combination.row.picked",
+      "combination.row.efforts",
+      "combination.row.disclosures",
+      "combination.row.tag",
+      "combination.row.tag.state",
+      "combination.row.tag.text",
+      "combination.row.tag.detail",
+      "combination.row.tag.measured",
+      "combination.row.tag_open",
+      "combination.row.can_pick",
+      "combination.row.reason",
+      "combination.row.fix",
+      "combination.row.on_device",
+      "combination.row.on_device.state",
+      "combination.row.on_device.byte_count",
+      "combination.row.on_device.done_byte_count",
+      "combination.row.on_device.percent",
+      "combination.row.on_device.error_id",
+      "combination.row.on_device.min_memory_byte_count",
+      "combination.row.on_device.tokens_per_second",
+      "combination.row.on_device.rate_device",
+      "combination.row.session",
+      "combination.row.session.offer_id",
+      "combination.row.session.state",
+      "combination.row.session.model",
+      "combination.row.session.harness",
+      "combination.row.session.device",
+      "combination.row.session.project",
+      "combination.row.session.effort",
+      "combination.row.session.permission",
+      "combination.row.session.path",
+      "combination.row.seller_eligible",
+      "combination.row.any_seller",
+      "combination.row.sellers",
+      "combination.row.sellers.count",
+      "combination.row.sellers.from_provider_name",
+      "combination.row.sellers.from_input_nano_usd_per_million",
+      "combination.row.sellers.from_output_nano_usd_per_million",
+      "combination.row.sellers.to_input_nano_usd_per_million",
+      "combination.row.sellers.to_output_nano_usd_per_million",
+      "combination.members",
+      "combination.members.name",
+      "combination.members.full_name",
+      "combination.members.provider",
+      "combination.members.provider_name",
+      "combination.members.label",
+      "combination.members.label_signed",
+      "combination.members.disclosure",
+      "combination.members.harness",
+      "combination.members.harness_measured",
+      "combination.members.harness_measured_on",
+      "combination.cells",
+      "combination.cells.task",
+      "combination.cells.state",
+      "combination.cells.absent",
+      "combination.cells.tag",
+      "combination.cells.tag.state",
+      "combination.cells.tag.text",
+      "combination.cells.tag.detail",
+      "combination.cells.tag.measured",
+      "combination.cells.own_name",
+      "combination.cells.own_tag",
+      "combination.cells.own_tag.state",
+      "combination.cells.own_tag.text",
+      "combination.cells.own_tag.detail",
+      "combination.cells.own_tag.measured",
+      "combination.figures",
+      "combination.figures.success",
+      "combination.figures.nano_usd_per_task",
+      "combination.figures.minutes_per_task",
+      "combination.reference",
+      "combination.reference.success",
+      "combination.reference.nano_usd_per_task",
+      "combination.reference.minutes_per_task",
+      "combination.source",
+      "combination.price_date",
+      "combination.alternates",
+      "combination.alternates.key",
+      "combination.alternates.name",
+      "combination.alternates.full_names",
+      "combination.alternates.provider_name",
+      "combination.alternates.price",
+      "combination.alternates.disclosure",
+      "combination.alternates.on",
+      "saved",
+      "chosen",
+      "error_act",
+      "error_id"
+    ]
+  },
   "modelSettings": {
     "params": [],
     "actions": {

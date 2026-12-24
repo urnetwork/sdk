@@ -29,6 +29,8 @@ func (self pageControllerListener) MailSearchChanged() { self() }
 
 func (self pageControllerListener) MemoryChanged() { self() }
 
+func (self pageControllerListener) ModelPickerViewChanged() { self() }
+
 func (self pageControllerListener) ModelSettingsViewChanged() { self() }
 
 func (self pageControllerListener) NewCategoryChanged() { self() }
@@ -609,6 +611,72 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetAtNewest(args.bool("at_newest"))
 					case "setEnabled":
 						controller.SetEnabled(args.bool("enabled"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"modelPicker": {
+		params: pageControllerParams{{"use", pageControllerArgText}, {"task", pageControllerArgText}, {"program_id", pageControllerArgText}, {"program_version", pageControllerArgText}, {"pick", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"cancelPick":       nil,
+			"clearError":       nil,
+			"closeCombination": nil,
+			"confirmPick":      {{"revision", pageControllerArgText}},
+			"loadOlder":        nil,
+			"openCombination":  {{"key", pageControllerArgText}},
+			"pick":             {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"refresh":          nil,
+			"setAlternate":     {{"name", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setQuery":         {{"query", pageControllerArgText}},
+			"setShowAll":       {{"show_all", pageControllerArgBool}},
+			"setTask":          {{"task", pageControllerArgText}},
+			"setTeeOnly":       {{"tee_only", pageControllerArgBool}},
+			"toggleDetail":     {{"key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelPickerViewController(nil, args.text("use"), args.text("task"), args.text("program_id"), args.text("program_version"), args.text("pick"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelPick":
+						controller.CancelPick()
+					case "clearError":
+						controller.ClearError()
+					case "closeCombination":
+						controller.CloseCombination()
+					case "confirmPick":
+						controller.ConfirmPick(args.text("revision"))
+					case "loadOlder":
+						controller.LoadOlder()
+					case "openCombination":
+						controller.OpenCombination(args.text("key"))
+					case "pick":
+						controller.Pick(args.text("key"), args.text("revision"))
+					case "refresh":
+						controller.Refresh()
+					case "setAlternate":
+						controller.SetAlternate(args.text("name"), args.bool("on"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setShowAll":
+						controller.SetShowAll(args.bool("show_all"))
+					case "setTask":
+						controller.SetTask(args.text("task"))
+					case "setTeeOnly":
+						controller.SetTeeOnly(args.bool("tee_only"))
+					case "toggleDetail":
+						controller.ToggleDetail(args.text("key"))
 					}
 					return nil, nil
 				},

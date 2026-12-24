@@ -367,6 +367,17 @@
       "showInbox"
     ]
   },
+  "modelPicker": {
+    "unversioned": [
+      "refresh", "setTask", "setShowAll", "setQuery", "loadOlder", "toggleDetail", "openCombination", "closeCombination", "clearError", "cancelPick",
+      "setTeeOnly", "setAlternate"
+    ],
+    "left_out": {
+      "setAnySeller": "no app draws other sellers' prices yet",
+      "download": "a browser keeps no model files",
+      "remove": "a browser keeps no model files"
+    }
+  },
   "modelSettings": {
     "unversioned": [
       "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
