@@ -121,6 +121,9 @@ type SidecarThreadSnapshot struct {
 	Can *SidecarThreadCan `json:"can"`
 	// what became of it: Say, StopTurn and AnswerDialog (sidecar_session_thread_tell.go)
 	Told *SidecarThreadTold `json:"told"`
+	// the session's files can be opened on its own device alone, as SidecarSessionJoin says it: offer no file, change or
+	// editor of it
+	FilesElsewhere bool `json:"files_elsewhere"`
 
 	List  *SidecarListWindow    `json:"list"`
 	Rows  *SidecarThreadRowList `json:"rows"`
@@ -219,6 +222,8 @@ type sidecarThreadState struct {
 	isBehind    bool
 	promptOnly  bool
 	told        SidecarThreadTold
+
+	filesElsewhere bool
 }
 
 // See SidecarThreadCan. An agent that closed is told nothing.
@@ -348,6 +353,7 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		LinkErrorId:      state.linkErrorId,
 		Can:              state.can(),
 		Told:             &told,
+		FilesElsewhere:   state.filesElsewhere,
 		List:             sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:             rows,
 		Texts:            sidecarTextEditsOf(&state.window, heldWindow),
@@ -574,6 +580,9 @@ func (self *SidecarSessionThreadViewController) open() {
 			state.linkErrorId = opened.start.linkErrorId
 			state.isBehind = opened.start.isBehind
 			state.promptOnly = opened.start.promptOnly
+			if linked, ok := self.source.(interface{ areFilesElsewhere() bool }); ok {
+				state.filesElsewhere = linked.areFilesElsewhere()
+			}
 		})
 		if opened.events.gap {
 			// its newest events are gone already, so it is asked again more slowly

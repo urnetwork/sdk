@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The kinds of a row (SidecarThreadRow.Kind). Keep these untyped so gomobile

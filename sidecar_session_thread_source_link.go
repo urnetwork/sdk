@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -51,6 +52,8 @@ func (self *Sidecar) OpenHarnessThreadViewController(api *Api, harnessId string,
 		harnessId: harnessId,
 		eventWait: settings.EventWait,
 		callerOf:  func() (*sidecarHarnessCaller, error) { return self.harnessCaller(member) },
+
+		filesElsewhere: sidecarSessionsFilesElsewhereOf(self),
 	}
 	return openSidecarLinkThread(self.ctx, source, agentId, runId, settings, defaultSidecarThreadListSettings(), member)
 }
@@ -78,6 +81,8 @@ type sidecarLinkThreadSource struct {
 	eventWait time.Duration
 	// what the links are opened by
 	callerOf func() (*sidecarHarnessCaller, error)
+	// whether this app reaches the files of its ur alone, nil for no
+	filesElsewhere func() bool
 	// the record has more than when a page was read from it
 	recordCame func()
 
@@ -93,6 +98,11 @@ type sidecarLinkThreadSource struct {
 	stopKeep func() bool
 	// reads the vault again, until the thread is hidden or what it waits for is here
 	stopWaiting context.CancelFunc
+}
+
+// See SidecarThreadSnapshot.FilesElsewhere.
+func (self *sidecarLinkThreadSource) areFilesElsewhere() bool {
+	return self.filesElsewhere != nil && strings.HasPrefix(self.harnessId, SidecarHarnessDevice+":") && self.filesElsewhere()
 }
 
 // Ends the link and forgets the session's text, for a thread that closed or whose

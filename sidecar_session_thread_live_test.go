@@ -6,10 +6,13 @@ package sdk
 // events are those of the core's fixtures (testdata/harness), as its json is.
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // A thread's live end, told the events as they come.

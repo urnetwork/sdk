@@ -391,6 +391,7 @@ func TestSidecarLinkThreadTellsTheAgent(t *testing.T) {
 				host.thread.emit(sidecarTestJsonObject{"type": "ui_request", "id": "ask", "method": "input", "title": "Name?"})
 			}
 			app, _ := host.app(t, ownerCtx, nil)
+			app.source.(*sidecarLinkThreadSource).filesElsewhere = func() bool { return true }
 			told := func(what string, want SidecarThreadTold, commands ...string) {
 				t.Helper()
 				sidecarTestPass(100 * time.Millisecond)
@@ -407,6 +408,9 @@ func TestSidecarLinkThreadTellsTheAgent(t *testing.T) {
 			app.Start()
 			sidecarTestPass(time.Second)
 			told("before anything", SidecarThreadTold{})
+			if app.GetSnapshot().FilesElsewhere != joined {
+				t.Errorf("%s: files elsewhere %t", harnessId, !joined)
+			}
 			app.Say(SidecarThreadSayPrompt, " ")
 			told("no text", SidecarThreadTold{})
 			app.Say(SidecarThreadSayPrompt, "go on")
