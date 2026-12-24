@@ -11,6 +11,7 @@ package sdk
 //   - Changes are followed, and the devices asked live, once the person has
 //     acknowledged what publishing tells others, and never before. What is
 //     acknowledged is the text the person opened: another one is asked for again.
+//     A page publishes nothing, so it follows them at once.
 //   - An address is copied, and a link opened, only once the lists were read again
 //     and hold that endpoint as it is shown.
 //   - Hiding is done at once. Showing something again tells others of it, so it is
@@ -324,6 +325,9 @@ type sidecarBridgeSource interface {
 	// This device's sidecar id, "" for none. From memory.
 	deviceId() string
 
+	// Whether following the lists tells the others what this device has. A page
+	// tells nothing, so there is nothing to acknowledge before it follows them.
+	tellsOthers() bool
 	// The disclosure's text now, and whether it is the person's to acknowledge.
 	disclosure(ctx context.Context) (text *SidecarDisclosureText, person bool, err error)
 	listenDisclosure(changed func()) Sub
@@ -814,6 +818,12 @@ func (self *SidecarBridgeViewController) take(answer *sidecarBridgeAnswer, err e
 
 // Reads the disclosure, and follows the network, or stops, as it says.
 func (self *SidecarBridgeViewController) readDisclosure() {
+	if !self.source.tellsOthers() {
+		if self.follow == nil {
+			self.startFollowing()
+		}
+		return
+	}
 	type read struct {
 		text   *SidecarDisclosureText
 		person bool

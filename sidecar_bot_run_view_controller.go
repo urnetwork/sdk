@@ -20,6 +20,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Whether the session shown can go on (SidecarBotRunSession.State). Keep these untyped so gomobile exports them on every
@@ -165,7 +167,7 @@ type SidecarBotRunSession struct {
 // The model that the next message goes to.
 type SidecarBotRunModel struct {
 	Name string `json:"name"`
-	// without its provider and its effort
+	// the model as every screen names it, without its provider and its effort
 	ShortName string `json:"short_name"`
 	// a SidecarBotModelSeen* value
 	Seen string `json:"seen"`
@@ -199,6 +201,9 @@ type SidecarBotRunModelChange struct {
 	State     string `json:"state"`
 	FromModel string `json:"from_model"`
 	ToModel   string `json:"to_model"`
+	// both as every screen names them, "" where they are
+	FromModelName string `json:"from_model_name"`
+	ToModelName   string `json:"to_model_name"`
 	// the context that the new model reads for the first time, what that costs, and what the old one would cost for it,
 	// of which it holds this share
 	ContextTokens int64  `json:"context_tokens"`
@@ -302,10 +307,10 @@ type sidecarBotRunAgent struct {
 type sidecarBotRunModelEntry struct {
 	name string
 	// every name it answers, its alias among them
-	names    []string
-	provider string
-	efforts  []string
-	seen     string
+	names []string
+	// what the catalog says of it, which its shown name is made from
+	listed *sidecar.InferModelsEntry
+	seen   string
 	// a session that is open in another harness
 	attached bool
 	// the person's settings and the catalog let it run now
@@ -360,25 +365,12 @@ func sidecarBotAttachedName(name string) bool {
 	return strings.HasPrefix(name, "harness/") || strings.HasPrefix(name, "harness:") || strings.HasPrefix(name, "attached+")
 }
 
-// The model as a pill shows it: without its provider and its effort.
+// The model as every screen names it, without its provider and its effort.
 func (self *sidecarBotRunModelEntry) shortNameOf(name string) string {
 	if self == nil {
-		return name
+		return sidecarModelShownName(nil, name)
 	}
-	short := name
-	if rest, ok := strings.CutPrefix(short, self.provider+"-"); ok && self.provider != "" && rest != "" {
-		short = rest
-	}
-	effort := ""
-	for _, e := range self.efforts {
-		if len(effort) < len(e) && strings.HasSuffix(short, "-"+e) && len(e)+1 < len(short) {
-			effort = e
-		}
-	}
-	if effort != "" {
-		short = strings.TrimSuffix(short, "-"+effort)
-	}
-	return short
+	return sidecarModelShownName(self.listed, name)
 }
 
 type sidecarBotRunActivity struct {
@@ -1237,7 +1229,11 @@ func (self *SidecarBotRunViewController) choose(name string) {
 		return
 	}
 	self.setChange(func(change *SidecarBotRunModelChange) {
-		*change = SidecarBotRunModelChange{State: SidecarBotModelChangeReading, FromModel: state.modelName(), ToModel: name}
+		from := state.modelName()
+		*change = SidecarBotRunModelChange{
+			State: SidecarBotModelChangeReading, FromModel: from, ToModel: name,
+			FromModelName: state.models.entry(from).shortNameOf(from), ToModelName: state.models.entry(name).shortNameOf(name),
+		}
 	})
 	agentId := state.agentId
 	sidecarViewAsk(self.sidecarView, &self.costs, func(ctx context.Context) (*sidecarBotRunSwitch, error) {

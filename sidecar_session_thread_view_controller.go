@@ -208,6 +208,8 @@ type sidecarThreadState struct {
 	pages    sidecarThreadRecordFacts
 	atNewest bool
 	output   *SidecarThreadOutput
+	// the devices that can answer an approval (sidecar_session_thread_answer.go)
+	answerDevices sidecarAnswerDevices
 	// the thread was opened once. Until then nothing says whether there is an agent
 	// to tell anything
 	isOpen bool
@@ -245,6 +247,9 @@ type SidecarSessionThreadViewController struct {
 	// the rest is the goroutine's own: the read of events, and of an output
 	follows sidecarViewAsks
 	outputs sidecarViewAsks
+	// the devices that can answer an approval, and the approval they were read for
+	answers    sidecarViewAsks
+	answersFor string
 	// the thread began, and has all events up to after, unless some were missed
 	began  bool
 	missed bool
@@ -353,7 +358,9 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		Incomplete:       state.pages.incomplete || state.isBehind,
 		Output:           state.output,
 	}
-	snapshot.Waiting.addAll(state.facts.waiting...)
+	for _, row := range state.facts.waiting {
+		snapshot.Waiting.Add(state.waitingRowOf(row))
+	}
 	snapshot.Steering.addAll(state.facts.steering...)
 	snapshot.FollowUp.addAll(state.facts.followUp...)
 	snapshot.Waits.addAll(state.facts.waits...)
@@ -480,6 +487,7 @@ func (self *SidecarSessionThreadViewController) setOutput(output *SidecarThreadO
 func (self *SidecarSessionThreadViewController) start() {
 	self.askedOnline = false
 	self.failures = 0
+	self.answersFor = ""
 	self.hold.begin()
 	self.open()
 }
@@ -577,6 +585,7 @@ func (self *SidecarSessionThreadViewController) open() {
 			// the page reads these rows with the record's, so that both come at once
 			changes := self.live.apply(opened.events.events)
 			self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+			self.readAnswerDevices()
 			first := !self.began
 			self.began = true
 			self.missed = false
@@ -716,6 +725,7 @@ func (self *SidecarSessionThreadViewController) applied(changes *sidecarThreadCh
 		}
 	}
 	self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
+	self.readAnswerDevices()
 }
 
 // Reads what is shown again with the network, once for each time the thread is

@@ -27,8 +27,15 @@ func (self *sidecarShellCoreOwner) listen(changed sidecarShellChanged) []Sub {
 	hears := &sidecarShellHears{owner: self.owner, changed: changed}
 	subs := []Sub{newSub(hears.close), self.owner.AddBadgesListener(hears), self.owner.AddAreasListener(hears)}
 	hears.followBar()
+	if self.owner.events != nil {
+		subs = append(subs, newSub(self.owner.events.addListener(hears)))
+	}
 	ctx, cancel := context.WithCancel(self.owner.Support().ctx())
-	(&sidecarStorageCoreSource{owner: self.owner}).follow(ctx, changed.sync)
+	(&sidecarStorageCoreSource{owner: self.owner}).follow(ctx, func() {
+		changed.sync()
+		// a tier that is known now, or another one, is another answer
+		changed.warning()
+	})
 	return append(subs, newSub(cancel))
 }
 
@@ -70,6 +77,21 @@ func (self *sidecarShellCoreOwner) sync(ctx context.Context) (SidecarShellSync, 
 	return sidecarShellSyncOf(storage.view().Status)
 }
 
+// See sidecarShellOwner. The remote backend's status doesn't say it yet.
+func (self *sidecarShellCoreOwner) warning() string {
+	local, _, closed := self.owner.areasBackends()
+	if local == nil || closed {
+		return SidecarShellWarningNone
+	}
+	switch local.OnlyDevice() {
+	case sidecar.SidecarOnlyDeviceAccess:
+		return SidecarShellWarningOnlyDevice
+	case sidecar.SidecarOnlyDeviceStore:
+		return SidecarShellWarningOnlyStore
+	}
+	return SidecarShellWarningNone
+}
+
 // The status lines for status; false for one that is not read yet.
 func sidecarShellSyncOf(status *SidecarStorageStatus) (SidecarShellSync, bool) {
 	if status == nil {
@@ -108,6 +130,13 @@ func (self *sidecarShellHears) OnAreasChanged(areasJson string) {
 	}
 	if self.followBar() {
 		self.changed.bar()
+	}
+}
+
+// See SidecarEventListener.
+func (self *sidecarShellHears) SidecarEventReceived(event *SidecarEvent) {
+	if event != nil && event.Kind == string(sidecar.SidecarEventOnlyDevice) {
+		self.changed.warning()
 	}
 }
 

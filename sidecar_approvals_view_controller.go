@@ -331,6 +331,20 @@ type sidecarApprovalCard struct {
 	eventIndexes []int64
 	// what the source decides it by
 	proof any
+	// an agent's request: the names of the devices that can answer it (sidecarAnswerDevicesOf)
+	answerDevices sidecarAnswerDevices
+}
+
+// Each kind's place: what is about who may enter comes before what an agent
+// asks, and that before access.
+func sidecarApprovalRank(kind string) int {
+	switch kind {
+	case SidecarApprovalKindRequest:
+		return 1
+	case SidecarApprovalKindAccessRequest:
+		return 2
+	}
+	return 0
 }
 
 // What the source answers a decision with.

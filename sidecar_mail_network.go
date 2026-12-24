@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // B21 distinguishes the network's mail records from a device's receiver.
 // Opening settings can never turn on mail or assign the app as a receiver.

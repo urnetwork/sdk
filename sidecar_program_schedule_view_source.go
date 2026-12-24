@@ -1,9 +1,9 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_program_schedule_view_source.go -- a program's schedule on this device's
-// core or its daemon.
+// core or its daemon, and on the core of ur.io's page.
 
 import (
 	"context"
@@ -34,7 +34,7 @@ func (self *sidecarProgramScheduleCoreSource) page(ctx context.Context) ([]byte,
 }
 
 func (self *sidecarProgramScheduleCoreSource) runners(ctx context.Context) ([]*SidecarProgramRunner, error) {
-	devices := self.owner.GetApprovals().GetDevices()
+	devices := sidecarProgramDevices(self.owner)
 	if devices == nil {
 		return nil, &sidecarReadError{}
 	}

@@ -138,6 +138,15 @@ const (
 	SidecarShellSyncOffline = "offline"
 )
 
+// The line on top of Burner's and Storage's screens.
+const (
+	SidecarShellWarningNone = ""
+	// nothing but this device lets its person into Burner and Bot: they are told to create a recovery code
+	SidecarShellWarningOnlyDevice = "only_device"
+	// their mail and sessions are on this device alone (the free plan), and nothing brings them back
+	SidecarShellWarningOnlyStore = "only_store"
+)
+
 // The migration bar's action (ST1).
 const (
 	SidecarShellBarActionNone   = ""
