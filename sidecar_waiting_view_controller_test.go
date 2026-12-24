@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"slices"
 	"strings"
@@ -420,6 +421,35 @@ func TestSidecarWaitingOfAnotherNetworkEnds(t *testing.T) {
 		view.EnterCode([]byte(testWaitingWords))
 		connect.AssertEqual(t, view.shown(), "let_in other_network")
 		connect.AssertEqual(t, source.called(), "ask")
+		view.Close()
+	})
+}
+
+// The key origin's frame hands over what was typed as text, and has its answer at once where that is no code.
+func TestSidecarWaitingTakesTheWordsAsText(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		code, err := sidecar.NewRecoveryCode(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		words, err := code.Words()
+		if err != nil {
+			t.Fatal(err)
+		}
+		typed := strings.Join(words, " ")
+		source := &testWaitingSource{answers: []testWaitingAnswer{{recovery: &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, Proposal: true}}}}
+		source.says(testWaitingBy(sidecar.SidecarAdmitterDevice, true, 72*time.Hour))
+		view := openTestWaitingView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "waiting device code?")
+		source.called()
+		for _, none := range []string{"", "synthetic words", strings.Join(words[:11], " ")} {
+			connect.AssertEqual(t, view.enterWords(none), false)
+		}
+		connect.AssertEqual(t, view.shown(), "waiting device code?")
+		connect.AssertEqual(t, source.called(), "")
+		connect.AssertEqual(t, view.enterWords(typed), true)
+		view.shown()
+		connect.AssertEqual(t, source.called(), "code:"+typed)
 		view.Close()
 	})
 }

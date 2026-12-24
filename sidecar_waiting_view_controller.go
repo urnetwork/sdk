@@ -308,6 +308,20 @@ func (self *SidecarWaitingViewController) EnterCode(words []byte) {
 	})
 }
 
+// EnterCode with the words as text, for ur.io's key origin, whose frame takes them: false at once where they are no
+// recovery code, and nothing is tried then. What came of them is in the snapshot.
+func (self *SidecarWaitingViewController) enterWords(words string) bool {
+	code, err := sidecar.ParseRecoveryCode(words)
+	if err != nil {
+		return false
+	}
+	code.Erase()
+	typed := []byte(words)
+	defer clear(typed)
+	self.EnterCode(typed)
+	return true
+}
+
 // One entry of the code, until it waits for something else than the log or this device's keys, or the page closes. A call
 // that is cut leaves nothing half done: the core keeps what it signed before it posts it.
 func (self *SidecarWaitingViewController) try(ctx context.Context, secret *sidecarTeamSecret) error {
