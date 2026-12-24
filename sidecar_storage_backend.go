@@ -211,7 +211,7 @@ func (self *sidecarStorageLocalBackend) setBackup(ctx context.Context, enabled b
 func (self *sidecarStorageLocalBackend) setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error) {
 	err := self.work(func() error {
 		return self.local.DesignateStoreHolder(ctx, sidecarCoreIdOf(sidecarId), sidecarCoreIdOf(enclaveId), sidecar.SidecarActConfirmed,
-			sidecarPresenceCheckOf(signer))
+			sidecarActCheckOf(signer, SidecarPresenceActStoreIndexer, ""))
 	})
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)

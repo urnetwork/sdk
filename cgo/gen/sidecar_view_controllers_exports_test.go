@@ -8,7 +8,7 @@ import (
 )
 
 // One that behavioralTypes does not name is taken for data: its calls are lost,
-// and nothing says so.
+// and nothing says so. One that skipTypes leaves out is reported with its reason.
 func TestSidecarViewControllersCrossAsHandles(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	controllers := 0
@@ -18,6 +18,9 @@ func TestSidecarViewControllersCrossAsHandles(t *testing.T) {
 			continue
 		}
 		if _, ok := object.Type().Underlying().(*types.Struct); !ok {
+			continue
+		}
+		if _, skipped := skipTypes[name]; skipped {
 			continue
 		}
 		controllers += 1

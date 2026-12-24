@@ -332,7 +332,8 @@ func (self *SidecarSkillImportViewController) readRelease() {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.releases, func(ctx context.Context) ([]*SidecarSkill, error) {
-		return readSidecarSkills(ctx, self.source)
+		// for the version alone, so one without a price will do
+		return readSidecarSkills(ctx, self.source, SidecarInstallNotYet)
 	}, func(skills []*SidecarSkill, err error) {
 		i := slices.IndexFunc(skills, func(skill *SidecarSkill) bool { return skill.Name == self.name })
 		if err != nil || i < 0 || self.current().item == nil {

@@ -54,7 +54,7 @@ func (self *Api) replaceDeviceByJwt(owner *deviceAuthPublicationGate, byJwt stri
 		self.mutex.Lock()
 		defer self.mutex.Unlock()
 		changed = self.byJwt != byJwt
-		self.byJwt = byJwt
+		self.setByJwtWithLock(byJwt)
 		self.rejectedByJwt = ""
 		self.newLoginWithLock(byJwt)
 		self.deviceAuthGeneration += 1
@@ -105,7 +105,7 @@ func (self *Api) setDeviceByJwt(prepared *deviceAuthStartup, owner *deviceAuthPu
 	noticeAdopted := false
 	err := self.publishDeviceOwner(prepared, owner, func() {
 		changed = self.byJwt != byJwt
-		self.byJwt = byJwt
+		self.setByJwtWithLock(byJwt)
 		networkChanged = self.keepNetworkByJwtForDeviceWithLock(prepared, byJwt)
 		self.deviceAuthOwner = owner
 		self.rejectedByJwt = ""
@@ -142,7 +142,7 @@ func (self *Api) installDeviceRemote(
 	noticeAdopted := false
 	err := self.publishDeviceOwner(prepared, owner, func() {
 		changed = self.byJwt != byJwt
-		self.byJwt = byJwt
+		self.setByJwtWithLock(byJwt)
 		networkChanged = self.keepNetworkByJwtForDeviceWithLock(prepared, byJwt)
 		self.deviceAuthOwner = owner
 		self.rejectedByJwt = ""
@@ -186,7 +186,7 @@ func (self *Api) closeDeviceOwner(owner *deviceAuthPublicationGate) {
 	}
 	if self.deviceAuthOwner == owner {
 		changed = self.byJwt != ""
-		self.byJwt = ""
+		self.setByJwtWithLock("")
 		self.deviceAuthOwner = nil
 		self.rejectedByJwt = ""
 	}

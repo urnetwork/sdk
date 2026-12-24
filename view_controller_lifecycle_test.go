@@ -84,7 +84,7 @@ func TestBrowserStateOnlyConnectLocationReplayRetainsActiveGrid(t *testing.T) {
 	replayed.Name = "same transport, refreshed description"
 	replayed.ProviderCount = 7
 	// the sync's replay, through the reverse rpc report path
-	device.connectLocationReported(newDeviceRemoteConnectLocation(replayed))
+	device.connectLocationReported(newDeviceRemoteConnectLocation(replayed), device.reportArrival())
 
 	if got := controller.GetGrid(); got != initialGrid {
 		t.Fatal("equivalent browser sync replay replaced the active logical window")
@@ -137,7 +137,7 @@ func TestBrowserStateOnlyConnectLocationReplayRetainsActiveGrid(t *testing.T) {
 		ConnectLocationId: &ConnectLocationId{ClientId: NewId()},
 		Name:              "different transport",
 	}
-	device.connectLocationReported(newDeviceRemoteConnectLocation(changedLocation))
+	device.connectLocationReported(newDeviceRemoteConnectLocation(changedLocation), device.reportArrival())
 	if got := controller.GetGrid(); got == nil || got == currentGrid {
 		t.Fatal("different browser transport location retained the previous grid")
 	}

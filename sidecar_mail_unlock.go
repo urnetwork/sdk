@@ -22,6 +22,13 @@ const (
 	SidecarUnlockTooMany = "UNLOCK_TOO_MANY"
 	// the login changed meanwhile
 	SidecarUnlockChanged = "UNLOCK_CHANGED"
+	// the app's own network has lost its keys on this computer
+	// (SidecarMail.LostNetwork has its name): nothing is shown until it is opened
+	// again or started new
+	SidecarUnlockKeysLost = "UNLOCK_KEYS_LOST"
+	// another network on this computer has, whose name nobody can read any more:
+	// SidecarMail.LostNetwork has its id, for the details
+	SidecarUnlockKeysLostOther = "UNLOCK_KEYS_LOST_OTHER"
 
 	// this computer cannot ask
 	SidecarUnlockNoDisplay    = "UNLOCK_NO_DISPLAY"
@@ -51,7 +58,8 @@ func SidecarUnlockKindOf(errorId string) string {
 	switch errorId {
 	case SidecarUnlockDeclined, SidecarUnlockEnded, SidecarUnlockTimedOut:
 		return SidecarUnlockKindQuiet
-	case SidecarUnlockOtherAsked, SidecarUnlockStillOpen, SidecarUnlockTooMany, SidecarUnlockChanged:
+	case SidecarUnlockOtherAsked, SidecarUnlockStillOpen, SidecarUnlockTooMany, SidecarUnlockChanged,
+		SidecarUnlockKeysLost, SidecarUnlockKeysLostOther:
 		return SidecarUnlockKindSay
 	case SidecarUnlockNoDisplay, SidecarUnlockNoAgent, SidecarUnlockNotSetUp, SidecarUnlockNotInstalled,
 		SidecarUnlockNeverAsks, SidecarUnlockUnsupported, SidecarUnlockFailed:

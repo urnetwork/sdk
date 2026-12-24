@@ -99,8 +99,11 @@ func testTemplatePendingResult() map[string]any {
 type testTemplatesSource struct {
 	stateLock sync.Mutex
 	left      bool
-	kind      string
-	key       string
+	// whether it can be installed, or that this can't be read
+	installs    string
+	installsErr error
+	kind        string
+	key         string
 	// change what is answered next
 	changePage    func(page map[string]any)
 	changePlan    func(plan map[string]any)
@@ -133,6 +136,12 @@ func (self *testTemplatesSource) current() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return !self.left
+}
+
+func (self *testTemplatesSource) installState(ctx context.Context) (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.installs, self.installsErr
 }
 
 func (self *testTemplatesSource) templates(ctx context.Context) ([]byte, error) {
