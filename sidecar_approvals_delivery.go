@@ -15,9 +15,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Canonical action name returned by the verified approval renderer.
-const sidecarDeliveryReview = "delivery_review"
-
 // The proof remains private to the paired native control path. The public
 // item can be copied or edited by bindings without altering this evidence.
 type sidecarDeliveryCard struct {
@@ -26,6 +23,8 @@ type sidecarDeliveryCard struct {
 	decisions              []string
 	approval, device, run  sidecar.Id
 	channel, text, binding string
+	// the item's RequestSha256
+	request string
 	// the review's fields as the person read them, "" for none
 	review        string
 	approve, deny bool
@@ -47,7 +46,7 @@ func (self *SidecarApprovalItem) deliveryCard(run *Id, binding string, remote bo
 		if _, err := hex.DecodeString(binding); err == nil && eligible {
 			self.ReviewRunId = run
 			self.delivery = &sidecarDeliveryCard{approval: sidecar.Id(self.ApprovalId.id), device: sidecar.Id(self.SidecarId.id), run: sidecar.Id(run.id),
-				channel: self.Channel, text: self.Text, binding: binding, decisions: self.Decisions.getAll(), approve: approve, deny: deny}
+				channel: self.Channel, text: self.Text, binding: binding, request: self.RequestSha256, decisions: self.Decisions.getAll(), approve: approve, deny: deny}
 			return
 		}
 	}
@@ -105,7 +104,7 @@ func (self *sidecarDeliveryCard) matches(item *SidecarApprovalItem, decision str
 		item.ApprovalId == nil || item.SidecarId == nil || item.source != sidecarApprovalSourceRequest ||
 		item.Kind != SidecarApprovalKindRequest || item.Action != sidecarDeliveryReview || item.Template || item.Uses != 1 ||
 		item.Calendar != nil || item.Refused != "" || self.approval != sidecar.Id(item.ApprovalId.id) || self.device != sidecar.Id(item.SidecarId.id) ||
-		self.run != sidecar.Id(item.ReviewRunId.id) || self.channel != item.Channel || self.text != item.Text || self.binding != item.delivery.binding ||
+		self.run != sidecar.Id(item.ReviewRunId.id) || self.channel != item.Channel || self.text != item.Text || self.binding != item.delivery.binding || self.request != item.RequestSha256 ||
 		self.review != item.DeliveryReview.encoding() ||
 		!slices.Equal(self.decisions, item.Decisions.getAll()) || self.approve != item.Decisions.Contains(SidecarDecisionApprove) || self.deny != item.Decisions.Contains(SidecarDecisionDeny) {
 		return false
@@ -148,7 +147,8 @@ func (self *SidecarApprovals) decideDeliveryWithCtx(ctx context.Context, shown *
 	case errors.Is(err, sidecar.ErrSidecarActPending):
 		// signed and kept: its post goes again until it lands
 		return nil
-	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, errSidecarApprovalDecision):
+	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, errSidecarApprovalDecision),
+		sidecarApprovalsCodeOf(err) == SidecarCodeApprovalChanged:
 		return errSidecarDeliveryGone
 	}
 	return err
