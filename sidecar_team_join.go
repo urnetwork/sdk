@@ -46,9 +46,17 @@ func defaultSidecarTeamJoinsSettings() *sidecarTeamJoinsSettings {
 
 // One accepted invite: a credential, never logged.
 type sidecarTeamJoin struct {
-	NetworkId      string `json:"network_id"`
+	NetworkId string `json:"network_id"`
+	// The person who accepted it, as their sign-in names them, "" where it named none: another person who signs in to
+	// the team in this app has no use of it, since api refuses it for their device, and enrolls as they would without it.
+	UserId         string `json:"user_id,omitempty"`
 	Invite         string `json:"invite"`
 	AcceptedUnixMs int64  `json:"accepted_unix_ms"`
+}
+
+// Whether it is userId's for networkId. A sign-in that names nobody, on either side, is anyone's.
+func (self *sidecarTeamJoin) isFor(networkId connect.Id, userId string) bool {
+	return self.NetworkId == networkId.String() && (self.UserId == userId || self.UserId == "" || userId == "")
 }
 
 type sidecarTeamJoinsRecord struct {
@@ -91,11 +99,11 @@ func (self *Sidecar) teamJoins() *sidecarTeamJoins {
 	return self.remoteTeamJoins
 }
 
-// Keeps the link by which the person joined networkId until their device enrolls, in place of an earlier one.
-func (self *sidecarTeamJoins) keep(networkId connect.Id, invite string) error {
+// Keeps the link by which userId's person joined networkId until their device enrolls, in place of an earlier one.
+func (self *sidecarTeamJoins) keep(networkId connect.Id, userId string, invite string) error {
 	return self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
-		joins = append(withoutSidecarTeamJoin(joins, networkId), &sidecarTeamJoin{
-			NetworkId: networkId.String(), Invite: invite, AcceptedUnixMs: self.now().UnixMilli(),
+		joins = append(withoutSidecarTeamJoin(joins, networkId, userId), &sidecarTeamJoin{
+			NetworkId: networkId.String(), UserId: userId, Invite: invite, AcceptedUnixMs: self.now().UnixMilli(),
 		})
 		if extra := len(joins) - self.settings.MaxCount; 0 < extra {
 			joins = joins[extra:]
@@ -104,12 +112,12 @@ func (self *sidecarTeamJoins) keep(networkId connect.Id, invite string) error {
 	})
 }
 
-// The link by which the person joined networkId, "" for none.
-func (self *sidecarTeamJoins) inviteOf(networkId connect.Id) (string, error) {
+// The link by which userId's person joined networkId, "" for none.
+func (self *sidecarTeamJoins) inviteOf(networkId connect.Id, userId string) (string, error) {
 	invite := ""
 	err := self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
 		for _, join := range joins {
-			if join.NetworkId == networkId.String() {
+			if join.isFor(networkId, userId) {
 				invite = join.Invite
 			}
 		}
@@ -118,16 +126,16 @@ func (self *sidecarTeamJoins) inviteOf(networkId connect.Id) (string, error) {
 	return invite, err
 }
 
-// Erases networkId's link: its device is enrolled.
-func (self *sidecarTeamJoins) erase(networkId connect.Id) error {
+// Erases userId's link to networkId: their device is enrolled.
+func (self *sidecarTeamJoins) erase(networkId connect.Id, userId string) error {
 	return self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
-		return withoutSidecarTeamJoin(joins, networkId)
+		return withoutSidecarTeamJoin(joins, networkId, userId)
 	})
 }
 
-func withoutSidecarTeamJoin(joins []*sidecarTeamJoin, networkId connect.Id) []*sidecarTeamJoin {
+func withoutSidecarTeamJoin(joins []*sidecarTeamJoin, networkId connect.Id, userId string) []*sidecarTeamJoin {
 	return slices.DeleteFunc(joins, func(join *sidecarTeamJoin) bool {
-		return join.NetworkId == networkId.String()
+		return join.isFor(networkId, userId)
 	})
 }
 
@@ -189,14 +197,16 @@ func (self *Sidecar) teamJoinOf(deviceJwt string) (string, func(), error) {
 	if !ok || joins == nil {
 		return "", func() {}, nil
 	}
-	invite, err := joins.inviteOf(networkId)
+	_, userId, _ := networkCredentialIdentity(deviceJwt)
+	invite, err := joins.inviteOf(networkId, userId)
 	if err != nil {
 		return "", nil, err
 	}
 	return invite, func() {
 		if invite != "" {
-			// one the store would not erase now ends with its keep time, and joins nothing again: a device joins once
-			joins.erase(networkId)
+			// one the store would not erase now goes at the next DeviceAdmission, and joins nothing again: a device joins
+			// once
+			joins.erase(networkId, userId)
 		}
 	}, nil
 }
@@ -252,6 +262,19 @@ func (self *sidecarTeamNoCore) deviceAdmission(ctx context.Context) (*sidecarTea
 	return nil, errSidecarTeamNoCore
 }
 
+// Erases the link by which the person joined this device's own team, where an app that stopped between the device's
+// enrollment and the erasure left it. Best effort: the next call tries again.
+func (self *SidecarTeam) dropJoin() {
+	networkId, ok := self.core.networkId()
+	if !ok || self.owner == nil {
+		return
+	}
+	if joins := self.owner.teamJoins(); joins != nil {
+		_, userId, _ := networkCredentialIdentity(self.currentApiNetworkCredential())
+		joins.erase(networkId, userId)
+	}
+}
+
 // DeviceAdmission's answer.
 type sidecarTeamAdmissionAnswer struct {
 	sidecarTeamRefusal
@@ -259,7 +282,7 @@ type sidecarTeamAdmissionAnswer struct {
 }
 
 // Whether this device is in the team, and while it waits the safety number its person compares with what whoever lets
-// it in is shown. Reads only.
+// it in is shown. Signs and sends nothing.
 func (self *SidecarTeam) DeviceAdmission() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		answer := &sidecarTeamAdmissionAnswer{}
@@ -270,6 +293,7 @@ func (self *SidecarTeam) DeviceAdmission() (string, error) {
 			return self.answer(answer, self.coreRefusal(err))
 		}
 		answer.sidecarTeamAdmission = *admission
+		self.dropJoin()
 		// a read changes nothing, so it tells no listener
 		answer.Ok = true
 		return sidecarTeamJson(answer)

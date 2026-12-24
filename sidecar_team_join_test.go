@@ -176,14 +176,14 @@ func TestAcceptedInvitesAreKeptNoLongerThanNeeded(t *testing.T) {
 	expect := func(what string, wants ...string) {
 		t.Helper()
 		for i, want := range wants {
-			if invite, err := joins.inviteOf(networkIds[i]); err != nil || invite != want {
+			if invite, err := joins.inviteOf(networkIds[i], credentialTestUserId); err != nil || invite != want {
 				t.Errorf("%s: network %d holds %q, not %q: %v", what, i, invite, want, err)
 			}
 		}
 	}
 	keep := func(i int, invite string) {
 		t.Helper()
-		if err := joins.keep(networkIds[i], invite); err != nil {
+		if err := joins.keep(networkIds[i], credentialTestUserId, invite); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -197,7 +197,7 @@ func TestAcceptedInvitesAreKeptNoLongerThanNeeded(t *testing.T) {
 	expect("the newest two", "", "second", "third")
 	now = now.Add(29*24*time.Hour + time.Minute)
 	expect("the older one's time is over", "", "", "third")
-	if err := joins.erase(networkIds[2]); err != nil {
+	if err := joins.erase(networkIds[2], credentialTestUserId); err != nil {
 		t.Fatal(err)
 	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
@@ -206,10 +206,10 @@ func TestAcceptedInvitesAreKeptNoLongerThanNeeded(t *testing.T) {
 
 	for mode, want := range map[string]error{testKeyStoreLocked: sidecar.ErrSidecarStoreLocked, testKeyStoreFailed: sidecar.ErrSidecarStoreFailed} {
 		keyStore.setMode(mode)
-		if _, err := joins.inviteOf(networkIds[0]); !errors.Is(err, want) {
+		if _, err := joins.inviteOf(networkIds[0], credentialTestUserId); !errors.Is(err, want) {
 			t.Errorf("a store that is %s: %v", mode, err)
 		}
-		if err := joins.keep(networkIds[0], "lost"); !errors.Is(err, want) {
+		if err := joins.keep(networkIds[0], credentialTestUserId, "lost"); !errors.Is(err, want) {
 			t.Errorf("a store that is %s kept one: %v", mode, err)
 		}
 	}
@@ -218,6 +218,34 @@ func TestAcceptedInvitesAreKeptNoLongerThanNeeded(t *testing.T) {
 	expect("an unreadable record", "")
 	keep(0, "after")
 	expect("a new record", "after")
+}
+
+// Two people who use one app each hold their own link to the same Team, and neither's device joins by the other's,
+// which api would refuse it for. A sign-in that names nobody takes whichever is there.
+func TestAcceptedInvitesAreTheirPersonsAlone(t *testing.T) {
+	const otherUserId = "00000000-0000-0000-0000-00000000b002"
+	joins := newSidecarTeamJoins(newSidecarKeyStoreAdapter(newTestSidecarKeyStore()), defaultSidecarTeamJoinsSettings())
+	networkId := connect.NewId()
+	expect := func(what string, wants map[string]string) {
+		t.Helper()
+		for userId, want := range wants {
+			if invite, err := joins.inviteOf(networkId, userId); err != nil || invite != want {
+				t.Errorf("%s: %q holds %q, not %q: %v", what, userId, invite, want, err)
+			}
+		}
+	}
+	if err := joins.keep(networkId, credentialTestUserId, "hers"); err != nil {
+		t.Fatal(err)
+	}
+	expect("one accepted", map[string]string{credentialTestUserId: "hers", otherUserId: "", "": "hers"})
+	if err := joins.keep(networkId, otherUserId, "his"); err != nil {
+		t.Fatal(err)
+	}
+	expect("both accepted", map[string]string{credentialTestUserId: "hers", otherUserId: "his"})
+	if err := joins.erase(networkId, credentialTestUserId); err != nil {
+		t.Fatal(err)
+	}
+	expect("hers joined", map[string]string{credentialTestUserId: "", otherUserId: "his"})
 }
 
 // An app over a daemon gives its own store: the daemon's pairing carries the invite the person accepted, which stays
@@ -238,7 +266,7 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 	if !ok {
 		t.Fatal("the device's token names no network")
 	}
-	if err := remote.teamJoins().keep(networkId, link); err != nil {
+	if err := remote.teamJoins().keep(networkId, credentialTestUserId, link); err != nil {
 		t.Fatal(err)
 	}
 	invites := func() []string {
@@ -268,7 +296,7 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.Is(err, errSidecarRemotePairRefused) {
 		t.Fatalf("a refusal repeating the invite: %v", err)
 	}
-	if invite, err := remote.teamJoins().inviteOf(networkId); err != nil || invite != link {
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
 		t.Fatalf("a refused pairing lost the invite: %v", err)
 	}
 	answer(nil)
@@ -294,9 +322,16 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 		}
 		return map[string]any{"network_id": daemon.networkId.String(), "waiting": true, "safety_number": number}, nil, true
 	})
+	// the link an app that stopped right after the pairing would have left, to the team the daemon is in
+	if err := remote.teamJoins().keep(connect.Id(daemon.networkId), credentialTestUserId, link); err != nil {
+		t.Fatal(err)
+	}
 	shown := teamTestAnswerOf(t)(remote.Team().DeviceAdmission())
 	if shown["ok"] != true || shown["waiting"] != true || shown["admitted"] != false || shown["safety_number"] != number {
 		t.Errorf("the waiting device reads %v", shown)
+	}
+	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
+		t.Errorf("a paired device's link is still kept: %d", status)
 	}
 }
 

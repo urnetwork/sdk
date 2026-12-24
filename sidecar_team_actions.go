@@ -701,7 +701,8 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 	})
 }
 
-// Keeps the link the person joined networkId by for that network's EnrollWithDevice, and says whether it did.
+// Keeps the link the person of this Team()'s sign-in joined networkId by for that network's EnrollWithDevice, and says
+// whether it did.
 func (self *SidecarTeam) keepJoin(networkId *Id, link string) bool {
 	if networkId == nil || self.owner == nil {
 		return false
@@ -711,7 +712,8 @@ func (self *SidecarTeam) keepJoin(networkId *Id, link string) bool {
 		return false
 	}
 	joins := self.owner.teamJoins()
-	return joins != nil && joins.keep(networkId.toConnectId(), link) == nil
+	_, userId, _ := networkCredentialIdentity(self.currentApiNetworkCredential())
+	return joins != nil && joins.keep(networkId.toConnectId(), userId, link) == nil
 }
 
 // PlanRemoveMember's answer.
