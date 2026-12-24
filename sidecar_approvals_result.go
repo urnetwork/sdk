@@ -198,25 +198,6 @@ func (self *sidecarDeviceRefusalError) Error() string {
 	return self.code
 }
 
-// The member's devices as the core lists them.
-func sidecarDevicesOf(memberDevices []sidecar.MemberDevice) []*SidecarDevice {
-	devices := []*SidecarDevice{}
-	for _, memberDevice := range memberDevices {
-		devices = append(devices, &SidecarDevice{
-			SidecarId:        newId([16]byte(memberDevice.SidecarId)),
-			Name:             memberDevice.Name,
-			This:             memberDevice.This,
-			ReadOnly:         memberDevice.ReadOnly,
-			Ephemeral:        memberDevice.Ephemeral,
-			CanApprove:       memberDevice.CanApprove,
-			State:            memberDevice.State,
-			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
-			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
-		})
-	}
-	return devices
-}
-
 // The core's plan of a revocation, as a person reads it.
 func sidecarRevokePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
 	bound := &SidecarRevokePlan{

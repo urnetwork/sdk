@@ -144,11 +144,11 @@ func (self *pageControllers) putFile(raw []byte, file js.Value) []byte {
 		if self == nil {
 			return "", errPageView
 		}
-		identity, ok := self.admitted()
+		identity, ok := self.standing(self.admitted)
 		if !ok {
 			return "", errPageView
 		}
-		owner, ok := self.ownerOf(identity)
+		owner, ok := self.ownerOf(self.admitted, identity)
 		if !ok {
 			return "", errPageView
 		}
@@ -171,13 +171,13 @@ func (self *pageControllers) takeFile(raw []byte) ([]byte, js.Value) {
 		if self == nil {
 			return nil, errPageView
 		}
-		if _, ok := self.admitted(); !ok {
+		if _, ok := self.standing(self.admitted); !ok {
 			return nil, errPageView
 		}
 		owner := func() *sdk.Sidecar {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
-			return self.owner
+			return self.admitted.owner
 		}()
 		if owner == nil {
 			return nil, sdk.ErrPageFile

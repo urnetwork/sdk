@@ -61,6 +61,8 @@ func (self pageControllerListener) MailSearchChanged() { self() }
 
 func (self pageControllerListener) MemoryChanged() { self() }
 
+func (self pageControllerListener) MentorChanged() { self() }
+
 func (self pageControllerListener) ModelPickerViewChanged() { self() }
 
 func (self pageControllerListener) ModelSettingsViewChanged() { self() }
@@ -84,6 +86,8 @@ func (self pageControllerListener) ProgramImportChanged() { self() }
 func (self pageControllerListener) ProgramScheduleChanged() { self() }
 
 func (self pageControllerListener) ProgramsChanged() { self() }
+
+func (self pageControllerListener) ReviewerChanged() { self() }
 
 func (self pageControllerListener) RunDeadlineChanged() { self() }
 
@@ -205,6 +209,84 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Save(args.text("revision"))
 					case "setDraft":
 						controller.SetDraft(args.text("text"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"agentMentor": {
+		params: pageControllerParams{{"agent_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":    nil,
+			"choose":  {{"revision", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"refresh": nil,
+			"save":    {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentMentorViewController(nil, args.text("agent_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.integer("revision"), args.text("model"))
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"agentReviewer": {
+		params: pageControllerParams{{"agent", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":    nil,
+			"choose":  {{"model", pageControllerArgText}},
+			"refresh": nil,
+			"save":    {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentReviewerViewController(nil, args.text("agent"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("model"))
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save(args.integer("review_version"))
 					}
 					return nil, nil
 				},
@@ -1478,6 +1560,43 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"mentor": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":    nil,
+			"choose":  {{"revision", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"refresh": nil,
+			"save":    {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMentorViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.integer("revision"), args.text("model"))
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"modelPicker": {
 		params: pageControllerParams{{"use", pageControllerArgText}, {"task", pageControllerArgText}, {"program_id", pageControllerArgText}, {"program_version", pageControllerArgText}, {"pick", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
@@ -2062,6 +2181,45 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"programReviewer": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":    nil,
+			"choose":  {{"model", pageControllerArgText}},
+			"refresh": nil,
+			"save":    {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramReviewerViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("model"))
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"programSchedule": {
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
@@ -2279,6 +2437,43 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetSearch(args.text("search"))
 					case "stopProgram":
 						controller.StopProgram(args.text("program_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"reviewer": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":    nil,
+			"choose":  {{"model", pageControllerArgText}},
+			"refresh": nil,
+			"save":    {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenReviewerViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("model"))
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save(args.integer("review_version"))
 					}
 					return nil, nil
 				},
@@ -3159,6 +3354,45 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateReviewer": {
+		params: pageControllerParams{{"model", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":    nil,
+			"choose":  {{"model", pageControllerArgText}},
+			"refresh": nil,
+			"save":    {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateReviewerViewController(nil, args.text("model"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("model"))
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save(args.integer("review_version"))
 					}
 					return nil, nil
 				},

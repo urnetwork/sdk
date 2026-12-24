@@ -62,19 +62,6 @@ func (self *sidecarHarnessThreadSource) answerDevices(ctx context.Context) sidec
 	return sidecarOwnerAnswerDevices(ctx, self.owner)
 }
 
-// The names of the devices that can answer what waits in owner's runs.
-func sidecarOwnerAnswerDevices(ctx context.Context, owner *Sidecar) sidecarAnswerDevices {
-	approvals := owner.GetApprovals()
-	if approvals == nil {
-		return sidecarAnswerDevices{}
-	}
-	devices, err := approvals.backend.devices(ctx)
-	if err != nil {
-		return sidecarAnswerDevices{}
-	}
-	return sidecarAnswerDevicesOf(devices, nil)
-}
-
 var errSidecarThreadUnavailable = &sidecarReadError{state: SidecarReadUnavailable}
 
 func (self *sidecarHarnessThreadSource) open(ctx context.Context, agentId string, runId string) (*sidecarThreadStart, func(), error) {

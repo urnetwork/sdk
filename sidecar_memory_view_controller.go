@@ -131,6 +131,9 @@ type SidecarMemorySnapshot struct {
 	FailedAct    string `json:"failed_act"`
 	FailedKey    string `json:"failed_key"`
 	FailedReason string `json:"failed_reason"`
+	// this build only reads the memory (ur.io's page), so CanAct is never true: show no act,
+	// and say where it is changed
+	ChangeElsewhere bool `json:"change_elsewhere"`
 	// newest first
 	List *SidecarListWindow    `json:"list"`
 	Rows *SidecarMemoryRowList `json:"rows"`
@@ -206,6 +209,8 @@ type sidecarMemoryState struct {
 	failedAct    string
 	failedKey    string
 	failedReason string
+	// no act is sent (sidecarMemberFilesReadOnly)
+	readOnly bool
 }
 
 // The memory page's controller. Safe for concurrent use.
@@ -224,6 +229,7 @@ func (self *Sidecar) OpenMemoryViewController(api *Api) *SidecarMemoryViewContro
 		self.ctx,
 		newSidecarViewMember(self, api),
 		newSidecarMemorySource(self),
+		sidecarMemberFilesReadOnly,
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
@@ -233,6 +239,7 @@ func newSidecarMemoryViewController(
 	ownerCtx context.Context,
 	member sidecarViewMember,
 	source sidecarMemorySource,
+	readOnly bool,
 	settings *sidecarViewSettings,
 	listSettings *sidecarListSettings,
 ) *SidecarMemoryViewController {
@@ -240,7 +247,7 @@ func newSidecarMemoryViewController(
 		source: source,
 		pages:  &sidecarMemoryPages{source: source},
 	}
-	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarMemoryState{}, sidecarViewHooks[sidecarMemoryState]{
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarMemoryState{readOnly: readOnly}, sidecarViewHooks[sidecarMemoryState]{
 		member: member,
 		left: func(state *sidecarMemoryState) {
 			state.read.hidden = SidecarReadNotAllowed
@@ -312,6 +319,7 @@ func (self *SidecarMemoryViewController) GetSnapshotSince(version int64) *Sideca
 		FailedAct:       state.failedAct,
 		FailedKey:       state.failedKey,
 		FailedReason:    state.failedReason,
+		ChangeElsewhere: state.readOnly,
 		List:            sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:            rows,
 	}
@@ -460,7 +468,7 @@ func (self *SidecarMemoryViewController) beginRow(id string, key string, version
 }
 
 func (self *sidecarMemoryState) canAct() bool {
-	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.noVault
+	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.noVault && !self.readOnly
 }
 
 // Sends an act, one at a time: a second one while the first is under way does
