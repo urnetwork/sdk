@@ -334,6 +334,10 @@ const (
 type sidecarControlError struct {
 	Code    int
 	Message string
+	// a fixed id for what an app words itself, "" for none
+	Reason string
+	// the device the reason is about, by its id, "" for none
+	HolderId string
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.

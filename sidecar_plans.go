@@ -501,6 +501,11 @@ func sidecarPlanControlError(err error) error {
 	}
 	var control *sidecarControlError
 	if errors.As(err, &control) {
+		if sidecarVaultWaiting(err) != "" {
+			// a fixed reason: the vault that keeps the plans, or its store, can't be
+			// used now, which refuses nothing
+			return err
+		}
 		for _, told := range sidecarPlanControlErrors {
 			if control.Message == told.Error() {
 				return told
