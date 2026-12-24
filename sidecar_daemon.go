@@ -21,8 +21,7 @@
 //	start      through this app's own ur (`ur app-daemon`, sidecar_daemon_host.go), which starts the person's installed
 //	           unit where there is one and never a second daemon. At most StartMaxCount times in a row for a daemon that
 //	           does not stay up; then Retry. An app in a macOS sandbox starts none itself: SidecarDaemonStarter
-//	actions    Restart and Pair run only while the snapshot names them, one at a time. A locked daemon is opened by
-//	           `ur unlock` at the person's own terminal: a remote app takes no pass for it (§18.5's Unlock)
+//	actions    Restart, Pair and Unlock (sidecar_daemon_unlock.go) run only while the snapshot names them, one at a time
 //	background the person's switch over what starts the daemon at their sign-in (sidecar_daemon_background.go)
 //
 // Reasons, actions and errors are ids. The token a pairing mints goes to the daemon alone and into no snapshot.
@@ -70,7 +69,7 @@ const (
 	SidecarDaemonReasonRefused = "refused"
 	// The daemon runs and could open no sidecar.
 	SidecarDaemonReasonNoSidecar = "no_sidecar"
-	// A pass locks the daemon's keys.
+	// The daemon's keys are locked. PassNeeded says whether it takes a pass to open them.
 	SidecarDaemonReasonLocked = "locked"
 	// The daemon does not hold this network.
 	SidecarDaemonReasonNotPaired = "not_paired"
@@ -84,8 +83,8 @@ const (
 	SidecarDaemonReasonFailed = "failed"
 )
 
-// SidecarDaemonSnapshot.Action: the one thing the person can do, "" for none. The app has a call for retry, restart and
-// pair; the others it only says. Busy names restart, pair, start, background or other.
+// SidecarDaemonSnapshot.Action: the one thing the person can do, "" for none. The app has a call for retry, restart, pair
+// and unlock; the others it only says. Busy names restart, pair, unlock, unlock_dialog, start, background or other.
 const (
 	SidecarDaemonActionRetry     = "retry"
 	SidecarDaemonActionSignIn    = "sign_in"
@@ -94,8 +93,7 @@ const (
 	SidecarDaemonActionUpdateApp = "update_app"
 	SidecarDaemonActionRestart   = "restart"
 	SidecarDaemonActionPair      = "pair"
-	// `ur unlock` at the person's own terminal.
-	SidecarDaemonActionUnlock = "unlock"
+	SidecarDaemonActionUnlock    = "unlock"
 	// Busy alone: the app starts the daemon itself.
 	SidecarDaemonActionStart = "start"
 	// Busy alone: what somebody pressed runs on, and another person is signed in now. They read no more than that this
@@ -151,6 +149,14 @@ type SidecarDaemonSnapshot struct {
 	Busy string `json:"busy"`
 	// Why the last action failed. Another action clears it.
 	ActionError string `json:"action_error"`
+	// With Reason locked: which store holds ur's key, as ur status names it: key_file for a file of ur's own.
+	KeyStore string `json:"key_store"`
+	// With Reason locked: what keeps ur from that store, one of SidecarDaemonKeyStoreWait's, "" for nothing.
+	KeyStoreWait string `json:"key_store_wait"`
+	// With Reason locked: the key store could not open the keychain, and a pass would. The page asks for it, for Unlock.
+	PassNeeded bool `json:"pass_needed"`
+	// With PassNeeded: how many seconds no pass is taken, after too many wrong ones, as this snapshot was made. 0 for none.
+	RetryAfterSeconds int64 `json:"retry_after_seconds"`
 	// Rises with every Sidecar handed out: controllers of the one before are to be opened again.
 	Generation int64 `json:"generation"`
 	// This build's release, and the daemon's as it last answered.
@@ -192,6 +198,8 @@ type sidecarDaemonTuning struct {
 	// The bounds of the actions. A daemon reads that it is to restart within its WatchInterval, a minute.
 	PairTimeout    time.Duration
 	RestartTimeout time.Duration
+	// Past the two minutes that the key store's own dialog waits for the person.
+	UnlockTimeout time.Duration
 }
 
 func defaultSidecarDaemonTuning() *sidecarDaemonTuning {
@@ -205,6 +213,7 @@ func defaultSidecarDaemonTuning() *sidecarDaemonTuning {
 		StartSettleTimeout: time.Minute,
 		PairTimeout:        2 * time.Minute,
 		RestartTimeout:     3 * time.Minute,
+		UnlockTimeout:      2*time.Minute + 30*time.Second,
 	}
 }
 
@@ -236,6 +245,8 @@ type sidecarDaemonHost interface {
 	version() string
 	// Why a dial or a call failed: a reason id, and the daemon's release where it named one.
 	reasonOf(err error) (reason string, daemonVersion string)
+	// The error id of a daemon's refusal to unlock.
+	unlockErrorOf(err error) string
 	// Whether this app may start a program that outlives it, which a sandboxed one may not.
 	canStart() bool
 	// The ur this app starts, "" for none, and a stamp that changes when its file does.
@@ -291,6 +302,8 @@ type sidecarDaemonLook struct {
 	pending bool
 	// a daemon was just started: look at once
 	again bool
+	// how a locked keychain stands
+	lock sidecarDaemonLock
 }
 
 // See the file's comment. Safe for concurrent use; every method returns at once.
@@ -709,7 +722,12 @@ func (self *SidecarDaemon) run() {
 		} else {
 			wait = min(2*wait, self.tuning.LookMaxInterval)
 		}
-		timer := time.NewTimer(max(wait, self.tuning.LookMinInterval))
+		next := max(wait, self.tuning.LookMinInterval)
+		if retryAfter := time.Duration(look.lock.retryAfterSeconds) * time.Second; 0 < retryAfter {
+			// the page's button comes back when a pass is taken again
+			next = min(next, retryAfter)
+		}
+		timer := time.NewTimer(next)
 		select {
 		case <-self.ctx.Done():
 		case <-self.wake:
@@ -875,6 +893,7 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		return look
 	case look.reason == SidecarDaemonReasonLocked:
 		// one that names nobody while it is locked waits to be opened
+		look.lock = sidecarDaemonLockOf(status)
 		return look
 	case look.reason == SidecarDaemonReasonRevoked, look.reason == SidecarDaemonReasonKeystoreLost:
 		return look
@@ -1175,6 +1194,7 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 			// one that crossed a change is read again: SetBackground looks once more after it
 			snapshot.Background = *look.background
 		}
+		look.lock.show(snapshot)
 		if self.attached != nil && !self.attached.stays(identity, look) {
 			ended = self.attached.owner
 			self.attached = nil

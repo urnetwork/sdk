@@ -265,7 +265,12 @@ func TestSidecarDaemonLooksQuietly(t *testing.T) {
 		}
 	}
 	looks(1)
-	test.api.SetByJwt(testingNetworkMenuClientToken(t, NewId()))
+	networkId, _ := credentialNetworkId(test.api.GetByJwt())
+	userId, err := ParseId(credentialTestUserId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	test.api.SetByJwt(testingSidecarPersonToken(t, networkId, NewId(), testingSidecarMember{userId: userId}))
 	looks(1)
 	test.hold.Retry()
 	test.eventually("a look of the person's", func() bool {
