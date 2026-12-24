@@ -36,6 +36,13 @@ package sdk
 // resolver says does not exist, or a certificate that is not URnetwork's.
 // One timeout, or a burst of calls cut by the same blip, raises nothing.
 //
+// A prompt that the person closed stays closed (NoteCantReachClosed): the app is
+// used without a connection too, and its regular calls fail every minute then.
+// Failed calls, a text that settles it alone included, raise it again only
+// once URnetwork has answered a call since, or for a sign-in the person starts
+// (noteCantReachSignIn). A connect they press speaks through the second
+// signal, which a Close doesn't touch.
+//
 // The api rule's state is the process's, as the prompt is: every app asks
 // through these package functions, and an app process shows one prompt. The
 // sdk's api request seams report each answer (noteCantReachApiResult).
@@ -109,9 +116,25 @@ var cantReachImmediateMarkers = []string{
 // is too. An empty text is no failure.
 //
 // Apps call it once per failed call, and a failure it does not raise the
-// prompt for still counts toward the next one.
+// prompt for still counts toward the next one. After NoteCantReachClosed it is
+// false until URnetwork answers or the person signs in.
 func IsCantReachError(errorMessage string) bool {
 	return processCantReach.apiFailure(errorMessage, time.Now())
+}
+
+// NoteCantReachClosed says that the person closed the prompt: failed calls
+// don't raise it again until URnetwork has answered a call, or the person
+// signs in. Apps call it for the person's own Close only, not where a sign-in
+// that landed, a connection that reached URnetwork or the opened picker takes
+// the prompt away.
+func NoteCantReachClosed() {
+	processCantReach.promptClosed()
+}
+
+// Reports that the person started a sign-in. Every sign-in call of Api reports
+// it, a new network's and an auth code's included.
+func noteCantReachSignIn() {
+	processCantReach.signInStarted()
 }
 
 // The apps' own transport failures, which they pass to IsCantReachError so the
@@ -251,6 +274,8 @@ type cantReachRule struct {
 	// the times of the failures since the last answer, oldest first, within
 	// ApiFailureWindow of the latest
 	failureTimes []time.Time
+	// the person closed the prompt: failures still count, and raise nothing
+	closed bool
 }
 
 func newCantReachRule(settings *cantReachSettings) *cantReachRule {
@@ -283,17 +308,36 @@ func (self *cantReachRule) apiFailure(errorMessage string, now time.Time) bool {
 		failureTimes = failureTimes[len(failureTimes)-1:]
 	}
 	self.failureTimes = failureTimes
+	if self.closed {
+		return false
+	}
 	if immediate || self.settings.ApiFailureHold <= 0 {
 		return true
 	}
 	return self.settings.ApiFailureHold <= now.Sub(failureTimes[0])
 }
 
-// Ends the failures so far: URnetwork answered a call.
+// Ends the failures so far, and a Close with them: URnetwork answered a call.
 func (self *cantReachRule) apiAnswer() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.failureTimes = nil
+	self.closed = false
+}
+
+// The person closed the prompt.
+func (self *cantReachRule) promptClosed() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.closed = true
+}
+
+// The person started a sign-in, whose failure they want to hear about. The
+// failures so far still count toward the hold.
+func (self *cantReachRule) signInStarted() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.closed = false
 }
 
 // Reports one api request's result to the process's rule: a result or an

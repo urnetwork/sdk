@@ -25,7 +25,7 @@ func (self *Sidecar) OpenMailInboxEditViewController(api *Api) *SidecarMailInbox
 func (self *sidecarMailOwnerSource) deleteInbox(ctx context.Context, address string) error {
 	book, err := self.readBook(ctx)
 	if err != nil {
-		return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err)}
+		return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err), cause: err}
 	}
 	inbox := book.ownInbox(address)
 	localPart, _, ok := strings.Cut(address, "@")

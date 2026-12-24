@@ -70,14 +70,14 @@ func (self *Sidecar) getPendingForMemberWithApi(api *Api, expectedNetworkId stri
 			return nil, errSidecarPendingApprovalsChanged
 		}
 		if err != nil || scope.NetworkId() != networkId {
-			return nil, errSidecarPendingApprovalsUnavailable
+			return nil, sidecarFixedError(errSidecarPendingApprovalsUnavailable, err)
 		}
 		pending, err := scope.ReadPendingApprovals(ctx, signIn.current)
 		if errors.Is(err, sidecar.ErrMemberTeamScopeRefused) {
 			return nil, errSidecarPendingApprovalsChanged
 		}
 		if err != nil {
-			return nil, errSidecarPendingApprovalsUnavailable
+			return nil, sidecarFixedError(errSidecarPendingApprovalsUnavailable, err)
 		}
 		review := &sidecarPendingApprovalsReview{signIn: signIn, pending: pending}
 		review.encoded, err = encodeSidecarPendingApprovals(ctx, review.current, sidecarPendingApprovalsPresentationOf(pending))
@@ -120,7 +120,7 @@ func openSidecarRemotePendingApprovals(ctx context.Context, signIn *sidecarDiscl
 		return nil, err
 	}
 	if err != nil {
-		return nil, errSidecarPendingApprovalsUnavailable
+		return nil, sidecarFixedError(errSidecarPendingApprovalsUnavailable, err)
 	}
 	opened.reviewId = reply.Review
 	encoded, err := encodeSidecarPendingApprovals(ctx, signIn.current, sidecarPendingApprovalsPresentationOf(&sidecar.MemberPendingApprovals{

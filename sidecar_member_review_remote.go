@@ -120,8 +120,11 @@ func (self *sidecarRemoteReview) read(ctx context.Context, method string, params
 	if errors.Is(err, errSidecarRemoteNoMethod) {
 		return err
 	}
-	if errors.Is(err, errSidecarDisclosureSignInChanged) || errors.Is(err, sidecar.ErrMemberReviewChanged) || sidecarRemoteRefused(err) {
+	if errors.Is(err, errSidecarDisclosureSignInChanged) || errors.Is(err, sidecar.ErrMemberReviewChanged) {
 		return ended
+	}
+	if sidecarRemoteRefused(err) {
+		return sidecarFixedError(ended, err)
 	}
 	return err
 }

@@ -47,6 +47,16 @@ func (self *Sidecar) harnessWork(agentId string, runId string) (*SidecarHarnessW
 	return harness.Work(agentId, runId)
 }
 
+// The events of an agent of another harness, by the open thread that shows it, nil for
+// none. It opens no harness.
+func (self *Sidecar) harnessLinkLog(agentId string) *sidecar.HarnessLinkLog {
+	harness := self.botHarness()
+	if harness == nil {
+		return nil
+	}
+	return harness.management().threadLogOf(agentId)
+}
+
 // One run's work in the daemon.
 type sidecarHarnessWorkRemote struct {
 	backend  sidecarBackend

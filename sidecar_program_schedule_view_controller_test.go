@@ -487,6 +487,26 @@ func TestProgramScheduleAFailedActIsNotRepeated(t *testing.T) {
 	})
 }
 
+// A save that failed because the storage is moving says so, with the device it waits
+// for, until the person asks again.
+func TestProgramScheduleNamesTheDeviceTheStorageWaitsFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestReviewSource()
+		source.actErr = &sidecarStorageDeviceError{err: &sidecarControlError{Reason: SidecarStorageSwitchingWaits}, name: "Studio"}
+		app := newTestReviewApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		app.review()
+		app.vc.Act(app.acceptAll().Review.Version)
+		review := app.settle().Review
+		connect.AssertEqual(t, []string{SidecarReviewStageForm, SidecarStorageSwitchingWaits, "Studio"}, []string{review.Stage, review.Problem, review.ProblemDeviceName})
+		app.review()
+		review = app.settle().Review
+		connect.AssertEqual(t, []string{SidecarReviewStageReview, "", ""}, []string{review.Stage, review.Problem, review.ProblemDeviceName})
+	})
+}
+
 // A schedule that waits for another device is asked after with the same review
 // until it is filed; a hidden sheet does not ask.
 func TestProgramScheduleWaitsForTheOtherDevice(t *testing.T) {
@@ -629,7 +649,21 @@ func TestProgramRunnersSayWhyTheyCannotRun(t *testing.T) {
 	} {
 		device.SidecarId = id
 		device.Name = "studio\u202e"
-		runner := newSidecarProgramRunner(device)
+		runner := newSidecarProgramRunner(device, false)
 		connect.AssertEqual(t, []string{unfit, "studio", id.IdStr}, []string{runner.Unfit, runner.Name, runner.Key})
+		connect.AssertEqual(t, device.This, runner.This)
+	}
+
+	// a computer's own daemon runs it, unless the device is unfit for another reason
+	for unfit, device := range map[string]*SidecarDevice{
+		SidecarRunnerFits:      {State: SidecarDeviceLive, This: true},
+		SidecarRunnerReadOnly:  {State: SidecarDeviceLive, This: true, ReadOnly: true},
+		SidecarRunnerTemporary: {State: SidecarDeviceLive, This: true, Ephemeral: true},
+		SidecarRunnerNotLive:   {State: SidecarDeviceParked, This: true},
+	} {
+		device.SidecarId = id
+		runner := newSidecarProgramRunner(device, true)
+		connect.AssertEqual(t, unfit, runner.Unfit)
+		connect.AssertEqual(t, true, runner.This)
 	}
 }

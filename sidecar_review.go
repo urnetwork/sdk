@@ -52,6 +52,7 @@ const (
 	// nobody can do it yet, on any device, as SidecarInstallNotYet says. Another
 	// review would say the same, so none is offered
 	SidecarReviewProblemNotYet = "not_yet"
+	// and a SidecarVault* value, while there is nowhere to keep what the act makes
 )
 
 var (
@@ -109,6 +110,9 @@ type SidecarReview struct {
 	// a SidecarReviewStage* and a SidecarReviewProblem* value
 	Stage   string `json:"stage"`
 	Problem string `json:"problem"`
+	// the device Problem is about, by its name; "" for none, and for one with no
+	// name that can be read
+	ProblemDeviceName string `json:"problem_device_name"`
 	// a review or an act is on its way
 	Reviewing bool `json:"reviewing"`
 	Acting    bool `json:"acting"`
@@ -216,11 +220,13 @@ func (self *sidecarHeldReview[R]) setTexts(texts []*SidecarDisclosureText) {
 // The part of a screen's state that is its review. Immutable.
 type sidecarReviewState[R any] struct {
 	// "" for the form
-	stage       string
-	problem     string
-	reviewing   bool
-	acting      bool
-	textsUnread bool
+	stage   string
+	problem string
+	// see SidecarReview.ProblemDeviceName
+	problemDeviceName string
+	reviewing         bool
+	acting            bool
+	textsUnread       bool
 
 	// the review shown, 0 and nil for none
 	version         int64
@@ -233,7 +239,7 @@ type sidecarReviewState[R any] struct {
 // whether nothing but the asks is missing for the act.
 func (self *sidecarReviewState[R]) snapshot(whole bool, ready bool) *SidecarReview {
 	review := &SidecarReview{
-		Version: self.version, Stage: self.stage, Problem: self.problem, Reviewing: self.reviewing, Acting: self.acting,
+		Version: self.version, Stage: self.stage, Problem: self.problem, ProblemDeviceName: self.problemDeviceName, Reviewing: self.reviewing, Acting: self.acting,
 		ExpiresAtMillis: self.expiresAtMillis, Asks: NewSidecarReviewAskList(), TextsUnread: self.textsUnread,
 	}
 	if review.Stage == "" {
@@ -336,7 +342,7 @@ func (self *sidecarReviewer[S, R]) ask() {
 	}
 	self.change(func(state *sidecarReviewState[R]) {
 		state.reviewing = true
-		state.problem = ""
+		state.problem, state.problemDeviceName = "", ""
 	})
 	type answer struct {
 		review *sidecarHeldReview[R]
@@ -355,7 +361,7 @@ func (self *sidecarReviewer[S, R]) ask() {
 		return answer, nil
 	}, func(answer *answer, err error) {
 		if err != nil {
-			self.giveUp(sidecarReviewProblem(err, SidecarReviewProblemRefused))
+			self.fail(err, SidecarReviewProblemRefused)
 			if self.reviewed != nil {
 				self.reviewed(nil, err)
 			}
@@ -391,6 +397,8 @@ func sidecarReviewProblem(err error, problem string) string {
 		return SidecarReviewProblemExpired
 	case errors.Is(err, errSidecarViewLeft):
 		return SidecarReviewProblemNotAllowed
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarReviewProblemOffline
 	case !errors.As(err, &readError):
@@ -462,13 +470,22 @@ func (self *sidecarReviewer[S, R]) back() {
 
 // Gives the review up, and what was asked for: the form stands.
 func (self *sidecarReviewer[S, R]) giveUp(problem string) {
+	self.giveUpFor(problem, "")
+}
+
+// Gives it up for err, which is problem where nothing else is known of it.
+func (self *sidecarReviewer[S, R]) fail(err error, problem string) {
+	self.giveUpFor(sidecarReviewProblem(err, problem), sidecarStorageDeviceName(err))
+}
+
+func (self *sidecarReviewer[S, R]) giveUpFor(problem string, deviceName string) {
 	self.held = nil
 	self.reviews.drop()
 	self.texts.drop()
 	self.expiries.drop()
 	self.waits.drop()
 	self.change(func(state *sidecarReviewState[R]) {
-		*state = sidecarReviewState[R]{problem: problem}
+		*state = sidecarReviewState[R]{problem: problem, problemDeviceName: deviceName}
 	})
 }
 
@@ -508,14 +525,14 @@ func (self *sidecarReviewer[S, R]) send() {
 	}
 	self.change(func(state *sidecarReviewState[R]) {
 		state.acting = true
-		state.problem = ""
+		state.problem, state.problemDeviceName = "", ""
 	})
 	sidecarViewSend(self.view, &self.acts, act, func(outcome *sidecarReviewOutcome, err error) {
 		if self.held != review {
 			return
 		}
 		if err != nil {
-			self.giveUp(sidecarReviewProblem(err, SidecarReviewProblemActFailed))
+			self.fail(err, SidecarReviewProblemActFailed)
 			return
 		}
 		self.change(func(state *sidecarReviewState[R]) {
