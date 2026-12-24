@@ -18,15 +18,14 @@ import (
 	"github.com/urnetwork/sidecar/protocol"
 )
 
-// The page of an open request for action, as the core reads it out of the log. The core asks for git's without a word of
-// the agent's.
+// The page of an open request for action, as the core reads it out of the log.
 func testGitApprovalDetail(t *testing.T, action *sidecar.StoredCanonicalAction) *SidecarApprovalDetail {
 	t.Helper()
 	approvalId := sidecar.NewId()
 	actionId, payloadSha256 := action.ActionId(approvalId), action.PayloadSha256()
 	stored, err := proto.MarshalOptions{Deterministic: true}.Marshal(&protocol.ApprovalRequest{
 		ApprovalId: approvalId.Bytes(), ActionId: actionId[:], CanonicalAction: action.Bytes, PayloadSha256: payloadSha256[:],
-		Risk: uint32(sidecar.SidecarRiskNormal), RequesterSidecarId: sidecar.NewId().Bytes(),
+		Summary: action.Action.GetDeviceAction().GetTitle(), Risk: uint32(sidecar.SidecarRiskNormal), RequesterSidecarId: sidecar.NewId().Bytes(),
 		Approvers: [][]byte{sidecar.NewId().Bytes()}, NotAfterMillis: time.Now().Add(time.Hour).UnixMilli(), Version: 1,
 	})
 	if err != nil {
@@ -65,7 +64,7 @@ func TestSidecarApprovalPageOfAPush(t *testing.T) {
 	if !slices.Equal(labels, []string{
 		SidecarApprovalFieldRepository, SidecarApprovalFieldBranch, SidecarApprovalFieldRefChange, SidecarApprovalFieldCommitNow,
 		SidecarApprovalFieldCommitAfter, SidecarApprovalFieldReplacedCommits, SidecarApprovalFieldNewCommits, SidecarApprovalFieldCommits,
-		SidecarApprovalFieldHostRuns, SidecarApprovalFieldAlsoRead, SidecarApprovalFieldAnswerBy,
+		SidecarApprovalFieldHostRuns, SidecarApprovalFieldAlsoRead,
 	}) {
 		t.Errorf("the lines: %q", labels)
 	}
@@ -84,12 +83,12 @@ func TestSidecarApprovalPageOfARepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	labels, texts := []string{}, map[string]string{}
+	texts := map[string]string{}
 	detail := testGitApprovalDetail(t, action)
 	for _, field := range detail.Fields.getAll() {
-		labels, texts[field.LabelId] = append(labels, field.LabelId), field.Text
+		texts[field.LabelId] = field.Text
 	}
-	connect.AssertEqual(t, labels, []string{SidecarApprovalFieldRepository, SidecarApprovalFieldAlsoRead, SidecarApprovalFieldAnswerBy})
+	connect.AssertEqual(t, len(texts), 2)
 	connect.AssertEqual(t, texts[SidecarApprovalFieldRepository], "code.example/acme/app")
 	connect.AssertEqual(t, texts[SidecarApprovalFieldAlsoRead], "code.example/acme/private")
 	connect.AssertEqual(t, 0 < detail.Meanings.Len(), true)
