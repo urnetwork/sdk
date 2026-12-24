@@ -230,6 +230,14 @@ func TestRecoveryWordsStandInOneBuffer(t *testing.T) {
 	}
 }
 
+// What a call that made no code answered, which holds no word of one.
+func sidecarResultCodeOf(result *SidecarResult) string {
+	if result == nil || result.Ok {
+		return ""
+	}
+	return result.Code + " " + result.Message
+}
+
 // The words the app shows are in nothing it sent.
 func TestCreateRecoveryCodeSendsNoWord(t *testing.T) {
 	signer := newTestPresenceSigner(t)
@@ -240,8 +248,11 @@ func TestCreateRecoveryCodeSendsNoWord(t *testing.T) {
 	backend := app.remote.(*sidecarRemoteBackend)
 	sent.dial, backend.dial = backend.dial, sent.open
 	result := awaitTestApprovalsResult(t, app.GetApprovals().CreateRecoveryCode)
-	if result == nil || !result.Ok || len(strings.Fields(result.Value)) != 12 {
-		t.Fatal("no code was made")
+	if result == nil || !result.Ok {
+		t.Fatalf("no code was made: %s", sidecarResultCodeOf(result))
+	}
+	if len(strings.Fields(result.Value)) != 12 {
+		t.Fatal("the answer isn't 12 words")
 	}
 	if len(sent.methods) != 3 {
 		t.Fatalf("the app sent %v", sent.methods)

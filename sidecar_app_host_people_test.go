@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -514,10 +515,19 @@ func TestSidecarAppHostAnotherMembersLostState(t *testing.T) {
 				t.Error("the new device kept the lost one's name")
 			}
 			phone.signOut()
+			// the lost device's files stay until the network lets the new one in, which nobody did here
+			kept := path.Join("retained-net", testAppNetworkId, first) + "/"
+			keepsLost := false
 			for name := range phone.sealedFiles(testAppInstance) {
-				if strings.HasPrefix(filepath.ToSlash(name), "retained-net/") {
-					t.Errorf("%s is still there", name)
+				name = filepath.ToSlash(name)
+				if strings.HasPrefix(name, kept) {
+					keepsLost = true
+				} else if strings.HasPrefix(name, "retained-net/") {
+					t.Errorf("%s is not the lost device's", name)
 				}
+			}
+			if !keepsLost {
+				t.Error("the lost device's files went before anybody let the new one in")
 			}
 			phone.requireOnePersonEach()
 		})
