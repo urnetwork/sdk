@@ -108,6 +108,142 @@ const (
 	SidecarApprovalFieldRecordType  = "record_type"
 	SidecarApprovalFieldRecordValue = "record_value"
 	SidecarApprovalFieldRecordKept  = "record_kept"
+	// A repository on an outside git host, by its host and path, and the others the session has read.
+	SidecarApprovalFieldRepository = "repository"
+	SidecarApprovalFieldAlsoRead   = "also_read"
+	// A push: the branch or the tag, its name in plain letters where it has others, and what becomes of it.
+	SidecarApprovalFieldBranch       = "branch"
+	SidecarApprovalFieldTag          = "tag"
+	SidecarApprovalFieldPlainLetters = "plain_letters"
+	SidecarApprovalFieldRefChange    = "ref_change"
+	// The commits it no longer has afterwards, exactly or at least so many, and those it gets: how many, what the newest
+	// say, and how many more there are.
+	SidecarApprovalFieldReplacedCommits        = "replaced_commits"
+	SidecarApprovalFieldReplacedCommitsAtLeast = "replaced_commits_at_least"
+	SidecarApprovalFieldNewCommits             = "new_commits"
+	SidecarApprovalFieldCommits                = "commits"
+	SidecarApprovalFieldOlderCommits           = "older_commits"
+	// The changed files that tell the host what to run, and how many more there are.
+	SidecarApprovalFieldHostRuns     = "host_runs"
+	SidecarApprovalFieldHostRunsMore = "host_runs_more"
+	// A program, what a share of it holds, and who sees that.
+	SidecarApprovalFieldProgram   = "program"
+	SidecarApprovalFieldShares    = "shares"
+	SidecarApprovalFieldGoal      = "goal"
+	SidecarApprovalFieldHistory   = "history"
+	SidecarApprovalFieldLinkShows = "link_shows"
+	// How many of each a share holds, beside SidecarApprovalFieldTakesOutside to SidecarApprovalFieldTakesResults.
+	SidecarApprovalFieldHoldsAgents    = "holds_agents"
+	SidecarApprovalFieldHoldsLinks     = "holds_links"
+	SidecarApprovalFieldHoldsInputs    = "holds_inputs"
+	SidecarApprovalFieldHoldsSessions  = "holds_sessions"
+	SidecarApprovalFieldHoldsMessages  = "holds_messages"
+	SidecarApprovalFieldHoldsSearches  = "holds_searches"
+	SidecarApprovalFieldHoldsFileReads = "holds_file_reads"
+	SidecarApprovalFieldHoldsFiles     = "holds_files"
+	// Files no scan can read, and what a build this one does not know counts.
+	SidecarApprovalFieldHoldsUnread = "holds_unread"
+	SidecarApprovalFieldHoldsOther  = "holds_other"
+	// What the share leaves out or shows as removed.
+	SidecarApprovalFieldLeftOutPrivate = "left_out_private"
+	SidecarApprovalFieldLeftOut        = "left_out"
+	SidecarApprovalFieldSecretsRemoved = "secrets_removed"
+	// When and where a program runs; a number's unit is in its label.
+	SidecarApprovalFieldRunsAt     = "runs_at"
+	SidecarApprovalFieldRunsEvery  = "runs_every"
+	SidecarApprovalFieldTimeZone   = "time_zone"
+	SidecarApprovalFieldRunsOn     = "runs_on"
+	SidecarApprovalFieldDueAfter   = "due_after"
+	SidecarApprovalFieldTiming     = "timing"
+	SidecarApprovalFieldCatchUp    = "catch_up"
+	SidecarApprovalFieldPauseLimit = "pause_limit"
+	// What an approval holds that the one it replaces did not, and lines of that which this build does not read.
+	SidecarApprovalFieldNewAccess      = "new_access"
+	SidecarApprovalFieldNewAgents      = "new_agents"
+	SidecarApprovalFieldProgramChanged = "program_changed"
+	SidecarApprovalFieldApprovedBefore = "approved_before"
+	SidecarApprovalFieldWidens         = "widens"
+	// What the setting of the line above was until now.
+	SidecarApprovalFieldWas = "was"
+	// What a provider's disclosure says, which the approval acknowledges.
+	SidecarApprovalFieldDisclosure = "disclosure"
+	// The most one check of an agent's work may cost, and what is kept for two.
+	SidecarApprovalFieldReviewCostMost = "review_cost_most"
+	SidecarApprovalFieldReviewHold     = "review_hold"
+	// How far a program's agents may reach.
+	SidecarApprovalFieldMayMail           = "may_mail"
+	SidecarApprovalFieldMayMailDomains    = "may_mail_domains"
+	SidecarApprovalFieldMayWriteCalendars = "may_write_calendars"
+	SidecarApprovalFieldMayCall           = "may_call"
+	SidecarApprovalFieldMayFetch          = "may_fetch"
+	SidecarApprovalFieldMayUseGit         = "may_use_git"
+	SidecarApprovalFieldMayFinish         = "may_finish"
+	SidecarApprovalFieldRunBudget         = "run_budget"
+	SidecarApprovalFieldMonthBudget       = "month_budget"
+	// A template of the release, what it puts into a repository, and the model that drafts for it.
+	SidecarApprovalFieldTemplate      = "template"
+	SidecarApprovalFieldTemplateFiles = "template_files"
+	SidecarApprovalFieldBranchPrefix  = "branch_prefix"
+	SidecarApprovalFieldFirstRun      = "first_run"
+	SidecarApprovalFieldDraftsModel   = "drafts_model"
+	SidecarApprovalFieldDraftsCost    = "drafts_cost"
+	// Work on a branch of SidecarApprovalFieldRepository: where it goes, how, after what, and what the agent runs.
+	SidecarApprovalFieldTargetBranch = "target_branch"
+	SidecarApprovalFieldDestination  = "destination"
+	SidecarApprovalFieldRemote       = "remote"
+	SidecarApprovalFieldPractice     = "practice"
+	SidecarApprovalFieldAppliesTo    = "applies_to"
+	SidecarApprovalFieldAfterMerge   = "after_merge"
+	SidecarApprovalFieldCommitFiles  = "commit_files"
+	SidecarApprovalFieldDoesFirst    = "does_first"
+	SidecarApprovalFieldChecks       = "checks"
+	SidecarApprovalFieldCommands     = "commands"
+	// What is opened to others: its port, what it is, whether a part of it needs no sign-in and who pays for the data.
+	SidecarApprovalFieldPort        = "port"
+	SidecarApprovalFieldAppMode     = "app_mode"
+	SidecarApprovalFieldOpenRoutes  = "open_routes"
+	SidecarApprovalFieldVisitorPays = "visitor_pays"
+	// A grant: who may connect, to what, what for, and the other network of a share.
+	SidecarApprovalFieldConnectsFrom  = "connects_from"
+	SidecarApprovalFieldReaches       = "reaches"
+	SidecarApprovalFieldAllows        = "allows"
+	SidecarApprovalFieldAddressRanges = "address_ranges"
+	SidecarApprovalFieldOtherNetwork  = "other_network"
+	// The devices whose internet access another one uses.
+	SidecarApprovalFieldExits = "exits"
+	// A named socket: its name, the port on the device behind it, what it speaks, and its share of the connections.
+	SidecarApprovalFieldSocketName = "socket_name"
+	SidecarApprovalFieldLocalPort  = "local_port"
+	SidecarApprovalFieldProtocols  = "protocols"
+	SidecarApprovalFieldWeight     = "weight"
+	// A message to URnetwork's support: the item it continues, what it is about, who reads it, and the app's log and the
+	// files in it.
+	SidecarApprovalFieldSupportItem = "support_item"
+	SidecarApprovalFieldSupportKind = "support_kind"
+	SidecarApprovalFieldReadBy      = "read_by"
+	SidecarApprovalFieldLogEvents   = "log_events"
+	SidecarApprovalFieldLogFrom     = "log_from"
+	SidecarApprovalFieldLogTo       = "log_to"
+	SidecarApprovalFieldLogSize     = "log_size"
+	SidecarApprovalFieldFileType    = "file_type"
+	SidecarApprovalFieldFileSize    = "file_size"
+	// What a new enclave is for, and after how many minutes without work it stops.
+	SidecarApprovalFieldEnclaveFor = "enclave_for"
+	SidecarApprovalFieldIdleStop   = "idle_stop"
+	// Skills taken from the internet into an enclave: where they are from, which version, what they hold and under which
+	// licence, which parts are on, and the settings they get.
+	SidecarApprovalFieldImportSource  = "import_source"
+	SidecarApprovalFieldImportVersion = "import_version"
+	SidecarApprovalFieldImportFormats = "import_formats"
+	SidecarApprovalFieldFeatured      = "featured"
+	SidecarApprovalFieldLicence       = "licence"
+	SidecarApprovalFieldTurnedOn      = "turned_on"
+	SidecarApprovalFieldTurnedOff     = "turned_off"
+	SidecarApprovalFieldSetting       = "setting"
+	// The sites it needs while it is set up and those it may reach afterwards, and the repository it works on.
+	SidecarApprovalFieldSetupSites       = "setup_sites"
+	SidecarApprovalFieldLaterSites       = "later_sites"
+	SidecarApprovalFieldImportRepository = "import_repository"
 )
 
 // What a named choice is (SidecarApprovalNoteValue.Id where KindId is
@@ -163,6 +299,92 @@ const (
 	SidecarApprovalWordNobody          = "nobody"
 	// What this device has no copy of.
 	SidecarApprovalWordNotRead = "not_read"
+	// What becomes of a branch or a tag on a git host.
+	SidecarApprovalWordRefNew      = "ref_new"
+	SidecarApprovalWordRefAdds     = "ref_adds"
+	SidecarApprovalWordRefReplaces = "ref_replaces"
+	SidecarApprovalWordRefMoves    = "ref_moves"
+	SidecarApprovalWordRefDeletes  = "ref_deletes"
+	// A list with nothing in it, and a setting that is off.
+	SidecarApprovalWordNone = "none"
+	SidecarApprovalWordOff  = "off"
+	// How much of a program a share holds, who may open it, and what its link shows to anyone.
+	SidecarApprovalWordProgramWhole   = "program_whole"
+	SidecarApprovalWordProgramPart    = "program_part"
+	SidecarApprovalWordNetworkMembers = "network_members"
+	SidecarApprovalWordAnyAccount     = "any_account"
+	SidecarApprovalWordSharePreview   = "share_preview"
+	// When a program runs.
+	SidecarApprovalWordEveryDay  = "every_day"
+	SidecarApprovalWordOnce      = "once"
+	SidecarApprovalWordMonday    = "monday"
+	SidecarApprovalWordTuesday   = "tuesday"
+	SidecarApprovalWordWednesday = "wednesday"
+	SidecarApprovalWordThursday  = "thursday"
+	SidecarApprovalWordFriday    = "friday"
+	SidecarApprovalWordSaturday  = "saturday"
+	SidecarApprovalWordSunday    = "sunday"
+	// Whether it may wait for a lower price.
+	SidecarApprovalWordOnTime     = "on_time"
+	SidecarApprovalWordCheapestBy = "cheapest_by"
+	// Who can read what a model is given (§6.3's labels).
+	SidecarApprovalWordNotInTee    = "not_in_tee"
+	SidecarApprovalWordTeePlatform = "tee_platform"
+	SidecarApprovalWordInTee       = "in_tee"
+	SidecarApprovalWordInTeeHolder = "in_tee_holder"
+	SidecarApprovalWordOnDevice    = "on_device"
+	// How the model that checks an agent's work was picked.
+	SidecarApprovalWordChosenForYou = "chosen_for_you"
+	SidecarApprovalWordSameFamily   = "same_family"
+	// What a template's request does, where it may push, and where its first run is.
+	SidecarApprovalWordTemplateInstall = "template_install"
+	SidecarApprovalWordTemplateUpdate  = "template_update"
+	SidecarApprovalWordDraftSettings   = "draft_settings"
+	SidecarApprovalWordOwnPulls        = "own_pulls"
+	SidecarApprovalWordInEnclave       = "in_enclave"
+	// Beside the outside git repositories a program may use.
+	SidecarApprovalWordPushAsks = "push_asks"
+	// How a branch's work is finished, for how long, and what comes first.
+	SidecarApprovalWordMergePush    = "merge_push"
+	SidecarApprovalWordPullOpened   = "pull_opened"
+	SidecarApprovalWordPullUpdated  = "pull_updated"
+	SidecarApprovalWordAllWork      = "all_work"
+	SidecarApprovalWordUpdateFirst  = "update_first"
+	SidecarApprovalWordConflict     = "conflict"
+	SidecarApprovalWordNothingFirst = "nothing_first"
+	// Who may open what a device publishes, beside SidecarApprovalWordNetworkMembers and SidecarApprovalWordAnyAccount.
+	SidecarApprovalWordVerifiedMembers = "verified_members"
+	SidecarApprovalWordSignedLink      = "signed_link"
+	SidecarApprovalWordEveryone        = "everyone"
+	SidecarApprovalWordInvited         = "invited"
+	// What it is, and whether visitors pay for its data.
+	SidecarApprovalWordWebSite          = "web_site"
+	SidecarApprovalWordAnyConnection    = "any_connection"
+	SidecarApprovalWordVisitorsAsked    = "visitors_asked"
+	SidecarApprovalWordVisitorsRequired = "visitors_required"
+	// What a grant lets a device do.
+	SidecarApprovalWordMayConnect = "may_connect"
+	SidecarApprovalWordMayAnswer  = "may_answer"
+	SidecarApprovalWordMayPublish = "may_publish"
+	SidecarApprovalWordMayRoute   = "may_route"
+	SidecarApprovalWordMayRunHere = "may_run_agents"
+	// What a message to support is about, who reads it, and what a file in it is.
+	SidecarApprovalWordBug          = "bug"
+	SidecarApprovalWordFeature      = "feature"
+	SidecarApprovalWordQuestion     = "question"
+	SidecarApprovalWordPraise       = "praise"
+	SidecarApprovalWordSecurity     = "security"
+	SidecarApprovalWordOtherTopic   = "other_topic"
+	SidecarApprovalWordReadByPerson = "read_by_person"
+	SidecarApprovalWordReadByTriage = "read_by_triage"
+	SidecarApprovalWordTextFile     = "text_file"
+	SidecarApprovalWordPicture      = "picture"
+	// What an enclave is for, an import's internet access beside SidecarApprovalWordInternetExits and SidecarApprovalWordInternetNone,
+	// and a repository it has not named yet.
+	SidecarApprovalWordRunsAgents     = "runs_agents"
+	SidecarApprovalWordRunsSearch     = "runs_search"
+	SidecarApprovalWordInternetListed = "internet_listed"
+	SidecarApprovalWordAsksLater      = "asks_later"
 )
 
 // What approving does (SidecarApprovalNote.Id in SidecarApprovalDetail.Meanings),
@@ -215,4 +437,19 @@ const (
 	SidecarApprovalNoteDoesShareProgram = "does_share_program"
 	SidecarApprovalNoteDoesSchedule     = "does_schedule"
 	SidecarApprovalNoteDoesFinishWork   = "does_finish_work"
+	// A repository on an outside git host: that an agent asks for it, and what a yes opens, by why it is asked for
+	// (GitHostAskReason).
+	SidecarApprovalNoteDoesGitUse     = "does_git_use"
+	SidecarApprovalNoteDoesGitList    = "does_git_list"
+	SidecarApprovalNoteDoesGitCloud   = "does_git_cloud"
+	SidecarApprovalNoteDoesGitSession = "does_git_session"
+	SidecarApprovalNoteDoesGitRun     = "does_git_run"
+	// A push to one: that it only adds, or what it takes away there; that it changes what the host runs; and that the
+	// session asked for it before.
+	SidecarApprovalNoteDoesPush           = "does_push"
+	SidecarApprovalNoteDoesReplaceCommits = "does_replace_commits"
+	SidecarApprovalNoteDoesDeleteRef      = "does_delete_ref"
+	SidecarApprovalNoteDoesMoveTag        = "does_move_tag"
+	SidecarApprovalNoteDoesHostRuns       = "does_host_runs"
+	SidecarApprovalNoteDoesPushAgain      = "does_push_again"
 )
