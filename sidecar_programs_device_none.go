@@ -9,8 +9,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// A program's page, JSON, with who reviews its runs.
 func sidecarProgramPageJson(ctx context.Context, list *sidecar.ProgramList, id sidecar.Id) (string, error) {
-	return sidecarProgramsJson(list.Show(ctx, id))
+	return list.ShowReviewedJSON(ctx, id)
 }
 
 // The terms of a schedule, JSON, by the page's own rules: it runs none itself.

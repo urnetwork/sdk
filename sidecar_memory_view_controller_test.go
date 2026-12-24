@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // A member's memory that a test holds, changes and breaks. Safe for concurrent
@@ -32,6 +34,8 @@ type sidecarTestMemory struct {
 	delay     time.Duration
 	// runs before an edit is made, as another device would
 	beforeEdit func()
+	// the core asked for the browser's key for each edit
+	asks bool
 }
 
 func newSidecarTestMemory(rowCount int) *sidecarTestMemory {
@@ -111,6 +115,7 @@ func (self *sidecarTestMemory) edit(ctx context.Context, edit *sidecarMemoryEdit
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.editCount += 1
+	edit.asked = self.asks
 	if self.beforeEdit != nil {
 		self.beforeEdit()
 		self.beforeEdit = nil
@@ -152,13 +157,9 @@ type sidecarTestMemoryPage struct {
 }
 
 func newSidecarTestMemoryPage(t *testing.T, ownerCtx context.Context, memory *sidecarTestMemory) *sidecarTestMemoryPage {
-	return newSidecarTestMemoryPageOf(t, ownerCtx, memory, false)
-}
-
-func newSidecarTestMemoryPageOf(t *testing.T, ownerCtx context.Context, memory *sidecarTestMemory, readOnly bool) *sidecarTestMemoryPage {
 	member := &sidecarTestMember{}
 	self := &sidecarTestMemoryPage{
-		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, member, memory, readOnly, defaultSidecarViewSettings(), defaultSidecarListSettings()),
+		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, member, memory, defaultSidecarViewSettings(), defaultSidecarListSettings()),
 		t:                           t,
 		member:                      member,
 		memory:                      memory,
@@ -427,28 +428,47 @@ func TestSidecarMemorySwitch(t *testing.T) {
 	})
 }
 
-// The page tells apart a memory that is not here, one out of reach, and one with
-// nothing in it.
-// A build that only reads the memory, as ur.io's page Worker does, asks for no change.
-func TestSidecarMemoryOnlyRead(t *testing.T) {
+// One press asks for the browser's key at most once: an act that lost to another
+// device's change after it, or that the person didn't confirm, isn't made again.
+func TestSidecarMemoryAsksForTheKeyOnce(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		page := newSidecarTestMemoryPageOf(t, ownerCtx, newSidecarTestMemory(3), true)
+		memory := newSidecarTestMemory(3)
+		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
 		page.Start()
-		snapshot := page.settle()
-		if snapshot.Read.State != SidecarReadContent || snapshot.CanAct || !snapshot.ChangeElsewhere || !snapshot.Enabled || snapshot.PreferenceCount != 1 {
-			t.Fatalf("%+v", *snapshot)
+		page.settle()
+		meanwhile := func(memory *sidecarTestMemory) {
+			memory.asks = true
+			memory.beforeEdit = func() { memory.replaceWithLock("entry-000002", nil) }
 		}
-		row := page.holder.rows[2]
-		page.SetEnabled(false)
-		page.ChangePreference(row.Key, row.Version, "another")
-		page.Erase(row.Key, row.Version)
-		page.EraseAll(snapshot.Revision)
-		if snapshot = page.settle(); page.memory.version != 1 || snapshot.Act != "" || snapshot.FailedAct != "" || !snapshot.Enabled {
-			t.Fatalf("version %d, %+v", page.memory.version, *snapshot)
+		memory.set(meanwhile)
+		shown := page.holder.rows[2]
+		page.ChangePreference(shown.Key, shown.Version, "another")
+		page.checkOutcome(SidecarMemoryActChange, SidecarMemoryChanged)
+		page.ChangePreference(shown.Key, page.holder.rows[1].Version, "another")
+		page.checkOutcome(SidecarMemoryActChange, "")
+		if memory.editCount != 2 {
+			t.Fatalf("%d edits", memory.editCount)
+		}
+		for err, reason := range map[error]string{
+			fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner): SidecarSaveNoKey,
+			fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, context.Canceled):           SidecarSaveNotConfirmed,
+		} {
+			editCount := memory.editCount
+			memory.set(func(memory *sidecarTestMemory) {
+				memory.editErr = err
+				memory.beforeEdit = func() { memory.version += 1 }
+			})
+			page.SetEnabled(false)
+			page.checkOutcome(SidecarMemoryActSetEnabled, reason)
+			if snapshot := page.settle(); !snapshot.Enabled || memory.editCount != editCount+1 {
+				t.Fatalf("%d edits, %+v", memory.editCount-editCount, *snapshot)
+			}
 		}
 	})
 }
 
+// The page tells apart a memory that is not here, one out of reach, and one with
+// nothing in it.
 func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		memory := newSidecarTestMemory(0)

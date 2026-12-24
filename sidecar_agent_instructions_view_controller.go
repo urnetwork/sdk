@@ -17,8 +17,8 @@ import (
 	"unicode/utf8"
 )
 
-// Why the text was not saved (SidecarAgentInstructionsSnapshot.FailedReason). Keep these untyped so gomobile exports
-// them on every app platform.
+// Why the text was not saved (SidecarAgentInstructionsSnapshot.FailedReason), beside SidecarSaveNoKey and
+// SidecarSaveNotConfirmed. Keep these untyped so gomobile exports them on every app platform.
 const (
 	SidecarAgentInstructionsOffline = "offline"
 	// it is not what was shown any more. What is now is shown, and nothing was changed
@@ -44,8 +44,6 @@ type SidecarAgentInstructions struct {
 	// false while it is saved, and for a person with nowhere to keep it
 	CanEdit bool `json:"can_edit"`
 	CanSave bool `json:"can_save"`
-	// this build only reads them (ur.io's page), so CanEdit is never true: say where they are changed
-	ChangeElsewhere bool `json:"change_elsewhere"`
 }
 
 // The page. Immutable. Version rises with every change.
@@ -96,9 +94,6 @@ type sidecarAgentInstructionsState struct {
 
 	isSaving     bool
 	failedReason string
-
-	// nothing is written (sidecarMemberFilesReadOnly)
-	readOnly bool
 }
 
 // The controller. Its methods are safe for concurrent use; its fields are its goroutine's.
@@ -112,18 +107,17 @@ type SidecarAgentInstructionsViewController struct {
 
 // The instructions of the member signed in to api. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenAgentInstructionsViewController(api *Api) *SidecarAgentInstructionsViewController {
-	return newSidecarAgentInstructionsViewController(self.ctx, newSidecarAgentInstructionsSource(self), newSidecarViewMember(self, api), sidecarMemberFilesReadOnly, defaultSidecarViewSettings())
+	return newSidecarAgentInstructionsViewController(self.ctx, newSidecarAgentInstructionsSource(self), newSidecarViewMember(self, api), defaultSidecarViewSettings())
 }
 
 func newSidecarAgentInstructionsViewController(
 	ownerCtx context.Context,
 	source sidecarAgentInstructionsSource,
 	member sidecarViewMember,
-	readOnly bool,
 	settings *sidecarViewSettings,
 ) *SidecarAgentInstructionsViewController {
 	self := &SidecarAgentInstructionsViewController{source: source}
-	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarAgentInstructionsState{readOnly: readOnly}, sidecarViewHooks[sidecarAgentInstructionsState]{
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarAgentInstructionsState{}, sidecarViewHooks[sidecarAgentInstructionsState]{
 		member: member,
 		left: func(state *sidecarAgentInstructionsState) {
 			state.read = sidecarRead{hidden: SidecarReadNotAllowed}
@@ -191,9 +185,7 @@ func (self *sidecarAgentInstructionsState) shown() *SidecarAgentInstructions {
 		Draft:         text.text,
 		HasDraft:      self.hasDraft,
 		MaxByteCount:  text.maxByteCount,
-		CanEdit:       text.vaultId != "" && !self.isSaving && !self.readOnly,
-
-		ChangeElsewhere: self.readOnly,
+		CanEdit:       text.vaultId != "" && !self.isSaving,
 	}
 	if self.hasDraft {
 		shown.Draft = self.draft
@@ -213,7 +205,7 @@ func (self *SidecarAgentInstructionsViewController) Retry() {
 func (self *SidecarAgentInstructionsViewController) SetDraft(text string) {
 	self.do(func() {
 		self.change(func(state *sidecarAgentInstructionsState) {
-			if state.text == nil || state.isSaving || state.readOnly {
+			if state.text == nil || state.isSaving {
 				return
 			}
 			if text == state.text.text {
@@ -295,6 +287,9 @@ func (self *SidecarAgentInstructionsViewController) Save(revision string) {
 }
 
 func sidecarAgentInstructionsReason(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	switch {
 	case errors.Is(err, errSidecarAgentInstructionsChanged):
 		return SidecarAgentInstructionsChanged

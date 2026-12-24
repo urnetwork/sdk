@@ -72,7 +72,8 @@ const (
 	SidecarAgentSettingFolder      = "folder"
 )
 
-// Why the last change was not kept (SidecarAgentSettingsSnapshot.ErrorId).
+// Why the last change was not kept (SidecarAgentSettingsSnapshot.ErrorId),
+// beside SidecarSaveNoKey and SidecarSaveNotConfirmed.
 const (
 	// it was changed elsewhere meanwhile, and shows what it is now
 	SidecarAgentErrorChanged = "changed"
@@ -217,8 +218,6 @@ type sidecarAgentReview struct {
 }
 
 type sidecarAgentSettingsState struct {
-	// the defaults are not written (sidecarMemberFilesReadOnly)
-	readOnly bool
 	read     sidecarRead
 	defaults *sidecarAgentDefaults
 	// chosen and on its way, nil for none
@@ -246,7 +245,7 @@ type sidecarAgentSettingsState struct {
 }
 
 func (self *sidecarAgentSettingsState) canChange() bool {
-	return self.defaults != nil && self.defaults.writable && !self.readOnly
+	return self.defaults != nil && self.defaults.writable
 }
 
 // As the page shows it: what is on its way counts already.
@@ -275,6 +274,10 @@ func (self *sidecarAgentSettingsState) digestNow() *sidecarAgentDigest {
 		return self.nextDigest
 	}
 	return self.digest
+}
+
+func (self *sidecarAgentSettingsState) isSaving() bool {
+	return self.nextParallel != nil || self.nextDeadlines != nil || self.nextDigest != nil
 }
 
 func (self *sidecarAgentSettingsState) paths() []string {
@@ -317,12 +320,12 @@ type SidecarAgentSettingsViewController struct {
 
 // Opens Settings > Agents.
 func (self *Sidecar) OpenAgentSettingsViewController(api *Api) *SidecarAgentSettingsViewController {
-	return newSidecarAgentSettingsViewController(self.ctx, newSidecarAgentSettingsSource(self, api), sidecarMemberFilesReadOnly, defaultSidecarAgentSettingsViewSettings())
+	return newSidecarAgentSettingsViewController(self.ctx, newSidecarAgentSettingsSource(self, api), defaultSidecarAgentSettingsViewSettings())
 }
 
-func newSidecarAgentSettingsViewController(ctx context.Context, source sidecarAgentSettingsSource, readOnly bool, settings *sidecarAgentSettingsViewSettings) *SidecarAgentSettingsViewController {
+func newSidecarAgentSettingsViewController(ctx context.Context, source sidecarAgentSettingsSource, settings *sidecarAgentSettingsViewSettings) *SidecarAgentSettingsViewController {
 	self := &SidecarAgentSettingsViewController{settings: settings, source: source}
-	opening := sidecarAgentSettingsState{readOnly: readOnly, approvalsShown: settings.PageCount, foldersShown: settings.PageCount}
+	opening := sidecarAgentSettingsState{approvalsShown: settings.PageCount, foldersShown: settings.PageCount}
 	self.sidecarView = newSidecarView(ctx, settings.view, opening, sidecarViewHooks[sidecarAgentSettingsState]{
 		member: source,
 		left: func(state *sidecarAgentSettingsState) {
@@ -595,7 +598,7 @@ func (self *SidecarAgentSettingsViewController) setDigest(next sidecarAgentDiges
 	})
 }
 
-// Shows a change as made, and that it can be put back for a while.
+// Shows a change as made, and that it can be put back.
 func (self *SidecarAgentSettingsViewController) beginChange(setting string, canUndo bool, undo sidecarAgentUndo, set func(state *sidecarAgentSettingsState)) {
 	self.undoWaits.drop()
 	self.change(func(state *sidecarAgentSettingsState) {
@@ -605,7 +608,12 @@ func (self *SidecarAgentSettingsViewController) beginChange(setting string, canU
 			state.undo = &undo
 		}
 	})
-	if !canUndo {
+}
+
+// Ends Undo a while after what it puts back was saved, which can take long where
+// a key confirms it.
+func (self *SidecarAgentSettingsViewController) waitForUndo() {
+	if state := self.current(); state.undo == nil || state.isSaving() {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.undoWaits, func(ctx context.Context) (bool, error) {
@@ -632,11 +640,15 @@ func (self *SidecarAgentSettingsViewController) write(setting string, write func
 				state.errorSetting, state.errorId = setting, errorId
 			}
 		})
+		self.waitForUndo()
 		read()
 	})
 }
 
 func sidecarAgentSettingsErrorOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var settingsError *sidecarAgentSettingsError
 	switch {
 	case err == nil, errors.Is(err, errSidecarViewLeft), errors.Is(err, context.Canceled):

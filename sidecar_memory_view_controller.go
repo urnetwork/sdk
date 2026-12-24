@@ -41,7 +41,8 @@ const (
 	SidecarMemoryActEraseAll   = "erase_all"
 )
 
-// Why an act was not done (SidecarMemorySnapshot.FailedReason).
+// Why an act was not done (SidecarMemorySnapshot.FailedReason), beside
+// SidecarSaveNoKey and SidecarSaveNotConfirmed.
 const (
 	SidecarMemoryFailed  = "failed"
 	SidecarMemoryOffline = "offline"
@@ -131,9 +132,6 @@ type SidecarMemorySnapshot struct {
 	FailedAct    string `json:"failed_act"`
 	FailedKey    string `json:"failed_key"`
 	FailedReason string `json:"failed_reason"`
-	// this build only reads the memory (ur.io's page), so CanAct is never true: show no act,
-	// and say where it is changed
-	ChangeElsewhere bool `json:"change_elsewhere"`
 	// newest first
 	List *SidecarListWindow    `json:"list"`
 	Rows *SidecarMemoryRowList `json:"rows"`
@@ -171,6 +169,8 @@ type sidecarMemoryEdit struct {
 	text      string
 	eraseKey  string
 	eraseAll  bool
+	// set by the source: the person was asked for the browser's key for it
+	asked bool
 }
 
 // Where the memory is. Both answer what is remembered after them, off the view's
@@ -209,8 +209,6 @@ type sidecarMemoryState struct {
 	failedAct    string
 	failedKey    string
 	failedReason string
-	// no act is sent (sidecarMemberFilesReadOnly)
-	readOnly bool
 }
 
 // The memory page's controller. Safe for concurrent use.
@@ -229,7 +227,6 @@ func (self *Sidecar) OpenMemoryViewController(api *Api) *SidecarMemoryViewContro
 		self.ctx,
 		newSidecarViewMember(self, api),
 		newSidecarMemorySource(self),
-		sidecarMemberFilesReadOnly,
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
@@ -239,7 +236,6 @@ func newSidecarMemoryViewController(
 	ownerCtx context.Context,
 	member sidecarViewMember,
 	source sidecarMemorySource,
-	readOnly bool,
 	settings *sidecarViewSettings,
 	listSettings *sidecarListSettings,
 ) *SidecarMemoryViewController {
@@ -247,7 +243,7 @@ func newSidecarMemoryViewController(
 		source: source,
 		pages:  &sidecarMemoryPages{source: source},
 	}
-	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarMemoryState{readOnly: readOnly}, sidecarViewHooks[sidecarMemoryState]{
+	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarMemoryState{}, sidecarViewHooks[sidecarMemoryState]{
 		member: member,
 		left: func(state *sidecarMemoryState) {
 			state.read.hidden = SidecarReadNotAllowed
@@ -319,7 +315,6 @@ func (self *SidecarMemoryViewController) GetSnapshotSince(version int64) *Sideca
 		FailedAct:       state.failedAct,
 		FailedKey:       state.failedKey,
 		FailedReason:    state.failedReason,
-		ChangeElsewhere: state.readOnly,
 		List:            sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:            rows,
 	}
@@ -468,7 +463,7 @@ func (self *SidecarMemoryViewController) beginRow(id string, key string, version
 }
 
 func (self *sidecarMemoryState) canAct() bool {
-	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.noVault && !self.readOnly
+	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.noVault
 }
 
 // Sends an act, one at a time: a second one while the first is under way does
@@ -493,7 +488,8 @@ func (self *SidecarMemoryViewController) begin(act *sidecarMemoryAct) {
 }
 
 // Makes an act. When its answer is an error, the memory now says whether it was
-// made all the same, and whether it may be made again.
+// made all the same, and whether it may be made again, which it isn't once the
+// person was asked for their key: one press asks at most once.
 func (self *SidecarMemoryViewController) make(ctx context.Context, act *sidecarMemoryAct) (*sidecarMemoryAnswer, error) {
 	answer, err := self.source.edit(ctx, &act.edit)
 	if err == nil {
@@ -505,9 +501,9 @@ func (self *SidecarMemoryViewController) make(ctx context.Context, act *sidecarM
 		return nil, err
 	case act.isDone(now):
 		return now, nil
-	case now.revision == act.edit.revision:
+	case now.revision == act.edit.revision, sidecarSaveKeyReason(err) != "":
 		return now, err
-	case !act.isAsShown(now):
+	case act.edit.asked, !act.isAsShown(now):
 		return now, errSidecarMemoryChanged
 	}
 	edit := act.edit
@@ -561,6 +557,9 @@ func (self *SidecarMemoryViewController) fail(act string, key string, reason str
 }
 
 func sidecarMemoryFailedReason(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var readError *sidecarReadError
 	switch {
 	case errors.Is(err, errSidecarMemoryChanged):

@@ -20,10 +20,10 @@ func (self *Sidecar) harnessSaveArgs() *sidecar.MemberHarnessConfigUpdateArgs {
 // Asks on the screen that saved: closing it ends the question, and nothing is saved.
 func (self *Sidecar) pageSavePresence(ctx context.Context, save sidecar.HarnessSave) sidecar.SidecarPresenceCheck {
 	presence := self.pagePresence()
-	if presence == nil || !presence.Held() {
-		return nil
-	}
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
+		if presence == nil || !presence.Held() {
+			return nil, errSidecarPresenceNoSigner
+		}
 		openCtx, cancel := sidecarViewOpenCtx(ctx)
 		defer cancel()
 		if err := openCtx.Err(); err != nil {

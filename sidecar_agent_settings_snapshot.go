@@ -69,11 +69,9 @@ type SidecarAgentSettingsSnapshot struct {
 	Version int64 `json:"version"`
 
 	// The defaults of the person's runs. CanChange is false for a person with
-	// nowhere to keep them, and always where this build only reads them
-	// (ur.io's page): ChangeElsewhere, so say where they are changed.
-	Read            *SidecarReadState `json:"read"`
-	CanChange       bool              `json:"can_change"`
-	ChangeElsewhere bool              `json:"change_elsewhere"`
+	// nowhere to keep them.
+	Read      *SidecarReadState `json:"read"`
+	CanChange bool              `json:"can_change"`
 	// The instructions, for the row that opens them (T34).
 	InstructionsByteCount     int   `json:"instructions_byte_count"`
 	InstructionsChangedMillis int64 `json:"instructions_changed_millis"`
@@ -106,6 +104,9 @@ type SidecarAgentSettingsSnapshot struct {
 	FolderCount int                        `json:"folder_count"`
 	MoreFolders bool                       `json:"more_folders"`
 
+	// A choice is shown and not saved yet, which on ur.io can wait for the
+	// person's key.
+	IsSaving bool `json:"is_saving"`
 	// nil for none
 	Review *SidecarAgentSettingsReview `json:"review"`
 	// The setting that Undo puts back, for a while after it was changed, "" for
@@ -133,7 +134,8 @@ func (self *sidecarAgentSettingsState) snapshot(version int64) *SidecarAgentSett
 	snapshot := &SidecarAgentSettingsSnapshot{
 		Version: version, Read: self.read.snapshot(), DigestRead: self.digestRead.snapshot(), ApprovalsRead: self.approvalsRead.snapshot(),
 		FoldersRead: self.foldersRead.snapshot(), Approvals: NewSidecarAgentApprovalRowList(), Folders: NewSidecarAgentFolderRowList(),
-		ErrorSetting: self.errorSetting, ErrorId: self.errorId, ChangeElsewhere: self.readOnly,
+		ErrorSetting: self.errorSetting, ErrorId: self.errorId,
+		IsSaving: self.isSaving(),
 	}
 	if self.defaults != nil && self.read.hidden == "" {
 		snapshot.CanChange = self.canChange()
