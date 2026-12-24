@@ -36,16 +36,9 @@ var errSidecarNoDeletedNetwork = errors.New("no network of this device was delet
 // what the app knows of the sign-in it lost, a SidecarDeletedNetwork* kind, and
 // networkName its name, "" for unknown. It ends with the Sidecar.
 func (self *Sidecar) OpenDeletedNetworkViewController(kindId string, networkName string) *SidecarDeletedNetworkViewController {
-	switch kindId {
-	case SidecarDeletedNetworkAccount, SidecarDeletedNetworkTeam:
-	default:
-		kindId = SidecarDeletedNetworkEither
-	}
 	// the page needs no keychain, and a deleted network's opens no more
 	ctx := context.WithValue(self.ctx, sidecarViewUserKey{}, nil)
-	return newSidecarDeletedNetworkViewController(ctx, &sidecarOwnDeletedSource{
-		owner: self, kindId: kindId, networkName: networkName, listeners: connect.NewCallbackList[func()](),
-	})
+	return newSidecarDeletedNetworkViewController(ctx, newSidecarOwnDeletedSource(self, kindId, networkName))
 }
 
 type sidecarOwnDeletedSource struct {
@@ -60,6 +53,15 @@ type sidecarOwnDeletedSource struct {
 	asked *sidecarDeletedNetwork
 	// the last one that is gone, while the Sidecar's state may still name it
 	erasedId string
+}
+
+func newSidecarOwnDeletedSource(owner *Sidecar, kindId string, networkName string) *sidecarOwnDeletedSource {
+	switch kindId {
+	case SidecarDeletedNetworkAccount, SidecarDeletedNetworkTeam:
+	default:
+		kindId = SidecarDeletedNetworkEither
+	}
+	return &sidecarOwnDeletedSource{owner: owner, kindId: kindId, networkName: networkName, listeners: connect.NewCallbackList[func()]()}
 }
 
 // See sidecarDeletedNetworkSource.

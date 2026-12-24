@@ -197,6 +197,29 @@ func TestSidecarDaemonSaysThatTheComputerWaits(t *testing.T) {
 	}
 }
 
+type testStorageStartBackend struct {
+	sidecarBackend
+	row sidecarControlNetworkStatus
+}
+
+func (self *testStorageStartBackend) networkRow() (sidecarControlNetworkStatus, bool) {
+	return self.row, true
+}
+
+// Which storage a computer goes on in after a start over is the daemon's status to say, by the core's own words.
+func TestSidecarStorageStartIsTheDaemons(t *testing.T) {
+	connect.AssertEqual(t, SidecarStorageStartJoined, string(sidecar.SidecarStorageStartJoined))
+	connect.AssertEqual(t, SidecarStorageStartOwn, string(sidecar.SidecarStorageStartOwn))
+	for _, startId := range []string{"", SidecarStorageStartOwn, SidecarStorageStartJoined} {
+		row := sidecarControlNetworkStatus{}
+		if err := json.Unmarshal([]byte(`{"state":"online","storage_start":"`+startId+`"}`), &row); err != nil {
+			t.Fatal(err)
+		}
+		owner := &Sidecar{ctx: t.Context(), remote: &testStorageStartBackend{row: row}}
+		connect.AssertEqual(t, owner.StorageStartId(), startId)
+	}
+}
+
 // The storages that ur keeps are listed without another word, and one goes by its key, once, with the person's yes.
 func TestSidecarKeptStorageOverTheDaemon(t *testing.T) {
 	test := newTestingKeysLostDaemon(t, "", func(method string) (any, error) { return nil, nil })

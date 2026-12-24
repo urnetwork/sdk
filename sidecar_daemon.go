@@ -303,6 +303,8 @@ type sidecarDaemonHost interface {
 	startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error
 	// Ends that daemon and one that starts, waits for it within ctx, and leaves the process able to start another.
 	stopInApp(ctx context.Context) bool
+	// Whether this computer has anything of networkId for instance, asked without a daemon.
+	keepsNetwork(instance string, networkId sidecar.Id) (bool, error)
 }
 
 // Who the app is signed in as, and the client this sign-in registered.
@@ -890,10 +892,15 @@ func (self *SidecarDaemon) clientJwt() string {
 
 // A Sidecar on the daemon's network of identity, which follows nothing until it is attached. The caller closes it.
 func (self *SidecarDaemon) open(identity sidecarDaemonIdentity) (*Sidecar, *sidecarRemoteBackend, error) {
+	return self.openIn(self.ctx, identity)
+}
+
+// open, for a Sidecar that ends with ctx.
+func (self *SidecarDaemon) openIn(ctx context.Context, identity sidecarDaemonIdentity) (*Sidecar, *sidecarRemoteBackend, error) {
 	settings := DefaultSidecarSettings()
 	settings.Instance = self.instance()
 	settings.DaemonSocketDir = self.settings.DaemonSocketDir
-	owner, err := newSidecarRemote(self.ctx, self.presenceSigner, settings, &sidecarRemoteOptions{
+	owner, err := newSidecarRemote(ctx, self.presenceSigner, settings, &sidecarRemoteOptions{
 		menuNetworkId: newId(identity.networkId),
 		dial:          self.dial,
 		memberOf: func() sidecar.Id {

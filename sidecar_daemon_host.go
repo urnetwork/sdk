@@ -138,6 +138,11 @@ func (self *sidecarDaemonDesktop) stopInApp(ctx context.Context) bool {
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) keepsNetwork(instance string, networkId sidecar.Id) (bool, error) {
+	return sidecar.SidecarInstanceKeepsNetwork(instance, networkId)
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) findUr(urPath string) (string, string) {
 	if urPath != "" {
 		stamp := ""
