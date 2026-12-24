@@ -1173,6 +1173,7 @@ inline constexpr const char* SidecarMigrationKeepBoth = "keep-both";
 inline constexpr const char* SidecarMigrationMerge = "merge";
 inline constexpr const char* SidecarMigrationRetry = "retry";
 inline constexpr const char* SidecarMigrationSkip = "skip";
+inline constexpr const char* SidecarMigrationTake = "take";
 inline constexpr const char* SidecarPushPlatformApns = "apns";
 inline constexpr const char* SidecarPushPlatformFcm = "fcm";
 inline constexpr const char* SidecarReceiverCoverageForegroundOnly = "foreground-only";
@@ -6966,6 +6967,7 @@ struct SidecarMigrationRepo {
 	std::optional<bool> vault;
 	bool admin{};
 	std::optional<std::string> admin_device_id;
+	std::optional<bool> joins_admins;
 	std::optional<std::string> step;
 	std::optional<bool> finished;
 	std::optional<std::string> clash_id;
@@ -7086,6 +7088,7 @@ struct SidecarPrivacySnapshot {
 	bool RewritePending{};
 	bool RescanPending{};
 	bool TeamDeliveryPending{};
+	std::string Unreached{};
 	int64_t Questions{};
 	std::string Run{};
 	std::optional<SidecarPrivacyRowList> Entries;
@@ -31484,6 +31487,9 @@ inline void to_json(nlohmann::json& j, const SidecarMigrationRepo& v) {
 	if (v.admin_device_id) {
 		j["admin_device_id"] = *v.admin_device_id;
 	}
+	if (v.joins_admins) {
+		j["joins_admins"] = *v.joins_admins;
+	}
 	if (v.step) {
 		j["step"] = *v.step;
 	}
@@ -31534,6 +31540,11 @@ inline void from_json(const nlohmann::json& j, SidecarMigrationRepo& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.admin_device_id = std::move(tmp);
+	}
+	if (auto it = j.find("joins_admins"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.joins_admins = std::move(tmp);
 	}
 	if (auto it = j.find("step"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -32103,6 +32114,7 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacySnapshot& v) {
 	j["RewritePending"] = v.RewritePending;
 	j["RescanPending"] = v.RescanPending;
 	j["TeamDeliveryPending"] = v.TeamDeliveryPending;
+	j["Unreached"] = v.Unreached;
 	j["Questions"] = v.Questions;
 	j["Run"] = v.Run;
 	if (v.Entries) {
@@ -32150,6 +32162,9 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v) {
 	}
 	if (auto it = j.find("TeamDeliveryPending"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TeamDeliveryPending);
+	}
+	if (auto it = j.find("Unreached"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Unreached);
 	}
 	if (auto it = j.find("Questions"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Questions);
@@ -41581,6 +41596,7 @@ public:
 	void setForeground(bool on) const;
 	void setForwardingDevice(const Device& device) const;
 	void setPushToken(const std::string& platform, const std::string& token, SidecarResultCallback callback) const;
+	void setTeamJoinStore(SidecarKeyStore key_store) const;
 	void signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const;
 	void signOutDevice(const std::string& review, SidecarResultCallback callback) const;
 	void startOverAsNewDevice(SidecarResultCallback callback) const;
@@ -42382,23 +42398,28 @@ public:
 	std::string addIdp(const std::string& request_json) const;
 	Sub addListener(SidecarTeamListener listener) const;
 	std::string adminEvents(const std::string& request_json) const;
+	std::string approveMemberProposal(const std::string& request_json) const;
 	std::string approveSeats(const std::string& request_json) const;
 	std::string auditWebhooks() const;
 	std::string changeMailDomain(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string changePersonalMailDomain(const std::string& expected_user_id, const std::string& request_json) const;
+	std::string changeRole(const std::string& request_json) const;
 	std::string checkout(const std::string& request_json) const;
 	std::string checkoutSeats(const std::string& request_json) const;
 	std::string createAuthKey(const std::string& request_json) const;
 	std::string createOauthClient(const std::string& request_json) const;
 	std::string createTeam(const std::string& request_json) const;
+	std::string deviceAdmission() const;
 	std::string invite(const std::string& request_json) const;
 	std::string inviteForMember(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string inviteForMemberWithApi(const Api& api, const std::string& expected_member_id, const std::string& request_json) const;
 	bool isOwnerForMemberWithApi(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id) const;
+	std::string memberProposals() const;
 	std::string members(const std::string& request_json) const;
 	std::string membersForMember(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string membersForMemberWithApi(const Api& api, const std::string& expected_member_id, const std::string& request_json) const;
 	std::string networks() const;
+	std::string planChangeRole(const std::string& request_json) const;
 	std::string planRemoveMember(const std::string& request_json) const;
 	std::string quoteSeats(const std::string& request_json) const;
 	void refresh() const;
@@ -63458,6 +63479,16 @@ inline void Sidecar::setPushToken(const std::string& platform, const std::string
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_set_push_token(handle(), platform.c_str(), token.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void Sidecar::setTeamJoinStore(SidecarKeyStore key_store) const {
+	std::shared_ptr<SidecarKeyStore> key_store_fn;
+	if ((static_cast<bool>(key_store.delete_secret) || static_cast<bool>(key_store.get_secret) || static_cast<bool>(key_store.put_secret))) {
+		key_store_fn = std::make_shared<SidecarKeyStore>(std::move(key_store));
+	}
+	if (key_store_fn) {
+		retain(key_store_fn);
+	}
+	urnet_sidecar_set_team_join_store(handle(), key_store_fn ? &detail::retained_sidecar_key_store_delete_secret : nullptr, key_store_fn ? &detail::retained_sidecar_key_store_get_secret : nullptr, key_store_fn ? &detail::retained_sidecar_key_store_put_secret : nullptr, key_store_fn.get());
+}
 inline void Sidecar::signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_sign_edge_login(handle(), origin.c_str(), nonce_base64.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
@@ -67602,6 +67633,14 @@ inline std::string SidecarTeam::adminEvents(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::approveMemberProposal(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_approve_member_proposal(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::approveSeats(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_approve_seats(handle(), request_json.c_str(), &err_c);
@@ -67629,6 +67668,14 @@ inline std::string SidecarTeam::changeMailDomain(const std::string& expected_mem
 inline std::string SidecarTeam::changePersonalMailDomain(const std::string& expected_user_id, const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_change_personal_mail_domain(handle(), expected_user_id.c_str(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::changeRole(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_change_role(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -67674,6 +67721,14 @@ inline std::string SidecarTeam::createTeam(const std::string& request_json) cons
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::deviceAdmission() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_device_admission(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::invite(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_invite(handle(), request_json.c_str(), &err_c);
@@ -67702,6 +67757,14 @@ inline bool SidecarTeam::isOwnerForMemberWithApi(const Api& api, const std::stri
 	bool r = urnet_sidecar_team_is_owner_for_member_with_api(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str());
 	return r;
 }
+inline std::string SidecarTeam::memberProposals() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_member_proposals(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::members(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_members(handle(), request_json.c_str(), &err_c);
@@ -67729,6 +67792,14 @@ inline std::string SidecarTeam::membersForMemberWithApi(const Api& api, const st
 inline std::string SidecarTeam::networks() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_networks(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::planChangeRole(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_plan_change_role(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
