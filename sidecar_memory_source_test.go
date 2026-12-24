@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -129,6 +130,13 @@ func TestSidecarMemorySourceErrors(t *testing.T) {
 	}
 	if state := stateOf(sidecar.ErrHarnessConfigRefused); state.State != SidecarReadNotAllowed {
 		t.Errorf("refused: %+v", state)
+	}
+	memory.err = nil
+	if answer, err := source.read(t.Context()); err != nil || !answer.noVault || !answer.enabled || len(answer.rows) != 0 {
+		t.Errorf("before the vault: %+v, %v", answer, err)
+	}
+	if state := stateOf(fmt.Errorf("the vault's head: %w", sidecar.ErrHarnessMemoryWaiting)); state.State != SidecarReadFailed || state.ErrorId != SidecarMemoryWaitingForDevice {
+		t.Errorf("waiting for another device: %+v", state)
 	}
 	if state := stateOf(errors.Join(errSidecarRemoteOffline, errors.New("no socket"))); state.State != SidecarReadFailed || state.Stale != SidecarStaleOffline {
 		t.Errorf("with no daemon: %+v", state)

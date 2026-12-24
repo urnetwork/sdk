@@ -100,3 +100,20 @@ func TestSidecarDisclosureAckErrors(t *testing.T) {
 	}
 	connect.AssertEqual(t, sidecarDisclosureAckError(nil), nil)
 }
+
+// A disclosure that another device takes offers nothing here, and says so only where it still waits.
+func TestSidecarDisclosuresPageLeavesSomeToAnotherDevice(t *testing.T) {
+	views := []*sidecar.ComputeDisclosureView{testDisclosureView("approvals:auto", 1), testDisclosureView("inference:ap", 3), testDisclosureView("enclave:gcp", 1)}
+	for _, view := range views {
+		view.Scope = sidecar.ComputeDisclosureScopePerson
+	}
+	views[2].Acknowledged = 1
+	read, err := testDisclosureReadOf(t, SidecarDisclosureGroupPerson, nil, views...)
+	connect.AssertEqual(t, err, nil)
+	read.acknowledgeElsewhere(func(id string) bool { return id == "inference:ap" })
+	offers := map[string]string{}
+	for _, item := range read.items {
+		offers[item.text.Id] = fmt.Sprint(item.canAcknowledge, " ", item.ackElsewhere)
+	}
+	connect.AssertEqual(t, offers, map[string]string{"approvals:auto": "false true", "inference:ap": "true false", "enclave:gcp": "false false"})
+}

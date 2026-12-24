@@ -1,10 +1,10 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_mentor_view_source.go -- the mentors of this device's core or its
-// daemon. The member's settings need no open bot; an agent's own needs the bot
-// its session is open in.
+// daemon, and of the core in ur.io's page Worker. The member's settings need no
+// open bot; an agent's own needs the bot its session is open in.
 
 import (
 	"context"
@@ -27,23 +27,15 @@ func newSidecarMentorSource(owner *Sidecar, api *Api) sidecarMentorSource {
 }
 
 func (self *sidecarMentorCoreSource) agent(ctx context.Context, agentId string) (*sidecarMentorAgent, error) {
-	harness := self.owner.botHarness()
-	if harness == nil {
-		return nil, &sidecarReadError{state: SidecarReadUnavailable}
-	}
-	encoded, err := harness.Agents()
+	agents, err := self.owner.openAgentStates(ctx)
 	if err != nil {
 		return nil, err
 	}
-	agents := []*sidecarHarnessAgentState{}
-	if err := json.Unmarshal([]byte(encoded), &agents); err != nil {
-		return nil, err
-	}
-	i := slices.IndexFunc(agents, func(agent *sidecarHarnessAgentState) bool { return agent != nil && agent.Agent == agentId })
+	i := slices.IndexFunc(agents, func(agent *sidecar.HarnessAgentState) bool { return agent != nil && agent.Agent == agentId })
 	if i < 0 {
 		return nil, nil
 	}
-	named := slices.IndexFunc(agents, func(agent *sidecarHarnessAgentState) bool {
+	named := slices.IndexFunc(agents, func(agent *sidecar.HarnessAgentState) bool {
 		return agent != nil && agent.Name == agents[i].Name && agent.Agent != agentId
 	})
 	if 0 <= named {

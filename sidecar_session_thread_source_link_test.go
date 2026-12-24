@@ -65,6 +65,8 @@ type sidecarTestLinkHost struct {
 	// "prompt <text>" and the like, and how often a session was opened
 	commands  []string
 	openCount int
+	// what is told to the agent arrives, and the link brings no answer
+	losesAnswers bool
 
 	// the entries that the vault has, all of them when below 0, and those of them that
 	// this device has read
@@ -235,6 +237,9 @@ func (self *sidecarTestLinkHost) call(ctx context.Context, method string, params
 			return refused
 		}
 		self.commands = append(self.commands, strings.TrimSpace(command.Mode+" "+command.Text))
+		if self.losesAnswers {
+			return refused
+		}
 	case "respond_ui":
 		if view.joined || view.dialogs == 0 {
 			return refused
@@ -376,6 +381,79 @@ func TestSidecarLinkThreadIsLive(t *testing.T) {
 			if harness.Prompt(sidecarTestThreadAgentId, "later") == nil || harness.managedId(sidecarTestThreadAgentId) == false {
 				t.Error("a prompt after the thread closed went somewhere")
 			}
+		})
+	}
+}
+
+// A screen tells the agent something without waiting for it, and shows what became of it: that it arrived, that nothing was
+// sent, or that nobody knows. What failed is never sent again by itself.
+func TestSidecarLinkThreadTellsTheAgent(t *testing.T) {
+	for _, harnessId := range []string{sidecarTestLinkDevice, sidecarTestLinkEnclave} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			joined := strings.HasPrefix(harnessId, "device:")
+			host := newSidecarTestLinkHost(t, harnessId)
+			host.thread.exchange(0, 1)
+			if !joined {
+				host.thread.emit(sidecarTestJsonObject{"type": "ui_request", "id": "ask", "method": "input", "title": "Name?"})
+			}
+			app, _ := host.app(t, ownerCtx, nil)
+			app.source.(*sidecarLinkThreadSource).filesElsewhere = func() bool { return true }
+			told := func(what string, want SidecarThreadTold, commands ...string) {
+				t.Helper()
+				sidecarTestPass(100 * time.Millisecond)
+				if told := *app.GetSnapshot().Told; told != want {
+					t.Errorf("%s, %s: %+v", harnessId, what, told)
+				}
+				host.set(func(host *sidecarTestLinkHost) {
+					if !slices.Equal(host.commands, commands) {
+						t.Errorf("%s, %s: the agent has %q", harnessId, what, host.commands)
+					}
+					host.commands = nil
+				})
+			}
+			app.Start()
+			sidecarTestPass(time.Second)
+			told("before anything", SidecarThreadTold{})
+			if app.GetSnapshot().FilesElsewhere != joined {
+				t.Errorf("%s: files elsewhere %t", harnessId, !joined)
+			}
+			app.Say(SidecarThreadSayPrompt, " ")
+			told("no text", SidecarThreadTold{})
+			app.Say(SidecarThreadSayPrompt, "go on")
+			if told := app.GetSnapshot().Told; !told.Sending && told.SentCount == 0 {
+				t.Errorf("%s: as it is sent: %+v", harnessId, *told)
+			}
+			told("a prompt", SidecarThreadTold{SentCount: 1}, "prompt go on")
+
+			// a joined session takes a prompt and nothing else
+			app.Say(SidecarThreadSaySteer, "no, that")
+			app.StopTurn()
+			if joined {
+				told("a steer and a stop", SidecarThreadTold{SentCount: 1, Failed: SidecarThreadToldStop, FailedId: SidecarThreadTellNotSent})
+			} else {
+				sidecarTestPass(100 * time.Millisecond)
+				host.set(func(host *sidecarTestLinkHost) { slices.Sort(host.commands) })
+				told("a steer and a stop", SidecarThreadTold{SentCount: 2}, "abort", "steer no, that")
+				app.AnswerDialog("ask of link 9", `{"value":"Ada"}`)
+				told("a dialog that does not wait", SidecarThreadTold{
+					SentCount: 2, Failed: SidecarThreadToldAnswer, FailedId: SidecarThreadTellNotSent, RequestId: "ask of link 9"})
+				app.AnswerDialog("ask of link 1", `{"value":"Ada"}`)
+				told("a dialog", SidecarThreadTold{SentCount: 2}, "answer")
+			}
+			sentCount := app.GetSnapshot().Told.SentCount
+
+			host.set(func(host *sidecarTestLinkHost) { host.losesAnswers = true })
+			app.Say(SidecarThreadSayPrompt, "and then")
+			unsure := SidecarThreadTold{SentCount: sentCount, Failed: SidecarThreadToldSay, FailedId: SidecarThreadTellUnsure}
+			told("an answer that was lost", unsure, "prompt and then")
+			sidecarTestPass(time.Minute)
+			told("a minute later", unsure)
+
+			host.set(func(host *sidecarTestLinkHost) { host.losesAnswers, host.isDown = false, true })
+			sidecarTestPass(2 * time.Second)
+			app.Say(SidecarThreadSayPrompt, "still there?")
+			told("no link", SidecarThreadTold{SentCount: sentCount, Failed: SidecarThreadToldSay, FailedId: SidecarThreadTellNotSent})
+			app.Close()
 		})
 	}
 }

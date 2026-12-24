@@ -475,7 +475,7 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		Indexer:     now.indexer,
 		CanTurnOn:   now.mail == SidecarNetworkMailOff && now.admin() && !now.task.running(),
 		Checking:    now.checking,
-		CanCheck:    now.canAct(),
+		CanCheck:    now.canAct() && (now.mail != SidecarNetworkMailOff || 0 < len(now.records.shown(now.mail))),
 		Domains:     NewSidecarMailDomainRowList(),
 		DomainQuery: now.domainQuery,
 		Act:         now.act,
@@ -486,10 +486,11 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		snapshot.Receiver = now.book.place.receiverOf(snapshot.Read)
 	}
 	if now.records != nil {
-		count := len(now.records.domains)
+		shown := now.records.shown(now.mail)
+		count := len(shown)
 		snapshot.Grouped = self.settings.MediumCount <= count
 		snapshot.CanSearch = self.settings.LargeCount <= count
-		for _, domain := range now.records.domains {
+		for _, domain := range shown {
 			if domain.needsPerson() {
 				snapshot.NeedCount += 1
 			}
@@ -798,7 +799,7 @@ func (self *SidecarMailRecordsViewController) readMail() {
 		self.change(func(state *sidecarMailRecordsState) {
 			switch {
 			case err == nil:
-				state.mail = mail
+				self.setMail(state, mail)
 			case state.mail == SidecarNetworkMailLoading:
 				state.mail = SidecarNetworkMailUnknown
 			}
@@ -812,6 +813,18 @@ func (self *SidecarMailRecordsViewController) readMail() {
 			}
 		})
 	})
+}
+
+// Whether mail is on says which domains show.
+func (self *SidecarMailRecordsViewController) setMail(state *sidecarMailRecordsState, mail string) {
+	if state.mail == mail {
+		return
+	}
+	state.mail = mail
+	if state.records != nil {
+		self.workOut(state)
+		state.read.empty = len(state.records.shown(mail)) == 0
+	}
 }
 
 func (self *SidecarMailRecordsViewController) readRecords(refresh bool) {
@@ -838,7 +851,7 @@ func (self *SidecarMailRecordsViewController) take(records *sidecarDeskRecords) 
 		sidecarReadAnswered(state, func(state *sidecarMailRecordsState) *sidecarRead { return &state.read }, self.answeredAt, func() bool {
 			state.records = records
 			self.workOut(state)
-			return len(records.domains) == 0
+			return len(records.shown(state.mail)) == 0
 		})
 		// what was reviewed is of the records before
 		state.dropReviews()
@@ -849,10 +862,7 @@ func (self *SidecarMailRecordsViewController) take(records *sidecarDeskRecords) 
 
 // Works out the lists of a state that is being changed.
 func (self *SidecarMailRecordsViewController) workOut(state *sidecarMailRecordsState) {
-	domains := []*sidecarDeskDomain{}
-	if state.records != nil {
-		domains = slices.Clone(state.records.domains)
-	}
+	domains := slices.Clone(state.records.shown(state.mail))
 	kinds := []string{"label", "alias", "scope", "custom"}
 	slices.SortStableFunc(domains, func(a *sidecarDeskDomain, b *sidecarDeskDomain) int {
 		switch {
@@ -1163,7 +1173,7 @@ func (self *SidecarMailRecordsViewController) TurnOnMail() {
 		}, func(on bool, err error) {
 			if err == nil {
 				self.change(func(state *sidecarMailRecordsState) {
-					state.mail = SidecarNetworkMailOn
+					self.setMail(state, SidecarNetworkMailOn)
 				})
 			}
 			self.readMail()

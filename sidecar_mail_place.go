@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // GetMailPlace (§18.5's Mail on Community; D-SDK-41; owner decision 816's answers 23 and 25; STORAGE-814.md T63): where
 // this network's mail lives for this device, so an app shows Burner's mail, the receiver's live mail, or "Mail is on

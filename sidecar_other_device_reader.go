@@ -86,7 +86,7 @@ func (self *Sidecar) OpenOtherDeviceReader(api *Api, expectedNetworkId, expected
 		scope, err := local.CaptureMemberDeviceScope(ctx, networkId, memberId, sidecarId)
 		if err != nil || ctx.Err() != nil || !reader.publish(func() bool { return !scope.Retired() }) {
 			reader.Close()
-			return nil, errSidecarOtherDeviceUnavailable
+			return nil, sidecarFixedError(errSidecarOtherDeviceUnavailable, err)
 		}
 		reader.scope = scope
 		go reader.watch()
@@ -102,7 +102,10 @@ func (self *SidecarOtherDeviceReader) openRemote(ctx context.Context) error {
 		if errors.Is(err, errSidecarRemoteNoMethod) || !sidecarRemoteRefused(err) && !errors.Is(err, errSidecarDisclosureSignInChanged) {
 			return err
 		}
-		return errSidecarOtherDeviceUnavailable
+		if errors.Is(err, errSidecarDisclosureSignInChanged) {
+			return errSidecarOtherDeviceUnavailable
+		}
+		return sidecarFixedError(errSidecarOtherDeviceUnavailable, err)
 	}
 	opened.reviewId = reply.Review
 	if reply.ActingSidecarId != self.signIn.daemon.sidecar || !self.publish(func() bool { return true }) {
@@ -279,7 +282,7 @@ func (self *SidecarOtherDeviceReader) GetDevices() (*SidecarOtherDeviceInventory
 		}
 		inventory, err := self.scope.Devices(ctx)
 		if err != nil || ctx.Err() != nil || !self.publish(inventory.Current) {
-			return nil, errSidecarOtherDeviceUnavailable
+			return nil, sidecarFixedError(errSidecarOtherDeviceUnavailable, err)
 		}
 		return &SidecarOtherDeviceInventory{reader: self, inventory: inventory}, nil
 	})
@@ -387,7 +390,7 @@ func (self *SidecarOtherDeviceReader) PreviewRevokeDevice(inventory *SidecarOthe
 		}
 		review, err := inventory.inventory.PreviewRevoke(ctx, sidecar.Id(targetId.id), reason, lostAt, uint64(sinceN))
 		if err != nil || ctx.Err() != nil || !self.publish(review.Current) {
-			return nil, errSidecarOtherDeviceUnavailable
+			return nil, sidecarFixedError(errSidecarOtherDeviceUnavailable, err)
 		}
 		return &SidecarOtherDeviceReview{reader: self, review: review}, nil
 	})
@@ -424,7 +427,7 @@ func (self *SidecarOtherDeviceReview) remotePlan() (*SidecarRevokePlan, error) {
 		plan, err = sidecarRevokeRefusalOf(err), nil
 	}
 	if err != nil || plan.ParksSelfPosition < 0 || plan.SinceN < 0 {
-		return nil, errSidecarOtherDeviceUnavailable
+		return nil, sidecarFixedError(errSidecarOtherDeviceUnavailable, err)
 	}
 	if err := self.reader.remoteCurrent(self.remote); err != nil {
 		return nil, err
@@ -444,7 +447,7 @@ func (self *SidecarOtherDeviceReview) GetPlan() (*SidecarRevokePlan, error) {
 		}
 		plan, err := self.review.Plan()
 		if errors.Is(err, sidecar.ErrMemberDeviceScopeUnavailable) {
-			return nil, errSidecarOtherDeviceUnavailable
+			return nil, sidecarFixedError(errSidecarOtherDeviceUnavailable, err)
 		}
 		var answer *SidecarRevokePlan
 		if err != nil {

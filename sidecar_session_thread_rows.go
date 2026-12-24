@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The kinds of a row (SidecarThreadRow.Kind). Keep these untyped so gomobile
@@ -61,7 +63,7 @@ const (
 const (
 	// a warning about the chosen model: Text
 	SidecarThreadLinePickWarning = "pick_warning"
-	// a step was left for later: Text, and Detail why
+	// a step left the first pass for later: Text is its title, and Detail why
 	SidecarThreadLinePlanCut    = "plan_cut"
 	SidecarThreadLineCompacting = "compacting"
 	// from First tokens to about Second, 0 for not known
@@ -82,6 +84,8 @@ const (
 	// the plan's limit was reached: Text is the plan, First when it ends in
 	// milliseconds since 1970, and Second 1 when the run waits for that
 	SidecarThreadLinePlanLimit = "plan_limit"
+	// a provider chosen for always answers this once, and nothing was saved: Text is its name. In a browser only
+	SidecarThreadLineProviderOnce = "provider_once"
 	// the agent ended with its Sidecar
 	SidecarThreadLineEnded = "ended"
 )
@@ -99,6 +103,25 @@ const (
 	SidecarThreadToolParked = "parked"
 	// the run ended, or was stopped, before it answered
 	SidecarThreadToolStopped = "stopped"
+)
+
+// What a parked tool call waits for, or a failed one was refused for want of (SidecarThreadToolView.Needs), by the core's
+// own ids (sidecar.HarnessCallNeed). Keep these untyped so gomobile exports them on every app platform.
+const (
+	// ApprovalId names it
+	SidecarThreadNeedsApproval = "approval"
+	// a value the person types into the private dialog (T42) of the device that runs the agent: no other device takes it
+	SidecarThreadNeedsPrivateInput = "private_input"
+	// the call was refused, since that device has no such dialog or can't check that it is the person
+	SidecarThreadNeedsPrivateInputNotHere = "private_input_not_here"
+	// the end of the person's own edit of the file NeedsOf
+	SidecarThreadNeedsFile = "file"
+	// the person's reading of the disclosure NeedsOf
+	SidecarThreadNeedsDisclosure = "disclosure"
+	// a service connected on the device that runs the agent
+	SidecarThreadNeedsConnection = "connection"
+	// a yes in a dialog, which is no approval
+	SidecarThreadNeedsConfirmation = "confirmation"
 )
 
 // The sizes of what a row holds. They are what a screen can use of it: the whole
@@ -252,9 +275,14 @@ type SidecarThreadToolView struct {
 	JobReason    string `json:"job_reason"`
 	JobError     string `json:"job_error"`
 	QueuedMillis int64  `json:"queued_millis"`
-	// what it is parked for, the approval among that if it is one, and what became
-	// of it once that was decided: ran, changed, refused, denied, expired or
-	// withdrawn
+	// a SidecarThreadNeeds* while it is parked, or once it was refused for want of
+	// it; "" for another call, and where the harness is of a release that tells
+	// none: then it waits for something
+	Needs   string `json:"needs"`
+	NeedsOf string `json:"needs_of"`
+	// what it is parked for in the core's own English, not to be shown where Needs
+	// says it; the approval among that if it is one; and what became of it once
+	// that was decided: ran, changed, refused, denied, expired or withdrawn
 	ParkedOn      string `json:"parked_on"`
 	ApprovalId    string `json:"approval_id"`
 	ParkedOutcome string `json:"parked_outcome"`
@@ -321,6 +349,8 @@ func NewSidecarThreadSearchResultList() *SidecarThreadSearchResultList {
 // What an answer came from and cost.
 type SidecarThreadStatusView struct {
 	Model string `json:"model"`
+	// the model as every screen names it, "" where Model is
+	ModelName string `json:"model_name"`
 	// the label its attestation gave: local, A1, A2, AP or none; "" for not known
 	Label string `json:"label"`
 	// this answer's calls, and the run up to it
@@ -364,6 +394,11 @@ type SidecarThreadApprovalView struct {
 	Tainted bool `json:"tainted"`
 	// the ways a decision may come: device, presence, harness
 	Evidence *StringList `json:"evidence"`
+	// The member's other devices that can answer it, by name, the one added last first: to be named where this device
+	// may not decide it, never as one that is on now. At most three, or two and AnswerDevicesMore: or another of the
+	// person's devices. Empty where none is known, and then no device is named
+	AnswerDevices     *StringList `json:"answer_devices"`
+	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// "" while it waits, else approved, denied, expired, cancelled or resolved
 	State string `json:"state"`
 	// this device's own check decided it, not the person, and what it noted
@@ -440,9 +475,11 @@ func NewSidecarThreadPlanStepList() *SidecarThreadPlanStepList {
 
 // An independent check of the work by another model (T69). It approves nothing.
 type SidecarThreadReviewView struct {
-	Model   string `json:"model"`
-	NanoUsd int64  `json:"nano_usd"`
-	Passed  bool   `json:"passed"`
+	Model string `json:"model"`
+	// the model as every screen names it, "" where Model is
+	ModelName string `json:"model_name"`
+	NanoUsd   int64  `json:"nano_usd"`
+	Passed    bool   `json:"passed"`
 	// none, minor, major or blocker
 	Severity string                         `json:"severity"`
 	Criteria *StringList                    `json:"criteria"`
@@ -546,6 +583,73 @@ type SidecarThreadLineView struct {
 	Detail string `json:"detail"`
 	First  int64  `json:"first"`
 	Second int64  `json:"second"`
+	// of SidecarThreadLineWaited: person, approval, job, agent, provider, store, session, device, key or host, or a
+	// cause a later core adds. The line is a sentence for it; its Text, the Harness's own words, is not shown
+	WaitCause string `json:"wait_cause"`
+	// of SidecarThreadLineFailed and SidecarThreadLineCompactFailed: a SidecarThreadFailed* value, "" where the core named
+	// no cause that this build knows. The line is a sentence for it; its Text, the core's own words, is not shown
+	FailedId string `json:"failed_id"`
+}
+
+// Why a run ended on an error or a compacting failed, as far as the core names it (SidecarThreadLineView.FailedId).
+const (
+	// a login or the person's plan can't use this model
+	SidecarThreadFailedPlanNotAllowed = "plan_not_allowed"
+	// the plan with the model's company is used up until its limit resets
+	SidecarThreadFailedPlanLimit = "plan_limit"
+	// the balance or a budget doesn't cover the call
+	SidecarThreadFailedInsufficientQuota = "insufficient_quota"
+	// the model has no room now: trying again later helps
+	SidecarThreadFailedCapacity = "capacity"
+	// calls that are paid by the balance are paused for everybody
+	SidecarThreadFailedPaused = "paused"
+	// the session is too long for the model: compacting it, or another model, helps
+	SidecarThreadFailedContextLength = "context_length"
+	// the model isn't there for this agent
+	SidecarThreadFailedModelRefused = "model_refused"
+	// the model's own side failed
+	SidecarThreadFailedEngineFailed = "engine_failed"
+	// no location to go out from was found in time
+	SidecarThreadFailedEgressUnavailable = "egress_unavailable"
+	// who sees what is sent to this model has not been read and accepted yet
+	SidecarThreadFailedDisclosureRequired = "disclosure_required"
+	// the machine of this model didn't prove what it runs, so nothing was sent
+	SidecarThreadFailedTeeUnverified = "tee_unverified"
+)
+
+// The core tells the end of a run as a text alone, and a failed call of a model as "inference <code>: ...". Only a text
+// that begins so has a cause: whatever else names a code can be from outside.
+func sidecarThreadFailedId(text string) string {
+	named, isInference := strings.CutPrefix(text, "inference ")
+	code, _, isCoded := strings.Cut(named, ": ")
+	if !isInference || !isCoded {
+		return ""
+	}
+	switch sidecar.InferErrorCode(code) {
+	case sidecar.InferErrorPlanNotAllowed:
+		return SidecarThreadFailedPlanNotAllowed
+	case sidecar.InferErrorPlanLimit:
+		return SidecarThreadFailedPlanLimit
+	case sidecar.InferErrorInsufficientQuota:
+		return SidecarThreadFailedInsufficientQuota
+	case sidecar.InferErrorCapacity:
+		return SidecarThreadFailedCapacity
+	case sidecar.InferErrorPaused:
+		return SidecarThreadFailedPaused
+	case sidecar.InferErrorContextLength:
+		return SidecarThreadFailedContextLength
+	case sidecar.InferErrorModelRefused:
+		return SidecarThreadFailedModelRefused
+	case sidecar.InferErrorEngineFailed:
+		return SidecarThreadFailedEngineFailed
+	case sidecar.InferErrorEgressUnavailable:
+		return SidecarThreadFailedEgressUnavailable
+	case sidecar.InferErrorDisclosureRequired:
+		return SidecarThreadFailedDisclosureRequired
+	case sidecar.InferErrorTeeUnverified:
+		return SidecarThreadFailedTeeUnverified
+	}
+	return ""
 }
 
 // How much of text a piece of a message takes that holds heldByteCount bytes
