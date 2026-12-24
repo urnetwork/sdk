@@ -118,6 +118,9 @@ func TestMailMessageReadsAFile(t *testing.T) {
 		if first.ErrorId != "" || first.Number != 1 || first.Name != "lease.pdf" || filepath.Base(first.Path) != "lease.pdf" || err != nil || string(data) != testMailId(2)+" 1" {
 			t.Fatalf("it is %+v with %q: %v", first, data, err)
 		}
+		if first.Unmarked || !MarkSavedSidecarMailFile(first.Path) {
+			t.Error("this system has marks to miss")
+		}
 		info, err := os.Stat(first.Path)
 		if err != nil || info.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
 			t.Errorf("others can read it: %v, %v", info, err)
@@ -138,6 +141,13 @@ func TestMailMessageReadsAFile(t *testing.T) {
 		if testMailFolders(t, directory) != 0 {
 			t.Error("a saved file stays")
 		}
+		// a disk that holds no marks: the file is there, and says so
+		message.settings.MarkFile = func(path string) error { return os.ErrInvalid }
+		message.ReadFile(testMailId(2), 1, directory, files)
+		if file := files.take(t); !file.Unmarked || file.ErrorId != "" || testMailFolders(t, directory) != 1 {
+			t.Errorf("where it can't be marked it is %+v", file)
+		}
+		message.act(message.DropFile)
 		// a file it has not, another message's, and no folder of the app's
 		for _, ask := range []func(){
 			func() { message.ReadFile(testMailId(2), 5, directory, files) }, func() { message.ReadFile(testMailId(2), 0, directory, files) },
@@ -148,7 +158,7 @@ func TestMailMessageReadsAFile(t *testing.T) {
 				t.Errorf("it is %+v", file)
 			}
 		}
-		if !slices.Equal(testMailHeld(box, &box.fileReads), []int{1, 2}) || testMailFolders(t, directory) != 0 {
+		if !slices.Equal(testMailHeld(box, &box.fileReads), []int{1, 2, 1}) || testMailFolders(t, directory) != 0 {
 			t.Errorf("it read %v and left %d folders", testMailHeld(box, &box.fileReads), testMailFolders(t, directory))
 		}
 	})

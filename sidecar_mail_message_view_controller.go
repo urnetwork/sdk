@@ -202,6 +202,8 @@ type sidecarMailMessageSettings struct {
 	// own copy of a picture can be larger than what came.
 	WebPictureAtOnceCount   int
 	WebPicturesMaxByteCount int
+	// marks a file as one that came from outside
+	MarkFile func(path string) error
 }
 
 func defaultSidecarMailMessageSettings() *sidecarMailMessageSettings {
@@ -213,6 +215,7 @@ func defaultSidecarMailMessageSettings() *sidecarMailMessageSettings {
 
 		WebPictureAtOnceCount:   sidecar.DefaultMailSentWebSettings().AtOnceMaxCount,
 		WebPicturesMaxByteCount: 32 * 1024 * 1024,
+		MarkFile:                sidecar.MarkFileFromInternet,
 	}
 }
 

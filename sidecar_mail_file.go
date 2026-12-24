@@ -15,6 +15,10 @@ package sdk
 //     is saved.
 //   - CanOpen is false for a file that can run code, and for one that is not what
 //     its name says: such a file is saved and no more.
+//   - A file is marked as one from outside, so macOS and Windows warn before it
+//     runs. The app has the system copy it to where the person chose, and calls
+//     MarkSavedSidecarMailFile on that copy. Where a disk holds no such marks the
+//     file is kept, and the person is told once.
 //   - What was written goes when the message is erased or another is shown, when
 //     another file is read, and when the screen closes or its member changes. A
 //     screen that is hidden keeps it, since the system's dialogs hide it. An app
@@ -55,6 +59,9 @@ type SidecarMailFileCopy struct {
 	Name string `json:"name"`
 	// where it is, until DropFile
 	Path string `json:"path"`
+	// This disk could not mark it as a file from outside, so the system does not warn
+	// before it runs: the app says so once, as the person opens it
+	Unmarked bool `json:"unmarked"`
 	// a SidecarMailFileCopy* value, "" for a file
 	ErrorId string `json:"error_id"`
 	// the name of the device that is away, with SidecarMailFileCopyOffline; "" where
@@ -76,6 +83,14 @@ func RemoveSidecarMailFiles(directory string) {
 			os.RemoveAll(filepath.Join(directory, entry.Name()))
 		}
 	}
+}
+
+// Marks the copy of a message's file that the system made at path, where the person
+// saved it, as one from outside. false where that disk holds no such marks: the
+// file stays, and the app tells the person once that they are not warned before it
+// runs. A system without such marks is always true.
+func MarkSavedSidecarMailFile(path string) bool {
+	return sidecar.MarkFileFromInternet(path) == nil
 }
 
 // What reads a message's files, for a source that can. The call ends when its ctx
@@ -232,9 +247,6 @@ func sidecarMailFileWrite(ctx context.Context, directory string, name string, wr
 		err = closeErr
 	}
 	if err == nil {
-		// as the system marks what a browser fetched, so it warns as it does there. A
-		// disk that holds no marks keeps the file without one
-		sidecar.MarkFileFromInternet(path)
 		err = ctx.Err()
 	}
 	if err != nil {
@@ -269,15 +281,20 @@ func (self *SidecarMailMessageViewController) ReadFile(id string, number int, di
 		ctx, drop := context.WithCancel(self.ctx)
 		self.file.set(drop)
 		go func() {
-			path, err := sidecarViewCall(ctx, func(ctx context.Context) (string, error) {
-				return sidecarMailFileWrite(ctx, directory, name, func(out io.Writer) error {
+			written, err := sidecarViewCall(ctx, func(ctx context.Context) (*SidecarMailFileCopy, error) {
+				path, err := sidecarMailFileWrite(ctx, directory, name, func(out io.Writer) error {
 					return source.readSentFile(ctx, id, number, out)
 				})
+				if err != nil {
+					return nil, err
+				}
+				// as the system marks what a browser fetched, before anyone else hears of it
+				return &SidecarMailFileCopy{Number: number, Name: name, Path: path, Unmarked: self.settings.MarkFile(path) != nil}, nil
 			})
 			var readError *sidecarReadError
 			switch {
 			case err == nil && ctx.Err() == nil:
-				callback.Result(&SidecarMailFileCopy{Number: number, Name: name, Path: path}, nil)
+				callback.Result(written, nil)
 				return
 			case errors.Is(err, errSidecarMailFileGone):
 				failed(SidecarMailFileCopyGone)
