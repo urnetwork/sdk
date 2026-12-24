@@ -133,6 +133,11 @@ func (self *sidecarDaemonDesktop) startInApp(ctx context.Context, instance strin
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) stopInApp(ctx context.Context) bool {
+	return sidecarInApp.stop(ctx)
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) findUr(urPath string) (string, string) {
 	if urPath != "" {
 		stamp := ""
