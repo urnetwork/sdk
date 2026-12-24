@@ -17,8 +17,10 @@ import (
 // and presence checks. The result's Value is the 12 words for the app to show
 // once. Treat Value as a secret and do not log or keep it. A signed binding
 // awaiting a post or cosigns still answers the words with its status in
-// Message. A remote app cannot create a code over the daemon's control socket.
-// A nil callback creates nothing.
+// Message. An app of ur daemon draws the words itself and sends their public
+// keys alone (sidecar_recovery_daemon.go). SidecarCodeRecoveryUnconfirmed
+// answers no words: the daemon's answer was lost, and the person makes another
+// code. A nil callback creates nothing.
 func (self *SidecarApprovals) CreateRecoveryCode(callback SidecarResultCallback) {
 	if callback == nil {
 		return
@@ -33,16 +35,7 @@ func (self *SidecarApprovals) CreateRecoveryCode(callback SidecarResultCallback)
 			if err := self.callErr(); err != nil {
 				return sidecarApprovalsResultOf("", err)
 			}
-			local, ok := self.backend.(*sidecarApprovalsCoreBackend)
-			if !ok {
-				return &SidecarResult{
-					Code:    SidecarCodeFailedPrecondition,
-					Message: "recovery codes must be created in a local app or on the terminal",
-				}
-			}
-			rotation, err := local.local.RotateRecovery(ctx, false, sidecar.SidecarActConfirmed,
-				sidecarActCheckOf(self.signer, SidecarPresenceActRecoveryCode, ""))
-			return sidecarRecoveryCodeResultOf(rotation, err)
+			return sidecarRecoveryCodeResultOf(self.newRecoveryCode(ctx))
 		}, delivery)
 	})
 }
@@ -52,6 +45,12 @@ func sidecarRecoveryCodeResultOf(rotation *sidecar.RecoveryRotation, err error) 
 		defer clear(rotation.Words)
 	}
 	switch {
+	case errors.Is(err, errSidecarRecoveryUnconfirmed):
+		return &SidecarResult{Code: SidecarCodeRecoveryUnconfirmed, Message: err.Error()}
+	case errors.Is(err, sidecar.ErrSidecarOtherMember), errors.Is(err, errSidecarRemoteNoMethod):
+		return sidecarResultOf("", err)
+	case errors.Is(err, sidecar.ErrSidecarNoIdentity), errors.Is(err, errSidecarRecoveryAnchorReply):
+		return &SidecarResult{Code: SidecarCodeUnavailable, Message: err.Error()}
 	case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrRecoveryBindingGated):
 		return &SidecarResult{Code: SidecarCodeFailedPrecondition, Message: err.Error()}
 	case errors.Is(err, sidecar.ErrRecoveryBindingNotEligible):

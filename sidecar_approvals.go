@@ -549,7 +549,7 @@ func (self *Sidecar) GetApprovals() *SidecarApprovals {
 			case local != nil:
 				backend = &sidecarApprovalsCoreBackend{local: local}
 			case remote != nil:
-				backend = &sidecarApprovalsRemoteBackend{remote: remote}
+				backend = &sidecarApprovalsRemoteBackend{remote: remote, member: self.signedInMember}
 			default:
 				return nil
 			}
@@ -1627,6 +1627,8 @@ type sidecarControlDevicesRevokeReply struct {
 // a revocation, the person's act in the app's UI, go confirmed (D-CORE-13).
 type sidecarApprovalsRemoteBackend struct {
 	remote sidecarBackend
+	// The person the app is signed in as, zero for nobody.
+	member func() sidecar.Id
 }
 
 // The network the pairing bound, as a devices method's network argument.

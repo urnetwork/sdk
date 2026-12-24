@@ -114,6 +114,16 @@ type sidecarControlNetworkStatus struct {
 	Generation int64  `json:"generation"`
 	// locked by the idle time alone (sidecarRemoteIdle)
 	IdleLocked bool `json:"idle_locked"`
+	// the old devices a start over kept there (sidecar_start_over_back.go); none from an older daemon
+	KeptDevices []*sidecarControlKeptDevice `json:"kept_devices"`
+}
+
+// One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.
+type sidecarControlKeptDevice struct {
+	SidecarId        *Id   `json:"sidecar_id"`
+	RetainedAtMillis int64 `json:"retained_at_ms"`
+	CodeOpens        bool  `json:"code_opens"`
+	PassOpens        bool  `json:"pass_opens"`
 }
 
 // pair's params: the child's token, which the app minted and gives up.
