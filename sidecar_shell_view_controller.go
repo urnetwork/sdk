@@ -23,6 +23,7 @@ package sdk
 import (
 	"context"
 	"slices"
+	"time"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -40,6 +41,9 @@ type SidecarShellTab struct {
 	HasBadge   bool  `json:"has_badge"`
 	BadgeCount int64 `json:"badge_count"`
 	BadgeOver  bool  `json:"badge_over"`
+	// its icon moves: Bot's while an agent is at work on any of the person's devices, Burner's while mail moves on this
+	// one (sidecar_shell_working.go). Always false on the other tabs and where the sidecar's tabs are not open
+	Working bool `json:"working"`
 }
 
 // The bar's tabs, in order.
@@ -124,6 +128,8 @@ type SidecarShellSnapshot struct {
 	Areas        *SidecarShellAreaList `json:"areas"`
 	Bar          *SidecarShellBar      `json:"bar"`
 	Sync         *SidecarShellSync     `json:"sync"`
+	// a SidecarShellWarning* value
+	WarningId string `json:"warning_id"`
 }
 
 // Where a link lands.
@@ -164,6 +170,9 @@ type sidecarShellState struct {
 	areas         []SidecarShellArea
 	bar           sidecarShellBarState
 	sync          SidecarShellSync
+	warningId     string
+	botWorking    bool
+	burnerWorking bool
 }
 
 // Where the shell reads the network's answer. Safe for concurrent use.
@@ -182,12 +191,17 @@ type sidecarShellOwner interface {
 	// Calls changed at each change of what the reads below answer, until the answers close. Subscribed before the first
 	// read.
 	listen(changed sidecarShellChanged) []Sub
+	// Tells what moves the icons of Bot and Burner, from two that are still, until the answer closes, which waits for
+	// nothing.
+	listenWorking(changed sidecarShellWorkingChanged) Sub
 	unread(ctx context.Context) (sidecarShellUnread, error)
 	areas(ctx context.Context) ([]SidecarShellArea, error)
 	// false for no answer, which keeps the bar shown
 	bar(ctx context.Context) (sidecarShellBarState, bool)
 	// the same of the status lines
 	sync(ctx context.Context) (SidecarShellSync, bool)
+	// a SidecarShellWarning* value, none while it isn't known
+	warning() string
 }
 
 // The unread counts of the badges.
@@ -196,12 +210,14 @@ type sidecarShellUnread struct {
 	support sidecarShellCount
 }
 
-// What a Sidecar tells: a count's or the areas' new answer, and that the bar or the status lines are to be read again.
+// What a Sidecar tells: a count's or the areas' new answer, and that the bar, the status lines or the warning are to be
+// read again.
 type sidecarShellChanged struct {
-	unread func(unread sidecarShellUnread)
-	areas  func(areas []SidecarShellArea)
-	bar    func()
-	sync   func()
+	unread  func(unread sidecarShellUnread)
+	areas   func(areas []SidecarShellArea)
+	bar     func()
+	sync    func()
+	warning func()
 }
 
 // The controller. Safe for concurrent use.
@@ -219,14 +235,21 @@ type SidecarShellViewController struct {
 	availableSignInId int64
 	unreadAsks        sidecarViewAsks
 	areaAsks          sidecarViewAsks
+	// what moves the icons (sidecar_shell_working.go): followed under workingId while the app is not hidden
+	workingHold   time.Duration
+	hidden        bool
+	workingSub    Sub
+	workingId     int64
+	botWorking    sidecarShellWorking
+	burnerWorking sidecarShellWorking
 }
 
-func newSidecarShellViewController(ctx context.Context, source sidecarShellSource, settings *sidecarViewSettings) *SidecarShellViewController {
-	self := &SidecarShellViewController{source: source}
+func newSidecarShellViewController(ctx context.Context, source sidecarShellSource, settings *sidecarShellSettings) *SidecarShellViewController {
+	self := &SidecarShellViewController{source: source, workingHold: settings.WorkingHold}
 	// open from the first snapshot where it was open before
 	opening := sidecarShellState{signInId: source.signInId()}
 	opening.gate.restart(opening.signInId != 0 && source.remembered(opening.signInId))
-	self.sidecarView = newSidecarView(ctx, settings, opening, sidecarViewHooks[sidecarShellState]{start: self.start, stop: self.stop})
+	self.sidecarView = newSidecarView(ctx, settings.View, opening, sidecarViewHooks[sidecarShellState]{start: self.start, stop: self.stop})
 	return self
 }
 
@@ -372,7 +395,7 @@ func (self *SidecarShellViewController) stop() {
 
 // Opens the shell over this Api, which it ends with. The app calls SetBuild and Start next.
 func (self *Api) OpenSidecarShellViewController() *SidecarShellViewController {
-	return newSidecarShellViewController(self.ctx, &sidecarShellApiSource{api: self}, defaultSidecarViewSettings())
+	return newSidecarShellViewController(self.ctx, &sidecarShellApiSource{api: self}, defaultSidecarShellSettings())
 }
 
 // Whether the shell reads this Api. A host whose device has another one closes this shell and opens one over that.
@@ -401,6 +424,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 			state.areas = nil
 			state.bar = sidecarShellBarState{}
 			state.sync = SidecarShellSync{}
+			state.warningId = SidecarShellWarningNone
 		})
 		if self.following {
 			self.followOwner()
@@ -411,6 +435,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 // Stops hearing the Sidecar, whose answers still out are dropped with it.
 func (self *SidecarShellViewController) leaveOwner() {
 	self.ownerId += 1
+	self.leaveWorking()
 	self.unreadAsks.drop()
 	self.areaAsks.drop()
 	for _, sub := range self.ownerSubs {
@@ -452,6 +477,9 @@ func (self *SidecarShellViewController) followOwner() {
 		sync: func() {
 			told(self.readSync)
 		},
+		warning: func() {
+			told(self.readWarning)
+		},
 	})
 	sidecarViewAsk(self.sidecarView, &self.unreadAsks, owner.unread, func(unread sidecarShellUnread, err error) {
 		if err == nil {
@@ -465,6 +493,8 @@ func (self *SidecarShellViewController) followOwner() {
 	})
 	self.readBar()
 	self.readSync()
+	self.readWarning()
+	self.followWorking()
 }
 
 func (self *SidecarShellViewController) setUnread(unread sidecarShellUnread) {
@@ -498,6 +528,13 @@ func (self *SidecarShellViewController) readSync() {
 	}
 }
 
+func (self *SidecarShellViewController) readWarning() {
+	warningId := self.owner.warning()
+	self.change(func(state *sidecarShellState) {
+		state.warningId = warningId
+	})
+}
+
 // The shell now.
 func (self *SidecarShellViewController) GetSnapshot() *SidecarShellSnapshot {
 	return self.GetSnapshotSince(0)
@@ -526,6 +563,9 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		switch place.screenId {
 		case SidecarShellScreenBurner:
 			tab.BadgeCount, tab.BadgeOver = self.burnerUnread.badge()
+			tab.Working = open && self.burnerWorking
+		case SidecarShellScreenBot:
+			tab.Working = open && self.botWorking
 		case SidecarShellScreenConversation:
 			tab.BadgeCount, tab.BadgeOver = self.supportUnread.badge()
 		}
@@ -540,6 +580,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		}
 		bar = self.bar
 		sync = self.sync
+		snapshot.WarningId = self.warningId
 	}
 	snapshot.Bar = bar.snapshot(version)
 	if sync.StateId == "" {

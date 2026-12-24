@@ -9,7 +9,10 @@ package sdk
 
 import (
 	"context"
+	"slices"
 	"sync"
+
+	"github.com/urnetwork/connect"
 )
 
 // The Outbox of one sign-in and enrollment.
@@ -23,7 +26,9 @@ type sidecarMailOutboxHeld struct {
 var sidecarMailOutboxes = struct {
 	stateLock sync.Mutex
 	held      map[*Api]*sidecarMailOutboxHeld
-}{held: map[*Api]*sidecarMailOutboxHeld{}}
+	// told of each change of any of them
+	listeners *connect.CallbackList[func()]
+}{held: map[*Api]*sidecarMailOutboxHeld{}, listeners: connect.NewCallbackList[func()]()}
 
 func (self *Sidecar) mailOutboxOf(api *Api, source sidecarMailOutboxSource) *sidecarMailOutbox {
 	enrollment, enrolled := sidecarViewEnrollmentOf(self)
@@ -54,6 +59,7 @@ func sidecarMailOutboxOf(api *Api, enrollment sidecarViewEnrollment, source side
 			enrollment: enrollment,
 		}
 		sidecarMailOutboxes.held[api] = made
+		made.outbox.listen(sidecarMailOutboxesChanged)
 		if held == nil {
 			context.AfterFunc(api.ctx, func() {
 				sidecarMailOutboxes.stateLock.Lock()
@@ -71,4 +77,44 @@ func sidecarMailOutboxOf(api *Api, enrollment sidecarViewEnrollment, source side
 	}
 	outbox.attach(source)
 	return outbox
+}
+
+func sidecarMailOutboxesChanged() {
+	for _, listener := range sidecarMailOutboxes.listeners.Get() {
+		connect.HandleError(listener)
+	}
+}
+
+// Calls changed after a change of any member's Outbox until the answer is called. It starts none.
+func sidecarMailListenSending(changed func()) func() {
+	callbackId := sidecarMailOutboxes.listeners.Add(changed)
+	return func() {
+		sidecarMailOutboxes.listeners.Remove(callbackId)
+	}
+}
+
+// Whether a message of the member enrolled here is being sent now: not one that waits for its approval, nor one that is
+// on its way elsewhere.
+func sidecarMailSending(owner *Sidecar) bool {
+	enrollment, enrolled := sidecarViewEnrollmentOf(owner)
+	return enrolled && sidecarMailSendingUnder(&enrollment)
+}
+
+func sidecarMailSendingUnder(enrollment *sidecarViewEnrollment) bool {
+	outboxes := func() []*sidecarMailOutbox {
+		sidecarMailOutboxes.stateLock.Lock()
+		defer sidecarMailOutboxes.stateLock.Unlock()
+		outboxes := []*sidecarMailOutbox{}
+		for _, held := range sidecarMailOutboxes.held {
+			if held.enrollment.is(enrollment) {
+				outboxes = append(outboxes, held.outbox)
+			}
+		}
+		return outboxes
+	}()
+	return slices.ContainsFunc(outboxes, func(outbox *sidecarMailOutbox) bool {
+		return slices.ContainsFunc(outbox.current().sends, func(send *sidecarMailSend) bool {
+			return send.stage == SidecarMailOutboxSending
+		})
+	})
 }

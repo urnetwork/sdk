@@ -337,11 +337,16 @@ type sidecarAppLocal struct {
 }
 
 func (self *sidecarAppLocal) core() sidecarAppCore {
-	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason()}
+	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason(), start: self.owner.GetNetworkStart()}
 	if local, _ := self.owner.backends(); local != nil {
 		// one read of all three, since they move together
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
+	}
+	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
+	if core.waitingBy == SidecarWaitingRemoved && core.stateId != SidecarAppHostRevoked {
+		// the log says so before the core has verified it, which takes keys that never come
+		core.stateId, core.reasonId = SidecarAppHostRevoked, ""
 	}
 	if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
 		core.sidecarId = sidecarId.String()
@@ -442,7 +447,11 @@ type sidecarAppEvents struct {
 
 // See SidecarEventListener.
 func (self *sidecarAppEvents) SidecarEventReceived(event *SidecarEvent) {
-	if event != nil && event.Kind == string(sidecar.SidecarEventState) {
+	if event == nil {
+		return
+	}
+	switch event.Kind {
+	case string(sidecar.SidecarEventState), string(sidecar.SidecarEventNetworkStart), string(sidecar.SidecarEventWaiting):
 		self.changed()
 	}
 }

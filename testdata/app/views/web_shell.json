@@ -417,28 +417,32 @@
         "screen_id": "connect",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       },
       {
         "id": "account",
         "screen_id": "account",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       },
       {
         "id": "leaderboard",
         "screen_id": "leaderboard",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       },
       {
         "id": "support",
         "screen_id": "survey",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       }
     ],
     "account_rows": [],
@@ -475,35 +479,40 @@
         "screen_id": "connect",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       },
       {
         "id": "burner",
         "screen_id": "burner",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       },
       {
         "id": "bot",
         "screen_id": "bot",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       },
       {
         "id": "support",
         "screen_id": "support_conversation",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       },
       {
         "id": "account",
         "screen_id": "account",
         "has_badge": false,
         "badge_count": 0,
-        "badge_over": false
+        "badge_over": false,
+        "working": false
       }
     ],
     "account_rows": [
@@ -583,6 +592,12 @@
       },
       {
         "id": "other_devices",
+        "group_id": "devices",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "recovery_code",
         "group_id": "devices",
         "enabled": true,
         "reason_id": ""
