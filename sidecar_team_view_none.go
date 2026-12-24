@@ -83,6 +83,10 @@ func (self *sidecarTeamNoSource) listenAdmissions(changed func(admissions []side
 	return newSub(func() {})
 }
 
+func (self *sidecarTeamNoSource) admitted(ctx context.Context, sidecarId string) bool {
+	return false
+}
+
 func (self *sidecarTeamNoSource) admissions(ctx context.Context) ([]sidecarTeamAdmission, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

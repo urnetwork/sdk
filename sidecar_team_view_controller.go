@@ -72,6 +72,8 @@ const (
 	SidecarTeamStepSending = "sending"
 	SidecarTeamStepDone    = "done"
 	SidecarTeamStepFailed  = "failed"
+	// a waiting device shows another number (SidecarTeamWaitingRequest)
+	SidecarTeamStepMismatch = "mismatch"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.

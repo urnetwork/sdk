@@ -365,7 +365,10 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 // it.
 func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []sidecarTeamAdmission {
 	state := self.team.viewStateOf(self.api)
-	memberId := sidecarTeamCredentialOf(self.api.networkCredential()).memberId
+	networkCredential := self.api.networkCredential()
+	// in a network of the person's own their user_id is their member_id
+	memberId, signedIn := sidecar.SidecarTokenMemberId(networkCredential)
+	personal := sidecarTeamCredentialOf(networkCredential).memberId == nil
 	admissions := []sidecarTeamAdmission{}
 	for _, item := range pending.getAll() {
 		if item.Kind != SidecarApprovalKindAdmission || item.ApprovalId == nil || item.SidecarId == nil || item.MemberId == nil {
@@ -379,7 +382,8 @@ func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []
 			id:               item.ApprovalId.String(),
 			sidecarId:        item.SidecarId.String(),
 			memberId:         item.MemberId.String(),
-			mine:             memberId != nil && item.MemberId.id == memberId.id,
+			mine:             signedIn && sidecar.Id(item.MemberId.id) == memberId,
+			personal:         signedIn && personal,
 			raisedMillis:     item.RaisedMillis,
 			safetyNumber:     item.SafetyNumber,
 			signatureCount:   int64(item.SignatureCount),
@@ -421,6 +425,18 @@ func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error
 		}
 	}))
 	return <-answered
+}
+
+// See sidecarTeamWaitingSource.
+func (self *sidecarTeamCoreSource) admitted(ctx context.Context, sidecarId string) bool {
+	approvals := self.owner.GetApprovals()
+	if approvals == nil {
+		return false
+	}
+	devices := approvals.GetDevices()
+	return devices != nil && slices.ContainsFunc(devices.getAll(), func(device *SidecarDevice) bool {
+		return device.SidecarId != nil && device.SidecarId.String() == sidecarId && device.State == SidecarDeviceLive
+	})
 }
 
 // The refusal an action's answer is, nil for one that was done.
