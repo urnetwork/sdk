@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
 
+func (self pageControllerListener) GitViewChanged() { self() }
+
 func (self pageControllerListener) MemoryChanged() { self() }
 
 func (self pageControllerListener) PlanChanged() { self() }
@@ -23,6 +25,37 @@ func (self pageControllerListener) ThreadChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
+	"git": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelAsk":     nil,
+			"dismissNotice": nil,
+			"refresh":       nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGitViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelAsk":
+						controller.CancelAsk()
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"harnessThread": {
 		params: pageControllerParams{{"harness_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{

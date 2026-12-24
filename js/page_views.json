@@ -40,6 +40,23 @@
     ],
     "lists": {"items.list": "items.rows"}
   },
+  "git": {
+    "unversioned": ["cancelAsk", "dismissNotice", "refresh"],
+    "left_out": {
+      "addHost": "add keys in the app on a phone or computer",
+      "addRepository": "add keys in the app on a phone or computer",
+      "allowOwnConnection": "add keys in the app on a phone or computer",
+      "bringKey": "add keys in the app on a phone or computer",
+      "chooseKey": "add keys in the app on a phone or computer",
+      "confirmHost": "add keys in the app on a phone or computer",
+      "makeKey": "add keys in the app on a phone or computer",
+      "removeHost": "add keys in the app on a phone or computer",
+      "removeKey": "add keys in the app on a phone or computer",
+      "removeRepository": "add keys in the app on a phone or computer",
+      "setPerson": "add keys in the app on a phone or computer",
+      "setRepositoryKey": "add keys in the app on a phone or computer"
+    }
+  },
   "storage": {
     "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh"],
     "left_out": {

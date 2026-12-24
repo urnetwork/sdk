@@ -49,6 +49,20 @@ func (self *sidecarGitHostsSource) call(ctx context.Context, method string, conf
 	return nil, errSidecarViewUnavailable
 }
 
+// The Sidecar's events, as the page hears those that change its git.
+type sidecarGitHears func()
+
+func (self sidecarGitHears) SidecarEventReceived(event *SidecarEvent) {
+	if event != nil && event.Kind == string(sidecar.SidecarEventGitHosts) {
+		self()
+	}
+}
+
+// See sidecarGitSource.
+func (self *sidecarGitHostsSource) follow(changed func()) Sub {
+	return self.owner.AddEventListener(sidecarGitHears(changed))
+}
+
 // See sidecarGitSource.
 func (self *sidecarGitHostsSource) git(ctx context.Context) (*sidecarGitReading, error) {
 	reply, err := self.call(ctx, sidecar.DaemonMethodGitHostsShow, false, func(setup *sidecar.GitHostSetup, reply *sidecar.DaemonGitHostsReply) (err error) {
@@ -63,14 +77,7 @@ func (self *sidecarGitHostsSource) git(ctx context.Context) (*sidecarGitReading,
 	case err != nil:
 		return nil, err
 	case reply.Refusal != nil:
-		switch refusalId := sidecarGitRefusalOf(reply.Refusal); refusalId {
-		case SidecarGitRefusedNotEnrolled, SidecarGitRefusedUnavailable, SidecarGitRefusedDevice:
-			return nil, &sidecarReadError{state: SidecarReadUnavailable, id: refusalId}
-		case SidecarGitRefusedUnreachable:
-			return nil, &sidecarReadError{offline: true, id: refusalId}
-		default:
-			return nil, &sidecarReadError{id: refusalId}
-		}
+		return nil, sidecarGitReadError(reply.Refusal)
 	case reply.View == nil:
 		return nil, &sidecarReadError{}
 	}
@@ -245,6 +252,18 @@ func sidecarGitRefusalOf(refusal *sidecar.GitHostRefusal) string {
 	return SidecarGitRefusedFailed
 }
 
+// Why a read was refused, as its page shows it.
+func sidecarGitReadError(refusal *sidecar.GitHostRefusal) error {
+	switch refusalId := sidecarGitRefusalOf(refusal); refusalId {
+	case SidecarGitRefusedNotEnrolled, SidecarGitRefusedUnavailable, SidecarGitRefusedDevice:
+		return &sidecarReadError{state: SidecarReadUnavailable, id: refusalId}
+	case SidecarGitRefusedUnreachable:
+		return &sidecarReadError{offline: true, id: refusalId}
+	default:
+		return &sidecarReadError{id: refusalId}
+	}
+}
+
 // The kinds of keys as their hosts' pages write them.
 var sidecarGitTypeNames = map[string]string{
 	"ssh-ed25519":         "Ed25519",
@@ -287,10 +306,11 @@ func sidecarGitPersonOf(person *sidecar.GitPerson) *SidecarGitPerson {
 
 func sidecarGitReadingOf(view *sidecar.GitHostSetupView) *sidecarGitReading {
 	reading := &sidecarGitReading{
-		canChange:   view.CanChange,
-		person:      sidecarGitPersonOf(view.Person),
-		suggested:   sidecarGitPersonOf(view.Suggested),
-		unreadCount: max(0, view.UnreadCount-len(view.UnreadKeyIds)),
+		canChange:    view.CanChange,
+		person:       sidecarGitPersonOf(view.Person),
+		suggested:    sidecarGitPersonOf(view.Suggested),
+		personWanted: view.PersonWanted,
+		unreadCount:  max(0, view.UnreadCount-len(view.UnreadKeyIds)),
 	}
 	if view.Off != nil {
 		reading.offId = sidecarGitRefusalOf(view.Off)

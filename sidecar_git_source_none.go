@@ -16,6 +16,10 @@ func (self *sidecarGitHostsSource) git(ctx context.Context) (*sidecarGitReading,
 	return nil, errSidecarViewUnavailable
 }
 
+func (self *sidecarGitHostsSource) follow(changed func()) Sub {
+	return newSub(func() {})
+}
+
 func (self *sidecarGitHostsSource) refused() (*sidecarGitEnd, error) {
 	return &sidecarGitEnd{refusalId: SidecarGitRefusedUnavailable}, nil
 }

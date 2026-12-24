@@ -108,6 +108,24 @@ const (
 	SidecarApprovalFieldRecordType  = "record_type"
 	SidecarApprovalFieldRecordValue = "record_value"
 	SidecarApprovalFieldRecordKept  = "record_kept"
+	// A repository on an outside git host, by its host and path, and the others the session has read.
+	SidecarApprovalFieldRepository = "repository"
+	SidecarApprovalFieldAlsoRead   = "also_read"
+	// A push: the branch or the tag, its name in plain letters where it has others, and what becomes of it.
+	SidecarApprovalFieldBranch       = "branch"
+	SidecarApprovalFieldTag          = "tag"
+	SidecarApprovalFieldPlainLetters = "plain_letters"
+	SidecarApprovalFieldRefChange    = "ref_change"
+	// The commits it no longer has afterwards, exactly or at least so many, and those it gets: how many, what the
+	// newest say, and how many more there are.
+	SidecarApprovalFieldReplacedCommits        = "replaced_commits"
+	SidecarApprovalFieldReplacedCommitsAtLeast = "replaced_commits_at_least"
+	SidecarApprovalFieldNewCommits             = "new_commits"
+	SidecarApprovalFieldCommits                = "commits"
+	SidecarApprovalFieldOlderCommits           = "older_commits"
+	// The changed files that tell the host what to run, and how many more there are.
+	SidecarApprovalFieldHostRuns     = "host_runs"
+	SidecarApprovalFieldHostRunsMore = "host_runs_more"
 )
 
 // What a named choice is (SidecarApprovalNoteValue.Id where KindId is
@@ -163,6 +181,12 @@ const (
 	SidecarApprovalWordNobody          = "nobody"
 	// What this device has no copy of.
 	SidecarApprovalWordNotRead = "not_read"
+	// What becomes of a branch or a tag on a git host.
+	SidecarApprovalWordRefNew      = "ref_new"
+	SidecarApprovalWordRefAdds     = "ref_adds"
+	SidecarApprovalWordRefReplaces = "ref_replaces"
+	SidecarApprovalWordRefMoves    = "ref_moves"
+	SidecarApprovalWordRefDeletes  = "ref_deletes"
 )
 
 // What approving does (SidecarApprovalNote.Id in SidecarApprovalDetail.Meanings),
@@ -215,4 +239,20 @@ const (
 	SidecarApprovalNoteDoesShareProgram = "does_share_program"
 	SidecarApprovalNoteDoesSchedule     = "does_schedule"
 	SidecarApprovalNoteDoesFinishWork   = "does_finish_work"
+	// A repository on an outside git host: that an agent asks for it, and what a yes opens, by why it is asked for.
+	SidecarApprovalNoteDoesGitUse     = "does_git_use"
+	SidecarApprovalNoteDoesGitList    = "does_git_list"
+	SidecarApprovalNoteDoesGitCloud   = "does_git_cloud"
+	SidecarApprovalNoteDoesGitSession = "does_git_session"
+	SidecarApprovalNoteDoesGitRun     = "does_git_run"
+	// What helps where this device takes no yes to one (SidecarApprovalDetail.Instead).
+	SidecarApprovalNoteInsteadGitList = "instead_git_list"
+	// A push to one: that it only adds, or what it takes away there; that it changes what the host runs; and that the
+	// session asked for it before.
+	SidecarApprovalNoteDoesPush           = "does_push"
+	SidecarApprovalNoteDoesReplaceCommits = "does_replace_commits"
+	SidecarApprovalNoteDoesDeleteRef      = "does_delete_ref"
+	SidecarApprovalNoteDoesMoveTag        = "does_move_tag"
+	SidecarApprovalNoteDoesHostRuns       = "does_host_runs"
+	SidecarApprovalNoteDoesPushAgain      = "does_push_again"
 )

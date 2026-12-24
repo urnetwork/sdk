@@ -276,6 +276,9 @@ type SidecarApprovalDetail struct {
 	// why this device takes no approval of it, shown where Approve would be;
 	// empty for none
 	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what the person can do here in place of approving it, as adding a repository
+	// themselves; nil where this device takes an approval, or nothing helps
+	Instead *SidecarApprovalNote `json:"instead"`
 	// what approving does, a sentence each, under the request's name; empty where
 	// the name says it
 	Meanings *SidecarApprovalNoteList  `json:"meanings"`
@@ -689,6 +692,10 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 	}
 	detail.OnCount = int64(len(self.onIndexes))
 	detail.OffersApprove = detail.CanApprove
+	detail.Instead = nil
+	if !detail.OffersApprove {
+		detail.Instead = self.open.detail.Instead.copied()
+	}
 	detail.AsksCompare = detail.CanApprove && detail.SafetyNumber != ""
 	detail.Compared = self.compared && detail.AsksCompare
 	if detail.AsksCompare && !detail.Compared {

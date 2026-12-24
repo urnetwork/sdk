@@ -35,6 +35,8 @@ type testGitSource struct {
 	// the bytes a key was brought with, and what it was given
 	brought [][]byte
 	read    []string
+	// who follows, nil for nobody
+	changed func()
 }
 
 type testGitAnswer struct {
@@ -46,6 +48,11 @@ func (self *testGitSource) set(change func()) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	change()
+}
+
+func (self *testGitSource) follow(changed func()) Sub {
+	self.set(func() { self.changed = changed })
+	return newSub(func() { self.set(func() { self.changed = nil }) })
 }
 
 func (self *testGitSource) git(ctx context.Context) (reading *sidecarGitReading, err error) {
@@ -200,15 +207,26 @@ func TestSidecarGitPersonIsAskedFor(t *testing.T) {
 		shown := page.settled()
 		connect.AssertEqual(t, shown.Read.State, SidecarReadContent)
 		connect.AssertEqual(t, shown.Person == nil && shown.Suggested.Email == "git@ada.users.example", true)
-		connect.AssertEqual(t, shown.AskPerson, false)
+		connect.AssertEqual(t, shown.AskPersonId, SidecarGitAskPersonNone)
 
-		page.source.set(func() {
-			page.source.reading = testGitReading(func(reading *sidecarGitReading) {
-				reading.repositories = []*SidecarGitRepository{{Name: testGitName}}
+		// this device tells of its changes: a yes to a repository in Bot, then a
+		// commit that wants the name
+		for _, wanted := range []bool{false, true} {
+			var changed func()
+			page.source.set(func() {
+				page.source.reading = testGitReading(func(reading *sidecarGitReading) {
+					reading.repositories = []*SidecarGitRepository{{Name: testGitName}}
+					reading.personWanted = wanted
+				})
+				changed = page.source.changed
 			})
-		})
-		page.Refresh()
-		connect.AssertEqual(t, page.settled().AskPerson, true)
+			changed()
+			want := SidecarGitAskPersonRepository
+			if wanted {
+				want = SidecarGitAskPersonCommit
+			}
+			connect.AssertEqual(t, page.settled().AskPersonId, want)
+		}
 
 		page.answers(&sidecarGitEnd{refusalId: SidecarGitRefusedName})
 		page.SetPerson(" ada ", "nobody")
@@ -219,6 +237,7 @@ func TestSidecarGitPersonIsAskedFor(t *testing.T) {
 		page.answers(testGitDone(testGitReading(func(reading *sidecarGitReading) {
 			reading.repositories = []*SidecarGitRepository{{Name: testGitName}}
 			reading.person = &SidecarGitPerson{Name: "ada", Email: "git@ada.users.example"}
+			reading.personWanted = true
 		})))
 		reads := page.source.reads
 		page.SetPerson(" ada ", " git@ada.users.example ")
@@ -229,7 +248,7 @@ func TestSidecarGitPersonIsAskedFor(t *testing.T) {
 		connect.AssertEqual(t, shown.ActId, SidecarGitActNone)
 		connect.AssertEqual(t, shown.NoticeId, SidecarGitNoticePersonSaved)
 		connect.AssertEqual(t, shown.RefusalId, SidecarGitRefusedNone)
-		connect.AssertEqual(t, shown.AskPerson, false)
+		connect.AssertEqual(t, shown.AskPersonId, SidecarGitAskPersonNone)
 		// the answer had the page, so it isn't read again
 		connect.AssertEqual(t, page.source.reads, reads)
 
@@ -494,7 +513,7 @@ func TestSidecarGitChangesNothing(t *testing.T) {
 		reading.repositories = []*SidecarGitRepository{{Name: testGitName}}
 	}), func(t *testing.T, page *testGitPage) {
 		shown := page.settled()
-		connect.AssertEqual(t, shown.CanChange || shown.AskPerson, false)
+		connect.AssertEqual(t, shown.CanChange || shown.AskPersonId != SidecarGitAskPersonNone, false)
 		connect.AssertEqual(t, shown.OffId, SidecarGitRefusedOff)
 		connect.AssertEqual(t, shown.Repositories.Len(), 1)
 		page.SetPerson("ada", "ada@users.example")
@@ -553,6 +572,7 @@ func TestSidecarGitKeyOutlivesThePage(t *testing.T) {
 		page.BringKey("", "laptop", []byte("private"), nil)
 		page.Close()
 		sidecarViewSettle()
+		connect.AssertEqual(t, page.source.changed == nil, true)
 		connect.AssertEqual(t, page.calls(), []string{`key "" "laptop" made false`})
 		connect.AssertEqual(t, slices.Contains(page.source.read, "private"), true)
 		connect.AssertEqual(t, bytes.Equal(page.source.brought[0], make([]byte, 7)), true)

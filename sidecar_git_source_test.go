@@ -37,7 +37,7 @@ func testGitOverADaemon(t *testing.T, answer func(method string, confirmed bool,
 
 func testGitSetupView(keyId sidecar.Id, unreadKeyId sidecar.Id) *sidecar.GitHostSetupView {
 	return &sidecar.GitHostSetupView{
-		CanChange: true,
+		CanChange: true, PersonWanted: true,
 		Suggested: &sidecar.GitPerson{Name: "ada", Email: "git@ada.users.example"},
 		Keys: []*sidecar.GitHostKeyView{nil, {
 			KeyId: keyId, Name: "laptop\u202e", Public: "ssh-ed25519 AAAA laptop", Type: "ssh-ed25519", Fingerprint: "SHA256:key", Brought: true, SavedMs: 7,
@@ -98,7 +98,7 @@ func TestSidecarGitOverTheDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	connect.AssertEqual(t, reading.canChange && reading.offId == "" && reading.person == nil && reading.suggested.Name == "ada", true)
+	connect.AssertEqual(t, reading.canChange && reading.offId == "" && reading.personWanted && reading.person == nil && reading.suggested.Name == "ada", true)
 	// the unread key has its own row
 	connect.AssertEqual(t, reading.unreadCount, 2)
 	connect.AssertEqual(t, len(reading.keys), 2)
@@ -225,6 +225,16 @@ func TestSidecarGitOverAnOlderDaemon(t *testing.T) {
 	if end, err := unset.removeHost(context.Background(), "git.example"); err != nil || end.refusalId != SidecarGitRefusedUnavailable {
 		t.Errorf("no backend: %+v, %v", end, err)
 	}
+}
+
+// The page hears of git's changes alone, until it stops.
+func TestSidecarGitFollowsTheEvents(t *testing.T) {
+	heard := 0
+	hears := sidecarGitHears(func() { heard += 1 })
+	for _, event := range []*SidecarEvent{nil, {Kind: "state"}, {Kind: "git_hosts"}} {
+		hears.SidecarEventReceived(event)
+	}
+	connect.AssertEqual(t, heard, 1)
 }
 
 // What the person typed, as the core names it.

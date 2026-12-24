@@ -36,6 +36,16 @@ const (
 	SidecarGitAskKey = "key"
 )
 
+// Why the page asks for the name on the person's commits (SidecarGitSnapshot.AskPersonId).
+const (
+	SidecarGitAskPersonNone = ""
+	// a repository is on the list, and a commit there needs the name
+	SidecarGitAskPersonRepository = "repository"
+	// an agent's commit on this device was refused because there is none: Bot asks
+	// for it too
+	SidecarGitAskPersonCommit = "commit"
+)
+
 // How the last act went (SidecarGitSnapshot.NoticeId).
 const (
 	SidecarGitNoticeNone        = ""
@@ -237,9 +247,8 @@ type SidecarGitSnapshot struct {
 	// where there is nothing to offer, as in a team
 	Person    *SidecarGitPerson `json:"person"`
 	Suggested *SidecarGitPerson `json:"suggested"`
-	// the page asks for the name now: a repository is on the list, and a commit
-	// there needs one
-	AskPerson    bool                      `json:"ask_person"`
+	// a SidecarGitAskPerson* value: whether to ask for the name now, and why
+	AskPersonId  string                    `json:"ask_person_id"`
 	Keys         *SidecarGitKeyList        `json:"keys"`
 	Hosts        *SidecarGitHostList       `json:"hosts"`
 	Repositories *SidecarGitRepositoryList `json:"repositories"`

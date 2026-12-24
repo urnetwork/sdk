@@ -247,6 +247,10 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 		detail.Events.Add(&shown)
 	}
 	detail.OnCount = int64(detail.Events.Len())
+	detail.Instead = nil
+	if !detail.CanApprove {
+		detail.Instead = self.card.detail.Instead.copied()
+	}
 	isFree := self.decidingId == "" && self.card.reviewRunId == ""
 	detail.CanApprove = detail.CanApprove && isFree
 	detail.CanDeny = detail.CanDeny && isFree

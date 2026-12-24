@@ -178,6 +178,9 @@ func NewSidecarApprovalNoteList() *SidecarApprovalNoteList {
 type SidecarApprovalPage struct {
 	// why this device takes no approval of it
 	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what the person can do on a device that takes no yes to it, nil for nothing.
+	// It is said there alone (SidecarApprovalDetail.Instead)
+	Instead *SidecarApprovalNote `json:"instead"`
 	// what this device warns of
 	Warnings *SidecarApprovalNoteList `json:"warnings"`
 	// what it is about in a few words, whole, "" for nothing a person knows by name
@@ -199,11 +202,27 @@ func (self *SidecarApprovalNoteList) copied() *SidecarApprovalNoteList {
 		return list
 	}
 	for _, note := range self.getAll() {
-		copied := *note
-		copied.Values = note.Values.copied()
-		list.Add(&copied)
+		list.Add(note.copied())
 	}
 	return list
+}
+
+// nil for nil.
+func (self *SidecarApprovalNote) copied() *SidecarApprovalNote {
+	if self == nil {
+		return nil
+	}
+	copied := *self
+	copied.Values = self.Values.copied()
+	return &copied
+}
+
+// nil for none.
+func (self *SidecarApprovalNoteList) first() *SidecarApprovalNote {
+	if self == nil || self.Len() == 0 {
+		return nil
+	}
+	return self.Get(0)
 }
 
 func (self *SidecarApprovalNoteValueList) copied() *SidecarApprovalNoteValueList {

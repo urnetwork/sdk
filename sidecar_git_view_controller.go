@@ -44,10 +44,24 @@ type sidecarGitReading struct {
 	canChange    bool
 	person       *SidecarGitPerson
 	suggested    *SidecarGitPerson
+	personWanted bool
 	keys         []*SidecarGitKey
 	hosts        []*SidecarGitHost
 	repositories []*SidecarGitRepository
 	unreadCount  int
+}
+
+// A SidecarGitAskPerson* value.
+func (self *sidecarGitReading) askPersonId() string {
+	switch {
+	case !self.canChange || self.person != nil:
+		return SidecarGitAskPersonNone
+	case self.personWanted:
+		return SidecarGitAskPersonCommit
+	case 0 < len(self.repositories):
+		return SidecarGitAskPersonRepository
+	}
+	return SidecarGitAskPersonNone
 }
 
 func (self *sidecarGitReading) key(key string) *SidecarGitKey {
@@ -106,6 +120,9 @@ type sidecarGitEnd struct {
 // for concurrent use.
 type sidecarGitSource interface {
 	git(ctx context.Context) (*sidecarGitReading, error)
+	// runs changed, on any goroutine, after this device changed what git answers.
+	// Another device's change isn't told
+	follow(changed func()) Sub
 	setPerson(ctx context.Context, person *SidecarGitPerson) (*sidecarGitEnd, error)
 	// replacesKey is the key it takes the place of, "" for a further one. private
 	// nil makes one; the caller clears it and passphrase
@@ -198,7 +215,12 @@ func newSidecarGitViewController(ownerCtx context.Context, member sidecarViewMem
 		left: func(state *sidecarGitState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 		},
-		start: func() { self.reader.ask(false) },
+		start: func() {
+			self.keep(source.follow(func() {
+				self.do(func() { self.reader.ask(false) })
+			}))
+			self.reader.ask(false)
+		},
 		forget: func(state *sidecarGitState) {
 			if state.read.hidden != "" {
 				state.reading = sidecarGitReading{}
@@ -651,7 +673,7 @@ func (self *SidecarGitViewController) GetSnapshotSince(version int64) *SidecarGi
 		CanChange:         reading.canChange,
 		Person:            reading.person,
 		Suggested:         reading.suggested,
-		AskPerson:         reading.canChange && reading.person == nil && 0 < len(reading.repositories),
+		AskPersonId:       reading.askPersonId(),
 		Keys:              NewSidecarGitKeyList(),
 		Hosts:             NewSidecarGitHostList(),
 		Repositories:      NewSidecarGitRepositoryList(),
