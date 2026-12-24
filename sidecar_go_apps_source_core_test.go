@@ -91,6 +91,18 @@ func (self *testGoAppsCore) CancelBuild(ctx context.Context, key string) error {
 	return self.act("cancel %s", key)
 }
 
+func (self *testGoAppsCore) PrepareBuild(ctx context.Context, key string) error {
+	return self.act("prepare %s", key)
+}
+
+func (self *testGoAppsCore) CompilerKeptByteCount(ctx context.Context) (int64, error) {
+	return 179, self.act("kept")
+}
+
+func (self *testGoAppsCore) RemoveCompilerKept(ctx context.Context) error {
+	return self.act("remove kept")
+}
+
 func (self *testGoAppsCore) Review(ctx context.Context, key string) (*sidecar.GoAppReview, error) {
 	return self.review, self.act("review %s", key)
 }
@@ -149,7 +161,7 @@ func newTestGoAppsCore() *testGoAppsCore {
 				Key: "repo:apps/notes", Name: "notes", Folder: "apps/notes", Address: "ur://evs/repo/apps/notes",
 				File: &sidecar.GoAppFile{Sha256: "aa", ByteCount: 5, GoVersion: "go1.27.5", BuiltAtMillis: 7, Areas: []string{"tls", "evs"}, OlderGo: true},
 				Runs: []*sidecar.GoAppRunView{
-					{DeviceId: phone, DeviceName: "phone", ThisDevice: true, State: sidecar.GoAppStateRunning, FileSha256: "aa", StartedAtMillis: 8, EndsWithApp: true,
+					{DeviceId: phone, DeviceName: "phone", ThisDevice: true, State: sidecar.GoAppStateRunning, FileSha256: "aa", StartedAtMillis: 8, EndsWithApp: true, Slow: true,
 						Names: []*sidecar.GoAppName{{Host: "notes.dana.example", Url: "https://notes.dana.example", Audience: "members", ExpiresMillis: 11}}},
 					{DeviceId: nas, DeviceName: "nas", State: sidecar.GoAppStateFailed, ErrorText: "exit status 2", EndedAtMillis: 10, SeenAtMillis: 12},
 				},
@@ -188,6 +200,7 @@ func TestGoAppsSourceSpeaksTheCoresIds(t *testing.T) {
 		{SidecarGoAppStateStopped, sidecar.GoAppStateStopped}, {SidecarGoAppStateFinished, sidecar.GoAppStateFinished},
 		{SidecarGoAppStateFailed, sidecar.GoAppStateFailed},
 		{SidecarGoAppPhaseTools, sidecar.GoAppPhaseTools}, {SidecarGoAppPhaseModules, sidecar.GoAppPhaseModules}, {SidecarGoAppPhaseCompile, sidecar.GoAppPhaseCompile},
+		{SidecarGoAppPhasePrepare, sidecar.GoAppPhasePrepare}, {SidecarGoAppPhaseNone, ""},
 		{SidecarGoAppAccessReadWrite, sidecar.GoAppAccessReadWrite}, {SidecarGoAppAccessRead, sidecar.GoAppAccessRead},
 		{SidecarGoAppAccessAllow, sidecar.GoAppAccessAllow}, {SidecarGoAppAccessDeny, sidecar.GoAppAccessDeny},
 		{SidecarGoAppAskUse, sidecar.GoAppAskUse}, {SidecarGoAppAskPublish, sidecar.GoAppAskPublish},
@@ -218,7 +231,7 @@ func TestGoAppsSourceReadsThePage(t *testing.T) {
 	connect.AssertEqual(t, true, app.file.isOlderGo)
 	connect.AssertEqual(t, 2, len(app.runs))
 	here, there := app.runs[0], app.runs[1]
-	connect.AssertEqual(t, true, here.thisDevice && here.online && here.endsWithApp)
+	connect.AssertEqual(t, true, here.thisDevice && here.online && here.endsWithApp && here.slow)
 	connect.AssertEqual(t, "https://notes.dana.example", here.names[0].url)
 	connect.AssertEqual(t, false, there.thisDevice || there.online)
 	connect.AssertEqual(t, "exit status 2", there.errorText)
@@ -271,7 +284,11 @@ func TestGoAppsSourceAsksTheCore(t *testing.T) {
 	made, err := source.makeApp(ctx, "notes")
 	connect.AssertEqual(t, nil, err)
 	connect.AssertEqual(t, "repo:notes", made)
+	kept, err := source.compilerKept(ctx)
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, int64(179), kept)
 	for _, err := range []error{
+		source.prepare(ctx, "k"), source.removeCompilerKept(ctx),
 		source.build(ctx, "k", true), source.cancelBuild(ctx, "k"), source.run(ctx, "k", "reviewed", []string{"p1"}),
 		source.answer(ctx, "k", "q2", "published", &sidecarGoAppAnswer{accessId: SidecarGoAppAccessAllow, audienceId: "members", durationMillis: 3}),
 		source.stop(ctx, "k", ""), source.stop(ctx, "k", nas), source.keep(ctx, "k", ""), source.withdraw(ctx, "k", "p1"),
@@ -281,7 +298,7 @@ func TestGoAppsSourceAsksTheCore(t *testing.T) {
 	}
 	connect.AssertEqual(t, true, core.checked)
 	connect.AssertEqual(t, []string{
-		"review k", "places k", "new notes", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
+		"review k", "places k", "new notes", "kept", "prepare k", "remove kept", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
 		"stop k -", "stop k 2", "needed k -", "withdraw k p1", "budget k 4", "run on k 2 places",
 	}, core.asked)
 

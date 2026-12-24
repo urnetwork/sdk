@@ -124,6 +124,10 @@ type SidecarGoAppViewController struct {
 	// shows it
 	made        bool
 	stoppedMade bool
+	// the core was asked to make its compiler ready, once for each page that opens:
+	// what the person ended is not begun again
+	prepared bool
+	prepares sidecarViewSends
 }
 
 // Opens the Go app of the member signed in to api that key names: the Key of a
@@ -249,6 +253,14 @@ func (self *SidecarGoAppViewController) settle(err error) {
 			state.stopping = false
 		}
 	})
+	if page := self.current().actable(); page != nil && !self.prepared && page.canBuild() && page.toolsByteCount() == 0 {
+		self.prepared = true
+		// the core tells of it once it has begun, and why it could not be is said by
+		// the build that meets it
+		sidecarViewSend(self.sidecarView, &self.prepares, func(ctx context.Context) (bool, error) {
+			return true, self.source.prepare(ctx, page.app.key)
+		}, func(_ bool, err error) {})
+	}
 }
 
 // The page while it can be acted on, nil else.
@@ -260,7 +272,12 @@ func (self *sidecarGoAppState) actable() *sidecarGoAppPage {
 }
 
 func (self *sidecarGoAppPage) building() bool {
-	return self.app.building || self.build != nil && self.build.phaseId != SidecarGoAppPhaseNone
+	return self.app.building || self.build != nil && self.build.phaseId != SidecarGoAppPhaseNone && !self.preparing()
+}
+
+// The app's compiler gets ready, and nobody is building.
+func (self *sidecarGoAppPage) preparing() bool {
+	return !self.app.building && self.build != nil && self.build.phaseId == SidecarGoAppPhasePrepare
 }
 
 // There is a go file to build.
@@ -432,10 +449,11 @@ func (self *sidecarGoAppPage) canBuild() bool {
 	return self.hasSource() && !self.building() && 0 <= self.toolsByteCount() && (self.build == nil || self.build.cannotBuildId == "")
 }
 
-// Ends the build that is out.
+// Ends the build that is out, or what makes the compiler ready before one. The
+// next build makes it ready then, or the next page that opens.
 func (self *SidecarGoAppViewController) CancelBuild() {
 	self.do(func() {
-		if page := self.current().actable(); page != nil && page.building() {
+		if page := self.current().actable(); page != nil && (page.building() || page.preparing()) {
 			self.act(SidecarGoAppDoCancelBuild, "", self.source.cancelBuild, nil)
 		}
 	})
