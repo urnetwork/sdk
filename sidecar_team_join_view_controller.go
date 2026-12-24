@@ -278,6 +278,19 @@ func (self *SidecarTeamJoinViewController) OpenTeam() {
 	})
 }
 
+// The person stays in the network they are signed in to, as when they cancel what
+// signing out of it asks. The Team's sign-in is forgotten, and they can open it again.
+func (self *SidecarTeamJoinViewController) StayHere() {
+	self.do(func() {
+		if opening := self.current().opening; opening != nil {
+			if opening.byJwt != nil {
+				opening.byJwt.clear()
+			}
+			self.setOpening(nil)
+		}
+	})
+}
+
 func (self *SidecarTeamJoinViewController) setOpening(opening *sidecarTeamJoinOpening) {
 	self.change(func(state *sidecarTeamJoinState) {
 		state.opening = opening

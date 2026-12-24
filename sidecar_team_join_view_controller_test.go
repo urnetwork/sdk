@@ -186,6 +186,16 @@ func TestSidecarTeamJoinJoinsOnce(t *testing.T) {
 				t.Fatal("a snapshot has the invitation")
 			}
 		}
+		// whoever stays after all can open it again
+		stayed := source.secret
+		view.StayHere()
+		if snapshot := view.shown(); stayed.text() != "" || snapshot.Opening != nil || snapshot.StateId != SidecarTeamStepDone {
+			t.Fatalf("stayed: %s", sidecarTestJson(t, snapshot))
+		}
+		view.OpenTeam()
+		if opening := view.shown().Opening; len(source.opened) != 2 || opening == nil || opening.ByJwt != "the Team's sign-in" {
+			t.Fatalf("opened again: %d asked, %+v", len(source.opened), opening)
+		}
 		view.app.checkGiven()
 		view.Stop()
 		if source.secret.text() != "" || view.shown().Opening != nil {
