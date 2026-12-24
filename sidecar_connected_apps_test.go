@@ -1328,6 +1328,8 @@ type testConnectedAppsServer struct {
 	grantId   *Id
 	revoked   bool
 	writes    []apiChargeGrantRevokeArgs
+	// someone else may read too, and has no sites
+	others bool
 	// each revoke says that it came, then waits to be answered; nil answers at once
 	asked  chan struct{}
 	answer chan struct{}
@@ -1341,7 +1343,10 @@ func newTestConnectedAppsServer(t *testing.T, api *Api, token string) *testConne
 			return []byte(`{}`), nil
 		}
 		if credential != token {
-			t.Error("the listing used another credential than the person's")
+			if !self.others {
+				t.Error("the listing used another credential than the person's")
+			}
+			return []byte(`{"sites":[]}`), nil
 		}
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -1493,5 +1498,64 @@ func TestSidecarConnectedAppsRevokeOutlivesItsPage(t *testing.T) {
 			t.Fatalf("revoked=%t after %d requests", revoked, count)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The person signs out, or someone else signs in, while a stop is confirmed or on its way: it is made with the sign-in of
+// the person who confirmed it or not at all, and once. newTestConnectedAppsServer checks the sign-in of each request.
+func TestSidecarConnectedAppsRevokeKeepsToThePersonWhoConfirmed(t *testing.T) {
+	first := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	for _, next := range []struct{ name, token string }{
+		{"signed out", ""},
+		{"another member", teamTestNetworkJwt(t, credentialTestNetworkId, teamTestOtherMemberId)},
+		{"another network", teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestOtherMemberId)},
+	} {
+		for _, sent := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, sent=%t", next.name, sent), func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+				defer cancel()
+				_, api := newTestApi(t, http.NotFoundHandler())
+				api.SetByJwt(first)
+				server := newTestConnectedAppsServer(t, api, first)
+				server.others = true
+				server.asked, server.answer = make(chan struct{}, 4), make(chan struct{})
+
+				controller := NewSidecarConnectedAppsViewController(api)
+				until := testConnectedAppsPage(t, controller)
+				until("open", func(snapshot *SidecarConnectedAppsSnapshot) bool { return snapshot.Rows.Len() == 1 })
+				controller.OpenSite("https://shop.example")
+				controller.OpenChange(SidecarConnectedAppsRevoke)
+				change := until("ask", func(snapshot *SidecarConnectedAppsSnapshot) bool { return snapshot.Change != nil }).Change
+				if sent {
+					controller.ConfirmChange(change.Id)
+					select {
+					case <-server.asked:
+					case <-ctx.Done():
+						t.Fatal("the revoke was not sent")
+					}
+				}
+				api.SetByJwt(next.token)
+				if !sent {
+					controller.ConfirmChange(change.Id)
+				}
+				until("the person left", func(snapshot *SidecarConnectedAppsSnapshot) bool {
+					return snapshot.Rows.Len() == 0 && snapshot.Site == nil && snapshot.Change == nil && snapshot.Read.ErrorId == SidecarViewNotReady
+				})
+				if sent {
+					select {
+					case server.answer <- struct{}{}:
+					case <-ctx.Done():
+						t.Fatal("the revoke was not answered")
+					}
+				}
+				// long enough for a request that is made again, or for the one that must not be made at all
+				time.Sleep(200 * time.Millisecond)
+				server.stateLock.Lock()
+				defer server.stateLock.Unlock()
+				if expected := map[bool]int{true: 1}[sent]; len(server.writes) != expected || len(server.asked) != 0 {
+					t.Fatalf("%d revokes made and %d more asked for, want %d in all", len(server.writes), len(server.asked), expected)
+				}
+			})
+		}
 	}
 }
