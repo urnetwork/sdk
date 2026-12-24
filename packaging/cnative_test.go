@@ -54,11 +54,14 @@ func installVcpkgPort(t *testing.T, system, archive string) string {
 		"-DARCHIVE_DIR="+archive, "-DCURRENT_PORT_DIR="+port, "-DCURRENT_PACKAGES_DIR="+installed, "-P", run)
 	return installed
 }
+
+// A missing tool is a failure, not a skip: the release runs these tests without
+// -v, and a skipped test would look like a passed one there.
 func requireTools(t *testing.T, tools ...string) {
 	t.Helper()
 	for _, tool := range tools {
 		if _, err := exec.LookPath(tool); err != nil {
-			t.Skip(tool + " required")
+			t.Fatalf("this test needs %s: %v", tool, err)
 		}
 	}
 }
