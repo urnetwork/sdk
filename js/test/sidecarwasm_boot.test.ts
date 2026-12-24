@@ -65,7 +65,9 @@ const bootsAndPublishes = (leg: string, version: string, linkerFlags: string[]) 
     const goroot = execFileSync(goCommand, ["env", "GOROOT"], {cwd: jsDirectory}).toString().trim();
     const scriptPath = join(directory, "boot.mjs");
     writeFileSync(scriptPath, bootScript);
-    const run = spawnSync(process.execPath, [scriptPath, wasmPath, join(goroot, "lib", "wasm", "wasm_exec.js"), JSON.stringify(workerGoEnv)], {
+    // Node 24's V8 aborts while its optimizer compiles the page leg's largest function (sidecarwasm_go_tests.ts), and
+    // what main publishes does not depend on it, so the baseline compiler alone runs the boot
+    const run = spawnSync(process.execPath, ["--liftoff-only", scriptPath, wasmPath, join(goroot, "lib", "wasm", "wasm_exec.js"), JSON.stringify(workerGoEnv)], {
       cwd: jsDirectory,
       encoding: "utf8",
       timeout: 120000,
