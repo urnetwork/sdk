@@ -339,8 +339,8 @@ func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
 	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
 }
 
-func (self *sidecarAppLocal) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
-	self.owner.signOut(deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
+func (self *sidecarAppLocal) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	self.owner.signOut(networkId, deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
 }
 
 func (self *sidecarAppLocal) use(answer func(*SidecarResult, error)) {

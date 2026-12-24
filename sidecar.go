@@ -65,6 +65,9 @@ type sidecarLocalOptions struct {
 	searchNow func() time.Time
 	// When a reopen has found the previous owner and is about to wait, if set.
 	stateDirWaiting func()
+	// The storage engines a phone's class holds its island with. Nil: the build's, which only a phone's links
+	// (sidecar_storage_engines.go), so a test on another system names them here.
+	storageEngines func(settings *sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines
 }
 
 // The factory of name: a test's in place of the registry's.
@@ -283,6 +286,7 @@ func newSidecarLocal(
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
+	applySidecarStorageEngines(hostClass, coreSettings, options.storageEngines)
 
 	closeDone := make(chan struct{})
 	var stateDirOwner *sidecarStateDirOwner
