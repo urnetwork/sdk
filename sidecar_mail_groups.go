@@ -15,9 +15,9 @@
 //	          and the addresses delivering to its mailbox (MailClient.People). Names are not the core's: the server's
 //	          member rows hold them, which sdk-team-surface's calls read
 //
-// The remote backend calls ur id's methods (cli's cmd_id.go) and mail.people (daemon_mail.go): id.create and id.rm
-// unconfirmed, since the daemon's gate holds them for I-8; id.group_create, id.group_add and id.group_rm, Confirm
-// methods, sent confirmed; id.groups and mail.people, plain reads. A group write can name the repo it acts on. The
+// The remote backend calls ur id's methods (cli's cmd_id.go) and mail.people (daemon_mail.go): id.create unconfirmed,
+// since the daemon's gate holds it for I-8; id.rm, id.group_create, id.group_add and id.group_rm, Confirm methods, sent
+// confirmed; id.groups and mail.people, plain reads. A group write can name the repo it acts on. The
 // create reply names the new repo so its initial member writes can use that same scope. Addresses go only between the
 // app and its core or daemon, and nothing here logs one (I-13). Safe for concurrent use.
 
@@ -274,13 +274,13 @@ func (self *sidecarMailRemoteBackend) createAlias(ctx context.Context, localPart
 	return &SidecarAlias{Address: reply.Address.Address, Kind: reply.Address.Kind, Known: reply.Address.Known}, nil
 }
 
-// See sidecarMailBackend: id.rm, unconfirmed: the daemon's gate holds it for I-8.
+// See sidecarMailBackend: id.rm, a Confirm method. The daemon's gate may still hold it for I-8.
 func (self *sidecarMailRemoteBackend) deleteAddress(ctx context.Context, localPart string, expectedRepoId sidecar.Id) error {
 	params := &sidecarControlIdGroupWriteParams{
 		sidecarControlIdNameParams: sidecarControlIdNameParams{Network: self.network(), Name: localPart},
 		ExpectedRepoId:             expectedRepoId,
 	}
-	_, err := self.idCall(ctx, sidecarControlMethodIdRemove, params, false, "remove addresses through its daemon")
+	_, err := self.idCall(ctx, sidecarControlMethodIdRemove, params, true, "remove addresses through its daemon")
 	return err
 }
 
