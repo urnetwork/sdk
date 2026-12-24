@@ -568,6 +568,12 @@ typedef char* (*urnet_sidecar_forward_key_store_get_secret_cb)(void* user_data, 
 char* urnet_invoke_sidecar_forward_key_store_get_secret(urnet_sidecar_forward_key_store_get_secret_cb cb, void* user_data, const char* name);
 typedef int64_t (*urnet_sidecar_forward_key_store_put_secret_cb)(void* user_data, const char* name, const char* value_base64);
 int64_t urnet_invoke_sidecar_forward_key_store_put_secret(urnet_sidecar_forward_key_store_put_secret_cb cb, void* user_data, const char* name, const char* value_base64);
+typedef void (*urnet_sidecar_go_app_change_cb)(void* user_data);
+void urnet_invoke_sidecar_go_app_change(urnet_sidecar_go_app_change_cb cb, void* user_data);
+typedef void (*urnet_sidecar_go_app_log_change_cb)(void* user_data);
+void urnet_invoke_sidecar_go_app_log_change(urnet_sidecar_go_app_log_change_cb cb, void* user_data);
+typedef void (*urnet_sidecar_go_apps_change_cb)(void* user_data);
+void urnet_invoke_sidecar_go_apps_change(urnet_sidecar_go_apps_change_cb cb, void* user_data);
 typedef void (*urnet_sidecar_harness_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_harness(urnet_sidecar_harness_cb cb, void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_harness_runs_cb)(void* user_data);
@@ -726,6 +732,8 @@ typedef void (*urnet_sidecar_send_result_cb)(void* user_data, const char* result
 void urnet_invoke_sidecar_send_result(urnet_sidecar_send_result_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_sessions_cb)(void* user_data);
 void urnet_invoke_sidecar_sessions(urnet_sidecar_sessions_cb cb, void* user_data);
+typedef void (*urnet_sidecar_set_up_view_cb)(void* user_data);
+void urnet_invoke_sidecar_set_up_view(urnet_sidecar_set_up_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_shell_cb)(void* user_data);
 void urnet_invoke_sidecar_shell(urnet_sidecar_shell_cb cb, void* user_data);
 typedef void (*urnet_sidecar_skill_get_cb)(void* user_data);
@@ -794,6 +802,10 @@ typedef void (*urnet_sidecar_used_at_cb)(void* user_data, const char* result_jso
 void urnet_invoke_sidecar_used_at(urnet_sidecar_used_at_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_vault_entries_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_vault_entries(urnet_sidecar_vault_entries_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sidecar_waiting_devices_view_cb)(void* user_data);
+void urnet_invoke_sidecar_waiting_devices_view(urnet_sidecar_waiting_devices_view_cb cb, void* user_data);
+typedef void (*urnet_sidecar_waiting_view_cb)(void* user_data);
+void urnet_invoke_sidecar_waiting_view(urnet_sidecar_waiting_view_cb cb, void* user_data);
 typedef void (*urnet_sn_claim_confirmed_cb)(void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 void urnet_invoke_sn_claim_confirmed(urnet_sn_claim_confirmed_cb cb, void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 typedef void (*urnet_sn_claim_done_cb)(void* user_data);
