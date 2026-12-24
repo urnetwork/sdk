@@ -21,6 +21,10 @@ package sdk
 //     two answers: it is on, or it is paid and being added. A read that fails
 //     afterwards changes neither.
 //   - A failure says which it was, so the next press can work.
+//   - While its page or its invoice is open, a payment is all the sheet tells of:
+//     the service may not have heard yet of one that was just made. Another choice
+//     is a press of its own (ChooseAnother), which reads first and then says that
+//     a page that was left still takes money.
 
 import (
 	"context"
@@ -239,6 +243,19 @@ func (self *sidecarComputePurchase) holdsSheet() bool {
 	return self.running()
 }
 
+// Whether it was made, may have been, or can still be, and has not gone through.
+func (self *sidecarComputePurchase) open() bool {
+	return self.state != SidecarComputePurchaseDone && (self.waits() || self.money == SidecarComputeMoneyUnknown)
+}
+
+// The sheet that sells what it is for.
+func (self *sidecarComputePurchase) sheet() string {
+	if self.credits != 0 {
+		return SidecarComputeSheetCredits
+	}
+	return SidecarComputeSheetPlans
+}
+
 // Whether the money is known to have moved, after which nothing may say the
 // payment failed.
 func (self *sidecarComputePurchase) paid() bool {
@@ -281,7 +298,7 @@ func (self *sidecarComputePurchase) canPayAgain() bool {
 
 // A payment that the sheets went on from and that may still be heard of: one that
 // was said to be not paid, one the person paid again, and one whose page or
-// invoice was left for another choice. Never changed once set.
+// invoice was left for another choice (ChooseAnother). Never changed once set.
 type sidecarComputeEarlier struct {
 	plan      string
 	credits   int64
@@ -299,6 +316,91 @@ type sidecarComputeEarlier struct {
 // Whether its checkout page can still be paid.
 func (self *sidecarComputeEarlier) pageOpen(now time.Time) bool {
 	return self.page && (self.expiresMillis <= 0 || now.UnixMilli() < self.expiresMillis)
+}
+
+// Whether the payment is still looked for: it was made, or may have been, or its
+// page or its invoice is open. No one can tell a page that was just paid from one
+// that was not until the service says so. An invoice that ran out is not looked
+// for on the sheet, which has a new one to offer.
+func (self *sidecarComputePlansState) looksForPayment() bool {
+	if self.purchase.state == SidecarComputePurchaseInvoice {
+		return !self.expired
+	}
+	return self.purchase.waits()
+}
+
+// Whether its page or its invoice can be left for another choice (ChooseAnother).
+// Whether one that ran out was paid is read first.
+func (self *sidecarComputePlansState) canChooseAnother() bool {
+	switch self.purchase.state {
+	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice:
+		return !self.expired
+	}
+	return false
+}
+
+// Goes on to the choices from a page or an invoice that may still be paid. Called
+// in a change.
+func (self *sidecarComputePlansState) chooseAnother() {
+	sheet := self.purchase.sheet()
+	self.leavePurchase()
+	self.sheet = sheet
+	self.findLeftPage()
+}
+
+// Finds whether a page that was left can still be paid, for the sheet that opens
+// or was read. Called in a change.
+func (self *sidecarComputePlansState) findLeftPage() {
+	now := time.Now()
+	self.pageLeft = slices.ContainsFunc(self.earlier, func(earlier sidecarComputeEarlier) bool { return earlier.pageOpen(now) })
+}
+
+// Whether the open sheet sells plans or credits.
+func (self *sidecarComputePlansState) sells() bool {
+	switch self.sheet {
+	case SidecarComputeSheetPlans, SidecarComputeSheetUpgrade, SidecarComputeSheetCredits:
+		return true
+	}
+	return false
+}
+
+// Whether the open sheet tells of the payment and of nothing to choose or buy
+// beside it: while it is looked for, and once it went through. Somebody who has
+// just paid is not asked to choose again.
+func (self *sidecarComputePlansState) paymentOnly() bool {
+	return self.sells() && (self.looksForPayment() || self.purchase.state == SidecarComputePurchaseDone)
+}
+
+// Whether the plan, the amount and the method stay as they are for now.
+func (self *sidecarComputePlansState) choiceHeld() bool {
+	return self.purchase.running() || self.looksForPayment() || self.paymentOnly()
+}
+
+// Has the sheet that opens tell of the payment that is still looked for, as the
+// person chose it, whatever opened the sheet. Whether there is one. Called in a
+// change.
+func (self *sidecarComputePlansState) openPayment() bool {
+	if self.purchase.state == SidecarComputePurchaseInvoice && self.expired {
+		self.leavePurchase()
+	}
+	self.findLeftPage()
+	if !self.looksForPayment() {
+		return false
+	}
+	purchase := &self.purchase
+	self.sheet = purchase.sheet()
+	if purchase.credits != 0 {
+		if purchase.method != "" {
+			self.method = purchase.method
+		}
+		self.setCredits(purchase.credits)
+	}
+	self.chosen = purchase.plan
+	// it isn't what a refusal asked for, so closing it silences no later one
+	self.prompted = false
+	self.raiseCap = false
+	self.storage = nil
+	return true
 }
 
 // Keeps looking for the payment, when anything can still be heard of it.
