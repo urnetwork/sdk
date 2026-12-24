@@ -46,6 +46,9 @@ type sidecarTeamCore interface {
 	deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error)
 	// The newest verified config's members, false where this backend reads none.
 	signedMembers() (sidecarTeamSignedMembers, bool)
+	// Since when the network's K_sock has been overdue to change (DESIGN 9.4's socket_key_overdue), unix milliseconds;
+	// 0 while it is not, or where that can't be read.
+	socketKeyOverdueSinceMs(ctx context.Context) int64
 	// The MemberRevoke's plan at the newest verified state.
 	planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error)
 	// Signs and posts the MemberRevoke of memberId, the person having confirmed it in the app's UI, and with loseInboxes
@@ -233,6 +236,19 @@ func (self *sidecarTeamLocalCore) signedMembers() (sidecarTeamSignedMembers, boo
 		return nil, false
 	}
 	return &sidecarTeamConfigMembers{state: state}, true
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamLocalCore) socketKeyOverdueSinceMs(ctx context.Context) int64 {
+	follower := self.local.ConfigFollower()
+	if follower == nil {
+		return 0
+	}
+	since := follower.Status().SocketKeyOverdueSince
+	if since.IsZero() {
+		return 0
+	}
+	return since.UnixMilli()
 }
 
 // See sidecarTeamCore.
@@ -443,6 +459,24 @@ func (self *sidecarTeamRemoteCore) signedMembers() (sidecarTeamSignedMembers, bo
 	return nil, false
 }
 
+// See sidecarTeamCore: the daemon's status names it on the network's row.
+func (self *sidecarTeamRemoteCore) socketKeyOverdueSinceMs(ctx context.Context) int64 {
+	networkId, ok := self.followedNetworkId()
+	if !ok {
+		return 0
+	}
+	status := &sidecarControlStatus{}
+	if err := self.remote.call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {
+		return 0
+	}
+	for _, network := range status.Networks {
+		if network.NetworkId != nil && connect.Id(network.NetworkId.id) == networkId {
+			return network.SocketKeyOverdueSinceMs
+		}
+	}
+	return 0
+}
+
 // See sidecarTeamCore.
 func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error) {
 	reply := &sidecarControlMemberRevokePlanReply{}
@@ -539,6 +573,11 @@ func (self *sidecarTeamNoCore) networkId() (connect.Id, bool) {
 // See sidecarTeamCore.
 func (self *sidecarTeamNoCore) signedMembers() (sidecarTeamSignedMembers, bool) {
 	return nil, false
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) socketKeyOverdueSinceMs(ctx context.Context) int64 {
+	return 0
 }
 
 // See sidecarTeamCore.
