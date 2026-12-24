@@ -423,6 +423,10 @@ func TestSidecarThreadQuestionSaysWhatMayHaveBeenCharged(t *testing.T) {
 		if request.MaybeCharged != test.says || (request.Message == "") != test.says || request.Options.Len() != 1 {
 			t.Errorf("%s: the dialog is %+v", test.beside, *request)
 		}
+		if own := strings.Contains(test.beside, `"model_failure"`); own != (request.Purpose == SidecarRunPurposeModelFailure) || !own && request.Purpose != "" ||
+			own != (request.Choices.Len() == 1 && request.Choices.Get(0) == SidecarRunChoiceRetry) {
+			t.Errorf("%s: it is %q with %d choices", test.beside, request.Purpose, request.Choices.Len())
+		}
 	}
 }
 

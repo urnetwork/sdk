@@ -431,6 +431,11 @@ type SidecarThreadRequestView struct {
 	TimeoutMillis int64 `json:"timeout_millis"`
 	// a review of a delivery, whose own approval is the card to show (T70)
 	IsDeliveryReview bool `json:"is_delivery_review"`
+	// a SidecarRunPurpose* value for the harness's own question, which an app asks in the person's words, and what each
+	// of Options does then, in the same order: a SidecarRunChoice* value. A run on another device says no more of a
+	// failed call than these
+	Purpose string      `json:"purpose"`
+	Choices *StringList `json:"choices"`
 	// see SidecarRunRequest.MaybeCharged
 	MaybeCharged bool `json:"maybe_charged"`
 }

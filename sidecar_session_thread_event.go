@@ -761,8 +761,13 @@ func sidecarThreadRequestOf(event *sidecarThreadEvent) *SidecarThreadRequestView
 		DisclosureId:      event.DisclosureId,
 		DisclosureVersion: event.DisclosureVersion,
 		TimeoutMillis:     max(event.Timeout, 0),
+		Choices:           NewStringList(),
 	}
-	if _, isKnown := sidecarRunRequestChoices[sidecar.HarnessUiPurpose(event.Purpose)]; isKnown {
+	if choices, isKnown := sidecarRunRequestChoices[sidecar.HarnessUiPurpose(event.Purpose)]; isKnown {
+		request.Purpose = event.Purpose
+		for _, option := range event.Options {
+			request.Choices.Add(choices[option])
+		}
 		facts := sidecar.HarnessUiFacts{}
 		sidecarThreadDecode(event.Facts, &facts)
 		request.MaybeCharged = facts.MaybeCharged
