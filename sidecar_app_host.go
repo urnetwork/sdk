@@ -253,8 +253,6 @@ type sidecarAppCore struct {
 	parentClientId string
 	// the member whose sidecar it is, or who started over and hasn't finished; "" where nothing names one
 	memberId string
-	// it ended by itself: a start over was taken back, and the old device opens in another one
-	closed bool
 	// where it stands with its network's first record, a SidecarNetworkStart* value or ""
 	start string
 	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy*
@@ -263,6 +261,8 @@ type sidecarAppCore struct {
 	waitingBy string
 	// it was set up and never let in, as far as it can tell, and read nothing of its network's log yet
 	logUnread bool
+	// it ended by itself: a start over was taken back, and the old device opens in another one
+	closed bool
 }
 
 // Whether what is here is for account's person: theirs, or nothing at all. known is false while the core can't tell yet.

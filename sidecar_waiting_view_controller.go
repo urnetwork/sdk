@@ -120,6 +120,9 @@ type SidecarWaitingSnapshot struct {
 	SafetyNumber string `json:"safety_number"`
 	// what a person types on a computer with ur to let this device in, "" while there is no number
 	UrCommand string `json:"ur_command"`
+	// this device started new after it lost its keys, and the old one can still come back:
+	// a row leads to SidecarTakeBackViewController's page
+	HasOldDevice bool `json:"has_old_device"`
 	// the person's recovery code can be entered now
 	CanEnterCode bool `json:"can_enter_code"`
 	// LookAgain asks the network anew, and it is asking
@@ -142,6 +145,7 @@ type sidecarWaitingRead struct {
 	waiting      sidecar.SidecarWaiting
 	safetyNumber string
 	sidecarId    string
+	hasOldDevice bool
 }
 
 // Where the page's calls go. Safe for concurrent use.
@@ -486,6 +490,7 @@ func (self *SidecarWaitingViewController) GetSnapshot() *SidecarWaitingSnapshot 
 	if snapshot.SafetyNumber = sidecarSafetyNumberLines(state.read.safetyNumber); snapshot.SafetyNumber != "" {
 		snapshot.UrCommand = "ur approve device " + state.read.sidecarId
 	}
+	snapshot.HasOldDevice = state.read.hasOldDevice
 	snapshot.ById = sidecarWaitingById(state.read.waiting.Admission)
 	if admission := state.read.waiting.Admission; admission != nil {
 		snapshot.CodeWaitHours, snapshot.CodeNeedsAdmin = int(admission.CodeWait/time.Hour), admission.CodeNeeded
@@ -525,6 +530,7 @@ func (self *sidecarWaitingCoreSource) read() (*sidecarWaitingRead, error) {
 	if read.waiting.State == sidecar.SidecarWaitWaiting {
 		// without a number there is nothing to compare, and the page says so
 		read.safetyNumber, _ = local.SafetyNumber()
+		read.hasOldDevice = sidecarKeepsOldDevice(local)
 		if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
 			read.sidecarId = sidecarId.String()
 		}
