@@ -391,10 +391,10 @@ func (self *SidecarGitViewController) MakeKey(replacesKey string, name string) {
 // empty for none, which is used once and not kept. Both are cleared before this
 // returns, and the copies made of them once the key was read. See MakeKey for
 // the rest.
-func (self *SidecarGitViewController) BringKey(replacesKey string, name string, private []byte, passphrase []byte) {
+func (self *SidecarGitViewController) BringKey(replacesKey string, name string, privateKey []byte, passphrase []byte) {
 	// gomobile lends the bytes for the call alone
-	privateCopy, passphraseCopy := bytes.Clone(private), bytes.Clone(passphrase)
-	clear(private)
+	privateCopy, passphraseCopy := bytes.Clone(privateKey), bytes.Clone(passphrase)
+	clear(privateKey)
 	clear(passphrase)
 	forget := func() {
 		clear(privateCopy)
