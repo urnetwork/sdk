@@ -21,6 +21,7 @@ func sidecarBotRunAgentsOf(states []*sidecar.HarnessAgentState) []*sidecarBotRun
 			task:          state.Task,
 			strengthId:    string(state.Strength),
 			running:       state.Running,
+			cutOff:        state.CutOff && !state.Running,
 			tainted:       state.Tainted,
 			contextTokens: max(0, state.ContextTokens),
 			contextWindow: max(0, state.ContextWindow),
