@@ -89,8 +89,8 @@ type sidecarApprovalsSettings struct {
 	// How often the pending list is read again while a listener is added, for a change no event announces, such as a
 	// request filed in the approval log: 60 s. 0 reads it at events and decisions alone.
 	PendingRefreshInterval time.Duration
-	// How soon a listener's reader reads again after a list whose requests could not all be read: 2 s. 0 waits for the
-	// next refresh.
+	// How soon a listener's reader reads again after a list whose requests could not all be read: 2 s, doubling up to
+	// PendingRefreshInterval while they stay unread. 0 waits for the next refresh.
 	UnreadRetryInterval time.Duration
 	// How many decided approval ids a SidecarApprovals remembers, to refuse a second Decide while the core may still
 	// list the item: 1,024, the oldest forgotten first.
@@ -734,6 +734,7 @@ func (self *SidecarApprovals) watchPending() {
 		refresh = ticker.C
 	}
 	var unreadRetry <-chan time.Time
+	unreadWait := time.Duration(0)
 	for {
 		readCtx := self.ctx
 		select {
@@ -762,7 +763,10 @@ func (self *SidecarApprovals) watchPending() {
 		}()
 		unreadRetry = nil
 		if self.GetPendingUnread() && 0 < self.settings.UnreadRetryInterval {
-			unreadRetry = time.After(self.settings.UnreadRetryInterval)
+			unreadWait = max(self.settings.UnreadRetryInterval, min(2*unreadWait, self.settings.PendingRefreshInterval))
+			unreadRetry = time.After(unreadWait)
+		} else {
+			unreadWait = 0
 		}
 		if items == nil {
 			// nothing could be read: the listeners keep the list they have
@@ -1254,7 +1258,7 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	if approver, err := self.local.ApprovalApprover(); err == nil {
 		// the app shows its person the item's text whole, so a text file stands in it
 		requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).WithFileText().Pending(ctx)
-		if err != nil {
+		if err != nil && !sidecarApprovalsNoneOf(err) {
 			unread = append(unread, sidecarApprovalSourceRequest)
 		}
 		for _, request := range requests {
@@ -1264,7 +1268,7 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	directory := &sidecarDirectoryCoreBackend{local: self.local}
 	if directory.standing() {
 		stubs, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{Decidable: true})
-		if err != nil {
+		if err != nil && !sidecarApprovalsNoneOf(err) {
 			unread = append(unread, sidecarApprovalSourceAccess)
 		}
 		for _, stub := range stubs {
@@ -1274,6 +1278,12 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 		}
 	}
 	return items, unread, nil
+}
+
+// Whether a source's error says that it holds nothing for this device, which is a whole answer: a personal network has no
+// team directory, and a device that does not read the record has no requests in it.
+func sidecarApprovalsNoneOf(err error) bool {
+	return errors.Is(err, sidecar.ErrDirectoryNone) || errors.Is(err, sidecar.ErrRecordNotReader)
 }
 
 // The item of one of §16.11's access requests this device decides now, approve or deny; nil for one it does not

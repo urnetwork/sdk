@@ -476,6 +476,10 @@ func TestDecideIsSingleUse(t *testing.T) {
 	if item == nil {
 		t.Fatal("the admission is not listed")
 	}
+	// a personal network has no team directory to read: the list is whole
+	if approvals.GetPendingUnread() {
+		t.Fatal("a network with no directory reads as one whose requests are unread")
+	}
 	if item.Kind != SidecarApprovalKindAdmission || item.SidecarId == nil || sidecar.Id(item.SidecarId.id) != newDeviceId {
 		t.Fatalf("the item: %+v", item)
 	}

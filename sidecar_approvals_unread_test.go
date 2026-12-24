@@ -3,6 +3,7 @@ package sdk
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -97,7 +98,7 @@ func TestPendingListenerReadsAgainAfterAnUnreadList(t *testing.T) {
 	local := world.open(t)
 	backend := &testApprovalsBackend{unread: []sidecarApprovalSource{sidecarApprovalSourceRequest}}
 	settings := defaultSidecarApprovalsSettings()
-	settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, 1
+	settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, time.Millisecond
 	local.stateLock.Lock()
 	local.approvalsBackend, local.approvalsSettings = backend, settings
 	local.stateLock.Unlock()
