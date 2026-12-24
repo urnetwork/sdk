@@ -391,7 +391,14 @@ func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []
 			signatureCount:   int64(item.SignatureCount),
 			signaturesNeeded: int64(item.SignaturesNeeded),
 			approvable:       slices.Contains(decisions, SidecarDecisionApprove),
-			signed:           len(decisions) == 0,
+			// an item that can't be let in yet, or by this device, offers no decision either
+			signed:  len(decisions) == 0 && item.RefusalId == "",
+			refusal: item.RefusalId,
+		}
+		if invite := item.Invite; invite != nil && invite.InviteId != nil {
+			admission.inviteId, admission.inviteEmail = invite.InviteId.String(), invite.Email
+			admission.inviteExpireMillis, admission.inviteStands = invite.ExpireMillis, invite.MemberStands
+			admission.inviteRole, admission.inviteGives = invite.Role, invite.AdmitRole
 		}
 		if state != nil {
 			for _, member := range state.Members {
@@ -420,6 +427,8 @@ func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error
 			answered <- &sidecarTeamError{code: SidecarTeamErrorUnknown}
 		case result.Ok:
 			answered <- nil
+		case result.Code == SidecarAdmissionChanged:
+			answered <- &sidecarTeamError{code: SidecarTeamErrorChanged}
 		case result.Code != "":
 			answered <- &sidecarTeamError{code: result.Code, message: result.Message}
 		default:

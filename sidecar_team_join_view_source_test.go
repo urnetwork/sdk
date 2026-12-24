@@ -126,4 +126,9 @@ func TestSidecarTeamInviteLink(t *testing.T) {
 	connect.AssertEqual(t, api.teamInviteLink(invite), "https://link.example/c#"+invite)
 	connect.AssertEqual(t, api.teamInviteLink(""), "")
 	connect.AssertEqual(t, sidecarTeamInviteOf(api.teamInviteLink(invite)), invite)
+	// a part for the invited device stays one with the link in every app that finds links in text
+	link := api.teamInviteLink(invite + "#" + testTeamInviteFragment)
+	connect.AssertEqual(t, link, "https://link.example/c#"+invite+"%23"+testTeamInviteFragment)
+	connect.AssertEqual(t, sidecarTeamInviteOf(link), invite)
+	connect.AssertEqual(t, sidecarTeamWholeInviteOf(link), invite+"#"+testTeamInviteFragment)
 }

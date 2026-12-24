@@ -11,6 +11,7 @@ package sdk
 // still signed and a failed signature owed; the listener told once a read moved; the daemon's member methods.
 
 import (
+	"bytes"
 	"context"
 	"encoding/base32"
 	"encoding/json"
@@ -153,6 +154,14 @@ type testTeamCore struct {
 	revocation   *sidecarTeamRevocation
 	signErr      error
 	calls        []string
+	// why this device invites nobody or keeps none; nil for one that does
+	inviterErr error
+	keepErr    error
+	takeErr    error
+	askErr     error
+	kept       []*testTeamKeptInvite
+	joinsTaken [][]*sidecar.SidecarMemberJoin
+	joined     *sidecar.SidecarJoinState
 	// the server whose requests a signature counts, so a test sees the denial came first
 	server             *teamTestServer
 	requestsBeforeSign int
@@ -191,6 +200,69 @@ func (self *testTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar
 		return nil, self.signErr
 	}
 	return self.revocation, nil
+}
+
+// An invite a test's core kept.
+type testTeamKeptInvite struct {
+	link     string
+	email    string
+	role     string
+	expireAt time.Time
+}
+
+// What a test's device says of itself in a link.
+func teamTestInviter() *sidecar.SidecarInviter {
+	hash := func(value byte) []byte { return bytes.Repeat([]byte{value}, 32) }
+	return &sidecar.SidecarInviter{
+		GenesisSha256: hash(0x41), Pin: &bridge.AuthPin{Version: 3, Chain: hash(0x42)}, SidecarId: sidecar.Id{0x43},
+		IdentityPublicKey: bytes.Repeat([]byte{0x44}, bridge.SigningPublicKeySize),
+	}
+}
+
+// An invite's bearer as the server answers one.
+func teamTestInviteBearer(t *testing.T, inviteId string, label byte) string {
+	t.Helper()
+	encoding := base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+	return "ur-invite-" + encoding.EncodeToString(teamTestSidecarId(t, inviteId).Bytes()) + "-" + encoding.EncodeToString(bytes.Repeat([]byte{label}, 32))
+}
+
+func (self *testTeamCore) inviter(ctx context.Context) (*sidecar.SidecarInviter, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return teamTestInviter(), self.inviterErr
+}
+
+func (self *testTeamCore) keepInvite(ctx context.Context, link string, email string, role string, expireAt time.Time) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.keepErr == nil {
+		self.kept = append(self.kept, &testTeamKeptInvite{link: link, email: email, role: role, expireAt: expireAt})
+	}
+	return self.keepErr
+}
+
+func (self *testTeamCore) takeJoins(ctx context.Context, joins []*sidecar.SidecarMemberJoin) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.joinsTaken = append(self.joinsTaken, joins)
+	return self.takeErr
+}
+
+func (self *testTeamCore) askToJoin(ctx context.Context, link string, memberId sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, "ask "+memberId.String())
+	return self.askErr
+}
+
+func (self *testTeamCore) joinState(ctx context.Context) (*sidecar.SidecarJoinState, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.joined == nil {
+		return nil, sidecar.ErrSidecarNoIdentity
+	}
+	state := *self.joined
+	return &state, nil
 }
 
 func (self *testTeamCore) taken() []string {
@@ -336,6 +408,7 @@ func teamTestServeTeam(server *teamTestServer) {
 		`{"auth_key_id":"`+teamTestAuthKeyId+`","creator":"`+credentialTestUserId+`","tags":["`+teamTestTagId+`"],"create_time":"2026-11-29T00:00:00Z","expire_time":"2026-12-29T00:00:00Z","uses":1,"max_uses":10,"ephemeral":false,"pre_approved":false},`+
 		`{"auth_key_id":"`+teamTestOtherKeyId+`","creator":"`+teamTestOtherUserId+`","tags":[],"create_time":"2026-11-29T00:00:00Z","expire_time":"2026-11-30T00:05:00Z","uses":0,"max_uses":1,"ephemeral":true,"pre_approved":false}]}`)
 	server.set("GET /network/oauth-clients", 0, `{"oauth_clients":[{"oauth_client_id":"`+teamTestOauthId+`","client_id":"ur-oauth-test","scopes":["auth_keys"],"creator_member_id":"`+teamTestMemberId+`"}]}`)
+	server.set("GET /network/member-invite-joins", 0, `{"unverified_joins":[]}`)
 	server.set("GET /network/dns", 0, `{"network_id":"`+credentialTestNetworkId+`","root":"ur.example.","label":"team-test","version":3,`+
 		`"record_sets":[],"entry_count":2,"entry_limit":100,`+
 		`"custom_domains":[{"domain":"`+teamTestDomain+`","acme_challenge_target":"tokentest.acme.ur.example","dkim_cnames":[{"name":"sel._domainkey.`+teamTestDomain+`","target":"sel._domainkey.team-test.ur.example"}]}]}`)
@@ -557,10 +630,11 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	teamTestServeTeam(server)
 	networkJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
 	switchedJwt := teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestMemberId)
+	bearer := teamTestInviteBearer(t, teamTestInviteId, 0x51)
 	server.set("POST /network/team-create", 0, `{"network_id":"`+credentialTestNetworkId+`","network_name":"team-test","member_id":"`+credentialTestUserId+`","role":"owner"}`)
 	server.set("POST /network/team-checkout", 0, `{"ui_mode":"hosted","checkout_url":"https://checkout.example/session"}`)
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`","network_name":"acme-test","member_id":"`+teamTestMemberId+`","role":"owner"}`)
-	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"ur-invite-testbearer","expire_time":"2026-12-07T12:00:00Z"}`)
+	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"`+bearer+`","expire_time":"2026-12-07T12:00:00Z"}`)
 	server.set("POST /network/auth-keys", 0, `{"auth_key_id":"`+teamTestAuthKeyId+`","auth_key":"ur-authkey-testbearer","expire_time":"2026-12-30T12:00:00Z"}`)
 	server.set("POST /network/auth-key-revoke", 0, `{"bundle_still_admits":false}`)
 	server.set("POST /network/oauth-clients", 0, `{"oauth_client_id":"`+teamTestOauthId+`","client_id":"ur-oauth-test","client_secret":"ur_sk_testsecret","scopes":["auth_keys"]}`)
@@ -612,8 +686,9 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 		{route: "POST /network/member-invite", body: `{"email":"priya@team-test.example","role":"member","expire_days":7}`,
 			run: func() (string, error) { return team.Invite(`{"email":"priya@team-test.example"}`) },
 			check: func(answer map[string]any) {
-				connect.AssertEqual(t, answer["invite"], "ur-invite-testbearer")
-				connect.AssertEqual(t, answer["fragment"], false)
+				link, _ := answer["invite"].(string)
+				connect.AssertEqual(t, strings.HasPrefix(link, bearer+"#"), true)
+				connect.AssertEqual(t, answer["fragment"], true)
 				connect.AssertEqual(t, answer["expire_millis"], float64(time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC).UnixMilli()))
 			}},
 		{route: "POST /network/member-invite", body: `{"email":"lena@team-test.example","role":"it_admin","expire_days":30}`,
@@ -700,7 +775,8 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 func TestSidecarTeamStateHoldsNoCredentialAnActionAnswered(t *testing.T) {
 	server := newTeamTestServer()
 	teamTestServeTeam(server)
-	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"ur-invite-statebearer"}`)
+	inviteBearer := teamTestInviteBearer(t, teamTestInviteId, 0x52)
+	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"`+inviteBearer+`"}`)
 	server.set("POST /network/auth-keys", 0, `{"auth_key_id":"`+teamTestAuthKeyId+`","auth_key":"ur-authkey-statebearer"}`)
 	server.set("POST /network/oauth-clients", 0, `{"oauth_client_id":"`+teamTestOauthId+`","client_id":"ur-oauth-state","client_secret":"ur_sk_statesecret"}`)
 	server.set("POST /network/scim-token", 0, `{"scim_bearer":"ur-scim-statebearer","scim_url":"https://api.example/scim/v2/state/","scim_on":true}`)
@@ -723,7 +799,7 @@ func TestSidecarTeamStateHoldsNoCredentialAnActionAnswered(t *testing.T) {
 	}
 	teamTestRead(t, team)
 	stateJson, _ := team.State()
-	for _, credential := range []string{"statebearer", "statesecret", "state-signing-key", "idp-state-secret"} {
+	for _, credential := range []string{inviteBearer, "ur-invite-", "statebearer", "statesecret", "state-signing-key", "idp-state-secret"} {
 		if strings.Contains(stateJson, credential) {
 			t.Errorf("the state holds %s", credential)
 		}

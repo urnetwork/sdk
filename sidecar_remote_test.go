@@ -1590,6 +1590,17 @@ func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.networkId = teamTestSidecarId(t, credentialTestNetworkId)
 	daemon.set("online", "", 1)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodMembersInviter:
+			inviter := teamTestInviter()
+			return &sidecarControlMembersInviterReply{GenesisSha256: inviter.GenesisSha256, PinVersion: inviter.Pin.GetVersion(),
+				PinChain: inviter.Pin.GetChain(), SidecarId: inviter.SidecarId, IdentityPublicKey: inviter.IdentityPublicKey}, nil, true
+		case sidecarControlMethodMembersInviteKeep:
+			return nil, nil, true
+		}
+		return nil, nil, false
+	}
 	daemon.start()
 	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
 	core := func() sidecarTeamCore {
@@ -1603,7 +1614,7 @@ func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
 	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 	team.SetApi(api)
 	requestCount := 0
-	actions := teamMemberTestActions()
+	actions := teamMemberTestActions(t)
 	setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
 		t.Error("the reopened team reached transport before learning its network")
 		return []byte("{}"), nil

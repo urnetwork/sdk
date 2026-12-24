@@ -15,6 +15,7 @@ package sdk
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
+//	GET  /network/member-invite-joins    teamInviteJoins(after)
 //	POST /network/member-remove          teamMemberRemove
 //	GET  /network/auth-keys              teamAuthKeys
 //	POST /network/auth-keys              teamAuthKeyCreate
@@ -203,6 +204,15 @@ func (self *Api) teamInviteFor(ctx context.Context, requestBody []byte, session 
 // bearer alone, never an invite's client-only fragment, which the caller checks before it builds the body.
 func (self *Api) teamInviteAccept(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-invite-accept", self.apiUrl), requestBody)
+}
+
+// GET /network/member-invite-joins?after=<sidecar_id>: a page of the invited devices that ask to be let in, unverified.
+func (self *Api) teamInviteJoins(ctx context.Context, after string) ([]byte, error) {
+	query := url.Values{}
+	if after != "" {
+		query.Set("after", after)
+	}
+	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/member-invite-joins", self.apiUrl), query))
 }
 
 // POST /network/member-remove {member_id}: the server's denial at once, the MemberRevoke owed to an admin device.
