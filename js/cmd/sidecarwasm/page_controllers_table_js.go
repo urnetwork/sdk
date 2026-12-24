@@ -2161,6 +2161,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"connect":          {{"plan", pageControllerArgText}},
 			"disconnect":       {{"plan", pageControllerArgText}},
 			"loadMoreMachines": nil,
+			"openPageAgain":    nil,
 			"proceed":          {{"revision", pageControllerArgText}},
 			"refresh":          nil,
 			"replace":          {{"plan", pageControllerArgText}},
@@ -2194,6 +2195,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Disconnect(args.text("plan"))
 					case "loadMoreMachines":
 						controller.LoadMoreMachines()
+					case "openPageAgain":
+						controller.OpenPageAgain()
 					case "proceed":
 						controller.Proceed(args.text("revision"))
 					case "refresh":

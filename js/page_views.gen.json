@@ -7448,6 +7448,9 @@
       "loadMoreMachines": {
         "params": []
       },
+      "openPageAgain": {
+        "params": []
+      },
       "proceed": {
         "params": [
           {
@@ -8031,6 +8034,9 @@
       "page.times.next_run_at_millis",
       "page.times.paused",
       "page.times.on_this_device",
+      "page.times.not_starting",
+      "page.times.skipped",
+      "page.times.skipped_at_millis",
       "page.times.month_saving_nano_usd",
       "page.links",
       "page.links.key",
