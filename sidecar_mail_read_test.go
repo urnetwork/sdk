@@ -185,6 +185,7 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, socketPath)
 	message := testMailInboxMessage(1)
 	notice := &sidecar.MailIndexerNotice{EnclaveId: sidecar.NewId(), SetUpBy: sidecar.NewId(), MailAccess: "It reads each member's new mail."}
+	app := &sidecar.MailAppConnection{Service: "imap", Address: "192.0.2.22", Problem: sidecar.MailAppProblemClassical, LastMillis: 1798104000000}
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodMailList:
@@ -202,7 +203,7 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 			return &sidecar.MailInboxFlagsResult{Taught: 1}, nil, true
 		case sidecarControlMethodMailStatus:
 			return map[string]any{"enabled": true, "receiving": true, "mail_indexer": true, "mail_indexer_known": true, "network_known": true,
-				"indexer_notice": notice}, nil, true
+				"indexer_notice": notice, "mail_apps": []*sidecar.MailAppConnection{app}}, nil, true
 		}
 		return nil, nil, false
 	}
@@ -241,6 +242,9 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	}
 	if told := status.Status.IndexerNotice; told == nil || told.EnclaveId != notice.EnclaveId || !strings.Contains(told.Text, notice.MailAccess) {
 		t.Errorf("the remote status tells of the indexer enclave %+v", told)
+	}
+	if told := status.Status.MailApps; len(told) != 1 || told[0].Address != app.Address || told[0].Text != app.Text() {
+		t.Errorf("the remote status tells of the mail apps %+v", told)
 	}
 	marked := newTestEvsCallback[*SidecarResult]()
 	ids := NewStringList()
