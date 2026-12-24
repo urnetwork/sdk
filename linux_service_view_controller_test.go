@@ -439,7 +439,7 @@ func TestLinuxServicePlan(t *testing.T) {
 		{name: "Fedora", look: linuxServiceLook{systemd: true, arch: "arm64", system: "fedora", systems: []string{"fedora"}, programs: []string{"dnf"}},
 			file: "urnetwork-daemon-2026.12.4-1112000000.aarch64.rpm", command: "sudo dnf install /d/p"},
 		{name: "openSUSE", look: linuxServiceLook{systemd: true, arch: "amd64", system: "opensuse-tumbleweed", systems: []string{"opensuse-tumbleweed", "opensuse", "suse"}, programs: []string{"zypper"}},
-			file: "urnetwork-daemon-2026.12.4-1112000000.x86_64.rpm", command: "sudo zypper install --allow-unsigned-rpm /d/p && sudo systemctl enable --now urnetworkd"},
+			file: "urnetwork-daemon-2026.12.4-1112000000.x86_64.rpm", command: "sudo zypper install --allow-unsigned-rpm /d/p; sudo systemctl enable --now urnetworkd"},
 		{name: "Manjaro", look: linuxServiceLook{systemd: true, arch: "amd64", system: "manjaro", systems: []string{"manjaro", "arch"}, programs: []string{"pacman"}},
 			file: "urnetwork-daemon-2026.12.4-1112000000-x86_64.pkg.tar.zst", command: "sudo pacman -U /d/p"},
 		{name: "Gentoo", look: linuxServiceLook{systemd: true, arch: "amd64", system: "gentoo", systems: []string{"gentoo"}},
