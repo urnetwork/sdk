@@ -758,12 +758,12 @@ func TestSendCoreBackendTakesTheDraftWhole(t *testing.T) {
 	draft.To.Add("a@chunking.example")
 	draft.To.Add("b@plain.example")
 	draft.Bcc.Add("c@hidden.example")
-	draft.InReplyTo, draft.References = "b@x.example", NewStringList()
+	draft.InReplyTo, draft.References, draft.ReplySubject = "b@x.example", NewStringList(), "Dinner"
 	draft.References.Add("a@x.example")
 	args := sidecarMailSendArgsOf(draft)
 	if args.From != draft.From || !slices.Equal(args.To, []string{"a@chunking.example", "b@plain.example"}) || args.Cc != nil ||
 		!slices.Equal(args.Bcc, []string{"c@hidden.example"}) || args.Subject != "Plans" || args.Text != "Dinner at eight." || args.Action.RunId != nil ||
-		args.InReplyTo != "b@x.example" || !slices.Equal(args.References, []string{"a@x.example"}) {
+		args.InReplyTo != "b@x.example" || args.ReplySubject != "Dinner" || !slices.Equal(args.References, []string{"a@x.example"}) {
 		t.Errorf("the core takes %+v", args)
 	}
 }
@@ -962,7 +962,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	draft.To.Add("a@x.example")
 	draft.Cc.Add("b@y.example")
 	draft.Bcc.Add("c@z.example")
-	draft.InReplyTo, draft.References = "b@x.example", NewStringList()
+	draft.InReplyTo, draft.References, draft.ReplySubject = "b@x.example", NewStringList(), "Dinner"
 	draft.References.Add("a@x.example")
 	encoded, err := json.Marshal(sidecarControlMailDraftOf("a-network", draft))
 	if err != nil {
@@ -977,7 +977,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	if daemonDraft.Network != "a-network" || daemonDraft.From != draft.From || !slices.Equal(daemonDraft.To, []string{"a@x.example"}) ||
 		!slices.Equal(daemonDraft.Cc, []string{"b@y.example"}) || !slices.Equal(daemonDraft.Bcc, []string{"c@z.example"}) ||
 		daemonDraft.Subject != draft.Subject || daemonDraft.Text != draft.Body ||
-		daemonDraft.InReplyTo != "b@x.example" || !slices.Equal(daemonDraft.References, []string{"a@x.example"}) {
+		daemonDraft.InReplyTo != "b@x.example" || daemonDraft.ReplySubject != "Dinner" || !slices.Equal(daemonDraft.References, []string{"a@x.example"}) {
 		t.Errorf("the draft reached the daemon as %+v", daemonDraft)
 	}
 	if bare, err := json.Marshal(sidecarControlMailDraftOf("", &SidecarDraft{From: "ann@acme.root.example"})); err != nil || string(bare) != `{"from":"ann@acme.root.example"}` {

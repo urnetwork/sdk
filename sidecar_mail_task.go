@@ -78,7 +78,7 @@ func sidecarMailNotDone(err error) error {
 	if errors.As(err, &refusal) && refusal.approvalId != "" {
 		return err
 	}
-	return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err)}
+	return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err), cause: err}
 }
 
 // What a person's approval would do, and may be told not to.

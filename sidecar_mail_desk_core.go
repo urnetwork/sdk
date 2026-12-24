@@ -155,11 +155,12 @@ func sidecarMailReadErrorOf(err error) error {
 	if errors.As(err, &readError) {
 		return err
 	}
-	return sidecarMailReadErrorOfCode(sidecarMailCodeOf(err))
+	return sidecarMailReadErrorOfCode(sidecarMailCodeOf(err), err)
 }
 
-func sidecarMailReadErrorOfCode(code string) error {
-	readError := &sidecarReadError{id: code}
+// cause is the error that code was made of, nil for none.
+func sidecarMailReadErrorOfCode(code string, cause error) error {
+	readError := &sidecarReadError{id: code, cause: cause}
 	switch code {
 	case sidecarMailCodeOnReceiver, sidecarMailCodeNoMailbox:
 		// another device's mail, and none
@@ -264,7 +265,7 @@ func (self *sidecarMailOwnerSource) readBook(ctx context.Context) (*sidecarDeskB
 		for _, part := range state.Unavailable {
 			if part.Part == sidecarDeskPartBook {
 				// the network it was read for changed on the way
-				return nil, sidecarMailReadErrorOfCode(part.Code)
+				return nil, sidecarMailReadErrorOfCode(part.Code, part.err)
 			}
 		}
 		return sidecarDeskBookOf(state), nil
@@ -279,7 +280,7 @@ func (self *sidecarMailOwnerSource) readUnread(ctx context.Context) (*sidecarDes
 			return nil, err
 		}
 		for _, part := range state.Unavailable {
-			return nil, sidecarMailReadErrorOfCode(part.Code)
+			return nil, sidecarMailReadErrorOfCode(part.Code, part.err)
 		}
 		unread := &sidecarDeskUnread{
 			addresses: map[string]int{}, categories: map[string]int{}, inboxes: state.Inboxes, complete: state.Complete,
@@ -797,17 +798,9 @@ func sidecarMailRefusalOf(err error) error {
 	}
 	var readError *sidecarReadError
 	if errors.As(err, &readError) {
-		return &sidecarMailRefusal{code: readError.id}
+		return &sidecarMailRefusal{code: readError.id, cause: err}
 	}
-	var refusal *sidecarControlError
-	return &sidecarMailRefusal{
-		code: sidecarMailCodeOf(err),
-		// it was asked, and no answer came
-		unknown: errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
-			errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
-			errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
-			errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout,
-	}
+	return &sidecarMailRefusal{code: sidecarMailCodeOf(err), cause: err, unknown: sidecarMailMayBeDone(err)}
 }
 
 func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {

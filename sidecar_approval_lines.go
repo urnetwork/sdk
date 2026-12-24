@@ -21,6 +21,15 @@ const (
 	SidecarApprovalFieldTo    = "to"
 	SidecarApprovalFieldFrom  = "from"
 	SidecarApprovalFieldGroup = "group"
+	// A mail's subject, the conversation it goes into, by the subject of the message it answers, where answers to it go,
+	// and its files: how many and how large together, their names, and how many more there are than are named. Its text is
+	// content, and what of it no line shows is unshown.
+	SidecarApprovalFieldConversation = "conversation"
+	SidecarApprovalFieldAnswersTo    = "answers_to"
+	SidecarApprovalFieldFiles        = "files"
+	SidecarApprovalFieldFileNames    = "file_names"
+	SidecarApprovalFieldFilesUnnamed = "files_unnamed"
+	SidecarApprovalFieldUnshown      = "unshown"
 	// The domain mail goes to.
 	SidecarApprovalFieldMailDomain = "mail_domain"
 	// The SHA-256 of what is sent, or of the message acted on.
@@ -299,6 +308,8 @@ const (
 	SidecarApprovalWordNobody          = "nobody"
 	// What this device has no copy of.
 	SidecarApprovalWordNotRead = "not_read"
+	// Another version of a mail's text, as mail programs send one with its formatting
+	SidecarApprovalWordOtherText = "other_text"
 	// What becomes of a branch or a tag on a git host.
 	SidecarApprovalWordRefNew      = "ref_new"
 	SidecarApprovalWordRefAdds     = "ref_adds"
