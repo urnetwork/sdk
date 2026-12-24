@@ -18,6 +18,9 @@
 //	          that nobody uses locks (§5.9, owner decision 284), and at once when memory is short, the shell closes, or
 //	          the person signs out. Locking the screen alone doesn't end it: §5.9 and §18.7 ask for the phone's first
 //	          unlock, which the key store holds to.
+//	signed    a sign-in that signed out opens and enrolls nothing more: sidecar_app_host_sign_out.go
+//	out
+//	deleted   an account or a team that was deleted is never opened again: sidecar_app_host_deleted.go
 //	window    in the background the OS may grant a moment for a fill, a search or a wake, to a device this sign-in has
 //	          set up. A paused Sidecar runs the first and the last under a grant of its own; a search, which may take
 //	          minutes, has a small Sidecar without the listeners.
@@ -27,6 +30,7 @@
 package sdk
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
@@ -135,6 +139,10 @@ type SidecarAppHostSettings struct {
 	// See SidecarSettings.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
 	SessionCopyByteCount  int64 `json:"session_copy_byte_count,omitempty"`
+	// Where the app lets its agents work, as it gives it to the bot's run (Sidecar.OpenBotRunViewController): the erase of a
+	// deleted network takes their folders there too, and counts what is unsaved in them. An app that runs agents has to say
+	// it: with "" the count can't be told.
+	WorkspaceDirectory string `json:"workspace_directory,omitempty"`
 	// How long the Sidecar stays open and paused after the person leaves: 5 minutes.
 	PauseKeepMillis int64 `json:"pause_keep_millis,omitempty"`
 }
@@ -170,6 +178,8 @@ type SidecarAppHostSnapshot struct {
 	Offline bool `json:"offline"`
 	// the button that mends it where only a new sign-in does, a SidecarAppHostAct*
 	SignInActId string `json:"sign_in_act_id"`
+	// this phone's sidecar has signed out (SignOut), and the app hasn't: it signs out of itself, also at its next start
+	SignedOut bool `json:"signed_out"`
 	// a screen may call the Sidecar; may show what it holds; forgets what it holds, since its person has left. Shows
 	// with Forgets is the next person's Sidecar on its way: a screen starts empty
 	Runs    bool `json:"runs"`
@@ -202,6 +212,11 @@ type sidecarAppAccount struct {
 	memberId sidecar.Id
 	clientId string
 	device   Device
+	// what a page says of the network once it is gone: its name, and whether the sign-in is a team member's
+	networkName string
+	team        bool
+	// who the person is in their own account's network, which a team member's sign-in names beside memberId
+	userId sidecar.Id
 }
 
 func (self *sidecarAppAccount) sameSignIn(other *sidecarAppAccount) bool {
@@ -300,6 +315,8 @@ type sidecarAppRole interface {
 	unlock(answer func(*SidecarResult, error))
 	// counts as a use of its keychain, and opens one that the idle time closed
 	use(answer func(*SidecarResult, error))
+	// signs its device out by what the person agreed to (Sidecar.SignOut)
+	signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
 	setForwardingDevice(device Device)
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
@@ -325,6 +342,26 @@ type sidecarAppPlatform interface {
 	open(account *sidecarAppAccount, instance string, kindId string) (sidecarAppRole, error)
 	setEnrolledUnder(instance string, clientId string)
 	checkDeviceClock(device Device)
+	// why the server ended the device's sign-in, an AuthLogoutCause or ""; and calls ended with it once it does
+	signInCause(device Device) string
+	followSignIn(device Device, ended func(cause string)) Sub
+	// what is on file of the networks that were deleted
+	deletedNetworks() []sidecarAppDeletedNetwork
+	keepDeletedNetwork(record sidecarAppDeletedNetwork) error
+	// whether anything stands in the place instance
+	keepsState(instance string) bool
+	// counts the sessions with unsaved work in the state that record names, with nothing else in it
+	unsavedWork(ctx context.Context, record sidecarAppDeletedNetwork) (*sidecar.SidecarUnsavedWork, error)
+	// erases what record names, with nothing else in its state, and keeps on file that it is gone. May take as long as it
+	// needs
+	erase(record sidecarAppDeletedNetwork) error
+	// what is on file of the sign-outs, on the disk before each answers
+	signOuts() []sidecarAppSignOutRecord
+	keepSignOut(record sidecarAppSignOutRecord) error
+	dropSignOut(instance string) error
+	// goes on with one the core has marked, with nothing else in the state, and says whether the state is out of that
+	// network. May take as long as it needs
+	finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error)
 	// asks the server whether the device's account is a guest's, with no way to sign in
 	readGuest(device Device, answer func(guest bool, err error))
 	now() time.Time
@@ -442,6 +479,8 @@ type sidecarAppGrant struct {
 // Safe for concurrent use. What each report changes is decided at once under stateLock, and what the Sidecar and the
 // listeners are told goes out in that order, one step after another on a goroutine that lasts as long as there are any.
 type SidecarAppHost struct {
+	ctx       context.Context
+	cancel    context.CancelFunc
 	platform  sidecarAppPlatform
 	pauseKeep time.Duration
 	listeners *connect.CallbackList[SidecarAppHostListener]
@@ -451,6 +490,9 @@ type SidecarAppHost struct {
 	shell      sidecarAppShell
 	shellSub   Sub
 	device     Device
+	// the last sign-in of device, and what hears how it ends (sidecar_app_host_deleted.go); both nil for none
+	signInAccount *sidecarAppAccount
+	signInSub     Sub
 
 	stateLock sync.Mutex
 	steps     []func()
@@ -493,8 +535,17 @@ type SidecarAppHost struct {
 	signInAsk *sidecarAppSignInAsk
 	// the instances something still opens or closes, with how many
 	busy map[string]int
+	// notified as one of them has nothing more to do there
+	freed *connect.Monitor
 	// the device client each instance is enrolled under, as last read or written
 	enrolled map[string]string
+
+	// the networks that were deleted, by the instance of the state this phone keeps of them, once their files were read
+	deletions         map[string]*sidecarAppDeletion
+	deletionsRead     bool
+	deletionListeners *connect.CallbackList[func()]
+	// the sign-outs, by the instance of the state (sidecar_app_host_sign_out.go)
+	signOuts map[string]*sidecarAppSignOut
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -508,13 +559,21 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 	if pauseKeep <= 0 {
 		pauseKeep = time.Duration(DefaultSidecarAppHostSettings().PauseKeepMillis) * time.Millisecond
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	self := &SidecarAppHost{
+		ctx:       ctx,
+		cancel:    cancel,
 		platform:  platform,
 		pauseKeep: pauseKeep,
 		listeners: connect.NewCallbackList[SidecarAppHostListener](),
 		windows:   map[string]time.Time{},
 		busy:      map[string]int{},
+		freed:     connect.NewMonitor(),
 		enrolled:  map[string]string{},
+
+		deletions:         map[string]*sidecarAppDeletion{},
+		deletionListeners: connect.NewCallbackList[func()](),
+		signOuts:          map[string]*sidecarAppSignOut{},
 	}
 	self.snapshot = self.snapshotWithLock()
 	return self
@@ -601,6 +660,9 @@ func (self *SidecarAppHost) SetDevice(device Device) {
 	func() {
 		self.signInLock.Lock()
 		defer self.signInLock.Unlock()
+		if self.device != device {
+			self.endSignInWithLock()
+		}
 		self.device = device
 	}()
 	self.SignInChanged()
@@ -621,6 +683,9 @@ func (self *SidecarAppHost) SignInChanged() {
 	place := sidecarAppPlace{}
 	if !known && account != nil && !account.namesNobody() {
 		place = self.platform.place(account)
+	}
+	if account != nil && !account.sameSignIn(self.signInAccount) {
+		self.followSignInWithLock(account)
 	}
 	self.update(func() {
 		self.gateOpen = gateOpen
@@ -750,6 +815,8 @@ func (self *SidecarAppHost) Retry() {
 }
 
 func (self *SidecarAppHost) retryWithLock() {
+	self.retryErasesWithLock()
+	self.retrySignOutsWithLock()
 	session := self.session
 	if session == nil {
 		return
@@ -780,6 +847,9 @@ func sidecarAppElapsed(then time.Time, now time.Time) time.Duration {
 
 // Whether the phone was unlocked since it started, so that its files and keys can be read. This isn't the lock screen.
 func (self *SidecarAppHost) SetUserUnlocked(unlocked bool) {
+	if unlocked {
+		self.readDeletions()
+	}
 	self.update(func() {
 		self.unlocked = unlocked
 	})
@@ -862,6 +932,7 @@ func (self *SidecarAppHost) Close() {
 		self.closed = true
 		self.endPauseTimerWithLock()
 	})
+	self.cancel()
 }
 
 func (self *SidecarAppHost) endPauseTimerWithLock() {
@@ -880,6 +951,8 @@ func (self *SidecarAppHost) update(change func()) {
 	defer self.stateLock.Unlock()
 	change()
 	self.reconcileWithLock()
+	self.eraseWithLock()
+	self.followSignOutsWithLock()
 	self.askSignInWithLock()
 	self.helpWithLock()
 	if snapshot := self.snapshotWithLock(); *snapshot != *self.snapshot {
@@ -973,7 +1046,7 @@ func (self *SidecarAppHost) reconcileWithLock() {
 func (self *SidecarAppHost) wantedWithLock() string {
 	switch {
 	case self.closed || !self.gateOpen || !self.unlocked || self.account == nil || self.account.namesNobody() ||
-		self.othersAccount.sameSignIn(self.account):
+		self.othersAccount.sameSignIn(self.account) || self.endedWithLock() || self.signedOutWithLock():
 		return ""
 	case self.foreground, self.pausesWithLock():
 		return sidecarAppSessionApp
@@ -1295,6 +1368,10 @@ func (self *SidecarAppHost) enrollLaterWithLock(session *sidecarAppSession) {
 // Whether the core's state asks for an enrollment: before its first, where a new pairing mends it, and where it is
 // still another sign-in's.
 func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
+	if self.signOutWithLock() != nil {
+		// after a sign-out the core is as before its first enrollment
+		return false
+	}
 	otherSignIn := self.enrolled[session.instance] != session.account.clientId
 	if session.core.start == SidecarNetworkStartAsked {
 		// only a client of the account's own starts a network, and goes on with it whoever signed in again
@@ -1404,6 +1481,7 @@ func (self *SidecarAppHost) freeWithLock(instance string) {
 	self.busy[instance] -= 1
 	if self.busy[instance] <= 0 {
 		delete(self.busy, instance)
+		self.freed.NotifyAll()
 	}
 }
 
@@ -1446,6 +1524,8 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 	}
 	snapshot.StateId, snapshot.ReasonId, snapshot.Message = self.stateWithLock(session)
 	snapshot.HelpReasonId, snapshot.Offline = self.helpReasonId, self.offline
+	signOut := self.signOutWithLock()
+	snapshot.SignedOut = signOut != nil && signOut.record.Done
 	switch snapshot.ReasonId {
 	case SidecarAppHostOpenFailed, SidecarAppHostEnrollRefused, SidecarAppHostKeyStoreFailed, SidecarAppHostNoConnection, SidecarAppHostNoAnswer:
 		snapshot.CanRetry = true
@@ -1486,7 +1566,7 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 	switch {
 	case self.closed || !self.gateOpen:
 		return SidecarAppHostOff, "", ""
-	case self.account == nil:
+	case self.account == nil, self.endedWithLock(), self.signedOutWithLock():
 		return SidecarAppHostNotSignedIn, "", ""
 	case self.account.namesNobody():
 		return SidecarAppHostUnavailable, SidecarAppHostPersonUnknown, ""

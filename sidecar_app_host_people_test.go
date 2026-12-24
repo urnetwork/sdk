@@ -40,6 +40,12 @@ func (self *testAppSignIn) GetNetworkSpace() *NetworkSpace { return self.space }
 func (self *testAppSignIn) GetClientId() *Id               { return self.clientId }
 func (self *testAppSignIn) GetApi() *Api                   { return self.api }
 
+// The server ended none of these.
+func (self *testAppSignIn) GetAuthLogoutCause() string { return "" }
+func (self *testAppSignIn) AddAuthLogoutListener(listener AuthLogoutListener) Sub {
+	return newSub(func() {})
+}
+
 type testAppPhone struct {
 	*sidecarAppPhone
 	t      *testing.T
