@@ -3762,6 +3762,7 @@ module URnetwork
       attach_function :urnet_sidecar_shell_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_is_open, [:uint64], :bool, blocking: true
+      attach_function :urnet_sidecar_shell_view_controller_is_settled, [:uint64], :bool, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_land, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_land_survey, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_reads_api, [:uint64, :uint64], :bool, blocking: true
@@ -4636,6 +4637,7 @@ module URnetwork
       attach_function :urnet_short_ss58, [:string], :pointer, blocking: true
       attach_function :urnet_sidecar_instance_for_member, [:string, :string], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_name_of, [:string], :pointer, blocking: true
+      attach_function :urnet_sidecar_shell_section_for_address, [:string], :pointer, blocking: true
       attach_function :urnet_sidecar_unlock_kind_of, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_error_text, [:string, :string], :pointer, blocking: true
       attach_function :urnet_sign_in_refusal_text, [:string], :pointer, blocking: true

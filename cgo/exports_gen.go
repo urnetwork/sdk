@@ -55962,6 +55962,13 @@ func urnet_sidecar_sessions_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_sidecar_shell_section_for_address
+func urnet_sidecar_shell_section_for_address(address *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_section_for_address")
+	r0 := sdk.SidecarShellSectionForAddress(goString(address))
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_shell_view_controller_add_listener
 func urnet_sidecar_shell_view_controller_add_listener(self C.uint64_t, listener_shell_changed C.urnet_sidecar_shell_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_shell_view_controller_add_listener")
@@ -56053,6 +56060,17 @@ func urnet_sidecar_shell_view_controller_is_open(self C.uint64_t) C.bool {
 		return C.bool(false)
 	}
 	r0 := self_.IsOpen()
+	return C.bool(r0)
+}
+
+//export urnet_sidecar_shell_view_controller_is_settled
+func urnet_sidecar_shell_view_controller_is_settled(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_is_settled")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_is_settled")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsSettled()
 	return C.bool(r0)
 }
 
