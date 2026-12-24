@@ -39,8 +39,6 @@ type sidecarPageCore struct {
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
 	sidecarPageMail
-	// ur.io's frames for Go apps, as SetGoAppEngineHost last set them (sidecar_go_app_engine.go)
-	goAppEngineHost GoAppEngineHost
 }
 
 // The key that this browser's authenticator holds for the device, which the page's

@@ -54,8 +54,8 @@ function contentsOf({ files = [] }, bytes) {
   return { contents, rest: bytes.slice(at) };
 }
 
-// Runs one build. `source` is {path: text}; `tool` and `fetch` answer {head, bytes}.
-async function runDriver({ source, addModules = false, tool, fetch }) {
+// Runs one build. `source` is {path: text}; `tool` and `fetch` answer {head, bytes}; `kept` is what builds leave each other.
+async function runDriver({ source, addModules = false, tool, fetch, kept = new Map() }) {
   const packed = buildDriver();
   const said = { progress: [], calls: [], output: "" };
   return new Promise((resolve, reject) => {
@@ -87,6 +87,13 @@ async function runDriver({ source, addModules = false, tool, fetch }) {
             said.progress.push(request.head);
             answer({});
             break;
+          case "kept":
+            answer({ missing: !kept.has(request.head.name) }, kept.get(request.head.name));
+            break;
+          case "keep":
+            kept.set(request.head.name, rest);
+            answer({});
+            break;
           case "end":
             said.end = { ...request.head, contents, rest };
             answer({});
@@ -98,7 +105,7 @@ async function runDriver({ source, addModules = false, tool, fetch }) {
         }
       }
     };
-    send({ type: "start", run: 1, module: "go-build.wasm", args: ["go-build"], areas: [["ur.build", ["begin", "progress", "fetch", "tool", "end"]]] });
+    send({ type: "start", run: 1, module: "go-build.wasm", args: ["go-build"], areas: [["ur.build", ["begin", "progress", "fetch", "tool", "kept", "keep", "end"]]] });
   });
 }
 
@@ -133,6 +140,20 @@ test("the driver builds a program of two packages through the page Worker", { sk
   assert.equal(end.goVersion, "go1.27.5");
   assert.deepEqual(new Uint8Array(end.contents[0]), new Uint8Array(link));
   assert.ok(progress.some(({ phase }) => phase === "compile"));
+});
+
+test("a second build compiles only what is new, and downloads nothing again", { skip }, async () => {
+  const link = wasm({ functions: [["_start", TYPE.none]] });
+  const kept = new Map();
+  const source = { "go.mod": goMod, "main.go": 'package main\n\nimport "app/a"\n\nfunc main() { a.A() }\n', "a/a.go": "package a\n\nfunc A() {}\n" };
+  const first = standInTools(link);
+  await runDriver({ source, tool: first.tool, kept });
+  assert.equal(first.asked.length, 3);
+  assert.deepEqual([...kept.keys()].map((name) => name.split("/")[0]), ["compiled", "compiled"]);
+  const second = standInTools(link);
+  const { end } = await runDriver({ source: { ...source, "main.go": `${source["main.go"]}\nvar more = 1\n` }, tool: second.tool, kept });
+  assert.deepEqual(second.asked.map((call) => call.arguments[0]), ["compile", "link"]);
+  assert.deepEqual(new Uint8Array(end.contents[0]), new Uint8Array(link));
 });
 
 test("a fault of the source, a module that can't be had and a tool that fails are told as such", { skip }, async () => {

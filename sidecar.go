@@ -220,8 +220,6 @@ type Sidecar struct {
 	connectHost          SidecarConnectHost
 	localInferenceHost   SidecarLocalInferenceHost
 	safetyClassifierHost SidecarSafetyClassifierHost
-	// the app's web engines for Go apps, as SetGoAppEngineHost last set them (sidecar_go_app_engine.go)
-	goAppEngineHost GoAppEngineHost
 }
 
 // A Sidecar on the local backend: the instance under settings' StateDir, the app's keyStore wrapping U, networkSpace's

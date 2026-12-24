@@ -40,13 +40,6 @@ type GoAppEngineHost interface {
 	OpenGoAppEngine(page []byte, toolchain bool, listener GoAppEngineListener) GoAppEngine
 }
 
-// The app's web engines for Go apps, nil for none.
-func (self *Sidecar) SetGoAppEngineHost(host GoAppEngineHost) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.goAppEngineHost = host
-}
-
 // One open web view. Any thread; both return at once.
 type GoAppEngine interface {
 	// Passes one message to the page, in order. The app copies it before it returns.
@@ -276,6 +269,15 @@ func (self *goAppWebEngine) end(reason string) {
 	if self.endReason == "" {
 		self.endReason = reason
 		close(self.ended)
+	}
+}
+
+func (self *goAppWebEngine) hasEnded() bool {
+	select {
+	case <-self.ended:
+		return true
+	default:
+		return false
 	}
 }
 
