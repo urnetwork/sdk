@@ -21,6 +21,7 @@ package sdk
 // Clear forgets it.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -155,7 +156,8 @@ type SidecarMailSearchSnapshot struct {
 	// the places it can be narrowed to
 	ScopeList *SidecarListWindow          `json:"scope_list"`
 	Scopes    *SidecarMailSearchScopeList `json:"scopes"`
-	// the categories that match by their name or a site's, above the mail
+	// the categories that match by their name or a site's, above the mail, and the
+	// logins with no category: ShowCategory opens a row's Category
 	Categories *SidecarMailSearchScopeList `json:"categories"`
 
 	List    *SidecarListWindow    `json:"list"`
@@ -1012,13 +1014,24 @@ func (self *SidecarMailSearchViewController) workOutScopes(state *sidecarMailSea
 	}
 	state.categories = nil
 	query := strings.ToLower(strings.TrimSpace(state.text))
-	if query == "" || state.scope != (sidecarMailSearchScope{}) || self.book.misses(sidecarDeskPartCategories) {
+	if query == "" || state.scope != (sidecarMailSearchScope{}) {
 		return
 	}
 	for _, category := range self.book.categories {
 		if category.matches(query) {
 			state.categories = append(state.categories, sidecarMailSearchCategoryOf(category))
 		}
+		if self.settings.CategoryMaxCount <= len(state.categories) {
+			return
+		}
+	}
+	// a login with no category opens as one does
+	for _, site := range self.book.entries {
+		if site.burned || !site.matches(query) {
+			continue
+		}
+		key := sidecarMailLoginKey + site.entryId
+		state.categories = append(state.categories, &SidecarMailSearchScope{Key: key, Category: key, Name: cmp.Or(site.name(), sidecarMailLine(site.username), site.address)})
 		if self.settings.CategoryMaxCount <= len(state.categories) {
 			return
 		}
