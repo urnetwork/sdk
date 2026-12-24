@@ -30,6 +30,7 @@ var sidecarKeysLostDaemonErrs = []error{
 	sidecar.ErrSidecarStoreLocked, sidecar.ErrSidecarStoreFailed, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarNoIdentity,
 	sidecar.ErrSidecarClosed, sidecar.ErrSidecarActMode, sidecar.ErrDaemonMethodPersonOnly, sidecar.ErrSidecarStartOverNothingKept,
 	sidecar.ErrSidecarStartOverNoPass, sidecar.ErrSidecarStartOverAdmitted, sidecar.ErrSidecarStartOverUnchecked,
+	sidecar.ErrSidecarStartOverStored,
 	sidecar.ErrSidecarStartOverMachines, sidecar.ErrSidecarStartOverRevoked, sidecar.ErrSidecarPassRefused,
 }
 
@@ -140,9 +141,16 @@ func (self *sidecarRemoteBackend) keptDevices(ctx context.Context) []*sidecarCon
 
 // The kept devices of networkId, which "" names where the daemon hosts one network alone.
 func (self *sidecarControlStatus) keptDevicesOf(networkId string) []*sidecarControlKeptDevice {
+	if row := self.networkOf(networkId); row != nil {
+		return row.KeptDevices
+	}
+	return nil
+}
+
+func (self *sidecarControlStatus) networkOf(networkId string) *sidecarControlNetworkStatus {
 	for _, row := range self.Networks {
 		if row.NetworkId != nil && row.NetworkId.String() == networkId || networkId == "" && len(self.Networks) == 1 {
-			return row.KeptDevices
+			return row
 		}
 	}
 	return nil
@@ -208,6 +216,20 @@ func (self *SidecarDaemon) takeBackStartOver(secret *sidecarTakeBackSecret, call
 			answered.Result(owner.takeBackStartOverNow(secret), nil)
 		})
 	}()
+}
+
+// A status's word for a new device that has stored things: sidecar's DaemonTakeBackStored, which a phone's build doesn't have.
+const sidecarControlTakeBackStored = "take_back_stored"
+
+// The daemon's word for why nothing can come back, as a result's Code. One that a newer daemon has is what can't be told.
+func sidecarDaemonTakeBackRefusal(state string) string {
+	switch state {
+	case "":
+		return ""
+	case sidecarControlTakeBackStored:
+		return SidecarCodeTakeBackStored
+	}
+	return SidecarCodeTakeBackUnchecked
 }
 
 func sidecarDaemonKeysAreLost(snapshot *SidecarDaemonSnapshot) bool {

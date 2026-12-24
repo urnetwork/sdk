@@ -141,6 +141,7 @@ func TestSidecarTakeBackCodes(t *testing.T) {
 		{sidecar.ErrSidecarStartOverAdmitted, SidecarCodeTakeBackAdmitted},
 		{sidecar.ErrSidecarRevoked, SidecarCodeTakeBackAdmitted},
 		{sidecar.ErrSidecarStartOverUnchecked, SidecarCodeTakeBackUnchecked},
+		{sidecar.ErrSidecarStartOverStored, SidecarCodeTakeBackStored},
 		{sidecar.ErrSidecarStartOverMachines, SidecarCodeTakeBackMachines},
 		{sidecar.ErrSidecarStartOverRevoked, SidecarCodeTakeBackRevoked},
 		{sidecar.ErrSidecarPassRefused, SidecarCodeTakeBackWrongPass},

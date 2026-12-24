@@ -248,6 +248,39 @@ func TestSidecarDaemonTakesAStartOverBack(t *testing.T) {
 	}
 }
 
+// The snapshot says why nothing can come back, and to nobody but the person whose ur it is.
+func TestSidecarDaemonSaysWhyNothingComesBack(t *testing.T) {
+	for _, check := range []struct {
+		state   string
+		member  string
+		refusal string
+	}{
+		{},
+		{state: sidecar.DaemonTakeBackStored, refusal: SidecarCodeTakeBackStored},
+		{state: sidecar.DaemonTakeBackUnchecked, refusal: SidecarCodeTakeBackUnchecked},
+		{state: "a newer daemon's", refusal: SidecarCodeTakeBackUnchecked},
+		{state: sidecar.DaemonTakeBackStored, member: sidecar.NewId().String()},
+	} {
+		t.Run(check.state+check.member, func(t *testing.T) {
+			test := newTestingKeysLostDaemon(t, check.member, func(method string) (any, error) { return nil, nil })
+			func() {
+				test.daemon.stateLock.Lock()
+				defer test.daemon.stateLock.Unlock()
+				test.daemon.keptDevices = []sidecar.DaemonKeptDevice{{SidecarId: sidecar.NewId(), CodeOpens: true}}
+				test.daemon.takeBackState = check.state
+			}()
+			seen := len(test.daemon.seen())
+			test.eventually("two looks more", func() bool { return seen+4 < len(test.daemon.seen()) })
+			snapshot := test.until("what is kept", func(snapshot *SidecarDaemonSnapshot) bool {
+				return snapshot.TakeBackCode == (check.member == "")
+			})
+			if snapshot.TakeBackRefusal != check.refusal {
+				t.Errorf("the snapshot says %q, not %q", snapshot.TakeBackRefusal, check.refusal)
+			}
+		})
+	}
+}
+
 func TestSidecarDaemonRefusesToTakeAStartOverBack(t *testing.T) {
 	for _, check := range []struct {
 		name   string
@@ -265,6 +298,7 @@ func TestSidecarDaemonRefusesToTakeAStartOverBack(t *testing.T) {
 		{name: "another pass", pass: []byte("synthetic"), err: sidecar.ErrSidecarPassRefused, code: SidecarCodeTakeBackWrongPass, calls: 1},
 		{name: "let in", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverAdmitted, code: SidecarCodeTakeBackAdmitted, calls: 1},
 		{name: "not checked", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverUnchecked, code: SidecarCodeTakeBackUnchecked, calls: 1},
+		{name: "stored since", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverStored, code: SidecarCodeTakeBackStored, calls: 1},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			test := newTestingKeysLostDaemon(t, check.member, func(method string) (any, error) { return nil, check.err })

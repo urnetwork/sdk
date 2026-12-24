@@ -149,10 +149,6 @@ type SidecarAppHostSettings struct {
 	// See SidecarSettings.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
 	SessionCopyByteCount  int64 `json:"session_copy_byte_count,omitempty"`
-	// Where the app lets its agents work, as it gives it to the bot's run (Sidecar.OpenBotRunViewController): the erase of a
-	// deleted network takes their folders there too, and counts what is unsaved in them. An app that runs agents has to say
-	// it: with "" the count can't be told.
-	WorkspaceDirectory string `json:"workspace_directory,omitempty"`
 	// How long the Sidecar stays open and paused after the person leaves: 5 minutes.
 	PauseKeepMillis int64 `json:"pause_keep_millis,omitempty"`
 	// A desktop's app, which runs its Sidecar for as long as the app runs, with a window in front, behind others or none
