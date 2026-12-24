@@ -72,6 +72,46 @@ func TestSidecarApprovalsSourceDecidesWhatWasShown(t *testing.T) {
 	connect.AssertEqual(t, len(cards), 0)
 }
 
+// While the agents' requests can't be read, an empty list isn't "nothing waits": the pages get what the read met, whether
+// they read by themselves or were told. What else waits is shown all the same, on the page that shows it.
+func TestSidecarApprovalsSourceSaysThatRequestsWereNotRead(t *testing.T) {
+	source, backend := testApprovalsCoreSource(t)
+	agents := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: source}
+	unread := errors.New("synthetic: the author has no vault")
+	expect := func(name string, count int, want error, requestsWant error) {
+		t.Helper()
+		cards, err := source.pending(context.Background())
+		if len(cards) != count || !errors.Is(err, want) || want == nil && err != nil {
+			t.Fatalf("%s: %d cards, %v", name, len(cards), err)
+		}
+		if requests, err := agents.pending(context.Background()); len(requests) != 0 || !errors.Is(err, requestsWant) || requestsWant == nil && err != nil {
+			t.Fatalf("%s: the agents' page has %d, %v", name, len(requests), err)
+		}
+	}
+	expect("nothing waits", 0, nil, nil)
+	backend.stateLock.Lock()
+	backend.requestsErr = unread
+	backend.stateLock.Unlock()
+	expect("unread", 0, unread, unread)
+
+	admission := testApprovalRequest("")
+	admission.Kind, admission.source = SidecarApprovalKindAdmission, sidecarApprovalSourceAuthority
+	backend.set(admission)
+	expect("a device waits", 1, nil, unread)
+
+	backend.set()
+	list := source.owner.GetApprovals().GetPending()
+	hears := &sidecarApprovalsHears{source: source, changed: func() {}}
+	hears.ApprovalsChanged(list)
+	backend.stateLock.Lock()
+	backend.requestsErr = nil
+	backend.stateLock.Unlock()
+	if cards, err := source.pending(context.Background()); len(cards) != 0 || !errors.Is(err, unread) {
+		t.Fatalf("told of a list without the requests: %d cards, %v", len(cards), err)
+	}
+	expect("read again", 0, nil, nil)
+}
+
 // What the request says of a device is shown as it is said, and is no part of
 // what was shown for a decision: a name that came later refuses none.
 func TestSidecarApprovalsSourceShowsWhatADeviceSays(t *testing.T) {
