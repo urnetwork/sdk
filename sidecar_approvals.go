@@ -875,7 +875,8 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	var requestsErr error
 	if approver, err := self.local.ApprovalApprover(); err == nil {
 		requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx)
-		if err != nil {
+		// a device that reads no approval log is asked nothing
+		if !errors.Is(err, sidecar.ErrRecordNotReader) {
 			requestsErr = err
 		}
 		for _, request := range requests {
