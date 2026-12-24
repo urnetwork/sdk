@@ -146,6 +146,8 @@ type pageControllerOpener struct {
 	frame map[string]pageControllerParams
 	// it opens in a browser that is enrolled and not admitted
 	beforeAdmission bool
+	// it opens in a browser whose network was deleted, and in no other
+	afterDeletion bool
 	// ctx ends as the page closes the view, before the controller does
 	open func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
 }
@@ -220,9 +222,10 @@ type pageControllers struct {
 	post     func(change []byte)
 
 	stateLock sync.Mutex
-	// the enrolled full member's views, and those of a browser that is enrolled, whether or not it is admitted
-	admitted, enrolled *pageControllerScope
-	views              map[string]*pageControllerView
+	// the enrolled full member's views, those of a browser that is enrolled, whether or not it is admitted, and those of
+	// one whose network was deleted
+	admitted, enrolled, deleted *pageControllerScope
+	views                       map[string]*pageControllerView
 }
 
 func startPageControllers(network *pageNetwork) (pageComponent, error) {
@@ -235,7 +238,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 	}
 	// one for the core, which every owner of a scope shares
 	goAppEngines := sync.Once{}
-	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, func(ctx context.Context) *sdk.Sidecar {
+	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, network.deletedMember, func(ctx context.Context) *sdk.Sidecar {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
@@ -251,6 +254,7 @@ func newPageControllers(
 	openers map[string]*pageControllerOpener,
 	admitted func(ctx context.Context) (pageRunIdentity, bool),
 	enrolled func(ctx context.Context) (pageRunIdentity, bool),
+	deleted func(ctx context.Context) (pageRunIdentity, bool),
 	newOwner func(ctx context.Context) *sdk.Sidecar,
 	post func(change []byte),
 ) *pageControllers {
@@ -261,6 +265,7 @@ func newPageControllers(
 		openers:  openers,
 		admitted: &pageControllerScope{current: func() (pageRunIdentity, bool) { return admitted(cancelCtx) }},
 		enrolled: &pageControllerScope{current: func() (pageRunIdentity, bool) { return enrolled(cancelCtx) }},
+		deleted:  &pageControllerScope{current: func() (pageRunIdentity, bool) { return deleted(cancelCtx) }},
 		newOwner: newOwner,
 		post:     post,
 		views:    map[string]*pageControllerView{},
@@ -287,6 +292,7 @@ func (self *pageControllers) SignedOut() {
 func (self *pageControllers) endAll() {
 	self.end(self.admitted)
 	self.end(self.enrolled)
+	self.end(self.deleted)
 }
 
 // Ends every view of scope.
@@ -341,10 +347,13 @@ func (self *pageControllers) ownerOf(scope *pageControllerScope, identity pageRu
 	return scope.owner, true
 }
 
-// Whose view request is about: the admitted member's, but for what opens before the admission.
+// Whose view request is about: the admitted member's, but for what opens before the admission or after a deletion.
 func (self *pageControllers) scopeOf(request *pageControllerRequest) *pageControllerScope {
 	if request.Operation == "view_open" {
-		if opener := self.openers[request.Controller]; opener != nil && opener.beforeAdmission {
+		switch opener := self.openers[request.Controller]; {
+		case opener != nil && opener.afterDeletion:
+			return self.deleted
+		case opener != nil && opener.beforeAdmission:
 			return self.enrolled
 		}
 	} else if view := self.view(request.View); view != nil {

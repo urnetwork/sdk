@@ -46,6 +46,7 @@ import (
 	"errors"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -145,6 +146,8 @@ type pageNetwork struct {
 	supportLog *pageSupportLog
 	tlsGroup   *sidecarworker.TlsGroupGate
 	unlockOnce sync.Once
+	// its core was told that the network was deleted
+	deleted atomic.Bool
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
 	// the parts the leg registers, started once the network opened; none for a quick burner
