@@ -1,4 +1,4 @@
-// The page of this computer's approval key, which ur's daemon keeps, crosses the C ABI
+// The page of the approval key that this computer's daemon holds crosses the C ABI
 // as a handle with every action, and its snapshot as json.
 package main
 
