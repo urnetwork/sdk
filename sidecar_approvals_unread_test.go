@@ -98,12 +98,104 @@ func TestPendingSaysThatItsRequestsAreUnread(t *testing.T) {
 	listed(admission, access)
 	backend.set(admission)
 	backend.stateLock.Lock()
-	backend.networkId = NewId().String()
+	backend.of = sidecarApprovalsReader{network: NewId().String()}
 	backend.stateLock.Unlock()
 	unread(sidecarApprovalSourceRequest, sidecarApprovalSourceAccess)
 	listed(admission)
 	if !approvals.GetPendingUnread() {
 		t.Fatal("the other network's requests read as none")
+	}
+
+	// so does one that logged out and came back as another device of the same network
+	unread()
+	backend.set(admission, access)
+	backend.stateLock.Lock()
+	backend.of.sidecarId = NewId().String()
+	backend.stateLock.Unlock()
+	listed(admission, access)
+	backend.stateLock.Lock()
+	backend.of.sidecarId = ""
+	backend.stateLock.Unlock()
+	unread(sidecarApprovalSourceRequest, sidecarApprovalSourceAccess)
+	listed(admission, access)
+	backend.stateLock.Lock()
+	backend.of.sidecarId = NewId().String()
+	backend.stateLock.Unlock()
+	listed(admission)
+
+	// a read the pairing cut in two is of neither network
+	backend.stateLock.Lock()
+	backend.midRead = func() {
+		backend.of = sidecarApprovalsReader{network: NewId().String()}
+		backend.midRead = nil
+	}
+	backend.stateLock.Unlock()
+	if pending := approvals.GetPending(); pending != nil {
+		t.Fatalf("a read of two networks: %+v", pending)
+	}
+	listed(admission)
+}
+
+// A listener's app shows the list it heard last. Once the app is paired with another network, whose requests can't be read
+// yet, as before its device is admitted, that list is not to stand: it hears an empty one that says it is not whole.
+func TestPendingListenerDropsAnotherNetworksList(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	backend := &testApprovalsBackend{of: sidecarApprovalsReader{network: NewId().String(), sidecarId: NewId().String()}}
+	settings := defaultSidecarApprovalsSettings()
+	settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, time.Millisecond
+	local.stateLock.Lock()
+	local.approvalsBackend, local.approvalsSettings = backend, settings
+	local.stateLock.Unlock()
+	item := &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, source: sidecarApprovalSourceRequest,
+		Decisions: newSidecarDecisionList([]string{SidecarDecisionDeny})}
+	backend.set(item)
+	listener := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 1024)}
+	approvals := local.GetApprovals()
+	sub := approvals.AddPendingListener(listener)
+	defer sub.Close()
+	listener.next(t, 1)
+	if approvals.GetPendingUnread() {
+		t.Fatal("a whole list reads as one that lacks requests")
+	}
+
+	backend.stateLock.Lock()
+	backend.of, backend.err = sidecarApprovalsReader{network: NewId().String()}, sidecar.ErrSidecarActNoAuthority
+	backend.stateLock.Unlock()
+	approvals.wakeListeners()
+	listener.next(t, 0)
+	if !approvals.GetPendingUnread() {
+		t.Fatal("the other network's requests read as none")
+	}
+
+	// and hears its own as soon as they read, with nobody waking the reader
+	backend.stateLock.Lock()
+	backend.err = nil
+	backend.stateLock.Unlock()
+	listener.next(t, 1)
+}
+
+// An app whose daemon ur paired follows the network of the daemon's status, and its approvals with it.
+func TestApprovalsReaderFollowsAnUnpairedDaemon(t *testing.T) {
+	first, second, sidecarId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	backend := &sidecarRemoteBackend{}
+	of := func(networkId sidecar.Id) sidecarApprovalsReader {
+		backend.stateLock.Lock()
+		defer backend.stateLock.Unlock()
+		backend.statusFirstNetwork.NetworkId, backend.status.sidecarId = newId([16]byte(networkId)), newId([16]byte(sidecarId))
+		return sidecarApprovalsReader{network: networkId.String(), sidecarId: sidecarId.String()}
+	}
+	approvals := &sidecarApprovalsRemoteBackend{remote: backend}
+	if approvals.reader() != (sidecarApprovalsReader{}) {
+		t.Errorf("before a status: %+v", approvals.reader())
+	}
+	for _, networkId := range []sidecar.Id{first, second} {
+		if want := of(networkId); approvals.reader() != want || approvals.network() != "" {
+			t.Errorf("the daemon's own network: %+v, and calls name %q", approvals.reader(), approvals.network())
+		}
+	}
+	if !(sidecarApprovalsReader{network: first.String()}).movedTo(approvals.reader()) {
+		t.Error("another network of the daemon's reads as the same")
 	}
 }
 

@@ -449,8 +449,8 @@ type sidecarRevokeOutcome struct {
 // What SidecarApprovals asks of its backend: the core (sidecarApprovalsCoreBackend), ur daemon's control methods
 // (sidecarApprovalsRemoteBackend), or a test's.
 type sidecarApprovalsBackend interface {
-	// The network the items are of, where the daemon's pairing names it and may change it; else empty.
-	network() string
+	// Whose items a read answers now, where a pairing or a login of the daemon's may change it; else zero.
+	reader() sidecarApprovalsReader
 	// The items waiting for this device's decision. preview shows each cleanup's list as well, which this device then
 	// keeps as the one a revoke signs; Decide's own read never does, so it signs what the person was shown. unread names
 	// the sources that could not be read in ctx's time, whose items are left out; an error is for an answer with nothing
@@ -486,14 +486,37 @@ type SidecarApprovals struct {
 	// the hashes of the files ReadFile read, by item, the items oldest first (sidecar_approval_files.go)
 	filesShown      map[sidecar.Id][]string
 	filesShownOrder []sidecar.Id
-	// each source's items as its last whole read listed them, which stand in a list while the source can't be read, the
-	// network they were read of, and whether the last list was such a one
-	lastRead        map[sidecarApprovalSource][]*SidecarApprovalItem
-	lastReadNetwork string
-	unread          bool
+	// each source's items as its last whole read listed them, which stand in a list while the source can't be read, whose
+	// they are, and whether the last list was such a one
+	lastRead   map[sidecarApprovalSource][]*SidecarApprovalItem
+	lastReader sidecarApprovalsReader
+	unread     bool
 	// whether the listeners' reader runs, and what stops the Sidecar's events from waking it
 	watching     bool
 	removeEvents func()
+}
+
+// Whose requests a read lists: the network a daemon's app follows, and this device's identity there. Empty for what is not
+// known now, as before the daemon's first status or while a new pairing enrolls.
+type sidecarApprovalsReader struct {
+	network   string
+	sidecarId string
+}
+
+// Whether next is known to be another than self, so that nothing read for self is next's to see.
+func (self sidecarApprovalsReader) movedTo(next sidecarApprovalsReader) bool {
+	return next.network != "" && next.network != self.network || next.sidecarId != "" && self.sidecarId != "" && next.sidecarId != self.sidecarId
+}
+
+// Self as next names it, with what next doesn't know kept where both are of one network.
+func (self sidecarApprovalsReader) with(next sidecarApprovalsReader) sidecarApprovalsReader {
+	if next.network == "" {
+		next.network = self.network
+	}
+	if next.sidecarId == "" && next.network == self.network {
+		next.sidecarId = self.sidecarId
+	}
+	return next
 }
 
 // SidecarApprovals on backend until ctx ends or close.
@@ -649,19 +672,23 @@ func (self *SidecarApprovals) GetPendingUnread() bool {
 }
 
 // One read for a list: the backend's items, and for each source it could not read those of its last whole read that
-// this Sidecar has not decided since. An app paired with another network meanwhile lists nothing of the one before.
+// this Sidecar has not decided since. An app paired with another network meanwhile, or as another device, lists nothing
+// of the one before, and a read that the pairing cut in two lists nothing at all.
 func (self *SidecarApprovals) readItems(ctx context.Context) ([]*SidecarApprovalItem, error) {
-	network := self.backend.network()
+	reader := self.backend.reader()
 	items, unread, err := self.backend.pending(ctx, true)
 	if err != nil {
 		return nil, err
 	}
+	if reader.movedTo(self.backend.reader()) {
+		return nil, errSidecarApprovalsUnavailable
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.lastReadNetwork != network {
+	if self.lastReader.movedTo(reader) {
 		clear(self.lastRead)
-		self.lastReadNetwork = network
 	}
+	self.lastReader = self.lastReader.with(reader)
 	self.unread = 0 < len(unread)
 	read := map[sidecarApprovalSource][]*SidecarApprovalItem{}
 	for _, item := range items {
@@ -732,8 +759,8 @@ func (self *SidecarApprovals) wakeListeners() {
 }
 
 // The listeners' reader: at each wake, every PendingRefreshInterval, and UnreadRetryInterval after a list that lacked
-// requests, the pending list read once and handed to each
-// listener added then, each call under trace, until the approvals close.
+// requests, the pending list read once and handed to each listener added then, each call under trace, until the approvals
+// close. A list that can't be read leaves the listeners the one they have, unless that one is of another network.
 func (self *SidecarApprovals) watchPending() {
 	var refresh <-chan time.Time
 	if 0 < self.settings.PendingRefreshInterval {
@@ -743,6 +770,8 @@ func (self *SidecarApprovals) watchPending() {
 	}
 	var unreadRetry <-chan time.Time
 	unreadWait := time.Duration(0)
+	// whether a list was handed out, and whose the last one was
+	heard, heardReader := false, sidecarApprovalsReader{}
 	for {
 		readCtx := self.ctx
 		select {
@@ -769,6 +798,16 @@ func (self *SidecarApprovals) watchPending() {
 			}
 			return items
 		}()
+		reader := self.backend.reader()
+		if items == nil && heard && heardReader.movedTo(reader) {
+			// nothing is known of this network yet, and what the listeners show is not its own
+			items = []*SidecarApprovalItem{}
+			func() {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				self.unread = true
+			}()
+		}
 		unreadRetry = nil
 		if self.GetPendingUnread() && 0 < self.settings.UnreadRetryInterval {
 			unreadWait = max(self.settings.UnreadRetryInterval, min(2*unreadWait, self.settings.PendingRefreshInterval))
@@ -780,6 +819,7 @@ func (self *SidecarApprovals) watchPending() {
 			// nothing could be read: the listeners keep the list they have
 			continue
 		}
+		heard, heardReader = true, heardReader.with(reader)
 		for _, listener := range listeners {
 			if self.ctx.Err() != nil {
 				return
@@ -1230,8 +1270,8 @@ func sidecarApprovalKindOfCore(kind string) string {
 }
 
 // See sidecarApprovalsBackend: a Sidecar in the app is of one network for good.
-func (self *sidecarApprovalsCoreBackend) network() string {
-	return ""
+func (self *sidecarApprovalsCoreBackend) reader() sidecarApprovalsReader {
+	return sidecarApprovalsReader{}
 }
 
 // See sidecarApprovalsBackend: the core's authority items first, then its requests where the record is bound, then
@@ -1706,6 +1746,14 @@ type sidecarApprovalsRemoteBackend struct {
 }
 
 // The network the pairing bound, as a devices method's network argument.
+func (self *sidecarApprovalsRemoteBackend) reader() sidecarApprovalsReader {
+	if named, ok := self.remote.(interface{ approvalsReader() sidecarApprovalsReader }); ok {
+		return named.approvalsReader()
+	}
+	return sidecarApprovalsReader{}
+}
+
+// The network a call names, empty before a pairing.
 func (self *sidecarApprovalsRemoteBackend) network() string {
 	if named, ok := self.remote.(interface{ network() string }); ok {
 		return named.network()
