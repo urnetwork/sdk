@@ -675,18 +675,21 @@ func (self *SidecarApprovals) watchPending() {
 		refresh = ticker.C
 	}
 	for {
+		readCtx := self.ctx
 		select {
 		case <-self.ctx.Done():
 			return
 		case <-self.wake:
 		case <-refresh:
+			// nobody asked just now (sidecar.WithoutHolderWait)
+			readCtx = sidecar.WithoutHolderWait(self.ctx)
 		}
 		listeners := self.listeners.Get()
 		if len(listeners) == 0 {
 			continue
 		}
 		items := func() []*SidecarApprovalItem {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
+			ctx, cancel := context.WithTimeout(readCtx, self.settings.ReadTimeout)
 			defer cancel()
 			items, err := self.backend.pending(ctx, true)
 			if err != nil {
