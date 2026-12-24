@@ -881,7 +881,7 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 // secret is erased with it.
 func TestSidecarTeamAcceptInviteSendsTheBearerAlone(t *testing.T) {
 	server := newTeamTestServer()
-	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestOtherMemberId+`","invited_role":"admin"}`)
+	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestOtherMemberId+`","invited_role":"admin","waiting_for_seat":true}`)
 	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, ""))
 
 	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
@@ -920,6 +920,7 @@ func TestSidecarTeamAcceptInviteSendsTheBearerAlone(t *testing.T) {
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["network_id"], credentialTestOtherNetworkId)
 	connect.AssertEqual(t, answer["invited_role"], "admin")
+	connect.AssertEqual(t, answer["waiting_for_seat"], true)
 	requests := server.take()
 	connect.AssertEqual(t, len(requests), 1)
 	connect.AssertEqual(t, requests[0].body, `{"invite_bearer":"`+bearer+`"}`)

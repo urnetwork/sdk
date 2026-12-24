@@ -313,22 +313,6 @@ func (self *SidecarTeam) CreateTeam(requestJson string) (string, error) {
 	})
 }
 
-// Keeps renewed, which the server answered for the sign-in previous (team-create's Owner membership), in previous's
-// place, written to its LocalState as a scheduled renewal is (commitNetworkRenewal), when the Api still keeps previous
-// as the sign-in it renews and renewed is a sign-in of the same network and user. False otherwise, renewed dropped: an
-// Api that keeps no renewable sign-in, or another than previous, keeps what it holds.
-func (self *Api) keepRenewedNetworkCredential(previous string, renewed string) bool {
-	if previous == "" || validateRenewedNetworkJwt(previous, renewed) != nil {
-		return false
-	}
-	target, ok := self.currentNetworkRenewalTarget()
-	if !ok || target.byJwt != previous {
-		return false
-	}
-	_, committed, err := self.commitNetworkRenewal(target, renewed)
-	return err == nil && committed
-}
-
 // Checkout's answer: Stripe's hosted url, or what Stripe.js mounts embedded checkout with.
 type sidecarTeamCheckoutAnswer struct {
 	sidecarTeamRefusal
@@ -589,6 +573,8 @@ type sidecarTeamAcceptAnswer struct {
 	// The role the invite names, which the device that admits the person's first device signs; the membership holds
 	// member until the config gives it.
 	InvitedRole string `json:"invited_role,omitempty"`
+	// Every paid seat is taken: the person has access once one is free or added.
+	WaitingForSeat bool `json:"waiting_for_seat,omitempty"`
 }
 
 // Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
@@ -619,10 +605,11 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
 		}
 		result := &struct {
-			NetworkId   *Id                    `json:"network_id,omitempty"`
-			MemberId    *Id                    `json:"member_id,omitempty"`
-			InvitedRole string                 `json:"invited_role,omitempty"`
-			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+			NetworkId      *Id                    `json:"network_id,omitempty"`
+			MemberId       *Id                    `json:"member_id,omitempty"`
+			InvitedRole    string                 `json:"invited_role,omitempty"`
+			WaitingForSeat bool                   `json:"waiting_for_seat,omitempty"`
+			Error          *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -634,7 +621,8 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 		if result.Error != nil {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
-		answer.NetworkId, answer.MemberId, answer.InvitedRole = result.NetworkId, result.MemberId, result.InvitedRole
+		answer.NetworkId, answer.MemberId = result.NetworkId, result.MemberId
+		answer.InvitedRole, answer.WaitingForSeat = result.InvitedRole, result.WaitingForSeat
 		return self.answer(answer, nil)
 	})
 }
