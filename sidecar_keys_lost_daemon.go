@@ -215,11 +215,16 @@ func sidecarDaemonKeysAreLost(snapshot *SidecarDaemonSnapshot) bool {
 }
 
 // Runs act on a Sidecar of its own, since one need not be attached, and looks again. One action at a time, which Busy names,
-// and only while may says so: notReady is the code of a call that finds it otherwise, or nobody signed in.
+// and only while may says so: notReady is the code of a call that finds it otherwise, or nobody signed in. Where ur is
+// another person's, that is what the code says.
 func (self *SidecarDaemon) keysLostAct(callback SidecarResultCallback, busy string, notReady string, may func(snapshot *SidecarDaemonSnapshot) bool,
 	act func(owner *Sidecar, answered SidecarResultCallback)) {
 	result := &SidecarResult{Code: notReady}
 	begun := self.change(func(snapshot *SidecarDaemonSnapshot) bool {
+		if snapshot.Reason == SidecarDaemonReasonOtherSignIn {
+			result.Code = SidecarErrorOtherMember
+			return false
+		}
 		if !may(snapshot) || snapshot.Busy != "" {
 			return false
 		}

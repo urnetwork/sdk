@@ -17,12 +17,15 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// A hold whose daemon has lost the network's keys. answer answers the acts.
+// A hold whose daemon has lost the network's keys. answer answers the acts. memberId is whose the network is, "" for the
+// person signed in here.
 func newTestingKeysLostDaemon(t *testing.T, memberId string, answer func(method string) (any, error)) *testingSidecarDaemon {
 	t.Helper()
 	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
 	t.Cleanup(test.close)
+	reason := SidecarDaemonReasonOtherSignIn
 	if memberId == "" {
+		reason = SidecarDaemonReasonKeystoreLost
 		id, ok := credentialMemberId(test.api.GetByJwt())
 		if !ok {
 			t.Fatal("the test's sign-in names nobody")
@@ -45,7 +48,7 @@ func newTestingKeysLostDaemon(t *testing.T, memberId string, answer func(method 
 	}
 	test.daemon.start()
 	test.hold.start()
-	test.untilReason(SidecarDaemonReasonKeystoreLost, "")
+	test.untilReason(reason, "")
 	return test
 }
 
@@ -270,7 +273,15 @@ func TestSidecarDaemonRefusesToTakeAStartOverBack(t *testing.T) {
 				defer test.daemon.stateLock.Unlock()
 				test.daemon.keptDevices = []sidecar.DaemonKeptDevice{{SidecarId: sidecar.NewId(), CodeOpens: true, PassOpens: true}}
 			}()
-			before := test.until("what is kept", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.TakeBackCode && snapshot.TakeBackPass })
+			// what another person's ur keeps is not told
+			theirs := check.member != ""
+			if theirs {
+				seen := len(test.daemon.seen())
+				test.eventually("two looks more", func() bool { return seen+4 < len(test.daemon.seen()) })
+			}
+			before := test.until("what is kept", func(snapshot *SidecarDaemonSnapshot) bool {
+				return snapshot.TakeBackCode == !theirs && snapshot.TakeBackPass == !theirs
+			})
 			result := testKeysLostResult(t, func(callback SidecarResultCallback) {
 				if check.words != nil {
 					test.hold.TakeBackStartOverWithCode(check.words, callback)
