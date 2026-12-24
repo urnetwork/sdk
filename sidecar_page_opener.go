@@ -1,4 +1,4 @@
-//go:build !ios_extension && (!js || sidecar_page)
+//go:build !ios_extension && !js
 
 package sdk
 

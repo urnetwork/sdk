@@ -111,6 +111,23 @@
     ],
     "lists": {"items.list": "items.rows"}
   },
+  "git": {
+    "unversioned": ["cancelAsk", "dismissNotice", "refresh"],
+    "left_out": {
+      "addHost": "add keys in the app on a phone or computer",
+      "addRepository": "add keys in the app on a phone or computer",
+      "allowOwnConnection": "add keys in the app on a phone or computer",
+      "bringKey": "add keys in the app on a phone or computer",
+      "chooseKey": "add keys in the app on a phone or computer",
+      "confirmHost": "add keys in the app on a phone or computer",
+      "makeKey": "add keys in the app on a phone or computer",
+      "removeHost": "add keys in the app on a phone or computer",
+      "removeKey": "add keys in the app on a phone or computer",
+      "removeRepository": "add keys in the app on a phone or computer",
+      "setPerson": "add keys in the app on a phone or computer",
+      "setRepositoryKey": "add keys in the app on a phone or computer"
+    }
+  },
   "botRun": {
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
@@ -542,6 +559,8 @@
     ],
     "left_out": {
       "attachCopy": "a page has no path to a file: its files come through file_put",
+      "attachExpected": "a page has no path to a file: its files come through file_put",
+      "expectCopy": "a page has no path to a file: its files come through file_put",
       "attachFile": "a page has no path to a file: its files come through file_put",
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
     }

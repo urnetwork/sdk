@@ -378,6 +378,85 @@ func TestMailAttachCopy(t *testing.T) {
 	})
 }
 
+// A file that the app itself copies first is a row before its copy is there, so no message goes without it, and one that
+// closes before says that it is missing. The copy goes wherever it comes too late.
+func TestMailAttachExpected(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files, compose := newTestMailFiles(t, ctx)
+		copied := func(name string) string {
+			path := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(path, []byte("lease"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}
+		gone := func(path string) bool {
+			_, err := os.Stat(path)
+			return errors.Is(err, os.ErrNotExist)
+		}
+		ids := map[string]string{}
+		snapshot := compose.act(func() {
+			for _, name := range []string{"lease.pdf", "plan.pdf", "cloud.pdf"} {
+				ids[name] = compose.ExpectCopy(name)
+			}
+		})
+		if text := testMailAttached(snapshot); text != "lease.pdf reading, plan.pdf reading, cloud.pdf reading" || snapshot.CanSend || snapshot.Files.Get(1).Id != ids["plan.pdf"] {
+			t.Fatalf("before the copies it has %s, can send %t", text, snapshot.CanSend)
+		}
+		if kept := files.kept(); len(kept) != 1 || strings.Join(kept[0].MissingFiles, " ") != "lease.pdf plan.pdf cloud.pdf" {
+			t.Fatalf("before the copies the device has %d drafts", len(kept))
+		}
+
+		// one is there, one is taken off while the app copies it, one the app can't make
+		lease, plan := copied("lease.pdf"), copied("plan.pdf")
+		compose.act(func() { compose.RemoveFile(ids["plan.pdf"]) })
+		snapshot = compose.act(func() {
+			compose.AttachExpected(ids["lease.pdf"], lease)
+			compose.AttachExpected(ids["plan.pdf"], plan)
+			compose.AttachExpected(ids["cloud.pdf"], "")
+		})
+		if snapshot.Files.Len() != 1 || snapshot.Files.Get(0).Name != "lease.pdf" || snapshot.Files.Get(0).Reading || !gone(lease) || !gone(plan) ||
+			snapshot.AttachErrorId != SidecarMailAttachFailed || snapshot.AttachErrorName != "cloud.pdf" || !snapshot.CanSend {
+			t.Fatalf("then it has %s, %q of %q, can send %t", testMailAttached(snapshot), snapshot.AttachErrorId, snapshot.AttachErrorName, snapshot.CanSend)
+		}
+		// a row takes one copy
+		again := copied("lease.pdf")
+		if snapshot = compose.act(func() { compose.AttachExpected(ids["lease.pdf"], again) }); snapshot.Files.Len() != 1 || !gone(again) {
+			t.Errorf("a second copy leaves %s", testMailAttached(snapshot))
+		}
+
+		// the message closes while the app still copies
+		late := ""
+		compose.act(func() { late = compose.ExpectCopy("cloud.pdf") })
+		outbox, key := compose.outbox, compose.rest().Key
+		compose.Close()
+		sidecarViewSettle()
+		cloud := copied("cloud.pdf")
+		compose.AttachExpected(late, cloud)
+		sidecarViewSettle()
+		if !gone(cloud) {
+			t.Error("a copy that came too late stays")
+		}
+		next := newTestMailComposeFrom(t, ctx, files, files.testMailPost, compose.desk, outbox)
+		snapshot = next.act(next.Start, func() { next.Continue(key) })
+		if text := testMailAttached(snapshot); text != "lease.pdf document PDF "+fmt.Sprint(len(lease))+", cloud.pdf missing" || snapshot.CanSend {
+			t.Errorf("it opens with %s, can send %t", text, snapshot.CanSend)
+		}
+
+		// a message that takes no more says so, and the copy goes
+		limit := next.settings.Limits.FileMaxCount
+		snapshot = next.act(func() {
+			for range limit {
+				late = next.ExpectCopy("more.pdf")
+			}
+		})
+		more := copied("more.pdf")
+		if snapshot = next.act(func() { next.AttachExpected(late, more) }); snapshot.AttachErrorId != SidecarMailAttachTooMany || int64(snapshot.Files.Len()) != int64(limit) || !gone(more) {
+			t.Errorf("past %d files it has %d, %q", limit, snapshot.Files.Len(), snapshot.AttachErrorId)
+		}
+	})
+}
+
 // The screen says the core's own bounds.
 func TestMailAttachLimitsAreTheCores(t *testing.T) {
 	limits, core := defaultSidecarMailComposeLimits(), sidecar.DefaultMailDraftSettings()

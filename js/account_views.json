@@ -64,5 +64,15 @@
       "closeConnect", "closeSync", "confirmSync", "connect", "leaveIssuer", "openConnect", "openNewToken", "openTurnOff", "refresh",
       "setAuth", "setClientId", "setClientSecret", "setIssuer"
     ]
+  },
+  "teamPlan": {
+    "unversioned": [
+      "askSeats", "cancelPurchase", "cancelSeats", "chooseTerm", "confirmSeats", "handoffDone", "manageRenewal", "payAgain", "proceed", "refresh",
+      "setBuild", "setGuest", "setSeats", "takeHandoff"
+    ],
+    "left_out": {
+      "reportPurchase": "a browser has no store",
+      "storeProduct": "a browser has no store"
+    }
   }
 }
