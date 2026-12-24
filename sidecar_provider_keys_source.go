@@ -122,15 +122,7 @@ func (self *sidecarProviderKeysCoreSource) keys(ctx context.Context) (*sidecarPr
 		return nil, sidecarProviderKeysReadError(err)
 	}
 	keys := &sidecarProviderKeys{keys: []*sidecar.ProviderKeyView{}, deviceNames: map[string]string{}}
-	names := map[string]string{}
-	if approvals := self.owner.GetApprovals(); approvals != nil {
-		if devices := approvals.GetDevices(); devices != nil {
-			for i := range devices.Len() {
-				device := devices.Get(i)
-				names[device.SidecarId.IdStr] = sidecarShownText(device.Name)
-			}
-		}
-	}
+	names := self.deviceNames()
 	for _, view := range *views {
 		if view == nil || view.Slug == "" {
 			return nil, errSidecarProviderKeys
