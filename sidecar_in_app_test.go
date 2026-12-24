@@ -40,6 +40,8 @@ func (self *testingInAppDaemon) noted() []string {
 
 func (self *testingInAppDaemon) Busy() bool { return false }
 
+func (self *testingInAppDaemon) LosesEnclave() bool { return true }
+
 func (self *testingInAppDaemon) Drain(ctx context.Context) { self.note("drain") }
 
 func (self *testingInAppDaemon) Close() {
@@ -153,6 +155,29 @@ func TestSidecarInAppStopEndsAStart(t *testing.T) {
 		}
 		host.close(time.Minute)
 	})
+}
+
+// The question before Quit is the process's own daemon's, and none's where it runs none, as beside the person's own ur.
+func TestSidecarInAppQuitLosesEnclaveAsksTheOwnDaemon(t *testing.T) {
+	if QuitLosesEnclave() {
+		t.Fatal("nothing runs in this process")
+	}
+	daemon := &testingInAppDaemon{done: make(chan struct{})}
+	set := func(running sidecar.InAppDaemon) {
+		sidecarInApp.stateLock.Lock()
+		defer sidecarInApp.stateLock.Unlock()
+		sidecarInApp.daemon = running
+	}
+	set(daemon)
+	defer set(nil)
+	if !QuitLosesEnclave() {
+		t.Fatal("its own daemon would lose one")
+	}
+	daemon.Close()
+	<-daemon.Done()
+	if QuitLosesEnclave() {
+		t.Fatal("it has ended")
+	}
 }
 
 // Quit gives the drain three seconds of its time, waits for the end, and says when that did not come.

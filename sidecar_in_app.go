@@ -65,10 +65,19 @@ func IsSidecarInApp() bool {
 }
 
 // Whether ending this app now would cut work: an agent's turn, a model's download, a storage move or export. Mail that is
-// on its way goes on by itself at the next start. For the question before Quit.
+// on its way goes on by itself at the next start. No question comes of it: what stops says so at the next start.
 func IsSidecarInAppBusy() bool {
 	daemon := sidecarInApp.running()
 	return daemon != nil && daemon.Busy()
+}
+
+// Whether quitting the app now loses an enclave that is being made in the person's own cloud: from its evidence until it
+// is let in and set up, also while it waits for an Owner or Admin. The one thing a desktop app asks about before it quits
+// (owner decision 1260), as SidecarAppHost.QuitLosesEnclave is on a Mac. False while the person's own ur daemon runs in
+// the app's place, since that one goes on.
+func QuitLosesEnclave() bool {
+	daemon := sidecarInApp.running()
+	return daemon != nil && daemon.LosesEnclave()
 }
 
 // The app is about to end: takes on no new work, and brings what runs to a point it can go on from at the next start.
