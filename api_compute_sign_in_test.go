@@ -38,7 +38,7 @@ func TestComputeApiSendsTheOwnersSignInWhereApiTakesIt(t *testing.T) {
 	signIn, device := credentialTestNetworkJwt(t, networkId), credentialTestClientJwt(t, networkId, "device")
 	server, api := newTestComputeSignInApi(t, signIn, true, "may_not_see")
 	api.SetByJwt(signIn)
-	api.SetByJwt(device)
+	installTestDeviceByJwt(t, api, nil, device, nil)
 	for _, c := range []struct {
 		route    string
 		rawQuery string
@@ -98,7 +98,7 @@ func TestComputeApiKeepsTheSignInFromEveryOtherRefusal(t *testing.T) {
 	} {
 		server, api := newTestComputeSignInApi(t, "none", c.ownerSignIn, c.refusal)
 		api.SetByJwt(c.signIn)
-		api.SetByJwt(device)
+		installTestDeviceByJwt(t, api, nil, device, nil)
 		result, err := api.ComputeCheckoutSync(&ComputeApiArgs{Json: `{"credits":10}`})
 		var refusal *ComputeApiError
 		if result != nil || !errors.As(err, &refusal) || refusal.Code != c.refusal {

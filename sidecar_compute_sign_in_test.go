@@ -93,7 +93,7 @@ func TestSidecarComputeSendsTheOwnersSignIn(t *testing.T) {
 	}}
 	_, api := newTestApi(t, server)
 	api.SetByJwt(signIn)
-	api.SetByJwt(credentialTestClientJwt(t, networkId.String(), "device"))
+	installTestDeviceByJwt(t, api, nil, credentialTestClientJwt(t, networkId.String(), "device"), nil)
 
 	daemon := &testComputeRefusedDaemon{testComputeDaemon: newTestComputeDaemon(replies)}
 	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
