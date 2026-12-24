@@ -11,7 +11,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/urnetwork/sdk"
+	"github.com/urnetwork/sdk/v2026"
 )
 
 func TestBittensorConvertFormatsThroughTheAbi(t *testing.T) {

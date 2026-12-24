@@ -46,7 +46,7 @@ func TestLibrariesLinkNoCollation(t *testing.T) {
 				t.Fatalf("list the library's dependencies: %v\n%s", err, output)
 			}
 			packages := strings.Fields(string(output))
-			if !slices.Contains(packages, "github.com/urnetwork/sdk") {
+			if !slices.Contains(packages, "github.com/urnetwork/sdk/v2026") {
 				t.Fatalf("the list is not the library's:\n%s", output)
 			}
 			for _, forbidden := range []string{"golang.org/x/text/collate", "golang.org/x/text/language"} {
