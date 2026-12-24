@@ -101,6 +101,56 @@ func TestPageFetchHoldsAPieceOfALargeBody(t *testing.T) {
 	}
 }
 
+// The TLS group gate asks every request to an address of the network's to follow no redirect, by net/http's option: a
+// large body goes in pieces all the same, and the option reaches fetch as one. Nothing else that carries a credential or a
+// body follows a redirect either, asked or not, where a plain read may.
+func TestPageFetchKeepsToItsAddress(t *testing.T) {
+	const byteCount = 8*1024*1024 + 17
+	redirect := ""
+	transport := pageFetchTestBrowser(t, func(url string, options js.Value) js.Value {
+		redirect = ""
+		if value := options.Get("redirect"); value.Type() == js.TypeString {
+			redirect = value.String()
+		}
+		return js.Global().Get("Promise").Call("resolve", js.Global().Get("Response").New("kept\n"))
+	})
+	send := func(request *http.Request) uint64 {
+		t.Helper()
+		redirect = "not sent"
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		response, err := transport.RoundTrip(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime.ReadMemStats(&after)
+		response.Body.Close()
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	gated := pageFetchTestRequest(t, t.Context(), &pageFetchTestBody{left: byteCount}, byteCount)
+	gated.Header.Set(pageFetchRedirectOption, "error")
+	if took := send(gated); 1024*1024 < took || redirect != "error" {
+		t.Errorf("a gated body of %d bytes took %d of the heap, its redirect %q", byteCount, took, redirect)
+	}
+	for _, count := range []int{byteCount, 16} {
+		if send(pageFetchTestRequest(t, t.Context(), &pageFetchTestBody{left: count}, count)); redirect != "error" {
+			t.Errorf("a body of %d bytes went with the redirect %q", count, redirect)
+		}
+	}
+	for bearer, want := range map[string]string{"Bearer synthetic": "error", "": ""} {
+		read, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://evs.pagetest.example/head", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bearer != "" {
+			read.Header.Set("Authorization", bearer)
+		}
+		if send(read); redirect != want || read.Header.Get(pageFetchRedirectOption) != "" {
+			t.Errorf("a read with the credential %q went with the redirect %q", bearer, redirect)
+		}
+	}
+}
+
 // A body that is not of its stated length never leaves, a canceled request is aborted, and a failure names no address.
 func TestPageFetchEndsEarly(t *testing.T) {
 	const byteCount = 512 * 1024
