@@ -192,6 +192,14 @@ type sidecarDeskStatus struct {
 	serving   bool
 	// it cannot receive, or serve what it receives
 	receiverProblem bool
+	// the approval by which a person lets this device receive, "" for none that
+	// waits, and that a person said no
+	receiverApprovalId string
+	receiverRefused    bool
+	// when the permission to receive ends, 0 where it has no end, and that mail was
+	// turned off on this device
+	receiveEndMillis int64
+	offHere          bool
 	// a SidecarMailIndexer* value
 	indexer string
 }

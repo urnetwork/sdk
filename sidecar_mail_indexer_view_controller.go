@@ -220,7 +220,17 @@ type SidecarMailIndexerSnapshot struct {
 	Serving   bool `json:"serving"`
 	// it cannot
 	ReceiverProblem bool `json:"receiver_problem"`
-	StorageFull     bool `json:"storage_full"`
+	// It asked a person to let it receive: the approval that waits, "" for none.
+	// ReceiverRefused where they said no, after which it asks no more until mail is
+	// turned on here again
+	ReceiverApprovalId string `json:"receiver_approval_id"`
+	ReceiverRefused    bool   `json:"receiver_refused"`
+	// When the permission to receive ends, 0 where it has no end: until mail is
+	// turned off here, the device is removed or an admin takes it back. OffHere
+	// where mail was turned off on this device, though the network has it
+	ReceiveEndMillis int64 `json:"receive_end_millis"`
+	OffHere          bool  `json:"off_here"`
+	StorageFull      bool  `json:"storage_full"`
 	// the domains mail is received for, and the inboxes in them
 	Domains    *StringList `json:"domains"`
 	InboxCount int         `json:"inbox_count"`
@@ -942,6 +952,9 @@ func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerS
 		snapshot.Receiving = status.receiving
 		snapshot.Serving = status.serving
 		snapshot.ReceiverProblem = status.receiverProblem
+		snapshot.ReceiverApprovalId = status.receiverApprovalId
+		snapshot.ReceiverRefused = status.receiverRefused
+		snapshot.ReceiveEndMillis, snapshot.OffHere = status.receiveEndMillis, status.offHere
 		snapshot.StorageFull = status.storageFull
 	}
 	if book := state.book; book != nil {

@@ -45,13 +45,15 @@ const (
 	SidecarMailOutboxDraft      = "draft"
 	SidecarMailOutboxSending    = "sending"
 	SidecarMailOutboxOnWay      = "on_way"
-	SidecarMailOutboxSent       = "sent"
+	// the person took it back while it waited, from at least one domain
+	SidecarMailOutboxCancelled = "cancelled"
+	SidecarMailOutboxSent      = "sent"
 )
 
 // The states, the one a person most needs to see first.
 var sidecarMailOutboxStates = []string{
 	SidecarMailOutboxNotSent, SidecarMailOutboxMaybeSent, SidecarMailOutboxProblem, SidecarMailOutboxWaiting, SidecarMailOutboxOnApproval,
-	SidecarMailOutboxDraft, SidecarMailOutboxSending, SidecarMailOutboxOnWay, SidecarMailOutboxSent,
+	SidecarMailOutboxDraft, SidecarMailOutboxSending, SidecarMailOutboxOnWay, SidecarMailOutboxCancelled, SidecarMailOutboxSent,
 }
 
 // What became of a message at one domain outside the network
@@ -64,8 +66,24 @@ const (
 	SidecarMailOutcomeRefused    = "refused"
 	SidecarMailOutcomeTlsRefused = "tls_refused"
 	SidecarMailOutcomeFailed     = "failed"
+	SidecarMailOutcomeCancelled  = "cancelled"
+	// What an app draws of a queued one (SidecarMailSentDomain.Outcome), by who sends
+	// it: queued where a computer of the member's does, needs_computer where none
+	// can, and unknown where that is not known
+	SidecarMailOutcomeQueuedNeedsComputer = "queued_needs_computer"
+	SidecarMailOutcomeQueuedUnknown       = "queued_unknown"
 	// neither delivery nor failure
 	SidecarMailOutcomeUnknown = "unknown"
+)
+
+// Who sends the member's mail outside the network (sidecar.MailOutsideSender): this
+// device, a computer of theirs, or nothing they have. Unknown is no word that
+// nothing does.
+const (
+	sidecarMailSenderUnknown  = ""
+	sidecarMailSenderHere     = "here"
+	sidecarMailSenderComputer = "computer"
+	sidecarMailSenderNone     = "none"
 )
 
 // GetSendResult at one domain.
@@ -87,14 +105,44 @@ type sidecarDeskOutcome struct {
 // Whether it can still change.
 func (self *sidecarDeskOutcome) open() bool {
 	switch self.outcome {
-	case SidecarMailOutcomeSent, SidecarMailOutcomeTooLarge, SidecarMailOutcomeRefused, SidecarMailOutcomeTlsRefused, SidecarMailOutcomeFailed:
+	case SidecarMailOutcomeSent, SidecarMailOutcomeTooLarge, SidecarMailOutcomeRefused, SidecarMailOutcomeTlsRefused, SidecarMailOutcomeFailed,
+		SidecarMailOutcomeCancelled:
 		return false
 	}
 	return true
 }
 
 func (self *sidecarDeskOutcome) problem() bool {
-	return !self.open() && self.outcome != SidecarMailOutcomeSent
+	return !self.open() && self.outcome != SidecarMailOutcomeSent && self.outcome != SidecarMailOutcomeCancelled
+}
+
+// The SidecarMailOutcome* value an app draws, where sender sends what waits.
+func (self *sidecarDeskOutcome) shown(sender string) string {
+	if self.outcome != SidecarMailOutcomeQueued {
+		return self.outcome
+	}
+	switch sender {
+	case sidecarMailSenderHere, sidecarMailSenderComputer:
+		return SidecarMailOutcomeQueued
+	case sidecarMailSenderNone:
+		return SidecarMailOutcomeQueuedNeedsComputer
+	}
+	return SidecarMailOutcomeQueuedUnknown
+}
+
+// Whether no computer has it, as far as this device knows: the core tells when it
+// is taken back (sidecarMailOutboxSource.cancelSend).
+func (self *sidecarDeskOutcome) waits() bool {
+	return self.outcome == SidecarMailOutcomeQueued || self.outcome == SidecarMailOutcomeDeferred
+}
+
+// A send whose mail outside the network has not ended. Never logged.
+type sidecarDeskWaiting struct {
+	sendId string
+	from   string
+	// outside the network
+	recipients []string
+	subject    string
 }
 
 // Where a message goes from and how it is followed. Each call ends when its ctx
@@ -108,6 +156,12 @@ type sidecarMailOutboxSource interface {
 	// recipients' order. One the core knows nothing of is a refusal of
 	// MAIL_INVALID.
 	readOutcomes(ctx context.Context, sendId string) ([]*sidecarDeskOutcome, error)
+	// The member's sends with mail outside the network that has not ended, the
+	// newest first, also from before the app was opened and from their other devices.
+	readWaiting(ctx context.Context) ([]*sidecarDeskWaiting, error)
+	// Takes back what of a send still waits, and what became of it at each domain
+	// then. A refusal of MAIL_NOT_WAITING took nothing back.
+	cancelSend(ctx context.Context, sendId string) ([]*sidecarDeskOutcome, error)
 	// Tells, on any goroutine, of each send whose outcome changed.
 	listenSends(changed func(sendId string)) Sub
 }
@@ -146,6 +200,11 @@ type sidecarMailSend struct {
 	outcomes        *sidecarMailOutcomes
 	outcomesFailed  bool
 	outcomesErrorId string
+
+	// the person takes back what of it waits, and why that failed, "" for no
+	// failure
+	cancelling    bool
+	cancelErrorId string
 }
 
 // Whether what became of it can still change.
@@ -157,6 +216,16 @@ func (self *sidecarMailSend) open() bool {
 		return true
 	}
 	return slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).open)
+}
+
+// Whether the person can take it back: it went to the outbox, and nothing of it is
+// known to be on its way beyond that.
+func (self *sidecarMailSend) canCancel() bool {
+	if self.stage != SidecarMailOutboxSent || self.sendId == "" || self.outcomes == nil || self.cancelling {
+		return false
+	}
+	return slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).waits) &&
+		!slices.ContainsFunc(self.outcomes.domains, func(outcome *sidecarDeskOutcome) bool { return outcome.open() && !outcome.waits() })
 }
 
 // A SidecarMailOutbox* value.
@@ -172,6 +241,8 @@ func (self *sidecarMailSend) state() string {
 			return SidecarMailOutboxProblem
 		case self.open():
 			return SidecarMailOutboxOnWay
+		case slices.ContainsFunc(self.outcomes.domains, func(outcome *sidecarDeskOutcome) bool { return outcome.outcome == SidecarMailOutcomeCancelled }):
+			return SidecarMailOutboxCancelled
 		}
 	}
 	return self.stage
@@ -252,6 +323,11 @@ type sidecarMailOutbox struct {
 	source   sidecarMailOutboxSource
 	attempts map[string]*sidecarMailAttempt
 	reads    map[string]*sidecarMailOutcomeAsks
+	cancels  sidecarViewSends
+	waiting  sidecarViewAsks
+	// the sends whose line the person dropped, which waiting mail does not bring
+	// back, by their ids in lower case
+	dropped map[string]bool
 	// it listens to the source, or would with one
 	started bool
 }
@@ -262,6 +338,7 @@ func newSidecarMailOutbox(ownerCtx context.Context, member sidecarViewMember, se
 		settings: settings,
 		attempts: map[string]*sidecarMailAttempt{},
 		reads:    map[string]*sidecarMailOutcomeAsks{},
+		dropped:  map[string]bool{},
 	}
 	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarMailOutboxState{}, sidecarViewHooks[sidecarMailOutboxState]{
 		member: member,
@@ -335,6 +412,37 @@ func (self *sidecarMailOutbox) start() {
 			self.readOutcomes(send.key)
 		}
 	}
+	self.readWaiting()
+}
+
+// Finds what waits from before the app was opened: with no computer of the
+// member's it waits for days, and they can still take it back. One that fails is
+// read again when the Outbox is next followed.
+func (self *sidecarMailOutbox) readWaiting() {
+	sidecarViewAsk(self.sidecarView, &self.waiting, self.source.readWaiting, func(waiting []*sidecarDeskWaiting, err error) {
+		if err != nil {
+			return
+		}
+		keys := []string{}
+		self.change(func(state *sidecarMailOutboxState) {
+			sends := slices.Clone(state.sends)
+			for _, send := range waiting {
+				if self.dropped[strings.ToLower(send.sendId)] || slices.ContainsFunc(sends, func(held *sidecarMailSend) bool { return strings.EqualFold(held.sendId, send.sendId) }) {
+					continue
+				}
+				// older than what was written here
+				sends = append(sends, &sidecarMailSend{
+					key: newSidecarMailSendKey(), kind: SidecarMailComposeNew, stage: SidecarMailOutboxSent, sendId: send.sendId,
+					form: &sidecarMailForm{from: send.from, to: sidecarMailRecipients{entered: send.recipients}, subject: send.subject},
+				})
+				keys = append(keys, sends[len(sends)-1].key)
+			}
+			state.sends = sends
+		})
+		for _, key := range keys {
+			self.readOutcomes(key)
+		}
+	})
 }
 
 // The member changed: what waits for an approval of theirs goes no more.
@@ -346,6 +454,7 @@ func (self *sidecarMailOutbox) leave() {
 	}
 	clear(self.attempts)
 	clear(self.reads)
+	clear(self.dropped)
 }
 
 // The person's Send of a message, in place of the one it was, and taken once it
@@ -445,6 +554,12 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 	}
 	self.put(&next)
 	if err == nil {
+		// it may have been found among what waits before its own answer came
+		self.change(func(state *sidecarMailOutboxState) {
+			state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool {
+				return send.key != key && send.sendId != "" && strings.EqualFold(send.sendId, sendId)
+			})
+		})
 		self.readOutcomes(key)
 	}
 }
@@ -550,6 +665,9 @@ func (self *sidecarMailOutbox) discard(key string) {
 			return
 		}
 		self.withdraw(held, func() {
+			if held.sendId != "" {
+				self.dropped[strings.ToLower(held.sendId)] = true
+			}
 			self.change(func(state *sidecarMailOutboxState) {
 				state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool { return send.key == key })
 			})
@@ -557,6 +675,45 @@ func (self *sidecarMailOutbox) discard(key string) {
 				read.asks.drop()
 				delete(self.reads, key)
 			}
+		})
+	})
+}
+
+// The person takes back a message that waits for a computer to send it. What the
+// network's own people received stays with them.
+func (self *sidecarMailOutbox) cancel(key string) {
+	self.do(func() {
+		held := self.current().find(key)
+		if held == nil || !held.canCancel() || self.source == nil || !self.checkMember() {
+			return
+		}
+		source, sendId := self.source, held.sendId
+		next := *held
+		next.cancelling = true
+		next.cancelErrorId = ""
+		self.put(&next)
+		sidecarViewSend(self.sidecarView, &self.cancels, func(ctx context.Context) ([]*sidecarDeskOutcome, error) {
+			return source.cancelSend(ctx, sendId)
+		}, func(domains []*sidecarDeskOutcome, err error) {
+			held := self.current().find(key)
+			if held == nil {
+				return
+			}
+			next := *held
+			next.cancelling = false
+			if err == nil {
+				next.outcomes = &sidecarMailOutcomes{domains: domains}
+				next.outcomesFailed = false
+				next.outcomesErrorId = ""
+			} else {
+				next.cancelErrorId = sidecarMailErrorIdOf(err)
+				if next.cancelErrorId == "" {
+					next.cancelErrorId = sidecarMailErrorRefused
+				}
+			}
+			self.put(&next)
+			// also where a computer was sooner: what became of it since
+			self.readOutcomes(key)
 		})
 	})
 }
@@ -657,6 +814,11 @@ type SidecarMailOutboxRow struct {
 	Subject        string      `json:"subject"`
 	// it can be thrown away, or its line dropped
 	CanRemove bool `json:"can_remove"`
+	// It waits for a computer to send it, and can be taken back: Cancel. Why the
+	// last try failed, "" for no failure; MAIL_NOT_WAITING where a computer has it
+	CanCancel     bool   `json:"can_cancel"`
+	Cancelling    bool   `json:"cancelling"`
+	CancelErrorId string `json:"cancel_error_id"`
 }
 
 func (self *SidecarMailOutboxRow) rowKey() string {
@@ -749,6 +911,11 @@ func (self *SidecarMailOutboxViewController) Remove(key string) {
 	self.outbox.discard(key)
 }
 
+// Takes back a message by its key while it waits for a computer to send it.
+func (self *SidecarMailOutboxViewController) Cancel(key string) {
+	self.outbox.cancel(key)
+}
+
 func (self *SidecarMailOutboxViewController) followOutbox() {
 	if !self.checkMember() {
 		return
@@ -764,7 +931,9 @@ func (self *SidecarMailOutboxViewController) followOutbox() {
 		recipients := send.form.recipients()
 		row := &SidecarMailOutboxRow{
 			Key: send.key, State: state, Kind: send.kind, Recipients: NewStringList(), RecipientCount: len(recipients), Subject: send.form.subject,
-			CanRemove: send.stage != SidecarMailOutboxSending && !send.withdrawing,
+			// a message that can still be taken back is taken back, never only dropped from the list
+			CanRemove: send.stage != SidecarMailOutboxSending && !send.withdrawing && !send.canCancel() && !send.cancelling,
+			CanCancel: send.canCancel(), Cancelling: send.cancelling, CancelErrorId: send.cancelErrorId,
 		}
 		row.Recipients.addAll(recipients[:min(len(recipients), self.settings.RecipientCount)]...)
 		rows = append(rows, row)

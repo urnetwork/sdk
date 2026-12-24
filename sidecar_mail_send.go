@@ -88,6 +88,8 @@ const (
 	// TL4 without the person's allowance for the domain, or below the MX host's pin (§14.4).
 	SidecarSendOutcomeTlsRefused = "tls_refused"
 	SidecarSendOutcomeFailed     = "failed"
+	// A person took it back while it waited: never sent.
+	SidecarSendOutcomeCancelled = "cancelled"
 	// A kind this sdk does not know, which claims nothing: neither delivery nor failure.
 	SidecarSendOutcomeUnknown = "unknown"
 )
@@ -348,6 +350,8 @@ func sidecarSendOutcomeOf(kind sidecar.SmtpOutcomeKind) string {
 		return SidecarSendOutcomeTlsRefused
 	case sidecar.SmtpOutcomeFailed:
 		return SidecarSendOutcomeFailed
+	case sidecar.SmtpOutcomeCancelled:
+		return SidecarSendOutcomeCancelled
 	}
 	return SidecarSendOutcomeUnknown
 }
@@ -416,6 +420,8 @@ func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 		return fmt.Sprintf("Didn't send to %s: its mail server can't be authenticated, so an active URnetwork edge could read the message.", domain.Domain)
 	case SidecarSendOutcomeFailed:
 		return fmt.Sprintf("Couldn't send to %s.", domain.Domain)
+	case SidecarSendOutcomeCancelled:
+		return "Canceled. It wasn't sent."
 	}
 	return ""
 }

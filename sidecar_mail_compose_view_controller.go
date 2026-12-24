@@ -162,7 +162,7 @@ func NewSidecarMailSentDomainList() *SidecarMailSentDomainList {
 
 // A message that went out, and what became of it. Never logged.
 type SidecarMailSent struct {
-	// a SidecarMailOutbox* value: problem, on_way or sent
+	// a SidecarMailOutbox* value: problem, on_way, cancelled or sent
 	State      string      `json:"state"`
 	From       string      `json:"from"`
 	Recipients *StringList `json:"recipients"`
@@ -174,6 +174,15 @@ type SidecarMailSent struct {
 	Inside *StringList `json:"inside"`
 	// it surely reached them: there is one, and nobody else it can have been
 	InsideDelivered bool `json:"inside_delivered"`
+	// It waits for a computer to send it, and can be taken back: CancelSend. Why
+	// the last try failed, "" for no failure; MAIL_NOT_WAITING where a computer has
+	// it
+	CanCancel     bool   `json:"can_cancel"`
+	Cancelling    bool   `json:"cancelling"`
+	CancelErrorId string `json:"cancel_error_id"`
+	// Discard takes its line out of the Outbox. Not while it can be taken back,
+	// which is done on that line
+	CanRemove bool `json:"can_remove"`
 }
 
 // Never logged.
@@ -210,6 +219,10 @@ type SidecarMailComposeSnapshot struct {
 	RecipientMaxCount int  `json:"recipient_max_count"`
 	// the last text was more than one message holds, and none of it was taken
 	TextFull bool `json:"text_full"`
+	// Mail to other people's addresses needs a computer that runs ur, and this
+	// member has none that sends: said before they write. Such mail waits, and they
+	// can take it back
+	NeedsComputer bool `json:"needs_computer"`
 	// what sending it would meet
 	Lines *SidecarMailSendLineList `json:"lines"`
 	// It could not be checked: CheckErrorId. CheckRefused where Send would be
@@ -279,6 +292,8 @@ type sidecarMailComposeSource interface {
 	// What sending a draft would meet at each domain outside the network, in the
 	// recipients' order. Nothing is sent.
 	checkSend(ctx context.Context, draft *sidecarDeskDraft) ([]*sidecarDeskSendCheck, error)
+	// Who sends the member's mail outside the network, a sidecarMailSender* value.
+	outsideSender(ctx context.Context) (string, error)
 }
 
 type sidecarMailComposeSettings struct {
@@ -367,6 +382,10 @@ type SidecarMailComposeViewController struct {
 	send *sidecarMailSend
 	// Send was pressed, and the Outbox has not taken it yet
 	submitted bool
+
+	senderAsks sidecarViewAsks
+	// a sidecarMailSender* value
+	outsideSender string
 
 	checkAsks sidecarViewAsks
 	// what the last answer was for, and what it was
@@ -665,6 +684,13 @@ func (self *SidecarMailComposeViewController) RetryOutcomes() {
 	})
 }
 
+// Takes back a message that waits for a computer to send it (SidecarMailSent.CanCancel).
+func (self *SidecarMailComposeViewController) CancelSend() {
+	self.act(func() {
+		self.outbox.cancel(self.key)
+	})
+}
+
 // Queues an action, after which the screen is worked out once.
 func (self *SidecarMailComposeViewController) act(action func()) {
 	self.do(func() {
@@ -686,8 +712,21 @@ func (self *SidecarMailComposeViewController) start() {
 	self.followOutbox()
 	self.followDesk()
 	self.readMessage(false)
+	self.askSender()
 	self.askCheck(0)
 	self.workOut()
+}
+
+// Reads who sends mail outside the network, each time the screen shows: a computer
+// may have come since.
+func (self *SidecarMailComposeViewController) askSender() {
+	sidecarViewAsk(self.sidecarView, &self.senderAsks, self.source.outsideSender, func(sender string, err error) {
+		if err != nil {
+			sender = sidecarMailSenderUnknown
+		}
+		self.outsideSender = sender
+		self.workOut()
+	})
 }
 
 // The screen goes: what was written is kept.
@@ -711,6 +750,7 @@ func (self *SidecarMailComposeViewController) leave() {
 	self.send = nil
 	self.checkedDraft = nil
 	self.checked = nil
+	self.outsideSender = sidecarMailSenderUnknown
 	self.fills = [sidecarMailFieldCount]sidecarMailFill{}
 	self.fieldLock.Lock()
 	defer self.fieldLock.Unlock()
@@ -1007,7 +1047,7 @@ func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapsho
 	case self.target == nil:
 	case self.send != nil && self.send.stage == SidecarMailOutboxSent:
 		snapshot.State = SidecarMailComposeStateSent
-		snapshot.Sent = self.send.sentOf()
+		snapshot.Sent = self.send.sentOf(self.outsideSender)
 	case self.form != nil:
 		self.showForm(snapshot, desk)
 	case self.target.kind == "", self.messageRead.answered && self.message == nil:
@@ -1080,6 +1120,7 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 	}
 	snapshot.Locked = self.locked()
 	if !snapshot.Locked {
+		snapshot.NeedsComputer = self.outsideSender == sidecarMailSenderNone
 		snapshot.Lines = sidecarMailSendLinesOf(self.checked, recipients)
 		if self.checkFailed {
 			snapshot.CheckFailed = true
@@ -1092,12 +1133,14 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 	snapshot.CanDiscard = !snapshot.Sending && !snapshot.OnApproval && (written || self.send != nil)
 }
 
-// A message that went, as the app draws it.
-func (self *sidecarMailSend) sentOf() *SidecarMailSent {
+// A message that went, as the app draws it: sender is who sends what of it waits.
+func (self *sidecarMailSend) sentOf(sender string) *SidecarMailSent {
 	recipients := self.form.recipients()
 	sent := &SidecarMailSent{
 		State: self.state(), From: self.form.from, Recipients: NewStringList(), Subject: self.form.subject,
 		Domains: NewSidecarMailSentDomainList(), Inside: NewStringList(),
+		CanCancel: self.canCancel(), Cancelling: self.cancelling, CancelErrorId: self.cancelErrorId,
+		CanRemove: !self.canCancel() && !self.cancelling,
 	}
 	sent.Recipients.addAll(recipients...)
 	if self.outcomes == nil {
@@ -1109,7 +1152,7 @@ func (self *sidecarMailSend) sentOf() *SidecarMailSent {
 	for _, outcome := range self.outcomes.domains {
 		outside[strings.ToLower(outcome.domain)] = true
 		domain := &SidecarMailSentDomain{
-			Domain: outcome.domain, Recipients: NewStringList(), Outcome: outcome.outcome, RetryAtMillis: outcome.retryAtMillis,
+			Domain: outcome.domain, Recipients: NewStringList(), Outcome: outcome.shown(sender), RetryAtMillis: outcome.retryAtMillis,
 			ReplyCode: outcome.replyCode, Readable: outcome.outcome == SidecarMailOutcomeSent && outcome.readable,
 		}
 		for _, recipient := range recipients {
