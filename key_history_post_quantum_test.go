@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -55,24 +56,25 @@ func newTestKeyHistoryRoute(t *testing.T) *testKeyHistoryRoute {
 	return route
 }
 
-func (self *testKeyHistoryRoute) lastQuery() url.Values {
+// The queries it was asked with so far, in order. One read can ask more than
+// once, as the strategy tries several dialers, and a copy can arrive after the
+// read has its answer.
+func (self *testKeyHistoryRoute) asked() []url.Values {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if len(self.queries) == 0 {
-		return nil
-	}
-	return self.queries[len(self.queries)-1]
+	return slices.Clone(self.queries)
 }
 
 // A device's client settings check the key history's post-quantum attestation
 // with the strategy's policy (G6): the sessions read the whole history answer,
 // which a PQ-on client asks to carry the attestation and a PQ-off client does
-// not.
+// not. Each client reads from a route of its own, so a late copy of the other
+// client's read is not taken for its own.
 func TestDeviceClientSettingsCheckKeyHistoryAttestations(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	route := newTestKeyHistoryRoute(t)
 	for _, postQuantum := range []bool{true, false} {
+		route := newTestKeyHistoryRoute(t)
 		policy := newTestKeyHistoryPolicy(t, postQuantum)
 		strategySettings := connect.DefaultClientStrategySettings()
 		strategySettings.PlatformAuthPolicy = policy
@@ -91,9 +93,14 @@ func TestDeviceClientSettingsCheckKeyHistoryAttestations(t *testing.T) {
 		if err != nil || len(result.History) != 1 {
 			t.Fatalf("post quantum %t: the history read: %v %v", postQuantum, result, err)
 		}
-		asks := route.lastQuery().Get(connect.PlatformSignatureRequestParameter) == connect.PlatformAuthRequestVersion
-		if asks != postQuantum {
-			t.Fatalf("post quantum %t: the read asked %t (%v)", postQuantum, asks, route.lastQuery())
+		queries := route.asked()
+		if len(queries) == 0 {
+			t.Fatalf("post quantum %t: the read did not reach the route", postQuantum)
+		}
+		for _, query := range queries {
+			if asks := query.Get(connect.PlatformSignatureRequestParameter) == connect.PlatformAuthRequestVersion; asks != postQuantum {
+				t.Fatalf("post quantum %t: the read asked %t (%v)", postQuantum, asks, query)
+			}
 		}
 	}
 }
