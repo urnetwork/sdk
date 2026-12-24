@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -195,6 +196,28 @@ func TestCreateRecoveryCodeOverUrNamesWhatWentWrong(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The words cross as one text in a buffer that is whole from the start, so clearing it clears them.
+func TestRecoveryWordsStandInOneBuffer(t *testing.T) {
+	for range 8 {
+		code, err := sidecar.NewRecoveryCode(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		words, err := code.Words()
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := sidecarRecoveryWordsOf(code)
+		if err != nil || string(text) != strings.Join(words, " ") || cap(text) != len(text) {
+			t.Fatalf("%d of %d bytes, %v", len(text), cap(text), err)
+		}
+		code.Erase()
+		if text, err := sidecarRecoveryWordsOf(code); text != nil || !errors.Is(err, sidecar.ErrRecoveryCodeErased) {
+			t.Fatalf("an erased code: %v", err)
+		}
 	}
 }
 

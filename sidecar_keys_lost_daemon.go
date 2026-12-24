@@ -16,7 +16,6 @@ package sdk
 import (
 	"bytes"
 	"context"
-	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -69,13 +68,12 @@ func sidecarUnlockOverDaemon(ctx context.Context, remote sidecarBackend, member 
 		return "", err
 	}
 	defer session.close()
-	spelled, err := code.Words()
+	spelled, err := sidecarRecoveryWordsOf(code)
 	if err != nil {
 		return "", err
 	}
-	params := &sidecar.DaemonKeychainRecoverParams{DaemonRecoveryScope: *scope, Words: []byte(strings.Join(spelled, " "))}
-	clear(spelled)
-	defer clear(params.Words)
+	defer clear(spelled)
+	params := &sidecar.DaemonKeychainRecoverParams{DaemonRecoveryScope: *scope, Words: spelled}
 	reply := &sidecar.DaemonKeychainRecoverReply{}
 	if err := session.call(ctx, sidecar.DaemonMethodKeychainRecover, params, true, reply); err != nil {
 		return "", sidecarKeysLostDaemonErr(err)

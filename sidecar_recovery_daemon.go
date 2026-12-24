@@ -21,7 +21,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
-	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -94,6 +93,28 @@ func (self *SidecarApprovals) newRecoveryCode(ctx context.Context) (*sidecar.Rec
 	}
 	rotation.Words = words
 	return rotation, err
+}
+
+// code's 12 words as one text, in a buffer that the caller clears. It has its whole size from the start, since one that
+// grows leaves a copy behind, and a string can't be cleared at all. Each word by itself is the word list's own.
+func sidecarRecoveryWordsOf(code *sidecar.RecoveryCode) ([]byte, error) {
+	words, err := code.Words()
+	if err != nil {
+		return nil, err
+	}
+	defer clear(words)
+	byteCount := len(words)
+	for _, word := range words {
+		byteCount += len(word)
+	}
+	text := make([]byte, 0, byteCount)
+	for i, word := range words {
+		if 0 < i {
+			text = append(text, ' ')
+		}
+		text = append(text, word...)
+	}
+	return text, nil
 }
 
 // The public half of code for the network whose Signed Genesis has this hash, and the hash its binding is known by.
@@ -224,14 +245,13 @@ func sidecarRecoverOverDaemon(ctx context.Context, remote sidecarBackend, member
 	if err := sidecarRecoveryMemberErr(scope, enrollment.MemberId); err != nil {
 		return nil, err
 	}
-	words, err := code.Words()
+	words, err := sidecarRecoveryWordsOf(code)
 	if err != nil {
 		return nil, err
 	}
-	params := &sidecar.DaemonRecoverParams{DaemonRecoveryScope: *scope, Words: []byte(strings.Join(words, " "))}
-	clear(words)
+	defer clear(words)
 	code.Erase()
-	defer clear(params.Words)
+	params := &sidecar.DaemonRecoverParams{DaemonRecoveryScope: *scope, Words: words}
 	reply := &sidecar.DaemonRecoverReply{}
 	if err := session.call(ctx, sidecar.DaemonMethodRecoveryRecover, params, true, reply); err != nil {
 		return nil, sidecarRecoveryDaemonErr(err)
