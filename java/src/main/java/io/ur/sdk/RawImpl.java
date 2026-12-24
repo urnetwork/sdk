@@ -2184,6 +2184,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_storage_confirm_store_join(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4);
     void urnet_sidecar_storage_decline_store_join(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_export(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
+    void urnet_sidecar_storage_export_left(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_get_mail_store_receiver(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2);
     void urnet_sidecar_storage_get_store_join(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_give_up_import(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2);
@@ -2423,12 +2424,10 @@ public final class RawImpl implements Raw {
     Pointer urnet_api_error_kind_for(String a0);
     long urnet_api_error_retry_after_millis_for(String a0);
     byte urnet_auth_email_change_error_ends_request(String a0);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2);
-  }
-  public interface Part8 extends Library {
     void urnet_bittensor_convert_estimate(String a0, String a1, long a2, Raw.urnet_bittensor_convert_estimate_cb a3, Pointer a4);
-  }
-  public interface Part8 extends Library {
     void urnet_bittensor_convert_estimate_for_burn(String a0, String a1, Raw.urnet_bittensor_convert_estimate_cb a2, Pointer a3);
     void urnet_bittensor_convert_submit(String a0, String a1, String a2, Raw.urnet_bittensor_convert_submit_cb a3, Pointer a4);
     void urnet_bittensor_convert_wait(String a0, String a1, Raw.urnet_bittensor_convert_receipt_cb a2, Pointer a3);
@@ -2727,12 +2726,10 @@ public final class RawImpl implements Raw {
     Pointer urnet_play_purchase_report_action(byte a0, byte a1, byte a2, byte a3, String a4, long a5);
     Pointer urnet_play_purchase_report_outcome(String a0, byte a1);
     Pointer urnet_points_leaderboard_key_of(String a0);
+  }
+  public interface Part9 extends Library {
     Pointer urnet_points_leaderboard_scroll_label(long a0, long a1);
-  }
-  public interface Part9 extends Library {
     long urnet_points_to_nano_points(double a0);
-  }
-  public interface Part9 extends Library {
     Pointer urnet_presence_creation_from_web_authn(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5);
     Pointer urnet_presence_evidence_from_web_authn_assertion(String a0, String a1, String a2, String a3);
     byte urnet_presence_registration_origin_allowed(String a0);
@@ -5026,6 +5023,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_storage_confirm_store_join(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part7.urnet_sidecar_storage_confirm_store_join(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_storage_decline_store_join(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_decline_store_join(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_export(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_export(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_export_left(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_export_left(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_get_mail_store_receiver(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part7.urnet_sidecar_storage_get_mail_store_receiver(a0, a1, a2); }
   public void urnet_sidecar_storage_get_store_join(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_get_store_join(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_give_up_import(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part7.urnet_sidecar_storage_give_up_import(a0, a1, a2); }
@@ -5265,7 +5263,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_api_error_kind_for(String a0) { return part7.urnet_api_error_kind_for(a0); }
   public long urnet_api_error_retry_after_millis_for(String a0) { return part7.urnet_api_error_retry_after_millis_for(a0); }
   public byte urnet_auth_email_change_error_ends_request(String a0) { return part7.urnet_auth_email_change_error_ends_request(a0); }
-  public Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2) { return part7.urnet_balance_code_redeem_classification_for(a0, a1, a2); }
+  public Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2) { return part8.urnet_balance_code_redeem_classification_for(a0, a1, a2); }
   public void urnet_bittensor_convert_estimate(String a0, String a1, long a2, Raw.urnet_bittensor_convert_estimate_cb a3, Pointer a4) { part8.urnet_bittensor_convert_estimate(a0, a1, a2, a3, a4); }
   public void urnet_bittensor_convert_estimate_for_burn(String a0, String a1, Raw.urnet_bittensor_convert_estimate_cb a2, Pointer a3) { part8.urnet_bittensor_convert_estimate_for_burn(a0, a1, a2, a3); }
   public void urnet_bittensor_convert_submit(String a0, String a1, String a2, Raw.urnet_bittensor_convert_submit_cb a3, Pointer a4) { part8.urnet_bittensor_convert_submit(a0, a1, a2, a3, a4); }
@@ -5565,7 +5563,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_play_purchase_report_action(byte a0, byte a1, byte a2, byte a3, String a4, long a5) { return part8.urnet_play_purchase_report_action(a0, a1, a2, a3, a4, a5); }
   public Pointer urnet_play_purchase_report_outcome(String a0, byte a1) { return part8.urnet_play_purchase_report_outcome(a0, a1); }
   public Pointer urnet_points_leaderboard_key_of(String a0) { return part8.urnet_points_leaderboard_key_of(a0); }
-  public Pointer urnet_points_leaderboard_scroll_label(long a0, long a1) { return part8.urnet_points_leaderboard_scroll_label(a0, a1); }
+  public Pointer urnet_points_leaderboard_scroll_label(long a0, long a1) { return part9.urnet_points_leaderboard_scroll_label(a0, a1); }
   public long urnet_points_to_nano_points(double a0) { return part9.urnet_points_to_nano_points(a0); }
   public Pointer urnet_presence_creation_from_web_authn(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5) { return part9.urnet_presence_creation_from_web_authn(a0, a1, a2, a3, a4, a5); }
   public Pointer urnet_presence_evidence_from_web_authn_assertion(String a0, String a1, String a2, String a3) { return part9.urnet_presence_evidence_from_web_authn_assertion(a0, a1, a2, a3); }
