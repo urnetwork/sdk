@@ -105,6 +105,9 @@ type Sidecar struct {
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
+	// An app's host: calls each for every storage that other people left on this device, and says whether one more couldn't
+	// be read (SidecarAppHost.LeftStorage). Set before anything else has this Sidecar; nil without such a host.
+	leftByOthers func(ctx context.Context, each func(byteCount int64, lastUsedAtMillis int64)) (partial bool, err error)
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class

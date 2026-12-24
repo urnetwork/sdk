@@ -6,39 +6,30 @@ package sdk
 // use: the last group of Storage, and the foot of the first set-up page. An earlier
 // sign-out left it because it couldn't be read (owner decision 1187, D-UI-151), it is
 // the old device's after this one lost its keys and started over (1245), or somebody
-// who signed in here with another account left it (1255). Only the old device has a
-// name here: whoever is signed in now may be somebody else than the others. There is
-// nothing to show on a device that kept none.
+// who signed in here with another account left it (1255). A row names nobody, since
+// whoever is signed in now may be somebody else. There is nothing to show on a device
+// that kept none.
 
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
-)
-
-// Why a storage is kept here (SidecarKeptStorageRow.ReasonId).
-const (
-	// an earlier sign-out left it, and nothing opens it here
-	SidecarKeptStorageReasonSignOut = "sign_out"
-	// it is the old device's, from before this device started over
-	SidecarKeptStorageReasonStartOver = "start_over"
-	// it is the newer device's, from before this device went back to the old one
-	SidecarKeptStorageReasonTakeBack = "take_back"
-	// a person who is signed in here no more left it: only they can open or delete it,
-	// once they sign in again
-	SidecarKeptStorageReasonLeftSignedIn = "left_signed_in"
 )
 
 // One storage that isn't in use.
 type sidecarKeptStorageRead struct {
 	// its own, whatever network it is of
-	key        string
-	reasonId   string
-	deviceName string
-	// when this device signed out of it or started over
+	key string
+	// a SidecarKeptStorage* reason. LeftSignedIn's is another person's, whatever became of its keys
+	reasonId string
+	// when this device signed out of it or started over, 0 for another person's
 	keptAtMillis int64
-	byteCount    int64
-	canUse       bool
+	// when another person's was used last, 0 where that isn't known
+	lastUsedAtMillis int64
+	byteCount        int64
+	canUse           bool
+	canDelete        bool
 }
 
 // The storages that are kept here. Safe for concurrent use.
@@ -56,18 +47,18 @@ type SidecarKeptStorageListener interface {
 type SidecarKeptStorageRow struct {
 	// names it for Delete; never shown
 	Key string `json:"key"`
-	// a SidecarKeptStorageReason*. One that an app doesn't know reads as sign_out's row
+	// SidecarKeptStorageSignOut, SidecarKeptStorageStartOver, or SidecarKeptStorageLeftSignedIn for another person's, which
+	// only they can open or delete, once they sign in here again. One that an app doesn't know reads as a sign-out's
 	ReasonId string `json:"reason_id"`
-	// the old device's name, "" where it can't be read any more, and for a storage that
-	// may be somebody else's
-	DeviceName string `json:"device_name"`
-	// when this device signed out of it or started over, in ms since the epoch
+	// when this device signed out of it or started over, in ms since the epoch; 0 for another person's
 	KeptAtMillis int64 `json:"kept_at_millis"`
+	// when another person's was used last, 0 where that isn't known
+	LastUsedAtMillis int64 `json:"last_used_at_millis"`
 	// what its files take, 0 where that isn't known
 	ByteCount int64 `json:"byte_count"`
 	// the person's recovery code can still open it, which the question before a delete says
 	CanUse bool `json:"can_use"`
-	// false where only the person who left it can
+	// offer Delete
 	CanDelete bool `json:"can_delete"`
 	// it is being deleted
 	Deleting bool `json:"deleting"`
@@ -128,7 +119,7 @@ func (self *SidecarKeptStorageViewController) Delete(key string) {
 	self.do(func() {
 		state := self.current()
 		i := slices.IndexFunc(state.kept, func(kept *sidecarKeptStorageRead) bool { return kept.key == key })
-		if i < 0 || state.deleting[key] || !state.kept[i].canDelete() {
+		if i < 0 || state.deleting[key] || !state.kept[i].canDelete {
 			return
 		}
 		self.mark(key, true, "")
@@ -163,26 +154,18 @@ func (self *SidecarKeptStorageViewController) mark(key string, deleting bool, er
 	})
 }
 
-func (self *sidecarKeptStorageRead) canDelete() bool {
-	return self.reasonId != SidecarKeptStorageReasonLeftSignedIn
-}
-
-// GetSnapshot is what the group draws now, the latest first.
+// GetSnapshot is what the group draws now, the latest first, and other people's after
+// this person's own.
 func (self *SidecarKeptStorageViewController) GetSnapshot() *SidecarKeptStorageSnapshot {
 	state, version, _ := self.since(0)
 	rows := &SidecarKeptStorageRowList{exportedList: *newExportedList[*SidecarKeptStorageRow]()}
 	for _, kept := range slices.SortedStableFunc(slices.Values(state.kept), func(a *sidecarKeptStorageRead, b *sidecarKeptStorageRead) int {
-		return cmp.Compare(b.keptAtMillis, a.keptAtMillis)
+		return cmp.Or(cmp.Compare(b.keptAtMillis, a.keptAtMillis), cmp.Compare(b.lastUsedAtMillis, a.lastUsedAtMillis))
 	}) {
-		row := &SidecarKeptStorageRow{
-			Key: kept.key, ReasonId: kept.reasonId, KeptAtMillis: kept.keptAtMillis, ByteCount: kept.byteCount,
-			CanUse: kept.canUse, CanDelete: kept.canDelete(), Deleting: state.deleting[kept.key], ErrorId: state.errorIds[kept.key],
-		}
-		if kept.reasonId == SidecarKeptStorageReasonStartOver || kept.reasonId == SidecarKeptStorageReasonTakeBack {
-			// the others may be another person's
-			row.DeviceName = kept.deviceName
-		}
-		rows.addAll(row)
+		rows.addAll(&SidecarKeptStorageRow{
+			Key: kept.key, ReasonId: kept.reasonId, KeptAtMillis: kept.keptAtMillis, LastUsedAtMillis: kept.lastUsedAtMillis, ByteCount: kept.byteCount,
+			CanUse: kept.canUse, CanDelete: kept.canDelete, Deleting: state.deleting[kept.key], ErrorId: state.errorIds[kept.key],
+		})
 	}
 	return &SidecarKeptStorageSnapshot{Version: version, Rows: rows}
 }
@@ -202,20 +185,36 @@ type sidecarOwnKeptStorageSource struct {
 func (self *sidecarOwnKeptStorageSource) kept(ctx context.Context) ([]*sidecarKeptStorageRead, error) {
 	reads := []*sidecarKeptStorageRead{}
 	for _, kept := range self.owner.KeptStorage().getAll() {
-		if kept.NetworkId != nil {
-			// the core lists what a sign-out left, one for a network
-			reads = append(reads, &sidecarKeptStorageRead{
-				key: kept.NetworkId.String(), reasonId: SidecarKeptStorageReasonSignOut, keptAtMillis: kept.KeptAtMillis, byteCount: kept.ByteCount,
-			})
-		}
+		reads = append(reads, &sidecarKeptStorageRead{
+			key: kept.Key, reasonId: kept.ReasonId, keptAtMillis: kept.KeptAtMillis, byteCount: kept.ByteCount, canUse: kept.CanUse, canDelete: kept.CanDelete,
+		})
 	}
+	if self.owner.leftByOthers == nil {
+		return reads, nil
+	}
+	theirs := func(byteCount int64, lastUsedAtMillis int64) {
+		// they have no id, and a row of them has no act
+		reads = append(reads, &sidecarKeptStorageRead{
+			key: fmt.Sprintf("left-%d", len(reads)), reasonId: SidecarKeptStorageLeftSignedIn, byteCount: byteCount, lastUsedAtMillis: lastUsedAtMillis,
+		})
+	}
+	partial, err := self.owner.leftByOthers(ctx, theirs)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err == nil && partial {
+		// one more is here, and that is all this device can tell of it
+		theirs(0, 0)
+	}
+	// where they can't be listed at all, the person's own are still told
 	return reads, nil
 }
 
 func (self *sidecarOwnKeptStorageSource) remove(ctx context.Context, key string) (*SidecarResult, error) {
-	networkId, err := ParseId(key)
-	if err != nil {
-		return nil, err
+	for _, kept := range self.owner.KeptStorage().getAll() {
+		if kept.Key == key && kept.CanDelete {
+			return awaitSidecarSignOutResult(ctx, func(callback SidecarResultCallback) { self.owner.DeleteKeptStorage(kept.NetworkId, callback) })
+		}
 	}
-	return awaitSidecarSignOutResult(ctx, func(callback SidecarResultCallback) { self.owner.DeleteKeptStorage(networkId, callback) })
+	return &SidecarResult{Code: SidecarKeptStorageAbsent}, nil
 }

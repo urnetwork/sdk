@@ -1182,6 +1182,9 @@ func (self *SidecarAppHost) openedWithLock(session *sidecarAppSession, role side
 		session.openRefusal = &sidecarAppRefusal{message: err.Error()}
 		return
 	}
+	if owner := role.sidecar(); owner != nil {
+		owner.leftByOthers = self.eachLeftStorage
+	}
 	session.role = role
 	// whose it is comes first
 	self.step(func() { role.listen(func() { self.read(session, nil) }) })
