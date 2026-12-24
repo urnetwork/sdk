@@ -717,6 +717,9 @@ func TestMailListOfAGroup(t *testing.T) {
 			t.Error("mail was asked for before the book")
 		}
 		list.act()
+		// whether the mail's first news came before its first page or after it: this
+		// reads the page and one more either way
+		list.act(list.Refresh)
 		list.check("a group shown again", "12 10 8")
 
 		// another group at the address
