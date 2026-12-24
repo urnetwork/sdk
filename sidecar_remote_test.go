@@ -1415,6 +1415,8 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodForwardingWitness: sidecar.DaemonMethodForwardingWitness,
 		sidecarControlMethodEvents:            sidecar.DaemonMethodEvents,
 		sidecarControlEventKindState:          string(sidecar.SidecarEventState),
+		sidecarControlEventKindNetworkStart:   string(sidecar.SidecarEventNetworkStart),
+		sidecarControlEventKindOnlyDevice:     string(sidecar.SidecarEventOnlyDevice),
 		sidecarRemoteStateLocked:              string(sidecar.SidecarStateLocked),
 		sidecarRemoteStateUnenrolled:          string(sidecar.SidecarStateUnenrolled),
 		sidecarRemoteStateOffline:             string(sidecar.SidecarStateOffline),
