@@ -9,9 +9,10 @@
 // on the device.
 //
 // The orderings are barriers: the device service holds a read's answer, once
-// taken, until the write has returned, or makes a report during the read. A
-// getter's read runs in the background (device_remote_getter_read.go), and
-// the checks wait for it to end. Timers only bound a broken run.
+// taken, until it has the write, or holds the write until the answer has
+// landed, or makes a report during the read. A getter's read runs in the
+// background (device_remote_getter_read.go), and the checks wait for it to
+// end. Timers only bound a broken run.
 package sdk
 
 import (
@@ -31,6 +32,8 @@ import (
 type lateReadDeviceRpc struct {
 	entered chan struct{}
 	release chan struct{}
+	// when set, a write is applied once this is closed
+	writeRelease chan struct{}
 
 	stateLock      sync.Mutex
 	readCount      int
@@ -60,6 +63,12 @@ func lateReadAnswer[T any](self *lateReadDeviceRpc, answer func() T) T {
 	return taken
 }
 
+func (self *lateReadDeviceRpc) awaitWriteRelease() {
+	if self.writeRelease != nil {
+		<-self.writeRelease
+	}
+}
+
 func (self *lateReadDeviceRpc) GetBlockActionOverrides(_ RpcNoArg, result **DeviceRemoteBlockActionOverrides) error {
 	*result = &DeviceRemoteBlockActionOverrides{
 		BlockActionOverrides: lateReadAnswer(self, func() []*BlockActionOverrideRpc { return self.overrides }),
@@ -68,6 +77,7 @@ func (self *lateReadDeviceRpc) GetBlockActionOverrides(_ RpcNoArg, result **Devi
 }
 
 func (self *lateReadDeviceRpc) SetBlockActionOverrides(overrides *DeviceRemoteBlockActionOverrides, _ RpcVoid) error {
+	self.awaitWriteRelease()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.overrides = overrides.BlockActionOverrides
@@ -82,6 +92,7 @@ func (self *lateReadDeviceRpc) GetDnsResolverSettings(_ RpcNoArg, result **Devic
 }
 
 func (self *lateReadDeviceRpc) SetDnsResolverSettings(settings *DeviceRemoteDnsResolverSettings, _ RpcVoid) error {
+	self.awaitWriteRelease()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.dns = settings.DnsResolverSettings
@@ -94,6 +105,7 @@ func (self *lateReadDeviceRpc) GetBlockerEnabled(_ RpcNoArg, result *bool) error
 }
 
 func (self *lateReadDeviceRpc) SetBlockerEnabled(blockerEnabled bool, _ RpcVoid) error {
+	self.awaitWriteRelease()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.blockerEnabled = blockerEnabled
@@ -158,11 +170,43 @@ func lateReadBackgroundRuns(remote *DeviceRemote) <-chan struct{} {
 	return runs
 }
 
-// Reads while the device holds the read's answer, writes meanwhile, and lets
-// the answer, from before the write, land after it. Returns once the read has
-// ended.
-func testingLateRead(t *testing.T, remote *DeviceRemote, backend *lateReadDeviceRpc, release func(), read func(), write func()) {
+// Runs test for the two orders in which a read's answer from before a write can
+// land: once the device has the write, and while the write is still queued.
+func testingLateReadOrders(t *testing.T, test func(t *testing.T, queued bool)) {
 	t.Helper()
+	t.Run("delivered", func(t *testing.T) {
+		test(t, false)
+	})
+	t.Run("queued", func(t *testing.T) {
+		test(t, true)
+	})
+}
+
+// Reads while the device holds the read's answer, writes meanwhile, and lets
+// the answer, from before the write, land: after the device has the write, or,
+// when queued, before the write is delivered, and then runs whileQueued.
+// Returns once the read has ended and the device has the write.
+func testingLateRead(
+	t *testing.T,
+	remote *DeviceRemote,
+	backend *lateReadDeviceRpc,
+	release func(),
+	queued bool,
+	read func(),
+	write func(),
+	whileQueued func(),
+) {
+	t.Helper()
+	releaseWrite := func() {}
+	if queued {
+		backend.writeRelease = make(chan struct{})
+		releaseWrite = sync.OnceFunc(func() {
+			close(backend.writeRelease)
+		})
+		t.Cleanup(releaseWrite)
+		// the second read follows the first at once
+		remote.settings.GetterReadChangedInterval = 0
+	}
 	runs := lateReadBackgroundRuns(remote)
 	readDone := make(chan struct{})
 	go func() {
@@ -171,79 +215,121 @@ func testingLateRead(t *testing.T, remote *DeviceRemote, backend *lateReadDevice
 	}()
 	waitDeviceRemoteUnlocked(t, readDone, "the getter waited for its read")
 	waitDeviceRemoteUnlocked(t, backend.entered, "the read never reached the device service")
+	if queued {
+		// the write overtakes the read in flight, whose answer is dropped. A
+		// getter called meanwhile gets a read after it, which starts with the
+		// write queued and takes the answer from before the write
+		read()
+	}
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
 		write()
 	}()
 	waitDeviceRemoteUnlocked(t, writeDone, "the write waited for the read's rpc")
+	if !queued {
+		// a write returns before the device has it (device_remote_write_queue.go)
+		testingDeviceRemoteWritesDelivered(t, remote)
+	}
 	release()
 	select {
 	case <-runs:
 	case <-time.After(deviceRemoteUnlockedTestGuard):
 		t.Fatal("the read did not end")
 	}
+	if !queued {
+		return
+	}
+	readCount := func() int {
+		backend.stateLock.Lock()
+		defer backend.stateLock.Unlock()
+		return backend.readCount
+	}()
+	if readCount < 2 {
+		t.Fatalf("the device was read %d times with the write queued, want a second read", readCount)
+	}
+	whileQueued()
+	releaseWrite()
+	testingDeviceRemoteWritesDelivered(t, remote)
 }
 
 // The user replaces the split rules while a read of the old rules is in
 // flight.
 func TestDeviceRemoteLateReadDoesNotReplaceANewerSplitRulesWrite(t *testing.T) {
-	networkSpace, byJwt := newSavedSettingsTestSpace(t)
-	localState := networkSpace.GetAsyncLocalState().GetLocalState()
-	remote, backend, release := newLateReadRemote(t, networkSpace)
-	backend.overrides = newBlockActionOverridesRpc(
-		newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("old.example", true)),
-	)
+	testingLateReadOrders(t, func(t *testing.T, queued bool) {
+		networkSpace, byJwt := newSavedSettingsTestSpace(t)
+		localState := networkSpace.GetAsyncLocalState().GetLocalState()
+		remote, backend, release := newLateReadRemote(t, networkSpace)
+		backend.overrides = newBlockActionOverridesRpc(
+			newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("old.example", true)),
+		)
 
-	// the user replaces the rules while a read is in flight
-	written := newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("new.example", true))
-	want := savedSettingsTestRuleKeys(written)
-	testingLateRead(t, remote, backend, release, func() {
-		remote.GetBlockActionOverrides()
-	}, func() {
-		remote.SetBlockActionOverrides(written)
+		// the user replaces the rules while a read is in flight
+		written := newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("new.example", true))
+		want := savedSettingsTestRuleKeys(written)
+		check := func() {
+			t.Helper()
+			waitForSavedSettingsTestSaves(t, networkSpace)
+			if saved := savedSettingsTestRuleKeys(localState.GetBlockActionOverrides()); !slices.Equal(saved, want) {
+				t.Errorf("the read's answer from before the write was saved over it: %v saved, want %v", saved, want)
+			}
+			if got := savedSettingsTestRuleKeys(remote.GetBlockActionOverrides()); !slices.Equal(got, want) {
+				t.Errorf("the getter answers %v, want the write's %v", got, want)
+			}
+		}
+		testingLateRead(t, remote, backend, release, queued, func() {
+			remote.GetBlockActionOverrides()
+		}, func() {
+			remote.SetBlockActionOverrides(written)
+		}, check)
+
+		remote.stateLock.Lock()
+		known := savedSettingsTestRuleRpcKeys(remote.lastKnownState.BlockActionOverrides.Get(nil))
+		remote.stateLock.Unlock()
+		if !slices.Equal(known, want) {
+			t.Errorf("the read's answer from before the write replaced it: %v known, want %v", known, want)
+		}
+		check()
+		// what the next session gives its device
+		syncRequest := newTestDeviceRemoteWithNoServiceInSpace(t, networkSpace, byJwt).takeSyncRequest()
+		if next := savedSettingsTestRuleRpcKeys(syncRequest.State.BlockActionOverrides.Get(nil)); !slices.Equal(next, want) {
+			t.Errorf("the next device is given %v, want the write's %v", next, want)
+		}
 	})
-	waitForSavedSettingsTestSaves(t, networkSpace)
-
-	remote.stateLock.Lock()
-	known := savedSettingsTestRuleRpcKeys(remote.lastKnownState.BlockActionOverrides.Get(nil))
-	remote.stateLock.Unlock()
-	if !slices.Equal(known, want) {
-		t.Errorf("the read's answer from before the write replaced it: %v known, want %v", known, want)
-	}
-	if saved := savedSettingsTestRuleKeys(localState.GetBlockActionOverrides()); !slices.Equal(saved, want) {
-		t.Errorf("the read's answer from before the write was saved over it: %v saved, want %v", saved, want)
-	}
-	// what the next session gives its device
-	syncRequest := newTestDeviceRemoteWithNoServiceInSpace(t, networkSpace, byJwt).takeSyncRequest()
-	if next := savedSettingsTestRuleRpcKeys(syncRequest.State.BlockActionOverrides.Get(nil)); !slices.Equal(next, want) {
-		t.Errorf("the next device is given %v, want the write's %v", next, want)
-	}
 }
 
 // The user turns the blocker on while a read of it, off, is in flight.
 func TestDeviceRemoteLateReadDoesNotReplaceANewerBlockerWrite(t *testing.T) {
-	networkSpace, _ := newSavedSettingsTestSpace(t)
-	localState := networkSpace.GetAsyncLocalState().GetLocalState()
-	remote, backend, release := newLateReadRemote(t, networkSpace)
-	backend.blockerEnabled = false
+	testingLateReadOrders(t, func(t *testing.T, queued bool) {
+		networkSpace, _ := newSavedSettingsTestSpace(t)
+		localState := networkSpace.GetAsyncLocalState().GetLocalState()
+		remote, backend, release := newLateReadRemote(t, networkSpace)
+		backend.blockerEnabled = false
 
-	testingLateRead(t, remote, backend, release, func() {
-		remote.GetBlockerEnabled()
-	}, func() {
-		remote.SetBlockerEnabled(true)
+		check := func() {
+			t.Helper()
+			waitForSavedSettingsTestSaves(t, networkSpace)
+			if !savedSettingsTestBlockerSaved(localState) || !localState.GetBlockerEnabled() {
+				t.Error("the read's answer from before the write was saved over it: the blocker is saved off, want on")
+			}
+			if !remote.GetBlockerEnabled() {
+				t.Error("the getter answers that the blocker is off, want the write's on")
+			}
+		}
+		testingLateRead(t, remote, backend, release, queued, func() {
+			remote.GetBlockerEnabled()
+		}, func() {
+			remote.SetBlockerEnabled(true)
+		}, check)
+
+		remote.stateLock.Lock()
+		known := remote.lastKnownState.BlockerEnabled.Get(false)
+		remote.stateLock.Unlock()
+		if !known {
+			t.Error("the read's answer from before the write replaced it: the blocker is known off, want on")
+		}
+		check()
 	})
-	waitForSavedSettingsTestSaves(t, networkSpace)
-
-	remote.stateLock.Lock()
-	known := remote.lastKnownState.BlockerEnabled.Get(false)
-	remote.stateLock.Unlock()
-	if !known {
-		t.Error("the read's answer from before the write replaced it: the blocker is known off, want on")
-	}
-	if !savedSettingsTestBlockerSaved(localState) || !localState.GetBlockerEnabled() {
-		t.Error("the read's answer from before the write was saved over it: the blocker is saved off, want on")
-	}
 }
 
 // The device's report of a change, made while a read of the older value is in
@@ -367,6 +453,7 @@ func TestDeviceRemoteConcurrentReadsKeepTheLastWrite(t *testing.T) {
 		readers.Wait()
 	}()
 	waitDeviceRemoteUnlocked(t, done, "a read never returned")
+	testingDeviceRemoteWritesDelivered(t, remote)
 	waitForSavedSettingsTestSaves(t, networkSpace)
 
 	remote.stateLock.Lock()
