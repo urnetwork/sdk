@@ -1157,6 +1157,9 @@ func newSpaceExtenderDirectory(
 	settings := connect.DefaultExtenderDirectorySettings()
 	settings.Log = log
 	settings.NetworkHosts = extenderNetworkHosts(key, values)
+	// the Id and the ColorHex of the status's rows (GetExtenderStatus)
+	settings.PublicKeyText = base58Encode
+	settings.IpColorHex = GetExtenderColorHex
 	if asyncLocalState != nil {
 		settings.Store = newLocalStateExtenderStore(asyncLocalState.GetLocalState())
 	}
