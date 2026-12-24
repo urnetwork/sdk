@@ -6472,8 +6472,11 @@ func (self *DeviceLocal) SetPerformanceDegraded(degraded bool) {
 // pooled connections, which can wait on a dead path. Play Android vitals (28
 // days to 12-01) had the Android main thread inside this call when the system
 // declared it not responding. Changes reported while one is pending are
-// delivered together.
+// delivered together. A hosted device takes no report.
 func (self *DeviceLocal) NetworkChanged() {
+	if self.hostedIncompatibleGuarded("NetworkChanged") {
+		return
+	}
 	select {
 	case self.networkChangeRequests <- struct{}{}:
 	default:
@@ -6511,8 +6514,12 @@ func (self *DeviceLocal) applyNetworkChanged() {
 
 // NetworkQualityChanged reports a radio or path-quality change that does not
 // require reconnecting a working transport. The transfer clients remeasure
-// their adaptive pacing and notify active peers, including provider clients.
+// their adaptive pacing and notify active peers, including provider clients. A
+// hosted device takes no report.
 func (self *DeviceLocal) NetworkQualityChanged() {
+	if self.hostedIncompatibleGuarded("NetworkQualityChanged") {
+		return
+	}
 	connect.NetworkQualityChanged()
 	self.networkChangeReported(networkChangeQuality)
 }
@@ -10817,8 +10824,12 @@ func (self *DeviceLocal) networkPeersChanged(networkPeers *NetworkPeers) {
 // the log root, else of this process's log directory, newest first up to the
 // upload's cap (log_upload.go). On ios this runs in the network extension,
 // whose sockets stay outside the tunnel, and the root is the app group's Logs,
-// so the zip holds the app's logs as well as the extension's.
+// so the zip holds the app's logs as well as the extension's. Refused on a
+// hosted device, where developer tools are not available.
 func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallback) error {
+	if self.hostedIncompatibleGuarded("UploadLogs") {
+		return errUploadLogsHosted
+	}
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
@@ -10839,6 +10850,9 @@ func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallba
 // descriptors once it has returned, whatever it returned. A file that is not a
 // regular file with a glog name is left out, and the rest still go.
 func (self *DeviceLocal) UploadLogsWithFiles(feedbackId string, uploadLogsFiles *UploadLogsFileList, callback UploadLogsCallback) error {
+	if self.hostedIncompatibleGuarded("UploadLogsWithFiles") {
+		return errUploadLogsHosted
+	}
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
