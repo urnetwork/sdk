@@ -385,11 +385,11 @@ func (self *testingCommunityChannel) forwardingCommunity(page *DeviceRemoteForwa
 	return self.standing, nil
 }
 
-func (self *testingCommunityChannel) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *testingCommunityChannel) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	self.stateLock.Lock()
 	self.calls = append(self.calls, "witness")
 	self.stateLock.Unlock()
-	return self.testingForwardingChannel.forwardingWitness(networkId, pin, fork)
+	return self.testingForwardingChannel.forwardingWitness(networkId, pin, fork, refused)
 }
 
 // A local Sidecar whose forwarding runs on core, with device known.

@@ -13,7 +13,7 @@ import (
 )
 
 // The Go apps a test holds, and what the controllers asked of them. It stands in
-// for the core, which has none yet (sidecar_go_apps_source.go). What it answers
+// for the core (sidecar_go_apps_source_core.go). What it answers
 // is immutable: a test puts new values in place of old ones. Safe for concurrent
 // use.
 type testGoAppsSource struct {
@@ -39,6 +39,9 @@ type testGoAppsSource struct {
 	logReadCount  int
 	logGivenCount int
 	openCount     int
+	prepareCount  int
+	keptReadCount int
+	keptByteCount int64
 	acts          []string
 	nextFollow    int
 	follows       map[int]func(key string, logOnly bool)
@@ -166,6 +169,18 @@ func (self *testGoAppsSource) apps(ctx context.Context) ([]*sidecarGoApp, error)
 	return apps, err
 }
 
+func (self *testGoAppsSource) makeApp(ctx context.Context, name string) (string, error) {
+	if err := self.act(ctx, "make "+name); err != nil {
+		return "", err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	app := testGoApp(len(self.pages)+1, name)
+	app.file = nil
+	self.pages = append(self.pages, testGoAppPageOf(app))
+	return app.key, nil
+}
+
 func (self *testGoAppsSource) page(ctx context.Context, key string) (*sidecarGoAppPage, error) {
 	page, delay, err := func() (*sidecarGoAppPage, time.Duration, error) {
 		self.stateLock.Lock()
@@ -252,12 +267,33 @@ func (self *testGoAppsSource) asked() string {
 	return strings.Join(self.acts, "\n")
 }
 
-func (self *testGoAppsSource) build(ctx context.Context, key string, addImport string) error {
-	return self.act(ctx, strings.TrimSpace("build "+addImport))
+func (self *testGoAppsSource) build(ctx context.Context, key string, addModules bool) error {
+	if addModules {
+		return self.act(ctx, "build with modules")
+	}
+	return self.act(ctx, "build")
 }
 
 func (self *testGoAppsSource) cancelBuild(ctx context.Context, key string) error {
 	return self.act(ctx, "cancel build")
+}
+
+func (self *testGoAppsSource) prepare(ctx context.Context, key string) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.prepareCount += 1
+	return self.err
+}
+
+func (self *testGoAppsSource) compilerKept(ctx context.Context) (int64, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.keptReadCount += 1
+	return self.keptByteCount, self.err
+}
+
+func (self *testGoAppsSource) removeCompilerKept(ctx context.Context) error {
+	return self.act(ctx, "remove compiler")
 }
 
 func (self *testGoAppsSource) review(ctx context.Context, key string) (*sidecarGoAppReview, error) {

@@ -19,16 +19,23 @@ import (
 
 type sidecarCloudCoreSource struct {
 	owner *Sidecar
+	// whom the view is for, whom a daemon's sign-in is held to
+	memberId sidecar.Id
+
+	stateLock sync.Mutex
+	// the sign-in in ur that waits for a project, nil for none
+	remoteSignIn *sidecarCloudRemoteSignIn
 }
 
 // Opens the setup of a machine in the person's own cloud, for a SidecarCloudFor*
 // purpose. resourceKey is the machine an earlier setup began, "" for a new one.
 // It shows nothing once the member signed in to api is not.
 func (self *Sidecar) OpenCloudSetupViewController(api *Api, purposeId string, resourceKey string) *SidecarCloudSetupViewController {
+	member := newSidecarViewMember(self, api)
 	return newSidecarCloudSetupViewController(
 		self.Support().ctx(),
-		newSidecarViewMember(self, api),
-		&sidecarCloudCoreSource{owner: self},
+		member,
+		&sidecarCloudCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
 		purposeId,
 		resourceKey,
 		defaultSidecarViewSettings(),
@@ -37,10 +44,22 @@ func (self *Sidecar) OpenCloudSetupViewController(api *Api, purposeId string, re
 
 // Opens the machines in the person's own cloud that this device manages.
 func (self *Sidecar) OpenCloudMachinesViewController(api *Api) *SidecarCloudMachinesViewController {
+	member := newSidecarViewMember(self, api)
 	return newSidecarCloudMachinesViewController(
 		self.Support().ctx(),
-		newSidecarViewMember(self, api),
-		&sidecarCloudCoreSource{owner: self},
+		member,
+		&sidecarCloudCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
+		defaultSidecarViewSettings(),
+	)
+}
+
+// Opens the line that an unfinished enclave is left in the person's own cloud, for a page elsewhere.
+func (self *Sidecar) OpenCloudUnfinishedViewController(api *Api) *SidecarCloudUnfinishedViewController {
+	member := newSidecarViewMember(self, api)
+	return newSidecarCloudUnfinishedViewController(
+		self.Support().ctx(),
+		member,
+		&sidecarCloudCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
 		defaultSidecarViewSettings(),
 	)
 }
@@ -130,25 +149,21 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 	return reading, nil
 }
 
-// See sidecarCloudSetupViewSource.
-func (self *sidecarCloudCoreSource) signsIn() bool {
-	host, _, _ := self.owner.computeHosts()
-	return host != nil
+// See sidecarCloudSetupViewSource. Amazon's console answers by a link that opens
+// the app, which ur's loopback cannot take.
+func (self *sidecarCloudCoreSource) signInCloudIds() []string {
+	if _, _, ok := self.signInRemote(); ok {
+		return []string{SidecarCloudGoogle}
+	}
+	if host, _, _ := self.owner.computeHosts(); host != nil {
+		return []string{SidecarCloudAmazon, SidecarCloudGoogle}
+	}
+	return nil
 }
 
 // See sidecarCloudSetupViewSource.
-func (self *sidecarCloudCoreSource) signIn(ctx context.Context) (*sidecarCloudSignIn, error) {
-	setup, err := self.setup()
-	if err != nil {
-		return nil, err
-	}
-	listed, err := sidecarCloudUntil(ctx, func() (*sidecarCloudProjects, error) {
-		projects, err := setup.projects()
-		if err == errSidecarCloudSignInLeft {
-			err = errSidecarCloudLeft
-		}
-		return projects, err
-	})
+func (self *sidecarCloudCoreSource) signIn(ctx context.Context, paged func(open func() bool, opened bool)) (*sidecarCloudSignIn, error) {
+	listed, err := self.projects(ctx, paged)
 	if err != nil {
 		return nil, err
 	}
@@ -166,8 +181,28 @@ func (self *sidecarCloudCoreSource) signIn(ctx context.Context) (*sidecarCloudSi
 	return signIn, nil
 }
 
+func (self *sidecarCloudCoreSource) projects(ctx context.Context, paged func(open func() bool, opened bool)) (*sidecarCloudProjects, error) {
+	if remote, opener, ok := self.signInRemote(); ok {
+		return self.projectsRemote(ctx, remote, opener, paged)
+	}
+	setup, err := self.setup()
+	if err != nil {
+		return nil, err
+	}
+	return sidecarCloudUntil(ctx, func() (*sidecarCloudProjects, error) {
+		projects, err := setup.projects()
+		if err == errSidecarCloudSignInLeft {
+			err = errSidecarCloudLeft
+		}
+		return projects, err
+	})
+}
+
 // See sidecarCloudSetupViewSource.
 func (self *sidecarCloudCoreSource) pickProject(ctx context.Context, signInId string, projectId string) (string, error) {
+	if signIn := self.takeRemoteSignIn(signInId); signIn != nil {
+		return self.pickProjectRemote(ctx, signIn, projectId)
+	}
 	return self.result(ctx, func(setup *SidecarCloudSetup, callback SidecarResultCallback) {
 		id, _ := ParseId(signInId)
 		setup.SignInProject(id, projectId, callback)
@@ -350,6 +385,9 @@ func sidecarCloudMachineOf(resource *SidecarCloudResource) *SidecarCloudMachine 
 
 func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloudMachine {
 	machine := sidecarCloudMachineOf(sidecarCloudResourceOf(status))
+	if status.Unfinished {
+		machine.IsUnfinished, machine.StateId = true, SidecarCloudMachineFailed
+	}
 	if record := status.Record; record != nil && sidecarCloudIsEnclave(record.Kind) {
 		machine.ConfidentialId = sidecar.CloudEnclaveMachine(record.Cloud, record.MachineType)
 	}
@@ -358,17 +396,28 @@ func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloud
 
 // See sidecarCloudMachinesViewSource.
 func (self *sidecarCloudCoreSource) machines(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	return self.machinesOf(ctx, false)
+}
+
+// See sidecarCloudUnfinishedViewSource.
+func (self *sidecarCloudCoreSource) unfinished(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	return self.machinesOf(ctx, true)
+}
+
+func (self *sidecarCloudCoreSource) machinesOf(ctx context.Context, unfinishedOnly bool) ([]*SidecarCloudMachine, error) {
 	setup, err := self.setup()
 	if err != nil {
 		return nil, err
 	}
-	statuses, err := setup.statuses(ctx)
+	statuses, err := setup.statusesOf(ctx, unfinishedOnly)
 	if err != nil {
 		return nil, sidecarCloudReadErr(sidecarCloudRefusalOf(err))
 	}
 	machines := []*SidecarCloudMachine{}
 	for _, status := range statuses {
-		machines = append(machines, sidecarCloudMachineOfStatus(status))
+		if !unfinishedOnly || status.Unfinished {
+			machines = append(machines, sidecarCloudMachineOfStatus(status))
+		}
 	}
 	return machines, nil
 }
@@ -391,7 +440,14 @@ func (self *sidecarCloudCoreSource) machine(ctx context.Context, key string) (*S
 }
 
 // See sidecarCloudMachinesViewSource.
-func (self *sidecarCloudCoreSource) signInTo(ctx context.Context, key string) error {
+func (self *sidecarCloudCoreSource) signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error {
+	if remote, opener, ok := self.signInRemote(); ok {
+		stackId, err := sidecar.ParseId(key)
+		if err != nil {
+			return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
+		}
+		return self.signInToRemote(ctx, remote, opener, stackId, paged)
+	}
 	return self.actOn(ctx, key, (*SidecarCloudSetup).SignInTo)
 }
 
@@ -416,5 +472,12 @@ func (self *sidecarCloudCoreSource) resize(ctx context.Context, key string, size
 func (self *sidecarCloudCoreSource) delete(ctx context.Context, key string, withStore bool) error {
 	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
 		setup.Delete(id, withStore, callback)
+	})
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
+	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
+		setup.DeleteRemoved(id, withStore, callback)
 	})
 }

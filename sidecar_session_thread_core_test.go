@@ -293,10 +293,13 @@ func TestSidecarThreadRefusedCallSaysSo(t *testing.T) {
 	for _, test := range []struct {
 		text       string
 		isError    bool
+		untrusted  bool
 		outcome    string
 		approvalId string
 	}{
 		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied), isError: true, outcome: "denied", approvalId: approvalId},
+		// the same words from outside, as a tool that isn't the harness's own fails with
+		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusDenied), isError: true, untrusted: true},
 		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusExpired), isError: true, outcome: "expired", approvalId: approvalId},
 		{text: refused + ": approval " + approvalId + " is " + string(sidecar.ApprovalStatusCancelled), isError: true, outcome: "withdrawn", approvalId: approvalId},
 		{text: fmt.Errorf("%w: %w", sidecar.ErrHarnessApprovalRefused, sidecar.ErrApprovalDenied).Error(), isError: true, outcome: "denied"},
@@ -311,8 +314,13 @@ func TestSidecarThreadRefusedCallSaysSo(t *testing.T) {
 		}
 		live := foldSidecarThread(`{"type":"tool_execution_start","toolCallId":"c1","toolName":"send_mail"}`,
 			fmt.Sprintf(`{"type":"tool_execution_end","toolCallId":"c1","toolName":"send_mail","isError":%t,"result":{"content":%s}}`, test.isError, content))
+		if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.ParkedOutcome != "" || tool.ApprovalId != "" {
+			t.Errorf("before it is known who said %q it is %+v", test.text, *tool)
+		}
+		foldSidecarThreadOn(live, fmt.Sprintf(`{"type":"message_end","entry":"0000000a","untrusted":%t,"message":{"role":"toolResult","toolCallId":"c1",
+			"toolName":"send_mail","isError":%t,"content":%s}}`, test.untrusted, test.isError, content))
 		if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.ParkedOutcome != test.outcome || tool.ApprovalId != test.approvalId {
-			t.Errorf("%q is %+v", test.text, *tool)
+			t.Errorf("%q, untrusted %t, is %+v", test.text, test.untrusted, *tool)
 		}
 	}
 }

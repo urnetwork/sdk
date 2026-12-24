@@ -109,6 +109,24 @@ func testScheduleRunners() []*SidecarProgramRunner {
 	}
 }
 
+// The form says that the schedule runs on the device in hand while that is the
+// runner picked, so that the app can say what it runs with.
+func TestScheduleFormSaysThatItRunsOnThisDevice(t *testing.T) {
+	draft := newSidecarProgramScheduleDraft(nil, []*SidecarProgramRunner{
+		{Key: testProgramId(90), Name: "laptop", This: true},
+		{Key: testProgramId(91), Name: "studio"},
+	})
+	connect.AssertEqual(t, []any{"", false}, []any{draft.form().Runner, draft.form().OnThisDevice})
+	draft.runner = testProgramId(90)
+	connect.AssertEqual(t, true, draft.form().OnThisDevice)
+	draft.runner = testProgramId(91)
+	connect.AssertEqual(t, false, draft.form().OnThisDevice)
+
+	// the only one that fits is picked, this computer too
+	alone := newSidecarProgramScheduleDraft(nil, []*SidecarProgramRunner{{Key: testProgramId(90), Name: "laptop", This: true}})
+	connect.AssertEqual(t, []any{testProgramId(90), true}, []any{alone.form().Runner, alone.form().OnThisDevice})
+}
+
 // A schedule that is changed keeps its time, zone, runner and limits, and says
 // that what it reaches is not known; one this version can't show is not
 // replaced by another time.
@@ -232,6 +250,6 @@ func TestScheduleOffersFixedLengthsAndTheOneSet(t *testing.T) {
 	form := draft.form()
 	connect.AssertEqual(t, form.HourChoices.getAll(), []int64{1, 2, 3, 4, 6, 8, 12, 24})
 	connect.AssertEqual(t, form.DueChoices.getAll(), []int64{15, 30, 45, 60, 120})
-	connect.AssertEqual(t, form.CatchUpChoices.getAll(), []int64{0, 60, 90, 360, 720, 1440, 4320})
-	connect.AssertEqual(t, form.PauseChoices.getAll(), []int64{60, 360, 1440, 4320, 10080})
+	connect.AssertEqual(t, form.CatchUpChoices.getAll(), []int64{0, 60, 90, 360, 720, 1440})
+	connect.AssertEqual(t, form.PauseChoices.getAll(), []int64{60, 360, 1440, 4320})
 }

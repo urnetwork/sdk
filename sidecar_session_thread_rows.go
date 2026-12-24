@@ -88,6 +88,17 @@ const (
 	SidecarThreadLineProviderOnce = "provider_once"
 	// the agent ended with its Sidecar
 	SidecarThreadLineEnded = "ended"
+	// First notes of the run aren't in the person's memory: Detail is why, a
+	// SidecarThreadNotes* value
+	SidecarThreadLineNotesNotStored = "notes_not_stored"
+)
+
+// Why a run's notes aren't in the person's memory.
+const (
+	// it wasn't read to its end in time, over many versions of another device
+	SidecarThreadNotesNotRead = "memory_not_read"
+	// it couldn't be reached, or any other reason
+	SidecarThreadNotesUnavailable = "memory_unavailable"
 )
 
 // Where a tool call is (SidecarThreadToolView.State).
@@ -374,10 +385,11 @@ type SidecarThreadApprovalView struct {
 	// itself, and must not offer to approve it from here.
 	Text      string `json:"text"`
 	Shortened bool   `json:"shortened"`
-	// The same by id, each as SidecarApprovalDetail has it, a device by the start of
-	// its id. Worded: these hold all that Text does, and this app has words for every
-	// id in them, so the card draws no Text. A calendar write is never Worded here,
-	// since only the approval itself has its events.
+	// The same by id, each as SidecarApprovalDetail has it, a device by its name, or
+	// by the start of its id where that can't be read. Worded: these hold all that
+	// Text does, and this app has words for every id in them, so the card draws no
+	// Text. A calendar write is never Worded here, since only the approval itself has
+	// its events.
 	Worded        bool                      `json:"worded"`
 	Subject       string                    `json:"subject"`
 	Meanings      *SidecarApprovalNoteList  `json:"meanings"`
@@ -430,6 +442,13 @@ type SidecarThreadRequestView struct {
 	TimeoutMillis int64 `json:"timeout_millis"`
 	// a review of a delivery, whose own approval is the card to show (T70)
 	IsDeliveryReview bool `json:"is_delivery_review"`
+	// a SidecarRunPurpose* value for the harness's own question, which an app asks in the person's words, and what each
+	// of Options does then, in the same order: a SidecarRunChoice* value. A run on another device says no more of a
+	// failed call than these
+	Purpose string      `json:"purpose"`
+	Choices *StringList `json:"choices"`
+	// see SidecarRunRequest.MaybeCharged
+	MaybeCharged bool `json:"maybe_charged"`
 }
 
 // What the agent changed in its plan (T26).

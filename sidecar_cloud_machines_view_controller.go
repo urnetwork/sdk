@@ -57,6 +57,9 @@ type SidecarCloudMachinesSnapshot struct {
 	Version  int64                    `json:"version"`
 	Read     *SidecarReadState        `json:"read"`
 	Machines *SidecarCloudMachineList `json:"machines"`
+	// how many of Machines are unfinished enclaves, which stand first: what a page
+	// elsewhere says in one line
+	UnfinishedCount int `json:"unfinished_count"`
 
 	// the machine that is open, nil for none or until it is read, with how its
 	// read went
@@ -65,8 +68,12 @@ type SidecarCloudMachinesSnapshot struct {
 	MachineRead *SidecarReadState    `json:"machine_read"`
 	// this device keeps no key for it, or the cloud took it away: SignInHere
 	NeedsSignIn bool `json:"needs_sign_in"`
-	// this app has a browser to sign in with
+	// this app has a browser to sign in with to the cloud of the machine that is
+	// open, or to one of them
 	CanSignIn bool `json:"can_sign_in"`
+	// the page of the sign-in that runs, in the person's own browser (a
+	// SidecarSignInPage* id): in a desktop app alone, which OpenSignInPageAgain is for
+	SignInPageId string `json:"sign_in_page_id"`
 
 	// the sizes it can have, and the size and disk that Price is of: at first
 	// those it has. The disk only grows
@@ -77,6 +84,10 @@ type SidecarCloudMachinesSnapshot struct {
 	PriceRead *SidecarReadState  `json:"price_read"`
 	// the price is of another size or disk than it has: Resize
 	CanResize bool `json:"can_resize"`
+
+	// the cloud refused this device when it was asked to delete the machine that is
+	// open: offer DeleteRemoved, as "I've already deleted it in the cloud's console"
+	CanDeleteRemoved bool `json:"can_delete_removed"`
 
 	ActId         string `json:"act_id"`
 	NoticeId      string `json:"notice_id"`
@@ -89,22 +100,28 @@ type SidecarCloudMachinesSnapshot struct {
 // concurrent use.
 type sidecarCloudMachinesViewSource interface {
 	reading(ctx context.Context) (*sidecarCloudSetupReading, error)
-	signsIn() bool
+	signInCloudIds() []string
 	machines(ctx context.Context) ([]*SidecarCloudMachine, error)
 	machine(ctx context.Context, key string) (*SidecarCloudMachine, error)
 	price(ctx context.Context, choice SidecarCloudChoice, services []string) (*sidecarCloudPriced, error)
-	// signs in to the cloud a machine is in; errSidecarCloudLeft when they left it
-	signInTo(ctx context.Context, key string) error
+	// signs in to the cloud a machine is in; errSidecarCloudLeft when they left it.
+	// paged as signIn's
+	signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error
 	start(ctx context.Context, key string) error
 	stop(ctx context.Context, key string) error
 	resize(ctx context.Context, key string, sizeId string, diskGib int64) error
 	delete(ctx context.Context, key string, withStore bool) error
+	// takes one off the network's record that the person deleted in the cloud's own
+	// console, where the cloud lets this device in no more
+	deleteRemoved(ctx context.Context, key string, withStore bool) error
 }
 
 type sidecarCloudMachinesViewState struct {
 	read     sidecarRead
 	machines []*SidecarCloudMachine
-	signsIn  bool
+
+	signInCloudIds []string
+	signInPageId   string
 
 	key         string
 	machineRead sidecarRead
@@ -122,6 +139,8 @@ type sidecarCloudMachinesViewState struct {
 	noticeId      string
 	noticeErrorId string
 	noticeText    string
+	// the cloud let this device in no more when it was to delete the machine open
+	deleteShutOut bool
 }
 
 func (self *sidecarCloudMachinesViewState) dropNotice() {
@@ -135,7 +154,15 @@ func (self *sidecarCloudMachinesViewState) dropPrice() {
 func (self *sidecarCloudMachinesViewState) dropMachine() {
 	self.key, self.machine, self.machineRead, self.needsSignIn = "", nil, sidecarRead{}, false
 	self.sizeIds, self.sizeId, self.diskGib = nil, "", 0
+	self.deleteShutOut = false
 	self.dropPrice()
+}
+
+func (self *sidecarCloudMachinesViewState) canSignIn() bool {
+	if self.machine == nil {
+		return len(self.signInCloudIds) != 0
+	}
+	return slices.Contains(self.signInCloudIds, self.machine.CloudId)
 }
 
 func (self *sidecarCloudMachinesViewState) canResize() bool {
@@ -153,6 +180,9 @@ type SidecarCloudMachinesViewController struct {
 	sizes  sidecarViewAsks
 	prices sidecarViewAsks
 	acts   sidecarViewSends
+	// ends the sign-in that runs, and opens its page again; nil when none does
+	cancelSignIn   context.CancelFunc
+	openSignInPage func() bool
 }
 
 func newSidecarCloudMachinesViewController(
@@ -175,7 +205,16 @@ func newSidecarCloudMachinesViewController(
 		readOf: func(state *sidecarCloudMachinesViewState) *sidecarRead { return &state.read },
 		read:   source.machines,
 		set: func(state *sidecarCloudMachinesViewState, machines []*SidecarCloudMachine) bool {
-			state.machines = machines
+			state.machines = slices.Clone(machines)
+			slices.SortStableFunc(state.machines, func(a *SidecarCloudMachine, b *SidecarCloudMachine) int {
+				switch {
+				case a.IsUnfinished == b.IsUnfinished:
+					return 0
+				case a.IsUnfinished:
+					return -1
+				}
+				return 1
+			})
 			return len(machines) == 0
 		},
 	}
@@ -189,8 +228,8 @@ func (self *SidecarCloudMachinesViewController) AddListener(listener SidecarClou
 }
 
 func (self *SidecarCloudMachinesViewController) refresh(asked bool) {
-	signsIn := self.source.signsIn()
-	self.change(func(state *sidecarCloudMachinesViewState) { state.signsIn = signsIn })
+	signInCloudIds := self.source.signInCloudIds()
+	self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
 	self.reader.ask(asked)
 	self.readMachine(asked, 0)
 }
@@ -374,9 +413,14 @@ func (self *SidecarCloudMachinesViewController) SetSize(sizeId string, diskGib i
 
 // Runs one act on the machine that is open, and reads it again.
 func (self *SidecarCloudMachinesViewController) act(key string, actId string, doneId string, act func(ctx context.Context) error) {
+	self.actThen(key, actId, doneId, act, func() {})
+}
+
+// act, with ended run before its answer shows; false where it did not begin.
+func (self *SidecarCloudMachinesViewController) actThen(key string, actId string, doneId string, act func(ctx context.Context) error, ended func()) bool {
 	state := self.current()
 	if state.machine == nil && actId != SidecarCloudMachineActSignIn || state.key != key || state.actId != "" {
-		return
+		return false
 	}
 	self.open.drop()
 	self.change(func(state *sidecarCloudMachinesViewState) {
@@ -386,6 +430,7 @@ func (self *SidecarCloudMachinesViewController) act(key string, actId string, do
 	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
 		return true, act(ctx)
 	}, func(_ bool, err error) {
+		ended()
 		self.change(func(state *sidecarCloudMachinesViewState) {
 			state.actId = ""
 			refusal, refused := err.(*sidecarCloudRefusal)
@@ -404,6 +449,9 @@ func (self *SidecarCloudMachinesViewController) act(key string, actId string, do
 			case refused:
 				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, refusal.id, sidecarShownText(refusal.text)
 				state.needsSignIn = state.needsSignIn || refusal.id == SidecarCloudErrorSignIn || refusal.id == SidecarCloudErrorAccessRemoved
+				if actId == SidecarCloudMachineActDelete {
+					state.deleteShutOut = refusal.id == SidecarCloudErrorAccessRemoved
+				}
 			default:
 				state.noticeId = SidecarCloudMachineNoticeCheck
 			}
@@ -411,23 +459,79 @@ func (self *SidecarCloudMachinesViewController) act(key string, actId string, do
 		self.reader.ask(false)
 		self.readMachine(false, 0)
 	})
+	return true
 }
 
 // Signs in to the machine's cloud on this device, which then keeps a key of its
 // own for it.
 func (self *SidecarCloudMachinesViewController) SignInHere(key string) {
 	self.do(func() {
-		signsIn := self.source.signsIn()
-		self.change(func(state *sidecarCloudMachinesViewState) { state.signsIn = signsIn })
-		if !signsIn {
+		signInCloudIds := self.source.signInCloudIds()
+		self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
+		if !self.current().canSignIn() {
 			self.change(func(state *sidecarCloudMachinesViewState) {
 				state.noticeId, state.noticeErrorId = SidecarCloudMachineNoticeRefused, SidecarCloudErrorNoBrowser
 			})
 			return
 		}
-		self.act(key, SidecarCloudMachineActSignIn, SidecarCloudMachineNoticeSignedIn, func(ctx context.Context) error {
-			return self.source.signInTo(ctx, key)
-		})
+		if self.cancelSignIn != nil {
+			return
+		}
+		// ends when the page closes, not when it is hidden: the browser hides it
+		left, cancel := context.WithCancel(self.ctx)
+		self.cancelSignIn = cancel
+		paged := func(open func() bool, opened bool) {
+			self.do(func() {
+				if left.Err() != nil {
+					return
+				}
+				self.openSignInPage = open
+				self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+			})
+		}
+		done := func() {
+			cancel()
+			self.cancelSignIn, self.openSignInPage = nil, nil
+			self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = SidecarSignInPageNone })
+		}
+		if !self.actThen(key, SidecarCloudMachineActSignIn, SidecarCloudMachineNoticeSignedIn, func(ctx context.Context) error {
+			ctx, end := context.WithCancel(ctx)
+			defer end()
+			defer context.AfterFunc(left, end)()
+			err := self.source.signInTo(ctx, key, paged)
+			if err != nil && left.Err() != nil {
+				err = errSidecarCloudLeft
+			}
+			return err
+		}, done) {
+			done()
+		}
+	})
+}
+
+// Leaves the sign-in that runs.
+func (self *SidecarCloudMachinesViewController) CancelSignIn() {
+	self.do(func() {
+		if self.cancelSignIn != nil {
+			self.cancelSignIn()
+		}
+	})
+}
+
+// Opens the page of the sign-in that runs once more, for a person who closed it or
+// whose browser never showed it.
+func (self *SidecarCloudMachinesViewController) OpenSignInPageAgain() {
+	self.do(func() {
+		if open := self.openSignInPage; open != nil {
+			go func() {
+				opened := open()
+				self.do(func() {
+					if self.openSignInPage != nil {
+						self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+					}
+				})
+			}()
+		}
 	})
 }
 
@@ -467,20 +571,32 @@ func (self *SidecarCloudMachinesViewController) Resize(priceVersion int64) {
 // Deletes the machine and its disk. withStore is the person's explicit "Delete
 // the store too", without which one that holds the network's store stands.
 func (self *SidecarCloudMachinesViewController) Delete(key string, withStore bool) {
+	self.do(func() { self.deleteWith(key, withStore, self.source.delete) })
+}
+
+// Takes the machine off the list, once the person says that they deleted it in
+// the cloud's own console. Only where CanDeleteRemoved offers it.
+func (self *SidecarCloudMachinesViewController) DeleteRemoved(key string, withStore bool) {
 	self.do(func() {
-		machine := self.current().machine
-		if machine == nil || machine.Key != key || self.current().actId != "" {
-			return
+		if self.current().deleteShutOut {
+			self.deleteWith(key, withStore, self.source.deleteRemoved)
 		}
-		if machine.HoldsStore && !withStore {
-			self.change(func(state *sidecarCloudMachinesViewState) {
-				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, SidecarCloudErrorHoldsStore, ""
-			})
-			return
-		}
-		self.act(key, SidecarCloudMachineActDelete, SidecarCloudMachineNoticeDeleted, func(ctx context.Context) error {
-			return self.source.delete(ctx, key, withStore)
+	})
+}
+
+func (self *SidecarCloudMachinesViewController) deleteWith(key string, withStore bool, remove func(ctx context.Context, key string, withStore bool) error) {
+	machine := self.current().machine
+	if machine == nil || machine.Key != key || self.current().actId != "" {
+		return
+	}
+	if machine.HoldsStore && !withStore {
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, SidecarCloudErrorHoldsStore, ""
 		})
+		return
+	}
+	self.act(key, SidecarCloudMachineActDelete, SidecarCloudMachineNoticeDeleted, func(ctx context.Context) error {
+		return remove(ctx, key, withStore)
 	})
 }
 
@@ -500,25 +616,32 @@ func (self *SidecarCloudMachinesViewController) GetSnapshot() *SidecarCloudMachi
 func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int64) *SidecarCloudMachinesSnapshot {
 	state, version, _ := self.since(heldVersion)
 	snapshot := &SidecarCloudMachinesSnapshot{
-		Version:       version,
-		Read:          state.read.snapshot(),
-		Machines:      NewSidecarCloudMachineList(),
-		Machine:       state.machine,
-		MachineKey:    state.key,
-		MachineRead:   state.machineRead.snapshot(),
-		NeedsSignIn:   state.needsSignIn,
-		CanSignIn:     state.signsIn,
-		SizeIds:       NewStringList(),
-		SizeId:        state.sizeId,
-		DiskGib:       state.diskGib,
-		PriceRead:     state.priceRead.snapshot(),
-		CanResize:     state.canResize() && state.actId == "",
-		ActId:         state.actId,
-		NoticeId:      state.noticeId,
-		NoticeErrorId: state.noticeErrorId,
-		NoticeText:    state.noticeText,
+		Version:          version,
+		Read:             state.read.snapshot(),
+		Machines:         NewSidecarCloudMachineList(),
+		Machine:          state.machine,
+		MachineKey:       state.key,
+		MachineRead:      state.machineRead.snapshot(),
+		NeedsSignIn:      state.needsSignIn,
+		CanSignIn:        state.canSignIn(),
+		SignInPageId:     state.signInPageId,
+		SizeIds:          NewStringList(),
+		SizeId:           state.sizeId,
+		DiskGib:          state.diskGib,
+		PriceRead:        state.priceRead.snapshot(),
+		CanResize:        state.canResize() && state.actId == "",
+		CanDeleteRemoved: state.deleteShutOut && state.actId == "",
+		ActId:            state.actId,
+		NoticeId:         state.noticeId,
+		NoticeErrorId:    state.noticeErrorId,
+		NoticeText:       state.noticeText,
 	}
 	snapshot.Machines.addAll(state.machines...)
+	for _, machine := range state.machines {
+		if machine.IsUnfinished {
+			snapshot.UnfinishedCount += 1
+		}
+	}
 	snapshot.SizeIds.addAll(state.sizeIds...)
 	if state.priced != nil {
 		price := *state.priced

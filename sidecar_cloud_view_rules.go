@@ -81,6 +81,16 @@ const (
 	SidecarCloudErrorDenied = "CLOUD_DENIED"
 	// no browser here to sign in with
 	SidecarCloudErrorNoBrowser = "no_browser"
+	// another sign-in was begun on this device, which ended this one
+	SidecarCloudErrorReplaced = "CLOUD_REPLACED"
+	// the app is signed in as another member than the one this computer's ur
+	// belongs to
+	SidecarCloudErrorOtherMember = "CLOUD_OTHER_MEMBER"
+	// ur would not sign in to it here
+	SidecarCloudErrorRefused = "refused"
+	// ur did not answer, and nothing was begun. SidecarErrorUnsupported is an ur
+	// that has no such sign-in yet
+	SidecarCloudErrorUnavailable = "unavailable"
 )
 
 // What a cloud can make here, with where.
@@ -153,6 +163,11 @@ type SidecarCloudMachine struct {
 	MonthlyMicros int64  `json:"monthly_micros"`
 	ErrorId       string `json:"error_id"`
 	ErrorText     string `json:"error_text"`
+	// an enclave whose making was cut off where it can't go on, as when the app was
+	// closed: it stays in the person's cloud, and may cost money there, until they
+	// delete it. Its state is failed. It is listed from the network's own record, so
+	// it also shows while the cloud can't be read, and goes once Delete went through
+	IsUnfinished bool `json:"is_unfinished"`
 }
 
 // One cloud as the wizard lists it.

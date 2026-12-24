@@ -137,8 +137,12 @@ func (self *testReviewSource) page(ctx context.Context) ([]byte, error) {
 	return json.Marshal(self.pageJson)
 }
 
-func (self *testReviewSource) runners(ctx context.Context) ([]*SidecarProgramRunner, error) {
-	return testScheduleRunners(), nil
+func (self *testReviewSource) runners(ctx context.Context, hosted bool) ([]*SidecarProgramRunner, error) {
+	runners := testScheduleRunners()
+	if hosted {
+		runners[0].Unfit = SidecarRunnerFits
+	}
+	return runners, nil
 }
 
 func (self *testReviewSource) review(ctx context.Context, options []byte) ([]byte, error) {
@@ -416,6 +420,30 @@ func TestProgramScheduleRefusesWhatWasNotAsked(t *testing.T) {
 	}
 }
 
+// A schedule that is saved again as it is, as a paused one is to go on, takes
+// nothing away and says nothing of it.
+func TestProgramScheduleSavedAsItIsNarrowsNothing(t *testing.T) {
+	options, ok := testScheduleDraft().options()
+	if !ok {
+		t.Fatal("the form isn't whole")
+	}
+	for _, test := range []struct{ narrows, unchanged, shown bool }{
+		{}, {narrows: true, shown: true}, {narrows: true, unchanged: true},
+	} {
+		review := testScheduleReview(options, "handle")
+		review["narrows"], review["unchanged"] = test.narrows, test.unchanged
+		encoded, err := json.Marshal(review)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held, err := newSidecarProgramScheduleReview(encoded, testProgramId(1), options, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		connect.AssertEqual(t, test.shown, held.shown.Narrows)
+	}
+}
+
 // A disclosure is accepted only in the version the review names, once its text
 // is there to read.
 func TestProgramScheduleNeedsTheTextOfTheVersionNamed(t *testing.T) {
@@ -638,6 +666,29 @@ func TestProgramScheduleCostsLittle(t *testing.T) {
 	})
 }
 
+// The device in hand is offered where the sidecar that answers for the program says
+// that it starts schedules, not where one is only there.
+func TestScheduleFormAsksWhetherThisDeviceRunsSchedules(t *testing.T) {
+	for hosted, unfit := range map[any]string{nil: SidecarRunnerThisDevice, false: SidecarRunnerThisDevice, true: SidecarRunnerFits} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestReviewSource()
+			if hosted != nil {
+				source.pageJson["runs_schedules"] = hosted
+			}
+			app := newTestReviewApp(t, ownerCtx, source)
+			defer app.vc.Close()
+			app.vc.Start()
+			connect.AssertEqual(t, unfit, app.settle().Form.Runners.Get(0).Unfit)
+		})
+	}
+	for goos, unfit := range map[string]string{
+		"android": SidecarRunnerThisDevice, "ios": SidecarRunnerThisDevice, "js": SidecarRunnerThisDevice,
+		"darwin": SidecarRunnerNotStarting, "linux": SidecarRunnerNotStarting, "windows": SidecarRunnerNotStarting,
+	} {
+		connect.AssertEqual(t, unfit, sidecarRunnerUnhosted(goos))
+	}
+}
+
 func TestProgramRunnersSayWhyTheyCannotRun(t *testing.T) {
 	id := newId([16]byte{15: 1})
 	for unfit, device := range map[string]*SidecarDevice{
@@ -649,7 +700,21 @@ func TestProgramRunnersSayWhyTheyCannotRun(t *testing.T) {
 	} {
 		device.SidecarId = id
 		device.Name = "studio\u202e"
-		runner := newSidecarProgramRunner(device)
+		runner := newSidecarProgramRunner(device, SidecarRunnerThisDevice)
 		connect.AssertEqual(t, []string{unfit, "studio", id.IdStr}, []string{runner.Unfit, runner.Name, runner.Key})
+		connect.AssertEqual(t, device.This, runner.This)
+	}
+
+	// a computer's own daemon runs it, unless the device is unfit for another reason
+	for unfit, device := range map[string]*SidecarDevice{
+		SidecarRunnerFits:      {State: SidecarDeviceLive, This: true},
+		SidecarRunnerReadOnly:  {State: SidecarDeviceLive, This: true, ReadOnly: true},
+		SidecarRunnerTemporary: {State: SidecarDeviceLive, This: true, Ephemeral: true},
+		SidecarRunnerNotLive:   {State: SidecarDeviceParked, This: true},
+	} {
+		device.SidecarId = id
+		runner := newSidecarProgramRunner(device, SidecarRunnerFits)
+		connect.AssertEqual(t, unfit, runner.Unfit)
+		connect.AssertEqual(t, true, runner.This)
 	}
 }

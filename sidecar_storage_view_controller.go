@@ -83,10 +83,15 @@ type SidecarStorageSnapshot struct {
 	// Where is nil because the network's plan isn't known yet, which isn't a failed read: "It isn't known yet where your data
 	// lives." It is told once the plan is, with nothing to press
 	WhereNotKnown bool `json:"where_not_known"`
+	// this device started over, and goes on in the storage that Where names, another device's: the page says so below it
+	// for as long as the old device is kept here
+	JoinedAfterStartOver bool `json:"joined_after_start_over"`
 	// nil where this device has none
 	Part *SidecarStoragePart `json:"part"`
-	// nil while nothing waits
+	// nil while nothing waits, and while Moving says more
 	Sync *SidecarStorageSync `json:"sync"`
+	// nil while this device's storage doesn't move
+	Moving *SidecarStorageMoving `json:"moving"`
 	// "Storage full on nas", "" while it is not
 	FullHolderName string `json:"full_holder_name"`
 	// nil where this device's store goes into no backup
@@ -123,7 +128,9 @@ type sidecarStorageReading struct {
 	unreadPartIds []string
 	backup        *SidecarStorageBackup
 	canPair       bool
-	export        *SidecarStorageExport
+	// Sidecar.StorageStartId's SidecarStorageStartJoined
+	joined bool
+	export *SidecarStorageExport
 	// the export's folder, "" for none
 	exportDir string
 	// a browser that does not hold the store: only the one it holds leaves it
@@ -421,6 +428,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		Where:              sidecarStorageWhereOf(reading.status),
 		Part:               sidecarStoragePartOf(reading.status),
 		Sync:               sidecarStorageSyncOf(reading.status),
+		Moving:             sidecarStorageMovingOf(reading.status),
 		FullHolderName:     sidecarStorageFullHolder(reading.status),
 		Backup:             reading.backup,
 		CanPair:            reading.canPair,
@@ -435,8 +443,12 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		Repositories:       state.repositories.snapshot(),
 	}
 	snapshot.UnreadPartIds.addAll(reading.unreadPartIds...)
+	if snapshot.Moving != nil {
+		snapshot.Sync = nil
+	}
 	if status := reading.status; status != nil {
 		snapshot.WhereNotKnown = status.Mode == ""
+		snapshot.JoinedAfterStartOver = reading.joined && snapshot.Where != nil && snapshot.Where.HolderName != "" && !snapshot.Where.HolderThis
 		snapshot.KeysMissing = status.BackupRecovery
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted

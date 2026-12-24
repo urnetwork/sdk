@@ -190,6 +190,34 @@ func TestSidecarStorageViewShows(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ExportWaitsForName, "fixture-store")
 		connect.AssertEqual(t, snapshot.Backup == nil, true)
 
+		// while this device moves to that store the page says that, and no lost connection or changes that wait
+		connect.AssertEqual(t, snapshot.Moving == nil, true)
+		for _, reachable := range []bool{false, true} {
+			page.source.show(testNetworkReading(func(status *SidecarStorageStatus) {
+				status.QueuedCount, status.Switching, status.HolderReachable = 3, true, reachable
+			}), nil)
+			snapshot = page.settled()
+			connect.AssertEqual(t, *snapshot.Moving, SidecarStorageMoving{StateId: SidecarStorageMovingNow})
+			connect.AssertEqual(t, snapshot.Sync == nil, true)
+		}
+		page.source.show(testNetworkReading(nil), nil)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Moving == nil, true)
+		connect.AssertEqual(t, snapshot.Sync.StateId, SidecarStorageSyncOffline)
+
+		// it started over and joined the storage of another device, which the page names; none is named where it's here
+		connect.AssertEqual(t, snapshot.JoinedAfterStartOver, false)
+		for _, c := range []struct {
+			reading *sidecarStorageReading
+			joined  bool
+		}{{testNetworkReading(nil), true}, {testIslandReading(), false}} {
+			c.reading.joined = true
+			page.source.show(c.reading, nil)
+			connect.AssertEqual(t, page.settled().JoinedAfterStartOver, c.joined)
+		}
+		page.source.show(testNetworkReading(nil), nil)
+		snapshot = page.settled()
+
 		// before the plan is known the page says so, and offers nothing that rests on it
 		connect.AssertEqual(t, snapshot.WhereNotKnown, false)
 		page.source.show(&sidecarStorageReading{status: testStorageStatus("", nil)}, nil)

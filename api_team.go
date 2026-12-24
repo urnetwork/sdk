@@ -9,6 +9,9 @@ package sdk
 //
 //	POST /network/team-create            teamCreate
 //	POST /network/team-checkout          teamCheckout
+//	GET  /network/team-billing           teamBilling
+//	POST /network/team-seats-quote       teamSeatsQuote
+//	POST /network/team-seats             teamSeats
 //	POST /auth/network-switch            teamNetworkSwitch
 //	GET  /account/networks               teamNetworksFor
 //	GET  /network/team-settings          teamSettingsFor
@@ -16,6 +19,7 @@ package sdk
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
+//	GET  /network/member-invite-joins    teamInviteJoins(after, session)
 //	POST /network/member-remove          teamMemberRemove
 //	GET  /network/auth-keys              teamAuthKeys
 //	POST /network/auth-keys              teamAuthKeyCreate
@@ -148,9 +152,25 @@ func (self *Api) teamCreate(ctx context.Context, requestBody []byte) ([]byte, er
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-create", self.apiUrl), requestBody)
 }
 
-// POST /network/team-checkout {ui_mode, redirect_on_completion}: the Stripe Checkout that buys the team tier.
+// POST /network/team-checkout {term, seats, ui_mode, redirect_on_completion}: the Stripe Checkout that buys the team tier.
 func (self *Api) teamCheckout(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-checkout", self.apiUrl), requestBody)
+}
+
+// GET /network/team-billing: what is for sale, what bills the Team and its seats, for a network that is no team yet, the
+// Owner and a Billing admin.
+func (self *Api) teamBilling(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, self.apiUrl+"/network/team-billing")
+}
+
+// POST /network/team-seats-quote {seats}: what the Team having seats in all would cost.
+func (self *Api) teamSeatsQuote(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, self.apiUrl+"/network/team-seats-quote", requestBody)
+}
+
+// POST /network/team-seats: makes the change a quote described, which charges at once for seats added.
+func (self *Api) teamSeats(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, self.apiUrl+"/network/team-seats", requestBody)
 }
 
 // POST /auth/network-switch {network_id}: the person's sign-in token for another network it signs in to.
@@ -210,6 +230,16 @@ func (self *Api) teamInviteFor(ctx context.Context, requestBody []byte, session 
 // bearer alone, never an invite's client-only fragment, which the caller checks before it builds the body.
 func (self *Api) teamInviteAccept(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-invite-accept", self.apiUrl), requestBody)
+}
+
+// GET /network/member-invite-joins?after=<sidecar_id>: a page of the invited devices that ask to be let in, unverified.
+// A device's token reads the joins of its own member's invites alone, so the call sends the captured member's sign-in.
+func (self *Api) teamInviteJoins(ctx context.Context, after string, session *apiTeamMemberSession) ([]byte, error) {
+	query := url.Values{}
+	if after != "" {
+		query.Set("after", after)
+	}
+	return session.send(ctx, teamRequestUrl(fmt.Sprintf("%s/network/member-invite-joins", self.apiUrl), query), nil)
 }
 
 // POST /network/member-remove {member_id}: the server's denial at once, the MemberRevoke owed to an admin device.

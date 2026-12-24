@@ -3,8 +3,11 @@
 package sdk
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -28,6 +31,71 @@ func TestSidecarRunRequestOfTheCore(t *testing.T) {
 		tool.Purpose = purpose
 		if asked := sidecarRunRequestAskedOf(&tool); asked == nil || asked.purpose != SidecarRunPurposeNone || asked.plan != "" || asked.resetMillis != 0 || asked.options[0].Choice != SidecarRunChoiceNone {
 			t.Fatalf("a tool's own request with purpose %q is %+v", purpose, asked)
+		}
+	}
+}
+
+// A stopped key is told by the page it is changed on, and what its provider said is the screen's alone.
+func TestSidecarRunRequestOfAProviderKey(t *testing.T) {
+	request := &sidecar.HarnessUiRequest{
+		Id: "1", Method: sidecar.HarnessUiSelect, Title: "Provider key", Message: "It reached a limit",
+		Options: []string{sidecar.HarnessFailureRetry, sidecar.HarnessFailureLocal, sidecar.PlanLimitPaid},
+		Purpose: sidecar.HarnessUiPurposeProviderKey,
+		Facts: &sidecar.HarnessUiFacts{
+			Model: "workkey-maker-model", Code: sidecar.InferErrorKeyLimit, Reason: sidecar.InferKeyLimitReasonProvider, ResetAtMs: 7, ProviderText: testProviderKeyWords,
+		},
+	}
+	asked := sidecarRunRequestAskedOf(request)
+	if asked == nil || strings.Contains(fmt.Sprintf("%v %+v", *asked, *asked), testProviderKeyWords) {
+		t.Fatalf("it is %+v", asked)
+	}
+	shown := (&sidecarRunRequestsState{}).shown(&sidecarRunRequestEntry{request: asked})
+	connect.AssertEqual(t, []any{shown.Purpose, shown.Untrusted, shown.ProviderKey, shown.ProviderText, shown.Code, shown.Reason, shown.ResetMillis},
+		[]any{SidecarRunPurposeProviderKey, false, "workkey", testProviderKeyWords, "key_limit", "provider", int64(7)})
+	choices := []string{}
+	for _, option := range shown.Options.getAll() {
+		choices = append(choices, option.Choice)
+	}
+	connect.AssertEqual(t, choices, []string{SidecarRunChoiceRetry, SidecarRunChoiceLocalModel, SidecarRunChoicePaidModel})
+	connect.AssertEqual(t, []string{shown.ProviderKeyName, shown.ProviderKeyStop}, []string{"work", SidecarRunKeyStopProviderLimit})
+	for _, test := range []struct {
+		code   sidecar.InferErrorCode
+		reason string
+		model  string
+		want   []string
+	}{
+		{sidecar.InferErrorKeyLimit, sidecar.InferKeyLimitReasonLimit, "anthropickey-model", []string{"Anthropic", SidecarRunKeyStopLimit}},
+		{sidecar.InferErrorKeyRefused, "", "anthropickey-model", []string{"Anthropic", SidecarRunKeyStopRefused}},
+	} {
+		request.Facts.Code, request.Facts.Reason, request.Facts.Model = test.code, test.reason, test.model
+		asked := sidecarRunRequestAskedOf(request)
+		connect.AssertEqual(t, []string{asked.providerKeyName(), asked.providerKeyStop()}, test.want)
+	}
+
+	// a model on no key leads to no page, and another question says nothing of a provider
+	request.Facts.Model = "claude"
+	connect.AssertEqual(t, sidecarRunRequestAskedOf(request).providerKey, "")
+	request.Facts.Model, request.Purpose = "workkey-maker-model", sidecar.HarnessUiPurposeModelFailure
+	asked = sidecarRunRequestAskedOf(request)
+	connect.AssertEqual(t, []any{asked.providerKey, asked.providerKeyName(), asked.providerKeyStop(), asked.ProviderText.Shown()}, []any{"", "", "", ""})
+}
+
+// A failed call that may have been charged says so on the harness's own questions, and on nobody else's.
+func TestSidecarRunRequestSaysWhatMayHaveBeenCharged(t *testing.T) {
+	for purpose, says := range map[sidecar.HarnessUiPurpose]bool{
+		sidecar.HarnessUiPurposeModelFailure: true, sidecar.HarnessUiPurposeProviderKey: true, "": false, "another": false,
+	} {
+		for _, charged := range []bool{true, false} {
+			asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
+				Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{sidecar.HarnessFailureRetry}, Purpose: purpose,
+				Message: "It went away. " + sidecar.HarnessUiMaybeChargedText,
+				Facts:   &sidecar.HarnessUiFacts{Model: "claude", Code: sidecar.InferErrorCapacity, MaybeCharged: charged},
+			})
+			shown := (&sidecarRunRequestsState{}).shown(&sidecarRunRequestEntry{request: asked})
+			connect.AssertEqual(t, shown.MaybeCharged, charged && says)
+			// the field says it, so the message doesn't say it a second time in English
+			connect.AssertEqual(t, strings.Contains(shown.Message, sidecar.HarnessUiMaybeChargedText), !shown.MaybeCharged)
+			connect.AssertEqual(t, strings.HasPrefix(shown.Message, "It went away."), true)
 		}
 	}
 }

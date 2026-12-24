@@ -10,11 +10,12 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The kinds of events the thread draws.
@@ -116,15 +117,19 @@ type sidecarThreadEvent struct {
 	Attempts     []sidecarThreadTry     `json:"attempts"`
 	LeftOpen     []sidecarThreadLeft    `json:"leftOpen"`
 	Remembered   []sidecarThreadLearned `json:"remembered"`
+	NotStored    sidecarThreadNotStored `json:"notesNotStored"`
 
 	ApprovalId string `json:"approvalId"`
 	Kind       string `json:"kind"`
 	Text       string `json:"text"`
 	// the core's page of the request
-	Page     json.RawMessage `json:"page"`
-	Tainted  bool            `json:"tainted"`
-	Evidence []string        `json:"evidence"`
-	State    string          `json:"state"`
+	Page json.RawMessage `json:"page"`
+	// the names of the devices that the page tells of
+	// (sidecar_session_thread_away.go), nil for none
+	deviceNames map[sidecar.Id]string
+	Tainted     bool     `json:"tainted"`
+	Evidence    []string `json:"evidence"`
+	State       string   `json:"state"`
 	// the device's own check decided
 	Auto json.RawMessage `json:"auto"`
 	Note string          `json:"note"`
@@ -169,6 +174,8 @@ type sidecarThreadEvent struct {
 	DisclosureVersion int64           `json:"disclosureVersion"`
 	Timeout           int64           `json:"timeout"`
 	Work              json.RawMessage `json:"work"`
+	Purpose           string          `json:"purpose"`
+	Facts             json.RawMessage `json:"facts"`
 
 	// a review event's card, nil for one that does not hold together
 	review *SidecarThreadReviewView
@@ -212,6 +219,20 @@ type sidecarThreadLearned struct {
 	Id   string `json:"id"`
 	Kind string `json:"kind"`
 	Text string `json:"text"`
+}
+
+// The notes of a run that couldn't be stored by its end.
+type sidecarThreadNotStored struct {
+	Id    string `json:"id"`
+	Count int64  `json:"count"`
+}
+
+// Why, as a SidecarThreadNotes* value.
+func (self sidecarThreadNotStored) why() string {
+	if self.Id == SidecarThreadNotesNotRead {
+		return self.Id
+	}
+	return SidecarThreadNotesUnavailable
 }
 
 // The kind of what a run learned of the person's own ways, which it says. The rest,
@@ -419,11 +440,14 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 // approval it asked for, or without where the answer came at once.
 const sidecarThreadRefusalText = "the outward action was refused: "
 
-var sidecarThreadRefusalPattern = regexp.MustCompile(
-	`^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`)
+var sidecarThreadRefusalPattern = &lazyRegexp{
+	expression: `^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`,
+}
 
-// Shows a call as refused, from its own result. The record holds an approval apart from the call it was for, so on a
-// thread that opens later this is what tells that the person was asked.
+// Shows a call as refused, from its own result, which the caller has found to be the harness's: what came from outside can
+// say the same words. Only the result's message tells the two apart, as the record does, and not the call's own end. The
+// record holds an approval apart from the call it was for, so on a thread that opens later this is what tells that the
+// person was asked.
 func sidecarThreadSetRefusal(tool *SidecarThreadToolView, text string) {
 	found := sidecarThreadRefusalPattern.FindStringSubmatch(strings.TrimSpace(text))
 	if tool.State != SidecarThreadToolFailed || found == nil {
@@ -752,6 +776,17 @@ func sidecarThreadRequestOf(event *sidecarThreadEvent) *SidecarThreadRequestView
 		DisclosureId:      event.DisclosureId,
 		DisclosureVersion: event.DisclosureVersion,
 		TimeoutMillis:     max(event.Timeout, 0),
+		Choices:           NewStringList(),
+	}
+	if choices, isKnown := sidecarRunRequestChoices[sidecar.HarnessUiPurpose(event.Purpose)]; isKnown {
+		request.Purpose = event.Purpose
+		for _, option := range event.Options {
+			request.Choices.Add(choices[option])
+		}
+		facts := sidecar.HarnessUiFacts{}
+		sidecarThreadDecode(event.Facts, &facts)
+		request.MaybeCharged = facts.MaybeCharged
+		request.Message = sidecarShownText(sidecarMessageBesideCharge(message, facts.MaybeCharged))
 	}
 	if strings.HasPrefix(event.Id, sidecarThreadDeliveryReviewPrefix) {
 		// its title is the review as JSON, and then what the person reads
