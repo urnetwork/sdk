@@ -40,6 +40,8 @@ func TestDeviceLocalSettingsJsonRoundTrip(t *testing.T) {
 		"IdleRefillHold",
 		"UserActivitySince",
 		"UserTrafficCarried",
+		"SilentExitHedgeBudget",
+		"ColdStartStats",
 		"ProviderDialContextSettings",
 		"KeyMaterial",
 		"ClientSettings",
