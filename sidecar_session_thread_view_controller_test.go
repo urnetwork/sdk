@@ -674,3 +674,34 @@ func TestSidecarThreadRecordedRefusalIsShown(t *testing.T) {
 		app.Close()
 	})
 }
+
+// A session of another device that can't be followed here, as any on ur.io, is shown
+// from the member's vault to its first message. It says that it is a record, and
+// offers nothing to tell the agent.
+func TestSidecarThreadOfAnotherDeviceIsItsRecord(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		thread.before(sidecarTestThreadRunId, 200)
+		settings, listSettings := defaultSidecarThreadSettings(), defaultSidecarThreadListSettings()
+		smallSidecarThread(settings, listSettings)
+		app := newSidecarTestThreadAppOf(t, newSidecarSessionThreadViewController(ownerCtx, sidecarTestThreadSource{thread}, "",
+			sidecarTestThreadRunId, settings, defaultSidecarViewSettings(), listSettings, nil))
+		if can := *app.GetSnapshot().Can; can != (SidecarThreadCan{}) {
+			t.Errorf("before it opens it can %+v", can)
+		}
+		app.Start()
+		sidecarViewSettle()
+		checkSidecarTestTail(t, "the newest page", app, thread)
+		snapshot := app.GetSnapshot()
+		if snapshot.Follow != SidecarThreadRecorded || *snapshot.Can != (SidecarThreadCan{}) || snapshot.Running || snapshot.Waiting.Len() != 0 ||
+			snapshot.RunId != sidecarTestThreadRunId || snapshot.LinkErrorId != "" || snapshot.Read.State != SidecarReadContent {
+			t.Errorf("%s of %s can %+v, running %t, %q, %s", snapshot.Follow, snapshot.RunId, *snapshot.Can, snapshot.Running, snapshot.LinkErrorId, snapshot.Read.State)
+		}
+		lines, _ := app.scrollBack(t)
+		checkSidecarTestLines(t, "the whole record", lines, thread.texts)
+		if thread.heldCount != 0 {
+			t.Error("an agent's events are held for a record")
+		}
+		app.Close()
+	})
+}
