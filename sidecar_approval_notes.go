@@ -52,6 +52,9 @@ const (
 	// a host written in its encoded form, as its name has letters a host's own
 	// form does not hold: host
 	SidecarApprovalNoteHostInternational = "host_international"
+	// what helps where this device takes no yes to a git repository
+	// (SidecarApprovalDetail.Instead)
+	SidecarApprovalNoteInsteadGitList = "instead_git_list"
 )
 
 // What a note says that may already have been done where a session went on, so
