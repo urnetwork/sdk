@@ -37,7 +37,13 @@ func testLinuxServiceComputer(t *testing.T, files map[string][]byte) *linuxServi
 		root: t.TempDir(), releases: server.URL, folder: filepath.Join(t.TempDir(), "service"), client: server.Client(),
 		check:  CheckReleaseSignatures,
 		prompt: func(ctx context.Context) (bool, error) { return false, nil },
-		run:    linuxServiceRun,
+		// never the root step, which would ask on the computer that runs the test
+		run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name == "/bin/sh" {
+				return nil, errors.New("a test's computer has no root step")
+			}
+			return linuxServiceRun(ctx, name, args...)
+		},
 	}
 }
 
