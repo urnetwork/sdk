@@ -238,7 +238,7 @@ func sidecarMailInboxStateOf(unread *sidecar.MailInboxUnread, err error) *sideca
 		Addresses: []*sidecar.MailInboxUnreadAddress{}, Burners: []*sidecar.MailInboxUnreadBurner{},
 	}}
 	unavailable := func(err error) {
-		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error()})
+		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 	if err != nil {
 		unavailable(err)

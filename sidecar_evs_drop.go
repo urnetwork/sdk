@@ -173,7 +173,7 @@ func (self *sidecarEvsDropGate) check(repoId sidecar.Id, act sidecarEvsDropAct) 
 	}
 	state, err := self.state()
 	if err != nil || state == nil {
-		return refuse(errSidecarEvsDropNoState.Error())
+		return sidecarFixedError(refuse(errSidecarEvsDropNoState.Error()), err)
 	}
 	if decision := state.MayDrop(identity.SidecarId, repoId, self.now()); !decision.Allowed {
 		return refuse(fmt.Sprintf("only a repo admin drops history, and in an owner-bound repo only its owner's consented devices that are not read only (%s)", decision.Reason))

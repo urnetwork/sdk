@@ -649,7 +649,7 @@ func sidecarMailRotatePassword(
 	switch {
 	case err != nil:
 		// nothing was changed
-		return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err)}
+		return &sidecarMailRefusal{code: sidecarMailErrorIdOf(err), cause: err}
 	case secrets.password == password:
 		// an attempt before this one was made
 		return nil

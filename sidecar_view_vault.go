@@ -9,6 +9,7 @@ package sdk
 // app has one sentence for, and offers Retry.
 
 import (
+	"context"
 	"errors"
 )
 
@@ -54,6 +55,30 @@ func sidecarVaultWaiting(err error) string {
 		return ""
 	}
 	return sidecarVaultWaitingOfCore(err)
+}
+
+// An error whose words are fixed, since what it was made of is not for the person to read.
+type sidecarFixedTextError struct {
+	fixed error
+	cause error
+}
+
+func (self *sidecarFixedTextError) Error() string {
+	return self.fixed.Error()
+}
+
+func (self *sidecarFixedTextError) Unwrap() []error {
+	return []error{self.fixed, self.cause}
+}
+
+// fixed, and behind it the error it stands for, so that a vault or a storage that can't be
+// used now is still told (sidecarVaultWaiting). fixed itself for none, and for a call that
+// was left or got no answer.
+func sidecarFixedError(fixed error, err error) error {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return fixed
+	}
+	return &sidecarFixedTextError{fixed: fixed, cause: err}
 }
 
 // The id of the device that a move of the storage waits for, where err says so; "" for
