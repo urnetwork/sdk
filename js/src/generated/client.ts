@@ -1308,8 +1308,10 @@ export class URNetworkApiClient extends URNetworkApiClientBase {
    * `POST /network/team-delete` action. A last Owner must first make
    * another member Owner or explicitly delete the Team. This refusal
    * returns `error.code` equal to `last_team_owner` with the affected
-   * `team_network_id` and `team_network_name`. The check runs before
-   * store actions and again when the account is removed.
+   * `team_network_id` and `team_network_name`. Where the Team requires its
+   * IdP and no other Owner has signed in through it, the code is
+   * `last_team_idp_owner`: a new Owner alone does not help. The check runs
+   * before store actions and again when the account is removed.
    *
    * On committed personal network deletion, `deleted_network_id` names
    * that personal network, even if the person signed in to a Team.

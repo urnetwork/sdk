@@ -919,7 +919,7 @@ export interface NetworkDeleteResult {
   deleted_network_id?: string;
   error?: {
     /**
-     * A last Owner refusal carries last_team_owner.
+     * A last Owner refusal carries last_team_owner, or last_team_idp_owner where no other Owner has signed in through the IdP that the Team requires.
      */
     code?: string;
     /**
