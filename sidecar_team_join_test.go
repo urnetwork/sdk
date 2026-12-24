@@ -141,7 +141,7 @@ func TestAnAcceptedInviteJoinsTheTeamsFirstDevice(t *testing.T) {
 	team := newTestSidecarWorld(t)
 	team.keyStore = personal.keyStore
 	second := openTestEnrollingSidecar(t, team, coreServer.URL)
-	if _, err := second.enrollWithDeviceApi(ctx, deviceApi); err == nil || !strings.Contains(err.Error(), "The invite's join is invalid.") {
+	if _, err := second.enrollWithDeviceApi(ctx, deviceApi); err == nil || !strings.Contains(err.Error(), "/sidecar/bind refused: 400") {
 		t.Fatalf("an enrollment api refused: %v", err)
 	}
 	if !strings.Contains(kept(), clientOnly) {
