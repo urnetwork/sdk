@@ -24,11 +24,15 @@ const (
 	// The conversation a mail goes into, by the subject of the message it answers, or
 	// that message's id where the subject is not known, and its files: how many and
 	// how large together, their names, and how many more there are than are named. Its
-	// subject is SidecarApprovalFieldSubject and its text is content.
+	// subject is SidecarApprovalFieldSubject and its text is content. Where answers to it
+	// go stands only where that isn't the address it is from, and what no line shows of it
+	// is unshown.
 	SidecarApprovalFieldConversation = "conversation"
+	SidecarApprovalFieldAnswersTo    = "answers_to"
 	SidecarApprovalFieldFiles        = "files"
 	SidecarApprovalFieldFileNames    = "file_names"
 	SidecarApprovalFieldFilesUnnamed = "files_unnamed"
+	SidecarApprovalFieldUnshown      = "unshown"
 	// The domain mail goes to.
 	SidecarApprovalFieldMailDomain = "mail_domain"
 	// The SHA-256 of what is sent, or of the message acted on.
@@ -171,6 +175,8 @@ const (
 	SidecarApprovalWordNobody          = "nobody"
 	// What this device has no copy of.
 	SidecarApprovalWordNotRead = "not_read"
+	// Another version of a mail's text, as mail programs send one with its formatting.
+	SidecarApprovalWordOtherText = "other_text"
 )
 
 // What approving does (SidecarApprovalNote.Id in SidecarApprovalDetail.Meanings),
