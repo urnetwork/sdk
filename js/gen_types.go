@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/sdk"
@@ -260,7 +262,30 @@ func generateTypes() ([]byte, error) {
 		output.WriteString("\n\n")
 	}
 
+	if names := undeclaredTypeNames(output.String()); 0 < len(names) {
+		return nil, fmt.Errorf("fields name types this generator does not emit: %s; list the structs, or give a list its case", strings.Join(names, ", "))
+	}
 	return []byte(output.String()), nil
+}
+
+// A field's line as generateTypeScriptInterface writes it, its type in the group.
+var fieldTypePattern = regexp.MustCompile(`(?m)^  \w+\??: (.+);$`)
+
+// A type's name in a field's type: every one is capitalized, TypeScript's own Record among them.
+var typeNamePattern = regexp.MustCompile(`\b[A-Z]\w*`)
+
+// The types the fields of generated name that it does not declare, which no TypeScript build takes. A Go list whose
+// case goTypeToTypeScript lacks is one, since the default names its struct.
+func undeclaredTypeNames(generated string) []string {
+	names := []string{}
+	for _, field := range fieldTypePattern.FindAllStringSubmatch(generated, -1) {
+		for _, name := range typeNamePattern.FindAllString(field[1], -1) {
+			if name != "Record" && !strings.Contains(generated, "export interface "+name+" {") && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }
 
 func generateTypeScriptInterface(v interface{}) (string, error) {
@@ -423,6 +448,10 @@ func goTypeToTypeScript(t reflect.Type) string {
 			return "SidecarRevokeItem[]"
 		case "sdk.SidecarSendDomainList":
 			return "SidecarSendDomain[]"
+		case "sdk.SidecarErasureList":
+			return "SidecarErasure[]"
+		case "sdk.SidecarErasureHolderList":
+			return "SidecarErasureHolder[]"
 		case "sdk.SidecarSearchHitList":
 			return "SidecarSearchHit[]"
 		case "sdk.SidecarSearchExclusionList":

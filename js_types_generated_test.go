@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -55,6 +56,30 @@ func TestJsGeneratedTypesMatchTheGoStructs(t *testing.T) {
 	// hand edited rather than regenerated
 	if strings.Contains(generatedText, "NetExtenderAutoConfigure") {
 		t.Errorf("%s still declares NetExtenderAutoConfigure", jsGeneratedTypesPath)
+	}
+}
+
+// Every type a generated field names is declared in the same file, or is TypeScript's own: the type build stops on any
+// other name, and the package's bundle is made only after it. A list struct the generator has no case for was written by
+// its Go name, SidecarErasureHolderList among them, which nothing declares.
+func TestJsGeneratedTypesNameOnlyDeclaredTypes(t *testing.T) {
+	generated, err := os.ReadFile(jsGeneratedTypesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	generatedText := string(generated)
+	fields := regexp.MustCompile(`(?m)^  (\w+)\??: (.+);$`).FindAllStringSubmatch(generatedText, -1)
+	names := 0
+	for _, field := range fields {
+		for _, name := range regexp.MustCompile(`\b[A-Z]\w*`).FindAllString(field[2], -1) {
+			names += 1
+			if name != "Record" && !strings.Contains(generatedText, "export interface "+name+" {") {
+				t.Errorf("the field %s is of the type %s, which %s declares nowhere", field[1], name, jsGeneratedTypesPath)
+			}
+		}
+	}
+	if names == 0 {
+		t.Fatalf("CONTROL FAILED: %d fields of %s name no type", len(fields), jsGeneratedTypesPath)
 	}
 }
 
