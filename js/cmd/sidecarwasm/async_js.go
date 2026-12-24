@@ -37,9 +37,52 @@ func browserErrorName(value js.Value) string {
 	return value.Type().String()
 }
 
+// A failure with the browser's name for it, errBrowserCall to errors.Is.
+type browserCallError struct {
+	name string
+}
+
+func (self *browserCallError) Error() string {
+	return errBrowserCall.Error() + ": " + self.name
+}
+
+func (self *browserCallError) Is(target error) bool {
+	return target == errBrowserCall
+}
+
 // A failure carrying the browser's error name.
 func browserError(value js.Value) error {
-	return fmt.Errorf("%w: %s", errBrowserCall, browserErrorName(value))
+	return &browserCallError{name: browserErrorName(value)}
+}
+
+// Whether err is the browser's error of this name.
+func isBrowserError(err error, name string) bool {
+	var callError *browserCallError
+	return errors.As(err, &callError) && callError.name == name
+}
+
+// Calls method of value, an error the browser throws at once answered as one. A method that is not there panics, as
+// js.Value.Call does.
+func callBrowser(value js.Value, method string, args ...any) (result js.Value, err error) {
+	defer func() {
+		switch thrown := recover().(type) {
+		case nil:
+		case js.Error:
+			result, err = js.Undefined(), browserError(thrown.Value)
+		default:
+			panic(thrown)
+		}
+	}()
+	return value.Call(method, args...), nil
+}
+
+// Calls method of value and waits for its promise, from a goroutine, never a callback.
+func awaitBrowser(value js.Value, method string, args ...any) (js.Value, error) {
+	promise, err := callBrowser(value, method, args...)
+	if err != nil {
+		return js.Undefined(), err
+	}
+	return awaitPromise(promise)
 }
 
 // Waits for a promise to settle, from a goroutine, never a callback.

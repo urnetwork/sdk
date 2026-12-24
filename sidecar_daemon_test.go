@@ -995,3 +995,24 @@ func TestSidecarDaemonVersionCompare(t *testing.T) {
 		}
 	}
 }
+
+// The states and reasons an app was shown, in order.
+type testingSidecarDaemonReasons struct {
+	hold *SidecarDaemon
+
+	stateLock sync.Mutex
+	shown     []string
+}
+
+func (self *testingSidecarDaemonReasons) OnSidecarDaemonChanged() {
+	snapshot := self.hold.GetSnapshot()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.shown = append(self.shown, snapshot.State+" "+snapshot.Reason)
+}
+
+func (self *testingSidecarDaemonReasons) list() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.shown)
+}

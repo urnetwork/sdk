@@ -47,15 +47,25 @@ type testRequestLog struct {
 	sidecar.ApproverLog
 	logId sidecar.Id
 
-	stateLock sync.Mutex
-	pending   []*sidecar.RecordPendingApproval
-	filed     [][]byte
+	stateLock  sync.Mutex
+	pending    []*sidecar.RecordPendingApproval
+	pendingErr error
+	filed      [][]byte
 }
 
 func (self *testRequestLog) Pending(ctx context.Context) ([]*sidecar.RecordPendingApproval, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.pendingErr != nil {
+		return nil, self.pendingErr
+	}
 	return slices.Clone(self.pending), nil
+}
+
+func (self *testRequestLog) fail(err error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.pendingErr = err
 }
 
 func (self *testRequestLog) FileDecision(ctx context.Context, logId sidecar.Id, storedSigned []byte, runId *sidecar.Id) (*sidecar.RecordEntryRef, error) {
@@ -74,6 +84,10 @@ func (self *testRequestLog) FileDecision(ctx context.Context, logId sidecar.Id, 
 
 func (self *testRequestLog) FileCancel(ctx context.Context, logId sidecar.Id, storedSigned []byte) (*sidecar.RecordEntryRef, error) {
 	return nil, sidecar.ErrRecordApprovalUnknown
+}
+
+func (self *testRequestLog) VaultRequest(ctx context.Context, approvalId sidecar.Id) (sidecar.Id, *sidecar.StoredApprovalRequest, error) {
+	return sidecar.Id{}, nil, sidecar.ErrRecordApprovalUnknown
 }
 
 // The decisions filed so far, parsed.
@@ -312,9 +326,10 @@ func TestRequestDecidedAsShown(t *testing.T) {
 	requester := sidecar.NewId()
 	shown := log.file(t, requester, authority.memberId, "198.51.100.7", false)
 	id := newId([16]byte(shown.ApprovalId()))
-	backend := &testChangingApprovalsBackend{}
+	// around the app's own backend, which stands where no test set another
+	core, _ := local.backends()
+	backend := &testChangingApprovalsBackend{sidecarApprovalsBackend: &sidecarApprovalsCoreBackend{local: core, deviceNames: local.deviceNames}}
 	local.stateLock.Lock()
-	backend.sidecarApprovalsBackend = local.approvalsBackend
 	local.approvalsBackend = backend
 	local.stateLock.Unlock()
 	approvals := local.GetApprovals()
@@ -793,6 +808,39 @@ func TestRequestNotListedOnANonCapablePhone(t *testing.T) {
 	}
 	if len(log.decisions(t)) != 0 {
 		t.Fatal("a decision was filed")
+	}
+}
+
+// A phone whose member has no vault yet can't read what the agents ask. Its two pages say that, with the reason, and
+// not that nothing waits; they read on once the vault is there. A device that reads no approval log is asked nothing.
+func TestRequestsThatWereNotReadAreNotNone(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	source := &sidecarApprovalsCoreSource{owner: local}
+	agents := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: source}
+	unread := fmt.Errorf("%w: synthetic: the author has no vault", sidecar.ErrRecordVaultNotReady)
+
+	log.fail(unread)
+	cards, err := source.pending(t.Context())
+	if len(cards) != 0 || sidecarVaultWaiting(err) != SidecarVaultNotReady {
+		t.Errorf("without a vault: %d cards, %v", len(cards), err)
+	}
+	requests, err := agents.pending(t.Context())
+	if len(requests) != 0 || sidecarVaultWaiting(err) != SidecarVaultNotReady {
+		t.Errorf("without a vault the agents' page has %d, %v", len(requests), err)
+	}
+
+	log.fail(fmt.Errorf("%w: synthetic", sidecar.ErrRecordNotReader))
+	if cards, err := source.pending(t.Context()); len(cards) != 0 || err != nil {
+		t.Errorf("a device that reads no approval log: %d cards, %v", len(cards), err)
+	}
+
+	log.fail(nil)
+	if cards, err := source.pending(t.Context()); len(cards) != 0 || err != nil {
+		t.Errorf("nothing waits: %d cards, %v", len(cards), err)
+	}
+	log.file(t, sidecar.NewId(), authority.memberId, "198.51.100.7", false)
+	if cards, err := source.pending(t.Context()); len(cards) != 1 || err != nil {
+		t.Errorf("a request waits: %d cards, %v", len(cards), err)
 	}
 }
 

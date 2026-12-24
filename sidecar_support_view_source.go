@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,7 +94,7 @@ func sidecarSupportReadError(err error) error {
 	return err
 }
 
-var sidecarSupportIdPattern = regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
+var sidecarSupportIdPattern = &lazyRegexp{expression: `^[a-z]+(_[a-z]+)*$`}
 
 func (self *sidecarSupportCoreSource) readingNow() *SidecarSupport {
 	self.stateLock.Lock()

@@ -84,7 +84,19 @@ func (self *SidecarTeam) InviteForMemberWithApi(api *Api, expectedMemberId strin
 	if err != nil {
 		return refuseTeamMemberInvite(sidecarTeamRequestRefusal("the invite request could not be encoded"))
 	}
-	return scope.sendInvite(ctx, body)
+	// before anything is sent: a device that could let nobody in invites nobody
+	inviter, err := self.core.inviter(ctx)
+	if err != nil {
+		return refuseTeamMemberInvite(self.inviterRefusal(err))
+	}
+	return scope.sendInvite(ctx, body, func(answer *sidecarTeamInviteAnswer) *sidecarTeamInviteAnswer {
+		link, refusal := self.inviteLink(ctx, inviter, answer.Invite, request.Email, request.Role, time.UnixMilli(answer.ExpireMillis))
+		if refusal != nil {
+			return &sidecarTeamInviteAnswer{sidecarTeamRefusal: *refusal}
+		}
+		answer.Invite, answer.Fragment = link, true
+		return answer
+	})
 }
 
 // Only the signed roles that may administer Team membership can invite.
@@ -92,8 +104,9 @@ func teamMemberInviteRoleAllowed(role bridge.MemberRole, signed bool) bool {
 	return signed && (role == bridge.MemberRole_MEMBER_ROLE_OWNER || role == bridge.MemberRole_MEMBER_ROLE_ADMIN)
 }
 
-// Uses a per-call transport and lets the connected attempt check the complete scope.
-func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte) (string, error) {
+// Uses a per-call transport and lets the connected attempt check the complete scope. linked turns a receipt's bearer
+// into the invite the person is given.
+func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte, linked func(answer *sidecarTeamInviteAnswer) *sidecarTeamInviteAnswer) (string, error) {
 	if refusal := self.refusal(ctx, nil); refusal != nil {
 		return refuseTeamMemberInvite(refusal)
 	}
@@ -122,7 +135,11 @@ func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte) 
 	if err != nil {
 		return self.publishInvite(ctx, &sidecarTeamInviteAnswer{sidecarTeamRefusal: *teamMemberInviteAttemptRefusal(err)}, nil)
 	}
-	return self.publishInvite(ctx, decodeTeamMemberInviteReceipt(response, session.target.byJwt), nil)
+	answer := decodeTeamMemberInviteReceipt(response, session.target.byJwt)
+	if answer.Ok {
+		answer = linked(answer)
+	}
+	return self.publishInvite(ctx, answer, nil)
 }
 
 // Reuses the stock rejection transaction and checks its exact stamp after callbacks.

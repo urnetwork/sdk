@@ -83,6 +83,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // What an app's approvals calls are held to.
@@ -163,6 +164,12 @@ type SidecarApprovalItem struct {
 	// or where this device's does not count, which Decisions say.
 	SignatureCount   int32 `json:"signature_count,omitempty"`
 	SignaturesNeeded int32 `json:"signatures_needed,omitempty"`
+	// admission of an invited person's first device: the invite this device made, whom approving also lets in; nil for
+	// any other device, and where this one holds no invite that the device proved.
+	Invite *SidecarApprovalInvite `json:"invite,omitempty"`
+	// admission: why this device offers no approval of it, one of the SidecarAdmission reasons (sidecar_admission_reasons.go)
+	// or one a later core adds; empty where Decisions alone say it.
+	RefusalId string `json:"refusal_id,omitempty"`
 	// admission and admission_alarm: what the request says of the device, which no one has checked and no decision is
 	// about: the name it gave itself, and whose device it is said to be, by their address or as this device's own
 	// member. An app shows them as the request's own words, beside the number that the person compares. Each is empty
@@ -202,6 +209,20 @@ type SidecarApprovalItem struct {
 	source sidecarApprovalSource
 }
 
+// What approving an invited person's first device also does, as this device kept its own invite: never the server's word.
+type SidecarApprovalInvite struct {
+	InviteId *Id `json:"invite_id"`
+	// The address as the inviting person typed it.
+	Email string `json:"email"`
+	// The role the invite names, and the one approving gives, which differ for an admin role: that is given afterwards.
+	Role         string `json:"role"`
+	AdmitRole    string `json:"admit_role"`
+	MadeMillis   int64  `json:"made_millis"`
+	ExpireMillis int64  `json:"expire_millis"`
+	// The person is in the network already: approving lets the device in and changes no role.
+	MemberStands bool `json:"member_stands,omitempty"`
+}
+
 // Where an item comes from, inside a backend.
 type sidecarApprovalSource int
 
@@ -217,6 +238,16 @@ const (
 // Items, in the order GetPending lists them: the core's authority items, then requests, then access requests.
 type SidecarApprovalList struct {
 	exportedList[*SidecarApprovalItem]
+	// see sidecarApprovalsPending
+	requestsErr error
+}
+
+// What pending answered.
+type sidecarApprovalsPending struct {
+	items []*SidecarApprovalItem
+	// why the agents' requests couldn't be read, nil where they were or where this Sidecar has none to read. The items
+	// are the rest then, so none of them is not "nothing waits".
+	requestsErr error
 }
 
 // An empty list.
@@ -282,7 +313,7 @@ func newSidecarDecisionList(decisions []string) *StringList {
 type sidecarApprovalsBackend interface {
 	// The items waiting for this device's decision. preview shows each cleanup's list as well, which this device then
 	// keeps as the one a revoke signs; Decide's own read never does, so it signs what the person was shown.
-	pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error)
+	pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error)
 	// Decides item, which pending answered: the result's Value, empty for none. selected, nil for none, is a calendar
 	// write's events left on, which only an approval of one carries.
 	decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error)
@@ -449,13 +480,14 @@ func (self *SidecarApprovals) readPending() *SidecarApprovalList {
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
 	defer cancel()
-	items, err := self.backend.pending(ctx, true)
+	pending, err := self.backend.pending(ctx, true)
 	if err != nil {
 		return nil
 	}
-	self.bindDeliveries(items)
+	self.bindDeliveries(pending.items)
 	list := NewSidecarApprovalList()
-	for _, item := range items {
+	list.requestsErr = pending.requestsErr
+	for _, item := range pending.items {
 		list.Add(item)
 	}
 	return list
@@ -524,16 +556,16 @@ func (self *SidecarApprovals) watchPending() {
 		if len(listeners) == 0 {
 			continue
 		}
-		items := func() []*SidecarApprovalItem {
+		pending := func() *sidecarApprovalsPending {
 			ctx, cancel := context.WithTimeout(sidecarQuiet(self.ctx), self.settings.ReadTimeout)
 			defer cancel()
-			items, err := self.backend.pending(ctx, true)
+			pending, err := self.backend.pending(ctx, true)
 			if err != nil {
 				return nil
 			}
-			return items
+			return pending
 		}()
-		if items == nil {
+		if pending == nil {
 			// nothing could be read: the listeners keep the list they have
 			continue
 		}
@@ -543,7 +575,8 @@ func (self *SidecarApprovals) watchPending() {
 			}
 			// each listener its own list, so one that edits it changes nothing another sees
 			list := NewSidecarApprovalList()
-			for _, item := range items {
+			list.requestsErr = pending.requestsErr
+			for _, item := range pending.items {
 				copied := *item
 				list.Add(&copied)
 			}
@@ -821,8 +854,8 @@ func sidecarApprovalKindOfCore(kind string) string {
 // See sidecarApprovalsBackend: the core's authority items first, then its requests where the record is bound, then
 // the access requests this device decides where the network has a directory. The core's own refusal of the authority
 // items is the answer; a record or a directory that is not there, or that cannot be read now, lists nothing of its
-// kind, so the authority items still reach the person.
-func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error) {
+// kind, so the authority items still reach the person, and requestsErr says what the record's read met.
+func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error) {
 	coreItems, err := self.local.PendingApprovals()
 	if err != nil {
 		return nil, err
@@ -848,10 +881,18 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
+			RefusalId:        sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(coreItem.Refusal)),
 
 			ClaimedDeviceName:  claims[coreItem.ApprovalId].DeviceName,
 			ClaimedMemberEmail: claims[coreItem.ApprovalId].MemberEmail,
 			ClaimedMemberMine:  claims[coreItem.ApprovalId].MemberMine,
+		}
+		if invite := coreItem.Invite; invite != nil {
+			item.Invite = &SidecarApprovalInvite{
+				InviteId: newId([16]byte(invite.InviteId)), Email: invite.Email, Role: sidecarMailRoleWord(invite.Role),
+				AdmitRole: sidecarMailRoleWord(invite.AdmitRole), MadeMillis: sidecarMillisOf(invite.MadeAt),
+				ExpireMillis: sidecarMillisOf(invite.ExpireAt), MemberStands: invite.MemberStands,
+			}
 		}
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
@@ -862,11 +903,15 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 		}
 		items = append(items, item)
 	}
+	var requestsErr error
 	if approver, err := self.local.ApprovalApprover(); err == nil {
-		if requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx); err == nil {
-			for _, request := range requests {
-				items = append(items, sidecarRequestItemOf(request))
-			}
+		requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx)
+		// a device that reads no approval log is asked nothing
+		if !errors.Is(err, sidecar.ErrRecordNotReader) {
+			requestsErr = err
+		}
+		for _, request := range requests {
+			items = append(items, sidecarRequestItemOf(request))
 		}
 	}
 	directory := &sidecarDirectoryCoreBackend{local: self.local}
@@ -879,7 +924,7 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			}
 		}
 	}
-	return items, nil
+	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
 
 // The item of one of §16.11's access requests this device decides now, approve or deny; nil for one it does not
@@ -1069,12 +1114,25 @@ type sidecarControlApprovalItem struct {
 	SafetyNumber string   `json:"safety_number,omitempty"`
 	Decisions    []string `json:"decisions"`
 
-	SignatureCount   int `json:"signature_count,omitempty"`
-	SignaturesNeeded int `json:"signatures_needed,omitempty"`
+	SignatureCount   int                   `json:"signature_count,omitempty"`
+	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
+	Invite           *sidecarControlInvite `json:"invite,omitempty"`
+	RefusalId        string                `json:"refusal_id,omitempty"`
 
 	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
 	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
 	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
+}
+
+// approvals.list's invite, as the daemon's members methods name one (sidecar/daemon_member_invites.go).
+type sidecarControlInvite struct {
+	InviteId     *Id    `json:"invite_id"`
+	Email        string `json:"email"`
+	Role         int32  `json:"role"`
+	AdmitRole    int32  `json:"admit_role"`
+	MadeAtMs     int64  `json:"made_at_ms"`
+	ExpireAtMs   int64  `json:"expire_at_ms"`
+	MemberStands bool   `json:"member_stands,omitempty"`
 }
 
 // approvals.open's params.
@@ -1209,6 +1267,7 @@ type sidecarControlDevice struct {
 	Ephemeral    bool   `json:"ephemeral,omitempty"`
 	CanApprove   bool   `json:"can_approve,omitempty"`
 	State        string `json:"state"`
+	RevokeReason string `json:"revoke_reason,omitempty"`
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
 }
@@ -1292,7 +1351,7 @@ func (self *sidecarApprovalsRemoteBackend) network() string {
 
 // See sidecarApprovalsBackend: approvals.list, each cleanup's list where preview asks for it, and
 // approvals.app.requests.
-func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error) {
+func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error) {
 	reply := &sidecarControlApprovalsReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodApprovalsList, nil, false, reply); err != nil {
 		return nil, err
@@ -1315,10 +1374,18 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
+			RefusalId:        sidecarAdmissionReasonOf(replyItem.RefusalId),
 
 			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
 			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,
 			ClaimedMemberMine:  replyItem.ClaimedMemberMine,
+		}
+		if invite := replyItem.Invite; invite != nil && invite.InviteId != nil {
+			item.Invite = &SidecarApprovalInvite{
+				InviteId: invite.InviteId, Email: invite.Email, Role: sidecarMailRoleWord(bridge.MemberRole(invite.Role)),
+				AdmitRole: sidecarMailRoleWord(bridge.MemberRole(invite.AdmitRole)), MadeMillis: invite.MadeAtMs,
+				ExpireMillis: invite.ExpireAtMs, MemberStands: invite.MemberStands,
+			}
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}
@@ -1329,14 +1396,18 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		items = append(items, item)
 	}
+	var requestsErr error
 	requests := &sidecarControlRequestsReply{}
 	params := &sidecarControlRequestsParams{Network: self.network()}
 	if err := self.remote.call(ctx, sidecarControlMethodApprovalsAppRequests, params, false, requests); err != nil {
 		var refusal *sidecarControlError
 		// a daemon with no record, or from before the app methods, serves no requests: it lists the authority items
-		// alone
+		// alone. One whose record waits for its vault says so, and may hold requests
 		if !errors.As(err, &refusal) {
 			return nil, err
+		}
+		if sidecarVaultWaiting(err) != "" {
+			requestsErr = err
 		}
 	}
 	for _, request := range requests.Items {
@@ -1375,7 +1446,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		items = append(items, item)
 	}
-	return items, nil
+	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
 
 // A cleanup list as approvals.cleanup_list answered it.
@@ -1476,6 +1547,7 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			Ephemeral:        device.Ephemeral,
 			CanApprove:       device.CanApprove,
 			State:            device.State,
+			RevokeReason:     device.RevokeReason,
 			AdmittedMillis:   device.AdmittedAtMs,
 			LastChangeMillis: device.LastChangeMs,
 		})

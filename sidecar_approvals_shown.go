@@ -111,12 +111,12 @@ func (self *SidecarApprovals) decideItem(
 
 // The one item of id that waits now. Two of an id are never a choice.
 func (self *SidecarApprovals) pendingItem(ctx context.Context, id sidecar.Id) (*SidecarApprovalItem, error) {
-	items, err := self.backend.pending(ctx, false)
+	pending, err := self.backend.pending(ctx, false)
 	if err != nil {
 		return nil, err
 	}
 	var item *SidecarApprovalItem
-	for _, each := range items {
+	for _, each := range pending.items {
 		if each.ApprovalId != nil && sidecar.Id(each.ApprovalId.id) == id {
 			if item != nil {
 				return nil, errSidecarApprovalUnknown

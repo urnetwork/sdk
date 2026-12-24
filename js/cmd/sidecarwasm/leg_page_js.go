@@ -1,8 +1,8 @@
 //go:build js && wasm && sidecar_page
 
-// The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decision 794): the apps' leg
-// of the root, its compute families and the full connect client among it, with the server engines' hosts left out
-// (host_*.go carries !sidecar_page). The Sidecar is the apps' NewSidecar, its compute components constructed as it
+// The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decisions 794 and 816): the
+// apps' leg of the root, its compute families, the full connect client and the storage service among it
+// (leg_page_store_js.go). The Sidecar is the apps' NewSidecar, its compute components constructed as it
 // starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go).
 //
 // URnetwork's own hosts it reaches over HTTPS as the sidecar_http leg does (DESIGN-COMPUTE §7.5): api through the
@@ -25,6 +25,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+
+	// The web's certificate authorities, which a page's own TLS through the egress checks a site against: a browser gives
+	// its page none. A mail sender's fetch of another domain's MTA-STS policy is one (the core's smtp_mtasts_egress.go).
+	_ "golang.org/x/crypto/x509roots/fallback"
 
 	"github.com/urnetwork/connect"
 

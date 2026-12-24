@@ -22,7 +22,7 @@ type sidecarApprovalsCoreSource struct {
 	stateLock sync.Mutex
 	// what the approvals' own reader last told, until it is taken: the change it
 	// tells of is not read twice
-	told []*SidecarApprovalItem
+	told *sidecarApprovalsPending
 }
 
 // Opens Pending approvals for the member signed in to api. It shows nothing once
@@ -43,18 +43,17 @@ type sidecarApprovalsHears struct {
 }
 
 func (self *sidecarApprovalsHears) ApprovalsChanged(pending *SidecarApprovalList) {
-	// an empty list was told too
-	self.source.tell(append([]*SidecarApprovalItem{}, pending.getAll()...))
+	self.source.tell(&sidecarApprovalsPending{items: slices.Clone(pending.getAll()), requestsErr: pending.requestsErr})
 	self.changed()
 }
 
-func (self *sidecarApprovalsCoreSource) tell(items []*SidecarApprovalItem) {
+func (self *sidecarApprovalsCoreSource) tell(pending *sidecarApprovalsPending) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.told = items
+	self.told = pending
 }
 
-func (self *sidecarApprovalsCoreSource) takeTold() []*SidecarApprovalItem {
+func (self *sidecarApprovalsCoreSource) takeTold() *sidecarApprovalsPending {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	told := self.told
@@ -72,27 +71,39 @@ func (self *sidecarApprovalsCoreSource) follow(ctx context.Context, changed func
 
 // See sidecarApprovalsViewSource. What was decided here is left out while the
 // core still lists it. A device's name is of this member's own devices; when
-// they cannot be read there are no names.
+// they cannot be read there are no names. With nothing to show while the
+// agents' requests couldn't be read, that is the answer, not an empty list.
 func (self *sidecarApprovalsCoreSource) pending(ctx context.Context) ([]*sidecarApprovalCard, error) {
+	cards, requestsErr, err := self.read(ctx)
+	if err == nil && len(cards) == 0 {
+		err = requestsErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return cards, nil
+}
+
+// pending's read, and beside it what kept the agents' requests from it.
+func (self *sidecarApprovalsCoreSource) read(ctx context.Context) (cards []*sidecarApprovalCard, requestsErr error, err error) {
 	approvals := self.owner.GetApprovals()
 	if approvals == nil {
-		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+		return nil, nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
 	ctx, cancel := context.WithTimeout(ctx, approvals.settings.ReadTimeout)
 	defer cancel()
-	items := self.takeTold()
-	if items == nil {
-		var err error
-		if items, err = approvals.backend.pending(ctx, true); err != nil {
-			return nil, err
+	pending := self.takeTold()
+	if pending == nil {
+		if pending, err = approvals.backend.pending(ctx, true); err != nil {
+			return nil, nil, err
 		}
-		approvals.bindDeliveries(items)
+		approvals.bindDeliveries(pending.items)
 	}
-	items = slices.DeleteFunc(items, func(item *SidecarApprovalItem) bool {
+	items := slices.DeleteFunc(pending.items, func(item *SidecarApprovalItem) bool {
 		return item.ApprovalId != nil && approvals.isDecided(sidecar.Id(item.ApprovalId.id))
 	})
 	devices, _ := approvals.backend.devices(ctx)
-	cards := sidecarApprovalCardsOf(items, sidecarDeviceNamesOf(devices))
+	cards = sidecarApprovalCardsOf(items, sidecarDeviceNamesOf(devices))
 	for _, card := range cards {
 		if item := card.proof.(*SidecarApprovalItem); item.Kind == SidecarApprovalKindRequest {
 			card.answerDevices = sidecarAnswerDevicesOf(devices, item.SidecarId)
@@ -106,7 +117,7 @@ func (self *sidecarApprovalsCoreSource) pending(ctx context.Context) ([]*sidecar
 			}
 		}
 	}
-	return cards, nil
+	return cards, pending.requestsErr, nil
 }
 
 // The channel of what this device's own agent asks: its answer needs the device's presence key beside its signature.
@@ -302,7 +313,6 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 				DeviceId:         sidecarApprovalIdText(worker.SidecarId),
 				MemberId:         sidecarApprovalIdText(worker.MemberId),
 				AdmittedAtMillis: worker.AdmittedMillis,
-				ChangedAtMillis:  worker.LastChangeMillis,
 				SignatureCount:   int64(worker.Signatures),
 			})
 		}

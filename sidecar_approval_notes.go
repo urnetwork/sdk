@@ -108,6 +108,8 @@ const (
 	SidecarApprovalNoteRequestSealed = "request_sealed"
 	// this device could not read all that it holds or names
 	SidecarApprovalNoteRequestUnread = "request_unread"
+	// what helps where this device takes no yes to an outside repository's use (SidecarApprovalDetail.Instead)
+	SidecarApprovalNoteInsteadGitList = "instead_git_list"
 	// what it shows is not what it would do
 	SidecarApprovalNoteRequestMismatch = "request_mismatch"
 	// this device could not check the name it gives
@@ -124,6 +126,8 @@ const (
 	SidecarApprovalNoteCalendarLinkUnread  = "calendar_link_unread"
 	SidecarApprovalNoteCalendarLinkGone    = "calendar_link_gone"
 	SidecarApprovalNoteCalendarLinkChanged = "calendar_link_changed"
+	// What helps where this device takes no yes to an outside repository (SidecarApprovalDetail.Instead).
+	SidecarApprovalNoteInsteadGitList = "instead_git_list"
 )
 
 // Why a request was not approved automatically (SidecarApprovalNote.Id): that it

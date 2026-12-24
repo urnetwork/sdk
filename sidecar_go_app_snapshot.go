@@ -87,7 +87,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	active := app.isActive()
 	free := state.makingId == ""
 	snapshot.CanBuild = free && page.canBuild()
-	snapshot.CanCancelBuild = free && page.building()
+	snapshot.CanCancelBuild = free && (page.building() || page.preparing())
 	snapshot.CanRun = free && page.canRun()
 	snapshot.CanStop = !state.stopping && active
 	snapshot.CanRunOn = state.startingDeviceId == "" && app.file != nil && !page.inPage && page.runsHere()
@@ -96,7 +96,10 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	if build := page.build; build != nil {
 		snapshot.Build.PhaseId = build.phaseId
 		snapshot.Build.DoneCount, snapshot.Build.TotalCount = build.doneCount, build.totalCount
-		snapshot.Build.ToolsByteCount = build.toolsByteCount
+		snapshot.Build.Preparing = page.preparing()
+		snapshot.Build.ToolsByteCount = max(0, build.toolsByteCount)
+		snapshot.Build.AsksTools = state.asksTools()
+		snapshot.Build.CannotBuildId = build.cannotBuildId
 		snapshot.Build.Faulty = 0 < len(build.faults)
 		for _, name := range build.missingImports() {
 			snapshot.Build.MissingImports.Add(sidecarViewLine(name))
@@ -185,6 +188,7 @@ func (self *sidecarGoAppRun) snapshot() *SidecarGoAppRun {
 		StateId: self.stateId, SinceMillis: self.sinceMillis(), Idle: self.running() && self.idle,
 		// a device that is off ends it once it is back
 		CanStop: self.active(),
+		Slow:    self.running() && self.slow,
 	}
 	if self.stateId == SidecarGoAppStateFailed {
 		run.ErrorText = sidecarShownText(self.errorText)

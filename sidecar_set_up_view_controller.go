@@ -6,14 +6,16 @@ package sdk
 // this device starts the person's network, with a recovery code they wrote down
 // first (INTEGRATION.md START-1; sidecar_network_start.go).
 //
-//   - Nothing happens before "I wrote it down", or "Later", and the presence check
+//   - Nothing happens before "I wrote them down", or "Later", and the presence check
 //     between that press and WroteDown or Later: a person who leaves before it
 //     changed nothing. The app makes the check, with the device's own lock, and the
 //     browser with WebAuthn: no presence key counts before a network has a record, so
 //     the core has none to ask.
 //   - On the free plan the network's store is this device's own (OwnStore). It is
 //     lost with the device, whatever the person wrote down, so "Set up" shows no
-//     words and the app checks before it that the person is there.
+//     words and the app checks before it that the person is there. Where the host
+//     takes an export back (ur.io), it offers a code afterwards: with an export the
+//     person saved, that brings the store back.
 //   - Then the device asks for its network's first record, waits until a log
 //     stands, and binds the code, in one pass. The page never says that the code is
 //     on before the core read it back from the log.
@@ -26,7 +28,9 @@ package sdk
 //   - A pass that was cut goes on by itself, in the core. A page opened meanwhile
 //     follows it. Its words are gone, so it ends without a code, and CreateCode
 //     shows new ones.
-//   - A device that is set up already and has no code opens at its words.
+//   - A device that is set up already and has no code opens at its words. One with a
+//     code that counts opens at that, and CreateCode makes a new one, which replaces
+//     it only once it counts itself.
 
 import (
 	"bytes"
@@ -94,8 +98,12 @@ type SidecarSetUpSnapshot struct {
 	Offline bool `json:"offline"`
 	// the words are to be drawn: ask Words
 	HasWords bool `json:"has_words"`
-	// the words are for a device that is set up already (CreateCode)
+	// this device is set up already, and the page is its code's
 	CodeOnly bool `json:"code_only"`
+	// another code counts already, and does until the one shown here counts
+	Replaces bool `json:"replaces"`
+	// offer CreateCode
+	CanCreateCode bool `json:"can_create_code"`
 	// the network's store is this device's own, which nothing brings back: check that the person is there before SetUp,
 	// which shows no words
 	OwnStore bool `json:"own_store"`
@@ -120,6 +128,8 @@ type sidecarSetUpStarted struct {
 	starterId string
 	name      string
 	ownStore  bool
+	// an export and a code bring that store back here
+	restores bool
 }
 
 // Where the page's calls go. Safe for concurrent use.
@@ -153,7 +163,12 @@ type sidecarSetUpState struct {
 	words    *sidecarTeamSecret
 	codeOnly bool
 	ownStore bool
-	started  sidecarSetUpStarted
+	restores bool
+	// a code counts that this page didn't make
+	otherCode bool
+	// the device was set up before the page opened, so the page is about its code
+	stood   bool
+	started sidecarSetUpStarted
 }
 
 // The controller. Safe for concurrent use.
@@ -250,9 +265,10 @@ func (self *SidecarSetUpViewController) readIn(wait time.Duration) {
 		}
 		self.change(func(state *sidecarSetUpState) {
 			state.step, state.unanswered, state.ownStore = SidecarSetUpOwnerFirst, false, opening.ownStore
+			state.codeOnly = opening.code != ""
 			switch {
 			case opening.code != "":
-				state.step, state.code = SidecarSetUpDone, opening.code
+				state.step, state.code, state.stood, state.otherCode = SidecarSetUpDone, opening.code, true, opening.code == SidecarSetUpCodeOn
 			case opening.may:
 				state.step = SidecarSetUpIntro
 			default:
@@ -280,13 +296,30 @@ func (self *SidecarSetUpViewController) SetUp() {
 	})
 }
 
-// "Create a new one", once this device is set up and the code isn't on.
+// "Create a new one", where CanCreateCode offers it.
 func (self *SidecarSetUpViewController) CreateCode() {
 	self.do(func() {
-		if state := self.current(); state.step == SidecarSetUpDone && (state.code == SidecarSetUpCodeOff || state.code == SidecarSetUpCodeNone) {
+		if state := self.current(); state.canCreateCode() {
 			self.showWords(true)
 		}
 	})
+}
+
+func (self *sidecarSetUpState) canCreateCode() bool {
+	if self.step != SidecarSetUpDone {
+		return false
+	}
+	switch self.code {
+	case SidecarSetUpCodeOff:
+		return true
+	case SidecarSetUpCodeNone:
+		// a code brings a store of the device's own back only with an export of it, where the host can take one: elsewhere
+		// only the code's own page offers one
+		return self.stood || !self.ownStore || self.restores
+	case SidecarSetUpCodeOn:
+		return self.otherCode
+	}
+	return false
 }
 
 func (self *SidecarSetUpViewController) showWords(codeOnly bool) {
@@ -318,13 +351,13 @@ func (self *sidecarSetUpState) showsWords() bool {
 	return self.step == SidecarSetUpWords || self.step == SidecarSetUpDone && self.code == SidecarSetUpCodeUnknown && self.words != nil
 }
 
-// "I wrote it down", once the device confirmed that the person is there.
+// "I wrote them down", once the device confirmed that the person is there.
 func (self *SidecarSetUpViewController) WroteDown() {
 	self.goOn(true)
 }
 
-// "Later": sets up without a code, once the device confirmed that the person is there. With CodeOnly it changes nothing
-// and needs no check. The app goes on warning until there is a code.
+// "Later", and "Continue without them" after it: sets up without a code, once the device confirmed that the person is
+// there. With CodeOnly it changes nothing and needs no check. The app goes on warning until there is a code.
 func (self *SidecarSetUpViewController) Later() {
 	self.goOn(false)
 }
@@ -352,6 +385,9 @@ func (self *SidecarSetUpViewController) goOn(withCode bool) {
 		if state.codeOnly {
 			self.change(func(state *sidecarSetUpState) {
 				state.step, state.code, state.words, state.failure = SidecarSetUpDone, SidecarSetUpCodeNone, nil, ""
+				if state.otherCode {
+					state.code = SidecarSetUpCodeOn
+				}
 			})
 			return
 		}
@@ -435,9 +471,11 @@ func (self *SidecarSetUpViewController) run(begin func(ctx context.Context) erro
 		self.change(func(state *sidecarSetUpState) {
 			state.step, state.code, state.started = SidecarSetUpDone, end.code, *end.started
 			state.failure, state.ownStore = sidecarSetUpFailureOf(end.codeRefusal), end.started.ownStore
+			state.restores = end.started.restores
 			if end.started.other {
 				state.step = SidecarSetUpOtherFirst
 			}
+			state.otherCode = state.otherCode && end.code != SidecarSetUpCodeOn
 			if end.code != SidecarSetUpCodeUnknown {
 				state.words = nil
 			}
@@ -483,7 +521,9 @@ func (self *SidecarSetUpViewController) followCode() {
 			return
 		}
 		words.clear()
-		self.change(func(state *sidecarSetUpState) { state.code, state.words = code, nil })
+		self.change(func(state *sidecarSetUpState) {
+			state.code, state.words, state.otherCode = code, nil, state.otherCode && code != SidecarSetUpCodeOn
+		})
 	})
 }
 
@@ -502,13 +542,15 @@ func (self *SidecarSetUpViewController) Close() {
 func (self *SidecarSetUpViewController) GetSnapshot() *SidecarSetUpSnapshot {
 	state, version, _ := self.since(0)
 	snapshot := &SidecarSetUpSnapshot{
-		Version:  version,
-		StateId:  state.step,
-		ErrorId:  state.failure,
-		Offline:  state.offline || state.unanswered,
-		HasWords: state.showsWords(),
-		CodeOnly: state.codeOnly,
-		OwnStore: state.ownStore,
+		Version:       version,
+		StateId:       state.step,
+		ErrorId:       state.failure,
+		Offline:       state.offline || state.unanswered,
+		HasWords:      state.showsWords(),
+		CodeOnly:      state.codeOnly,
+		Replaces:      state.otherCode && (state.step != SidecarSetUpDone || state.code != SidecarSetUpCodeOn),
+		CanCreateCode: state.canCreateCode(),
+		OwnStore:      state.ownStore,
 	}
 	switch state.step {
 	case SidecarSetUpDone:
@@ -558,6 +600,9 @@ type sidecarSetUpHost interface {
 	starterName(ctx context.Context, sidecarId string) (string, error)
 	// nil where the core asks the person nothing
 	presenceCheck() sidecar.SidecarPresenceCheck
+	// whether a person gets a store of the device's own back here from an export and their code
+	// (sidecar_storage_restore_view_controller.go)
+	restoresExport() bool
 }
 
 // The page's calls on this device's own core.
@@ -634,6 +679,7 @@ func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarS
 		started.starterId, started.other = sidecarId, other
 		mode, _ := local.NetworkStartStore()
 		started.ownStore = mode == sidecar.StorageModeIsland
+		started.restores = started.ownStore && self.restoresExport()
 		if other {
 			return true
 		}

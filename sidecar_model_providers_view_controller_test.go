@@ -401,6 +401,7 @@ func TestSidecarModelProvidersAnswerFailures(t *testing.T) {
 		},
 		{name: "refused", err: &sidecarComputeActError{id: "forbidden", refused: true}, errorId: "forbidden"},
 		{name: "a refused stop", answer: SidecarModelProviderStop, err: &sidecarComputeActError{id: "forbidden", refused: true}, errorId: "forbidden", reviewed: true},
+		{name: "a stop that the browser's key didn't confirm", answer: SidecarModelProviderStop, err: &sidecarComputeActError{id: SidecarSaveNotConfirmed, refused: true}, errorId: SidecarSaveNotConfirmed, reviewed: true},
 		{
 			name: "a new question", err: &sidecarComputeActError{id: SidecarModelProviderErrorChanged, refused: true},
 			change: []string{`"revision":7`, `"revision":9`}, errorId: SidecarModelProviderErrorChanged,
@@ -683,4 +684,29 @@ func TestSidecarModelProvidersCosts(t *testing.T) {
 		sidecarViewSettle()
 		connect.AssertEqual(t, []any{vc.GetSnapshot().Open == nil, vc.GetSnapshot().Overruns.Len()}, []any{true, 0})
 	})
+}
+
+// The calls behind the source, answering every answer with err.
+type testProvidersCalls struct {
+	sidecarModelProvidersCalls
+	err error
+}
+
+func (self *testProvidersCalls) answerOverrun(ctx context.Context, decision sidecar.ComputeProviderDecision) error {
+	return self.err
+}
+
+// What the core refused for want of the browser's key says so, and neither that the provider changed nor that it failed.
+func TestSidecarModelProvidersAnswerWithoutTheKey(t *testing.T) {
+	for want, err := range map[string]error{
+		SidecarSaveNoKey:                 fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner),
+		SidecarSaveNotConfirmed:          fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, context.Canceled),
+		SidecarModelProviderErrorChanged: sidecar.ErrComputeProviderChoice,
+		SidecarComputeErrorFailed:        errors.New("closed"),
+	} {
+		source := &sidecarModelProvidersCoreSource{calls: &testProvidersCalls{err: err}}
+		id, refused := sidecarComputeActErrorOf(source.answer(t.Context(), sidecarModelProviderAnswer{provider: "saygm", answer: SidecarModelProviderStop}))
+		connect.AssertEqual(t, id, want)
+		connect.AssertEqual(t, refused, want != SidecarComputeErrorFailed)
+	}
 }
