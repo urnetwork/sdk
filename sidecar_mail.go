@@ -91,6 +91,11 @@ type sidecarMailSettings struct {
 	// paired receiver and the state's read after it, within the window an OS gives a background push: 25 s, as
 	// Support().Wake's.
 	WakeTimeout time.Duration
+	// The longest one file of a message takes to be read and written (sidecar_mail_file.go): 12 min, a little more than
+	// the core and its daemon give it.
+	FileTimeout time.Duration
+	// The longest one message with files takes to go: 21 min, a little more than its daemon gives it.
+	SendFilesTimeout time.Duration
 }
 
 // The defaults, a fresh value each call.
@@ -101,6 +106,8 @@ func defaultSidecarMailSettings() *sidecarMailSettings {
 		BookRefreshInterval:  30 * time.Second,
 		InboxRefreshInterval: 30 * time.Second,
 		WakeTimeout:          25 * time.Second,
+		FileTimeout:          12 * time.Minute,
+		SendFilesTimeout:     21 * time.Minute,
 	}
 }
 
@@ -123,6 +130,8 @@ const (
 	sidecarMailCodeTaken = "MAIL_TAKEN"
 	// The selected group no longer stands at the address.
 	sidecarMailCodeGroupChanged = "group_changed"
+	// a file of the message is not on this device as it was attached
+	sidecarMailCodeFiles = SidecarMailErrorFiles
 )
 
 // GetReceiverCoverage's values (§18.5's Coverage). A format value: apps read them.
@@ -203,6 +212,24 @@ type SidecarDraft struct {
 	// The subject and the plain-text body, UTF-8.
 	Subject string `json:"subject,omitempty"`
 	Body    string `json:"body,omitempty"`
+	// For an answer: the Message-ID it answers and the ids of the thread before that one, oldest first and at most 20,
+	// each without its brackets, so mail programs keep the thread together. "" and none for a new message.
+	InReplyTo  string      `json:"in_reply_to,omitempty"`
+	References *StringList `json:"references,omitempty"`
+
+	// the draft its files were attached to, and they (sidecar_mail_attach.go)
+	key   string
+	files []*sidecar.MailDraftFile
+}
+
+// The id of the draft that has the message's files, zero for one without files.
+func (self *SidecarDraft) filesId() sidecar.Id {
+	if len(self.files) == 0 {
+		return sidecar.Id{}
+	}
+	// one that does not parse is zero, and the core refuses files of no draft
+	id, _ := sidecar.ParseId(self.key)
+	return id
 }
 
 // The recipients of draft, To then Cc then Bcc.
@@ -393,6 +420,8 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
+	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
+		return sidecarMailCodeFiles
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
@@ -454,6 +483,8 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		code string
 	}{
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
+		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
+		{sidecar.ErrMailRemoteSendFiles, sidecarMailCodeFiles},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
@@ -842,7 +873,18 @@ func (self *sidecarMailRemoteBackend) aliases(ctx context.Context) ([]*SidecarAl
 // naming neither, is none.
 func (self *sidecarMailRemoteBackend) send(ctx context.Context, draft *SidecarDraft) (string, error) {
 	var reply *sidecarControlMailSendReply
-	if err := self.remote.call(ctx, sidecarControlMethodMailSend, sidecarControlMailDraftOf(self.network(), draft), false, &reply); err != nil {
+	call := func(ctx context.Context, method string, params any, reply any) error {
+		return self.remote.call(ctx, method, params, false, reply)
+	}
+	if 0 < len(draft.files) {
+		own, leave, err := self.ownCall(ctx)
+		if err != nil {
+			return "", sidecarMailRemoteErr(err, "send mail through its daemon")
+		}
+		defer leave()
+		call = own
+	}
+	if err := call(ctx, sidecarControlMethodMailSend, sidecarControlMailDraftOf(self.network(), draft), &reply); err != nil {
 		return "", sidecarMailRemoteErr(err, "send mail through its daemon")
 	}
 	switch {

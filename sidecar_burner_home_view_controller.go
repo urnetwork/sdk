@@ -16,6 +16,11 @@ package sdk
 // on another device says whose, and an indexer whose state is not known offers
 // no setup, since a person could buy a second.
 //
+// Burner is the person's password manager too, so a saved login never leaves the
+// home. One under no category has a row of its own, and while mail is off every
+// one has: the vault is in the person's mailbox, which stays when mail goes off. A
+// network that never had mail has no mailbox, and so no login either.
+//
 // One-time codes are secrets with a short life: they are held only while the
 // screen shows, and one past its end is not in the snapshot.
 
@@ -36,7 +41,8 @@ const (
 	SidecarBurnerHomeMail = "mail"
 	// the mail is on another device, which this one is not paired with: Receiver
 	SidecarBurnerHomeElsewhere = "elsewhere"
-	// mail is not on for the network
+	// mail is not on for the network: Logins below that line, and none of the
+	// lists of mail
 	SidecarBurnerHomeOff = "off"
 )
 
@@ -232,6 +238,18 @@ type SidecarBurnerHomeSnapshot struct {
 	Burned     *SidecarBurnerCategoryRowList `json:"burned"`
 	Codes      *SidecarBurnerCodeList        `json:"codes"`
 
+	// The logins under no category, by name: every one of them while mail is off.
+	// ShowCategory opens a row's PageKey. LoginCount is before a search
+	LoginCount int                   `json:"login_count"`
+	LoginList  *SidecarListWindow    `json:"login_list"`
+	Logins     *SidecarMailLoginList `json:"logins"`
+	// What ShowCategory takes to add a login with no address, by OpenLoginForm with
+	// "". "" where none can be: with mail on, New category gives it an address
+	AddLoginKey string `json:"add_login_key"`
+	// Mail is off and never was on here, so there is nowhere to keep a login:
+	// turning it on gives the person an address and a place for logins
+	LoginsNeedMail bool `json:"logins_need_mail"`
+
 	// why a list could not be read, "" where it was: a MAIL_ code. LoginsErrorId
 	// is the sites and what they hold
 	InboxesErrorId    string `json:"inboxes_error_id"`
@@ -291,6 +309,8 @@ type sidecarBurnerHomeSettings struct {
 	// The categories shown at first, and more at each LoadMoreCategories: 100,
 	// more than fit on any screen.
 	CategoryPageCount int
+	// The logins shown at first, and more at each LoadMoreLogins: 100.
+	LoginPageCount int
 }
 
 func defaultSidecarBurnerHomeSettings() *sidecarBurnerHomeSettings {
@@ -305,6 +325,7 @@ func defaultSidecarBurnerHomeSettings() *sidecarBurnerHomeSettings {
 		CategorySiteCount:     2,
 		GroupPeopleCount:      3,
 		CategoryPageCount:     100,
+		LoginPageCount:        100,
 	}
 }
 
@@ -343,10 +364,12 @@ type sidecarBurnerHomeState struct {
 	groups        sidecarWindow[SidecarBurnerInboxRow]
 	categories    sidecarWindow[SidecarBurnerCategoryRow]
 	burned        sidecarWindow[SidecarBurnerCategoryRow]
+	logins        sidecarWindow[SidecarMailLogin]
 	inboxCount    int
 	groupCount    int
 	categoryCount int
 	burnedCount   int
+	loginCount    int
 }
 
 // Burner's home. Its methods return at once and are safe for concurrent use.
@@ -361,19 +384,25 @@ type SidecarBurnerHomeViewController struct {
 	groupKeeper    sidecarRowKeeper[SidecarBurnerInboxRow]
 	categoryKeeper sidecarRowKeeper[SidecarBurnerCategoryRow]
 	burnedKeeper   sidecarRowKeeper[SidecarBurnerCategoryRow]
+	loginKeeper    sidecarRowKeeper[SidecarMailLogin]
 	createForm     *sidecarAddressFormModel[sidecarBurnerHomeState]
 	newInboxForm   *sidecarAddressFormModel[sidecarBurnerHomeState]
 	profileName    string
 	// it was asked for since the screen started
 	profileAsked bool
 	profileAsks  sidecarViewAsks
-	// the categories and the burned ones shown
+	// the categories, the burned ones and the logins shown
 	categoryLimit int
 	burnedLimit   int
+	loginLimit    int
 	// the categories by their labels, and the logins by their ids, of the book
 	// they were made from
 	codeBook   *sidecarDeskBook
 	codePlaces map[string]*sidecarDeskCategory
+	// what loginsOf made last, and of which book
+	loginBook    *sidecarDeskBook
+	loginEvery   bool
+	loginsByName []*sidecarBurnerHomeLogin
 
 	// the desk's, as the codes were last asked for, 0 for never
 	inboxRevision int64
@@ -398,6 +427,7 @@ func newSidecarBurnerHomeViewController(
 		settings:      settings,
 		categoryLimit: settings.CategoryPageCount,
 		burnedLimit:   settings.CategoryPageCount,
+		loginLimit:    settings.LoginPageCount,
 	}
 	self.sidecarView = newSidecarView(ctx, settings.View, sidecarBurnerHomeState{
 		indexer: SidecarMailIndexerLoading,
@@ -449,7 +479,7 @@ func (self *SidecarBurnerHomeViewController) GetSnapshotSince(version int64) *Si
 	if held == nil {
 		held = &sidecarBurnerHomeState{}
 		snapshot.fillLists(now, held)
-		for _, list := range []*SidecarListWindow{snapshot.InboxList, snapshot.GroupList, snapshot.CategoryList, snapshot.BurnedList} {
+		for _, list := range []*SidecarListWindow{snapshot.InboxList, snapshot.GroupList, snapshot.CategoryList, snapshot.BurnedList, snapshot.LoginList} {
 			list.Reset = true
 		}
 		return snapshot
@@ -463,6 +493,7 @@ func (self *SidecarBurnerHomeSnapshot) fillLists(now *sidecarBurnerHomeState, he
 	self.GroupList = sidecarListWindowOf(&now.groups, &held.groups, func(row *SidecarBurnerInboxRow) { self.Groups.Add(row) })
 	self.CategoryList = sidecarListWindowOf(&now.categories, &held.categories, func(row *SidecarBurnerCategoryRow) { self.Categories.Add(row) })
 	self.BurnedList = sidecarListWindowOf(&now.burned, &held.burned, func(row *SidecarBurnerCategoryRow) { self.Burned.Add(row) })
+	self.LoginList = sidecarListWindowOf(&now.logins, &held.logins, func(row *SidecarMailLogin) { self.Logins.Add(row) })
 }
 
 // The profile's name where the app has it, which Create your address suggests one
@@ -563,11 +594,12 @@ func (self *SidecarBurnerHomeViewController) CloseNewInbox() {
 	self.do(self.closeNewInbox)
 }
 
-// Shows the inboxes, groups and categories that match alone; "" for all.
+// Shows the inboxes, groups, categories and logins that match alone; "" for all.
 func (self *SidecarBurnerHomeViewController) Search(query string) {
 	self.do(func() {
 		self.categoryLimit = self.settings.CategoryPageCount
 		self.burnedLimit = self.settings.CategoryPageCount
+		self.loginLimit = self.settings.LoginPageCount
 		sidecarViewSet(self.sidecarView, func(state *sidecarBurnerHomeState) {
 			state.query = strings.TrimSpace(query)
 			self.workOut(state)
@@ -579,6 +611,15 @@ func (self *SidecarBurnerHomeViewController) LoadMoreCategories() {
 	self.do(func() {
 		if self.current().categories.hasOlder {
 			self.categoryLimit += self.settings.CategoryPageCount
+			sidecarViewSet(self.sidecarView, self.workOut)
+		}
+	})
+}
+
+func (self *SidecarBurnerHomeViewController) LoadMoreLogins() {
+	self.do(func() {
+		if self.current().logins.hasOlder {
+			self.loginLimit += self.settings.LoginPageCount
 			sidecarViewSet(self.sidecarView, self.workOut)
 		}
 	})
@@ -636,6 +677,7 @@ func (self *SidecarBurnerHomeViewController) leave() {
 	self.newInboxForm.leave()
 	self.codesRead = nil
 	self.codeBook = nil
+	self.loginBook, self.loginsByName = nil, nil
 	self.codePlaces = nil
 }
 
@@ -718,7 +760,14 @@ func (self *SidecarBurnerHomeViewController) readStatus(asked bool) {
 	})
 	sidecarViewAsk(self.sidecarView, &self.statusAsks, self.source.readStatus, func(status *sidecarDeskStatus, err error) {
 		now := time.Now()
-		self.change(func(state *sidecarBurnerHomeState) {
+		sidecarViewSet(self.sidecarView, func(state *sidecarBurnerHomeState) {
+			before := state.body()
+			defer func() {
+				if state.body() != before {
+					// mail that went on or off changes which lists there are
+					self.workOut(state)
+				}
+			}()
 			if err != nil {
 				// whether mail is on stays as it was read last. The indexer's line claims
 				// only what the last read said
@@ -915,7 +964,7 @@ func (self *SidecarBurnerHomeViewController) closeNewInbox() {
 // being changed.
 func (self *SidecarBurnerHomeViewController) workOut(state *sidecarBurnerHomeState) {
 	query := strings.ToLower(state.query)
-	state.inboxCount, state.groupCount, state.categoryCount, state.burnedCount = 0, 0, 0, 0
+	state.inboxCount, state.groupCount, state.categoryCount, state.burnedCount, state.loginCount = 0, 0, 0, 0, 0
 
 	inboxes := []*SidecarBurnerInboxRow{}
 	groups := []*SidecarBurnerInboxRow{}
@@ -924,7 +973,30 @@ func (self *SidecarBurnerHomeViewController) workOut(state *sidecarBurnerHomeSta
 	burned := []*SidecarBurnerCategoryRow{}
 	matchCount := 0
 	burnedMatchCount := 0
-	if book := state.book; state.body() != SidecarBurnerHomeElsewhere && book != nil {
+	logins := []*SidecarMailLogin{}
+	loginMatchCount := 0
+	body := state.body()
+	if book := state.book; body != SidecarBurnerHomeElsewhere && book != nil && !book.misses(sidecarDeskPartVault) {
+		byName := self.loginsOf(book, body == SidecarBurnerHomeOff)
+		state.loginCount = len(byName)
+		for _, login := range byName {
+			if !strings.Contains(login.text, query) {
+				continue
+			}
+			loginMatchCount += 1
+			if self.loginLimit < loginMatchCount {
+				continue
+			}
+			group := SidecarMailLoginCurrent
+			if login.site.burned {
+				group = SidecarMailLoginArchived
+			}
+			row := book.loginRow(login.site, group)
+			row.PageKey = sidecarMailLoginKey + login.site.entryId
+			logins = append(logins, row)
+		}
+	}
+	if book := state.book; body != SidecarBurnerHomeElsewhere && body != SidecarBurnerHomeOff && book != nil {
 		if book.notMine() == "" {
 			for _, row := range book.inboxRows(state.unread) {
 				state.inboxCount += 1
@@ -969,6 +1041,47 @@ func (self *SidecarBurnerHomeViewController) workOut(state *sidecarBurnerHomeSta
 	state.groups = self.groupKeeper.keep(&state.groups, groups, len(groups))
 	state.categories = self.categoryKeeper.keep(&state.categories, categories, matchCount)
 	state.burned = self.burnedKeeper.keep(&state.burned, burned, burnedMatchCount)
+	state.logins = self.loginKeeper.keep(&state.logins, logins, loginMatchCount)
+}
+
+// A login as the home looks for it.
+type sidecarBurnerHomeLogin struct {
+	site *sidecarDeskSite
+	// its place in the list, and its words in one, both in lower case
+	name string
+	text string
+}
+
+// The logins the home shows of book, every one or those under no category, as a
+// person looks for one: by name, then by username, the burned last. Sorted once for
+// each book, since a person types faster than thousands are sorted.
+func (self *SidecarBurnerHomeViewController) loginsOf(book *sidecarDeskBook, every bool) []*sidecarBurnerHomeLogin {
+	if self.loginBook == book && self.loginEvery == every {
+		return self.loginsByName
+	}
+	sites := slices.Values(book.entries)
+	if every {
+		sites = book.logins()
+	}
+	logins := []*sidecarBurnerHomeLogin{}
+	for site := range sites {
+		logins = append(logins, &sidecarBurnerHomeLogin{
+			site: site,
+			name: strings.ToLower(cmp.Or(site.name(), site.username) + "\x00" + site.username),
+			text: strings.ToLower(strings.Join(site.words(), "\x00")),
+		})
+	}
+	slices.SortStableFunc(logins, func(a *sidecarBurnerHomeLogin, b *sidecarBurnerHomeLogin) int {
+		if a.site.burned != b.site.burned {
+			if a.site.burned {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	self.loginBook, self.loginEvery, self.loginsByName = book, every, logins
+	return logins
 }
 
 // Whether one of texts has the query in it, given in lower case.
@@ -983,7 +1096,7 @@ func (self *sidecarDeskCategory) matches(query string) bool {
 		return true
 	}
 	return slices.ContainsFunc(self.sites, func(site *sidecarDeskSite) bool {
-		return !site.burned && sidecarMailMatches(query, append(slices.Clone(site.urls), site.title, site.username)...)
+		return !site.burned && site.matches(query)
 	})
 }
 
@@ -1164,18 +1277,21 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 		GroupCount:    self.groupCount,
 		CategoryCount: self.categoryCount,
 		BurnedCount:   self.burnedCount,
+		LoginCount:    self.loginCount,
 		Inboxes:       NewSidecarBurnerInboxRowList(),
 		Groups:        NewSidecarBurnerInboxRowList(),
 		Categories:    NewSidecarBurnerCategoryRowList(),
 		BurnedOpen:    self.burnedOpen,
 		Burned:        NewSidecarBurnerCategoryRowList(),
 		Codes:         NewSidecarBurnerCodeList(),
+		Logins:        NewSidecarMailLoginList(),
 	}
 	if snapshot.Body == SidecarBurnerHomeNone && snapshot.Read.State == SidecarReadContent {
 		snapshot.Read.State = SidecarReadLoading
 	}
-	for _, code := range self.codes {
-		snapshot.Codes.Add(code)
+	off := snapshot.Body == SidecarBurnerHomeOff
+	if !off {
+		snapshot.Codes.addAll(self.codes...)
 	}
 	if self.firstRun() {
 		snapshot.Create = self.create.snapshot()
@@ -1191,13 +1307,21 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 		}
 	}
 	if book := self.book; book != nil {
-		snapshot.Receiver = book.place.receiverOf()
-		snapshot.InboxesErrorId = book.notMine()
-		snapshot.GroupsErrorId = book.unavailable[sidecarDeskPartGroups]
-		snapshot.CategoriesErrorId = book.unavailable[sidecarDeskPartCategories]
-		if 0 < len(book.categories) {
-			// with no categories there are no logins to miss
-			snapshot.LoginsErrorId = book.unavailable[sidecarDeskPartVault]
+		snapshot.Receiver = book.place.receiverOf(snapshot.Read)
+		if !off {
+			snapshot.InboxesErrorId = book.notMine()
+			snapshot.GroupsErrorId = book.unavailable[sidecarDeskPartGroups]
+			snapshot.CategoriesErrorId = book.unavailable[sidecarDeskPartCategories]
+		}
+		switch code, missing := book.unavailable[sidecarDeskPartVault]; {
+		case code == sidecarMailErrorNoMailbox:
+			// the person has no mailbox here, so no login is missed. Where the network
+			// has mail on, turning it on is not what makes one
+			snapshot.LoginsNeedMail = off && (self.status == nil || !self.status.enabled)
+		case missing:
+			snapshot.LoginsErrorId = code
+		case off && self.bookCurrent && book.secretsBlocked == "":
+			snapshot.AddLoginKey = sidecarMailLoginsKey
 		}
 	}
 	return snapshot

@@ -250,8 +250,9 @@ func TestMailInboxDeletesTheAddressConfirmedOnce(t *testing.T) {
 		sidecarViewSettle()
 		inboxes.checkWrites(t)
 
-		// it waits for an approval: nothing is asked again by itself
-		inboxes.do(func() { inboxes.writeErr = &sidecarMailRefusal{approvalId: "a1"} })
+		// pressed twice while it is on its way it is asked once, and it waits for an
+		// approval: nothing is asked again by itself
+		inboxes.do(func() { inboxes.writeErr, inboxes.waiting = &sidecarMailRefusal{approvalId: "a1"}, time.Second })
 		edit.Delete(testMailWork)
 		edit.Delete(testMailWork)
 		time.Sleep(time.Hour)
@@ -260,6 +261,7 @@ func TestMailInboxDeletesTheAddressConfirmedOnce(t *testing.T) {
 			t.Fatalf("waiting, it is %+v, %+v", snapshot, snapshot.Task)
 		}
 
+		// the person approved it, and asks for it again
 		inboxes.do(func() { inboxes.writeErr = nil })
 		edit.Delete(testMailWork)
 		sidecarViewSettle()
