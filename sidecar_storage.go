@@ -208,6 +208,9 @@ type sidecarStorageBackend interface {
 	export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error)
 	importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error)
 	giveUpImport(ctx context.Context) error
+	// Writes what a store that left this device never got into a new folder in dir, and answers that folder, "" with
+	// nothing to write.
+	exportLeft(ctx context.Context, dir string) (string, error)
 	migrations(ctx context.Context) ([]*SidecarMigration, error)
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
@@ -894,6 +897,17 @@ func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 	go trace(func() {
 		restored, err := self.backend.importExport(self.ctx, dir, folders)
 		self.answer(callback, restored, err)
+	})
+}
+
+// Writes what this device made for a store that left it, and its own cannot take in, into a new folder in dir, an
+// absolute one of this device's (storage.left.export, confirmed): the person's act, for text leaves the sealed store. The
+// status' LeftCount says how much there is. The result's Value is the folder made, "" with nothing to write; its
+// index.jsonl names each change, message, git push and record entry. Nothing on this device changes.
+func (self *SidecarStorage) ExportLeft(dir string, callback SidecarResultCallback) {
+	go trace(func() {
+		folder, err := self.backend.exportLeft(self.ctx, dir)
+		self.answer(callback, folder, err)
 	})
 }
 

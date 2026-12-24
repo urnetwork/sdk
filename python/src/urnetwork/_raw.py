@@ -4721,6 +4721,8 @@ def bind(lib):
     lib.urnet_sidecar_storage_decline_store_join.restype = None
     lib.urnet_sidecar_storage_export.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_export.restype = None
+    lib.urnet_sidecar_storage_export_left.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_storage_export_left.restype = None
     lib.urnet_sidecar_storage_get_mail_store_receiver.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_storage_get_mail_store_receiver.restype = None
     lib.urnet_sidecar_storage_get_store_join.argtypes = [c_uint64, c_bool, urnet_sidecar_result_cb, c_void_p]

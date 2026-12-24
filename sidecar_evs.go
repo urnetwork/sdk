@@ -541,8 +541,19 @@ func sidecarEvsAnswer[T any](call func() T, callback connect.ApiCallback[T]) {
 	}()
 }
 
-// The call's context: the SidecarEvs's, which close ends.
+// The call's context: the SidecarEvs's, which close ends. While the device changes over to another store it waits for
+// that store's clients, so it is for a call's own goroutine.
 func (self *SidecarEvs) callCtx() (context.Context, error) {
+	if self.core != nil {
+		if err := self.core.AwaitStoreClients(self.ctx); err != nil && self.ctx.Err() == nil {
+			return nil, err
+		}
+	}
+	return self.callCtxNow()
+}
+
+// callCtx with no wait, for a listener.
+func (self *SidecarEvs) callCtxNow() (context.Context, error) {
 	if err := self.ctx.Err(); err != nil {
 		return nil, errSidecarEvsUnavailable
 	}
@@ -1038,7 +1049,7 @@ func (self *SidecarEvs) VerifiedSince(repoId *Id, refId *Id) int64 {
 // Hears repoId's changes from the client that runs now for dispatch, in place of the one it heard before.
 func (self *SidecarEvs) listen(dispatch *sidecarRepoChangeDispatch) {
 	dispatch.setRemove(self.backend.AddRepoChangeListener(dispatch.repoId, func(change *sidecar.EvsRepoChange) {
-		if _, err := self.callCtx(); err == nil {
+		if _, err := self.callCtxNow(); err == nil {
 			dispatch.offer(change)
 		}
 	}))

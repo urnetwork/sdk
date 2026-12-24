@@ -39911,6 +39911,20 @@ func urnet_sidecar_storage_export(self C.uint64_t, dir *C.char, callback_result 
 	self_.Export(goString(dir), callback_)
 }
 
+//export urnet_sidecar_storage_export_left
+func urnet_sidecar_storage_export_left(self C.uint64_t, dir *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_storage_export_left")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_export_left")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.ExportLeft(goString(dir), callback_)
+}
+
 //export urnet_sidecar_storage_get_mail_store_receiver
 func urnet_sidecar_storage_get_mail_store_receiver(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_storage_get_mail_store_receiver")

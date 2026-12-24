@@ -2560,6 +2560,7 @@ public interface Raw extends Library {
   void urnet_sidecar_storage_confirm_store_join(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_storage_decline_store_join(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_export(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_storage_export_left(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_get_mail_store_receiver(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_storage_get_store_join(long a0, byte a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_give_up_import(long a0, urnet_sidecar_result_cb a1, Pointer a2);

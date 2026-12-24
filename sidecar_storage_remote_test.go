@@ -35,6 +35,7 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		sidecarControlMethodStorageDesignate:    sidecar.DaemonMethodStorageDesignate,
 		sidecarControlMethodStorageExport:       sidecar.DaemonMethodStorageExport,
 		sidecarControlMethodStorageImport:       sidecar.DaemonMethodStorageImport,
+		sidecarControlMethodStorageLeftExport:   sidecar.DaemonMethodStorageLeftExport,
 		sidecarControlMethodStorageJoinStatus:   sidecar.DaemonMethodStorageJoinStatus,
 		sidecarControlMethodStorageJoin:         sidecar.DaemonMethodStorageJoin,
 		sidecarControlMethodStorageMigrations:   sidecar.DaemonMethodStorageMigrations,
@@ -168,12 +169,12 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 
 	// status: plain, the root's state decoding into the app's
 	daemon.on(sidecar.DaemonMethodStorageStatus, &sidecar.DaemonStorageReply{Storage: sidecar.NewDaemonStorageState(&sidecar.SidecarStorageState{
-		Mode: "island", Holder: "desk", HolderId: &holderId, HolderThis: true, CapBytes: 7, Queued: 2, Paired: 1,
+		Mode: "island", Holder: "desk", HolderId: &holderId, HolderThis: true, CapBytes: 7, Queued: 2, Left: 4, Paired: 1,
 	})})
 	status := newTestEvsCallback[*SidecarStorageStatus]()
 	storage.Status(status)
 	if answered, err := status.await(t); err != nil || answered.Mode != "island" || answered.HolderId == nil ||
-		answered.HolderId.id != holderId || answered.CapByteCount != 7 || answered.QueuedCount != 2 || answered.PairedCount != 1 {
+		answered.HolderId.id != holderId || answered.CapByteCount != 7 || answered.QueuedCount != 2 || answered.LeftCount != 4 || answered.PairedCount != 1 {
 		t.Fatalf("status: %+v %v", answered, err)
 	}
 	daemon.last(t, sidecar.DaemonMethodStorageStatus, false, &sidecar.DaemonStorageStatusParams{})

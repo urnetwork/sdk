@@ -6731,6 +6731,7 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> cache_byte_count;
 	std::optional<int64_t> cache_cap_byte_count;
 	std::optional<int32_t> queued_count;
+	std::optional<int32_t> left_count;
 	std::optional<bool> holder_reachable;
 	std::optional<bool> migration_pending;
 	std::optional<int64_t> migration_byte_count;
@@ -6943,6 +6944,7 @@ struct SidecarMigration {
 	std::optional<bool> needs_review;
 	std::optional<bool> reviewed;
 	std::optional<bool> running;
+	std::optional<std::string> notice;
 	std::optional<SidecarDeviceList> readmit;
 	std::optional<int64_t> grace_end_millis;
 	std::optional<std::string> code;
@@ -29950,6 +29952,9 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.queued_count) {
 		j["queued_count"] = *v.queued_count;
 	}
+	if (v.left_count) {
+		j["left_count"] = *v.left_count;
+	}
 	if (v.holder_reachable) {
 		j["holder_reachable"] = *v.holder_reachable;
 	}
@@ -30114,6 +30119,11 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.queued_count = std::move(tmp);
+	}
+	if (auto it = j.find("left_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.left_count = std::move(tmp);
 	}
 	if (auto it = j.find("holder_reachable"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -31238,6 +31248,9 @@ inline void to_json(nlohmann::json& j, const SidecarMigration& v) {
 	if (v.running) {
 		j["running"] = *v.running;
 	}
+	if (v.notice) {
+		j["notice"] = *v.notice;
+	}
 	if (v.readmit) {
 		j["readmit"] = *v.readmit;
 	}
@@ -31342,6 +31355,11 @@ inline void from_json(const nlohmann::json& j, SidecarMigration& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.running = std::move(tmp);
+	}
+	if (auto it = j.find("notice"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.notice = std::move(tmp);
 	}
 	if (auto it = j.find("readmit"); it != j.end() && !it->is_null()) {
 		SidecarDeviceList tmp{};
@@ -42393,6 +42411,7 @@ public:
 	void confirmStoreJoin(const std::string& holder_id, const std::string& safety_number, SidecarResultCallback callback) const;
 	void declineStoreJoin(const std::string& holder_id, SidecarResultCallback callback) const;
 	void export_(const std::string& dir, SidecarResultCallback callback) const;
+	void exportLeft(const std::string& dir, SidecarResultCallback callback) const;
 	void getMailStoreReceiver(SidecarResultCallback callback) const;
 	void getStoreJoin(bool refresh, SidecarResultCallback callback) const;
 	void giveUpImport(SidecarResultCallback callback) const;
@@ -67354,6 +67373,10 @@ inline void SidecarStorage::declineStoreJoin(const std::string& holder_id, Sidec
 inline void SidecarStorage::export_(const std::string& dir, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_storage_export(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::exportLeft(const std::string& dir, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_export_left(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarStorage::getMailStoreReceiver(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

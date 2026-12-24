@@ -2507,6 +2507,7 @@ EXPORTS
 	urnet_sidecar_storage_confirm_store_join
 	urnet_sidecar_storage_decline_store_join
 	urnet_sidecar_storage_export
+	urnet_sidecar_storage_export_left
 	urnet_sidecar_storage_get_mail_store_receiver
 	urnet_sidecar_storage_get_store_join
 	urnet_sidecar_storage_give_up_import
