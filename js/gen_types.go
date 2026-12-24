@@ -421,6 +421,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarGoAppPlace{},
 		sdk.SidecarGoAppPlaces{},
 		sdk.SidecarGoAppSnapshot{},
+		sdk.SidecarGoCompilerSnapshot{},
 		sdk.SidecarReviewAsk{},
 		sdk.SidecarReview{},
 		sdk.SidecarReviewerChoice{},

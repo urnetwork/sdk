@@ -39,6 +39,9 @@ type testGoAppsSource struct {
 	logReadCount  int
 	logGivenCount int
 	openCount     int
+	prepareCount  int
+	keptReadCount int
+	keptByteCount int64
 	acts          []string
 	nextFollow    int
 	follows       map[int]func(key string, logOnly bool)
@@ -273,6 +276,24 @@ func (self *testGoAppsSource) build(ctx context.Context, key string, addModules 
 
 func (self *testGoAppsSource) cancelBuild(ctx context.Context, key string) error {
 	return self.act(ctx, "cancel build")
+}
+
+func (self *testGoAppsSource) prepare(ctx context.Context, key string) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.prepareCount += 1
+	return self.err
+}
+
+func (self *testGoAppsSource) compilerKept(ctx context.Context) (int64, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.keptReadCount += 1
+	return self.keptByteCount, self.err
+}
+
+func (self *testGoAppsSource) removeCompilerKept(ctx context.Context) error {
+	return self.act(ctx, "remove compiler")
 }
 
 func (self *testGoAppsSource) review(ctx context.Context, key string) (*sidecarGoAppReview, error) {

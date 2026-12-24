@@ -49,6 +49,18 @@ func (self sidecarGoAppsNoSource) cancelBuild(ctx context.Context, key string) e
 	return errSidecarViewNotBuilt()
 }
 
+func (self sidecarGoAppsNoSource) prepare(ctx context.Context, key string) error {
+	return errSidecarViewNotBuilt()
+}
+
+func (self sidecarGoAppsNoSource) compilerKept(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewNotBuilt()
+}
+
+func (self sidecarGoAppsNoSource) removeCompilerKept(ctx context.Context) error {
+	return errSidecarViewNotBuilt()
+}
+
 func (self sidecarGoAppsNoSource) review(ctx context.Context, key string) (*sidecarGoAppReview, error) {
 	return nil, errSidecarViewNotBuilt()
 }
