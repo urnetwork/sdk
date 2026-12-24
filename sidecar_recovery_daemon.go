@@ -96,14 +96,17 @@ func (self *SidecarApprovals) newRecoveryCode(ctx context.Context) (*sidecar.Rec
 }
 
 // code's 12 words as one text, in a buffer that the caller clears. It has its whole size from the start, since one that
-// grows leaves a copy behind, and a string can't be cleared at all. Each word by itself is the word list's own.
+// grows leaves a copy behind, and a string can't be cleared at all. Each word by itself is the word list's own. Copies
+// that nothing here reaches stay until they are collected: the JSON encoder's own buffer, and the text a typed code is
+// parsed from.
 func sidecarRecoveryWordsOf(code *sidecar.RecoveryCode) ([]byte, error) {
 	words, err := code.Words()
 	if err != nil {
 		return nil, err
 	}
 	defer clear(words)
-	byteCount := len(words)
+	// a space between two words
+	byteCount := len(words) - 1
 	for _, word := range words {
 		byteCount += len(word)
 	}
