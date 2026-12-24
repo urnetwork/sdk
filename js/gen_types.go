@@ -584,6 +584,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageMoveRepoRow{},
 		// a run's thread
 		sdk.SidecarThreadSnapshot{},
+		sdk.SidecarThreadCan{},
 		sdk.SidecarThreadRow{},
 		sdk.SidecarThreadToolView{},
 		sdk.SidecarThreadDiff{},

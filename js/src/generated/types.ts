@@ -1316,6 +1316,7 @@ export interface SidecarSettings {
   initially_paused?: boolean;
   components?: string[] | null;
   memory_budget_byte_count?: number;
+  session_copy_byte_count?: number;
   host_class?: string;
   daemon_socket_dir?: string;
 }
@@ -5624,6 +5625,8 @@ export interface SidecarThreadSnapshot {
   run_id: string;
   read: SidecarReadState | null;
   follow: string;
+  link_error_id: string;
+  can: SidecarThreadCan | null;
   list: SidecarListWindow | null;
   rows: SidecarThreadRow[] | null;
   texts: SidecarTextEdit[] | null;
@@ -5639,6 +5642,13 @@ export interface SidecarThreadSnapshot {
   older_unavailable: boolean;
   incomplete: boolean;
   output: SidecarThreadOutput | null;
+}
+
+export interface SidecarThreadCan {
+  prompt: boolean;
+  steer: boolean;
+  stop: boolean;
+  answer: boolean;
 }
 
 export interface SidecarThreadRow {

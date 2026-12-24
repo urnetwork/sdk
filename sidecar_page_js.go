@@ -27,6 +27,10 @@ type sidecarPageCore struct {
 	localWork  sync.WaitGroup
 	// made at the first call, under the Sidecar's stateLock
 	programs *SidecarPrograms
+	// the Worker's remote control, nil where it has none, and this Sidecar's views by
+	// it (sidecar_harness_page.go)
+	harnesses    sidecar.HarnessPageRemote
+	harnessViews *sidecarManagedHarnesses
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
