@@ -36,6 +36,10 @@ func (self sidecarSessionsNoSource) continueRun(ctx context.Context, runId strin
 	return "", errSidecarSessionsNoSource
 }
 
+func (self sidecarSessionsNoSource) joinedFilesElsewhere() bool {
+	return false
+}
+
 func (self sidecarSessionsNoSource) join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
 	return nil, errSidecarSessionsNoSource
 }

@@ -15,6 +15,12 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// The page names nobody where it opens a device, and keeps no session for one: its Worker's core is one member's.
+type sidecarHarnessMember struct{}
+
+// See sidecarHarnessMember.
+type sidecarHarnessDeviceLink struct{}
+
 // Gives a page's Sidecar the Worker's remote control, before a thread is opened by
 // it. It outlives the Sidecar.
 func (self *Sidecar) SetHarnesses(harnesses sidecar.HarnessPageRemote) {
@@ -23,7 +29,7 @@ func (self *Sidecar) SetHarnesses(harnesses sidecar.HarnessPageRemote) {
 	self.harnesses = harnesses
 }
 
-func (self *Sidecar) harnessCaller() (*sidecarHarnessCaller, error) {
+func (self *Sidecar) harnessCaller(member sidecarViewMember) (*sidecarHarnessCaller, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.harnesses == nil || self.core == nil {
@@ -33,12 +39,14 @@ func (self *Sidecar) harnessCaller() (*sidecarHarnessCaller, error) {
 		self.harnessViews = newSidecarManagedHarnesses()
 	}
 	core := self.core
+	call := sidecarPageHarnessCall(self.harnesses)
 	return &sidecarHarnessCaller{
 		ctx:          self.ctx,
 		clock:        sidecar.RealClock{},
 		idleInterval: sidecar.DefaultHarnessSettings().WorkEventInterval,
 		views:        self.harnessViews,
-		call:         sidecarPageHarnessCall(self.harnesses),
+		call:         call,
+		open:         call,
 		isHere: func(agentId sidecar.Id) bool {
 			harness, err := core.Harness()
 			if err != nil {
