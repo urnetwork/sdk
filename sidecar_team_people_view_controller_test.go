@@ -53,7 +53,7 @@ func newTestTeamPeopleSource(personCount int) *testTeamPeopleSource {
 			}
 		},
 		gone:    map[int]bool{},
-		plan:    &sidecarTeamRemovalPlan{role: SidecarTeamRoleMember, signatureCount: 1, deviceIds: []string{"a", "b"}, repoIds: []string{"c"}},
+		plan:    &sidecarTeamRemovalPlan{planId: "shown", role: SidecarTeamRoleMember, signatureCount: 1, deviceIds: []string{"a", "b"}, repoIds: []string{"c"}},
 		outcome: &sidecarTeamRemovalOutcome{signature: SidecarTeamSignatureDone, endedDeviceCount: 2, endedKeyCount: 1},
 	}
 }
@@ -96,12 +96,15 @@ func (self *testTeamPeopleSource) planRemoval(ctx context.Context, memberId stri
 	return self.plan, self.planErr
 }
 
-func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	if err := self.held(ctx); err != nil {
 		return nil, err
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if planId != self.plan.planId {
+		return nil, fmt.Errorf("the plan %q was sent, and %q shown", planId, self.plan.planId)
+	}
 	self.removed = append(self.removed, memberId)
 	return self.outcome, self.removeErr
 }

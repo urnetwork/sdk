@@ -41,6 +41,17 @@ func (self *sidecarTeamSecret) text() string {
 	return string(self.value)
 }
 
+// Hands use the bytes themselves, so that no copy is made; none once it was cleared. use keeps nothing of them.
+func (self *sidecarTeamSecret) use(use func(value []byte)) {
+	if self == nil {
+		use(nil)
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	use(self.value)
+}
+
 // Clears the bytes in place.
 func (self *sidecarTeamSecret) clear() {
 	if self == nil {

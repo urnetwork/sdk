@@ -13,9 +13,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The refusal code of a list the expected member does not own.
-const sidecarRemoteHarnessesCodeRefused = "refused"
-
 // A malformed expected member id.
 var errSidecarRemoteHarnessesRequest = errors.New("remote harnesses: the expected member id is malformed")
 
@@ -25,11 +22,6 @@ var errSidecarRemoteHarnessesNoCore = errors.New("remote harnesses: this sidecar
 // ListForMember's refusal.
 type sidecarRemoteHarnessesRefusalReply struct {
 	Refusal *sidecarRemoteHarnessesRefusal `json:"refusal"`
-}
-
-// Why a list was refused.
-type sidecarRemoteHarnessesRefusal struct {
-	Code string `json:"code"`
 }
 
 // The expected member's remote harnesses on the native backend, as JSON (see the file header).

@@ -1,0 +1,504 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+// sidecar_set_up_view_controller_test.go -- the page that starts the person's
+// network, over calls a test answers: that nothing happens before the words were
+// written down and the person was there, that no snapshot has a word, that the page
+// calls no code on that the log doesn't, and what a second starter is told.
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+const testSetUpWords = "abandon ability able about above absent absorb abstract absurd abuse access accident"
+
+// Safe for concurrent use.
+type testSetUpSource struct {
+	stateLock sync.Mutex
+	// what was asked, in order
+	calls []string
+
+	startId string
+	may     bool
+	mayErr  error
+	// a device that stands in its network, and one whose network's store is its own
+	standing string
+	ownStore bool
+	startErr error
+	// what awaitStarted answers, which waits while it is nil
+	started *sidecarSetUpStarted
+	// the network's store took no log from this device
+	refused bool
+	name    string
+	code    string
+	codeErr error
+	// what the log says later of a code that was unknown
+	later string
+	bound string
+}
+
+func (self *testSetUpSource) set(change func()) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	change()
+}
+
+func (self *testSetUpSource) called() string {
+	calls := ""
+	self.set(func() { calls, self.calls = strings.Join(self.calls, " "), nil })
+	return calls
+}
+
+func (self *testSetUpSource) call(name string) {
+	self.set(func() { self.calls = append(self.calls, name) })
+}
+
+func (self *testSetUpSource) start() string {
+	return self.startId
+}
+
+func (self *testSetUpSource) opening(ctx context.Context) (opening *sidecarSetUpOpening, err error) {
+	self.set(func() {
+		opening, err = &sidecarSetUpOpening{code: self.standing, may: self.may, ownStore: self.ownStore}, self.mayErr
+	})
+	return
+}
+
+func (self *testSetUpSource) startNetwork(ctx context.Context) error {
+	self.call("start")
+	return self.startErr
+}
+
+func (self *testSetUpSource) awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error) {
+	for {
+		var started *sidecarSetUpStarted
+		refused := false
+		self.set(func() { started, refused = self.started, self.refused })
+		if refused {
+			return nil, errSidecarSetUpRefused
+		}
+		if started != nil {
+			return started, nil
+		}
+		if err := sidecarViewWait(ctx, time.Second); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func (self *testSetUpSource) starterName(ctx context.Context, sidecarId string) (name string, err error) {
+	self.set(func() { name = self.name })
+	return
+}
+
+func (self *testSetUpSource) newWords() ([]string, error) {
+	self.call("words")
+	return strings.Fields(testSetUpWords), nil
+}
+
+func (self *testSetUpSource) bindCode(ctx context.Context, words string) (string, error) {
+	self.call("bind")
+	self.set(func() { self.bound = words })
+	return self.code, self.codeErr
+}
+
+func (self *testSetUpSource) awaitCode(ctx context.Context, words string) (string, error) {
+	for {
+		later := ""
+		self.set(func() { later = self.later })
+		if later != "" {
+			return later, nil
+		}
+		if err := sidecarViewWait(ctx, time.Second); err != nil {
+			return "", err
+		}
+	}
+}
+
+func (self *testSetUpSource) askLog() {
+	self.call("ask")
+}
+
+type testSetUpListener func()
+
+func (self testSetUpListener) SetUpChanged() {
+	self()
+}
+
+type testSetUpView struct {
+	*SidecarSetUpViewController
+	t      *testing.T
+	member *testTeamMember
+	// every snapshot the page was told of
+	lock      sync.Mutex
+	snapshots []string
+}
+
+func openTestSetUpView(t *testing.T, ownerCtx context.Context, source *testSetUpSource) *testSetUpView {
+	t.Helper()
+	self := &testSetUpView{t: t, member: &testTeamMember{}}
+	self.SidecarSetUpViewController = newSidecarSetUpViewController(ownerCtx, source, self.member)
+	self.AddListener(testSetUpListener(func() {
+		self.lock.Lock()
+		defer self.lock.Unlock()
+		self.snapshots = append(self.snapshots, sidecarTestJson(t, self.GetSnapshot()))
+	}))
+	self.Start()
+	return self
+}
+
+// "step code error" of the page now.
+func (self *testSetUpView) shown() string {
+	sidecarViewSettle()
+	snapshot := self.GetSnapshot()
+	return strings.Join(strings.Fields(snapshot.StateId+" "+snapshot.CodeId+" "+snapshot.ErrorId), " ")
+}
+
+func (self *testSetUpView) words() string {
+	words := self.Words()
+	all := []string{}
+	for i := range words.Len() {
+		all = append(all, words.Get(i))
+	}
+	return strings.Join(all, " ")
+}
+
+func (self *testSetUpView) requireNoWordTold() {
+	self.t.Helper()
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	for _, word := range strings.Fields(testSetUpWords) {
+		if slices.ContainsFunc(self.snapshots, func(snapshot string) bool {
+			return strings.Contains(snapshot, "\""+word) || strings.Contains(snapshot, word+" ")
+		}) {
+			self.t.Fatalf("a snapshot has the word %q", word)
+		}
+	}
+}
+
+func TestSidecarSetUpStartsOnceTheWordsAreWrittenDown(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, code: SidecarSetUpCodeOn}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro")
+		connect.AssertEqual(t, source.called(), "")
+		view.WroteDown()
+		view.Later()
+		connect.AssertEqual(t, view.shown(), "intro")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "words")
+		connect.AssertEqual(t, view.words(), testSetUpWords)
+		connect.AssertEqual(t, source.called(), "words")
+		// the device's lock was closed: nothing changed
+		view.NotConfirmed()
+		connect.AssertEqual(t, view.shown(), "words presence")
+		connect.AssertEqual(t, view.words(), testSetUpWords)
+		connect.AssertEqual(t, source.called(), "")
+		view.WroteDown()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "working")
+		connect.AssertEqual(t, view.words(), "")
+		connect.AssertEqual(t, source.called(), "start")
+		// no code is called on while the log doesn't stand
+		connect.AssertEqual(t, view.GetSnapshot().CodeId, "")
+		source.set(func() { source.started = &sidecarSetUpStarted{starterId: "a-sidecar"} })
+		connect.AssertEqual(t, view.shown(), "done on")
+		connect.AssertEqual(t, source.called(), "bind")
+		connect.AssertEqual(t, source.bound, testSetUpWords)
+		connect.AssertEqual(t, view.words(), "")
+		view.requireNoWordTold()
+		view.Close()
+	})
+}
+
+// A press that changed nothing goes back to the words that were written down, and to the start after "Later".
+func TestSidecarSetUpARefusedPressChangesNothing(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		later bool
+		err   func(source *testSetUpSource)
+		shown string
+		calls string
+	}{
+		{name: "no connection", err: func(source *testSetUpSource) { source.startErr = errors.New("no route") }, shown: "words offline", calls: "words start"},
+		{name: "refused", err: func(source *testSetUpSource) {
+			source.startErr = &sidecarChildMintRefusal{code: "client_limit_exceeded"}
+		},
+			shown: "words failed", calls: "words start"},
+		{name: "another sign-in needed", err: func(source *testSetUpSource) { source.startErr = ErrNetworkCredentialRequired }, shown: "words sign_in", calls: "words start"},
+		{name: "later, no connection", later: true, err: func(source *testSetUpSource) { source.startErr = errors.New("no route") },
+			shown: "intro offline", calls: "words start"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := &testSetUpSource{may: true}
+				test.err(source)
+				view := openTestSetUpView(t, ownerCtx, source)
+				view.shown()
+				view.SetUp()
+				if test.later {
+					view.Later()
+				} else {
+					view.WroteDown()
+				}
+				connect.AssertEqual(t, view.shown(), test.shown)
+				connect.AssertEqual(t, source.called(), test.calls)
+				words := testSetUpWords
+				if test.later {
+					words = ""
+				}
+				connect.AssertEqual(t, view.words(), words)
+				view.Close()
+			})
+		})
+	}
+}
+
+// The store takes no log from this device: the page doesn't wait for one for ever. It asks again who may start it.
+func TestSidecarSetUpOfARefusedLogEnds(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, code: SidecarSetUpCodeOn}
+		view := openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "working")
+		source.set(func() { source.refused = true })
+		connect.AssertEqual(t, view.shown(), "intro failed")
+		connect.AssertEqual(t, source.called(), "words start")
+		// this person isn't an Owner any more
+		source.set(func() { source.may = false })
+		view.SetUp()
+		view.Later()
+		connect.AssertEqual(t, view.shown(), "owner_first")
+		connect.AssertEqual(t, view.words(), "")
+		view.Close()
+	})
+}
+
+// "Later" sets up without a code, and says that there is none. CreateCode shows new words and binds them alone.
+func TestSidecarSetUpLaterThenACode(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, started: &sidecarSetUpStarted{starterId: "a-sidecar"}, code: SidecarSetUpCodeOn}
+		view := openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.Later()
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, source.called(), "words start")
+		view.CreateCode()
+		connect.AssertEqual(t, view.shown(), "words")
+		connect.AssertEqual(t, view.GetSnapshot().CodeOnly, true)
+		view.Later()
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, source.called(), "words")
+		view.CreateCode()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "done on")
+		connect.AssertEqual(t, source.called(), "words bind")
+		view.Close()
+	})
+}
+
+// On the free plan nothing brings the store back, so no words are shown, and "Set up" is the act itself. A code can be
+// made afterwards: it opens the store if this device loses its keys.
+func TestSidecarSetUpOfItsOwnStoreShowsNoWords(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, ownStore: true, startErr: errors.New("no route"), code: SidecarSetUpCodeOn}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro")
+		connect.AssertEqual(t, view.GetSnapshot().OwnStore, true)
+		view.NotConfirmed()
+		connect.AssertEqual(t, view.shown(), "intro presence")
+		connect.AssertEqual(t, source.called(), "")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "intro offline")
+		connect.AssertEqual(t, source.called(), "start")
+		source.set(func() { source.startErr = nil })
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "working")
+		source.set(func() { source.started = &sidecarSetUpStarted{starterId: "a-sidecar", ownStore: true} })
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, view.GetSnapshot().OwnStore, true)
+		connect.AssertEqual(t, source.called(), "start")
+		view.CreateCode()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "done on")
+		connect.AssertEqual(t, source.called(), "words bind")
+		view.Close()
+	})
+}
+
+// A device that is set up opens at the words of a code, or at the one that counts. On a new one NotConfirmed says nothing
+// before the words.
+func TestSidecarSetUpOfADeviceThatStands(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{standing: SidecarSetUpCodeNone, started: &sidecarSetUpStarted{starterId: "a-sidecar"}, code: SidecarSetUpCodeOn}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "words")
+		connect.AssertEqual(t, view.GetSnapshot().CodeOnly, true)
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "done on")
+		connect.AssertEqual(t, source.called(), "words bind")
+		view.Close()
+
+		source = &testSetUpSource{standing: SidecarSetUpCodeOn}
+		view = openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "done on")
+		view.CreateCode()
+		connect.AssertEqual(t, view.shown(), "done on")
+		connect.AssertEqual(t, source.called(), "")
+		view.Close()
+
+		source = &testSetUpSource{may: true}
+		view = openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.NotConfirmed()
+		connect.AssertEqual(t, view.shown(), "intro")
+		view.Close()
+	})
+}
+
+// A code is on only once the log says so.
+func TestSidecarSetUpSaysWhatTheLogSaysOfTheCode(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, started: &sidecarSetUpStarted{starterId: "a-sidecar"}, code: SidecarSetUpCodeOff, codeErr: sidecar.ErrSidecarActPresence}
+		view := openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "done off presence")
+		connect.AssertEqual(t, view.words(), "")
+
+		source.set(func() { source.code, source.codeErr = SidecarSetUpCodeUnknown, nil })
+		view.CreateCode()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "done unknown")
+		connect.AssertEqual(t, view.words(), testSetUpWords)
+		// the page is hidden and comes back meanwhile
+		view.Stop()
+		view.Start()
+		connect.AssertEqual(t, view.shown(), "done unknown")
+		source.set(func() { source.later = SidecarSetUpCodeOn })
+		connect.AssertEqual(t, view.shown(), "done on")
+		connect.AssertEqual(t, view.words(), "")
+		view.requireNoWordTold()
+		view.Close()
+	})
+}
+
+// The second starter hears which device was first, by the server's name for it, and its code binds nothing.
+func TestSidecarSetUpNamesTheDeviceThatWasFirst(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, started: &sidecarSetUpStarted{other: true, starterId: "their-sidecar"}}
+		view := openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "other_first")
+		connect.AssertEqual(t, source.called(), "words start")
+		connect.AssertEqual(t, view.GetSnapshot().StarterName, "")
+		connect.AssertEqual(t, view.GetSnapshot().StarterSidecarId, "their-sidecar")
+		connect.AssertEqual(t, view.words(), "")
+		source.set(func() { source.name = "Kitchen tablet" })
+		view.shown()
+		connect.AssertEqual(t, view.GetSnapshot().StarterName, "Kitchen tablet")
+		view.Close()
+	})
+}
+
+// A network that was started between the page's read and the press is another's, not a failed press.
+func TestSidecarSetUpAStartedNetworkIsNoFailure(t *testing.T) {
+	for _, err := range []error{sidecar.ErrSidecarNetworkStarted, sidecar.ErrSidecarBindingPending} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := &testSetUpSource{may: true, startErr: err, started: &sidecarSetUpStarted{other: true, starterId: "their-sidecar"}}
+			view := openTestSetUpView(t, ownerCtx, source)
+			view.shown()
+			view.SetUp()
+			view.WroteDown()
+			connect.AssertEqual(t, view.shown(), "other_first")
+			view.Close()
+		})
+	}
+}
+
+func TestSidecarSetUpAsksWhoMayFirst(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{mayErr: errors.New("no route")}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "reading")
+		connect.AssertEqual(t, view.GetSnapshot().Offline, true)
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "reading")
+		source.set(func() { source.mayErr = nil })
+		connect.AssertEqual(t, view.shown(), "owner_first")
+		connect.AssertEqual(t, view.GetSnapshot().Offline, false)
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "owner_first")
+		connect.AssertEqual(t, source.called(), "")
+		view.Close()
+
+		source = &testSetUpSource{mayErr: ErrNetworkCredentialRequired}
+		view = openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		connect.AssertEqual(t, source.called(), "")
+		view.Close()
+	})
+}
+
+// A pass that was cut goes on without another act, and its lost words are not called on.
+func TestSidecarSetUpGoesOnAfterACut(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{startId: SidecarNetworkStartAsked, may: true}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "working")
+		view.SetOffline(true)
+		connect.AssertEqual(t, view.shown(), "working")
+		connect.AssertEqual(t, view.GetSnapshot().Offline, true)
+		view.SetOffline(false)
+		source.set(func() { source.started = &sidecarSetUpStarted{starterId: "a-sidecar"} })
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, source.called(), "ask")
+		view.Close()
+	})
+}
+
+// Leaving clears the words, and so does another sign-in.
+func TestSidecarSetUpClearsTheWordsAsThePageGoes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true}
+		view := openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.shown()
+		words := view.current().words
+		view.Close()
+		sidecarViewSettle()
+		connect.AssertEqual(t, words.text(), "")
+
+		view = openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.shown()
+		words = view.current().words
+		view.member.leave()
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "reading")
+		connect.AssertEqual(t, words.text(), "")
+		connect.AssertEqual(t, view.words(), "")
+		connect.AssertEqual(t, strings.Contains(source.called(), "start"), false)
+		view.Close()
+	})
+}

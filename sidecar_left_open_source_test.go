@@ -33,10 +33,10 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 	unverified.Unverified = true
 	dropped := row("dropped", "work", "stash", "dropped")
 	dropped.ClosedMillis, dropped.RestoreUntilMillis, dropped.Evidence = 9, 90, "dropped"
-	review := &sidecar.ThreadReview{Questions: 2, Work: 4, Amber: true, Digest: &sidecar.ThreadDigest{Id: "notice"}, Groups: []sidecar.ThreadReviewGroup{
+	review := &sidecar.ThreadReview{Questions: 2, Work: 5, Amber: true, Digest: &sidecar.ThreadDigest{Id: "notice"}, Groups: []sidecar.ThreadReviewGroup{
 		{Kind: "waiting", Name: "Waiting on you", Rows: []*sidecar.ThreadReviewRow{live, private}},
 		{Kind: "repository", Name: "Program 1 · app", Repository: "app", ProgramId: "p1", Rows: []*sidecar.ThreadReviewRow{
-			row("work", "work", "gone unmerged", "gone unmerged"), row("pull", "work", "pull request", "open"), row("draft", "work", "editor draft", "open"), unverified, row("busy", "work", "unmerged", "finishing"),
+			row("work", "work", "gone unmerged", "gone unmerged"), row("pull", "work", "pull request", "open"), row("change", "work", "change", "open"), row("draft", "work", "editor draft", "open"), unverified, row("busy", "work", "unmerged", "finishing"),
 		}},
 		{Kind: "backlog", Name: "1 found from before today", Backlog: "/src", Rows: []*sidecar.ThreadReviewRow{row("old", "work", "stash", "open")}},
 		{Kind: "dropped", Name: "Dropped", Rows: []*sidecar.ThreadReviewRow{dropped}},
@@ -61,6 +61,7 @@ func TestSidecarLeftOpenAnswerOfTheCore(t *testing.T) {
 		{"private", "", SidecarLeftOpenPagePrivacy},
 		{"work", "finish drop", ""},
 		{"pull", "drop", ""},
+		{"change", "drop", ""},
 		{"draft", "", SidecarLeftOpenPageEditor},
 		{"unverified", "", ""},
 		{"busy", "", ""},

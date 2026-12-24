@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The bot's harness as a test says it, counting what is asked. Safe for concurrent use.
@@ -180,14 +182,18 @@ func testBotRunAgent(agentId string, running bool) *sidecarBotRunAgent {
 	}
 }
 
+func testBotRunListed(provider string, efforts ...sidecar.InferEffort) *sidecar.InferModelsEntry {
+	return &sidecar.InferModelsEntry{Provider: provider, Efforts: efforts}
+}
+
 func testBotRunModels() *sidecarBotRunModels {
 	return &sidecarBotRunModels{
 		entries: []*sidecarBotRunModelEntry{
-			{name: "engy-glm-5.2-off", names: []string{"engy-glm-5.2-off", "engy-glm-5.2-high", "engy-glm-5.2"}, provider: "engy", efforts: []string{"off", "high"}, seen: SidecarBotModelSeenProvider, usable: true},
-			{name: "tinfoil-gpt-oss-120b-high", names: []string{"tinfoil-gpt-oss-120b-high"}, provider: "tinfoil", efforts: []string{"high"}, seen: SidecarBotModelSeenTee, usable: true},
+			{name: "engy-glm-5.2-off", names: []string{"engy-glm-5.2-off", "engy-glm-5.2-high", "engy-glm-5.2"}, listed: testBotRunListed("engy", "off", "high"), seen: SidecarBotModelSeenProvider, usable: true},
+			{name: "tinfoil-gpt-oss-120b-high", names: []string{"tinfoil-gpt-oss-120b-high"}, listed: testBotRunListed("tinfoil", "high"), seen: SidecarBotModelSeenTee, usable: true},
 			{name: "qwen-4b", names: []string{"qwen-4b"}, seen: SidecarBotModelSeenDevice, usable: true, ready: true},
 			{name: "harness/claude/opus", names: []string{"harness/claude/opus"}, attached: true, usable: true},
-			{name: "engy-old", names: []string{"engy-old"}, provider: "engy", seen: SidecarBotModelSeenProvider},
+			{name: "engy-old", names: []string{"engy-old"}, listed: testBotRunListed("engy"), seen: SidecarBotModelSeenProvider},
 		},
 		picks:       map[string]string{"chat": "engy-glm-5.2-off", "build": "engy-glm-5.2-high+mentor:tinfoil-gpt-oss-120b-high"},
 		recommended: "qwen-4b",
@@ -282,12 +288,12 @@ func TestSidecarBotRunOpensAndFillsItsPills(t *testing.T) {
 			!snapshot.HasBalance || snapshot.BalanceNanoUsd != 12_400_000_000 {
 			t.Fatalf("it is %+v", *snapshot)
 		}
-		if model := snapshot.Model; model.Name != "engy-glm-5.2-off" || model.ShortName != "glm-5.2" || model.Seen != SidecarBotModelSeenProvider || model.HoldReason != "" {
+		if model := snapshot.Model; model.Name != "engy-glm-5.2-off" || model.ShortName != "GLM-5.2" || model.Seen != SidecarBotModelSeenProvider || model.HoldReason != "" {
 			t.Fatalf("the model is %+v", *model)
 		}
 		// a pair is shown by the model that works
 		screen.SetTask("build")
-		if model := screen.asked("models").Model; model.Name != "engy-glm-5.2-high" || model.ShortName != "glm-5.2" {
+		if model := screen.asked("models").Model; model.Name != "engy-glm-5.2-high" || model.ShortName != "GLM-5.2" {
 			t.Fatalf("for a build it is %+v", *model)
 		}
 	})
@@ -370,6 +376,18 @@ func TestSidecarBotRunKeepsWhatWasNotTaken(t *testing.T) {
 		screen.SetDraft("hello there")
 		if snapshot := screen.asked(""); snapshot.Notice != nil {
 			t.Fatalf("after an edit it still says %q", testBotNotice(snapshot))
+		}
+		// a cause that the apps have words for has an id: what the core says is for a log
+		for failedId, err := range map[string]error{
+			SidecarBotFailedNotReady: fmt.Errorf("%w: no config follower", sidecar.ErrHarnessConfigUnavailable),
+			SidecarBotFailedNoVault:  sidecar.ErrHarnessConfigNoVault,
+			"":                       errors.New("no credit"),
+		} {
+			screen.source.set(func(source *testBotRunSource) { source.errs["start"] = err })
+			screen.Send()
+			if snapshot := screen.now(); snapshot.Notice == nil || snapshot.Notice.Id != SidecarBotNoticeSendFailed || snapshot.Notice.FailedId != failedId || snapshot.Draft != "hello there" {
+				t.Fatalf("%v is said as %+v", err, snapshot.Notice)
+			}
 		}
 		screen.source.set(func(source *testBotRunSource) { source.errs["start"] = &sidecarReadError{offline: true} })
 		screen.Send()
@@ -554,7 +572,7 @@ func TestSidecarBotRunCompacts(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		screen := openTestBotRun(t, ownerCtx, func(source *testBotRunSource) {
 			source.agentList = []*sidecarBotRunAgent{testBotRunAgent("a", true)}
-			source.errs["compact"] = errors.New("nothing to cut")
+			source.errs["compact"] = sidecar.ErrHarnessNothingToCompact
 			source.delay = time.Second
 		})
 		screen.SetAgent("a")
@@ -573,7 +591,7 @@ func TestSidecarBotRunCompacts(t *testing.T) {
 		if compact := screen.app.read().Compact; compact.State != SidecarBotCompactCompacting {
 			t.Fatalf("it is %+v", *compact)
 		}
-		if compact := screen.asked(`compact a "the plan", agents`).Compact; compact.State != SidecarBotCompactReady || !compact.Failed || compact.FailedText != "nothing to cut" {
+		if compact := screen.asked(`compact a "the plan", agents`).Compact; compact.State != SidecarBotCompactReady || !compact.Failed || compact.FailedId != SidecarBotFailedNothingToCompact {
 			t.Fatalf("it is %+v", *compact)
 		}
 		screen.source.set(func(source *testBotRunSource) { delete(source.errs, "compact") })

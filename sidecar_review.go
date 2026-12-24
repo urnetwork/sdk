@@ -36,7 +36,8 @@ const (
 	SidecarReviewStageDone    = "done"
 )
 
-// What went wrong last (SidecarReview.Problem), "" for nothing.
+// What went wrong last (SidecarReview.Problem), "" for nothing. An act that takes the
+// browser's key can also say SidecarSaveNoKey or SidecarSaveNotConfirmed.
 const (
 	// the core gave no review of the form, or one that is not of it
 	SidecarReviewProblemRefused = "refused"
@@ -381,6 +382,9 @@ func (self *sidecarReviewer[S, R]) ask() {
 }
 
 func sidecarReviewProblem(err error, problem string) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var readError *sidecarReadError
 	switch {
 	case errors.Is(err, errSidecarReviewExpired):

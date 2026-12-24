@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A remote-mode Sidecar's search (§18.7's control row, §5.8, §16.10's wire row; SDK-M10-01): Search, GetStatus and
 // SetPolicy forward to `ur daemon`'s control mode, so the desktop app uses the daemon's cache and policy. It never asks
