@@ -252,7 +252,7 @@ func (self *testMailLooseVault) putLogin(ctx context.Context, change *sidecarDes
 	})
 }
 
-func openTestMailLogins(ctx context.Context, key string) (*testMailLooseVault, *SidecarMailCategoryViewController) {
+func openTestMailLogins(t *testing.T, ctx context.Context, key string) (*testMailLooseVault, *SidecarMailCategoryViewController) {
 	vault := &testMailLooseVault{testMailVault: newTestMailVault()}
 	vault.do(func() {
 		vault.book = testMailOffBook(testLogins()...)
@@ -261,6 +261,9 @@ func openTestMailLogins(ctx context.Context, key string) (*testMailLooseVault, *
 	desk := newSidecarMailDesk(ctx, vault, defaultSidecarMailDeskSettings())
 	category := newSidecarMailCategoryViewController(ctx, vault, desk, defaultSidecarMailCategorySettings())
 	category.ShowCategory(key)
+	if now := category.GetSnapshot(); now.Name != "" {
+		t.Errorf("before it is read the page is called %q", now.Name)
+	}
 	category.Start()
 	sidecarViewSettle()
 	return vault, category
@@ -268,7 +271,7 @@ func openTestMailLogins(ctx context.Context, key string) (*testMailLooseVault, *
 
 func TestMailCategoryOpensALoginWithMailOff(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
-		vault, category := openTestMailLogins(ctx, sidecarMailLoginKey+testLoginBank)
+		vault, category := openTestMailLogins(t, ctx, sidecarMailLoginKey+testLoginBank)
 		defer category.Close()
 		now := category.GetSnapshot()
 		if now.Read.State != SidecarReadContent || now.State != SidecarMailCategoryLogins || now.Name != "bank" || now.LoginCount != 1 || now.Logins.Len() != 1 {
@@ -298,7 +301,8 @@ func TestMailCategoryOpensALoginWithMailOff(t *testing.T) {
 		vault.do(func() { vault.book = testMailOffBook(testLogins()[1:]...) })
 		vault.tell(true)
 		sidecarViewSettle()
-		if now = category.GetSnapshot(); now.Read.State != SidecarReadEmpty || now.Reveal != nil || now.Logins.Len() != 0 {
+		if now = category.GetSnapshot(); now.Read.State != SidecarReadEmpty || now.Reveal != nil || now.Logins.Len() != 0 ||
+			now.Name != "" || now.State != SidecarMailCategoryLogins {
 			t.Errorf("a login that is gone shows %+v, read %+v", now, now.Read)
 		}
 		// and a vault that can't be read is not a login that is gone
@@ -318,7 +322,7 @@ func TestMailCategoryOpensALoginWithMailOff(t *testing.T) {
 // then has.
 func TestMailCategoryKeepsALoginAsMailComesOn(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
-		vault, category := openTestMailLogins(ctx, sidecarMailLoginKey+testLoginBank)
+		vault, category := openTestMailLogins(t, ctx, sidecarMailLoginKey+testLoginBank)
 		defer category.Close()
 		vault.do(func() {
 			vault.book = testMailBook()
@@ -334,7 +338,7 @@ func TestMailCategoryKeepsALoginAsMailComesOn(t *testing.T) {
 
 func TestMailCategoryAddsALoginWithNoAddress(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
-		vault, category := openTestMailLogins(ctx, sidecarMailLoginsKey)
+		vault, category := openTestMailLogins(t, ctx, sidecarMailLoginsKey)
 		defer category.Close()
 		now := category.GetSnapshot()
 		if now.State != SidecarMailCategoryLogins || now.Name != "" || now.LoginCount != 3 || !now.CanAddLogin || now.CanManage {
