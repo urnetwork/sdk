@@ -97,8 +97,10 @@ func (self *sidecarMailListRequest) parse() (*sidecar.MailInboxSelect, *sidecar.
 // Mail's status as the inbox shows it: mail's own, this device's receiver's and whether a mail indexer stands, with
 // §15.6's prompt while none does (MailClient.Status). Names no host or key.
 type sidecarMailStatus struct {
-	// Mail is on for the network.
-	Enabled bool `json:"enabled"`
+	// Mail is on for the network, and whether the network's own word on it was read: without that, off is no more than
+	// that this device does not know of it.
+	Enabled      bool `json:"enabled"`
+	NetworkKnown bool `json:"-"`
 	// The network is at or past its storage limit, so its receivers defer mail (§20.7); false where it was not read.
 	StorageFull bool `json:"storage_full,omitempty"`
 	// This device runs a receiver, which on an app host listens only while the app is open; it holds a registration;
@@ -303,6 +305,7 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 		ReceiverProblem: sidecarMailReceiverProblem(&status.Receiver), MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
 	}
 	if status.Network != nil {
+		bound.NetworkKnown = true
 		bound.StorageFull = status.Network.StorageFull
 	}
 	return bound, nil
@@ -393,6 +396,7 @@ type sidecarControlMailFlagsParams struct {
 // mail.status's reply, the fields the inbox shows of ur mail status's.
 type sidecarControlMailStatusReply struct {
 	Enabled          bool   `json:"enabled"`
+	NetworkKnown     bool   `json:"network_known"`
 	StorageFull      bool   `json:"storage_full,omitempty"`
 	Receiving        bool   `json:"receiving"`
 	Listening        bool   `json:"listening"`
@@ -583,7 +587,7 @@ func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailS
 		return nil, sidecarMailRemoteErr(err, "read mail's status through its daemon")
 	}
 	return &sidecarMailStatus{
-		Enabled: reply.Enabled, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
+		Enabled: reply.Enabled, NetworkKnown: reply.NetworkKnown, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
 		ReceiverProblem: reply.Problem, MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt,
 	}, nil
 }
