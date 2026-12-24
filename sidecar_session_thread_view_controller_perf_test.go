@@ -202,8 +202,9 @@ func TestSidecarThreadLongOutputCost(t *testing.T) {
 		if len(app.holder.rows) != 3 || 128*1024 < thread.partByteCount {
 			t.Errorf("%d rows took %d B of the output", len(app.holder.rows), thread.partByteCount)
 		}
-		app.ReadOutput(app.holder.rows[2].Key, 5*1024*1024)
+		// before the read, which counts on another goroutine
 		read := thread.partByteCount
+		app.ReadOutput(app.holder.rows[2].Key, 5*1024*1024)
 		sidecarViewSettle()
 		if output := app.GetSnapshot().Output; output.State != SidecarReadContent || 64*1024 < thread.partByteCount-read {
 			t.Errorf("a range is %s and took %d B", output.State, thread.partByteCount-read)
