@@ -301,6 +301,59 @@ func (self *sidecarComputeEarlier) pageOpen(now time.Time) bool {
 	return self.page && (self.expiresMillis <= 0 || now.UnixMilli() < self.expiresMillis)
 }
 
+// Whether the payment was made, or may have been, and is still looked for: the
+// button only checks for it.
+func (self *sidecarComputePlansState) looksForPayment() bool {
+	switch self.purchase.state {
+	case SidecarComputePurchaseStorePending, SidecarComputePurchaseCrediting:
+		return true
+	case SidecarComputePurchaseBrowser:
+		// the page is gone, and whether it was paid is still to be read
+		return self.expired
+	}
+	return self.purchase.unsettled()
+}
+
+// Whether the open sheet tells of the payment and of nothing to choose or buy
+// beside it: while it is looked for, and once it went through. Somebody who has
+// just paid is not asked to choose again.
+func (self *sidecarComputePlansState) paymentOnly() bool {
+	switch self.sheet {
+	case SidecarComputeSheetPlans, SidecarComputeSheetUpgrade, SidecarComputeSheetCredits:
+		return self.looksForPayment() || self.purchase.state == SidecarComputePurchaseDone
+	}
+	return false
+}
+
+// Whether the plan, the amount and the method stay as they are for now.
+func (self *sidecarComputePlansState) choiceHeld() bool {
+	return self.purchase.running() || self.looksForPayment() || self.paymentOnly()
+}
+
+// Has the sheet that opens tell of the payment that is still looked for, as the
+// person chose it, whatever opened the sheet. Whether there is one. Called in a
+// change.
+func (self *sidecarComputePlansState) openPayment() bool {
+	if !self.looksForPayment() {
+		return false
+	}
+	purchase := &self.purchase
+	self.sheet = SidecarComputeSheetPlans
+	if purchase.credits != 0 {
+		self.sheet = SidecarComputeSheetCredits
+		if purchase.method != "" {
+			self.method = purchase.method
+		}
+		self.setCredits(purchase.credits)
+	}
+	self.chosen = purchase.plan
+	// it isn't what a refusal asked for, so closing it silences no later one
+	self.prompted = false
+	self.raiseCap = false
+	self.storage = nil
+	return true
+}
+
 // Keeps looking for the payment, when anything can still be heard of it.
 func (self *sidecarComputePlansState) keepEarlier() {
 	purchase := &self.purchase

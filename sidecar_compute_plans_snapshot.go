@@ -72,6 +72,12 @@ type SidecarComputePlansSnapshot struct {
 	Button *SidecarComputeButton `json:"button"`
 	// The last payment, also while no sheet is open.
 	Purchase *SidecarComputePurchase `json:"purchase"`
+	// The sheet tells of the payment alone: the plan or the credits it is for and
+	// what became of it, with no plan, amount or method to choose, nothing to
+	// compare and no way to another sheet. It is so from when the payment is
+	// looked for until the sheet closes or PayAgain, and Choose, SetCredits and
+	// SetMethod do nothing until then.
+	PaymentOnly bool `json:"payment_only"`
 
 	// Credits to buy, in dollars, and what is on sale with the method.
 	Credits        int64 `json:"credits"`
@@ -496,6 +502,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 			LimitCredits: purchase.limitCredits, LimitMillis: purchase.limitMillis, CheckErrorId: self.checkErrorId,
 			AgainMillis: self.againMillis, CanPayAgain: purchase.canPayAgain(), PageOpen: purchase.pageOpen,
 		},
+		PaymentOnly:    self.paymentOnly(),
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,
 		CreditsMethod:  self.method,

@@ -627,6 +627,7 @@ func (self *SidecarComputePlansViewController) open(sheet string, action string,
 		state.action = action
 		state.chosen = plan
 		state.resolving = true
+		state.openPayment()
 		self.resolve(state)
 	})
 	self.refresh(false)
@@ -641,6 +642,9 @@ func (self *SidecarComputePlansViewController) resolve(state *sidecarComputePlan
 		return
 	}
 	state.resolving = false
+	if state.openPayment() {
+		return
+	}
 	prompt := self.source.prompt(catalog, state.build, state.action, true)
 	switch {
 	case !catalog.mayBuy:
@@ -680,11 +684,12 @@ func (self *sidecarComputeCatalog) suggested(build sidecarComputeBuild, named st
 	return self.currentPlan()
 }
 
-// Chooses a plan of the sheet.
+// Chooses a plan of the sheet. Nothing while a payment is looked for or was just
+// made, as with SetCredits and SetMethod.
 func (self *SidecarComputePlansViewController) Choose(plan string) {
 	self.do(func() {
 		self.change(func(state *sidecarComputePlansState) {
-			if state.purchase.running() || state.catalog == nil {
+			if state.choiceHeld() || state.catalog == nil {
 				return
 			}
 			if chosen := state.catalog.plan(plan); chosen == nil || chosen.tier == "" {
@@ -704,7 +709,7 @@ func (self *SidecarComputePlansViewController) Choose(plan string) {
 func (self *SidecarComputePlansViewController) SetCredits(credits int64) {
 	self.do(func() {
 		self.change(func(state *sidecarComputePlansState) {
-			if state.purchase.running() {
+			if state.choiceHeld() {
 				return
 			}
 			state.creditsLowered = false
@@ -719,7 +724,7 @@ func (self *SidecarComputePlansViewController) SetCredits(credits int64) {
 func (self *SidecarComputePlansViewController) SetMethod(method string) {
 	self.do(func() {
 		self.change(func(state *sidecarComputePlansState) {
-			if state.purchase.running() || method != sidecarComputeMethodCard && !slices.Contains(sidecarComputeCoins, method) {
+			if state.choiceHeld() || method != sidecarComputeMethodCard && !slices.Contains(sidecarComputeCoins, method) {
 				return
 			}
 			credits := state.credits
@@ -1178,6 +1183,7 @@ func (self *SidecarComputePlansViewController) needed(action string) {
 				// what the file costs stays beside what would pay for it
 				state.storage = storage
 			}
+			state.openPayment()
 		})
 		self.readStore(false)
 	})
