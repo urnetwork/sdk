@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -242,6 +243,20 @@ func TestSidecarDaemonLookCrossesASignIn(t *testing.T) {
 	first := newTestingSidecarMember()
 	test := newTestingSidecarTeam(t, first, first)
 	test.daemon.set("online", "", 1)
+	// with a ur of the app's own, so that there is a switch
+	test.host.install(nil)
+	answer := make(chan struct{})
+	defer close(answer)
+	test.daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodBackground:
+			return map[string]any{"state": SidecarDaemonBackgroundOff}, nil, true
+		case sidecarControlMethodBackgroundSet:
+			<-answer
+			return map[string]any{"state": SidecarDaemonBackgroundOn}, nil, true
+		}
+		return testingEmptyEvents(request)
+	}
 	test.daemon.start()
 	defer test.hold.Close()
 	look := test.hold.look()
@@ -255,6 +270,11 @@ func TestSidecarDaemonLookCrossesASignIn(t *testing.T) {
 	test.signIn(newTestingSidecarMember())
 	if test.hold.GetSidecar() != nil {
 		t.Fatal("handed to the next person")
+	}
+	// the switch is still on show, and moves for the first person alone
+	test.hold.SetBackground(true)
+	if snapshot := test.hold.GetSnapshot(); snapshot.Background != SidecarDaemonBackgroundOff || snapshot.Busy != "" {
+		t.Fatalf("the next person's press reached the first one's daemon: %+v", snapshot)
 	}
 	if !test.hold.detachOther() || test.hold.detachOther() {
 		t.Fatal("the hold did not end once")
@@ -275,6 +295,85 @@ func TestSidecarDaemonLookCrossesASignIn(t *testing.T) {
 	case <-look.attached.owner.ctx.Done():
 	case <-time.After(testSidecarTimeout):
 		t.Fatal("its Sidecar stayed open")
+	}
+
+	// the first one's change of the switch still runs when the next one signs in, who reads only that something does
+	test.signIn(first)
+	test.hold.apply(test.hold.look())
+	test.hold.SetBackground(true)
+	if snapshot := test.hold.GetSnapshot(); snapshot.Busy != SidecarDaemonActionBackground {
+		t.Fatalf("the first one's press: %+v", snapshot)
+	}
+	test.signIn(newTestingSidecarMember())
+	test.hold.forgetOtherAction()
+	if snapshot := test.hold.GetSnapshot(); snapshot.Busy != SidecarDaemonBusyOther {
+		t.Fatalf("on the next one's page: %+v", snapshot)
+	}
+}
+
+// What became of a press is told to who pressed: not to the next person when it ends after the sign-in changed, nor when
+// it ended before.
+func TestSidecarDaemonActionErrorOfAnotherPerson(t *testing.T) {
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	test := newTestingSidecarDaemon(t, device.api, nil)
+	defer test.close()
+	daemon.networkId = test.daemon.networkId
+	asked, answer := make(chan struct{}, 2), make(chan struct{})
+	release := sync.OnceFunc(func() { close(answer) })
+	defer release()
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecar.DaemonMethodPair {
+			return nil, nil, false
+		}
+		asked <- struct{}{}
+		<-answer
+		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no"}, true
+	}
+	test.hold.dial = sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)
+	daemon.start()
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	test.hold.Pair()
+	select {
+	case <-asked:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("no pairing reached the daemon")
+	}
+	next := newTestingSidecarMember()
+	test.signIn(next)
+	snapshot := test.until("the next person's page", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.Busy != SidecarDaemonActionPair })
+	if snapshot.Busy != SidecarDaemonBusyOther {
+		t.Fatalf("while the first one's pairing runs: %+v", snapshot)
+	}
+	test.hold.Pair()
+	release()
+	snapshot = test.until("the end of the first one's pairing", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.Busy == "" })
+	if snapshot.ActionError != "" {
+		t.Fatalf("the next person reads what became of it: %+v", snapshot)
+	}
+
+	// the next person's own
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+	test.hold.Pair()
+	test.until("the refusal", func(snapshot *SidecarDaemonSnapshot) bool {
+		return snapshot.ActionError == SidecarDaemonErrorPairRefused
+	})
+	// a new token of the same person's takes nothing away
+	test.signIn(next)
+	test.hold.forgetOtherAction()
+	if snapshot := test.hold.GetSnapshot(); snapshot.ActionError != SidecarDaemonErrorPairRefused {
+		t.Fatalf("after the same person's new token: %+v", snapshot)
+	}
+	test.signIn(newTestingSidecarMember())
+	test.until("a page without it", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.ActionError == "" })
+
+	// a press whose person signed out before it began sets nothing up for who is signed in now
+	test.api.SetByJwt(device.deviceToken)
+	minted := len(device.minted())
+	person, _ := sidecarPersonOf(testingSidecarPersonToken(t, connect.Id(test.daemon.networkId), NewId(), next))
+	if errorId := test.hold.pair(t.Context(), person); errorId != SidecarDaemonErrorPairRefused || len(device.minted()) != minted {
+		t.Fatalf("a press of another person's: %q, %d clients", errorId, len(device.minted())-minted)
 	}
 }
 

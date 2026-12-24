@@ -199,6 +199,7 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		// one read of all three, since they move together
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
+		core.closed = local.Closed()
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
 	core.logUnread = self.owner.logUnread()

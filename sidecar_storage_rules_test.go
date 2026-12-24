@@ -196,10 +196,58 @@ func TestSidecarStorageSync(t *testing.T) {
 		"this one holds it":     testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderThis, status.QueuedCount = true, 3 }),
 		"an island":             testStorageStatus(SidecarStorageStoreIsland, queued),
 		"hosted":                testStorageStatus(SidecarStorageStoreHosted, queued),
+		// this device moves to that store and has no connection to it yet
+		"it moves":             testNetworkStatus(func(status *SidecarStorageStatus) { status.Switching, status.QueuedCount = true, 3 }),
+		"it moves, no queue":   testNetworkStatus(func(status *SidecarStorageStatus) { status.Switching = true }),
+		"its move has to wait": testNetworkStatus(func(status *SidecarStorageStatus) { status.Switching, status.SwitchingWaits = true, true }),
 	} {
 		if sync := sidecarStorageSyncOf(status); sync != nil {
 			t.Errorf("%s: %+v", name, *sync)
 		}
+	}
+	// changes for a store that answers wait as ever
+	waiting := func(status *SidecarStorageStatus) {
+		status.Switching, status.HolderReachable, status.QueuedCount = true, true, 3
+	}
+	if sync := sidecarStorageSyncOf(testNetworkStatus(waiting)); sync == nil || sync.StateId != SidecarStorageSyncWaiting {
+		t.Errorf("while it moves, with the store there: %+v", sync)
+	}
+}
+
+func TestSidecarStorageMoving(t *testing.T) {
+	for name, test := range map[string]struct {
+		change func(status *SidecarStorageStatus)
+		moving SidecarStorageMoving
+	}{
+		"it moves": {
+			func(status *SidecarStorageStatus) { status.Switching = true },
+			SidecarStorageMoving{StateId: "storage_moving"},
+		},
+		"the last writes are answered first": {
+			func(status *SidecarStorageStatus) { status.Switching, status.FinishingWrites = true, true },
+			SidecarStorageMoving{StateId: "storage_finishing_writes"},
+		},
+		"the store's device is away": {
+			func(status *SidecarStorageStatus) {
+				status.Switching, status.SwitchingWaits, status.FinishingWrites, status.Holder = true, true, true, " \u202efixture\u202c\nholder\u2069 "
+			},
+			SidecarStorageMoving{StateId: "storage_moving_waits", HolderName: "fixture holder"},
+		},
+		"and has no name": {
+			func(status *SidecarStorageStatus) {
+				status.Switching, status.SwitchingWaits, status.Holder = true, true, " \t "
+			},
+			SidecarStorageMoving{StateId: "storage_moving_waits_unnamed"},
+		},
+	} {
+		if moving := sidecarStorageMovingOf(testNetworkStatus(test.change)); moving == nil || *moving != test.moving {
+			t.Errorf("%s: %+v", name, moving)
+		}
+	}
+	// a wait of a move that is over says nothing
+	over := testNetworkStatus(func(status *SidecarStorageStatus) { status.SwitchingWaits, status.FinishingWrites = true, true })
+	if moving := sidecarStorageMovingOf(over); moving != nil || sidecarStorageMovingOf(nil) != nil {
+		t.Errorf("with no move: %+v", moving)
 	}
 }
 
