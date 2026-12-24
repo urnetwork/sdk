@@ -47,6 +47,8 @@ const (
 type sidecarProgramSource interface {
 	sidecarViewMember
 	page(ctx context.Context) ([]byte, error)
+	// the sidecar's id of the device in hand, "" for none yet
+	deviceId() string
 	// tells of each status of the program, and of each change of it that is no
 	// status
 	follow(changed func(), heard func(encoded []byte)) (Sub, error)
@@ -501,6 +503,9 @@ func (self *SidecarProgramViewController) ask(asked bool) {
 		page := newSidecarProgramPage(encoded, self.programId, time.Now())
 		if page == nil {
 			return nil, &sidecarReadError{}
+		}
+		if page.Times != nil {
+			page.Times.OnThisDevice = page.Times.runner != "" && page.Times.runner == self.source.deviceId()
 		}
 		return page, nil
 	}, func(page *SidecarProgramPage, err error) {

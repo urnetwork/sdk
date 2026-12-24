@@ -87,6 +87,8 @@ type testProgramSource struct {
 	followed bool
 	heard    func(encoded []byte)
 	changed  func()
+	// the device in hand
+	device string
 	// "Tell me when it finishes", and a core that doesn't have it
 	notifiesNow bool
 	notifiesErr error
@@ -149,6 +151,12 @@ func (self *testProgramSource) page(ctx context.Context) ([]byte, error) {
 		return nil, self.pageErr
 	}
 	return json.Marshal(self.pageNow)
+}
+
+func (self *testProgramSource) deviceId() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.device
 }
 
 func (self *testProgramSource) follow(changed func(), heard func(encoded []byte)) (Sub, error) {
@@ -430,6 +438,35 @@ func TestProgramSavingIsOfTheScheduleShown(t *testing.T) {
 			t.Errorf("%s: %d was shown", name, amount)
 		}
 	}
+}
+
+// A page says that its schedule runs on the device in hand, once that device's own
+// id is known and while the schedule names it.
+func TestProgramPageSaysThatItsScheduleRunsHere(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProgramSource()
+		runner := func(id string) {
+			source.set(func(source *testProgramSource) {
+				source.pageNow["schedule"] = map[string]any{
+					"schedule_id": testProgramId(8), "program_id": testProgramId(1), "runner": id,
+					"state": "active", "zone": "UTC", "trigger": "daily 07:00", "paused": false,
+				}
+			})
+		}
+		runner(testProgramId(30))
+		app := newTestProgramApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		connect.AssertEqual(t, false, app.settle().Page.Times.OnThisDevice)
+
+		source.set(func(source *testProgramSource) { source.device = testProgramId(30) })
+		app.vc.Refresh()
+		connect.AssertEqual(t, true, app.settle().Page.Times.OnThisDevice)
+
+		runner(testProgramId(31))
+		app.vc.Refresh()
+		connect.AssertEqual(t, false, app.settle().Page.Times.OnThisDevice)
+	})
 }
 
 // Each act is made once, one at a time, about what was shown, and is over when
