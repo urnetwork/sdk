@@ -510,6 +510,17 @@ func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (s
 // the can't-reach rule (cant_reach.go), for which an answer ends a run of
 // failures.
 
+// The context a request that carries byJwt goes out with. No route of api's redirects a call, and net/http hands a
+// redirect's target on the same host name, whatever its port, the bearer, and a 307 or 308 the body too: so nothing
+// that carries the network credential follows one.
+func (self *Api) credentialContext(ctx context.Context, byJwt string) context.Context {
+	ctx = self.clientInfoContext(ctx)
+	if isNetworkCredential(byJwt) {
+		ctx = connect.WithHttpRedirectsDisabled(ctx)
+	}
+	return ctx
+}
+
 // An invocation-bound request supplies its credential generation so dispatch
 // cannot attribute its rejection to a later sign-in with equal token bytes.
 func (self *Api) getHttpPostRaw(expectedNetworkGeneration ...uint64) connect.HttpPostRawFunction {
@@ -534,7 +545,7 @@ func (self *Api) getHttpPostRawWithAdmission(admit func(context.Context) error, 
 		if 0 < len(expectedNetworkGeneration) && target.generation != expectedNetworkGeneration[0] {
 			tracked = false
 		}
-		ctx = self.clientInfoContext(ctx)
+		ctx = self.credentialContext(ctx, byJwt)
 		var result []byte
 		var requestErr error
 		if admit != nil {
@@ -579,7 +590,7 @@ func (self *Api) getHttpGetRawWithAdmission(admit func(context.Context) error, e
 		if 0 < len(expectedNetworkGeneration) && target.generation != expectedNetworkGeneration[0] {
 			tracked = false
 		}
-		ctx = self.clientInfoContext(ctx)
+		ctx = self.credentialContext(ctx, byJwt)
 		var result []byte
 		var requestErr error
 		if admit != nil {
@@ -610,7 +621,7 @@ func (self *Api) getHttpPostStreamRaw() connect.HttpPostStreamRawFunction {
 			return nil, err
 		}
 		target, tracked := self.networkRequestTarget(byJwt)
-		ctx = self.clientInfoContext(ctx)
+		ctx = self.credentialContext(ctx, byJwt)
 		result, requestErr := httpPostStreamRaw(ctx, requestUrl, body, byJwt)
 		noteCantReachApiResult(requestErr)
 		if tracked && ConfirmedClientRefreshRejection(requestErr) {
