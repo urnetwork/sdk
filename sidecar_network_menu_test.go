@@ -200,6 +200,7 @@ func TestNetworkMenuDesktopRestoredDevice(t *testing.T) {
 	}
 	account, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
 		"network_id": networkId.String(),
+		"user_id":    credentialTestUserId,
 	}).SignedString([]byte("synthetic-network-menu-key"))
 	if err != nil {
 		t.Fatal(err)
@@ -219,6 +220,14 @@ func TestNetworkMenuDesktopRestoredDevice(t *testing.T) {
 	}
 	if _, ok := desktopClientId(account, local); ok {
 		t.Fatal("matched a different network")
+	}
+	// another member of the team left their client here
+	other := testingSidecarPersonToken(t, networkId, clientId, testingSidecarMember{userId: NewId(), memberId: NewId()})
+	if err := local.SetByClientJwt(other); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := desktopClientId(account, local); ok {
+		t.Fatal("matched another person's client")
 	}
 }
 

@@ -105,7 +105,9 @@ const (
 	SidecarShellRowExtenders          = "extenders"
 	SidecarShellRowCheckIp            = "check_ip"
 	SidecarShellRowReview             = "review"
-	SidecarShellRowSurvey             = "survey"
+	// a desktop app's switch, not a page (SidecarDaemon.SetBackground): only while the daemon's snapshot has a Background
+	SidecarShellRowKeepRunning = "keep_running"
+	SidecarShellRowSurvey      = "survey"
 )
 
 // The titled groups of Settings' rows; "" for a row that stands alone.
@@ -116,6 +118,8 @@ const (
 	SidecarShellGroupAgents    = "agents"
 	// what the phones' and the Mac's Account held before the five tabs. It has no title
 	SidecarShellGroupMore = "more"
+	// the desktop apps' System group, which holds "Launch URnetwork on system startup" too
+	SidecarShellGroupSystem = "system"
 )
 
 // An area's state (Areas; sidecar_areas.go).
@@ -386,7 +390,7 @@ func (self sidecarShellGate) accountRows() []sidecarShellRow {
 }
 
 // Settings' rows: the sidecar's while the shell is open, with those that Account's short list has no place for and the
-// survey, whose tab the conversation took. An app leaves out a row it has no page for.
+// survey, whose tab the conversation took. An app leaves out a row it has no page or switch for.
 func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 	if !self.open() {
 		return nil
@@ -412,6 +416,7 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowExtenders, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowCheckIp, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowReview, groupId: SidecarShellGroupMore},
+		{id: SidecarShellRowKeepRunning, groupId: SidecarShellGroupSystem},
 		{id: SidecarShellRowSurvey},
 	}
 }

@@ -5,11 +5,15 @@
 // none answers, and hands out the Sidecar of the signed-in network once the daemon holds it.
 //
 //	look       a control session of its own at each look: the hello's version check, status, then the enrollment. Only a
-//	           daemon of this build's version that hosts the signed-in network, online or offline, under this sign-in's
-//	           client or none, is attached. No check is loosened here: what is not attached is named
+//	           daemon of this build's version that hosts the signed-in network, online or offline, for this member of it
+//	           is attached. No check is loosened here: what is not attached is named
+//	person     a team is one network of several people. The enrollment names the member whose sidecar it is, which must be
+//	           the sign-in's own: another member's daemon is other_sign_in, whatever its state, with nothing of it shown
+//	           and no pairing offered, since a pairing would take that person's mail and sessions along. A daemon that
+//	           names nobody is not attached either. A sign-in that changes ends the hold at once (sidecar_person.go)
 //	hold       one Sidecar while the daemon holds the same sidecar_id. A daemon that ends or restarts leaves it open and
 //	           reconnecting, so the controllers on it read on. One that answers as another version, locked, or without
-//	           this network ends it
+//	           this network ends it. The same person signed in again, under a new client, keeps it
 //	again      while unavailable, after LookMinInterval doubling to LookMaxInterval, and at once at Retry, after an action,
 //	           or when the daemon goes. Attached, only the daemon's own events wake it
 //	start      through this app's own ur (`ur app-daemon`, sidecar_daemon_host.go), which starts the person's installed
@@ -17,6 +21,7 @@
 //	           does not stay up; then Retry. An app in a macOS sandbox starts none itself: SidecarDaemonStarter
 //	actions    Restart and Pair run only while the snapshot names them, one at a time. A locked daemon is opened by
 //	           `ur unlock` at the person's own terminal: a remote app takes no pass for it (§18.5's Unlock)
+//	background the person's switch over what starts the daemon at their sign-in (sidecar_daemon_background.go)
 //
 // Reasons, actions and errors are ids. The token a pairing mints goes to the daemon alone and into no snapshot.
 
@@ -24,7 +29,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -68,7 +72,7 @@ const (
 	SidecarDaemonReasonLocked = "locked"
 	// The daemon does not hold this network.
 	SidecarDaemonReasonNotPaired = "not_paired"
-	// The daemon holds this network under another sign-in's client.
+	// The daemon holds this network for another member of it: this computer's ur is that person's. No action goes with it.
 	SidecarDaemonReasonOtherSignIn = "other_sign_in"
 	// The daemon's keys for this network are lost, so it cannot be paired as it is.
 	SidecarDaemonReasonKeystoreLost = "keystore_lost"
@@ -79,7 +83,7 @@ const (
 )
 
 // SidecarDaemonSnapshot.Action: the one thing the person can do, "" for none. The app has a call for retry, restart and
-// pair; the others it only says. Busy names restart, pair or start.
+// pair; the others it only says. Busy names restart, pair, start or background.
 const (
 	SidecarDaemonActionRetry     = "retry"
 	SidecarDaemonActionSignIn    = "sign_in"
@@ -145,6 +149,11 @@ type SidecarDaemonSnapshot struct {
 	// This build's release, and the daemon's as it last answered.
 	AppVersion    string `json:"app_version"`
 	DaemonVersion string `json:"daemon_version"`
+	// "Keep running in the background": off, on or own_ur, "" for no such switch, as last read. SetBackground moves it, and
+	// only while State is ready.
+	Background string `json:"background"`
+	// Why the last SetBackground did nothing. Another clears it.
+	BackgroundError string `json:"background_error"`
 }
 
 // Told that the snapshot changed, on a Go thread, bursts told once.
@@ -184,7 +193,7 @@ func defaultSidecarDaemonTuning() *sidecarDaemonTuning {
 		LookMaxInterval:    30 * time.Second,
 		LookTimeout:        15 * time.Second,
 		IdentityTimeout:    30 * time.Second,
-		StartTimeout:       45 * time.Second,
+		StartTimeout:       time.Minute,
 		StartMaxCount:      3,
 		StartSettleTimeout: time.Minute,
 		PairTimeout:        2 * time.Minute,
@@ -228,10 +237,10 @@ type sidecarDaemonHost interface {
 	runUr(ctx context.Context, path string, args []string) (*sidecarDaemonUrAnswer, error)
 }
 
-// Who the app is signed in as: the network, and the client this sign-in registered.
+// Who the app is signed in as, and the client this sign-in registered.
 type sidecarDaemonIdentity struct {
-	networkId connect.Id
-	clientId  connect.Id
+	sidecarPerson
+	clientId connect.Id
 }
 
 // The Sidecar handed out, and whose it is.
@@ -245,6 +254,21 @@ type sidecarDaemonAttached struct {
 	carried bool
 }
 
+// Whose pairing was refused as another member's, and the daemon's enrollment it was refused for: once that is gone, as
+// after ur logout, a pairing is offered again.
+type sidecarDaemonRefusedPairing struct {
+	identity   sidecarDaemonIdentity
+	enrollment sidecar.SidecarEnrollment
+}
+
+// The ur that started nothing, because it or the instance's state is of another release, and what the hold says of it.
+type sidecarDaemonRefusedStart struct {
+	path          string
+	stamp         string
+	daemonVersion string
+	action        string
+}
+
 // What one look found.
 type sidecarDaemonLook struct {
 	reason        string
@@ -252,6 +276,8 @@ type sidecarDaemonLook struct {
 	daemonVersion string
 	// attached, with an empty reason
 	attached *sidecarDaemonAttached
+	// the background switch, nil where the daemon did not say
+	background *string
 	// the daemon answers and does not know its sidecar_id yet
 	pending bool
 	// a daemon was just started: look at once
@@ -287,9 +313,14 @@ type SidecarDaemon struct {
 	retried bool
 	starter SidecarDaemonStarter
 
+	// the pairing refused because the daemon's sidecar is another member's
+	refusedPairing *sidecarDaemonRefusedPairing
+
 	// the loop's own
-	startCount    int
-	startTime     time.Time
+	startCount int
+	startTime  time.Time
+	// kept while that ur stays as it is: asked at every look, it would show starting each time
+	refusedStart  *sidecarDaemonRefusedStart
 	pendingTime   time.Time
 	otherVersion  string
 	otherUrStamp  string
@@ -336,6 +367,7 @@ func newSidecarDaemon(api *Api, localState *LocalState, presenceSigner SidecarPr
 
 func (self *SidecarDaemon) start() {
 	go connect.HandleError(self.publish)
+	go connect.HandleError(self.followSignIn)
 	go connect.HandleError(self.run)
 }
 
@@ -349,9 +381,10 @@ func (self *SidecarDaemon) GetSnapshot() *SidecarDaemonSnapshot {
 
 // The attached Sidecar, the same one until Generation moves; nil while there is none. This closes it: the app does not.
 func (self *SidecarDaemon) GetSidecar() *Sidecar {
+	person, _ := sidecarPersonOf(self.api.GetByJwt())
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.closed || self.attached == nil {
+	if self.closed || self.attached == nil || self.attached.identity.sidecarPerson != person {
 		return nil
 	}
 	return self.attached.owner
@@ -417,6 +450,14 @@ func (self *SidecarDaemon) Pair() {
 		}
 		defer owner.Close()
 		_, err = owner.pairWithDeviceJwt(ctx, backend, self.api, deviceJwt)
+		if errors.Is(err, errSidecarRemotePairOtherMember) {
+			// the next look says whose it is, which no second try changes
+			enrollment, _ := owner.readEnrollment()
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.refusedPairing = &sidecarDaemonRefusedPairing{identity: identity, enrollment: enrollment}
+			return ""
+		}
 		return sidecarDaemonPairErrorOf(err)
 	})
 }
@@ -530,6 +571,48 @@ func (self *SidecarDaemon) publish() {
 	}
 }
 
+// Ends the hold as soon as the sign-in is no longer the person's it was attached for, before any look, and looks at once
+// for whoever signed in.
+func (self *SidecarDaemon) followSignIn() {
+	for {
+		changed := self.api.byJwtChanged()
+		if self.detachOther() || self.GetSnapshot().State == SidecarDaemonStateUnavailable {
+			self.lookNow()
+		}
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-changed:
+		}
+	}
+}
+
+// Ends a hold that is not the signed-in person's. True if it ended one.
+func (self *SidecarDaemon) detachOther() bool {
+	person, _ := sidecarPersonOf(self.api.GetByJwt())
+	var ended *Sidecar
+	self.change(func(snapshot *SidecarDaemonSnapshot) bool {
+		if self.attached == nil || self.attached.identity.sidecarPerson == person {
+			return false
+		}
+		ended = self.attached.owner
+		self.attached = nil
+		snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateStarting, "", ""
+		snapshot.forget()
+		return true
+	})
+	if ended == nil {
+		return false
+	}
+	ended.Close()
+	return true
+}
+
+// Drops what the daemon said of the person whose it is.
+func (self *SidecarDaemonSnapshot) forget() {
+	self.Background, self.BackgroundError, self.ActionError = SidecarDaemonBackgroundNone, "", ""
+}
+
 func (self *SidecarDaemon) lookNow() {
 	select {
 	case self.wake <- struct{}{}:
@@ -581,21 +664,24 @@ func (self *SidecarDaemon) lost() bool {
 	return self.attached != nil && self.attached.state() == SidecarDaemonStateReconnecting
 }
 
-// The signed-in network and its client, or why there is none.
+// The signed-in person and their client, or why there is none.
 func (self *SidecarDaemon) identity() (sidecarDaemonIdentity, string) {
 	jwt := self.api.GetByJwt()
-	networkId, ok := credentialNetworkId(jwt)
-	if !ok {
+	if _, ok := credentialNetworkId(jwt); !ok {
 		return sidecarDaemonIdentity{}, SidecarDaemonReasonSignedOut
+	}
+	person, ok := sidecarPersonOf(jwt)
+	if !ok {
+		return sidecarDaemonIdentity{}, SidecarDaemonReasonFailed
 	}
 	clientId, ok := desktopClientId(jwt, self.localState)
 	if !ok {
 		return sidecarDaemonIdentity{}, SidecarDaemonReasonNoDevice
 	}
-	return sidecarDaemonIdentity{networkId: networkId, clientId: clientId}, ""
+	return sidecarDaemonIdentity{sidecarPerson: person, clientId: clientId}, ""
 }
 
-// The token of the client desktopClientId names, which identity checked is of the same network.
+// The token of the client desktopClientId names, which identity checked is of the same person.
 func (self *SidecarDaemon) clientJwt() string {
 	jwt := self.api.GetByJwt()
 	if _, err := parseByJwtClientId(jwt); err == nil {
@@ -640,8 +726,11 @@ func (self *SidecarDaemon) look() *sidecarDaemonLook {
 	identity, reason := self.identity()
 	if reason != "" {
 		action := ""
-		if reason == SidecarDaemonReasonSignedOut {
+		switch reason {
+		case SidecarDaemonReasonSignedOut:
 			action = SidecarDaemonActionSignIn
+		case SidecarDaemonReasonFailed:
+			action = SidecarDaemonActionRetry
 		}
 		return &sidecarDaemonLook{reason: reason, action: action}
 	}
@@ -654,9 +743,13 @@ func (self *SidecarDaemon) look() *sidecarDaemonLook {
 	}()
 	if retried {
 		self.startCount = 0
-		self.otherUrAnswer = nil
+		self.otherUrAnswer, self.refusedStart = nil, nil
 	}
 	look := self.lookAt(identity)
+	if look.reason != SidecarDaemonReasonNoDaemon {
+		// a daemon that ran meanwhile may have changed what the next start is told
+		self.refusedStart = nil
+	}
 	switch look.reason {
 	case SidecarDaemonReasonNoDaemon:
 		return self.startUr(identity, look)
@@ -695,26 +788,54 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 	}
 	look := &sidecarDaemonLook{daemonVersion: status.Version}
 	look.reason, look.action = sidecarDaemonStatusReason(backend, status, newId(identity.networkId))
-	if look.reason != "" {
+	if look.reason == SidecarDaemonReasonNoSidecar {
 		return look
 	}
-	var enrollment sidecar.SidecarEnrollment
-	if backend.sidecarId() == nil || json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment) != nil || !enrollment.Enrolled {
+	enrollment, read := owner.readEnrollment()
+	owned := identity.owns(&enrollment)
+	switch {
+	case identity.other(&enrollment):
+		// whatever its state, that is the other person's to know
+		look.reason, look.action = SidecarDaemonReasonOtherSignIn, ""
+		return look
+	case look.reason == SidecarDaemonReasonLocked:
+		// one that names nobody while it is locked waits to be opened
+		return look
+	case look.reason == SidecarDaemonReasonRevoked, look.reason == SidecarDaemonReasonKeystoreLost:
+		return look
+	case look.reason == SidecarDaemonReasonNotPaired && (owned || !enrollment.Enrolled && (read || !sidecarDaemonHosts(backend, status, identity))):
+		if self.pairingRefused(identity, enrollment) {
+			look.reason, look.action = SidecarDaemonReasonOtherSignIn, ""
+		}
+		return look
+	case !owned || backend.sidecarId() == nil:
+		// it does not say whose it is, or not yet
+		look.reason, look.action = "", ""
 		return self.pendingLook(look)
 	}
 	self.pendingTime = time.Time{}
-	if enrollment.ParentClientId != "" && enrollment.ParentClientId != identity.clientId.String() {
-		// a pairing binds the next generation under this sign-in's client, its sidecar_id kept (§5.8)
-		look.reason, look.action = SidecarDaemonReasonOtherSignIn, SidecarDaemonActionPair
-		return look
-	}
 	if current, _ := self.identity(); current != identity {
 		// signed out, or in as someone else, meanwhile
 		look.reason, look.action = SidecarDaemonReasonFailed, SidecarDaemonActionRetry
 		return look
 	}
+	look.background = self.lookBackground(ctx, backend)
 	look.attached = &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity, sidecarId: backend.sidecarId()}
 	return look
+}
+
+// Whether the daemon refused identity's pairing as another member's and still holds what it refused it for.
+func (self *SidecarDaemon) pairingRefused(identity sidecarDaemonIdentity, enrollment sidecar.SidecarEnrollment) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.refusedPairing == nil {
+		return false
+	}
+	if *self.refusedPairing != (sidecarDaemonRefusedPairing{identity: identity, enrollment: enrollment}) {
+		self.refusedPairing = nil
+		return false
+	}
+	return true
 }
 
 // A daemon that hosts the network and does not know its identity yet, as while it starts: looked at again soon, and a
@@ -730,6 +851,12 @@ func (self *SidecarDaemon) pendingLook(look *sidecarDaemonLook) *sidecarDaemonLo
 	}
 	look.reason, look.action = SidecarDaemonReasonFailed, SidecarDaemonActionRetry
 	return look
+}
+
+// Whether the daemon's status lists a sidecar of identity's network.
+func sidecarDaemonHosts(backend *sidecarRemoteBackend, status *sidecarControlStatus, identity sidecarDaemonIdentity) bool {
+	_, hosted := backend.statusOf(status, newId(identity.networkId))
+	return hosted
 }
 
 // Why a daemon that answered is not attached, "" where nothing in its status says so.
@@ -762,8 +889,9 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 	run := func(ctx context.Context) (*sidecarDaemonUrAnswer, error) {
 		return self.startThroughApp(ctx, identity)
 	}
+	path, stamp := "", ""
 	if self.host.canStart() {
-		path, _ := self.host.findUr(self.settings.UrPath)
+		path, stamp = self.host.findUr(self.settings.UrPath)
 		if path == "" {
 			look.reason, look.action = SidecarDaemonReasonNotInstalled, SidecarDaemonActionInstall
 			return look
@@ -776,6 +904,10 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 		return look
 	}
 	if self.settings.NoStart {
+		return look
+	}
+	if refused := self.refusedStart; refused != nil && refused.path == path && refused.stamp == stamp {
+		look.reason, look.action, look.daemonVersion = SidecarDaemonReasonOtherVersion, refused.action, refused.daemonVersion
 		return look
 	}
 	now := self.now()
@@ -824,6 +956,7 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 			look.daemonVersion = answer.UrVersion
 		}
 		look.action = sidecarDaemonUpdateAction(self.host.version(), look.daemonVersion)
+		self.refusedStart = &sidecarDaemonRefusedStart{path: path, stamp: stamp, daemonVersion: look.daemonVersion, action: look.action}
 	default:
 		look.reason = SidecarDaemonReasonStartFailed
 	}
@@ -944,10 +1077,10 @@ func sidecarDaemonMayReturn(reason string) bool {
 // Whether attached stays for identity after look.
 func (self *sidecarDaemonAttached) stays(identity sidecarDaemonIdentity, look *sidecarDaemonLook) bool {
 	switch {
-	case self.identity != identity:
+	case self.identity.sidecarPerson != identity.sidecarPerson:
 		return false
 	case look.attached != nil:
-		return look.attached.identity == identity && sidecarControlSameId(self.sidecarId, look.attached.sidecarId)
+		return look.attached.identity.sidecarPerson == identity.sidecarPerson && sidecarControlSameId(self.sidecarId, look.attached.sidecarId)
 	case look.again, look.pending:
 		return true
 	}
@@ -962,6 +1095,10 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 	self.change(func(snapshot *SidecarDaemonSnapshot) bool {
 		if look.daemonVersion != "" {
 			snapshot.DaemonVersion = look.daemonVersion
+		}
+		if look.background != nil && snapshot.Busy != SidecarDaemonActionBackground {
+			// one that crossed a change is read again: SetBackground looks once more after it
+			snapshot.Background = *look.background
 		}
 		if self.attached != nil && !self.attached.stays(identity, look) {
 			ended = self.attached.owner
@@ -982,6 +1119,10 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 			snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateStarting, "", ""
 		default:
 			snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateUnavailable, look.reason, look.action
+			switch look.reason {
+			case SidecarDaemonReasonOtherSignIn, SidecarDaemonReasonSignedOut:
+				snapshot.forget()
+			}
 		}
 		return true
 	})
@@ -992,6 +1133,10 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 	case look.attached == nil:
 	case taken:
 		self.follow(look.attached)
+		// a sign-in that changed since identity was read told followSignIn before there was a hold to end
+		if self.detachOther() {
+			self.lookNow()
+		}
 	default:
 		look.attached.owner.Close()
 	}
