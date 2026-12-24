@@ -25,6 +25,10 @@ func (self sidecarGoAppsNoSource) apps(ctx context.Context) ([]*sidecarGoApp, er
 	return nil, errSidecarViewNotBuilt()
 }
 
+func (self sidecarGoAppsNoSource) makeApp(ctx context.Context, name string) (string, error) {
+	return "", errSidecarViewNotBuilt()
+}
+
 func (self sidecarGoAppsNoSource) follow(changed func(key string, logOnly bool)) Sub {
 	return newSub(func() {})
 }

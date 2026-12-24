@@ -407,6 +407,9 @@ type sidecarGoAppsSource interface {
 
 	// every Go app of the member's
 	apps(ctx context.Context) ([]*sidecarGoApp, error)
+	// Makes a folder named name with a source that builds, and answers the new Go
+	// app's key. One that was cut short is gone on with by the same name
+	makeApp(ctx context.Context, name string) (string, error)
 	// Calls changed with the key of a Go app that is not as it was, "" for any,
 	// and with whether its log alone grew. On any goroutine, until the answer
 	// closes. That it can hear nothing now is for the reads to say.

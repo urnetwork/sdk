@@ -122,6 +122,11 @@ type SidecarGoAppsSnapshot struct {
 
 	List *SidecarListWindow   `json:"list"`
 	Rows *SidecarGoAppRowList `json:"rows"`
+
+	// offer "New Go app", also where the group is left out because there is none
+	CanMake bool `json:"can_make"`
+	// how the last one went, nil until one was asked for and after DismissMake
+	Make *SidecarGoAppMake `json:"make"`
 }
 
 type sidecarGoAppsState struct {
@@ -132,6 +137,7 @@ type sidecarGoAppsState struct {
 	search        string
 	found         int
 	window        sidecarWindow[SidecarGoAppRow]
+	make          *SidecarGoAppMake
 }
 
 type SidecarGoAppsViewController struct {
@@ -146,6 +152,7 @@ type SidecarGoAppsViewController struct {
 	// how many rows the app has asked for
 	shownCount int
 	pace       sidecarViewPace
+	makes      sidecarViewSends
 }
 
 // Opens the Go apps of the member signed in to api.
@@ -228,6 +235,8 @@ func (self *SidecarGoAppsViewController) GetSnapshotSince(version int64) *Sideca
 		Search:        state.search,
 		Found:         state.found,
 		Rows:          NewSidecarGoAppRowList(),
+		CanMake:       state.canMake(),
+		Make:          state.make,
 	}
 	var heldWindow *sidecarWindow[SidecarGoAppRow]
 	if held != nil {

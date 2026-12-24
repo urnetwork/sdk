@@ -166,6 +166,18 @@ func (self *testGoAppsSource) apps(ctx context.Context) ([]*sidecarGoApp, error)
 	return apps, err
 }
 
+func (self *testGoAppsSource) makeApp(ctx context.Context, name string) (string, error) {
+	if err := self.act(ctx, "make "+name); err != nil {
+		return "", err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	app := testGoApp(len(self.pages)+1, name)
+	app.file = nil
+	self.pages = append(self.pages, testGoAppPageOf(app))
+	return app.key, nil
+}
+
 func (self *testGoAppsSource) page(ctx context.Context, key string) (*sidecarGoAppPage, error) {
 	page, delay, err := func() (*sidecarGoAppPage, time.Duration, error) {
 		self.stateLock.Lock()
