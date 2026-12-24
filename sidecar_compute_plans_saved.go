@@ -111,10 +111,15 @@ func (self *SidecarComputePlansViewController) SavedState() string {
 	return string(encoded)
 }
 
+// Whether a payment was made, may have been, or can still be: the one of the
+// sheets, or one they went on from.
+func (self *sidecarComputePlansState) keepsPayment() bool {
+	return self.purchase.open() || 0 < len(self.earlier)
+}
+
 func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment {
 	purchase := &self.purchase
-	open := purchase.waits() || purchase.money == SidecarComputeMoneyUnknown || purchase.state == SidecarComputePurchaseSignIn
-	if purchase.state == SidecarComputePurchaseDone || !open {
+	if !purchase.open() && purchase.state != SidecarComputePurchaseSignIn {
 		return nil
 	}
 	payment := &sidecarComputeSavedPayment{

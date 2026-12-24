@@ -407,7 +407,9 @@ func (self *SidecarModelSettingsViewController) SetResidencyRule(rule string) {
 // SaveResidency.
 func (self *SidecarModelSettingsViewController) SetResidencyPlace(place string, on bool) {
 	self.draftResidency(func(draft *sidecarModelResidency) {
-		if slices.Contains(draft.places, place) != on && (!on || slices.Contains(sidecarModelPlaces(), place)) {
+		// a code of the saved rule that was taken off can be put back
+		offered := sidecarModelPlacesWith(self.current().savedResidency())
+		if slices.Contains(draft.places, place) != on && (!on || slices.Contains(offered, place)) {
 			draft.places = sidecarWithName(draft.places, place, on)
 			slices.Sort(draft.places)
 		}

@@ -15,8 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/text/language"
-
 	"github.com/urnetwork/sidecar"
 )
 
@@ -205,16 +203,13 @@ func (self *sidecarModelResidency) placed() bool {
 }
 
 // The rule as the settings write it, nil for one that can't be saved: no known
-// rule, or one with places and none chosen.
+// rule, or one with places and none chosen. A rule that named a code from
+// before keeps it until the person takes it off, so it is the core that says
+// whether a place is one, and not the list to choose from.
 func (self *sidecarModelResidency) json() json.RawMessage {
 	var value any = self.rule
 	switch {
 	case self.placed():
-		if len(self.places) == 0 || slices.ContainsFunc(self.places, func(place string) bool {
-			return !slices.Contains(sidecarModelPlaces(), place)
-		}) {
-			return nil
-		}
 		value = map[string][]string{self.rule: self.places}
 	case self.rule != SidecarModelResidencyAnywhere && self.rule != SidecarModelResidencyCustodian:
 		return nil
@@ -223,6 +218,11 @@ func (self *sidecarModelResidency) json() json.RawMessage {
 	if err != nil {
 		return nil
 	}
+	if self.placed() {
+		if _, err := sidecar.ParseComputeResidencyProjection(string(raw)); err != nil {
+			return nil
+		}
+	}
 	return raw
 }
 
@@ -230,23 +230,30 @@ func (self *sidecarModelResidency) equal(other *sidecarModelResidency) bool {
 	return self.rule == other.rule && (!self.placed() || slices.Equal(self.places, other.places))
 }
 
-// Every place a rule may name: EU/EEA, and the countries the core knows by
-// their two letters. A code that only stands for another ("UK" for GB) matches
-// no company's country, so it is not offered. The apps have their names.
+// Every place the apps offer for a rule: EU/EEA, and the countries of today by
+// their two letters. The apps have their names.
 var sidecarModelPlaces = sync.OnceValue(func() []string {
-	places := []string{SidecarModelPlaceEurope}
-	for i := range 26 * 26 {
-		country := string([]byte{'A' + byte(i/26), 'A' + byte(i%26)})
-		region, err := language.ParseRegion(country)
-		if err != nil || region.Canonicalize().String() != country {
+	return append([]string{SidecarModelPlaceEurope}, sidecar.ComputeResidencyCountries()...)
+})
+
+// The places to choose from with these rules in force: all of the above, then
+// the codes the rules name that are not among them ("SU"), so that a person sees
+// them and can take them off.
+func sidecarModelPlacesWith(residencies ...*sidecarModelResidency) []string {
+	places := sidecarModelPlaces()
+	for _, residency := range residencies {
+		if residency == nil || !residency.placed() {
 			continue
 		}
-		if _, err := sidecar.ParseComputeResidencyProjection(`{"allow":["` + country + `"]}`); err == nil {
-			places = append(places, country)
+		for _, place := range residency.places {
+			if !slices.Contains(places, place) {
+				// the list above is everyone's
+				places = append(slices.Clip(places), place)
+			}
 		}
 	}
 	return places
-})
+}
 
 // -- where a model's calls leave (DESIGN-UI T24)
 

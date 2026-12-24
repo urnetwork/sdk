@@ -6,6 +6,7 @@ package sdk
 // browser opens, and nothing can be paid. Each test plays the app's part.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -616,6 +617,143 @@ func TestSidecarComputeCheckAgainOnlyReads(t *testing.T) {
 			connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Purchase.MoneyMoved}, []string{test.state, test.money})
 			// one check never leads to a second payment
 			connect.AssertEqual(t, []string{snapshot.Button.Act, snapshot.Button.State}, []string{SidecarComputeActCheck, SidecarComputeButtonReady})
+		}
+	})
+}
+
+// A payment that is being added, or that no one can tell of yet, is all that the
+// sheets tell of: no other plan, amount or method can be chosen, and whatever
+// opens a sheet opens that payment, as it was made. Nothing is bought meanwhile.
+// Once it went through the open sheet still tells of it alone, and the next one
+// sells again.
+func TestSidecarComputeNothingIsChosenWhileAPaymentIsAdded(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		page := &sidecarComputePage{url: "https://checkout.example/other"}
+		for _, test := range []struct {
+			state   string
+			money   string
+			credits int64
+			expired bool
+			// what the button does, a check where it isn't said
+			act string
+		}{
+			{state: SidecarComputePurchaseBrowser, money: SidecarComputeMoneyNo, act: SidecarComputeActPage},
+			{state: SidecarComputePurchaseBrowser, money: SidecarComputeMoneyNo, credits: 25, act: SidecarComputeActPage},
+			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes},
+			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes, credits: 25},
+			{state: SidecarComputePurchaseStorePending, money: SidecarComputeMoneyUnknown},
+			{state: SidecarComputePurchaseBrowser, money: SidecarComputeMoneyNo, expired: true},
+			{state: SidecarComputePurchaseBrowser, money: SidecarComputeMoneyNo, credits: 25, expired: true},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyUnknown},
+			{state: SidecarComputePurchaseFailed, money: SidecarComputeMoneyYes, credits: 25},
+		} {
+			source := newTestComputePlansSource(testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) {
+				catalog.requests = []sidecarComputeRequest{{memberId: "member", action: "model", plan: "ultra", memberName: "Lee", requestedMillis: 1}}
+			}))
+			source.subscribeAnswer = func(plan string) (*sidecarComputePage, error) { return page, nil }
+			source.creditsAnswer = func(credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
+				return page, nil, nil
+			}
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			sheet, act, purchase := SidecarComputeSheetPlans, SidecarComputeActPlan, sidecarComputePurchase{plan: "pro"}
+			if test.credits != 0 {
+				sheet, act = SidecarComputeSheetCredits, SidecarComputeActCredits
+				purchase = sidecarComputePurchase{credits: test.credits, method: sidecarComputeMethodCard}
+			}
+			holder.vc.Open(sheet, "enclave")
+			holder.ready(act)
+			connect.AssertEqual(t, holder.vc.GetSnapshot().PaymentOnly, false)
+			// an offer as an app could still have it from before the payment
+			holder.vc.Choose("ultra")
+			holder.vc.SetCredits(50)
+			holder.settle()
+			offerId := holder.ready(act).Button.OfferId
+			holder.vc.Choose("pro")
+			holder.vc.SetCredits(25)
+			holder.settle()
+
+			holder.vc.do(func() {
+				purchaseId := holder.vc.beginPurchase(purchase)
+				holder.vc.change(func(state *sidecarComputePlansState) {
+					state.before = &sidecarComputeAmounts{balanceNanoUsd: 1_000_000_000}
+				})
+				holder.vc.finishPurchase(purchaseId, test.state, test.money, SidecarComputeErrorNone)
+				holder.vc.change(func(state *sidecarComputePlansState) { state.expired = test.expired })
+			})
+			synctest.Wait()
+			acts := source.acts()
+			// the payment's own sheet, with its plan or its amount, and only a check
+			alone := func(after string) {
+				t.Helper()
+				synctest.Wait()
+				snapshot := holder.vc.GetSnapshot()
+				connect.AssertEqual(t, []any{after, snapshot.PaymentOnly, snapshot.Sheet, snapshot.Button.Act}, []any{after, true, sheet, cmp.Or(test.act, SidecarComputeActCheck)})
+				connect.AssertEqual(t, []any{after, snapshot.Purchase.State, snapshot.Purchase.MoneyMoved}, []any{after, test.state, test.money})
+				if test.credits == 0 {
+					connect.AssertEqual(t, []string{after, snapshot.ChosenPlan}, []string{after, "pro"})
+				} else {
+					connect.AssertEqual(t, []any{after, snapshot.Credits, snapshot.CreditsMethod}, []any{after, test.credits, sidecarComputeMethodCard})
+				}
+				connect.AssertEqual(t, source.acts(), acts)
+				connect.AssertEqual(t, snapshot.Handoffs.Len(), 0)
+			}
+			alone("the payment")
+			version := holder.vc.GetSnapshot().Version
+			holder.vc.Choose("ultra")
+			holder.vc.Choose("mini")
+			holder.vc.SetCredits(100)
+			holder.vc.SetMethod(CryptoAssetBtc)
+			holder.vc.Proceed(offerId)
+			holder.vc.PayAgain(0)
+			alone("a choice")
+			connect.AssertEqual(t, holder.vc.GetSnapshot().Version, version)
+
+			// a page that ended is only read for here, which would settle it
+			if !test.expired {
+				key := holder.vc.GetSnapshot().Requests.Get(0).Key
+				for name, open := range map[string]func(){
+					"the plans":         func() { holder.vc.Open(SidecarComputeSheetPlans, "model") },
+					"the credits":       func() { holder.vc.Open(SidecarComputeSheetCredits, "model") },
+					"what is needed":    func() { holder.vc.Open(SidecarComputeSheetNone, "search") },
+					"a link to a plan":  func() { holder.vc.OpenPlan("ultra") },
+					"a member's wish":   func() { holder.vc.OpenRequest(key) },
+					"a refusal":         func() { source.needed("model") },
+					"a refused storage": func() { source.kept(40_000_000_000); holder.settle(); source.needed("storage") },
+				} {
+					holder.vc.Dismiss()
+					holder.settle()
+					connect.AssertEqual(t, holder.vc.GetSnapshot().PaymentOnly, false)
+					open()
+					alone(name)
+				}
+				// closing it is no answer to the refusal that opened it
+				holder.vc.Dismiss()
+				holder.settle()
+				connect.AssertEqual(t, source.counted("not_now:model")+source.counted("not_now:storage"), 0)
+				holder.vc.Open(sheet, "enclave")
+			}
+
+			source.set(func(source *testComputePlansSource) {
+				if test.credits != 0 {
+					source.testAddCredits(test.credits)
+				} else {
+					source.catalog = testComputeCatalog().testPaid("pro", "stripe")
+				}
+			})
+			holder.vc.Refresh()
+			snapshot := holder.purchase(SidecarComputePurchaseDone)
+			connect.AssertEqual(t, []any{snapshot.PaymentOnly, snapshot.Sheet, snapshot.Button.Act}, []any{true, sheet, ""})
+			holder.vc.Choose("ultra")
+			holder.settle()
+			connect.AssertEqual(t, source.acts(), acts)
+			holder.vc.Dismiss()
+			holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+			holder.vc.Choose("ultra")
+			snapshot = holder.await("the next choice", func(snapshot *SidecarComputePlansSnapshot) bool {
+				return snapshot.ChosenPlan == "ultra" && snapshot.Button.Act == SidecarComputeActPlan
+			})
+			connect.AssertEqual(t, snapshot.PaymentOnly, false)
+			holder.vc.Close()
 		}
 	})
 }
