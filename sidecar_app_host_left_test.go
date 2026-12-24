@@ -90,6 +90,28 @@ func TestSidecarAppHostTellsOthersOnlyThatStorageIsLeft(t *testing.T) {
 	phone.sidecarOf(testAppMemberClaims(testAppOtherMemberId))
 	requireLeft("for the next person")
 
+	// no act of the next person reaches it: they have none to list, and a name of it deletes nothing
+	next := phone.host.GetSidecar(phone.host.GetSnapshot().SessionId)
+	if kept := next.KeptStorage(); kept.Len() != 0 {
+		t.Fatalf("the next person can delete %+v", *kept.Get(0))
+	}
+	leftNetworkId, err := ParseId(testAppNetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callback, results := testSidecarResultCallback()
+	next.DeleteKeptStorage(leftNetworkId, callback)
+	if result := <-results; result.Ok || result.Code != SidecarKeptStorageAbsent {
+		t.Fatalf("by its network: %+v", *result)
+	}
+	for _, key := range []string{testAppNetworkId, firstSidecarId, instance, ""} {
+		next.DeleteKeptStorageByKey(key, callback)
+		if result := <-results; result.Ok || result.Code != SidecarKeptStorageAbsent {
+			t.Fatalf("by the key %q: %+v", key, *result)
+		}
+	}
+	requireLeft("after the next person tried to delete it")
+
 	phone.signOut()
 	if sidecarId := phone.sidecarOf(first); sidecarId != firstSidecarId {
 		t.Fatalf("its own person is %s here, and was %s", sidecarId, firstSidecarId)
