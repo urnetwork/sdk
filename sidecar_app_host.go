@@ -331,8 +331,8 @@ type sidecarAppRole interface {
 	unlock(answer func(*SidecarResult, error))
 	// counts as a use of its keychain, and opens one that the idle time closed
 	use(answer func(*SidecarResult, error))
-	// signs its device out by what the person agreed to (Sidecar.signOut)
-	signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
+	// signs its device out of the network by what the person agreed to (Sidecar.signOut)
+	signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
 	setForwardingDevice(device Device)
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
@@ -382,6 +382,9 @@ type sidecarAppPlatform interface {
 	// goes on with one the core has marked, with nothing else in the state, and says whether the state is out of that
 	// network. May take as long as it needs
 	finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error)
+	// the storage in every state here but the one in the place except, by its files alone; partial where one doesn't read.
+	// May take as long as it needs
+	leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error)
 	// asks the server whether the device's account is a guest's, with no way to sign in
 	readGuest(device Device, answer func(guest bool, err error))
 	now() time.Time
@@ -582,6 +585,8 @@ type SidecarAppHost struct {
 	deletionListeners *connect.CallbackList[func()]
 	// the sign-outs, by the instance of the state (sidecar_app_host_sign_out.go)
 	signOuts map[string]*sidecarAppSignOut
+	// the sign-in that the app may leave without a question, nil for none (sidecar_app_host_leave.go)
+	leavingAccount *sidecarAppAccount
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -614,6 +619,7 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 		signOuts:          map[string]*sidecarAppSignOut{},
 	}
 	self.snapshot = self.snapshotWithLock()
+	setSidecarSignOutAsker(self, true)
 	return self
 }
 
@@ -982,6 +988,7 @@ func (self *SidecarAppHost) serve(change func(services *sidecarAppServices)) {
 
 // Ends the host for good. The Sidecar closes and keeps its state.
 func (self *SidecarAppHost) Close() {
+	setSidecarSignOutAsker(self, false)
 	self.setShell(nil)
 	self.update(func() {
 		self.closed = true
@@ -1244,6 +1251,9 @@ func (self *SidecarAppHost) openedWithLock(session *sidecarAppSession, role side
 	if err != nil {
 		session.openRefusal = &sidecarAppRefusal{message: err.Error()}
 		return
+	}
+	if owner := role.sidecar(); owner != nil {
+		owner.leftByOthers = self.eachLeftStorage
 	}
 	session.role = role
 	// whose it is comes first

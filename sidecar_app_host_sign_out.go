@@ -178,7 +178,7 @@ func (self *SidecarAppHost) beginSignOutWithLock(signOut *sidecarAppSignOut) {
 				})
 				return
 			}
-			role.signOut(signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
+			role.signOut(record.NetworkId, signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
 				self.update(func() { self.signOutAnsweredWithLock(signOut, result, err) })
 			})
 		})

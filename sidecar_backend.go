@@ -144,6 +144,8 @@ type sidecarControlNetworkStatus struct {
 	OnlyDevice string `json:"only_device,omitempty"`
 	// The server refused the first record this computer last asked for.
 	NetworkStartRefused bool `json:"network_start_refused,omitempty"`
+	// why none of them can come back now, "" where one can: the daemon's own word (sidecarDaemonTakeBackRefusal)
+	TakeBackState string `json:"take_back_state"`
 }
 
 // One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.
@@ -152,6 +154,8 @@ type sidecarControlKeptDevice struct {
 	RetainedAtMillis int64 `json:"retained_at_ms"`
 	CodeOpens        bool  `json:"code_opens"`
 	PassOpens        bool  `json:"pass_opens"`
+	Opens            bool  `json:"opens"`
+	SetAside         bool  `json:"set_aside"`
 }
 
 type sidecarControlConfigChecking struct {
