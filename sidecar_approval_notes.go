@@ -112,6 +112,8 @@ const (
 	SidecarApprovalValueContent = "content"
 	// Number, a count
 	SidecarApprovalValueCount = "count"
+	// a line's alone: Number, bytes, which an app shows as the size of a file
+	SidecarApprovalValueSize = "size"
 	// Number, in unix milliseconds
 	SidecarApprovalValueTime = "time"
 	// Number, in billionths of the currency Text names: USD
