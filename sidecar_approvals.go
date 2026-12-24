@@ -673,15 +673,19 @@ func (self *SidecarApprovals) GetPendingUnread() bool {
 
 // One read for a list: the backend's items, and for each source it could not read those of its last whole read that
 // this Sidecar has not decided since. An app paired with another network meanwhile, or as another device, lists nothing
-// of the one before, and a read that the pairing cut in two lists nothing at all.
+// of the one before, and a read that the pairing cut in two, whose items may be of either, is made again.
 func (self *SidecarApprovals) readItems(ctx context.Context) ([]*SidecarApprovalItem, error) {
 	reader := self.backend.reader()
 	items, unread, err := self.backend.pending(ctx, true)
+	if now := self.backend.reader(); err == nil && reader.movedTo(now) {
+		reader = now
+		items, unread, err = self.backend.pending(ctx, true)
+		if err == nil && reader.movedTo(self.backend.reader()) {
+			err = errSidecarApprovalsUnavailable
+		}
+	}
 	if err != nil {
 		return nil, err
-	}
-	if reader.movedTo(self.backend.reader()) {
-		return nil, errSidecarApprovalsUnavailable
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

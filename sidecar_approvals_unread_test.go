@@ -123,12 +123,21 @@ func TestPendingSaysThatItsRequestsAreUnread(t *testing.T) {
 	backend.stateLock.Unlock()
 	listed(admission)
 
-	// a read the pairing cut in two is of neither network
-	backend.stateLock.Lock()
-	backend.midRead = func() {
-		backend.of = sidecarApprovalsReader{network: NewId().String()}
-		backend.midRead = nil
+	// a read the pairing cut in two is made again, and lists nothing where another pairing cuts that one too
+	unread()
+	backend.set(admission, access)
+	paired := func(again func()) func() {
+		return func() {
+			backend.of, backend.items = sidecarApprovalsReader{network: NewId().String()}, []*SidecarApprovalItem{admission}
+			backend.midRead = again
+		}
 	}
+	backend.stateLock.Lock()
+	backend.midRead = paired(nil)
+	backend.stateLock.Unlock()
+	listed(admission)
+	backend.stateLock.Lock()
+	backend.midRead = paired(paired(nil))
 	backend.stateLock.Unlock()
 	if pending := approvals.GetPending(); pending != nil {
 		t.Fatalf("a read of two networks: %+v", pending)
