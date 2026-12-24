@@ -43,6 +43,12 @@
 //	          then RevokeDevice of that plan id, with the plan's key items the person left selected. Refusals carry
 //	          §5.6's REVOKE_ codes, FAILED_PRECONDITION while locked or unenrolled, and UNAVAILABLE when nothing could
 //	          be reached
+//	unlock    what this computer's own agent asks, on a desktop (owner decisions 1151 and 1269): Approve asks the person
+//	          for the computer's own unlock, in the system's prompt, and nothing asks before that press. The remote
+//	          backend calls approvals.unlock on a session of its own, whose end takes the prompt away; a Mac app without
+//	          an approval key asks through its SidecarPersonUnlock (sidecar_approvals_unlock_mac.go). A refusal carries a
+//	          SidecarUnlock* value. Deny is signed as any other, with no prompt. What the unlock can't approve is
+//	          listed with UnlockRefusedId and deny alone
 //	presence  wherever the log covers an act, the app's SidecarPresenceSigner signs its countersigned bytes before any
 //	          statement is signed (sidecar_presence.go): in process on the local backend, and on the remote one by §5.8's
 //	          two calls, for RevokeDevice and for Decide of an authority item (approvals.decide.begin and .finish,
@@ -186,8 +192,18 @@ type SidecarApprovalItem struct {
 	// 0 for a version-1 template, whose request names none and which lists with deny alone, and for a request shown
 	// refused.
 	Uses int64 `json:"uses,omitempty"`
-	// request: how this device signs it, device or presence (this sidecar's own request); empty where it signs none.
+	// request: how this device signs it, device, or presence or unlock for this sidecar's own request; empty where it
+	// signs none.
 	Channel string `json:"channel,omitempty"`
+	// request of this computer's own agent: approving asks the person for the computer's own unlock, in the system's
+	// prompt, which shows Code too. Denying asks nothing.
+	AsksUnlock bool   `json:"asks_unlock,omitempty"`
+	Code       string `json:"code,omitempty"`
+	// request of this computer's own agent: why its unlock can't approve it, a SidecarApprovalUnlockRefused* value, "" for
+	// none, and what the network takes in its place: another of the member's devices, or an approval key on this one.
+	UnlockRefusedId string `json:"unlock_refused_id,omitempty"`
+	InsteadDevice   bool   `json:"instead_device,omitempty"`
+	InsteadKey      bool   `json:"instead_key,omitempty"`
 	// request: the action as the core built it, with the agent's own words under their untrusted heading (§16.6),
 	// printable, for a person. Never a field to act on.
 	Text string `json:"text,omitempty"`
@@ -207,6 +223,8 @@ type SidecarApprovalItem struct {
 
 	// where the backend found it, which Decide dispatches by; never crosses
 	source sidecarApprovalSource
+	// with AsksUnlock, what was shown, which the approval names; never crosses
+	review string
 }
 
 // What approving an invited person's first device also does, as this device kept its own invite: never the server's word.
@@ -394,7 +412,7 @@ func (self *Sidecar) GetApprovals() *SidecarApprovals {
 		if backend == nil {
 			switch {
 			case local != nil:
-				backend = &sidecarApprovalsCoreBackend{local: local, deviceNames: self.deviceNames}
+				backend = &sidecarApprovalsCoreBackend{local: local, deviceNames: self.deviceNames, unlocker: self.approvalUnlocker}
 			case remote != nil:
 				backend = &sidecarApprovalsRemoteBackend{remote: remote, member: self.signedInMember, deviceNames: self.deviceNames}
 			default:
@@ -631,7 +649,11 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 // index past the cards, with INVALID_ARGUMENT. Nothing is signed then, and GetPending has the request as it is now.
 func (self *SidecarApprovals) DecideRequest(approvalId *Id, requestSha256 string, decision string, events *Int64List, callback SidecarResultCallback) {
 	trace(func() {
-		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+		timeout := self.settings.CallTimeout
+		if decision == SidecarDecisionApprove {
+			timeout = self.approveTimeout()
+		}
+		sidecarApprovalsAnswerWithin(self, timeout, func(ctx context.Context) *SidecarResult {
 			value, err := self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events)
 			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
@@ -841,6 +863,18 @@ type sidecarApprovalsCoreBackend struct {
 	local *sidecar.Sidecar
 	// what holds the devices' names, nil for none
 	deviceNames *sidecarDeviceNameStore
+	// how a computer's app approves what its own agent asks, nil on a phone; its answer is nil while the app's own key does
+	unlocker func() sidecarApprovalUnlocker
+}
+
+// The core's row of §16.6's host table for this app, and what approves its own requests, nil for its key.
+func (self *sidecarApprovalsCoreBackend) host(approver *sidecar.ApprovalApprover) (*sidecar.ApprovalApprover, sidecarApprovalUnlocker) {
+	if self.unlocker != nil {
+		if unlocker := self.unlocker(); unlocker != nil {
+			return approver.ForHost(sidecar.ApprovalHostAppRemote), unlocker
+		}
+	}
+	return approver.ForHost(sidecar.ApprovalHostAppLocal), nil
 }
 
 // The core's kind for an app's: the cleanup is §18.5's admissions_near_cap.
@@ -905,13 +939,18 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	}
 	var requestsErr error
 	if approver, err := self.local.ApprovalApprover(); err == nil {
-		requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx)
+		host, unlocker := self.host(approver)
+		requests, err := host.Pending(ctx)
 		// a device that reads no approval log is asked nothing
 		if !errors.Is(err, sidecar.ErrRecordNotReader) {
 			requestsErr = err
 		}
 		for _, request := range requests {
-			items = append(items, sidecarRequestItemOf(request))
+			item := sidecarRequestItemOf(request)
+			if unlocker != nil {
+				item.setUnlock(request.Review, request.Code, string(request.UnlockRefused), request.Instead)
+			}
+			items = append(items, item)
 		}
 	}
 	directory := &sidecarDirectoryCoreBackend{local: self.local}
@@ -1036,7 +1075,23 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 		if err != nil {
 			return "", err
 		}
-		return "", approver.ForHost(sidecar.ApprovalHostAppLocal).Decide(ctx, id, &sidecar.SidecarRequestDecision{Decision: decision,
+		host, unlocker := self.host(approver)
+		if item.AsksUnlock && decision == SidecarDecisionApprove {
+			if unlocker == nil {
+				// a key was made meanwhile: the person is shown the request again, to be approved with it
+				return "", sidecar.ErrApprovalNotShown
+			}
+			params := &sidecar.DaemonApprovalsUnlockParams{ApprovalId: id, Review: item.review}
+			if selected != nil {
+				params.Selected = &selected
+			}
+			reply, err := unlocker.approve(ctx, params)
+			if err != nil {
+				return "", err
+			}
+			return "", sidecarApprovalUnlockErrOf(reply.Approved, string(reply.Refused), true)
+		}
+		return "", host.Decide(ctx, id, &sidecar.SidecarRequestDecision{Decision: decision,
 			RequestSha256: item.RequestSha256, Selected: selected, ReviewBinding: item.deliveryProof()}, sidecar.SidecarActConfirmed, check)
 	case sidecarApprovalSourceAccess:
 		client := self.local.Directory()
@@ -1223,10 +1278,16 @@ type sidecarControlRequestItem struct {
 	Uses uint32 `json:"uses,omitempty"`
 	Text string `json:"text,omitempty"`
 	// What the text says in words of its own (DaemonApprovalsAppItem.Page).
-	Page      *sidecar.ApprovalPage `json:"page,omitempty"`
-	Refused   string                `json:"refused,omitempty"`
-	Channel   string                `json:"channel,omitempty"`
-	Decisions []string              `json:"decisions"`
+	Page    *sidecar.ApprovalPage `json:"page,omitempty"`
+	Refused string                `json:"refused,omitempty"`
+	Channel string                `json:"channel,omitempty"`
+	// Of the daemon's own request: what an approval by the computer's unlock names, and the code its prompt shows; or why
+	// the unlock can't approve it, and what the network takes in its place. All empty from an older daemon.
+	Review        string   `json:"review,omitempty"`
+	Code          string   `json:"code,omitempty"`
+	UnlockRefused string   `json:"unlock_refused,omitempty"`
+	Instead       []string `json:"instead,omitempty"`
+	Decisions     []string `json:"decisions"`
 	// A calendar write's cards (daemon_approvals_app.go's DaemonApprovalsAppItem.Calendar).
 	Calendar *sidecar.CalendarActionCards `json:"calendar,omitempty"`
 }
@@ -1436,9 +1497,11 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Calendar:  sidecarCalendarCardsOf(request.Calendar),
 			source:    sidecarApprovalSourceRequest,
 		}
+		item.setUnlock(request.Review, request.Code, request.UnlockRefused, request.Instead)
 		if item.RequestSha256 == "" {
 			// a decision has to name the request that was shown
 			item.Decisions = newSidecarDecisionList(nil)
+			item.AsksUnlock = false
 		}
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarControlIdOf(request.ReviewRunId), request.ReviewBinding, true)
@@ -1512,6 +1575,9 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		}
 		return "", nil
 	case sidecarApprovalSourceRequest:
+		if item.AsksUnlock && decision == SidecarDecisionApprove {
+			return "", self.approveUnlocking(ctx, item, selected)
+		}
 		params := &sidecarControlRequestDecideParams{Network: self.network(), ApprovalId: item.ApprovalId, RequestSha256: item.RequestSha256, Decision: decision, ReviewBinding: item.deliveryProof()}
 		if selected != nil {
 			params.Selected = &selected
@@ -1659,6 +1725,8 @@ func sidecarApprovalChannelName(channel protocol.ApprovalChannel) string {
 		return "device"
 	case protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE:
 		return "presence"
+	case protocol.ApprovalChannel_APPROVAL_CHANNEL_UNLOCK:
+		return "unlock"
 	}
 	return ""
 }

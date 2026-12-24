@@ -973,6 +973,12 @@ func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
 }
 
+// What has the system ask the person for this Mac's own unlock, nil for none (SidecarPersonUnlock). A Mac app sets it once,
+// as it starts. A phone app sets none: it has nothing to ask it for.
+func (self *SidecarAppHost) SetPersonUnlock(personUnlock SidecarPersonUnlock) {
+	setSidecarPersonUnlock(personUnlock)
+}
+
 // The person's language, a BCP 47 tag, as the app starts and at each change of it: disclosures are read in it.
 func (self *SidecarAppHost) SetLocale(languageTag string) {
 	self.serve(func(services *sidecarAppServices) { services.locale = languageTag })

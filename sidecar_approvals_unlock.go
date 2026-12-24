@@ -1,0 +1,170 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// sidecar_approvals_unlock.go -- approving what this computer's own agent asks
+// with the computer's own unlock (owner decisions 1151 and 1269), in ur daemon or in
+// the app's own process. The person presses Approve, the system asks them, and one
+// answer approves that one request.
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+const sidecarControlMethodApprovalsUnlock = "approvals.unlock"
+
+// approvals.unlock's params (the root's approvals_unlock_wire.go).
+type sidecarControlApprovalsUnlockParams struct {
+	Network    string    `json:"network,omitempty"`
+	ApprovalId *Id       `json:"approval_id"`
+	Review     string    `json:"review"`
+	Selected   *[]uint32 `json:"selected,omitempty"`
+}
+
+// approvals.unlock's reply.
+type sidecarControlApprovalsUnlockReply struct {
+	Approved bool `json:"approved,omitempty"`
+	sidecarControlUnlockRefusal
+}
+
+// Why this computer's unlock can't approve what its own agent asks
+// (SidecarApprovalItem.UnlockRefusedId).
+const (
+	// its act lasts, lets somebody in, or covers more than one act
+	SidecarApprovalUnlockRefusedLasting = "not_single"
+	// the network's rule takes no approval by an unlock for it
+	SidecarApprovalUnlockRefusedPolicy = "policy"
+	// this computer can't show it whole
+	SidecarApprovalUnlockRefusedUnshown = "unshown"
+	// this computer could not read the network's rule for it
+	SidecarApprovalUnlockRefusedPolicyUnread = "policy_unread"
+)
+
+// The sentence for each. A reason with none here, as that the request asks another person, says nothing: the page says
+// whom it asks.
+var sidecarApprovalUnlockNotes = map[string]*SidecarApprovalNote{
+	SidecarApprovalUnlockRefusedLasting: {Id: SidecarApprovalNoteUnlockLasting,
+		Text: "An unlock on this computer approves one act at a time. This request allows more than that."},
+	SidecarApprovalUnlockRefusedPolicy: {Id: SidecarApprovalNoteUnlockPolicy,
+		Text: "Your network’s rules don’t accept an unlock on this computer for this request."},
+	SidecarApprovalUnlockRefusedPolicyUnread: {Id: SidecarApprovalNoteUnlockPolicyUnread,
+		Text: "This computer couldn’t read your network’s rules for this request."},
+	SidecarApprovalUnlockRefusedUnshown: {Id: SidecarApprovalNoteUnlockUnshown,
+		Text: "This computer can’t show all of this request, so it can’t approve it."},
+}
+
+// Says where Approve would be why this computer's unlock can't approve item, and what the person can use, before they
+// try. What the page already says stays: a reason of its own that the request is not shown whole, and what to do instead.
+func (self *SidecarApprovalDetail) addUnlockRefusal(item *SidecarApprovalItem) {
+	note := sidecarApprovalUnlockNotes[item.UnlockRefusedId]
+	if note != nil && (item.UnlockRefusedId != SidecarApprovalUnlockRefusedUnshown || self.Reasons.Len() == 0) {
+		self.Reasons.Add(note.copied())
+	}
+	if self.Instead != nil {
+		return
+	}
+	switch {
+	case item.InsteadDevice && item.InsteadKey:
+		self.Instead = &SidecarApprovalNote{Id: SidecarApprovalNoteInsteadDeviceKey,
+			Text: "Approve it on another of your devices, or add an approval key to this computer and approve it here."}
+	case item.InsteadDevice:
+		self.Instead = &SidecarApprovalNote{Id: SidecarApprovalNoteInsteadDevice, Text: "Approve it on another of your devices."}
+	case item.InsteadKey:
+		self.Instead = &SidecarApprovalNote{Id: SidecarApprovalNoteInsteadKey,
+			Text: "Add an approval key to this computer, then approve it here."}
+	default:
+		return
+	}
+	self.Instead.Values = NewSidecarApprovalNoteValueList()
+}
+
+// Approves one request once the person unlocked the computer.
+type sidecarApprovalUnlocker interface {
+	approve(ctx context.Context, params *sidecar.DaemonApprovalsUnlockParams) (*sidecar.DaemonApprovalsUnlockReply, error)
+}
+
+// Takes what the core says of approving item with an unlock.
+func (self *SidecarApprovalItem) setUnlock(review string, code string, refusedId string, instead []string) {
+	self.review = review
+	self.AsksUnlock = review != "" && self.Decisions.Contains(SidecarDecisionApprove)
+	if self.AsksUnlock {
+		self.Code = sidecarShownText(code)
+	}
+	if refusedId != "" {
+		self.UnlockRefusedId = refusedId
+		self.InsteadDevice = slices.Contains(instead, "device")
+		self.InsteadKey = slices.Contains(instead, "presence")
+	}
+}
+
+// The bound of an approval in which the system may ask the person twice: for the
+// computer's unlock, and for a key.
+func (self *SidecarApprovals) approveTimeout() time.Duration {
+	return self.settings.CallTimeout + 2*self.settings.UnlockTimeout
+}
+
+// What an approval that ended comes to, nil for one that was signed. sameNetwork is
+// whether the network whose keys are lost, for that reason, is the app's own.
+func sidecarApprovalUnlockErrOf(approved bool, refused string, sameNetwork bool) error {
+	switch refused {
+	case "":
+		if approved {
+			return nil
+		}
+	case "gone":
+		return errSidecarApprovalUnknown
+	case "changed":
+		return sidecar.ErrApprovalNotShown
+	case "not_own", SidecarApprovalUnlockRefusedLasting, SidecarApprovalUnlockRefusedPolicy, SidecarApprovalUnlockRefusedUnshown,
+		SidecarApprovalUnlockRefusedPolicyUnread:
+		return errSidecarApprovalDecision
+	}
+	id, ok := sidecarUnlockIds[refused]
+	if !ok {
+		id = SidecarUnlockFailed
+	}
+	if id == SidecarUnlockKeysLost && !sameNetwork {
+		id = SidecarUnlockKeysLostOther
+	}
+	return &sidecarApprovalUnlockError{id: id}
+}
+
+// Has ur daemon ask the person and approve item. The prompt stands for minutes, so the
+// call has a session of its own: the app's other calls go on meanwhile, and one that is
+// given up closes the session, which takes the prompt off the screen.
+func (self *sidecarApprovalsRemoteBackend) approveUnlocking(ctx context.Context, item *SidecarApprovalItem, selected []uint32) error {
+	params := &sidecarControlApprovalsUnlockParams{Network: self.network(), ApprovalId: item.ApprovalId, Review: item.review}
+	if selected != nil {
+		params.Selected = &selected
+	}
+	reply := &sidecarControlApprovalsUnlockReply{}
+	if err := self.callOnOwnSession(ctx, sidecarControlMethodApprovalsUnlock, params, reply); err != nil {
+		return err
+	}
+	lost := reply.LostNetworkId
+	return sidecarApprovalUnlockErrOf(reply.Approved, reply.Refused, lost != nil && strings.EqualFold(lost.String(), params.Network))
+}
+
+func (self *sidecarApprovalsRemoteBackend) callOnOwnSession(ctx context.Context, method string, params any, reply any) error {
+	remote, ok := self.remote.(*sidecarRemoteBackend)
+	if !ok {
+		return self.remote.call(ctx, method, params, true, reply)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// a close of the app's Sidecar ends the prompt too
+	stop := context.AfterFunc(remote.ctx, cancel)
+	defer stop()
+	channel, err := remote.dialOwn(ctx)
+	if err != nil {
+		return errors.Join(errSidecarRemoteOffline, err)
+	}
+	defer channel.close()
+	return channel.call(ctx, method, params, true, reply)
+}
