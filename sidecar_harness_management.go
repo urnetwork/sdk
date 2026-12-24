@@ -438,6 +438,7 @@ func (self *SidecarHarness) caller() *sidecarHarnessCaller {
 		views:        self.management(),
 		joinsDevices: true,
 		call:         self.managedCall,
+		open:         self.openThreadCall,
 		isHere: func(agentId sidecar.Id) bool {
 			if self.harness == nil {
 				return false
@@ -451,12 +452,15 @@ func (self *SidecarHarness) caller() *sidecarHarnessCaller {
 	}
 }
 
-func (self *Sidecar) harnessCaller() (*sidecarHarnessCaller, error) {
+// What the threads of a screen shown for member open their links by.
+func (self *Sidecar) harnessCaller(member sidecarViewMember) (*sidecarHarnessCaller, error) {
 	harness, err := self.openBotHarness("{}")
 	if err != nil {
 		return nil, err
 	}
-	return harness.caller(), nil
+	caller := harness.caller()
+	caller.member = sidecarHarnessMemberOf(member)
+	return caller, nil
 }
 
 // Open one event reader for this view. A subsequent selection replaces
@@ -543,7 +547,7 @@ func (self *SidecarHarness) manageAgain(state *sidecarManagedHarnesses, ended *s
 			self.managedStatus(current, "reconnecting")
 			current.stop()
 		}
-		if _, err := self.openManaged(current.name, ""); err == nil {
+		if _, err := self.openManagedRoute(self.ctx(), current.member, current.name, "", false, nil); err == nil {
 			again := state.active(current.name)
 			if again == nil || self.watchAgain(state, again, ended) == nil {
 				return
@@ -592,7 +596,9 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 		response, err := self.managedCall(view.life, view, "events", nil)
 		if err != nil || response == nil || view.joined && response.Reconnecting {
 			if view.life.Err() == nil {
-				if view.session == "" && sidecarHarnessErrorIs(err, sidecar.ErrHarnessRemoteMissed) {
+				// a device over ur daemon is not managed again by itself: where the person's permission ended meanwhile, ur
+				// would ask them for it, out of nowhere
+				if view.session == "" && view.device == nil && sidecarHarnessErrorIs(err, sidecar.ErrHarnessRemoteMissed) {
 					self.manageAgain(state, view)
 					return
 				}

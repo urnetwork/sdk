@@ -125,7 +125,11 @@ type sidecarHarnessCaller struct {
 	// a session on another device is joined, which takes a prompt and nothing else.
 	// A page attaches to it as to one in an enclave (QD-2098)
 	joinsDevices bool
-	call         func(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error)
+	// in whose name a device is joined, nil where nobody is named
+	member *sidecarHarnessMember
+	call   func(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error)
+	// the call that opens a view, with the person's permission where that takes one
+	open func(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error)
 	// whether an agent is one of this device's own
 	isHere func(agentId sidecar.Id) bool
 	// the person's enclaves, each with why it stopped where that is known
@@ -203,9 +207,12 @@ func (self *sidecarHarnessCaller) rosterRow(ctx context.Context, harnessId strin
 }
 
 // Why a harness gives no link to a session, as far as this device can tell: a
-// SidecarThreadLink* value.
+// SidecarThreadLink* value, or the reason of this one device's own that it was refused for.
 func (self *sidecarHarnessCaller) threadLinkErrorId(ctx context.Context, harnessId string, agentId string, runId string, err error) string {
+	var refusal *sidecarReadError
 	switch {
+	case errors.As(err, &refusal) && refusal.id != "":
+		return refusal.id
 	case sidecarHarnessErrorIs(err, sidecar.ErrHarnessRemoteOutdated):
 		return SidecarThreadLinkOlder
 	case errors.Is(err, errSidecarThreadLinkNoSession):

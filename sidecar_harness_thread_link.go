@@ -13,6 +13,8 @@ package sdk
 //
 //   - "enclave:<name>" attaches, with every control. "device:<id>" joins, which
 //     takes a prompt and nothing else, but on ur.io, which attaches there too.
+//     ur daemon asks the person for this computer's unlock before the first link to
+//     a device, and the thread waits for them (sidecar_harness_device_link.go).
 //   - A link that ends says so once, and is not opened again by itself: the thread
 //     decides that (sidecar_session_thread_source_link.go).
 
@@ -68,9 +70,9 @@ func (self *sidecarHarnessCaller) openThreadLink(ctx context.Context, harness st
 	link := &sidecarHarnessThreadLink{caller: self, view: view, log: log, arrived: make(chan struct{}), caughtUp: make(chan struct{})}
 	mode := "attach"
 	if view.joined {
-		mode = "join"
+		mode, view.member = "join", self.member
 	}
-	reply, err := self.call(ctx, view, mode, map[string]string{"session": runId})
+	reply, err := self.open(ctx, view, mode, map[string]string{"session": runId})
 	if err != nil {
 		stop()
 		return nil, err

@@ -168,13 +168,22 @@ func (self *SidecarHarness) deviceCall(ctx context.Context, view *sidecarManaged
 	return err
 }
 
-// Asks for the person's permission to open view's device, in the name of the member it is opened for. Nothing is locked
-// meanwhile, and Unmanage takes it back.
-func (self *SidecarHarness) permitManaged(ctx context.Context, state *sidecarManagedHarnesses, view *sidecarManagedHarness) error {
+// Asks for the person's permission to open view's device, in the name of the member it is opened for, until ctx or the
+// view ends. Nothing is locked meanwhile.
+func (self *SidecarHarness) permit(ctx context.Context, view *sidecarManagedHarness) error {
 	asking, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(view.life, cancel)
 	defer stop()
+	_, err := self.managedCall(asking, view, sidecar.HarnessRemotePermit, nil)
+	if err == nil {
+		err = asking.Err()
+	}
+	return err
+}
+
+// Asks as permit does, and Unmanage takes it back.
+func (self *SidecarHarness) permitManaged(ctx context.Context, state *sidecarManagedHarnesses, view *sidecarManagedHarness) error {
 	state.lock.Lock()
 	state.asking[view] = true
 	state.lock.Unlock()
@@ -183,11 +192,27 @@ func (self *SidecarHarness) permitManaged(ctx context.Context, state *sidecarMan
 		defer state.lock.Unlock()
 		delete(state.asking, view)
 	}()
-	_, err := self.managedCall(asking, view, sidecar.HarnessRemotePermit, nil)
-	if err == nil {
-		err = asking.Err()
+	return self.permit(ctx, view)
+}
+
+// The member that a screen is shown for, nil where it knows nobody.
+func sidecarHarnessMemberOf(member sidecarViewMember) *sidecarHarnessMember {
+	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
+		return &sidecarHarnessMember{id: signedIn.person.memberId, current: signedIn.current}
 	}
-	return err
+	return nil
+}
+
+// Opens a thread's own view (sidecar_harness_thread_link.go), of a device with the person's permission. The thread's own
+// end takes the question back, and no other screen's.
+func (self *SidecarHarness) openThreadCall(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error) {
+	if view.member != nil {
+		if err := self.permit(ctx, view); err != nil {
+			return nil, sidecarHarnessLinkError(err)
+		}
+	}
+	reply, err := self.managedCall(ctx, view, operation, body)
+	return reply, sidecarHarnessLinkError(err)
 }
 
 // Takes back what the person is still asked about harness.

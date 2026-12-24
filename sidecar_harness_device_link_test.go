@@ -334,6 +334,67 @@ func TestSidecarHarnessDeviceLinkLeftWhileThePersonIsAsked(t *testing.T) {
 	}
 }
 
+// A thread's own link asks on the same session as the page that manages the device, and only once for both. Its end takes
+// the prompt back, which another screen's Unmanage does not.
+func TestSidecarHarnessDeviceThreadLinkAsksToo(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	world := newTestLinkWorld(t, ctx)
+	caller := world.harness.caller()
+	if _, err := caller.openThreadLink(ctx, world.name, world.run, nil); sidecarErrorIdOf(err) != SidecarReadNotAllowed {
+		t.Errorf("a thread for nobody: %v", err)
+	}
+	if world.device.askedCount() != 0 || len(world.device.wrong) != 0 {
+		t.Errorf("the daemon was asked by nobody: %q", world.device.wrong)
+	}
+	caller.member = world.member()
+
+	answered := make(chan struct{})
+	world.device.answered = answered
+	threadCtx, leave := context.WithCancel(ctx)
+	defer leave()
+	opened := make(chan error, 1)
+	open := func(ctx context.Context) {
+		link, err := caller.openThreadLink(ctx, world.name, world.run, nil)
+		if link != nil {
+			link.close()
+		}
+		opened <- err
+	}
+	go open(threadCtx)
+	awaitTestLink(t, ctx, "the prompt", world.device.standing)
+	leave()
+	if err := <-opened; err == nil {
+		t.Error("a thread that was left is open")
+	}
+	awaitTestLink(t, ctx, "the thread's end to take the prompt back", world.device.takenBack)
+
+	go open(ctx)
+	awaitTestLink(t, ctx, "the prompt again", world.device.standing)
+	world.harness.Unmanage(world.name)
+	close(answered)
+	if err := <-opened; err != nil {
+		t.Errorf("the thread, after another screen let go of the device: %v", err)
+	}
+	if err := world.harness.ManageForMember(world.device.memberId.String(), world.name); err != nil {
+		t.Errorf("the device's page after the thread: %v", err)
+	}
+	if count := world.device.askedCount(); count != 2 {
+		t.Errorf("the person was asked %d times", count)
+	}
+
+	// a refusal says why, by the thread's words for it
+	world.end()
+	world = newTestLinkWorld(t, ctx)
+	world.device.reason = sidecar.HarnessLinkUnlockPrefix + "timed_out"
+	caller = world.harness.caller()
+	caller.member = world.member()
+	_, err := caller.openThreadLink(ctx, world.name, world.run, nil)
+	if id := caller.threadLinkErrorId(ctx, world.name, "", world.run, err); id != SidecarUnlockTimedOut {
+		t.Errorf("a refused thread says %q, %v", id, err)
+	}
+}
+
 // A sign-out ends the device's session, and nobody else's sign-in goes on with it.
 func TestSidecarHarnessDeviceLinkEndsWithTheSignIn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
