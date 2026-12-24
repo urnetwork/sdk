@@ -17,7 +17,8 @@
 //	                          its keys with the role, unless lose_inboxes says the person read that and goes on
 //	MemberProposals()         the open changes to the team's people, a role's or a removal's, for each admin's app: whose
 //	                          role goes from what to what (no new_role for a removal), who signed, how many it takes, when
-//	                          it expires, and may_sign, whether this device's person may sign it
+//	                          it expires, may_sign, whether this device's person may sign it, and inboxes, the shared
+//	                          inboxes whose keys it may take along as this device sees them, each with a notice
 //	ApproveMemberProposal(json)
 //	                          {"proposal_id", "effect"}, both as MemberProposals answered them, the person having
 //	                          confirmed it: this device's signature of exactly that. Refused where the change would do
@@ -101,7 +102,10 @@ type sidecarTeamProposal struct {
 	NotAfterMs int64  `json:"not_after_ms"`
 	MaySign    bool   `json:"may_sign,omitempty"`
 	Presence   bool   `json:"presence,omitempty"`
-	Effect     string `json:"effect"`
+	// The shared inboxes whose keys the removal or role change may take along, as this device sees them now: the app
+	// shows each one's notice before the person signs. Shown alone, never held.
+	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
+	Effect  string                    `json:"effect"`
 }
 
 type sidecarTeamProposals struct {
@@ -166,7 +170,7 @@ func (self *sidecarTeamLocalCore) changeMemberRole(ctx context.Context, memberId
 
 // See sidecarTeamRoleCore.
 func (self *sidecarTeamLocalCore) memberProposals(ctx context.Context) ([]*sidecarTeamProposal, error) {
-	open, err := self.local.MemberProposals()
+	open, err := self.local.ReadMemberProposals(ctx)
 	if err != nil {
 		return nil, err
 	}
