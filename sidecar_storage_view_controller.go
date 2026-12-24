@@ -120,7 +120,7 @@ type sidecarStorageReading struct {
 	export        *SidecarStorageExport
 	// the export's folder, "" for none
 	exportDir string
-	// a browser, which has no folder to export into
+	// a browser that does not hold the store: only the one it holds leaves it
 	noExport bool
 }
 

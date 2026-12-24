@@ -4,8 +4,10 @@ package sdk
 
 // sidecar_storage_view_source_js.go -- Account > Storage over the core of
 // ur.io's page Worker: where the network's data lives, what this browser keeps
-// of it and what waits to be sent. A browser holds no store, so there is nothing
-// to back up or export, and its cache's cap is the core's own.
+// of it and what waits to be sent. On Community the browser can hold the store
+// itself, which is then all it can export: the page asks its Worker for that
+// export part by part (js/cmd/sidecarwasm/storage_export_js.go), so nothing here
+// starts one. A browser has no backup of its own, and its cap is the core's.
 
 import (
 	"context"
@@ -44,10 +46,15 @@ func (self *sidecarStoragePageSource) reading() (*sidecarStorageReading, error) 
 	if core == nil {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
+	return sidecarStoragePageReadingOf(sidecarStorageStatusOf(core.StorageStatus())), nil
+}
+
+// A store that another device holds is exported there.
+func sidecarStoragePageReadingOf(status *SidecarStorageStatus) *sidecarStorageReading {
 	return &sidecarStorageReading{
-		status:   sidecarStorageStatusOf(core.StorageStatus()),
-		noExport: true,
-	}, nil
+		status:   status,
+		noExport: status == nil || status.Mode != SidecarStorageStoreIsland || !status.HolderThis,
+	}
 }
 
 // The core tells of each change, and has its status at hand.

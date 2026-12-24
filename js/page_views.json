@@ -30,8 +30,8 @@
       "getCapEffect": "a browser's cap is the core's own",
       "saveCap": "a browser's cap is the core's own",
       "setBackupOn": "a phone's backup of the store it holds",
-      "startExport": "a browser has no folder to export into",
-      "resumeExport": "a browser has no folder to export into"
+      "startExport": "the page asks its Worker for an export part by part (storage_export)",
+      "resumeExport": "an export of a browser's starts again"
     }
   },
   "support": {
