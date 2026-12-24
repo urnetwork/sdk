@@ -49,7 +49,7 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 
 	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","invited_role":"admin"}`)
 	joined, err := source.join(ctx, invite)
-	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin {
+	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin || joined.waitingForSeat {
 		t.Fatalf("joined %+v, %v", joined, err)
 	}
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
@@ -69,6 +69,12 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+networkJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
 	if secret, err := source.open(ctx, joined.networkId); err == nil || secret != nil {
 		t.Fatal("took another network's sign-in")
+	}
+
+	// every seat of the Team is taken
+	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","waiting_for_seat":true}`)
+	if joined, err := source.join(ctx, invite); err != nil || !joined.waitingForSeat || joined.role != SidecarTeamRoleMember {
+		t.Fatalf("waits as %+v, %v", joined, err)
 	}
 }
 
