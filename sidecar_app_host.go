@@ -290,6 +290,7 @@ const (
 type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
+	goAppEngines GoAppEngineHost
 	locale       string
 }
 
@@ -840,6 +841,11 @@ func (self *SidecarAppHost) SetConnectHost(connectHost SidecarConnectHost) {
 // What keeps the keys of the person's own cloud machines in the phone's hardware, nil for none (SidecarCloudKeyHost).
 func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 	self.serve(func(services *sidecarAppServices) { services.cloudKeyHost = cloudKeyHost })
+}
+
+// What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
+func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
+	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
 }
 
 // The person's language, a BCP 47 tag, as the app starts and at each change of it: disclosures are read in it.

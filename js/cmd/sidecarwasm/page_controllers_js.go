@@ -239,6 +239,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
+		owner.SetGoAppEngineHost(pageGoAppEngineHost{})
 		return owner
 	}, postPageController), nil
 }
