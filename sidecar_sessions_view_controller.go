@@ -1388,6 +1388,9 @@ func (self *SidecarSessionsViewController) closeJoin() {
 
 // The id of a refusal, "" for one without.
 func sidecarErrorIdOf(err error) string {
+	if reason := sidecarVaultWaiting(err); reason != "" {
+		return reason
+	}
 	var readError *sidecarReadError
 	if errors.As(err, &readError) {
 		return readError.id

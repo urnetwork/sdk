@@ -79,6 +79,7 @@ const (
 	SidecarAgentErrorOffline = "offline"
 	// the folder can't be watched: a disk's root, the home folder, or none
 	SidecarAgentErrorFolder = "folder_refused"
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
 	SidecarAgentErrorFailed = "failed"
 )
 
@@ -636,6 +637,8 @@ func sidecarAgentSettingsErrorOf(err error) string {
 		return ""
 	case errors.As(err, &settingsError):
 		return settingsError.id
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarAgentErrorOffline
 	}

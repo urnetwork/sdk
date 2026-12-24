@@ -131,7 +131,8 @@ const (
 	SidecarPersonalPlanErrorRestarted = "restarted"
 	SidecarPersonalPlanErrorStopped   = "stopped"
 	SidecarPersonalPlanErrorRefused   = "refused"
-	SidecarPersonalPlanErrorFailed    = "failed"
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
+	SidecarPersonalPlanErrorFailed = "failed"
 )
 
 // The tunables of the plans' page.
@@ -877,6 +878,8 @@ func sidecarPersonalPlanErrorOf(err error) string {
 		return ""
 	case errors.As(err, &planError):
 		return planError.id
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarPersonalPlanErrorOffline
 	}

@@ -625,13 +625,30 @@ func sidecarViewAsk[S any, T any](
 	}()
 }
 
+// In the ctx of an owner that can tell more of a failure than the call that met
+// it, the func that tells it: a func(err error) error, whose answer wraps err. It
+// waits for no network and for no lock that a read holds, since a screen waits for
+// it.
+type sidecarViewFailureKey struct{}
+
 // The answer of call, with a panic as its error, so what waits for it hears.
+// Every read and write of a controller runs through here, so what the owner's ctx
+// tells of a failure reaches each of them (sidecarViewFailureKey).
 func sidecarViewCall[T any](ctx context.Context, call func(ctx context.Context) (T, error)) (answer T, err error) {
 	connect.HandleError(func() {
 		answer, err = call(ctx)
 	}, func(panicErr error) {
 		err = panicErr
 	})
+	if err != nil {
+		if tell, ok := ctx.Value(sidecarViewFailureKey{}).(func(err error) error); ok {
+			failure := err
+			// after a panic of its own the failure stands as it was
+			connect.HandleError(func() {
+				err = tell(failure)
+			})
+		}
+	}
 	return
 }
 

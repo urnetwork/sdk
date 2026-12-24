@@ -169,6 +169,8 @@ type Sidecar struct {
 	approvals         *SidecarApprovals
 	approvalsSettings *sidecarApprovalsSettings
 	approvalsBackend  sidecarApprovalsBackend
+	// nil for a Sidecar that no constructor made
+	deviceNames *sidecarDeviceNameStore
 	// the search wrapper (sidecar_search.go), made at the first GetSearch; its tunables, nil for the defaults; a test's
 	// backend in place of this Sidecar's own, nil otherwise; and the host's search state (sidecar_search_host.go), which
 	// SetForeground and RunBackgroundSync report to, nil on the remote backend
@@ -369,6 +371,8 @@ func newSidecarLocal(
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
 	}
+	self.deviceNames = newSidecarDeviceNameStore(self)
+	self.ctx = withSidecarStorageFailure(cancelCtx, local, self.deviceNames.nameOf)
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	ready := false
 	defer func() {
