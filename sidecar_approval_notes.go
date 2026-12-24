@@ -88,6 +88,8 @@ const (
 	SidecarApprovalNoteRequestSealed = "request_sealed"
 	// this device could not read all that it holds or names
 	SidecarApprovalNoteRequestUnread = "request_unread"
+	// what helps where this device takes no yes to an outside repository's use (SidecarApprovalDetail.Instead)
+	SidecarApprovalNoteInsteadGitList = "instead_git_list"
 	// what it shows is not what it would do
 	SidecarApprovalNoteRequestMismatch = "request_mismatch"
 	// this device could not check the name it gives

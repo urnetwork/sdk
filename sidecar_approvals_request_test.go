@@ -312,9 +312,10 @@ func TestRequestDecidedAsShown(t *testing.T) {
 	requester := sidecar.NewId()
 	shown := log.file(t, requester, authority.memberId, "198.51.100.7", false)
 	id := newId([16]byte(shown.ApprovalId()))
-	backend := &testChangingApprovalsBackend{}
+	// around the app's own backend, which stands where no test set another
+	core, _ := local.backends()
+	backend := &testChangingApprovalsBackend{sidecarApprovalsBackend: &sidecarApprovalsCoreBackend{local: core, deviceNames: local.deviceNames}}
 	local.stateLock.Lock()
-	backend.sidecarApprovalsBackend = local.approvalsBackend
 	local.approvalsBackend = backend
 	local.stateLock.Unlock()
 	approvals := local.GetApprovals()

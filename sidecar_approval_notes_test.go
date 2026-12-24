@@ -327,7 +327,7 @@ func TestSidecarApprovalPageReasons(t *testing.T) {
 	refused := testApprovalRequest("")
 	refused.Refused = "this device will not render it"
 	if detail := sidecarApprovalCardOf(refused, nil).detail; detail.CanApprove ||
-		!slices.Equal(testApprovalNoteLines(detail.Reasons), []string{"|0||this device will not render it"}) {
+		!slices.Equal(testApprovalNoteLines(detail.Reasons), []string{"request_unread|0||this device will not render it"}) {
 		t.Errorf("a refused item: approve %t, %q", detail.CanApprove, testApprovalNoteLines(detail.Reasons))
 	}
 	moved := testApprovalRequest("")
@@ -402,7 +402,8 @@ func TestSidecarApprovalWorded(t *testing.T) {
 	}
 	whole := request(render())
 	unfinished := request(render())
-	unfinished.Render.Kind, unfinished.Render.KindName = sidecar.SidecarActionForward, "bridge_forward"
+	// of a kind that this build doesn't know
+	unfinished.Render.Kind, unfinished.Render.KindName = sidecar.SidecarActionKind(9999), "of_a_later_core"
 	formless := request(render())
 	formless.Render.Lines = append(formless.Render.Lines, &sidecar.ApprovalLine{Name: "dns_later", Values: formless.Render.Lines[0].Values})
 	unknown := request(render())
