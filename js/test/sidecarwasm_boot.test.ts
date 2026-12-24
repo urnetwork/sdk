@@ -56,13 +56,16 @@ const bootsAndPublishes = (leg: string, version: string, linkerFlags: string[]) 
   const directory = mkdtempSync(join(tmpdir(), `sidecarwasm-boot-${leg}-`));
   try {
     const wasmPath = join(directory, "sidecar.wasm");
-    execFileSync(goCommand, [
-      "build", "-tags", leg, "-trimpath",
-      "-ldflags", [...linkerFlags, `-X github.com/urnetwork/sidecar.Version=${version}`].join(" "),
-      "-o", wasmPath, "./cmd/sidecarwasm",
-    ], {cwd: jsDirectory, env: {...process.env, GOOS: "js", GOARCH: "wasm", CGO_ENABLED: "0"}, stdio: ["ignore", "inherit", "inherit"]});
+    const buildArguments = [
+      "-tags", leg, "-trimpath",
+      "-ldflags", [...linkerFlags, `-X github.com/urnetwork/sidecar.Version=${version}`].join(" "), "./cmd/sidecarwasm",
+    ];
+    // packwasm chooses the program's platform itself
     if (leg === "sidecar_page") {
-      execFileSync(goCommand, ["run", "./cmd/packwasm", wasmPath, wasmPath], {cwd: jsDirectory, stdio: ["ignore", "inherit", "inherit"]});
+      execFileSync(goCommand, ["run", "./cmd/packwasm", "build", "-o", wasmPath, "--", ...buildArguments], {cwd: jsDirectory, stdio: ["ignore", "inherit", "inherit"]});
+    } else {
+      execFileSync(goCommand, ["build", "-o", wasmPath, ...buildArguments],
+        {cwd: jsDirectory, env: {...process.env, GOOS: "js", GOARCH: "wasm", CGO_ENABLED: "0"}, stdio: ["ignore", "inherit", "inherit"]});
     }
 
     const goroot = execFileSync(goCommand, ["env", "GOROOT"], {cwd: jsDirectory}).toString().trim();
