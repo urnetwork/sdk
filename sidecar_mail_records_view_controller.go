@@ -35,18 +35,20 @@ const (
 // The act a task is of (SidecarMailRecordsSnapshot.Act). Keep these untyped so
 // gomobile exports them on every app platform.
 const (
-	SidecarMailRecordsActNone    = ""
-	SidecarMailRecordsActTurnOn  = "turn_on"
-	SidecarMailRecordsActCheck   = "check"
-	SidecarMailRecordsActFix     = "fix"
-	SidecarMailRecordsActReplace = "replace"
-	SidecarMailRecordsActHost    = "host"
-	SidecarMailRecordsActSetUp   = "set_up"
-	SidecarMailRecordsActMx      = "delivery"
-	SidecarMailRecordsActProtect = "protect"
-	SidecarMailRecordsActManage  = "manage"
-	SidecarMailRecordsActStop    = "stop_managing"
-	SidecarMailRecordsActStep    = "step"
+	SidecarMailRecordsActNone   = ""
+	SidecarMailRecordsActTurnOn = "turn_on"
+	// turning it on in the place of what another device left (StartAgain)
+	SidecarMailRecordsActStartAgain = "start_again"
+	SidecarMailRecordsActCheck      = "check"
+	SidecarMailRecordsActFix        = "fix"
+	SidecarMailRecordsActReplace    = "replace"
+	SidecarMailRecordsActHost       = "host"
+	SidecarMailRecordsActSetUp      = "set_up"
+	SidecarMailRecordsActMx         = "delivery"
+	SidecarMailRecordsActProtect    = "protect"
+	SidecarMailRecordsActManage     = "manage"
+	SidecarMailRecordsActStop       = "stop_managing"
+	SidecarMailRecordsActStep       = "step"
 )
 
 // Whether the domain's mail host may point at URnetwork (SidecarMailHost.State).
@@ -219,6 +221,20 @@ type SidecarMailDomainPage struct {
 	CanStopManaging bool                   `json:"can_stop_managing"`
 }
 
+// What another of the network's devices began of turning mail on and never
+// finished. That device goes on with it by itself, once mail is turned on there.
+// Where it is gone, the person has this device start again in its place: no mail
+// was kept in what the other one began.
+type SidecarMailUnfinished struct {
+	// what StartAgain is given
+	Id string `json:"id"`
+	// the device that began it, "" where its name is not known
+	Device string `json:"device"`
+	// the person may start again on this device, once they confirm it: an Owner's
+	// device, or a Team's Admin's. One's own mailbox, from any device of theirs
+	CanStartAgain bool `json:"can_start_again"`
+}
+
 type SidecarMailRecordsSnapshot struct {
 	Version int64 `json:"version"`
 	// the records
@@ -227,6 +243,8 @@ type SidecarMailRecordsSnapshot struct {
 	MailState string `json:"mail_state"`
 	// the person may turn it on, once they confirm what it does
 	CanTurnOn bool `json:"can_turn_on"`
+	// nil for nothing. While there is something CanTurnOn is false
+	Unfinished *SidecarMailUnfinished `json:"unfinished"`
 	// what receives the mail: a SidecarMailIndexer* value, and the device that does
 	// on Community, nil for none that is named
 	Indexer  string               `json:"indexer"`
@@ -281,9 +299,10 @@ type sidecarDeskDomainChange struct {
 // What the screen reads and changes.
 type sidecarMailRecordsSource interface {
 	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
-	// SidecarNetworkMailOn, Off or Unknown
-	readNetworkMail(ctx context.Context) (string, error)
-	turnOnNetworkMail(ctx context.Context) error
+	readNetworkMail(ctx context.Context) (*sidecarNetworkMail, error)
+	// over is the id of what another device left, where the person said to start
+	// again, "" for nothing.
+	turnOnNetworkMail(ctx context.Context, over string) error
 	// The records as the last check found them. A check is asked for first, where
 	// the last is old, with refresh.
 	readRecords(ctx context.Context, refresh bool) (*sidecarDeskRecords, error)
@@ -354,12 +373,14 @@ type sidecarMailFixState struct {
 }
 
 type sidecarMailRecordsState struct {
-	read     sidecarRead
-	records  *sidecarDeskRecords
-	mail     string
-	indexer  string
-	book     *sidecarDeskBook
-	checking bool
+	read    sidecarRead
+	records *sidecarDeskRecords
+	mail    string
+	// what another device left of turning it on, nil for nothing
+	unfinished *sidecarDeskMailUnfinished
+	indexer    string
+	book       *sidecarDeskBook
+	checking   bool
 
 	domains     sidecarWindow[SidecarMailDomainRow]
 	domainQuery string
@@ -473,7 +494,7 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		Read:        now.read.snapshot(),
 		MailState:   now.mail,
 		Indexer:     now.indexer,
-		CanTurnOn:   now.mail == SidecarNetworkMailOff && now.admin() && !now.task.running(),
+		CanTurnOn:   now.canTurnOn(),
 		Checking:    now.checking,
 		CanCheck:    now.canAct() && (now.mail != SidecarNetworkMailOff || 0 < len(now.records.shown(now.mail))),
 		Domains:     NewSidecarMailDomainRowList(),
@@ -481,6 +502,9 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		Act:         now.act,
 		ActKey:      now.actKey,
 		Task:        now.task.snapshot(),
+	}
+	if left := now.unfinished; left != nil {
+		snapshot.Unfinished = &SidecarMailUnfinished{Id: left.id, Device: sidecarMailLine(left.device), CanStartAgain: left.mayReplace && !now.task.running()}
 	}
 	if now.book != nil {
 		snapshot.Receiver = now.book.place.receiverOf(snapshot.Read)
@@ -524,6 +548,10 @@ func (self *sidecarMailRecordsState) shown() *sidecarDeskDomain {
 // The person changes this network's mail: an Owner, or an Admin of a Team.
 func (self *sidecarMailRecordsState) admin() bool {
 	return self.book.changesMail()
+}
+
+func (self *sidecarMailRecordsState) canTurnOn() bool {
+	return self.mail == SidecarNetworkMailOff && self.unfinished == nil && self.admin() && !self.task.running()
 }
 
 func (self *sidecarDeskBook) changesMail() bool {
@@ -795,11 +823,12 @@ func (self *SidecarMailRecordsViewController) followDesk() {
 }
 
 func (self *SidecarMailRecordsViewController) readMail() {
-	sidecarViewAsk(self.sidecarView, &self.mailAsks, self.source.readNetworkMail, func(mail string, err error) {
+	sidecarViewAsk(self.sidecarView, &self.mailAsks, self.source.readNetworkMail, func(mail *sidecarNetworkMail, err error) {
 		self.change(func(state *sidecarMailRecordsState) {
 			switch {
 			case err == nil:
-				self.setMail(state, mail)
+				self.setMail(state, mail.state)
+				state.unfinished = mail.unfinished
 			case state.mail == SidecarNetworkMailLoading:
 				state.mail = SidecarNetworkMailUnknown
 			}
@@ -1154,8 +1183,7 @@ func (self *SidecarMailRecordsViewController) CopyStep(stepId string) {
 // Turns the network's mail on: the person confirmed what that does.
 func (self *SidecarMailRecordsViewController) TurnOnMail() {
 	self.do(func() {
-		state := self.current()
-		if state.mail != SidecarNetworkMailOff || !state.admin() || state.task.running() {
+		if !self.current().canTurnOn() {
 			return
 		}
 		sidecarMailRecordsAct(self, SidecarMailRecordsActTurnOn, "", true, func(ctx context.Context) (bool, error) {
@@ -1164,22 +1192,41 @@ func (self *SidecarMailRecordsViewController) TurnOnMail() {
 			switch {
 			case err != nil:
 				return false, sidecarMailNotDone(err)
-			case mail == SidecarNetworkMailOn:
+			case mail.state == SidecarNetworkMailOn:
 				return true, nil
-			case mail != SidecarNetworkMailOff:
+			case mail.state != SidecarNetworkMailOff:
 				return false, &sidecarMailRefusal{code: SidecarMailErrorRecordsChanged}
 			}
-			return true, self.source.turnOnNetworkMail(ctx)
-		}, func(on bool, err error) {
-			if err == nil {
-				self.change(func(state *sidecarMailRecordsState) {
-					self.setMail(state, SidecarNetworkMailOn)
-				})
-			}
-			self.readMail()
-			self.readRecords(true)
-		})
+			return true, self.source.turnOnNetworkMail(ctx, "")
+		}, self.turnedOn)
 	})
+}
+
+// Turns the mail on from this device in the place of what another one left: id is
+// Unfinished's, and the person confirmed that this device starts again. The core
+// says itself who may, and changes nothing where the other device has finished it
+// meanwhile or something else stands there.
+func (self *SidecarMailRecordsViewController) StartAgain(id string) {
+	self.do(func() {
+		state := self.current()
+		if left := state.unfinished; left == nil || left.id != id || !left.mayReplace || state.task.running() {
+			return
+		}
+		sidecarMailRecordsAct(self, SidecarMailRecordsActStartAgain, "", false, func(ctx context.Context) (bool, error) {
+			return true, self.source.turnOnNetworkMail(ctx, id)
+		}, self.turnedOn)
+	})
+}
+
+func (self *SidecarMailRecordsViewController) turnedOn(on bool, err error) {
+	if err == nil {
+		self.change(func(state *sidecarMailRecordsState) {
+			state.unfinished = nil
+			self.setMail(state, SidecarNetworkMailOn)
+		})
+	}
+	self.readMail()
+	self.readRecords(true)
 }
 
 // Asks the server to check now, and reads what it finds as it comes.

@@ -13,24 +13,28 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // A network with mail domains.
 type testMailDomains struct {
 	*testMailbox
-	mail      string
-	mailErr   error
-	admin     bool
-	records   *sidecarDeskRecords
-	preview   *sidecarDeskRecords
-	host      *sidecarDeskMailHost
-	step      *sidecarDeskPolicyStep
-	stepErr   error
-	change    *sidecarDeskDomainChange
-	page      *sidecarDeskDomainChange
-	recordErr error
-	writeErr  error
-	waiting   time.Duration
+	mail    string
+	mailErr error
+	// what another device left of turning it on
+	unfinished *sidecarDeskMailUnfinished
+	admin      bool
+	records    *sidecarDeskRecords
+	preview    *sidecarDeskRecords
+	host       *sidecarDeskMailHost
+	step       *sidecarDeskPolicyStep
+	stepErr    error
+	change     *sidecarDeskDomainChange
+	page       *sidecarDeskDomainChange
+	recordErr  error
+	writeErr   error
+	waiting    time.Duration
 	// what a preview of Fix answers, nil for none
 	previewErr error
 	// changes what a preview of the host answers after the first
@@ -104,16 +108,23 @@ func (self *testMailDomains) readStatus(ctx context.Context) (*sidecarDeskStatus
 	return &sidecarDeskStatus{indexer: SidecarMailIndexerStanding}, nil
 }
 
-func (self *testMailDomains) readNetworkMail(ctx context.Context) (string, error) {
+func (self *testMailDomains) readNetworkMail(ctx context.Context) (*sidecarNetworkMail, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return self.mail, self.mailErr
+	return &sidecarNetworkMail{state: self.mail, unfinished: self.unfinished}, self.mailErr
 }
 
-func (self *testMailDomains) turnOnNetworkMail(ctx context.Context) error {
-	err := self.write(ctx, "turn on")
+func (self *testMailDomains) turnOnNetworkMail(ctx context.Context, over string) error {
+	what := "turn on"
+	if over != "" {
+		what += " over " + over
+	}
+	err := self.write(ctx, what)
 	if err == nil {
-		self.do(func() { self.mail = SidecarNetworkMailOn })
+		self.do(func() {
+			self.mail = SidecarNetworkMailOn
+			self.unfinished = nil
+		})
 	}
 	return err
 }
@@ -329,6 +340,74 @@ func TestMailIsTurnedOnOnceAndOnlyWhenOff(t *testing.T) {
 				domains.checkWrites(t, test.writes...)
 				if task := records.GetSnapshot().Task; task.State != test.task {
 					t.Fatalf("it is %+v", task)
+				}
+			})
+		})
+	}
+}
+
+// Another device began to turn mail on and is gone. The screen names it, and turns
+// nothing on by itself: the person starts again here, for exactly what they were
+// shown, once, and where this device may.
+func TestMailStartsAgainInThePlaceOfWhatWasLeft(t *testing.T) {
+	left := func(mayReplace bool) *sidecarDeskMailUnfinished {
+		return &sidecarDeskMailUnfinished{id: "r1", device: "Ada's\u202e phone", mayReplace: mayReplace}
+	}
+	for _, test := range []struct {
+		name    string
+		left    *sidecarDeskMailUnfinished
+		mail    string
+		admin   bool
+		id      string
+		err     error
+		writes  []string
+		task    string
+		errorId string
+	}{
+		{name: "it starts again", left: left(true), mail: SidecarNetworkMailOff, admin: true, id: "r1", writes: []string{"turn on over r1"}, task: SidecarMailTaskDone},
+		// a mailbox of one's own, which needs no admin, also with the network's mail on
+		{name: "a member's own", left: left(true), mail: SidecarNetworkMailOn, id: "r1", writes: []string{"turn on over r1"}, task: SidecarMailTaskDone},
+		{name: "not this device's", left: left(false), mail: SidecarNetworkMailOff, admin: true, id: "r1", task: SidecarMailTaskNone},
+		{name: "what was shown before", left: left(true), mail: SidecarNetworkMailOff, admin: true, id: "r0", task: SidecarMailTaskNone},
+		{name: "nothing was left", mail: SidecarNetworkMailOff, admin: true, id: "r1", task: SidecarMailTaskNone},
+		{name: "finished meanwhile", left: left(true), mail: SidecarNetworkMailOff, admin: true, id: "r1", err: sidecarMailRefusalOf(sidecar.ErrMailNotUnfinished),
+			writes: []string{"turn on over r1"}, task: SidecarMailTaskRefused, errorId: SidecarMailErrorRecordsChanged},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+				domains := newTestMailDomains()
+				domains.mail = test.mail
+				domains.unfinished = test.left
+				domains.admin = test.admin
+				if !test.admin {
+					domains.book.people[0].role = "member"
+				}
+				domains.writeErr = test.err
+				records := openTestMailRecords(ctx, domains, "")
+				now := records.GetSnapshot()
+				if test.left == nil {
+					if now.Unfinished != nil || !now.CanTurnOn {
+						t.Fatalf("with nothing left it is %+v", now)
+					}
+				} else if now.CanTurnOn || now.Unfinished == nil || *now.Unfinished != (SidecarMailUnfinished{Id: "r1", Device: sidecarMailLine(test.left.device), CanStartAgain: test.left.mayReplace}) {
+					t.Fatalf("it is %+v, left %+v", now, now.Unfinished)
+				}
+				if test.left != nil {
+					// a plain turning on makes nothing over what was left
+					records.TurnOnMail()
+					sidecarViewSettle()
+					domains.checkWrites(t)
+				}
+				records.StartAgain(test.id)
+				records.StartAgain(test.id)
+				sidecarViewSettle()
+				domains.checkWrites(t, test.writes...)
+				now = records.GetSnapshot()
+				if now.Task.State != test.task || now.Task.ErrorId != test.errorId {
+					t.Fatalf("it ended as %+v", now.Task)
+				}
+				if done := test.task == SidecarMailTaskDone; done && (now.Unfinished != nil || now.MailState != SidecarNetworkMailOn) || !done && test.left != nil && now.Unfinished == nil {
+					t.Fatalf("after it, it is %+v, left %+v", now, now.Unfinished)
 				}
 			})
 		})

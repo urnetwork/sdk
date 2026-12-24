@@ -1068,7 +1068,7 @@ func (self *SidecarMailComposeViewController) askCheck(delay time.Duration) {
 		if err != nil {
 			self.checkedDraft = nil
 			self.checked = nil
-			self.checkErrorId = sidecarMailErrorIdOf(err)
+			self.checkErrorId = sidecarMailSendErrorIdOf(err)
 		}
 		self.workOut()
 	})
