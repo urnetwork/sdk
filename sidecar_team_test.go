@@ -1553,7 +1553,8 @@ func TestSidecarTeamRemoveMemberIsHeldWhileItsPlanCannotBeRead(t *testing.T) {
 	}
 }
 
-// Over the daemon, a member the log does not hold is told from every other failure by the core's own words.
+// Over the daemon, a member the log does not hold is told from every other failure by the core's own words, by the plan and
+// by the signature alike.
 func TestSidecarTeamRemotePlanTellsAMemberTheLogDoesNotHold(t *testing.T) {
 	var reply error
 	daemon := newTestingListenersDaemon(nil)
@@ -1563,6 +1564,10 @@ func TestSidecarTeamRemotePlanTellsAMemberTheLogDoesNotHold(t *testing.T) {
 		_, err := core.planMemberRevoke(t.Context(), teamTestSidecarId(t, teamTestOtherMemberId))
 		if err == nil || errors.Is(err, sidecar.ErrMemberPlanNoMember) != (reply == sidecar.ErrMemberPlanNoMember) {
 			t.Errorf("the daemon's %q reads as %v", reply, err)
+		}
+		_, err = core.signMemberRevoke(t.Context(), teamTestSidecarId(t, teamTestOtherMemberId), false)
+		if err == nil || errors.Is(err, sidecar.ErrMemberPlanNoMember) != (reply == sidecar.ErrMemberPlanNoMember) {
+			t.Errorf("the daemon's %q to the signature reads as %v", reply, err)
 		}
 	}
 }
@@ -1596,6 +1601,28 @@ func TestSidecarTeamRemoveMemberOwesTheSignatureWhenSigningFails(t *testing.T) {
 	connect.AssertEqual(t, answer["message"], sidecar.ErrSidecarActPresence.Error())
 	connect.AssertEqual(t, answer["denied"], true)
 	connect.AssertEqual(t, answer["revocation"], nil)
+}
+
+// A member the verified log does not hold, as an invited one no admin device admitted yet, has no MemberRevoke to land:
+// the server's denial is the whole removal, and one the server denied already leaves nothing to do. Neither is owed.
+func TestSidecarTeamRemoveMemberTheLogDoesNotHoldOwesNoSignature(t *testing.T) {
+	server := newTeamTestServer()
+	core := &testTeamCore{planErr: sidecar.ErrMemberPlanNoMember, signErr: sidecar.ErrMemberPlanNoMember}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	for _, removal := range []struct{ reply, said string }{
+		{reply: `{"member_id":"` + teamTestOtherMemberId + `","signature_owed":true,"deactivated_client_count":1}`, said: "denied"},
+		{reply: `{"error":{"message":"` + sidecarTeamNoSuchMemberMessage + `"}}`, said: "denied_already"},
+	} {
+		server.set("POST /network/member-remove", 0, removal.reply)
+		for _, request := range []string{
+			`{"member_id":"` + teamTestOtherMemberId + `"}`, `{"member_id":"` + teamTestOtherMemberId + `","lose_inboxes":true}`,
+		} {
+			answer := teamTestAnswerOf(t)(team.RemoveMember(request))
+			if answer["ok"] != true || answer["code"] != nil || answer[removal.said] != true || answer["revocation"] != nil {
+				t.Errorf("%s: %v", removal.said, answer)
+			}
+		}
+	}
 }
 
 // A removal the server refuses signs nothing: its own refusal, and the role gate's.

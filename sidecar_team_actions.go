@@ -49,7 +49,8 @@
 //	                          with no plan, the message saying why; then POST /network/member-remove, the
 //	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
-//	                          already goes straight to the signature; a signature that fails answers signature_owed,
+//	                          already goes straight to the signature, and one the verified log does not hold, as an
+//	                          invited one no admin device admitted yet, is owed none; a signature that fails answers signature_owed,
 //	                          since members still encrypt to the member's devices until one lands
 //	PlanChangeRole(json), ChangeRole(json), MemberProposals(), ApproveMemberProposal(json)
 //	                          a member's role, and the other admins' yes to a change of the team's people, signed on the
@@ -873,6 +874,11 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
 		}
 		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id), request.LoseInboxes)
+		if errors.Is(err, sidecar.ErrMemberPlanNoMember) {
+			// the log has no row and no device of the member, so the denial was the whole removal. Should the log be behind,
+			// the state's owed removals name the member once it is not
+			return self.answer(answer, nil)
+		}
 		if err != nil {
 			// the denial stands; the removal is owed until a MemberRevoke lands
 			refusal := self.coreRefusal(err)
