@@ -125,12 +125,16 @@ type SidecarFileErasedCallback connect.ApiCallback[*SidecarFileErased]
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) PreviewFileErase(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsFileErasePreviewArgs) (*sidecar.EvsFileErasePreview, error) {
-	return self.evs().Repo(repoId).PreviewFileErase(ctx, args)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileErasePreview, error) {
+		return repo.PreviewFileErase(ctx, args)
+	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) EraseFile(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsFileEraseArgs) (*sidecar.EvsFileErased, error) {
-	return self.evs().Repo(repoId).EraseFile(ctx, args)
+	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileErased, error) {
+		return repo.EraseFile(ctx, args)
+	})
 }
 
 // The drop gate's refusal of an erasure, as the erase calls name it.

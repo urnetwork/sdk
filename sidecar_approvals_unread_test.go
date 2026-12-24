@@ -1,3 +1,5 @@
+//go:build !ios_extension && !js && !ios && !android
+
 package sdk
 
 import (
