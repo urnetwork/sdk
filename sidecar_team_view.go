@@ -409,6 +409,11 @@ type sidecarTeamOverviewSource interface {
 	// Refuses unless target is this device's Team and the network's config signs
 	// its member as an Owner, both as they are now.
 	owns(ctx context.Context, target sidecarTeamTarget) error
+	// Whether the Team of memberId pays for data on other networks' sites
+	// (sidecar_team_charges.go).
+	charges(ctx context.Context, memberId string) (*sidecarTeamChargesNow, error)
+	// Has it pay or not, once, and the value that is so after.
+	setCharges(ctx context.Context, memberId string, allowed bool) (bool, error)
 	// Deletes target. The server checks the role, the name and the membership
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error

@@ -40,22 +40,22 @@ func TestSidecarTeamWaitingOpensInOneRead(t *testing.T) {
 	})
 }
 
-// A comparison costs what its request costs, whatever waits beside it.
-func TestSidecarTeamWaitingComparisonCost(t *testing.T) {
+// A request costs what it costs itself, whatever waits beside it.
+func TestSidecarTeamWaitingRequestCost(t *testing.T) {
 	costs := []sidecarUpdateCost{}
 	for _, count := range []int{100, 10000} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			source := newTestTeamWaitingSource(testTeamAdmissions(count)...)
 			view := openTestTeamWaitingView(t, ownerCtx, source)
 			view.app.keepNone = true
-			id := view.compare(1).Id
+			view.request(1)
 			costs = append(costs, measureSidecarUpdate(t, func(i int) {
-				view.SetCompared(id, i%2 == 0)
+				view.OpenRequest(testTeamAdmission(1 + i%2).id)
 				sidecarViewSettle()
 			}))
 		})
 	}
-	checkSidecarUpdateCost(t, "a comparison", costs[0], costs[1])
+	checkSidecarUpdateCost(t, "a request", costs[0], costs[1])
 }
 
 // Many changes at once reach the app as a few, the last among them.
