@@ -1,4 +1,35 @@
 {
+  "mailReceiving": {
+    "params": [],
+    "actions": {
+      "ask": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "state_id",
+      "can_ask",
+      "approval_id",
+      "ends_at_millis",
+      "address",
+      "address_count",
+      "receiver_name",
+      "device_id",
+      "away_id",
+      "error_id"
+    ]
+  },
   "memory": {
     "params": [],
     "actions": {

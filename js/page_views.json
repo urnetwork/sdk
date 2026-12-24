@@ -2,6 +2,9 @@
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
+  "mailReceiving": {
+    "unversioned": ["ask", "refresh"]
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",

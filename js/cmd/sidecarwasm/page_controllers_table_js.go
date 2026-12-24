@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
 
+func (self pageControllerListener) MailReceivingChanged() { self() }
+
 func (self pageControllerListener) MemoryChanged() { self() }
 
 func (self pageControllerListener) PlanChanged() { self() }
@@ -19,6 +21,33 @@ func (self pageControllerListener) SupportChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
+	"mailReceiving": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"ask":     nil,
+			"refresh": nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailReceivingViewController(nil)
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "ask":
+						controller.Ask()
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"memory": {
 		params: nil,
 		actions: map[string]pageControllerParams{
