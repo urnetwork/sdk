@@ -3,14 +3,20 @@
 package sdk
 
 // sidecar_other_devices_view_controller.go -- Settings > Other devices: the
-// person's other devices, and taking one away: lost, or used by someone else.
+// person's other devices, and taking one away.
 //
-// Taking a device away has three steps: why (Choose, Preview), what it does
-// (the plan, whole, a window at a time), and Revoke. The plan is the core's,
-// for that device and that reason, and signs under its id once: Revoke names
-// the version of what was shown, a plan that is not the one asked for is not
-// shown, and after an answer that did not come the devices are read again and
-// nothing is signed twice.
+// Taking a device away has three steps: whether the person still has it
+// (Choose, Answer, SetHeldAt, Preview), what it does (the plan, whole, a window
+// at a time), and Revoke. The answer decides whether what the device did since
+// still counts, so it is the person's, and it is kept here and in no app: there
+// is none until Answer, and without one there is no plan and nothing to sign. A
+// device that already went the ordinary way can still be reported as lost or
+// stolen, which asks only since when it was gone.
+//
+// The plan is the core's, for that device and that reason, and signs under its
+// id once: Revoke names the version of what was shown, a plan that is not the
+// one asked for is not shown, and after an answer that did not come the devices
+// are read again and nothing is signed twice.
 
 import (
 	"cmp"
@@ -31,7 +37,7 @@ type SidecarOtherDevicesViewListener interface {
 
 // Where taking a device away is (SidecarDeviceRevocation.StepId).
 const (
-	// the person says why
+	// the person says whether they still have it
 	SidecarRevokeStepReason = "reason"
 	// the plan is being made
 	SidecarRevokeStepReading = "reading"
@@ -84,10 +90,11 @@ type SidecarOtherDeviceRow struct {
 	ReadOnly bool `json:"read_only"`
 	// a quick burner
 	Ephemeral bool `json:"ephemeral"`
-	// 0 for none known
+	// the day it was added, 0 for none known. When it was last used is not
+	// known: its last key change can be a week old, and a thief moves it.
 	AdmittedAtMillis int64 `json:"admitted_at_millis"`
-	ChangedAtMillis  int64 `json:"changed_at_millis"`
-	// it can be taken away
+	// it can be taken away, or, where it went the ordinary way, be reported as
+	// lost or stolen
 	CanRevoke bool `json:"can_revoke"`
 }
 
@@ -111,8 +118,8 @@ func (self *SidecarOtherDeviceRow) rowVersion() *int64 {
 	return &self.Version
 }
 
-// The one that did something last comes last, and one that was taken away
-// before every other.
+// The one that was added last comes last, and one that was taken away before
+// every other.
 func compareSidecarOtherDeviceRows(a *SidecarOtherDeviceRow, b *SidecarOtherDeviceRow) int {
 	place := func(row *SidecarOtherDeviceRow) int {
 		if row.StateId == SidecarDeviceRevoked {
@@ -122,7 +129,7 @@ func compareSidecarOtherDeviceRows(a *SidecarOtherDeviceRow, b *SidecarOtherDevi
 	}
 	return cmp.Or(
 		cmp.Compare(place(a), place(b)),
-		cmp.Compare(max(a.ChangedAtMillis, a.AdmittedAtMillis), max(b.ChangedAtMillis, b.AdmittedAtMillis)),
+		cmp.Compare(a.AdmittedAtMillis, b.AdmittedAtMillis),
 	)
 }
 
@@ -179,10 +186,17 @@ type SidecarDeviceRevocation struct {
 	DeviceName string `json:"device_name"`
 	// a SidecarRevokeStep* value
 	StepId string `json:"step_id"`
-	// SidecarRevokeLost or SidecarRevokeCompromise as last asked, "" before
+	// it already went the ordinary way, and this reports it as lost or stolen:
+	// the page has no question, only since when it was gone
+	Removed bool `json:"removed"`
+	// SidecarRevokeLost for a device the person still has, or
+	// SidecarRevokeCompromise for one that is lost or stolen; "" until they
+	// answered, with neither shown as chosen
 	ReasonId string `json:"reason_id"`
-	// compromise: when the person last held it
+	// compromise: when the person last had it, 0 until they said
 	HeldAtMillis int64 `json:"held_at_millis"`
+	// they answered all that Preview needs
+	CanPreview bool `json:"can_preview"`
 	// compromise: where the plan starts, and that entry's time; 0 for none known
 	SinceN        int64 `json:"since_n"`
 	SinceAtMillis int64 `json:"since_at_millis"`
@@ -208,6 +222,8 @@ type SidecarDeviceRevocation struct {
 	RefusalId string `json:"refusal_id"`
 	// the core's own line, "" where it says no more than the id
 	RefusalText string `json:"refusal_text"`
+	// another device of the person can take it away, where this one can't
+	AnotherCanRevoke bool `json:"another_can_revoke"`
 }
 
 // The page as it is now.
@@ -223,11 +239,19 @@ type SidecarOtherDevicesSnapshot struct {
 	OutcomeName string `json:"outcome_name"`
 }
 
-// Why the person takes a device away, as Preview was asked.
+// Whether the person still has the device they take away, as far as they said.
 type sidecarRevokeAsk struct {
 	reason       string
 	heldAtMillis int64
 	sinceN       int64
+}
+
+// The ask the plan is made for: a device the person still has has no time.
+func (self sidecarRevokeAsk) from(sinceN int64) sidecarRevokeAsk {
+	if self.reason == SidecarRevokeLost {
+		return sidecarRevokeAsk{reason: self.reason}
+	}
+	return sidecarRevokeAsk{reason: self.reason, heldAtMillis: self.heldAtMillis, sinceN: sinceN}
 }
 
 func (self sidecarRevokeAsk) valid() bool {
@@ -288,14 +312,30 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			ReadOnly:         device.ReadOnly,
 			Ephemeral:        device.Ephemeral,
 			AdmittedAtMillis: device.AdmittedMillis,
-			ChangedAtMillis:  device.LastChangeMillis,
-			CanRevoke:        device.State != SidecarDeviceRevoked,
+			CanRevoke:        device.State != SidecarDeviceRevoked || sidecarRevokedOrdinary(device),
 		})
 	}
 	if others.thisId == "" {
 		return nil, nil, errSidecarOtherDevices
 	}
 	return rows, others, nil
+}
+
+// Whether device was taken away the ordinary way, so that what it did before
+// that still counts.
+func sidecarRevokedOrdinary(device *SidecarDevice) bool {
+	return device.State == SidecarDeviceRevoked &&
+		(device.RevokeReason == SidecarRevokeLost || device.RevokeReason == sidecarRevokedRemoved)
+}
+
+// Whether one of the others than device can take it away.
+func (self *sidecarOtherDevices) anotherCanRevoke(device *SidecarDevice) bool {
+	for _, other := range self.byKey {
+		if other.SidecarId.String() != device.SidecarId.String() && other.State == SidecarDeviceLive && other.CanApprove {
+			return true
+		}
+	}
+	return false
 }
 
 // Whether plan is the one that was asked for: of that device and that reason,
@@ -584,7 +624,8 @@ func (self *SidecarOtherDevicesViewController) LoadNewer() {
 	self.do(self.list.loadNewer)
 }
 
-// Begins to take the device of key away: the page asks why.
+// Begins to take the device of key away: the page asks whether the person still
+// has it.
 func (self *SidecarOtherDevicesViewController) Choose(key string) {
 	self.do(func() {
 		state := self.current()
@@ -592,24 +633,72 @@ func (self *SidecarOtherDevicesViewController) Choose(key string) {
 			return
 		}
 		device := state.others.byKey[key]
-		if device == nil || device.State == SidecarDeviceRevoked {
+		if device == nil || device.State == SidecarDeviceRevoked && !sidecarRevokedOrdinary(device) {
 			return
 		}
 		self.previews.drop()
 		self.change(func(state *sidecarOtherDevicesViewState) {
 			state.outcomeId = SidecarRevokeOutcomeNone
 			state.outcomeName = ""
-			state.setRevocation(&sidecarDeviceRevocationState{device: device, thisId: state.others.thisId, step: SidecarRevokeStepReason})
+			revocation := &sidecarDeviceRevocationState{device: device, thisId: state.others.thisId, step: SidecarRevokeStepReason}
+			if sidecarRevokedOrdinary(device) {
+				// what is left to say of it is that it was lost or stolen
+				revocation.ask.reason = SidecarRevokeCompromise
+			}
+			state.setRevocation(revocation)
 		})
 	})
 }
 
-// Makes the plan. reasonId is SidecarRevokeLost, or SidecarRevokeCompromise
-// with when the person last held the device and, to start earlier than the
-// core proposes, the position to start from, else 0.
-func (self *SidecarOtherDevicesViewController) Preview(reasonId string, heldAtMillis int64, sinceN int64) {
+// The person's answer: SidecarRevokeLost for a device they still have, or
+// SidecarRevokeCompromise for one that is lost or stolen. An app calls it when
+// they press the answer, and never for them.
+func (self *SidecarOtherDevicesViewController) Answer(reasonId string) {
+	if reasonId != SidecarRevokeLost && reasonId != SidecarRevokeCompromise {
+		return
+	}
+	self.answer(func(revocation *sidecarDeviceRevocationState) {
+		if !sidecarRevokedOrdinary(revocation.device) {
+			revocation.ask.reason = reasonId
+		}
+	})
+}
+
+// When the person last had the device that is lost or stolen.
+func (self *SidecarOtherDevicesViewController) SetHeldAt(heldAtMillis int64) {
+	if heldAtMillis <= 0 {
+		return
+	}
+	self.answer(func(revocation *sidecarDeviceRevocationState) {
+		revocation.ask.heldAtMillis = heldAtMillis
+	})
+}
+
+func (self *SidecarOtherDevicesViewController) answer(set func(revocation *sidecarDeviceRevocationState)) {
 	self.do(func() {
-		self.preview(sidecarRevokeAsk{reason: reasonId, heldAtMillis: heldAtMillis, sinceN: sinceN})
+		revocation := self.current().revocation
+		if revocation == nil || revocation.step != SidecarRevokeStepReason {
+			return
+		}
+		next := *revocation
+		set(&next)
+		if next.ask == revocation.ask {
+			return
+		}
+		self.change(func(state *sidecarOtherDevicesViewState) {
+			state.setRevocation(&next)
+		})
+	})
+}
+
+// Makes the plan for what the person answered. For one that is lost or stolen
+// it can start earlier than the core proposes, at the position sinceN, else 0.
+// Without an answer it does nothing.
+func (self *SidecarOtherDevicesViewController) Preview(sinceN int64) {
+	self.do(func() {
+		if revocation := self.current().revocation; revocation != nil && revocation.step == SidecarRevokeStepReason {
+			self.preview(revocation.ask.from(sinceN))
+		}
 	})
 }
 
@@ -695,8 +784,8 @@ func (self *SidecarOtherDevicesViewController) LoadPlanBefore() {
 	self.do(self.planList.loadNewer)
 }
 
-// Back one step: from the plan or a refusal to the reason, with what was
-// answered there, and from the reason to the devices. While it is being signed
+// Back one step: from the plan or a refusal to the question, with what was
+// answered there, and from the question to the devices. While it is being signed
 // there is no way back.
 func (self *SidecarOtherDevicesViewController) Back() {
 	self.do(func() {
@@ -802,18 +891,21 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		return nil
 	}
 	shown := &SidecarDeviceRevocation{
-		Version:      self.revocationVersion,
-		DeviceKey:    revocation.device.SidecarId.String(),
-		DeviceName:   revocation.name(),
-		StepId:       revocation.step,
-		ReasonId:     revocation.ask.reason,
-		HeldAtMillis: revocation.ask.heldAtMillis,
-		SinceN:       revocation.ask.sinceN,
-		Rows:         NewSidecarRevokeRowList(),
-		NoPresence:   revocation.noPresence,
-		CanRevoke:    revocation.canRevoke(),
-		RefusalId:    revocation.refusalId,
-		RefusalText:  revocation.refusalText,
+		Version:          self.revocationVersion,
+		DeviceKey:        revocation.device.SidecarId.String(),
+		DeviceName:       revocation.name(),
+		StepId:           revocation.step,
+		Removed:          sidecarRevokedOrdinary(revocation.device),
+		ReasonId:         revocation.ask.reason,
+		HeldAtMillis:     revocation.ask.heldAtMillis,
+		CanPreview:       revocation.step == SidecarRevokeStepReason && revocation.ask.from(0).valid(),
+		SinceN:           revocation.ask.sinceN,
+		Rows:             NewSidecarRevokeRowList(),
+		NoPresence:       revocation.noPresence,
+		CanRevoke:        revocation.canRevoke(),
+		RefusalId:        revocation.refusalId,
+		RefusalText:      revocation.refusalText,
+		AnotherCanRevoke: self.others != nil && self.others.anotherCanRevoke(revocation.device),
 	}
 	shown.List = sidecarListWindowOf(&self.planWindow, held, shown.Rows.Add)
 	if plan := revocation.plan; plan != nil {
