@@ -10,6 +10,8 @@
       "https://shop.example/login"
     ],
     "notes": "a synthetic note",
+    "has_password": true,
+    "has_notes": true,
     "has_totp": true,
     "created_millis": 1100,
     "state": "live"
