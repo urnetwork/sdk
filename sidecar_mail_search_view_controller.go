@@ -260,7 +260,7 @@ type sidecarMailSearchSettings struct {
 	LandingPageCount    int
 	LandingPageMaxCount int
 	LandingAge          time.Duration
-	// The categories shown above the mail: 3.
+	// The categories shown above the mail: 3, and as many logins with none.
 	CategoryMaxCount int
 	// From this many matches on they are grouped by inbox, and from the second no
 	// longer (DESIGN-UI.md, Size-adaptive display).
@@ -1022,17 +1022,20 @@ func (self *SidecarMailSearchViewController) workOutScopes(state *sidecarMailSea
 			state.categories = append(state.categories, sidecarMailSearchCategoryOf(category))
 		}
 		if self.settings.CategoryMaxCount <= len(state.categories) {
-			return
+			break
 		}
 	}
-	// a login with no category opens as one does
+	// a login with no category opens as one does, and categories that match don't
+	// leave it out
+	loginCount := 0
 	for _, site := range self.book.entries {
 		if site.burned || !site.matches(query) {
 			continue
 		}
 		key := sidecarMailLoginKey + site.entryId
 		state.categories = append(state.categories, &SidecarMailSearchScope{Key: key, Category: key, Name: cmp.Or(site.name(), sidecarMailLine(site.username), site.address)})
-		if self.settings.CategoryMaxCount <= len(state.categories) {
+		loginCount += 1
+		if self.settings.CategoryMaxCount <= loginCount {
 			return
 		}
 	}

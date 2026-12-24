@@ -362,9 +362,14 @@ func TestMailSearchFindsLoginsWithNoCategory(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		source := newTestMailSearch(10)
 		source.book.entries = append(testLogins(), &sidecarDeskSite{entryId: "burned", title: "Bank of old", burned: true})
+		for i := range 5 {
+			source.book.categories = append(source.book.categories, &sidecarDeskCategory{
+				label: fmt.Sprintf("wren-%04d", i), state: sidecarDeskCategoryLive, sites: []*sidecarDeskSite{{title: "Router"}},
+			})
+		}
 		view := source.start(ctx)
 		defer view.Close()
-		for _, vector := range [][2]string{{"bank", "bank"}, {"router", "router"}, {"corner", "Corner Shop"}} {
+		for _, vector := range [][2]string{{"bank", "bank"}, {"router", "Router, Router, Router, router"}, {"corner", "Corner Shop"}} {
 			testSearchFor(view, vector[0])
 			names := []string{}
 			for _, found := range view.GetSnapshot().Categories.getAll() {
