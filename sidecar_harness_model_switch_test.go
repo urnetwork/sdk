@@ -76,6 +76,14 @@ func TestSidecarHarnessModelSwitchCostChangesNothing(t *testing.T) {
 		t.Fatalf("the switch's cost: %s", answer)
 	}
 
+	// agent_settled comes before the run has ended, and until the core keeps a prompt of that moment it refuses it
+	if id, err := sidecar.ParseId(agentId); err != nil {
+		t.Fatal(err)
+	} else if agent, ok := world.harness.Agent(id); !ok {
+		t.Fatal("the agent is gone")
+	} else if err := agent.WaitForIdle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	world.router.script(sidecarHarnessTestText("Still here."))
 	if err := world.view.Prompt(agentId, "Go on."); err != nil {
 		t.Fatal(err)

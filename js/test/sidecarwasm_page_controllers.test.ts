@@ -57,6 +57,8 @@ const names = [
   "TestPageControllersAreBoundedAndEndAtSignOut",
   "TestPageControllersKeepTheFramesActionsFromThePage",
   "TestPageControllersOpenBeforeTheAdmissionOnlyWhatIsMarked",
+  "TestPageControllersHarnessThread",
+  "TestPageControllersSessionThreadReadsTheWorkersCore",
   "TestPageControllersOfTheTableOpen",
   "TestPageControllerPresenceTellsThePageItsCeremonyAndItsEnd",
   "TestPageControllerPresenceWithoutAKeyHasNoCheck",

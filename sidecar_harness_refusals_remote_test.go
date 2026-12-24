@@ -73,8 +73,9 @@ func TestSidecarHarnessRefusalsKeepTheirMeaningOverTheDaemon(t *testing.T) {
 		}
 		return err
 	}
+	agents := &sidecarAgentCoreSource{calls: newSidecarAgentsCalls(owner), history: sidecarAgentHistoryOf(owner)}
 	readAgent := func() error {
-		card, err := (&sidecarAgentCoreSource{owner: owner}).card(t.Context(), "reader")
+		card, err := agents.card(t.Context(), "reader")
 		if err == nil && card != nil {
 			return errors.New("there is an agent")
 		}
@@ -84,7 +85,7 @@ func TestSidecarHarnessRefusalsKeepTheirMeaningOverTheDaemon(t *testing.T) {
 	writeInstructions := func() error {
 		return instructions.write(t.Context(), sidecar.NewId().String(), "before", "after")
 	}
-	sessions := &sidecarSessionsHarnessSource{owner: owner}
+	sessions := newSidecarSessionsSource(owner, nil)
 	planSession := func() error {
 		_, err := sessions.plan(t.Context(), runId, "")
 		return err

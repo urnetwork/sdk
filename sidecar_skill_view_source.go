@@ -42,6 +42,10 @@ func (self *sidecarSkillCoreSource) with(ctx context.Context) *SidecarPrograms {
 	return &SidecarPrograms{args: &args, settings: self.programs.settings}
 }
 
+func (self *sidecarSkillCoreSource) installState(ctx context.Context) (string, error) {
+	return self.programs.installStateWithCtx(ctx)
+}
+
 func (self *sidecarSkillCoreSource) featured(ctx context.Context) ([]byte, error) {
 	return sidecarProgramsAnswer(self.with(ctx).Featured(""))
 }
@@ -55,23 +59,28 @@ func (self *sidecarSkillCoreSource) warning(ctx context.Context, name string) ([
 }
 
 func (self *sidecarSkillCoreSource) detect(ctx context.Context, request []byte) ([]byte, error) {
-	return sidecarProgramsAnswer(self.with(ctx).Detect(string(request)))
+	encoded, err := self.with(ctx).Detect(string(request))
+	return self.programs.installAnswer(ctx, false, encoded, err)
 }
 
 func (self *sidecarSkillCoreSource) file(ctx context.Context, path string) ([]byte, error) {
-	return sidecarProgramsAnswer(self.programs.reviewImportWithCtx(ctx, path))
+	encoded, err := self.programs.reviewImportWithCtx(ctx, path)
+	return self.programs.installAnswer(ctx, false, encoded, err)
 }
 
 func (self *sidecarSkillCoreSource) get(ctx context.Context, request []byte) ([]byte, error) {
-	return sidecarProgramsAnswer(self.programs.Get(string(request)))
+	encoded, err := self.programs.Get(string(request))
+	return self.programs.installAnswer(ctx, true, encoded, err)
 }
 
 func (self *sidecarSkillCoreSource) reviewUpdate(ctx context.Context, request []byte) ([]byte, error) {
-	return sidecarProgramsAnswer(self.with(ctx).ReviewPackUpdate(string(request)))
+	encoded, err := self.with(ctx).ReviewPackUpdate(string(request))
+	return self.programs.installAnswer(ctx, false, encoded, err)
 }
 
 func (self *sidecarSkillCoreSource) reviewRemoval(ctx context.Context, name string) ([]byte, error) {
-	return sidecarProgramsAnswer(self.with(ctx).ReviewPackRemoval(name))
+	encoded, err := self.with(ctx).ReviewPackRemoval(name)
+	return self.programs.installAnswer(ctx, false, encoded, err)
 }
 
 func (self *sidecarSkillCoreSource) update(ctx context.Context, request []byte) ([]byte, error) {

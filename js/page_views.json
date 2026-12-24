@@ -17,12 +17,203 @@
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
+  "harnessThread": {
+    "unversioned": [
+      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
+      "respondUi", "setAtNewest", "steer"
+    ]
+  },
+  "sessionThread": {
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "left_out": {
+      "abort": "this browser's agents are told by the harness operations",
+      "followUp": "this browser's agents are told by the harness operations",
+      "prompt": "this browser's agents are told by the harness operations",
+      "respondUi": "this browser's agents are told by the harness operations",
+      "steer": "this browser's agents are told by the harness operations"
+    }
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
       "setItemsCellCount", "loadNextItems", "loadPreviousItems", "refreshItems", "setItemsAtStart"
     ],
     "lists": {"items.list": "items.rows"}
+  },
+  "botRun": {
+    "unversioned": [
+      "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
+      "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
+      "closeCompact", "compact", "firstPassTold"
+    ],
+    "left_out": {
+      "setForeground": "the Worker holds the harness in the foreground while the page is open"
+    }
+  },
+  "runQuestions": {
+    "unversioned": ["retry", "setAgent", "choose", "setOther", "send", "sendRecommended"]
+  },
+  "runRequests": {
+    "unversioned": [
+      "retry", "setAgent", "choose", "confirm", "setText", "sendText", "cancel", "setAlwaysWait", "readDisclosure"
+    ]
+  },
+  "attachedRuns": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "search", "openRun", "closeRun", "answer", "steer", "switchTo",
+      "stopRun", "send", "cancelSend", "searchSessions", "retryDisclosure"
+    ]
+  },
+  "sessions": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "setDays", "setCurrentAgent", "setDevice", "setQuery", "search",
+      "openRun", "openTaken", "chooseModel", "confirmSwitch", "dismissSwitch"
+    ],
+    "left_out": {
+      "sendToJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "leaveJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "loadOlderJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "loadNewerJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "setAtNewestJoined": "the page opens such a session itself, as a whole thread (harnessThread)"
+    }
+  },
+  "agentApprovals": {
+    "unversioned": ["retry", "setAgent"],
+    "left_out": {
+      "decide": "a decision takes the Worker's confirmation, and the passkey for the page's own requests (approval_decide)"
+    }
+  },
+  "runDeadline": {
+    "unversioned": ["retry", "setAgent"]
+  },
+  "harnesses": {
+    "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
+    "left_out": {
+      "reviewKey": "a browser has no key for SSH",
+      "decideKey": "a browser has no key for SSH"
+    }
+  },
+  "agentsFeed": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "loadMoreAgents", "loadPreviousAgents", "setAgentsAtStart",
+      "setShowAll", "setHost", "setQuery", "openItem", "closeItem", "setDraft", "chooseMention", "messageAgent", "send",
+      "dismissSendOutcome"
+    ],
+    "lists": {
+      "agent_list": "agents"
+    }
+  },
+  "agent": {
+    "unversioned": ["retry", "openThread", "closeThread"]
+  },
+  "agentInstructions": {
+    "unversioned": ["retry", "setDraft", "discardDraft"]
+  },
+  "leftOpen": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "setLooking", "search", "openItem", "openProblem", "openWork",
+      "back", "finishAll", "dropAll", "retryReview", "loadOlderOfReview", "loadNewerOfReview", "setAtNewestOfReview",
+      "searchReview", "setAnswer", "choose", "setOther"
+    ],
+    "lists": {
+      "review.list": "review.rows"
+    }
+  },
+  "programs": {
+    "unversioned": [
+      "refresh", "setSearch", "setFilter", "loadOlder", "loadNewer", "setAtNewest", "setFavorite", "stopProgram"
+    ]
+  },
+  "program": {
+    "unversioned": [
+      "refresh", "loadOlderRuns", "loadNewerRuns", "setAtNewestRun", "setGraphColumns", "openGraphFold", "setFavorite",
+      "stopProgram", "unschedule", "revoke", "narrow", "setNotifies", "openRun", "setInput", "setDueAtMillis", "startRun",
+      "reviewTrust", "closeSheet"
+    ],
+    "left_out": {
+      "reviewRefine": "the change is signed with the member's own key, which a page has not"
+    },
+    "lists": {"runs_list": "runs"}
+  },
+  "programPlan": {
+    "unversioned": [
+      "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
+      "setItemsCellCount", "loadNextItems", "loadPreviousItems", "refreshItems", "setItemsAtStart"
+    ],
+    "lists": {"items.list": "items.rows"}
+  },
+  "programSchedule": {
+    "unversioned": [
+      "refresh", "setDefaultZone", "setZone", "setEvery", "setTime", "setDay", "setDate", "setHours", "setHasDue",
+      "setDueTime", "setDueMinutes", "setRunner", "setCatchUpMinutes", "setPauseMinutes", "addReach", "removeReach",
+      "setAllowsFinish", "addFinish", "removeFinish", "setRunBudget", "setMonthBudget", "review", "back"
+    ],
+    "left_out": {
+      "setCheapest": "a page has no figures of a cheaper time, and its core refuses to file one"
+    }
+  },
+  "programImport": {
+    "unversioned": ["review"]
+  },
+  "programExport": {
+    "unversioned": [
+      "refresh", "setForGoal", "setGoal", "setAllowHistory", "reviewEditor", "setHistory", "review", "back"
+    ],
+    "left_out": {
+      "share": "this one writes a file",
+      "setAudience": "a file has no audience: who has it reads it"
+    }
+  },
+  "programShare": {
+    "unversioned": [
+      "refresh", "setForGoal", "setGoal", "setAllowHistory", "reviewEditor", "setHistory", "setAudience", "review", "back"
+    ],
+    "left_out": {
+      "export": "this one makes a link"
+    }
+  },
+  "templates": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
+      "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "templateUpdate": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
+      "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "templateDrafts": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
+      "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "skills": {
+    "unversioned": ["refresh", "setSearch"]
+  },
+  "skillGet": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillLink": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillCopy": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillImport": {
+    "unversioned": ["refresh", "ask", "closeAct", "setLimit", "review", "closeFile", "talk", "closeTalk"]
+  },
+  "templateChecks": {
+    "unversioned": ["refresh"]
+  },
+  "templateReport": {
+    "unversioned": ["refresh"],
+    "left_out": {
+      "mark": "a report has no findings",
+      "resume": "a report has no checks"
+    }
   },
   "storage": {
     "unversioned": ["dismissNotice", "refresh"],
@@ -274,6 +465,17 @@
       "setInAllInboxes",
       "showInbox"
     ]
+  },
+  "modelPicker": {
+    "unversioned": [
+      "refresh", "setTask", "setShowAll", "setQuery", "loadOlder", "toggleDetail", "openCombination", "closeCombination", "clearError", "cancelPick",
+      "setTeeOnly", "setAlternate"
+    ],
+    "left_out": {
+      "setAnySeller": "no app draws other sellers' prices yet",
+      "download": "a browser keeps no model files",
+      "remove": "a browser keeps no model files"
+    }
   },
   "modelSettings": {
     "unversioned": [

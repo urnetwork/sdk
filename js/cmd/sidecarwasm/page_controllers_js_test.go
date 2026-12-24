@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -352,6 +353,84 @@ func TestPageControllersAreBoundedAndEndAtSignOut(t *testing.T) {
 	}
 }
 
+// The page's Sidecar over a network that worker opened and enrolled: what a view shows is a member's, and one that opens
+// before the enrollment shows nothing of it for good.
+func testPageMember(t *testing.T, ctx context.Context, worker *pageWorker) *sdk.Sidecar {
+	t.Helper()
+	installTestPageWebSocket(t)
+	testEnrollNetwork(t, worker, sidecar.NewId())
+	local := worker.current().local
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		state := local.Status().State
+		if state == sidecar.SidecarStateOnline || state == sidecar.SidecarStateOffline {
+			break
+		}
+		if deadline.Before(time.Now()) {
+			t.Fatalf("the enrolled network is %s", state)
+		}
+	}
+	owner := sdk.NewSidecarOfPage(ctx, local)
+	t.Cleanup(owner.Close)
+	return owner
+}
+
+// A run's thread is read from the core in the Worker, with no daemon to ask. A network with no member shows none. For its
+// member the core answers that it has no such run, which is not a thing this build cannot show.
+func TestPageControllersSessionThreadReadsTheWorkersCore(t *testing.T) {
+	if copied := newPageSettings().Session.LocalCopyByteCount; copied != pageSessionCopyByteCount {
+		t.Fatalf("a browser keeps %d bytes of session text", copied)
+	}
+	deadline := time.After(2 * time.Minute)
+	answer := func(owner *sdk.Sidecar) string {
+		thread := owner.OpenSessionThreadViewController(nil, sidecar.NewId().String(), sidecar.NewId().String())
+		defer thread.Close()
+		changes := make(chan struct{}, 1)
+		defer thread.AddListener(pageControllerListener(func() {
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
+		})).Close()
+		thread.Start()
+		for {
+			if state := thread.GetSnapshot().Read.State; state != sdk.SidecarReadLoading {
+				return state
+			}
+			select {
+			case <-changes:
+			case <-deadline:
+				t.Fatal("the thread did not answer")
+			}
+		}
+	}
+	noMember := testPageWorker(t)
+	testOpenNetwork(t, noMember, sidecar.NewId())
+	nobody := sdk.NewSidecarOfPage(t.Context(), noMember.current().local)
+	defer nobody.Close()
+	if state := answer(nobody); state != sdk.SidecarReadNotAllowed {
+		t.Fatalf("the thread of a network with no member is %q", state)
+	}
+	owner := testPageMember(t, t.Context(), testPageWorker(t))
+	if state := answer(owner); state != sdk.SidecarReadFailed && state != sdk.SidecarReadEmpty {
+		t.Fatalf("the thread of a run that isn't here is %q", state)
+	}
+
+	// one of another device is opened by its run alone: a record, with nothing to tell its agent
+	record := owner.OpenSessionThreadViewController(nil, "", sidecar.NewId().String())
+	defer record.Close()
+	record.Start()
+	for record.GetSnapshot().Follow != sdk.SidecarThreadRecorded {
+		select {
+		case <-time.After(20 * time.Millisecond):
+		case <-deadline:
+			t.Fatalf("a run of another device is %q", record.GetSnapshot().Follow)
+		}
+	}
+	if can := *record.GetSnapshot().Can; can != (sdk.SidecarThreadCan{}) {
+		t.Fatalf("a record offers %+v", can)
+	}
+}
+
 // Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses.
 func TestPageControllersOfTheTableOpen(t *testing.T) {
 	for name, opener := range pageControllerOpeners {
@@ -380,5 +459,140 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 			calls.lifecycle.Close()
 			owner.Close()
 		}
+	}
+}
+
+// The remote control of a harness with one session, which says what the agent was asked.
+type testPageHarnesses struct {
+	lock       sync.Mutex
+	agent      sidecar.HarnessManageAgent
+	view       string
+	isWatched  bool
+	isSent     bool
+	operations []string
+}
+
+func (self *testPageHarnesses) Call(ctx context.Context, raw json.RawMessage) (any, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	request := &struct {
+		Operation, Harness, View string
+		Body                     map[string]any
+	}{}
+	if ctx.Err() != nil || json.Unmarshal(raw, request) != nil || request.Operation != "list" && request.Harness != "enclave:studio" {
+		return nil, sidecar.ErrHarnessSpecInvalid
+	}
+	reply := &sidecar.HarnessRemoteReply{}
+	isView := self.view != "" && request.View == self.view
+	switch {
+	case request.Operation == "attach" && request.View == "" && request.Body["session"] == self.agent.Run.String():
+		self.view = sidecar.NewId().String()
+		reply.View, reply.Agent, reply.Agents = self.view, self.agent.Id.String(), []sidecar.HarnessManageAgent{self.agent}
+	case request.Operation == "watch" && isView:
+		self.isWatched = true
+		reply.Starts = map[string]uint64{self.agent.Id.String(): 0}
+	case request.Operation == "events" && isView:
+		if self.isWatched && !self.isSent {
+			self.isSent = true
+			for i, event := range []*sidecar.HarnessEvent{
+				sidecar.NewHarnessAgentStartEvent(),
+				sidecar.NewHarnessUiRequestEvent(&sidecar.HarnessUiRequest{Id: "ask", Method: "confirm", Title: "Go on?"}),
+			} {
+				event.Agent, event.Seq, event.Enclave = self.agent.Id.String(), uint64(i+1), "enclave:studio"
+				encoded, err := event.Json()
+				if err != nil {
+					return nil, err
+				}
+				reply.Events = append(reply.Events, encoded)
+			}
+		}
+		return reply, nil
+	case request.Operation == "command" && isView, request.Operation == "respond_ui" && isView:
+	case request.Operation == "unmanage" && isView:
+		self.view = ""
+	default:
+		return nil, sidecar.ErrHarnessRpcRefused
+	}
+	said := []string{request.Operation}
+	for _, name := range []string{"mode", "text", "id"} {
+		if text, ok := request.Body[name].(string); ok {
+			said = append(said, text)
+		}
+	}
+	self.operations = append(self.operations, strings.Join(said, " "))
+	return reply, nil
+}
+
+func (self *testPageHarnesses) Close() {}
+
+func (self *testPageHarnesses) said() []string {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return slices.Clone(self.operations)
+}
+
+// A session in an enclave is followed in the Worker by the page's own remote control: it is attached to, never joined, the
+// person tells its agent by the thread, and it is let go of once the views of an enrollment end.
+func TestPageControllersHarnessThread(t *testing.T) {
+	harnesses := &testPageHarnesses{agent: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId(), Status: sidecar.AgentStateWorking}}
+	ownerCtx, endOwner := context.WithCancel(t.Context())
+	defer endOwner()
+	owner := testPageMember(t, ownerCtx, testPageWorker(t))
+	owner.SetHarnesses(harnesses)
+	opener := pageControllerOpeners["harnessThread"]
+	calls := opener.open(owner, pageControllerArgs{"harness_id": "enclave:studio", "agent_id": "", "run_id": harnesses.agent.Run.String()})
+	calls.lifecycle.Start()
+	wait := func(what string, isDone func(snapshot *sdk.SidecarThreadSnapshot) bool) *sdk.SidecarThreadSnapshot {
+		t.Helper()
+		deadline := time.After(30 * time.Second)
+		for {
+			value, _ := calls.since(0)
+			snapshot := value.(*sdk.SidecarThreadSnapshot)
+			if isDone(snapshot) {
+				return snapshot
+			}
+			select {
+			case <-time.After(20 * time.Millisecond):
+			case <-deadline:
+				t.Fatalf("%s: %s, %s, %q, %v", what, snapshot.Follow, snapshot.Read.State, snapshot.LinkErrorId, harnesses.said())
+			}
+		}
+	}
+	snapshot := wait("the dialog", func(snapshot *sdk.SidecarThreadSnapshot) bool { return snapshot.Waiting.Len() == 1 })
+	if snapshot.Follow != sdk.SidecarThreadLive || !snapshot.Running || *snapshot.Can != (sdk.SidecarThreadCan{Prompt: true, Steer: true, Stop: true, Answer: true}) {
+		t.Fatalf("the thread is %s, running %t, and can %+v", snapshot.Follow, snapshot.Running, *snapshot.Can)
+	}
+	for _, act := range []struct {
+		action string
+		args   pageControllerArgs
+	}{
+		{"prompt", pageControllerArgs{"text": "one"}},
+		{"steer", pageControllerArgs{"text": "two"}},
+		{"followUp", pageControllerArgs{"text": "three"}},
+		{"abort", nil},
+		{"respondUi", pageControllerArgs{"request_id": "ask", "response_json": `{"confirmed":true}`}},
+	} {
+		if _, err := calls.act(act.action, act.args); err != nil {
+			t.Errorf("%s: %v", act.action, err)
+		}
+	}
+	// a dialog is answered once, and nothing is told without words
+	if _, err := calls.act("respondUi", pageControllerArgs{"request_id": "ask", "response_json": `{"confirmed":true}`}); err == nil {
+		t.Error("a dialog was answered twice")
+	}
+	if _, err := calls.act("prompt", pageControllerArgs{"text": ""}); err == nil {
+		t.Error("an empty prompt was sent")
+	}
+
+	// the Worker ends the owner before its views (pageControllers.endAll)
+	endOwner()
+	calls.lifecycle.Stop()
+	calls.lifecycle.Close()
+	want := []string{"attach", "watch", "command prompt one", "command steer two", "command follow_up three", "command abort", "respond_ui ask", "unmanage"}
+	for deadline := time.Now().Add(20 * time.Second); !slices.Equal(harnesses.said(), want); {
+		if deadline.Before(time.Now()) {
+			t.Fatalf("the harness was asked %q", harnesses.said())
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

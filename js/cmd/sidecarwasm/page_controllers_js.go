@@ -233,6 +233,9 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, func(ctx context.Context) *sdk.Sidecar {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
+		if remote := pageHarnessRemoteOf(network); remote != nil {
+			owner.SetHarnesses(remote)
+		}
 		return owner
 	}, postPageController), nil
 }

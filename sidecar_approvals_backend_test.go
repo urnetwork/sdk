@@ -22,6 +22,8 @@ type testApprovalsBackend struct {
 	selections [][]uint32
 	// the previews each read asked for
 	previews []bool
+	// the member's devices, nil where they can't be read
+	listed []*SidecarDevice
 }
 
 func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
@@ -52,7 +54,12 @@ func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarAppro
 }
 
 func (self *testApprovalsBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
-	return nil, sidecar.ErrSidecarDevicesPrecondition
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.listed == nil {
+		return nil, sidecar.ErrSidecarDevicesPrecondition
+	}
+	return slices.Clone(self.listed), nil
 }
 
 func (self *testApprovalsBackend) openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error) {
