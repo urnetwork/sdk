@@ -81,7 +81,8 @@ const (
 	SidecarRunChoiceSendAnyway = "send_anyway"
 )
 
-// Why an answer was not taken (SidecarRunRequest.FailedReason).
+// Why an answer was not taken (SidecarRunRequest.FailedReason), beside SidecarSaveNoKey and
+// SidecarSaveNotConfirmed.
 const (
 	SidecarRunRequestFailed  = "failed"
 	SidecarRunRequestOffline = "offline"
@@ -635,6 +636,9 @@ func (self *SidecarRunRequestsViewController) send(key string, write func(ctx co
 				entry.disclosureRead = sidecarRead{}
 			case sidecarIsOffline(err):
 				entry.failedReason = SidecarRunRequestOffline
+			case sidecarSaveKeyReason(err) != "":
+				// a disclosure accepted here, which nothing was saved of
+				entry.failedReason = sidecarSaveKeyReason(err)
 			default:
 				entry.failedReason = SidecarRunRequestFailed
 			}

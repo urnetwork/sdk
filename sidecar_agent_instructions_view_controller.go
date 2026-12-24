@@ -17,15 +17,16 @@ import (
 	"unicode/utf8"
 )
 
-// Why the text was not saved (SidecarAgentInstructionsSnapshot.FailedReason). Keep these untyped so gomobile exports
-// them on every app platform.
+// Why the text was not saved (SidecarAgentInstructionsSnapshot.FailedReason), beside SidecarSaveNoKey and
+// SidecarSaveNotConfirmed. Keep these untyped so gomobile exports them on every app platform.
 const (
 	SidecarAgentInstructionsOffline = "offline"
 	// it is not what was shown any more. What is now is shown, and nothing was changed
 	SidecarAgentInstructionsChanged = "changed"
 	// no answer came. What is in force was read again
 	SidecarAgentInstructionsUnsure = "unsure"
-	SidecarAgentInstructionsOther  = "failed"
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
+	SidecarAgentInstructionsOther = "failed"
 )
 
 // The person's own instructions. Immutable.
@@ -287,11 +288,16 @@ func (self *SidecarAgentInstructionsViewController) Save(revision string) {
 }
 
 func sidecarAgentInstructionsReason(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	switch {
 	case errors.Is(err, errSidecarAgentInstructionsChanged):
 		return SidecarAgentInstructionsChanged
 	case errors.Is(err, errSidecarAgentInstructionsUnsure):
 		return SidecarAgentInstructionsUnsure
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarAgentInstructionsOffline
 	}

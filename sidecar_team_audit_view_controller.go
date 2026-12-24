@@ -88,6 +88,9 @@ type SidecarTeamAuditRow struct {
 	ResultId string `json:"result_id"`
 	// the word says how it ended, so the row needn't
 	ResultTold bool `json:"result_told"`
+	// it failed, which the row says. One that is neither told nor failed stands
+	// only in the whole of the event, by ResultId.
+	ResultFailed bool `json:"result_failed"`
 }
 
 func (self *SidecarTeamAuditRow) rowKey() string {

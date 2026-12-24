@@ -723,6 +723,7 @@ type AuthLoginResultNetwork struct {
 // the call's idempotency key, which mints no second session. A user who tries
 // again calls again, with a new key.
 func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback) {
+	noteCantReachSignIn()
 	authLogin = self.authLoginArgsWithMailLocale(authLogin)
 	if authLogin != nil && authLogin.UserAuth != "" && callback != nil {
 		originalCallback := callback
@@ -776,6 +777,7 @@ type AuthWalletChallengeResult struct {
 // The wallet signs the returned message_template and the signature is passed to
 // AuthLogin via WalletAuthArgs. Used by the apple + solana mobile wallet flow.
 func (self *Api) AuthWalletChallenge(authWalletChallenge *AuthWalletChallengeArgs, callback AuthWalletChallengeCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthWalletChallengeResult](callback, func(callback connect.ApiCallback[*AuthWalletChallengeResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -795,6 +797,7 @@ func (self *Api) AuthWalletChallenge(authWalletChallenge *AuthWalletChallengeArg
 //
 //gomobile:noexport
 func (self *Api) AuthWalletChallengeSyncWithContext(ctx context.Context, args *AuthWalletChallengeArgs) (*AuthWalletChallengeResult, error) {
+	noteCantReachSignIn()
 	return connect.HttpPostWithRawFunction(
 		ctx,
 		self.getHttpPostRaw(),
@@ -849,6 +852,7 @@ type AuthLoginWithPasswordResultNetwork struct {
 // reader, so it sees the transport's own outcome. A user who signs in again
 // calls again, with a new key.
 func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPasswordArgs, callback AuthLoginWithPasswordCallback) {
+	noteCantReachSignIn()
 	authLoginWithPassword = self.authLoginWithPasswordArgsWithMailLocale(authLoginWithPassword)
 	runAsyncApiRequest[*AuthLoginWithPasswordResult](callback, func(callback connect.ApiCallback[*AuthLoginWithPasswordResult]) {
 		connect.HttpPostWithRawFunction(
@@ -867,6 +871,7 @@ func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPassw
 //
 //gomobile:noexport
 func (self *Api) AuthLoginWithPasswordSyncWithContext(ctx context.Context, args *AuthLoginWithPasswordArgs) (*AuthLoginWithPasswordResult, error) {
+	noteCantReachSignIn()
 	args = self.authLoginWithPasswordArgsWithMailLocale(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,
@@ -902,6 +907,7 @@ type AuthVerifyResultNetwork struct {
 }
 
 func (self *Api) AuthVerify(authVerify *AuthVerifyArgs, callback AuthVerifyCallback) {
+	noteCantReachSignIn()
 	authVerify = self.authVerifyArgsWithMailLocale(authVerify)
 	runAsyncApiRequest[*AuthVerifyResult](callback, func(callback connect.ApiCallback[*AuthVerifyResult]) {
 		connect.HttpPostWithRawFunction(
@@ -943,6 +949,7 @@ type AuthPasswordResetResult struct {
 // as its error, a *connect.AuthVerifySendError, as the 429 or 502 was before.
 // A user who asks again calls again, with a new key.
 func (self *Api) AuthPasswordReset(authPasswordReset *AuthPasswordResetArgs, callback AuthPasswordResetCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthPasswordResetResult](callback, func(callback connect.ApiCallback[*AuthPasswordResetResult]) {
 		args := AuthPasswordResetArgs{}
 		if authPasswordReset != nil {
@@ -1007,6 +1014,7 @@ type AuthVerifySendError struct {
 // caller as the call's error. A user who asks again calls again, with a new
 // key.
 func (self *Api) AuthVerifySend(authVerifySend *AuthVerifySendArgs, callback AuthVerifySendCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthVerifySendResult](callback, func(callback connect.ApiCallback[*AuthVerifySendResult]) {
 		args := AuthVerifySendArgs{}
 		if authVerifySend != nil {
@@ -1158,6 +1166,7 @@ type NetworkCreateResultError struct {
 // first request did. A different sign-up, or one past its wait, gets a new
 // key.
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
+	noteCantReachSignIn()
 	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
@@ -3129,6 +3138,7 @@ func (self *Api) authCodeLoginOperation(args *AuthCodeLoginArgs) (*AuthCodeLogin
 }
 
 func (self *Api) AuthCodeLogin(args *AuthCodeLoginArgs, callback AuthCodeLoginCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthCodeLoginResult](callback, func(callback connect.ApiCallback[*AuthCodeLoginResult]) {
 		args, httpPostRaw := self.authCodeLoginOperation(args)
 		connect.HttpPostWithRawFunction(
@@ -3145,6 +3155,7 @@ func (self *Api) AuthCodeLogin(args *AuthCodeLoginArgs, callback AuthCodeLoginCa
 
 //gomobile:noexport
 func (self *Api) AuthCodeLoginSyncWithContext(ctx context.Context, args *AuthCodeLoginArgs) (*AuthCodeLoginResult, error) {
+	noteCantReachSignIn()
 	args, httpPostRaw := self.authCodeLoginOperation(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,

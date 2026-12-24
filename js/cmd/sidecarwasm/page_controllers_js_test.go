@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk"
@@ -20,6 +22,8 @@ import (
 
 // One controller of a table of the test's own: a counter with a secret, which Stop clears as the sdk's do.
 type testPageController struct {
+	// the view's, which ends before the controller is stopped
+	ctx     context.Context
 	version int64
 	secret  string
 	calls   []string
@@ -32,7 +36,11 @@ func (self *testPageController) Start() {
 }
 
 func (self *testPageController) Stop() {
-	self.calls = append(self.calls, "stop")
+	call := "stop"
+	if self.ctx.Err() != nil {
+		call = "stop, its view ended"
+	}
+	self.calls = append(self.calls, call)
 	self.secret = ""
 	self.version += 1
 }
@@ -62,26 +70,27 @@ type testPageSnapshot struct {
 
 type testPageControllers struct {
 	*pageControllers
-	identity pageRunIdentity
-	admitted bool
-	opened   []*testPageController
-	posted   []string
+	identity               pageRunIdentity
+	isAdmitted, isEnrolled bool
+	opened                 []*testPageController
+	posted                 []string
 }
 
 func newTestPageControllers(t *testing.T) *testPageControllers {
 	t.Helper()
 	self := &testPageControllers{
-		identity: pageRunIdentity{network: sidecar.Id{1}, member: sidecar.Id{2}, device: sidecar.Id{3}, generation: 4},
-		admitted: true,
+		identity:   pageRunIdentity{network: sidecar.Id{1}, member: sidecar.Id{2}, device: sidecar.Id{3}, generation: 4},
+		isAdmitted: true, isEnrolled: true,
 	}
-	openers := map[string]*pageControllerOpener{"counter": {
+	counter := pageControllerOpener{
 		params:  pageControllerParams{{"name", pageControllerArgText}},
 		actions: map[string]pageControllerParams{"add": {{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		frame:   map[string]pageControllerParams{"tell": {{"times", pageControllerArgInteger}}},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			if args.text("name") == "" {
 				return nil
 			}
-			controller := &testPageController{version: 1, secret: args.text("name")}
+			controller := &testPageController{ctx: ctx, version: 1, secret: args.text("name")}
 			self.opened = append(self.opened, controller)
 			return &pageControllerCalls{
 				lifecycle: controller,
@@ -96,14 +105,23 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 					if controller.refuses {
 						return nil, errors.New("withheld")
 					}
+					if action == "tell" {
+						controller.calls = append(controller.calls, fmt.Sprintf("tell %d", args.integer("times")))
+						return []string{"a", "secret"}, nil
+					}
 					controller.calls = append(controller.calls, fmt.Sprintf("%s %d %t %g", action, args.integer("version"), args.bool("on"), args.number("by")))
 					return false, nil
 				},
 			}
 		},
-	}}
+	}
+	early := counter
+	early.beforeAdmission = true
+	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early}
 	self.pageControllers = newPageControllers(t.Context(), openers, func(ctx context.Context) (pageRunIdentity, bool) {
-		return self.identity, self.admitted
+		return self.identity, self.isAdmitted
+	}, func(ctx context.Context) (pageRunIdentity, bool) {
+		return self.identity, self.isEnrolled
 	}, func(ctx context.Context) *sdk.Sidecar {
 		return sdk.NewSidecarOfPage(ctx, nil)
 	}, func(change []byte) { self.posted = append(self.posted, string(change)) })
@@ -161,7 +179,7 @@ func TestPageControllersOpenActAndClose(t *testing.T) {
 	if snapshot := view["snapshot"].(map[string]any); snapshot["secret"] != "" {
 		t.Fatalf("closed with its secret: %v", view)
 	}
-	if want := []string{"start", "add 9007199254740991 true 1.5", "stop", "close"}; !slices.Equal(controller.calls, want) || controller.changed != nil {
+	if want := []string{"start", "add 9007199254740991 true 1.5", "stop, its view ended", "close"}; !slices.Equal(controller.calls, want) || controller.changed != nil {
 		t.Fatalf("calls %q, wanted %q", controller.calls, want)
 	}
 	for _, operation := range []string{"view_read", "view_close"} {
@@ -169,6 +187,31 @@ func TestPageControllersOpenActAndClose(t *testing.T) {
 			t.Fatalf("%s of a closed view answered %q", operation, code)
 		}
 	}
+}
+
+// What an act has asked the person ends with the view, and not with a page that is only out of sight, as one is behind
+// the browser's own passkey prompt.
+func TestPageControllersViewsContextEndsWithTheViewAlone(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	id, other := controllers.open(t), controllers.open(t)
+	for _, shown := range []string{"false", "true", "false"} {
+		if _, code := controllers.ask(t, `"op":"view_show","view":"`+id+`","shown":`+shown); code != "" {
+			t.Fatalf("shown %s answered %q", shown, code)
+		}
+	}
+	one, two := controllers.opened[0], controllers.opened[1]
+	connect.AssertEqual(t, one.ctx.Err(), nil)
+	if _, code := controllers.ask(t, `"op":"view_close","view":"`+id+`"`); code != "" {
+		t.Fatalf("close answered %q", code)
+	}
+	connect.AssertEqual(t, one.ctx.Err(), context.Canceled)
+	connect.AssertEqual(t, two.ctx.Err(), nil)
+	// the browser is no member's any more
+	controllers.isAdmitted = false
+	if _, code := controllers.ask(t, `"op":"view_read","view":"`+other+`"`); code != "unavailable" {
+		t.Fatalf("a withdrawn member's view answered %q", code)
+	}
+	connect.AssertEqual(t, two.ctx.Err(), context.Canceled)
 }
 
 func TestPageControllersRefuseWhatTheirTableDoesNotName(t *testing.T) {
@@ -191,6 +234,7 @@ func TestPageControllersRefuseWhatTheirTableDoesNotName(t *testing.T) {
 		`"op":"view_act","view":"` + id + `","controller":"other","action":"add","args":{"version":1,"on":true,"by":1}`,
 		`"op":"view_show","view":"` + id + `"`,
 		`"op":"view_other","view":"` + id + `"`,
+		`"op":"view_act","view":"` + id + `","controller":"counter","action":"tell","args":{"times":1}`,
 	} {
 		if _, code := controllers.ask(t, fields); code != "invalid" {
 			t.Fatalf("%s answered %q", fields, code)
@@ -198,6 +242,62 @@ func TestPageControllersRefuseWhatTheirTableDoesNotName(t *testing.T) {
 	}
 	if want := []string{"start"}; len(controllers.opened) != 1 || !slices.Equal(controllers.opened[0].calls, want) {
 		t.Fatalf("a refused request reached a controller: %q", controllers.opened[0].calls)
+	}
+}
+
+// What the frame draws itself is asked by its own operation, and the page's asks for it are refused.
+func TestPageControllersKeepTheFramesActionsFromThePage(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	id := controllers.open(t)
+	view, code := controllers.ask(t, `"op":"view_frame","view":"`+id+`","controller":"counter","action":"tell","args":{"times":2}`)
+	if texts, ok := view["value"].([]any); code != "" || !ok || len(texts) != 2 || texts[1] != "secret" {
+		t.Fatalf("the frame was answered %v %q", view, code)
+	}
+	for fields, want := range map[string]string{
+		`"op":"view_act","view":"` + id + `","controller":"counter","action":"tell","args":{"times":2}`:                         "invalid",
+		`"op":"view_frame","view":"` + id + `","controller":"counter","action":"add","args":{"version":1,"on":true,"by":1}`:     "invalid",
+		`"op":"view_frame","view":"` + id + `","controller":"early","action":"tell","args":{"times":2}`:                         "invalid",
+		`"op":"view_frame","view":"` + id + `","controller":"counter","action":"tell","args":{}`:                                "invalid",
+		`"op":"view_frame","view":"00000000000000000000000000000000","controller":"counter","action":"tell","args":{"times":2}`: "not_found",
+	} {
+		if view, code := controllers.ask(t, fields); code != want || view != nil {
+			t.Fatalf("%s answered %v %q", fields, view, code)
+		}
+	}
+	if want := []string{"start", "tell 2"}; !slices.Equal(controllers.opened[0].calls, want) {
+		t.Fatalf("calls %q", controllers.opened[0].calls)
+	}
+}
+
+// An enrolled browser that isn't admitted has the marked controller alone. The admission leaves it open, and the end of
+// the admission ends the others alone.
+func TestPageControllersOpenBeforeTheAdmissionOnlyWhatIsMarked(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	controllers.isAdmitted = false
+	if _, code := controllers.ask(t, `"op":"view_open","controller":"counter","args":{"name":"n"}`); code != "unavailable" {
+		t.Fatalf("before the admission an unmarked controller answered %q", code)
+	}
+	view, code := controllers.ask(t, `"op":"view_open","controller":"early","args":{"name":"n"}`)
+	if code != "" || len(controllers.opened) != 1 {
+		t.Fatalf("the marked one answered %q", code)
+	}
+	early := view["id"].(string)
+	add := `"op":"view_act","view":"` + early + `","controller":"early","action":"add","args":{"version":1,"on":true,"by":1}`
+	controllers.isAdmitted = true
+	controllers.open(t)
+	controllers.isAdmitted = false
+	controllers.opened[1].change()
+	controllers.opened[0].change()
+	settleTestPageControllers()
+	if _, code := controllers.ask(t, add); code != "" || len(controllers.posted) != 2 || controllers.opened[0].secret == "" || controllers.opened[1].secret != "" {
+		t.Fatalf("the admission's end left %q, posted %q", code, controllers.posted)
+	}
+	controllers.isEnrolled = false
+	if _, code := controllers.ask(t, add); code != "unavailable" || controllers.opened[0].secret != "" {
+		t.Fatalf("without an enrollment it answered %q", code)
+	}
+	if _, code := controllers.ask(t, `"op":"view_open","controller":"early","args":{"name":"n"}`); code != "unavailable" {
+		t.Fatalf("without an enrollment it opened: %q", code)
 	}
 }
 
@@ -237,7 +337,7 @@ func TestPageControllersEndWithTheirMember(t *testing.T) {
 	for name, retire := range map[string]func(*testPageControllers){
 		"another enrollment": func(controllers *testPageControllers) { controllers.identity.generation += 1 },
 		"another member":     func(controllers *testPageControllers) { controllers.identity.member = sidecar.Id{9} },
-		"no admission":       func(controllers *testPageControllers) { controllers.admitted = false },
+		"no admission":       func(controllers *testPageControllers) { controllers.isAdmitted = false },
 	} {
 		t.Run(name, func(t *testing.T) {
 			controllers := newTestPageControllers(t)
@@ -257,7 +357,7 @@ func TestPageControllersEndWithTheirMember(t *testing.T) {
 				}
 			}
 			wantCode := "not_found"
-			if !controllers.admitted {
+			if !controllers.isAdmitted {
 				wantCode = "unavailable"
 			}
 			if _, code := controllers.ask(t, `"op":"view_read","view":"`+first+`"`); code != wantCode {
@@ -376,7 +476,7 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 				args[param.name] = values[param.kind]
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
-			calls := opener.open(owner, args)
+			calls := opener.open(t.Context(), owner, args)
 			if calls == nil && text == "" {
 				owner.Close()
 				continue
@@ -392,6 +492,21 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 			calls.lifecycle.Close()
 			owner.Close()
 		}
+	}
+}
+
+// What starts a network, and the recovery words, are the frame's alone, and only the set-up opens before the admission.
+func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
+	for name, opener := range pageControllerOpeners {
+		frame := slices.Sorted(maps.Keys(opener.frame))
+		if name != "setUp" {
+			connect.AssertEqual(t, len(frame), 0)
+			connect.AssertEqual(t, opener.beforeAdmission, false)
+			continue
+		}
+		connect.AssertEqual(t, opener.beforeAdmission, true)
+		connect.AssertEqual(t, frame, []string{"later", "setUp", "words", "wroteDown"})
+		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), []string{"createCode", "setOffline"})
 	}
 }
 
@@ -473,7 +588,7 @@ func TestPageControllersHarnessThread(t *testing.T) {
 	owner := testPageMember(t, ownerCtx, testPageWorker(t))
 	owner.SetHarnesses(harnesses)
 	opener := pageControllerOpeners["harnessThread"]
-	calls := opener.open(owner, pageControllerArgs{"harness_id": "enclave:studio", "agent_id": "", "run_id": harnesses.agent.Run.String()})
+	calls := opener.open(t.Context(), owner, pageControllerArgs{"harness_id": "enclave:studio", "agent_id": "", "run_id": harnesses.agent.Run.String()})
 	calls.lifecycle.Start()
 	wait := func(what string, isDone func(snapshot *sdk.SidecarThreadSnapshot) bool) *sdk.SidecarThreadSnapshot {
 		t.Helper()

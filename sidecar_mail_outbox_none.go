@@ -7,3 +7,11 @@ package sdk
 func (self *Sidecar) mailOutboxOf(api *Api, source sidecarMailOutboxSource) *sidecarMailOutbox {
 	return newSidecarMailOutbox(self.ctx, newSidecarViewMember(self, api), defaultSidecarMailOutboxSettings())
 }
+
+func sidecarMailListenSending(changed func()) func() {
+	return func() {}
+}
+
+func sidecarMailSending(owner *Sidecar) bool {
+	return false
+}

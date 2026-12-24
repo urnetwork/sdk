@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Explicit completion on a person's one-use approval (QD-2011, owner decision 1099). The device's own gate holds the
 // exact action, or `ur daemon` does for an app of its own member. Any other backend returns its ordinary terminal
@@ -29,28 +29,6 @@ type sidecarMailCompletionBackend interface {
 // A backend that holds waiting actions, and takes one back.
 type sidecarMailWithdrawBackend interface {
 	withdrawApproval(approvalId sidecar.Id) bool
-}
-
-// The backend that finishes memberId's send or address on approval: the device's own core, or `ur daemon`, which holds
-// an action only for the member its app names. Nil where neither does.
-func sidecarMailCompletionOf(backend sidecarMailBackend, memberId sidecar.Id) sidecarMailCompletionBackend {
-	if own, ok := backend.(sidecarMailCompletionBackend); ok {
-		return own
-	}
-	if remote, ok := backend.(*sidecarMailRemoteBackend); ok {
-		return remote.completionFor(memberId)
-	}
-	return nil
-}
-
-// Whether memberId's send or address on backend finishes once it is approved. A screen offers the choice only then, so
-// not on a daemon from before the methods, or on another member's.
-func sidecarMailCompletesOnApproval(ctx context.Context, backend sidecarMailBackend, memberId sidecar.Id) (bool, error) {
-	if remote, ok := backend.(*sidecarMailRemoteBackend); ok {
-		return remote.completesOnApproval(ctx, memberId)
-	}
-	_, completes := backend.(sidecarMailCompletionBackend)
-	return completes, nil
 }
 
 // Runs until the gate's own deadline, the requesting mail's close or withdrawal, which can be later than a

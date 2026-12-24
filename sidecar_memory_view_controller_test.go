@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // A member's memory that a test holds, changes and breaks. Safe for concurrent
@@ -32,6 +34,8 @@ type sidecarTestMemory struct {
 	delay     time.Duration
 	// runs before an edit is made, as another device would
 	beforeEdit func()
+	// the core asked for the browser's key for each edit
+	asks bool
 }
 
 func newSidecarTestMemory(rowCount int) *sidecarTestMemory {
@@ -111,6 +115,7 @@ func (self *sidecarTestMemory) edit(ctx context.Context, edit *sidecarMemoryEdit
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.editCount += 1
+	edit.asked = self.asks
 	if self.beforeEdit != nil {
 		self.beforeEdit()
 		self.beforeEdit = nil
@@ -419,6 +424,45 @@ func TestSidecarMemorySwitch(t *testing.T) {
 		sidecarViewSettle()
 		if memory.disabled {
 			t.Fatal("the switch was not written")
+		}
+	})
+}
+
+// One press asks for the browser's key at most once: an act that lost to another
+// device's change after it, or that the person didn't confirm, isn't made again.
+func TestSidecarMemoryAsksForTheKeyOnce(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		memory := newSidecarTestMemory(3)
+		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
+		page.Start()
+		page.settle()
+		meanwhile := func(memory *sidecarTestMemory) {
+			memory.asks = true
+			memory.beforeEdit = func() { memory.replaceWithLock("entry-000002", nil) }
+		}
+		memory.set(meanwhile)
+		shown := page.holder.rows[2]
+		page.ChangePreference(shown.Key, shown.Version, "another")
+		page.checkOutcome(SidecarMemoryActChange, SidecarMemoryChanged)
+		page.ChangePreference(shown.Key, page.holder.rows[1].Version, "another")
+		page.checkOutcome(SidecarMemoryActChange, "")
+		if memory.editCount != 2 {
+			t.Fatalf("%d edits", memory.editCount)
+		}
+		for err, reason := range map[error]string{
+			fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner): SidecarSaveNoKey,
+			fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, context.Canceled):           SidecarSaveNotConfirmed,
+		} {
+			editCount := memory.editCount
+			memory.set(func(memory *sidecarTestMemory) {
+				memory.editErr = err
+				memory.beforeEdit = func() { memory.version += 1 }
+			})
+			page.SetEnabled(false)
+			page.checkOutcome(SidecarMemoryActSetEnabled, reason)
+			if snapshot := page.settle(); !snapshot.Enabled || memory.editCount != editCount+1 {
+				t.Fatalf("%d edits, %+v", memory.editCount-editCount, *snapshot)
+			}
 		}
 	})
 }

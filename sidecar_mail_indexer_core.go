@@ -24,48 +24,6 @@ func (self *Sidecar) OpenMailIndexerViewController(api *Api) *SidecarMailIndexer
 	return newSidecarMailIndexerViewController(self.ctx, source, desk, defaultSidecarMailIndexerSettings())
 }
 
-// Asks once, and waits for the answer.
-func sidecarResultAsk(ctx context.Context, ask func(callback SidecarResultCallback)) (*SidecarResult, error) {
-	type answer struct {
-		result *SidecarResult
-		err    error
-	}
-	answers := make(chan answer, 1)
-	ask(sidecarResultAnswer(func(result *SidecarResult, err error) {
-		select {
-		case answers <- answer{result: result, err: err}:
-		default:
-		}
-	}))
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case answer := <-answers:
-		if answer.err == nil && answer.result == nil {
-			return nil, errSidecarMailReadEmpty
-		}
-		return answer.result, answer.err
-	}
-}
-
-type sidecarResultAnswer func(result *SidecarResult, err error)
-
-func (self sidecarResultAnswer) Result(result *SidecarResult, err error) {
-	self(result, err)
-}
-
-// Asks for one change, and says why it was not made.
-func sidecarResultWrite(ctx context.Context, ask func(callback SidecarResultCallback)) error {
-	result, err := sidecarResultAsk(ctx, ask)
-	if err != nil {
-		return sidecarMailRefusalOf(err)
-	}
-	if !result.Ok {
-		return &sidecarMailRefusal{code: result.Code}
-	}
-	return nil
-}
-
 // See sidecarMailIndexerSource. A build or a device with no storage of its own
 // cannot, which is an answer.
 func (self *sidecarMailOwnerSource) canSetUpStore(ctx context.Context) (bool, error) {
@@ -198,47 +156,6 @@ func sidecarDeskReserveFunded(text string) (bool, error) {
 		return false, sidecarMailRefusalOf(errSidecarMailReadEmpty)
 	}
 	return !answer.Unfunded, nil
-}
-
-// See sidecarMailIndexerSource.
-func (self *sidecarMailOwnerSource) readSearchIndexers(ctx context.Context) ([]*sidecarDeskSearchIndexer, error) {
-	search := self.owner.GetSearch()
-	if search == nil {
-		return nil, nil
-	}
-	list := search.GetIndexers()
-	indexers := []*sidecarDeskSearchIndexer{}
-	for i := 0; i < list.Len(); i += 1 {
-		if indexer := list.Get(i); indexer != nil {
-			indexers = append(indexers, sidecarDeskSearchIndexerOf(indexer))
-		}
-	}
-	return indexers, nil
-}
-
-func sidecarDeskSearchIndexerOf(indexer *SidecarIndexer) *sidecarDeskSearchIndexer {
-	own := &sidecarDeskSearchIndexer{
-		name: indexer.Name, state: indexer.State, own: indexer.Own, member: indexer.Member, allowed: indexer.Acknowledged,
-	}
-	if indexer.SidecarId != nil {
-		own.sidecarId = indexer.SidecarId.String()
-	}
-	if indexer.MemberId != nil {
-		own.memberId = indexer.MemberId.String()
-	}
-	return own
-}
-
-// See sidecarMailIndexerSource.
-func (self *sidecarMailOwnerSource) allowSearch(ctx context.Context, memberId string, allow bool) error {
-	id, err := ParseId(memberId)
-	search := self.owner.GetSearch()
-	if err != nil || search == nil {
-		return sidecarMailRefusalOf(sidecar.ErrMailClientInvalid)
-	}
-	return sidecarResultWrite(ctx, func(callback SidecarResultCallback) {
-		search.AcknowledgeIndexer(id, allow, callback)
-	})
 }
 
 // See sidecarMailIndexerSource. The answer is kept whole, and is what confirms it.

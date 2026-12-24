@@ -462,8 +462,10 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 			row.Label = open.name
 		}
 	}
+	// the devices' reason says nothing of an enclave
+	joinable := self.joinDeniedBy == "" || !strings.HasPrefix(row.HarnessId, sidecarSessionHolderDevice)
 	switch {
-	case heldElsewhere && agent == nil && self.deviceId != "" && self.joinDeniedBy == "":
+	case heldElsewhere && agent == nil && self.deviceId != "" && joinable:
 		row.Action = SidecarSessionActionJoin
 	case heldElsewhere:
 		row.Action = SidecarSessionActionUnavailable

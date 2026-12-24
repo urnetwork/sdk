@@ -44,7 +44,8 @@ type SidecarRecoveryResult struct {
 	Ok bool `json:"ok"`
 	// Phase is one of SidecarRecoveryPhase* or empty for a preflight refusal.
 	Phase string `json:"phase,omitempty"`
-	// Code is a fixed SidecarCodeRecovery* outcome, not server or parser text.
+	// Code is a fixed SidecarCodeRecovery* outcome, not server or parser text, or a
+	// SidecarVault* or SidecarStorage* value while nothing could be begun for that.
 	Code string `json:"code,omitempty"`
 
 	MemberId             *Id    `json:"member_id,omitempty"`
@@ -144,7 +145,14 @@ func runSidecarAppRecovery(ctx context.Context, code *sidecar.RecoveryCode, run 
 		return sidecarAppRecoveryResult(nil, err)
 	}
 	recovery, err := run(ctx, code)
-	return sidecarAppRecoveryResult(recovery, err)
+	result = sidecarAppRecoveryResult(recovery, err)
+	if recovery == nil && (result.Code == SidecarCodeRecoveryNotReady || result.Code == SidecarCodeRecoveryRetry) {
+		// nothing was begun, and it was refused for nothing of the code's
+		if reason := sidecarVaultWaitingIn(ctx, err); reason != "" {
+			result.Code = reason
+		}
+	}
+	return result
 }
 
 func deliverSidecarRecoveryResult(callback SidecarRecoveryResultCallback, result *SidecarRecoveryResult) {

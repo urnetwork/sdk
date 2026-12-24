@@ -315,6 +315,9 @@ const sidecarControlCodeConfirmationRequired = -32001
 // !ios && !android, so phones' builds, which link no daemon client, read the number here.
 const sidecarControlCodeTimeout = -32003
 
+// The daemon's FAILED_PRECONDITION, §5.8's network-scoped call with no network to act on.
+const sidecarControlCodeFailedPrecondition = -32004
+
 // JSON-RPC's method not found: a daemon from before a method.
 const sidecarControlCodeMethodNotFound = -32601
 
@@ -331,6 +334,10 @@ const (
 type sidecarControlError struct {
 	Code    int
 	Message string
+	// a fixed id for what an app words itself, "" for none
+	Reason string
+	// the device the reason is about, by its id, "" for none
+	HolderId string
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.
@@ -1032,7 +1039,7 @@ func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*s
 	}{}
 	reply := &answer.sidecarControlPairReply
 	err := self.callBoundedThen(
-		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, false, answer,
+		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, true, answer,
 		func() error {
 			if answer.Refused == sidecarControlPairRefusedOtherMember {
 				return errSidecarRemotePairOtherMember

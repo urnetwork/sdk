@@ -41,8 +41,10 @@ const (
 	SidecarMemoryActEraseAll   = "erase_all"
 )
 
-// Why an act was not done (SidecarMemorySnapshot.FailedReason).
+// Why an act was not done (SidecarMemorySnapshot.FailedReason), beside
+// SidecarSaveNoKey and SidecarSaveNotConfirmed.
 const (
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
 	SidecarMemoryFailed  = "failed"
 	SidecarMemoryOffline = "offline"
 	// what was shown is not what is remembered now, which the rows show
@@ -168,6 +170,8 @@ type sidecarMemoryEdit struct {
 	text      string
 	eraseKey  string
 	eraseAll  bool
+	// set by the source: the person was asked for the browser's key for it
+	asked bool
 }
 
 // Where the memory is. Both answer what is remembered after them, off the view's
@@ -485,7 +489,8 @@ func (self *SidecarMemoryViewController) begin(act *sidecarMemoryAct) {
 }
 
 // Makes an act. When its answer is an error, the memory now says whether it was
-// made all the same, and whether it may be made again.
+// made all the same, and whether it may be made again, which it isn't once the
+// person was asked for their key: one press asks at most once.
 func (self *SidecarMemoryViewController) make(ctx context.Context, act *sidecarMemoryAct) (*sidecarMemoryAnswer, error) {
 	answer, err := self.source.edit(ctx, &act.edit)
 	if err == nil {
@@ -497,9 +502,9 @@ func (self *SidecarMemoryViewController) make(ctx context.Context, act *sidecarM
 		return nil, err
 	case act.isDone(now):
 		return now, nil
-	case now.revision == act.edit.revision:
+	case now.revision == act.edit.revision, sidecarSaveKeyReason(err) != "":
 		return now, err
-	case !act.isAsShown(now):
+	case act.edit.asked, !act.isAsShown(now):
 		return now, errSidecarMemoryChanged
 	}
 	edit := act.edit
@@ -553,10 +558,15 @@ func (self *SidecarMemoryViewController) fail(act string, key string, reason str
 }
 
 func sidecarMemoryFailedReason(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var readError *sidecarReadError
 	switch {
 	case errors.Is(err, errSidecarMemoryChanged):
 		return SidecarMemoryChanged
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarMemoryOffline
 	case errors.Is(err, errSidecarViewLeft), errors.As(err, &readError) && readError.state == SidecarReadNotAllowed:

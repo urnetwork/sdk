@@ -112,6 +112,8 @@ type SidecarDisclosureDetail struct {
 	Text           *SidecarDisclosureText `json:"text"`
 	CanAcknowledge bool                   `json:"can_acknowledge"`
 	Acknowledging  bool                   `json:"acknowledging"`
+	// it waits for an acknowledgment that this device cannot give: another device of the person's does, in an app
+	AcknowledgeElsewhere bool `json:"acknowledge_elsewhere"`
 	// the network's: when it was given and on which device, 0 and "" when not
 	// known
 	AcknowledgedAtMillis   int64  `json:"acknowledged_at_millis"`
@@ -143,6 +145,8 @@ type sidecarDisclosureItem struct {
 	ackAtMillis    int64
 	ackDeviceName  string
 	canAcknowledge bool
+	// see AcknowledgeElsewhere
+	ackElsewhere bool
 }
 
 func (self *sidecarDisclosureItem) key() string {
@@ -477,6 +481,9 @@ func (self *SidecarDisclosuresViewController) Acknowledge(detailVersion int64) {
 // What to say of an acknowledgment that failed. One that was not refused may
 // have been saved.
 func sidecarDisclosuresNoticeOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var readError *sidecarReadError
 	if errors.As(err, &readError) {
 		switch readError.id {
@@ -531,6 +538,7 @@ func (self *SidecarDisclosuresViewController) GetSnapshotSince(version int64) *S
 			Text:                   item.text,
 			CanAcknowledge:         item.canAcknowledge && state.acknowledgingKey == "",
 			Acknowledging:          state.acknowledgingKey == item.key(),
+			AcknowledgeElsewhere:   item.ackElsewhere,
 			AcknowledgedAtMillis:   item.ackAtMillis,
 			AcknowledgedDeviceName: item.ackDeviceName,
 		}

@@ -135,6 +135,26 @@ func testMailRequestText(requests []sidecarDeskMailRequest) string {
 	return strings.Join(texts, ", ")
 }
 
+// A source without the mail tools, as ur.io's page, offers none for any inbox.
+func TestMailListOffersNoToolsItHasNot(t *testing.T) {
+	for _, noTools := range []bool{false, true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			box := newTestMailbox(4)
+			box.book.noTools = noTools
+			list := newTestMailList(t, ownerCtx, box)
+			defer list.Close()
+			for _, address := range []string{testMailSam, testMailFamily} {
+				if now := list.act(list.Start, func() { list.ShowInbox(address) }); now.Address != address || now.CanManage && noTools {
+					t.Errorf("without tools %t, %s is %+v", noTools, address, now)
+				}
+			}
+			if now := list.act(func() { list.ShowInbox(testMailSam) }); now.CanManage == noTools {
+				t.Errorf("without tools %t, its own inbox offers them: %t", noTools, now.CanManage)
+			}
+		})
+	}
+}
+
 func TestMailListAsksForWhatItShows(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		box := newTestMailbox(4)

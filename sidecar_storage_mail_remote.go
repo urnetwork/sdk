@@ -31,7 +31,7 @@ func sidecarMailStoreError(err error) error {
 	switch {
 	case errors.Is(err, errSidecarRemoteNoMethod):
 		return &sidecarStorageRefusal{code: SidecarErrorUnsupported, message: "this ur daemon does not set up a mail store"}
-	case errors.As(err, &known):
+	case errors.As(err, &known) && sidecarVaultWaiting(err) == "":
 		return errors.Join(known.known...)
 	}
 	return err

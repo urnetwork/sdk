@@ -7,7 +7,6 @@ package sdk
 
 import (
 	"context"
-	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -26,15 +25,6 @@ func (self *Sidecar) OpenOtherDevicesViewController(api *Api) *SidecarOtherDevic
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
-}
-
-// The Sidecar's events, as a page hears those that may change its devices.
-type sidecarOtherDevicesHears func()
-
-func (self sidecarOtherDevicesHears) SidecarEventReceived(event *SidecarEvent) {
-	if event != nil && slices.Contains(sidecarApprovalEventKinds, event.Kind) {
-		self()
-	}
 }
 
 // See sidecarOtherDevicesViewSource.

@@ -156,11 +156,6 @@ func sidecarMailPasskeyBytesOf(text string) ([]byte, error) {
 	return decoded, nil
 }
 
-// base64url without padding.
-func sidecarMailPasskeyText(value []byte) string {
-	return base64.RawURLEncoding.EncodeToString(value)
-}
-
 // The core's client data the request names, or the request's refusal.
 func (self *sidecarMailBookPasskeyClientRequest) client() (sidecar.MailPasskeyClient, error) {
 	challenge, err := sidecarMailPasskeyBytesOf(self.Challenge)

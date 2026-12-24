@@ -28,7 +28,7 @@ func newSidecarMemorySource(owner *Sidecar) sidecarMemorySource {
 }
 
 func (self *sidecarHarnessMemorySource) read(ctx context.Context) (*sidecarMemoryAnswer, error) {
-	return self.memory(ctx, nil)
+	return self.memory(ctx, nil, nil)
 }
 
 func (self *sidecarHarnessMemorySource) edit(ctx context.Context, edit *sidecarMemoryEdit) (*sidecarMemoryAnswer, error) {
@@ -36,10 +36,10 @@ func (self *sidecarHarnessMemorySource) edit(ctx context.Context, edit *sidecarM
 	if err != nil {
 		return nil, err
 	}
-	return self.memory(ctx, coreEdit)
+	return self.memory(ctx, coreEdit, &edit.asked)
 }
 
-func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sidecar.HarnessMemoryEdit) (*sidecarMemoryAnswer, error) {
+func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sidecar.HarnessMemoryEdit, asked *bool) (*sidecarMemoryAnswer, error) {
 	var memory *sidecar.HarnessMemory
 	var err error
 	core, remote := self.owner.viewBackends()
@@ -47,7 +47,7 @@ func (self *sidecarHarnessMemorySource) memory(ctx context.Context, edit *sideca
 	case core != nil && edit == nil:
 		memory, err = core.HarnessMemory(ctx)
 	case core != nil:
-		memory, err = core.EditHarnessMemory(ctx, &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}, edit)
+		memory, err = core.EditHarnessMemory(context.WithValue(ctx, sidecarSaveAskedKey{}, asked), self.owner.harnessSaveArgs(), edit)
 	case remote != nil:
 		memory, err = sidecarDaemonCall[sidecar.HarnessMemory](ctx, remote, sidecar.HarnessDaemonMethodMemory, true, func(network string) any {
 			return &sidecar.HarnessMemoryParams{Network: network, Edit: edit}
@@ -76,9 +76,11 @@ func sidecarHarnessMemoryError(err error) error {
 	case code == sidecarControlCodeNotAllowed, errors.Is(err, sidecar.ErrHarnessConfigRefused), errors.Is(err, sidecar.ErrHarnessPersonOnly):
 		return &sidecarReadError{state: SidecarReadNotAllowed}
 	case code == sidecarControlCodeNotAvailable, errors.Is(err, sidecar.ErrHarnessConfigNoVault):
-		return &sidecarReadError{state: SidecarReadUnavailable}
+		// no vault, unless its cause says that it only waits for one
+		return &sidecarReadError{state: SidecarReadUnavailable, cause: err}
 	case code == sidecarControlCodeWaiting, errors.Is(err, sidecar.ErrHarnessMemoryWaiting):
-		return &sidecarReadError{id: SidecarMemoryWaitingForDevice}
+		// the cause can say more of what it waits for
+		return &sidecarReadError{id: SidecarMemoryWaitingForDevice, cause: err}
 	}
 	return err
 }
