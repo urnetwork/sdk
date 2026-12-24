@@ -281,6 +281,10 @@ func TestSidecarShellSyncOf(t *testing.T) {
 			status: SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "nas"},
 			shown:  SidecarShellSync{StateId: SidecarShellSyncOffline, HolderName: "nas"},
 		},
+		"out of reach while this device moves there": {
+			status: SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "nas", QueuedCount: 12, Switching: true, SwitchingWaits: true},
+			shown:  SidecarShellSync{StateId: SidecarShellSyncNone},
+		},
 		"full elsewhere": {
 			status: SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "nas", HolderReachable: true, Full: true},
 			shown:  SidecarShellSync{StateId: SidecarShellSyncNone, FullHolderName: "nas"},

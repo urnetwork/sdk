@@ -118,11 +118,31 @@ type SidecarProgramTimes struct {
 	Paused          bool  `json:"paused"`
 	// it runs on the device in hand, as the form's OnThisDevice
 	OnThisDevice bool `json:"on_this_device"`
+	// it names the device in hand, which starts no schedules now: it doesn't run,
+	// and there is no next run
+	NotStarting bool `json:"not_starting"`
+	// why the time that was due last had no run, a SidecarScheduleSkipped* value,
+	// "" where it had one; and that time
+	Skipped         string `json:"skipped"`
+	SkippedAtMillis int64  `json:"skipped_at_millis"`
 	// what waiting for a cheaper price saved this month, 0 for nothing known
 	MonthSavingNanoUsd int64 `json:"month_saving_nano_usd"`
 
 	// the sidecar's id of the device it runs on
 	runner string
+	// it is turned on, and the sidecar that answered starts schedules
+	on     bool
+	hosted bool
+}
+
+// What follows from deviceId, the sidecar's id of the device in hand, "" while it
+// isn't known.
+func (self *SidecarProgramTimes) setDevice(deviceId string) {
+	self.OnThisDevice = self.runner != "" && self.runner == deviceId
+	self.NotStarting = self.OnThisDevice && self.on && !self.hosted
+	if self.NotStarting {
+		self.NextRunAtMillis = 0
+	}
 }
 
 // What the program's first agent runs on, where this device may change it.
@@ -470,12 +490,19 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	self.Times.Key, _ = schedule.id("schedule_id")
 	self.Times.runner, _ = schedule.id("runner")
 	self.Times.NextRunAtMillis, _ = schedule.millis("next_run")
+	state, _ := schedule.text("state")
+	self.Times.on, self.Times.hosted = state != "off", object.flag("runs_schedules")
+	if skippedAtMillis, ok := schedule.millis("last_time"); ok && state == "active" {
+		self.Times.Skipped = sidecarScheduleSkipped(schedule)
+		if self.Times.Skipped != "" {
+			self.Times.SkippedAtMillis = skippedAtMillis
+		}
+	}
 
 	// Only the core that verified the schedule says what its waiting saved. One
 	// that differs from the program's own has another's amount
 	program := object.object("program")
 	listed := program.object("schedule")
-	state, _ := schedule.text("state")
 	saving, _ := schedule.count("saved_by_waiting_nano_usd")
 	_, spendRead := program.count("spend_today_nano_usd")
 	if !self.IsOwner || !self.Trusted || !spendRead || self.Times.Key == "" || self.Times.Paused || state != "active" || self.Times.When.TimeZone == "" ||
@@ -488,6 +515,20 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 		}
 	}
 	self.Times.MonthSavingNanoUsd = saving
+}
+
+// "" for a time that had its run, and for an outcome this version doesn't know.
+func sidecarScheduleSkipped(schedule sidecarJsonObject) string {
+	outcome, _ := schedule.text("last_outcome")
+	switch outcome {
+	case sidecar.ProgramScheduleSkippedLate:
+		return SidecarScheduleSkippedLate
+	case sidecar.ProgramScheduleSkippedBusy:
+		return SidecarScheduleSkippedBusy
+	case sidecar.ProgramScheduleSkippedLimit:
+		return SidecarScheduleSkippedLimit
+	}
+	return ""
 }
 
 func (self *SidecarProgramPage) setModels(object sidecarJsonObject) {

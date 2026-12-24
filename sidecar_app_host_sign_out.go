@@ -290,5 +290,5 @@ func (self *sidecarAppPhone) finishSignOut(record sidecarAppSignOutRecord) (ende
 	if err != nil {
 		return false, err
 	}
-	return sidecar.ResumeSidecarStateErase(context.Background(), args, self.settings.WorkspaceDirectory, networkId)
+	return sidecar.ResumeSidecarStateErase(context.Background(), args, sidecarAppNoWorkspaceDirectory, networkId)
 }

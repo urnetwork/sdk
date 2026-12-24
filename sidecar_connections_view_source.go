@@ -5,10 +5,11 @@ package sdk
 // sidecar_connections_view_source.go -- Connected services over one Sidecar, on
 // its core or its daemon.
 //
-// A sign-in runs in this app alone: the daemon sends the page to open as a
-// notification, which the sdk's control session does not carry, so over a daemon
-// connects answers no and the person runs ur connect. The rest is the same on
-// both.
+// Over a daemon a sign-in is the daemon's: it makes the request, keeps its
+// verifier, state and nonce, takes the redirect on its own loopback port and saves
+// the connection. This app names the member it is signed in as, opens the page it
+// is sent (Sidecar.SetPageOpener) and waits on a session of the sign-in's own, whose
+// end is the sign-in's. No code or token comes here.
 //
 // On an Android phone Google has no page to open: its account picker answers, in
 // the app's Authorize (Connector.ConnectAndroid, ConnectionClient.UseHere).
@@ -18,21 +19,25 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync/atomic"
 
 	"github.com/urnetwork/sidecar"
 )
 
 type sidecarConnectionsCoreSource struct {
 	owner *Sidecar
+	// who is signed in to this app, zero while nobody is
+	memberId sidecar.Id
 }
 
 // Opens Connected services for the member signed in to api. It shows nothing
 // once they are not.
 func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnectionsViewController {
+	member := newSidecarViewMember(self, api)
 	return newSidecarConnectionsViewController(
 		self.Support().ctx(),
-		newSidecarViewMember(self, api),
-		&sidecarConnectionsCoreSource{owner: self},
+		member,
+		&sidecarConnectionsCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
@@ -45,12 +50,17 @@ func sidecarConnectionsCall[T any](ctx context.Context, remote sidecarBackend, m
 	if err != nil {
 		return answer, err
 	}
+	return answer, sidecarConnectionsAnswer(*data, &answer)
+}
+
+// Reads data into answer, or answers the refusal it is.
+func sidecarConnectionsAnswer(data json.RawMessage, answer any) error {
 	refusal := &sidecar.DaemonConnectionRefusalReply{}
 	// an answer that is a list does not read as one
-	if json.Unmarshal(*data, refusal) == nil && refusal.Refusal != nil {
-		return answer, &sidecarConnectionRefusal{refusal}
+	if json.Unmarshal(data, refusal) == nil && refusal.Refusal != nil {
+		return &sidecarConnectionRefusal{refusal}
 	}
-	return answer, json.Unmarshal(*data, &answer)
+	return json.Unmarshal(data, answer)
 }
 
 // See sidecarConnectionsViewSource.
@@ -81,10 +91,7 @@ func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*Side
 	case core != nil:
 		listed, err = core.ConnectionServicesWithDisclosures(ctx, self.owner.disclosureMemoryOf().localeNow())
 	case remote != nil:
-		// the daemon lists them without their disclosures' words
-		listed, err = sidecarConnectionsCall[[]*sidecar.ConnectionServiceWithDisclosure](ctx, remote, sidecar.DaemonMethodConnectionsServices, false, func(network string) any {
-			return &sidecar.DaemonConnectionsParams{Network: network}
-		})
+		listed, err = sidecarConnectionsRemoteShown(ctx, remote, self.owner.disclosureMemoryOf().localeNow())
 	default:
 		err = errSidecarViewUnavailable
 	}
@@ -94,11 +101,28 @@ func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*Side
 	return sidecarConnectServicesOf(listed), nil
 }
 
+// The services with their disclosures' words, over a daemon; from one that has no
+// such method, without them.
+func sidecarConnectionsRemoteShown(ctx context.Context, remote sidecarBackend, locale string) ([]*sidecar.ConnectionServiceWithDisclosure, error) {
+	listed, err := sidecarDaemonCall[[]*sidecar.ConnectionServiceWithDisclosure](ctx, remote, sidecar.DaemonMethodConnectionsServicesShown, false, func(network string) any {
+		return &sidecar.DaemonConnectionServicesShownParams{Network: network, Locale: locale}
+	})
+	if err == nil {
+		return *listed, nil
+	}
+	if !errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
+		return nil, sidecarRemoteKnown(err, sidecarConnectionsReadErrors...)
+	}
+	return sidecarConnectionsCall[[]*sidecar.ConnectionServiceWithDisclosure](ctx, remote, sidecar.DaemonMethodConnectionsServices, false, func(network string) any {
+		return &sidecar.DaemonConnectionsParams{Network: network}
+	})
+}
+
 // See sidecarConnectionsViewSource.
 func (self *sidecarConnectionsCoreSource) connects() bool {
-	core, _ := self.owner.viewBackends()
+	core, remote := self.owner.viewBackends()
 	if core == nil {
-		return false
+		return remote != nil && self.owner.pageOpenerNow() != nil
 	}
 	host, _, _ := self.owner.computeHosts()
 	return host != nil
@@ -106,7 +130,10 @@ func (self *sidecarConnectionsCoreSource) connects() bool {
 
 // See sidecarConnectionsViewSource.
 func (self *sidecarConnectionsCoreSource) signIn(ctx context.Context, ask *sidecarSignInAsk) (*sidecarConnectionEnd, error) {
-	core, _ := self.owner.viewBackends()
+	core, remote := self.owner.viewBackends()
+	if opener := self.owner.pageOpenerNow(); core == nil && remote != nil && opener != nil {
+		return self.signInRemote(ctx, remote, opener, ask)
+	}
 	host, _, _ := self.owner.computeHosts()
 	if core == nil || host == nil {
 		return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorNoBrowser}, nil
@@ -116,6 +143,70 @@ func (self *sidecarConnectionsCoreSource) signIn(ctx context.Context, ask *sidec
 		return ended, nil
 	}
 	return sidecarConnectionRefused(err)
+}
+
+// Has the daemon run ask's sign-in, whose page opener opens. It ends with ctx.
+func (self *sidecarConnectionsCoreSource) signInRemote(ctx context.Context, remote sidecarBackend, opener SidecarPageOpener, ask *sidecarSignInAsk) (*sidecarConnectionEnd, error) {
+	if self.memberId == (sidecar.Id{}) {
+		return &sidecarConnectionEnd{refusalId: SidecarErrorOtherMember}, nil
+	}
+	params := &sidecar.DaemonConnectionConnectParams{
+		Network:          sidecarBackendNetwork(remote),
+		Purpose:          sidecar.ConnectPurpose(ask.actId),
+		ExpectedMemberId: &self.memberId,
+		Features:         ask.featureIds,
+	}
+	if ask.actId == SidecarConnectionActConnect {
+		params.Service = ask.serviceId
+	} else {
+		repoId, err := sidecar.ParseId(ask.key)
+		if err != nil {
+			return nil, err
+		}
+		params.RepoId = &repoId
+	}
+	ctx, leave := context.WithCancel(ctx)
+	defer leave()
+	// a person's time, up to the sign-in's ten minutes: the app's own calls go on meanwhile
+	session := newSidecarRemoteSession(remote)
+	defer session.close()
+	paged, refused := atomic.Bool{}, atomic.Bool{}
+	var answer json.RawMessage
+	err := session.callNotified(ctx, sidecar.DaemonMethodConnectionsConnect, params, true, &answer, func(method string, params json.RawMessage) {
+		if method != sidecar.DaemonNotifyConnectionsConnectBrowser {
+			return
+		}
+		page := &sidecar.DaemonConnectionBrowser{}
+		if json.Unmarshal(params, page) != nil || !sidecarPageAddress(page.Url) || paged.Load() {
+			// not a page to send anybody to: the sign-in ends here
+			refused.Store(true)
+			leave()
+			return
+		}
+		paged.Store(true)
+		open := func() bool { return opener.OpenPage(page.Url) }
+		ask.paged(open, open())
+	})
+	if err == nil {
+		connected := &sidecar.DaemonConnectionConnected{}
+		if err = sidecarConnectionsAnswer(answer, connected); err == nil {
+			return &sidecarConnectionEnd{featuresOff: len(connected.FeaturesOff) != 0}, nil
+		}
+		return sidecarConnectionRefused(err)
+	}
+	var refusal *sidecarControlError
+	switch {
+	case refused.Load():
+		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeRefused}, nil
+	case errors.Is(err, errSidecarRemoteNoMethod), sidecarRemoteParamUnknown(err):
+		return &sidecarConnectionEnd{refusalId: SidecarErrorUnsupported}, nil
+	case errors.As(err, &refusal) && !sidecarRemoteUnanswered(err):
+		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeRefused}, nil
+	case !paged.Load():
+		// nobody signed in anywhere yet, so nothing was made
+		return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}, nil
+	}
+	return nil, err
 }
 
 func (self *sidecarConnectionsCoreSource) signInWith(ctx context.Context, core *sidecar.Sidecar, host SidecarConnectHost, ask *sidecarSignInAsk) (*sidecarConnectionEnd, error) {

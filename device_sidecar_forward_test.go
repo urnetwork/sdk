@@ -107,7 +107,7 @@ func (self *testingForwardDevice) setUp(t *testing.T, device *DeviceLocal, pendi
 // once its loop runs.
 func testingForwardStarted(t *testing.T, device *DeviceLocal, networkId connect.Id) {
 	t.Helper()
-	if err := device.forwardingHost().witness(networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(networkId, nil, false, nil); err != nil {
 		t.Fatalf("no forwarder answered: %v", err)
 	}
 }
@@ -592,7 +592,7 @@ func TestForwardHeadAlarmReachesTheStatusMirror(t *testing.T) {
 	changed := make(chan *BridgeStatus, 64)
 	sub := device.AddBridgeStatusChangeListener(&testingBridgeStatusListener{changed: changed})
 	defer sub.Close()
-	if err := device.forwardingHost().witness(networkId, &bridge.AuthPin{Version: 9, Chain: make([]byte, 32)}, false); err != nil {
+	if err := device.forwardingHost().witness(networkId, &bridge.AuthPin{Version: 9, Chain: make([]byte, 32)}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.After(testSidecarTimeout)
@@ -1049,7 +1049,7 @@ func TestForwardFollowDuringARefreshLeavesTheLapseToIt(t *testing.T) {
 	// this device's clock passes the exp while the refresh waits
 	clock.Advance(time.Duration(lifetime)*time.Second/2 + time.Minute)
 	// a witness follows, and fails, before it returns
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status := role.status(); status.Lapsed || slices.Contains(status.Alarms, sidecar.ForwarderAlarmForwardClientLapsed) {
@@ -1067,7 +1067,7 @@ func TestForwardFollowDuringARefreshLeavesTheLapseToIt(t *testing.T) {
 	if bearer := refresh.request.Header.Get("Authorization"); bearer != "Bearer "+renewed {
 		t.Errorf("the next refresh presented %q", bearer)
 	}
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status := role.status(); status.Lapsed || slices.Contains(status.Alarms, sidecar.ForwarderAlarmForwardClientLapsed) {
@@ -1182,7 +1182,7 @@ func TestForwardRefusedLapseHoldShowsNothingAndIsPutOnAgain(t *testing.T) {
 	}()
 
 	clock.Advance(time.Duration(lifetime) * time.Second * 3 / 2)
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if refusing.refusalsLeft() != 0 {
@@ -1195,7 +1195,7 @@ func TestForwardRefusedLapseHoldShowsNothingAndIsPutOnAgain(t *testing.T) {
 		t.Fatalf("the refused hold is on: %+v", decision)
 	}
 
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status := role.status(); !status.Lapsed || !slices.Contains(status.Alarms, sidecar.ForwarderAlarmForwardClientLapsed) {

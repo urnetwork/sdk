@@ -6,6 +6,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -125,13 +126,14 @@ func TestMailRecordsReviewedScreenCannotSpendAnotherPreview(t *testing.T) {
 }
 
 // Keep the two actions distinguishable in the app without using a network account.
-func (self *testMailRecordsBackend) networkMail(ctx context.Context, enable bool) (string, error) {
-	if enable {
-		self.actions = append(self.actions, "enable")
-		return "on", nil
-	}
+func (self *testMailRecordsBackend) networkMail(ctx context.Context) (*sidecarNetworkMail, error) {
 	self.actions = append(self.actions, "status")
-	return "off", nil
+	return &sidecarNetworkMail{state: "off"}, nil
+}
+
+func (self *testMailRecordsBackend) enableNetworkMail(ctx context.Context, over string) error {
+	self.actions = append(self.actions, "enable"+over)
+	return nil
 }
 
 // Changing the network mail service must leave the local receiver setting alone.
@@ -234,5 +236,47 @@ func TestMailRecordsSynchronousProviderConsent(t *testing.T) {
 		if !answer.Ok && (answer.Provider != "" || answer.ApplyUrl != "" || len(answer.Records) != 0) {
 			t.Fatal("refusal retained provider data")
 		}
+	}
+}
+
+// Over ur daemon, what another device left comes with the network's status, and turning mail on names it only where the
+// person said to start again. A daemon that says nothing of it left nothing.
+func TestMailRecordsUnfinishedOverTheDaemon(t *testing.T) {
+	status, asked := "", []string{}
+	backend := &sidecarMailRemoteBackend{remote: &testMailDraftDaemon{answer: func(method string, params any, reply any) error {
+		encoded, err := json.Marshal(params)
+		if err != nil {
+			return err
+		}
+		asked = append(asked, method+string(encoded))
+		if method == "mail.status" {
+			return json.Unmarshal([]byte(status), reply)
+		}
+		return json.Unmarshal([]byte(`{"enabled_time_ms":1710000000000}`), reply)
+	}}}
+	for _, each := range []struct {
+		status string
+		want   *sidecarDeskMailUnfinished
+	}{
+		{status: `{"enabled":false,"network_known":true}`},
+		{status: `{"enabled":false,"network_known":true,"unfinished":{"repo_id":"r1","device":"a phone","may_replace":true}}`,
+			want: &sidecarDeskMailUnfinished{id: "r1", device: "a phone", mayReplace: true}},
+		{status: `{"enabled":false,"network_known":true,"unfinished":{"repo_id":"r1"}}`, want: &sidecarDeskMailUnfinished{id: "r1"}},
+		{status: `{"enabled":false,"network_known":true,"unfinished":{}}`},
+	} {
+		status = each.status
+		mail, err := backend.networkMail(t.Context())
+		if err != nil || mail.state != SidecarNetworkMailOff || !reflect.DeepEqual(mail.unfinished, each.want) {
+			t.Errorf("%s: %+v, left %+v, %v", each.status, mail, mail.unfinished, err)
+		}
+	}
+	asked = nil
+	for _, over := range []string{"", "r1"} {
+		if err := backend.enableNetworkMail(t.Context(), over); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(asked, []string{`mail.enable{"network":"a-network"}`, `mail.enable{"network":"a-network","over":"r1"}`}) {
+		t.Errorf("it asked %q", asked)
 	}
 }

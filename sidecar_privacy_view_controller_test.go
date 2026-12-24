@@ -314,12 +314,14 @@ func TestSidecarPrivacyPageShape(t *testing.T) {
 	without := func(names []string, left ...string) []string {
 		return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(left, name) })
 	}
-	// a selection is T39's, a run's card knows its run, and the page's names are of one kind
-	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Preview", "Run", "Questions"), "QuestionCount")
+	// a run's card knows its run, and the page's names are of one kind
+	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Run", "Questions"), "QuestionCount")
 	slices.Sort(snapshot)
 	connect.AssertEqual(t, fields(sidecarPrivacyPageSnapshot{}), snapshot)
 	// the snapshot's version is every row's, and an app's own rule has no name to show
 	connect.AssertEqual(t, fields(sidecarPrivacyPageRow{}), without(fields(SidecarPrivacyRow{}), "Version", "KindClass"))
+	// the places of a selection are counted, and not listed
+	connect.AssertEqual(t, fields(sidecarPrivacyPagePreview{}), without(fields(SidecarPrivacyPreview{}), "Version", "Places", "Sample", "Standalone"))
 
 	caveats := &SidecarPrivacyCaveatList{}
 	caveats.Add(&SidecarPrivacyCaveat{Provider: "demo", AtMs: 5, Rotate: true})
@@ -335,6 +337,24 @@ func TestSidecarPrivacyPageShape(t *testing.T) {
 		t.Fatalf("the page gets the rows %+v and %+v", first, second)
 	}
 	connect.AssertEqual(t, []sidecarPrivacyPageCaveat{*first.Caveats[0]}, []sidecarPrivacyPageCaveat{{Provider: "demo", AtMs: 5, Rotate: true}})
+	connect.AssertEqual(t, page.Preview == nil, true)
+
+	// of a selection: how much there is and what a redaction doesn't reach, and no place of it
+	places := &SidecarPrivacyRowList{}
+	places.Add(&SidecarPrivacyRow{Kind: "run", FirstSeenMs: 9})
+	repositories := NewStringList()
+	repositories.Add("ur://acme/ops")
+	preview := newSidecarPrivacyPageSnapshot(&SidecarPrivacySnapshot{Version: 4, Preview: &SidecarPrivacyPreview{
+		PlaceCount: 7, RunCount: 2, ExportCount: 1, FileRepositories: repositories, Complete: true, Places: places, Caveats: caveats, NoteId: SidecarPrivacyNoteCommits,
+	}}).Preview
+	text, err := json.Marshal(preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, string(text), `{"place_count":7,"run_count":2,"export_count":1,"file_repositories":["ur://acme/ops"],"complete":true,`+
+		`"caveats":[{"kind":"","provider":"demo","model":"","label":"","at_ms":5,"possible":false,"rotate":true}],"note_id":"`+SidecarPrivacyNoteCommits+`"}`)
+	empty := newSidecarPrivacyPagePreview(&SidecarPrivacyPreview{})
+	connect.AssertEqual(t, empty.FileRepositories != nil && empty.Caveats != nil, true)
 }
 
 // A redaction changes no commit. The page says so where the person decides, and

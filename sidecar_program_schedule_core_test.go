@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -15,6 +16,24 @@ func TestScheduleTriggersAreTheCores(t *testing.T) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
+}
+
+// Every length of time the form offers is one that the core takes.
+func TestScheduleLengthsAreTheCores(t *testing.T) {
+	settings := sidecar.DefaultProgramSettings()
+	within := func(choices []int64, least time.Duration, most time.Duration, preset time.Duration, minutes int64) {
+		t.Helper()
+		for _, choice := range choices {
+			if length := time.Duration(choice) * time.Minute; length < least || most < length {
+				t.Errorf("%s is outside %s to %s", length, least, most)
+			}
+		}
+		if preset != time.Duration(minutes)*time.Minute {
+			t.Errorf("starts at %d minutes, the core at %s", minutes, preset)
+		}
+	}
+	within(sidecarScheduleCatchUpChoices, settings.CatchUpMin, settings.CatchUpMax, settings.CatchUpDefault, sidecarScheduleCatchUpMinutes)
+	within(sidecarSchedulePauseChoices, settings.PauseLimitMin, settings.PauseLimitMax, settings.PauseLimitDefault, sidecarSchedulePauseMinutes)
 }
 
 // The core reads the options a form makes.

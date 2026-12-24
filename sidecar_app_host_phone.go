@@ -163,9 +163,10 @@ func (self *sidecarAppPhone) setEnrolledUnder(instance string, clientId string) 
 
 // --- the networks that were deleted (sidecar_app_host_deleted.go) ---
 
-var errSidecarAppWorkspacesUnknown = errors.New("the app didn't say where its agents work")
-
 const sidecarAppDeletedSuffix = ".deleted_network"
+
+// Where the core looks for agents' folders in a state that has no place for them. A phone's always has one.
+const sidecarAppNoWorkspaceDirectory = ""
 
 // One that doesn't read says nothing: the server's refusal of the next sign-in there would say it again.
 func (self *sidecarAppPhone) deletedNetworks() []sidecarAppDeletedNetwork {
@@ -185,9 +186,10 @@ func (self *sidecarAppPhone) keepDeletedNetwork(record sidecarAppDeletedNetwork)
 	return self.keepFileBeside(record.instance, sidecarAppDeletedSuffix, &record)
 }
 
+// One that can't be read is there: what it holds isn't gone.
 func (self *sidecarAppPhone) keepsState(instance string) bool {
 	_, err := os.Stat(self.stateDir(instance))
-	return err == nil
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 // The state in instance as the core's calls take it while no Sidecar has it.
@@ -202,9 +204,6 @@ func (self *sidecarAppPhone) instanceArgs(instance string) (*sidecar.SidecarInst
 }
 
 func (self *sidecarAppPhone) unsavedWork(ctx context.Context, record sidecarAppDeletedNetwork) (*sidecar.SidecarUnsavedWork, error) {
-	if self.settings.WorkspaceDirectory == "" {
-		return nil, errSidecarAppWorkspacesUnknown
-	}
 	networkId, err := sidecar.ParseId(record.NetworkId)
 	if err != nil {
 		return nil, err
@@ -213,7 +212,7 @@ func (self *sidecarAppPhone) unsavedWork(ctx context.Context, record sidecarAppD
 	if err != nil {
 		return nil, err
 	}
-	return sidecar.SidecarStateUnsavedWork(ctx, args, self.settings.WorkspaceDirectory, networkId)
+	return sidecar.SidecarStateUnsavedWork(ctx, args, sidecarAppNoWorkspaceDirectory, networkId)
 }
 
 func (self *sidecarAppPhone) erase(record sidecarAppDeletedNetwork) error {
@@ -235,7 +234,7 @@ func (self *sidecarAppPhone) erase(record sidecarAppDeletedNetwork) error {
 		if err != nil {
 			return err
 		}
-		if err := sidecar.EraseSidecarState(context.Background(), args, self.settings.WorkspaceDirectory, networkId, signIn, sidecar.SidecarActConfirmed); err != nil {
+		if err := sidecar.EraseSidecarState(context.Background(), args, sidecarAppNoWorkspaceDirectory, networkId, signIn, sidecar.SidecarActConfirmed); err != nil {
 			return err
 		}
 	}
@@ -305,8 +304,14 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		// one read of all three, since they move together
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
+		core.closed = local.Closed()
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
+	core.logUnread = self.owner.logUnread()
+	if core.waitingBy == SidecarWaitingRemoved && core.stateId != SidecarAppHostRevoked {
+		// the log says so before the core has verified it, which takes keys that never come
+		core.stateId, core.reasonId = SidecarAppHostRevoked, ""
+	}
 	if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
 		core.sidecarId = sidecarId.String()
 	}
@@ -380,13 +385,27 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 		// it ends a cloud sign-in that is under way
 		self.owner.CloudSetup().SetCloudKeyHost(services.cloudKeyHost)
 	}
+	if services.goAppEngines != served.goAppEngines {
+		self.owner.SetGoAppEngineHost(services.goAppEngines)
+	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
 	}
 }
 
+func (self *sidecarAppLocal) askLog() {
+	if local, _ := self.owner.backends(); local != nil {
+		local.AskNetworkLog()
+	}
+}
+
 func (self *sidecarAppLocal) checkClock() {
 	self.owner.CheckClock()
+}
+
+func (self *sidecarAppLocal) busy() bool {
+	local, _ := self.owner.backends()
+	return local != nil && local.Working()
 }
 
 func (self *sidecarAppLocal) setForeground(on bool) {

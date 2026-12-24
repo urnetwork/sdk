@@ -346,6 +346,28 @@ entries:
     copyright: Copyright 2020 The JetBrains Mono Project Authors
     text_file: texts/OFL-1.1.txt
 
+  # The Go compiler and linker, which the apps carry so that Go apps can be built
+  # on the device (goapp/pack.mjs, and ur.io's scripts/stage-go-toolchain.mjs).
+  # Go's own license is the "Go standard library" entry's; parts of both programs
+  # come from Inferno, whose notice has to go along with every copy.
+  - name: Inferno utilities, in the Go compiler and linker
+    kind: software
+    origin: vendored
+    apps: [android, apple, windows, linux, web]
+    url: https://go.dev/src/cmd/internal/obj/
+    spdx: MIT
+    copyright: Copyright © 1994-1999 Lucent Technologies Inc. All rights reserved.
+    notice: |-
+      Portions Copyright © 1995-1997 C H Forsyth (forsyth@terzarima.net)
+      Portions Copyright © 1997-1999 Vita Nuova Limited
+      Portions Copyright © 2000-2008 Vita Nuova Holdings Limited (www.vitanuova.com)
+      Portions Copyright © 2004,2006 Bruce Ellis
+      Portions Copyright © 2005-2007 C H Forsyth (forsyth@terzarima.net)
+      Revisions Copyright © 2000-2007 Vita Nuova Holdings Limited (www.vitanuova.com). All rights reserved.
+      Revisions Copyright © 2000-2008 Lucent Technologies Inc. and others
+      Portions Copyright © 2009, 2016 The Go Authors. All rights reserved.
+    text_file: texts/MIT.txt
+
 # Go modules the collector does not list (each needs an entry above that
 # credits it instead)
 skip_go_modules: []

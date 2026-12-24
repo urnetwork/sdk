@@ -142,9 +142,13 @@ func TestSidecarTeamPageOffersNoRemovalAndSendsNone(t *testing.T) {
 		func() error { _, err := source.planRemoval(t.Context(), testTeamPageOtherId); return err }(),
 		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId, ""); return err }(),
 		source.approve(t.Context(), testTeamPageOtherId),
+		func() error {
+			_, err := source.add(t.Context(), &sidecarTeamAsked{way: SidecarTeamWayInvite, email: "new@team.example", role: SidecarTeamRoleMember, expireDays: 7})
+			return err
+		}(),
 	} {
 		if err == nil {
-			t.Fatal("a browser signed for the network")
+			t.Fatal("a browser signed for the network, or invited a person whom it could not let in")
 		}
 	}
 	connect.AssertEqual(t, server.posts(), []string{})

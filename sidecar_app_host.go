@@ -1,8 +1,10 @@
 //go:build !ios_extension && !js
 
-// The phone app's host of its Sidecar (DESIGN.md §18.4, owner decision 197): the one object of the app's process that
-// opens the signed-in network's Sidecar, pauses it while the person is away for a moment, and closes it. Android and
-// iOS share it. A desktop app has none: its Sidecar runs in ur daemon (sidecar_daemon.go).
+// An app's host of its Sidecar (DESIGN.md §18.4, owner decision 197): the one object of the app's process that opens the
+// signed-in network's Sidecar, pauses it while the person is away for a moment, and closes it. Android, iOS and the
+// Mac's apps share it, the Mac's with KeepRunning: a Mac app's sandbox keeps it from ur's folder and lock, so its Sidecar
+// is a device of its own (owner decisions 1227 and 1231). Windows' and Linux's apps run the ur services in their process
+// instead (sidecar_in_app.go).
 //
 // The app reports what only it knows, in any order and from any thread, and each report returns at once: the shell
 // (SetShell), the signed-in device (SetDevice), its foreground, the phone's first unlock, whether the phone has a
@@ -60,7 +62,8 @@ const (
 	// ReasonId is SidecarNetworkStartAsked while this device is starting it
 	SidecarAppHostSetUp = "set_up"
 	// the network runs, and another device, or the person's recovery code, has to let this one in:
-	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known
+	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known, and
+	// SidecarWaitingRemoved for a device that was let in and removed before it was used
 	SidecarAppHostWaiting = "waiting"
 	// it can't run here: ReasonId
 	SidecarAppHostUnavailable = "unavailable"
@@ -116,6 +119,13 @@ const sidecarAppSessionApp = "app"
 // How long the key store may take to unlock the keychain before the person is told that it is locked.
 const sidecarAppUnlockWait = 10 * time.Second
 
+// How long a device that was never let in says that it is starting while it reads nothing of its network's log: it can't
+// tell then whether it waits, or whether anybody set the network up. A phone without a network says so earlier.
+const (
+	sidecarAppLogWaitOffline = 3 * time.Second
+	sidecarAppLogWait        = 20 * time.Second
+)
+
 // How long after a set-up without an answer the next one goes out: twice as long each time. A network that comes back, the
 // person's return and "Try again" don't wait for it, and start the waits over.
 const (
@@ -139,12 +149,12 @@ type SidecarAppHostSettings struct {
 	// See SidecarSettings.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
 	SessionCopyByteCount  int64 `json:"session_copy_byte_count,omitempty"`
-	// Where the app lets its agents work, as it gives it to the bot's run (Sidecar.OpenBotRunViewController): the erase of a
-	// deleted network takes their folders there too, and counts what is unsaved in them. An app that runs agents has to say
-	// it: with "" the count can't be told.
-	WorkspaceDirectory string `json:"workspace_directory,omitempty"`
 	// How long the Sidecar stays open and paused after the person leaves: 5 minutes.
 	PauseKeepMillis int64 `json:"pause_keep_millis,omitempty"`
+	// A desktop's app, which runs its Sidecar for as long as the app runs, with a window in front, behind others or none
+	// (owner decision 1227): it never pauses, opens and sets up without having been in front, and a shortage of memory
+	// closes nothing. SetForeground(true) then only tries again what was refused. With SidecarHostClassDesktop.
+	KeepRunning bool `json:"keep_running,omitempty"`
 }
 
 // The defaults, with no StateRoot.
@@ -262,9 +272,14 @@ type sidecarAppCore struct {
 	memberId string
 	// where it stands with its network's first record, a SidecarNetworkStart* value or ""
 	start string
-	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy* value
+	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy*
+	// value, or SidecarWaitingRemoved
 	waiting   bool
 	waitingBy string
+	// it was set up and never let in, as far as it can tell, and read nothing of its network's log yet
+	logUnread bool
+	// it ended by itself: a start over was taken back, and the old device opens in another one
+	closed bool
 }
 
 // Whether what is here is for account's person: theirs, or nothing at all. known is false while the core can't tell yet.
@@ -305,6 +320,7 @@ const (
 type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
+	goAppEngines GoAppEngineHost
 	locale       string
 }
 
@@ -321,6 +337,10 @@ type sidecarAppRole interface {
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
 	checkClock()
+	// has work that its end would cut
+	busy() bool
+	// reads the network's log now
+	askLog()
 	setForeground(on bool)
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
@@ -439,6 +459,11 @@ type sidecarAppSession struct {
 	unlockId      int
 	unlockRefusal *sidecarAppRefusal
 
+	// how long the log that was never read has been waited for, and which wait it is
+	logWaited  time.Duration
+	logWaitId  int
+	logCounted int
+
 	// The idle time closed the keychain (DESIGN.md §5.9's auto-lock). core stays what it said before, and so does the
 	// screen, until something uses it.
 	idle bool
@@ -458,6 +483,12 @@ func (self *sidecarAppSession) enrollAnew() {
 	self.endEnrollWait()
 	self.enrollRefusal, self.enrollAgainIn = nil, 0
 	self.enrollTried = self.enrolling
+}
+
+// Waits for the network's log anew.
+func (self *sidecarAppSession) endLogWait() {
+	self.logWaited = 0
+	self.logWaitId += 1
 }
 
 func (self *sidecarAppSession) endEnrollWait() {
@@ -486,7 +517,10 @@ type SidecarAppHost struct {
 	cancel    context.CancelFunc
 	platform  sidecarAppPlatform
 	pauseKeep time.Duration
-	listeners *connect.CallbackList[SidecarAppHostListener]
+	// foreground stays true, whatever the app reports, and inFront is what it reported
+	keepRunning bool
+	inFront     bool
+	listeners   *connect.CallbackList[SidecarAppHostListener]
 
 	// held while the shell and the sign-in are read and taken, so an older read never lands on a newer one
 	signInLock sync.Mutex
@@ -542,6 +576,8 @@ type SidecarAppHost struct {
 	freed *connect.Monitor
 	// the device client each instance is enrolled under, as last read or written
 	enrolled map[string]string
+	// who waits for everything to have closed
+	closeCalls []SidecarResultCallback
 
 	// the networks that were deleted, by the instance of the state this phone keeps of them, once their files were read
 	deletions         map[string]*sidecarAppDeletion
@@ -566,15 +602,17 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	self := &SidecarAppHost{
-		ctx:       ctx,
-		cancel:    cancel,
-		platform:  platform,
-		pauseKeep: pauseKeep,
-		listeners: connect.NewCallbackList[SidecarAppHostListener](),
-		windows:   map[string]time.Time{},
-		busy:      map[string]int{},
-		freed:     connect.NewMonitor(),
-		enrolled:  map[string]string{},
+		ctx:         ctx,
+		cancel:      cancel,
+		platform:    platform,
+		pauseKeep:   pauseKeep,
+		keepRunning: settings.KeepRunning,
+		foreground:  settings.KeepRunning,
+		listeners:   connect.NewCallbackList[SidecarAppHostListener](),
+		windows:     map[string]time.Time{},
+		busy:        map[string]int{},
+		freed:       connect.NewMonitor(),
+		enrolled:    map[string]string{},
 
 		deletions:         map[string]*sidecarAppDeletion{},
 		deletionListeners: connect.NewCallbackList[func()](),
@@ -714,9 +752,17 @@ func (self *SidecarAppHost) placeWithLock(place sidecarAppPlace) {
 	}
 }
 
-// Whether the app is in front. A picker or another app over it counts as leaving.
+// Whether the app is in front. A picker or another app over it counts as leaving. With KeepRunning, leaving changes
+// nothing, and coming back tries again what was refused.
 func (self *SidecarAppHost) SetForeground(on bool) {
 	self.update(func() {
+		if self.keepRunning {
+			if on && !self.inFront {
+				self.retryWithLock()
+			}
+			self.inFront = on
+			return
+		}
 		if self.foreground == on {
 			return
 		}
@@ -841,6 +887,10 @@ func (self *SidecarAppHost) retryWithLock() {
 	if session.idle {
 		self.useWithLock(session)
 	}
+	if session.logWaited != 0 {
+		session.endLogWait()
+		self.step(session.role.askLog)
+	}
 }
 
 // The time from then to now by whichever clock moved more: one of them stands still while the phone sleeps.
@@ -918,6 +968,11 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 	self.serve(func(services *sidecarAppServices) { services.cloudKeyHost = cloudKeyHost })
 }
 
+// What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
+func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
+	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
 // The person's language, a BCP 47 tag, as the app starts and at each change of it: disclosures are read in it.
 func (self *SidecarAppHost) SetLocale(languageTag string) {
 	self.serve(func(services *sidecarAppServices) { services.locale = languageTag })
@@ -942,6 +997,46 @@ func (self *SidecarAppHost) Close() {
 	self.cancel()
 }
 
+// Close, and answers once, on a Go thread, when every Sidecar this host opened has closed and its state directory is
+// free: Ok, and at once where none was open. For the end of an app, which waits for it with a bound of its own.
+func (self *SidecarAppHost) CloseWithCallback(callback SidecarResultCallback) {
+	self.Close()
+	if callback == nil {
+		return
+	}
+	self.update(func() { self.closeCalls = append(self.closeCalls, callback) })
+}
+
+// Tells who waits for the end once nothing opens or closes any more. An opening counts too: it closes when it is open.
+func (self *SidecarAppHost) endWithLock() {
+	if !self.closed || self.session != nil || 0 < len(self.busy) {
+		return
+	}
+	calls := self.closeCalls
+	self.closeCalls = nil
+	for _, call := range calls {
+		self.step(func() { call.Result(sidecarResultOf("", nil), nil) })
+	}
+}
+
+// Whether the open Sidecar has work that ending the app now would cut: an agent's turn. Mail that is on its way goes on
+// by itself at the next start. Asked, not told: the snapshot says nothing of it.
+func (self *SidecarAppHost) IsBusy() bool {
+	role := func() sidecarAppRole {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.session == nil {
+			return nil
+		}
+		return self.session.role
+	}()
+	if role == nil {
+		return false
+	}
+	busy, _ := traceWithReturn(role.busy)
+	return busy
+}
+
 func (self *SidecarAppHost) endPauseTimerWithLock() {
 	self.pauseId += 1
 	if self.pauseCancel != nil {
@@ -962,6 +1057,7 @@ func (self *SidecarAppHost) update(change func()) {
 	self.followSignOutsWithLock()
 	self.askSignInWithLock()
 	self.helpWithLock()
+	self.endWithLock()
 	if snapshot := self.snapshotWithLock(); *snapshot != *self.snapshot {
 		snapshot.Version += 1
 		self.snapshot = snapshot
@@ -1201,6 +1297,11 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			// of a Sidecar that has closed since
 			return
 		}
+		if core.closed {
+			// another session opens in its place
+			self.closeSessionWithLock()
+			return
+		}
 		mine, known := core.isFor(session.account)
 		if known && !mine {
 			self.othersAccount = session.account
@@ -1292,6 +1393,7 @@ func (self *SidecarAppHost) followWithLock() {
 	}
 	if on := self.foreground; session.foreground != on {
 		session.foreground = on
+		session.endLogWait()
 		self.step(func() { role.setForeground(on) })
 		if on {
 			self.step(role.checkClock)
@@ -1315,6 +1417,7 @@ func (self *SidecarAppHost) followWithLock() {
 	if !self.foreground {
 		return
 	}
+	self.waitForLogWithLock(session)
 	if session.enrollRefusal != nil && (session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline ||
 		session.enrollUnanswered && !self.offline && session.enrollReturnCount != self.returnCount) {
 		// the refusal was the network's, which is back. A core that was never set up doesn't say so
@@ -1350,6 +1453,30 @@ func (self *SidecarAppHost) followWithLock() {
 						self.enrollLaterWithLock(session)
 					}
 				})
+			})
+		})
+	}
+}
+
+// Counts how long the log that was never read is waited for, once for each wait.
+func (self *SidecarAppHost) waitForLogWithLock(session *sidecarAppSession) {
+	if session.core == nil || !session.core.logUnread {
+		if session.logCounted == session.logWaitId {
+			session.endLogWait()
+		}
+		return
+	}
+	if session.logCounted == session.logWaitId {
+		return
+	}
+	session.logCounted = session.logWaitId
+	waitId := session.logWaitId
+	for _, wait := range []time.Duration{sidecarAppLogWaitOffline, sidecarAppLogWait} {
+		self.platform.after(wait, func() {
+			self.update(func() {
+				if session.logWaitId == waitId {
+					session.logWaited = wait
+				}
 			})
 		})
 	}
@@ -1404,8 +1531,8 @@ func (self *SidecarAppHost) enrollsWithLock(session *sidecarAppSession) bool {
 // Asks who can sign in again as soon as only that mends the state, each time the person comes back to it and at each
 // change of the credential: a guest may have added a sign-in since.
 func (self *SidecarAppHost) askSignInWithLock() {
-	_, reasonId, _ := self.stateWithLock(self.session)
-	needed := reasonId == SidecarAppHostPersonUnknown
+	stateId, reasonId, _ := self.stateWithLock(self.session)
+	needed := reasonId == SidecarAppHostPersonUnknown || stateId == SidecarAppHostWaiting && reasonId == SidecarWaitingRemoved
 	if reasonId == SidecarAppHostSessionEnded {
 		// an earlier sign-in's end is mended by this one's enrollment, which is under way
 		needed = self.enrolledHereWithLock()
@@ -1482,6 +1609,12 @@ func (self *SidecarAppHost) closeRoleWithLock(instance string, role sidecarAppRo
 			self.update(func() { self.freeWithLock(instance) })
 		})
 	})
+}
+
+// Whether anything has the state in instance: what opens, closes, erases or reads it, or the Sidecar that is open in it. That
+// one still runs for a moment after the server ended its sign-in, until the app lets go of the device.
+func (self *SidecarAppHost) inUseWithLock(instance string) bool {
+	return 0 < self.busy[instance] || self.session != nil && self.session.role != nil && self.session.instance == instance
 }
 
 func (self *SidecarAppHost) freeWithLock(instance string) {
@@ -1589,6 +1722,8 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		return SidecarAppHostUnavailable, SidecarAppHostOpenFailed, session.openRefusal.message
 	}
 	switch start := session.core.start; {
+	case session.core.stateId == SidecarAppHostRevoked && session.core.waiting:
+		return SidecarAppHostWaiting, session.core.waitingBy, ""
 	case session.core.stateId != SidecarAppHostOffline && session.core.stateId != SidecarAppHostOnline:
 	case start == SidecarNetworkStartAbsent:
 		return SidecarAppHostSetUp, "", ""
@@ -1596,6 +1731,13 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		return SidecarAppHostSetUp, SidecarNetworkStartAsked, ""
 	case session.core.waiting:
 		return SidecarAppHostWaiting, session.core.waitingBy, ""
+	case !session.core.logUnread || start != "":
+	case self.offline && sidecarAppLogWaitOffline <= session.logWaited:
+		return SidecarAppHostUnavailable, SidecarAppHostNoConnection, ""
+	case sidecarAppLogWait <= session.logWaited:
+		return SidecarAppHostUnavailable, SidecarAppHostNoAnswer, ""
+	default:
+		return SidecarAppHostStarting, "", ""
 	}
 	switch session.core.stateId {
 	case SidecarAppHostLocked:
