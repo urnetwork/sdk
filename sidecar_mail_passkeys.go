@@ -6,14 +6,14 @@
 // mail.vault.passkey methods, sent confirmed. One passkey belongs to one site's vault entry; its private key stays in
 // the core, which makes it, seals it in the entry and signs with it, and no answer here carries it.
 //
-//	CreatePasskey(json)        {"entry_id", "rp_id", "user_handle", "user_name", "challenge", "origin",
+//	CreatePasskey(json)        {"entry_id", "member_id", "rp_id", "user_handle", "user_name", "challenge", "origin",
 //	                           "client_data_hash", "user_verified", "replace"}: a new ES256 passkey for the entry's
 //	                           site, answering {"ok": true, "registration": R}, R being WebAuthn's
 //	                           RegistrationResponseJSON (WebAuthn §5.1.8) with attestation format none: id, rawId,
 //	                           type, authenticatorAttachment platform, response {clientDataJSON, attestationObject,
 //	                           authenticatorData, transports, publicKey, publicKeyAlgorithm} and clientExtensionResults
-//	GetPasskeyAssertion(json)  {"entry_id", "rp_id", "challenge", "origin", "client_data_hash", "user_verified",
-//	                           "allow_credentials"}: the entry's passkey's assertion, answering {"ok": true,
+//	GetPasskeyAssertion(json)  {"entry_id", "member_id", "rp_id", "challenge", "origin", "client_data_hash",
+//	                           "user_verified", "allow_credentials"}: the entry's passkey's assertion, answering {"ok": true,
 //	                           "assertion": A}, A being WebAuthn's AuthenticationResponseJSON: id, rawId, type,
 //	                           authenticatorAttachment, response {clientDataJSON, authenticatorData, signature,
 //	                           userHandle} and clientExtensionResults
@@ -29,6 +29,11 @@
 // verified the person (a biometric or the device's lock) before it asked, which sets UV; the app ties an app origin to
 // the site before it asks, as it does for passwords (QD-1828). A second passkey for a site replaces the first only
 // with replace, the person's say; without it the answer is MAIL_PASSKEY_STANDS, for the app to ask.
+//
+// Where ur daemon holds the vault, ur has the person unlock the computer for each call, its prompt naming the site and
+// the account (DESIGN.md's owner decision 1102): the call waits for them, up to 2 minutes, on a session of its own,
+// member_id names the member signed in to the app, which must be the daemon's, and user_verified is not sent, since ur
+// takes nobody's word for it. A call without the unlock answers one of the UNLOCK_ codes of sidecar_mail_unlock.go.
 //
 // A refusal answers {"ok": false, "code", "message"}: MAIL_PASSKEY_STANDS; MAIL_PASSKEY_SITE for an rp id the entry's
 // site does not hold, another passkey's, or an origin that is not the rp id's; MAIL_PASSKEY_ABSENT for an entry
@@ -49,7 +54,7 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The daemon's passkey methods, as cli's daemon_mail_passkey.go names them.
+// The daemon's passkey methods, as the root's mail_secret_wire.go names them.
 const (
 	sidecarControlMethodMailPasskeyCreate = "mail.vault.passkey.create"
 	sidecarControlMethodMailPasskeyAssert = "mail.vault.passkey.assert"
@@ -73,9 +78,10 @@ const (
 )
 
 // What a backend makes passkeys with: the core's MailClient, ur daemon's methods, or a test's.
+// memberId is the member signed in to the app, whose daemon it must be; a vault in the app itself needs none.
 type sidecarMailPasskeyBackend interface {
-	createPasskey(ctx context.Context, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error)
-	passkeyAssertion(ctx context.Context, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error)
+	createPasskey(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error)
+	passkeyAssertion(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error)
 }
 
 // A request's client data fields, shared by both calls (the file's comment).
@@ -89,6 +95,7 @@ type sidecarMailBookPasskeyClientRequest struct {
 // CreatePasskey's request.
 type sidecarMailBookPasskeyCreateRequest struct {
 	EntryId    *Id    `json:"entry_id"`
+	MemberId   *Id    `json:"member_id,omitempty"`
 	RpId       string `json:"rp_id"`
 	UserHandle string `json:"user_handle"`
 	UserName   string `json:"user_name,omitempty"`
@@ -98,8 +105,9 @@ type sidecarMailBookPasskeyCreateRequest struct {
 
 // GetPasskeyAssertion's request.
 type sidecarMailBookPasskeyAssertionRequest struct {
-	EntryId *Id    `json:"entry_id"`
-	RpId    string `json:"rp_id"`
+	EntryId  *Id    `json:"entry_id"`
+	MemberId *Id    `json:"member_id,omitempty"`
+	RpId     string `json:"rp_id"`
 	sidecarMailBookPasskeyClientRequest
 	AllowCredentials []string `json:"allow_credentials,omitempty"`
 }
@@ -148,11 +156,6 @@ func sidecarMailPasskeyBytesOf(text string) ([]byte, error) {
 	return decoded, nil
 }
 
-// base64url without padding.
-func sidecarMailPasskeyText(value []byte) string {
-	return base64.RawURLEncoding.EncodeToString(value)
-}
-
 // The core's client data the request names, or the request's refusal.
 func (self *sidecarMailBookPasskeyClientRequest) client() (sidecar.MailPasskeyClient, error) {
 	challenge, err := sidecarMailPasskeyBytesOf(self.Challenge)
@@ -177,6 +180,10 @@ func sidecarMailPasskeyCodeOf(err error) string {
 		{sidecar.ErrMailPasskeyRpMismatch, sidecarMailCodePasskeySite},
 		{sidecar.ErrMailPasskeyAbsent, sidecarMailCodePasskeyAbsent},
 		{sidecar.ErrMailPasskeyInvalid, sidecarMailCodeInvalid},
+	}
+	var unlock *sidecarReadError
+	if errors.As(err, &unlock) && SidecarUnlockKindOf(unlock.id) != SidecarUnlockKindNone {
+		return unlock.id
 	}
 	var refusal *sidecarControlError
 	for _, name := range named {
@@ -206,6 +213,11 @@ func (self *SidecarMailBook) passkeyAct(changes bool, action func(ctx context.Co
 	ctx, cancel, err := self.callCtx()
 	if err != nil {
 		return sidecarMailBookJson(sidecarMailPasskeyRefusal(err))
+	}
+	if _, asks := self.mail.backend.(sidecarMailSecretBackend); asks {
+		// the person takes longer than a call
+		cancel()
+		ctx, cancel = context.WithTimeout(self.mail.ctx, sidecarMailRevealTimeout)
 	}
 	defer cancel()
 	var check func() error
@@ -260,7 +272,7 @@ func (self *SidecarMailBook) CreatePasskey(requestJson string) (string, error) {
 			Client: client, Replace: request.Replace,
 		}
 		return self.passkeyAct(true, func(ctx context.Context, passkeys sidecarMailPasskeyBackend) *sidecarMailBookPasskeyAnswer {
-			registration, err := passkeys.createPasskey(ctx, args)
+			registration, err := passkeys.createPasskey(ctx, sidecarMailPasskeyMember(request.MemberId), args)
 			if err != nil {
 				return sidecarMailPasskeyRefusal(err)
 			}
@@ -309,7 +321,7 @@ func (self *SidecarMailBook) GetPasskeyAssertion(requestJson string) (string, er
 			EntryId: sidecar.Id(request.EntryId.id), RpId: request.RpId, Client: client, AllowCredentialIds: allowed,
 		}
 		return self.passkeyAct(false, func(ctx context.Context, passkeys sidecarMailPasskeyBackend) *sidecarMailBookPasskeyAnswer {
-			assertion, err := passkeys.passkeyAssertion(ctx, args)
+			assertion, err := passkeys.passkeyAssertion(ctx, sidecarMailPasskeyMember(request.MemberId), args)
 			if err != nil {
 				return sidecarMailPasskeyRefusal(err)
 			}
@@ -330,8 +342,16 @@ func (self *SidecarMailBook) GetPasskeyAssertion(requestJson string) (string, er
 	})
 }
 
-// See sidecarMailPasskeyBackend: MailClient.CreatePasskey.
-func (self *sidecarMailCoreBackend) createPasskey(ctx context.Context, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
+// The member a request names, zero for none.
+func sidecarMailPasskeyMember(memberId *Id) sidecar.Id {
+	if memberId == nil {
+		return sidecar.Id{}
+	}
+	return sidecar.Id(memberId.id)
+}
+
+// See sidecarMailPasskeyBackend: MailClient.CreatePasskey. The app unlocked the device before it asked.
+func (self *sidecarMailCoreBackend) createPasskey(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
@@ -339,36 +359,35 @@ func (self *sidecarMailCoreBackend) createPasskey(ctx context.Context, args *sid
 }
 
 // See sidecarMailPasskeyBackend: MailClient.PasskeyAssertion.
-func (self *sidecarMailCoreBackend) passkeyAssertion(ctx context.Context, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error) {
+func (self *sidecarMailCoreBackend) passkeyAssertion(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error) {
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
 	return self.client.PasskeyAssertion(ctx, args)
 }
 
-// The passkey methods' params and replies, as cli's daemon_mail_passkey.go names them; the daemon reads params
+// The passkey methods' params and replies, as the root's mail_secret_wire.go names them; the daemon reads params
 // strictly, and bytes travel as JSON's base64.
 type sidecarControlMailPasskeyClientParams struct {
 	ClientDataHash []byte `json:"client_data_hash,omitempty"`
 	Challenge      []byte `json:"challenge,omitempty"`
 	Origin         string `json:"origin,omitempty"`
-	UserVerified   bool   `json:"user_verified,omitempty"`
 }
 
 type sidecarControlMailPasskeyCreateParams struct {
-	Network    string `json:"network,omitempty"`
-	EntryId    *Id    `json:"entry_id,omitempty"`
-	RpId       string `json:"rp_id"`
-	UserHandle []byte `json:"user_handle"`
-	UserName   string `json:"user_name,omitempty"`
+	sidecarControlMailScope
+	EntryId    sidecar.Id `json:"entry_id"`
+	RpId       string     `json:"rp_id"`
+	UserHandle []byte     `json:"user_handle"`
+	UserName   string     `json:"user_name,omitempty"`
 	sidecarControlMailPasskeyClientParams
 	Replace bool `json:"replace,omitempty"`
 }
 
 type sidecarControlMailPasskeyAssertParams struct {
-	Network string `json:"network,omitempty"`
-	EntryId *Id    `json:"entry_id,omitempty"`
-	RpId    string `json:"rp_id"`
+	sidecarControlMailScope
+	EntryId sidecar.Id `json:"entry_id"`
+	RpId    string     `json:"rp_id"`
 	sidecarControlMailPasskeyClientParams
 	AllowCredentialIds [][]byte `json:"allow_credential_ids,omitempty"`
 }
@@ -383,6 +402,7 @@ type sidecarControlMailPasskeyRegistrationReply struct {
 	PublicKey          []byte `json:"public_key"`
 	PublicKeyAlgorithm int64  `json:"public_key_algorithm"`
 	CreatedMs          int64  `json:"created_ms"`
+	sidecarControlUnlockRefusal
 }
 
 type sidecarControlMailPasskeyAssertionReply struct {
@@ -391,24 +411,39 @@ type sidecarControlMailPasskeyAssertionReply struct {
 	ClientDataJson    []byte `json:"client_data_json,omitempty"`
 	Signature         []byte `json:"signature"`
 	UserHandle        []byte `json:"user_handle"`
+	sidecarControlUnlockRefusal
 }
 
-// The params of a client data.
+// The params of a client data. The app's word that it verified the person stays here: ur asks them itself.
 func sidecarControlMailPasskeyClientOf(client sidecar.MailPasskeyClient) sidecarControlMailPasskeyClientParams {
-	return sidecarControlMailPasskeyClientParams{
-		ClientDataHash: client.ClientDataHash, Challenge: client.Challenge, Origin: client.Origin, UserVerified: client.UserVerified,
-	}
+	return sidecarControlMailPasskeyClientParams{ClientDataHash: client.ClientDataHash, Challenge: client.Challenge, Origin: client.Origin}
 }
 
-// See sidecarMailPasskeyBackend: mail.vault.passkey.create, sent confirmed, the person's act in the app's UI.
-func (self *sidecarMailRemoteBackend) createPasskey(ctx context.Context, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
+// Whose the daemon is that this app is attached to, which must be memberId's on the network it follows.
+func (self *sidecarMailRemoteBackend) passkeyScope(memberId sidecar.Id) (*sidecarControlMailScope, error) {
+	networkId, err := sidecar.ParseId(self.networkSelection().network)
+	if err != nil {
+		return nil, errSidecarRemoteOffline
+	}
+	return self.mailScope(sidecarViewPerson{networkId: networkId, memberId: memberId})
+}
+
+// See sidecarMailPasskeyBackend: mail.vault.passkey.create, for which ur asks the person.
+func (self *sidecarMailRemoteBackend) createPasskey(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
+	scope, err := self.passkeyScope(memberId)
+	if err != nil {
+		return nil, err
+	}
 	params := &sidecarControlMailPasskeyCreateParams{
-		Network: self.network(), EntryId: newId([16]byte(args.EntryId)), RpId: args.RpId, UserHandle: args.UserHandle,
+		sidecarControlMailScope: *scope, EntryId: args.EntryId, RpId: args.RpId, UserHandle: args.UserHandle,
 		UserName: args.UserName, sidecarControlMailPasskeyClientParams: sidecarControlMailPasskeyClientOf(args.Client), Replace: args.Replace,
 	}
 	reply := &sidecarControlMailPasskeyRegistrationReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodMailPasskeyCreate, params, true, reply); err != nil {
+	if err := self.askPerson(ctx, sidecarControlMethodMailPasskeyCreate, params, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "make a passkey through its daemon")
+	}
+	if reply.Refused != "" {
+		return nil, self.unlockError(scope, &reply.sidecarControlUnlockRefusal)
 	}
 	credentialId, err := sidecar.IdFromBytes(reply.CredentialId)
 	if err != nil || len(reply.AuthenticatorData) == 0 || len(reply.AttestationObject) == 0 || len(reply.PublicKey) == 0 {
@@ -421,15 +456,22 @@ func (self *sidecarMailRemoteBackend) createPasskey(ctx context.Context, args *s
 	}, nil
 }
 
-// See sidecarMailPasskeyBackend: mail.vault.passkey.assert, sent confirmed.
-func (self *sidecarMailRemoteBackend) passkeyAssertion(ctx context.Context, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error) {
+// See sidecarMailPasskeyBackend: mail.vault.passkey.assert, for which ur asks the person.
+func (self *sidecarMailRemoteBackend) passkeyAssertion(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyAssertionArgs) (*sidecar.MailPasskeyAssertion, error) {
+	scope, err := self.passkeyScope(memberId)
+	if err != nil {
+		return nil, err
+	}
 	params := &sidecarControlMailPasskeyAssertParams{
-		Network: self.network(), EntryId: newId([16]byte(args.EntryId)), RpId: args.RpId,
+		sidecarControlMailScope: *scope, EntryId: args.EntryId, RpId: args.RpId,
 		sidecarControlMailPasskeyClientParams: sidecarControlMailPasskeyClientOf(args.Client), AllowCredentialIds: args.AllowCredentialIds,
 	}
 	reply := &sidecarControlMailPasskeyAssertionReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodMailPasskeyAssert, params, true, reply); err != nil {
+	if err := self.askPerson(ctx, sidecarControlMethodMailPasskeyAssert, params, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "sign with a passkey through its daemon")
+	}
+	if reply.Refused != "" {
+		return nil, self.unlockError(scope, &reply.sidecarControlUnlockRefusal)
 	}
 	credentialId, err := sidecar.IdFromBytes(reply.CredentialId)
 	if err != nil || len(reply.AuthenticatorData) == 0 || len(reply.Signature) == 0 {

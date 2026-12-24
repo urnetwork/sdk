@@ -1,13 +1,14 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail's vault calls (§15.8, §15.9's app seams, §18.5; SDK-M8-04, wired by sdk-mail-wiring): GetVaultEntries
 // and GetUsedAt(entry), with the one entry, field-wise update and deletion the book makes (sidecar_mail_book.go), each
 // a thin mapping onto the core's MailClient, which owns every rule:
 //
 //	readers   only the owner's consented devices read entries or their Used at (§8.5, §15.8): the core refuses any
-//	          other device, which answers MAIL_NOT_CONSENTED. An entry crosses with its password and notes, for the
-//	          person's own reveal, copy and autofill on that device (§18.15's app work), and without its TOTP secret,
-//	          whose codes the core computes (GetOneTimeCodes); no secret is logged (I-7)
+//	          other device, which answers MAIL_NOT_CONSENTED. Where the app holds the vault itself an entry crosses
+//	          with its password and notes, for the person's own reveal, copy and autofill on that device (§18.15's
+//	          app work), and without its TOTP secret, whose codes the core computes (GetOneTimeCodes); no secret is
+//	          logged (I-7)
 //	update    changes only the fields it names, inside the vault's own compare-and-swap
 //	          (MailClient.UpdateVaultEntry): the TOTP secret, which no app reads back, stays unless the update sets or
 //	          clears one, and the password it replaces joins the entry's history
@@ -17,12 +18,15 @@
 //
 // On the remote backend each is a Confirm method of the daemon's (cli's daemon_mail.go: mail.vault.ls, .get, .put,
 // .rm and .used_at), sent confirmed, the bound call being the person's act in the app's UI: no MCP session, hook or
-// unconfirmed control call reaches the vault (D-CORE-13, QD-673). Safe for concurrent use.
+// unconfirmed control call reaches the vault (D-CORE-13, QD-673). An entry crosses there with which secrets it holds
+// and none of them: one at a time leaves the daemon, after the computer's unlock (sidecar_mail_secret.go; owner
+// decision 1102). Safe for concurrent use.
 
 package sdk
 
 import (
 	"context"
+	"encoding/base64"
 
 	"github.com/urnetwork/connect"
 
@@ -46,10 +50,13 @@ type SidecarVaultEntry struct {
 	Address  string `json:"address,omitempty"`
 	Title    string `json:"title,omitempty"`
 	Username string `json:"username,omitempty"`
-	// The person's own password, for autofill on this consented device (the file's comment). Never logged.
-	Password string      `json:"password,omitempty"`
-	Urls     *StringList `json:"urls,omitempty"`
-	Notes    string      `json:"notes,omitempty"`
+	// The person's own password, for autofill on this consented device (the file's comment). Never logged. It and the
+	// notes are empty where ur daemon holds the vault, which says only that it has them.
+	Password    string      `json:"password,omitempty"`
+	HasPassword bool        `json:"has_password,omitempty"`
+	Urls        *StringList `json:"urls,omitempty"`
+	Notes       string      `json:"notes,omitempty"`
+	HasNotes    bool        `json:"has_notes,omitempty"`
 	// The entry holds a TOTP secret, whose codes GetOneTimeCodes answers; the secret stays in the core.
 	HasTotp       bool  `json:"has_totp,omitempty"`
 	CreatedMillis int64 `json:"created_millis,omitempty"`
@@ -173,8 +180,10 @@ func sidecarVaultEntryOf(entry *protocol.VaultEntry) *SidecarVaultEntry {
 		Title:         entry.GetTitle(),
 		Username:      entry.GetUsername(),
 		Password:      entry.GetPassword(),
+		HasPassword:   entry.GetPassword() != "",
 		Urls:          NewStringList(),
 		Notes:         entry.GetNotes(),
+		HasNotes:      entry.GetNotes() != "",
 		HasTotp:       0 < len(entry.GetTotp().GetSecret()),
 		CreatedMillis: sidecarMailMillisOf(entry.GetCreated()),
 		UpdatedMillis: sidecarMailMillisOf(entry.GetUpdated()),
@@ -230,6 +239,11 @@ func sidecarUsedAtsOf(usedAts []*protocol.VaultUsedAt) []*SidecarUsedAt {
 		})
 	}
 	return bound
+}
+
+// base64url without padding.
+func sidecarMailPasskeyText(value []byte) string {
+	return base64.RawURLEncoding.EncodeToString(value)
 }
 
 // See sidecarMailBackend: MailClient.VaultEntries.
@@ -339,17 +353,17 @@ type sidecarControlMailVaultTotp struct {
 }
 
 type sidecarControlMailVaultEntry struct {
-	EntryId   *Id      `json:"entry_id"`
-	Address   string   `json:"address,omitempty"`
-	Title     string   `json:"title,omitempty"`
-	Username  string   `json:"username,omitempty"`
-	Password  string   `json:"password,omitempty"`
-	Urls      []string `json:"urls,omitempty"`
-	Notes     string   `json:"notes,omitempty"`
-	HasTotp   bool     `json:"has_totp,omitempty"`
-	CreatedMs int64    `json:"created_ms,omitempty"`
-	UpdatedMs int64    `json:"updated_ms,omitempty"`
-	State     string   `json:"state"`
+	EntryId     *Id      `json:"entry_id"`
+	Address     string   `json:"address,omitempty"`
+	Title       string   `json:"title,omitempty"`
+	Username    string   `json:"username,omitempty"`
+	Urls        []string `json:"urls,omitempty"`
+	HasPassword bool     `json:"has_password,omitempty"`
+	HasNotes    bool     `json:"has_notes,omitempty"`
+	HasTotp     bool     `json:"has_totp,omitempty"`
+	CreatedMs   int64    `json:"created_ms,omitempty"`
+	UpdatedMs   int64    `json:"updated_ms,omitempty"`
+	State       string   `json:"state"`
 	// The passkey's public parts (cli's urMailVaultPasskey).
 	Passkey *sidecarControlMailVaultPasskey `json:"passkey,omitempty"`
 }
@@ -385,8 +399,8 @@ func (self *sidecarControlMailVaultEntry) bound() *SidecarVaultEntry {
 	urls := NewStringList()
 	urls.addAll(self.Urls...)
 	bound := &SidecarVaultEntry{
-		EntryId: self.EntryId, Address: self.Address, Title: self.Title, Username: self.Username, Password: self.Password,
-		Urls: urls, Notes: self.Notes, HasTotp: self.HasTotp, CreatedMillis: self.CreatedMs, UpdatedMillis: self.UpdatedMs,
+		EntryId: self.EntryId, Address: self.Address, Title: self.Title, Username: self.Username, HasPassword: self.HasPassword,
+		Urls: urls, HasNotes: self.HasNotes, HasTotp: self.HasTotp, CreatedMillis: self.CreatedMs, UpdatedMillis: self.UpdatedMs,
 		State: self.State,
 	}
 	if passkey := self.Passkey; passkey != nil {

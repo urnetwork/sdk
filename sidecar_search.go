@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarSearch (§18.5, §18.4's Search block; SDK-M10-01; R-SDK-13, D-SDK-22, I-13, I-19): an app's search of its
 // network's repos, a thin mapping onto §5.4's calls. On the local backend it wraps the core's Sidecar.Search and its
@@ -173,54 +173,6 @@ func (self *SidecarSearch) close() {
 		handle.end()
 	}
 	self.cancel()
-}
-
-// This Sidecar's search (§18.5): nil unless the core's evs component is attached on the local backend, whose search
-// reads evs's repos; on the remote backend the daemon's, which answers unavailable where it runs none.
-func (self *Sidecar) GetSearch() *SidecarSearch {
-	search, err := traceWithReturn(func() *SidecarSearch {
-		local, remote := self.backends()
-		existing, settings, backend, closed := func() (*SidecarSearch, *sidecarSearchSettings, sidecarSearchBackend, bool) {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			return self.search, self.searchSettings, self.searchBackend, self.closed
-		}()
-		if closed {
-			return nil
-		}
-		if existing != nil {
-			return existing
-		}
-		if settings == nil {
-			settings = defaultSidecarSearchSettings()
-		}
-		if backend == nil {
-			switch {
-			case local != nil:
-				if component, ok := self.component(SidecarComponentEvs).(*sidecar.EvsComponent); !ok || component == nil {
-					return nil
-				}
-				backend = &sidecarSearchCoreBackend{local: local}
-			case remote != nil:
-				backend = &sidecarSearchRemoteBackend{remote: remote, settings: settings}
-			default:
-				return nil
-			}
-		}
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.closed {
-			return nil
-		}
-		if self.search == nil {
-			self.search = newSidecarSearch(self.ctx, backend, settings, self.searchHost)
-		}
-		return self.search
-	})
-	if err != nil {
-		return nil
-	}
-	return search
 }
 
 // The request query asks for, checked against settings, or why not.
@@ -965,4 +917,31 @@ func sidecarIndexerOf(indexer *sidecar.SearchIndexer) *SidecarIndexer {
 		bound.ServedRepoIds.Add(newId([16]byte(repoId)))
 	}
 	return bound
+}
+
+// The core's foreground setter, which SEARCH-M10-33 adds to sidecar.Sidecar (plan-SEARCH-foreground-signal).
+type sidecarSearchForegroundSetter interface {
+	SetSearchForeground(foreground bool)
+}
+
+// See sidecarSearchBackend.
+func (self *sidecarSearchCoreBackend) setPolicy(ctx context.Context, repoId *sidecar.Id, policy string) error {
+	return self.local.SetSearchPolicy(repoId, policy)
+}
+
+// See sidecarSearchBackend.
+func (self *sidecarSearchCoreBackend) setConditions(unmetered bool, charging bool, lowPower bool) {
+	self.local.SetSearchConditions(unmetered, charging, lowPower)
+}
+
+// See sidecarSearchBackend: the core's setter once it has one; until then the report stays with the sdk's host.
+func (self *sidecarSearchCoreBackend) setForeground(foreground bool) {
+	if setter, ok := any(self.local).(sidecarSearchForegroundSetter); ok {
+		setter.SetSearchForeground(foreground)
+	}
+}
+
+// See sidecarSearchBackend: ctx's deadline is the window's budget.
+func (self *sidecarSearchCoreBackend) runBackgroundSync(ctx context.Context) error {
+	return self.local.RunSearchBackgroundSync(ctx)
 }

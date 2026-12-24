@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -28,18 +28,14 @@ func (self *Sidecar) OpenNewCategoryViewController(api *Api) *SidecarNewCategory
 	return newSidecarNewCategoryViewController(self.ctx, source, desk, defaultSidecarNewCategorySettings())
 }
 
-// See sidecarMailCategorySource.
-//
-// The app holds the vault, so it asks the person.
-func (self *sidecarMailOwnerSource) unlocksItself() bool {
-	return false
-}
-
 // How far back a login's code is looked for, as on the home.
 const sidecarMailLoginCodeTimeout = 10 * time.Minute
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId string, secret string) (*sidecarDeskSecret, error) {
+	if self.unlocksItself() {
+		return self.askSecret(ctx, entryId, secret)
+	}
 	if secret == SidecarMailSecretCode {
 		return self.readLoginCode(ctx, entryId)
 	}
@@ -58,6 +54,9 @@ func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId stri
 
 // The code that a login makes now, "" for none.
 func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId string) (*sidecarDeskSecret, error) {
+	if sidecarMailSecretsBlocked != "" {
+		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
+	}
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecret, error) {
 		now := time.Now()
 		codes, err := mail.backend.oneTimeCodes(ctx, now.Add(-sidecarMailLoginCodeTimeout))
@@ -74,7 +73,11 @@ func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId s
 	})
 }
 
+// The secrets of a vault that the app holds: ur daemon answers none this way.
 func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {
+	if sidecarMailSecretsBlocked != "" {
+		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
+	}
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecrets, error) {
 		id, err := sidecar.ParseId(entryId)
 		if err != nil {
@@ -95,11 +98,6 @@ func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId str
 }
 
 // See sidecarMailCategorySource.
-func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
-	return sidecarMailRotatePassword(ctx, entryId, password, note, self.readSecrets, self.putLogin)
-}
-
-// See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) readUses(ctx context.Context, entryId string) ([]*SidecarMailUse, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) ([]*SidecarMailUse, error) {
 		id, err := sidecar.ParseId(entryId)
@@ -117,28 +115,6 @@ func (self *sidecarMailOwnerSource) readUses(ctx context.Context, entryId string
 			})
 		}
 		return uses, nil
-	})
-}
-
-// See sidecarMailCategorySource: only this device's own book draws one, so with
-// ur's daemon it is not available.
-func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
-	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
-		backend, local := mail.backend.(*sidecarMailCoreBackend)
-		if !local || backend == nil || backend.client == nil {
-			return "", &sidecarReadError{state: SidecarReadUnavailable, id: sidecarMailCodeUnavailable}
-		}
-		classes := []string{"lowercase"}
-		if rules.capital {
-			classes = append(classes, "uppercase")
-		}
-		if rules.digits {
-			classes = append(classes, "digits")
-		}
-		if rules.symbols {
-			classes = append(classes, "symbols")
-		}
-		return backend.client.GenerateBookPassword(ctx, rules.length, classes)
 	})
 }
 

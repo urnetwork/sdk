@@ -327,7 +327,7 @@ func TestSidecarShellSettles(t *testing.T) {
 	settles := func(t *testing.T, vc *SidecarShellViewController, settled bool) {
 		t.Helper()
 		synctest.Wait()
-		connect.AssertEqual(t, vc.current().gate.settled, settled)
+		connect.AssertEqual(t, vc.IsSettled(), settled)
 	}
 	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
 		heard := 0
@@ -338,6 +338,7 @@ func TestSidecarShellSettles(t *testing.T) {
 		source.answer(t, false, errTestShellRead)
 		settles(t, vc, true)
 		connect.AssertEqual(t, heard, 1)
+		testShellOpens(t, vc, false)
 		vc.RefreshAvailability()
 		settles(t, vc, true)
 		source.answer(t, true, nil)
@@ -345,6 +346,8 @@ func TestSidecarShellSettles(t *testing.T) {
 
 		// the next sign-in's answer is its own, and one that was remembered is there at once
 		source.signIn(2)
+		// at once, before the controller is told
+		connect.AssertEqual(t, vc.IsSettled(), false)
 		vc.RefreshAvailability()
 		settles(t, vc, false)
 		source.answer(t, false, nil)
@@ -355,6 +358,12 @@ func TestSidecarShellSettles(t *testing.T) {
 		settles(t, vc, true)
 		testShellOpens(t, vc, true)
 		source.answer(t, true, nil)
+
+		// signed out, no sign-in is there to be answered for
+		source.signIn(0)
+		connect.AssertEqual(t, vc.IsSettled(), false)
+		vc.RefreshAvailability()
+		settles(t, vc, false)
 	})
 	// a test channel does not ask for an account that is no member
 	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {

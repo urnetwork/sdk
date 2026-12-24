@@ -72,6 +72,10 @@ func (self *sidecarProgramCoreSource) revoke(ctx context.Context, shareId string
 	return sidecarProgramsActed(self.programs.Unshare(shareId))
 }
 
+func (self *sidecarProgramCoreSource) narrow(ctx context.Context, shareId string) error {
+	return sidecarProgramsActed(self.programs.NarrowShare(shareId))
+}
+
 func (self *sidecarProgramCoreSource) setSingleAttempt(ctx context.Context, version string, singleAttempt bool) error {
 	return sidecarProgramsActed(self.programs.SetSingleAttempt(self.programId, version, singleAttempt, true))
 }

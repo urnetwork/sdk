@@ -25543,6 +25543,16 @@ func urnet_file_editor_view_controller_export(self C.uint64_t, share C.bool) {
 	self_.Export(bool(share))
 }
 
+//export urnet_file_editor_view_controller_export_to
+func urnet_file_editor_view_controller_export_to(self C.uint64_t, path *C.char) {
+	defer cgoGuard("urnet_file_editor_view_controller_export_to")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_export_to")
+	if !ok {
+		return
+	}
+	self_.ExportTo(goString(path))
+}
+
 //export urnet_file_editor_view_controller_find
 func urnet_file_editor_view_controller_find(self C.uint64_t, query *C.char, advance C.bool) {
 	defer cgoGuard("urnet_file_editor_view_controller_find")
@@ -25603,6 +25613,20 @@ func urnet_file_editor_view_controller_history(self C.uint64_t, forward C.bool) 
 		return
 	}
 	self_.History(bool(forward))
+}
+
+//export urnet_file_editor_view_controller_named_files
+func urnet_file_editor_view_controller_named_files(self C.uint64_t, text *C.char, agentId *C.char) *C.char {
+	defer cgoGuard("urnet_file_editor_view_controller_named_files")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_named_files")
+	if !ok {
+		return nil
+	}
+	r0 := self_.NamedFiles(goString(text), goString(agentId))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_file_editor_view_controller_named_files")
 }
 
 //export urnet_file_editor_view_controller_save
@@ -36070,6 +36094,28 @@ func urnet_sidecar_open_disclosures_view_controller(self C.uint64_t, api C.uint6
 		}
 	}
 	r0 := self_.OpenDisclosuresViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_file_editor_view_controller
+func urnet_sidecar_open_file_editor_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_file_editor_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_file_editor_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_file_editor_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenFileEditorViewController(api_)
 	if r0 == nil {
 		return 0
 	}
@@ -46660,6 +46706,28 @@ func urnet_sidecar_mail_inbox(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_mail_lost_network
+func urnet_sidecar_mail_lost_network(self C.uint64_t, api C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_lost_network")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_lost_network")
+	if !ok {
+		return nil
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_mail_lost_network")
+		if !ok {
+			return nil
+		}
+	}
+	r0 := self_.LostNetwork(api_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_mail_lost_network")
 }
 
 //export urnet_sidecar_mail_mark_seen

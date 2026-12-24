@@ -937,7 +937,7 @@ func (self *SidecarMailDayList) count(day string) {
 // Whether the inbox's tools and settings are the person's to open, by the book
 // read last. Their own screen asks again.
 func (self *sidecarMailListState) canManage() bool {
-	if self.book == nil || self.read.hidden != "" || !self.read.answered || self.book.misses(sidecarDeskPartPeople) {
+	if self.book == nil || self.book.noTools || self.read.hidden != "" || !self.read.answered || self.book.misses(sidecarDeskPartPeople) {
 		return false
 	}
 	var me *sidecarDeskPerson

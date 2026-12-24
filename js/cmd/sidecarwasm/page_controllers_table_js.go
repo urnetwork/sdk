@@ -9,20 +9,489 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
 
+func (self pageControllerListener) AgentApprovalsChanged() { self() }
+
+func (self pageControllerListener) AgentChanged() { self() }
+
+func (self pageControllerListener) AgentInstructionsChanged() { self() }
+
+func (self pageControllerListener) AgentsFeedChanged() { self() }
+
+func (self pageControllerListener) AttachedRunsChanged() { self() }
+
+func (self pageControllerListener) BotRunChanged() { self() }
+
+func (self pageControllerListener) BurnerHomeChanged() { self() }
+
+func (self pageControllerListener) HarnessesChanged() { self() }
+
+func (self pageControllerListener) LeftOpenChanged() { self() }
+
+func (self pageControllerListener) MailCategoryChanged() { self() }
+
+func (self pageControllerListener) MailComposeChanged() { self() }
+
+func (self pageControllerListener) MailGroupChanged() { self() }
+
+func (self pageControllerListener) MailInboxEditChanged() { self() }
+
+func (self pageControllerListener) MailListChanged() { self() }
+
+func (self pageControllerListener) MailMessageChanged() { self() }
+
+func (self pageControllerListener) MailOutboxChanged() { self() }
+
+func (self pageControllerListener) MailSearchChanged() { self() }
+
 func (self pageControllerListener) MemoryChanged() { self() }
+
+func (self pageControllerListener) ModelPickerViewChanged() { self() }
+
+func (self pageControllerListener) ModelSettingsViewChanged() { self() }
+
+func (self pageControllerListener) NewCategoryChanged() { self() }
+
+func (self pageControllerListener) NewGroupChanged() { self() }
 
 func (self pageControllerListener) PlanChanged() { self() }
 
 func (self pageControllerListener) PrivacyChanged() { self() }
 
+func (self pageControllerListener) ProgramArchiveChanged() { self() }
+
+func (self pageControllerListener) ProgramChanged() { self() }
+
+func (self pageControllerListener) ProgramImportChanged() { self() }
+
+func (self pageControllerListener) ProgramScheduleChanged() { self() }
+
+func (self pageControllerListener) ProgramsChanged() { self() }
+
+func (self pageControllerListener) RunDeadlineChanged() { self() }
+
+func (self pageControllerListener) RunQuestionsChanged() { self() }
+
+func (self pageControllerListener) RunRequestsChanged() { self() }
+
+func (self pageControllerListener) SessionsChanged() { self() }
+
+func (self pageControllerListener) SkillGetChanged() { self() }
+
+func (self pageControllerListener) SkillImportChanged() { self() }
+
+func (self pageControllerListener) SkillsChanged() { self() }
+
 func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
+
+func (self pageControllerListener) TemplateResultsChanged() { self() }
+
+func (self pageControllerListener) TemplatesChanged() { self() }
 
 func (self pageControllerListener) ThreadChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
+	"agent": {
+		params: pageControllerParams{{"name", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeThread": nil,
+			"openThread":  {{"key", pageControllerArgText}},
+			"retry":       nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentViewController(nil, args.text("name"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeThread":
+						controller.CloseThread()
+					case "openThread":
+						controller.OpenThread(args.text("key"))
+					case "retry":
+						controller.Retry()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"agentApprovals": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"retry":    nil,
+			"setAgent": {{"agent_id", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentApprovalsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "retry":
+						controller.Retry()
+					case "setAgent":
+						controller.SetAgent(args.text("agent_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"agentInstructions": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"discardDraft": nil,
+			"restoreDraft": {{"text", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"retry":        nil,
+			"save":         {{"revision", pageControllerArgText}},
+			"setDraft":     {{"text", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentInstructionsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "discardDraft":
+						controller.DiscardDraft()
+					case "restoreDraft":
+						controller.RestoreDraft(args.text("text"), args.text("revision"))
+					case "retry":
+						controller.Retry()
+					case "save":
+						controller.Save(args.text("revision"))
+					case "setDraft":
+						controller.SetDraft(args.text("text"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"agentsFeed": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"chooseMention":      {{"name", pageControllerArgText}},
+			"closeItem":          nil,
+			"dismissSendOutcome": nil,
+			"loadMoreAgents":     nil,
+			"loadNewer":          nil,
+			"loadOlder":          nil,
+			"loadPreviousAgents": nil,
+			"messageAgent":       {{"name", pageControllerArgText}},
+			"openItem":           {{"key", pageControllerArgText}},
+			"retry":              nil,
+			"send":               nil,
+			"setAgentsAtStart":   {{"at_start", pageControllerArgBool}},
+			"setAtNewest":        {{"at_newest", pageControllerArgBool}},
+			"setDraft":           {{"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}},
+			"setHost":            {{"host_name", pageControllerArgText}},
+			"setQuery":           {{"query", pageControllerArgText}},
+			"setShowAll":         {{"show_all", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentsFeedViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "chooseMention":
+						controller.ChooseMention(args.text("name"))
+					case "closeItem":
+						controller.CloseItem()
+					case "dismissSendOutcome":
+						controller.DismissSendOutcome()
+					case "loadMoreAgents":
+						controller.LoadMoreAgents()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "loadPreviousAgents":
+						controller.LoadPreviousAgents()
+					case "messageAgent":
+						controller.MessageAgent(args.text("name"))
+					case "openItem":
+						controller.OpenItem(args.text("key"))
+					case "retry":
+						controller.Retry()
+					case "send":
+						controller.Send()
+					case "setAgentsAtStart":
+						controller.SetAgentsAtStart(args.bool("at_start"))
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setDraft":
+						controller.SetDraft(args.text("text"), int(args.integer("cursor")))
+					case "setHost":
+						controller.SetHost(args.text("host_name"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setShowAll":
+						controller.SetShowAll(args.bool("show_all"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"attachedRuns": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"answer":          {{"run_id", pageControllerArgText}, {"prompt_id", pageControllerArgText}, {"allow", pageControllerArgBool}},
+			"cancelSend":      nil,
+			"chooseSession":   {{"version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"closeRun":        nil,
+			"loadNewer":       nil,
+			"loadOlder":       nil,
+			"openRun":         {{"run_id", pageControllerArgText}},
+			"resend":          {{"version", pageControllerArgInteger}},
+			"retry":           nil,
+			"retryDisclosure": nil,
+			"search":          {{"filter", pageControllerArgText}, {"words", pageControllerArgText}},
+			"searchSessions":  {{"words", pageControllerArgText}},
+			"send":            {{"offer_id", pageControllerArgText}, {"model", pageControllerArgText}, {"effort", pageControllerArgText}, {"when_busy", pageControllerArgText}, {"task", pageControllerArgText}},
+			"setAtNewest":     {{"at_newest", pageControllerArgBool}},
+			"steer":           {{"run_id", pageControllerArgText}, {"text", pageControllerArgText}},
+			"stopRun":         {{"run_id", pageControllerArgText}},
+			"switchTo":        {{"run_id", pageControllerArgText}, {"when_busy", pageControllerArgText}},
+			"understand":      {{"version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAttachedRunsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "answer":
+						controller.Answer(args.text("run_id"), args.text("prompt_id"), args.bool("allow"))
+					case "cancelSend":
+						controller.CancelSend()
+					case "chooseSession":
+						controller.ChooseSession(args.integer("version"), args.text("key"))
+					case "closeRun":
+						controller.CloseRun()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "openRun":
+						controller.OpenRun(args.text("run_id"))
+					case "resend":
+						controller.Resend(args.integer("version"))
+					case "retry":
+						controller.Retry()
+					case "retryDisclosure":
+						controller.RetryDisclosure()
+					case "search":
+						controller.Search(args.text("filter"), args.text("words"))
+					case "searchSessions":
+						controller.SearchSessions(args.text("words"))
+					case "send":
+						controller.Send(args.text("offer_id"), args.text("model"), args.text("effort"), args.text("when_busy"), args.text("task"))
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "steer":
+						controller.Steer(args.text("run_id"), args.text("text"))
+					case "stopRun":
+						controller.StopRun(args.text("run_id"))
+					case "switchTo":
+						controller.SwitchTo(args.text("run_id"), args.text("when_busy"))
+					case "understand":
+						controller.Understand(args.integer("version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"botRun": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelModel":      nil,
+			"chooseLocalModel": {{"name", pageControllerArgText}},
+			"chooseModel":      {{"name", pageControllerArgText}},
+			"closeCompact":     nil,
+			"compact":          {{"focus", pageControllerArgText}},
+			"confirmModel":     {{"version", pageControllerArgInteger}},
+			"dismissNotice":    nil,
+			"firstPassTold":    {{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
+			"openCompact":      nil,
+			"queue":            nil,
+			"retry":            nil,
+			"runCommand":       {{"command", pageControllerArgText}},
+			"screenOpened":     nil,
+			"send":             nil,
+			"setAgent":         {{"agent_id", pageControllerArgText}},
+			"setDraft":         {{"text", pageControllerArgText}},
+			"setFallback":      {{"model", pageControllerArgText}},
+			"setSingleAttempt": {{"single_attempt", pageControllerArgBool}},
+			"setTask":          {{"task_id", pageControllerArgText}},
+			"stopTurn":         nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenBotRunViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelModel":
+						controller.CancelModel()
+					case "chooseLocalModel":
+						controller.ChooseLocalModel(args.text("name"))
+					case "chooseModel":
+						controller.ChooseModel(args.text("name"))
+					case "closeCompact":
+						controller.CloseCompact()
+					case "compact":
+						controller.Compact(args.text("focus"))
+					case "confirmModel":
+						controller.ConfirmModel(args.integer("version"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "firstPassTold":
+						controller.FirstPassTold(args.text("agent_id"), args.text("run_id"))
+					case "openCompact":
+						controller.OpenCompact()
+					case "queue":
+						controller.Queue()
+					case "retry":
+						controller.Retry()
+					case "runCommand":
+						controller.RunCommand(args.text("command"))
+					case "screenOpened":
+						controller.ScreenOpened()
+					case "send":
+						controller.Send()
+					case "setAgent":
+						controller.SetAgent(args.text("agent_id"))
+					case "setDraft":
+						controller.SetDraft(args.text("text"))
+					case "setFallback":
+						controller.SetFallback(args.text("model"))
+					case "setSingleAttempt":
+						controller.SetSingleAttempt(args.bool("single_attempt"))
+					case "setTask":
+						controller.SetTask(args.text("task_id"))
+					case "stopTurn":
+						controller.StopTurn()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"burnerHome": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"checkNameAgain":       nil,
+			"checkNewInboxAgain":   nil,
+			"closeNewInbox":        nil,
+			"createAddress":        nil,
+			"createInbox":          nil,
+			"editName":             {{"text", pageControllerArgText}},
+			"editNewInbox":         {{"text", pageControllerArgText}},
+			"loadMoreBurned":       nil,
+			"loadMoreCategories":   nil,
+			"openNewInbox":         nil,
+			"refresh":              nil,
+			"saveNewInboxSettings": nil,
+			"search":               {{"query", pageControllerArgText}},
+			"setBurnedOpen":        {{"open", pageControllerArgBool}},
+			"setNewInboxSettings":  {{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}},
+			"setProfileName":       {{"name", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenBurnerHomeViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "checkNameAgain":
+						controller.CheckNameAgain()
+					case "checkNewInboxAgain":
+						controller.CheckNewInboxAgain()
+					case "closeNewInbox":
+						controller.CloseNewInbox()
+					case "createAddress":
+						controller.CreateAddress()
+					case "createInbox":
+						controller.CreateInbox()
+					case "editName":
+						controller.EditName(args.text("text"))
+					case "editNewInbox":
+						controller.EditNewInbox(args.text("text"))
+					case "loadMoreBurned":
+						controller.LoadMoreBurned()
+					case "loadMoreCategories":
+						controller.LoadMoreCategories()
+					case "openNewInbox":
+						controller.OpenNewInbox()
+					case "refresh":
+						controller.Refresh()
+					case "saveNewInboxSettings":
+						controller.SaveNewInboxSettings()
+					case "search":
+						controller.Search(args.text("query"))
+					case "setBurnedOpen":
+						controller.SetBurnedOpen(args.bool("open"))
+					case "setNewInboxSettings":
+						controller.SetNewInboxSettings(args.text("display_name"), args.bool("in_all_inboxes"))
+					case "setProfileName":
+						controller.SetProfileName(args.text("name"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"harnessThread": {
 		params: pageControllerParams{{"harness_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
@@ -83,6 +552,583 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"harnesses": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"loadNewer":   nil,
+			"loadOlder":   nil,
+			"retry":       nil,
+			"search":      {{"filter", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenHarnessesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "retry":
+						controller.Retry()
+					case "search":
+						controller.Search(args.text("filter"), args.text("text"))
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"leftOpen": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"back":                nil,
+			"choose":              {{"part", pageControllerArgInteger}, {"option", pageControllerArgInteger}, {"chosen", pageControllerArgBool}},
+			"confirm":             {{"version", pageControllerArgInteger}},
+			"drop":                {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"dropAll":             {{"group_key", pageControllerArgText}},
+			"finish":              {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"finishAll":           {{"group_key", pageControllerArgText}},
+			"finishRecommended":   {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"loadNewer":           nil,
+			"loadNewerOfReview":   nil,
+			"loadOlder":           nil,
+			"loadOlderOfReview":   nil,
+			"openItem":            {{"key", pageControllerArgText}},
+			"openProblem":         {{"program_id", pageControllerArgText}, {"item_key", pageControllerArgText}},
+			"openWork":            {{"run_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"item_key", pageControllerArgText}},
+			"restore":             {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"retry":               nil,
+			"retryReview":         nil,
+			"reviewAnswer":        {{"version", pageControllerArgInteger}},
+			"search":              {{"group_key", pageControllerArgText}, {"words", pageControllerArgText}},
+			"searchReview":        {{"kind", pageControllerArgText}, {"words", pageControllerArgText}},
+			"setAlways":           {{"version", pageControllerArgInteger}, {"always", pageControllerArgBool}},
+			"setAnswer":           {{"answer", pageControllerArgText}},
+			"setAtNewest":         {{"at_newest", pageControllerArgBool}},
+			"setAtNewestOfReview": {{"at_newest", pageControllerArgBool}},
+			"setClosePull":        {{"version", pageControllerArgInteger}, {"close_pull", pageControllerArgBool}},
+			"setLooking":          {{"looking", pageControllerArgBool}},
+			"setOther":            {{"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}},
+			"setPractice":         {{"version", pageControllerArgInteger}, {"practice", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenLeftOpenViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(int(args.integer("part")), int(args.integer("option")), args.bool("chosen"))
+					case "confirm":
+						controller.Confirm(args.integer("version"))
+					case "drop":
+						controller.Drop(args.text("key"), args.text("revision"))
+					case "dropAll":
+						controller.DropAll(args.text("group_key"))
+					case "finish":
+						controller.Finish(args.text("key"), args.text("revision"))
+					case "finishAll":
+						controller.FinishAll(args.text("group_key"))
+					case "finishRecommended":
+						controller.FinishRecommended(args.text("key"), args.text("revision"))
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadNewerOfReview":
+						controller.LoadNewerOfReview()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "loadOlderOfReview":
+						controller.LoadOlderOfReview()
+					case "openItem":
+						controller.OpenItem(args.text("key"))
+					case "openProblem":
+						controller.OpenProblem(args.text("program_id"), args.text("item_key"))
+					case "openWork":
+						controller.OpenWork(args.text("run_id"), args.text("agent_id"), args.text("item_key"))
+					case "restore":
+						controller.Restore(args.text("key"), args.text("revision"))
+					case "retry":
+						controller.Retry()
+					case "retryReview":
+						controller.RetryReview()
+					case "reviewAnswer":
+						controller.ReviewAnswer(args.integer("version"))
+					case "search":
+						controller.Search(args.text("group_key"), args.text("words"))
+					case "searchReview":
+						controller.SearchReview(args.text("kind"), args.text("words"))
+					case "setAlways":
+						controller.SetAlways(args.integer("version"), args.bool("always"))
+					case "setAnswer":
+						controller.SetAnswer(args.text("answer"))
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setAtNewestOfReview":
+						controller.SetAtNewestOfReview(args.bool("at_newest"))
+					case "setClosePull":
+						controller.SetClosePull(args.integer("version"), args.bool("close_pull"))
+					case "setLooking":
+						controller.SetLooking(args.bool("looking"))
+					case "setOther":
+						controller.SetOther(int(args.integer("part")), args.bool("chosen"), args.text("text"))
+					case "setPractice":
+						controller.SetPractice(args.integer("version"), args.text("practice"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailCategory": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"burn":                 {{"label", pageControllerArgText}},
+			"closeAddressRotation": nil,
+			"dismissTask":          nil,
+			"hideUses":             nil,
+			"loadMoreLogins":       nil,
+			"openAddressRotation":  nil,
+			"refresh":              nil,
+			"rotateAddress":        {{"label", pageControllerArgText}},
+			"searchLogins":         {{"query", pageControllerArgText}},
+			"setPaused":            {{"paused", pageControllerArgBool}},
+			"setStopNow":           {{"stop_now", pageControllerArgBool}},
+			"setTimeZone":          {{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}},
+			"showCategory":         {{"label", pageControllerArgText}},
+			"showUses":             {{"entry_id", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailCategoryViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "burn":
+						controller.Burn(args.text("label"))
+					case "closeAddressRotation":
+						controller.CloseAddressRotation()
+					case "dismissTask":
+						controller.DismissTask()
+					case "hideUses":
+						controller.HideUses()
+					case "loadMoreLogins":
+						controller.LoadMoreLogins()
+					case "openAddressRotation":
+						controller.OpenAddressRotation()
+					case "refresh":
+						controller.Refresh()
+					case "rotateAddress":
+						controller.RotateAddress(args.text("label"))
+					case "searchLogins":
+						controller.SearchLogins(args.text("query"))
+					case "setPaused":
+						controller.SetPaused(args.bool("paused"))
+					case "setStopNow":
+						controller.SetStopNow(args.bool("stop_now"))
+					case "setTimeZone":
+						controller.SetTimeZone(args.text("name"), int(args.integer("offset_seconds")))
+					case "showCategory":
+						controller.ShowCategory(args.text("label"))
+					case "showUses":
+						controller.ShowUses(args.text("entry_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailCompose": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"checkAgain":       nil,
+			"continue":         {{"key", pageControllerArgText}},
+			"discard":          nil,
+			"edit":             nil,
+			"enterRecipients":  {{"field", pageControllerArgText}},
+			"forward":          {{"message_id", pageControllerArgText}},
+			"refresh":          nil,
+			"removeRecipient":  {{"field", pageControllerArgText}, {"address", pageControllerArgText}},
+			"reply":            {{"message_id", pageControllerArgText}},
+			"retryOutcomes":    nil,
+			"send":             nil,
+			"setFrom":          {{"address", pageControllerArgText}},
+			"setQuoteLine":     {{"line", pageControllerArgText}},
+			"setRecipientText": {{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
+			"setSubject":       {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
+			"setText":          {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
+			"write":            {{"from", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailComposeViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "checkAgain":
+						controller.CheckAgain()
+					case "continue":
+						controller.Continue(args.text("key"))
+					case "discard":
+						controller.Discard()
+					case "edit":
+						controller.Edit()
+					case "enterRecipients":
+						controller.EnterRecipients(args.text("field"))
+					case "forward":
+						controller.Forward(args.text("message_id"))
+					case "refresh":
+						controller.Refresh()
+					case "removeRecipient":
+						controller.RemoveRecipient(args.text("field"), args.text("address"))
+					case "reply":
+						controller.Reply(args.text("message_id"))
+					case "retryOutcomes":
+						controller.RetryOutcomes()
+					case "send":
+						controller.Send()
+					case "setFrom":
+						controller.SetFrom(args.text("address"))
+					case "setQuoteLine":
+						controller.SetQuoteLine(args.text("line"))
+					case "setRecipientText":
+						controller.SetRecipientText(args.text("field"), args.text("text"), args.integer("number"))
+					case "setSubject":
+						controller.SetSubject(args.text("text"), args.integer("number"))
+					case "setText":
+						controller.SetText(args.text("text"), args.integer("number"))
+					case "write":
+						controller.Write(args.text("from"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailGroup": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"addChosen":       nil,
+			"choosePerson":    {{"member_id", pageControllerArgText}, {"chosen", pageControllerArgBool}},
+			"closeAddPeople":  nil,
+			"delete":          {{"repo_id", pageControllerArgText}},
+			"dismissTask":     nil,
+			"loadMorePeople":  nil,
+			"loadMorePersons": nil,
+			"openAddPeople":   nil,
+			"refresh":         nil,
+			"removePerson":    {{"member_id", pageControllerArgText}, {"repo_id", pageControllerArgText}},
+			"searchPeople":    {{"query", pageControllerArgText}},
+			"searchPersons":   {{"query", pageControllerArgText}},
+			"showGroup":       {{"address", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailGroupViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addChosen":
+						controller.AddChosen()
+					case "choosePerson":
+						controller.ChoosePerson(args.text("member_id"), args.bool("chosen"))
+					case "closeAddPeople":
+						controller.CloseAddPeople()
+					case "delete":
+						controller.Delete(args.text("repo_id"))
+					case "dismissTask":
+						controller.DismissTask()
+					case "loadMorePeople":
+						controller.LoadMorePeople()
+					case "loadMorePersons":
+						controller.LoadMorePersons()
+					case "openAddPeople":
+						controller.OpenAddPeople()
+					case "refresh":
+						controller.Refresh()
+					case "removePerson":
+						controller.RemovePerson(args.text("member_id"), args.text("repo_id"))
+					case "searchPeople":
+						controller.SearchPeople(args.text("query"))
+					case "searchPersons":
+						controller.SearchPersons(args.text("query"))
+					case "showGroup":
+						controller.ShowGroup(args.text("address"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailInboxEdit": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"delete":          {{"address", pageControllerArgText}},
+			"dismissTask":     nil,
+			"editName":        {{"text", pageControllerArgText}},
+			"refresh":         nil,
+			"save":            nil,
+			"setInAllInboxes": {{"in_all_inboxes", pageControllerArgBool}},
+			"showInbox":       {{"address", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailInboxEditViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "delete":
+						controller.Delete(args.text("address"))
+					case "dismissTask":
+						controller.DismissTask()
+					case "editName":
+						controller.EditName(args.text("text"))
+					case "refresh":
+						controller.Refresh()
+					case "save":
+						controller.Save()
+					case "setInAllInboxes":
+						controller.SetInAllInboxes(args.bool("in_all_inboxes"))
+					case "showInbox":
+						controller.ShowInbox(args.text("address"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailList": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"change":         {{"change", pageControllerArgText}, {"key", pageControllerArgText}},
+			"dismissNotice":  {{"number", pageControllerArgInteger}},
+			"goToNewest":     nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"lookFurther":    nil,
+			"narrow":         {{"address", pageControllerArgText}},
+			"neighborKey":    {{"key", pageControllerArgText}, {"older", pageControllerArgBool}},
+			"refresh":        nil,
+			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
+			"setTimeZone":    {{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}},
+			"showAllInboxes": nil,
+			"showCategory":   {{"label", pageControllerArgText}},
+			"showFolder":     {{"folder", pageControllerArgText}},
+			"showGroup":      {{"address", pageControllerArgText}, {"repo_id", pageControllerArgText}},
+			"showInbox":      {{"address", pageControllerArgText}},
+			"undo":           {{"number", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailListViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "change":
+						controller.Change(args.text("change"), args.text("key"))
+					case "dismissNotice":
+						controller.DismissNotice(args.integer("number"))
+					case "goToNewest":
+						controller.GoToNewest()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "lookFurther":
+						controller.LookFurther()
+					case "narrow":
+						controller.Narrow(args.text("address"))
+					case "neighborKey":
+						return controller.NeighborKey(args.text("key"), args.bool("older")), nil
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setTimeZone":
+						controller.SetTimeZone(args.text("name"), int(args.integer("offset_seconds")))
+					case "showAllInboxes":
+						controller.ShowAllInboxes()
+					case "showCategory":
+						controller.ShowCategory(args.text("label"))
+					case "showFolder":
+						controller.ShowFolder(args.text("folder"))
+					case "showGroup":
+						controller.ShowGroup(args.text("address"), args.text("repo_id"))
+					case "showInbox":
+						controller.ShowInbox(args.text("address"))
+					case "undo":
+						controller.Undo(args.integer("number"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailMessage": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"change":        {{"change", pageControllerArgText}},
+			"dismissNotice": {{"number", pageControllerArgInteger}},
+			"loadMoreFiles": nil,
+			"refresh":       nil,
+			"searchFiles":   {{"query", pageControllerArgText}},
+			"showMessage":   {{"id", pageControllerArgText}},
+			"undo":          {{"number", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailMessageViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "change":
+						controller.Change(args.text("change"))
+					case "dismissNotice":
+						controller.DismissNotice(args.integer("number"))
+					case "loadMoreFiles":
+						controller.LoadMoreFiles()
+					case "refresh":
+						controller.Refresh()
+					case "searchFiles":
+						controller.SearchFiles(args.text("query"))
+					case "showMessage":
+						controller.ShowMessage(args.text("id"))
+					case "undo":
+						controller.Undo(args.integer("number"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailOutbox": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"remove": {{"key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailOutboxViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "remove":
+						controller.Remove(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"mailSearch": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"allowDownload": {{"number", pageControllerArgInteger}, {"byte_count", pageControllerArgInteger}},
+			"answerNotice":  {{"number", pageControllerArgInteger}, {"allow", pageControllerArgBool}},
+			"clear":         nil,
+			"loadMore":      nil,
+			"refresh":       nil,
+			"searchOlder":   nil,
+			"setScope":      {{"address", pageControllerArgText}, {"group_repo_id", pageControllerArgText}, {"category", pageControllerArgText}},
+			"setText":       {{"text", pageControllerArgText}},
+			"setTime":       {{"time", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailSearchViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "allowDownload":
+						controller.AllowDownload(args.integer("number"), args.integer("byte_count"))
+					case "answerNotice":
+						controller.AnswerNotice(args.integer("number"), args.bool("allow"))
+					case "clear":
+						controller.Clear()
+					case "loadMore":
+						controller.LoadMore()
+					case "refresh":
+						controller.Refresh()
+					case "searchOlder":
+						controller.SearchOlder()
+					case "setScope":
+						controller.SetScope(args.text("address"), args.text("group_repo_id"), args.text("category"))
+					case "setText":
+						controller.SetText(args.text("text"))
+					case "setTime":
+						controller.SetTime(args.text("time"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"memory": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -132,6 +1178,243 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"modelPicker": {
+		params: pageControllerParams{{"use", pageControllerArgText}, {"task", pageControllerArgText}, {"program_id", pageControllerArgText}, {"program_version", pageControllerArgText}, {"pick", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"cancelPick":       nil,
+			"clearError":       nil,
+			"closeCombination": nil,
+			"confirmPick":      {{"revision", pageControllerArgText}},
+			"loadOlder":        nil,
+			"openCombination":  {{"key", pageControllerArgText}},
+			"pick":             {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"refresh":          nil,
+			"setAlternate":     {{"name", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setQuery":         {{"query", pageControllerArgText}},
+			"setShowAll":       {{"show_all", pageControllerArgBool}},
+			"setTask":          {{"task", pageControllerArgText}},
+			"setTeeOnly":       {{"tee_only", pageControllerArgBool}},
+			"toggleDetail":     {{"key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelPickerViewController(nil, args.text("use"), args.text("task"), args.text("program_id"), args.text("program_version"), args.text("pick"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelPick":
+						controller.CancelPick()
+					case "clearError":
+						controller.ClearError()
+					case "closeCombination":
+						controller.CloseCombination()
+					case "confirmPick":
+						controller.ConfirmPick(args.text("revision"))
+					case "loadOlder":
+						controller.LoadOlder()
+					case "openCombination":
+						controller.OpenCombination(args.text("key"))
+					case "pick":
+						controller.Pick(args.text("key"), args.text("revision"))
+					case "refresh":
+						controller.Refresh()
+					case "setAlternate":
+						controller.SetAlternate(args.text("name"), args.bool("on"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setShowAll":
+						controller.SetShowAll(args.bool("show_all"))
+					case "setTask":
+						controller.SetTask(args.text("task"))
+					case "setTeeOnly":
+						controller.SetTeeOnly(args.bool("tee_only"))
+					case "toggleDetail":
+						controller.ToggleDetail(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"modelSettings": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"allowEvery":        nil,
+			"cancelAllowed":     nil,
+			"cancelReset":       nil,
+			"cancelResidency":   nil,
+			"chooseExit":        {{"key", pageControllerArgText}},
+			"clearError":        nil,
+			"closeExits":        nil,
+			"confirmReset":      {{"revision", pageControllerArgText}},
+			"editAllowed":       nil,
+			"loadMoreAllowed":   nil,
+			"openExits":         {{"provider", pageControllerArgText}, {"away", pageControllerArgText}},
+			"openReset":         nil,
+			"refresh":           nil,
+			"saveAllowed":       nil,
+			"saveResidency":     nil,
+			"setAllowed":        {{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}},
+			"setAllowedQuery":   {{"query", pageControllerArgText}},
+			"setCacheLonger":    {{"mode", pageControllerArgText}},
+			"setDefault":        {{"name", pageControllerArgText}, {"effort", pageControllerArgText}},
+			"setResidencyPlace": {{"place", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setResidencyRule":  {{"rule", pageControllerArgText}},
+			"setTeeOnly":        {{"tee_only", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelSettingsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "allowEvery":
+						controller.AllowEvery()
+					case "cancelAllowed":
+						controller.CancelAllowed()
+					case "cancelReset":
+						controller.CancelReset()
+					case "cancelResidency":
+						controller.CancelResidency()
+					case "chooseExit":
+						controller.ChooseExit(args.text("key"))
+					case "clearError":
+						controller.ClearError()
+					case "closeExits":
+						controller.CloseExits()
+					case "confirmReset":
+						controller.ConfirmReset(args.text("revision"))
+					case "editAllowed":
+						controller.EditAllowed()
+					case "loadMoreAllowed":
+						controller.LoadMoreAllowed()
+					case "openExits":
+						controller.OpenExits(args.text("provider"), args.text("away"))
+					case "openReset":
+						controller.OpenReset()
+					case "refresh":
+						controller.Refresh()
+					case "saveAllowed":
+						controller.SaveAllowed()
+					case "saveResidency":
+						controller.SaveResidency()
+					case "setAllowed":
+						controller.SetAllowed(args.text("name"), args.bool("allowed"))
+					case "setAllowedQuery":
+						controller.SetAllowedQuery(args.text("query"))
+					case "setCacheLonger":
+						controller.SetCacheLonger(args.text("mode"))
+					case "setDefault":
+						controller.SetDefault(args.text("name"), args.text("effort"))
+					case "setResidencyPlace":
+						controller.SetResidencyPlace(args.text("place"), args.bool("on"))
+					case "setResidencyRule":
+						controller.SetResidencyRule(args.text("rule"))
+					case "setTeeOnly":
+						controller.SetTeeOnly(args.bool("tee_only"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"newCategory": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"create":   nil,
+			"editSite": {{"text", pageControllerArgText}},
+			"loadMore": nil,
+			"refresh":  nil,
+			"search":   {{"query", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenNewCategoryViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "create":
+						controller.Create()
+					case "editSite":
+						controller.EditSite(args.text("text"))
+					case "loadMore":
+						controller.LoadMore()
+					case "refresh":
+						controller.Refresh()
+					case "search":
+						controller.Search(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"newGroup": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"choosePerson":   {{"member_id", pageControllerArgText}, {"chosen", pageControllerArgBool}},
+			"create":         nil,
+			"editAddress":    {{"text", pageControllerArgText}},
+			"editName":       {{"text", pageControllerArgText}},
+			"loadMorePeople": nil,
+			"refresh":        nil,
+			"searchPeople":   {{"query", pageControllerArgText}},
+			"setPrivate":     {{"private", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenNewGroupViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "choosePerson":
+						controller.ChoosePerson(args.text("member_id"), args.bool("chosen"))
+					case "create":
+						controller.Create()
+					case "editAddress":
+						controller.EditAddress(args.text("text"))
+					case "editName":
+						controller.EditName(args.text("text"))
+					case "loadMorePeople":
+						controller.LoadMorePeople()
+					case "refresh":
+						controller.Refresh()
+					case "searchPeople":
+						controller.SearchPeople(args.text("query"))
+					case "setPrivate":
+						controller.SetPrivate(args.bool("private"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"privacy": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -163,6 +1446,530 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetSearch(args.text("text"))
 					case "setSection":
 						controller.SetSection(args.text("section_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"program": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeSheet":          nil,
+			"confirm":             {{"review_version", pageControllerArgInteger}},
+			"loadNewerRuns":       nil,
+			"loadOlderRuns":       nil,
+			"narrow":              {{"key", pageControllerArgText}},
+			"openGraphFold":       {{"name", pageControllerArgText}},
+			"openRun":             nil,
+			"refresh":             nil,
+			"reviewTrust":         nil,
+			"revoke":              {{"key", pageControllerArgText}},
+			"setAtNewestRun":      {{"at_newest", pageControllerArgBool}},
+			"setDueAtMillis":      {{"due_at_millis", pageControllerArgInteger}},
+			"setFavorite":         {{"favorite", pageControllerArgBool}},
+			"setGraphColumns":     {{"count", pageControllerArgInteger}},
+			"setInput":            {{"name", pageControllerArgText}, {"value", pageControllerArgText}},
+			"setNotifies":         {{"notifies", pageControllerArgBool}},
+			"setParallelAttempts": {{"version", pageControllerArgText}, {"parallel", pageControllerArgBool}},
+			"startRun":            nil,
+			"stopProgram":         nil,
+			"unschedule":          {{"key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeSheet":
+						controller.CloseSheet()
+					case "confirm":
+						controller.Confirm(args.integer("review_version"))
+					case "loadNewerRuns":
+						controller.LoadNewerRuns()
+					case "loadOlderRuns":
+						controller.LoadOlderRuns()
+					case "narrow":
+						controller.Narrow(args.text("key"))
+					case "openGraphFold":
+						controller.OpenGraphFold(args.text("name"))
+					case "openRun":
+						controller.OpenRun()
+					case "refresh":
+						controller.Refresh()
+					case "reviewTrust":
+						controller.ReviewTrust()
+					case "revoke":
+						controller.Revoke(args.text("key"))
+					case "setAtNewestRun":
+						controller.SetAtNewestRun(args.bool("at_newest"))
+					case "setDueAtMillis":
+						controller.SetDueAtMillis(args.integer("due_at_millis"))
+					case "setFavorite":
+						controller.SetFavorite(args.bool("favorite"))
+					case "setGraphColumns":
+						controller.SetGraphColumns(args.integer("count"))
+					case "setInput":
+						controller.SetInput(args.text("name"), args.text("value"))
+					case "setNotifies":
+						controller.SetNotifies(args.bool("notifies"))
+					case "setParallelAttempts":
+						controller.SetParallelAttempts(args.text("version"), args.bool("parallel"))
+					case "startRun":
+						controller.StartRun()
+					case "stopProgram":
+						controller.StopProgram()
+					case "unschedule":
+						controller.Unschedule(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programExport": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"acceptEditor":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptPlan":      {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptProposal":  {{"proposal_version", pageControllerArgInteger}},
+			"back":            nil,
+			"discardProposal": {{"proposal_version", pageControllerArgInteger}},
+			"editProposal":    {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}},
+			"export":          {{"review_version", pageControllerArgInteger}, {"path", pageControllerArgText}},
+			"propose":         {{"review_version", pageControllerArgInteger}},
+			"refresh":         nil,
+			"review":          nil,
+			"reviewEditor":    nil,
+			"setAllowHistory": {{"allow", pageControllerArgBool}},
+			"setBinary":       {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setCitation":     {{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setForGoal":      {{"for_goal", pageControllerArgBool}},
+			"setGoal":         {{"goal", pageControllerArgText}},
+			"setHistory":      {{"history", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramExportViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "acceptEditor":
+						controller.AcceptEditor(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "acceptPlan":
+						controller.AcceptPlan(args.integer("proposal_version"), args.text("agent"), args.bool("accepted"))
+					case "acceptProposal":
+						controller.AcceptProposal(args.integer("proposal_version"))
+					case "back":
+						controller.Back()
+					case "discardProposal":
+						controller.DiscardProposal(args.integer("proposal_version"))
+					case "editProposal":
+						controller.EditProposal(args.integer("proposal_version"), args.text("agent"), args.text("instructions"))
+					case "export":
+						controller.Export(args.integer("review_version"), args.text("path"))
+					case "propose":
+						controller.Propose(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "reviewEditor":
+						controller.ReviewEditor()
+					case "setAllowHistory":
+						controller.SetAllowHistory(args.bool("allow"))
+					case "setBinary":
+						controller.SetBinary(args.integer("review_version"), args.text("key"), args.bool("included"))
+					case "setCitation":
+						controller.SetCitation(args.integer("proposal_version"), args.text("key"), args.bool("included"))
+					case "setForGoal":
+						controller.SetForGoal(args.bool("for_goal"))
+					case "setGoal":
+						controller.SetGoal(args.text("goal"))
+					case "setHistory":
+						controller.SetHistory(args.bool("history"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programImport": {
+		params: pageControllerParams{{"path", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"add":      {{"review_version", pageControllerArgInteger}},
+			"review":   nil,
+			"setModel": {{"review_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"model", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramImportViewController(nil, args.text("path"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "add":
+						controller.Add(args.integer("review_version"))
+					case "review":
+						controller.Review()
+					case "setModel":
+						controller.SetModel(args.integer("review_version"), args.text("agent"), args.text("model"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programPlan": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeStep":         nil,
+			"loadEarlier":       nil,
+			"loadNextItems":     nil,
+			"loadPreviousItems": nil,
+			"openStep":          {{"key", pageControllerArgText}},
+			"refresh":           nil,
+			"refreshItems":      nil,
+			"setItemsAtStart":   {{"at_start", pageControllerArgBool}},
+			"setItemsCell":      {{"cell", pageControllerArgInteger}},
+			"setItemsCellCount": {{"count", pageControllerArgInteger}},
+			"setItemsSearch":    {{"search", pageControllerArgText}},
+			"setItemsState":     {{"items_state", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramPlanViewController(nil, args.text("program_id"), args.text("run_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeStep":
+						controller.CloseStep()
+					case "loadEarlier":
+						controller.LoadEarlier()
+					case "loadNextItems":
+						controller.LoadNextItems()
+					case "loadPreviousItems":
+						controller.LoadPreviousItems()
+					case "openStep":
+						controller.OpenStep(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "refreshItems":
+						controller.RefreshItems()
+					case "setItemsAtStart":
+						controller.SetItemsAtStart(args.bool("at_start"))
+					case "setItemsCell":
+						controller.SetItemsCell(args.integer("cell"))
+					case "setItemsCellCount":
+						controller.SetItemsCellCount(args.integer("count"))
+					case "setItemsSearch":
+						controller.SetItemsSearch(args.text("search"))
+					case "setItemsState":
+						controller.SetItemsState(args.text("items_state"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programSchedule": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":            {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"act":               {{"review_version", pageControllerArgInteger}},
+			"addFinish":         {{"repository", pageControllerArgText}, {"branch", pageControllerArgText}, {"target", pageControllerArgText}, {"remote", pageControllerArgText}, {"destination", pageControllerArgText}, {"practice", pageControllerArgText}},
+			"addReach":          {{"kind", pageControllerArgText}, {"name", pageControllerArgText}},
+			"back":              nil,
+			"refresh":           nil,
+			"removeFinish":      {{"key", pageControllerArgText}},
+			"removeReach":       {{"kind", pageControllerArgText}, {"name", pageControllerArgText}},
+			"review":            nil,
+			"setAllowsFinish":   {{"allows", pageControllerArgBool}},
+			"setCatchUpMinutes": {{"minutes", pageControllerArgInteger}},
+			"setDate":           {{"date", pageControllerArgText}},
+			"setDay":            {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDefaultZone":    {{"zone", pageControllerArgText}},
+			"setDueMinutes":     {{"minutes", pageControllerArgInteger}},
+			"setDueTime":        {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setEvery":          {{"every", pageControllerArgText}},
+			"setHasDue":         {{"has_due", pageControllerArgBool}},
+			"setHours":          {{"hours", pageControllerArgInteger}},
+			"setMonthBudget":    {{"usd", pageControllerArgText}},
+			"setPauseMinutes":   {{"minutes", pageControllerArgInteger}},
+			"setRunBudget":      {{"usd", pageControllerArgText}},
+			"setRunner":         {{"key", pageControllerArgText}},
+			"setTime":           {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":           {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramScheduleViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "act":
+						controller.Act(args.integer("review_version"))
+					case "addFinish":
+						controller.AddFinish(args.text("repository"), args.text("branch"), args.text("target"), args.text("remote"), args.text("destination"), args.text("practice"))
+					case "addReach":
+						controller.AddReach(args.text("kind"), args.text("name"))
+					case "back":
+						controller.Back()
+					case "refresh":
+						controller.Refresh()
+					case "removeFinish":
+						controller.RemoveFinish(args.text("key"))
+					case "removeReach":
+						controller.RemoveReach(args.text("kind"), args.text("name"))
+					case "review":
+						controller.Review()
+					case "setAllowsFinish":
+						controller.SetAllowsFinish(args.bool("allows"))
+					case "setCatchUpMinutes":
+						controller.SetCatchUpMinutes(args.integer("minutes"))
+					case "setDate":
+						controller.SetDate(args.text("date"))
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDefaultZone":
+						controller.SetDefaultZone(args.text("zone"))
+					case "setDueMinutes":
+						controller.SetDueMinutes(int(args.integer("minutes")))
+					case "setDueTime":
+						controller.SetDueTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHasDue":
+						controller.SetHasDue(args.bool("has_due"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setMonthBudget":
+						controller.SetMonthBudget(args.text("usd"))
+					case "setPauseMinutes":
+						controller.SetPauseMinutes(args.integer("minutes"))
+					case "setRunBudget":
+						controller.SetRunBudget(args.text("usd"))
+					case "setRunner":
+						controller.SetRunner(args.text("key"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programShare": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"acceptEditor":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptPlan":      {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptProposal":  {{"proposal_version", pageControllerArgInteger}},
+			"back":            nil,
+			"discardProposal": {{"proposal_version", pageControllerArgInteger}},
+			"editProposal":    {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}},
+			"propose":         {{"review_version", pageControllerArgInteger}},
+			"refresh":         nil,
+			"review":          nil,
+			"reviewEditor":    nil,
+			"setAllowHistory": {{"allow", pageControllerArgBool}},
+			"setAudience":     {{"audience", pageControllerArgText}},
+			"setBinary":       {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setCitation":     {{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setForGoal":      {{"for_goal", pageControllerArgBool}},
+			"setGoal":         {{"goal", pageControllerArgText}},
+			"setHistory":      {{"history", pageControllerArgBool}},
+			"share":           {{"review_version", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramShareViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "acceptEditor":
+						controller.AcceptEditor(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "acceptPlan":
+						controller.AcceptPlan(args.integer("proposal_version"), args.text("agent"), args.bool("accepted"))
+					case "acceptProposal":
+						controller.AcceptProposal(args.integer("proposal_version"))
+					case "back":
+						controller.Back()
+					case "discardProposal":
+						controller.DiscardProposal(args.integer("proposal_version"))
+					case "editProposal":
+						controller.EditProposal(args.integer("proposal_version"), args.text("agent"), args.text("instructions"))
+					case "propose":
+						controller.Propose(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "reviewEditor":
+						controller.ReviewEditor()
+					case "setAllowHistory":
+						controller.SetAllowHistory(args.bool("allow"))
+					case "setAudience":
+						controller.SetAudience(args.text("audience"))
+					case "setBinary":
+						controller.SetBinary(args.integer("review_version"), args.text("key"), args.bool("included"))
+					case "setCitation":
+						controller.SetCitation(args.integer("proposal_version"), args.text("key"), args.bool("included"))
+					case "setForGoal":
+						controller.SetForGoal(args.bool("for_goal"))
+					case "setGoal":
+						controller.SetGoal(args.text("goal"))
+					case "setHistory":
+						controller.SetHistory(args.bool("history"))
+					case "share":
+						controller.Share(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programs": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"loadNewer":   nil,
+			"loadOlder":   nil,
+			"refresh":     nil,
+			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+			"setFavorite": {{"program_id", pageControllerArgText}, {"favorite", pageControllerArgBool}},
+			"setFilter":   {{"activity_group", pageControllerArgText}, {"kind", pageControllerArgText}, {"place", pageControllerArgText}},
+			"setSearch":   {{"search", pageControllerArgText}},
+			"stopProgram": {{"program_id", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setFavorite":
+						controller.SetFavorite(args.text("program_id"), args.bool("favorite"))
+					case "setFilter":
+						controller.SetFilter(args.text("activity_group"), args.text("kind"), args.text("place"))
+					case "setSearch":
+						controller.SetSearch(args.text("search"))
+					case "stopProgram":
+						controller.StopProgram(args.text("program_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"runDeadline": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"extend":    {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"minutes", pageControllerArgInteger}},
+			"moveBack":  {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"step_id", pageControllerArgText}},
+			"moveStep":  {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"step_id", pageControllerArgText}, {"before_step_id", pageControllerArgText}},
+			"removeDue": {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}},
+			"retry":     nil,
+			"review":    {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}},
+			"setAgent":  {{"agent_id", pageControllerArgText}},
+			"setDue":    {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"due_millis", pageControllerArgInteger}},
+			"stopRun":   {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRunDeadlineViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "extend":
+						controller.Extend(args.text("run_id"), args.integer("revision"), int(args.integer("minutes")))
+					case "moveBack":
+						controller.MoveBack(args.text("run_id"), args.integer("revision"), args.text("step_id"))
+					case "moveStep":
+						controller.MoveStep(args.text("run_id"), args.integer("revision"), args.text("step_id"), args.text("before_step_id"))
+					case "removeDue":
+						controller.RemoveDue(args.text("run_id"), args.integer("revision"))
+					case "retry":
+						controller.Retry()
+					case "review":
+						controller.Review(args.text("run_id"), args.integer("revision"))
+					case "setAgent":
+						controller.SetAgent(args.text("agent_id"))
+					case "setDue":
+						controller.SetDue(args.text("run_id"), args.integer("revision"), args.integer("due_millis"))
+					case "stopRun":
+						controller.StopRun(args.text("run_id"), args.integer("revision"))
 					}
 					return nil, nil
 				},
@@ -265,6 +2072,98 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"runQuestions": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"choose":          {{"key", pageControllerArgText}, {"part", pageControllerArgInteger}, {"option", pageControllerArgInteger}, {"chosen", pageControllerArgBool}},
+			"retry":           nil,
+			"send":            {{"key", pageControllerArgText}},
+			"sendRecommended": {{"key", pageControllerArgText}},
+			"setAgent":        {{"agent_id", pageControllerArgText}},
+			"setOther":        {{"key", pageControllerArgText}, {"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRunQuestionsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "choose":
+						controller.Choose(args.text("key"), int(args.integer("part")), int(args.integer("option")), args.bool("chosen"))
+					case "retry":
+						controller.Retry()
+					case "send":
+						controller.Send(args.text("key"))
+					case "sendRecommended":
+						controller.SendRecommended(args.text("key"))
+					case "setAgent":
+						controller.SetAgent(args.text("agent_id"))
+					case "setOther":
+						controller.SetOther(args.text("key"), int(args.integer("part")), args.bool("chosen"), args.text("text"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"runRequests": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"acknowledge":    {{"key", pageControllerArgText}, {"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
+			"cancel":         {{"key", pageControllerArgText}},
+			"choose":         {{"key", pageControllerArgText}, {"option", pageControllerArgText}},
+			"confirm":        {{"key", pageControllerArgText}, {"confirmed", pageControllerArgBool}},
+			"readDisclosure": {{"id", pageControllerArgText}},
+			"retry":          nil,
+			"sendText":       {{"key", pageControllerArgText}},
+			"setAgent":       {{"agent_id", pageControllerArgText}},
+			"setAlwaysWait":  {{"plan", pageControllerArgText}, {"wait", pageControllerArgBool}},
+			"setText":        {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRunRequestsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "acknowledge":
+						controller.Acknowledge(args.text("key"), args.integer("text_version"), args.integer("text_revision"), args.text("locale"))
+					case "cancel":
+						controller.Cancel(args.text("key"))
+					case "choose":
+						controller.Choose(args.text("key"), args.text("option"))
+					case "confirm":
+						controller.Confirm(args.text("key"), args.bool("confirmed"))
+					case "readDisclosure":
+						controller.ReadDisclosure(args.text("id"))
+					case "retry":
+						controller.Retry()
+					case "sendText":
+						controller.SendText(args.text("key"))
+					case "setAgent":
+						controller.SetAgent(args.text("agent_id"))
+					case "setAlwaysWait":
+						controller.SetAlwaysWait(args.text("plan"), args.bool("wait"))
+					case "setText":
+						controller.SetText(args.text("key"), args.text("text"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"sessionThread": {
 		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
@@ -304,6 +2203,302 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Refresh()
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"sessions": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"choose":          {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
+			"chooseModel":     {{"model", pageControllerArgText}},
+			"confirmSwitch":   {{"plan", pageControllerArgInteger}},
+			"dismissSwitch":   nil,
+			"loadNewer":       nil,
+			"loadOlder":       nil,
+			"openRun":         {{"run_id", pageControllerArgText}, {"label", pageControllerArgText}},
+			"openTaken":       nil,
+			"retry":           nil,
+			"search":          nil,
+			"setAtNewest":     {{"at_newest", pageControllerArgBool}},
+			"setCurrentAgent": {{"agent_id", pageControllerArgText}},
+			"setDays":         {{"today_start_millis", pageControllerArgInteger}, {"yesterday_start_millis", pageControllerArgInteger}, {"week_start_millis", pageControllerArgInteger}},
+			"setDevice":       {{"device_id", pageControllerArgText}},
+			"setQuery":        {{"query", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSessionsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "choose":
+						controller.Choose(args.text("key"), args.integer("version"))
+					case "chooseModel":
+						controller.ChooseModel(args.text("model"))
+					case "confirmSwitch":
+						controller.ConfirmSwitch(args.integer("plan"))
+					case "dismissSwitch":
+						controller.DismissSwitch()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "openRun":
+						controller.OpenRun(args.text("run_id"), args.text("label"))
+					case "openTaken":
+						controller.OpenTaken()
+					case "retry":
+						controller.Retry()
+					case "search":
+						controller.Search()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setCurrentAgent":
+						controller.SetCurrentAgent(args.text("agent_id"))
+					case "setDays":
+						controller.SetDays(args.integer("today_start_millis"), args.integer("yesterday_start_millis"), args.integer("week_start_millis"))
+					case "setDevice":
+						controller.SetDevice(args.text("device_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillCopy": {
+		params: pageControllerParams{{"name", pageControllerArgText}, {"is_featured", pageControllerArgBool}},
+		actions: map[string]pageControllerParams{
+			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":     nil,
+			"get":      {{"review_version", pageControllerArgInteger}},
+			"refresh":  nil,
+			"review":   nil,
+			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
+			"setLink":  {{"link", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillCopyViewController(nil, args.text("name"), args.bool("is_featured"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "get":
+						controller.Get(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setField":
+						controller.SetField(args.text("key"), args.text("text"))
+					case "setItem":
+						controller.SetItem(args.text("key"), args.bool("enabled"))
+					case "setLink":
+						controller.SetLink(args.text("link"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillGet": {
+		params: pageControllerParams{{"name", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":     nil,
+			"get":      {{"review_version", pageControllerArgInteger}},
+			"refresh":  nil,
+			"review":   nil,
+			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
+			"setLink":  {{"link", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillGetViewController(nil, args.text("name"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "get":
+						controller.Get(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setField":
+						controller.SetField(args.text("key"), args.text("text"))
+					case "setItem":
+						controller.SetItem(args.text("key"), args.bool("enabled"))
+					case "setLink":
+						controller.SetLink(args.text("link"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillImport": {
+		params: pageControllerParams{{"name", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"ask":       {{"act", pageControllerArgText}, {"key", pageControllerArgText}},
+			"closeAct":  nil,
+			"closeFile": nil,
+			"closeTalk": nil,
+			"confirm":   {{"review_version", pageControllerArgInteger}},
+			"openFile":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":   nil,
+			"review":    nil,
+			"setLimit":  {{"text", pageControllerArgText}},
+			"talk":      nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillImportViewController(nil, args.text("name"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "ask":
+						controller.Ask(args.text("act"), args.text("key"))
+					case "closeAct":
+						controller.CloseAct()
+					case "closeFile":
+						controller.CloseFile()
+					case "closeTalk":
+						controller.CloseTalk()
+					case "confirm":
+						controller.Confirm(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setLimit":
+						controller.SetLimit(args.text("text"))
+					case "talk":
+						controller.Talk()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skillLink": {
+		params: pageControllerParams{{"link", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":     nil,
+			"get":      {{"review_version", pageControllerArgInteger}},
+			"refresh":  nil,
+			"review":   nil,
+			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
+			"setLink":  {{"link", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillLinkViewController(nil, args.text("link"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "get":
+						controller.Get(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setField":
+						controller.SetField(args.text("key"), args.text("text"))
+					case "setItem":
+						controller.SetItem(args.text("key"), args.bool("enabled"))
+					case "setLink":
+						controller.SetLink(args.text("link"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"skills": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"refresh":   nil,
+			"setSearch": {{"search", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setSearch":
+						controller.SetSearch(args.text("search"))
 					}
 					return nil, nil
 				},
@@ -429,6 +2624,280 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetFilter(args.text("status_id"))
 					case "showNewest":
 						controller.ShowNewest()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateChecks": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"mark":    {{"checks_version", pageControllerArgInteger}, {"finding_key", pageControllerArgText}},
+			"refresh": nil,
+			"resume":  {{"checks_version", pageControllerArgInteger}, {"row_key", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateChecksViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "mark":
+						controller.Mark(args.integer("checks_version"), args.text("finding_key"))
+					case "refresh":
+						controller.Refresh()
+					case "resume":
+						controller.Resume(args.integer("checks_version"), args.text("row_key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateDrafts": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":          nil,
+			"choose":        {{"key", pageControllerArgText}},
+			"closeFile":     nil,
+			"install":       {{"review_version", pageControllerArgInteger}},
+			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":       nil,
+			"review":        nil,
+			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"setEvery":      {{"every", pageControllerArgText}},
+			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setRepository": {{"repository", pageControllerArgText}},
+			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":       {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateDraftsViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "closeFile":
+						controller.CloseFile()
+					case "install":
+						controller.Install(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDraftModel":
+						controller.SetDraftModel(args.integer("review_version"), args.text("model"))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setRepository":
+						controller.SetRepository(args.text("repository"))
+					case "setReviewer":
+						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateReport": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"refresh": nil,
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateReportViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templateUpdate": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":          nil,
+			"choose":        {{"key", pageControllerArgText}},
+			"closeFile":     nil,
+			"install":       {{"review_version", pageControllerArgInteger}},
+			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":       nil,
+			"review":        nil,
+			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"setEvery":      {{"every", pageControllerArgText}},
+			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setRepository": {{"repository", pageControllerArgText}},
+			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":       {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplateUpdateViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "closeFile":
+						controller.CloseFile()
+					case "install":
+						controller.Install(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDraftModel":
+						controller.SetDraftModel(args.integer("review_version"), args.text("model"))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setRepository":
+						controller.SetRepository(args.text("repository"))
+					case "setReviewer":
+						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"templates": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"back":          nil,
+			"choose":        {{"key", pageControllerArgText}},
+			"closeFile":     nil,
+			"install":       {{"review_version", pageControllerArgInteger}},
+			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"refresh":       nil,
+			"review":        nil,
+			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
+			"setEvery":      {{"every", pageControllerArgText}},
+			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setRepository": {{"repository", pageControllerArgText}},
+			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
+			"setZone":       {{"zone", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTemplatesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "closeFile":
+						controller.CloseFile()
+					case "install":
+						controller.Install(args.integer("review_version"))
+					case "openFile":
+						controller.OpenFile(args.integer("review_version"), args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setDay":
+						controller.SetDay(args.text("day"), args.bool("on"))
+					case "setDraftModel":
+						controller.SetDraftModel(args.integer("review_version"), args.text("model"))
+					case "setEvery":
+						controller.SetEvery(args.text("every"))
+					case "setHours":
+						controller.SetHours(int(args.integer("hours")))
+					case "setRepository":
+						controller.SetRepository(args.text("repository"))
+					case "setReviewer":
+						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTime":
+						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
+					case "setZone":
+						controller.SetZone(args.text("zone"))
 					}
 					return nil, nil
 				},
