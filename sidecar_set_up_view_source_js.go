@@ -36,7 +36,7 @@ func (self *sidecarSetUpPageHost) mayStart(ctx context.Context) (bool, error) {
 	return self.may, nil
 }
 
-func (self *sidecarSetUpPageHost) startNetwork(ctx context.Context) error {
+func (self *sidecarSetUpPageHost) startNetwork(ctx context.Context, keySha256 []byte) error {
 	local, _ := self.owner.backends()
 	if local == nil {
 		return sidecar.ErrSidecarClosed
@@ -52,4 +52,8 @@ func (self *sidecarSetUpPageHost) starterName(ctx context.Context, sidecarId str
 
 func (self *sidecarSetUpPageHost) presenceCheck() sidecar.SidecarPresenceCheck {
 	return self.check
+}
+
+func (self *sidecarSetUpPageHost) restoresExport() bool {
+	return true
 }

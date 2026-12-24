@@ -92,7 +92,7 @@ func (self *sidecarOtherDevicesPageSource) revoke(ctx context.Context, plan *Sid
 	ctx, cancel := context.WithTimeout(ctx, self.settings.RevokeTimeout)
 	defer cancel()
 	revocation, err := core.RevokeDevicePlan(ctx, sidecar.Id(plan.PlanId.id), keyIds, sidecar.SidecarActConfirmed, self.check)
-	return sidecarRevokeResultOf(sidecarRevokeOutcomeOf(revocation), err)
+	return sidecarRevokeResultOf(ctx, sidecarRevokeOutcomeOf(revocation), err)
 }
 
 // See sidecarOtherDevicesViewSource.

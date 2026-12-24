@@ -25,7 +25,8 @@ import (
 // function that answers a value and an error, and an error made in the middle of another function are for whoever writes
 // or reads them.
 func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
-	core := newTestSidecarWorld(t).open(t).Core()
+	local := newTestSidecarWorld(t).open(t)
+	core := local.Core()
 	keeping := map[string]func(err error) error{
 		"sidecarAgentInstructionsCoreError":  sidecarAgentInstructionsCoreError,
 		"sidecarAgentInstructionsWriteError": func(err error) error { return sidecarAgentInstructionsWriteError(err, true) },
@@ -43,10 +44,13 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarConnectedAppsChangeError":     func(err error) error { return sidecarConnectedAppsChangeError("", err) },
 		"sidecarConnectionsReadErr":           sidecarConnectionsReadErr,
 		"sidecarDisclosureAckError":           sidecarDisclosureAckError,
+		"sidecarGoAppsActErrorOf":             sidecarGoAppsActErrorOf,
+		"sidecarGoAppsReadErrorOf":            sidecarGoAppsReadErrorOf,
 		"sidecarHarnessLinkError":             sidecarHarnessLinkError,
 		"sidecarStorageRepositoriesReadError": func(err error) error { return sidecarStorageRepositoriesReadError(nil, err) },
 		"sidecarHarnessMemoryError":           sidecarHarnessMemoryError,
 		"sidecarHarnessWorkError":             sidecarHarnessWorkError,
+		"sidecarKeysLostDaemonErr":            sidecarKeysLostDaemonErr,
 		"sidecarLeftOpenReadError":            sidecarLeftOpenReadError,
 		"sidecarEnclaveRefusalOf":             sidecarEnclaveRefusalOf,
 		"sidecarFixedError":                   func(err error) error { return sidecarFixedError(errSidecarOtherDeviceUnavailable, err) },
@@ -56,6 +60,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarMailTeamReadErrorOf":          sidecarMailTeamReadErrorOf,
 		"sidecarMailTeamRefusalOf":            sidecarMailTeamRefusalOf,
 		"sidecarMailNotDone":                  sidecarMailNotDone,
+		"sidecarMailPartError":                func(err error) error { return sidecarMailPartError(local.ctx, err) },
 		"sidecarMailRemoteErr":                func(err error) error { return sidecarMailRemoteErr(err, "list") },
 		"sidecarMailStoreError":               sidecarMailStoreError,
 		"sidecarPersonalPlanActError":         sidecarPersonalPlanActError,
@@ -63,15 +68,25 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarPlanControlError":             sidecarPlanControlError,
 		"sidecarProgramsActed":                sidecarProgramsActed,
 		"sidecarProgramsReadError":            sidecarProgramsReadError,
+		"sidecarProviderKeyActError":          sidecarProviderKeyActError,
+		"sidecarProviderKeyDraftError":        sidecarProviderKeyDraftError,
+		"sidecarProviderKeysReadError":        sidecarProviderKeysReadError,
+		"sidecarRecoveryDaemonErr":            sidecarRecoveryDaemonErr,
 		"sidecarRemoteError":                  sidecarRemoteError,
 		"sidecarRemoteKnown":                  func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
 		"sidecarRemoteReviewError":            sidecarRemoteReviewError,
 		"sidecarSessionErrorOf":               sidecarSessionErrorOf,
 		"sidecarSetUpAppFailure":              sidecarSetUpAppFailure,
+		"sidecarSignOutError":                 sidecarSignOutError,
 		"sidecarStorageLocalErr":              sidecarStorageLocalErr,
 		"sidecarStoragePairingErr":            sidecarStoragePairingErr,
 		"sidecarSupportReadError":             sidecarSupportReadError,
+		"sidecarTeamAccessError":              sidecarTeamAccessError,
+		"sidecarTeamAskError":                 func(err error) error { return sidecarTeamAskError(err, SidecarTeamErrorUnknown) },
+		"sidecarTeamRulesError":               sidecarTeamRulesError,
 		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
+		"sidecarTuningError":                  sidecarTuningError,
+		"sidecarViewFailureOf":                func(err error) error { return sidecarViewFailureOf(local.ctx, err) },
 	}
 	const server = "the server failed, and no store of the person's"
 	others := map[string]string{

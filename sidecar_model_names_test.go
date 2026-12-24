@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -61,4 +61,17 @@ func TestSidecarModelShownNameOfAnEntry(t *testing.T) {
 	connect.AssertEqual(t, sidecarModelShownName(entry, ""), "Qwen4 Max")
 	entry = &sidecar.InferModelsEntry{Name: "harness/claude/claude-opus-5-5", Attached: &sidecar.AttachedModelChoice{Model: "Opus 5.5"}}
 	connect.AssertEqual(t, sidecarModelShownName(entry, ""), "Opus 5.5")
+}
+
+// The browser extension's program links no core, so the names' efforts are written twice.
+func TestSidecarModelEffortsAreTheCores(t *testing.T) {
+	efforts := []string{}
+	for _, effort := range []sidecar.InferEffort{
+		sidecar.InferEffortOff, sidecar.InferEffortMinimal, sidecar.InferEffortLow, sidecar.InferEffortMedium, sidecar.InferEffortHigh,
+		sidecar.InferEffortXhigh, sidecar.InferEffortMax,
+	} {
+		efforts = append(efforts, string(effort))
+	}
+	connect.AssertEqual(t, sidecarModelEfforts, efforts)
+	connect.AssertEqual(t, sidecarModelEffortMax, string(sidecar.InferEffortMax))
 }

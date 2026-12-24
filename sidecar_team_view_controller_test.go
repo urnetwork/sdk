@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -49,6 +50,7 @@ type testTeamSource struct {
 	readAt    time.Time
 	changed   map[int]func()
 	waiting   map[int]func(count int64)
+	checks    map[int]func(checking *SidecarTeamChecking)
 	nextId    int
 
 	factsCount   int
@@ -68,6 +70,14 @@ type testTeamSource struct {
 
 	chargesErr    error
 	setChargesErr error
+
+	// what the rules say of the members' own keys, none on a device that read none
+	ownKeysNow    *sidecarTeamOwnKeysNow
+	ownKeysReads  int
+	ownKeysSent   []bool
+	ownKeysErr    error
+	setOwnKeysErr error
+	rulesChanged  func()
 
 	ownsErr     error
 	deleteErr   error
@@ -103,6 +113,7 @@ func newTestTeamSource() *testTeamSource {
 		readAt:  time.Now(),
 		changed: map[int]func(){},
 		waiting: map[int]func(count int64){},
+		checks:  map[int]func(checking *SidecarTeamChecking){},
 	}
 }
 
@@ -129,6 +140,19 @@ func (self *testTeamSource) listenWaiting(waiting func(count int64)) Sub {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		delete(self.waiting, id)
+	})
+}
+
+func (self *testTeamSource) listenChecking(changed func(checking *SidecarTeamChecking)) Sub {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.nextId += 1
+	id := self.nextId
+	self.checks[id] = changed
+	return newSub(func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		delete(self.checks, id)
 	})
 }
 
@@ -284,6 +308,44 @@ func (self *testTeamSource) setCharges(ctx context.Context, memberId string, all
 	return allowed, nil
 }
 
+func (self *testTeamSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow, error) {
+	self.stateLock.Lock()
+	self.ownKeysReads += 1
+	now, err := self.ownKeysNow, self.ownKeysErr
+	self.stateLock.Unlock()
+	if heldErr := self.held(ctx); heldErr != nil {
+		return nil, heldErr
+	}
+	switch {
+	case err != nil:
+		return nil, err
+	case now == nil:
+		return &sidecarTeamOwnKeysNow{absent: true}, nil
+	}
+	return now, nil
+}
+
+func (self *testTeamSource) setOwnKeys(ctx context.Context, allowed bool) error {
+	self.set(func(source *testTeamSource) { source.ownKeysSent = append(source.ownKeysSent, allowed) })
+	if err := self.held(ctx); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.setOwnKeysErr != nil {
+		return self.setOwnKeysErr
+	}
+	self.ownKeysNow = &sidecarTeamOwnKeysNow{allowed: allowed, reason: self.ownKeysNow.reason}
+	return nil
+}
+
+func (self *testTeamSource) listenOwnKeys(changed func()) Sub {
+	self.set(func(source *testTeamSource) { source.rulesChanged = changed })
+	return newSub(func() {
+		self.set(func(source *testTeamSource) { source.rulesChanged = nil })
+	})
+}
+
 func (self *testTeamSource) deleteTeam(ctx context.Context, target sidecarTeamTarget) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -359,12 +421,12 @@ func testTeamRow(t *testing.T, snapshot *SidecarTeamSnapshot, id string) *Sideca
 func TestSidecarTeamViewShowsWhatTheRoleHas(t *testing.T) {
 	member := "people/devices people/waiting access/auth_keys"
 	for role, rows := range map[string]string{
-		SidecarTeamRoleOwner: "people/people people/devices people/waiting access/auth_keys access/oauth_clients " +
+		SidecarTeamRoleOwner: "people/people people/devices people/waiting access/auth_keys access/oauth_clients access/roles access/access_rules " +
+			"settings/identity_provider settings/custom_domain settings/audit_log settings/billing",
+		SidecarTeamRoleAdmin: "people/people people/devices people/waiting access/auth_keys access/oauth_clients access/roles access/access_rules " +
 			"settings/identity_provider settings/custom_domain settings/audit_log",
-		SidecarTeamRoleAdmin: "people/people people/devices people/waiting access/auth_keys access/oauth_clients " +
-			"settings/identity_provider settings/custom_domain settings/audit_log",
-		SidecarTeamRoleItAdmin:      member + " settings/audit_log",
-		SidecarTeamRoleBillingAdmin: member + " settings/audit_log",
+		SidecarTeamRoleItAdmin:      member + " access/roles access/access_rules settings/audit_log",
+		SidecarTeamRoleBillingAdmin: member + " access/roles access/access_rules settings/audit_log settings/billing",
 		SidecarTeamRoleMember:       member,
 	} {
 		t.Run(role, func(t *testing.T) {
@@ -564,6 +626,41 @@ func TestSidecarTeamViewAttention(t *testing.T) {
 		}
 		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowWaiting); !row.HasCount || row.Count != 0 {
 			t.Fatalf("the row says %+v", *row)
+		}
+	})
+}
+
+// While this device checks the network's log the page says how far it is, and looks at the role again at the end.
+func TestSidecarTeamViewTellsTheCheckOfTheLog(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		source.now.standing.roleSigned = false
+		view := openTestTeamView(t, ownerCtx, source)
+		tell := func(checking *SidecarTeamChecking) *SidecarTeamSnapshot {
+			source.stateLock.Lock()
+			told := slices.Collect(maps.Values(source.checks))
+			source.stateLock.Unlock()
+			if len(told) != 1 {
+				t.Fatalf("%d listeners", len(told))
+			}
+			told[0](checking)
+			sidecarViewSettle()
+			return view.GetSnapshot()
+		}
+		if snapshot := view.GetSnapshot(); snapshot.Checking != nil || snapshot.AddReasonId != SidecarTeamNotUnsigned {
+			t.Fatalf("before: %+v, %q", snapshot.Checking, snapshot.AddReasonId)
+		}
+		if snapshot := tell(&SidecarTeamChecking{DoneCount: 640, TotalCount: 10000}); snapshot.Checking == nil || snapshot.Checking.DoneCount != 640 || snapshot.Checking.TotalCount != 10000 ||
+			snapshot.AddReasonId != SidecarTeamNotUnsigned {
+			t.Fatalf("meanwhile: %+v, %q", snapshot.Checking, snapshot.AddReasonId)
+		}
+		source.stateLock.Lock()
+		facts := *source.now
+		facts.standing.roleSigned = true
+		source.now = &facts
+		source.stateLock.Unlock()
+		if snapshot := tell(nil); snapshot.Checking != nil || snapshot.AddReasonId != "" {
+			t.Fatalf("after: %+v, %q", snapshot.Checking, snapshot.AddReasonId)
 		}
 	})
 }
@@ -805,6 +902,17 @@ func TestSidecarTeamViewSwitchesNetwork(t *testing.T) {
 		switching := view.GetSnapshot().Switching
 		if len(source.switched) != 1 || switching == nil || switching.StateId != SidecarTeamStepDone || switching.ByJwt == "" {
 			t.Fatalf("%d sent, %+v", len(source.switched), switching)
+		}
+		// whoever stays after all can choose again
+		view.StayHere()
+		sidecarViewSettle()
+		if view.GetSnapshot().Switching != nil {
+			t.Fatal("the sign-in is kept though the person stays")
+		}
+		view.SwitchNetwork(testTeamOtherId)
+		sidecarViewSettle()
+		if switching := view.GetSnapshot().Switching; len(source.switched) != 2 || switching == nil || switching.ByJwt == "" {
+			t.Fatalf("chosen again: %d sent, %+v", len(source.switched), switching)
 		}
 		view.Stop()
 		if view.GetSnapshot().Switching != nil {

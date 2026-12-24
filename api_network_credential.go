@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
@@ -201,6 +202,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/team-delete":         apiRouteAccessNetwork,
 	"GET /network/members":              apiRouteAccessNetwork,
 	"POST /network/member-invite":       apiRouteAccessNetwork,
+	"GET /network/member-invite-joins":  apiRouteAccessNetwork,
 	"POST /network/member-remove":       apiRouteAccessNetwork,
 	"POST /network/idp":                 apiRouteAccessNetwork,
 	"POST /network/domain-add":          apiRouteAccessNetwork,
@@ -208,6 +210,11 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/domain-remove":       apiRouteAccessNetwork,
 	"POST /network/scim-token":          apiRouteAccessNetwork,
 	"GET /network/scim-changes":         apiRouteAccessNetwork,
+	"GET /network/team-charges":         apiRouteAccessNetwork,
+	"POST /network/team-charges":        apiRouteAccessNetwork,
+	"POST /mail/disable":                apiRouteAccessNetwork,
+	"GET /oauth/applications":           apiRouteAccessNetwork,
+	"POST /oauth/application-revoke":    apiRouteAccessNetwork,
 	"GET /network/oauth-clients":        apiRouteAccessNetwork,
 	"POST /network/oauth-clients":       apiRouteAccessNetwork,
 	"POST /network/oauth-client-revoke": apiRouteAccessNetwork,
@@ -254,8 +261,11 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /abuse/appeal": apiRouteAccessNetwork,
 	// the network's usage and a team's checkout (§20.14). A device reads its
 	// network's limits at GET /sidecar/limits with its client token
-	"GET /network/usage":          apiRouteAccessNetwork,
-	"POST /network/team-checkout": apiRouteAccessNetwork,
+	"GET /network/usage":             apiRouteAccessNetwork,
+	"POST /network/team-checkout":    apiRouteAccessNetwork,
+	"GET /network/team-billing":      apiRouteAccessNetwork,
+	"POST /network/team-seats-quote": apiRouteAccessNetwork,
+	"POST /network/team-seats":       apiRouteAccessNetwork,
 	// Both choices for the Team launch notice require the network credential.
 	"POST /team-launch/notice": apiRouteAccessNetwork,
 }
@@ -268,7 +278,7 @@ type apiAdminRoutePattern struct {
 
 // the admin routes with a path parameter, matched the way the server's router
 // matches a route (an anchored regexp)
-var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
+var apiAdminRoutePatterns = sync.OnceValue(func() []apiAdminRoutePattern {
 	patterns := []apiAdminRoutePattern{}
 	for route, access := range apiAdminRouteAccess {
 		method, pattern, _ := strings.Cut(route, " ")
@@ -282,7 +292,7 @@ var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
 		})
 	}
 	return patterns
-}()
+})
 
 // apiSessionRenewingRoutes carry the network credential when the API holds
 // one, and no credential otherwise: never the device's client token. The
@@ -299,7 +309,7 @@ func apiRouteAccessFor(method string, path string) apiRouteAccess {
 	if access, ok := apiAdminRouteAccess[method+" "+path]; ok {
 		return access
 	}
-	for _, route := range apiAdminRoutePatterns {
+	for _, route := range apiAdminRoutePatterns() {
 		if route.method == method && route.pattern.MatchString(path) {
 			return route.access
 		}

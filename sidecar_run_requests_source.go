@@ -143,6 +143,11 @@ var sidecarRunRequestChoices = map[sidecar.HarnessUiPurpose]map[string]string{
 		sidecar.PlanLimitPaid:  SidecarRunChoicePaidModel,
 	},
 	sidecar.HarnessUiPurposePaidModel: {},
+	sidecar.HarnessUiPurposeProviderKey: {
+		sidecar.HarnessFailureRetry: SidecarRunChoiceRetry,
+		sidecar.HarnessFailureLocal: SidecarRunChoiceLocalModel,
+		sidecar.PlanLimitPaid:       SidecarRunChoicePaidModel,
+	},
 	sidecar.HarnessUiPurposePlanReview: {
 		sidecar.HarnessPlanGo:    SidecarRunChoiceGo,
 		sidecar.HarnessPlanSteer: SidecarRunChoiceSteer,
@@ -166,6 +171,14 @@ func sidecarRunRequestReviewOf(request *sidecar.HarnessUiRequest) *SidecarDelive
 		return nil
 	}
 	return newSidecarDeliveryQuestion(newSidecarJsonObject(encoded))
+}
+
+// A question's message without what MaybeCharged says already, in the person's language.
+func sidecarMessageBesideCharge(message string, maybeCharged bool) string {
+	if !maybeCharged {
+		return message
+	}
+	return strings.TrimSpace(strings.TrimSuffix(message, sidecar.HarnessUiMaybeChargedText))
 }
 
 // A request as a view holds it, nil for one that no view can answer.
@@ -209,9 +222,17 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.code = string(facts.Code)
 	asked.reason = sidecarSessionLine(facts.Reason)
 	asked.buyer = sidecarSessionLine(facts.Buyer)
+	asked.maybeCharged = facts.MaybeCharged
+	asked.message = sidecarAskedText(sidecarMessageBesideCharge(request.Message, facts.MaybeCharged))
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
 	asked.planRevision = int64(facts.PlanRevision)
+	if request.Purpose == sidecar.HarnessUiPurposeProviderKey {
+		if slug, modelId, isCut := strings.Cut(facts.Model, "-"); isCut && modelId != "" && sidecar.ProviderKeySlug(slug) {
+			asked.providerKey = slug
+		}
+		asked.ProviderText = facts.ProviderText
+	}
 	if question := sidecarRunRequestReviewOf(request); question != nil {
 		choices = sidecarRunReviewChoices
 		asked.purpose = SidecarRunPurposeDeliveryReview

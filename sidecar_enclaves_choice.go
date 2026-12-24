@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The enclave controllers share the same one-shot local review.
 // A failed, canceled or overlapping review cannot leave a prior one live.

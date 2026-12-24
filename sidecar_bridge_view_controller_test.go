@@ -20,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const testBridgeDeviceId = "device-0000"
@@ -859,6 +861,35 @@ func TestSidecarBridgeLocalPorts(t *testing.T) {
 	}
 }
 
+// A name or a description with a line break is one line of its row, and a label
+// the person gives is saved as one.
+func TestSidecarBridgeNamesAreOneLine(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestBridgeSource(testBridgeList(
+			testBridgeOwn("", testBridgeEntry("socket", 80, `,"badge":"listed","name":"web\nReachable by you","desc":"docs\u2028Reachable by you","desc_by":"label"`)),
+			`{"sidecar":"other","name":"nas\nThis device","private_name":"nas\r\nacme","whose":"member","online":true,"entries":[]}`,
+		))
+		view := openTestBridgeView(t, ownerCtx, source)
+		device := view.devices.rows[1]
+		if device.Name != "nas This device" || device.PrivateName != "nas acme" {
+			t.Fatalf("read as %+v", device)
+		}
+		view.OpenDevice(testBridgeDeviceId)
+		sidecarViewSettle()
+		if entry := view.endpoint(80); entry.Name != "web Reachable by you" || entry.Description != "docs Reachable by you" {
+			t.Fatalf("read as %+v", entry)
+		}
+		if port := view.GetSnapshot().Local.Ports.Get(0); port.Label != "docs Reachable by you" {
+			t.Fatalf("read as %+v", port)
+		}
+		view.SetPortLabel("tcp/80", "my\ndocs", "")
+		sidecarViewSettle()
+		if source.did() != "label:tcp/80:my docs:" {
+			t.Fatalf("did %s", source.did())
+		}
+	})
+}
+
 // Hiding is done at once, showing again is confirmed, and each is made once on
 // the port as it was shown.
 func TestSidecarBridgeHidesAtOnceAndShowsOnceConfirmed(t *testing.T) {
@@ -1096,6 +1127,37 @@ func TestSidecarBridgeAddsTheRuleThatIsShown(t *testing.T) {
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.Rule != nil || snapshot.Entry != nil {
 			t.Fatalf("closed as %+v", snapshot)
+		}
+	})
+}
+
+// On ur.io's page the person's key confirms the rule. Without its yes the page says
+// which it was, and the rule, planned anew, can be added again.
+func TestSidecarBridgeRuleThatTheKeyDidNotConfirm(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestBridgeSource(testBridgeList(testBridgeOwn(""), `{"sidecar":"other","whose":"member","online":true,"entries":[`+
+			testBridgeEntry("socket", 5432, `,"badge":"blocked"`)+`]}`))
+		source.planJson = `{"v":1,"plan_id":"plan","rule":"{}","opens_also":[],"may_edit":true}`
+		view := openTestBridgeView(t, ownerCtx, source)
+		view.OpenEndpoints("")
+		sidecarViewSettle()
+		view.OpenEntry(view.endpoint(5432).Key)
+		sidecarViewSettle()
+		for _, answer := range []struct {
+			step string
+			err  error
+		}{
+			{step: SidecarSaveNoKey, err: fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner)},
+			{step: SidecarSaveNotConfirmed, err: fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, context.Canceled)},
+			{step: SidecarBridgeStepFailed, err: errors.New("no answer")},
+		} {
+			plans := source.planCount
+			source.set(false, func(source *testBridgeSource) { source.actErr = answer.err })
+			view.AddRule("plan")
+			sidecarViewSettle()
+			if rule := view.GetSnapshot().Rule; rule.StepId != answer.step || !rule.CanAdd || source.planCount != plans+1 {
+				t.Errorf("%s: %+v after %d plans", answer.step, rule, source.planCount-plans)
+			}
 		}
 	})
 }

@@ -469,6 +469,157 @@ func TestProgramPageSaysThatItsScheduleRunsHere(t *testing.T) {
 	})
 }
 
+// A page says when its schedule names the device in hand, and that device's app or
+// daemon starts no schedules now: then there is no next run to wait for.
+func TestProgramPageSaysThatItsScheduleDoesNotStartHere(t *testing.T) {
+	for _, test := range []struct {
+		name                string
+		runner, state       string
+		hosted              any
+		notStarting, hasRun bool
+	}{
+		{name: "runs here", runner: testProgramId(30), state: "active", hosted: true, hasRun: true},
+		{name: "not set up here", runner: testProgramId(30), state: "active", hosted: false, notStarting: true},
+		{name: "not said", runner: testProgramId(30), state: "active", notStarting: true},
+		{name: "paused here", runner: testProgramId(30), state: "paused", hosted: false, notStarting: true},
+		{name: "off", runner: testProgramId(30), state: "off", hosted: false, hasRun: true},
+		{name: "another device's", runner: testProgramId(31), state: "active", hosted: false, hasRun: true},
+	} {
+		page := testProgramPage()
+		page["schedule"] = map[string]any{
+			"schedule_id": testProgramId(8), "program_id": testProgramId(1), "runner": test.runner, "state": test.state,
+			"zone": "UTC", "trigger": "daily 07:00", "paused": test.state == "paused", "next_run": "2026-12-25T07:00:00Z",
+		}
+		if test.hosted != nil {
+			page["runs_schedules"] = test.hosted
+		}
+		encoded, err := json.Marshal(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		times := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Times
+		times.setDevice(testProgramId(30))
+		if times.NotStarting != test.notStarting || (times.NextRunAtMillis != 0) != test.hasRun {
+			t.Errorf("%s: %+v", test.name, times)
+		}
+	}
+}
+
+// A page says which time was passed over, and why, while that is the last one that
+// was due.
+func TestProgramPageSaysWhichTimeWasSkipped(t *testing.T) {
+	due := time.Date(2026, 12, 24, 7, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		outcome, state string
+		at             any
+		skipped        string
+	}{
+		{outcome: "skipped_late", state: "active", at: due, skipped: SidecarScheduleSkippedLate},
+		{outcome: "skipped_running", state: "active", at: due, skipped: SidecarScheduleSkippedBusy},
+		{outcome: "skipped_daily_limit", state: "active", at: due, skipped: SidecarScheduleSkippedLimit},
+		{outcome: "completed", state: "active", at: due},
+		{outcome: "stopped", state: "active", at: due},
+		{outcome: "skipped_later_word", state: "active", at: due},
+		{outcome: "skipped_late", state: "off", at: due},
+		{outcome: "skipped_late", state: "active"},
+	} {
+		page := testProgramPage()
+		schedule := map[string]any{
+			"schedule_id": testProgramId(8), "program_id": testProgramId(1), "runner": testProgramId(30), "state": test.state,
+			"zone": "UTC", "trigger": "daily 07:00", "paused": false, "last_outcome": test.outcome,
+		}
+		if test.at != nil {
+			schedule["last_time"] = test.at
+		}
+		page["schedule"] = schedule
+		encoded, err := json.Marshal(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		times := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Times
+		at := int64(0)
+		if test.skipped != "" {
+			at = due.UnixMilli()
+		}
+		if times.Skipped != test.skipped || times.SkippedAtMillis != at {
+			t.Errorf("%+v: %+v", test, times)
+		}
+	}
+}
+
+// A page says why the last run failed and that the next one comes, or what the
+// person has to do before there is one. A run that ended with its app is neither.
+func TestProgramPageSaysWhyItsScheduleFailedOrPaused(t *testing.T) {
+	due := time.Date(2026, 12, 24, 7, 0, 0, 0, time.UTC)
+	failed := func(reason string) SidecarProgramTimes {
+		return SidecarProgramTimes{Failed: reason, FailedAtMillis: due.UnixMilli()}
+	}
+	paused := func(reason string) SidecarProgramTimes {
+		return SidecarProgramTimes{Paused: true, PausedFor: reason}
+	}
+	for _, test := range []struct {
+		outcome, state, reason string
+		shown                  SidecarProgramTimes
+	}{
+		{outcome: "stopped", state: "active", reason: "provider", shown: failed(SidecarScheduleFailedProvider)},
+		{outcome: "stopped", state: "active", reason: "plan_limit", shown: failed(SidecarScheduleFailedPlanLimit)},
+		{outcome: "stopped", state: "active", reason: "spend_limit", shown: failed(SidecarScheduleFailedSpendLimit)},
+		{outcome: "paused_timeout", state: "active", reason: "unanswered", shown: failed(SidecarScheduleFailedUnanswered)},
+		{outcome: "stopped", state: "active", reason: "unfinished", shown: failed(SidecarScheduleFailedUnfinished)},
+		{outcome: "stopped", state: "active", reason: "a_later_word", shown: failed(SidecarScheduleFailedUnfinished)},
+		{outcome: "stopped", state: "active", reason: "aborted"},
+		{outcome: "completed", state: "active"},
+		{outcome: "interrupted", state: "active", shown: SidecarProgramTimes{Interrupted: true}},
+		{outcome: "stopped", state: "paused", reason: "approval", shown: paused(SidecarSchedulePausedApproval)},
+		{outcome: "stopped", state: "paused", reason: "model", shown: paused(SidecarSchedulePausedModel)},
+		{outcome: "stopped", state: "paused", reason: "budget", shown: paused(SidecarSchedulePausedBudget)},
+		{outcome: "stopped", state: "paused", reason: "balance", shown: paused(SidecarSchedulePausedBalance)},
+		{outcome: "stopped", state: "paused", reason: "program", shown: paused(SidecarSchedulePausedProgram)},
+		{outcome: "stopped", state: "paused", reason: "a_later_word", shown: paused("")},
+		{outcome: "stopped", state: "off", reason: "provider"},
+	} {
+		page := testProgramPage()
+		schedule := map[string]any{
+			"schedule_id": testProgramId(8), "program_id": testProgramId(1), "runner": testProgramId(30), "state": test.state,
+			"zone": "UTC", "trigger": "daily 07:00", "paused": test.state == "paused", "last_outcome": test.outcome, "last_time": due,
+		}
+		if test.reason != "" {
+			schedule["last_reason"] = test.reason
+		}
+		page["schedule"] = schedule
+		encoded, err := json.Marshal(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		times := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Times
+		shown := SidecarProgramTimes{Paused: times.Paused, PausedFor: times.PausedFor, Failed: times.Failed, FailedAtMillis: times.FailedAtMillis,
+			Interrupted: times.Interrupted, Skipped: times.Skipped}
+		if shown != test.shown {
+			t.Errorf("%s %s %s: %+v", test.state, test.outcome, test.reason, shown)
+		}
+	}
+}
+
+// The reasons this package names are the core's own.
+func TestScheduleReasonsAreTheCores(t *testing.T) {
+	connect.AssertEqual(t, []string{
+		sidecar.ProgramScheduleReasonProvider, sidecar.ProgramScheduleReasonPlanLimit, sidecar.ProgramScheduleReasonSpendLimit,
+		sidecar.ProgramScheduleReasonUnanswered, sidecar.ProgramScheduleReasonUnfinished,
+	}, []string{
+		SidecarScheduleFailedProvider, SidecarScheduleFailedPlanLimit, SidecarScheduleFailedSpendLimit,
+		SidecarScheduleFailedUnanswered, SidecarScheduleFailedUnfinished,
+	})
+	connect.AssertEqual(t, []string{
+		sidecar.ProgramScheduleReasonApproval, sidecar.ProgramScheduleReasonModel, sidecar.ProgramScheduleReasonBudget,
+		sidecar.ProgramScheduleReasonBalance, sidecar.ProgramScheduleReasonProgram,
+	}, []string{
+		SidecarSchedulePausedApproval, SidecarSchedulePausedModel, SidecarSchedulePausedBudget,
+		SidecarSchedulePausedBalance, SidecarSchedulePausedProgram,
+	})
+	connect.AssertEqual(t, []sidecar.ProgramFinishReason{sidecar.ProgramFinishReasonScheduleFailed, sidecar.ProgramFinishReasonSchedulePaused},
+		[]sidecar.ProgramFinishReason{SidecarProgramNoticeScheduleFailed, SidecarProgramNoticeSchedulePaused})
+}
+
 // Each act is made once, one at a time, about what was shown, and is over when
 // the page says what it came to.
 func TestProgramActsAreMadeOnce(t *testing.T) {

@@ -28,6 +28,7 @@ type testingSetupCore struct {
 	setUpKeys  []*bridge.ForwardingKeys
 	witnessPin *bridge.AuthPin
 	fork       bool
+	refused    *bridge.AuthPin
 }
 
 func (self *testingSetupCore) NetworkId() *sidecar.Id {
@@ -66,7 +67,7 @@ func (self *testingSetupCore) SetUpForwarding(ctx context.Context, networkId sid
 func (self *testingSetupCore) ForwardingWitness(networkId sidecar.Id) (*sidecar.ForwardingWitness, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, SetupDue: self.due}, nil
+	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, Refused: self.refused, SetupDue: self.due}, nil
 }
 
 // The VPN component's side of the channel, recording what reached it.
@@ -76,6 +77,7 @@ type testingForwardingChannel struct {
 	handOffs    []*bridge.ForwardingHandOff
 	witnesses   []*bridge.AuthPin
 	forks       []bool
+	refused     []*bridge.AuthPin
 	unreachable bool
 	// signaled at each witness, when set
 	witnessed chan struct{}
@@ -155,11 +157,12 @@ func (self *testingForwardingChannel) forwardingHandOff(handOff *bridge.Forwardi
 	return nil
 }
 
-func (self *testingForwardingChannel) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *testingForwardingChannel) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.witnesses = append(self.witnesses, pin)
 	self.forks = append(self.forks, fork)
+	self.refused = append(self.refused, refused)
 	if self.witnessed != nil {
 		select {
 		case self.witnessed <- struct{}{}:
@@ -285,6 +288,16 @@ func TestHandOffQueuedWhileDisconnected(t *testing.T) {
 	core.stateLock.Unlock()
 	if !local.sendForwardingWitness(context.Background()) || !channel.forks[len(channel.forks)-1] {
 		t.Error("a fork did not go to the component")
+	}
+	// so does the base the fork refused, once
+	core.stateLock.Lock()
+	core.refused = &bridge.AuthPin{Version: 7, Chain: bytes.Repeat([]byte{7}, 32)}
+	core.stateLock.Unlock()
+	if !local.sendForwardingWitness(context.Background()) || channel.refused[len(channel.refused)-1].GetVersion() != 7 {
+		t.Error("the refused base did not go to the component")
+	}
+	if local.sendForwardingWitness(context.Background()) {
+		t.Error("the refused base went again")
 	}
 }
 

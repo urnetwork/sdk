@@ -39,7 +39,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -63,7 +62,7 @@ const (
 )
 
 // What one segment of a record's name may be: lowercase letters, digits and dashes, starting with a letter or digit.
-var deviceForwardSegmentPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,127}$`)
+var deviceForwardSegmentPattern = &lazyRegexp{expression: `^[a-z0-9][a-z0-9-]{0,127}$`}
 
 type deviceForwardFileOps struct {
 	open      func(string) (*os.File, error)

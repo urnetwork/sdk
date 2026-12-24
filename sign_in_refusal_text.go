@@ -21,15 +21,14 @@ package sdk
 // Go's error or a raw response body.
 
 import (
-	"regexp"
 	"strings"
 )
 
 // a single token: letters, digits and the punctuation of protocol codes
-var signInRefusalCodePattern = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+var signInRefusalCodePattern = &lazyRegexp{expression: `^[A-Za-z0-9_.:/-]+$`}
 
 // an HTTP status in front of the words
-var signInRefusalStatusPattern = regexp.MustCompile(`^[1-5][0-9][0-9] +`)
+var signInRefusalStatusPattern = &lazyRegexp{expression: `^[1-5][0-9][0-9] +`}
 
 // The words a sign-in screen shows for a failed sign-in call, on every app and
 // every path: the email-first discovery, password, code, recovery phrase,

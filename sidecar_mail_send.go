@@ -546,7 +546,7 @@ func (self *sidecarMailCoreBackend) sendResult(ctx context.Context, sendId sidec
 // app, so no run and no agent (§16.6's spend step 1).
 func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
 	args := &sidecar.MailSendArgs{
-		From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, DraftId: draft.filesId(), Files: draft.files,
+		From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
 	}
 	if draft.To != nil {
 		args.To = draft.To.getAll()
@@ -574,15 +574,16 @@ const (
 // mail.check_send's and mail.send's params, as the daemon reads them strictly (sidecar.DaemonMailDraftParams): the
 // draft's fields, its body as the text, and the pairing's network.
 type sidecarControlMailDraftParams struct {
-	Network    string   `json:"network,omitempty"`
-	From       string   `json:"from"`
-	To         []string `json:"to,omitempty"`
-	Cc         []string `json:"cc,omitempty"`
-	Bcc        []string `json:"bcc,omitempty"`
-	Subject    string   `json:"subject,omitempty"`
-	Text       string   `json:"text,omitempty"`
-	InReplyTo  string   `json:"in_reply_to,omitempty"`
-	References []string `json:"references,omitempty"`
+	Network      string   `json:"network,omitempty"`
+	From         string   `json:"from"`
+	To           []string `json:"to,omitempty"`
+	Cc           []string `json:"cc,omitempty"`
+	Bcc          []string `json:"bcc,omitempty"`
+	Subject      string   `json:"subject,omitempty"`
+	Text         string   `json:"text,omitempty"`
+	InReplyTo    string   `json:"in_reply_to,omitempty"`
+	References   []string `json:"references,omitempty"`
+	ReplySubject string   `json:"reply_subject,omitempty"`
 
 	DraftId *sidecar.Id              `json:"draft_id,omitempty"`
 	Files   []*sidecar.MailDraftFile `json:"files,omitempty"`
@@ -590,7 +591,7 @@ type sidecarControlMailDraftParams struct {
 
 // The params of draft on network.
 func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarControlMailDraftParams {
-	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo}
+	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
 	if draftId := draft.filesId(); 0 < len(draft.files) {
 		params.DraftId, params.Files = &draftId, draft.files
 	}

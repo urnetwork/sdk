@@ -760,12 +760,12 @@ func TestSendCoreBackendTakesTheDraftWhole(t *testing.T) {
 	draft.To.Add("a@chunking.example")
 	draft.To.Add("b@plain.example")
 	draft.Bcc.Add("c@hidden.example")
-	draft.InReplyTo, draft.References = "b@x.example", NewStringList()
+	draft.InReplyTo, draft.References, draft.ReplySubject = "b@x.example", NewStringList(), "Dinner"
 	draft.References.Add("a@x.example")
 	args := sidecarMailSendArgsOf(draft)
 	if args.From != draft.From || !slices.Equal(args.To, []string{"a@chunking.example", "b@plain.example"}) || args.Cc != nil ||
 		!slices.Equal(args.Bcc, []string{"c@hidden.example"}) || args.Subject != "Plans" || args.Text != "Dinner at eight." || args.Action.RunId != nil ||
-		args.InReplyTo != "b@x.example" || !slices.Equal(args.References, []string{"a@x.example"}) {
+		args.InReplyTo != "b@x.example" || args.ReplySubject != "Dinner" || !slices.Equal(args.References, []string{"a@x.example"}) {
 		t.Errorf("the core takes %+v", args)
 	}
 }
@@ -965,7 +965,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	draft.To.Add("a@x.example")
 	draft.Cc.Add("b@y.example")
 	draft.Bcc.Add("c@z.example")
-	draft.InReplyTo, draft.References = "b@x.example", NewStringList()
+	draft.InReplyTo, draft.References, draft.ReplySubject = "b@x.example", NewStringList(), "Dinner"
 	draft.References.Add("a@x.example")
 	encoded, err := json.Marshal(sidecarControlMailDraftOf("a-network", draft))
 	if err != nil {
@@ -980,7 +980,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	if daemonDraft.Network != "a-network" || daemonDraft.From != draft.From || !slices.Equal(daemonDraft.To, []string{"a@x.example"}) ||
 		!slices.Equal(daemonDraft.Cc, []string{"b@y.example"}) || !slices.Equal(daemonDraft.Bcc, []string{"c@z.example"}) ||
 		daemonDraft.Subject != draft.Subject || daemonDraft.Text != draft.Body ||
-		daemonDraft.InReplyTo != "b@x.example" || !slices.Equal(daemonDraft.References, []string{"a@x.example"}) {
+		daemonDraft.InReplyTo != "b@x.example" || daemonDraft.ReplySubject != "Dinner" || !slices.Equal(daemonDraft.References, []string{"a@x.example"}) {
 		t.Errorf("the draft reached the daemon as %+v", daemonDraft)
 	}
 	if bare, err := json.Marshal(sidecarControlMailDraftOf("", &SidecarDraft{From: "ann@acme.root.example"})); err != nil || string(bare) != `{"from":"ann@acme.root.example"}` {
@@ -1031,9 +1031,9 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	}
 }
 
-// A root daemon on socketPath hosting core as networkId's Sidecar, status answering online for it, and the send
+// A root daemon on socketPath hosting core, status answering online for it, and the send
 // methods over backends registered as ur daemon registers them; stopped at the test's end.
-func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Sidecar, networkId sidecar.Id, backends *sidecar.DaemonMailSendBackends) {
+func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Sidecar, backends *sidecar.DaemonMailSendBackends) {
 	t.Helper()
 	stateDirectory, err := os.MkdirTemp("", "ur")
 	if err != nil {
@@ -1047,11 +1047,13 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 		Local:          sidecar.DefaultSidecarSettings().LocalSettings,
 		Version:        testRemoteDaemonVersion,
 		Log:            sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	sidecarId := sidecar.NewId()
+	identity := core.Identity()
 	if err := daemon.RegisterMethod(&sidecar.DaemonMethod{Name: sidecarControlMethodStatus, Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
 		return map[string]any{
 			"instance":   "default",
@@ -1059,8 +1061,8 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 			"generation": 1,
 			"key_store":  "keychain",
 			"networks": []map[string]any{{
-				"network_id": networkId,
-				"sidecar_id": sidecarId,
+				"network_id": identity.NetworkId,
+				"sidecar_id": identity.SidecarId,
 				"state":      "online",
 				"generation": 1,
 			}},
@@ -1073,7 +1075,7 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 			t.Fatal(err)
 		}
 	}
-	if err := daemon.AddSidecar(networkId, core); err != nil {
+	if err := daemon.AddSidecar(identity.NetworkId, core); err != nil {
 		t.Fatal(err)
 	}
 	ran := make(chan error, 1)
@@ -1167,13 +1169,11 @@ func (self *testMailSendDaemonBackends) drafts() ([]*sidecar.MailSendArgs, []*si
 	return slices.Clone(self.checked), slices.Clone(self.sent)
 }
 
-// A local Sidecar of a world of its own, for a daemon to host, closed after everything the test started.
+// An enrolled Sidecar for a daemon to host: without a network it knows no runs, and the daemon then takes the test's own
+// process for an agent's, which sends no mail.
 func testMailSendHostedCore(t *testing.T) *sidecar.Sidecar {
 	t.Helper()
-	world := newTestSidecarWorld(t)
-	local := world.open(t)
-	t.Cleanup(func() { world.close(t, local) })
-	return local.Core()
+	return newTestEnrolledSidecar(t).Core()
 }
 
 // End to end over the root's daemon on scripted backends: CheckSend reads a draft's domains and GetSendResult a known
@@ -1189,7 +1189,7 @@ func TestMailSendRemoteOverTheRootDaemon(t *testing.T) {
 		held:       true,
 	}
 	socketPath := testRemoteSocketPath(t)
-	startTestMailSendDaemon(t, socketPath, core, sidecar.NewId(), scripted.backends())
+	startTestMailSendDaemon(t, socketPath, core, scripted.backends())
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	mail := remote.GetMail()
 	if mail == nil {
@@ -1281,7 +1281,7 @@ func TestMailSendRemoteOverTheRootDaemon(t *testing.T) {
 func TestMailSendRemoteUnavailableOverTheRootDaemon(t *testing.T) {
 	core := testMailSendHostedCore(t)
 	socketPath := testRemoteSocketPath(t)
-	startTestMailSendDaemon(t, socketPath, core, sidecar.NewId(), nil)
+	startTestMailSendDaemon(t, socketPath, core, nil)
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	mail := remote.GetMail()
 
@@ -1420,6 +1420,10 @@ func TestMailRemoteRefusalCodes(t *testing.T) {
 		{refusal: failed(fmt.Errorf("%w: a message needs a From and a recipient", sidecar.ErrMailSendInvalid)), code: sidecarMailCodeInvalid},
 		{refusal: failed(sidecar.ErrMailNoMailbox), code: sidecarMailCodeNoMailbox},
 		{refusal: failed(sidecar.ErrMailVaultNotConsented), code: sidecarMailCodeNotConsented},
+		{refusal: failed(sidecar.ErrMailConfigNoGrant), code: SidecarMailErrorNotAllowed},
+		{refusal: failed(sidecar.ErrMailConfigUnseated), code: sidecarMailCodeUnavailable},
+		{refusal: failed(fmt.Errorf("%w: %w", sidecar.ErrMailBegunElsewhere, sidecar.ErrMailConfigUnseated)), code: SidecarMailErrorBegunElsewhere},
+		{refusal: failed(sidecar.ErrMailNotUnfinished), code: SidecarMailErrorRecordsChanged},
 		{refusal: failed(fmt.Errorf("%w: %w", sidecar.ErrSidecarEffectNotDone, sidecar.ErrMailSendFromRefused)), code: sidecarMailCodeRefused},
 		{refusal: failed(fmt.Errorf("%w: approval x", sidecar.ErrApprovalDenied)), code: sidecarMailCodeRefused},
 		{refusal: failed(errors.New("synthetic refusal")), code: sidecarMailCodeRefused},

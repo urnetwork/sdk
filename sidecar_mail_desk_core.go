@@ -489,7 +489,7 @@ func (self *sidecarMailOwnerSource) readSentFile(ctx context.Context, id string,
 
 func sidecarDeskMessageOf(read *sidecar.MailInboxRead) *sidecarDeskMessage {
 	message := &sidecarDeskMessage{
-		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail && sidecarMailUnsubscribes, text: read.Text,
+		mail: sidecarDeskMailOf(&read.MailInboxMessage), listMail: read.ListMail, text: read.Text,
 		labelStatement: read.TlsStatement, replyFrom: read.ReplyFrom,
 	}
 	for _, header := range read.Headers {
@@ -554,6 +554,9 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 			own.indexer = SidecarMailIndexerStanding
 		case status.MailIndexerKnown:
 			own.indexer = SidecarMailIndexerNone
+		}
+		if trash := status.Trash; trash != nil {
+			own.trash = &sidecarDeskTrash{left: trash.Left, sinceMillis: trash.SinceTimeMillis, unerasedCount: trash.UnerasedCount}
 		}
 		return own, nil
 	})
@@ -661,16 +664,7 @@ func sidecarMailRefusalOf(err error) error {
 	if errors.As(err, &readError) {
 		return &sidecarMailRefusal{code: readError.id, cause: err}
 	}
-	var refusal *sidecarControlError
-	return &sidecarMailRefusal{
-		code:  sidecarMailCodeOf(err),
-		cause: err,
-		// it was asked, and no answer came
-		unknown: errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
-			errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
-			errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
-			errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout,
-	}
+	return &sidecarMailRefusal{code: sidecarMailCodeOf(err), cause: err, unknown: sidecarMailMayBeDone(err)}
 }
 
 func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
@@ -736,7 +730,7 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 			createdMillis: site.CreatedMillis, updatedMillis: site.UpdatedMillis, burned: site.State == sidecarDeskCategoryBurned,
 		}
 	}
-	book := &sidecarDeskBook{coverage: state.Coverage, noTools: !sidecarMailHasTools, secretsBlocked: sidecarMailSecretsBlocked}
+	book := &sidecarDeskBook{coverage: state.Coverage, domainsInApp: sidecarMailDomainsInApp, secretsBlocked: sidecarMailSecretsBlocked}
 	if place := state.Place; place != nil {
 		book.place = &sidecarDeskPlace{
 			mode: place.Mode, receiver: place.Receiver, receiverClientId: idText(place.ReceiverClientId),

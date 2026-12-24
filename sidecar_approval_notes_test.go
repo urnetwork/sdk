@@ -196,6 +196,32 @@ func TestSidecarApprovalPageLines(t *testing.T) {
 	}
 }
 
+// What the person can do in place of approving is said where this device takes no approval, and nowhere else.
+func TestSidecarApprovalPageInstead(t *testing.T) {
+	item := testApprovalRequest("send one")
+	item.Page = sidecarApprovalPageOf(&sidecar.ApprovalPage{Instead: &sidecar.ApprovalNote{Id: sidecar.ApprovalNoteInsteadGitList, Text: "add it\u202e yourself"}}, nil)
+	card := sidecarApprovalCardOf(item, nil)
+	state := &sidecarApprovalsViewState{open: card}
+	entry := &sidecarAgentApprovalEntry{card: &sidecarAgentApprovalCard{sidecarApprovalCard: card}}
+	if detail := state.detail(); !detail.OffersApprove || detail.Instead != nil || entry.shown().Detail.Instead != nil {
+		t.Errorf("beside Approve: %+v", detail.Instead)
+	}
+	card.detail.CanApprove = false
+	for range 2 {
+		for _, detail := range []*SidecarApprovalDetail{state.detail(), entry.shown().Detail} {
+			if detail.Instead == nil || detail.Instead.Id != SidecarApprovalNoteInsteadGitList || detail.Instead.Text != "add it yourself" {
+				t.Fatalf("in place of Approve: %+v", detail.Instead)
+			}
+			detail.Instead.Text = "written by the app"
+		}
+	}
+	card = sidecarApprovalCardOf(testApprovalRequest("send one"), nil)
+	card.detail.CanApprove = false
+	if detail := (&sidecarApprovalsViewState{open: card}).detail(); detail.Instead != nil {
+		t.Errorf("a request with none: %+v", detail.Instead)
+	}
+}
+
 // The core's cards of one event with a warning of its own, one of the calendar's, and a sentence an older core sent.
 func testApprovalWarnedCards() *sidecar.CalendarActionCards {
 	cards := testSidecarCalendarCards(1)
@@ -301,7 +327,7 @@ func TestSidecarApprovalPageReasons(t *testing.T) {
 	refused := testApprovalRequest("")
 	refused.Refused = "this device will not render it"
 	if detail := sidecarApprovalCardOf(refused, nil).detail; detail.CanApprove ||
-		!slices.Equal(testApprovalNoteLines(detail.Reasons), []string{"|0||this device will not render it"}) {
+		!slices.Equal(testApprovalNoteLines(detail.Reasons), []string{"request_unread|0||this device will not render it"}) {
 		t.Errorf("a refused item: approve %t, %q", detail.CanApprove, testApprovalNoteLines(detail.Reasons))
 	}
 	moved := testApprovalRequest("")
@@ -376,7 +402,8 @@ func TestSidecarApprovalWorded(t *testing.T) {
 	}
 	whole := request(render())
 	unfinished := request(render())
-	unfinished.Render.Kind, unfinished.Render.KindName = sidecar.SidecarActionForward, "bridge_forward"
+	// of a kind that this build doesn't know
+	unfinished.Render.Kind, unfinished.Render.KindName = sidecar.SidecarActionKind(9999), "of_a_later_core"
 	formless := request(render())
 	formless.Render.Lines = append(formless.Render.Lines, &sidecar.ApprovalLine{Name: "dns_later", Values: formless.Render.Lines[0].Values})
 	unknown := request(render())

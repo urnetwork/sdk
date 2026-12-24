@@ -21,10 +21,10 @@
 //	Members(json)             {"after"}: a page of the team's people after that member_id, the first for none (TM1)
 //	Invite(json)              {"email", "role", "expire_days"}: POST /network/member-invite (TM2, B17), role one of the
 //	                          seven and member for none, expire_days InviteDefaultExpireDays for none. The answer's invite
-//	                          is the bearer alone, for the invitee; fragment says whether it carries the link's
-//	                          client-only fragment, never yet, since the join secret it holds is the inviting device's to
-//	                          keep until the admission and the core keeps none: the invitee's first device waits for an
-//	                          admin's approval (TM3) rather than being admitted from the invite
+//	                          is the whole invite, for the invitee: the server's bearer with the client-only fragment
+//	                          this device adds, whose join secret it keeps until the person's first device is let in
+//	                          (TM3), which only this device can do (D-UI-83). A device that could let nobody in answers
+//	                          not_inviter and sends nothing; one that could not keep the invite, invite_not_kept
 //	MembersForMember(expectedMemberId, json), InviteForMember(expectedMemberId, json)
 //	                          the corresponding actions bound to the configured sign-in for that member and this
 //	                          Sidecar's network, for work queued by the app
@@ -312,22 +312,6 @@ func (self *SidecarTeam) CreateTeam(requestJson string) (string, error) {
 	})
 }
 
-// Keeps renewed, which the server answered for the sign-in previous (team-create's Owner membership), in previous's
-// place, written to its LocalState as a scheduled renewal is (commitNetworkRenewal), when the Api still keeps previous
-// as the sign-in it renews and renewed is a sign-in of the same network and user. False otherwise, renewed dropped: an
-// Api that keeps no renewable sign-in, or another than previous, keeps what it holds.
-func (self *Api) keepRenewedNetworkCredential(previous string, renewed string) bool {
-	if previous == "" || validateRenewedNetworkJwt(previous, renewed) != nil {
-		return false
-	}
-	target, ok := self.currentNetworkRenewalTarget()
-	if !ok || target.byJwt != previous {
-		return false
-	}
-	_, committed, err := self.commitNetworkRenewal(target, renewed)
-	return err == nil && committed
-}
-
 // Checkout's answer: Stripe's hosted url, or what Stripe.js mounts embedded checkout with.
 type sidecarTeamCheckoutAnswer struct {
 	sidecarTeamRefusal
@@ -503,10 +487,10 @@ func (self *SidecarTeam) currentApiNetworkCredential() string {
 type sidecarTeamInviteAnswer struct {
 	sidecarTeamRefusal
 	InviteId *Id `json:"invite_id,omitempty"`
-	// ur-invite-<invite_id>-<secret>, for the invitee alone, shown once.
+	// ur-invite-<invite_id>-<secret>#<fragment>, for the invitee alone, shown once.
 	Invite       string `json:"invite,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
-	// The invite carries the link's client-only fragment; never yet (sidecar_team_actions.go's comment).
+	// The invite carries the link's client-only fragment, as every one this device gives does.
 	Fragment bool `json:"fragment"`
 }
 
@@ -560,9 +544,19 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
-		if _, refusal := self.callMemberRoute(ctx, expectedMemberId, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
+		var inviter *sidecarTeamInviter
+		var inviterErr error
+		_, refusal := self.callMemberRoute(ctx, expectedMemberId, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
+			// a device that could let nobody in sends nothing
+			if inviter, inviterErr = self.core.inviter(ctx); inviterErr != nil {
+				return nil, inviterErr
+			}
 			return api.teamInviteFor(ctx, body, session)
-		}, result); refusal != nil {
+		}, result)
+		if inviterErr != nil {
+			refusal = self.inviterRefusal(inviterErr)
+		}
+		if refusal != nil {
 			return self.answer(answer, refusal)
 		}
 		if result.Error != nil {
@@ -575,7 +569,15 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			// the server keeps no bearer to answer again with: this invite expires unspent
 			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer carried no invite: invite the person again"})
 		}
-		answer.InviteId, answer.Invite, answer.ExpireMillis = result.InviteId, result.InviteBearer, sidecarTeamMillis(result.ExpireTime)
+		expireAt := self.now().Add(time.Duration(request.ExpireDays) * 24 * time.Hour)
+		if result.ExpireTime != nil {
+			expireAt = *result.ExpireTime
+		}
+		link, refusal := self.inviteLink(ctx, inviter, result.InviteBearer, request.Email, request.Role, expireAt)
+		if refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		answer.InviteId, answer.Invite, answer.ExpireMillis, answer.Fragment = result.InviteId, link, sidecarTeamMillis(result.ExpireTime), true
 		return self.answer(answer, nil)
 	})
 }

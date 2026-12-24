@@ -91,6 +91,7 @@ const (
 	SidecarShellRowPrivacy            = "privacy"
 	SidecarShellRowDisclosures        = "disclosures"
 	SidecarShellRowOtherDevices       = "other_devices"
+	SidecarShellRowRecoveryCode       = "recovery_code"
 	SidecarShellRowConnectedServices  = "connected_services"
 	SidecarShellRowCalendars          = "calendars"
 	SidecarShellRowAgents             = "agents"
@@ -138,7 +139,7 @@ const (
 	SidecarShellSyncOffline = "offline"
 )
 
-// The line on top of Burner's and Storage's screens.
+// The line on top of Storage's screen and, for only_device alone, of Burner's.
 const (
 	SidecarShellWarningNone = ""
 	// nothing but this device lets its person into Burner and Bot: they are told to create a recovery code
@@ -483,6 +484,7 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowPrivacy, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowDisclosures, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowOtherDevices, groupId: SidecarShellGroupDevices},
+		{id: SidecarShellRowRecoveryCode, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowConnectedServices, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowCalendars, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowAgents, groupId: SidecarShellGroupAgents},
