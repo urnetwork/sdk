@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The kinds of events the thread draws.
@@ -121,10 +123,13 @@ type sidecarThreadEvent struct {
 	Kind       string `json:"kind"`
 	Text       string `json:"text"`
 	// the core's page of the request
-	Page     json.RawMessage `json:"page"`
-	Tainted  bool            `json:"tainted"`
-	Evidence []string        `json:"evidence"`
-	State    string          `json:"state"`
+	Page json.RawMessage `json:"page"`
+	// the names of the devices that the page tells of
+	// (sidecar_session_thread_away.go), nil for none
+	deviceNames map[sidecar.Id]string
+	Tainted     bool     `json:"tainted"`
+	Evidence    []string `json:"evidence"`
+	State       string   `json:"state"`
 	// the device's own check decided
 	Auto json.RawMessage `json:"auto"`
 	Note string          `json:"note"`
@@ -422,8 +427,10 @@ const sidecarThreadRefusalText = "the outward action was refused: "
 var sidecarThreadRefusalPattern = regexp.MustCompile(
 	`^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`)
 
-// Shows a call as refused, from its own result. The record holds an approval apart from the call it was for, so on a
-// thread that opens later this is what tells that the person was asked.
+// Shows a call as refused, from its own result, which the caller has found to be the harness's: what came from outside can
+// say the same words. Only the result's message tells the two apart, as the record does, and not the call's own end. The
+// record holds an approval apart from the call it was for, so on a thread that opens later this is what tells that the
+// person was asked.
 func sidecarThreadSetRefusal(tool *SidecarThreadToolView, text string) {
 	found := sidecarThreadRefusalPattern.FindStringSubmatch(strings.TrimSpace(text))
 	if tool.State != SidecarThreadToolFailed || found == nil {

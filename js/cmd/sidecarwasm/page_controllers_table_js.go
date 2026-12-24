@@ -41,6 +41,8 @@ func (self pageControllerListener) ConnectionsViewChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
+func (self pageControllerListener) GitViewChanged() { self() }
+
 func (self pageControllerListener) HarnessesChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
@@ -945,6 +947,37 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Open(args.text("key"))
 					case "openDisclosure":
 						controller.OpenDisclosure(args.text("disclosure_id"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"git": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelAsk":     nil,
+			"dismissNotice": nil,
+			"refresh":       nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGitViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelAsk":
+						controller.CancelAsk()
+					case "dismissNotice":
+						controller.DismissNotice()
 					case "refresh":
 						controller.Refresh()
 					}

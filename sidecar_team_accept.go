@@ -20,6 +20,8 @@ type sidecarTeamAcceptAnswer struct {
 	// The role the invite names, which the device that admits the person's first device signs; the membership holds
 	// member until the config gives it.
 	InvitedRole string `json:"invited_role,omitempty"`
+	// Every paid seat is taken: the person has access once one is free or added.
+	WaitingForSeat bool `json:"waiting_for_seat,omitempty"`
 }
 
 // Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
@@ -50,10 +52,11 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
 		}
 		result := &struct {
-			NetworkId   *Id                    `json:"network_id,omitempty"`
-			MemberId    *Id                    `json:"member_id,omitempty"`
-			InvitedRole string                 `json:"invited_role,omitempty"`
-			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+			NetworkId      *Id                    `json:"network_id,omitempty"`
+			MemberId       *Id                    `json:"member_id,omitempty"`
+			InvitedRole    string                 `json:"invited_role,omitempty"`
+			WaitingForSeat bool                   `json:"waiting_for_seat,omitempty"`
+			Error          *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -65,7 +68,8 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 		if result.Error != nil {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
-		answer.NetworkId, answer.MemberId, answer.InvitedRole = result.NetworkId, result.MemberId, result.InvitedRole
+		answer.NetworkId, answer.MemberId = result.NetworkId, result.MemberId
+		answer.InvitedRole, answer.WaitingForSeat = result.InvitedRole, result.WaitingForSeat
 		return self.answer(answer, nil)
 	})
 }

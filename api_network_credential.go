@@ -254,8 +254,11 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /abuse/appeal": apiRouteAccessNetwork,
 	// the network's usage and a team's checkout (§20.14). A device reads its
 	// network's limits at GET /sidecar/limits with its client token
-	"GET /network/usage":          apiRouteAccessNetwork,
-	"POST /network/team-checkout": apiRouteAccessNetwork,
+	"GET /network/usage":             apiRouteAccessNetwork,
+	"POST /network/team-checkout":    apiRouteAccessNetwork,
+	"GET /network/team-billing":      apiRouteAccessNetwork,
+	"POST /network/team-seats-quote": apiRouteAccessNetwork,
+	"POST /network/team-seats":       apiRouteAccessNetwork,
 	// Both choices for the Team launch notice require the network credential.
 	"POST /team-launch/notice": apiRouteAccessNetwork,
 }

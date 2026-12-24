@@ -252,6 +252,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeamDomainsViewController":    true,
 	"SidecarTeamAuditViewController":      true,
 	"SidecarTeamJoinViewController":       true,
+	"SidecarTeamPlanViewController":       true,
 	"SidecarSetUpViewController":          true,
 	"SidecarWaitingDevicesViewController": true,
 	"SidecarWaitingViewController":        true,
@@ -301,7 +302,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelPickerViewController":    true,
 	"SidecarModelProvidersViewController": true,
 	"SidecarModelSettingsViewController":  true,
+	"SidecarModelTuningViewController":    true,
 	"SidecarPersonalPlansViewController":  true,
+	"SidecarTuningViewController":         true,
 	// what the Bot's programs tell the person
 	"SidecarProgramNoticesViewController": true,
 	// Local settings access survives a closed foreground Harness.
@@ -372,6 +375,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetupViewController":     true,
 	"SidecarConnectionsViewController":    true,
 	"SidecarDisclosuresViewController":    true,
+	"SidecarGitViewController":            true,
+	"SidecarKeptViewController":           true,
 	"SidecarOtherDevicesViewController":   true,
 	"SidecarShellViewController":          true,
 	"SidecarStorageMoveViewController":    true,

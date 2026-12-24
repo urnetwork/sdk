@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"strings"
+	"unicode"
 )
 
 const (
@@ -20,7 +21,14 @@ func errSidecarViewNotBuilt() error {
 	return &sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotBuilt}
 }
 
-// One line of another's words, as sidecarShownText has them.
+// One line of another's words, as sidecarShownText has them, with a space for
+// each line break and tab. A name with a line break would else put a line of its
+// own into the card or the row that shows it.
 func sidecarViewLine(text string) string {
-	return strings.TrimSpace(sidecarShownText(text))
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		return r
+	}, sidecarShownText(text)))
 }

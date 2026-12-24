@@ -312,22 +312,6 @@ func (self *SidecarTeam) CreateTeam(requestJson string) (string, error) {
 	})
 }
 
-// Keeps renewed, which the server answered for the sign-in previous (team-create's Owner membership), in previous's
-// place, written to its LocalState as a scheduled renewal is (commitNetworkRenewal), when the Api still keeps previous
-// as the sign-in it renews and renewed is a sign-in of the same network and user. False otherwise, renewed dropped: an
-// Api that keeps no renewable sign-in, or another than previous, keeps what it holds.
-func (self *Api) keepRenewedNetworkCredential(previous string, renewed string) bool {
-	if previous == "" || validateRenewedNetworkJwt(previous, renewed) != nil {
-		return false
-	}
-	target, ok := self.currentNetworkRenewalTarget()
-	if !ok || target.byJwt != previous {
-		return false
-	}
-	_, committed, err := self.commitNetworkRenewal(target, renewed)
-	return err == nil && committed
-}
-
 // Checkout's answer: Stripe's hosted url, or what Stripe.js mounts embedded checkout with.
 type sidecarTeamCheckoutAnswer struct {
 	sidecarTeamRefusal

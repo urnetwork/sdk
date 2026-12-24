@@ -413,6 +413,15 @@ func TestSidecarAccountRowsSayWhatWasRead(t *testing.T) {
 				t.Fatalf("after %+v: %s", each.team, shown)
 			}
 		}
+		// a team's name with a line break is one line of its row
+		source.set(func() {
+			source.teamNow = &sidecarAccountTeam{networkId: "network", networkName: "North\nFleet\n", isTeam: true, tier: "team"}
+		})
+		testAccountTell(source, source.teamMoved)
+		sidecarViewSettle()
+		if shown := testAccountRows(view); !strings.HasPrefix(shown, "account, team=North Fleet, ") {
+			t.Fatalf("a team's name with a line break: %q", shown)
+		}
 		source.wait(3)
 		sidecarViewSettle()
 		if shown := testAccountRows(view); !strings.HasPrefix(shown, "account, team=3 waiting, ") {
