@@ -6,12 +6,17 @@
 // keychain.wrap and unlock.wrap run here unchanged (§5.9, CORE-M1-02), and the medium only ever holds ciphertext,
 // sidecar.json aside.
 //
-// One database per network, urnetwork-sidecar-v1-<network_id>, each its own sidecar instance with its own instance
-// document, sidecar.json, and its own WebCrypto root key (§18.8's storage row, owner decision 217), so two networks'
-// Workers share nothing, and the network's Web Lock, which worker.js holds whenever the Worker has the network open
-// (§18.8's instance row), covers everything a Worker writes. The name is the canonical text of the id the Worker
-// parsed, never the string it was given, so one network has one database however a caller spelled its id. Nothing
-// shipped on the unsuffixed urnetwork-sidecar-v1, so nothing is migrated from it and nothing opens it.
+// One database for each person of a network, urnetwork-sidecar-v1-<instance>, whose instance is the core's own name for
+// that person in that network (SidecarInstanceForMember): a team is one network of several people, and two of them may
+// use one browser. Each database is its own sidecar instance with its own instance document, sidecar.json, and its own
+// WebCrypto root key (§18.8's storage row, owner decision 217), so two people's Workers share nothing, and the person's
+// Web Lock, which worker.js holds whenever the Worker has their sidecar open (§18.8's instance row), covers everything a
+// Worker writes. The name is made from the ids the Worker parsed, never from the strings it was given.
+//
+// An earlier build named the database by the network alone, urnetwork-sidecar-v1-<network_id>. One that is there goes on
+// being used by the person whose sidecar it holds, as its own sealed client token names them, and stays closed and as it
+// is for anybody else (openMemberIndexedDb). Nothing shipped on the unsuffixed urnetwork-sidecar-v1, so nothing is
+// migrated from it and nothing opens it.
 //
 // Each database holds three object stores: files, keyed by the instance's paths, keys, the key store's, and search,
 // the index cache's files, which the backend routes there by path (store_search_indexeddb.go; D-SDK-24, SDK-M10-04).
@@ -21,7 +26,7 @@
 //
 // A browser clears an origin's storage bucket whole (§18.8's storage row), so an eviction takes every network's
 // database at once, each one's files and key store together, and each reads as Absent with nothing recorded: the
-// network's next Worker enrolls anew. A quota error, an abort or a database that will not open is Failed, never
+// person's next Worker enrolls anew. A quota error, an abort or a database that will not open is Failed, never
 // Absent.
 //
 // Every call here waits on the browser, so none may run inside a js.FuncOf callback (async_js.go). Safe for
@@ -32,6 +37,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -42,7 +48,7 @@ import (
 
 // The databases and their object stores.
 const (
-	// a network's database is this and the network id's canonical text
+	// a person's database is this and their instance's name
 	indexedDbNamePrefix = "urnetwork-sidecar-v1-"
 	// 2 adds the search store (SDK-M10-04); a version-1 database gains it at its next open
 	indexedDbVersion     = 2
@@ -51,10 +57,46 @@ const (
 	indexedDbKeyRangeEnd = "￿"
 )
 
-// networkId's database under prefix, indexedDbNamePrefix or a test's own: the parsed id's canonical text, so no
-// caller's spelling of the id ever names a database.
+// The database of memberId in networkId, under prefix: indexedDbNamePrefix or a test's own.
+func indexedDbMemberName(prefix string, networkId sidecar.Id, memberId sidecar.Id) string {
+	return prefix + sidecar.SidecarInstanceForMember(networkId, memberId)
+}
+
+// The database an earlier build named by the network alone. None is made anew.
 func indexedDbNetworkName(prefix string, networkId sidecar.Id) string {
 	return prefix + networkId.String()
+}
+
+// Opens memberId's database of networkId, making it the first time: their own, or the one an earlier build named by the
+// network alone where the sidecar it holds is theirs. That is asked of the database itself, reading only, so another
+// person's is left closed and exactly as it was. A database that can't say now is an error and not a no: the person may
+// find theirs at the next open, where a second one made meanwhile would hide it for good.
+func openMemberIndexedDb(prefix string, networkId sidecar.Id, memberId sidecar.Id) (*indexedDb, error) {
+	own, shared := indexedDbMemberName(prefix, networkId, memberId), indexedDbNetworkName(prefix, networkId)
+	existing, err := openExistingIndexedDb(own)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		existing.close()
+		return openIndexedDb(own)
+	}
+	if existing, err = openExistingIndexedDb(shared); err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return openIndexedDb(own)
+	}
+	holderId, err := sidecar.SidecarStateMember(pageInstanceArgs(existing, newWebCryptoKeyStore(existing)), networkId)
+	existing.close()
+	switch {
+	case err == nil && holderId == memberId:
+		return openIndexedDb(shared)
+	case err == nil, errors.Is(err, sidecar.ErrSidecarStoreAbsent), errors.Is(err, sidecar.ErrSidecarKeystoreLost):
+		// another person's, nobody's, or lost for good, when nobody can tell
+		return openIndexedDb(own)
+	}
+	return nil, err
 }
 
 // An open IndexedDB database. Safe for concurrent use.
@@ -88,6 +130,39 @@ func openIndexedDb(name string) (*indexedDb, error) {
 		return nil, err
 	}
 	return &indexedDb{database: database}, nil
+}
+
+// Opens the database at the version it has, nil where the browser has none by that name: asking makes none, for the
+// upgrade that would is ended before it commits.
+func openExistingIndexedDb(name string) (*indexedDb, error) {
+	factory := js.Global().Get("indexedDB")
+	if factory.IsUndefined() || factory.IsNull() {
+		return nil, fmt.Errorf("%w: no IndexedDB", errBrowserCall)
+	}
+	request := factory.Call("open", name)
+	absent := false
+	upgrade := js.FuncOf(func(this js.Value, args []js.Value) any {
+		// with no version asked for, only a database that isn't there is upgraded
+		absent = true
+		request.Get("transaction").Call("abort")
+		return nil
+	})
+	defer upgrade.Release()
+	request.Set("onupgradeneeded", upgrade)
+	database, err := awaitRequest(request)
+	request.Set("onupgradeneeded", js.Null())
+	if absent {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &indexedDb{database: database}, nil
+}
+
+// Closes this connection to the database.
+func (self *indexedDb) close() {
+	self.database.Call("close")
 }
 
 // A transaction over one object store. readwrite ones ask for durability strict, so they commit once on the disk.
@@ -408,7 +483,7 @@ func (self *indexedDbAppendFile) Close() error {
 	return nil
 }
 
-// The page Worker's SidecarHost for one network: its instance's sealed store, the WebCrypto key store and no
+// The page Worker's SidecarHost for one person in one network: their instance's sealed store, the WebCrypto key store and no
 // TokenSource, so §5.6's sidecarTokenManager refreshes.
 type pageHost struct {
 	instance  *sidecar.SidecarInstance
@@ -431,16 +506,20 @@ func (self *pageHost) TokenSource() sidecar.SidecarTokenSource {
 	return nil
 }
 
-// An instance on database, one network's, and keyStore, over the same database, with this leg's settings
+// An instance on database, one person's, and keyStore, over the same database, with this leg's settings
 // (newPageSettings), whose pass carries §5.9's wasm cost for Argon2id, 19 MiB, t=2, p=1, since js/wasm runs one thread
 // and a Worker has a phone's memory, not a desktop's (the root's settings_pass_wasm.go, its one source). The caller opens database once, with
 // openIndexedDb, and shares it with the key store; a database that will not open is an error there, never an empty
 // instance, so a Worker never enrolls anew over a store it merely failed to read.
 func newPageInstance(ctx context.Context, database *indexedDb, keyStore sidecar.SidecarKeyStore) (*sidecar.SidecarInstance, error) {
-	settings := newPageSettings()
-	return sidecar.NewSidecarInstance(ctx, &sidecar.SidecarInstanceArgs{
+	return sidecar.NewSidecarInstance(ctx, pageInstanceArgs(database, keyStore))
+}
+
+// What an instance on database is made of.
+func pageInstanceArgs(database *indexedDb, keyStore sidecar.SidecarKeyStore) *sidecar.SidecarInstanceArgs {
+	return &sidecar.SidecarInstanceArgs{
 		Backend:  newIndexedDbStoreBackend(database),
 		KeyStore: keyStore,
-		Settings: settings,
-	})
+		Settings: newPageSettings(),
+	}
 }

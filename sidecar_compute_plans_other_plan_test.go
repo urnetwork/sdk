@@ -110,6 +110,7 @@ func TestSidecarComputeLimitOffersWhatWorksNow(t *testing.T) {
 		press(100_000_000_000)
 		snapshot := holder.await("the most that works", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Purchase.LimitCredits != 0 })
 		connect.AssertEqual(t, []int64{snapshot.Credits, snapshot.Purchase.LimitCredits, snapshot.Purchase.LimitMillis}, []int64{40, 40, 0})
+		connect.AssertEqual(t, snapshot.CreditsMax, int64(40))
 		connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Purchase.MoneyMoved, snapshot.Purchase.ErrorId},
 			[]string{SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorBalanceCap})
 		connect.AssertEqual(t, source.counted("credits"), 1)
@@ -119,6 +120,12 @@ func TestSidecarComputeLimitOffersWhatWorksNow(t *testing.T) {
 		snapshot = holder.await("when it works", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Purchase.LimitMillis != 0 })
 		connect.AssertEqual(t, snapshot.Purchase.LimitMillis <= time.Now().UnixMilli()+7000, true)
 		connect.AssertEqual(t, []int64{snapshot.Credits, snapshot.Purchase.LimitCredits}, []int64{40, 0})
+
+		// no amount past it can be chosen, on the way down and up again
+		holder.vc.SetCredits(5)
+		holder.vc.SetCredits(100)
+		snapshot = holder.await("the most", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Credits == 40 })
+		connect.AssertEqual(t, []int64{snapshot.CreditsMin, snapshot.CreditsMax}, []int64{5, 40})
 
 		refusal = nil
 		press(40_000_000_000)

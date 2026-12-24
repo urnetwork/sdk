@@ -10,7 +10,7 @@ import (
 	"context"
 )
 
-func (self *sidecarComputePlansCoreSource) disclosure(ctx context.Context, member sidecarComputeMember, provider string, version int64) (*sidecarComputeDisclosure, error) {
+func (self *sidecarComputePlansCoreSource) disclosure(ctx context.Context, provider string, version int64) (*sidecarComputeDisclosure, error) {
 	return nil, ErrSidecarComputeNotBuilt
 }
 

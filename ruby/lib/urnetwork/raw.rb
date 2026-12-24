@@ -2617,7 +2617,9 @@ module URnetwork
       attach_function :urnet_sidecar_compute_plans_view_controller_more_sellers, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_open, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_open_enclave, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_open_plan, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_open_request, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_pay_again, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_proceed, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_report_purchase, [:uint64, :uint64, :string, :string, :string, :string], :void, blocking: true
@@ -2629,7 +2631,6 @@ module URnetwork
       attach_function :urnet_sidecar_compute_plans_view_controller_set_enclave_name, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_enclave_shape, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_guest, [:uint64, :string], :void, blocking: true
-      attach_function :urnet_sidecar_compute_plans_view_controller_set_member, [:uint64, :uint64, :string, :string, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_method, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_pro_renewal, [:uint64, :string, :int64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_pro_store, [:uint64, :string], :void, blocking: true
@@ -3317,7 +3318,6 @@ module URnetwork
       attach_function :urnet_sidecar_model_settings_view_controller_close_exits, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_confirm_reset, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_edit_allowed, [:uint64], :void, blocking: true
-      attach_function :urnet_sidecar_model_settings_view_controller_get_places, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_load_more_allowed, [:uint64], :void, blocking: true
@@ -3474,6 +3474,8 @@ module URnetwork
       attach_function :urnet_sidecar_privacy_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_preview, [:uint64, :int64, :pointer, :int32, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_refresh, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_set_search, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_set_section, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_private_inputs_add, [:uint64, :pointer, :int32, :bool, :bool, :pointer], :bool, blocking: true

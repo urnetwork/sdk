@@ -242,6 +242,36 @@ func TestFileMentionsKeepTheirScope(t *testing.T) {
 	connect.AssertEqual(t, testFileMentions(text, 8), []string{"docs/guide.md", "a b.txt", "notes/one.md", "ur://network/repo/file.txt"})
 }
 
+// A path on a line of its own is a file only where one is found; one in a sentence
+// is a link.
+func TestNamedFilesOfAMessage(t *testing.T) {
+	view, source := newTestFileView(t)
+	named := func(text string, agentId string) []string {
+		rows := []string{}
+		for _, one := range view.NamedFiles(text, agentId).getAll() {
+			row := one.Path
+			if one.Card != nil {
+				row += " +"
+			}
+			rows = append(rows, row)
+		}
+		return rows
+	}
+	// a.md alone is found
+	connect.AssertEqual(t, named("Wrote a.md, see docs/b.md.\n\n  a.md\ndocs/c.md\n`docs/d.md`\nand `e.md`", "agent"), []string{"docs/b.md", "a.md +", "e.md"})
+	connect.AssertEqual(t, named("`a.md`\r\n", "agent"), []string{"a.md +"})
+	// said in a sentence first, and alone later
+	connect.AssertEqual(t, named("I made `a.md`:\na.md", "agent"), []string{"a.md +"})
+	// without an agent's folder a path is nowhere
+	connect.AssertEqual(t, named("a.md\nin docs/b.md or ur://network/repo/b.md", ""), []string{"ur://network/repo/b.md"})
+	connect.AssertEqual(t, named("nothing here", "agent"), []string{})
+	source.revoked.Store(true)
+	connect.AssertEqual(t, named("a.md in docs/b.md", "agent"), []string{})
+	view.Close()
+	source.revoked.Store(false)
+	connect.AssertEqual(t, named("a.md", "agent"), []string{})
+}
+
 // What a keystroke and the state after it take must not grow with the file.
 func TestFileViewKeystrokeCost(t *testing.T) {
 	costOf := func(byteCount int) sidecarUpdateCost {

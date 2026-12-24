@@ -124,7 +124,7 @@ func TestScheduleFormTakesTheScheduleAsItIs(t *testing.T) {
 	connect.AssertEqual(t, kept.Days.getAll(), []string{"tue"})
 	connect.AssertEqual(t, []int{kept.Hour, kept.Minute, kept.DueHour, kept.DueMinute}, []int{8, 30, 9, 0})
 	connect.AssertEqual(t, []int64{kept.CatchUpMinutes, kept.PauseMinutes}, []int64{15, 60})
-	connect.AssertEqual(t, []string{kept.Zone, kept.Runner}, []string{"Europe/Lisbon", testProgramId(91)})
+	connect.AssertEqual(t, []string{kept.TimeZone, kept.Runner}, []string{"Europe/Lisbon", testProgramId(91)})
 	connect.AssertEqual(t, kept.ReachUnread, true)
 
 	page["trigger"] = []byte(`"monthly 1 08:30"`)

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The person's redaction decisions on one Sidecar. Apps pass the selected bytes
 // to the preview and confirmed action directly, without using the clipboard.

@@ -42216,6 +42216,16 @@ func urnet_sidecar_compute_plans_view_controller_open_enclave(self C.uint64_t, s
 	self_.OpenEnclave(goString(sheet))
 }
 
+//export urnet_sidecar_compute_plans_view_controller_open_plan
+func urnet_sidecar_compute_plans_view_controller_open_plan(self C.uint64_t, plan *C.char) {
+	defer cgoGuard("urnet_sidecar_compute_plans_view_controller_open_plan")
+	self_, ok := resolveHandle[*sdk.SidecarComputePlansViewController](uint64(self), "urnet_sidecar_compute_plans_view_controller_open_plan")
+	if !ok {
+		return
+	}
+	self_.OpenPlan(goString(plan))
+}
+
 //export urnet_sidecar_compute_plans_view_controller_open_request
 func urnet_sidecar_compute_plans_view_controller_open_request(self C.uint64_t, key *C.char) {
 	defer cgoGuard("urnet_sidecar_compute_plans_view_controller_open_request")
@@ -42224,6 +42234,16 @@ func urnet_sidecar_compute_plans_view_controller_open_request(self C.uint64_t, k
 		return
 	}
 	self_.OpenRequest(goString(key))
+}
+
+//export urnet_sidecar_compute_plans_view_controller_pay_again
+func urnet_sidecar_compute_plans_view_controller_pay_again(self C.uint64_t, purchaseId C.int64_t) {
+	defer cgoGuard("urnet_sidecar_compute_plans_view_controller_pay_again")
+	self_, ok := resolveHandle[*sdk.SidecarComputePlansViewController](uint64(self), "urnet_sidecar_compute_plans_view_controller_pay_again")
+	if !ok {
+		return
+	}
+	self_.PayAgain(int64(purchaseId))
 }
 
 //export urnet_sidecar_compute_plans_view_controller_proceed
@@ -42343,24 +42363,6 @@ func urnet_sidecar_compute_plans_view_controller_set_guest(self C.uint64_t, gues
 		return
 	}
 	self_.SetGuest(goString(guest))
-}
-
-//export urnet_sidecar_compute_plans_view_controller_set_member
-func urnet_sidecar_compute_plans_view_controller_set_member(self C.uint64_t, api C.uint64_t, networkId *C.char, memberId *C.char, generation C.int64_t, locale *C.char) {
-	defer cgoGuard("urnet_sidecar_compute_plans_view_controller_set_member")
-	self_, ok := resolveHandle[*sdk.SidecarComputePlansViewController](uint64(self), "urnet_sidecar_compute_plans_view_controller_set_member")
-	if !ok {
-		return
-	}
-	var api_ *sdk.Api
-	if api != 0 {
-		var ok bool
-		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_compute_plans_view_controller_set_member")
-		if !ok {
-			return
-		}
-	}
-	self_.SetMember(api_, goString(networkId), goString(memberId), int64(generation), goString(locale))
 }
 
 //export urnet_sidecar_compute_plans_view_controller_set_method
@@ -50714,20 +50716,6 @@ func urnet_sidecar_model_settings_view_controller_edit_allowed(self C.uint64_t) 
 	self_.EditAllowed()
 }
 
-//export urnet_sidecar_model_settings_view_controller_get_places
-func urnet_sidecar_model_settings_view_controller_get_places(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_sidecar_model_settings_view_controller_get_places")
-	self_, ok := resolveHandle[*sdk.SidecarModelSettingsViewController](uint64(self), "urnet_sidecar_model_settings_view_controller_get_places")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetPlaces()
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_sidecar_model_settings_view_controller_get_places")
-}
-
 //export urnet_sidecar_model_settings_view_controller_get_snapshot
 func urnet_sidecar_model_settings_view_controller_get_snapshot(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_sidecar_model_settings_view_controller_get_snapshot")
@@ -52632,6 +52620,26 @@ func urnet_sidecar_privacy_view_controller_refresh(self C.uint64_t, outError **C
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_privacy_view_controller_set_search
+func urnet_sidecar_privacy_view_controller_set_search(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_privacy_view_controller_set_search")
+	self_, ok := resolveHandle[*sdk.SidecarPrivacyViewController](uint64(self), "urnet_sidecar_privacy_view_controller_set_search")
+	if !ok {
+		return
+	}
+	self_.SetSearch(goString(text))
+}
+
+//export urnet_sidecar_privacy_view_controller_set_section
+func urnet_sidecar_privacy_view_controller_set_section(self C.uint64_t, sectionId *C.char) {
+	defer cgoGuard("urnet_sidecar_privacy_view_controller_set_section")
+	self_, ok := resolveHandle[*sdk.SidecarPrivacyViewController](uint64(self), "urnet_sidecar_privacy_view_controller_set_section")
+	if !ok {
+		return
+	}
+	self_.SetSection(goString(sectionId))
 }
 
 //export urnet_sidecar_privacy_view_controller_start
