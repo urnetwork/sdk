@@ -996,7 +996,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	state.Domains = sidecarTeamDomainsOf(verified, session.domains)
 
 	self.readRoles(state, members, credential)
-	if state.Team && sidecarTeamRoleInvites(state.Role) {
+	if state.Team && sidecarTeamRoleHas(state.Role, sidecarTeamActInvite) {
 		if refusal := self.readJoins(ctx, api); refusal != nil {
 			unavailable(sidecarTeamPartJoins, refusal)
 		}

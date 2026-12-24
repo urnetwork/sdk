@@ -166,6 +166,13 @@ type SidecarApprovalItem struct {
 	// admission: why this device offers no approval of it, one of the SidecarAdmission reasons (sidecar_admission_reasons.go)
 	// or one a later core adds; empty where Decisions alone say it.
 	RefusalId string `json:"refusal_id,omitempty"`
+	// admission and admission_alarm: what the request says of the device, which no one has checked and no decision is
+	// about: the name it gave itself, and whose device it is said to be, by their address or as this device's own
+	// member. An app shows them as the request's own words, beside the number that the person compares. Each is empty
+	// where nothing is known.
+	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
+	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
+	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
 	// request: the action's kind as record.proto names it, such as dns_set or mail_send.
 	Action string `json:"action,omitempty"`
 	// request: a multi-use template, each use's action matching its fields.
@@ -373,9 +380,9 @@ func (self *Sidecar) GetApprovals() *SidecarApprovals {
 		if backend == nil {
 			switch {
 			case local != nil:
-				backend = &sidecarApprovalsCoreBackend{local: local}
+				backend = &sidecarApprovalsCoreBackend{local: local, deviceNames: self.deviceNames}
 			case remote != nil:
-				backend = &sidecarApprovalsRemoteBackend{remote: remote}
+				backend = &sidecarApprovalsRemoteBackend{remote: remote, deviceNames: self.deviceNames}
 			default:
 				return nil
 			}
@@ -809,6 +816,8 @@ func sidecarDeviceRefusalErrOf(refusal *sidecarControlDeviceRefusal) error {
 // each asked for at each call, since the core's record and directory come after the Sidecar opens.
 type sidecarApprovalsCoreBackend struct {
 	local *sidecar.Sidecar
+	// what holds the devices' names, nil for none
+	deviceNames *sidecarDeviceNameStore
 }
 
 // The core's kind for an app's: the cleanup is §18.5's admissions_near_cap.
@@ -828,6 +837,11 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	if err != nil {
 		return nil, err
 	}
+	claims := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}
+	if preview {
+		// what is only shown isn't waited for by a decision
+		claims = self.local.AdmissionClaims(ctx, coreItems)
+	}
 	items := []*SidecarApprovalItem{}
 	for _, coreItem := range coreItems {
 		item := &SidecarApprovalItem{
@@ -845,6 +859,10 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
 			RefusalId:        sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(coreItem.Refusal)),
+
+			ClaimedDeviceName:  claims[coreItem.ApprovalId].DeviceName,
+			ClaimedMemberEmail: claims[coreItem.ApprovalId].MemberEmail,
+			ClaimedMemberMine:  claims[coreItem.ApprovalId].MemberMine,
 		}
 		if invite := coreItem.Invite; invite != nil {
 			item.Invite = &SidecarApprovalInvite{
@@ -1006,6 +1024,10 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
+	return self.deviceNames.reading(self.memberDevices)
+}
+
+func (self *sidecarApprovalsCoreBackend) memberDevices() ([]*SidecarDevice, error) {
 	memberDevices, err := self.local.Devices()
 	if err != nil {
 		return nil, err
@@ -1069,6 +1091,10 @@ type sidecarControlApprovalItem struct {
 	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
 	Invite           *sidecarControlInvite `json:"invite,omitempty"`
 	RefusalId        string                `json:"refusal_id,omitempty"`
+
+	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
+	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
+	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
 }
 
 // approvals.list's invite, as the daemon's members methods name one (sidecar/daemon_member_invites.go).
@@ -1281,6 +1307,8 @@ type sidecarControlDevicesRevokeReply struct {
 // a revocation, the person's act in the app's UI, go confirmed (D-CORE-13).
 type sidecarApprovalsRemoteBackend struct {
 	remote sidecarBackend
+	// what holds the devices' names, nil for none
+	deviceNames *sidecarDeviceNameStore
 }
 
 // The network the pairing bound, as a devices method's network argument.
@@ -1317,6 +1345,10 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
 			RefusalId:        sidecarAdmissionReasonOf(replyItem.RefusalId),
+
+			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
+			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,
+			ClaimedMemberMine:  replyItem.ClaimedMemberMine,
 		}
 		if invite := replyItem.Invite; invite != nil && invite.InviteId != nil {
 			item.Invite = &SidecarApprovalInvite{
@@ -1457,11 +1489,13 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
-	reply := &sidecarControlDevicesListReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
-		return nil, err
-	}
-	return sidecarDevicesOfControl(reply.Devices), nil
+	return self.deviceNames.reading(func() ([]*SidecarDevice, error) {
+		reply := &sidecarControlDevicesListReply{}
+		if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
+			return nil, err
+		}
+		return sidecarDevicesOfControl(reply.Devices), nil
+	})
 }
 
 // A daemon's devices, those it named.

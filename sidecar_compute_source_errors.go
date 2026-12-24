@@ -1,0 +1,91 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_compute_source_errors.go -- what the core's and a daemon's errors about
+// compute tell a screen (sidecar_compute_errors.go).
+
+import (
+	"errors"
+	"fmt"
+	"net"
+
+	"github.com/urnetwork/sidecar"
+)
+
+var (
+	// What Compute answers with neither a local core nor a remote backend: a closed Sidecar.
+	errSidecarComputeNoCore = errors.New("compute: this Sidecar has no core, local or remote")
+	// What Models answers with neither a local core nor a remote backend: a closed Sidecar.
+	errSidecarModelsNoCore = errors.New("models: this Sidecar has no core, local or remote")
+)
+
+// The plan is not what was reviewed: its price, the network or the paid
+// period moved. Nothing was sent.
+var errSidecarComputeReviewMoved = fmt.Errorf("%w: the plan is not the one reviewed", errSidecarComputeRequest)
+
+// A refusal api answered with a code, for the methods that answer no JSON: its text names the code alone.
+type sidecarComputeRefusalError struct {
+	code string
+	// for a purchase past a limit, the most that can be bought now, and how long
+	// until something can; 0 when it was not said
+	maxNanoUsd  int64
+	retryMillis int64
+}
+
+func sidecarComputeRefusalErrorOf(refusal *sidecarComputeRefusal) *sidecarComputeRefusalError {
+	return &sidecarComputeRefusalError{code: refusal.Code, maxNanoUsd: refusal.MaxNanoUsd, retryMillis: int64(refusal.RetryAfterMs)}
+}
+
+func (self *sidecarComputeRefusalError) Error() string {
+	return "compute refused: " + self.code
+}
+
+type sidecarComputeRefusal struct {
+	Code         string `json:"code"`
+	RetryAfterMs uint32 `json:"retry_after_ms,omitempty"`
+	MaxNanoUsd   int64  `json:"max_nano_usd,omitempty"`
+}
+
+// What a read's error tells the sheet.
+func sidecarComputePlansReadError(err error) error {
+	var refusal *sidecarComputeRefusalError
+	var apiErr *sidecar.SidecarApiError
+	var netErr net.Error
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errSidecarComputeNoCore), errors.Is(err, ErrSidecarComputeNotBuilt):
+		return &sidecarReadError{state: SidecarReadUnavailable}
+	case errors.As(err, &refusal):
+		return &sidecarReadError{id: sidecarComputeErrorIdOf(refusal.code)}
+	case errors.As(err, &apiErr) && apiErr.Code != "":
+		return &sidecarReadError{id: sidecarComputeErrorIdOf(apiErr.Code)}
+	case errors.Is(err, errSidecarRemoteOffline), errors.As(err, &netErr):
+		return &sidecarReadError{offline: true}
+	}
+	return err
+}
+
+// What the error of an act tells. sent is whether the request may have left:
+// one that did not, or that was refused, changed nothing.
+func sidecarComputePlansActError(err error, sent bool) error {
+	var refusal *sidecarComputeRefusalError
+	var apiErr *sidecar.SidecarApiError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errSidecarComputeReviewMoved):
+		return &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
+	case errors.As(err, &refusal):
+		return &sidecarComputeActError{
+			id: sidecarComputeErrorIdOf(refusal.code), refused: true, maxNanoUsd: refusal.maxNanoUsd, retryMillis: refusal.retryMillis,
+		}
+	case errors.As(err, &apiErr) && apiErr.Code != "":
+		return &sidecarComputeActError{
+			id: sidecarComputeErrorIdOf(apiErr.Code), refused: true, maxNanoUsd: apiErr.MaxNanoUsd, retryMillis: int64(apiErr.RetryAfterMs),
+		}
+	}
+	id, _ := sidecarComputeActErrorOf(sidecarComputePlansReadError(err))
+	return &sidecarComputeActError{id: id, refused: !sent}
+}

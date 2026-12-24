@@ -6,7 +6,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
@@ -125,10 +124,6 @@ func (self *SidecarCompute) Subscribe(tier string) (string, error) {
 		return checkout.Url, nil
 	})
 }
-
-// The plan is not what was reviewed: its price, the network or the paid
-// period moved. Nothing was sent.
-var errSidecarComputeReviewMoved = fmt.Errorf("%w: the plan is not the one reviewed", errSidecarComputeRequest)
 
 // Subscribe from the exact offer the person saw. sent is whether the
 // checkout was asked for: before that nothing can have been charged.

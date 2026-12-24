@@ -647,7 +647,10 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		snapshot.ShowServices = true
 	}
 	snapshot.ShowAdd = standing.sees(sidecarTeamActInvite)
-	snapshot.AddReasonId = standing.not(sidecarTeamActInvite)
+	if snapshot.AddReasonId = standing.not(sidecarTeamActInvite); snapshot.AddReasonId == SidecarTeamNotHere {
+		// the page behind it has other ways, and says so of the invite
+		snapshot.AddReasonId = ""
+	}
 	snapshot.ShowDelete = standing.sees(sidecarTeamActDelete)
 	snapshot.DeleteReasonId = standing.not(sidecarTeamActDelete)
 	if self.deletion != nil && (self.deletion.step == SidecarTeamStepSending || self.deletion.step == SidecarTeamStepDone) {

@@ -882,7 +882,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urApprovalItem":             {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"raised_ms,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`, `json:"signature_count,omitempty"`, `json:"signatures_needed,omitempty"`, `json:"invite,omitempty"`, `json:"refusal_id,omitempty"`},
+		"urApprovalItem":             {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"raised_ms,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`, `json:"signature_count,omitempty"`, `json:"signatures_needed,omitempty"`, `json:"claimed_device_name,omitempty"`, `json:"claimed_member_email,omitempty"`, `json:"claimed_member_mine,omitempty"`, `json:"invite,omitempty"`, `json:"refusal_id,omitempty"`},
 		"urOpenAdmissionParams":      {`json:"sidecar_id"`, `json:"member_id"`},
 		"urOpenAdmissionReply":       {`json:"approval_id"`},
 		"urApprovalsReply":           {`json:"items"`},

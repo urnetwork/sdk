@@ -43,6 +43,14 @@ func (self *sidecarTeamNoSource) listenWaiting(waiting func(count int64)) Sub {
 	return newSub(func() {})
 }
 
+func (self *sidecarTeamNoSource) listenChecking(changed func(checking *SidecarTeamChecking)) Sub {
+	return newSub(func() {})
+}
+
+func (self *sidecarTeamNoSource) decided(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
 	return nil, false, errSidecarTeamNotBuilt()
 }

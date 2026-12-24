@@ -15,15 +15,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The refusals of an invite that this device could not honor.
-const (
-	// This device may let nobody in: it is not let in itself, or its member is no Owner or Admin.
-	sidecarTeamCodeNotInviter = "not_inviter"
-	// The invite was made, and this device could not keep what proves it, so it gives no link: the person is invited
-	// again.
-	sidecarTeamCodeInviteNotKept = "invite_not_kept"
-)
-
 // One page of GET /network/member-invite-joins. The server's word alone: no row is shown as it is.
 type sidecarTeamJoinsPage struct {
 	UnverifiedJoins []*sidecarTeamServerJoin `json:"unverified_joins"`
@@ -35,11 +26,6 @@ type sidecarTeamServerJoin struct {
 	MemberId  *Id    `json:"member_id"`
 	InviteId  *Id    `json:"invite_id"`
 	Mac       []byte `json:"mac"`
-}
-
-// Whether role may make an invite, and so read the joins, as the server's own rule has it.
-func sidecarTeamRoleInvites(role string) bool {
-	return role == "owner" || role == "admin"
 }
 
 // Reads every join the server lists and has this device check them. A read that fails leaves what waits as it was.

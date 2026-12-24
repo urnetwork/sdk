@@ -456,7 +456,7 @@ func (self *SidecarTeamAddViewController) OpenForm(wayId string) {
 	self.do(func() {
 		state := self.current()
 		if state.facts == nil || state.facts.refused != nil || !state.facts.standing.sees(sidecarTeamWayAct(wayId)) ||
-			state.form != nil && state.form.step == SidecarTeamStepSending {
+			state.facts.standing.not(sidecarTeamWayAct(wayId)) == SidecarTeamNotHere || state.form != nil && state.form.step == SidecarTeamStepSending {
 			return
 		}
 		asked := sidecarTeamAsked{way: wayId}

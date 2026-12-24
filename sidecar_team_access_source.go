@@ -25,7 +25,7 @@ type sidecarTeamAccessCore interface {
 	checkTeamAccess(ctx context.Context, question *sidecar.TeamAccessQuestion) (*sidecar.TeamAccessAnswer, error)
 	// the switch for people's own Bot sessions: its change, and the save of the plan
 	// that digest names, as the person confirmed it
-	planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error)
+	planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error)
 	saveOwnSessions(ctx context.Context, on bool, digest string) error
 }
 
@@ -37,12 +37,12 @@ func (self *sidecarTeamLocalCore) checkTeamAccess(ctx context.Context, question 
 	return self.local.CheckTeamAccess(question)
 }
 
-func (self *sidecarTeamLocalCore) planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error) {
+func (self *sidecarTeamLocalCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
 	change, err := self.local.PlanAclAttach(ctx, on)
 	if err != nil {
 		return nil, err
 	}
-	plan := &sidecar.DaemonTeamSessionsPlanReply{From: change.From, To: change.To, Added: change.Added, Removed: change.Removed}
+	plan := &sidecarControlTeamSessionsPlanReply{Added: change.Added, Removed: change.Removed}
 	if change.Save != nil {
 		plan.Digest, plan.PreviewOnly, plan.LeftOut = hex.EncodeToString(change.Save.Digest[:]), change.Save.PreviewOnly, change.Save.LeftOut
 	}
@@ -70,6 +70,16 @@ const (
 type sidecarControlTeamSessionsPlanParams struct {
 	Network string `json:"network,omitempty"`
 	On      bool   `json:"on"`
+}
+
+// The daemon's reply (sidecar.DaemonTeamSessionsPlanReply, which a phone's core has not), and what the local core plans.
+type sidecarControlTeamSessionsPlanReply struct {
+	Added   []string `json:"added"`
+	Removed []string `json:"removed"`
+	// What the save names, hex; empty where the switch already stands so.
+	Digest      string                         `json:"digest,omitempty"`
+	PreviewOnly bool                           `json:"preview_only,omitempty"`
+	LeftOut     []*sidecar.ConfigLeftOutRecord `json:"left_out,omitempty"`
 }
 
 type sidecarControlTeamSessionsSaveParams struct {
@@ -100,8 +110,8 @@ func (self *sidecarTeamRemoteCore) checkTeamAccess(ctx context.Context, question
 	return answer, nil
 }
 
-func (self *sidecarTeamRemoteCore) planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error) {
-	plan := &sidecar.DaemonTeamSessionsPlanReply{}
+func (self *sidecarTeamRemoteCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
+	plan := &sidecarControlTeamSessionsPlanReply{}
 	params := &sidecarControlTeamSessionsPlanParams{Network: self.network(), On: on}
 	if err := self.remote.call(ctx, sidecarControlMethodTeamSessionsPlan, params, false, plan); err != nil {
 		return nil, err
@@ -112,7 +122,7 @@ func (self *sidecarTeamRemoteCore) planOwnSessions(ctx context.Context, on bool)
 // The Confirm method, sent confirmed.
 func (self *sidecarTeamRemoteCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
 	params := &sidecarControlTeamSessionsSaveParams{Network: self.network(), On: on, Digest: digest}
-	return self.remote.call(ctx, sidecarControlMethodTeamSessionsSave, params, true, &sidecar.DaemonTeamSessionsSaveReply{})
+	return self.remote.call(ctx, sidecarControlMethodTeamSessionsSave, params, true, &struct{}{})
 }
 
 // The core that reads the policy, for the sign-in that this view is of.
@@ -138,7 +148,8 @@ func (self *sidecarTeamCoreSource) access(ctx context.Context) (*sidecarTeamAcce
 		return nil, sidecarTeamAccessError(err)
 	}
 	access := sidecarTeamAccessOf(read)
-	for id, email := range self.names() {
+	names, _ := self.names()
+	for id, email := range names {
 		access.emails[connect.Id(id).String()] = email
 	}
 	return access, nil

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -44,12 +44,9 @@ func (self *sidecarPersonalPlansCoreSource) plans(ctx context.Context) (*sidecar
 	if err := json.Unmarshal([]byte(word), &views); err != nil {
 		return nil, err
 	}
-	if word, err = self.owner.Disclosures(); err != nil {
+	disclosures, err := self.owner.personalPlanDisclosures(ctx)
+	if err != nil {
 		return nil, sidecarPersonalPlansReadError(err)
-	}
-	disclosures := &sidecar.ComputeDisclosureList{}
-	if err := json.Unmarshal([]byte(word), disclosures); err != nil {
-		return nil, err
 	}
 	if disclosures.Unavailable != "" || disclosures.PolicyVersion == 0 {
 		// what a plan does is not known yet, so none can be connected
@@ -102,15 +99,7 @@ func (self *sidecarPersonalPlansCoreSource) nameDevices(plans *sidecarPersonalPl
 				continue
 			}
 			if names == nil {
-				names = map[string]string{}
-				if approvals := self.owner.GetApprovals(); approvals != nil {
-					if devices := approvals.GetDevices(); devices != nil {
-						for i := range devices.Len() {
-							device := devices.Get(i)
-							names[device.SidecarId.IdStr] = sidecarShownText(device.Name)
-						}
-					}
-				}
+				names = self.owner.personalPlanDeviceNames()
 			}
 			allowed.deviceName = names[allowed.deviceId]
 		}
@@ -305,7 +294,7 @@ func (self *sidecarPersonalPlansCoreSource) acknowledge(ctx context.Context, dis
 func (self *sidecarPersonalPlansCoreSource) signIn(ctx context.Context, plan string, replace bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	host, _, _ := self.owner.computeHosts()
+	host := self.owner.planConnectHost()
 	return sidecarPersonalPlanActError(self.login.signinPresented(ctx, plan, replace, true, func(page *sidecar.PlanPresentation) (string, error) {
 		if page.Url == "" && page.Standing != "" && page.New != "" {
 			agreed, err := show(ctx, &sidecarPersonalPlanPage{account: sidecarShownText(page.Standing), newAccount: sidecarShownText(page.New)})

@@ -117,52 +117,7 @@ func (self *SidecarConnections) listWithRead(read func(context.Context) ([]sidec
 	return readSidecarConnectionMetadata(self, read)
 }
 
-// Reads through the captured owner and checks it again before returning a reply or a read error.
+// readSidecarMetadata over the connections' own lifetime.
 func readSidecarConnectionMetadata[T any](connections *SidecarConnections, read func(context.Context) ([]T, error)) (string, error) {
-	owner := connections.owner
-	if owner == nil {
-		return "", sidecar.ErrSidecarClosed
-	}
-	ctx := connections.args.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	checkOwner := func() error {
-		owner.stateLock.Lock()
-		closed := owner.closed
-		owner.stateLock.Unlock()
-		return sidecarConnectionsReadError(ctx, closed)
-	}
-	// If the final owner check has to wait, discard the earlier scope's result and retry the read once.
-	for range 2 {
-		if err := checkOwner(); err != nil {
-			return "", err
-		}
-		metadata, readErr := read(ctx)
-		var reply string
-		if readErr == nil {
-			data, err := json.Marshal(metadata)
-			reply, readErr = string(data), err
-		}
-		if owner.stateLock.TryLock() {
-			closed := owner.closed
-			owner.stateLock.Unlock()
-			if err := sidecarConnectionsReadError(ctx, closed); err != nil {
-				return "", err
-			}
-			return reply, readErr
-		}
-	}
-	if err := checkOwner(); err != nil {
-		return "", err
-	}
-	return "", sidecar.ErrConnectionRefused
-}
-
-// Checks the captured public close flag before the context, which teardown can cancel later.
-func sidecarConnectionsReadError(ctx context.Context, closed bool) error {
-	if closed {
-		return sidecar.ErrSidecarClosed
-	}
-	return ctx.Err()
+	return readSidecarMetadata(connections.owner, connections.args.ctx, read)
 }

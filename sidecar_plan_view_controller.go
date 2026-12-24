@@ -54,8 +54,9 @@ func defaultSidecarPlanSettings() *sidecarPlanSettings {
 type sidecarPlanSource interface {
 	sidecarViewMember
 	// tells the run's state as it stands, then at each change, one at a time on
-	// any goroutine; last, that it closed
-	follow(told func(encoded []byte)) (Sub, error)
+	// any goroutine; last, that it closed. An error says that the state can't be read
+	// now, and a state can still follow it
+	follow(told func(encoded []byte, err error)) (Sub, error)
 	// a page of a step's items (sidecar.HarnessWorkItemPage), of the goal of
 	// goalRevision alone
 	items(ctx context.Context, goalRevision int64, query []byte) ([]byte, error)
@@ -173,7 +174,8 @@ type SidecarPlanViewController struct {
 	run      string
 
 	// what the source tells is of the last follow
-	following Sub
+	following   Sub
+	followCount int
 	// the last report taken
 	report *sidecarPlanReport
 	// where the next page of earlier goals begins
@@ -330,8 +332,19 @@ func (self *SidecarPlanViewController) follow(asked bool) {
 	if self.following != nil {
 		self.following.Close()
 	}
-	sub, err := self.source.follow(func(encoded []byte) {
-		self.do(func() { self.told(encoded) })
+	self.followCount += 1
+	followCount := self.followCount
+	sub, err := self.source.follow(func(encoded []byte, err error) {
+		self.do(func() {
+			switch {
+			case followCount != self.followCount:
+				// one that was replaced says nothing more
+			case err == nil:
+				self.told(encoded)
+			case !self.current().closed && self.checkMember():
+				self.fail(err)
+			}
+		})
 	})
 	if err != nil {
 		self.fail(err)
@@ -698,9 +711,15 @@ func (self *SidecarPlanViewController) SetItemsAtStart(atStart bool) {
 	})
 }
 
-// The read's ErrorId when this device's Harness does not have the run open: another
-// device or an enclave runs it, or it is over. The plan is then unavailable.
+// The read's ErrorId when this device's Harness does not have the run open, and no open
+// thread has its session: another device or an enclave runs it, or it is over. The plan
+// is then unavailable, or no longer of now where the thread told it before.
 const SidecarPlanRunNotHere = "run_not_here"
+
+// The read's ErrorId when an open thread has the session of a run on another device or in
+// an enclave, which did not say whether there is a plan: one of an earlier version says it
+// when the plan changes next.
+const SidecarPlanNotKnown = "not_known"
 
 // The id of the refusal when another device runs the plan and holds the items
 // (sidecar.ErrProgramItemsElsewhere).

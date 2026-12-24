@@ -169,11 +169,11 @@ type testTeamAccessCore struct {
 	*testTeamCore
 	access *sidecar.TeamAccess
 	answer *sidecar.TeamAccessAnswer
-	plan   *sidecar.DaemonTeamSessionsPlanReply
+	plan   *sidecarControlTeamSessionsPlanReply
 	err    error
 }
 
-func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error) {
+func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
 	return self.plan, self.err
 }
 

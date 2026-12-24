@@ -68,7 +68,8 @@ func (self *sidecarTeamCoreSource) decided(ctx context.Context) ([]*SidecarTeamA
 	if err != nil {
 		return nil, err
 	}
-	return sidecarTeamDecidedRows(versions, self.names()), nil
+	names, _ := self.names()
+	return sidecarTeamDecidedRows(versions, names), nil
 }
 
 // The statements of versions, the newest first and each once.

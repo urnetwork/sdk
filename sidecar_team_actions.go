@@ -560,7 +560,7 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
-		var inviter *sidecar.SidecarInviter
+		var inviter *sidecarTeamInviter
 		var inviterErr error
 		_, refusal := self.callMemberRoute(ctx, expectedMemberId, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
 			// a device that could let nobody in sends nothing

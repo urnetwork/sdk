@@ -75,7 +75,10 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 		{"a browser signs no removal", browser(SidecarTeamRoleOwner), sidecarTeamActRemovePeople, SidecarTeamNotHere, false},
 		{"a browser admits no device", browser(SidecarTeamRoleItAdmin), sidecarTeamActApproveDevices, SidecarTeamNotHere, false},
 		{"a browser says the role first", browser(SidecarTeamRoleMember), sidecarTeamActRemovePeople, SidecarTeamNotRole, false},
-		{"a browser invites", browser(SidecarTeamRoleAdmin), sidecarTeamActInvite, "", true},
+		{"a browser invites nobody, whom it could not let in, and says so", browser(SidecarTeamRoleAdmin), sidecarTeamActInvite, SidecarTeamNotHere, true},
+		{"a browser reads no rules", browser(SidecarTeamRoleOwner), sidecarTeamActReadRules, SidecarTeamNotHere, false},
+		{"a browser makes keys", browser(SidecarTeamRoleMember), sidecarTeamActOwnKeys, "", true},
+		{"a browser reads who bills", browser(SidecarTeamRoleBillingAdmin), sidecarTeamActBuySeats, "", true},
 		{"a browser deletes no team", browser(SidecarTeamRoleOwner), sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
 	} {
 		if not, sees := test.standing.not(test.act), test.standing.sees(test.act); not != test.not || sees != test.sees {
