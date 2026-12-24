@@ -182,6 +182,7 @@
       "approvals.detail.use_count",
       "approvals.detail.template",
       "approvals.detail.refused_text",
+      "approvals.detail.elsewhere_id",
       "approvals.detail.reasons",
       "approvals.detail.reasons.id",
       "approvals.detail.reasons.event_number",
@@ -289,6 +290,7 @@
       "approvals.deciding_id",
       "approvals.outcome_id",
       "approvals.outcome_text",
+      "approvals.outcome_presence_id",
       "waiting_count",
       "decidable_count"
     ]
