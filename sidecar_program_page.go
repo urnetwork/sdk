@@ -460,7 +460,7 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	state, _ := schedule.text("state")
 	saving, _ := schedule.count("saved_by_waiting_nano_usd")
 	_, spendRead := program.count("spend_today_nano_usd")
-	if !self.IsOwner || !self.Trusted || !spendRead || self.Times.Key == "" || self.Times.Paused || state != "active" || self.Times.When.Zone == "" ||
+	if !self.IsOwner || !self.Trusted || !spendRead || self.Times.Key == "" || self.Times.Paused || state != "active" || self.Times.When.TimeZone == "" ||
 		len(listed) != len(schedule)-1 {
 		return
 	}

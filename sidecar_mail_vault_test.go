@@ -68,14 +68,14 @@ func TestMailVaultReadsAndRefusals(t *testing.T) {
 
 // On the remote backend every vault call goes to its daemon method sent confirmed, the person's act in the app's UI;
 // an update carries only the fields it names and a new TOTP's secret with its algorithm's word; the replies map back,
-// the password with them.
+// which secrets an entry holds with them, and a daemon that sent one anyway would show none.
 func TestMailVaultRemoteCallsAreConfirmed(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	entryId := sidecar.Id{0x21}
 	entryReply := map[string]any{
 		"entry_id": entryId, "address": "shop@otter-4821.net.example", "title": "shop.example", "password": "a synthetic password",
-		"urls": []string{"https://shop.example"}, "has_totp": true, "created_ms": 1000, "state": "live",
+		"urls": []string{"https://shop.example"}, "has_password": true, "has_notes": true, "has_totp": true, "created_ms": 1000, "state": "live",
 	}
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
@@ -97,11 +97,12 @@ func TestMailVaultRemoteCallsAreConfirmed(t *testing.T) {
 
 	entries := newTestEvsCallback[*SidecarVaultEntries]()
 	mail.GetVaultEntries(entries)
-	if result, err := entries.await(t); err != nil || !result.Ok || result.Entries.Len() != 1 || result.Entries.Get(0).Password != "a synthetic password" ||
-		!result.Entries.Get(0).HasTotp || result.Entries.Get(0).Urls.Len() != 1 {
+	if result, err := entries.await(t); err != nil || !result.Ok || result.Entries.Len() != 1 || result.Entries.Get(0).Password != "" ||
+		!result.Entries.Get(0).HasPassword || !result.Entries.Get(0).HasNotes || !result.Entries.Get(0).HasTotp || result.Entries.Get(0).Urls.Len() != 1 {
 		t.Fatalf("entries %+v, %v", result, err)
 	}
-	if entryJson, err := book.Entry(entryId.String()); err != nil || !strings.Contains(entryJson, `"password":"a synthetic password"`) {
+	if entryJson, err := book.Entry(entryId.String()); err != nil || !strings.Contains(entryJson, `"has_password":true`) ||
+		strings.Contains(entryJson, "a synthetic password") {
 		t.Fatalf("an entry %s, %v", entryJson, err)
 	}
 	if putJson, err := book.PutEntry(`{"title":"a new title","totp":{"secret_base32":"GEZDGNBVGY3TQOJQ","algorithm":"sha256","digits":8,"period":60}}`); err != nil ||

@@ -2,8 +2,9 @@
 // shell, run as wasm in Node on the fake IndexedDB. The published calls answer through promises with JSON whose ids
 // are strings. A newly opened Worker can bind a marked browser client and waits for signed admission.
 // An operation over 50 ms hands the thread to the event loop between its steps, so a poll's reply
-// interleaves with it; and each network's Worker opens that network's own database, urnetwork-sidecar-v1-<network_id>,
-// named from the id's canonical text, sharing nothing with another network's and finding its own state on reopen. A
+// interleaves with it; and each person's Worker opens their own database, urnetwork-sidecar-v1-<instance>, sharing
+// nothing with another network's or another person's of the same one, and finding its own state on reopen, one that an
+// earlier build named by the network alone included. A
 // vault record opening against a consented fixture signer and a refresh with DPoP are outside this suite.
 // The team console's directory_view, config_view
 // and drop_states (SDK-M6-02, SDK-M10-05) answer before open and unenrolled as every read does, and their views build
@@ -16,7 +17,12 @@ const names = [
   "TestPageWorkerBeforeOpen",
   "TestPageWorkerOpensUnenrolled",
   "TestBrowserBindsMarkedClientAndWaitsForAdmission",
-  "TestPageWorkerOpensItsNetworksOwnDatabase",
+  "TestPageWorkerOpensItsOwnDatabase",
+  "TestTwoPeopleOfOneNetworkShareNothing",
+  "TestWorkerRefusesAnotherMembersClient",
+  "TestNetworkNamedDatabaseStaysItsHolders",
+  "TestNetworkNamedDatabaseThatCannotBeReadOpensNothing",
+  "TestAskingForADatabaseMakesNone",
   "TestTwoNetworksWorkersShareNothing",
   "TestReopenedWorkerFindsItsOwnNetwork",
   "TestPageServiceUrlsWholeOrTable",

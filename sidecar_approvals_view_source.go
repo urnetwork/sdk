@@ -392,7 +392,7 @@ func (self *SidecarApprovalEvent) addCard(card *SidecarCalendarApprovalCard) {
 	change(SidecarApprovalFieldTitle, card.Title, func(before *SidecarCalendarApprovalBefore) string { return before.Title })
 	change(SidecarApprovalFieldStart, card.Start, func(before *SidecarCalendarApprovalBefore) string { return before.Start })
 	change(SidecarApprovalFieldEnd, card.End, func(before *SidecarCalendarApprovalBefore) string { return before.End })
-	change(SidecarApprovalFieldZone, card.Zone, func(before *SidecarCalendarApprovalBefore) string { return before.Zone })
+	change(SidecarApprovalFieldZone, card.TimeZone, func(before *SidecarCalendarApprovalBefore) string { return before.TimeZone })
 	change(SidecarApprovalFieldAllDay, allDay(card.AllDay), func(before *SidecarCalendarApprovalBefore) string { return allDay(before.AllDay) })
 	change(SidecarApprovalFieldRecurrence, card.Recurrence, func(before *SidecarCalendarApprovalBefore) string { return before.Recurrence })
 	change(SidecarApprovalFieldLocation, card.Location, func(before *SidecarCalendarApprovalBefore) string { return before.Location })

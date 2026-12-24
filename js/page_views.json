@@ -1,6 +1,44 @@
 {
+  "privacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
+  "runPrivacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "erase": "a run's card has no saved secret",
+      "preview": "takes the text itself as bytes",
+      "confirmPreview": "nothing is selected on a page"
+    }
+  },
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
+  },
+  "harnessThread": {
+    "unversioned": [
+      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
+      "respondUi", "setAtNewest", "steer"
+    ]
+  },
+  "sessionThread": {
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "left_out": {
+      "abort": "this browser's agents are told by the harness operations",
+      "followUp": "this browser's agents are told by the harness operations",
+      "prompt": "this browser's agents are told by the harness operations",
+      "respondUi": "this browser's agents are told by the harness operations",
+      "steer": "this browser's agents are told by the harness operations"
+    }
+  },
+  "runPlan": {
+    "unversioned": [
+      "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
+      "setItemsCellCount", "loadNextItems", "loadPreviousItems", "refreshItems", "setItemsAtStart"
+    ],
+    "lists": {"items.list": "items.rows"}
   },
   "storage": {
     "unversioned": ["dismissNotice", "refresh"],
