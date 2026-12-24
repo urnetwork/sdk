@@ -173,7 +173,8 @@ func (self *sidecarTeamLocalCore) planMemberRevoke(ctx context.Context, memberId
 // See sidecarTeamCore: confirmed, since the bound call is the person's act in the app's UI (D-CORE-13), with the app's
 // presence signer where the log covers the act. Signed and kept with its post going again is no failure.
 func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
-	revocation, err := self.local.SignMemberRevoke(ctx, memberId, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+	revocation, err := self.local.SignMemberRevoke(ctx, memberId, sidecar.SidecarActConfirmed,
+		sidecarActCheckOf(self.presenceSigner, SidecarPresenceActRemoveMember, ""))
 	if revocation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
 		if err == nil {
 			err = sidecar.ErrSidecarActState

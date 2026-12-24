@@ -311,13 +311,6 @@ type SidecarCalendarApprovalCards struct {
 	Flags    *StringList              `json:"flags"`
 }
 
-// A list of the core's strings, never nil.
-func sidecarStringListOf(values []string) *StringList {
-	list := NewStringList()
-	list.addAll(values...)
-	return list
-}
-
 // The core's cards as the app binds them; nil for none.
 func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendarApprovalCards {
 	if cards == nil {
@@ -1096,6 +1089,7 @@ func sidecarApprovalsResultOf(value string, err error) *SidecarResult {
 	if err != nil && !strings.HasPrefix(result.Value, sidecarApprovalPendingPrefix) {
 		result.Value = ""
 		result.Code = sidecarApprovalsCodeOf(err)
+		result.presenceId = sidecarPresenceIdOf(err)
 	}
 	return result
 }
@@ -1296,7 +1290,14 @@ func sidecarCleanupListOf(list *sidecar.SidecarCleanupList) *SidecarCleanupList 
 // the log covers what the decision signs.
 func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
 	id := sidecar.Id(item.ApprovalId.id)
-	check := sidecarPresenceCheckOf(signer)
+	actId, subjectId := SidecarPresenceActApprove, cmp.Or(item.Action, item.Kind)
+	switch decision {
+	case SidecarDecisionDeny:
+		actId = SidecarPresenceActDeny
+	case SidecarDecisionRevoke:
+		actId, subjectId = SidecarPresenceActRevokeDevice, ""
+	}
+	check := sidecarActCheckOf(signer, actId, subjectId)
 	if selected != nil && item.source != sidecarApprovalSourceRequest {
 		return "", errSidecarApprovalEvents
 	}
@@ -1379,7 +1380,8 @@ func (self *sidecarApprovalsCoreBackend) previewRevoke(ctx context.Context, side
 
 // See sidecarApprovalsBackend: the core signs, as the person's confirmation, under the app's presence check.
 func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
-	revocation, err := self.local.RevokeDevicePlan(ctx, planId, revokeKeyIds, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(signer))
+	revocation, err := self.local.RevokeDevicePlan(ctx, planId, revokeKeyIds, sidecar.SidecarActConfirmed,
+		sidecarActCheckOf(signer, SidecarPresenceActRevokeDevice, ""))
 	if revocation == nil {
 		return nil, err
 	}
