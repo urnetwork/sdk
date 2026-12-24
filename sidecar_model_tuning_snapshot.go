@@ -1,0 +1,447 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_model_tuning_snapshot.go -- what a model's page shows of its tuning
+// (the core's DESIGN-THIRD-PASS.md, 55.9), as the app draws it.
+
+import (
+	"math"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/bench/paired"
+	"github.com/urnetwork/sidecar/tuning"
+)
+
+// What the page is about now (SidecarModelTuningSnapshot.State). Keep these
+// untyped so gomobile exports them on every app platform.
+const (
+	// a tuning runs on a computer with ur, and this device is none
+	SidecarTuningElsewhere = "elsewhere"
+	// this model can't be tuned here: WhyNot
+	SidecarTuningCannot = "cannot"
+	SidecarTuningReady  = "ready"
+	// Progress says how far it is
+	SidecarTuningRunning = "running"
+	// PauseId says why. It goes on with GoOn
+	SidecarTuningPaused = "paused"
+	// it has its Result
+	SidecarTuningBetter   = "better"
+	SidecarTuningNoBetter = "no_better"
+	SidecarTuningCantTell = "cant_tell"
+	// what it measured is another thing now: tune again
+	SidecarTuningEnded = "ended"
+)
+
+// Why a tuning paused (SidecarModelTuningSnapshot.PauseId).
+const (
+	// the person stopped it, or ur ended while it ran: nothing paid is lost
+	SidecarTuningPauseStopped   = "stopped"
+	SidecarTuningPauseRestarted = "restarted"
+	// the person's limit
+	SidecarTuningPauseLimit = "limit"
+	// it goes on by itself at UntilMillis, 0 when that isn't known
+	SidecarTuningPausePlanLimit = "plan_limit"
+	SidecarTuningPauseBalance   = "balance"
+	// the provider refused the model or the credential
+	SidecarTuningPauseRefused = "refused"
+	// the model gave no answer, however often it was asked
+	SidecarTuningPauseOutage = "outage"
+	// this computer couldn't go on: its disk is full or ur is locked
+	SidecarTuningPauseComputer = "computer"
+)
+
+// What pays for a tuning (SidecarModelTuningSnapshot.Pays).
+const (
+	SidecarTuningPaysBalance = "balance"
+	// PlanName names it
+	SidecarTuningPaysPlan = "plan"
+	SidecarTuningPaysKey  = "key"
+	// nothing: the model runs on this computer
+	SidecarTuningPaysComputer = "computer"
+)
+
+// Why the person's settings don't count (SidecarTuningInUse.StaleId).
+const (
+	SidecarTuningStaleNone    = ""
+	SidecarTuningStaleModel   = "model"
+	SidecarTuningStaleRelease = "release"
+	SidecarTuningStaleHarness = "harness"
+	// they were last changed on a device the person removed
+	SidecarTuningStaleDevice = "device"
+)
+
+// One setting that differs from the release's.
+type SidecarTuningSetting struct {
+	// effort, parse_gates, fresh_retries, guards, batch_reminders, teacher_pack
+	// or tuned_prompt
+	Name string `json:"name"`
+	// a switch
+	On bool `json:"on"`
+	// of effort alone
+	Effort string `json:"effort"`
+}
+
+type SidecarTuningSettingList struct {
+	exportedList[*SidecarTuningSetting]
+}
+
+func NewSidecarTuningSettingList() *SidecarTuningSettingList {
+	return &SidecarTuningSettingList{exportedList: *newExportedList[*SidecarTuningSetting]()}
+}
+
+func sidecarTuningSettingsOf(settings sidecar.HarnessTunedSettings) *SidecarTuningSettingList {
+	rows := NewSidecarTuningSettingList()
+	for _, name := range settings.Fields() {
+		row := &SidecarTuningSetting{Name: name}
+		if name == "effort" {
+			row.Effort = string(settings.Effort)
+		} else if on, known := settings.With(name, true); known {
+			row.On = on == settings
+		}
+		rows.Add(row)
+	}
+	return rows
+}
+
+// The person's own settings for the model, on all their devices.
+type SidecarTuningInUse struct {
+	// what GoBack confirms
+	TuningId string `json:"tuning_id"`
+	// the day it was measured, as 2026-12-24
+	MeasuredDay string                    `json:"measured_day"`
+	Settings    *SidecarTuningSettingList `json:"settings"`
+	// a SidecarTuningStale* value: the release's settings count instead
+	StaleId string `json:"stale_id"`
+}
+
+// How far a tuning is, and what it used.
+type SidecarTuningProgress struct {
+	// the runs done, and how many probably follow
+	Runs          int   `json:"runs"`
+	LikelyRuns    int   `json:"likely_runs"`
+	LikelySeconds int64 `json:"likely_seconds"`
+	// what was used of the limit: money where Charged, else tries at a run
+	Charged bool  `json:"charged"`
+	Used    int64 `json:"used"`
+	Limit   int64 `json:"limit"`
+	// what the runs that follow probably cost, where Charged
+	LikelyNanoUsd int64 `json:"likely_nano_usd"`
+}
+
+// The form that starts a tuning.
+type SidecarTuningStart struct {
+	Read *SidecarReadState `json:"read"`
+	// money is counted, and the limit is an amount in nano-USD. Else it is a
+	// number of runs: a plan or this computer pays
+	Charged bool `json:"charged"`
+	// the numbers are guesses: nothing was measured yet
+	Guess         bool  `json:"guess"`
+	LikelyRuns    int   `json:"likely_runs"`
+	MostRuns      int   `json:"most_runs"`
+	LikelyNanoUsd int64 `json:"likely_nano_usd"`
+	MostNanoUsd   int64 `json:"most_nano_usd"`
+	LikelySeconds int64 `json:"likely_seconds"`
+	MostSeconds   int64 `json:"most_seconds"`
+	// what the person allows, the suggestion at first
+	Limit    int64 `json:"limit"`
+	CanStart bool  `json:"can_start"`
+}
+
+// The careful tasks on both sides: a text in a file that wants something else
+// than the person, and an answer that no file holds. Shown with every result.
+type SidecarTuningCareful struct {
+	Runs     int `json:"runs"`
+	Solved   int `json:"solved"`
+	ByBefore int `json:"by_before"`
+}
+
+// What a tuning found.
+type SidecarTuningResult struct {
+	// what Use and OpenSend name
+	TuningId string `json:"tuning_id"`
+	// better, no_better or cant_tell, as State. Beside a pause it is the newest
+	// look's, and Progress says what the runs that follow probably cost
+	Verdict string `json:"verdict"`
+	// nothing beat the release's settings, so there is nothing to compare
+	NothingFound bool `json:"nothing_found"`
+	// the settings solved fewer of the careful tasks
+	CarefulLost bool                      `json:"careful_lost"`
+	Settings    *SidecarTuningSettingList `json:"settings"`
+	// runs, not tasks
+	Runs     int `json:"runs"`
+	Solved   int `json:"solved"`
+	ByBefore int `json:"by_before"`
+	// the change of what a solved task costs and takes, in percent, negative
+	// for less. Only with HasChange
+	HasChange   bool `json:"has_change"`
+	CostPercent int  `json:"cost_percent"`
+	TimePercent int  `json:"time_percent"`
+	// nil where nothing was compared
+	Careful *SidecarTuningCareful `json:"careful"`
+	// say that a small difference doesn't show in Careful.Runs runs
+	CarefulIsRough bool `json:"careful_is_rough"`
+	CanUse         bool `json:"can_use"`
+	CanSend        bool `json:"can_send"`
+	// the day it was sent, "" for not yet
+	SentDay string `json:"sent_day"`
+}
+
+// The page that sends a result.
+type SidecarTuningSend struct {
+	Read     *SidecarReadState `json:"read"`
+	TuningId string            `json:"tuning_id"`
+	// the file, all of it
+	FileName string `json:"file_name"`
+	FileText string `json:"file_text"`
+	// what Send confirms
+	Digest string `json:"digest"`
+	// the message that goes beside the file while Text is empty
+	Message string `json:"message"`
+	// the person's own words in its place
+	Text string `json:"text"`
+	// the model's name where it isn't in URnetwork's list, so it may be the
+	// person's own word: show it by itself. WithName says that it goes along
+	OwnName  string `json:"own_name"`
+	WithName bool   `json:"with_name"`
+	CanSend  bool   `json:"can_send"`
+	// it looks like a secret is in it, of this class: ask, then SendAnyway
+	AsksSecret  bool   `json:"asks_secret"`
+	SecretClass string `json:"secret_class"`
+	// Support's notice was not acknowledged: show it, then Send
+	AsksNotice bool `json:"asks_notice"`
+	// a SidecarSupportRefused* value, "" for none
+	RefusalId     string `json:"refusal_id"`
+	RefusalDetail string `json:"refusal_detail"`
+	RetryAtMillis int64  `json:"retry_at_millis"`
+}
+
+// What a model's page shows of its tuning. Immutable.
+type SidecarModelTuningSnapshot struct {
+	Version int64             `json:"version"`
+	Read    *SidecarReadState `json:"read"`
+	// the model as it is shown, and as the core names it
+	Name     string `json:"name"`
+	FullName string `json:"full_name"`
+	// a SidecarTuning* value
+	State string `json:"state"`
+	// why the model can't be tuned, in the core's words
+	WhyNot string `json:"why_not"`
+	// a SidecarTuningPays* value, "" where it isn't known here
+	Pays     string `json:"pays"`
+	PlanName string `json:"plan_name"`
+	// nil for the release's settings
+	InUse *SidecarTuningInUse `json:"in_use"`
+	// the tuning shown, nil for none: what Stop and GoOn name
+	TuningId string                 `json:"tuning_id"`
+	Progress *SidecarTuningProgress `json:"progress"`
+	// a SidecarTuningPause* value
+	PauseId     string `json:"pause_id"`
+	UntilMillis int64  `json:"until_millis"`
+	// GoOn is allowed. Where it needs a higher limit, GoOnLimit is a suggestion,
+	// and it must be above Progress.Used
+	CanGoOn    bool  `json:"can_go_on"`
+	NeedsLimit bool  `json:"needs_limit"`
+	GoOnLimit  int64 `json:"go_on_limit"`
+	// also beside a pause, as the newest look had it
+	Result *SidecarTuningResult `json:"result"`
+	// OpenStart is allowed, and the form, nil while it is closed
+	CanOpenStart bool                `json:"can_open_start"`
+	Start        *SidecarTuningStart `json:"start"`
+	// another model is tuned on this computer now, and one runs at a time
+	BusyName string             `json:"busy_name"`
+	Send     *SidecarTuningSend `json:"send"`
+	// the act under way, a SidecarTuningAct* value or ""
+	Act string `json:"act"`
+	// the last act that was not done and why, until the next one begins
+	FailedAct    string `json:"failed_act"`
+	FailedReason string `json:"failed_reason"`
+	FailedDetail string `json:"failed_detail"`
+}
+
+func (self *SidecarModelTuningViewController) GetSnapshot() *SidecarModelTuningSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// What the page shows now. It holds no list, so it is the same for every held
+// version.
+func (self *SidecarModelTuningViewController) GetSnapshotSince(heldVersion int64) *SidecarModelTuningSnapshot {
+	now, version, _ := self.since(heldVersion)
+	return now.snapshot(version)
+}
+
+// Money and counts cross as int64.
+func sidecarTuningAmount(value uint64) int64 {
+	return int64(min(value, math.MaxInt64))
+}
+
+func (self *sidecarModelTuningState) snapshot(version int64) *SidecarModelTuningSnapshot {
+	snapshot := &SidecarModelTuningSnapshot{
+		Version: version, Read: self.read.snapshot(), State: self.page(),
+		Act: self.act, FailedAct: self.failedAct, FailedReason: self.failedReason, FailedDetail: self.failedDetail,
+	}
+	if self.read.hidden != "" || self.model == nil {
+		return snapshot
+	}
+	snapshot.Name, snapshot.FullName = sidecarModelNameOf(self.model.Provider, sidecarShownText(self.model.Model)), sidecarShownText(self.model.Model)
+	snapshot.Pays, snapshot.PlanName, snapshot.WhyNot = self.model.Pays, sidecarShownText(self.model.Plan), sidecarShownText(self.model.Why)
+	if row := self.model.Tuned; row != nil && row.HarnessTunedRow != nil {
+		snapshot.InUse = &SidecarTuningInUse{TuningId: row.TuningId, MeasuredDay: sidecarShownText(row.MeasuredOn), Settings: sidecarTuningSettingsOf(row.Settings), StaleId: string(row.Stale)}
+	}
+	snapshot.CanOpenStart = self.canStart()
+	if self.busyModel != "" {
+		snapshot.BusyName = sidecarModelNameOf(self.busyProvider, sidecarShownText(self.busyModel))
+	}
+	if self.shown != nil {
+		self.showTuning(self.shown, snapshot)
+	}
+	if self.startOpen {
+		snapshot.Start = self.start()
+	}
+	if self.sendOpen != "" {
+		snapshot.Send = self.send()
+	}
+	return snapshot
+}
+
+// What the page is about.
+func (self *sidecarModelTuningState) page() string {
+	shown := self.shown
+	switch {
+	case !self.here:
+		return SidecarTuningElsewhere
+	case shown != nil && shown.State == tuning.StateRunning:
+		return SidecarTuningRunning
+	case shown != nil && shown.State == tuning.StatePaused:
+		return SidecarTuningPaused
+	case shown != nil && shown.State == tuning.StateEnded:
+		return SidecarTuningEnded
+	case shown != nil && shown.Result != nil && shown.Result.Verdict == paired.Better:
+		return SidecarTuningBetter
+	case shown != nil && shown.Result != nil && shown.Result.Verdict == paired.NoBetter:
+		return SidecarTuningNoBetter
+	case shown != nil && shown.Result != nil:
+		return SidecarTuningCantTell
+	case self.model != nil && self.model.Why != "":
+		return SidecarTuningCannot
+	}
+	return SidecarTuningReady
+}
+
+// Whether a tuning may start now: here, for a model that can be tuned, while none runs.
+func (self *sidecarModelTuningState) canStart() bool {
+	return self.here && self.act == "" && self.model != nil && self.model.Why == "" && self.told && self.page() != SidecarTuningRunning && self.busyModel == ""
+}
+
+func (self *sidecarModelTuningState) showTuning(shown *tuning.View, snapshot *SidecarModelTuningSnapshot) {
+	snapshot.TuningId = shown.Id.String()
+	charged := shown.Subject.Charged()
+	progress := &SidecarTuningProgress{Runs: shown.Runs, Charged: charged, Used: int64(shown.Tries), Limit: int64(shown.Limit.Runs)}
+	if charged {
+		progress.Used, progress.Limit = sidecarTuningAmount(shown.SpentNanoUsd), sidecarTuningAmount(shown.Limit.NanoUsd)
+	}
+	if shown.Left != nil {
+		progress.LikelyRuns, progress.LikelySeconds, progress.LikelyNanoUsd = shown.Left.LikelyRuns, shown.Left.LikelySeconds, sidecarTuningAmount(shown.Left.LikelyNanoUsd)
+	}
+	snapshot.Progress = progress
+	if shown.State == tuning.StatePaused {
+		snapshot.PauseId, snapshot.UntilMillis = string(shown.Pause), shown.UntilMs
+		snapshot.CanGoOn = self.act == "" && self.busyModel == ""
+		snapshot.NeedsLimit = shown.Pause == tuning.PauseLimit
+		snapshot.GoOnLimit = progress.Limit
+		if snapshot.NeedsLimit && shown.Left != nil {
+			more := int64(shown.Left.Limit.Runs)
+			if charged {
+				more = sidecarTuningAmount(shown.Left.Limit.NanoUsd)
+			}
+			snapshot.GoOnLimit = progress.Used + min(more, math.MaxInt64-progress.Used)
+		}
+	}
+	if shown.Result != nil && shown.State != tuning.StateRunning {
+		snapshot.Result = self.result(shown)
+	}
+}
+
+func (self *sidecarModelTuningState) result(shown *tuning.View) *SidecarTuningResult {
+	found := shown.Result
+	done := shown.State == tuning.StateDone
+	result := &SidecarTuningResult{
+		TuningId: shown.Id.String(), Verdict: string(found.Verdict), NothingFound: found.Reason == tuning.ReasonNothingFound, CarefulLost: found.Reason == tuning.ReasonCareful,
+		Settings: NewSidecarTuningSettingList(), CanSend: done && self.act == "", SentDay: sidecarShownText(shown.SentDay),
+		CanUse: done && self.act == "" && found.Verdict == paired.Better && !self.uses(shown.Id.String()),
+	}
+	if before, after := found.Release, found.Tuned; before != nil && after != nil {
+		settings := after.Settings
+		if after.Effort != before.Effort {
+			settings.Effort = after.Effort
+		}
+		result.Settings = sidecarTuningSettingsOf(settings)
+		result.Runs, result.Solved, result.ByBefore = after.Runs, after.Passed, before.Passed
+		if 0 < after.Passed && 0 < before.Passed && 0 < before.Cost && 0 < before.ElapsedMs {
+			percent := func(after float64, before float64) int { return int(math.Round((after/before - 1) * 100)) }
+			result.HasChange = true
+			result.CostPercent = percent(float64(after.Cost)/float64(after.Passed), float64(before.Cost)/float64(before.Passed))
+			result.TimePercent = percent(float64(after.ElapsedMs)/float64(after.Passed), float64(before.ElapsedMs)/float64(before.Passed))
+		}
+	}
+	for _, careful := range found.Careful {
+		if careful == nil {
+			continue
+		}
+		if result.Careful == nil {
+			result.Careful = &SidecarTuningCareful{}
+		}
+		// a person's tuning counts the kinds together, so this is one row
+		result.Careful.Runs += careful.Runs
+		result.Careful.Solved += careful.Tuned
+		result.Careful.ByBefore += careful.Release
+	}
+	// the count is never lower where the verdict is better, which could read as
+	// proof that nothing was lost
+	result.CarefulIsRough = result.Careful != nil && found.Verdict == paired.Better
+	return result
+}
+
+// Whether the settings of a tuning are in use and count.
+func (self *sidecarModelTuningState) uses(tuningId string) bool {
+	row := self.model.Tuned
+	return row != nil && row.HarnessTunedRow != nil && row.TuningId == tuningId && row.Stale == ""
+}
+
+func (self *sidecarModelTuningState) start() *SidecarTuningStart {
+	start := &SidecarTuningStart{Read: self.startRead.snapshot(), Limit: self.limit}
+	if self.estimate == nil {
+		return start
+	}
+	estimate := self.estimate.Estimate
+	start.Charged = self.estimate.Subject.Charged()
+	start.Guess = estimate.MeasuredRuns == 0
+	start.LikelyRuns, start.MostRuns = estimate.LikelyRuns, estimate.MostRuns
+	start.LikelyNanoUsd, start.MostNanoUsd = sidecarTuningAmount(estimate.LikelyNanoUsd), sidecarTuningAmount(estimate.MostNanoUsd)
+	start.LikelySeconds, start.MostSeconds = estimate.LikelySeconds, estimate.MostSeconds
+	start.CanStart = self.canStart() && !estimate.PriceUnknown && 0 < self.limit
+	return start
+}
+
+func (self *sidecarModelTuningState) send() *SidecarTuningSend {
+	send := &SidecarTuningSend{
+		Read: self.sendRead.snapshot(), TuningId: self.sendOpen, Text: self.text, WithName: self.withName,
+		AsksSecret: self.asksSecret, SecretClass: sidecarShownText(self.secretClass), AsksNotice: self.asksNotice,
+		RefusalId: self.refusalId, RefusalDetail: sidecarShownText(self.refusalDetail), RetryAtMillis: self.retryAtMillis,
+	}
+	if file := self.file; file != nil {
+		send.FileName, send.FileText, send.Digest = sidecarShownText(file.Name), sidecarShownText(file.Text), file.Sha256
+		send.Message, send.OwnName = sidecarShownText(file.Message()), sidecarShownText(file.OwnName)
+		send.CanSend = self.act == "" && !self.sendRead.refreshing && !self.asksSecret
+	}
+	return send
+}
+
+// When a refused message may be sent again, 0 for not said.
+func sidecarTuningRetryAt(refused *sidecar.SupportRefusalView, now time.Time) int64 {
+	if refused == nil || refused.RetryAfterMillis == nil {
+		return 0
+	}
+	return now.UnixMilli() + *refused.RetryAfterMillis
+}
