@@ -17,6 +17,11 @@ func (self sidecarShellNoOwner) listen(changed sidecarShellChanged) []Sub {
 	return nil
 }
 
+// See sidecarShellOwner: this build hears of no agent and no mail, so both icons are still.
+func (self sidecarShellNoOwner) listenWorking(changed sidecarShellWorkingChanged) Sub {
+	return newSub(func() {})
+}
+
 // See sidecarShellOwner.
 func (self sidecarShellNoOwner) unread(ctx context.Context) (sidecarShellUnread, error) {
 	return sidecarShellUnread{}, nil
