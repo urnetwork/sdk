@@ -14,7 +14,8 @@ package sdk
 //     same question is asked again.
 //   - A change that this app can't show in words is listed without them, and nobody
 //     signs what they could not read.
-//   - It changes nothing.
+//   - A change of the rules is shown before it is saved
+//     (sidecar_team_rules_change.go).
 
 import (
 	"context"
@@ -205,6 +206,10 @@ type SidecarTeamRulesSnapshot struct {
 	HasPolicy bool `json:"has_policy"`
 	// why the person can't change a rule here, "" where they can
 	EditReasonId string `json:"edit_reason_id"`
+	// the switch for people's own Bot sessions, and the change of the rules that is
+	// shown, nil for none
+	OwnSessions *SidecarTeamOwnSessions `json:"own_sessions"`
+	Change      *SidecarTeamRulesChange `json:"change"`
 
 	Check *SidecarTeamAccessCheck `json:"check"`
 
@@ -254,38 +259,47 @@ type sidecarTeamRulesState struct {
 	hostQuery  string
 	// the check as it is shown
 	shownCheck *SidecarTeamAccessCheck
+
+	change *sidecarTeamRulesChangeState
 }
 
 // The controller. Safe for concurrent use.
 type SidecarTeamRulesViewController struct {
 	*sidecarView[sidecarTeamRulesState]
 	source sidecarTeamAccessSource
+	writer sidecarTeamRulesWriter
 
 	// the goroutine's own
-	reading   *sidecarTeamAccessReading[sidecarTeamRulesState]
-	rowKeeper sidecarRowKeeper[SidecarTeamAccessRuleRow]
-	checkAsks sidecarViewAsks
+	reading      *sidecarTeamAccessReading[sidecarTeamRulesState]
+	rowKeeper    sidecarRowKeeper[SidecarTeamAccessRuleRow]
+	checkAsks    sidecarViewAsks
+	changeAsks   sidecarViewAsks
+	changeSends  sidecarViewSends
+	nextChangeId int64
 }
 
 // The access rules of the Team of the person signed in to api. Close it with the
 // screen.
 func (self *Sidecar) OpenTeamRulesViewController(api *Api) *SidecarTeamRulesViewController {
-	return newSidecarTeamRulesViewController(self.ctx, newSidecarTeamViewSource(self, api), newSidecarViewPersonMember(self, api))
+	source := newSidecarTeamViewSource(self, api)
+	return newSidecarTeamRulesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api))
 }
 
-func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAccessSource, member sidecarViewMember) *SidecarTeamRulesViewController {
-	self := &SidecarTeamRulesViewController{source: source}
+func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAccessSource, writer sidecarTeamRulesWriter, member sidecarViewMember) *SidecarTeamRulesViewController {
+	self := &SidecarTeamRulesViewController{source: source, writer: writer}
 	opened := sidecarTeamRulesState{limit: sidecarTeamAccessPageRowCount, check: sidecarTeamAccessCheckState{protocol: SidecarTeamAccessTcp, step: SidecarTeamAccessCheckEdit}}
 	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), opened, sidecarViewHooks[sidecarTeamRulesState]{
 		member: member,
 		left: func(state *sidecarTeamRulesState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
+			state.change = nil
 		},
 		start: func() { self.reading.start() },
 		stop: func() {
 			if self.current().check.step == SidecarTeamAccessCheckChecking {
 				self.editCheck(func(check *sidecarTeamAccessCheckState) {})
 			}
+			self.stopChange()
 		},
 	})
 	self.reading = newSidecarTeamAccessReading(self.sidecarView, source,
@@ -623,6 +637,8 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 		List:         sidecarListWindowOf(&state.rows, heldRows, rows.Add),
 		Rows:         rows,
 		Waiting:      state.waiting,
+		OwnSessions:  state.ownSessions(),
+		Change:       state.shownChange(),
 	}
 	if snapshot.Check == nil {
 		snapshot.Check = &SidecarTeamAccessCheck{ProtocolId: state.check.protocol, StateId: state.check.step, Askers: &SidecarTeamAccessChoiceList{}, Hosts: &SidecarTeamAccessChoiceList{}}

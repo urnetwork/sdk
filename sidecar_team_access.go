@@ -254,6 +254,8 @@ type sidecarTeamAccess struct {
 	// how many of the admins a change of theirs takes
 	signaturesNeeded int64
 	adminCount       int64
+	// a SidecarTeamOwnSessions* value
+	ownSessions string
 }
 
 type sidecarTeamAccessRole struct {

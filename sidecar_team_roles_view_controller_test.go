@@ -24,6 +24,30 @@ type testTeamAccessSource struct {
 
 	questions []sidecarTeamAccessQuestion
 	answerOf  func(question *sidecarTeamAccessQuestion) (*sidecarTeamAccessAnswer, error)
+
+	planOf func(on bool) (*sidecarTeamRulesPlan, error)
+	// the digests of the plans that were saved, and what a save answers
+	saved   []string
+	saveErr error
+}
+
+func (self *testTeamAccessSource) planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	if err := self.held(ctx); err != nil {
+		return nil, err
+	}
+	return self.planOf(on)
+}
+
+func (self *testTeamAccessSource) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	if err := self.held(ctx); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.saveErr == nil {
+		self.saved = append(self.saved, digest)
+	}
+	return self.saveErr
 }
 
 func (self *testTeamAccessSource) access(ctx context.Context) (*sidecarTeamAccess, error) {

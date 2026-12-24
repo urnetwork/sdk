@@ -169,7 +169,16 @@ type testTeamAccessCore struct {
 	*testTeamCore
 	access *sidecar.TeamAccess
 	answer *sidecar.TeamAccessAnswer
+	plan   *sidecar.DaemonTeamSessionsPlanReply
 	err    error
+}
+
+func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error) {
+	return self.plan, self.err
+}
+
+func (self *testTeamAccessCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	return self.err
 }
 
 func (self *testTeamAccessCore) teamAccess(ctx context.Context) (*sidecar.TeamAccess, error) {
@@ -184,8 +193,10 @@ func (self *testTeamAccessCore) checkTeamAccess(ctx context.Context, question *s
 func TestSidecarTeamAccessWordsMatchTheCore(t *testing.T) {
 	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_team_access.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodTeamAccess:      "DaemonMethodTeamAccess",
-		sidecarControlMethodTeamAccessCheck: "DaemonMethodTeamAccessCheck",
+		sidecarControlMethodTeamAccess:       "DaemonMethodTeamAccess",
+		sidecarControlMethodTeamAccessCheck:  "DaemonMethodTeamAccessCheck",
+		sidecarControlMethodTeamSessionsPlan: "DaemonMethodTeamSessionsPlan",
+		sidecarControlMethodTeamSessionsSave: "DaemonMethodTeamSessionsSave",
 	} {
 		if !strings.Contains(root[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, root[name])
@@ -210,4 +221,52 @@ func TestSidecarTeamAccessWordsMatchTheCore(t *testing.T) {
 			sidecar.TeamAccessChangeRoles, sidecar.TeamAccessChangeMemberAdmit, sidecar.TeamAccessChangeMemberRemove, sidecar.TeamAccessChangeDeviceAdmit, sidecar.TeamAccessChangeDeviceRevoke,
 			sidecar.TeamAccessChangeSuspend, sidecar.TeamAccessChangeUnsuspend, sidecar.TeamAccessChangeOther,
 		})
+}
+
+// The switch for people's own Bot sessions by the daemon's methods: its plan is a
+// read, its save the person's confirmed act that names the plan, and each refusal of
+// the core's is one the page has words for.
+func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
+	signerId, memberId := sidecar.Id{4}, sidecar.Id{5}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodTeamSessionsPlan: &sidecar.DaemonTeamSessionsPlanReply{From: SidecarTeamOwnSessionsOff, To: SidecarTeamOwnSessionsOn,
+			Added: []string{"a rule"}, Digest: "ab", LeftOut: []*sidecar.ConfigLeftOutRecord{{Record: "service_settings", SignerId: signerId, MemberId: &memberId}}},
+		sidecarControlMethodTeamSessionsSave: &sidecar.DaemonTeamSessionsSaveReply{N: 7},
+	}}
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	plan, err := core.planOwnSessions(context.Background(), true)
+	if err != nil || plan.Digest != "ab" || len(plan.Added) != 1 || plan.LeftOut[0].SignerId != signerId {
+		t.Fatalf("the plan is %+v, %v", plan, err)
+	}
+	if err := core.saveOwnSessions(context.Background(), true, "ab"); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 2)
+	planParams, saveParams := &sidecar.DaemonTeamSessionsPlanParams{}, &sidecar.DaemonTeamSessionsSaveParams{}
+	for i, params := range []any{planParams, saveParams} {
+		decoder := json.NewDecoder(bytes.NewReader(calls[i].params))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(params); err != nil || calls[i].confirmed != (i == 1) {
+			t.Errorf("call %d, confirmed %t: %v", i, calls[i].confirmed, err)
+		}
+	}
+	if !planParams.On || !saveParams.On || saveParams.Digest != "ab" || saveParams.Network != "the paired network" {
+		t.Errorf("asked %+v and %+v", planParams, saveParams)
+	}
+
+	for err, want := range map[error]string{
+		sidecar.ErrAclPolicyRole: SidecarTeamErrorRole, sidecar.ErrConfigWriterNotWriter: SidecarTeamRulesErrorDevice,
+		sidecar.ErrAclSaveUnconfirmed: SidecarTeamErrorChanged, sidecar.ErrAclSaveStale: SidecarTeamErrorChanged,
+		sidecar.ErrAclAttachEnclavesOff: SidecarTeamOwnSessionsEnclavesOff, sidecar.ErrAclAttachNoDocument: SidecarTeamRulesNoPolicy,
+	} {
+		for where, refused := range map[string]error{"here": err, "by a daemon": &sidecarControlError{Message: err.Error()}} {
+			if code := sidecarTeamErrorOf(sidecarTeamRulesError(refused)).code; code != want {
+				t.Errorf("%v %s is %q, want %q", err, where, code, want)
+			}
+		}
+	}
+	connect.AssertEqual(t,
+		[]string{SidecarTeamOwnSessionsOn, SidecarTeamOwnSessionsSome, SidecarTeamOwnSessionsOff, SidecarTeamOwnSessionsEnclavesOff},
+		[]string{sidecar.AclAttachOn, sidecar.AclAttachSome, sidecar.AclAttachOff, sidecar.AclAttachEnclavesOff})
 }

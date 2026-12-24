@@ -9,6 +9,8 @@ package sdk
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 
@@ -21,6 +23,10 @@ import (
 type sidecarTeamAccessCore interface {
 	teamAccess(ctx context.Context) (*sidecar.TeamAccess, error)
 	checkTeamAccess(ctx context.Context, question *sidecar.TeamAccessQuestion) (*sidecar.TeamAccessAnswer, error)
+	// the switch for people's own Bot sessions: its change, and the save of the plan
+	// that digest names, as the person confirmed it
+	planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error)
+	saveOwnSessions(ctx context.Context, on bool, digest string) error
 }
 
 func (self *sidecarTeamLocalCore) teamAccess(ctx context.Context) (*sidecar.TeamAccess, error) {
@@ -31,12 +37,46 @@ func (self *sidecarTeamLocalCore) checkTeamAccess(ctx context.Context, question 
 	return self.local.CheckTeamAccess(question)
 }
 
+func (self *sidecarTeamLocalCore) planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error) {
+	change, err := self.local.PlanAclAttach(ctx, on)
+	if err != nil {
+		return nil, err
+	}
+	plan := &sidecar.DaemonTeamSessionsPlanReply{From: change.From, To: change.To, Added: change.Added, Removed: change.Removed}
+	if change.Save != nil {
+		plan.Digest, plan.PreviewOnly, plan.LeftOut = hex.EncodeToString(change.Save.Digest[:]), change.Save.PreviewOnly, change.Save.LeftOut
+	}
+	return plan, nil
+}
+
+func (self *sidecarTeamLocalCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	planned, err := hex.DecodeString(digest)
+	if err != nil || len(planned) != sha256.Size {
+		return sidecar.ErrAclSaveUnconfirmed
+	}
+	_, err = self.local.SaveAclAttach(ctx, on, [sha256.Size]byte(planned), sidecar.SidecarActConfirmed)
+	return err
+}
+
 // The daemon's methods; TestSidecarTeamRemoteAccessMethodsMatchUr holds them and
 // their params to its source.
 const (
-	sidecarControlMethodTeamAccess      = "team.access"
-	sidecarControlMethodTeamAccessCheck = "team.access.check"
+	sidecarControlMethodTeamAccess       = "team.access"
+	sidecarControlMethodTeamAccessCheck  = "team.access.check"
+	sidecarControlMethodTeamSessionsPlan = "team.access.sessions.plan"
+	sidecarControlMethodTeamSessionsSave = "team.access.sessions.save"
 )
+
+type sidecarControlTeamSessionsPlanParams struct {
+	Network string `json:"network,omitempty"`
+	On      bool   `json:"on"`
+}
+
+type sidecarControlTeamSessionsSaveParams struct {
+	Network string `json:"network,omitempty"`
+	On      bool   `json:"on"`
+	Digest  string `json:"digest"`
+}
 
 type sidecarControlTeamAccessCheckParams struct {
 	Network  string                      `json:"network,omitempty"`
@@ -58,6 +98,21 @@ func (self *sidecarTeamRemoteCore) checkTeamAccess(ctx context.Context, question
 		return nil, err
 	}
 	return answer, nil
+}
+
+func (self *sidecarTeamRemoteCore) planOwnSessions(ctx context.Context, on bool) (*sidecar.DaemonTeamSessionsPlanReply, error) {
+	plan := &sidecar.DaemonTeamSessionsPlanReply{}
+	params := &sidecarControlTeamSessionsPlanParams{Network: self.network(), On: on}
+	if err := self.remote.call(ctx, sidecarControlMethodTeamSessionsPlan, params, false, plan); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// The Confirm method, sent confirmed.
+func (self *sidecarTeamRemoteCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	params := &sidecarControlTeamSessionsSaveParams{Network: self.network(), On: on, Digest: digest}
+	return self.remote.call(ctx, sidecarControlMethodTeamSessionsSave, params, true, &sidecar.DaemonTeamSessionsSaveReply{})
 }
 
 // The core that reads the policy, for the sign-in that this view is of.
@@ -125,6 +180,40 @@ func (self *sidecarTeamCoreSource) check(ctx context.Context, question *sidecarT
 	return answer, nil
 }
 
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	core, err := self.accessCore()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	read, err := core.planOwnSessions(ctx, on)
+	if err != nil {
+		return nil, sidecarTeamRulesError(err)
+	}
+	plan := &sidecarTeamRulesPlan{added: read.Added, removed: read.Removed, digest: read.Digest, previewOnly: read.PreviewOnly}
+	for _, record := range read.LeftOut {
+		if record != nil {
+			plan.leftOut = append(plan.leftOut, sidecarTeamLeftOut{
+				record: record.Record, memberId: sidecarTeamAccessIdOf(record.MemberId), deviceId: sidecarTeamAccessIdOf(&record.SignerId),
+			})
+		}
+	}
+	return plan, nil
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	core, err := self.accessCore()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	return sidecarTeamRulesError(core.saveOwnSessions(ctx, on, digest))
+}
+
 // See sidecarTeamAddSource.
 func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
 	core, err := self.accessCore()
@@ -163,13 +252,37 @@ func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sideca
 	return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
 }
 
+// Whether err is target, or a daemon's refusal that says so.
+func sidecarTeamAccessIs(err error, target error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, target) || errors.As(err, &refusal) && strings.Contains(refusal.Message, target.Error())
+}
+
+// What a refused change of the rules says.
+func sidecarTeamRulesError(err error) error {
+	is := func(target error) bool { return sidecarTeamAccessIs(err, target) }
+	switch {
+	case err == nil:
+		return nil
+	case is(sidecar.ErrAclPolicyRole):
+		return &sidecarTeamError{code: SidecarTeamErrorRole}
+	case is(sidecar.ErrConfigWriterNotWriter):
+		return &sidecarTeamError{code: SidecarTeamRulesErrorDevice}
+	case is(sidecar.ErrAclSaveUnconfirmed), is(sidecar.ErrAclSaveStale), is(sidecar.ErrConfigHeadConflict), is(sidecar.ErrConfigHeadMismatch):
+		return &sidecarTeamError{code: SidecarTeamErrorChanged}
+	case is(sidecar.ErrAclAttachEnclavesOff):
+		return &sidecarTeamError{code: SidecarTeamOwnSessionsEnclavesOff}
+	case is(sidecar.ErrAclAttachNoDocument):
+		return &sidecarTeamError{code: SidecarTeamRulesNoPolicy}
+	}
+	return sidecarTeamAccessError(err)
+}
+
 // What a failure of the core's says.
 func sidecarTeamAccessError(err error) error {
 	var refusal *sidecarControlError
 	remote := errors.As(err, &refusal)
-	is := func(target error) bool {
-		return errors.Is(err, target) || remote && strings.Contains(refusal.Message, target.Error())
-	}
+	is := func(target error) bool { return sidecarTeamAccessIs(err, target) }
 	switch {
 	case remote && refusal.Code == sidecarControlCodeMethodNotFound:
 		// a daemon from before these pages
@@ -197,7 +310,7 @@ func sidecarTeamAccessIdOf(id *sidecar.Id) string {
 func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 	access := &sidecarTeamAccess{
 		stateNumber: read.N, timeMillis: read.TimeMs, hasDocument: read.HasDocument, emails: map[string]string{},
-		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins),
+		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), ownSessions: read.OwnSessions,
 	}
 	ruleIds := map[string]bool{}
 	// a role's rules by their places in the answer
