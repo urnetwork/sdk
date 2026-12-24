@@ -15,8 +15,10 @@ package sdk
 // sidecar/compute_client_api.go) and a gomobile binding needs none of theirs. A GET's one query value is an argument,
 // sent only when set. A POST's body that is no JSON object is refused before it is sent (ErrComputeApiArgs), as the
 // route would refuse it. A refusal whose body names a code is a *ComputeApiError; any other failure is connect's
-// error as it came. These are the routes' raw calls: an app's screens bind the sdk's compute surface (Compute(),
-// BAL-M12-19), which reads them through the sidecar's typed client.
+// error as it came. On a network whose log is on its own devices the calls api takes from its owner alone go out with
+// the owner's own sign-in once it has refused the client's jwt (api_compute_sign_in.go). These are the routes' raw
+// calls: an app's screens bind the sdk's compute surface (Compute(), BAL-M12-19), which reads them through the
+// sidecar's typed client.
 //
 // The model routes (api_compute_models.go) take no credential and are not these.
 
@@ -304,13 +306,19 @@ func (self *Api) ComputeAcceptTermsSync(args *ComputeApiArgs) (*ComputeApiResult
 	return self.ComputeAcceptTermsSyncWithContext(self.ctx, args)
 }
 
-// One GET of a compute route, with the client's jwt.
+// One GET of a compute route, with the client's jwt, and with the owner's own sign-in where api asks for that in its
+// place (api_compute_sign_in.go).
 func (self *Api) computeApiGet(ctx context.Context, requestUrl string) (*ComputeApiResult, error) {
-	body, err := self.getHttpGetRaw()(ctx, requestUrl, self.GetByJwt())
-	return computeApiResultOf(body, err)
+	byJwt := self.GetByJwt()
+	body, err := self.getHttpGetRaw()(ctx, requestUrl, byJwt)
+	result, err := computeApiResultOf(body, err)
+	if session := self.computeSignInFor(ctx, byJwt, err); session != nil {
+		return session.sendCompute(ctx, requestUrl, nil)
+	}
+	return result, err
 }
 
-// One POST of a compute route, args's JSON object as its body, with the client's jwt.
+// One POST of a compute route, args's JSON object as its body, its credential as computeApiGet's.
 func (self *Api) computeApiPost(ctx context.Context, requestUrl string, args *ComputeApiArgs) (*ComputeApiResult, error) {
 	requestBody := []byte("{}")
 	if args != nil && args.Json != "" {
@@ -319,8 +327,13 @@ func (self *Api) computeApiPost(ctx context.Context, requestUrl string, args *Co
 			return nil, ErrComputeApiArgs
 		}
 	}
-	body, err := self.getHttpPostRaw()(ctx, requestUrl, requestBody, self.GetByJwt())
-	return computeApiResultOf(body, err)
+	byJwt := self.GetByJwt()
+	body, err := self.getHttpPostRaw()(ctx, requestUrl, requestBody, byJwt)
+	result, err := computeApiResultOf(body, err)
+	if session := self.computeSignInFor(ctx, byJwt, err); session != nil {
+		return session.sendCompute(ctx, requestUrl, requestBody)
+	}
+	return result, err
 }
 
 // The answer of a compute route: its JSON, or its refusal as a *ComputeApiError where its body names a code.
