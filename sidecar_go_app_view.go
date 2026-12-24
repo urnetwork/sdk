@@ -24,6 +24,14 @@ const (
 // The day's budget is not an amount (SidecarGoAppSnapshot.ErrorId).
 const SidecarGoAppErrorAmount = "amount"
 
+// Why nothing can be built on this device (SidecarGoAppBuild.CannotBuildId).
+const (
+	// the browser is too old to build: a newer one can, and so can the app
+	SidecarGoAppCannotBuildEngine = "engine_old"
+	// the build tools are not to be had for this release
+	SidecarGoAppCannotBuildTools = "no_tools"
+)
+
 // Where it runs, or last ran.
 type SidecarGoAppRun struct {
 	DeviceId string `json:"device_id"`
@@ -170,8 +178,15 @@ type SidecarGoAppBuild struct {
 	// modules. A TotalCount of 0 is not known
 	DoneCount  int64 `json:"done_count"`
 	TotalCount int64 `json:"total_count"`
-	// the first build here downloads so much before it starts, 0 for nothing
+	// the first build here downloads so much before it starts, 0 for nothing or
+	// for a size that is not known yet, and until it is known CanBuild is false
 	ToolsByteCount int64 `json:"tools_byte_count"`
+	// the person asked for a build, and it waits for their yes to that download:
+	// AllowTools with the size that was shown, or DismissTools
+	AsksTools bool `json:"asks_tools"`
+	// a SidecarGoAppCannotBuild* value, and CanBuild is false. "" while this device
+	// can build, or it is not known whether it can
+	CannotBuildId string `json:"cannot_build_id"`
 
 	// the last one ended at faults of the source: Faults has them
 	Faulty bool `json:"faulty"`
