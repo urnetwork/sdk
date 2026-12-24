@@ -122,16 +122,3 @@ func (self *sidecarThreadDaemonSource) readError(err error) error {
 	}
 	return err
 }
-
-// The names of the devices that can answer what waits in owner's runs.
-func sidecarOwnerAnswerDevices(ctx context.Context, owner *Sidecar) sidecarAnswerDevices {
-	approvals := owner.GetApprovals()
-	if approvals == nil {
-		return sidecarAnswerDevices{}
-	}
-	devices, err := approvals.backend.devices(ctx)
-	if err != nil {
-		return sidecarAnswerDevices{}
-	}
-	return sidecarAnswerDevicesOf(devices, nil)
-}

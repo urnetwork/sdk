@@ -180,10 +180,10 @@ func (self *testTeamCore) planMemberRevoke(ctx context.Context, memberId sidecar
 	return self.plan, self.planErr
 }
 
-func (self *testTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevocation, error) {
+func (self *testTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string) (*sidecarTeamRevocation, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.calls = append(self.calls, "sign "+memberId.String())
+	self.calls = append(self.calls, strings.TrimSpace("sign "+memberId.String()+" "+planId))
 	if self.server != nil {
 		self.requestsBeforeSign = len(self.server.seen())
 	}
@@ -936,14 +936,14 @@ func TestSidecarTeamRemoveMemberDeniesThenSignsTheMemberRevoke(t *testing.T) {
 	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 	server.take()
 
-	answer := teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	answer := teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `","plan_id":"shown"}`))
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["denied"], true)
 	connect.AssertEqual(t, answer["deactivated_client_count"], float64(2))
 	connect.AssertEqual(t, answer["bundle_still_admits"], true)
 	revocation, _ := answer["revocation"].(map[string]any)
 	connect.AssertEqual(t, revocation["entry_version"], float64(42))
-	connect.AssertEqual(t, core.taken(), []string{"sign " + teamTestOtherMemberId})
+	connect.AssertEqual(t, core.taken(), []string{"sign " + teamTestOtherMemberId + " shown"})
 	connect.AssertEqual(t, core.requestsBeforeSign, 1)
 	requests := server.take()
 	connect.AssertEqual(t, teamTestRoutes(requests), []string{"POST /network/member-remove"})
@@ -993,6 +993,19 @@ func TestSidecarTeamRemoveMemberRefusedSignsNothing(t *testing.T) {
 	server.set("POST /network/member-remove", http.StatusForbidden, RolePermissionRefusedMessage)
 	answer = teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
 	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRole)
+	connect.AssertEqual(t, len(core.taken()), 0)
+}
+
+// A member that the config holds is removed only by a plan that the person was shown: without one the server isn't
+// asked to deny them.
+func TestSidecarTeamRemoveMemberNamesThePlanThatWasShown(t *testing.T) {
+	server := newTeamTestServer()
+	core := &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestOtherMemberId): "member"}}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+	answer := teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRequest)
+	connect.AssertEqual(t, len(server.take()), 0)
 	connect.AssertEqual(t, len(core.taken()), 0)
 }
 
@@ -1219,7 +1232,7 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	memberId := teamTestSidecarId(t, teamTestOtherMemberId)
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
 		sidecarControlMethodAdminMemberPlan: map[string]any{
-			"member_id": teamTestOtherMemberId, "role": "member", "signatures": 1,
+			"member_id": teamTestOtherMemberId, "plan_id": "shown", "role": "member", "signatures": 1,
 			"device_ids": []string{credentialTestClientId}, "agent_ids": []string{}, "repos_rotating": []string{credentialTestNetworkId},
 		},
 		sidecarControlMethodAdminMemberAct: map[string]any{"entry_version": 9},
@@ -1239,7 +1252,7 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	connect.AssertEqual(t, len(plan.DeviceIds), 1)
 	connect.AssertEqual(t, len(plan.ReposRotating), 1)
 	connect.AssertEqual(t, len(plan.AgentIds), 0)
-	revocation, err := core.signMemberRevoke(context.Background(), memberId)
+	revocation, err := core.signMemberRevoke(context.Background(), memberId, plan.PlanId)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1250,15 +1263,14 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	connect.AssertEqual(t, calls[0].confirmed, false)
 	connect.AssertEqual(t, calls[1].method, sidecarControlMethodAdminMemberAct)
 	connect.AssertEqual(t, calls[1].confirmed, true)
-	for _, call := range calls {
-		connect.AssertEqual(t, string(call.params), `{"member_id":"`+teamTestOtherMemberId+`"}`)
-	}
+	connect.AssertEqual(t, string(calls[0].params), `{"member_id":"`+teamTestOtherMemberId+`"}`)
+	connect.AssertEqual(t, string(calls[1].params), `{"member_id":"`+teamTestOtherMemberId+`","plan_id":"shown"}`)
 
 	daemon.refusal = &sidecarControlError{Code: sidecarControlCodeFailedPrecondition, Message: "the presence check failed"}
-	if _, err := core.signMemberRevoke(context.Background(), memberId); err == nil {
+	if _, err := core.signMemberRevoke(context.Background(), memberId, plan.PlanId); err == nil {
 		t.Error("a refusal signed")
 	}
-	if _, err := (&sidecarTeamNoCore{}).signMemberRevoke(context.Background(), memberId); !errors.Is(err, errSidecarTeamNoCore) {
+	if _, err := (&sidecarTeamNoCore{}).signMemberRevoke(context.Background(), memberId, ""); !errors.Is(err, errSidecarTeamNoCore) {
 		t.Errorf("a closed Sidecar's core: %v", err)
 	}
 }
@@ -1275,8 +1287,8 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urMemberRevokeParams":    {`json:"member_id"`},
-		"urMemberRevokePlanReply": {`json:"member_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
+		"urMemberRevokeParams":    {`json:"member_id"`, `json:"plan_id,omitempty"`},
+		"urMemberRevokePlanReply": {`json:"member_id"`, `json:"plan_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
 		"urMemberRevokeActReply":  {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
 	} {
 		for _, field := range fields {
