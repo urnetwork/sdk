@@ -135,8 +135,6 @@ type sidecarControlModelsNameParams struct {
 }
 
 var (
-	// What Models answers with neither a local core nor a remote backend: a closed Sidecar.
-	errSidecarModelsNoCore = errors.New("models: this Sidecar has no core, local or remote")
 	// Remove while this Models() pulls the model.
 	errSidecarModelsPullRunning = errors.New("models: the model is being pulled; remove it once the pull ends")
 )

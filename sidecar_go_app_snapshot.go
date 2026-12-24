@@ -65,6 +65,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 		}
 	}
 	snapshot.GoesOnWithout = endsHere && 0 < snapshot.OtherNames.Len()
+	snapshot.DataHere = snapshot.GoesOnWithout && page.dataHere
 	for _, run := range app.runs {
 		snapshot.Runs.Add(run.snapshot())
 	}

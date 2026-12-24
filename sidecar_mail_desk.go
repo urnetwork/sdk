@@ -56,6 +56,12 @@ type sidecarMailRefusal struct {
 	approvalId string
 	// no answer came, so it may have been done
 	unknown bool
+	// the error it was made of, for what errors.Is and errors.As find; nil for none
+	cause error
+}
+
+func (self *sidecarMailRefusal) Unwrap() error {
+	return self.cause
 }
 
 func (self *sidecarMailRefusal) Error() string {
@@ -65,12 +71,19 @@ func (self *sidecarMailRefusal) Error() string {
 	return self.code
 }
 
-// The code of why a read or a write failed, "" for none known.
+// The code of why a read or a write failed, "" for none known. That the logins or their
+// store can't be used now comes first (sidecarVaultWaiting), except where it may have been
+// done.
 func sidecarMailErrorIdOf(err error) string {
 	var refusal *sidecarMailRefusal
 	var readError *sidecarReadError
-	switch {
-	case errors.As(err, &refusal):
+	refused := errors.As(err, &refusal)
+	switch reason := sidecarVaultWaiting(err); {
+	case refused && refusal.unknown:
+		return refusal.code
+	case reason != "":
+		return reason
+	case refused:
 		return refusal.code
 	case errors.As(err, &readError):
 		return readError.id
