@@ -371,6 +371,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarConnectionsViewController":    true,
 	"SidecarDisclosuresViewController":    true,
 	"SidecarGitViewController":            true,
+	"SidecarKeptViewController":           true,
 	"SidecarOtherDevicesViewController":   true,
 	"SidecarShellViewController":          true,
 	"SidecarStorageMoveViewController":    true,
