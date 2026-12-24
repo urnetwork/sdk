@@ -865,7 +865,7 @@ func apiCredentialCases() []apiCredentialCase {
 			return err
 		}},
 		{"teamInviteJoins", "GET /network/member-invite-joins", "/network/member-invite-joins", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.teamInviteJoins(ctx, credentialTestUserId)
+			_, err := api.teamInviteJoins(ctx, credentialTestUserId, api.captureTeamMemberSession())
 			return err
 		}},
 		{"teamMemberRemove", "POST /network/member-remove", "/network/member-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
