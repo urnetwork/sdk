@@ -215,7 +215,15 @@ func TestSidecarRemoteWasmReadsStatusOverThePort(t *testing.T) {
 		switch string(fields["method"]) {
 		case `"status"`:
 			statusCount += 1
-			if len(fields) != 3 || string(fields["jsonrpc"]) != `"2.0"` || len(fields["id"]) == 0 {
+			// the first says that a surface reached the daemon, which its support log keeps; the later ones carry nothing
+			memberCount := 3
+			if statusCount == 1 {
+				memberCount = 4
+				if string(fields["params"]) != `{"app_reached":true}` {
+					t.Fatalf("the first status request: %s", posted)
+				}
+			}
+			if len(fields) != memberCount || string(fields["jsonrpc"]) != `"2.0"` || len(fields["id"]) == 0 {
 				t.Fatalf("the request: %s", posted)
 			}
 		case `"events"`:
