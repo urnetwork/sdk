@@ -34,6 +34,8 @@ var (
 type testSkillSource struct {
 	stateLock sync.Mutex
 	left      bool
+	// whether it can be installed. The release's skills have no price then
+	installs string
 
 	// the release has the skill, and the import is of it
 	official  bool
@@ -51,6 +53,8 @@ type testSkillSource struct {
 	changeReview  func(review map[string]any)
 	changeOffer   func(offer map[string]any)
 	changeUpdate  func(update map[string]any)
+	featuredErr   error
+	updateErr     error
 	answer        map[string]any
 	afterControl  func(source *testSkillSource)
 	actErr        error
@@ -141,15 +145,29 @@ func testSkillCard(name string, category string) map[string]any {
 	}}
 }
 
+func (self *testSkillSource) installState(ctx context.Context) (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.installs, nil
+}
+
 func (self *testSkillSource) featured(ctx context.Context) ([]byte, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.counts["featured"] += 1
+	if self.featuredErr != nil {
+		return nil, self.featuredErr
+	}
 	cards := []any{}
 	if self.official {
 		card := testSkillCard("sample", "Engineering")
 		card["skill"].(map[string]any)["commit"] = self.commit
 		cards = append(cards, testSkillCard("invoices", "Business and writing"), card)
+	}
+	if self.installs != "" {
+		for _, card := range cards {
+			card.(map[string]any)["price_per_hour"] = 0
+		}
 	}
 	return json.Marshal(cards)
 }
@@ -281,6 +299,9 @@ func (self *testSkillSource) acknowledge(ctx context.Context, disclosureId strin
 func (self *testSkillSource) reviewUpdate(ctx context.Context, request []byte) ([]byte, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.updateErr != nil {
+		return nil, self.updateErr
+	}
 	after := testSkillReference("sample", testSkillNext)
 	after["values"].(map[string]any)["update_of"] = testSkillPin
 	after["values"].(map[string]any)["egress"] = "all"

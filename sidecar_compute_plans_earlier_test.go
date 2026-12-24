@@ -97,7 +97,7 @@ func TestSidecarComputePaymentHeardOfLateIsTold(t *testing.T) {
 					holder.vc.Open(late.sheet, "enclave")
 				}
 				purchase := holder.purchase(SidecarComputePurchaseDone).Purchase
-				connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.Plan, purchase.Credits, purchase.PageOpen}, []any{SidecarComputeMoneyYes, late.plan, late.credits, false})
+				connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.Plan, purchase.Credits, purchase.PageOpen}, []any{SidecarComputeMoneyUnknown, late.plan, late.credits, false})
 				connect.AssertEqual(t, source.acts(), acts)
 				connect.AssertEqual(t, holder.vc.SavedState(), "")
 				holder.vc.Dismiss()
@@ -199,7 +199,7 @@ func TestSidecarComputeSecondPageIsWarnedOf(t *testing.T) {
 					holder.vc.Refresh()
 				}
 				snapshot := holder.purchase(SidecarComputePurchaseDone)
-				connect.AssertEqual(t, []any{snapshot.Purchase.MoneyMoved, snapshot.Purchase.Plan, snapshot.Purchase.Credits}, []any{SidecarComputeMoneyYes, late.plan, late.credits})
+				connect.AssertEqual(t, []any{snapshot.Purchase.MoneyMoved, snapshot.Purchase.Plan, snapshot.Purchase.Credits}, []any{SidecarComputeMoneyUnknown, late.plan, late.credits})
 				connect.AssertEqual(t, []any{snapshot.Purchase.PageOpen, snapshot.Purchase.Url, snapshot.Button.Act}, []any{true, "", ""})
 				connect.AssertEqual(t, source.acts(), acts)
 				holder.vc.Dismiss()
@@ -240,6 +240,53 @@ func TestSidecarComputeLeftPageIsStillLookedFor(t *testing.T) {
 			holder.vc.Refresh()
 			purchase := holder.purchase(SidecarComputePurchaseDone).Purchase
 			connect.AssertEqual(t, []any{purchase.Plan, purchase.PageOpen}, []any{paid, paid == "pro"})
+		}
+	})
+}
+
+// In a team, a colleague buys credits while this person's page was left unpaid:
+// as many, more, or fewer, which only the credits' expiry shows. The sheet says
+// that credits came and what the balance is now, and nowhere that this person's
+// payment took money. A press for as many opens no page until that was said, and
+// the next one does.
+func TestSidecarComputeCreditsOfAColleagueAreNotThisPayment(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, bought := range []int64{500, 750, 5} {
+			for _, how := range []string{"page open", "page left", "pressed again"} {
+				source := newTestComputePlansSource(testComputeCatalog())
+				holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+				expireTime, act := holder.openLateCheckout(SidecarComputeSheetCredits)
+				offerId := ""
+				if how != "page open" {
+					offerId = holder.endCheckout(expireTime, act).Button.OfferId
+				}
+				pages := source.counted("credits")
+				balanceNanoUsd := int64(0)
+				source.set(func(source *testComputePlansSource) {
+					source.testAddCredits(bought)
+					source.amounts.creditExpireMillis = 9
+					balanceNanoUsd = source.amounts.balanceNanoUsd
+				})
+				if how == "pressed again" {
+					holder.vc.Proceed(offerId)
+				} else {
+					holder.vc.Refresh()
+				}
+				purchase := holder.purchase(SidecarComputePurchaseDone).Purchase
+				connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.HasBalance, purchase.BalanceNanoUsd},
+					[]any{SidecarComputeMoneyUnknown, true, balanceNanoUsd})
+				connect.AssertEqual(t, source.counted("credits"), pages)
+
+				holder.setPage(24 * time.Hour)
+				holder.vc.Dismiss()
+				holder.vc.Open(SidecarComputeSheetCredits, "model")
+				snapshot := holder.ready(SidecarComputeActCredits)
+				connect.AssertEqual(t, []any{snapshot.Purchase.State, snapshot.Purchase.HasBalance}, []any{SidecarComputePurchaseNone, false})
+				holder.vc.Proceed(snapshot.Button.OfferId)
+				holder.purchase(SidecarComputePurchaseBrowser)
+				connect.AssertEqual(t, source.counted("credits"), pages+1)
+				holder.vc.Close()
+			}
 		}
 	})
 }

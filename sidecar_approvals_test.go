@@ -620,7 +620,7 @@ func TestEveryPendingKindMaps(t *testing.T) {
 			return map[string]any{
 				"admission_count": 90, "admission_cap": 100, "presence": true,
 				"members": []map[string]any{{"member_id": memberId, "workers": []map[string]any{{
-					"sidecar_id": workerId, "admitted_at": 7, "admitted_time_ms": 1700000000000, "last_change_ms": 1700000001000, "signatures": 2,
+					"sidecar_id": workerId, "admitted_at": 7, "admitted_time_ms": int64(1700000000000), "last_change_ms": int64(1700000001000), "signatures": 2,
 				}}}},
 			}, nil, true
 		case sidecarControlMethodApprovalsAppRequests:

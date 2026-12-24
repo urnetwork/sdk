@@ -277,7 +277,7 @@ func TestDeviceRemoteHotspotProxyDevicesThroughTheDeviceRpc(t *testing.T) {
 			Rejoin:          i == 2,
 			Link:            HotspotProxyDeviceLink(testingProxyDeviceIdA),
 			NotificationTag: HotspotProxyDeviceNotificationTag(testingProxyDeviceIdA),
-			Time:            int64(1_700_000_030_000 + i),
+			Time:            int64(1_700_000_030_000) + int64(i),
 		}
 		if eventType == HotspotProxyDeviceEventLeft {
 			event.Reason = HotspotProxyDeviceLeftIdle

@@ -46,6 +46,7 @@ import (
 	"errors"
 	"net/url"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 	_ "github.com/urnetwork/sidecar/protocol"
@@ -149,15 +150,29 @@ type pageNetwork struct {
 	cardsEvs    *sidecar.EvsClient
 }
 
+// How long an operation waits for a keychain that auto-lock closed. Past it the operation says itself what is wrong.
+const pageUseTimeout = 5 * time.Second
+
 // Checks the browser's TLS group before creating or reopening the network's
 // keychain. An unread answer leaves it locked for the next operation to retry.
+// Each operation of the page counts as a use, and opens a keychain that the
+// idle time closed (§5.9's auto-lock); the Worker's own traffic asks the gate.
 func (self *pageNetwork) Ready(ctx context.Context) error {
 	if self.tlsGroup != nil {
 		if err := self.tlsGroup.Ready(ctx); err != nil {
 			return err
 		}
 	}
-	self.unlockOnce.Do(self.unlock)
+	first := false
+	self.unlockOnce.Do(func() {
+		first = true
+		self.unlock()
+	})
+	if !first {
+		ctx, cancel := context.WithTimeout(ctx, pageUseTimeout)
+		defer cancel()
+		self.local.Use(ctx)
+	}
 	return nil
 }
 

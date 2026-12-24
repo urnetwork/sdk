@@ -459,7 +459,10 @@ func TestSidecarComputeCreditsArriveAfterTheBrowser(t *testing.T) {
 			source.amounts = &sidecarComputeAmounts{balanceNanoUsd: 1_500_000_000, creditExpireMillis: 9}
 		})
 		holder.vc.Refresh()
-		connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+		// credits came, whoever bought them, and the balance is what it is now
+		purchase := holder.purchase(SidecarComputePurchaseDone).Purchase
+		connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.HasBalance, purchase.BalanceNanoUsd},
+			[]any{SidecarComputeMoneyUnknown, true, int64(1_500_000_000)})
 	})
 }
 
@@ -547,7 +550,7 @@ func TestSidecarComputeLostAnswerOfAChangeInPlace(t *testing.T) {
 			reads := source.counted("tiers")
 			holder.vc.Proceed(snapshot.Button.OfferId)
 			if on {
-				connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+				connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
 				continue
 			}
 			snapshot = holder.await("read again", func(snapshot *SidecarComputePlansSnapshot) bool {
@@ -927,11 +930,10 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 	})
 }
 
-// Buys a plan or credits on a checkout page that is open for a day, and answers
-// when it expires and what the sheet's button does while it sells.
-func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.Time, act string) {
-	self.t.Helper()
-	expireTime = time.Now().Add(24 * time.Hour).Truncate(time.Millisecond)
+// Lets each checkout from now on open a page that the service calls good until
+// age from now, by this device's clock.
+func (self *testComputePlansHolder) setPage(age time.Duration) (expireTime time.Time) {
+	expireTime = time.Now().Add(age).Truncate(time.Millisecond)
 	page := &sidecarComputePage{url: "https://checkout.example/page", expiresMillis: expireTime.UnixMilli()}
 	self.source.set(func(source *testComputePlansSource) {
 		source.subscribeAnswer = func(plan string) (*sidecarComputePage, error) {
@@ -941,6 +943,14 @@ func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.
 			return page, nil, nil
 		}
 	})
+	return expireTime
+}
+
+// Buys a plan or credits on a checkout page that is open for a day, and answers
+// when it expires and what the sheet's button does while it sells.
+func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.Time, act string) {
+	self.t.Helper()
+	expireTime = self.setPage(24 * time.Hour)
 	act = SidecarComputeActPlan
 	if sheet == SidecarComputeSheetCredits {
 		act = SidecarComputeActCredits
@@ -949,6 +959,50 @@ func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.
 	self.vc.Proceed(self.ready(act).Button.OfferId)
 	self.purchase(SidecarComputePurchaseBrowser)
 	return expireTime, act
+}
+
+// A device's clock can be ahead of the service's, by minutes or by days: its
+// person set it by hand to another time zone. The page still takes money for its
+// hour, so the sheet neither says that nothing was charged nor sells again
+// before that hour and the ten minutes after it, also over a restart.
+func TestSidecarComputePageOutlastsAClockAhead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, sheet := range []string{SidecarComputeSheetPlans, SidecarComputeSheetCredits} {
+			for _, age := range []time.Duration{40 * time.Minute, -10 * time.Minute, -11 * time.Hour} {
+				source := newTestComputePlansSource(testComputeCatalog())
+				holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+				act := SidecarComputeActPlan
+				if sheet == SidecarComputeSheetCredits {
+					act = SidecarComputeActCredits
+				}
+				holder.setPage(age)
+				holder.vc.Open(sheet, "enclave")
+				holder.vc.Proceed(holder.ready(act).Button.OfferId)
+				holder.purchase(SidecarComputePurchaseBrowser)
+				pageTime, acts := time.Now(), source.acts()
+				time.Sleep(20 * time.Minute)
+				saved := holder.vc.SavedState()
+				holder.vc.Close()
+				holder = reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
+				// it settles for a minute, so the page is looked at after 59
+				time.Sleep(38 * time.Minute)
+				holder.vc.Refresh()
+				sidecarViewSettle()
+				snapshot := holder.vc.GetSnapshot()
+				connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.Act},
+					[]string{SidecarComputePurchaseBrowser, SidecarComputeActPage})
+
+				time.Sleep(time.Until(pageTime.Add(time.Hour + time.Minute)))
+				holder.await("the ten minutes after the page", func(snapshot *SidecarComputePlansSnapshot) bool {
+					return snapshot.Purchase.MoneyMoved == SidecarComputeMoneyUnknown && 0 < snapshot.Purchase.AgainMillis
+				})
+				connect.AssertEqual(t, source.acts(), acts)
+				time.Sleep(time.Until(pageTime.Add(time.Hour + 11*time.Minute)))
+				connect.AssertEqual(t, holder.ready(act).Purchase.MoneyMoved, SidecarComputeMoneyNo)
+				holder.vc.Close()
+			}
+		}
+	})
 }
 
 // A page can be paid in its last seconds, and the service can take minutes to
@@ -1024,7 +1078,7 @@ func TestSidecarComputePageIsPaidAtItsLastMoment(t *testing.T) {
 			source.set(test.paid)
 			// it is read by itself at the end of the ten minutes
 			time.Sleep(6 * time.Minute)
-			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
 		}
 	})
 }
@@ -1133,7 +1187,7 @@ func TestSidecarComputeCheckThatFailsCanBePressedAgain(t *testing.T) {
 		holder.vc.Proceed("")
 		snapshot = holder.purchase(SidecarComputePurchaseDone)
 		connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.CheckErrorId, snapshot.CurrentPlan},
-			[]string{SidecarComputeMoneyYes, SidecarComputeErrorNone, "mini"})
+			[]string{SidecarComputeMoneyUnknown, SidecarComputeErrorNone, "mini"})
 	})
 }
 

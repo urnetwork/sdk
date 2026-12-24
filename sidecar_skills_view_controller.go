@@ -21,6 +21,7 @@ import (
 // Where skills and imports come from. Each method runs off the view's goroutine.
 type sidecarSkillsSource interface {
 	sidecarViewMember
+	sidecarInstallSource
 	featured(ctx context.Context) ([]byte, error)
 	// the member's imports, or the one of a name; "" for all
 	installed(ctx context.Context, name string) ([]byte, error)
@@ -58,6 +59,9 @@ type SidecarSkillsSnapshot struct {
 	Categories *SidecarSkillCategoryList `json:"categories"`
 	SkillCount int                       `json:"skill_count"`
 	MatchCount int                       `json:"match_count"`
+	// SidecarInstallNotYet, or "". Then nothing can be got or imported, and a skill of
+	// the release has no price
+	InstallState string `json:"install_state"`
 	// the member's imports, those with a warning first
 	ImportsRead *SidecarReadState       `json:"imports_read"`
 	Imports     *SidecarSkillImportList `json:"imports"`
@@ -65,13 +69,14 @@ type SidecarSkillsSnapshot struct {
 
 // The snapshot's state. Immutable.
 type sidecarSkillsState struct {
-	read        sidecarRead
-	importsRead sidecarRead
-	search      string
-	skills      []*SidecarSkill
-	imports     *SidecarSkillImportList
-	categories  *SidecarSkillCategoryList
-	matchCount  int
+	read         sidecarRead
+	importsRead  sidecarRead
+	installState string
+	search       string
+	skills       []*SidecarSkill
+	imports      *SidecarSkillImportList
+	categories   *SidecarSkillCategoryList
+	matchCount   int
 }
 
 // The tunables of the skill screens.
@@ -120,7 +125,10 @@ func newSidecarSkillsViewController(ownerCtx context.Context, source sidecarSkil
 		view:   self.sidecarView,
 		readOf: func(state *sidecarSkillsState) *sidecarRead { return &state.read },
 		read: func(ctx context.Context) ([]*SidecarSkill, error) {
-			return readSidecarSkills(ctx, self.source)
+			installState := readSidecarInstallState(ctx, self.sidecarView, self.source, func(state *sidecarSkillsState, installState string) {
+				state.installState = installState
+			})
+			return readSidecarSkills(ctx, self.source, installState)
 		},
 		set: func(state *sidecarSkillsState, skills []*SidecarSkill) bool {
 			state.skills = skills
@@ -153,7 +161,7 @@ func (self *SidecarSkillsViewController) GetSnapshot() *SidecarSkillsSnapshot {
 	state, version, _ := self.since(0)
 	return &SidecarSkillsSnapshot{
 		Version: version, Read: state.read.snapshot(), Search: state.search, Categories: state.categories, SkillCount: len(state.skills),
-		MatchCount: state.matchCount, ImportsRead: state.importsRead.snapshot(), Imports: state.imports,
+		MatchCount: state.matchCount, InstallState: state.installState, ImportsRead: state.importsRead.snapshot(), Imports: state.imports,
 	}
 }
 
@@ -175,15 +183,16 @@ func (self *SidecarSkillsViewController) refreshLater() {
 	})
 }
 
+// The skills of the release. Each has a price, but where nothing can be installed.
 func readSidecarSkills(ctx context.Context, source interface {
 	featured(ctx context.Context) ([]byte, error)
-}) ([]*SidecarSkill, error) {
+}, installState string) ([]*SidecarSkill, error) {
 	encoded, err := source.featured(ctx)
 	if err != nil {
 		return nil, err
 	}
 	skills, ok := newSidecarSkills(encoded)
-	if !ok {
+	if !ok || installState != SidecarInstallNotYet && slices.ContainsFunc(skills, func(skill *SidecarSkill) bool { return skill.PricePerHourNanoUsd == 0 }) {
 		return nil, &sidecarReadError{}
 	}
 	return skills, nil

@@ -101,6 +101,7 @@ func testFullSidecarEvent(kind string) *sidecar.SidecarEvent {
 		Generation:    7,
 		State:         sidecar.SidecarStateOnline,
 		Reason:        sidecar.SidecarReasonRefused,
+		IdleLocked:    true,
 		GroupId:       id(0x10),
 		SidecarId:     id(0x20),
 		RepoId:        id(0x30),
@@ -141,7 +142,7 @@ func testFullSidecarEvent(kind string) *sidecar.SidecarEvent {
 // carries, as the binding's types; and the core's event has no field the binding does not map.
 func TestEveryEventKindMaps(t *testing.T) {
 	mapped := map[string]bool{
-		"Kind": true, "Generation": true, "State": true, "Reason": true, "GroupId": true, "SidecarId": true,
+		"Kind": true, "Generation": true, "State": true, "Reason": true, "IdleLocked": true, "GroupId": true, "SidecarId": true,
 		"RepoId": true, "RefId": true, "Path": true, "DropId": true, "DropState": true, "NotBefore": true,
 		"SearchAlarm": true, "RequestId": true, "Outcome": true, "SendId": true, "ApprovalId": true, "HeadAlarm": true,
 		"Evidence": true, "Erasure": true, "EvsAlarm": true, "VerifiedSince": true, "RecordAlarm": true, "BridgeAlarm": true,
@@ -179,7 +180,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 		core := testFullSidecarEvent(kind)
 		bound := newSidecarEventOf(core)
 		if bound.Kind != kind || bound.Generation != core.Generation || bound.State != string(core.State) ||
-			bound.Reason != string(core.Reason) || bound.Path != core.Path || bound.DropState != string(core.DropState) ||
+			bound.Reason != string(core.Reason) || bound.IdleLocked != core.IdleLocked || bound.Path != core.Path || bound.DropState != string(core.DropState) ||
 			bound.SearchAlarm != string(core.SearchAlarm) || bound.Outcome != core.Outcome ||
 			bound.HeadAlarm != string(core.HeadAlarm) || bound.EvsAlarm != string(core.EvsAlarm) ||
 			bound.RecordAlarm != string(core.RecordAlarm) || bound.BridgeAlarm != string(core.BridgeAlarm) ||

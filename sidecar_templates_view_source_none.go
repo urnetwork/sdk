@@ -4,9 +4,12 @@ package sdk
 
 import (
 	"context"
+
+	"github.com/urnetwork/sidecar"
 )
 
-// Templates on a page, whose core has no enclave to install one in: unavailable.
+// Templates on a page. The release's can be read; its core has no enclave to install
+// one in, whoever provides one elsewhere, and the rest is unavailable.
 type sidecarTemplatesNoSource struct{}
 
 func newSidecarTemplatesSource(owner *Sidecar, api *Api) sidecarTemplatesSource {
@@ -17,8 +20,12 @@ func (self sidecarTemplatesNoSource) current() bool {
 	return true
 }
 
+func (self sidecarTemplatesNoSource) installState(ctx context.Context) (string, error) {
+	return SidecarInstallNotYet, nil
+}
+
 func (self sidecarTemplatesNoSource) templates(ctx context.Context) ([]byte, error) {
-	return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	return sidecarProgramsAnswer(sidecarProgramsJson(sidecar.ProgramTemplates(), nil))
 }
 
 func (self sidecarTemplatesNoSource) page(ctx context.Context, programId string) ([]byte, error) {
