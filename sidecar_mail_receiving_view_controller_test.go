@@ -19,6 +19,8 @@ type testMailReceivingSource struct {
 	readCount int
 	askCount  int
 	askErr    error
+	stopCount int
+	stopErr   error
 	// what a press leaves
 	then func(reading *sidecarMailReceivingReading)
 }
@@ -50,6 +52,16 @@ func (self *testMailReceivingSource) ask(ctx context.Context) error {
 		self.then(&self.reading)
 	}
 	return self.askErr
+}
+
+func (self *testMailReceivingSource) stop(ctx context.Context) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.stopCount += 1
+	if self.stopErr == nil {
+		self.reading.running, self.reading.serving = false, false
+	}
+	return self.stopErr
 }
 
 // What the receiver says next, which it tells of.
@@ -231,5 +243,36 @@ func TestSidecarMailReceivingReadsAgainAndLeaves(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Read.State, SidecarReadNotAllowed)
 		connect.AssertEqual(t, snapshot.StateId, SidecarMailReceivingNone)
 		connect.AssertEqual(t, page.source.askCount, 0)
+	})
+}
+
+// The permission has no end, so the page offers its end wherever this browser has it, once a press, and offers to
+// receive again after it. A stop that failed says so and leaves the browser receiving.
+func TestSidecarMailReceivingStops(t *testing.T) {
+	receiving := testMailReceivingOffer(func(reading *sidecarMailReceivingReading) { reading.running, reading.serving = true, true })
+	testMailReceivingPageShown(t, receiving, func(t *testing.T, page *testMailReceivingPage) {
+		if snapshot := page.settled(); !snapshot.CanStop || snapshot.CanAsk {
+			t.Fatalf("while it receives: %+v", snapshot)
+		}
+		page.source.stopErr = errors.New("the store is away")
+		page.Stop()
+		if snapshot := page.settled(); snapshot.StateId != SidecarMailReceivingOn || snapshot.ErrorId != SidecarMailReceivingErrorFailed || !snapshot.CanStop {
+			t.Fatalf("after a stop that failed: %+v", snapshot)
+		}
+		page.source.stopErr = nil
+		page.Stop()
+		page.Stop()
+		if snapshot := page.settled(); snapshot.StateId != SidecarMailReceivingOff || snapshot.ErrorId != "" || snapshot.CanStop || !snapshot.CanAsk {
+			t.Fatalf("after the stop: %+v", snapshot)
+		}
+		if page.source.stopCount != 2 {
+			t.Errorf("stopped %d times for three presses, one of them while another ran", page.source.stopCount)
+		}
+	})
+	testMailReceivingPageShown(t, testMailReceivingOffer(nil), func(t *testing.T, page *testMailReceivingPage) {
+		page.Stop()
+		if snapshot := page.settled(); snapshot.CanStop || page.source.stopCount != 0 {
+			t.Errorf("nothing receives here, and it stopped %d times: %+v", page.source.stopCount, snapshot)
+		}
 	})
 }

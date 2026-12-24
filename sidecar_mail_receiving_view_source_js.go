@@ -124,3 +124,14 @@ func (self *sidecarMailReceivingPageSource) ask(ctx context.Context) error {
 		return client.ReceiveHere(ctx)
 	})
 }
+
+// Where the log can't be told yet that this browser receives no more, it has
+// stopped all the same, and the core tells it later.
+func (self *sidecarMailReceivingPageSource) stop(ctx context.Context) error {
+	return self.with(ctx, func(client *sidecar.MailClient) error {
+		if err := client.Disable(ctx); err != nil && !client.DisabledHere() {
+			return err
+		}
+		return nil
+	})
+}

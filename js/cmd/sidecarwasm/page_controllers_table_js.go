@@ -90,6 +90,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"ask":     nil,
 			"refresh": nil,
+			"stop":    nil,
 		},
 		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailReceivingViewController(nil)
@@ -106,6 +107,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Ask()
 					case "refresh":
 						controller.Refresh()
+					case "stop":
+						controller.Stop()
 					}
 					return nil, nil
 				},

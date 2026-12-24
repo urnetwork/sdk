@@ -430,6 +430,9 @@
       },
       "refresh": {
         "params": []
+      },
+      "stop": {
+        "params": []
       }
     },
     "fields": [

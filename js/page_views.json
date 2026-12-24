@@ -34,7 +34,7 @@
     }
   },
   "mailReceiving": {
-    "unversioned": ["ask", "refresh"]
+    "unversioned": ["ask", "refresh", "stop"]
   },
   "runPlan": {
     "unversioned": [

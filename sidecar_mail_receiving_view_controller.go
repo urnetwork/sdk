@@ -6,7 +6,7 @@ package sdk
 // this browser, on ur.io's Burner page (sidecar DESIGN.md §15.5, D-SOCK-18;
 // owner decision 1150): where it stands, and the person's press for it. The yes
 // and the no are the approvals channel's, which shows the request ApprovalId
-// names.
+// names. The permission has no end, so Stop is what gives it back.
 //
 // A browser asks once. After a no, or a request that nobody answered, only the
 // person's press asks again.
@@ -70,8 +70,9 @@ type SidecarMailReceivingSnapshot struct {
 	Read    *SidecarReadState `json:"read"`
 	// a SidecarMailReceiving* value
 	StateId string `json:"state_id"`
-	// Ask is offered
-	CanAsk bool `json:"can_ask"`
+	// Ask is offered, and Stop
+	CanAsk  bool `json:"can_ask"`
+	CanStop bool `json:"can_stop"`
 	// the request's card in the approvals channel, and when it lapses, in unix
 	// milliseconds; "" and 0 for none
 	ApprovalId   string `json:"approval_id"`
@@ -142,6 +143,8 @@ type sidecarMailReceivingSource interface {
 	// receives here, or asks a person to let it.
 	// errSidecarMailReceivingRefused where it may do neither
 	ask(ctx context.Context) error
+	// receives here no more, and gives the permission back
+	stop(ctx context.Context) error
 }
 
 var errSidecarMailReceivingRefused = errors.New("receiving mail here is refused")
@@ -150,6 +153,7 @@ type sidecarMailReceivingState struct {
 	read    sidecarRead
 	reading sidecarMailReceivingReading
 	asking  bool
+	ending  bool
 	errorId string
 }
 
@@ -259,8 +263,37 @@ func (self *SidecarMailReceivingViewController) Ask() {
 	})
 }
 
+// The person's press to receive in this browser no more, at once and until they
+// press Ask again. Other devices go on receiving.
+func (self *SidecarMailReceivingViewController) Stop() {
+	self.do(func() {
+		if state := self.current(); !state.canStop() {
+			return
+		}
+		self.change(func(state *sidecarMailReceivingState) {
+			state.ending, state.errorId = true, SidecarMailReceivingErrorNone
+		})
+		sidecarViewSend(self.sidecarView, &self.asks, func(ctx context.Context) (bool, error) {
+			return true, self.source.stop(ctx)
+		}, func(stopped bool, err error) {
+			self.change(func(state *sidecarMailReceivingState) {
+				state.ending, state.errorId = false, sidecarMailReceivingErrorOf(err)
+			})
+			self.reader.ask(false)
+		})
+	})
+}
+
+func (self *sidecarMailReceivingState) canStop() bool {
+	if self.ending || self.asking || !self.read.answered {
+		return false
+	}
+	stateId := self.reading.stateId()
+	return stateId == SidecarMailReceivingOn || stateId == SidecarMailReceivingStarting
+}
+
 func (self *sidecarMailReceivingState) canAsk() bool {
-	if self.asking || !self.read.answered || !self.reading.canReceive {
+	if self.asking || self.ending || !self.read.answered || !self.reading.canReceive {
 		return false
 	}
 	switch self.reading.stateId() {
@@ -302,6 +335,7 @@ func (self *SidecarMailReceivingViewController) GetSnapshotSince(version int64) 
 	}
 	snapshot.StateId = stateId
 	snapshot.CanAsk = state.canAsk()
+	snapshot.CanStop = state.canStop()
 	snapshot.Address = reading.address
 	snapshot.AddressCount = reading.addressCount
 	snapshot.DeviceId = reading.deviceId
