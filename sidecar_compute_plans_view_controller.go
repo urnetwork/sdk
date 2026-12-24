@@ -253,9 +253,14 @@ type sidecarComputePlansState struct {
 	purchase sidecarComputePurchase
 	// the payments the sheets went on from, for as long as they are looked for
 	earlier []sidecarComputeEarlier
+	// one of them has a page that could still be paid when the sheet opened or was
+	// last read
+	pageLeft bool
 	// it is being read whether the purchase went through, as the person asked, or
-	// why the last such read did not answer
+	// before its page is left for another choice, or why the last such read did
+	// not answer
 	checking     bool
+	choosing     bool
 	checkErrorId string
 	// the balance before the credits were bought, nil when it could not be read
 	before *sidecarComputeAmounts
@@ -757,12 +762,12 @@ func (self *sidecarComputePlansState) creditRange(method string) *sidecarCompute
 	return creditRange
 }
 
-// Leaves a page, an invoice or a sign-in that was for another plan, amount or
-// method. A payment already sent still counts: the service credits it by itself.
+// Leaves a sign-in, or an invoice that ran out, that was for another plan, amount
+// or method. A payment already sent still counts: the service credits it by itself.
 func (self *sidecarComputePlansState) payAnotherWay() {
 	self.clearFailure()
 	switch self.purchase.state {
-	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice, SidecarComputePurchaseSignIn:
+	case SidecarComputePurchaseInvoice, SidecarComputePurchaseSignIn:
 		self.leavePurchase()
 	}
 }
@@ -776,6 +781,7 @@ func (self *sidecarComputePlansState) leavePurchase() {
 func (self *sidecarComputePlansState) clearPurchase() {
 	self.purchase = sidecarComputePurchase{}
 	self.checking = false
+	self.choosing = false
 	self.checkErrorId = SidecarComputeErrorNone
 	self.before = nil
 	self.invoice = nil
@@ -836,6 +842,8 @@ func (self *SidecarComputePlansViewController) Dismiss() {
 func (self *sidecarComputePlansState) closeSheet() {
 	self.sheet = SidecarComputeSheetNone
 	self.action = ""
+	// a press on a sheet that is gone leaves nothing
+	self.choosing = false
 	self.resolving = false
 	self.byAction = false
 	self.prompted = false
@@ -899,7 +907,7 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 		state.read.begin(asked)
 	})
 	asking := self.current()
-	purchase, checking, askTime := asking.purchase, asking.checking, time.Now()
+	purchase, checking, choosing, askTime := asking.purchase, asking.checking, asking.choosing, time.Now()
 	waits := purchase.credits != 0 && purchase.waits()
 	looks := waits || slices.ContainsFunc(asking.earlier, func(earlier sidecarComputeEarlier) bool { return earlier.credits != 0 })
 	type answer struct {
@@ -928,8 +936,8 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 				if state.read.fail(err, self.answeredAt) {
 					state.catalog = nil
 				}
-				if checking {
-					state.checking = false
+				if checking || choosing && state.choosing {
+					state.checking, state.choosing = false, false
 					state.checkErrorId, _ = sidecarComputeActErrorOf(err)
 				}
 			})
@@ -949,6 +957,24 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 					state.checking = false
 					if read.amountsErr != nil {
 						state.checkErrorId, _ = sidecarComputeActErrorOf(read.amountsErr)
+					}
+				})
+			}
+			if choosing {
+				self.change(func(state *sidecarComputePlansState) {
+					if !state.choosing || state.purchase.purchaseId != purchase.purchaseId {
+						return
+					}
+					state.choosing = false
+					switch {
+					case !state.canChooseAnother():
+						// it went through, or its page ran out meanwhile, and that is told
+					case read.amountsErr != nil && state.before != nil:
+						// credits are seen in the balance alone, and never without the one
+						// from before them
+						state.checkErrorId, _ = sidecarComputeActErrorOf(read.amountsErr)
+					default:
+						state.chooseAnother()
 					}
 				})
 			}
@@ -975,6 +1001,7 @@ func (self *SidecarComputePlansViewController) setCatalog(catalog *sidecarComput
 				state.closeSheet()
 			}
 			self.resolve(state)
+			state.findLeftPage()
 			return false
 		})
 	})
@@ -1138,6 +1165,25 @@ func sidecarComputeElapsed(start time.Time, end time.Time) time.Duration {
 func sidecarComputeFullMinute(at time.Time) int64 {
 	const minuteMillis = int64(time.Minute / time.Millisecond)
 	return (at.UnixMilli() + minuteMillis - 1) / minuteMillis * minuteMillis
+}
+
+// Leaves the page or the invoice that the payment (SidecarComputePurchase.PurchaseId)
+// waits on, for another plan, amount or method. Whether it was paid is read first:
+// one that went through is told, and no choice is shown in its place. When the read
+// fails everything stays as it is, and CheckErrorId says why. A page that is left
+// can still be paid, so it is looked for as before and PageLeft says to close it.
+func (self *SidecarComputePlansViewController) ChooseAnother(purchaseId int64) {
+	self.do(func() {
+		state := self.current()
+		if state.purchase.purchaseId != purchaseId || !state.canChooseAnother() || state.choosing {
+			return
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			state.choosing = true
+			state.checkErrorId = SidecarComputeErrorNone
+		})
+		self.refresh(true)
+	})
 }
 
 // The person says to pay again, for a payment that took money or may have

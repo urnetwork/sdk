@@ -74,10 +74,17 @@ type SidecarComputePlansSnapshot struct {
 	Purchase *SidecarComputePurchase `json:"purchase"`
 	// The sheet tells of the payment alone: the plan or the credits it is for and
 	// what became of it, with no plan, amount or method to choose, nothing to
-	// compare and no way to another sheet. It is so from when the payment is
-	// looked for until the sheet closes or PayAgain, and Choose, SetCredits and
-	// SetMethod do nothing until then.
+	// compare and no way to another sheet. It is so from when its page, its
+	// invoice or the store's sheet opened until the sheet closes, PayAgain or
+	// ChooseAnother, and Choose, SetCredits and SetMethod do nothing until then.
 	PaymentOnly bool `json:"payment_only"`
+	// A payment page that was left for another choice can still be paid. Said
+	// above the choices: it is to be closed, since paying there still counts.
+	PageLeft bool `json:"page_left"`
+	// SavedState holds a payment that was made, may have been, or can still be. An
+	// app with a store for each of its windows keeps the text for all of them, over
+	// a restart, for as long as this is so.
+	KeepsPayment bool `json:"keeps_payment"`
 
 	// Credits to buy, in dollars, and what is on sale with the method.
 	Credits        int64 `json:"credits"`
@@ -241,6 +248,11 @@ type SidecarComputePurchase struct {
 	// The person may say to pay again (PayAgain): beside the button, never in its
 	// place, and saying that it is a second payment.
 	CanPayAgain bool `json:"can_pay_again"`
+	// Whether its page or its invoice can be left for another choice
+	// (ChooseAnother): SidecarComputeButtonReady, SidecarComputeButtonBusy while a
+	// press reads whether it was paid, "" when there is nothing to leave.
+	// CheckErrorId says why that read failed.
+	ChooseAnother string `json:"choose_another"`
 	// The balance as it is now, once credits came, and for credits that no one can
 	// tell of once they can be paid again: the person sees for themselves whether
 	// theirs did.
@@ -503,6 +515,8 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 			AgainMillis: self.againMillis, CanPayAgain: purchase.canPayAgain(), PageOpen: purchase.pageOpen,
 		},
 		PaymentOnly:    self.paymentOnly(),
+		PageLeft:       self.pageLeft && self.sells() && !self.paymentOnly(),
+		KeepsPayment:   self.keepsPayment(),
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,
 		CreditsMethod:  self.method,
@@ -517,6 +531,12 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Suggestion:     self.suggestion,
 		Invoice:        self.invoice.shown(self.expired),
 		Handoffs:       NewSidecarComputeHandoffList(),
+	}
+	if self.canChooseAnother() {
+		snapshot.Purchase.ChooseAnother = SidecarComputeButtonReady
+		if self.choosing {
+			snapshot.Purchase.ChooseAnother = SidecarComputeButtonBusy
+		}
 	}
 	creditsCame := purchase.state == SidecarComputePurchaseDone && purchase.credits != 0
 	if amounts := self.amounts; amounts != nil && (creditsCame || purchase.canPayAgain()) {

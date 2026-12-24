@@ -6,6 +6,7 @@ package sdk
 // browser opens, and nothing can be paid. Each test plays the app's part.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -633,7 +634,11 @@ func TestSidecarComputeNothingIsChosenWhileAPaymentIsAdded(t *testing.T) {
 			money   string
 			credits int64
 			expired bool
+			// what the button does, a check where it isn't said
+			act string
 		}{
+			{state: SidecarComputePurchaseBrowser, money: SidecarComputeMoneyNo, act: SidecarComputeActPage},
+			{state: SidecarComputePurchaseBrowser, money: SidecarComputeMoneyNo, credits: 25, act: SidecarComputeActPage},
 			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes},
 			{state: SidecarComputePurchaseCrediting, money: SidecarComputeMoneyYes, credits: 25},
 			{state: SidecarComputePurchaseStorePending, money: SidecarComputeMoneyUnknown},
@@ -682,7 +687,7 @@ func TestSidecarComputeNothingIsChosenWhileAPaymentIsAdded(t *testing.T) {
 				t.Helper()
 				synctest.Wait()
 				snapshot := holder.vc.GetSnapshot()
-				connect.AssertEqual(t, []any{after, snapshot.PaymentOnly, snapshot.Sheet, snapshot.Button.Act}, []any{after, true, sheet, SidecarComputeActCheck})
+				connect.AssertEqual(t, []any{after, snapshot.PaymentOnly, snapshot.Sheet, snapshot.Button.Act}, []any{after, true, sheet, cmp.Or(test.act, SidecarComputeActCheck)})
 				connect.AssertEqual(t, []any{after, snapshot.Purchase.State, snapshot.Purchase.MoneyMoved}, []any{after, test.state, test.money})
 				if test.credits == 0 {
 					connect.AssertEqual(t, []string{after, snapshot.ChosenPlan}, []string{after, "pro"})
