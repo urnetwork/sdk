@@ -14,7 +14,7 @@ export class ModuleError extends Error {
   }
 }
 
-class Reader {
+export class Reader {
   constructor(bytes) {
     this.bytes = bytes;
     this.at = 0;
@@ -41,7 +41,7 @@ class Reader {
   }
 }
 
-function encodeNumber(value) {
+export function encodeNumber(value) {
   const bytes = [];
   let rest = value;
   do {
