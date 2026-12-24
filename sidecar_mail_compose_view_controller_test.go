@@ -794,7 +794,6 @@ func TestMailComposeSendsAgainOnlyWhatWasNeverConfirmed(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		post := newTestMailPost()
 		post.outcomes["SEND-1"] = []*sidecarDeskOutcome{{domain: "plain.example", outcome: SidecarMailOutcomeUnconfirmed}, {domain: "chunking.example", outcome: SidecarMailOutcomeSent}}
-		post.outcomes["SEND-2"] = testMailOutcome(SidecarMailOutcomeSent)
 		compose := newTestMailCompose(t, ctx, post)
 		compose.act(compose.Start, func() { compose.Write(testMailSam) })
 		if now := compose.act(compose.SendAgain); now.Again || now.StartNumber != 1 {
@@ -844,12 +843,18 @@ func TestMailComposeSendsAgainOnlyWhatWasNeverConfirmed(t *testing.T) {
 		if now := opened.act(); !now.Again || !now.Refused {
 			t.Errorf("refused it is %+v", now)
 		}
+		// a try that may have gone itself is what the person looks for first
+		opened.act(opened.Send)
+		post.answer(t, &sidecarMailRefusal{code: "MAIL_REFUSED"})
+		if now := opened.act(); now.Again || !now.MaybeSent || !now.Refused {
+			t.Errorf("not known it is %+v", now)
+		}
 		opened.act(opened.Send)
 		if posted := post.answer(t, nil); posted.draft.key != again.Key || !slices.Equal(posted.draft.to, []string{"a@Plain.example"}) || len(posted.draft.cc) != 0 || posted.draft.text != "more" {
 			t.Errorf("sent is %+v", posted.draft)
 		}
-		post.do(func() { post.outcomes["SEND-3"] = testMailOutcome(SidecarMailOutcomeSent) })
-		post.sendChanged("SEND-3")
+		post.do(func() { post.outcomes["SEND-4"] = testMailOutcome(SidecarMailOutcomeSent) })
+		post.sendChanged("SEND-4")
 		if now := opened.act(); now.State != SidecarMailComposeStateSent || now.Again || now.Sent.State != SidecarMailOutboxSent || now.Sent.CanSendAgain {
 			t.Errorf("sent it is %s", sidecarTestJson(t, now))
 		}

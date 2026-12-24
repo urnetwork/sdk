@@ -255,8 +255,8 @@ type SidecarMailComposeSnapshot struct {
 	ErrorId string `json:"error_id"`
 	// an earlier Send may have sent it all the same
 	MaybeSent bool `json:"maybe_sent"`
-	// SendAgain filled it in: it could arrive twice, which the person reads in place
-	// of MaybeSent's words. Send sends it, and nothing else does
+	// SendAgain filled it in, and it surely was not sent since: it could arrive twice,
+	// which the person reads in place of MaybeSent's words
 	Again      bool `json:"again"`
 	CanSend    bool `json:"can_send"`
 	CanEdit    bool `json:"can_edit"`
@@ -1310,8 +1310,10 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 		}
 	}
 	if !snapshot.Sending {
-		snapshot.Again = self.again || self.send != nil && self.send.again
-		snapshot.MaybeSent = snapshot.Again || self.send != nil && self.send.maybeSent
+		snapshot.Again, snapshot.MaybeSent = self.again, self.again
+		if self.send != nil {
+			snapshot.Again, snapshot.MaybeSent = self.send.again, self.send.maybeSent
+		}
 	}
 	snapshot.Locked = self.locked()
 	if !snapshot.Locked {

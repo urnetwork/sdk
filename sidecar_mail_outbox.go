@@ -816,6 +816,8 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 		next.stage = SidecarMailOutboxNotSent
 		next.errorId = sidecarMailSendErrorIdOf(err)
 		next.maybeSent = held.maybeSent || sidecarMailMayHaveSent(err)
+		// where this very try may have gone, that is what the person looks for first
+		next.again = held.again && !sidecarMailMayHaveSent(err)
 	}
 	self.put(&next)
 	if err == nil {
