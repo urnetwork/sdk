@@ -336,6 +336,13 @@ type memoryReportLedger struct {
 	// what API requests in flight hold between two devices' ledgers
 	UnownedApiByteCount int64 `json:"unowned_api_bytes"`
 	PoolTrimCount       int64 `json:"pool_trims"`
+	// the backstop's line on the process's heap objects and goroutine stacks,
+	// 0 without one; the highest reading it took of them; and the new flows
+	// and DNS questions the device dropped while a reading was over the line
+	// (memory_backstop.go)
+	BackstopLineByteCount int64 `json:"backstop_line_bytes"`
+	BackstopPeakByteCount int64 `json:"backstop_highest_bytes"`
+	BackstopDropCount     int64 `json:"backstop_drops"`
 	// and how often the process's brakes emptied them, at the Go soft limit
 	// and at the headroom cap's floor (memory_brake_pool_trim.go)
 	SoftLimitPoolTrimCount     int64 `json:"soft_limit_pool_trims"`
@@ -488,6 +495,7 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 	view.Profile.BrakeReleaseByteCount = view.Brake.ReleaseByteCount
 
 	usage := self.MemoryUsed()
+	backstop := self.transferMemory.memoryBackstop().Stats()
 	view.Ledger = memoryReportLedger{
 		Known:                            true,
 		TargetByteCount:                  usage.TargetByteCount,
@@ -512,7 +520,10 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 		QuicFreeListRetainedByteCount:    usage.QuicFreeListRetainedByteCount,
 		UnownedApiByteCount:              usage.UnownedApiByteCount,
 		ExtenderDirectoryByteCount:       usage.ExtenderDirectoryByteCount,
-		PoolTrimCount:                    self.transferMemory.memoryBackstop().Stats().PoolTrimCount,
+		PoolTrimCount:                    backstop.PoolTrimCount,
+		BackstopLineByteCount:            int64(backstop.LineByteCount),
+		BackstopPeakByteCount:            int64(backstop.PeakByteCount),
+		BackstopDropCount:                self.flowOpenerLimiter.backstopDropped(),
 		SoftLimitPoolTrimCount:           memoryBrakeSoftLimitPoolTrim.trimCount.Load(),
 		HeadroomFloorPoolTrimCount:       memoryBrakeHeadroomFloorPoolTrim.trimCount.Load(),
 		HeadroomReturnCount:              processMemoryBrakeHeadroomReturn.returnCount.Load(),

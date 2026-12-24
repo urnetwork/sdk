@@ -187,6 +187,16 @@ func (self *memoryReport) summary(settings *memoryReportSettings) string {
 			mib(self.Ledger.PlatformTransportUsedByteCount),
 			mib(self.Ledger.PlatformTransportBudgetByteCount),
 		)
+		if 0 < self.Ledger.BackstopLineByteCount {
+			line(
+				"   heap objects and stacks: highest reading %s of a %s line, %d new flows and dns questions dropped over it",
+				known(self.Ledger.BackstopPeakByteCount),
+				mib(self.Ledger.BackstopLineByteCount),
+				self.Ledger.BackstopDropCount,
+			)
+		} else {
+			line("   heap objects and stacks: no line, no new flow dropped for them")
+		}
 	}
 	runtimeTotals := self.Runtime
 	line(
