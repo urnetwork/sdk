@@ -17,6 +17,8 @@ func (self accountControllerListener) TeamAddChanged() { self() }
 
 func (self accountControllerListener) TeamAuditChanged() { self() }
 
+func (self accountControllerListener) TeamBillingChanged() { self() }
+
 func (self accountControllerListener) TeamChanged() { self() }
 
 func (self accountControllerListener) TeamDomainsChanged() { self() }
@@ -328,6 +330,31 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetTimeZone(args.text("name"), int(args.integer("offset_seconds")))
 					case "setWebhookUrl":
 						controller.SetWebhookUrl(args.integer("id"), args.text("webhook_url"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamBilling": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"refresh": nil,
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarTeamBillingViewController()
+
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},

@@ -2283,6 +2283,7 @@
       "url",
       "expires_millis",
       "can_edit_rules",
+      "rules_reason_id",
       "fixed_id",
       "sign_in_on",
       "audience_id",
