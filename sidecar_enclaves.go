@@ -260,7 +260,7 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 		if err != nil {
 			return "", err
 		}
-		if err := launcher.Launch(ctx, request.Spec, *review, sidecar.SidecarActConfirmed); err != nil {
+		if err := launcher.Launch(sidecar.WithEnclavePresence(ctx, self.args.presence), request.Spec, *review, sidecar.SidecarActConfirmed); err != nil {
 			return "", err
 		}
 		result.EnclaveId = review.EnclaveId.String()
@@ -329,7 +329,8 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 	if err := sidecarEnclaveDecode(reviewJson, review); err != nil {
 		return err
 	}
-	if review.Target.EnclaveId == (sidecar.Id{}) || review.Target.SidecarId == (sidecar.Id{}) ||
+	// only a removal may name no device: no machine of that enclave was ever let in
+	if review.Target.EnclaveId == (sidecar.Id{}) || review.Target.SidecarId == (sidecar.Id{}) && !remove ||
 		review.Target.Incarnation == 0 || review.Remove != remove {
 		return sidecar.ErrEnclaveSettingsConflict
 	}
@@ -338,7 +339,7 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 		if err != nil {
 			return err
 		}
-		return lifecycle.ConfirmChange(ctx, *review, sidecar.SidecarActConfirmed)
+		return lifecycle.ConfirmChange(sidecar.WithEnclavePresence(ctx, self.args.presence), *review, sidecar.SidecarActConfirmed)
 	}
 	request := &sidecarEnclaveChange{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Remove: remove, Review: review}
 	return self.args.remote.call(ctx, "enclave.change", request, true, &struct{}{})

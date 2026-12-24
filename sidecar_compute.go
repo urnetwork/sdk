@@ -430,37 +430,9 @@ const (
 	SidecarComputeFinalizeNone = "none"
 )
 
-var (
-	// What Compute answers with neither a local core nor a remote backend: a closed Sidecar.
-	errSidecarComputeNoCore = errors.New("compute: this Sidecar has no core, local or remote")
-)
-
-// A refusal api answered with a code, for the methods that answer no JSON: its text names the code alone.
-type sidecarComputeRefusalError struct {
-	code string
-	// for a purchase past a limit, the most that can be bought now, and how long
-	// until something can; 0 when it was not said
-	maxNanoUsd  int64
-	retryMillis int64
-}
-
-func sidecarComputeRefusalErrorOf(refusal *sidecarComputeRefusal) *sidecarComputeRefusalError {
-	return &sidecarComputeRefusalError{code: refusal.Code, maxNanoUsd: refusal.MaxNanoUsd, retryMillis: int64(refusal.RetryAfterMs)}
-}
-
-func (self *sidecarComputeRefusalError) Error() string {
-	return "compute refused: " + self.code
-}
-
 // The refusal reply's shape, the daemon's DaemonComputeRefusalReply.
 type sidecarComputeRefusalReply struct {
 	Refusal *sidecarComputeRefusal `json:"refusal"`
-}
-
-type sidecarComputeRefusal struct {
-	Code         string `json:"code"`
-	RetryAfterMs uint32 `json:"retry_after_ms,omitempty"`
-	MaxNanoUsd   int64  `json:"max_nano_usd,omitempty"`
 }
 
 // The params the daemon's methods take, as compute_daemon.go names them; the daemon reads params strictly.

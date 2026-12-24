@@ -80,6 +80,8 @@ type testFileView struct {
 	changed    chan struct{}
 	// the answer of Card in place of a.md, for a case of its own
 	cards atomic.Pointer[string]
+	// the text of a.md, "base" while none is set
+	text atomic.Value
 }
 
 // Start with no queued user operations.
@@ -140,6 +142,10 @@ func (self *testFileView) Card(string) (string, error) {
 func (self *testFileView) Open(string) (string, error) {
 	self.opening <- struct{}{}
 	<-self.allowOpen
+	if text, ok := self.text.Load().(string); ok {
+		quoted, _ := json.Marshal(text)
+		return `{"session_id":"opened","path":"a.md","text":` + string(quoted) + `,"edit_byte_count":256,"version":"1","state":"opened"}`, nil
+	}
 	return `{"session_id":"opened","path":"a.md","text":"base","edit_byte_count":256,"version":"1","state":"opened"}`, nil
 }
 
