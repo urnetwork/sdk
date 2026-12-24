@@ -5667,7 +5667,13 @@
       "notice.undoes",
       "notice.can_undo",
       "notice.not_learned",
-      "notice.error_id"
+      "notice.error_id",
+      "trash",
+      "trash.state",
+      "trash.since_millis",
+      "trash.unerased_count",
+      "trash.elsewhere",
+      "trash.device_name"
     ]
   },
   "mailMessage": {
@@ -7707,12 +7713,27 @@
   "modelTuning": {
     "params": [
       {
+        "name": "device_key",
+        "kind": "text"
+      },
+      {
         "name": "model",
         "kind": "text"
       }
     ],
     "actions": {
+      "begin": {
+        "params": [
+          {
+            "name": "limit_text",
+            "kind": "text"
+          }
+        ]
+      },
       "clearFailed": {
+        "params": []
+      },
+      "closeStart": {
         "params": []
       },
       "goBack": {
@@ -7723,8 +7744,39 @@
           }
         ]
       },
+      "goOn": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          },
+          {
+            "name": "limit_text",
+            "kind": "text"
+          }
+        ]
+      },
+      "openStart": {
+        "params": []
+      },
       "refresh": {
         "params": []
+      },
+      "stopTuning": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "use": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -7737,6 +7789,9 @@
       "read.updated_at_millis",
       "read.error_id",
       "read.error_device_name",
+      "device_key",
+      "device_name",
+      "unreachable",
       "name",
       "full_name",
       "state",
@@ -7761,6 +7816,7 @@
       "progress.used",
       "progress.limit",
       "progress.likely_nano_usd",
+      "progress.most_nano_usd",
       "pause_id",
       "until_millis",
       "can_go_on",
@@ -7812,6 +7868,7 @@
       "start.limit",
       "start.limit_text",
       "start.can_start",
+      "can_forget",
       "busy_name",
       "send",
       "send.read",
@@ -16312,6 +16369,14 @@
       "refresh": {
         "params": []
       },
+      "setDevice": {
+        "params": [
+          {
+            "name": "device_key",
+            "kind": "text"
+          }
+        ]
+      },
       "setQuery": {
         "params": [
           {
@@ -16332,6 +16397,15 @@
       "read.error_id",
       "read.error_device_name",
       "runs_here",
+      "devices",
+      "devices.key",
+      "devices.name",
+      "devices.status",
+      "devices.denied_by",
+      "devices_denied_by",
+      "device_key",
+      "device_name",
+      "unreachable",
       "query",
       "groups",
       "groups.key",

@@ -2233,14 +2233,20 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 	},
 	"modelTuning": {
-		params: pageControllerParams{{"model", pageControllerArgText}},
+		params: pageControllerParams{{"device_key", pageControllerArgText}, {"model", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
+			"begin":       {{"limit_text", pageControllerArgText}},
 			"clearFailed": nil,
+			"closeStart":  nil,
 			"goBack":      {{"tuning_id", pageControllerArgText}},
+			"goOn":        {{"tuning_id", pageControllerArgText}, {"limit_text", pageControllerArgText}},
+			"openStart":   nil,
 			"refresh":     nil,
+			"stopTuning":  {{"tuning_id", pageControllerArgText}},
+			"use":         {{"tuning_id", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenModelTuningViewController(nil, args.text("model"))
+			controller := owner.OpenModelTuningViewControllerOn(nil, args.text("device_key"), args.text("model"))
 			if controller == nil {
 				return nil
 			}
@@ -2253,12 +2259,24 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "begin":
+						controller.Begin(args.text("limit_text"))
 					case "clearFailed":
 						controller.ClearFailed()
+					case "closeStart":
+						controller.CloseStart()
 					case "goBack":
 						controller.GoBack(args.text("tuning_id"))
+					case "goOn":
+						controller.GoOn(args.text("tuning_id"), args.text("limit_text"))
+					case "openStart":
+						controller.OpenStart()
 					case "refresh":
 						controller.Refresh()
+					case "stopTuning":
+						controller.StopTuning(args.text("tuning_id"))
+					case "use":
+						controller.Use(args.text("tuning_id"))
 					}
 					return nil, nil
 				},
@@ -4191,6 +4209,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"loadOlder": nil,
 			"refresh":   nil,
+			"setDevice": {{"device_key", pageControllerArgText}},
 			"setQuery":  {{"query", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -4209,6 +4228,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadOlder()
 					case "refresh":
 						controller.Refresh()
+					case "setDevice":
+						controller.SetDevice(args.text("device_key"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
 					}

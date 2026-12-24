@@ -8,7 +8,8 @@ package sdk
 //
 // A computer with ur runs the tuning, and its daemon tells every change. An app
 // that hosts its own Sidecar, as a phone's does, runs it itself. A page in a
-// browser shows the person's settings in use and can go back.
+// browser shows the person's settings in use and can go back. Every one of them
+// can show the tuning of another computer of the person instead, and act on it.
 // Every act names what the person saw: a tuning by its id, the file by its
 // digest, the limit as it was typed.
 
@@ -27,8 +28,12 @@ import (
 	"github.com/urnetwork/sidecar/tuning"
 )
 
-// Read.ErrorId for a computer whose ur is from before the tuning.
-const SidecarTuningOldUr = "old_ur"
+// Read.ErrorId for a computer whose ur is from before the tuning, and for another
+// computer of the person that is from before tuning from here.
+const (
+	SidecarTuningOldUr     = "old_ur"
+	SidecarTuningOldDevice = "old_device"
+)
 
 // What the person can do (SidecarModelTuningSnapshot.Act and FailedAct).
 const (
@@ -51,6 +56,10 @@ const (
 	// the limit is no amount, or not above what was used
 	SidecarTuningLimitInvalid = "limit_invalid"
 	SidecarTuningNotAllowed   = "not_allowed"
+	// another tuning runs on that computer
+	SidecarTuningBusy = "busy"
+	// the other computer doesn't answer: what was asked may have reached it
+	SidecarTuningUnreachable = "unreachable"
 )
 
 type SidecarModelTuningListener interface {
@@ -62,6 +71,12 @@ type sidecarModelTuningState struct {
 	// where a tuning can run, and whether it pauses while the person is away
 	here       bool
 	pausesAway bool
+	// the other computer whose tuning this is, "" for this device, its name once it
+	// is read, and whether it doesn't answer now
+	deviceKey   string
+	deviceRead  sidecarRead
+	deviceName  string
+	unreachable bool
 	// the model as the list of models had it last, nil once it isn't there, and as
 	// the page has it: one that is gone stands by its tuning here
 	listed *tuning.ModelView
@@ -107,7 +122,9 @@ type SidecarModelTuningViewController struct {
 	modelReader    *sidecarReader[sidecarModelTuningState, *tuning.ModelView]
 	estimateReader *sidecarReader[sidecarModelTuningState, *tuning.EstimateView]
 	fileReader     *sidecarReader[sidecarModelTuningState, *tuning.FileView]
-	acts           sidecarViewSends
+	// nil on this device's page
+	deviceReader *sidecarReader[sidecarModelTuningState, *SidecarTuningDevice]
+	acts         sidecarViewSends
 	// the newest that the computer told, for the view's goroutine alone. The
 	// state has only what the page shows of it, so that what another model's
 	// tuning does wakes no app
@@ -120,6 +137,46 @@ type SidecarModelTuningViewController struct {
 func (self *Sidecar) OpenModelTuningViewController(api *Api, model string) *SidecarModelTuningViewController {
 	source := newSidecarTuningSource(self, api)
 	return newSidecarModelTuningViewController(self.ctx, source, source, model, defaultSidecarViewSettings())
+}
+
+// The same for the tuning on another computer of the person: deviceKey is the Key
+// of one of SidecarTuningSnapshot.Devices, "" for this device.
+func (self *Sidecar) OpenModelTuningViewControllerOn(api *Api, deviceKey string, model string) *SidecarModelTuningViewController {
+	if deviceKey == "" {
+		return self.OpenModelTuningViewController(api, model)
+	}
+	own := newSidecarTuningSource(self, api)
+	devices := newSidecarTuningDevices(self, own)
+	controller := newSidecarModelTuningViewController(self.ctx, own, devices.source(deviceKey), model, defaultSidecarViewSettings())
+	controller.showDevice(deviceKey, devices)
+	return controller
+}
+
+// Shows another computer's tuning. Before Start.
+func (self *SidecarModelTuningViewController) showDevice(deviceKey string, devices sidecarTuningDevices) {
+	self.change(func(state *sidecarModelTuningState) { state.deviceKey = deviceKey })
+	self.deviceReader = &sidecarReader[sidecarModelTuningState, *SidecarTuningDevice]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarModelTuningState) *sidecarRead { return &state.deviceRead },
+		read: func(ctx context.Context) (*SidecarTuningDevice, error) {
+			listed, err := devices.list(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, device := range listed.devices {
+				if device.Key == deviceKey {
+					return device, nil
+				}
+			}
+			return nil, nil
+		},
+		set: func(state *sidecarModelTuningState, device *SidecarTuningDevice) bool {
+			if device != nil {
+				state.deviceName = device.Name
+			}
+			return device == nil
+		},
+	}
 }
 
 func newSidecarModelTuningViewController(ownerCtx context.Context, member sidecarViewMember, source sidecarTuningSource, name string, settings *sidecarViewSettings) *SidecarModelTuningViewController {
@@ -183,6 +240,10 @@ func (self *SidecarModelTuningViewController) AddListener(listener SidecarModelT
 
 // Reads the model, and hears of its tunings until the view stops.
 func (self *SidecarModelTuningViewController) follow() {
+	self.source.again()
+	if self.deviceReader != nil {
+		self.deviceReader.ask(true)
+	}
 	self.modelReader.ask(true)
 	// a read that was out as the view stopped
 	if state := self.current(); state.startOpen && state.estimate == nil {
@@ -205,8 +266,14 @@ func (self *SidecarModelTuningViewController) follow() {
 }
 
 func (self *SidecarModelTuningViewController) told(status *tuning.StatusView) {
+	if status == nil {
+		self.change(func(state *sidecarModelTuningState) { state.unreachable = true })
+		return
+	}
 	self.status = status
+	wasUnreachable := self.current().unreachable
 	self.change(func(state *sidecarModelTuningState) {
+		state.unreachable = false
 		if !state.read.answered {
 			// the answer shows them
 			return
@@ -214,6 +281,9 @@ func (self *SidecarModelTuningViewController) told(status *tuning.StatusView) {
 		state.place(self.name, status)
 		state.read.empty = state.model == nil
 	})
+	if wasUnreachable {
+		self.modelReader.ask(false)
+	}
 }
 
 // Takes what the page of the model with this name shows out of the tunings where
@@ -250,7 +320,13 @@ func (self *sidecarModelTuningState) place(name string, status *tuning.StatusVie
 
 // Reads the model again, for the person's Retry or pull.
 func (self *SidecarModelTuningViewController) Refresh() {
-	self.do(func() { self.modelReader.ask(true) })
+	self.do(func() {
+		self.source.again()
+		if self.deviceReader != nil {
+			self.deviceReader.ask(true)
+		}
+		self.modelReader.ask(true)
+	})
 }
 
 // Opens the form that starts a tuning, and reads what one costs now.
@@ -291,8 +367,18 @@ func (self *SidecarModelTuningViewController) Begin(limitText string) {
 			self.fail(SidecarTuningActBegin, SidecarTuningLimitInvalid, "")
 			return
 		}
-		self.make(SidecarTuningActBegin, tuning.MethodStart, &tuning.Params{Model: state.model.Model, Limit: limit}, self.closeStart)
+		self.make(SidecarTuningActBegin, tuning.MethodStart, &tuning.Params{Model: state.model.Model, Limit: limit, Shown: state.agreed(state.estimate.Estimate)}, self.closeStart)
 	})
+}
+
+// What the person was shown that a tuning on another computer takes at most,
+// which starts nothing that could take more. Nil on this device, whose estimate
+// is its own, and for no estimate.
+func (self *sidecarModelTuningState) agreed(estimate *tuning.Estimate) *tuning.Limit {
+	if self.deviceKey == "" || estimate == nil {
+		return nil
+	}
+	return &tuning.Limit{NanoUsd: estimate.MostNanoUsd, Runs: estimate.MostRuns}
 }
 
 // The limit a person typed, above what was used already.
@@ -325,11 +411,12 @@ func (self *SidecarModelTuningViewController) StopTuning(tuningId string) {
 // it, "" to keep the one it has.
 func (self *SidecarModelTuningViewController) GoOn(tuningId string, limitText string) {
 	self.do(func() {
-		if !self.beginOn(SidecarTuningActGoOn, tuningId, tuning.StatePaused) {
+		if !self.current().isReached() || !self.beginOn(SidecarTuningActGoOn, tuningId, tuning.StatePaused) {
 			return
 		}
-		shown := self.current().shown
-		params := &tuning.Params{Id: tuningId}
+		state := self.current()
+		shown := state.shown
+		params := &tuning.Params{Id: tuningId, Shown: state.agreed(shown.Left)}
 		if strings.TrimSpace(limitText) != "" || shown.Pause == tuning.PauseLimit {
 			charged, used := shown.Subject.Charged(), int64(shown.Tries)
 			if charged {
@@ -371,6 +458,9 @@ func (self *SidecarModelTuningViewController) GoBack(tuningId string) {
 // Settings in use stay in use.
 func (self *SidecarModelTuningViewController) Forget(tuningId string) {
 	self.do(func() {
+		if self.current().deviceKey != "" {
+			return
+		}
 		if self.beginOn(SidecarTuningActForget, tuningId, tuning.StatePaused, tuning.StateDone, tuning.StateEnded) {
 			self.make(SidecarTuningActForget, tuning.MethodForget, &tuning.Params{Id: tuningId}, nil)
 		}
@@ -422,9 +512,14 @@ func (self *SidecarModelTuningViewController) begin(act string) bool {
 func (self *SidecarModelTuningViewController) failed(act string, err error) {
 	var readError *sidecarReadError
 	var refusal *sidecarControlError
+	var there *sidecarTuningRefusal
 	switch {
-	case errors.Is(err, errSidecarViewLeft), errors.As(err, &readError) && readError.state == SidecarReadNotAllowed:
+	case errors.As(err, &there):
+		self.fail(act, there.reason, sidecarShownText(there.detail))
+	case errors.Is(err, errSidecarViewLeft), errors.As(err, &readError) && (readError.state == SidecarReadNotAllowed || readError.id == SidecarThreadLinkDenied):
 		self.fail(act, SidecarTuningNotAllowed, "")
+	case readError != nil && (readError.id == SidecarThreadLinkNotAnswering || readError.id == SidecarThreadLinkStopped):
+		self.fail(act, SidecarTuningUnreachable, "")
 	case sidecarIsOffline(err):
 		self.fail(act, SidecarTuningOffline, "")
 	case errors.As(err, &refusal):
@@ -458,7 +553,7 @@ func (self *SidecarModelTuningViewController) ClearFailed() {
 // Opens the page that sends the result of a tuning, with all that goes.
 func (self *SidecarModelTuningViewController) OpenSend(tuningId string) {
 	self.do(func() {
-		if !self.beginOn(SidecarTuningActSend, tuningId, tuning.StateDone) {
+		if self.current().deviceKey != "" || !self.beginOn(SidecarTuningActSend, tuningId, tuning.StateDone) {
 			return
 		}
 		self.change(func(state *sidecarModelTuningState) {

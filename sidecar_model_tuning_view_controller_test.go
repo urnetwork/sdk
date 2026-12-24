@@ -81,6 +81,8 @@ func (self *sidecarTestTuning) pausesAway() bool {
 	return self.away
 }
 
+func (self *sidecarTestTuning) again() {}
+
 func (self *sidecarTestTuning) models(ctx context.Context) ([]*tuning.ModelView, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
@@ -169,7 +171,7 @@ func sidecarTestTuningView(id sidecar.Id, state tuning.State, change func(view *
 		State:   state,
 	}}
 	if state != tuning.StateDone {
-		view.Left = &tuning.Estimate{LikelyRuns: 120, LikelyNanoUsd: 2_600_000_000, LikelySeconds: 2700, Limit: tuning.Limit{NanoUsd: 4_000_000_000}}
+		view.Left = &tuning.Estimate{LikelyRuns: 120, LikelyNanoUsd: 2_600_000_000, MostNanoUsd: 5_150_000_000, LikelySeconds: 2700, Limit: tuning.Limit{NanoUsd: 4_000_000_000}}
 	}
 	if change != nil {
 		change(view)
@@ -346,7 +348,7 @@ func TestSidecarTuningShowsProgressAndPauses(t *testing.T) {
 		id := sidecarTestTuningId.String()
 		snapshot := page.told(sidecarTestTuningView(sidecarTestTuningId, tuning.StateRunning, nil))
 		if progress := snapshot.Progress; snapshot.State != SidecarTuningRunning || snapshot.CanOpenStart || snapshot.CanGoOn || snapshot.TuningId != id ||
-			progress.Runs != 120 || progress.LikelyRuns != 120 || !progress.Charged || progress.Used != 2_000_000_000 || progress.Limit != 8_000_000_000 || progress.LikelyNanoUsd != 2_600_000_000 {
+			progress.Runs != 120 || progress.LikelyRuns != 120 || !progress.Charged || progress.Used != 2_000_000_000 || progress.Limit != 8_000_000_000 || progress.LikelyNanoUsd != 2_600_000_000 || progress.MostNanoUsd != 5_200_000_000 {
 			t.Fatalf("%+v %+v", *snapshot, progress)
 		}
 		// a press on what is not there any more does nothing else
