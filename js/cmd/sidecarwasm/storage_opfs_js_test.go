@@ -370,3 +370,58 @@ func TestOpfsCarriesTheStorageBackend(t *testing.T) {
 		t.Fatalf("the next Worker lists %d objects, %t, %v", len(objects), more, err)
 	}
 }
+
+// A job's scratch file on the island's disk, which an epoch copy's index grows in instead of the Worker's memory
+// (sidecar's storage_scratch.go, DESIGN 11.13.1): it reads back what was written at any offset, zeros where nothing was
+// and io.EOF past its end, a full origin is a full disk, and closing it leaves nothing.
+func TestOpfsCarriesAJobsScratchFile(t *testing.T) {
+	control := testFakeOpfs(t)
+	backend, err := sidecar.OpenStorageBackend(newOpfsStorageFs(defaultOpfsSettings()), testOpfsStore, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	before := testOpfsPaths(control)
+	store, ok := backend.BlobStore().(sidecar.BlobScratchStore)
+	if !ok {
+		t.Fatal("the island's store keeps no scratch files, so its jobs grow in the Worker's memory")
+	}
+	scratch, err := store.OpenScratchFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paths := testOpfsPaths(control); len(paths) != len(before)+1 {
+		t.Fatalf("an open scratch file leaves %q on the disk, which held %q", paths, before)
+	}
+	for _, write := range []struct {
+		offset int64
+		bytes  string
+	}{{200000, "tail"}, {0, "head"}, {2, "AD"}} {
+		if count, err := scratch.WriteAt([]byte(write.bytes), write.offset); err != nil || count != len(write.bytes) {
+			t.Fatalf("a write at %d: %d, %v", write.offset, count, err)
+		}
+	}
+	for _, read := range []struct {
+		offset int64
+		count  int
+		want   string
+		err    error
+	}{
+		{0, 6, "heAD\x00\x00", nil}, {199998, 6, "\x00\x00tail", nil}, {200002, 8, "il", io.EOF}, {200004, 1, "", io.EOF}, {300000, 1, "", io.EOF},
+	} {
+		body := make([]byte, read.count)
+		if count, err := scratch.ReadAt(body, read.offset); string(body[:count]) != read.want || !errors.Is(err, read.err) {
+			t.Fatalf("a read of %d at %d: %q, %v", read.count, read.offset, body[:count], err)
+		}
+	}
+	control.Set("quota", 1)
+	if _, err := scratch.WriteAt([]byte("more"), 400000); !errors.Is(err, sidecar.ErrStorageDiskFull) {
+		t.Fatalf("a write to a full origin: %v", err)
+	}
+	if err := scratch.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if paths := testOpfsPaths(control); !slices.Equal(paths, before) {
+		t.Fatalf("a closed scratch file leaves %q, which was %q", paths, before)
+	}
+}
