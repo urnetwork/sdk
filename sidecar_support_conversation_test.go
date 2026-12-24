@@ -575,6 +575,13 @@ func TestSidecarSupportRemoteCallsTheDaemonsSupportMethods(t *testing.T) {
 	if setParams := testSupportParamsOf(t, set); set.method != sidecarControlMethodSupportSet || !set.confirmed || setParams.Agents != "off" || setParams.AgentLogs != "on" {
 		t.Fatalf("support.set took %+v confirmed %v", setParams, set.confirmed)
 	}
+	// a switch the app leaves out is not the person's to change here, so the daemon is told nothing of it
+	if err := support.SetSettings(`{"agents":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if setParams := testSupportParamsOf(t, daemon.last(t)); setParams.Agents != "on" || setParams.AgentLogs != "" {
+		t.Fatalf("support.set of one switch took %+v", setParams)
+	}
 
 	logsJson, err := support.Logs(`{"sent":"abcd"}`)
 	if err != nil || !strings.Contains(logsJson, "urnetwork-support-log-bundle-v1") {
