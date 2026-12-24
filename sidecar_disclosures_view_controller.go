@@ -481,6 +481,9 @@ func (self *SidecarDisclosuresViewController) Acknowledge(detailVersion int64) {
 // What to say of an acknowledgment that failed. One that was not refused may
 // have been saved.
 func sidecarDisclosuresNoticeOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	var readError *sidecarReadError
 	if errors.As(err, &readError) {
 		switch readError.id {

@@ -45,9 +45,10 @@ type sidecarPageCore struct {
 type SidecarPagePresence interface {
 	Held() bool
 	// a check for the acts of one call: it asks the person until ctx ends
-	// save names what the act saves for every agent (sidecar.HarnessSave), and is
-	// empty for any other.
-	Check(ctx context.Context, save string) sidecar.SidecarPresenceCheck
+	// save names what the act saves for the person's agents (sidecar.HarnessSave), and
+	// is empty for any other. accepts names the provider whose disclosure is accepted
+	// with it, untrusted, and is empty for none.
+	Check(ctx context.Context, save string, accepts string) sidecar.SidecarPresenceCheck
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -71,6 +72,7 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 	}
 	context.AfterFunc(cancelCtx, self.pageFiles.close)
 	if core != nil {
+		core.SetHarnessSavePresence(self.pageSavePresence)
 		// the callback does not block: a full queue drops the event, and a screen
 		// reads where things stand
 		remove := core.AddEventCallback(func(event sidecar.SidecarEvent) {
@@ -117,7 +119,7 @@ func (self *Sidecar) PagePresenceCheck(ctx context.Context) sidecar.SidecarPrese
 		if presence == nil {
 			return nil, errSidecarPresenceNoSigner
 		}
-		check := presence.Check(ctx, "")
+		check := presence.Check(ctx, "", "")
 		if check == nil {
 			return nil, errSidecarPresenceNoSigner
 		}
