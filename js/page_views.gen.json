@@ -2922,6 +2922,424 @@
       "runs_list": "runs"
     }
   },
+  "programExport": {
+    "params": [
+      {
+        "name": "program_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "acceptEditor": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "acceptPlan": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "acceptProposal": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "discardProposal": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "editProposal": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "instructions",
+            "kind": "text"
+          }
+        ]
+      },
+      "export": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      },
+      "propose": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "reviewEditor": {
+        "params": []
+      },
+      "setAllowHistory": {
+        "params": [
+          {
+            "name": "allow",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setBinary": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "included",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCitation": {
+        "params": [
+          {
+            "name": "proposal_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "included",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setForGoal": {
+        "params": [
+          {
+            "name": "for_goal",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setGoal": {
+        "params": [
+          {
+            "name": "goal",
+            "kind": "text"
+          }
+        ]
+      },
+      "setHistory": {
+        "params": [
+          {
+            "name": "history",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "act",
+      "program_id",
+      "for_goal",
+      "goal",
+      "allow_history",
+      "editor",
+      "editor.version",
+      "editor.stage",
+      "editor.problem",
+      "editor.reviewing",
+      "editor.acting",
+      "editor.can_review",
+      "editor.can_act",
+      "editor.expires_at_millis",
+      "editor.asks",
+      "editor.asks.key",
+      "editor.asks.kind",
+      "editor.asks.agents",
+      "editor.asks.disclosure",
+      "editor.asks.disclosure.version",
+      "editor.asks.disclosure.id",
+      "editor.asks.disclosure.text_version",
+      "editor.asks.disclosure.text_revision",
+      "editor.asks.disclosure.locale",
+      "editor.asks.disclosure.label_text",
+      "editor.asks.disclosure.summary",
+      "editor.asks.disclosure.exposed",
+      "editor.asks.disclosure.private",
+      "editor.asks.disclosure.asks",
+      "editor.asks.disclosure.asks_text",
+      "editor.asks.disclosure.acknowledged",
+      "editor.asks.disclosure.covered",
+      "editor.asks.disclosure.changed",
+      "editor.asks.unread",
+      "editor.asks.accepted",
+      "editor.texts_unread",
+      "editor_terms",
+      "editor_terms.goal",
+      "editor_terms.model",
+      "editor_terms.allow_history",
+      "proposal",
+      "proposal.version",
+      "proposal.expires_at_millis",
+      "proposal.name",
+      "proposal.description",
+      "proposal.goal",
+      "proposal.model",
+      "proposal.untrusted",
+      "proposal.agents",
+      "proposal.agents.name",
+      "proposal.agents.role",
+      "proposal.agents.model",
+      "proposal.agents.profile",
+      "proposal.agents.instructions",
+      "proposal.agents.hidden_count",
+      "proposal.agents.diff",
+      "proposal.agents.diff.kind",
+      "proposal.agents.diff.text",
+      "proposal.agents.diff.count",
+      "proposal.agents.left_out",
+      "proposal.agents.needs_plan",
+      "proposal.agents.plan_accepted",
+      "proposal.edges",
+      "proposal.edges.from",
+      "proposal.edges.to",
+      "proposal.edges.launches",
+      "proposal.citations",
+      "proposal.citations.key",
+      "proposal.citations.agent",
+      "proposal.citations.included",
+      "proposal.can_accept",
+      "proposal.accepted",
+      "deciding",
+      "proposal_problem",
+      "history",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "contents",
+      "contents.name",
+      "contents.description",
+      "contents.goal",
+      "contents.agents",
+      "contents.agents.name",
+      "contents.agents.model",
+      "contents.history",
+      "contents.counts",
+      "contents.counts.id",
+      "contents.counts.count",
+      "contents.binary",
+      "contents.binary.key",
+      "contents.binary.type",
+      "contents.binary.byte_count",
+      "contents.binary.included",
+      "contents.removed",
+      "contents.removed.id",
+      "contents.removed.count",
+      "contents.removed_count",
+      "contents.byte_count",
+      "contents.audience",
+      "contents.link",
+      "contents.warning",
+      "contents.until_indexer",
+      "contents.lines",
+      "contents.servers",
+      "contents.servers.key",
+      "contents.servers.name",
+      "contents.servers.enclave",
+      "written_byte_count",
+      "written_file"
+    ]
+  },
+  "programImport": {
+    "params": [
+      {
+        "name": "path",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "add": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "review": {
+        "params": []
+      },
+      "setModel": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "model",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "import",
+      "import.name",
+      "import.description",
+      "import.template_origin",
+      "import.sha256",
+      "import.agents",
+      "import.agents.name",
+      "import.agents.role",
+      "import.agents.model",
+      "import.agents.needs_model",
+      "import.agents.needs_plan",
+      "import.agents.chosen_model",
+      "import.agents.check",
+      "import.agents.check_text",
+      "import.agents.disclosure_id",
+      "import.agents.profile",
+      "import.agents.file_profile",
+      "import.agents.tools",
+      "import.agents.profile_tools",
+      "import.agents.dropped_tools",
+      "import.agents.file_budget",
+      "import.agents.file_budget.run_nano_usd",
+      "import.agents.file_budget.day_nano_usd",
+      "import.agents.file_budget.month_nano_usd",
+      "import.agents.budget",
+      "import.agents.budget.run_nano_usd",
+      "import.agents.budget.day_nano_usd",
+      "import.agents.budget.month_nano_usd",
+      "import.agents.budget_lowered",
+      "import.models",
+      "import.has_schedule",
+      "import.trigger",
+      "import.has_history",
+      "import.history_byte_count",
+      "pack_sha256",
+      "program_id"
+    ]
+  },
   "programPlan": {
     "params": [
       {

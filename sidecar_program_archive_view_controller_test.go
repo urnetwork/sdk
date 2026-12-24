@@ -80,6 +80,8 @@ type testArchiveSource struct {
 	acts []string
 
 	calls []string
+	// times it was closed
+	closes int
 	asked []sidecarJsonObject
 }
 
@@ -95,6 +97,10 @@ func (self *testArchiveSource) set(set func(source *testArchiveSource)) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	set(self)
+}
+
+func (self *testArchiveSource) close() {
+	self.set(func(source *testArchiveSource) { source.closes += 1 })
 }
 
 func (self *testArchiveSource) current() bool {
@@ -178,7 +184,7 @@ func (self *testArchiveSource) act(ctx context.Context, token string, path strin
 	if err := self.errs["act"]; err != nil {
 		return nil, err
 	}
-	if self.isShare {
+	if 0 < len(self.acts) {
 		answer := self.acts[0]
 		if 1 < len(self.acts) {
 			self.acts = self.acts[1:]
@@ -652,4 +658,29 @@ func TestArchiveCostsLittle(t *testing.T) {
 		app.vc.SetGoal(strings.Repeat("x", sidecarProgramGoalCharCount+1))
 		connect.AssertEqual(t, false, app.settle().Editor.CanReview)
 	})
+}
+
+// The name of a page's file is one its Worker made, and no path.
+func TestArchiveTellsOnlyAFileTheWorkerNamed(t *testing.T) {
+	name := "page-file-" + strings.Repeat("0a", 16)
+	for writtenFile, told := range map[string]bool{name: true, "/work/report.agentx": false, "../" + name: false} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestArchiveSource(false)
+			source.acts = []string{fmt.Sprintf(`{"program_id":%q,"byte_count":48213,"written_file":%q}`, testProgramId(1), writtenFile)}
+			app := newTestArchiveApp(t, ownerCtx, source)
+			app.vc.Start()
+			app.vc.Export(app.settle().Review.Version, "/work/report.agentx")
+			snapshot := app.settle()
+			if told {
+				connect.AssertEqual(t, writtenFile, snapshot.WrittenFile)
+			} else {
+				connect.AssertEqual(t, SidecarReviewProblemActFailed, snapshot.Review.Problem)
+				connect.AssertEqual(t, "", snapshot.WrittenFile)
+			}
+			connect.AssertEqual(t, 0, source.closes)
+			app.vc.Close()
+			testReviewSettle()
+			connect.AssertEqual(t, 1, source.closes)
+		})
+	}
 }

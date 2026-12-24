@@ -57,6 +57,15 @@
       "setCheapest": "a page has no figures of a cheaper time, and its core refuses to file one"
     }
   },
+  "programImport": {
+    "unversioned": ["review"]
+  },
+  "programExport": {
+    "unversioned": ["refresh", "setForGoal", "setGoal", "setAllowHistory", "reviewEditor", "setHistory", "review", "back"],
+    "left_out": {
+      "share": "a file is not a share, which is a controller of its own"
+    }
+  },
   "templateChecks": {
     "unversioned": ["refresh"]
   },

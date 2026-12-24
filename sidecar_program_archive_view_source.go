@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -14,6 +14,7 @@ type sidecarProgramArchiveCoreSource struct {
 	sidecarViewMember
 	sidecarCoreDisclosures
 	programs  *SidecarPrograms
+	files     sidecarProgramFiles
 	isShare   bool
 	programId string
 }
@@ -23,6 +24,7 @@ func newSidecarProgramArchiveSource(owner *Sidecar, api *Api, act string, progra
 		sidecarViewMember:      newSidecarViewMember(owner, api),
 		sidecarCoreDisclosures: sidecarCoreDisclosures{owner: owner},
 		programs:               owner.Programs(),
+		files:                  newSidecarProgramFiles(owner),
 		isShare:                act == SidecarProgramShare,
 		programId:              programId,
 	}
@@ -66,7 +68,7 @@ func (self *sidecarProgramArchiveCoreSource) act(ctx context.Context, token stri
 	if self.isShare {
 		return sidecarProgramsAnswer(self.programs.Share(token))
 	}
-	return sidecarProgramsAnswer(self.programs.Export(token, path))
+	return self.files.export(token, path)
 }
 
 func (self *sidecarProgramArchiveCoreSource) deviceNames(ctx context.Context) map[string]string {
@@ -79,4 +81,8 @@ func (self *sidecarProgramArchiveCoreSource) deviceNames(ctx context.Context) ma
 		}
 	}
 	return names
+}
+
+func (self *sidecarProgramArchiveCoreSource) close() {
+	self.files.close()
 }

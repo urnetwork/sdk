@@ -32,3 +32,10 @@ func sidecarProgramRefine(ctx context.Context, local *sidecar.Sidecar, origin *s
 func sidecarProgramDevices(owner *Sidecar) *SidecarDeviceList {
 	return owner.GetApprovals().GetDevices()
 }
+
+func newSidecarProgramFiles(owner *Sidecar) sidecarProgramFiles {
+	return &sidecarProgramDiskFiles{programs: owner.Programs()}
+}
+
+// The app gives the place a file goes to.
+const sidecarProgramFileHasPath = true

@@ -28,6 +28,8 @@ type sidecarPageCore struct {
 	// each made at its first call (sidecarComputeWrapperOf)
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions
+	// they end with the Sidecar's ctx
+	pageFiles *sidecarPageFiles
 	sidecarPageMail
 }
 
@@ -42,7 +44,7 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 		ctx:             cancelCtx,
 		cancel:          cancel,
 		settings:        DefaultSidecarSettings(),
-		sidecarPageCore: sidecarPageCore{core: core},
+		sidecarPageCore: sidecarPageCore{core: core, pageFiles: newSidecarPageFiles(defaultSidecarPageFilesSettings())},
 		events:          make(chan *SidecarEvent, remoteSettings.EventQueueSize),
 		listeners:       map[int]SidecarEventListener{},
 		// it answers as one whose daemon is gone, and nothing dials
@@ -50,6 +52,7 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 			return nil, errSidecarPageRemote
 		}, remoteSettings, nil, nil),
 	}
+	context.AfterFunc(cancelCtx, self.pageFiles.close)
 	if core != nil {
 		// the callback does not block: a full queue drops the event, and a screen
 		// reads where things stand

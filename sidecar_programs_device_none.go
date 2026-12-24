@@ -51,3 +51,14 @@ func sidecarProgramDevices(owner *Sidecar) *SidecarDeviceList {
 	}
 	return list
 }
+
+func newSidecarProgramFiles(owner *Sidecar) sidecarProgramFiles {
+	files := &sidecarProgramPageFiles{ctx: owner.ctx, files: owner.pageFiles.ofView()}
+	if owner.core != nil {
+		files.core = owner.core.ProgramPageHostArgs()
+	}
+	return files
+}
+
+// The Worker names the file it writes, and the page saves it.
+const sidecarProgramFileHasPath = false

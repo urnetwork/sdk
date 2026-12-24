@@ -39,7 +39,11 @@ func (self pageControllerListener) PlanChanged() { self() }
 
 func (self pageControllerListener) PrivacyChanged() { self() }
 
+func (self pageControllerListener) ProgramArchiveChanged() { self() }
+
 func (self pageControllerListener) ProgramChanged() { self() }
+
+func (self pageControllerListener) ProgramImportChanged() { self() }
 
 func (self pageControllerListener) ProgramScheduleChanged() { self() }
 
@@ -886,6 +890,114 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.StopProgram()
 					case "unschedule":
 						controller.Unschedule(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programExport": {
+		params: pageControllerParams{{"program_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"acceptEditor":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptPlan":      {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}},
+			"acceptProposal":  {{"proposal_version", pageControllerArgInteger}},
+			"back":            nil,
+			"discardProposal": {{"proposal_version", pageControllerArgInteger}},
+			"editProposal":    {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}},
+			"export":          {{"review_version", pageControllerArgInteger}, {"path", pageControllerArgText}},
+			"propose":         {{"review_version", pageControllerArgInteger}},
+			"refresh":         nil,
+			"review":          nil,
+			"reviewEditor":    nil,
+			"setAllowHistory": {{"allow", pageControllerArgBool}},
+			"setBinary":       {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setCitation":     {{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
+			"setForGoal":      {{"for_goal", pageControllerArgBool}},
+			"setGoal":         {{"goal", pageControllerArgText}},
+			"setHistory":      {{"history", pageControllerArgBool}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramExportViewController(nil, args.text("program_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "acceptEditor":
+						controller.AcceptEditor(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "acceptPlan":
+						controller.AcceptPlan(args.integer("proposal_version"), args.text("agent"), args.bool("accepted"))
+					case "acceptProposal":
+						controller.AcceptProposal(args.integer("proposal_version"))
+					case "back":
+						controller.Back()
+					case "discardProposal":
+						controller.DiscardProposal(args.integer("proposal_version"))
+					case "editProposal":
+						controller.EditProposal(args.integer("proposal_version"), args.text("agent"), args.text("instructions"))
+					case "export":
+						controller.Export(args.integer("review_version"), args.text("path"))
+					case "propose":
+						controller.Propose(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "reviewEditor":
+						controller.ReviewEditor()
+					case "setAllowHistory":
+						controller.SetAllowHistory(args.bool("allow"))
+					case "setBinary":
+						controller.SetBinary(args.integer("review_version"), args.text("key"), args.bool("included"))
+					case "setCitation":
+						controller.SetCitation(args.integer("proposal_version"), args.text("key"), args.bool("included"))
+					case "setForGoal":
+						controller.SetForGoal(args.bool("for_goal"))
+					case "setGoal":
+						controller.SetGoal(args.text("goal"))
+					case "setHistory":
+						controller.SetHistory(args.bool("history"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"programImport": {
+		params: pageControllerParams{{"path", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"add":      {{"review_version", pageControllerArgInteger}},
+			"review":   nil,
+			"setModel": {{"review_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"model", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramImportViewController(nil, args.text("path"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "add":
+						controller.Add(args.integer("review_version"))
+					case "review":
+						controller.Review()
+					case "setModel":
+						controller.SetModel(args.integer("review_version"), args.text("agent"), args.text("model"))
 					}
 					return nil, nil
 				},

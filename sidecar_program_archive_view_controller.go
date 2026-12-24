@@ -51,6 +51,8 @@ type sidecarProgramArchiveSource interface {
 	// the names of the member's devices by id, what could be read of them
 	deviceNames(ctx context.Context) map[string]string
 	disclosures(ctx context.Context, ids []string) []*SidecarDisclosureText
+	// the view closed
+	close()
 }
 
 type SidecarProgramArchiveListener interface {
@@ -85,6 +87,8 @@ type SidecarProgramArchiveSnapshot struct {
 	Contents *SidecarProgramContents `json:"contents"`
 	// how large the file is that was written; 0 before
 	WrittenByteCount int64 `json:"written_byte_count"`
+	// on ur.io, the name its page takes that file by, once; "" before, and in an app
+	WrittenFile string `json:"written_file"`
 }
 
 // The snapshot's state. Immutable.
@@ -100,6 +104,7 @@ type sidecarProgramArchiveState struct {
 	history          bool
 	review           sidecarReviewState[SidecarProgramContents]
 	writtenByteCount int64
+	writtenFile      string
 }
 
 type SidecarProgramArchiveViewController struct {
@@ -178,6 +183,7 @@ func newSidecarProgramArchiveViewController(
 		act:         self.send,
 		disclosures: source.disclosures,
 	})
+	context.AfterFunc(self.ctx, source.close)
 	return self
 }
 
@@ -203,6 +209,7 @@ func (self *SidecarProgramArchiveViewController) GetSnapshot() *SidecarProgramAr
 		Review:           state.review.snapshot(!state.forGoal || state.proposal != nil && state.proposal.Accepted, true),
 		Contents:         state.review.shown,
 		WrittenByteCount: state.writtenByteCount,
+		WrittenFile:      state.writtenFile,
 	}
 }
 
@@ -582,10 +589,11 @@ func (self *SidecarProgramArchiveViewController) readContents() func(ctx context
 }
 
 // Writes what the review of version says to path, where no file stands. The app
-// moves it to the place the person picked.
+// moves it to the place the person picked. A page gives no path: its Worker names
+// the file.
 func (self *SidecarProgramArchiveViewController) Export(reviewVersion int64, path string) {
 	self.do(func() {
-		if self.act == SidecarProgramExport && path != "" {
+		if self.act == SidecarProgramExport && (path != "") == sidecarProgramFileHasPath {
 			self.path = path
 			self.reviewer.actOn(reviewVersion)
 		}
@@ -628,12 +636,14 @@ func (self *SidecarProgramArchiveViewController) send(review *sidecarHeldContent
 		object := newSidecarJsonObject(encoded)
 		writtenProgramId, _ := object.id("program_id")
 		byteCount, _ := object.count("byte_count")
-		if writtenProgramId != programId || byteCount == 0 {
+		writtenFile, _ := object.text("written_file")
+		if writtenProgramId != programId || byteCount == 0 || writtenFile != "" && !sidecarPageFileNameFits(writtenFile) {
 			return nil, errSidecarReview
 		}
 		return &sidecarReviewOutcome{stage: SidecarReviewStageDone, then: func() {
 			self.change(func(state *sidecarProgramArchiveState) {
 				state.writtenByteCount = byteCount
+				state.writtenFile = writtenFile
 			})
 		}}, nil
 	}
