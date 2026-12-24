@@ -315,7 +315,7 @@ type sidecarAppRole interface {
 	unlock(answer func(*SidecarResult, error))
 	// counts as a use of its keychain, and opens one that the idle time closed
 	use(answer func(*SidecarResult, error))
-	// signs its device out by what the person agreed to (Sidecar.SignOut)
+	// signs its device out by what the person agreed to (Sidecar.signOut)
 	signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
 	setForwardingDevice(device Device)
 	// gives it what the app does for a Sidecar, each only where it is another than before

@@ -334,7 +334,7 @@ func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
 }
 
 func (self *sidecarAppLocal) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
-	self.owner.SignOut(deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
+	self.owner.signOut(deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
 }
 
 func (self *sidecarAppLocal) use(answer func(*SidecarResult, error)) {

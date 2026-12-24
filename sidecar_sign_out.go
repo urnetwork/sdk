@@ -4,8 +4,8 @@ package sdk
 
 // sidecar_sign_out.go -- signing this device out of its network (owner decision
 // 1187). An app's page asks SignOutStorage first, and says what it answers, then
-// calls SignOut with what the person agreed to, and signs out of the app itself
-// only after Ok:
+// calls SidecarAppHost.SignOut with what the person agreed to, and signs out of
+// the app itself only after Ok:
 //
 //	none     nothing of the network's storage is here: SignOut(false, false)
 //	own      only this device uses the storage, and signing out deletes it for
@@ -18,6 +18,11 @@ package sdk
 //
 // A refusal changes nothing. A sign-out needs URnetwork's servers, which end this
 // device's place in the network: SidecarSignOutOffline until they answer.
+//
+// The host alone calls the sign-out here (sidecar_app_host_sign_out.go): the core is
+// afterwards as before a first enrollment, and a host that didn't know would set
+// this phone up again while the app still has the sign-in. It also goes on with what
+// an app's end cut short.
 //
 // ur daemon signs a computer out by itself (ur logout), so the calls here answer
 // SidecarSignOutNotHere for an app that is paired with it.
@@ -218,8 +223,8 @@ func (self *Sidecar) SignOutStorage(callback SidecarSignOutStorageCallback) {
 // Signs this device out of its network and erases the network from it: its keys,
 // what its agents worked on here, and its storage where deleteStorage is the
 // person's yes to that. keepUnreadableStorage is their yes to leaving storage here
-// that can't be read. Neither stands for the other.
-func (self *Sidecar) SignOut(deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
+// that can't be read. Neither stands for the other. SidecarAppHost.SignOut's alone.
+func (self *Sidecar) signOut(deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
 	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
 		return core.LogoutWith(ctx, &sidecar.SidecarLogoutArgs{
 			DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage, Origin: sidecar.SidecarActConfirmed,

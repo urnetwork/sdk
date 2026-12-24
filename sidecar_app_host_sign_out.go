@@ -54,7 +54,7 @@ type sidecarAppSignOut struct {
 	refusal   error
 }
 
-// Signs this phone out of the network of the person signed in, with the arguments and the answers of Sidecar.SignOut, and
+// Signs this phone out of the network of the person signed in, with the arguments and the answers of Sidecar.signOut, and
 // SidecarSignOutNotOpen. After Ok the app signs out of itself; what is still here goes by itself. Ok with nothing done
 // where this phone has nothing of theirs.
 func (self *SidecarAppHost) SignOut(deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
