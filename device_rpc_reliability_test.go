@@ -358,7 +358,7 @@ func TestReliabilitySettingsNilWithoutMultiClient(t *testing.T) {
 
 	// the DeviceRemote layer with no service at all (the ios cold launch:
 	// the remote exists from login, the extension is not up)
-	deviceRemote := &DeviceRemote{}
+	deviceRemote := &DeviceRemote{settings: defaultDeviceRpcSettings()}
 	connect.AssertEqual(t, deviceRemote.GetReliabilitySettings(), nil)
 
 	// a queued RESET carries no values, so it must not read back as a struct

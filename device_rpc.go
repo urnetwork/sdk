@@ -259,9 +259,11 @@ type deviceRpcSettings struct {
 	// settings, tunnel/vpn, identity/rpc); the corresponding getters and change
 	// listeners keep working. Hosted transport is pinned to H1. Set by the
 	// platform hosted rpc. This is the rpc layer of the same guard
-	// `DeviceLocalSettings.HostedIncompatible` enforces inside DeviceLocal. No
-	// rpc carries a VLESS server, a custom or manual extender or a bootstrap
-	// DoH server, which a hosted device refuses on every path.
+	// `DeviceLocalSettings.HostedIncompatible` enforces inside DeviceLocal. The
+	// DeviceLocalRpc serves only the methods, and applies only the sync state,
+	// that device_rpc_hosted_methods.go lists. No rpc carries a VLESS server, a
+	// custom or manual extender or a bootstrap DoH server, which a hosted device
+	// refuses on every path.
 	DisableHostedIncompatible bool
 
 	// DeviceGeneration identifies the specific hosted DeviceLocal instance an
@@ -3849,6 +3851,9 @@ func (self *DeviceRemote) GetAuthLogoutCause() string {
 }
 
 func (self *DeviceRemote) LoadProvideSecretKeys(provideSecretKeyList *ProvideSecretKeyList) {
+	if self.hostedIncompatibleGuarded("LoadProvideSecretKeys") {
+		return
+	}
 	provideSecretKeys := provideSecretKeyList.getAll()
 	// delivered in the background (device_remote_write_queue.go)
 	deviceRemoteWrite(
@@ -3880,6 +3885,9 @@ func (self *DeviceRemote) LoadProvideSecretKeys(provideSecretKeyList *ProvideSec
 }
 
 func (self *DeviceRemote) InitProvideSecretKeys() {
+	if self.hostedIncompatibleGuarded("InitProvideSecretKeys") {
+		return
+	}
 	// delivered in the background (device_remote_write_queue.go)
 	deviceRemoteWrite(
 		self,
@@ -7734,6 +7742,9 @@ func (self *DeviceRemote) GetReliabilitySettings() *ReliabilitySettings {
 // is re-applied by every sync (rpc reconnect or extension restart), until
 // `ResetReliabilitySettings` clears it.
 func (self *DeviceRemote) SetReliabilitySettings(reliabilitySettings *ReliabilitySettings) {
+	if self.hostedIncompatibleGuarded("SetReliabilitySettings") {
+		return
+	}
 	// a nil override is invalid (`DeviceLocal.SetReliabilitySettings` does
 	// not accept nil); use `ResetReliabilitySettings` to clear the override
 	if reliabilitySettings == nil {
@@ -7777,6 +7788,9 @@ func (self *DeviceRemote) SetReliabilitySettings(reliabilitySettings *Reliabilit
 // re-applied on reconnect; while the rpc is down the reset itself is queued
 // and applied on the next sync.
 func (self *DeviceRemote) ResetReliabilitySettings() {
+	if self.hostedIncompatibleGuarded("ResetReliabilitySettings") {
+		return
+	}
 	// delivered in the background (device_remote_write_queue.go)
 	deviceRemoteWrite(
 		self,
@@ -7825,6 +7839,9 @@ func (self *DeviceRemote) GetReliabilityMetrics() *ReliabilityMetrics {
 // rpc is down rather than queued, so a reset can never zero a later run the
 // user is not watching.
 func (self *DeviceRemote) ResetReliabilityMetrics() {
+	if self.hostedIncompatibleGuarded("ResetReliabilityMetrics") {
+		return
+	}
 	// delivered in the background, and dropped while the rpc is down
 	// (device_remote_write_queue.go)
 	deviceRemoteWrite(
@@ -7877,6 +7894,9 @@ func (self *DeviceRemote) GetDestinationExits() *DestinationExitList {
 // makes this reportable in a ui: "requested" and "migrated 12 flows" are
 // different outcomes and the caller cannot otherwise tell them apart.
 func (self *DeviceRemote) MigrateExit(exitClientId string) int32 {
+	if self.hostedIncompatibleGuarded("MigrateExit") {
+		return -1
+	}
 	exitId, err := ParseId(exitClientId)
 	if err != nil {
 		return -1
@@ -7995,6 +8015,9 @@ func (self *DeviceRemote) TestConnectedProvidersRun(runId int64) int64 {
 }
 
 func (self *DeviceRemote) ProbeAllExits() int32 {
+	if self.hostedIncompatibleGuarded("ProbeAllExits") {
+		return 0
+	}
 	defer self.lockCommandAfterWrites()()
 
 	if self.service == nil {
@@ -8015,6 +8038,9 @@ func (self *DeviceRemote) ProbeAllExits() int32 {
 // the exit is no longer in the window, and for an unparseable id or a down
 // rpc.
 func (self *DeviceRemote) DropExit(exitClientId string) bool {
+	if self.hostedIncompatibleGuarded("DropExit") {
+		return false
+	}
 	exitId, err := ParseId(exitClientId)
 	if err != nil {
 		return false
@@ -8043,6 +8069,9 @@ func (self *DeviceRemote) DropExit(exitClientId string) bool {
 // fault injection, and replaying it onto a fresh device after a reconnect
 // would resurrect a fault the user never asked for twice.
 func (self *DeviceRemote) StallExit(exitClientId string, stalled bool) bool {
+	if self.hostedIncompatibleGuarded("StallExit") {
+		return false
+	}
 	exitId, err := ParseId(exitClientId)
 	if err != nil {
 		return false
@@ -8085,6 +8114,9 @@ func (self *DeviceRemote) StallExit(exitClientId string, stalled bool) bool {
 // So this is deliberately non-queued, like the other six advanced-mode
 // actions, and `Shuffle` is left exactly as it was for its existing callers.
 func (self *DeviceRemote) ShuffleExits() {
+	if self.hostedIncompatibleGuarded("ShuffleExits") {
+		return
+	}
 	// delivered in the background, and dropped while the rpc is down
 	// (device_remote_write_queue.go)
 	deviceRemoteWrite(
@@ -8102,6 +8134,9 @@ func (self *DeviceRemote) ShuffleExits() {
 // when a run is already in progress, and for a down rpc. A nil config means
 // the local default (`GetDefaultProbeSuiteConfig`).
 func (self *DeviceRemote) StartProbeSuite(config *ProbeSuiteConfig) bool {
+	if self.hostedIncompatibleGuarded("StartProbeSuite") {
+		return false
+	}
 	defer self.lockCommandAfterWrites()()
 
 	if self.service == nil {
@@ -8130,6 +8165,9 @@ func (self *DeviceRemote) StartProbeSuite(config *ProbeSuiteConfig) bool {
 // kept, so `GetProbeResults` stays meaningful after a stop. No-op while the
 // rpc is down.
 func (self *DeviceRemote) StopProbeSuite() {
+	if self.hostedIncompatibleGuarded("StopProbeSuite") {
+		return
+	}
 	// delivered in the background, and dropped while the rpc is down
 	// (device_remote_write_queue.go)
 	deviceRemoteWrite(
@@ -8153,6 +8191,9 @@ func (self *DeviceRemote) StopProbeSuite() {
 // ProbeSuiteRunning reports whether a run is in progress. This is polled by
 // the ui, so a down rpc reports false (not running) rather than failing.
 func (self *DeviceRemote) ProbeSuiteRunning() bool {
+	if self.settings.DisableHostedIncompatible {
+		return false
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
@@ -8165,6 +8206,9 @@ func (self *DeviceRemote) ProbeSuiteRunning() bool {
 // matching `GetExits`, and load-bearing for the c++ wrapper, which unwraps a
 // list getter into a `std::vector`.
 func (self *DeviceRemote) GetProbeResults() *ProbeResultList {
+	if self.settings.DisableHostedIncompatible {
+		return NewProbeResultList()
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
@@ -8208,7 +8252,21 @@ func (self *DeviceRemote) SimulateNetworkChange() {
 // carried the request ends first, the callback gets errUploadLogsRpcClosed,
 // though the upload may still finish. A device process that predates the
 // report uploads all the same, and the callback gets errUploadLogsUnreported.
+//
+// A hosted device has no upload: the callback gets errUploadLogsHosted, or this
+// returns it without a callback.
 func (self *DeviceRemote) UploadLogs(feedbackId string, callback UploadLogsCallback) error {
+	if self.hostedIncompatibleGuarded("UploadLogs") {
+		if callback == nil {
+			return errUploadLogsHosted
+		}
+		// never on the caller's goroutine, which may hold what the callback
+		// takes
+		go connect.HandleError(func() {
+			callback.Result(nil, errUploadLogsHosted)
+		})
+		return nil
+	}
 	FlushGlog()
 
 	if callback == nil {
@@ -8353,6 +8411,13 @@ func (self *DeviceRemote) endPendingUploadLogs(service *rpcClient) {
 }
 
 func (self *DeviceRemote) DiagnosticManifestJson() string {
+	if self.settings.DisableHostedIncompatible {
+		// a hosted device has none to answer
+		return buildDiagnosticManifestJson(diagnosticManifestInput{
+			SdkVersion:      Version,
+			DeviceAvailable: false,
+		})
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
@@ -8387,6 +8452,9 @@ func (self *DeviceRemote) DiagnosticManifestJson() string {
 // export.
 func (self *DeviceRemote) FlushGlog() {
 	FlushGlog()
+	if self.hostedIncompatibleGuarded("FlushGlog") {
+		return
+	}
 
 	// after the writes made before it, so their lines are in the logs too
 	// (device_remote_write_queue.go)
@@ -8621,6 +8689,10 @@ func (self *DeviceRemote) GetControlIpFamilyPolicy() int {
 // demotion expires on a timer, so a cached string would be wrong in the
 // direction that matters -- reporting a narrowing that is no longer in force.
 func (self *DeviceRemote) GetControlIpFamilyStatus() string {
+	if self.settings.DisableHostedIncompatible {
+		// a hosted device has none to answer
+		return GetControlIpFamilyStatus()
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
@@ -11820,7 +11892,11 @@ func (self *DeviceLocalRpc) run() {
 		self.sendLoop()
 	}, self.cancel)
 
-	server := newDeviceRpcServer("DeviceLocalRpc", self, deviceLocalRpcMethods())
+	methods := deviceLocalRpcMethods()
+	if self.settings.DisableHostedIncompatible {
+		methods = hostedDeviceLocalRpcMethods()
+	}
+	server := newDeviceRpcServer("DeviceLocalRpc", self, methods)
 	// Serve forward rpc one request at a time (the methods are intended to run on
 	// a single goroutine) wrapped in HandleError. The server does NOT recover handler
 	// panics — without this, a panic in any served method (or in the core code it
@@ -12368,6 +12444,10 @@ func (self *DeviceLocalRpc) Sync(
 	// getters/listeners still see the real device state, so a hosted device
 	// keeps its platform-owned values.
 	hostedIncompatible := self.settings.DisableHostedIncompatible
+	if hostedIncompatible {
+		// the one list of what a hosted device applies
+		state = hostedDeviceRemoteState(state)
+	}
 
 	if state.CanShowRatingDialog.IsSet {
 		if err := applyPreference(self.deviceLocal.setLocalCatalogPreferenceDeferred("can-show-rating-dialog", state.CanShowRatingDialog.Value)); err != nil {
