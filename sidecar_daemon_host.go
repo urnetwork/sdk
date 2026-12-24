@@ -112,6 +112,27 @@ func (self *sidecarDaemonDesktop) canStart() bool {
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) hasInApp() bool {
+	return sidecar.HasInAppDaemon()
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) isInApp() bool {
+	return IsSidecarInApp()
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
+	return sidecarInApp.start(ctx, &sidecar.InAppDaemonArgs{
+		Instance:        instance,
+		Log:             sidecarInAppLog{},
+		UrPath:          urPath,
+		HelperDirectory: helperDirectory,
+		PromptWindow:    func() uint64 { return uint64(sidecarInAppPromptWindow.Load()) },
+	})
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) findUr(urPath string) (string, string) {
 	if urPath != "" {
 		stamp := ""

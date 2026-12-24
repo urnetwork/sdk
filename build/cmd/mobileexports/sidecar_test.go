@@ -192,6 +192,15 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarSetUpViewController",
 	"SidecarWaitingDevicesViewController",
 	"SidecarWaitingViewController",
+	"SidecarDeletedNetworkViewController",
+	"SidecarKeptStorageViewController",
+	"SidecarLostKeysViewController",
+	"SidecarModelTuningViewController",
+	"SidecarProviderKeysViewController",
+	"SidecarSignOutViewController",
+	"SidecarStorageRestoreViewController",
+	"SidecarTakeBackViewController",
+	"SidecarTuningViewController",
 }
 
 // The sdk's package functions that open a Sidecar.

@@ -7,7 +7,6 @@ package sdk
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -32,12 +31,6 @@ type sidecarControlMailWaitingSendsReply struct {
 		Subject          string     `json:"subject"`
 		CreateTimeMillis int64      `json:"create_time_ms"`
 	} `json:"sends"`
-}
-
-// Whether the daemon is an older one, which has no such method.
-func sidecarMailNoMethod(err error) bool {
-	var refusal *sidecarControlError
-	return errors.As(err, &refusal) && refusal.Code == sidecarControlCodeMethodNotFound
 }
 
 // See sidecarMailWaitingBackend: the person's act in the app, so the call is a

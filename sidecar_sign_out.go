@@ -57,7 +57,9 @@ const (
 	SidecarSignOutOffline = "sign_out_offline"
 	// the key store is locked
 	SidecarSignOutLocked = "sign_out_locked"
-	SidecarSignOutFailed = "sign_out_failed"
+	// this device started new and isn't let in again yet: it has nothing to leave with until then
+	SidecarSignOutStartOver = "sign_out_start_over"
+	SidecarSignOutFailed    = "sign_out_failed"
 	// no storage of that network was kept here
 	SidecarKeptStorageAbsent = "kept_storage_absent"
 )
@@ -188,6 +190,8 @@ func newSidecarSignOutResult(err error) *SidecarResult {
 		code = SidecarKeptStorageAbsent
 	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
 		code = SidecarSignOutLocked
+	case errors.Is(err, sidecar.ErrSidecarStartOverPending):
+		code = SidecarSignOutStartOver
 	case errors.Is(err, sidecar.ErrSidecarLogoutPending), errors.Is(err, sidecar.ErrSidecarLogoutUnverified):
 		code = SidecarSignOutOffline
 	}

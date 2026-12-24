@@ -109,7 +109,9 @@ build_sidecar_wasm:
 
 # Build ur.io's page Worker's sidecar.wasm on the sidecar_page leg (sidecar §18.10, owner decision 794): the apps'
 # leg of the sidecar root with its compute families and the full connect client, the server engines' hosts left out,
-# stripped, as sidecar's make size measures it against the size spike's gate (sidecar check/size_page_test.go). It
+# stripped, then packed (cmd/packwasm leaves out what Go's linker writes and nothing reads), as sidecar's make size
+# measures it against the size spike's gate (sidecar check/size_page_test.go). What a release checks, sums and serves
+# is the packed file; a Go that cmd/packwasm doesn't know stops the build before there is one. It
 # writes wasm/sidecar_page.wasm beside the sidecar_http leg's, so build_sidecar_wasm's binary, which the extension's
 # Worker keeps and ur.io's loader serves until a release names this one (M13a), is left as it was. Like
 # build_sidecar_wasm, it takes wasm_exec.js from the building toolchain, removes the previous binary before compiling,
@@ -119,9 +121,11 @@ build_sidecar_page_wasm:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	mkdir -p wasm; \
 	rm -f wasm/sidecar_page.wasm wasm/wasm_exec.js; \
+	trap 'rm -f wasm/sidecar_page.unpacked.wasm' EXIT; \
 	CGO_ENABLED=0 GOOS=js GOARCH=wasm go build -tags sidecar_page -trimpath \
 		-ldflags "-s -w -X github.com/urnetwork/sidecar.Version=$${WARP_VERSION}" \
-		-o wasm/sidecar_page.wasm ./cmd/sidecarwasm; \
+		-o wasm/sidecar_page.unpacked.wasm ./cmd/sidecarwasm; \
+	go run ./cmd/packwasm wasm/sidecar_page.unpacked.wasm wasm/sidecar_page.wasm; \
 	GOROOT="$$(go env GOROOT)"; \
 	if [ -f "$$GOROOT/lib/wasm/wasm_exec.js" ]; then \
 		cp "$$GOROOT/lib/wasm/wasm_exec.js" wasm/; \

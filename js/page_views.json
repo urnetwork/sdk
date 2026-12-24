@@ -23,6 +23,7 @@
       "respondUi", "setAtNewest", "steer"
     ],
     "left_out": {
+      "stopAskingAway": "it lets a standing grant count again, and names nothing the person saw: an app does it",
       "answerDialog": "respondUi answers the call itself",
       "say": "prompt, steer and followUp answer the call themselves",
       "stopTurn": "abort answers the call itself"
@@ -31,6 +32,7 @@
   "sessionThread": {
     "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
     "left_out": {
+      "stopAskingAway": "this browser's agents are told by the harness operations",
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
       "followUp": "this browser's agents are told by the harness operations",
@@ -57,6 +59,7 @@
   "connections": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
     "left_out": {
+      "openSignInPageAgain": "a page runs no sign-in to a service",
       "setAppLinkHeld": "a page runs no sign-in to a service",
       "chooseService": "a page runs no sign-in to a service",
       "closeService": "a page runs no sign-in to a service",
@@ -72,10 +75,10 @@
   "bridge": {
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
-      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule"
+      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
+      "addRule"
     ],
     "left_out": {
-      "addRule": "a rule is added in an app",
       "openDisclosure": "a browser tells the network nothing of itself",
       "acknowledgeDisclosure": "a browser tells the network nothing of itself",
       "setDeviceHidden": "a browser tells the network nothing of itself",
@@ -439,13 +442,14 @@
       "searchFiles",
       "showAsText",
       "showMessage",
-      "undo"
+      "undo",
+      "unsubscribeFrom"
     ],
     "left_out": {
       "dropFile": "a page's files come through file_take, not into a folder",
       "readFile": "a page's files come through file_take, not into a folder",
       "readPicture": "its answer does not cross yet",
-      "unsubscribe": "a browser cannot ask a list's own server"
+      "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
     "lists": {
       "file_list": "files"
@@ -609,6 +613,78 @@
       "showInbox"
     ]
   },
+  "mailRecords": {
+    "unversioned": [
+      "applyFix",
+      "checkNow",
+      "closeFix",
+      "dismissTask",
+      "loadMoreDomains",
+      "loadMoreRecords",
+      "openFix",
+      "refresh",
+      "replaceKey",
+      "searchDomains",
+      "searchRecords",
+      "showDomain",
+      "skipKey",
+      "startAgain",
+      "turnOffHere",
+      "turnOnHere",
+      "turnOnMail"
+    ],
+    "left_out": {
+      "addDelivery": "a custom domain's mail is changed in the app",
+      "allowHost": "a custom domain's mail is changed in the app",
+      "closeCopy": "a custom domain's mail is changed in the app",
+      "closeStep": "a custom domain's mail is changed in the app",
+      "copyStep": "a custom domain's mail is changed in the app",
+      "manageDomain": "a custom domain's mail is changed in the app",
+      "openStep": "a custom domain's mail is changed in the app",
+      "openedProvider": "a custom domain's mail is changed in the app",
+      "protectDomain": "a custom domain's mail is changed in the app",
+      "setUpDomain": "a custom domain's mail is changed in the app",
+      "stopManaging": "a custom domain's mail is changed in the app"
+    },
+    "lists": {"domain_list": "domains", "page.record_list": "page.records"}
+  },
+  "mailTools": {
+    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "lists": {"list": "inboxes"}
+  },
+  "mailCleanup": {
+    "unversioned": [
+      "back",
+      "blockSender",
+      "choose",
+      "editCard",
+      "finish",
+      "more",
+      "refresh",
+      "showChange",
+      "showCleanup",
+      "showSender"
+    ]
+  },
+  "mailBlocked": {
+    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+  },
+  "mailIndexer": {
+    "unversioned": [
+      "allowSearch",
+      "closeReview",
+      "confirm",
+      "refresh",
+      "reviewDelete",
+      "reviewKeeper",
+      "reviewMailbox",
+      "reviewStop",
+      "setReserve"
+    ],
+    "left_out": {
+      "setUpStore": "the computer is asked over the devices' own pairing, which a browser has none of"
+    }
+  },
   "agentSettings": {
     "unversioned": [
       "refresh", "clearError", "setHedge", "setWhenBusy", "setDefaultMinutes", "setProposalCapMinutes", "setNotifyFirstPass", "setDigest",
@@ -641,7 +717,7 @@
     "lists": {"window": "overruns"}
   },
   "personalPlans": {
-    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
+    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
     }

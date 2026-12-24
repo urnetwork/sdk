@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -258,7 +259,6 @@ func TestSidecarAppHostGoesOnWithASignOut(t *testing.T) {
 // The real files of a phone whose app was killed before the core marked anything: nothing goes.
 func TestSidecarAppPhoneTakesASignOutWithoutAMarkBack(t *testing.T) {
 	phone := newTestAppPhone(t)
-	phone.settings.WorkspaceDirectory = t.TempDir()
 	first := phone.sidecarOf(testAppMemberClaims(testAppMemberId))
 	phone.signOut()
 	kept := phone.sealedFiles(testAppInstance)
@@ -269,4 +269,26 @@ func TestSidecarAppPhoneTakesASignOutWithoutAMarkBack(t *testing.T) {
 		t.Fatal("the person's sidecar changed")
 	}
 	connect.AssertEqual(t, phone.sidecarOf(testAppMemberClaims(testAppMemberId)), first)
+}
+
+// A state that doesn't read is no sign that everything went: the sign-out stays open until the state is gone.
+func TestSidecarAppPhoneKeepsASignOutOpenWhileTheStateDoesNotRead(t *testing.T) {
+	phone := newTestAppPhone(t)
+	phone.sidecarOf(testAppMemberClaims(testAppMemberId))
+	phone.signOut()
+	directory := phone.stateDir(testAppInstance)
+	// a link to itself, which nobody can read, not even root
+	if err := errors.Join(os.Rename(directory, directory+".aside"), os.Symlink(directory, directory)); err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, phone.keepsState(testAppInstance), true)
+	if _, err := phone.finishSignOut(testAppSignOutRecord()); err == nil {
+		t.Fatal("a state that doesn't read counts as gone")
+	}
+	if err := os.Remove(directory); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := phone.finishSignOut(testAppSignOutRecord()); !ended || err != nil {
+		t.Fatalf("%t %v", ended, err)
+	}
 }
