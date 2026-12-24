@@ -22,7 +22,7 @@ import (
 var testRegexpsAtStart = map[string][]string{
 	".":        {},
 	"hotspot":  {"darwinSharingBridgeName"},
-	"licenses": {"bsdRe", "copyrightRe", "gplNoticeRe", "gradleDepRe", "licenseFileRe", "mitRe", "nonWordRe"},
+	"licenses": {"bsdRe", "copyrightRe", "gplNoticeRe", "gradleDepRe", "licenseFileRe", "mitRe", "nonWordRe", "sidecarUnicodeLicenses"},
 }
 
 // The package-level values that compile an expression the source does not spell out, each by its first use.
