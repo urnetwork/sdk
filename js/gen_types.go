@@ -400,6 +400,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProgramGroup{},
 		sdk.SidecarGoAppGroup{},
 		sdk.SidecarGoAppRow{},
+		sdk.SidecarGoAppMake{},
 		sdk.SidecarGoAppsSnapshot{},
 		sdk.SidecarGoAppLogRow{},
 		sdk.SidecarGoAppLogSnapshot{},

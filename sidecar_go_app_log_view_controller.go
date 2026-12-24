@@ -16,10 +16,13 @@ import (
 // How many lines the Go app's own page shows of its log.
 const sidecarGoAppLogTailCount = 12
 
-// Which of its two outputs a line is of (SidecarGoAppLogRow.StreamId).
+// Who wrote a line (SidecarGoAppLogRow.StreamId).
 const (
-	SidecarGoAppLogOut   = "stdout"
-	SidecarGoAppLogError = "stderr"
+	// the Go app, by either of its outputs: the core keeps them as one
+	SidecarGoAppLogOut = "out"
+	// this app, about the Go app: show it as the app's own words, so that no Go app
+	// can print one like it
+	SidecarGoAppLogApp = "app"
 )
 
 type SidecarGoAppLogChangeListener interface {

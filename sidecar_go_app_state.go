@@ -9,7 +9,6 @@ import (
 	"cmp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // The run that says what the Go app does: one that runs, else one that is to
@@ -105,23 +104,12 @@ func sidecarGoAppAreaOf(area string) (areaId string, name string) {
 		SidecarGoAppAreaModels, SidecarGoAppAreaDial:
 		return area, ""
 	}
-	return SidecarGoAppAreaOther, sidecarGoAppLine(area)
+	return SidecarGoAppAreaOther, sidecarViewLine(area)
 }
 
 // Whether what an area does is paid from the person's balance.
 func sidecarGoAppSpends(area string) bool {
 	return area == SidecarGoAppAreaSearch || area == SidecarGoAppAreaEnclaves || area == SidecarGoAppAreaModels
-}
-
-// Untrusted text on one line, as sidecarShownText has it. A name with a line break
-// would else put a line of its own into a card that asks for a permission.
-func sidecarGoAppLine(text string) string {
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return ' '
-		}
-		return r
-	}, sidecarShownText(text)))
 }
 
 // What a search looks for, as every list here compares it.

@@ -47,6 +47,11 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 		t.Fatalf("signs in as %+v, %v", signIn, err)
 	}
 
+	// a name with a line break stays one line
+	if signIn := sidecarTeamJoinSignInOf(&NetworkUser{UserAuth: "me@team-test.example\n", NetworkName: "ac\nme"}); signIn.networkName != "ac me" || !slices.Equal(signIn.addresses, []string{"me@team-test.example"}) {
+		t.Fatalf("signs in as %+v", signIn)
+	}
+
 	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","invited_role":"admin"}`)
 	joined, err := source.join(ctx, invite)
 	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin {
@@ -97,6 +102,7 @@ func TestSidecarTeamJoinSaysWhyItWasRefused(t *testing.T) {
 	}{
 		{0, `{"error":{"message":"The invite is for another email address."}}`, "refused", "The invite is for another email address."},
 		{0, `{"error":{"code":"expired","message":"The invite expired."}}`, "expired", "The invite expired."},
+		{0, `{"error":{"code":"expired","message":"The invite expired.\nJoin again."}}`, "expired", "The invite expired. Join again."},
 		{0, `{}`, SidecarTeamErrorUnknown, ""},
 		{0, `not json`, SidecarTeamErrorUnknown, ""},
 		{http.StatusForbidden, "An invite is accepted with a person's own sign-in.", SidecarTeamErrorRole, "An invite is accepted with a person's own sign-in."},
