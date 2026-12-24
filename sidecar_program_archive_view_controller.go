@@ -15,6 +15,9 @@ package sdk
 //     whose decision failed is gone: nothing is sent again by itself.
 //   - History the model may read is not history that leaves. Each choice is its
 //     own.
+//   - A share is for the network's members until the person says otherwise. Opening
+//     it to any account takes the history out, so that strangers get it only by a
+//     press of its own after.
 
 import (
 	"context"
@@ -82,6 +85,9 @@ type SidecarProgramArchiveSnapshot struct {
 
 	// the whole program's history leaves with it
 	History bool `json:"history"`
+	// of a share: whom its link is for, a SidecarShare* audience of
+	// Contents.Audiences
+	Audience string `json:"audience"`
 	// the review of what leaves, and what does, nil before
 	Review   *SidecarReview          `json:"review"`
 	Contents *SidecarProgramContents `json:"contents"`
@@ -102,6 +108,7 @@ type sidecarProgramArchiveState struct {
 	problem      string
 
 	history          bool
+	audience         string
 	review           sidecarReviewState[SidecarProgramContents]
 	writtenByteCount int64
 	writtenFile      string
@@ -154,7 +161,11 @@ func newSidecarProgramArchiveViewController(
 		act:       act,
 		programId: programId,
 	}
-	self.sidecarView = newSidecarView(ownerCtx, viewSettings, sidecarProgramArchiveState{}, sidecarViewHooks[sidecarProgramArchiveState]{
+	form := sidecarProgramArchiveState{}
+	if act == SidecarProgramShare {
+		form.audience = SidecarShareTeam
+	}
+	self.sidecarView = newSidecarView(ownerCtx, viewSettings, form, sidecarViewHooks[sidecarProgramArchiveState]{
 		member: source,
 		left: func(state *sidecarProgramArchiveState) {
 			state.review.problem = SidecarReviewProblemNotAllowed
@@ -181,6 +192,7 @@ func newSidecarProgramArchiveViewController(
 		},
 		review:      self.readContents,
 		act:         self.send,
+		reviewed:    self.reviewed,
 		disclosures: source.disclosures,
 	})
 	context.AfterFunc(self.ctx, source.close)
@@ -206,6 +218,7 @@ func (self *SidecarProgramArchiveViewController) GetSnapshot() *SidecarProgramAr
 		Deciding:         state.deciding,
 		ProposalProblem:  state.problem,
 		History:          state.history,
+		Audience:         state.audience,
 		Review:           state.review.snapshot(!state.forGoal || state.proposal != nil && state.proposal.Accepted, true),
 		Contents:         state.review.shown,
 		WrittenByteCount: state.writtenByteCount,
@@ -511,6 +524,45 @@ func (self *SidecarProgramArchiveViewController) SetHistory(history bool) {
 	})
 }
 
+// Whom the link is for, one of Contents.Audiences. What leaves is reviewed again,
+// for any account with no history in it: that takes a press of its own after.
+func (self *SidecarProgramArchiveViewController) SetAudience(audience string) {
+	self.do(func() {
+		state := self.current()
+		if state.audience == audience || state.review.shown == nil || !state.review.shown.Audiences.Contains(audience) || !self.open() {
+			return
+		}
+		if audience == SidecarShareAnyone {
+			self.binary = nil
+			if self.held != nil {
+				for _, citation := range self.held.shown.Citations.getAll() {
+					self.held = self.held.withCitation(citation.Key, false)
+				}
+			}
+		}
+		self.change(func(state *sidecarProgramArchiveState) {
+			state.audience = audience
+			if audience == SidecarShareAnyone {
+				state.history = false
+				if self.held != nil {
+					state.proposal = self.held.shown
+				}
+			}
+		})
+		self.reviewer.ask()
+	})
+}
+
+// A share for any account that the core would not review is for the members
+// again: the network's setting may allow no more, and the next review says so.
+func (self *SidecarProgramArchiveViewController) reviewed(review *sidecarHeldContents, err error) {
+	if err != nil && self.current().audience == SidecarShareAnyone {
+		self.change(func(state *sidecarProgramArchiveState) {
+			state.audience = SidecarShareTeam
+		})
+	}
+}
+
 // Whether one file that no scan can read leaves too. What leaves is reviewed
 // again.
 func (self *SidecarProgramArchiveViewController) SetBinary(reviewVersion int64, key string, included bool) {
@@ -569,6 +621,9 @@ func (self *SidecarProgramArchiveViewController) readContents() func(ctx context
 		options.setValue("citations", citations)
 	}
 	options.setValue("history", history)
+	if self.act == SidecarProgramShare {
+		options.setText("audience", state.audience)
+	}
 	if history && 0 < len(self.binary) {
 		options.setValue("binary", self.binary)
 	}

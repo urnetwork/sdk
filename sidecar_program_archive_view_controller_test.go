@@ -43,8 +43,14 @@ func testArchiveContents(programId string, options sidecarJsonObject, isShare bo
 		review["description"] = "Writes the report"
 		review["share_id"] = "s1"
 		review["link"] = testArchiveLink
-		review["audience"] = "anyone"
-		review["lines"] = []string{"Share Weekly report with anyone"}
+		audience, _ := options.text("audience")
+		review["audience"] = audience
+		review["audiences"] = []string{"team", "anyone"}
+		review["stranger_lines"] = []string{}
+		review["lines"] = []string{"Share Weekly report with " + audience}
+		if audience == "anyone" {
+			review["stranger_lines"] = []string{"They read the instructions"}
+		}
 		review["serving"] = []any{map[string]any{"sidecar_id": testProgramId(30), "enclave": false}}
 		review["warning"] = "none_always_on"
 	}
@@ -580,20 +586,161 @@ func TestArchiveAShareWaitsAndGivesItsLink(t *testing.T) {
 		defer app.vc.Close()
 		app.vc.Start()
 		snapshot := app.settle()
-		connect.AssertEqual(t, []string{SidecarShareAnyone, SidecarShareNoneAlwaysOn}, []string{snapshot.Contents.Audience, snapshot.Contents.Warning})
+		connect.AssertEqual(t, []string{SidecarShareTeam, SidecarShareNoneAlwaysOn}, []string{snapshot.Contents.Audience, snapshot.Contents.Warning})
 		connect.AssertEqual(t, "studio", snapshot.Contents.Servers.Get(0).Name)
 		app.vc.Share(snapshot.Review.Version)
 		connect.AssertEqual(t, SidecarReviewStagePending, app.settle().Review.Stage)
 		// what was sent can't change
 		app.vc.SetHistory(true)
 		app.vc.SetForGoal(true)
+		app.vc.SetAudience(SidecarShareAnyone)
 		time.Sleep(time.Minute)
 		snapshot = app.settle()
 		connect.AssertEqual(t, SidecarReviewStageDone, snapshot.Review.Stage)
 		connect.AssertEqual(t, []bool{false, false}, []bool{snapshot.History, snapshot.ForGoal})
+		connect.AssertEqual(t, SidecarShareTeam, snapshot.Audience)
 		connect.AssertEqual(t, 3, source.callsOf("act"))
 		connect.AssertEqual(t, 1, source.callsOf("review"))
 		connect.AssertEqual(t, testArchiveLink, snapshot.Contents.Link)
+	})
+}
+
+// A share is for the network's members until the person picks any account, which
+// takes the history out: strangers get it by a press after, each a review of its
+// own. The act is on exactly the audience shown.
+func TestArchiveAShareForAnyAccountIsAChoiceOfItsOwn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestArchiveSource(true)
+		app := newTestArchiveApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.vc.SetAudience(SidecarShareAnyone)
+		snapshot := app.settle()
+		connect.AssertEqual(t, []string{SidecarShareTeam, SidecarShareTeam}, []string{snapshot.Audience, snapshot.Contents.Audience})
+		connect.AssertEqual(t, 0, snapshot.Contents.StrangerLines.Len())
+		connect.AssertEqual(t, 2, snapshot.Contents.Audiences.Len())
+		app.vc.SetAudience("everyone")
+		app.vc.SetAudience(SidecarShareTeam)
+		app.settle()
+		connect.AssertEqual(t, 1, source.callsOf("review"))
+
+		app.vc.SetHistory(true)
+		app.vc.SetBinary(app.settle().Review.Version, "picture", true)
+		members := app.settle()
+		connect.AssertEqual(t, []bool{true, true}, []bool{members.Contents.History, members.Contents.Binary.Get(0).Included})
+		app.vc.SetAudience(SidecarShareAnyone)
+		// the review before is over for the act at once
+		app.vc.Share(members.Review.Version)
+		snapshot = app.settle()
+		connect.AssertEqual(t, 0, source.callsOf("act"))
+		connect.AssertEqual(t, []string{SidecarShareAnyone, SidecarShareAnyone}, []string{snapshot.Audience, snapshot.Contents.Audience})
+		connect.AssertEqual(t, []bool{false, false}, []bool{snapshot.History, snapshot.Contents.History})
+		connect.AssertEqual(t, 1, snapshot.Contents.StrangerLines.Len())
+
+		app.vc.SetHistory(true)
+		snapshot = app.settle()
+		connect.AssertEqual(t, true, snapshot.Contents.History)
+		connect.AssertEqual(t, false, snapshot.Contents.Binary.Get(0).Included)
+		connect.AssertEqual(t, SidecarShareAnyone, snapshot.Contents.Audience)
+		app.vc.SetAudience(SidecarShareTeam)
+		snapshot = app.settle()
+		connect.AssertEqual(t, []bool{true, true}, []bool{snapshot.History, snapshot.Contents.History})
+		connect.AssertEqual(t, SidecarShareTeam, snapshot.Contents.Audience)
+	})
+}
+
+// The history chosen for a smaller program goes out of it as well once it is for
+// any account.
+func TestArchiveAnyAccountTakesTheChosenHistoryOut(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestArchiveSource(true)
+		app := newTestArchiveApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.vc.AcceptProposal(app.propose(true).Proposal.Version)
+		app.vc.SetCitation(app.settle().Proposal.Version, "cited", true)
+		app.vc.Review()
+		snapshot := app.settle()
+		connect.AssertEqual(t, true, snapshot.Contents.History)
+		app.vc.SetAudience(SidecarShareAnyone)
+		snapshot = app.settle()
+		connect.AssertEqual(t, false, snapshot.Contents.History)
+		connect.AssertEqual(t, false, snapshot.Proposal.Citations.Get(0).Included)
+		connect.AssertEqual(t, SidecarShareAnyone, snapshot.Contents.Audience)
+		app.vc.SetCitation(snapshot.Proposal.Version, "cited", true)
+		app.vc.Review()
+		snapshot = app.settle()
+		connect.AssertEqual(t, true, snapshot.Contents.History)
+		connect.AssertEqual(t, SidecarShareAnyone, snapshot.Contents.Audience)
+	})
+}
+
+// Where the network lets only members in, no wider share is offered or asked
+// for; one the core stops allowing between two reviews is for the members again.
+func TestArchiveOffersOnlyWhatTheNetworkAllows(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestArchiveSource(true)
+		app := newTestArchiveApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		source.set(func(source *testArchiveSource) { source.errs["review"] = errors.New("share_members_only") })
+		app.vc.SetAudience(SidecarShareAnyone)
+		snapshot := app.settle()
+		if snapshot.Contents != nil || snapshot.Audience != SidecarShareTeam || snapshot.Review.Problem == "" {
+			t.Fatalf("a wide share refused: %q, %+v", snapshot.Audience, snapshot.Review)
+		}
+		source.set(func(source *testArchiveSource) {
+			delete(source.errs, "review")
+			source.change["review"] = func(review map[string]any) { review["audiences"] = []string{"team"} }
+		})
+		app.vc.Review()
+		connect.AssertEqual(t, 1, app.settle().Contents.Audiences.Len())
+		app.vc.SetAudience(SidecarShareAnyone)
+		snapshot = app.settle()
+		connect.AssertEqual(t, SidecarShareTeam, snapshot.Contents.Audience)
+		connect.AssertEqual(t, 3, source.callsOf("review"))
+	})
+}
+
+// A sheet for others than were asked for is refused, and so is one open to
+// strangers that does not say what they read.
+func TestArchiveRefusesAShareForOthersThanWereChosen(t *testing.T) {
+	for name, change := range map[string]func(review map[string]any){
+		"any account, not asked for": func(review map[string]any) {
+			review["audience"], review["stranger_lines"] = "anyone", []string{"They read it"}
+		},
+		"no audience":                     func(review map[string]any) { delete(review, "audience") },
+		"an audience that is not offered": func(review map[string]any) { review["audiences"] = []string{"anyone"} },
+		"none offered":                    func(review map[string]any) { delete(review, "audiences") },
+		"strangers of a share for the members": func(review map[string]any) {
+			review["stranger_lines"] = []string{"They read it"}
+		},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestArchiveSource(true)
+			source.change["review"] = change
+			app := newTestArchiveApp(t, ownerCtx, source)
+			defer app.vc.Close()
+			app.vc.Start()
+			if snapshot := app.settle(); snapshot.Contents != nil || snapshot.Review.Problem == "" {
+				t.Errorf("%s was shown", name)
+			}
+		})
+	}
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestArchiveSource(true)
+		app := newTestArchiveApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		source.set(func(source *testArchiveSource) {
+			source.change["review"] = func(review map[string]any) { review["stranger_lines"] = []string{} }
+		})
+		app.vc.SetAudience(SidecarShareAnyone)
+		if snapshot := app.settle(); snapshot.Contents != nil {
+			t.Error("a share for any account that says nothing of what they read was shown")
+		}
 	})
 }
 
