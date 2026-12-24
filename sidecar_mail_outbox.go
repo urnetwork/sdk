@@ -774,6 +774,10 @@ func (self *sidecarMailOutbox) readOutcomes(key string) {
 		switch {
 		case err == nil:
 			next.outcomes = &sidecarMailOutcomes{inside: len(domains) == 0, domains: domains}
+			if slices.ContainsFunc(domains, func(outcome *sidecarDeskOutcome) bool { return outcome.outcome == SidecarMailOutcomeCancelled }) {
+				// taken back, though the cancel's answer may have been lost
+				next.cancelErrorId = ""
+			}
 		case sidecarMailErrorIdOf(err) == sidecarMailErrorInvalid && len(held.outside) == 0:
 			// the core knows no such send: none of it left the network, unless the
 			// check named a domain outside it

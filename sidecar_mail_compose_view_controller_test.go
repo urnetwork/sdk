@@ -730,6 +730,12 @@ func TestMailComposeShowsWhatBecameOfOne(t *testing.T) {
 // A member with no computer that sends hears so before they write, and takes back
 // what waits, unless a computer was sooner.
 func TestMailComposeTakesBackWhatWaits(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		testMailComposeTakesBackWhatWaits(t, lost)
+	}
+}
+
+func testMailComposeTakesBackWhatWaits(t *testing.T, lost bool) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		post := newTestMailPost()
 		post.sender = sidecarMailSenderNone
@@ -763,6 +769,10 @@ func TestMailComposeTakesBackWhatWaits(t *testing.T) {
 
 		post.do(func() {
 			post.cancelErr, post.cancelHeld, post.cancelled = nil, nil, testMailOutcome(SidecarMailOutcomeCancelled)
+			if lost {
+				// it was taken back, and the answer to that never came
+				post.cancelErr, post.outcomes["SEND-1"] = &sidecarReadError{id: sidecarMailCodeUnavailable}, post.cancelled
+			}
 		})
 		if now := compose.act(compose.CancelSend); now.Sent.State != SidecarMailOutboxCancelled || now.Sent.CanCancel || !now.Sent.CanRemove || now.Sent.CancelErrorId != "" {
 			t.Errorf("taken back it is %s", sidecarTestJson(t, now.Sent))
