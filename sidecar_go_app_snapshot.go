@@ -24,7 +24,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 		Addresses:        NewSidecarGoAppAddressList(),
 		OtherNames:       NewStringList(),
 		PublisherNames:   NewStringList(),
-		Build:            &SidecarGoAppBuild{MissingModules: NewStringList()},
+		Build:            &SidecarGoAppBuild{MissingImports: NewStringList(), MissingModules: NewStringList()},
 		Sources:          NewSidecarGoAppSourceList(),
 		Questions:        NewSidecarGoAppQuestionList(),
 		Permissions:      NewSidecarGoAppPermissionList(),
@@ -98,6 +98,9 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 		snapshot.Build.DoneCount, snapshot.Build.TotalCount = build.doneCount, build.totalCount
 		snapshot.Build.ToolsByteCount = build.toolsByteCount
 		snapshot.Build.Faulty = 0 < len(build.faults)
+		for _, name := range build.missingImports() {
+			snapshot.Build.MissingImports.Add(sidecarGoAppLine(name))
+		}
 		for _, module := range build.missingModules {
 			snapshot.Build.MissingModules.Add(sidecarGoAppLine(module))
 		}

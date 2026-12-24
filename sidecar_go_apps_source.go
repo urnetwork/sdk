@@ -37,7 +37,7 @@ func (self sidecarGoAppsNoSource) logPage(ctx context.Context, key string, devic
 	return nil, errSidecarViewNotBuilt()
 }
 
-func (self sidecarGoAppsNoSource) build(ctx context.Context, key string, addImport string) error {
+func (self sidecarGoAppsNoSource) build(ctx context.Context, key string, addModules bool) error {
 	return errSidecarViewNotBuilt()
 }
 
