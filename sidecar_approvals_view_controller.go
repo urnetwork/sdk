@@ -98,6 +98,10 @@ const (
 	SidecarApprovalFieldProposal = "proposal"
 	// true for a request a run filed after it read outside content
 	SidecarApprovalFieldTainted = "tainted"
+	// what only a note holds (SidecarApprovalNoteValue): an address, and a link
+	// found in a text
+	SidecarApprovalFieldAddress = "address"
+	SidecarApprovalFieldUrl     = "url"
 )
 
 // One line of an item. A value is as its core or its writer gave it: shown,
@@ -133,8 +137,9 @@ type SidecarApprovalEvent struct {
 	OperationId string                    `json:"operation_id"`
 	Title       string                    `json:"title"`
 	Fields      *SidecarApprovalFieldList `json:"fields"`
-	// what this device warns of
-	Flags *StringList `json:"flags"`
+	// what this device warns of, and the English of it alone
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	Flags    *StringList              `json:"flags"`
 }
 
 type SidecarApprovalEventList struct {
@@ -240,12 +245,14 @@ type SidecarApprovalDetail struct {
 	UseCount int64 `json:"use_count"`
 	Template bool  `json:"template"`
 	// why this device takes no approval of it, "" for none
-	RefusedText string                     `json:"refused_text"`
-	Fields      *SidecarApprovalFieldList  `json:"fields"`
-	Flags       *StringList                `json:"flags"`
-	Events      *SidecarApprovalEventList  `json:"events"`
-	OnCount     int64                      `json:"on_count"`
-	Workers     *SidecarApprovalWorkerList `json:"workers"`
+	RefusedText string                    `json:"refused_text"`
+	Fields      *SidecarApprovalFieldList `json:"fields"`
+	// what this device warns of, and the English of it alone
+	Warnings *SidecarApprovalNoteList   `json:"warnings"`
+	Flags    *StringList                `json:"flags"`
+	Events   *SidecarApprovalEventList  `json:"events"`
+	OnCount  int64                      `json:"on_count"`
+	Workers  *SidecarApprovalWorkerList `json:"workers"`
 	// a revocation asks for the person's fingerprint or key
 	AsksPresence bool `json:"asks_presence"`
 	// a device is let in only once the person says they compared the number
@@ -624,10 +631,12 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 	detail.Version = self.openVersion
 	detail.Fields = NewSidecarApprovalFieldList()
 	detail.Fields.addAll(self.open.detail.Fields.getAll()...)
+	detail.Warnings = self.open.detail.Warnings.copied()
 	detail.Events = NewSidecarApprovalEventList()
 	for _, event := range self.open.detail.Events.getAll() {
 		shown := *event
 		shown.Version = self.openVersion
+		shown.Warnings = event.Warnings.copied()
 		shown.On = slices.Contains(self.onIndexes, event.Index)
 		detail.Events.Add(&shown)
 	}

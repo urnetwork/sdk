@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -228,6 +229,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		Template:     item.Template,
 		RefusedText:  sidecarShownText(item.Refused),
 		Fields:       NewSidecarApprovalFieldList(),
+		Warnings:     NewSidecarApprovalNoteList(),
 		Flags:        NewStringList(),
 		Events:       NewSidecarApprovalEventList(),
 		Workers:      NewSidecarApprovalWorkerList(),
@@ -247,7 +249,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		detail.addAccess(item.AccessRequest)
 	}
 	if item.Calendar != nil {
-		detail.addCalendar(item.Calendar)
+		detail.addCalendar(item.Calendar, names)
 		for _, event := range detail.Events.getAll() {
 			card.eventIndexes = append(card.eventIndexes, event.Index)
 		}
@@ -327,7 +329,7 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 	}
 }
 
-func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCards) {
+func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCards, names map[sidecar.Id]string) {
 	self.addField(SidecarApprovalFieldName, cards.Name)
 	self.addField(SidecarApprovalFieldLink, cards.Label)
 	self.addField(SidecarApprovalFieldHost, cards.Host)
@@ -344,6 +346,7 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 			}
 		}
 	}
+	self.Warnings = sidecarApprovalNotesShown(cards.Warnings, names)
 	addShown(self.Flags, cards.Flags)
 	for _, card := range cards.Events.getAll() {
 		event := &SidecarApprovalEvent{
@@ -351,12 +354,62 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 			OperationId: card.Operation,
 			Title:       sidecarShownText(card.Title),
 			Fields:      NewSidecarApprovalFieldList(),
+			Warnings:    sidecarApprovalNotesShown(card.Warnings, names),
 			Flags:       NewStringList(),
 		}
 		event.addCard(card)
 		addShown(event.Flags, card.Flags)
 		self.Events.Add(event)
 	}
+}
+
+// The notes as the page draws them: every text as a screen may draw it, and a
+// device by its name. names are this member's own devices.
+func sidecarApprovalNotesShown(notes *SidecarApprovalNoteList, names map[sidecar.Id]string) *SidecarApprovalNoteList {
+	list := notes.copied()
+	for _, note := range list.getAll() {
+		note.Text = sidecarShownText(note.Text)
+		for _, value := range note.Values.getAll() {
+			if value.KindId == SidecarApprovalValueDevice {
+				value.Text = sidecarApprovalDeviceText(value.Text, names)
+			} else {
+				value.Text = sidecarShownText(value.Text)
+			}
+		}
+	}
+	return list
+}
+
+// The most letters of a device's name that stand in a sentence.
+const sidecarApprovalDeviceMaxRunes = 40
+
+// The name of the device of id in a sentence of ours: one line, cut, with no
+// character that can't be seen, and isolated, so that it turns nothing around
+// it. A device that is not this member's own goes by the start of its id: its
+// name is another person's words.
+func sidecarApprovalDeviceText(id string, names map[sidecar.Id]string) string {
+	name := ""
+	if deviceId, err := sidecar.ParseId(id); err == nil {
+		name = names[deviceId]
+	}
+	seen := strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r):
+			return ' '
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}, name)
+	shown := []rune(strings.Join(strings.Fields(seen), " "))
+	if len(shown) == 0 {
+		shown = []rune(sidecarShownText(id))
+		shown = shown[:min(8, len(shown))]
+	}
+	if sidecarApprovalDeviceMaxRunes < len(shown) {
+		shown = append(shown[:sidecarApprovalDeviceMaxRunes-1], '…')
+	}
+	return "\u2068" + string(shown) + "\u2069"
 }
 
 func sidecarApprovalLines(list *StringList) string {

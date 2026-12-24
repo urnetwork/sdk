@@ -258,10 +258,12 @@ type SidecarCalendarApprovalCard struct {
 	// The message the agent says the event came from: its claim.
 	Source string `json:"source,omitempty"`
 	// That message's sender, subject and snippet as this device read them; empty where it read none.
-	SourceSender  string      `json:"source_sender,omitempty"`
-	SourceSubject string      `json:"source_subject,omitempty"`
-	SourceSnippet string      `json:"source_snippet,omitempty"`
-	Flags         *StringList `json:"flags"`
+	SourceSender  string `json:"source_sender,omitempty"`
+	SourceSubject string `json:"source_subject,omitempty"`
+	SourceSnippet string `json:"source_snippet,omitempty"`
+	// What the person should notice of the event, and the English sentence of each.
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	Flags    *StringList              `json:"flags"`
 }
 
 // A calendar write's cards, in index order.
@@ -290,13 +292,41 @@ type SidecarCalendarApprovalCards struct {
 	// set the item offers deny alone.
 	Changed string                           `json:"changed,omitempty"`
 	Events  *SidecarCalendarApprovalCardList `json:"events"`
-	Flags   *StringList                      `json:"flags"`
+	// What the person should notice of the calendar, and the English sentence of each.
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	Flags    *StringList              `json:"flags"`
 }
 
 // A list of the core's strings, never nil.
 func sidecarStringListOf(values []string) *StringList {
 	list := NewStringList()
 	list.addAll(values...)
+	return list
+}
+
+// The core's notes as the app binds them, never nil. A sentence no note holds, as a core that predates the notes sends
+// them all, is a note without an id: the app shows it as it is, never nothing.
+func sidecarApprovalNotesOf(notes []*sidecar.ApprovalNote, sentences []string) *SidecarApprovalNoteList {
+	list, said := NewSidecarApprovalNoteList(), []string{}
+	for _, note := range notes {
+		if note == nil {
+			continue
+		}
+		bound := &SidecarApprovalNote{Id: note.Id, EventNumber: int64(note.Event), FieldId: note.Field, Text: note.Text,
+			Values: NewSidecarApprovalNoteValueList()}
+		for _, value := range note.Values {
+			if value != nil {
+				bound.Values.Add(&SidecarApprovalNoteValue{Id: value.Id, KindId: value.Kind, Text: value.Text, Number: value.Number})
+			}
+		}
+		list.Add(bound)
+		said = append(said, note.Text)
+	}
+	for _, sentence := range sentences {
+		if !slices.Contains(said, sentence) {
+			list.Add(&SidecarApprovalNote{Text: sentence, Values: NewSidecarApprovalNoteValueList()})
+		}
+	}
 	return list
 }
 
@@ -313,6 +343,7 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 		Audience: cards.Audience,
 		Changed:  cards.Changed,
 		Events:   NewSidecarCalendarApprovalCardList(),
+		Warnings: sidecarApprovalNotesOf(cards.Warnings, cards.Flags),
 		Flags:    sidecarStringListOf(cards.Flags),
 	}
 	for _, card := range cards.Events {
@@ -341,6 +372,7 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 			SourceSender:  card.SourceSender,
 			SourceSubject: card.SourceSubject,
 			SourceSnippet: card.SourceSnippet,
+			Warnings:      sidecarApprovalNotesOf(card.Warnings, card.Flags),
 			Flags:         sidecarStringListOf(card.Flags),
 		}
 		if before := card.Before; before != nil {
