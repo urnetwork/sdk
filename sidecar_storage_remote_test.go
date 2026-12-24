@@ -251,6 +251,15 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	if designate.Subject != subjectId.String() || designate.Enclave != "" {
 		t.Fatalf("designate params %+v", designate)
 	}
+	// its removal, confirmed, which names no subject
+	if result := act(func(callback SidecarResultCallback) { storage.SetStoreIndexer(nil, nil, callback) }); !result.Ok {
+		t.Fatalf("remove: %+v", result)
+	}
+	removal := &sidecar.DaemonStorageDesignateParams{}
+	daemon.last(t, sidecar.DaemonMethodStorageDesignate, true, removal)
+	if !removal.Remove || removal.Subject != "" || removal.Enclave != "" {
+		t.Fatalf("remove params %+v", removal)
+	}
 
 	// a phone's backup switch has no daemon method: refused, nothing sent
 	before := len(daemon.taken())

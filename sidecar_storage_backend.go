@@ -120,6 +120,7 @@ type sidecarControlStorageDesignateParams struct {
 	Network string `json:"network,omitempty"`
 	Subject string `json:"subject,omitempty"`
 	Enclave string `json:"enclave,omitempty"`
+	Remove  bool   `json:"remove,omitempty"`
 }
 
 // storage.export's and storage.import's params.
@@ -286,6 +287,10 @@ func (self *sidecarStorageLocalBackend) setBackup(ctx context.Context, enabled b
 // See sidecarStorageBackend.
 func (self *sidecarStorageLocalBackend) setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error) {
 	err := self.work(func() error {
+		if sidecarId == nil && enclaveId == nil {
+			_, err := self.local.ProposeStoreRemoval(ctx, sidecar.SidecarActConfirmed)
+			return err
+		}
 		return self.local.DesignateStoreHolder(ctx, sidecarCoreIdOf(sidecarId), sidecarCoreIdOf(enclaveId), sidecar.SidecarActConfirmed,
 			sidecarPresenceCheckOf(signer))
 	})
@@ -495,6 +500,7 @@ func (self *sidecarStorageRemoteBackend) setStoreIndexer(ctx context.Context, si
 	if enclaveId != nil {
 		params.Enclave = enclaveId.String()
 	}
+	params.Remove = sidecarId == nil && enclaveId == nil
 	return self.callStatus(ctx, sidecarControlMethodStorageDesignate, params, true)
 }
 

@@ -80,6 +80,9 @@ type SidecarMigration struct {
 	Reviewed    bool `json:"reviewed,omitempty"`
 	// An act of it runs on its driver now.
 	Running bool `json:"running,omitempty"`
+	// What a removal of the store indexer does, a sentence a line, for the person before Start: what moves, what each
+	// other device keeps and loses, and what stays readable. Empty for any other migration.
+	Notice string `json:"notice,omitempty"`
 	// Sidecars admitted only in the source, to admit again under the destination's config, each by its sidecar_id.
 	Readmit *SidecarDeviceList `json:"readmit"`
 	// A downgrade's or a lapse's grace end, as Status gives it; 0 none.
