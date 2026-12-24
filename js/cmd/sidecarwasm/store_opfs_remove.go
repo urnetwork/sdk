@@ -17,6 +17,21 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// Removes every store that this browser holds for the instance, none of them open.
+func removePageStores(instance string) error {
+	stores := newOpfsFs(instance, defaultOpfsSettings())
+	names, err := stores.StorageRoots()
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if err := stores.RemoveStorageRoot(name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // The directory of the instance's stores, fs.ErrNotExist where this browser holds none. Nothing is made.
 func (self *opfsFs) stores() (js.Value, error) {
 	above, err := opfsTop()
