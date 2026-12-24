@@ -1151,19 +1151,6 @@ func sidecarBotFailedIdOf(err error) string {
 }
 
 // The core's own words for why it refused.
-// See SidecarBotFailedNotReady and the others.
-func sidecarBotFailedIdOf(err error) string {
-	switch {
-	case errors.Is(err, sidecar.ErrHarnessConfigNoVault):
-		return SidecarBotFailedNoVault
-	case errors.Is(err, sidecar.ErrHarnessConfigUnavailable):
-		return SidecarBotFailedNotReady
-	case errors.Is(err, sidecar.ErrHarnessNothingToCompact):
-		return SidecarBotFailedNothingToCompact
-	}
-	return ""
-}
-
 func sidecarBotErrorText(err error) string {
 	return sidecarShownText(err.Error())
 }
