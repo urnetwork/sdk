@@ -288,6 +288,31 @@ func (self *testProgramApp) settle() *SidecarProgramSnapshot {
 	return self.vc.GetSnapshot()
 }
 
+// A link is told of an audience that this version knows, now and as it was made, or
+// of none: no app then says who can open it, or offers to change that.
+func TestProgramPageNamesNoAudienceItDoesNotKnow(t *testing.T) {
+	for _, c := range []struct{ audience, now, wantAudience, wantNow string }{
+		{"anyone", "team", "anyone", "team"},
+		{"team", "team", "team", "team"},
+		{"anyone", "", "anyone", ""},
+		{"partners", "partners", "", ""},
+		{"partners", "team", "", ""},
+		{"anyone", "partners", "", ""},
+		{"", "team", "", ""},
+	} {
+		page := testProgramPage()
+		page["shares"] = []any{map[string]any{"program_id": testProgramId(1), "share_id": "s1", "host": "studio", "audience": c.audience, "audience_now": c.now}}
+		encoded, err := json.Marshal(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		links := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Links
+		if links.Len() != 1 || links.Get(0).Audience != c.wantAudience || links.Get(0).AudienceNow != c.wantNow {
+			t.Errorf("%q, now %q: %+v", c.audience, c.now, links.getAll())
+		}
+	}
+}
+
 // The page is of its program alone: the graph has the program's own agents, and a
 // problem or a link of another program is not shown.
 func TestProgramPageHoldsItsProgram(t *testing.T) {

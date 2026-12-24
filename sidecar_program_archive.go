@@ -7,6 +7,7 @@ package sdk
 // carries an instruction or a value that a scan removed.
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -22,6 +23,14 @@ const (
 	// the network's members alone
 	SidecarShareTeam = "team"
 )
+
+// A share of an audience that this version has no word for: a later core can tell
+// one, and nothing is said then of who can open the link.
+var errSidecarShareAudience = fmt.Errorf("%w: who can open the link is not known here", errSidecarReview)
+
+func isSidecarShareAudience(audience string) bool {
+	return audience == SidecarShareTeam || audience == SidecarShareAnyone
+}
 
 // Why a share's link may not answer (SidecarProgramContents.Warning), "" for one
 // that an always-on device serves.
@@ -128,7 +137,8 @@ type SidecarProgramContents struct {
 	Audience string `json:"audience"`
 	Link     string `json:"link"`
 	Warning  string `json:"warning"`
-	// the audiences the network lets a share take now, the narrowest first
+	// the audiences the network lets a share take now that this version knows, the
+	// narrowest first
 	Audiences *StringList `json:"audiences"`
 	// what an account of another network would read in the file, in the daemon's
 	// words, which Lines has too; empty for a share for the members alone
@@ -217,8 +227,13 @@ func newSidecarProgramContents(encoded []byte, programId string, isShare bool, o
 	if !slices.Equal(included, chosen) {
 		return nil, errSidecarReview
 	}
-	if isShare && !contents.setShare(object, options) {
-		return nil, errSidecarReview
+	if isShare {
+		if audience, _ := object.text("audience"); !isSidecarShareAudience(audience) {
+			return nil, errSidecarShareAudience
+		}
+		if !contents.setShare(object, options) {
+			return nil, errSidecarReview
+		}
 	}
 	held.shown = contents
 	return held, nil
@@ -233,14 +248,21 @@ func (self *SidecarProgramContents) setShare(object sidecarJsonObject, options s
 	self.Audience, _ = object.text("audience")
 	self.Warning, _ = object.text("warning")
 	self.UntilIndexer = object.flag("until_indexer")
-	var linesRead, audiencesRead, strangerLinesRead bool
+	var linesRead, strangerLinesRead bool
 	self.Lines, linesRead = object.names("lines")
-	self.Audiences, audiencesRead = object.names("audiences")
+	audiences, audiencesRead := object.names("audiences")
 	self.StrangerLines, strangerLinesRead = object.names("stranger_lines")
 	servers, serversRead := object.wholeObjects("serving")
+	if audiencesRead {
+		// one that this version has no word for can't be picked here
+		for _, audience := range audiences.getAll() {
+			if isSidecarShareAudience(audience) {
+				self.Audiences.Add(audience)
+			}
+		}
+	}
 	asked, _ := options.text("audience")
 	if !linesRead || !audiencesRead || !strangerLinesRead || !serversRead || self.shareId == "" || !sidecarShareLinkFits(self.Link, self.shareId) ||
-		self.Audience != SidecarShareAnyone && self.Audience != SidecarShareTeam ||
 		self.Audience != asked || !self.Audiences.Contains(self.Audience) || (self.Audience == SidecarShareAnyone) != (0 < self.StrangerLines.Len()) {
 		return false
 	}
