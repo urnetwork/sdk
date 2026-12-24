@@ -1208,8 +1208,9 @@ type Device interface {
 
 	// Why the server ended this device's sign-in when its AuthLogout fired:
 	// AuthLogoutCauseSessionRevoked when the server confirmed the session was
-	// revoked (signed out from another device), else "". It is set before the
-	// listeners run.
+	// revoked (signed out from another device), AuthLogoutCauseNetworkDeleted
+	// when it confirmed that the account or the team was deleted, else "". It is
+	// set before the listeners run.
 	GetAuthLogoutCause() string
 
 	GetWindowStatus() *WindowStatus

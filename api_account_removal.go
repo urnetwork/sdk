@@ -93,6 +93,18 @@ func (self *NetworkDeleteResult) checkPersonalNetwork(byJwt string, team bool) {
 	}
 }
 
+// The network of the sign-in byJwt that this answer says is gone: the Team its
+// Owner confirmed, or the person's own network, once the server names it. False
+// for a refusal, for an older answer that names none, and where a Team goes on
+// without this member.
+func (self *NetworkDeleteResult) endedNetwork(byJwt string, confirmation *teamDeletionConfirmation) (connect.Id, bool) {
+	networkId, ok := credentialNetworkId(byJwt)
+	if !ok || self.Error != nil || confirmation == nil && self.DeletedNetworkId != networkId.String() {
+		return connect.Id{}, false
+	}
+	return networkId, true
+}
+
 // A nil confirmation selects only the legacy self-account endpoint.
 func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *teamDeletionConfirmation, callback NetworkDeleteCallback) {
 	runAsyncApiRequest[*NetworkDeleteResult](callback, func(callback connect.ApiCallback[*NetworkDeleteResult]) {
@@ -130,6 +142,9 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 						return
 					}
 					result.checkPersonalNetwork(target.byJwt, confirmation != nil)
+					if networkId, ok := result.endedNetwork(target.byJwt, confirmation); ok {
+						self.noteSelfDeletion(networkId)
+					}
 				}
 				callback.Result(result, err)
 			}),
