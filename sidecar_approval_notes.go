@@ -119,6 +119,10 @@ const (
 	// Text, the name of a device of the person's own, on one line, cut, and
 	// isolated from the direction of the sentence around it
 	SidecarApprovalValueDevice = "device"
+	// a line's alone: Text, a member's id. The app shows the name it has for the
+	// member beside the id cut short, and the id alone where it has none; the
+	// member chose that name, so it never stands in a sentence
+	SidecarApprovalValueMember = "member"
 	// a line's alone: a named choice, whose Id is one of the SidecarApprovalWord*
 	// values, each with its words in localizations' approval_word_<id>
 	SidecarApprovalValueWord = "word"
