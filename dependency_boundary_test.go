@@ -1046,6 +1046,89 @@ func TestTheSidecarWasmRuleFindsWhatAFixturePlants(t *testing.T) {
 	}
 }
 
+// sdk.wasm, the program that ur.io's site and the browser extension load, and its leg's name.
+const (
+	sdkWasmLegName  = "sdk.wasm js/wasm"
+	sdkWasmMainPath = "github.com/urnetwork/sdk/js"
+)
+
+// What sdk.wasm may link of the sidecar module: what a device needs to pass a sidecar's packets on, as the iPhone's
+// tunnel does. The core itself runs on ur.io in the page Worker's own program, and the extension talks to one on this
+// computer (sidecar_remote_js.go), so linking it here only makes every page and the extension load it.
+var sdkWasmSidecarAllowed = []string{
+	sidecarImportModulePath + "/device",
+	sidecarImportModulePath + "/protocol/bridge",
+}
+
+// Each package of the sidecar module, or of operator-core, in a closure that sdk.wasm may not link, with the packages
+// that import it.
+func sdkWasmSidecarFindings(legName string, imports map[string][]string) []string {
+	findings := []string{}
+	for packagePath := range imports {
+		refused := packagePath == sidecarWasmConnectCarrier || strings.HasPrefix(packagePath, sidecarWasmConnectCarrier+"/") ||
+			packagePath == sidecarImportModulePath || strings.HasPrefix(packagePath, sidecarImportModulePath+"/")
+		if !refused || slices.Contains(sdkWasmSidecarAllowed, packagePath) {
+			continue
+		}
+		importers := []string{}
+		for importer, imported := range imports {
+			if slices.Contains(imported, packagePath) {
+				importers = append(importers, importer)
+			}
+		}
+		sort.Strings(importers)
+		findings = append(findings, fmt.Sprintf("%s links %s, by %s", legName, packagePath, strings.Join(importers, ", ")))
+	}
+	sort.Strings(findings)
+	return findings
+}
+
+func sdkWasmLeg() messagingBoundaryLeg {
+	return messagingBoundaryLeg{
+		name: sdkWasmLegName, moduleDirectory: "js", environment: []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, patterns: []string{"."},
+	}
+}
+
+// ur.io's site and the browser extension load no core with the sdk. A file of the root package that names the core is
+// built off js, or for the page Worker alone: !js || sidecar_page.
+func TestTheBrowserProgramLinksNoCore(t *testing.T) {
+	leg := sdkWasmLeg()
+	imports := sidecarWasmLegImports(t, ".", leg)
+	if _, ok := imports[sdkWasmMainPath]; !ok {
+		t.Fatalf("CONTROL FAILED: %s resolved %d packages, without the main", leg.name, len(imports))
+	}
+	if _, ok := imports[sdkWasmSidecarAllowed[0]]; !ok {
+		t.Fatalf("CONTROL FAILED: %s resolved %d packages, without %s, which it links", leg.name, len(imports), sdkWasmSidecarAllowed[0])
+	}
+	for _, finding := range sdkWasmSidecarFindings(leg.name, imports) {
+		t.Errorf("%s", finding)
+	}
+	t.Logf("%s: %d packages", leg.name, len(imports))
+}
+
+// The rule finds the core, a package of its and operator-core, each by who imports it, and neither what is allowed nor
+// another module of a similar name.
+func TestTheBrowserProgramRuleFindsTheCore(t *testing.T) {
+	findings := sdkWasmSidecarFindings("fixture", map[string][]string{
+		sdkWasmMainPath:                              {"github.com/urnetwork/sdk"},
+		"github.com/urnetwork/sdk":                   {sidecarImportModulePath, sidecarImportModulePath + "/device", "github.com/urnetwork/sidecarx"},
+		sidecarImportModulePath:                      {sidecarImportModulePath + "/protocol", sidecarWasmConnectCarrier},
+		sidecarImportModulePath + "/device":          {sidecarImportModulePath + "/protocol/bridge"},
+		sidecarImportModulePath + "/protocol":        {},
+		sidecarImportModulePath + "/protocol/bridge": {},
+		sidecarWasmConnectCarrier:                    {},
+		"github.com/urnetwork/sidecarx":              {},
+	})
+	want := []string{
+		"fixture links github.com/urnetwork/operator-core, by github.com/urnetwork/sidecar",
+		"fixture links github.com/urnetwork/sidecar, by github.com/urnetwork/sdk",
+		"fixture links github.com/urnetwork/sidecar/protocol, by github.com/urnetwork/sidecar",
+	}
+	if !slices.Equal(findings, want) {
+		t.Errorf("the rule found %q", findings)
+	}
+}
+
 // The sidecar module (sidecar §18.10's Imports, D-SDK-20, R-SDK-4, DESIGN-DETAILS 4.2.3), file by file on every leg: in
 // the root package a sidecar-role file, sidecar*.go, may import the sidecar root, protocol, protocol/bridge and device,
 // and carries !ios_extension, since the tunnel runs forwarding alone; a forwarding file, device_sidecar*.go, imports
