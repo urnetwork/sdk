@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 const testingLogJwt = "eyJhbGciOiJub25lIn0.eyJuZXR3b3JrIjoic3ludGhldGljIn0.c3ludGhldGlj"
@@ -49,7 +51,7 @@ func TestLogSecretsOfARawExport(t *testing.T) {
 	}
 	key := "-----BEGIN PRIVATE KEY-----\n%[1]s\n%[1]s\n-----END PRIVATE KEY-----\n"
 	log += fmt.Sprintf(key, testingLogPrivateKeyBody) + "the last line has no end"
-	want += fmt.Sprintf(key, logPrivateKeyMask) + "the last line has no end"
+	want += fmt.Sprintf(key, connect.LogPrivateKeyMask) + "the last line has no end"
 
 	dir := t.TempDir()
 	logName := "urnetwork.host.user.log.INFO.20261223-120000.4242"
@@ -146,7 +148,7 @@ func TestLogPrivateKeyCutInARawExport(t *testing.T) {
 			continue
 		}
 		content := readZipEntry(t, path, file.Name)
-		if want := strings.Repeat(logPrivateKeyMask+"\n", 2) + "-----END PRIVATE KEY-----\n" + after; content != want {
+		if want := strings.Repeat(connect.LogPrivateKeyMask+"\n", 2) + "-----END PRIVATE KEY-----\n" + after; content != want {
 			t.Errorf("it starts %q, %d bytes, want %q, %d bytes", content[:min(len(content), 160)], len(content), want[:160], len(want))
 		}
 		return
