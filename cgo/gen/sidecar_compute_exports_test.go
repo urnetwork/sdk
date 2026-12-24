@@ -10,7 +10,7 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 		"ComputePlans": {
 			"OpenEnclave", "SetEnclaveName", "SetEnclaveShape", "ChooseSeller", "SetReserve", "ChooseEnclave",
 			"SearchSellers", "MoreSellers", "SavedState", "RestoreState", "DisclosureShown", "GetSnapshot",
-			"GetSnapshotSince", "AddListener", "SetBuild", "SetGuest", "SetProStore", "SetProRenewal", "Open", "OpenRequest", "Choose",
+			"GetSnapshotSince", "AddListener", "SetBuild", "SetGuest", "SetProStore", "SetProRenewal", "Open", "OpenPlan", "OpenRequest", "Choose",
 			"SetCredits", "SetMethod", "Dismiss", "Refresh", "Proceed", "PayAgain", "StoreProduct", "StoreSubscription",
 			"ReportPurchase", "TakeHandoff", "HandoffDone", "SetSuggestion", "AdvanceSuggestion",
 		},

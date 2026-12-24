@@ -620,12 +620,12 @@ func TestEveryPendingKindMaps(t *testing.T) {
 			return map[string]any{
 				"admission_count": 90, "admission_cap": 100, "presence": true,
 				"members": []map[string]any{{"member_id": memberId, "workers": []map[string]any{{
-					"sidecar_id": workerId, "admitted_at": 7, "admitted_time_ms": 1700000000000, "last_change_ms": 1700000001000, "signatures": 2,
+					"sidecar_id": workerId, "admitted_at": 7, "admitted_time_ms": int64(1700000000000), "last_change_ms": int64(1700000001000), "signatures": 2,
 				}}}},
 			}, nil, true
 		case sidecarControlMethodApprovalsAppRequests:
 			return map[string]any{"items": []map[string]any{
-				{"approval_id": requestId, "entry_id": sidecar.NewId(), "sidecar_id": workerId, "run_id": runId, "agent_id": agentId, "tainted": true,
+				{"approval_id": requestId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "sidecar_id": workerId, "run_id": runId, "agent_id": agentId, "tainted": true,
 					"kind": "dns_set", "template": true, "text": "request: dns_set",
 					"channel": "device", "decisions": []string{"approve", "deny"}},
 				{"entry_id": sidecar.NewId(), "refused": "the request's bytes do not check", "decisions": []string{}},
@@ -814,7 +814,7 @@ func TestDecideRemoteGoesConfirmed(t *testing.T) {
 		case sidecarControlMethodApprovalsList:
 			return map[string]any{"items": []map[string]any{{"approval_id": authorityId, "kind": "recovery_window", "decisions": []string{"approve", "deny"}}}}, nil, true
 		case sidecarControlMethodApprovalsAppRequests:
-			return map[string]any{"items": []map[string]any{{"approval_id": requestId, "entry_id": sidecar.NewId(), "kind": "mail_send", "decisions": []string{"approve", "deny"}}}}, nil, true
+			return map[string]any{"items": []map[string]any{{"approval_id": requestId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "kind": "mail_send", "decisions": []string{"approve", "deny"}}}}, nil, true
 		case sidecarControlMethodApprovalsDecide, sidecarControlMethodApprovalsAppRequest:
 			if !request.UrConfirmed {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "confirmation required"}, true
@@ -831,6 +831,10 @@ func TestDecideRemoteGoesConfirmed(t *testing.T) {
 		decision string
 	}{{authorityId, SidecarDecisionDeny}, {requestId, SidecarDecisionApprove}} {
 		result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
+			if decided.id == requestId {
+				approvals.DecideRequest(newId([16]byte(decided.id)), testShownSha256, decided.decision, nil, callback)
+				return
+			}
 			approvals.Decide(newId([16]byte(decided.id)), decided.decision, callback)
 		})
 		if !result.Ok {
@@ -919,10 +923,10 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		"DaemonDevicesRevokeParams":  {`json:"network,omitempty"`, `json:"plan_id"`, `json:"revoke_key_ids,omitempty"`},
 		"DaemonDevicesRevokeReply":   {`json:"position,omitempty"`, `json:"proposal_id,omitempty"`, `json:"joined,omitempty"`, `json:"revoked_key_ids,omitempty"`, `json:"pending,omitempty"`, `json:"refusal,omitempty"`},
 		"DaemonApprovalsAppParams":   {`json:"network,omitempty"`},
-		"DaemonApprovalsAppItem": {`json:"approval_id,omitempty"`, `json:"entry_id"`, `json:"sidecar_id,omitempty"`, `json:"kind,omitempty"`, `json:"template,omitempty"`,
+		"DaemonApprovalsAppItem": {`json:"approval_id,omitempty"`, `json:"request_sha256,omitempty"`, `json:"entry_id"`, `json:"sidecar_id,omitempty"`, `json:"kind,omitempty"`, `json:"template,omitempty"`,
 			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`},
 		"DaemonApprovalsAppReply":        {`json:"items"`},
-		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`, `json:"selected,omitempty"`},
+		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"request_sha256"`, `json:"decision"`, `json:"selected,omitempty"`},
 		"DaemonApprovalsDecideParams":    {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`},
 		"DaemonApprovalsDecideReply":     {`json:"pending,omitempty"`, `json:"refusal,omitempty"`},
 	} {

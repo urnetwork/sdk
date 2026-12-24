@@ -48,6 +48,7 @@ func TestSidecarHarnessesAnswerSaysWhatDenies(t *testing.T) {
 	for deniedBy, says := range map[string]string{
 		sidecar.RemoteHarnessDeniedByFeature: SidecarHarnessDeniedByFeature,
 		sidecar.RemoteHarnessDeniedByPolicy:  SidecarHarnessDeniedByPolicy,
+		"device_not_standing":                SidecarHarnessDeniedByDevice,
 		"a later reason":                     "",
 		"":                                   "",
 	} {
@@ -61,6 +62,12 @@ func TestSidecarHarnessesAnswerSaysWhatDenies(t *testing.T) {
 		if err != nil || len(answer.rows) != 0 || answer.devicesDeniedBy != says || answer.facts().devicesDeniedBy != says {
 			t.Errorf("no device listed, for %q: %+v, %v", deniedBy, answer, err)
 		}
+	}
+	// a computer with no unlock opens none of the devices that it lists
+	answer, err := sidecarHarnessesAnswerOf(fmt.Sprintf(`{"harnesses":[{"id":"device:%s","name":"desk","kind":"device",`+
+		`"state":"reachable","reach":"allowed"}],"not_built":[],"devices_denied_by":%q}`, testHarnessesDesktop, sidecar.HarnessLinkUnlockUnsupported))
+	if err != nil || answer.devicesDeniedBy != SidecarUnlockUnsupported || len(answer.rows) != 1 || answer.rows[0].Status != SidecarHarnessReady {
+		t.Errorf("a computer with no unlock: %+v, %v", answer, err)
 	}
 }
 

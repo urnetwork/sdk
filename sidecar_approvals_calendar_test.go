@@ -3,8 +3,8 @@
 package sdk
 
 // MAILCAL-M13-06: a calendar write's request in the app (DESIGN-COMPUTE §23.9): its cards bound as the core built
-// them, one per event with its switch on; DecideEvents approving the events the person left on, by index, and Decide
-// every event as shown; a selection naming none, on another kind, or past the cards refused with nothing decided.
+// them, one per event with its switch on; DecideRequest approving the events the person left on, by index, and with no
+// list every event as shown; a selection naming none, on another kind, or past the cards refused with nothing decided.
 // Synthetic values only.
 
 import (
@@ -27,8 +27,8 @@ func testSidecarCalendarCards(count int) *sidecar.CalendarActionCards {
 	return cards
 }
 
-// The cards bind field by field, lists never nil and the description's lines joined; DecideEvents passes the person's
-// selection to the backend, Decide none; an empty or missing selection, an index past the cards and a selection on an
+// The cards bind field by field, lists never nil and the description's lines joined; DecideRequest passes the person's
+// selection to the backend, and nil for none; an empty selection, an index past the cards and a selection on an
 // item that is no calendar write are refused as invalid arguments, nothing decided.
 func TestDecideEventsSelection(t *testing.T) {
 	bound := sidecarCalendarCardsOf(testSidecarCalendarCards(3))
@@ -54,8 +54,8 @@ func TestDecideEventsSelection(t *testing.T) {
 	approvals := local.GetApprovals()
 	decisions := newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny})
 	calendar := &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, Action: "calendar_write",
-		Calendar: bound, Decisions: decisions, source: sidecarApprovalSourceRequest}
-	other := &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, Action: "dns_set", Decisions: decisions,
+		RequestSha256: "c0", Calendar: bound, Decisions: decisions, source: sidecarApprovalSourceRequest}
+	other := &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, Action: "dns_set", RequestSha256: "d0", Decisions: decisions,
 		source: sidecarApprovalSourceRequest}
 	backend.set(calendar, other)
 
@@ -65,13 +65,21 @@ func TestDecideEventsSelection(t *testing.T) {
 		return list
 	}
 	for name, call := range map[string]func(callback SidecarResultCallback){
-		"no list":        func(callback SidecarResultCallback) { approvals.DecideEvents(calendar.ApprovalId, nil, callback) },
-		"an empty list":  func(callback SidecarResultCallback) { approvals.DecideEvents(calendar.ApprovalId, events(), callback) },
-		"past the cards": func(callback SidecarResultCallback) { approvals.DecideEvents(calendar.ApprovalId, events(3), callback) },
-		"a negative": func(callback SidecarResultCallback) {
-			approvals.DecideEvents(calendar.ApprovalId, events(-1), callback)
+		"an empty list, another kind": func(callback SidecarResultCallback) {
+			approvals.DecideRequest(other.ApprovalId, "d0", SidecarDecisionApprove, events(), callback)
 		},
-		"another kind": func(callback SidecarResultCallback) { approvals.DecideEvents(other.ApprovalId, events(0), callback) },
+		"an empty list": func(callback SidecarResultCallback) {
+			approvals.DecideRequest(calendar.ApprovalId, "c0", SidecarDecisionApprove, events(), callback)
+		},
+		"past the cards": func(callback SidecarResultCallback) {
+			approvals.DecideRequest(calendar.ApprovalId, "c0", SidecarDecisionApprove, events(3), callback)
+		},
+		"a negative": func(callback SidecarResultCallback) {
+			approvals.DecideRequest(calendar.ApprovalId, "c0", SidecarDecisionApprove, events(-1), callback)
+		},
+		"another kind": func(callback SidecarResultCallback) {
+			approvals.DecideRequest(other.ApprovalId, "d0", SidecarDecisionApprove, events(0), callback)
+		},
 	} {
 		result := awaitTestApprovalsResult(t, call)
 		if result.Ok || result.Code != SidecarCodeInvalidArgument {
@@ -83,17 +91,17 @@ func TestDecideEventsSelection(t *testing.T) {
 	}
 
 	result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
-		approvals.DecideEvents(calendar.ApprovalId, events(2, 0), callback)
+		approvals.DecideRequest(calendar.ApprovalId, "c0", SidecarDecisionApprove, events(2, 0), callback)
 	})
 	if !result.Ok || len(backend.selections) != 1 || !slices.Equal(backend.selections[0], []uint32{2, 0}) ||
 		backend.decided[0] != calendar.ApprovalId.String()+" "+SidecarDecisionApprove {
-		t.Fatalf("DecideEvents: %+v, %v, %v", result, backend.decided, backend.selections)
+		t.Fatalf("the events: %+v, %v, %v", result, backend.decided, backend.selections)
 	}
 	backend.set(other)
 	result = awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
-		approvals.Decide(other.ApprovalId, SidecarDecisionApprove, callback)
+		approvals.DecideRequest(other.ApprovalId, "d0", SidecarDecisionApprove, nil, callback)
 	})
 	if !result.Ok || len(backend.selections) != 2 || backend.selections[1] != nil {
-		t.Fatalf("Decide: %+v, %v", result, backend.selections)
+		t.Fatalf("the whole request: %+v, %v", result, backend.selections)
 	}
 }

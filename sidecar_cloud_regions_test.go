@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js && !sidecar_page && !sidecar_http
+//go:build !ios_extension && !js && !ios && !android && !sidecar_page && !sidecar_http
 
 // Verify that an unproved cloud cannot synthesize timings or issue a
 // plan, and that a local visit never turns into a daemon call.

@@ -187,7 +187,9 @@ type sidecarSessionsScope struct {
 	deviceId string
 	// the names of the person's devices, by id
 	deviceNames map[string]string
-	days        sidecarSessionDays
+	// why no session that another device runs can be joined from here, "" for no such reason
+	joinDeniedBy string
+	days         sidecarSessionDays
 }
 
 // The sessions as they are listed. It is never written once made.
@@ -399,7 +401,7 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 		row.HolderName = self.deviceNames[row.HolderDeviceId]
 	}
 	switch {
-	case heldElsewhere && agent == nil && self.deviceId != "":
+	case heldElsewhere && agent == nil && self.deviceId != "" && self.joinDeniedBy == "":
 		row.Action = SidecarSessionActionJoin
 	case heldElsewhere:
 		row.Action = SidecarSessionActionUnavailable

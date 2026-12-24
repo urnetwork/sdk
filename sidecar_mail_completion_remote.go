@@ -18,6 +18,8 @@ import (
 const (
 	// How long the daemon may take to file the request, or to finish an action that needs none.
 	sidecarMailOnApprovalStartTimeout = time.Minute
+	// As long for a message with files that needs none, a little more than the daemon gives it.
+	sidecarMailOnApprovalFilesTimeout = 21 * time.Minute
 	// How long one wait may take in the daemon before it is asked for again.
 	sidecarMailOnApprovalWait = 25 * time.Second
 	// How long the daemon may take past that, and for a withdrawal.
@@ -119,9 +121,14 @@ func (self *sidecarMailRemoteCompletion) sendOnApproval(ctx context.Context, dra
 		return self.send(ctx, draft)
 	}
 	drafted := sidecarControlMailDraftOf("", draft)
-	reply, err := self.completeOnApproval(ctx, scope.Network, sidecar.DaemonMethodMailOnApprovalSend, &sidecar.DaemonMailOnApprovalSendParams{
+	startTimeout := sidecarMailOnApprovalStartTimeout
+	if 0 < len(drafted.Files) {
+		startTimeout = sidecarMailOnApprovalFilesTimeout
+	}
+	reply, err := self.completeOnApproval(ctx, scope.Network, sidecar.DaemonMethodMailOnApprovalSend, startTimeout, &sidecar.DaemonMailOnApprovalSendParams{
 		DaemonMailOnApprovalParams: *scope,
 		From:                       drafted.From, To: drafted.To, Cc: drafted.Cc, Bcc: drafted.Bcc, Subject: drafted.Subject, Text: drafted.Text,
+		InReplyTo: drafted.InReplyTo, References: drafted.References, DraftId: drafted.DraftId, Files: drafted.Files,
 	}, sidecar.ErrMailSendUncertain, pending)
 	if errors.Is(err, errSidecarRemoteNoMethod) {
 		return self.send(ctx, draft)
@@ -157,7 +164,7 @@ func (self *sidecarMailRemoteCompletion) createAddressOnApproval(ctx context.Con
 	if !own {
 		return ordinary()
 	}
-	reply, err := self.completeOnApproval(ctx, scope.Network, sidecar.DaemonMethodMailOnApprovalAddress,
+	reply, err := self.completeOnApproval(ctx, scope.Network, sidecar.DaemonMethodMailOnApprovalAddress, sidecarMailOnApprovalStartTimeout,
 		&sidecar.DaemonMailOnApprovalAddressParams{DaemonMailOnApprovalParams: *scope, LocalPart: localPart},
 		sidecar.ErrMailConfigUncertain, pending)
 	if errors.Is(err, errSidecarRemoteNoMethod) {
@@ -175,7 +182,7 @@ func (self *sidecarMailRemoteCompletion) createAddressOnApproval(ctx context.Con
 // Starts one action of network on a session of its own and follows it to its end. The session is what the daemon holds the action
 // for: ctx's end closes it, which takes back an action whose use is not claimed. uncertain is the error of an action
 // that may have been done where no answer came.
-func (self *sidecarMailRemoteCompletion) completeOnApproval(ctx context.Context, network string, method string, params any, uncertain error,
+func (self *sidecarMailRemoteCompletion) completeOnApproval(ctx context.Context, network string, method string, startTimeout time.Duration, params any, uncertain error,
 	pending func(sidecar.Id)) (*sidecar.DaemonMailOnApprovalReply, error) {
 	session := newSidecarRemoteSession(self.remote)
 	defer session.close()
@@ -195,7 +202,7 @@ func (self *sidecarMailRemoteCompletion) completeOnApproval(ctx context.Context,
 		}
 		return reply, nil
 	}
-	reply, err := call(sidecarMailOnApprovalStartTimeout, method, params, true)
+	reply, err := call(startTimeout, method, params, true)
 	if err != nil {
 		return nil, err
 	}

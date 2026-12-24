@@ -355,6 +355,61 @@ func TestSidecarComputePlansOpenAtOnce(t *testing.T) {
 	})
 }
 
+// A link opens the plan it names, before the plans are read, and buys nothing.
+// One that the network has, or has a larger one of, stays chosen and says why. A
+// member who may not buy asks for it, and a plan that is none opens nothing.
+func TestSidecarComputeOpenPlanChoosesTheNamedOne(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		member := testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false })
+		for _, test := range []struct {
+			catalog *sidecarComputeCatalog
+			plan    string
+			sheet   string
+			act     string
+			reason  string
+		}{
+			{catalog: testComputeCatalog(), plan: "ultra", sheet: SidecarComputeSheetPlans, act: SidecarComputeActPlan},
+			{catalog: testComputeCatalog(), plan: "mini", sheet: SidecarComputeSheetPlans, act: SidecarComputeActPlan},
+			{
+				catalog: testComputeCatalog().testPaid("pro", "stripe"), plan: "pro", sheet: SidecarComputeSheetPlans,
+				act: SidecarComputeActPlan, reason: SidecarComputeReasonCurrentPlan,
+			},
+			{
+				catalog: testComputeCatalog().testPaid("pro", "stripe"), plan: "mini", sheet: SidecarComputeSheetPlans,
+				act: SidecarComputeActPlan, reason: SidecarComputeReasonSmallerPlan,
+			},
+			{catalog: member, plan: "ultra", sheet: SidecarComputeSheetRequest, act: SidecarComputeActRequest},
+			{
+				// a plan whose price the service did not say has no button
+				catalog: testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) { catalog.plans[3].monthNanoUsd = 0 }), plan: "pro",
+				sheet: SidecarComputeSheetPlans, reason: SidecarComputeReasonNoPrice,
+			},
+		} {
+			source := newTestComputePlansSource(test.catalog)
+			acts := source.acts()
+			source.tiersGate = make(chan struct{})
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			holder.vc.OpenPlan(test.plan)
+			holder.settle()
+			snapshot := holder.vc.GetSnapshot()
+			connect.AssertEqual(t, []string{snapshot.Sheet, snapshot.ChosenPlan}, []string{SidecarComputeSheetPlans, test.plan})
+			close(source.tiersGate)
+			sidecarViewSettle()
+			snapshot = holder.vc.GetSnapshot()
+			connect.AssertEqual(t, []string{snapshot.Sheet, snapshot.ChosenPlan}, []string{test.sheet, test.plan})
+			connect.AssertEqual(t, []string{snapshot.Button.Act, snapshot.Button.Reason}, []string{test.act, test.reason})
+			connect.AssertEqual(t, source.acts(), acts)
+		}
+
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, newTestComputePlansSource(testComputeCatalog()))
+		for _, plan := range []string{"", "team", "network_pro", "community", "mega"} {
+			holder.vc.OpenPlan(plan)
+			sidecarViewSettle()
+			connect.AssertEqual(t, holder.vc.GetSnapshot().Sheet, SidecarComputeSheetNone)
+		}
+	})
+}
+
 // A balance that can't be read hides no plan and stops no purchase: a card
 // checkout for credits opens without it.
 func TestSidecarComputeFailedBalanceDoesNotHideBuying(t *testing.T) {
@@ -404,7 +459,10 @@ func TestSidecarComputeCreditsArriveAfterTheBrowser(t *testing.T) {
 			source.amounts = &sidecarComputeAmounts{balanceNanoUsd: 1_500_000_000, creditExpireMillis: 9}
 		})
 		holder.vc.Refresh()
-		connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+		// credits came, whoever bought them, and the balance is what it is now
+		purchase := holder.purchase(SidecarComputePurchaseDone).Purchase
+		connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.HasBalance, purchase.BalanceNanoUsd},
+			[]any{SidecarComputeMoneyUnknown, true, int64(1_500_000_000)})
 	})
 }
 
@@ -492,7 +550,7 @@ func TestSidecarComputeLostAnswerOfAChangeInPlace(t *testing.T) {
 			reads := source.counted("tiers")
 			holder.vc.Proceed(snapshot.Button.OfferId)
 			if on {
-				connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+				connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
 				continue
 			}
 			snapshot = holder.await("read again", func(snapshot *SidecarComputePlansSnapshot) bool {
@@ -644,7 +702,7 @@ func TestSidecarComputePaidAndRefusedStaysUntilPayAgain(t *testing.T) {
 			snapshot := second.ready(SidecarComputeActPlan)
 			connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.StorePrice}, []string{SidecarComputePurchaseNone, "mini 9,99 €"})
 			connect.AssertEqual(t, source.acts(), acts)
-			connect.AssertEqual(t, second.vc.SavedState(), "")
+			connect.AssertEqual(t, second.savedPayment(), (*sidecarComputeSavedPayment)(nil))
 
 			// support put it right meanwhile
 			source.set(func(source *testComputePlansSource) {
@@ -872,11 +930,10 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 	})
 }
 
-// Buys a plan or credits on a checkout page that is open for a day, and answers
-// when it expires and what the sheet's button does while it sells.
-func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.Time, act string) {
-	self.t.Helper()
-	expireTime = time.Now().Add(24 * time.Hour).Truncate(time.Millisecond)
+// Lets each checkout from now on open a page that the service calls good until
+// age from now, by this device's clock.
+func (self *testComputePlansHolder) setPage(age time.Duration) (expireTime time.Time) {
+	expireTime = time.Now().Add(age).Truncate(time.Millisecond)
 	page := &sidecarComputePage{url: "https://checkout.example/page", expiresMillis: expireTime.UnixMilli()}
 	self.source.set(func(source *testComputePlansSource) {
 		source.subscribeAnswer = func(plan string) (*sidecarComputePage, error) {
@@ -886,6 +943,14 @@ func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.
 			return page, nil, nil
 		}
 	})
+	return expireTime
+}
+
+// Buys a plan or credits on a checkout page that is open for a day, and answers
+// when it expires and what the sheet's button does while it sells.
+func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.Time, act string) {
+	self.t.Helper()
+	expireTime = self.setPage(24 * time.Hour)
 	act = SidecarComputeActPlan
 	if sheet == SidecarComputeSheetCredits {
 		act = SidecarComputeActCredits
@@ -894,6 +959,50 @@ func (self *testComputePlansHolder) openCheckout(sheet string) (expireTime time.
 	self.vc.Proceed(self.ready(act).Button.OfferId)
 	self.purchase(SidecarComputePurchaseBrowser)
 	return expireTime, act
+}
+
+// A device's clock can be ahead of the service's, by minutes or by days: its
+// person set it by hand to another time zone. The page still takes money for its
+// hour, so the sheet neither says that nothing was charged nor sells again
+// before that hour and the ten minutes after it, also over a restart.
+func TestSidecarComputePageOutlastsAClockAhead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, sheet := range []string{SidecarComputeSheetPlans, SidecarComputeSheetCredits} {
+			for _, age := range []time.Duration{40 * time.Minute, -10 * time.Minute, -11 * time.Hour} {
+				source := newTestComputePlansSource(testComputeCatalog())
+				holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+				act := SidecarComputeActPlan
+				if sheet == SidecarComputeSheetCredits {
+					act = SidecarComputeActCredits
+				}
+				holder.setPage(age)
+				holder.vc.Open(sheet, "enclave")
+				holder.vc.Proceed(holder.ready(act).Button.OfferId)
+				holder.purchase(SidecarComputePurchaseBrowser)
+				pageTime, acts := time.Now(), source.acts()
+				time.Sleep(20 * time.Minute)
+				saved := holder.vc.SavedState()
+				holder.vc.Close()
+				holder = reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
+				// it settles for a minute, so the page is looked at after 59
+				time.Sleep(38 * time.Minute)
+				holder.vc.Refresh()
+				sidecarViewSettle()
+				snapshot := holder.vc.GetSnapshot()
+				connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.Act},
+					[]string{SidecarComputePurchaseBrowser, SidecarComputeActPage})
+
+				time.Sleep(time.Until(pageTime.Add(time.Hour + time.Minute)))
+				holder.await("the ten minutes after the page", func(snapshot *SidecarComputePlansSnapshot) bool {
+					return snapshot.Purchase.MoneyMoved == SidecarComputeMoneyUnknown && 0 < snapshot.Purchase.AgainMillis
+				})
+				connect.AssertEqual(t, source.acts(), acts)
+				time.Sleep(time.Until(pageTime.Add(time.Hour + 11*time.Minute)))
+				connect.AssertEqual(t, holder.ready(act).Purchase.MoneyMoved, SidecarComputeMoneyNo)
+				holder.vc.Close()
+			}
+		}
+	})
 }
 
 // A page can be paid in its last seconds, and the service can take minutes to
@@ -935,7 +1044,7 @@ func TestSidecarComputeExpiredPageIsHeldTenMinutes(t *testing.T) {
 				holder.vc.Proceed("")
 				purchase := holder.ready(act).Purchase
 				connect.AssertEqual(t, []any{purchase.State, purchase.MoneyMoved, purchase.CanPayAgain}, []any{SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, false})
-				connect.AssertEqual(t, holder.vc.SavedState(), "")
+				connect.AssertEqual(t, holder.savedPayment(), (*sidecarComputeSavedPayment)(nil))
 			}
 			connect.AssertEqual(t, source.acts(), acts)
 		}
@@ -969,7 +1078,7 @@ func TestSidecarComputePageIsPaidAtItsLastMoment(t *testing.T) {
 			source.set(test.paid)
 			// it is read by itself at the end of the ten minutes
 			time.Sleep(6 * time.Minute)
-			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyYes)
+			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
 		}
 	})
 }
@@ -1078,7 +1187,7 @@ func TestSidecarComputeCheckThatFailsCanBePressedAgain(t *testing.T) {
 		holder.vc.Proceed("")
 		snapshot = holder.purchase(SidecarComputePurchaseDone)
 		connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.CheckErrorId, snapshot.CurrentPlan},
-			[]string{SidecarComputeMoneyYes, SidecarComputeErrorNone, "mini"})
+			[]string{SidecarComputeMoneyUnknown, SidecarComputeErrorNone, "mini"})
 	})
 }
 

@@ -79,7 +79,7 @@ func NewSidecarProgramReviewLinkList() *SidecarProgramReviewLinkList {
 type SidecarProgramReviewTemplate struct {
 	// untrusted, all of it
 	Id         string      `json:"id"`
-	Release    string      `json:"release"`
+	Version    string      `json:"release"`
 	Repository string      `json:"repository"`
 	Prefix     string      `json:"prefix"`
 	Files      *StringList `json:"files"`
@@ -99,8 +99,8 @@ type SidecarProgramScheduleTerms struct {
 	Agents *SidecarProgramReviewAgentList `json:"agents"`
 
 	// when it runs, as the form's controls say it, and the zone
-	When *SidecarProgramScheduleForm `json:"when"`
-	Zone string                      `json:"zone"`
+	When     *SidecarProgramScheduleForm `json:"when"`
+	TimeZone string                      `json:"zone"`
 	// where: the name the person knows it by, untrusted
 	RunnerName     string `json:"runner_name"`
 	CatchUpMinutes int64  `json:"catch_up_minutes"`
@@ -279,8 +279,8 @@ func newSidecarProgramScheduleReview(encoded []byte, programId string, options s
 	}
 	held.shown = terms
 	terms.When.Problems = NewStringList()
-	terms.Zone, _ = schedule.text("zone")
-	terms.When.Zone = terms.Zone
+	terms.TimeZone, _ = schedule.text("zone")
+	terms.When.TimeZone = terms.TimeZone
 	var catchUpRead, pauseRead, runRead, monthRead, toolsRead, recipientsRead, domainsRead, sitesRead, widensRead bool
 	terms.CatchUpMinutes, catchUpRead = schedule.count("catch_up_minutes")
 	terms.PauseMinutes, pauseRead = schedule.count("pause_limit_minutes")
@@ -374,7 +374,7 @@ func (self *SidecarProgramScheduleTerms) setTemplate(approval sidecarJsonObject,
 	}
 	files, ok := template.names("files")
 	self.Template = &SidecarProgramReviewTemplate{
-		Id: template.shownText("id"), Release: template.shownText("version"),
+		Id: template.shownText("id"), Version: template.shownText("version"),
 		Repository: template.shownText("repository"), Prefix: template.shownText("prefix"), Files: files,
 	}
 	if !ok || self.Template.Id == "" ||

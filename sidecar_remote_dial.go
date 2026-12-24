@@ -65,6 +65,9 @@ func (self *sidecarDaemonChannel) call(ctx context.Context, method string, param
 
 // See sidecarNotifiedChannel. A nil notified drops what comes before the answer.
 func (self *sidecarDaemonChannel) callNotified(ctx context.Context, method string, params any, confirmed bool, result any, notified func(method string, params json.RawMessage)) error {
+	if isSidecarQuiet(ctx) {
+		ctx = sidecar.WithDaemonQuiet(ctx)
+	}
 	err := self.client.CallNotified(ctx, method, params, confirmed, result, notified)
 	var refusal *sidecar.DaemonRpcError
 	if errors.As(err, &refusal) {

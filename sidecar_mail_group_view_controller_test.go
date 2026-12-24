@@ -399,7 +399,11 @@ func TestMailGroupAddsWhoWasChosen(t *testing.T) {
 		}
 
 		// one is added, and one waits for an approval and stays chosen
-		team.do(func() { team.personErr[testMailRobin] = &sidecarMailRefusal{approvalId: "approval"} })
+		team.do(func() {
+			team.personErr[testMailRobin] = &sidecarMailRefusal{approvalId: "approval"}
+			// the second press comes while the first is on its way
+			team.flagDelay = time.Second
+		})
 		group.ChoosePerson(testMailRobin, true)
 		group.ChoosePerson(testMailDana, true)
 		group.AddChosen()

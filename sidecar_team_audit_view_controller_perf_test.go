@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 )
 
 // The newest page of a long log is found in a few looks at one event each.
@@ -36,15 +37,21 @@ func TestSidecarTeamAuditOpensInAFewReads(t *testing.T) {
 	}
 }
 
-// Each page is one read of its own events, and the window stays as large.
+// Each page is one read of its own events, however often it is asked for while it
+// is read, and the window stays as large.
 func TestSidecarTeamAuditScrollingIsOneReadAPage(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestTeamAuditSource(1, 100000)
 		view := openTestTeamAuditView(t, ownerCtx, source)
 		reads, events := source.eventReads, source.eventCount
 		for range 100 {
+			// the first read is still out when the second is asked for
+			hold := make(chan struct{})
+			source.set(func(source *testTeamSource) { source.hold = hold })
 			view.LoadOlder()
 			view.LoadOlder()
+			synctest.Wait()
+			close(hold)
 			sidecarViewSettle()
 		}
 		if source.eventReads-reads != 100 || source.eventCount-events != 100*50 {

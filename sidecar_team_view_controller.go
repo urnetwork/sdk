@@ -51,6 +51,8 @@ const (
 	SidecarTeamRowCustomDomain     = "custom_domain"
 	SidecarTeamRowAuditLog         = "audit_log"
 	SidecarTeamRowBilling          = "billing"
+	// the switch that SidecarTeamSnapshot.Charges has
+	SidecarTeamRowCharges = "charges"
 )
 
 // What waits for the person (SidecarTeamAttention.Id).
@@ -70,6 +72,8 @@ const (
 	SidecarTeamStepSending = "sending"
 	SidecarTeamStepDone    = "done"
 	SidecarTeamStepFailed  = "failed"
+	// a waiting device shows another number (SidecarTeamWaitingRequest)
+	SidecarTeamStepMismatch = "mismatch"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -189,6 +193,9 @@ type SidecarTeamSnapshot struct {
 	Attention *SidecarTeamAttentionList `json:"attention"`
 	Sections  *SidecarTeamSectionList   `json:"sections"`
 
+	// what the row SidecarTeamRowCharges shows, nil where there is none
+	Charges *SidecarTeamCharges `json:"charges"`
+
 	// Add to the team, the page's primary
 	ShowAdd     bool   `json:"show_add"`
 	AddReasonId string `json:"add_reason_id"`
@@ -240,6 +247,7 @@ type sidecarTeamViewState struct {
 	networks     sidecarTeamNetworks
 	switching    *sidecarTeamSwitch
 	deletion     *sidecarTeamDeletion
+	charges      sidecarTeamChargesState
 }
 
 // The controller. Safe for concurrent use.
@@ -250,10 +258,15 @@ type SidecarTeamViewController struct {
 	// the goroutine's own
 	reading        *sidecarTeamReading[sidecarTeamViewState]
 	networkReader  *sidecarReader[sidecarTeamViewState, sidecarTeamNetworks]
+	chargesReader  *sidecarReader[sidecarTeamViewState, sidecarTeamChargesNow]
 	ownerAsks      sidecarViewAsks
 	switches       sidecarViewSends
 	deletions      sidecarViewSends
 	nextDeletionId int64
+	// the member the switch was read for since the screen opened
+	chargesOf     string
+	chargesSends  sidecarViewSends
+	nextChargesId int64
 }
 
 // The Team of the person signed in to api, on this device's sidecar. Close it
@@ -271,7 +284,7 @@ func newSidecarTeamViewController(ctx context.Context, source sidecarTeamOvervie
 			state.read.fail(sidecarTeamReadError(state.facts.refused, false), time.Time{})
 		},
 		start:  self.start,
-		stop:   self.dropDeletion,
+		stop:   self.stop,
 		forget: forgetSidecarTeamView,
 	})
 	self.reading = &sidecarTeamReading[sidecarTeamViewState]{
@@ -296,6 +309,7 @@ func newSidecarTeamViewController(ctx context.Context, source sidecarTeamOvervie
 			return len(answer.memberships) == 0
 		},
 	}
+	self.chargesReader = self.newChargesReader()
 	return self
 }
 
@@ -305,6 +319,7 @@ func forgetSidecarTeamView(state *sidecarTeamViewState) {
 	if state.read.hidden != "" {
 		state.waitingKnown = false
 		state.waitingCount = 0
+		state.charges = sidecarTeamChargesState{}
 	}
 	if state.networksRead.hidden != "" {
 		state.networks = sidecarTeamNetworks{}
@@ -317,6 +332,7 @@ func (self *SidecarTeamViewController) AddListener(listener SidecarTeamViewListe
 }
 
 func (self *SidecarTeamViewController) start() {
+	self.chargesOf = ""
 	self.keep(self.source.listenWaiting(func(count int64) {
 		self.do(func() {
 			self.change(func(state *sidecarTeamViewState) {
@@ -328,6 +344,11 @@ func (self *SidecarTeamViewController) start() {
 	self.reading.start()
 }
 
+func (self *SidecarTeamViewController) stop() {
+	self.dropDeletion()
+	self.dropCharges()
+}
+
 func (self *SidecarTeamViewController) offline() bool {
 	facts := self.current().facts
 	return facts != nil && facts.standing.offline
@@ -337,6 +358,7 @@ func (self *SidecarTeamViewController) offline() bool {
 func (self *SidecarTeamViewController) Refresh() {
 	self.do(func() {
 		self.reading.refresh()
+		self.readCharges(true)
 		if self.current().networksRead.answered {
 			self.networkReader.ask(true)
 		}
@@ -514,6 +536,10 @@ func (self *SidecarTeamViewController) ConfirmDeletion(id int64, listener Sideca
 
 // A deletion ends when what it was opened for is not so any more.
 func (self *SidecarTeamViewController) factsMoved(facts *sidecarTeamFacts) {
+	if memberId := self.current().chargesMemberId(); memberId != self.chargesOf {
+		self.chargesOf = memberId
+		self.readCharges(false)
+	}
 	deletion := self.current().deletion
 	if deletion == nil || deletion.step == SidecarTeamStepSending || deletion.step == SidecarTeamStepDone {
 		return
@@ -606,7 +632,9 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		snapshot.DeleteReasonId = SidecarTeamNotBusy
 	}
 
-	if self.waitingKnown && 0 < self.waitingCount {
+	// the card counts them and opens them, so the row is left out beside it
+	waits := self.waitingKnown && 0 < self.waitingCount
+	if waits {
 		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionWaiting, Count: self.waitingCount})
 	}
 	if 0 < len(facts.owedMemberIds) && standing.sees(sidecarTeamActRemovePeople) {
@@ -631,11 +659,14 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		}
 		return sidecarTeamRowOf(id, count, facts.unread[part])
 	}
-	waiting := sidecarTeamCount{known: self.waitingKnown, count: self.waitingCount}
+	var waitingRow *SidecarTeamRow
+	if !waits {
+		waitingRow = sidecarTeamRowOf(SidecarTeamRowWaiting, sidecarTeamCount{known: self.waitingKnown, count: self.waitingCount}, nil)
+	}
 	section(SidecarTeamSectionPeople,
 		row(sidecarTeamActReadPeople, SidecarTeamRowPeople, facts.people, sidecarTeamViewMembers),
 		sidecarTeamRowOf(SidecarTeamRowDevices, facts.devices, facts.unread[sidecarTeamViewDevices]),
-		sidecarTeamRowOf(SidecarTeamRowWaiting, waiting, nil),
+		waitingRow,
 	)
 	// roles and access rules, and billing, come here once something answers for them
 	// (SDK-GAPS, TM5 to TM7 and A4): a row that opens nothing is left out
@@ -643,10 +674,15 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		row(sidecarTeamActOwnKeys, SidecarTeamRowAuthKeys, facts.authKeys, sidecarTeamViewAuthKeys),
 		row(sidecarTeamActManageKeys, SidecarTeamRowOauthClients, facts.oauthClients, sidecarTeamViewOauthClients),
 	)
+	var chargesRow *SidecarTeamRow
+	if snapshot.Charges = self.chargesSnapshot(); snapshot.Charges != nil {
+		chargesRow = &SidecarTeamRow{Id: SidecarTeamRowCharges, Enabled: true, ReasonId: snapshot.Charges.ReasonId}
+	}
 	section(SidecarTeamSectionSettings,
 		row(sidecarTeamActReadSettings, SidecarTeamRowIdentityProvider, sidecarTeamCount{}, ""),
 		row(sidecarTeamActReadSettings, SidecarTeamRowCustomDomain, sidecarTeamCount{}, ""),
 		row(sidecarTeamActReadAudit, SidecarTeamRowAuditLog, sidecarTeamCount{}, ""),
+		chargesRow,
 	)
 }
 

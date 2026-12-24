@@ -6,6 +6,8 @@
     "title": "news.example",
     "password": "another synthetic password",
     "urls": [],
+    "has_password": true,
+    "has_notes": false,
     "has_totp": false,
     "state": "live"
   }
