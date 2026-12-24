@@ -1244,7 +1244,8 @@ type SidecarDirectory struct {
 
 // A SidecarDirectory on backend until ctx ends or close.
 func newSidecarDirectory(ctx context.Context, backend sidecarDirectoryBackend, settings *sidecarDirectorySettings) *SidecarDirectory {
-	cancelCtx, cancel := context.WithCancel(ctx)
+	// whoever calls it waits for the answer at this app
+	cancelCtx, cancel := context.WithCancel(sidecar.WithHolderWait(ctx))
 	return &SidecarDirectory{
 		ctx:      cancelCtx,
 		cancel:   cancel,
