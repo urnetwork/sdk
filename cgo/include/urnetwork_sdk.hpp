@@ -12344,6 +12344,7 @@ struct SidecarDaemonSettings {
 	std::optional<std::string> ur_path;
 	std::optional<bool> no_start;
 	std::optional<bool> in_app;
+	std::optional<std::string> helper_directory;
 };
 
 struct SidecarDaemonSnapshot {
@@ -49182,6 +49183,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDaemonSettings
 	if (v.in_app) {
 		j["in_app"] = *v.in_app;
 	}
+	if (v.helper_directory) {
+		j["helper_directory"] = *v.helper_directory;
+	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDaemonSettings& v) {
 	if (!j.is_object()) {
@@ -49211,6 +49215,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDaemonSettin
 		bool tmp{};
 		it->get_to(tmp);
 		v.in_app = std::move(tmp);
+	}
+	if (auto it = j.find("helper_directory"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.helper_directory = std::move(tmp);
 	}
 }
 
