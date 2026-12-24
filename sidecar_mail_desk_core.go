@@ -555,6 +555,9 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 		case status.MailIndexerKnown:
 			own.indexer = SidecarMailIndexerNone
 		}
+		if trash := status.Trash; trash != nil {
+			own.trash = &sidecarDeskTrash{left: trash.Left, sinceMillis: trash.SinceTimeMillis, unerasedCount: trash.UnerasedCount}
+		}
 		return own, nil
 	})
 }

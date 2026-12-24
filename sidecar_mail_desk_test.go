@@ -100,6 +100,10 @@ type testMailbox struct {
 
 	listens  map[int]*testMailListen
 	listenId int
+
+	// what the status says of the trash, and how often it was asked
+	trash      *sidecarDeskTrash
+	trashReads int
 }
 
 type testMailListen struct {
@@ -265,6 +269,16 @@ func (self *testMailbox) readBook(ctx context.Context) (*sidecarDeskBook, error)
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	return self.book, self.bookErr
+}
+
+func (self *testMailbox) readStatus(ctx context.Context) (*sidecarDeskStatus, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.trashReads += 1
+	if self.mailErr != nil {
+		return nil, self.mailErr
+	}
+	return &sidecarDeskStatus{enabled: true, indexer: SidecarMailIndexerStanding, trash: self.trash}, nil
 }
 
 func (self *testMailbox) readUnread(ctx context.Context) (*sidecarDeskUnread, error) {

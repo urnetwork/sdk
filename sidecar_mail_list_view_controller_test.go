@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -996,4 +997,47 @@ func TestMailReceiverIsDatedOnce(t *testing.T) {
 			t.Errorf("beside %+v: %+v", c.read, receiver)
 		}
 	}
+}
+
+// Trash says why its device does not empty it, since when and how many messages are left, and whose device it is. No
+// other folder says it or asks for it, a failed read leaves what it said, and once the trash is emptied it is over.
+func TestMailListTellsATrashThatIsNotEmptied(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		box := newTestMailbox(3)
+		box.trash = &sidecarDeskTrash{left: SidecarMailTrashClock, sinceMillis: 1_800_000_000_000, unerasedCount: 2}
+		list := newTestMailList(t, ctx, box)
+		defer list.Close()
+		if snapshot := list.act(list.Start, func() { list.ShowInbox(testMailSam) }); snapshot.Trash != nil || testMailHeld(box, &box.trashReads) != 0 {
+			t.Fatalf("the Inbox says %+v of the trash, after %d reads", snapshot.Trash, testMailHeld(box, &box.trashReads))
+		}
+		want := SidecarMailTrash{State: SidecarMailTrashClock, SinceMillis: 1_800_000_000_000, UnerasedCount: 2}
+		snapshot := list.act(func() { list.ShowFolder(SidecarMailFolderTrash) })
+		if snapshot.Trash == nil || *snapshot.Trash != want {
+			t.Fatalf("Trash says %+v", snapshot.Trash)
+		}
+		box.do(func() { box.mailErr = errors.New("offline") })
+		if snapshot = list.act(list.Refresh); snapshot.Trash == nil || *snapshot.Trash != want {
+			t.Fatalf("after a read that failed, Trash says %+v", snapshot.Trash)
+		}
+		box.do(func() {
+			box.mailErr = nil
+			book := *box.book
+			book.place = &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "Desk"}
+			box.book = &book
+		})
+		box.tell(true)
+		want.Elsewhere, want.DeviceName = true, "Desk"
+		if snapshot = list.act(list.Refresh); snapshot.Trash == nil || *snapshot.Trash != want {
+			t.Fatalf("on another device's mail, Trash says %+v", snapshot.Trash)
+		}
+		if snapshot = list.act(func() { list.ShowFolder(SidecarMailFolderArchive) }); snapshot.Trash != nil {
+			t.Fatalf("Archive says %+v of the trash", snapshot.Trash)
+		}
+		box.do(func() { box.trash = nil })
+		if snapshot = list.act(func() { list.ShowFolder(SidecarMailFolderTrash) }); snapshot.Trash != nil {
+			t.Fatalf("an emptied Trash says %+v", snapshot.Trash)
+		}
+	})
 }

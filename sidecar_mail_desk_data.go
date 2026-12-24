@@ -209,6 +209,16 @@ type sidecarDeskStatus struct {
 	offHere          bool
 	// a SidecarMailIndexer* value
 	indexer string
+	// where the trash isn't emptied as promised, nil where it is
+	trash *sidecarDeskTrash
+}
+
+// Why messages in Trash that are past their 30 days still stand, "" for none, since when, and how many deleted ones
+// could not be erased completely.
+type sidecarDeskTrash struct {
+	left          string
+	sinceMillis   int64
+	unerasedCount int
 }
 
 // One message as a list and its screen hold it.
