@@ -169,6 +169,8 @@ type Sidecar struct {
 	approvals         *SidecarApprovals
 	approvalsSettings *sidecarApprovalsSettings
 	approvalsBackend  sidecarApprovalsBackend
+	// nil for a Sidecar that no constructor made
+	deviceNames *sidecarDeviceNameStore
 	// the search wrapper (sidecar_search.go), made at the first GetSearch; its tunables, nil for the defaults; a test's
 	// backend in place of this Sidecar's own, nil otherwise; and the host's search state (sidecar_search_host.go), which
 	// SetForeground and RunBackgroundSync report to, nil on the remote backend
@@ -375,6 +377,8 @@ func newSidecarLocal(
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
 	}
+	self.deviceNames = newSidecarDeviceNameStore(self)
+	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	ready := false
 	defer func() {
@@ -784,6 +788,8 @@ type sidecarComputeArgs struct {
 	ctx     context.Context
 	local   *sidecar.Sidecar
 	remote  sidecarBackend
+	// The app's presence key for an act this device signs, nil for none.
+	presence sidecar.SidecarPresenceCheck
 	// The most recent app-wide report, when a new local Harness joins after that report.
 	foreground *bool
 	// The local app's events context retires Work before core teardown.
@@ -795,7 +801,7 @@ type sidecarComputeArgs struct {
 // This Sidecar's args, read under stateLock.
 func (self *Sidecar) computeArgs() *sidecarComputeArgs {
 	local, remote := self.backends()
-	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog}
+	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog, presence: sidecarPresenceCheckOf(self.presenceSigner)}
 }
 
 // What a compute wrapper implements, in its area's file, to end what it holds at the Sidecar's Close.

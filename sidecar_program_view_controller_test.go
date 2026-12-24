@@ -87,6 +87,8 @@ type testProgramSource struct {
 	followed bool
 	heard    func(encoded []byte)
 	changed  func()
+	// the device in hand
+	device string
 	// "Tell me when it finishes", and a core that doesn't have it
 	notifiesNow bool
 	notifiesErr error
@@ -149,6 +151,12 @@ func (self *testProgramSource) page(ctx context.Context) ([]byte, error) {
 		return nil, self.pageErr
 	}
 	return json.Marshal(self.pageNow)
+}
+
+func (self *testProgramSource) deviceId() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.device
 }
 
 func (self *testProgramSource) follow(changed func(), heard func(encoded []byte)) (Sub, error) {
@@ -288,6 +296,31 @@ func (self *testProgramApp) settle() *SidecarProgramSnapshot {
 	return self.vc.GetSnapshot()
 }
 
+// A link is told of an audience that this version knows, now and as it was made, or
+// of none: no app then says who can open it, or offers to change that.
+func TestProgramPageNamesNoAudienceItDoesNotKnow(t *testing.T) {
+	for _, c := range []struct{ audience, now, wantAudience, wantNow string }{
+		{"anyone", "team", "anyone", "team"},
+		{"team", "team", "team", "team"},
+		{"anyone", "", "anyone", ""},
+		{"partners", "partners", "", ""},
+		{"partners", "team", "", ""},
+		{"anyone", "partners", "", ""},
+		{"", "team", "", ""},
+	} {
+		page := testProgramPage()
+		page["shares"] = []any{map[string]any{"program_id": testProgramId(1), "share_id": "s1", "host": "studio", "audience": c.audience, "audience_now": c.now}}
+		encoded, err := json.Marshal(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		links := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Links
+		if links.Len() != 1 || links.Get(0).Audience != c.wantAudience || links.Get(0).AudienceNow != c.wantNow {
+			t.Errorf("%q, now %q: %+v", c.audience, c.now, links.getAll())
+		}
+	}
+}
+
 // The page is of its program alone: the graph has the program's own agents, and a
 // problem or a link of another program is not shown.
 func TestProgramPageHoldsItsProgram(t *testing.T) {
@@ -405,6 +438,35 @@ func TestProgramSavingIsOfTheScheduleShown(t *testing.T) {
 			t.Errorf("%s: %d was shown", name, amount)
 		}
 	}
+}
+
+// A page says that its schedule runs on the device in hand, once that device's own
+// id is known and while the schedule names it.
+func TestProgramPageSaysThatItsScheduleRunsHere(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestProgramSource()
+		runner := func(id string) {
+			source.set(func(source *testProgramSource) {
+				source.pageNow["schedule"] = map[string]any{
+					"schedule_id": testProgramId(8), "program_id": testProgramId(1), "runner": id,
+					"state": "active", "zone": "UTC", "trigger": "daily 07:00", "paused": false,
+				}
+			})
+		}
+		runner(testProgramId(30))
+		app := newTestProgramApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		connect.AssertEqual(t, false, app.settle().Page.Times.OnThisDevice)
+
+		source.set(func(source *testProgramSource) { source.device = testProgramId(30) })
+		app.vc.Refresh()
+		connect.AssertEqual(t, true, app.settle().Page.Times.OnThisDevice)
+
+		runner(testProgramId(31))
+		app.vc.Refresh()
+		connect.AssertEqual(t, false, app.settle().Page.Times.OnThisDevice)
+	})
 }
 
 // Each act is made once, one at a time, about what was shown, and is over when
