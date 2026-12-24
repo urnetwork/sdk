@@ -1,0 +1,504 @@
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_waiting_view_controller.go -- a device that is set up and isn't in its
+// network yet: the number that another device compares before it lets this one in,
+// who can do that, and the person's own way in by their recovery code
+// (DESIGN.md 5.6, 7.9; the core's identity_waiting.go).
+//
+//   - "Waiting" is said only once the core read the network's whole log and this
+//     device isn't in it. Until then the page reads, and a page that knew more
+//     keeps it.
+//   - While the page is shown it asks the log every few seconds, since nothing
+//     tells a device that isn't in that it was let in.
+//   - The recovery code goes in by EnterCode alone. No snapshot, log or error has
+//     it, and it is cleared once the try is over or the page closes. Where the log
+//     takes it at once, one entry is enough: the try goes on until this device has
+//     its keys, for a minute at most.
+//   - Otherwise it counts after the wait the log sets, in which the person's other
+//     devices can stop it, and it is entered once more then. No device keeps it.
+//   - A signed request whose post was lost goes out again by itself, which needs
+//     no code.
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
+)
+
+// Where the page is (SidecarWaitingSnapshot.StateId).
+const (
+	// not known yet, or no connection
+	SidecarWaitingReading = "reading"
+	// no device started the network: OpenSetUpViewController's page does
+	SidecarWaitingNoFirstDevice = "no_first_device"
+	SidecarWaitingToBeLetIn     = "waiting"
+	// it was let in, and its keys are on their way. After a recovery it can need the code once more: CodeId
+	SidecarWaitingLetIn = "let_in"
+	// another device removed this one
+	SidecarWaitingRemoved = "removed"
+)
+
+// Who can let the device in (SidecarWaitingSnapshot.ById), "" while that isn't known.
+const (
+	// another device of the same person
+	SidecarWaitingByDevice = "device"
+	// a Team's Owner, Admin or IT admin
+	SidecarWaitingByAdmin = "admin"
+	// the person's recovery code and nothing else
+	SidecarWaitingByCode = "code"
+	// nobody: no other device, no recovery code and no admin
+	SidecarWaitingByNobody = "nobody"
+)
+
+// Where the recovery code stands (SidecarWaitingSnapshot.CodeId), "" while none was entered.
+const (
+	SidecarWaitingCodeTrying = "trying"
+	// signed, and not in the log yet
+	SidecarWaitingCodeSent = "sent"
+	// it counts at CodeAtMillis, unless another device stops it
+	SidecarWaitingCodeCounts = "counts"
+	// it was taken, and an admin has to approve the device too
+	SidecarWaitingCodeAdmin = "admin"
+	// the device is in: enter the code once more to finish
+	SidecarWaitingCodeAgain = "again"
+	// another device stopped it
+	SidecarWaitingCodeStopped = "stopped"
+	// the code, or who administers the network, changed meanwhile, or it ran out
+	SidecarWaitingCodeEnded = "ended"
+	// what the server shows is not the network this code was made in, so the device does nothing more
+	SidecarWaitingCodeOtherNetwork = "other_network"
+)
+
+// Why an entered code changed nothing (SidecarWaitingSnapshot.ErrorId).
+const (
+	// not 12 words of the list
+	SidecarWaitingErrorWords = "words"
+	// 12 words of the list that are no code: one is wrong, or two are swapped
+	SidecarWaitingErrorChecksum = "checksum"
+	// a code that isn't this person's active one
+	SidecarWaitingErrorNotActive = "not_active"
+	// the code that was entered first is the one to finish with
+	SidecarWaitingErrorOtherCode = "other_code"
+	SidecarWaitingErrorRefused   = "refused"
+	SidecarWaitingErrorOffline   = "offline"
+	SidecarWaitingErrorFailed    = "failed"
+)
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarWaitingViewListener interface {
+	WaitingChanged()
+}
+
+// The page as it is now.
+type SidecarWaitingSnapshot struct {
+	Version int64 `json:"version"`
+	// a SidecarWaiting* state, who, code and error, each "" where none applies
+	StateId string `json:"state_id"`
+	ById    string `json:"by_id"`
+	CodeId  string `json:"code_id"`
+	ErrorId string `json:"error_id"`
+	// the place, from 1, of the first word that isn't on the list; 0 for none
+	CodeWordPosition int `json:"code_word_position"`
+	// the phone has no network: it goes on by itself
+	Offline bool `json:"offline"`
+	// 60 digits in three lines, the same as the other device shows; "" while there is none to compare
+	SafetyNumber string `json:"safety_number"`
+	// what a person types on a computer with ur to let this device in, "" while there is no number
+	UrCommand string `json:"ur_command"`
+	// the person's recovery code can be entered now
+	CanEnterCode bool `json:"can_enter_code"`
+	// how long after the entry it counts, 0 for at once
+	CodeWaitHours int `json:"code_wait_hours"`
+	// the code alone isn't enough: an admin has to approve the device too
+	CodeNeedsAdmin bool `json:"code_needs_admin"`
+	// grows when an entry was used up: the page empties its field then. A typing mistake uses none, and stays to be corrected
+	CodesUsed int `json:"codes_used"`
+	// when a code that was taken counts, 0 while that isn't known
+	CodeAtMillis int64 `json:"code_at_millis"`
+}
+
+// What the core says now.
+type sidecarWaitingRead struct {
+	waiting      sidecar.SidecarWaiting
+	safetyNumber string
+	sidecarId    string
+}
+
+// Where the page's calls go. Safe for concurrent use.
+type sidecarWaitingSource interface {
+	// from memory and the keychain
+	read() (*sidecarWaitingRead, error)
+	follow(ctx context.Context, changed func())
+	askLog()
+	// posts what this device signed and api hasn't answered for
+	postAgain(ctx context.Context)
+	// one try with the 12 words, which it doesn't keep
+	enterCode(ctx context.Context, words *sidecarTeamSecret) (*sidecar.SidecarRecovery, error)
+}
+
+type sidecarWaitingState struct {
+	offline bool
+	// nil before the first answer that says anything
+	read *sidecarWaitingRead
+
+	trying  bool
+	failure string
+	// see SidecarWaitingSnapshot
+	wordPosition int
+	codesUsed    int
+}
+
+// The controller. Safe for concurrent use.
+type SidecarWaitingViewController struct {
+	*sidecarView[sidecarWaitingState]
+	source   sidecarWaitingSource
+	settings *sidecarWaitingSettings
+
+	// the goroutine's own
+	turns sidecarViewAsks
+	sends sidecarViewSends
+}
+
+type sidecarWaitingSettings struct {
+	// How often a page that is shown asks the log.
+	AskInterval time.Duration
+	// How long one entry of the code goes on until the device has its keys, and how often it looks.
+	TryTimeout  time.Duration
+	TryInterval time.Duration
+}
+
+func defaultSidecarWaitingSettings() *sidecarWaitingSettings {
+	return &sidecarWaitingSettings{AskInterval: 10 * time.Second, TryTimeout: time.Minute, TryInterval: 2 * time.Second}
+}
+
+func newSidecarWaitingViewController(ctx context.Context, source sidecarWaitingSource, member sidecarViewMember, settings *sidecarWaitingSettings) *SidecarWaitingViewController {
+	self := &SidecarWaitingViewController{source: source, settings: settings}
+	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarWaitingState{}, sidecarViewHooks[sidecarWaitingState]{
+		member: member,
+		start: func() {
+			followCtx, cancel := context.WithCancel(self.ctx)
+			self.keep(newSub(cancel))
+			self.source.follow(followCtx, func() { self.do(self.read) })
+			self.read()
+			self.ask()
+		},
+	})
+	return self
+}
+
+// Listens for changes of the snapshot, until the answer closes.
+func (self *SidecarWaitingViewController) AddListener(listener SidecarWaitingViewListener) Sub {
+	return self.listen(listener.WaitingChanged)
+}
+
+// Whether the phone has no network at all, as the OS says it.
+func (self *SidecarWaitingViewController) SetOffline(offline bool) {
+	self.do(func() {
+		returned := self.current().offline && !offline
+		self.change(func(state *sidecarWaitingState) { state.offline = offline })
+		if returned {
+			self.ask()
+		}
+	})
+}
+
+// Takes over what the core says. An answer that says nothing leaves what the page knew.
+func (self *SidecarWaitingViewController) read() {
+	if !self.checkMember() {
+		return
+	}
+	read, err := self.source.read()
+	if err != nil || read.waiting.State == sidecar.SidecarWaitUnknown {
+		return
+	}
+	self.change(func(state *sidecarWaitingState) { state.read = read })
+}
+
+// Asks the log now, and again while the page is shown.
+func (self *SidecarWaitingViewController) ask() {
+	sent := self.current().codeId() == SidecarWaitingCodeSent
+	self.source.askLog()
+	sidecarViewAsk(self.sidecarView, &self.turns, func(ctx context.Context) (bool, error) {
+		if sent {
+			self.source.postAgain(ctx)
+		}
+		return true, sidecarViewWait(ctx, self.settings.AskInterval)
+	}, func(bool, error) {
+		self.read()
+		self.ask()
+	})
+}
+
+// Tries the 12 words the person typed, in any case and apart by any space. words is copied: clear it after the call.
+func (self *SidecarWaitingViewController) EnterCode(words []byte) {
+	secret := newSidecarTeamSecret(append([]byte{}, words...))
+	self.do(func() {
+		if self.stopped || !self.current().canEnterCode() {
+			secret.clear()
+			return
+		}
+		self.change(func(state *sidecarWaitingState) { state.trying, state.failure, state.wordPosition = true, "", 0 })
+		// the page's end, which a send outlives
+		context.AfterFunc(self.ctx, secret.clear)
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (struct{}, error) {
+			defer secret.clear()
+			return struct{}{}, self.try(ctx, secret)
+		}, func(_ struct{}, err error) {
+			secret.clear()
+			self.change(func(state *sidecarWaitingState) {
+				state.trying, state.failure = false, sidecarWaitingFailureOf(err)
+				if wordError := (*sidecar.RecoveryCodeWordError)(nil); errors.As(err, &wordError) {
+					state.wordPosition = wordError.Position
+				}
+				if state.failure != SidecarWaitingErrorWords && state.failure != SidecarWaitingErrorChecksum {
+					state.codesUsed += 1
+				}
+			})
+			self.read()
+		})
+	})
+}
+
+// One entry of the code, until it waits for something else than the log or this device's keys, or the page closes. A call
+// that is cut leaves nothing half done: the core keeps what it signed before it posts it.
+func (self *SidecarWaitingViewController) try(ctx context.Context, secret *sidecarTeamSecret) error {
+	ctx, cancel := context.WithTimeout(ctx, self.settings.TryTimeout)
+	defer cancel()
+	defer context.AfterFunc(self.ctx, cancel)()
+	taken := false
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		recovery, err := self.source.enterCode(ctx, secret)
+		switch {
+		case taken && err != nil:
+			// the page reads where the taken code stands
+			return nil
+		case err != nil:
+			return err
+		case recovery.Phase == sidecar.SidecarRecoveryPending && recovery.Proposal, recovery.Phase == sidecar.SidecarRecoveryAnchored:
+			return nil
+		}
+		taken = true
+		if err := sidecarViewWait(ctx, self.settings.TryInterval); err != nil {
+			return nil
+		}
+	}
+}
+
+// The error's id, "" for none.
+func sidecarWaitingFailureOf(err error) string {
+	switch {
+	case err == nil, errors.Is(err, sidecar.ErrSidecarRecoveryAdmitted), errors.Is(err, sidecar.ErrSidecarRecoveryStopped):
+		// the page reads where the device stands
+		return ""
+	case errors.Is(err, sidecar.ErrRecoveryCodeWords):
+		return SidecarWaitingErrorWords
+	case errors.Is(err, sidecar.ErrRecoveryCodeChecksum):
+		return SidecarWaitingErrorChecksum
+	case errors.Is(err, sidecar.ErrSidecarRecoveryUnbound):
+		return SidecarWaitingErrorNotActive
+	case errors.Is(err, sidecar.ErrSidecarRecoveryOtherCode):
+		return SidecarWaitingErrorOtherCode
+	case errors.Is(err, sidecar.ErrSidecarRecoveryRefused), errors.Is(err, sidecar.ErrSidecarActRefused):
+		return SidecarWaitingErrorRefused
+	case errors.Is(err, sidecar.ErrSidecarRecoveryUnavailable), errors.Is(err, sidecar.ErrSidecarActNoAuthority),
+		errors.Is(err, sidecar.ErrSidecarNoIdentity), errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, errSidecarViewLeft):
+		return SidecarWaitingErrorFailed
+	}
+	return SidecarWaitingErrorOffline
+}
+
+// Who lets the device in, "" while that isn't known.
+func sidecarWaitingById(admission *sidecar.SidecarStartOverAdmission) string {
+	if admission == nil {
+		return ""
+	}
+	switch admission.By {
+	case sidecar.SidecarAdmitterDevice:
+		return SidecarWaitingByDevice
+	case sidecar.SidecarAdmitterAdmin:
+		return SidecarWaitingByAdmin
+	case sidecar.SidecarAdmitterCode:
+		return SidecarWaitingByCode
+	case sidecar.SidecarAdmitterNobody:
+		return SidecarWaitingByNobody
+	}
+	return ""
+}
+
+func (self *sidecarWaitingState) stateId() string {
+	if self.read == nil {
+		return SidecarWaitingReading
+	}
+	switch self.read.waiting.State {
+	case sidecar.SidecarWaitNoFirstDevice:
+		return SidecarWaitingNoFirstDevice
+	case sidecar.SidecarWaitWaiting:
+		return SidecarWaitingToBeLetIn
+	case sidecar.SidecarWaitAdmitted:
+		return SidecarWaitingLetIn
+	case sidecar.SidecarWaitRevoked:
+		return SidecarWaitingRemoved
+	}
+	return SidecarWaitingReading
+}
+
+func (self *sidecarWaitingState) codeId() string {
+	if self.trying {
+		return SidecarWaitingCodeTrying
+	}
+	if self.read == nil || self.read.waiting.Recovery == nil {
+		return ""
+	}
+	recovery, admission := self.read.waiting.Recovery, self.read.waiting.Admission
+	switch {
+	case recovery.Phase == sidecar.SidecarRecoveryStopped:
+		return SidecarWaitingCodeOtherNetwork
+	case recovery.Phase == sidecar.SidecarRecoveryAdmitted, self.read.waiting.State == sidecar.SidecarWaitAdmitted:
+		return SidecarWaitingCodeAgain
+	case recovery.Ended == sidecar.SidecarRecoveryVetoed:
+		return SidecarWaitingCodeStopped
+	case recovery.Ended != sidecar.SidecarRecoveryEndNone:
+		return SidecarWaitingCodeEnded
+	case recovery.ProposalKind == bridge.ProposalKind_PROPOSAL_KIND_RECOVERY_SCOPED, recovery.Proposal && admission != nil && admission.CodeNeeded:
+		return SidecarWaitingCodeAdmin
+	case !recovery.ActivatesAfter.IsZero():
+		return SidecarWaitingCodeCounts
+	}
+	return SidecarWaitingCodeSent
+}
+
+func (self *sidecarWaitingState) canEnterCode() bool {
+	switch self.codeId() {
+	case SidecarWaitingCodeAgain:
+		return true
+	case "", SidecarWaitingCodeStopped, SidecarWaitingCodeEnded:
+		admission := (*sidecar.SidecarStartOverAdmission)(nil)
+		if self.read != nil {
+			admission = self.read.waiting.Admission
+		}
+		return admission != nil && (admission.Code || admission.CodeNeeded)
+	}
+	return false
+}
+
+// The snapshot now. The page has no list, so it is always whole.
+func (self *SidecarWaitingViewController) GetSnapshot() *SidecarWaitingSnapshot {
+	state, version, _ := self.since(0)
+	snapshot := &SidecarWaitingSnapshot{
+		Version:          version,
+		StateId:          state.stateId(),
+		CodeId:           state.codeId(),
+		ErrorId:          state.failure,
+		CodeWordPosition: state.wordPosition,
+		Offline:          state.offline,
+		CanEnterCode:     state.canEnterCode(),
+		CodesUsed:        state.codesUsed,
+	}
+	if snapshot.StateId != SidecarWaitingToBeLetIn {
+		return snapshot
+	}
+	if snapshot.SafetyNumber = sidecarSafetyNumberLines(state.read.safetyNumber); snapshot.SafetyNumber != "" {
+		snapshot.UrCommand = "ur approve device " + state.read.sidecarId
+	}
+	snapshot.ById = sidecarWaitingById(state.read.waiting.Admission)
+	if admission := state.read.waiting.Admission; admission != nil {
+		snapshot.CodeWaitHours, snapshot.CodeNeedsAdmin = int(admission.CodeWait/time.Hour), admission.CodeNeeded
+	}
+	if snapshot.CodeId == SidecarWaitingCodeCounts {
+		snapshot.CodeAtMillis = state.read.waiting.Recovery.ActivatesAfter.UnixMilli()
+	}
+	return snapshot
+}
+
+// The page's calls on this device's own core.
+type sidecarWaitingCoreSource struct {
+	owner *Sidecar
+}
+
+func (self *sidecarWaitingCoreSource) core() (*sidecar.Sidecar, error) {
+	local, _ := self.owner.backends()
+	if local == nil {
+		return nil, sidecar.ErrSidecarClosed
+	}
+	return local, nil
+}
+
+func (self *sidecarWaitingCoreSource) read() (*sidecarWaitingRead, error) {
+	local, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	read := &sidecarWaitingRead{waiting: local.Waiting()}
+	if read.waiting.State == sidecar.SidecarWaitWaiting {
+		// without a number there is nothing to compare, and the page says so
+		read.safetyNumber, _ = local.SafetyNumber()
+		if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
+			read.sidecarId = sidecarId.String()
+		}
+	}
+	return read, nil
+}
+
+func (self *sidecarWaitingCoreSource) follow(ctx context.Context, changed func()) {
+	if self.owner.events != nil {
+		context.AfterFunc(ctx, self.owner.events.addListener(sidecarWaitingHears(changed)))
+	}
+}
+
+func (self *sidecarWaitingCoreSource) askLog() {
+	if local, err := self.core(); err == nil {
+		local.AskNetworkLog()
+	}
+}
+
+func (self *sidecarWaitingCoreSource) postAgain(ctx context.Context) {
+	local, err := self.core()
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarWaitingTryTimeout)
+	defer cancel()
+	// the page reads what came of it, and its next ask tries again
+	_ = local.PostPendingStatements(ctx)
+}
+
+func (self *sidecarWaitingCoreSource) enterCode(ctx context.Context, words *sidecarTeamSecret) (*sidecar.SidecarRecovery, error) {
+	local, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	var code *sidecar.RecoveryCode
+	words.use(func(value []byte) { code, err = sidecar.ParseRecoveryCodeBytes(value) })
+	if err != nil {
+		return nil, err
+	}
+	defer code.Erase()
+	ctx, cancel := context.WithTimeout(ctx, sidecarWaitingTryTimeout)
+	defer cancel()
+	return local.RecoverWithCode(ctx, code, sidecar.SidecarActConfirmed)
+}
+
+// One call to the core, whose requests can hang.
+const sidecarWaitingTryTimeout = 30 * time.Second
+
+// The core's word that this device stands elsewhere.
+type sidecarWaitingHears func()
+
+// See SidecarEventListener.
+func (self sidecarWaitingHears) SidecarEventReceived(event *SidecarEvent) {
+	if event == nil {
+		return
+	}
+	switch event.Kind {
+	case string(sidecar.SidecarEventWaiting), string(sidecar.SidecarEventState), string(sidecar.SidecarEventNetworkStart):
+		self()
+	}
+}

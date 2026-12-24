@@ -55,6 +55,9 @@ const (
 	// no device started the person's network yet: OpenSetUpViewController's page does, and nothing else runs before it.
 	// ReasonId is SidecarNetworkStartAsked while this device is starting it
 	SidecarAppHostSetUp = "set_up"
+	// the network runs, and another device, or the person's recovery code, has to let this one in:
+	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known
+	SidecarAppHostWaiting = "waiting"
 	// it can't run here: ReasonId
 	SidecarAppHostUnavailable = "unavailable"
 )
@@ -221,6 +224,9 @@ type sidecarAppCore struct {
 	memberId string
 	// where it stands with its network's first record, a SidecarNetworkStart* value or ""
 	start string
+	// it isn't in its network yet, or needs the recovery code once more to be, and who lets it in: a SidecarWaitingBy* value
+	waiting   bool
+	waitingBy string
 }
 
 // Whether what is here is for account's person: theirs, or nothing at all. known is false while the core can't tell yet.
@@ -1323,6 +1329,8 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		return SidecarAppHostSetUp, "", ""
 	case start == SidecarNetworkStartAsked:
 		return SidecarAppHostSetUp, SidecarNetworkStartAsked, ""
+	case session.core.waiting:
+		return SidecarAppHostWaiting, session.core.waitingBy, ""
 	}
 	switch session.core.stateId {
 	case SidecarAppHostLocked:

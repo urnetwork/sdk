@@ -193,6 +193,7 @@ type sidecarAppLocal struct {
 
 func (self *sidecarAppLocal) core() sidecarAppCore {
 	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason(), start: self.owner.GetNetworkStart()}
+	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
 	if sidecarId := self.owner.GetSidecarId(); sidecarId != nil {
 		core.sidecarId = sidecarId.String()
 	}
@@ -267,7 +268,7 @@ func (self *sidecarAppEvents) SidecarEventReceived(event *SidecarEvent) {
 		return
 	}
 	switch event.Kind {
-	case string(sidecar.SidecarEventState), string(sidecar.SidecarEventNetworkStart):
+	case string(sidecar.SidecarEventState), string(sidecar.SidecarEventNetworkStart), string(sidecar.SidecarEventWaiting):
 		self.changed()
 	}
 }

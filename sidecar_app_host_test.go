@@ -1559,6 +1559,31 @@ func TestSidecarAppHostSetsUpTheNetwork(t *testing.T) {
 	})
 }
 
+// A network that runs and this device isn't in: the page that waits is offered, and no screen acts until it is let in.
+func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		core := newTestAppCore(testAppMemberId, "offline", "")
+		core.parentClientId, core.waiting = testAppClientId, true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting")
+		snapshot := host.GetSnapshot()
+		if snapshot.Runs || snapshot.Shows || snapshot.Forgets || snapshot.CanRetry || host.app() == nil {
+			t.Fatalf("a device that waits shows %+v", *snapshot)
+		}
+		core.waitingBy = SidecarWaitingByAdmin
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "waiting admin")
+		// nobody started the network after all
+		core.start = SidecarNetworkStartAbsent
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "set_up")
+		core.start, core.waiting, core.stateId = "", false, "online"
+		role.saysAll(core)
+		connect.AssertEqual(t, host.state(), "online")
+	})
+}
+
 // A return that was refused leaves the device as it runs, and is asked again as the person comes back.
 func TestSidecarAppHostAsksAgainForItsOwnClient(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
