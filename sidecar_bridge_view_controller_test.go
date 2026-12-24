@@ -523,7 +523,7 @@ func TestSidecarBridgeEndpointsByFilterAndSearch(t *testing.T) {
 		view.OpenEndpoints("")
 		view.SetQuery(" POSTGRES ")
 		sidecarViewSettle()
-		if row := view.endpoint(5432); len(view.endpoints.rows) != 1 || !row.CanAskAccess || view.GetSnapshot().Query != " POSTGRES " {
+		if row := view.endpoint(5432); len(view.endpoints.rows) != 1 || !row.CanAskAccess || view.GetSnapshot().Query != " POSTGRES " || view.GetSnapshot().DevicesQuery != "" {
 			t.Fatalf("the search shows %s", view.shownEndpoints())
 		}
 		view.SetQuery("no such thing")
@@ -1121,6 +1121,28 @@ func TestSidecarBridgeRuleForThoseWhoMayNotAdd(t *testing.T) {
 		sidecarViewSettle()
 		if rule := view.GetSnapshot().Rule; rule.CanAdd || rule.UnplannedId != "no_document" || rule.Read.State != SidecarReadContent {
 			t.Fatalf("planned as %+v", rule)
+		}
+	})
+}
+
+// The devices are searched while one of them is open, for an app that shows both, and each list keeps its own search.
+func TestSidecarBridgeSearchesTheDevicesBesideAnOpenOne(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		view := openTestBridgeView(t, ownerCtx, newTestBridgeSource(testBridgeList(testBridgeOwn("", testBridgeEntry("socket", 80, `,"badge":"listed"`)),
+			`{"sidecar":"server","name":"server","whose":"tagged","online":true,"entries":[]}`)))
+		view.OpenDevice(testBridgeDeviceId)
+		view.SetQuery("80")
+		sidecarViewSettle()
+		view.SetDevicesQuery("serv")
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if view.shownDevices() != "server:ok" || view.shownEndpoints() != "services:device-0000:socket:80" || snapshot.DevicesQuery != "serv" || snapshot.Query != "80" {
+			t.Fatalf("shown as %s and %s, searched for %q and %q", view.shownDevices(), view.shownEndpoints(), snapshot.DevicesQuery, snapshot.Query)
+		}
+		view.CloseEndpoints()
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Query != "serv" {
+			t.Fatalf("the devices are searched for %q", snapshot.Query)
 		}
 	})
 }

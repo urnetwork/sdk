@@ -161,7 +161,7 @@ func sidecarHostClassOf(name string) (*sidecarHostClass, error) {
 }
 
 // Applies settings' host class to coreSettings, the core's, and answers the class: its budget, unless the app set its
-// own.
+// own, and the text of runs kept on disk, where the app keeps less.
 func applySidecarHostClass(settings *SidecarSettings, coreSettings *sidecar.SidecarSettings) (*sidecarHostClass, error) {
 	hostClass, err := sidecarHostClassOf(settings.HostClass)
 	if err != nil {
@@ -170,6 +170,9 @@ func applySidecarHostClass(settings *SidecarSettings, coreSettings *sidecar.Side
 	coreSettings.MemoryBudgetByteCount = hostClass.memoryBudgetByteCount
 	if 0 < settings.MemoryBudgetByteCount {
 		coreSettings.MemoryBudgetByteCount = settings.MemoryBudgetByteCount
+	}
+	if 0 < settings.SessionCopyByteCount && coreSettings.Session != nil {
+		coreSettings.Session.LocalCopyByteCount = min(coreSettings.Session.LocalCopyByteCount, settings.SessionCopyByteCount)
 	}
 	if hostClass.appHostStorage {
 		if coreSettings.Storage == nil {

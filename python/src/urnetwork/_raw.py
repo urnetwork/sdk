@@ -3852,6 +3852,8 @@ def bind(lib):
     lib.urnet_sidecar_open_disclosures_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_file_editor_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_file_editor_view_controller.restype = c_uint64
+    lib.urnet_sidecar_open_harness_thread_view_controller.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, c_char_p]
+    lib.urnet_sidecar_open_harness_thread_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_harnesses_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_harnesses_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_human_input_view_controller.argtypes = [c_uint64]
@@ -5162,6 +5164,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_launch.restype = c_void_p
     lib.urnet_sidecar_harness_manage.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_manage.restype = c_bool
+    lib.urnet_sidecar_harness_manage_for_member.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_manage_for_member.restype = c_bool
     lib.urnet_sidecar_harness_memory.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_memory.restype = c_void_p
     lib.urnet_sidecar_harness_mentors.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -8606,6 +8610,8 @@ def bind(lib):
     lib.urnet_new_referral_code_entry.restype = c_uint64
     lib.urnet_new_route_locally_override.argtypes = [c_char_p, c_char_p]
     lib.urnet_new_route_locally_override.restype = c_void_p
+    lib.urnet_new_sidecar_connected_apps_view_controller.argtypes = [c_uint64]
+    lib.urnet_new_sidecar_connected_apps_view_controller.restype = c_uint64
     lib.urnet_new_sidecar_local.argtypes = [c_uint64, urnet_sidecar_key_store_delete_secret_cb, urnet_sidecar_key_store_get_secret_cb, urnet_sidecar_key_store_put_secret_cb, c_void_p, urnet_sidecar_presence_signer_get_attestation_cb, urnet_sidecar_presence_signer_sign_with_presence_cb, c_void_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_new_sidecar_local.restype = c_uint64
     lib.urnet_new_sidecar_private_inputs.argtypes = []

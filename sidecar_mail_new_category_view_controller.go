@@ -207,7 +207,7 @@ func (self *SidecarNewCategoryViewController) GetSnapshotSince(version int64) *S
 		Query:     now.query,
 	}
 	if now.book != nil {
-		snapshot.Receiver = now.book.place.receiverOf()
+		snapshot.Receiver = now.book.place.receiverOf(nil)
 		snapshot.VaultErrorId = now.book.unavailable[sidecarDeskPartVault]
 		snapshot.SecretsBlocked = now.book.secretsBlocked
 		snapshot.Coverage = now.book.coverage

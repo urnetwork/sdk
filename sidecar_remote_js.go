@@ -101,6 +101,9 @@ func newSidecarRemoteJs(ctx context.Context, port js.Value, presenceSigner Sidec
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
 	}
+	if settings.SessionCopyByteCount < 0 {
+		return nil, errors.New("a sidecar's limit for the text of runs must not be negative")
+	}
 	for _, name := range []string{"postMessage", "disconnect"} {
 		if port.Type() != js.TypeObject || port.Get(name).Type() != js.TypeFunction {
 			return nil, errors.New("a remote sidecar on js needs a port to ur native-host")

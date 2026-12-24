@@ -175,3 +175,14 @@ func TestReviewSaysThatTheVaultIsNotMadeYet(t *testing.T) {
 	connect.AssertEqual(t, SidecarReviewProblemNotAllowed, sidecarReviewProblem(
 		&sidecarReadError{state: SidecarReadNotAllowed, cause: sidecar.ErrRecordVaultNotReady}, SidecarReviewProblemRefused))
 }
+
+// A Sidecar's views have both from its ctx: the keychain they open again, and what tells why the storage fails.
+func TestSidecarsContextHasTheKeychainAndTheStoragesReason(t *testing.T) {
+	owner := newTestSidecarWorld(t).open(t)
+	if sidecarViewUserOf(owner.ctx) == nil {
+		t.Error("no keychain is in the Sidecar's ctx")
+	}
+	if tells, _ := owner.ctx.Value(sidecarViewFailureKey{}).(func(err error) error); tells == nil {
+		t.Error("nothing in the Sidecar's ctx tells why the storage fails")
+	}
+}

@@ -432,8 +432,8 @@ func TestMailMessageOffersOnlyWhatIsThePersons(t *testing.T) {
 				t.Errorf("%s: it offers to block %t, and %+v", vector.name, now.Message.CanBlockSender, now.Unsubscribe)
 			}
 			message.act(message.Unsubscribe)
-			if vector.offered != (len(box.unsubscribes) == 1) {
-				t.Errorf("%s: it asked for %v", vector.name, box.unsubscribes)
+			if vector.offered != (len(testMailHeld(box, &box.unsubscribes)) == 1) {
+				t.Errorf("%s: it asked for %v", vector.name, testMailHeld(box, &box.unsubscribes))
 			}
 		})
 	}
@@ -489,14 +489,14 @@ func TestMailMessageUnsubscribes(t *testing.T) {
 			message = newTestMailMessageOn(t, ownerCtx, box, desk)
 			defer message.Close()
 			now := message.act(message.show(2), message.Start).Unsubscribe
-			if now.State != vector.state || now.ErrorId != vector.errorId || now.CanSend != vector.again || len(box.unsubscribes) != 1 {
-				t.Errorf("after %q, %v it is %+v, asked %v", vector.answer, vector.err, now, box.unsubscribes)
+			if now.State != vector.state || now.ErrorId != vector.errorId || now.CanSend != vector.again || len(testMailHeld(box, &box.unsubscribes)) != 1 {
+				t.Errorf("after %q, %v it is %+v, asked %v", vector.answer, vector.err, now, testMailHeld(box, &box.unsubscribes))
 			}
 			if vector.state == SidecarMailUnsubscribeWaiting != (now.ApprovalId == approvalId) {
 				t.Errorf("it waits for %q", now.ApprovalId)
 			}
 			message.act(message.Unsubscribe)
-			if asked := len(box.unsubscribes); (asked == 2) != vector.again {
+			if asked := len(testMailHeld(box, &box.unsubscribes)); (asked == 2) != vector.again {
 				t.Errorf("after %s it was asked %d times", vector.state, asked)
 			}
 			// another message's is its own
@@ -697,8 +697,8 @@ func TestMailMessageCostsNoMoreWithALongText(t *testing.T) {
 			message := newTestMailMessage(t, ownerCtx, box)
 			defer message.Close()
 			message.act(message.show(testMailPerfCount-1), message.Start)
-			if reads := box.takeMessageReads(); len(reads) != 1 || box.bookReads != 1 {
-				t.Errorf("it opens with %d reads, and %d of the book", len(reads), box.bookReads)
+			if reads := box.takeMessageReads(); len(reads) != 1 || testMailHeld(box, &box.bookReads) != 1 {
+				t.Errorf("it opens with %d reads, and %d of the book", len(reads), testMailHeld(box, &box.bookReads))
 			}
 			if message.text() != text {
 				t.Error("its text is not whole")

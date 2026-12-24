@@ -230,6 +230,8 @@ type sidecarSharedList[S any, R any] struct {
 	newestDrops int
 
 	opened bool
+	// where sidecarListLoadOpen reads from, toward newer rows; none for the newest page
+	openFrom R
 	// the person is at the newest end, so the oldest rows make room
 	atNewest    bool
 	rowVersion  int64
@@ -281,7 +283,22 @@ func (self *sidecarSharedList[S, R]) open() {
 // until it is read.
 func (self *sidecarSharedList[S, R]) openNewest() {
 	self.opened = true
+	self.openTheNewest(true)
+}
+
+func (self *sidecarSharedList[S, R]) openTheNewest(asked bool) {
+	var newest R
+	self.openFrom = newest
 	self.atNewest = true
+	self.start(sidecarListLoadOpen, asked)
+}
+
+// Goes to place, from wherever the window is: the rows from it on toward the newest, those before it left to be read. It need
+// not be a row the source has: what comes after it counts. The rows shown stay until it is read.
+func (self *sidecarSharedList[S, R]) openAt(place R) {
+	self.opened = true
+	self.openFrom = place
+	self.atNewest = false
 	self.start(sidecarListLoadOpen, true)
 }
 
@@ -397,6 +414,10 @@ func (self *sidecarSharedList[S, R]) requestOf(load sidecarListLoad) *sidecarSha
 		rowCount: self.settings.PageRowCount,
 	}
 	switch load {
+	case sidecarListLoadOpen:
+		if !sidecarNoRow(self.openFrom) {
+			request.from, request.inclusive, request.older = self.openFrom, true, false
+		}
 	case sidecarListLoadOlder:
 		request.from = oldest
 	case sidecarListLoadNewer:
@@ -451,6 +472,10 @@ func (self *sidecarSharedList[S, R]) answered(
 			sidecarReadAnswered(state, self.readOf, self.answeredAt, func() bool {
 				setFacts(state)
 				self.replaceRows(window, request, page)
+				if load == sidecarListLoadOpen && !request.older {
+					// nothing was asked of the rows before the place it opened at
+					window.hasOlder = true
+				}
 				self.applySaid(window, saidRows)
 				return window.empty()
 			})
@@ -472,7 +497,7 @@ func (self *sidecarSharedList[S, R]) answered(
 		self.view.forgetState()
 	} else if self.refreshNext {
 		self.refresh(false)
-	} else if err == nil && (load != sidecarListLoadOpen || 0 < len(page.rows)) {
+	} else if err == nil && (load != sidecarListLoadOpen || !request.older || 0 < len(page.rows)) {
 		// a source whose newest page has no row and says there is more is not
 		// asked for ever
 		self.openIfGone()
@@ -710,8 +735,7 @@ func (self *sidecarSharedList[S, R]) remove(keys ...string) {
 func (self *sidecarSharedList[S, R]) openIfGone() {
 	window := self.window()
 	if len(window.rows) == 0 && !window.empty() && self.loading() == sidecarListLoadNone {
-		self.atNewest = true
-		self.start(sidecarListLoadOpen, false)
+		self.openTheNewest(false)
 	}
 }
 

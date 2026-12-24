@@ -350,7 +350,7 @@ func newSidecarLocal(
 		socketsSettings = defaultSidecarSocketsSettings()
 	}
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                sidecarViewUseContext(cancelCtx, local),
 		cancel:             cancel,
 		networkSpace:       networkSpace,
 		settings:           settings,
@@ -372,7 +372,7 @@ func newSidecarLocal(
 		supportLog:         supportLog,
 	}
 	self.deviceNames = newSidecarDeviceNameStore(self)
-	self.ctx = withSidecarStorageFailure(cancelCtx, local, self.deviceNames.nameOf)
+	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	ready := false
 	defer func() {
@@ -525,6 +525,7 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 		InitiallyPaused:            settings.InitiallyPaused,
 		Components:                 NewStringList(),
 		MemoryBudgetByteCount:      settings.MemoryBudgetByteCount,
+		SessionCopyByteCount:       settings.SessionCopyByteCount,
 		HostClass:                  settings.HostClass,
 		DaemonSocketDir:            settings.DaemonSocketDir,
 	}
@@ -553,6 +554,9 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 	}
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
+	}
+	if settings.SessionCopyByteCount < 0 {
+		return nil, errors.New("a sidecar's limit for the text of runs must not be negative")
 	}
 	if settings.Components != nil {
 		for _, name := range settings.Components.getAll() {

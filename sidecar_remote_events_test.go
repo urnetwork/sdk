@@ -298,6 +298,8 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 			field.SetInt(int64(100 + i))
 		case reflect.Uint64:
 			field.SetUint(uint64(200 + i))
+		case reflect.Bool:
+			field.SetBool(true)
 		case reflect.Uint32:
 			// a set of bits, such as AuthFeatures, each value one the event names
 			field.SetUint(uint64(1 + i%8))
@@ -341,7 +343,8 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 	event.Kind = kind
 	event.Generation = generation
 	if kind == sidecar.SidecarEventState {
-		event.State, event.Reason = sidecar.SidecarStateOnline, ""
+		// one the idle time locked reaches no listener (TestAnIdleLockedDaemonReadsAsOffline)
+		event.State, event.Reason, event.IdleLocked = sidecar.SidecarStateOnline, "", false
 	}
 	return event
 }
@@ -367,6 +370,10 @@ func testBoundEventJson(t *testing.T, event *SidecarEvent) string {
 // Every event kind the daemon's core raises reaches a remote-mode listener, in the order raised, as the bound event
 // the local backend's listener would get for it; and the js leg's conversion of the daemon's own answer is the same.
 func TestRemoteEventsReachTheListenerInOrder(t *testing.T) {
+	// every kind the core declares, read from its source, so a kind another track adds is raised here the day it
+	// lands (a hand list here once lacked mail_receiver_alarm). Read before the test's time runs: the source is some
+	// hundred files, a minute and more from a cold disk
+	kinds := testSidecarEventKinds(t)
 	socketPath := testRemoteSocketPath(t)
 	source := newTestEventsSource()
 	startTestEventsDaemon(t, socketPath, source, 1, nil)
@@ -390,10 +397,8 @@ func TestRemoteEventsReachTheListenerInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// every kind the core declares, read from its source, so a kind another track adds is raised here the day it
-	// lands (a hand list here once lacked mail_receiver_alarm)
 	raised := []sidecar.SidecarEvent{}
-	for _, kind := range testSidecarEventKinds(t) {
+	for _, kind := range kinds {
 		event := testFullCoreEvent(t, sidecar.SidecarEventKind(kind), 1)
 		raised = append(raised, event)
 		source.raise(event)

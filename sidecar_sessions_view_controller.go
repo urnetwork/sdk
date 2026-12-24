@@ -268,6 +268,12 @@ type SidecarSessionJoin struct {
 	DeviceName string `json:"device_name"`
 	// a SidecarSessionJoin* value
 	State string `json:"state"`
+	// why no link was opened, "" for a link that ended: a SidecarUnlock* or SidecarHarnessDeniedBy* value,
+	// SidecarErrorUnsupported from an older ur, or SidecarReadNotAllowed for a ur of another member's
+	ErrorId string `json:"error_id"`
+	// its files can be opened on its own device alone: an app attached to ur daemon says so, and offers no file, change or
+	// editor of it
+	FilesElsewhere bool `json:"files_elsewhere"`
 	// a prompt is on its way
 	Sending bool `json:"sending"`
 	// how many prompts arrived: the composer clears when it rises
@@ -334,6 +340,10 @@ type SidecarSessionsSnapshot struct {
 	// nil when none is open
 	Switching *SidecarSessionSwitch `json:"switching"`
 
+	// why no session that another device runs can be joined from here, "" for no such reason: a SidecarHarnessDeniedBy*
+	// value, SidecarUnlockUnsupported, or SidecarErrorUnsupported for an older ur. Their rows then offer nothing
+	// (SidecarSessionActionUnavailable), and a screen says this in words
+	JoinDeniedBy string `json:"join_denied_by"`
 	// nil when none is joined
 	Join      *SidecarSessionJoin        `json:"join"`
 	JoinList  *SidecarListWindow         `json:"join_list"`
@@ -353,7 +363,9 @@ type SidecarSessionsListener interface {
 type sidecarSessionsRead struct {
 	deviceId    string
 	deviceNames map[string]string
-	runs        []sidecarSessionRun
+	// see SidecarSessionsSnapshot
+	joinDeniedBy string
+	runs         []sidecarSessionRun
 	// the history could not be read, and the agents could
 	runsErr error
 	agents  []sidecarSessionAgent
@@ -395,6 +407,8 @@ type sidecarSessionsSource interface {
 	continueRun(ctx context.Context, runId string, model string) (agentId string, err error)
 	// links to the device that runs it. Its messages come to receive until close, and nil when the link ends
 	join(ctx context.Context, deviceId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error)
+	// whether the files of a joined session can be opened on its own device alone
+	joinedFilesElsewhere() bool
 }
 
 // One message of a joined session, whole.
@@ -422,6 +436,8 @@ type sidecarSessionsState struct {
 	devices      *SidecarSessionDeviceList
 	sessionCount int
 	deviceId     string
+	// see SidecarSessionsSnapshot
+	joinDeniedBy string
 
 	query  string
 	search string
@@ -445,6 +461,8 @@ type sidecarSessionsShown struct {
 	devices *SidecarSessionDeviceList
 	// before the words and the device narrow them
 	sessionCount int
+	// see SidecarSessionsSnapshot
+	joinDeniedBy string
 }
 
 // The pages of the rows, read from memory.
@@ -612,6 +630,7 @@ func newSidecarSessionsViewController(ctx context.Context, source sidecarSession
 			state.groups = shown.groups
 			state.devices = shown.devices
 			state.sessionCount = shown.sessionCount
+			state.joinDeniedBy = shown.joinDeniedBy
 			state.read.empty = shown.sessionCount == 0
 		},
 	})
@@ -654,8 +673,9 @@ func (self *SidecarSessionsViewController) GetSnapshotSince(version int64) *Side
 		Search:       now.search,
 		CanRetrySearch: now.search == SidecarSessionSearchFailed || now.search == SidecarSessionSearchPartial ||
 			now.search == SidecarSessionSearchUnavailable,
-		JoinRows:    NewSidecarSessionJoinRowList(),
-		OpenAgentId: now.openAgentId,
+		JoinDeniedBy: now.joinDeniedBy,
+		JoinRows:     NewSidecarSessionJoinRowList(),
+		OpenAgentId:  now.openAgentId,
 	}
 	if now.read.answered && !now.listRead.answered {
 		// the sessions were read, and their first page is on its way
@@ -981,6 +1001,7 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 			self.agentReads.drop()
 			self.scope.deviceId = read.deviceId
 			self.scope.deviceNames = read.deviceNames
+			self.scope.joinDeniedBy = read.joinDeniedBy
 			self.scope.agents = read.agents
 			err = read.runsErr
 		} else {
@@ -1013,6 +1034,7 @@ func (self *SidecarSessionsViewController) readFailed(err error) {
 			state.groups = NewSidecarSessionGroupList()
 			state.devices = NewSidecarSessionDeviceList()
 			state.sessionCount = 0
+			state.joinDeniedBy = ""
 		}
 	})
 	if hidden {
@@ -1046,6 +1068,7 @@ func (self *SidecarSessionsViewController) show(others bool) {
 		groups:       rows.groups(),
 		devices:      self.sessions.devices(),
 		sessionCount: self.sessions.count(),
+		joinDeniedBy: scope.joinDeniedBy,
 	})
 	if others {
 		self.list.openNewest()
@@ -1270,13 +1293,15 @@ func (self *SidecarSessionsViewController) openJoin(row *SidecarSessionRow) {
 	joined := &sidecarSessionJoined{}
 	joined.ctx, joined.cancel = context.WithCancel(self.ownerCtx)
 	self.joined = joined
+	filesElsewhere := self.source.joinedFilesElsewhere()
 	self.change(func(state *sidecarSessionsState) {
 		state.join = &SidecarSessionJoin{
-			Key:        row.Key,
-			Label:      row.Label,
-			DeviceId:   row.HolderDeviceId,
-			DeviceName: row.HolderName,
-			State:      SidecarSessionJoinConnecting,
+			Key:            row.Key,
+			Label:          row.Label,
+			DeviceId:       row.HolderDeviceId,
+			DeviceName:     row.HolderName,
+			State:          SidecarSessionJoinConnecting,
+			FilesElsewhere: filesElsewhere,
 		}
 	})
 	self.joinList.openNewest()
@@ -1294,6 +1319,9 @@ func (self *SidecarSessionsViewController) openJoin(row *SidecarSessionRow) {
 		case self.joined != joined:
 		case err != nil:
 			self.endJoin()
+			self.changeJoin(func(join *SidecarSessionJoin) {
+				join.ErrorId = sidecarErrorIdOf(err)
+			})
 		default:
 			self.changeJoin(func(join *SidecarSessionJoin) {
 				join.State = SidecarSessionJoinLive
