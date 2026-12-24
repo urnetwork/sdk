@@ -19,8 +19,13 @@ package sdk
 // to the core alone, and is never kept or logged. It stays while the screen is
 // behind another, so the way back from a message is to the same matches, and
 // Clear forgets it.
+//
+// On a device paired with the one that receives the mail, that one searches, over
+// the pairing, and no other device is asked. While it is away, what this device
+// kept of its mail is searched, and the snapshot says who is offline (Q-UI-82).
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -155,7 +160,8 @@ type SidecarMailSearchSnapshot struct {
 	// the places it can be narrowed to
 	ScopeList *SidecarListWindow          `json:"scope_list"`
 	Scopes    *SidecarMailSearchScopeList `json:"scopes"`
-	// the categories that match by their name or a site's, above the mail
+	// the categories that match by their name or a site's, above the mail, and the
+	// logins with no category: ShowCategory opens a row's Category
 	Categories *SidecarMailSearchScopeList `json:"categories"`
 
 	List    *SidecarListWindow    `json:"list"`
@@ -182,8 +188,9 @@ type SidecarMailSearchSnapshot struct {
 	// another device, and which
 	Remote   string `json:"remote"`
 	RemoteBy string `json:"remote_by"`
-	// the devices that would search older mail are away: one by name, "" where
-	// that is not known
+	// The devices that would search older mail are away, or the one that receives
+	// the mail of this paired device is, so only what this device kept is searched:
+	// one by name, "" where that is not known
 	IndexerOffline     bool   `json:"indexer_offline"`
 	IndexerOfflineName string `json:"indexer_offline_name"`
 	// the devices that read a message this one had as possible and found no match
@@ -197,8 +204,10 @@ type SidecarMailSearchSnapshot struct {
 // One search as the core is asked it.
 type sidecarDeskSearchQuery struct {
 	text string
-	// never empty
-	repoIds      []string
+	// empty only where it is paired: every repo of the member's mail
+	repoIds []string
+	// the device that receives the mail searches it, over the pairing
+	paired       bool
 	older        bool
 	sinceMillis  int64
 	allowMetered bool
@@ -231,6 +240,10 @@ type sidecarDeskSearchPage struct {
 	fallback       string
 	code           string
 	done           bool
+	// there may be more
+	limited bool
+	// the device that receives the mail is away: what this one kept was searched
+	kept bool
 }
 
 type sidecarMailSearchSource interface {
@@ -258,7 +271,7 @@ type sidecarMailSearchSettings struct {
 	LandingPageCount    int
 	LandingPageMaxCount int
 	LandingAge          time.Duration
-	// The categories shown above the mail: 3.
+	// The categories shown above the mail: 3, and as many logins with none.
 	CategoryMaxCount int
 	// From this many matches on they are grouped by inbox, and from the second no
 	// longer (DESIGN-UI.md, Size-adaptive display).
@@ -360,6 +373,9 @@ type sidecarMailSearch struct {
 	waiting    bool
 	full       bool
 	noticeTask sidecarMailTask
+	// it went to the paired device, which was online as far as the book said
+	paired         bool
+	receiverOnline bool
 }
 
 // Search. Its methods return at once and are safe for concurrent use.
@@ -787,7 +803,9 @@ func (self *SidecarMailSearchViewController) places(state *sidecarMailSearchStat
 		}
 	default:
 		places.limited = ownRepoId == "" || self.landings.unreadable || self.book.misses(sidecarDeskPartGroups)
-		if 0 < self.landings.pageCount || self.landings.failed {
+		// a paired device asks for all of its mail where it does not know the
+		// mailbox's own repo, rather than for the groups alone
+		if (0 < self.landings.pageCount || self.landings.failed) && (ownRepoId != "" || self.receiver() == nil) {
 			add(ownRepoId)
 			for _, group := range groups {
 				add(group.repoId)
@@ -800,12 +818,30 @@ func (self *SidecarMailSearchViewController) places(state *sidecarMailSearchStat
 	return places
 }
 
-// Searches again where the repos to search are others now.
+// The device that receives the mail, where this one is paired with it; nil for
+// none.
+func (self *SidecarMailSearchViewController) receiver() *sidecarDeskPlace {
+	if self.book == nil || self.book.place == nil || self.book.place.mode != sidecarDeskPlacePaired {
+		return nil
+	}
+	return self.book.place
+}
+
+// Whether anything can be searched: a paired device names no repo where it could
+// not read which one its mail lands in, and all of its mail is searched then.
+func (self *SidecarMailSearchViewController) searches(state *sidecarMailSearchState, places sidecarMailSearchPlaces) bool {
+	return 0 < len(places.repoIds) || self.receiver() != nil && self.landings.ended && state.scope == (sidecarMailSearchScope{})
+}
+
+// Searches again where the repos to search are others now, or the device that
+// receives the mail came or went.
 func (self *SidecarMailSearchViewController) searchPlaces() {
 	state := self.current()
 	if !self.typing && self.book != nil && strings.TrimSpace(state.text) != "" {
-		repoIds := self.places(state).repoIds
-		if self.active == nil && 0 < len(repoIds) && !self.interrupted || self.active != nil && !slices.Equal(self.active.repoIds, repoIds) {
+		places := self.places(state)
+		receiver := self.receiver()
+		if self.active == nil && self.searches(state, places) && !self.interrupted || self.active != nil && (!slices.Equal(self.active.repoIds, places.repoIds) ||
+			self.active.paired != (receiver != nil) || receiver != nil && self.active.receiverOnline != receiver.receiverOnline) {
 			self.startSearch(false)
 			return
 		}
@@ -831,7 +867,7 @@ func (self *SidecarMailSearchViewController) startSearch(allowMetered bool) {
 		return
 	}
 	places := self.places(state)
-	if len(places.repoIds) == 0 {
+	if !self.searches(state, places) {
 		self.workOut(nil)
 		return
 	}
@@ -841,11 +877,14 @@ func (self *SidecarMailSearchViewController) startSearch(allowMetered bool) {
 		number: self.searchNumber, scope: state.scope, repoIds: places.repoIds, namedGroup: places.namedGroup, cancel: cancel,
 		page: &sidecarDeskSearchPage{}, waiting: true,
 	}
+	if receiver := self.receiver(); receiver != nil {
+		search.paired, search.receiverOnline = true, receiver.receiverOnline
+	}
 	self.active = search
 	self.keepsMatches = keeps
 	more, err := self.source.search(ctx, &sidecarDeskSearchQuery{
 		text: text, repoIds: places.repoIds, older: state.older, sinceMillis: self.settings.sinceMillis(state.time),
-		allowMetered: allowMetered, pageCount: self.settings.PageCount,
+		allowMetered: allowMetered, pageCount: self.settings.PageCount, paired: search.paired,
 	}, func(page *sidecarDeskSearchPage) {
 		self.do(func() {
 			if self.active == search {
@@ -911,7 +950,7 @@ func (self *sidecarMailSearch) hits(maxCount int) []*sidecarDeskHit {
 	places := map[string]int{}
 	hits := []*sidecarDeskHit{}
 	for _, hit := range slices.Concat(self.earlier, self.page.hits) {
-		if hit.messageId == "" || !slices.Contains(self.repoIds, hit.repoId) {
+		if hit.messageId == "" || !(len(self.repoIds) == 0 && self.paired) && !slices.Contains(self.repoIds, hit.repoId) {
 			continue
 		}
 		key := hit.repoId + " " + hit.messageId
@@ -953,8 +992,17 @@ func (self *SidecarMailSearchViewController) readIndexers() {
 	})
 }
 
-// Whether every device that would search older mail is away, and the first's name.
+// Whether every device that would search older mail is away, and the first's name;
+// on a paired device, the one that receives the mail.
 func (self *SidecarMailSearchViewController) offline() (bool, string) {
+	if receiver := self.receiver(); receiver != nil {
+		// no indexer is asked for its mail
+		kept := self.active != nil && self.active.page.kept
+		if receiver.receiverOnline && !kept {
+			return false, ""
+		}
+		return true, sidecarMailLine(receiver.receiver)
+	}
 	if self.mode == sidecarMailSearchModeOff {
 		return false, ""
 	}
@@ -991,7 +1039,7 @@ func (self *SidecarMailSearchViewController) workOutScopes(state *sidecarMailSea
 	switch {
 	case self.book == nil:
 		state.read = desk.bookRead
-	case self.landings.failed && self.landings.pageCount == 0:
+	case self.landings.failed && self.landings.pageCount == 0 && self.receiver() == nil:
 		// it says so itself
 	default:
 		state.read = sidecarRead{answered: true, updatedAtMillis: desk.bookRead.updatedAtMillis}
@@ -1012,7 +1060,7 @@ func (self *SidecarMailSearchViewController) workOutScopes(state *sidecarMailSea
 	}
 	state.categories = nil
 	query := strings.ToLower(strings.TrimSpace(state.text))
-	if query == "" || state.scope != (sidecarMailSearchScope{}) || self.book.misses(sidecarDeskPartCategories) {
+	if query == "" || state.scope != (sidecarMailSearchScope{}) {
 		return
 	}
 	for _, category := range self.book.categories {
@@ -1020,6 +1068,20 @@ func (self *SidecarMailSearchViewController) workOutScopes(state *sidecarMailSea
 			state.categories = append(state.categories, sidecarMailSearchCategoryOf(category))
 		}
 		if self.settings.CategoryMaxCount <= len(state.categories) {
+			break
+		}
+	}
+	// a login with no category opens as one does, and categories that match don't
+	// leave it out
+	loginCount := 0
+	for _, site := range self.book.entries {
+		if site.burned || !site.matches(query) {
+			continue
+		}
+		key := sidecarMailLoginKey + site.entryId
+		state.categories = append(state.categories, &SidecarMailSearchScope{Key: key, Category: key, Name: cmp.Or(site.name(), sidecarMailLine(site.username), site.address)})
+		loginCount += 1
+		if self.settings.CategoryMaxCount <= loginCount {
 			return
 		}
 	}
@@ -1097,8 +1159,8 @@ func (self *SidecarMailSearchViewController) workOutSearch(state *sidecarMailSea
 		(self.typing || search == nil && !self.landings.ended || search != nil && search.waiting)
 	state.done = search != nil && page.done
 	state.canLoadMore = search != nil && search.canLoadMore()
-	state.canSearchOlder = hasText && !state.older && 0 < len(places.repoIds)
-	state.limited = hasText && (places.limited || len(places.repoIds) == 0 || missed || 0 < page.uncoveredCount)
+	state.canSearchOlder = hasText && !state.older && self.searches(state, places)
+	state.limited = hasText && (places.limited || !self.searches(state, places) || missed || 0 < page.uncoveredCount || page.limited)
 	state.groupUnavailable = places.groupUnavailable
 	state.waiting = page.waiting
 	state.download = nil

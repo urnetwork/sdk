@@ -719,6 +719,8 @@ func TestSidecarMailApprovalBindings(t *testing.T) {
 // Only the native picker overload is a platform-specific host entry.
 func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
 	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	_ = testingPreferenceExport(t, g, "Sidecar", "OpenFileEditorViewController")
 	for _, name := range []string{"DeviceLocal", "DeviceRemote", "FileEditorViewController"} {
 		object := testingPreferenceType(t, g, name)
 		g.emitType(object)

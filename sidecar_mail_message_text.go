@@ -290,12 +290,14 @@ func sidecarMailFileKindOf(contentType string) string {
 		return SidecarMailFileDocument
 	case "application":
 		switch format {
-		case "pdf", "rtf", "msword", "epub+zip", "json", "xml":
+		case "pdf", "rtf", "msword", "epub+zip", "json", "xml", "x-ole-storage":
 			return SidecarMailFileDocument
+		case "ogg":
+			return SidecarMailFileAudio
 		case "zip", "gzip", "x-gzip", "x-tar", "x-7z-compressed", "x-rar-compressed", "vnd.rar", "x-bzip2", "zstd":
 			return SidecarMailFileArchive
 		}
-		if strings.HasPrefix(format, "vnd.ms-") || strings.HasPrefix(format, "vnd.openxmlformats-officedocument.") ||
+		if strings.HasPrefix(format, "vnd.ms-") && format != "vnd.ms-office.macro" || strings.HasPrefix(format, "vnd.openxmlformats-officedocument") ||
 			strings.HasPrefix(format, "vnd.oasis.opendocument.") {
 			return SidecarMailFileDocument
 		}
@@ -308,12 +310,26 @@ type SidecarMailFile struct {
 	// its place in the message
 	Key     string `json:"key"`
 	Version int64  `json:"version"`
+	// what ReadFile takes, beside the message's id; 0 where this device can only list
+	// the file
+	Number int `json:"number"`
 	// "" for none given
 	Name string `json:"name"`
 	Type string `json:"type"`
 	// a SidecarMailFile* value
 	Kind      string `json:"kind"`
 	ByteCount int64  `json:"byte_count"`
+	// its format in a few letters, "PDF", "" where it has none to show
+	Format string `json:"format"`
+	// what its name says it is, where its content is another kind of file: Format is
+	// that one's. "" where the two agree
+	NameFormat string `json:"name_format"`
+	// it is not what its name says, also where NameFormat or Format has no letters
+	Disagrees bool `json:"disagrees"`
+	// opening it can run code
+	Runs    bool `json:"runs"`
+	CanSave bool `json:"can_save"`
+	CanOpen bool `json:"can_open"`
 }
 
 func (self *SidecarMailFile) rowKey() string {

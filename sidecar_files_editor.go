@@ -7,7 +7,6 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -127,20 +126,7 @@ func (self *SidecarFiles) Card(requestJson string) (string, error) {
 // agent's folder is where a path that is no ur:// link starts. It asks the core, so
 // call it off the main thread.
 func (self *SidecarFiles) FileCard(path string, agentId string) *FileEditorCard {
-	target := fileViewSelect(path, agentId, true)
-	if target.Path == "" || !strings.HasPrefix(target.Path, "ur://") && agentId == "" {
-		return nil
-	}
-	data, _ := json.Marshal(target)
-	raw, err := self.Card(string(data))
-	if err != nil {
-		return nil
-	}
-	cards := newFileViewCards([]byte(raw))
-	if cards == nil || cards.cards.Len() != 1 || cards.cards.Get(0).Key != target.Path {
-		return nil
-	}
-	return cards.cards.Get(0)
+	return fileViewCardOf(self.Card, path, agentId)
 }
 
 // Start on the selected file’s current version or a retained draft.

@@ -468,6 +468,67 @@ func sidecarSupportOutboxRow(message *sidecarSupportOutboxMessage) *SidecarSuppo
 	return row
 }
 
+// Where the oldest unread reply stands from the rows on screen (SidecarSupportUnread.DirectionId). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarSupportUnreadUp   = "up"
+	SidecarSupportUnreadDown = "down"
+)
+
+// The oldest reply the person has not seen, while it is not on screen: the link over the field leads to it.
+type SidecarSupportUnread struct {
+	// its item's number
+	Entry string `json:"entry"`
+	// a SidecarSupportUnread* value
+	DirectionId string `json:"direction_id"`
+}
+
+// The item that is first in the conversation of those with an unread reply. The core names items and not replies, so this is
+// known before its rows are read.
+type sidecarSupportUnreadItem struct {
+	entry         string
+	updatedMillis int64
+	// its unread replies
+	count int
+}
+
+// Its place in the conversation, before its first row. A row without a key is a place alone.
+func (self *sidecarSupportUnreadItem) place() *SidecarSupportRow {
+	return &SidecarSupportRow{Entry: self.entry, blockMillis: self.updatedMillis}
+}
+
+// The oldest unread reply in the order shown, so that going from one to the next always goes the same way: its place in the
+// window's rows, -1 for one before them and their count for one after; false for none.
+func sidecarSupportOldestUnread(item *sidecarSupportUnreadItem, window *sidecarWindow[SidecarSupportRow]) (at int, ok bool) {
+	rows := window.rows
+	if item.entry == "" || len(rows) == 0 {
+		return 0, false
+	}
+	held := -1
+	ofItem := 0
+	for i, row := range rows {
+		if !row.Unread {
+			continue
+		}
+		if held < 0 {
+			held = i
+		}
+		if row.Entry == item.entry {
+			ofItem += 1
+		}
+	}
+	place := item.place()
+	switch {
+	case window.hasOlder && ofItem < item.count && compareSidecarSupportRows(place, rows[0]) < 0:
+		return -1, true
+	case 0 <= held:
+		return held, true
+	case window.hasNewer && 0 < compareSidecarSupportRows(place, rows[len(rows)-1]):
+		return len(rows), true
+	}
+	return 0, false
+}
+
 // What of the conversation is shown.
 type sidecarSupportFilter struct {
 	// a status of the core's, "" for all
@@ -602,8 +663,11 @@ func (self *sidecarSupportRowSource) cursorNear(row *SidecarSupportRow, back int
 // enrollment or reading: the pages are read again from the first.
 func (self *sidecarSupportRowSource) readPage(ctx context.Context, request *sidecarPageRequest[SidecarSupportRow]) (*sidecarPage[SidecarSupportRow], error) {
 	read := self.readNewer
-	if request.older {
+	switch {
+	case request.older:
 		read = self.readOlder
+	case request.from != nil && request.from.Key == "":
+		read = self.readUnread
 	}
 	page, err := read(ctx, request)
 	var readError *sidecarReadError
@@ -719,6 +783,44 @@ func (self *sidecarSupportRowSource) readNewer(ctx context.Context, request *sid
 			return answer, nil
 		}
 	}
+}
+
+// What readUnread adds to its page: the row to go to.
+type sidecarSupportArrival struct {
+	key string
+}
+
+// The rows from the first unread reply of the item at the place asked from on, whatever is before it in a long item; from the
+// item's first row where all of it was read meanwhile.
+func (self *sidecarSupportRowSource) readUnread(ctx context.Context, request *sidecarPageRequest[SidecarSupportRow]) (*sidecarPage[SidecarSupportRow], error) {
+	place := request.from
+	all := &sidecarSupportFilter{}
+	unread := place
+	passed := false
+	for cursor := self.cursorNear(place, 0); !passed; {
+		rows, next, err := self.readRows(ctx, cursor, all)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if compareSidecarSupportRows(row, place) < 0 {
+				passed = true
+				break
+			}
+			if row.Entry == place.Entry && row.Unread {
+				unread = row
+			}
+		}
+		passed = passed || next == ""
+		cursor = next
+	}
+	from := *request
+	from.from = unread
+	page, err := self.readNewer(ctx, &from)
+	if err == nil && unread != place {
+		page.facts = &sidecarSupportArrival{key: unread.Key}
+	}
+	return page, err
 }
 
 // Whether a row lies on the side asked for.

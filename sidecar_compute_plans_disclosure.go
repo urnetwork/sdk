@@ -52,7 +52,9 @@ func (self *sidecarComputePlansCoreSource) disclosure(ctx context.Context, provi
 }
 
 // The row of the disclosure the start names: at that version, one that asks,
-// and one this person can still acknowledge for themselves.
+// and one this person can still acknowledge for themselves. An acknowledgment
+// the core could not read has no scope. It is not a changed text: the person
+// reads it, and accepting it again changes nothing if it was already accepted.
 func sidecarComputeDisclosureRow(list string, id string, version int64) (*sidecar.ComputeDisclosureView, error) {
 	disclosures := &sidecar.ComputeDisclosureList{}
 	if err := json.Unmarshal([]byte(list), disclosures); err != nil {
@@ -70,8 +72,10 @@ func sidecarComputeDisclosureRow(list string, id string, version int64) (*sideca
 			found = row
 		}
 	}
-	if found == nil || !found.Asks || int64(found.Version) != version || found.Scope != "person" || found.Version <= found.Acknowledged ||
-		found.AsksText == "" || found.Summary == "" {
+	if found == nil || !found.Asks || int64(found.Version) != version || found.AsksText == "" || found.Summary == "" {
+		return nil, sidecar.ErrDisclosureChanged
+	}
+	if found.Scope != "" && (found.Scope != sidecar.ComputeDisclosureScopePerson || found.Version <= found.Acknowledged) {
 		return nil, sidecar.ErrDisclosureChanged
 	}
 	return found, nil

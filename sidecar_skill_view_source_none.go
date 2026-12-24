@@ -6,7 +6,8 @@ import (
 	"context"
 )
 
-// The skills and imports of a page, whose core has none: unavailable.
+// The skills and imports of a page, whose core has none and no enclave to import one
+// in: unavailable.
 type sidecarSkillNoSource struct{}
 
 func newSidecarSkillsSource(owner *Sidecar, api *Api) sidecarSkillsSource {
@@ -27,6 +28,10 @@ func (self sidecarSkillNoSource) none() ([]byte, error) {
 
 func (self sidecarSkillNoSource) current() bool {
 	return true
+}
+
+func (self sidecarSkillNoSource) installState(ctx context.Context) (string, error) {
+	return SidecarInstallNotYet, nil
 }
 
 func (self sidecarSkillNoSource) featured(ctx context.Context) ([]byte, error) {

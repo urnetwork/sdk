@@ -302,6 +302,14 @@
           }
         ]
       },
+      "openPlan": {
+        "params": [
+          {
+            "name": "plan",
+            "kind": "text"
+          }
+        ]
+      },
       "openRequest": {
         "params": [
           {
@@ -454,6 +462,7 @@
       "plans.plan",
       "plans.name",
       "plans.compute",
+      "plans.price_state",
       "plans.month_nano_usd",
       "plans.compute_credits",
       "plans.current",
@@ -465,6 +474,7 @@
       "choices.plan",
       "choices.name",
       "choices.compute",
+      "choices.price_state",
       "choices.month_nano_usd",
       "choices.compute_credits",
       "choices.current",
@@ -502,6 +512,7 @@
       "purchase.can_pay_again",
       "purchase.has_balance",
       "purchase.balance_nano_usd",
+      "purchase.page_open",
       "credits",
       "credits_min",
       "credits_max",

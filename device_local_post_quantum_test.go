@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -438,53 +439,56 @@ func TestDeviceLocalPostQuantumNoticeClearsWhenConnected(t *testing.T) {
 // A connection that drops in and out of connected checks its location at
 // most once per MinCheckInterval: the drops right after a check wait out the
 // interval, then the location is checked once, however many drops there were.
-// The interval is a lower bound on the second check's start, so the test
-// cannot fail on a slow machine.
+// The interval runs from the first check's start and the request is seen later,
+// so on a real clock a slow first request brings the two closer together than
+// the interval; in the bubble both fall at one time.
 func TestDeviceLocalPostQuantumNoticeSpacesChecksOfAFlappingConnection(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	minCheckInterval := 500 * time.Millisecond
-	var windowStatus atomic.Pointer[WindowStatus]
-	windowStatus.Store(&WindowStatus{})
-	device, supply, checked := newTestingPostQuantumNoticeDevice(t, func(settings *DeviceLocalSettings) {
-		settings.postQuantumSupply.RecheckInterval = time.Hour
-		settings.postQuantumSupply.MinCheckInterval = minCheckInterval
-		settings.testingPostQuantumWindowStatus = windowStatus.Load
-	})
-	listener := newTestingPostQuantumUnavailableChangeListener()
-	sub := device.AddPostQuantumUnavailableChangeListener(listener)
-	defer sub.Close()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		minCheckInterval := 500 * time.Millisecond
+		var windowStatus atomic.Pointer[WindowStatus]
+		windowStatus.Store(&WindowStatus{})
+		device, supply, checked := newTestingPostQuantumNoticeDevice(t, func(settings *DeviceLocalSettings) {
+			settings.postQuantumSupply.RecheckInterval = time.Hour
+			settings.postQuantumSupply.MinCheckInterval = minCheckInterval
+			settings.testingPostQuantumWindowStatus = windowStatus.Load
+		})
+		listener := newTestingPostQuantumUnavailableChangeListener()
+		sub := device.AddPostQuantumUnavailableChangeListener(listener)
+		defer sub.Close()
 
-	location := testingSupplyLocation()
-	device.SetConnectLocation(location)
-	assertPostQuantumUnavailableFor(t, listener.next(t, ctx, "notice"), location, "not connected")
-	testingAwaitSignal(t, ctx, checked, "the first check")
-	firstCheckTime := supply.takeRequests()[0].time
+		location := testingSupplyLocation()
+		device.SetConnectLocation(location)
+		assertPostQuantumUnavailableFor(t, listener.next(t, ctx, "notice"), location, "not connected")
+		testingAwaitSignal(t, ctx, checked, "the first check")
+		firstCheckTime := supply.takeRequests()[0].time
 
-	connected := &WindowStatus{MinSatisfied: true, ProviderStateAdded: 4}
-	notConnected := &WindowStatus{ProviderStateAdded: 1}
-	windowStatus.Store(connected)
-	device.windowStatusChanged(connected)
-	if notice := listener.next(t, ctx, "the notice to clear once connected"); notice != nil {
-		t.Fatalf("over a connected connection the notice is %+v", notice)
-	}
-	for range 3 {
-		windowStatus.Store(notConnected)
-		device.windowStatusChanged(notConnected)
+		connected := &WindowStatus{MinSatisfied: true, ProviderStateAdded: 4}
+		notConnected := &WindowStatus{ProviderStateAdded: 1}
 		windowStatus.Store(connected)
 		device.windowStatusChanged(connected)
-	}
-	windowStatus.Store(notConnected)
-	device.windowStatusChanged(notConnected)
+		if notice := listener.next(t, ctx, "the notice to clear once connected"); notice != nil {
+			t.Fatalf("over a connected connection the notice is %+v", notice)
+		}
+		for range 3 {
+			windowStatus.Store(notConnected)
+			device.windowStatusChanged(notConnected)
+			windowStatus.Store(connected)
+			device.windowStatusChanged(connected)
+		}
+		windowStatus.Store(notConnected)
+		device.windowStatusChanged(notConnected)
 
-	assertPostQuantumUnavailableFor(t, listener.next(t, ctx, "notice after the drops"), location, "after the drops")
-	requests := supply.takeRequests()
-	if len(requests) != 2 {
-		t.Fatalf("the drops asked %+v, want one check", requests)
-	}
-	if spacing := requests[0].time.Sub(firstCheckTime); spacing < minCheckInterval {
-		t.Fatalf("the location was checked again %s after its last check, want at least %s", spacing, minCheckInterval)
-	}
+		assertPostQuantumUnavailableFor(t, listener.next(t, ctx, "notice after the drops"), location, "after the drops")
+		requests := supply.takeRequests()
+		if len(requests) != 2 {
+			t.Fatalf("the drops asked %+v, want one check", requests)
+		}
+		if spacing := requests[0].time.Sub(firstCheckTime); spacing < minCheckInterval {
+			t.Fatalf("the location was checked again %s after its last check, want at least %s", spacing, minCheckInterval)
+		}
+	})
 }
 
 // Any error is no notice: a failing check gives none, and a recheck that
