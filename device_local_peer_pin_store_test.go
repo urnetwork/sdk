@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -119,6 +120,68 @@ func TestDeviceLocalPeerPinStoreProfilesPropagationAndJoinedRelease(t *testing.T
 				t.Fatalf("joined teardown leaked pins: %+v", usage)
 			}
 		})
+	}
+}
+
+// The iOS 32/32 device with the keys of 10 exits stored, while the process's
+// memory is past its limit and the memory brake has cut the transfer root to
+// its floor, half. A page's data comes in and nothing takes it: it gets all of
+// the root but what the device's other owners hold and what the stored keys
+// really take, 64 KiB at most. Before, the store reserved 1 MiB for its life,
+// whatever it held: received data was refused with almost 1 MiB of the root's
+// 3.6 unused, and the pages waiting for it stopped.
+func TestDeviceLocalReceivedDataGetsTheRoomStoredKeysDoNotHold(t *testing.T) {
+	const mib = memoryBrakeTestMib
+	const keysByteCount = ByteCount(64 * 1024)
+	const messageByteCount = ByteCount(1024)
+	previousAppMemoryLimit := appMemoryLimitByteCount.Swap(32 * mib)
+	t.Cleanup(func() { appMemoryLimitByteCount.Store(previousAppMemoryLimit) })
+	process := &memoryBrakeTestProcess{}
+	process.softLimitByteCount.Store(32 * mib)
+	process.goTotalByteCount.Store(33 * mib)
+	var rootTotal atomic.Int64
+	sampled := make(chan struct{}, 1)
+	fixture := testingAuthClientShapeSpace(t)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(32*mib, "ios")
+	settings.AllowProvider = false
+	settings.DisableLogging = true
+	settings.testingProcessMemory = process.read
+	settings.testingMemoryBrakeSampled = func(sample memoryBrakeSample, rootTotalByteCount ByteCount) {
+		rootTotal.Store(rootTotalByteCount)
+		select {
+		case sampled <- struct{}{}:
+		default:
+		}
+	}
+	device := newPeerPinTestDevice(t, fixture, settings, "")
+	for i := range 10 {
+		peer, pin := testBoundedPin(i)
+		if err := device.peerKeyPinStore.CommitPeerClientKeyPin(peer, pin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := device.transferMemory.root
+	floor := memoryBrakeShareByteCount(device.memoryBrake.rootByteCount, device.settings.memoryBrake.HeadroomRootFloorFraction)
+	deadline := time.After(10 * time.Second)
+	for rootTotal.Load() != floor {
+		select {
+		case <-sampled:
+		case <-deadline:
+			t.Fatalf("the root's total is %d, want its floor %d", rootTotal.Load(), floor)
+		}
+	}
+
+	keys := device.transferMemory.peerKeyPins
+	othersByteCount := root.UsedByteCount() - keys.UsedByteCount()
+	received := device.settings.ReceiveBufferSettings.ReceiveQueueBudget
+	receivedByteCount := ByteCount(0)
+	for received.TryReserve(messageByteCount) {
+		receivedByteCount += messageByteCount
+	}
+	defer received.Release(receivedByteCount)
+	if want := floor - othersByteCount - keysByteCount; receivedByteCount < want {
+		t.Fatalf("received data gets %d bytes of the root's %d, want %d: the stored keys hold %d, the other owners %d",
+			receivedByteCount, floor, want, keys.UsedByteCount(), othersByteCount)
 	}
 }
 

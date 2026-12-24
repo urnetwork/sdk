@@ -3,13 +3,13 @@ package sdk
 // The bounded peer identity pin store (peer_client_key_pin_store_bounded.go)
 // as peers churn: a phone meets new providers for as long as it runs, and
 // each verified one is pinned. The store is one fixed owner: 256 entries, one
-// file of at most 128 KiB, and a 1-MiB claim on the device's transfer root,
-// made once when it opens. A new peer in a full store evicts the least recent
-// one.
+// file of at most 128 KiB, and a 36-KiB claim on the device's transfer root,
+// made once when it opens, beside which each load and commit is counted while it
+// runs. A new peer in a full store evicts the least recent one.
 //
 // TestBoundedPeerPinStoreFullStoreAdmitsNewPeerAndEvictsLeastRecent pins the
 // first eviction and its order, and TestBoundedPeerPinStoreLoadAllocationEnvelope
-// the claim against what a full load allocates. This test drives the store
+// the claim and the count against what a full load allocates. This test drives the store
 // with many times its capacity in new peers and holds every measure to the
 // fixed bound.
 
@@ -44,8 +44,9 @@ func TestMemoryBoundPeerPinStoreEntriesAndBytesStayCappedAsPeersChurn(t *testing
 			t.Fatalf("after %d peers the store holds %d (want %d) with %d evictions (want %d)",
 				admitted, stats.PeerCount, wantPeers, stats.Evictions, wantEvictions)
 		}
-		if used := budget.UsedByteCount(); used != peerPinStoreMemoryByteCount {
-			t.Fatalf("after %d peers the store claims %d of the root, want its fixed %d", admitted, used, peerPinStoreMemoryByteCount)
+		if used, counted := budget.UsedByteCount(), budget.CountedByteCount(); used != peerPinStoreMemoryByteCount || counted != 0 {
+			t.Fatalf("after %d peers the store claims %d of the root and counts %d, want its fixed %d and nothing between commits",
+				admitted, used, counted, peerPinStoreMemoryByteCount)
 		}
 		info, err := os.Stat(store.path)
 		if err != nil || peerPinStoreMaxFileByteCount < info.Size() {
@@ -100,7 +101,8 @@ func TestMemoryBoundPeerPinStoreEntriesAndBytesStayCappedAsPeersChurn(t *testing
 // buffer was 160 KiB kept from the start, beside a claim that already covers
 // the load's and the commit's input and output while they run. Opened with
 // no pins and with a full file of 256, and after a commit, the store keeps
-// (what its close frees) at most its entries and a page of slack.
+// (what its close frees) at most its entries and a page of slack, and no more
+// than it claims of the root.
 func TestMemoryBoundPeerPinStoreKeepsOnlyItsEntriesBetweenLoadsAndCommits(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
@@ -142,6 +144,9 @@ func TestMemoryBoundPeerPinStoreKeepsOnlyItsEntriesBetweenLoadsAndCommits(t *tes
 		if keptBound < committed-closed {
 			t.Errorf("a store of %d pins keeps %d bytes after a commit, past its entries' %d and %d of slack",
 				pinCount, committed-closed, entriesByteCount, slackByteCount)
+		}
+		if kept := max(opened-closed, committed-closed); peerPinStoreMemoryByteCount < kept {
+			t.Errorf("a store of %d pins keeps %d bytes and claims only %d of the root", pinCount, kept, peerPinStoreMemoryByteCount)
 		}
 	}
 }
