@@ -279,6 +279,11 @@ func (self *sidecarAppLocal) checkClock() {
 	self.owner.CheckClock()
 }
 
+func (self *sidecarAppLocal) busy() bool {
+	local, _ := self.owner.backends()
+	return local != nil && local.Working()
+}
+
 func (self *sidecarAppLocal) setForeground(on bool) {
 	self.owner.SetForeground(on)
 }

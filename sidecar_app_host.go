@@ -1,8 +1,10 @@
 //go:build !ios_extension && !js
 
-// The phone app's host of its Sidecar (DESIGN.md §18.4, owner decision 197): the one object of the app's process that
-// opens the signed-in network's Sidecar, pauses it while the person is away for a moment, and closes it. Android and
-// iOS share it. A desktop app has none: its Sidecar runs in ur daemon (sidecar_daemon.go).
+// An app's host of its Sidecar (DESIGN.md §18.4, owner decision 197): the one object of the app's process that opens the
+// signed-in network's Sidecar, pauses it while the person is away for a moment, and closes it. Android, iOS and the
+// Mac's apps share it, the Mac's with KeepRunning: a Mac app's sandbox keeps it from ur's folder and lock, so its Sidecar
+// is a device of its own (owner decisions 1227 and 1231). Windows' and Linux's apps run the ur services in their process
+// instead (sidecar_in_app.go).
 //
 // The app reports what only it knows, in any order and from any thread, and each report returns at once: the shell
 // (SetShell), the signed-in device (SetDevice), its foreground, the phone's first unlock, whether the phone has a
@@ -137,6 +139,10 @@ type SidecarAppHostSettings struct {
 	SessionCopyByteCount  int64 `json:"session_copy_byte_count,omitempty"`
 	// How long the Sidecar stays open and paused after the person leaves: 5 minutes.
 	PauseKeepMillis int64 `json:"pause_keep_millis,omitempty"`
+	// A desktop's app, which runs its Sidecar for as long as the app runs, with a window in front, behind others or none
+	// (owner decision 1227): it never pauses, opens and sets up without having been in front, and a shortage of memory
+	// closes nothing. SetForeground(true) then only tries again what was refused. With SidecarHostClassDesktop.
+	KeepRunning bool `json:"keep_running,omitempty"`
 }
 
 // The defaults, with no StateRoot.
@@ -304,6 +310,8 @@ type sidecarAppRole interface {
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
 	checkClock()
+	// has work that its end would cut
+	busy() bool
 	setForeground(on bool)
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
@@ -444,7 +452,10 @@ type sidecarAppGrant struct {
 type SidecarAppHost struct {
 	platform  sidecarAppPlatform
 	pauseKeep time.Duration
-	listeners *connect.CallbackList[SidecarAppHostListener]
+	// foreground stays true, whatever the app reports, and inFront is what it reported
+	keepRunning bool
+	inFront     bool
+	listeners   *connect.CallbackList[SidecarAppHostListener]
 
 	// held while the shell and the sign-in are read and taken, so an older read never lands on a newer one
 	signInLock sync.Mutex
@@ -495,6 +506,8 @@ type SidecarAppHost struct {
 	busy map[string]int
 	// the device client each instance is enrolled under, as last read or written
 	enrolled map[string]string
+	// who waits for everything to have closed
+	closeCalls []SidecarResultCallback
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -509,12 +522,14 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 		pauseKeep = time.Duration(DefaultSidecarAppHostSettings().PauseKeepMillis) * time.Millisecond
 	}
 	self := &SidecarAppHost{
-		platform:  platform,
-		pauseKeep: pauseKeep,
-		listeners: connect.NewCallbackList[SidecarAppHostListener](),
-		windows:   map[string]time.Time{},
-		busy:      map[string]int{},
-		enrolled:  map[string]string{},
+		platform:    platform,
+		pauseKeep:   pauseKeep,
+		keepRunning: settings.KeepRunning,
+		foreground:  settings.KeepRunning,
+		listeners:   connect.NewCallbackList[SidecarAppHostListener](),
+		windows:     map[string]time.Time{},
+		busy:        map[string]int{},
+		enrolled:    map[string]string{},
 	}
 	self.snapshot = self.snapshotWithLock()
 	return self
@@ -643,9 +658,17 @@ func (self *SidecarAppHost) placeWithLock(place sidecarAppPlace) {
 	}
 }
 
-// Whether the app is in front. A picker or another app over it counts as leaving.
+// Whether the app is in front. A picker or another app over it counts as leaving. With KeepRunning, leaving changes
+// nothing, and coming back tries again what was refused.
 func (self *SidecarAppHost) SetForeground(on bool) {
 	self.update(func() {
+		if self.keepRunning {
+			if on && !self.inFront {
+				self.retryWithLock()
+			}
+			self.inFront = on
+			return
+		}
 		if self.foreground == on {
 			return
 		}
@@ -864,6 +887,46 @@ func (self *SidecarAppHost) Close() {
 	})
 }
 
+// Close, and answers once, on a Go thread, when every Sidecar this host opened has closed and its state directory is
+// free: Ok, and at once where none was open. For the end of an app, which waits for it with a bound of its own.
+func (self *SidecarAppHost) CloseWithCallback(callback SidecarResultCallback) {
+	self.Close()
+	if callback == nil {
+		return
+	}
+	self.update(func() { self.closeCalls = append(self.closeCalls, callback) })
+}
+
+// Tells who waits for the end once nothing opens or closes any more. An opening counts too: it closes when it is open.
+func (self *SidecarAppHost) endWithLock() {
+	if !self.closed || self.session != nil || 0 < len(self.busy) {
+		return
+	}
+	calls := self.closeCalls
+	self.closeCalls = nil
+	for _, call := range calls {
+		self.step(func() { call.Result(sidecarResultOf("", nil), nil) })
+	}
+}
+
+// Whether the open Sidecar has work that ending the app now would cut: an agent's turn. Mail that is on its way goes on
+// by itself at the next start. Asked, not told: the snapshot says nothing of it.
+func (self *SidecarAppHost) IsBusy() bool {
+	role := func() sidecarAppRole {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.session == nil {
+			return nil
+		}
+		return self.session.role
+	}()
+	if role == nil {
+		return false
+	}
+	busy, _ := traceWithReturn(role.busy)
+	return busy
+}
+
 func (self *SidecarAppHost) endPauseTimerWithLock() {
 	self.pauseId += 1
 	if self.pauseCancel != nil {
@@ -882,6 +945,7 @@ func (self *SidecarAppHost) update(change func()) {
 	self.reconcileWithLock()
 	self.askSignInWithLock()
 	self.helpWithLock()
+	self.endWithLock()
 	if snapshot := self.snapshotWithLock(); *snapshot != *self.snapshot {
 		snapshot.Version += 1
 		self.snapshot = snapshot

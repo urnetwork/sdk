@@ -90,6 +90,8 @@ type testAppRole struct {
 	unlocks []func(*SidecarResult, error)
 	uses    []func(*SidecarResult, error)
 	closed  func()
+	// it has work that its end would cut
+	working bool
 }
 
 func (self *testAppRole) call(call string) {
@@ -181,6 +183,11 @@ func (self *testAppRole) serve(services sidecarAppServices) {
 
 func (self *testAppRole) checkClock() {
 	self.call("clock")
+}
+
+func (self *testAppRole) busy() (working bool) {
+	self.platform.set(func() { working = self.working })
+	return working
 }
 
 func (self *testAppRole) setForeground(on bool) {
