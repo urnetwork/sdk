@@ -1,0 +1,136 @@
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_privacy_page.go -- what ur.io's page gets of Privacy's controller
+// (T38, T40, T41). It is a shape of its own, so that a field of the apps'
+// snapshot crosses to the page only once it is named here. Every build with the
+// controller has it, for its test.
+
+import "github.com/urnetwork/sidecar"
+
+// See SidecarPrivacySnapshot.
+type sidecarPrivacyPageSnapshot struct {
+	Version             int64                    `json:"version"`
+	Loading             bool                     `json:"loading"`
+	Busy                bool                     `json:"busy"`
+	DeviceOnly          bool                     `json:"device_only"`
+	ListUnavailable     bool                     `json:"list_unavailable"`
+	SavedUnavailable    bool                     `json:"saved_unavailable"`
+	RewritePending      bool                     `json:"rewrite_pending"`
+	RescanPending       bool                     `json:"rescan_pending"`
+	TeamDeliveryPending bool                     `json:"team_delivery_pending"`
+	NoteId              string                   `json:"note_id"`
+	QuestionCount       int                      `json:"question_count"`
+	DecidedCount        int                      `json:"decided_count"`
+	KeptCount           int                      `json:"kept_count"`
+	SavedCount          int                      `json:"saved_count"`
+	Split               bool                     `json:"split"`
+	Entries             []*sidecarPrivacyPageRow `json:"entries"`
+	Saved               []*sidecarPrivacyPageRow `json:"saved"`
+}
+
+// See SidecarPrivacyRow. An action names it by index, with the snapshot's version.
+type sidecarPrivacyPageRow struct {
+	Key       string `json:"key"`
+	Index     int    `json:"index"`
+	SectionId string `json:"section_id"`
+	// a provider's format, else empty: the page has no name for an app's own rule
+	Kind          string                      `json:"kind"`
+	State         string                      `json:"state"`
+	Label         string                      `json:"label"`
+	MaskedContext string                      `json:"masked_context"`
+	Tail          string                      `json:"tail"`
+	Run           string                      `json:"run"`
+	Place         string                      `json:"place"`
+	DecidedBy     string                      `json:"decided_by"`
+	DecidedMs     int64                       `json:"decided_ms"`
+	Destination   string                      `json:"destination"`
+	FirstSeenMs   int64                       `json:"first_seen_ms"`
+	LastUsedMs    int64                       `json:"last_used_ms"`
+	Kept          bool                        `json:"kept"`
+	CanRedact     bool                        `json:"can_redact"`
+	CanKeep       bool                        `json:"can_keep"`
+	CanRedactAll  bool                        `json:"can_redact_all"`
+	CanErase      bool                        `json:"can_erase"`
+	Recommended   bool                        `json:"recommended"`
+	NoteId        string                      `json:"note_id"`
+	Caveats       []*sidecarPrivacyPageCaveat `json:"caveats"`
+}
+
+// See SidecarPrivacyCaveat, whose fields these are.
+type sidecarPrivacyPageCaveat struct {
+	Kind     string `json:"kind"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Label    string `json:"label"`
+	AtMs     int64  `json:"at_ms"`
+	Possible bool   `json:"possible"`
+	Rotate   bool   `json:"rotate"`
+}
+
+func newSidecarPrivacyPageSnapshot(snapshot *SidecarPrivacySnapshot) *sidecarPrivacyPageSnapshot {
+	return &sidecarPrivacyPageSnapshot{
+		Version:             snapshot.Version,
+		Loading:             snapshot.Loading,
+		Busy:                snapshot.Busy,
+		DeviceOnly:          snapshot.DeviceOnly,
+		ListUnavailable:     snapshot.ListUnavailable,
+		SavedUnavailable:    snapshot.SavedUnavailable,
+		RewritePending:      snapshot.RewritePending,
+		RescanPending:       snapshot.RescanPending,
+		TeamDeliveryPending: snapshot.TeamDeliveryPending,
+		NoteId:              snapshot.NoteId,
+		QuestionCount:       snapshot.Questions,
+		DecidedCount:        snapshot.DecidedCount,
+		KeptCount:           snapshot.KeptCount,
+		SavedCount:          snapshot.SavedCount,
+		Split:               snapshot.Split,
+		Entries:             sidecarPrivacyPageRows(snapshot.Entries),
+		Saved:               sidecarPrivacyPageRows(snapshot.Saved),
+	}
+}
+
+func sidecarPrivacyPageRows(rows *SidecarPrivacyRowList) []*sidecarPrivacyPageRow {
+	pageRows := []*sidecarPrivacyPageRow{}
+	if rows == nil {
+		return pageRows
+	}
+	for _, row := range rows.getAll() {
+		pageRow := &sidecarPrivacyPageRow{
+			Key:           row.Key,
+			Index:         row.Index,
+			SectionId:     row.SectionId,
+			State:         row.State,
+			Label:         row.Label,
+			MaskedContext: row.MaskedContext,
+			Tail:          row.Tail,
+			Run:           row.Run,
+			Place:         row.Place,
+			DecidedBy:     row.DecidedBy,
+			DecidedMs:     row.DecidedMs,
+			Destination:   row.Destination,
+			FirstSeenMs:   row.FirstSeenMs,
+			LastUsedMs:    row.LastUsedMs,
+			Kept:          row.Kept,
+			CanRedact:     row.CanRedact,
+			CanKeep:       row.CanKeep,
+			CanRedactAll:  row.CanRedactAll,
+			CanErase:      row.CanErase,
+			Recommended:   row.Recommended,
+			NoteId:        row.NoteId,
+			Caveats:       []*sidecarPrivacyPageCaveat{},
+		}
+		if row.KindClass == string(sidecar.ScrubClassVendor) {
+			pageRow.Kind = row.Kind
+		}
+		if row.Caveats != nil {
+			for _, caveat := range row.Caveats.getAll() {
+				pageCaveat := sidecarPrivacyPageCaveat(*caveat)
+				pageRow.Caveats = append(pageRow.Caveats, &pageCaveat)
+			}
+		}
+		pageRows = append(pageRows, pageRow)
+	}
+	return pageRows
+}
