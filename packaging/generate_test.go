@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -156,5 +158,40 @@ func TestGeneratedBindingCheckNeverMutatesSource(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The borrow checker's time grows with the square of a function's fallible
+// calls, so no function looks up more than a few symbols. Each field is set
+// once: the constructor hands out memory that it takes for initialized.
+func TestRustLoadsTheLibraryInSmallFunctions(t *testing.T) {
+	generatedBindingsFixture(t)
+	text := string(read(path("rust/src/raw.rs")))
+	_, text, _ = strings.Cut(text, "pub struct Raw {\n")
+	fields, code, _ := strings.Cut(text, "\n}\n")
+	want := map[string]int{}
+	for _, field := range regexp.MustCompile(`(?m)^    (?:pub )?(\w+): `).FindAllStringSubmatch(fields, -1) {
+		want[field[1]] = 1
+	}
+	got := map[string]int{}
+	for _, set := range regexp.MustCompile(`\(&raw mut \(\*p\)\.(\w+)\)\.write\(`).FindAllStringSubmatch(code, -1) {
+		got[set[1]]++
+	}
+	if len(want) < 1000 || !reflect.DeepEqual(got, want) {
+		t.Errorf("the constructor sets %d of %d fields, or one more than once", len(got), len(want))
+	}
+	functions := strings.Split(code, "unsafe fn ")[1:]
+	calls := 0
+	for _, function := range functions {
+		name, _, _ := strings.Cut(function, "(")
+		if lookups := strings.Count(function, "library.get("); lookups > 64 {
+			t.Errorf("%s looks up %d symbols", name, lookups)
+		}
+		if name != "load" {
+			calls += strings.Count(functions[0], "Self::"+name+"(&library, p)?;")
+		}
+	}
+	if calls != len(functions)-1 {
+		t.Errorf("the constructor calls %d of %d functions", calls, len(functions)-1)
 	}
 }

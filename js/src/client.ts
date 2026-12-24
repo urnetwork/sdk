@@ -1,9 +1,9 @@
 // The URnetwork api client alone — no wasm, no DOM — for a MV3 service
 // worker, a web worker or any fetch-only runtime:
 //
-//   import { createURNetworkApiClient } from "@urnetwork/sdk/client";
+//   import { createURNetworkApiClient } from "urnetwork/client";
 //
-// The package root ("@urnetwork/sdk") re-exports all of this too.
+// The package root ("urnetwork") re-exports all of this too.
 
 export * from "./api_client";
 export * from "./client_info";

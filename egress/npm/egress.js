@@ -1,7 +1,6 @@
 // @urnetwork/egress: the one-line local egress for agents (DESIGN-COMPUTE
 // §51.13). Signed in with an agent key, it starts an HTTP proxy and a SOCKS5
-// proxy on localhost whose connections leave through URnetwork, at the key's
-// location and under its caps.
+// proxy on localhost whose connections leave through URnetwork.
 //
 // It behaves as the Go egress in ../ does (bringyour/egress), flag for flag:
 // ../conformance runs both against the same fakes. Node's standard library
@@ -193,12 +192,10 @@ function extraCa(caFile) {
   return [...tls.rootCertificates, pem];
 }
 
-// The sign-in. TODO(track A, server branch feat/agents-accounts-1218): agent
-// keys add caps, allowed locations, an expiry, revoke and a payment cap to
-// today's `urn_` API key; the server enforces them on these requests. When the
-// key's allowed locations can be read, refuse a location the key doesn't allow
-// here, and default to the key's own. Until then this is the stub: today's
-// `urn_` key as a bearer on the api, as Go's APIKeySignIn.
+// The sign-in: the `urn_` key, an API key or an agent key, as a bearer on the
+// api, as Go's APIKeySignIn. The server refuses a location an agent key's
+// proxies may not use, and a key that expired or was revoked. TODO: read the
+// key's locations, and default to them.
 export class ApiKeySignIn {
   constructor({ apiUrl, key, ca }) {
     this.apiUrl = apiUrl;

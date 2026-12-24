@@ -6,7 +6,7 @@ import json
 import os
 
 class URnetworkSdk(ConanFile):
-    name = "urnetwork-sdk"
+    name = "urnetwork"
     package_type = "shared-library"
     settings = "os", "arch"
     options = {"cpp": [True, False]}
@@ -49,5 +49,5 @@ class URnetworkSdk(ConanFile):
 
     def package_info(self):
         self.cpp_info.libs = ["URnetworkSdk"]
-        self.cpp_info.set_property("cmake_file_name", "urnetwork-sdk")
+        self.cpp_info.set_property("cmake_file_name", "urnetwork")
         self.cpp_info.set_property("cmake_target_name", "urnetwork::sdk")

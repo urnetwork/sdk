@@ -2,7 +2,7 @@
 
 Research and implementation review: September 14, 2026. The source inventory is `../examples`: C, C++, C#, Go, Java, JavaScript, Kotlin, Python, Ruby, Rust, Swift, and TypeScript.
 
-The installation goal is **`pip install urnetwork`**, **`npm install @urnetwork/sdk`**, and the equivalent native package command in each language. Package creation, consumer checks, and credential-gated publishing are implemented here. New public names and distribution repositories still need their first publication; this document does not claim that a registry install of an unpublished coordinate works.
+The installation goal is **`pip install urnetwork`**, **`npm install urnetwork`**, and the equivalent native package command in each language. Package creation, consumer checks, and credential-gated publishing are implemented here. New public names and distribution repositories still need their first publication; this document does not claim that a registry install of an unpublished coordinate works.
 
 ## Distribution map
 
@@ -10,16 +10,16 @@ These are established ecosystem installation methods, not a numerical popularity
 
 | Examples | Native package / common installers | GitHub installation | Owner |
 | --- | --- | --- | --- |
-| C, C++ | `urnetwork-sdk` in Conan 2 and vcpkg; CMake binary archive | Conan recipe or vcpkg registry/overlay selects a checked release archive; arbitrary Git source is not a prebuilt C library | `cgo/Makefile` |
-| C# | `dotnet add package URnetwork.SDK`; NuGet, Visual Studio, Paket | Clone and build a local NuGet feed/project reference; NuGet has no native Git dependency syntax | `csharp/Makefile` |
+| C, C++ | `urnetwork` in Conan 2 and vcpkg; CMake binary archive | Conan recipe or vcpkg registry/overlay selects a checked release archive; arbitrary Git source is not a prebuilt C library | `cgo/Makefile` |
+| C# | `dotnet add package URnetwork`; NuGet, Visual Studio, Paket | Clone and build a local NuGet feed/project reference; NuGet has no native Git dependency syntax | `csharp/Makefile` |
 | Go | `go get github.com/urnetwork/sdk/v2026@<version>`; Go modules | Native module tag/commit; `GOPROXY=direct` selects VCS fetching | Existing Go release stage |
-| Java, Kotlin JVM | `io.ur:urnetwork-sdk:<version>` through Maven or Gradle | Clone and install the checked JAR/POM in Maven Local; JitPack is a separate build service, not Maven Git resolution | `java/Makefile`; `kotlin/Makefile` delegates |
-| Java, Kotlin Android | `io.ur:urnetwork-sdk-android:<version>` through Maven or Gradle | Build the gomobile AAR from the checkout | `java/Makefile package-android` |
-| JavaScript, TypeScript | `npm install @urnetwork/sdk`; pnpm, Yarn, Bun use the same npm registry | Install the built npm tarball; this monorepo's `js/` directory is not selected by npm's `repository.directory` field | `js/Makefile` |
+| Java, Kotlin JVM | `io.ur:urnetwork:<version>` through Maven or Gradle | Clone and install the checked JAR/POM in Maven Local; JitPack is a separate build service, not Maven Git resolution | `java/Makefile`; `kotlin/Makefile` delegates |
+| Java, Kotlin Android | `io.ur:urnetwork-android:<version>` through Maven or Gradle | Build the gomobile AAR from the checkout | `java/Makefile package-android` |
+| JavaScript, TypeScript | `npm install urnetwork`; pnpm, Yarn, Bun use the same npm registry | Install the built npm tarball; this monorepo's `js/` directory is not selected by npm's `repository.directory` field | `js/Makefile` |
 | Python | `pip install urnetwork`; `uv add urnetwork`; `poetry add urnetwork` | pip VCS supports `git+https://github.com/urnetwork/sdk.git@<commit>#subdirectory=python`; source builds need the Go/C toolchain and SDK dependencies | `python/Makefile` |
-| Ruby | `gem install urnetwork-sdk`; Bundler `gem "urnetwork-sdk"` | Bundler supports `git`, `ref` and `glob: "ruby/*.gemspec"`; prepare a native runtime for source development | `ruby/Makefile` |
-| Rust | `cargo add urnetwork-sdk`; crates.io | Cargo Git dependencies locate the named crate; a source checkout needs `make -C rust native` or an explicit existing native library | `rust/Makefile` |
-| Swift | SwiftPM/Xcode: `https://github.com/urnetwork/sdk-swift`; CocoaPods `URnetworkSdk`; Carthage binary JSON | SwiftPM uses the small Git distribution repository with a root manifest and immutable XCFramework URL | `swift/Makefile` |
+| Ruby | `gem install urnetwork`; Bundler `gem "urnetwork"` | Bundler supports `git`, `ref` and `glob: "ruby/*.gemspec"`; prepare a native runtime for source development | `ruby/Makefile` |
+| Rust | `cargo add urnetwork`; crates.io | Cargo Git dependencies locate the named crate; a source checkout needs `make -C rust native` or an explicit existing native library | `rust/Makefile` |
+| Swift | SwiftPM/Xcode: `https://github.com/urnetwork/sdk-swift`; Carthage binary JSON | SwiftPM uses the small Git distribution repository with a root manifest and immutable XCFramework URL | `swift/Makefile` |
 
 Primary installation references: npm, pnpm, Yarn and Bun [1]; Go modules [2]; Python installers [3]; Bundler [4]; Cargo [5]; NuGet [6]; Maven/Gradle/JitPack [7]; SwiftPM [8]; Conan/vcpkg [9].
 
@@ -47,7 +47,7 @@ Shared helper programs are Go in `packaging/`, a standard-library-only Go module
 | `make native` | Prepare the local native runtime for source-development wrappers. |
 | `make generate` | Regenerate raw FFI declarations. |
 
-`cgo` uses `publish-conan` and `publish-vcpkg`; Swift additionally uses `publish-cocoapods`. Kotlin delegates to Java, and JS/TS share one owner. There is no duplicate publication per example language.
+`cgo` uses `publish-conan` and `publish-vcpkg`. Kotlin delegates to Java, and JS/TS share one owner. There is no duplicate publication per example language.
 
 For C#, `make -C csharp init` installs the host .NET 8 SDK and runtime through Homebrew on macOS, or reuses an existing compatible installation. `make -C csharp check-tools` validates setup without installing anything. Both targets use the shared Go helper. On other platforms, install .NET 8 for the host architecture before building. Go, Make, and the native compiler toolchain are prerequisites.
 
@@ -83,15 +83,17 @@ Desktop outputs are `<language>/dist`, npm outputs are `js/release`. Manifests i
 
 ## Package formats and publication
 
-### npm: canonical name and compatibility
+### npm: two names and compatibility
 
-The canonical package is **`@urnetwork/sdk`**, including ESM/CJS, declarations, React entry point, WASM, and the matching Go runtime glue. The staged declarations use valid NodeNext relative imports. The loader supports browsers and Node; examples use Node 24+.
+The package is **`urnetwork`**, including ESM/CJS, declarations, React entry point, WASM, and the matching Go runtime glue. **`@urnetwork/sdk`** is its earlier name, and projects depend on it, so every release has the same files and version under both. A package that only re-exports the other would break the `./wasm/*` asset paths and loading from a CDN. A project uses one of the two names: each carries its own WASM runtime. The staged declarations use valid NodeNext relative imports. The loader supports browsers and Node; examples use Node 24+.
 
-The release also creates **`@urnetwork/sdk-js`** as a thin compatibility package with an exact dependency on the canonical version. It re-exports the same modules and class identities. Publish canonical first, compatibility second; do not ship a second WASM runtime under the alias. `check-package` verifies installed ESM/CJS identity, TypeScript imports and asset paths. The release retains the existing `nightly` channel unless explicitly overridden.
+The release also creates **`@urnetwork/sdk-js`** as a thin compatibility package with an exact dependency on `@urnetwork/sdk`. It re-exports the same modules and class identities. `check-package` verifies installed ESM/CJS identity, the React entry, TypeScript imports and asset paths. The release retains the existing `nightly` channel unless explicitly overridden.
+
+`make publish` uploads `@urnetwork/sdk` and `@urnetwork/sdk-js` first, then `urnetwork` from `js/release/urnetwork`. The release depends on the first two. A failed upload of `urnetwork` is a warning, with npm's answer in `js/release/npm-name.json`.
 
 The npm release stage always builds/checks packages. When npm publishing credentials are absent, it skips upload; the extension keeps its existing published SDK/localization dependencies, since no new registry version was created.
 
-The simple unqualified install commands target the registry's default release. This pipeline's numeric external versions are prereleases, and npm uses `nightly` by default: preview consumers use `npm install @urnetwork/sdk@nightly`, `pip install --pre urnetwork`, `dotnet add package URnetwork.SDK --prerelease`, `gem install urnetwork-sdk --pre`, or pin an exact prerelease with Cargo/Maven/SwiftPM. Publishing npm with `SDK_PACKAGE_CHANNEL=latest` makes that version the unqualified npm install. Stable native versions need an explicit release/promotion decision; do not silently turn every nightly build into a stable release.
+The simple unqualified install commands target the registry's default release. This pipeline's numeric external versions are prereleases, and npm uses `nightly` by default: preview consumers use `npm install urnetwork@nightly`, `pip install --pre urnetwork`, `dotnet add package URnetwork --prerelease`, `gem install urnetwork --pre`, or pin an exact prerelease with Cargo/Maven/SwiftPM. Publishing npm with `SDK_PACKAGE_CHANNEL=latest` makes that version the unqualified npm install. Stable native versions need an explicit release/promotion decision; do not silently turn every nightly build into a stable release.
 
 ### Python: platform wheels
 
@@ -129,11 +131,11 @@ A host runtime made the original crate approximately 15 MiB, beyond the ordinary
 
 The public release waits until every referenced GitHub asset is accessible and matches its checksum. The Go publisher reads metadata from the checked `.crate`, verifies its manifest and sends that exact archive through Cargo's documented publish protocol, preserving normal/build dependencies and renamed package names. [5][14]
 
-### SwiftPM, CocoaPods and Carthage
+### SwiftPM and Carthage
 
-`swift/Makefile` consumes the existing gomobile XCFramework ZIP. It creates a SwiftPM manifest with the immutable URL and checksum, a CocoaPods spec and a Carthage binary JSON manifest. SwiftPM/CocoaPods propagate the static Go runtime's `resolv` link dependency; direct XCFramework/Carthage clients must link it.
+`swift/Makefile` consumes the existing gomobile XCFramework ZIP. It creates a SwiftPM manifest with the immutable URL and checksum and a Carthage binary JSON manifest. SwiftPM propagates the static Go runtime's `resolv` link dependency; direct XCFramework/Carthage clients must link it.
 
-Swift publication pushes a new immutable version tag to `urnetwork/sdk-swift` (or the configured distribution repository) only after the public asset hash matches. It never moves an existing tag. Carthage consumes the versioned JSON in that repository, so it needs no separate registry credential. CocoaPods is a separate credential-gated trunk upload. Its announced registry transition makes SwiftPM the long-term default; retain CocoaPods as compatibility while supported. [8][15]
+Swift publication pushes a new immutable version tag to `urnetwork/sdk-swift` (or the configured distribution repository) only after the public asset hash matches. It never moves an existing tag. Carthage consumes the versioned JSON in that repository, so it needs no separate registry credential. There is no pod: CocoaPods trunk takes no new podspecs since December 2, 2026. [8][15]
 
 ### C/C++: archives, Conan and vcpkg
 
@@ -147,11 +149,11 @@ The vcpkg port selects an immutable archive with SHA-512. Publication updates a 
 
 ```sh
 conan remote add urnetwork https://<your-public-conan-remote>
-conan install --requires=urnetwork-sdk/<version> --remote=urnetwork --build=missing
+conan install --requires=urnetwork/<version> --remote=urnetwork --build=missing
 
 # vcpkg: add urnetwork/vcpkg-registry and its immutable baseline to
 # vcpkg-configuration.json, then:
-vcpkg add port urnetwork-sdk
+vcpkg add port urnetwork
 vcpkg install
 ```
 
@@ -166,7 +168,7 @@ The script's existing SDK/npm stage now prepares the registry plan and calls `ma
 3. After Linux/Windows outputs exist, build the macOS C ABI matrix and assemble a native manifest. Require fresh output from this release; unpack the freshly retrieved Windows ZIP rather than using stale host-side DLLs.
 4. Build/check each selected native owner once. Publish PyPI, NuGet, RubyGems and Maven artifacts. Rust, Conan and vcpkg wait for their public binary URLs.
 5. Upload staged Rust/C binary assets into the existing GitHub release, then finalize it.
-6. Verify public asset checksums and publish Rust, Conan, vcpkg, SwiftPM/Carthage and CocoaPods.
+6. Verify public asset checksums and publish Rust, Conan, vcpkg and SwiftPM/Carthage.
 
 Missing registry credentials skip that registry before reading its artifact directory or invoking its publishing tool. A configured registry which rejects an upload fails the stage through `error_trap`. A missing build tool or incomplete required artifact is an error when its registry is enabled, not a reason to silently skip.
 
@@ -179,7 +181,6 @@ Missing registry credentials skip that registry before reading its artifact dire
 | crates.io | `CARGO_REGISTRY_TOKEN` |
 | Maven Central | All of `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SDK_GPG_KEY_ID`; GPG key must be available locally |
 | SwiftPM/Carthage | `SDK_SWIFT_GIT_TOKEN`; optional `SDK_SWIFT_REPOSITORY=owner/repo` |
-| CocoaPods | `COCOAPODS_TRUNK_TOKEN` |
 | Conan | `CONAN_LOGIN_USERNAME` and `CONAN_PASSWORD`; configured `SDK_CONAN_REMOTE_URL` |
 | vcpkg first-party registry | `SDK_VCPKG_GIT_TOKEN`; optional `SDK_VCPKG_REPOSITORY=owner/repo` |
 
@@ -229,6 +230,6 @@ Socket semantics, TLS/DTLS, Happy Eyeballs and the JavaScript Direct Sockets cli
 
 [14] [Cargo publish wire protocol](https://doc.rust-lang.org/cargo/reference/registry-web-api.html#publish).
 
-[15] [CocoaPods trunk](https://guides.cocoapods.org/making/getting-setup-with-trunk.html), [CocoaPods registry transition](https://blog.cocoapods.org/CocoaPods-Specs-Repo/).
+[15] [CocoaPods trunk read-only plan](https://blog.cocoapods.org/CocoaPods-Specs-Repo/).
 
 [16] [Conan credentials](https://docs.conan.io/2/reference/config_files/credentials.html), [Conan upload](https://docs.conan.io/2.12/reference/commands/upload.html), [vcpkg registry database](https://learn.microsoft.com/en-us/vcpkg/maintainers/registries), [vcpkg checksum downloads](https://learn.microsoft.com/en-us/vcpkg/maintainers/functions/vcpkg_download_distfile).

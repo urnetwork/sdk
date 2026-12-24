@@ -47,6 +47,47 @@ func fixturePackage(t *testing.T, name string) (string, string) {
 	markChecked(dir)
 	return dir, p
 }
+
+// The Swift package and the vcpkg port are repositories of ours, empty before
+// the first version. A Swift version that pushed only its tag left the page empty.
+func TestRepositoryPackagesFillAnEmptyRepositoryAndFollowIt(t *testing.T) {
+	isolateCredentials(t)
+	remotes := t.TempDir()
+	git := func(repo string, args ...string) string {
+		return strings.TrimSpace(string(output(filepath.Join(remotes, repo), nil, "git", args...)))
+	}
+	config := filepath.Join(remotes, "gitconfig")
+	textFile(config, fmt.Sprintf("[url %q]\n\tinsteadOf = https://github.com/\n", "file://"+remotes+"/"))
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, repo := range []string{"urnetwork/sdk-swift.git", "urnetwork/vcpkg-registry.git"} {
+		mkdir(filepath.Join(remotes, repo))
+		git(repo, "init", "--quiet", "--bare", "--initial-branch=main")
+	}
+	for _, version := range []string{"2026.12.22", "2026.12.23"} {
+		manifest := filepath.Join(t.TempDir(), "Package.swift")
+		textFile(manifest, "// "+version)
+		publishSwift([]string{manifest}, version)
+		for _, ref := range []string{"main", version} {
+			if got := git("urnetwork/sdk-swift.git", "show", ref+":Package.swift"); got != "// "+version {
+				t.Errorf("sdk-swift %s after %s: %q", ref, version, got)
+			}
+		}
+		recipes := t.TempDir()
+		jsonWrite(filepath.Join(recipes, "vcpkg/vcpkg.json"), map[string]string{"version-semver": version})
+		jsonWrite(filepath.Join(recipes, "conan/native.json"), map[string]string{})
+		recipesZip := filepath.Join(t.TempDir(), packageName+"-recipes.zip")
+		zipTree(recipes, recipesZip)
+		publishVcpkg([]string{recipesZip}, version)
+		if index := git("urnetwork/vcpkg-registry.git", "show", "main:versions/u-/"+packageName+".json"); !strings.Contains(index, `"`+version+`"`) {
+			t.Errorf("vcpkg-registry after %s: %s", version, index)
+		}
+	}
+	if failure := panicMessage(func() { publishSwift([]string{config}, "2026.12.22") }); !strings.Contains(failure, "tag already exists") {
+		t.Errorf("a second publication of the tag: %q", failure)
+	}
+}
+
 func TestEveryRegistrySkipsWithoutCredentialsBeforeReadingArtifacts(t *testing.T) {
 	isolateCredentials(t)
 	for _, registry := range registryOrder {
@@ -169,6 +210,10 @@ func TestNugetAndRubyUploadExactCheckedBytes(t *testing.T) {
 			if r.Method != "PUT" || r.Header.Get("X-NuGet-ApiKey") != "nuget-test" {
 				t.Fatal("incorrect NuGet authentication/method")
 			}
+			// nuget.org asks every client that pushes to name its protocol
+			if r.Header.Get("X-NuGet-Protocol-Version") != "4.1.0" {
+				t.Fatal("no NuGet protocol version")
+			}
 			_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil {
 				t.Fatal(err)
@@ -201,11 +246,32 @@ func TestNugetAndRubyUploadExactCheckedBytes(t *testing.T) {
 		t.Fatal(requests)
 	}
 }
+
+// A registry takes several files of a version one at a time. When an upload
+// stops between them, the next run uploads the rest and leaves the others.
+func TestPublishGoesOnAfterFilesThatAreAlreadyPublic(t *testing.T) {
+	isolateCredentials(t)
+	files := []string{"/a/one.gem", "/a/two.gem", "/a/three.gem"}
+	t.Setenv("SDK_PUBLISH_SKIP", "")
+	if got := withoutPublished(files); len(got) != 3 {
+		t.Fatal(got)
+	}
+	t.Setenv("SDK_PUBLISH_SKIP", "one.gem,three.gem")
+	if got := withoutPublished(files); len(got) != 1 || got[0] != "/a/two.gem" {
+		t.Fatal(got)
+	}
+	for _, skip := range []string{"other.gem", "one.gem,two.gem,three.gem"} {
+		t.Setenv("SDK_PUBLISH_SKIP", skip)
+		if panicMessage(func() { withoutPublished(files) }) == "" {
+			t.Fatalf("accepted %s", skip)
+		}
+	}
+}
 func TestRegistryWireMetadataIncludesBuildDependenciesAndRenames(t *testing.T) {
 	dir := t.TempDir()
 	textFile(filepath.Join(dir, "README.md"), "SDK")
 	var crate cargoPackage
-	must(json.Unmarshal([]byte(`{"name":"urnetwork-sdk","version":"1.2.3","readme":"README.md","features":{},"dependencies":[{"name":"ureq","req":"^3","source":"registry+https://github.com/rust-lang/crates.io-index","features":[],"uses_default_features":true,"kind":"build","rename":"http"}]}`), &crate))
+	must(json.Unmarshal([]byte(`{"name":"urnetwork","version":"1.2.3","readme":"README.md","features":{},"dependencies":[{"name":"ureq","req":"^3","source":"registry+https://github.com/rust-lang/crates.io-index","features":[],"uses_default_features":true,"kind":"build","rename":"http"}]}`), &crate))
 	meta := crate.publishMetadata(dir)
 	deps := meta["deps"].([]map[string]any)
 	if deps[0]["kind"] != "build" || *deps[0]["explicit_name_in_toml"].(*string) != "http" {

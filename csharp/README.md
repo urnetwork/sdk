@@ -1,9 +1,9 @@
 # URnetwork SDK for C#
 
-Default installation after the first registry publication:
+Install:
 
 ```text
-dotnet add package URnetwork.SDK
+dotnet add package URnetwork
 ```
 
 From the SDK checkout, prepare the build tools and build a local package:
@@ -40,7 +40,5 @@ and Conn wrappers where applicable. Devices must be initialized using the SDK
 authentication and connection setup before dialing. Close Devices and connections;
 raw callback users must retain callbacks until their subscriptions are removed.
 
-See [the package plan](../PACKAGEMANAGERS.md), [socket design](../SOCKET.md), and
+See [the package plan](https://github.com/urnetwork/sdk/blob/main/PACKAGEMANAGERS.md), [socket design](https://github.com/urnetwork/sdk/blob/main/SOCKET.md), and
 [language examples](https://github.com/urnetwork/examples/tree/main/csharp).
-
-New package coordinates and distribution repositories are awaiting publication.

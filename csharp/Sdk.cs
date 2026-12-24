@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace URnetwork.SDK;
+namespace URnetwork;
 
 public static partial class Raw
 {

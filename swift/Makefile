@@ -11,7 +11,5 @@ smoke: package
 	$(MAKE) check-package
 publish:
 	$(GO) -C ../packaging run . publish swift
-publish-cocoapods:
-	$(GO) -C ../packaging run . publish cocoapods
 clean:
 	rm -rf dist

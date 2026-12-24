@@ -8,7 +8,7 @@
 
 // Component schemas are emitted under their spec names. The package exports
 // this module as the `OpenAPI` namespace (import type { OpenAPI } from
-// "@urnetwork/sdk"), so a spec name never collides with a hand-written or
+// "urnetwork"), so a spec name never collides with a hand-written or
 // Go-reflected type of the same name.
 
 export interface SessionLastUsed {

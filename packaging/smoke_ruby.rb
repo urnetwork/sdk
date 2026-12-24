@@ -1,4 +1,4 @@
-gem "urnetwork-sdk", ENV.fetch("SDK_GEM_VERSION")
+gem "urnetwork", ENV.fetch("SDK_GEM_VERSION")
 require "urnetwork"
 raise "ABI" unless URnetwork::Raw.urnet_abi_version == 2
 raise "string" unless URnetwork.take_string(URnetwork::Raw.urnet_new_id).size == 36

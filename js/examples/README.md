@@ -8,10 +8,9 @@ A hosted proxy device is a client of your network that runs on a URnetwork proxy
 host: it connects out through the network's providers, and any program that can
 use an HTTP, HTTPS or SOCKS proxy sends through it.
 
-It uses only the api client (`@urnetwork/sdk/client`: fetch, no wasm, no DOM),
+It uses only the api client (`urnetwork/client`: fetch, no wasm, no DOM),
 so it runs in Node 24, which runs TypeScript directly. From a project with the
-package installed (`npm install @urnetwork/sdk`, or the tarball
-`make package` writes to `release/artifacts` before the first publication):
+package installed (`npm install urnetwork`):
 
 ```sh
 URNETWORK_USER_AUTH=you@example.com URNETWORK_PASSWORD=... node proxy-device.ts
