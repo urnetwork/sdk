@@ -295,8 +295,9 @@ func TestApiSignUpRetryAfterALostAnswerGetsItsNetwork(t *testing.T) {
 	}
 }
 
-// A definitive answer ends the sign-up: the network, or the server's refusal.
-// The person's next sign-up is a new one, with a new key.
+// A definitive answer ends the sign-up: the network, for a seedphrase sign-up
+// once the app hands over its token, or the server's refusal. The person's
+// next sign-up is a new one, with a new key.
 func TestApiSignUpEndsWithADefinitiveAnswer(t *testing.T) {
 	server := newTestingSignUpServer()
 	ctx, api := newTestingSignUpApi(t, server.start(t))
@@ -308,11 +309,12 @@ func TestApiSignUpEndsWithADefinitiveAnswer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := testingNetworkCreate(t, ctx, api, testingSeedphraseSignUp("guest-synthetic-1")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := testingNetworkCreate(t, ctx, api, testingSeedphraseSignUp("guest-synthetic-1")); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		result, err := testingNetworkCreate(t, ctx, api, testingSeedphraseSignUp("guest-synthetic-1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		api.SetByJwt(result.Network.ByJwt)
 	}
 
 	requests, networkCount := server.received()

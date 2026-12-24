@@ -93,7 +93,7 @@ func TestMemoryBoundApiSignUpKeepsOnePerKindAndOneFile(t *testing.T) {
 			if started%3 == 0 {
 				end = nil
 			}
-			if err := signUps.end(signUp, end); err != nil {
+			if err := signUps.end(signUp, nil, end); err != nil {
 				t.Fatalf("sign-up %d ended: %v", started, err)
 			}
 			started += 1
@@ -119,7 +119,7 @@ func TestMemoryBoundApiSignUpKeepsOnePerKindAndOneFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := signUps.end(signUp, nil); err != nil {
+		if err := signUps.end(signUp, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

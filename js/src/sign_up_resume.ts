@@ -1,7 +1,8 @@
 // A sign-up whose answer was lost resumes with its idempotency key, for a page
 // that signs up with this package's client and no wasm (SDK-W2): the
 // TypeScript twin of the Go sdk's resumable sign-up (sdk/api_sign_up_resume.go,
-// owner decision 2026-12-14, SDK-6), with the same rules and window.
+// owner decision 2026-12-14, SDK-6), with the same window and, but for the end
+// of a seedphrase sign-up (below), the same rules.
 //
 // A sign-up (POST /auth/network-create) is one operation that can span calls:
 // its key is kept from its first request until a definitive answer, a network
@@ -38,6 +39,9 @@
 //   waits in memory only, one at a time, since its body holds a password, a
 //   token or a signature: after a reload its account, if it was made, is found
 //   by signing in.
+//
+// The Go sdk keeps a seedphrase sign-up waiting past its answer, until the app
+// hands over the network's token (Api.SetByJwt). Here the answer ends it.
 //
 // Two calls of one waiting sign-up at once share its key: the server answers
 // the second that the first is in progress, then with the first's answer.

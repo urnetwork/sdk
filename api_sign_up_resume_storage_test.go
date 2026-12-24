@@ -63,7 +63,8 @@ func TestApiSignUpResumesOnlyTheSameRequestWithinItsWait(t *testing.T) {
 // Storage keeps only a seedphrase sign-up, and of it only its key, its
 // request's hash, its placeholder name and its time: never a request's
 // secrets (here a balance code), and never a sign-up with an email, whose
-// body holds a password. A definitive answer removes it.
+// body holds a password. Its answer adds nothing to it, and the network's
+// token removes it.
 func TestApiSignUpStorageKeepsNoSecret(t *testing.T) {
 	server := newTestingSignUpServer(testingSignUpInProgress, testingSignUpInProgress)
 	ctx, api := newTestingSignUpApi(t, server.start(t))
@@ -106,6 +107,10 @@ func TestApiSignUpStorageKeepsNoSecret(t *testing.T) {
 	if err != nil || result == nil || result.Seedphrase == "" {
 		t.Fatalf("the resumed sign-up ended with %+v, %v", result, err)
 	}
+	if answered, err := os.ReadFile(path); err != nil || string(answered) != string(saved) {
+		t.Errorf("the answered sign-up is saved as %s (%v), want it unchanged: %s", answered, err, saved)
+	}
+	api.SetByJwt(result.Network.ByJwt)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("the ended sign-up is still in storage (%v)", err)
 	}
@@ -113,8 +118,7 @@ func TestApiSignUpStorageKeepsNoSecret(t *testing.T) {
 
 // A sign-up waits from its first request until its resume timeout, and not
 // at all when its first request is later than now (the clock moved back); a
-// definitive answer, a network or a refusal, ends it, and any other end keeps
-// it.
+// network and a refusal are definitive answers, and any other end keeps it.
 func TestApiSignUpWaitEndsWithItsTimeoutOrADefinitiveAnswer(t *testing.T) {
 	signUps := newApiSignUps(DefaultSignUpResumeSettings())
 	start := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
