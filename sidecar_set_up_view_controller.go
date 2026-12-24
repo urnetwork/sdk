@@ -13,7 +13,9 @@ package sdk
 //     the core has none to ask.
 //   - On the free plan the network's store is this device's own (OwnStore). It is
 //     lost with the device, whatever the person wrote down, so "Set up" shows no
-//     words and the app checks before it that the person is there.
+//     words and the app checks before it that the person is there. Where the host
+//     takes an export back (ur.io), it offers a code afterwards: with an export the
+//     person saved, that brings the store back.
 //   - Then the device asks for its network's first record, waits until a log
 //     stands, and binds the code, in one pass. The page never says that the code is
 //     on before the core read it back from the log.
@@ -126,6 +128,8 @@ type sidecarSetUpStarted struct {
 	starterId string
 	name      string
 	ownStore  bool
+	// an export and a code bring that store back here
+	restores bool
 }
 
 // Where the page's calls go. Safe for concurrent use.
@@ -159,6 +163,7 @@ type sidecarSetUpState struct {
 	words    *sidecarTeamSecret
 	codeOnly bool
 	ownStore bool
+	restores bool
 	// a code counts that this page didn't make
 	otherCode bool
 	// the device was set up before the page opened, so the page is about its code
@@ -308,8 +313,9 @@ func (self *sidecarSetUpState) canCreateCode() bool {
 	case SidecarSetUpCodeOff:
 		return true
 	case SidecarSetUpCodeNone:
-		// a code brings nothing back from a store of the device's own, so only its own page offers one there
-		return self.stood || !self.ownStore
+		// a code brings a store of the device's own back only with an export of it, where the host can take one: elsewhere
+		// only the code's own page offers one
+		return self.stood || !self.ownStore || self.restores
 	case SidecarSetUpCodeOn:
 		return self.otherCode
 	}
@@ -465,6 +471,7 @@ func (self *SidecarSetUpViewController) run(begin func(ctx context.Context) erro
 		self.change(func(state *sidecarSetUpState) {
 			state.step, state.code, state.started = SidecarSetUpDone, end.code, *end.started
 			state.failure, state.ownStore = sidecarSetUpFailureOf(end.codeRefusal), end.started.ownStore
+			state.restores = end.started.restores
 			if end.started.other {
 				state.step = SidecarSetUpOtherFirst
 			}
@@ -593,6 +600,9 @@ type sidecarSetUpHost interface {
 	starterName(ctx context.Context, sidecarId string) (string, error)
 	// nil where the core asks the person nothing
 	presenceCheck() sidecar.SidecarPresenceCheck
+	// whether a person gets a store of the device's own back here from an export and their code
+	// (sidecar_storage_restore_view_controller.go)
+	restoresExport() bool
 }
 
 // The page's calls on this device's own core.
@@ -669,6 +679,7 @@ func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarS
 		started.starterId, started.other = sidecarId, other
 		mode, _ := local.NetworkStartStore()
 		started.ownStore = mode == sidecar.StorageModeIsland
+		started.restores = started.ownStore && self.restoresExport()
 		if other {
 			return true
 		}
