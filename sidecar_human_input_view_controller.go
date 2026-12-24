@@ -86,7 +86,7 @@ type SidecarHumanInputSnapshot struct {
 	Call  string
 	// How long Call is, for a dialog that has to scroll it: a person who can't see the end learns that there is more.
 	CallCharCount int
-	// How many characters of Task and Call a screen would not show. They are written out there, such as \u{202E}.
+	// How many characters of Task and Call a screen would not show. They are written out there by their code, such as 202E.
 	HiddenCount int
 	Tainted     bool
 	Destination string
