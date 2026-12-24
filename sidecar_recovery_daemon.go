@@ -84,13 +84,16 @@ func (self *SidecarApprovals) newRecoveryCode(ctx context.Context) (*sidecar.Rec
 		return nil, err
 	}
 	defer code.Erase()
-	rotation, err := self.bindRecoveryCode(ctx, code)
-	if rotation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
+	// before the binding, which erases the code: words that can't be read would leave the person with a code in effect
+	// that nobody knows
+	words, err := code.Words()
+	if err != nil {
 		return nil, err
 	}
-	words, wordsErr := code.Words()
-	if wordsErr != nil {
-		return nil, wordsErr
+	rotation, err := self.bindRecoveryCode(ctx, code)
+	if rotation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
+		clear(words)
+		return nil, err
 	}
 	rotation.Words = words
 	return rotation, err
