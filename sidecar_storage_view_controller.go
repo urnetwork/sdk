@@ -79,6 +79,9 @@ type SidecarStorageSnapshot struct {
 	// nil when the storage does not say enough of it: "Your storage couldn't be
 	// read"
 	Where *SidecarStorageWhere `json:"where"`
+	// Where is nil because the network's plan isn't known yet, which isn't a failed read: "It isn't known yet where your data
+	// lives." It is told once the plan is, with nothing to press
+	WhereNotKnown bool `json:"where_not_known"`
 	// nil where this device has none
 	Part *SidecarStoragePart `json:"part"`
 	// nil while nothing waits
@@ -409,6 +412,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 	}
 	snapshot.UnreadPartIds.addAll(reading.unreadPartIds...)
 	if status := reading.status; status != nil {
+		snapshot.WhereNotKnown = status.Mode == ""
 		snapshot.KeysMissing = status.BackupRecovery
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
