@@ -362,6 +362,9 @@ type sidecarAppPlatform interface {
 	// goes on with one the core has marked, with nothing else in the state, and says whether the state is out of that
 	// network. May take as long as it needs
 	finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error)
+	// the storage in every state here but the one in the place except, by its files alone; partial where one doesn't read.
+	// May take as long as it needs
+	leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error)
 	// asks the server whether the device's account is a guest's, with no way to sign in
 	readGuest(device Device, answer func(guest bool, err error))
 	now() time.Time

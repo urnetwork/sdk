@@ -412,6 +412,10 @@ func (self *testAppPlatform) finishSignOut(record sidecarAppSignOutRecord) (ende
 	return
 }
 
+func (self *testAppPlatform) leftStorage(except string) ([]sidecar.SidecarStateStorage, bool, error) {
+	return self.phone.leftStorage(except)
+}
+
 // How often it went on with a sign-out.
 func (self *testAppPlatform) finished() (count int) {
 	self.settledSet(func() { count = self.finishedCount })
