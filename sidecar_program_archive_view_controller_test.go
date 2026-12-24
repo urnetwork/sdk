@@ -88,7 +88,7 @@ type testArchiveSource struct {
 	calls []string
 	// times it was closed
 	closes int
-	asked []sidecarJsonObject
+	asked  []sidecarJsonObject
 }
 
 func newTestArchiveSource(isShare bool) *testArchiveSource {

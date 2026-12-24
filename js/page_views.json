@@ -367,6 +367,12 @@
       "showInbox"
     ]
   },
+  "mentor": { "unversioned": ["refresh", "back"] },
+  "agentMentor": { "unversioned": ["refresh", "back"] },
+  "reviewer": { "unversioned": ["refresh", "choose", "back"] },
+  "agentReviewer": { "unversioned": ["refresh", "choose", "back"] },
+  "programReviewer": { "unversioned": ["refresh", "choose", "back"] },
+  "templateReviewer": { "unversioned": ["refresh", "choose", "back"] },
   "modelPicker": {
     "unversioned": [
       "refresh", "setTask", "setShowAll", "setQuery", "loadOlder", "toggleDetail", "openCombination", "closeCombination", "clearError", "cancelPick",

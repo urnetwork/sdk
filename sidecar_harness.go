@@ -459,6 +459,18 @@ func (self *SidecarHarness) Close(agentId string) error {
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState = sidecar.HarnessAgentState
 
+// The agents that are open in this device's bot or its daemon's.
+func (self *Sidecar) openAgentStates(ctx context.Context) ([]*sidecar.HarnessAgentState, error) {
+	harness := self.botHarness()
+	if harness == nil {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	if harness.harness == nil {
+		return harness.remoteAgentStates()
+	}
+	return harness.harness.AgentStates(ctx), nil
+}
+
 // The agents' state, JSON: every open agent of the Harness, its id, name, model, run, whether it is at work, whether
 // its run is tainted, and its context's size.
 func (self *SidecarHarness) Agents() (string, error) {
