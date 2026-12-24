@@ -25,6 +25,7 @@
 . TestDeviceLocalRpcWindowMonitorReadsTheClientUnderTheStateLock
 . TestDeviceLocalStartupDnsFloodIsBoundedByTheUpgradeMux
 . TestDeviceLocalSyntheticDeviceRemoteMemorySoak
+. TestExtenderStatusReadAllocatesTwoObjectsForEachExtender
 . TestMemoryAutotune
 . TestMemoryBoundIosSpaceStartHoldsNoStoredPostQuantumProof
 . TestMemoryBoundScratchConnectGridPointList
