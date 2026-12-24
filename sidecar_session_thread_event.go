@@ -118,6 +118,7 @@ type sidecarThreadEvent struct {
 	Attempts     []sidecarThreadTry     `json:"attempts"`
 	LeftOpen     []sidecarThreadLeft    `json:"leftOpen"`
 	Remembered   []sidecarThreadLearned `json:"remembered"`
+	NotStored    sidecarThreadNotStored `json:"notesNotStored"`
 
 	ApprovalId string `json:"approvalId"`
 	Kind       string `json:"kind"`
@@ -217,6 +218,20 @@ type sidecarThreadLearned struct {
 	Id   string `json:"id"`
 	Kind string `json:"kind"`
 	Text string `json:"text"`
+}
+
+// The notes of a run that couldn't be stored by its end.
+type sidecarThreadNotStored struct {
+	Id    string `json:"id"`
+	Count int64  `json:"count"`
+}
+
+// Why, as a SidecarThreadNotes* value.
+func (self sidecarThreadNotStored) why() string {
+	if self.Id == SidecarThreadNotesNotRead {
+		return self.Id
+	}
+	return SidecarThreadNotesUnavailable
 }
 
 // The kind of what a run learned of the person's own ways, which it says. The rest,
