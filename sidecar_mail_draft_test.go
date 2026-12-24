@@ -267,6 +267,7 @@ func TestMailDraftCrossesWhole(t *testing.T) {
 		form: &sidecarMailForm{
 			from: testMailSam, to: testMailRecipients("a@x.example", "b@x.example"), cc: testMailRecipients("c@x.example", ""), bcc: testMailRecipients("d@x.example", ""),
 			subject: "s", text: "t", inReplyTo: "2@x.example", references: []string{"1@x.example"},
+			missing: []string{"Lease.pdf"},
 		},
 	}
 	draft, err := sidecarMailDraftOf(send)

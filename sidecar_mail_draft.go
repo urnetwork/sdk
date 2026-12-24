@@ -221,7 +221,7 @@ func sidecarMailDraftOf(send *sidecarMailSend) (*sidecar.MailDraft, error) {
 	return &sidecar.MailDraft{
 		Id: id, Kind: send.kind, About: send.about, MaybeSent: send.mayHaveGone(), LeavesFiles: send.leavesFiles,
 		From: form.from, To: form.to.entered, Cc: form.cc.entered, Bcc: form.bcc.entered, Subject: form.subject, Text: form.text,
-		InReplyTo: form.inReplyTo, References: form.references, Files: form.files,
+		InReplyTo: form.inReplyTo, References: form.references, Files: form.files, MissingFiles: form.missing,
 	}, nil
 }
 
@@ -236,7 +236,7 @@ func sidecarMailSendOf(draft *sidecar.MailDraft) *sidecarMailSend {
 		form: &sidecarMailForm{
 			from: draft.From, to: sidecarMailRecipients{entered: draft.To}, cc: sidecarMailRecipients{entered: draft.Cc},
 			bcc: sidecarMailRecipients{entered: draft.Bcc}, subject: draft.Subject, text: draft.Text,
-			inReplyTo: draft.InReplyTo, references: draft.References, files: draft.Files,
+			inReplyTo: draft.InReplyTo, references: draft.References, files: draft.Files, missing: draft.MissingFiles,
 		},
 	}
 }

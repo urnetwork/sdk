@@ -86,6 +86,10 @@ func testMailAttached(snapshot *SidecarMailComposeSnapshot) string {
 			texts = append(texts, file.Name+" reading")
 			continue
 		}
+		if file.Missing {
+			texts = append(texts, file.Name+" missing")
+			continue
+		}
 		texts = append(texts, fmt.Sprintf("%s %s %s %d", file.Name, file.Kind, file.Format, file.ByteCount))
 	}
 	return strings.Join(texts, ", ")
@@ -224,6 +228,100 @@ func TestMailAttachHiddenAndPaired(t *testing.T) {
 		snapshot := there.act(there.Start, func() { there.Write(testMailSam) }, func() { there.AttachFile("a.pdf", "/a") })
 		if snapshot.CanAttach || !snapshot.FilesOnReceiver || snapshot.Receiver != "Home Mac" || snapshot.Files.Len() != 0 || paired.fileCount() != 0 {
 			t.Errorf("a paired device says %+v", snapshot)
+		}
+	})
+}
+
+// A file that is still being copied as the screen closes, or as the app ends without a word, is not in the message, and
+// the draft says so: nothing sends it until the person took the file's name off or attached it again.
+func TestMailAttachCutShort(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files, compose := newTestMailFiles(t, ctx)
+		files.do(func() { files.hold = make(chan struct{}) })
+		compose.act(compose.typeIn(sidecarMailFieldText, "The lease is attached"))
+		compose.act(func() {
+			compose.AttachFile("lease.pdf", "/lease")
+			compose.AttachFile("plan.pdf", "/plan")
+		})
+		if kept := files.kept(); len(kept) != 1 || strings.Join(kept[0].MissingFiles, " ") != "lease.pdf plan.pdf" || len(kept[0].Files) != 0 {
+			t.Fatalf("while they are copied the device has %d drafts", len(kept))
+		}
+		outbox, key := compose.outbox, compose.rest().Key
+		compose.Close()
+		sidecarViewSettle()
+		files.do(func() { files.hold = nil })
+		send := outbox.current().find(key)
+		if send == nil || send.state() != SidecarMailOutboxDraft || send.open || files.fileCount() != 0 {
+			t.Fatalf("the closed screen leaves %+v", send)
+		}
+
+		// whoever asks, and with the approval's own send chosen
+		for _, finishOnApproval := range []bool{false, true} {
+			outbox.send(send, send.form.draft(defaultSidecarMailComposeLimits()), finishOnApproval, func() {})
+			sidecarViewSettle()
+		}
+		if held := outbox.current().find(key); files.sending() != 0 || held.state() != SidecarMailOutboxDraft {
+			t.Fatalf("%d are sent, and it is %s", files.sending(), held.state())
+		}
+
+		again := newTestMailComposeFrom(t, ctx, files, files.testMailPost, compose.desk, outbox)
+		snapshot := again.act(again.Start, func() { again.Continue(key) })
+		if text := testMailAttached(snapshot); text != "lease.pdf missing, plan.pdf missing" || snapshot.CanSend || !snapshot.CanAttach {
+			t.Fatalf("it opens with %s, can send %t", text, snapshot.CanSend)
+		}
+		// a press of Send, and a second
+		again.act(again.Send)
+		again.act(again.Send)
+		if files.sending() != 0 {
+			t.Fatal("it is sent without its files")
+		}
+		// two taps on one row take one off
+		first := snapshot.Files.Get(0).Id
+		snapshot = again.act(func() { again.RemoveFile(first) }, func() { again.RemoveFile(first) })
+		if text := testMailAttached(snapshot); text != "plan.pdf missing" || snapshot.CanSend {
+			t.Errorf("one taken off leaves %s, can send %t", text, snapshot.CanSend)
+		}
+		snapshot = again.act(func() { again.AttachFile("plan.pdf", "/plan") })
+		if text := testMailAttached(snapshot); text != "plan.pdf document PDF 5" || !snapshot.CanSend {
+			t.Errorf("attached again it has %s, can send %t", text, snapshot.CanSend)
+		}
+		if kept := files.kept(); len(kept) != 1 || len(kept[0].MissingFiles) != 0 || len(kept[0].Files) != 1 {
+			t.Errorf("the device has %+v", kept)
+		}
+		again.act(again.Send)
+		if sent := files.answer(t, nil).draft; len(sent.files) != 1 {
+			t.Errorf("it is sent with %d files", len(sent.files))
+		}
+	})
+}
+
+// A file that could not be copied while the screen was hidden is missing as it comes back, since nobody read why. A
+// message that has nothing but such a file stays too.
+func TestMailAttachFailsHidden(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files := &testMailFiles{testMailDrafts: newTestMailDrafts(), files: map[string]string{}}
+		outbox := newSidecarMailOutbox(ctx, files, defaultSidecarMailOutboxSettings())
+		outbox.attach(files)
+		outbox.follow(func() {})
+		compose := newTestMailComposeFrom(t, ctx, files, files.testMailPost, newSidecarMailDesk(ctx, files, defaultSidecarMailDeskSettings()), outbox)
+		compose.act(compose.Start, func() { compose.Write(testMailSam) })
+		hold := make(chan struct{})
+		files.do(func() { files.hold, files.attachErr = hold, os.ErrPermission })
+		compose.act(func() { compose.AttachFile("a.pdf", "/a") }, compose.Stop)
+		close(hold)
+		sidecarViewSettle()
+		if kept := files.kept(); len(kept) != 1 || strings.Join(kept[0].MissingFiles, " ") != "a.pdf" {
+			t.Fatalf("the hidden screen kept %d drafts", len(kept))
+		}
+		snapshot := compose.act(compose.Start)
+		if text := testMailAttached(snapshot); text != "a.pdf missing" || snapshot.AttachErrorId != "" || snapshot.CanSend {
+			t.Errorf("it comes back with %s and %q", text, snapshot.AttachErrorId)
+		}
+		// taken off, there is nothing to keep
+		compose.act(func() { compose.RemoveFile(snapshot.Files.Get(0).Id) })
+		compose.act(compose.Stop)
+		if kept := files.kept(); len(kept) != 0 || len(outbox.current().sends) != 0 {
+			t.Errorf("an empty message leaves %d drafts and %d in the Outbox", len(kept), len(outbox.current().sends))
 		}
 	})
 }

@@ -554,6 +554,10 @@ func (self *sidecarMailOutbox) drop(key string) {
 func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDraft, finishOnApproval bool, taken func()) {
 	self.do(func() {
 		defer taken()
+		if 0 < len(send.form.missing) {
+			// whoever asks: the person has not seen yet that a file is not in it
+			return
+		}
 		held := self.current().find(send.key)
 		if self.attempts[send.key] != nil || held != nil && (held.stage == SidecarMailOutboxSending || held.stage == SidecarMailOutboxSent) || !self.checkMember() {
 			return

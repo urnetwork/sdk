@@ -146,6 +146,10 @@ type sidecarMailForm struct {
 	references []string
 	// the files that go with it, each kept beside the draft
 	files []*sidecar.MailDraftFile
+	// the names of those the person chose that were not copied when the screen or
+	// the app closed: it does not go out until they took each off, or attached it
+	// again
+	missing []string
 }
 
 func (self *sidecarMailForm) recipients() []string {
@@ -176,7 +180,7 @@ func (self *sidecarMailForm) enter() *sidecarMailForm {
 // address to write from is no content.
 func (self *sidecarMailForm) writtenSince(start *sidecarMailForm) bool {
 	now, then := self.enter(), start.enter()
-	return now.subject != then.subject || now.text != then.text || !sidecarMailFilesEqual(now.files, then.files) ||
+	return now.subject != then.subject || now.text != then.text || !sidecarMailFilesEqual(now.files, then.files) || !slices.Equal(now.missing, then.missing) ||
 		!now.to.equal(then.to) || !now.cc.equal(then.cc) || !now.bcc.equal(then.bcc)
 }
 

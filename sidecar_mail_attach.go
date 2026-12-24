@@ -14,7 +14,9 @@ package sdk
 //     (FilesMaxByteCount, FileMaxCount). A file past it is not attached, and the
 //     snapshot says which one. What a recipient's mail server takes is the check's
 //     to say, as for any message (Lines).
-//   - Send waits until every file is copied.
+//   - Send waits until every file is copied. One that is not when the screen or the
+//     app closes is Missing when the message is opened again: the person takes it
+//     off or attaches it once more, and until then nothing sends the message.
 //   - A device that is paired with the one that has the mail sends no files yet:
 //     FilesOnReceiver.
 //
@@ -58,6 +60,10 @@ type SidecarMailAttachedFile struct {
 	ByteCount int64  `json:"byte_count"`
 	// it is still being copied: only Id and Name are known
 	Reading bool `json:"reading"`
+	// It is not attached: the message was closed while it was being copied. Only Id
+	// and Name are known, and the message does not go until it is taken off
+	// (RemoveFile) or a file of its name is attached
+	Missing bool `json:"missing"`
 }
 
 type SidecarMailAttachedFileList struct {
@@ -80,6 +86,12 @@ type sidecarMailAttachSource interface {
 }
 
 var errSidecarMailFilesTooLarge = errors.New("the files are more than one message takes")
+
+// The Id of a file that is Missing. It says the name too, so a second tap on a row
+// that went does not take the next one off.
+func sidecarMailMissingId(at int, name string) string {
+	return "missing:" + strconv.Itoa(at) + ":" + name
+}
 
 // A file on its way into the draft. removed is of the view's goroutine.
 type sidecarMailAttaching struct {
@@ -120,7 +132,9 @@ func (self *SidecarMailComposeViewController) attach(name string, path string, d
 		}
 		self.attachErrorId, self.attachErrorName = "", ""
 		line := sidecarMailLine(name)
-		if self.settings.Limits.FileMaxCount <= len(self.form.files)+len(self.attaching) {
+		// the one that was missing, once more
+		self.dropMissing(slices.Index(self.form.missing, line))
+		if self.settings.Limits.FileMaxCount <= len(self.form.files)+len(self.attaching)+len(self.form.missing) {
 			self.attachErrorId, self.attachErrorName = SidecarMailAttachTooMany, line
 			done()
 			return
@@ -147,6 +161,18 @@ func (self *SidecarMailComposeViewController) attach(name string, path string, d
 			self.attached(attaching, file, err)
 			self.workOut()
 		})
+		// from now on, for an app that ends before the file is there
+		self.keepNow()
+	})
+}
+
+// Takes the name at of Missing off, less than 0 for none.
+func (self *SidecarMailComposeViewController) dropMissing(at int) {
+	if at < 0 || len(self.form.missing) <= at {
+		return
+	}
+	self.edit(func(form *sidecarMailForm) {
+		form.missing = slices.Delete(slices.Clone(form.missing), at, at+1)
 	})
 }
 
@@ -159,10 +185,19 @@ func (self *SidecarMailComposeViewController) attached(attaching *sidecarMailAtt
 			self.outbox.detachFile(self.key, file.Id)
 		}
 	case errors.Is(err, errSidecarViewLeft):
-	case errors.Is(err, errSidecarMailFilesTooLarge):
-		self.attachErrorId, self.attachErrorName = SidecarMailAttachTooLarge, attaching.name
+		// the draft has its name
+	case err != nil && !self.showing:
+		// nobody was there to read why: it is missing when the message opens again
+		self.edit(func(form *sidecarMailForm) {
+			form.missing = append(slices.Clone(form.missing), attaching.name)
+		})
+		self.keepNow()
 	case err != nil:
 		self.attachErrorId, self.attachErrorName = SidecarMailAttachFailed, attaching.name
+		if errors.Is(err, errSidecarMailFilesTooLarge) {
+			self.attachErrorId = SidecarMailAttachTooLarge
+		}
+		self.keepNow()
 	default:
 		self.edit(func(form *sidecarMailForm) {
 			form.files = append(slices.Clone(form.files), file)
@@ -183,6 +218,14 @@ func (self *SidecarMailComposeViewController) RemoveFile(id string) {
 				attaching.removed = true
 				attaching.cancel()
 				self.attaching = slices.DeleteFunc(slices.Clone(self.attaching), func(held *sidecarMailAttaching) bool { return held == attaching })
+				self.keepNow()
+				return
+			}
+		}
+		for at, name := range self.form.missing {
+			if sidecarMailMissingId(at, name) == id {
+				self.dropMissing(at)
+				self.keepNow()
 				return
 			}
 		}
@@ -228,6 +271,9 @@ func (self *SidecarMailComposeViewController) showFiles(snapshot *SidecarMailCom
 	}
 	for _, attaching := range self.attaching {
 		snapshot.Files.Add(&SidecarMailAttachedFile{Id: attaching.id, Name: attaching.name, Kind: SidecarMailFileOther, Reading: true})
+	}
+	for at, name := range self.form.missing {
+		snapshot.Files.Add(&SidecarMailAttachedFile{Id: sidecarMailMissingId(at, name), Name: name, Kind: SidecarMailFileOther, Missing: true})
 	}
 	snapshot.CanAttach = self.canAttach()
 	if place := self.filesPlace(); place != nil {

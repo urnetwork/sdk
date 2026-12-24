@@ -243,7 +243,8 @@ type SidecarMailComposeSnapshot struct {
 	CanDiscard bool `json:"can_discard"`
 	// the files of the message sent on do not go along
 	LeavesFiles bool `json:"leaves_files"`
-	// The files that go along, and those still being copied (AttachFile). One
+	// The files that go along, those still being copied (AttachFile), and those that
+	// are missing since the message was closed meanwhile: none of these two go. One
 	// message takes FileMaxCount files of FilesMaxByteCount together, which the
 	// screen says before one is chosen
 	Files             *SidecarMailAttachedFileList `json:"files"`
@@ -752,10 +753,8 @@ func (self *SidecarMailComposeViewController) stop() {
 	self.showing = false
 	switch {
 	case self.form == nil || self.discarded || self.submitted:
-	case self.form.writtenSince(self.begin):
+	case self.written():
 		self.outbox.save(self.kept())
-	case 0 < len(self.attaching):
-		// a file is on its way: it is kept with it
 	case self.send == nil || self.send.stage == SidecarMailOutboxDraft:
 		// the person emptied it, perhaps after it was kept once
 		self.outbox.discard(self.key)
@@ -788,9 +787,20 @@ func (self *SidecarMailComposeViewController) dropAttaching() {
 	self.attaching = nil
 }
 
-// The message as the Outbox is to hold it.
+// Whether there is anything of the person's to keep: words, files, or one that is
+// still being copied.
+func (self *SidecarMailComposeViewController) written() bool {
+	return self.form.writtenSince(self.begin) || 0 < len(self.attaching)
+}
+
+// The message as the Outbox is to hold it. A file that is still being copied is
+// missing from it until it is there.
 func (self *SidecarMailComposeViewController) kept() *sidecarMailSend {
-	return &sidecarMailSend{key: self.key, kind: self.kind, form: self.form.enter(), about: self.about, leavesFiles: self.leavesFiles}
+	form := self.form.enter()
+	for _, attaching := range self.attaching {
+		form.missing = append(slices.Clip(form.missing), attaching.name)
+	}
+	return &sidecarMailSend{key: self.key, kind: self.kind, form: form, about: self.about, leavesFiles: self.leavesFiles}
 }
 
 func (self *SidecarMailComposeViewController) followDesk() {
@@ -993,7 +1003,7 @@ func (self *SidecarMailComposeViewController) askKeep() {
 
 // Has the device keep the message as it is. Once the screen is gone a list has it.
 func (self *SidecarMailComposeViewController) keepNow() {
-	if !self.outbox.current().keeps || self.form == nil || self.locked() || self.discarded || !self.form.writtenSince(self.begin) ||
+	if !self.outbox.current().keeps || self.form == nil || self.locked() || self.discarded || !self.written() ||
 		self.send != nil && self.send.stage == SidecarMailOutboxNotSent {
 		return
 	}
@@ -1004,7 +1014,7 @@ func (self *SidecarMailComposeViewController) keepNow() {
 
 // Whether what is written, or being typed, is other than in a form before.
 func (self *sidecarMailForm) changedFrom(before *sidecarMailForm) bool {
-	return self.subject != before.subject || self.text != before.text || !sidecarMailFilesEqual(self.files, before.files) ||
+	return self.subject != before.subject || self.text != before.text || !sidecarMailFilesEqual(self.files, before.files) || !slices.Equal(self.missing, before.missing) ||
 		!self.to.equal(before.to) || !self.cc.equal(before.cc) || !self.bcc.equal(before.bcc)
 }
 
@@ -1013,7 +1023,7 @@ func (self *SidecarMailComposeViewController) locked() bool {
 }
 
 func (self *SidecarMailComposeViewController) canSend() bool {
-	return self.form != nil && !self.submitted && len(self.attaching) == 0 && (self.send == nil || self.send.stage == SidecarMailOutboxDraft ||
+	return self.form != nil && !self.submitted && len(self.attaching) == 0 && len(self.form.missing) == 0 && (self.send == nil || self.send.stage == SidecarMailOutboxDraft ||
 		self.send.stage == SidecarMailOutboxNotSent || self.send.stage == SidecarMailOutboxWaiting) && self.form.draft(self.settings.Limits) != nil
 }
 
