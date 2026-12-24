@@ -47,7 +47,7 @@ const (
 	SidecarApprovalsOutcomePresence = "presence"
 	// another device or person decides it
 	SidecarApprovalsOutcomeNotHere = "not_here"
-	// OutcomeText says why
+	// it was not recorded, for a reason the person can do nothing about
 	SidecarApprovalsOutcomeRefused = "refused"
 	// no answer came: it may have been decided, and the list says
 	SidecarApprovalsOutcomeUnknown = "unknown"
@@ -324,8 +324,15 @@ type SidecarApprovalsSnapshot struct {
 	// a SidecarApprovalsOutcome* value, of the last decision, until the next item
 	// opens
 	OutcomeId string `json:"outcome_id"`
-	// the core's own line, for one that was refused
+	// always empty: an app's words for OutcomeId say it all (owner decision 1161)
 	OutcomeText string `json:"outcome_text"`
+	// one that was refused: the core's own line in English, for support, never in
+	// place of the words
+	OutcomeSupportText string `json:"outcome_support_text"`
+	// one that was refused because the vault or the storage can't be used now: a
+	// SidecarVault* or SidecarStorage* value, whose words say what to wait for;
+	// "" for none
+	OutcomeReasonId string `json:"outcome_reason_id"`
 	// why the person's check did not pass, for SidecarApprovalsOutcomePresence: a SidecarPresenceKey* value, "" where
 	// the app's signer does not say
 	OutcomePresenceId string `json:"outcome_presence_id"`
@@ -359,7 +366,10 @@ func sidecarApprovalRank(kind string) int {
 type sidecarApprovalAnswer struct {
 	// a SidecarApprovalsOutcome* value
 	outcomeId string
-	text      string
+	// the core's own line of one refused
+	support string
+	// a SidecarVault* or SidecarStorage* value of one refused, "" for none
+	reasonId string
 	// a SidecarPresenceKey* value, "" for none
 	presenceId string
 }
@@ -430,7 +440,8 @@ type sidecarApprovalsViewState struct {
 	closedId          string
 	decidingId        string
 	outcomeId         string
-	outcomeText       string
+	outcomeSupport    string
+	outcomeReasonId   string
 	outcomePresenceId string
 }
 
@@ -554,7 +565,8 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 		}
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeText = ""
+			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			card := state.cards[key]
 			if card == nil {
@@ -635,7 +647,8 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.decidingId = decision
 			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeText = ""
+			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 		})
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
@@ -647,7 +660,8 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 			self.change(func(state *sidecarApprovalsViewState) {
 				state.decidingId = ""
 				state.outcomeId = answer.outcomeId
-				state.outcomeText = answer.text
+				state.outcomeSupport = answer.support
+				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
@@ -668,7 +682,8 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 	self.do(func() {
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeText = ""
+			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			state.closedId = SidecarApprovalsClosedNone
 		})
@@ -741,16 +756,16 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		heldWindow = &held.window
 	}
 	snapshot := &SidecarApprovalsSnapshot{
-		Version:     nowVersion,
-		Read:        state.read.snapshot(),
-		Rows:        NewSidecarApprovalRowList(),
-		Detail:      state.detail(),
-		ClosedId:    state.closedId,
-		DecidingId:  state.decidingId,
-		OutcomeId:   state.outcomeId,
-		OutcomeText: state.outcomeText,
-
-		OutcomePresenceId: state.outcomePresenceId,
+		Version:            nowVersion,
+		Read:               state.read.snapshot(),
+		Rows:               NewSidecarApprovalRowList(),
+		Detail:             state.detail(),
+		ClosedId:           state.closedId,
+		DecidingId:         state.decidingId,
+		OutcomeId:          state.outcomeId,
+		OutcomeSupportText: state.outcomeSupport,
+		OutcomeReasonId:    state.outcomeReasonId,
+		OutcomePresenceId:  state.outcomePresenceId,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

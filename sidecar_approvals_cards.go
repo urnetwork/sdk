@@ -242,7 +242,9 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 // one event are on that event's card. Why the item was refused, and why the
 // calendar link does not check, are said once, a reason with no id where the
 // core gave none. A reason keeps Approve away, one this app does not know too.
-func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[sidecar.Id]string) {
+// unread: the item is a request this device could not read at all, which has no
+// page and no text, only that reason.
+func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[sidecar.Id]string, unread bool) {
 	if page != nil {
 		self.Subject = sidecarShownText(page.Subject)
 		self.Reasons = sidecarApprovalNotesShown(page.Reasons, names)
@@ -261,8 +263,12 @@ func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[
 	if self.RefusedText != "" && !slices.ContainsFunc(self.Reasons.getAll(), func(held *SidecarApprovalNote) bool {
 		return held.Text == self.RefusedText
 	}) {
-		self.Reasons.Add(&SidecarApprovalNote{Text: self.RefusedText, Values: NewSidecarApprovalNoteValueList()})
-		self.Worded = false
+		reason := &SidecarApprovalNote{Text: self.RefusedText, Values: NewSidecarApprovalNoteValueList()}
+		self.Worded = unread && self.Text == ""
+		if unread {
+			reason.Id = SidecarApprovalNoteRequestUnread
+		}
+		self.Reasons.Add(reason)
 	}
 	if self.Reasons.Len() != 0 {
 		self.CanApprove = false

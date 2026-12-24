@@ -39,8 +39,8 @@ const (
 	SidecarCodeInvalidArgument = "INVALID_ARGUMENT"
 	// No item of that id waits for this device: it was decided elsewhere, closed, or never listed here.
 	SidecarCodeApprovalUnknown = "APPROVAL_UNKNOWN"
-	// The request that waits under that id is not the one the call names as shown, or the call names none: nothing was
-	// signed, and GetPending has the request as it is now.
+	// The request that waits under that id is not the one the call names as shown, or the call names none, or this device
+	// can no longer show all of it: nothing was signed, and GetPending has the request as it is now, with the reason.
 	SidecarCodeApprovalChanged = "APPROVAL_CHANGED"
 	// This Sidecar decided the item already, or is deciding it: each item takes one decision (§16.8).
 	SidecarCodeApprovalDecided = "APPROVAL_DECIDED"
