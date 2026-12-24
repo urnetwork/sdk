@@ -311,13 +311,6 @@ type SidecarCalendarApprovalCards struct {
 	Flags    *StringList              `json:"flags"`
 }
 
-// A list of the core's strings, never nil.
-func sidecarStringListOf(values []string) *StringList {
-	list := NewStringList()
-	list.addAll(values...)
-	return list
-}
-
 // The core's cards as the app binds them; nil for none.
 func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendarApprovalCards {
 	if cards == nil {

@@ -79,6 +79,13 @@ func NewStringList() *StringList {
 	}
 }
 
+// A list of a core's strings, never nil.
+func sidecarStringListOf(values []string) *StringList {
+	list := NewStringList()
+	list.addAll(values...)
+	return list
+}
+
 func (self *StringList) Contains(v string) bool {
 	return slices.Contains(self.values, v)
 }
