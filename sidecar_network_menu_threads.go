@@ -7,6 +7,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"sync"
+	"time"
 )
 
 // A missing or incomplete review must not present an empty indicator.
@@ -33,13 +35,67 @@ func (self *Sidecar) followNetworkMenuThreads(ctx context.Context, publish func(
 		publish(networkMenuThreads{state: NetworkMenuThreadsUnavailable})
 		return
 	}
+	readout := &networkMenuThreadReadout{publish: publish, now: networkMenuThreads{state: NetworkMenuThreadsLoading}}
+	news := make(chan struct{}, 1)
 	sub := threads.AddListener(networkMenuThreadListener(func(raw string) {
 		if ctx.Err() == nil {
-			publish(networkMenuThreadCounts(raw))
+			readout.counts(networkMenuThreadCounts(raw))
+			select {
+			case news <- struct{}{}:
+			default:
+			}
 		}
 	}))
 	defer sub.Close()
-	<-ctx.Done()
+	followNetworkMenuKept(ctx, (&sidecarKeptHarnessSource{owner: self}).count, news, readout.kept)
+}
+
+// The review's counts and the kept folders of one opening, which come apart and are published together, in order.
+type networkMenuThreadReadout struct {
+	publish func(networkMenuThreads)
+
+	stateLock sync.Mutex
+	now       networkMenuThreads
+}
+
+func (self *networkMenuThreadReadout) counts(read networkMenuThreads) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	read.keptId, read.keptCount = self.now.keptId, self.now.keptCount
+	self.now = read
+	self.publish(read)
+}
+
+func (self *networkMenuThreadReadout) kept(kept sidecarLeftOpenKept) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.now.keptId, self.now.keptCount = kept.id, kept.count
+	self.publish(self.now)
+}
+
+// Reads how many folders are kept until ctx ends: at once, at news of the review, and in a while, as nothing tells of a
+// folder that came or went. As in Left open's own page.
+func followNetworkMenuKept(ctx context.Context, count func(ctx context.Context) (int, error), news <-chan struct{}, came func(kept sidecarLeftOpenKept)) {
+	kept := sidecarLeftOpenKept{}
+	for {
+		keptCount, err := sidecarViewCall(ctx, count)
+		if ctx.Err() != nil {
+			return
+		}
+		kept = kept.after(keptCount, err)
+		came(kept)
+		wait, wakes := sidecarLeftOpenKeptPollInterval, news
+		if kept.failed {
+			// whatever news came: a second failure is told
+			wait, wakes = sidecarLeftOpenKeptRetryInterval, nil
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-wakes:
+		case <-time.After(wait):
+		}
+	}
 }
 
 // A private read callback with no approval, write or acknowledgement method.

@@ -5,8 +5,11 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -117,4 +120,49 @@ func TestNetworkMenuThreadsFromRecord(t *testing.T) {
 	if s := vc.GetSnapshot(); s.ThreadsState != "" || s.ThreadAmber || s.ThreadVersion != 0 {
 		t.Fatal("stale counts after dismissal")
 	}
+}
+
+// The menu's counts and its kept folders come together in one readout, whichever is read first. The folders are read at
+// once, at news and in a while, one failure alone isn't told, and an opening that ended reads no more.
+func TestNetworkMenuReadsKeptWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		shown := networkMenuThreads{}
+		readout := &networkMenuThreadReadout{publish: func(now networkMenuThreads) { shown = now }, now: networkMenuThreads{state: NetworkMenuThreadsLoading}}
+		kept, keptErr, reads := 0, errors.New("not looked into yet"), 0
+		news := make(chan struct{}, 1)
+		go followNetworkMenuKept(ctx, func(ctx context.Context) (int, error) {
+			reads += 1
+			return kept, keptErr
+		}, news, readout.kept)
+		says := func(what string, wait time.Duration, want networkMenuThreads, nothingLeft bool) {
+			t.Helper()
+			time.Sleep(wait)
+			synctest.Wait()
+			if shown != want || shown.nothingLeft() != nothingLeft {
+				t.Errorf("%s: %+v, nothing left %t", what, shown, shown.nothingLeft())
+			}
+		}
+		says("one failure", 0, networkMenuThreads{state: NetworkMenuThreadsLoading}, false)
+		readout.counts(networkMenuThreads{state: NetworkMenuThreadsReady})
+		news <- struct{}{}
+		says("the counts, before the folders", time.Second, networkMenuThreads{state: NetworkMenuThreadsReady}, false)
+		says("a second failure", 3*time.Second, networkMenuThreads{state: NetworkMenuThreadsReady, keptId: SidecarLeftOpenKeptUnread}, false)
+		keptErr = nil
+		says("read, and nothing", 3*time.Second, networkMenuThreads{state: NetworkMenuThreadsReady, keptId: SidecarLeftOpenKeptNone}, true)
+		kept = 2
+		readout.counts(networkMenuThreads{state: NetworkMenuThreadsUnavailable})
+		news <- struct{}{}
+		says("kept, by news", 0, networkMenuThreads{state: NetworkMenuThreadsUnavailable, keptId: SidecarLeftOpenKeptWork, keptCount: 2}, false)
+		kept = 0
+		readout.counts(networkMenuThreads{state: NetworkMenuThreadsReady, work: 1})
+		says("gone, in a while", 16*time.Second, networkMenuThreads{state: NetworkMenuThreadsReady, work: 1, keptId: SidecarLeftOpenKeptNone}, false)
+		cancel()
+		synctest.Wait()
+		reads = 0
+		time.Sleep(time.Minute)
+		if reads != 0 {
+			t.Errorf("%d reads after the opening", reads)
+		}
+	})
 }

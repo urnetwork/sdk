@@ -12,18 +12,6 @@ import (
 	"time"
 )
 
-// Whether something is kept (SidecarLeftOpenSnapshot.KeptId). Keep these untyped so gomobile exports them on every app
-// platform.
-const (
-	// not known yet, or there is no Bot here: say nothing of it
-	SidecarLeftOpenKeptUnknown = ""
-	SidecarLeftOpenKeptNone    = "none"
-	// there is unsaved work here, in KeptCount folders
-	SidecarLeftOpenKeptWork = "kept"
-	// it can't be read, so say that and never that nothing is there
-	SidecarLeftOpenKeptUnread = "unread"
-)
-
 // What is known of the kept folders. A value.
 type sidecarLeftOpenKept struct {
 	id    string
@@ -82,10 +70,11 @@ func (self *SidecarLeftOpenViewController) readKept() {
 		self.change(func(state *sidecarLeftOpenState) { state.kept = state.kept.after(count, err) })
 		wait := self.settings.KeptPollInterval
 		switch {
+		case self.current().kept.failed:
+			// whatever news came: a second failure is told
+			wait = self.settings.KeptRetryInterval
 		case self.keptAgain:
 			wait = sidecarViewNewsInterval
-		case self.current().kept.failed:
-			wait = self.settings.KeptRetryInterval
 		}
 		if wait <= 0 {
 			return
