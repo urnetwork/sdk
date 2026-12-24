@@ -233,12 +233,15 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		approvals: func() (pageControllerApprovals, error) { return network.pageApprovals() },
 		post:      postPageController,
 	}
+	// one for the core, which every owner of a scope shares
+	goAppEngines := sync.Once{}
 	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, func(ctx context.Context) *sdk.Sidecar {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
+		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
 	}, postPageController), nil
 }

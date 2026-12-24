@@ -14,6 +14,8 @@ package sdk
 //     time zone says.
 //   - An event names who and what by id. The Team's own people are named beside
 //     theirs, for who may read them.
+//   - An Owner also sees what this device took from a shortened log, which no server
+//     says (sidecar_team_audit_decided.go).
 //   - A webhook's signing key is given once, in the snapshot of the change that
 //     made it.
 
@@ -164,6 +166,12 @@ type SidecarTeamAuditSnapshot struct {
 	// the window's rows by day, from its first
 	Days *SidecarTeamAuditDayList `json:"days"`
 
+	// for an Owner: what this device took from a shortened log, newest first. An
+	// app shows the part where there is one, and no reading or empty state for it
+	ShowDecided bool                            `json:"show_decided"`
+	DecidedRead *SidecarReadState               `json:"decided_read"`
+	Decided     *SidecarTeamAuditDecidedRowList `json:"decided"`
+
 	// for an Owner: the webhooks
 	ShowWebhooks    bool                       `json:"show_webhooks"`
 	WebhooksRead    *SidecarReadState          `json:"webhooks_read"`
@@ -182,6 +190,8 @@ type sidecarTeamAuditSource interface {
 	// At most count events after the number after, in order, and whether there are
 	// more.
 	events(ctx context.Context, after int64, count int) (rows []*SidecarTeamAuditRow, more bool, err error)
+	// What this device took from a shortened log, newest first.
+	decided(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error)
 	webhooks(ctx context.Context) ([]SidecarTeamWebhookRow, error)
 	addWebhook(ctx context.Context, webhookUrl string) (signingKey *sidecarTeamSecret, err error)
 	removeWebhook(ctx context.Context, id string) error
@@ -334,6 +344,9 @@ type sidecarTeamAuditState struct {
 	// when the day began that the events are grouped from
 	todayMillis int64
 
+	decidedRead sidecarRead
+	decided     []*SidecarTeamAuditDecidedRow
+
 	webhooksRead sidecarRead
 	webhooks     []SidecarTeamWebhookRow
 	change       *sidecarTeamWebhookChange
@@ -348,6 +361,7 @@ type SidecarTeamAuditViewController struct {
 	// the goroutine's own
 	reading        *sidecarTeamReading[sidecarTeamAuditState]
 	list           *sidecarList[sidecarTeamAuditState, SidecarTeamAuditRow]
+	decidedReader  *sidecarReader[sidecarTeamAuditState, []*SidecarTeamAuditDecidedRow]
 	webhooksReader *sidecarReader[sidecarTeamAuditState, []SidecarTeamWebhookRow]
 	newAsks        sidecarViewAsks
 	dayAsks        sidecarViewAsks
@@ -356,6 +370,7 @@ type SidecarTeamAuditViewController struct {
 	// the read of the Team that the log was read after last, zero for none since
 	// the screen was shown
 	readAfter         time.Time
+	decidedReadAfter  time.Time
 	webhooksReadAfter time.Time
 }
 
@@ -373,7 +388,7 @@ func newSidecarTeamAuditViewController(ctx context.Context, source sidecarTeamAu
 			state.teamRead.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
 		},
 		start: func() {
-			self.readAfter, self.webhooksReadAfter = time.Time{}, time.Time{}
+			self.readAfter, self.decidedReadAfter, self.webhooksReadAfter = time.Time{}, time.Time{}, time.Time{}
 			self.followDay()
 			self.reading.start()
 		},
@@ -385,6 +400,9 @@ func newSidecarTeamAuditViewController(ctx context.Context, source sidecarTeamAu
 			}
 			if state.webhooksRead.hidden != "" {
 				state.webhooks = nil
+			}
+			if state.decidedRead.hidden != "" {
+				state.decided = nil
 			}
 		},
 	})
@@ -403,6 +421,21 @@ func newSidecarTeamAuditViewController(ctx context.Context, source sidecarTeamAu
 		compare:     func(a *SidecarTeamAuditRow, b *SidecarTeamAuditRow) int { return cmp.Compare(a.Seq, b.Seq) },
 		newestFirst: true,
 	})
+	self.decidedReader = &sidecarReader[sidecarTeamAuditState, []*SidecarTeamAuditDecidedRow]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarTeamAuditState) *sidecarRead { return &state.decidedRead },
+		read: func(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error) {
+			decided, err := source.decided(ctx)
+			if err != nil {
+				return nil, self.readError(err)
+			}
+			return decided, nil
+		},
+		set: func(state *sidecarTeamAuditState, decided []*SidecarTeamAuditDecidedRow) bool {
+			state.decided = decided
+			return len(decided) == 0
+		},
+	}
 	self.webhooksReader = &sidecarReader[sidecarTeamAuditState, []SidecarTeamWebhookRow]{
 		view:   self.sidecarView,
 		readOf: func(state *sidecarTeamAuditState) *sidecarRead { return &state.webhooksRead },
@@ -495,6 +528,18 @@ func (self *SidecarTeamAuditViewController) factsMoved(facts *sidecarTeamFacts) 
 			state.read = sidecarRead{}
 		})
 	}
+	if facts.refused == nil && facts.standing.sees(sidecarTeamActReadDecided) {
+		if !readAt.Equal(self.decidedReadAfter) {
+			self.decidedReader.ask(false)
+		}
+		self.decidedReadAfter = readAt
+	} else {
+		self.decidedReadAfter = time.Time{}
+		self.decidedReader.asks.drop()
+		self.change(func(state *sidecarTeamAuditState) {
+			state.decidedRead, state.decided = sidecarRead{}, nil
+		})
+	}
 	if facts.refused == nil && facts.standing.sees(sidecarTeamActManageWebhooks) {
 		if !readAt.Equal(self.webhooksReadAfter) {
 			self.webhooksReader.ask(false)
@@ -555,6 +600,9 @@ func (self *SidecarTeamAuditViewController) Refresh() {
 		if state := self.current(); state.facts != nil && state.facts.refused == nil {
 			if state.facts.standing.sees(sidecarTeamActReadAudit) {
 				self.list.refresh(true)
+			}
+			if state.facts.standing.sees(sidecarTeamActReadDecided) {
+				self.decidedReader.ask(true)
 			}
 			if state.facts.standing.sees(sidecarTeamActManageWebhooks) {
 				self.webhooksReader.ask(true)
@@ -744,12 +792,19 @@ func (self *SidecarTeamAuditViewController) GetSnapshotSince(version int64) *Sid
 		List:             sidecarListWindowOf(&state.window, heldWindow, rows.Add),
 		Rows:             rows,
 		Days:             state.days(),
+		DecidedRead:      sidecarTeamReadState(&state.decidedRead),
+		Decided:          &SidecarTeamAuditDecidedRowList{},
 		WebhooksRead:     sidecarTeamReadState(&state.webhooksRead),
 		Webhooks:         &SidecarTeamWebhookRowList{},
 		MaxWebhookCount:  self.settings.WebhookCount,
 		WebhooksReasonId: state.notChangeable(),
 		WebhooksFull:     self.settings.WebhookCount <= int64(len(state.webhooks)),
 	}
+	for _, row := range state.decided {
+		shown := *row
+		snapshot.Decided.Add(&shown)
+	}
+	snapshot.ShowDecided = 0 < len(state.decided)
 	snapshot.ShowWebhooks = state.facts != nil && state.facts.refused == nil && state.facts.standing.sees(sidecarTeamActManageWebhooks)
 	for i := range state.webhooks {
 		row := state.webhooks[i]

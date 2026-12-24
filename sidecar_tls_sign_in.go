@@ -8,13 +8,14 @@
 // so a desktop app shows what its daemon keeps. Every structure is JSON text.
 //
 //	State()                        the network's public names as last read, at once and never waiting on the core:
-//	                               may_edit_rules, whether this device is a config writer and so may set routes and
-//	                               invites, and endpoints, each with its name (tls/<port>/<host>), host, port, url,
-//	                               published (this device publishes it), granted and agreed (the network's rules
-//	                               grant it, every grant alike), audience, app_mode, open_routes, visitor_pays,
-//	                               expires_ms, and its routes ([{prefix, mode}], "/" required where the table sets
-//	                               none) and invites as this device compiled them. A read that failed lists no
-//	                               endpoints and carries unavailable's code and message
+//	                               may_edit_rules, whether this device may set routes and invites, as the device of
+//	                               an Owner, an Admin or a Network admin (§7.9), role_refused where it may not since
+//	                               its member has another role, and endpoints, each with its name (tls/<port>/<host>),
+//	                               host, port, url, published (this device publishes it), granted and agreed (the
+//	                               network's rules grant it, every grant alike), audience, app_mode, open_routes,
+//	                               visitor_pays, expires_ms, and its routes ([{prefix, mode}], "/" required where the
+//	                               table sets none) and invites as this device compiled them. A read that failed lists
+//	                               no endpoints and carries unavailable's code and message
 //	Refresh()                      reads the names again in the background; the listeners hear a change
 //	AddListener(listener)          OnTlsSignInChanged once a read differs from the one before: after Refresh, an
 //	                               action, a change of network, and every RefreshInterval while a listener is held;
@@ -46,6 +47,8 @@
 //	invalid            a name, route or invite the tls block refuses (the core's ErrTlsSignInRulesInvalid)
 //	not_config_writer  this device is no config writer: nothing was saved, and an admin's device sets the rules;
 //	                   until then the front serves every route required
+//	role               the person's role may not change the access policy, which the rules are part of: nothing was
+//	                   saved, and an Owner, an Admin or a Network admin sets them
 //	stale              no read of the current network's names stands: the network changed, or none was read yet
 //	unknown_name       the latest read lists no such name
 //	not_publisher      SetSignIn on a name this device does not publish
@@ -78,6 +81,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -103,11 +107,20 @@ type sidecarTlsSignInSettings struct {
 	// How often the names are read again while a listener is held, which is how another device's change of the rules
 	// or of a publish shows; non-positive reads only on Refresh, an action and a change of network.
 	RefreshInterval time.Duration
+	// How long an Off cutover asks api again, and how often, while api still answers that the endpoint asks visitors to
+	// pay: its copy of the network's settings comes a moment after this device's. A non-positive wait asks once.
+	ChargesEndWait     time.Duration
+	ChargesEndInterval time.Duration
 }
 
 // The screen's normal call bound and refresh cadence, Connected apps' own.
 func defaultSidecarTlsSignInSettings() sidecarTlsSignInSettings {
-	return sidecarTlsSignInSettings{CallTimeout: 30 * time.Second, RefreshInterval: time.Minute}
+	return sidecarTlsSignInSettings{
+		CallTimeout:        30 * time.Second,
+		RefreshInterval:    time.Minute,
+		ChargesEndWait:     15 * time.Second,
+		ChargesEndInterval: time.Second,
+	}
 }
 
 // The codes of the file header's list.
@@ -115,6 +128,7 @@ const (
 	sidecarTlsSignInCodeRequest         = "request"
 	sidecarTlsSignInCodeInvalid         = "invalid"
 	sidecarTlsSignInCodeNotConfigWriter = "not_config_writer"
+	sidecarTlsSignInCodeRole            = "role"
 	sidecarTlsSignInCodeStale           = "stale"
 	sidecarTlsSignInCodeUnknownName     = "unknown_name"
 	sidecarTlsSignInCodeNotPublisher    = "not_publisher"
@@ -436,6 +450,7 @@ type sidecarTlsSignInCall struct {
 // State as the app reads it: the core's sign-in state, as tls.sign_in_state also answers it, and why it is absent.
 type sidecarTlsSignInState struct {
 	MayEditRules bool                         `json:"may_edit_rules"`
+	RoleRefused  bool                         `json:"role_refused,omitempty"`
 	Endpoints    []*sidecar.TlsSignInEndpoint `json:"endpoints"`
 	Unavailable  *sidecarTlsSignInUnavailable `json:"unavailable,omitempty"`
 }
@@ -858,7 +873,7 @@ func sidecarTlsSignInStateOf(read *sidecar.TlsSignInState) (*sidecarTlsSignInSta
 	if read == nil || read.Endpoints == nil {
 		return nil, false
 	}
-	state := &sidecarTlsSignInState{MayEditRules: read.MayEditRules, Endpoints: make([]*sidecar.TlsSignInEndpoint, 0, len(read.Endpoints))}
+	state := &sidecarTlsSignInState{MayEditRules: read.MayEditRules, RoleRefused: read.RoleRefused && !read.MayEditRules, Endpoints: make([]*sidecar.TlsSignInEndpoint, 0, len(read.Endpoints))}
 	for _, endpoint := range read.Endpoints {
 		if endpoint == nil || endpoint.Host == "" || endpoint.Port <= 0 ||
 			endpoint.Name != "tls/"+strconv.Itoa(endpoint.Port)+"/"+endpoint.Host {
@@ -1009,6 +1024,10 @@ func (self *SidecarTlsSignIn) write(name string, run func(ctx context.Context, n
 	case sidecar.TlsSignInRulesSaved, sidecar.TlsSignInRulesUnchanged:
 		return sidecarTlsSignInJson(&sidecarTlsSignInAnswer{Ok: true, Rules: result.Rules, GrantNeeded: result.GrantNeeded})
 	case sidecar.TlsSignInRulesNotConfigWriter:
+		if result.RoleRefused {
+			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeRole,
+				"Your role can't change the access policy. Ask an Owner, an Admin or a Network admin."))
+		}
 		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeNotConfigWriter,
 			"This device is not a config writer: an admin's device sets the rules, and until then every route stays required."))
 	}
@@ -1144,6 +1163,25 @@ func (self *SidecarTlsSignIn) chargeSession() *apiTeamMemberSession {
 	return api.captureTeamMemberSession()
 }
 
+// Whether api refused the end because its copy of the network's settings still has the endpoint asking visitors to pay.
+func apiStillAsksVisitors(err error) bool {
+	var status *connect.HttpStatusError
+	return errors.As(err, &status) && status.StatusCode == http.StatusConflict
+}
+
+// Waits until api may be asked again, false once ctx ended.
+func (self *SidecarTlsSignIn) waitChargesEnd(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-self.after(self.settings.ChargesEndInterval):
+		return true
+	}
+}
+
 // Ends every visitor's charge at the endpoint, each of serverNames on port, at api under the person's network sign-in
 // for networkId (QD-1868): nil once api answered for each, else charges_pending, whose same call again finishes it.
 func (self *SidecarTlsSignIn) endCharges(ctx context.Context, networkId string, serverNames []string, port int) *sidecarTlsSignInAnswer {
@@ -1162,12 +1200,17 @@ func (self *SidecarTlsSignIn) endCharges(ctx context.Context, networkId string, 
 	if len(serverNames) == 0 || port <= 0 {
 		return pending("The name's endpoint could not be read. Change it again here.")
 	}
+	waitCtx, cancel := context.WithTimeout(ctx, self.settings.ChargesEndWait)
+	defer cancel()
 	for _, host := range serverNames {
 		body, err := json.Marshal(&apiEndpointChargesEndArgs{Host: host, Port: port})
 		if err != nil {
 			return pending("The charges could not be ended yet. Change it again here.")
 		}
 		response, err := session.send(ctx, session.api.apiUrl+apiEndpointChargesEndPath, body)
+		for apiStillAsksVisitors(err) && self.waitChargesEnd(waitCtx) {
+			response, err = session.send(ctx, session.api.apiUrl+apiEndpointChargesEndPath, body)
+		}
 		var result apiEndpointChargesEndResult
 		if err != nil || json.Unmarshal(response, &result) != nil || result.GrantIds == nil {
 			return pending("The charges could not be ended yet. Change it again here.")

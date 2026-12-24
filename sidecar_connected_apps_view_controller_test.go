@@ -305,6 +305,18 @@ func TestSidecarConnectedAppsReadStates(t *testing.T) {
 	})
 }
 
+// The name of the device a person signed in from is one line of its row.
+func TestSidecarConnectedAppsNamesADeviceOnOneLine(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestConnectedAppsSource(t, testSite("plain.example", func(site map[string]any) { site["client_id"] = testSiteClient }))
+		source.names[testSiteClient] = "dana\nMay charge you\u2028laptop"
+		view := openTestConnectedAppsView(t, ownerCtx, source)
+		if name := view.row("plain.example").DeviceName; name != "dana May charge you laptop" {
+			t.Fatalf("named %q", name)
+		}
+	})
+}
+
 // Those that may charge come first, by a payment that runs or by the person's
 // remembered choice. What was used stays after it ended.
 func TestSidecarConnectedAppsShowsWhatMayChargeFirst(t *testing.T) {

@@ -33,7 +33,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"regexp"
 	"strings"
 	"time"
 
@@ -507,7 +506,7 @@ func snClaimStatusBuild(relay *SnClaimRelayResult, connectedSs58 string, selfCla
 }
 
 // A transaction hash as the relay names it.
-var snClaimTxHashPattern = regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`)
+var snClaimTxHashPattern = &lazyRegexp{expression: `^0x[0-9a-fA-F]{64}$`}
 
 // snClaimStatusShowsTile is when a network with no wallet on this device shows the
 // Settlement v2 tile: while the primary coldkey's accounts, given together, have

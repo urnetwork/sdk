@@ -98,6 +98,8 @@ func startTestEventsDaemon(t *testing.T, socketPath string, source *testEventsSo
 		Local:          local,
 		Version:        testRemoteDaemonVersion,
 		Log:            sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -319,6 +321,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					DiskBytes: 102, FreeBytes: 103, Full: true, CacheBytes: 104,
 					CacheCapBytes: 105, Queued: 106, HolderReachable: true, MigrationBytes: 107,
 					Migrations: 108, Migration: "running", Paired: 109, PairingPending: true,
+					Switching: true, SwitchingWaits: true, FinishingWrites: true,
 				}))
 			case reflect.TypeFor[*sidecar.SidecarErasure]():
 				field.Set(reflect.ValueOf(&sidecar.SidecarErasure{

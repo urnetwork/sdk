@@ -28,7 +28,6 @@ package sdk
 
 import (
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -51,11 +50,11 @@ const (
 )
 
 var (
-	networkAcquisitionValuePattern       = regexp.MustCompile(`^[a-z0-9._-]{1,64}$`)
-	networkAcquisitionHostPattern        = regexp.MustCompile(`^[a-z0-9.-]+$`)
-	networkAcquisitionHostLabelPattern   = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-	networkAcquisitionPathSegmentPattern = regexp.MustCompile(`^[a-z0-9._~-]+$`)
-	networkAcquisitionUuidPattern        = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	networkAcquisitionValuePattern       = &lazyRegexp{expression: `^[a-z0-9._-]{1,64}$`}
+	networkAcquisitionHostPattern        = &lazyRegexp{expression: `^[a-z0-9.-]+$`}
+	networkAcquisitionHostLabelPattern   = &lazyRegexp{expression: `^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`}
+	networkAcquisitionPathSegmentPattern = &lazyRegexp{expression: `^[a-z0-9._~-]+$`}
+	networkAcquisitionUuidPattern        = &lazyRegexp{expression: `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`}
 )
 
 // Top-level domains that name no public site.

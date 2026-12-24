@@ -118,6 +118,10 @@ const (
 	SidecarPersonalPlanErrorDenied = "denied"
 	// the company's page was closed, or did not open
 	SidecarPersonalPlanErrorClosed = "closed"
+	// another sign-in was begun on this computer, which ended this one
+	SidecarPersonalPlanErrorReplaced = "replaced"
+	// this computer's ur is another member's
+	SidecarPersonalPlanErrorOtherMember = "other_member"
 	// the network's rules turned the plan off
 	SidecarPersonalPlanErrorOff = "off"
 	// the login still stands at the company: Disconnect again
@@ -290,7 +294,7 @@ type sidecarPlanLimit struct {
 	resetMillis     int64
 }
 
-// What the company asks for during a sign-in. One of the three.
+// What the company asks for during a sign-in. One of these.
 type sidecarPersonalPlanPage struct {
 	// a code to type at address
 	code         string
@@ -301,6 +305,9 @@ type sidecarPersonalPlanPage struct {
 	newAccount string
 	// opens the page in the app's sign-in browser, and returns once it ended
 	open func(ctx context.Context) error
+	// in its place on a desktop: opens the page in the person's own browser, as often as they ask, while the
+	// company's answer goes to `ur daemon`
+	openAgain func() bool
 }
 
 // The step that is open. Compared by value.
@@ -319,6 +326,8 @@ type sidecarPersonalPlanStep struct {
 	expireMillis int64
 	account      string
 	newAccount   string
+	// a SidecarSignInPage* value
+	signInPageId string
 
 	// it shows something else than it did: say so
 	changed bool
@@ -472,6 +481,8 @@ type SidecarPersonalPlansViewController struct {
 	cancel  context.CancelFunc
 	// where the person's answer about another account goes, nil when none is asked
 	agree chan bool
+	// opens the company's page again, nil while the sign-in has none that can be
+	openAgain func() bool
 }
 
 // Opens the page of the person's own plans.
@@ -845,7 +856,7 @@ func (self *SidecarPersonalPlansViewController) endSignIn() {
 		self.cancel()
 	}
 	self.attempt += 1
-	self.cancel, self.agree = nil, nil
+	self.cancel, self.agree, self.openAgain = nil, nil, nil
 }
 
 // Sends an act, shown as on its way, then reads what it made.
@@ -933,7 +944,7 @@ func (self *SidecarPersonalPlansViewController) signIn(step *sidecarPersonalPlan
 			self.readAll(false)
 			return
 		}
-		self.cancel, self.agree = nil, nil
+		self.cancel, self.agree, self.openAgain = nil, nil, nil
 		self.sent(&sending, err)
 	})
 }
@@ -949,6 +960,9 @@ func (self *SidecarPersonalPlansViewController) showPage(ctx context.Context, at
 		next.kind, next.code, next.address, next.expireMillis = SidecarPersonalPlanStepCode, page.code, page.address, page.expireMillis
 	default:
 		next.kind = SidecarPersonalPlanStepBrowser
+		if page.openAgain != nil {
+			next.signInPageId = sidecarSignInPageOf(page.openAgain())
+		}
 	}
 	self.do(func() {
 		if attempt != self.attempt {
@@ -957,6 +971,7 @@ func (self *SidecarPersonalPlansViewController) showPage(ctx context.Context, at
 		if next.kind == SidecarPersonalPlanStepAccount {
 			self.agree = agree
 		}
+		self.openAgain = page.openAgain
 		self.setStep(&next)
 	})
 	switch next.kind {
@@ -968,9 +983,35 @@ func (self *SidecarPersonalPlansViewController) showPage(ctx context.Context, at
 			return false, ctx.Err()
 		}
 	case SidecarPersonalPlanStepBrowser:
+		if page.openAgain != nil {
+			return true, nil
+		}
 		return true, page.open(ctx)
 	}
 	return true, nil
+}
+
+// Opens the company's page once more, for a person who closed it or whose browser
+// never showed it: the same sign-in's, never another.
+func (self *SidecarPersonalPlansViewController) OpenPageAgain() {
+	self.do(func() {
+		open, attempt := self.openAgain, self.attempt
+		if open == nil {
+			return
+		}
+		go func() {
+			signInPageId := sidecarSignInPageOf(open())
+			self.do(func() {
+				step := self.current().step
+				if attempt != self.attempt || step == nil || step.kind != SidecarPersonalPlanStepBrowser {
+					return
+				}
+				next := *step
+				next.signInPageId = signInPageId
+				self.setStep(&next)
+			})
+		}()
+	})
 }
 
 // -- the machines of a Google AI plan (T61)

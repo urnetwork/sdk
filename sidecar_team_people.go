@@ -24,6 +24,8 @@ type sidecarTeamPerson struct {
 	roleSigned bool
 	// signed in through the identity provider, and admitted by no admin yet
 	pending bool
+	// joined while every paid seat was taken, and waits for one
+	waitingForSeat bool
 	// when the access ends unless the identity provider signs the person in
 	// again, 0 for never
 	reauthDeadlineMillis int64
@@ -90,6 +92,9 @@ type SidecarTeamPersonRow struct {
 	RoleSigned bool `json:"role_signed"`
 	// signed in through the identity provider, and waits for an admin
 	Pending bool `json:"pending"`
+	// joined while every paid seat was taken, and waits for one: no admin lets them
+	// in, a free or a new seat does. Never beside Pending
+	WaitingForSeat bool `json:"waiting_for_seat"`
 	// the person's own row
 	Me bool `json:"me"`
 	// when the access ends without a new sign-in at the identity provider, 0 for
@@ -117,6 +122,7 @@ func sidecarTeamPersonRowOf(person *sidecarTeamPerson) *SidecarTeamPersonRow {
 		RoleId:               person.role,
 		RoleSigned:           person.roleSigned,
 		Pending:              person.pending,
+		WaitingForSeat:       person.waitingForSeat,
 		Me:                   person.me,
 		ReauthDeadlineMillis: person.reauthDeadlineMillis,
 	}

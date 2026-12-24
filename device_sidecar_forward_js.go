@@ -57,7 +57,7 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	return errDeviceBridgeBrowser
 }
 
-func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	return errDeviceBridgeBrowser
 }
 

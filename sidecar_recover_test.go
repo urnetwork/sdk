@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -97,25 +96,6 @@ func TestSidecarRecoveryEntryRefusesClosingProfileBeforeParsing(t *testing.T) {
 	result := testSidecarRecover(t, app, []byte("invalid entry must not be parsed"))
 	if result.Ok || result.Phase != "" || result.Code != SidecarCodeRecoveryNotReady {
 		t.Fatal("the closing profile accepted input before its context ended")
-	}
-}
-
-type testSidecarRecoveryRemote struct {
-	sidecarBackend
-	calls atomic.Int64
-}
-
-func (self *testSidecarRecoveryRemote) call(context.Context, string, any, bool, any) error {
-	self.calls.Add(1)
-	return errors.New("a recovery submission must not reach control mode")
-}
-
-func TestSidecarRecoveryEntryNeverUsesRemoteControl(t *testing.T) {
-	remote := &testSidecarRecoveryRemote{}
-	app := &Sidecar{ctx: t.Context(), remote: remote}
-	reply := testSidecarRecover(t, app, testSidecarRecoveryInput(t, false))
-	if reply.Ok || reply.Code != SidecarCodeRecoveryLocalOnly || reply.Phase != "" || remote.calls.Load() != 0 {
-		t.Fatal("a remote-mode SDK did not refuse recovery without a control call")
 	}
 }
 

@@ -4,7 +4,7 @@
   },
   "computePlans": {
     "unversioned": [
-      "advanceSuggestion", "choose", "dismiss", "handoffDone", "manageRenewal", "open", "openPlan", "openRequest", "payAgain", "proceed", "refresh",
+      "advanceSuggestion", "choose", "chooseAnother", "dismiss", "handoffDone", "manageRenewal", "open", "openPlan", "openRequest", "payAgain", "proceed", "refresh",
       "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
     ],
     "left_out": {
@@ -23,7 +23,7 @@
     }
   },
   "team": {
-    "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "switchNetwork"],
+    "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "stayHere", "switchNetwork"],
     "left_out": {
       "cancelDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
       "confirmDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
@@ -35,12 +35,20 @@
     "unversioned": [
       "cancelEnd", "closeForm", "confirmEnd", "leaveEmail", "openEnd", "openForm", "refresh", "send", "setEmail", "setEphemeral",
       "setExpireDays", "setExpireSeconds", "setRole", "setScope", "setUses"
-    ]
+    ],
+    "left_out": {
+      "setKeyRole": "a key's roles are the tags of the policy, which an approved device has verified"
+    }
   },
   "teamAudit": {
     "unversioned": [
       "closeChange", "confirmChange", "leaveWebhookUrl", "loadNewer", "loadOlder", "openAddWebhook", "openNewest", "openRemoveWebhook",
       "refresh", "setAtNewest", "setTimeZone", "setWebhookUrl"
+    ]
+  },
+  "teamBilling": {
+    "unversioned": [
+      "refresh"
     ]
   },
   "teamDomains": {
@@ -49,7 +57,7 @@
     ]
   },
   "teamJoin": {
-    "unversioned": ["join", "openTeam", "refresh", "setInvite"]
+    "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
   },
   "teamPeople": {
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
@@ -64,5 +72,15 @@
       "closeConnect", "closeSync", "confirmSync", "connect", "leaveIssuer", "openConnect", "openNewToken", "openTurnOff", "refresh",
       "setAuth", "setClientId", "setClientSecret", "setIssuer"
     ]
+  },
+  "teamPlan": {
+    "unversioned": [
+      "askSeats", "cancelPurchase", "cancelSeats", "chooseTerm", "confirmSeats", "handoffDone", "manageRenewal", "payAgain", "proceed", "refresh",
+      "setBuild", "setGuest", "setSeats", "takeHandoff"
+    ],
+    "left_out": {
+      "reportPurchase": "a browser has no store",
+      "storeProduct": "a browser has no store"
+    }
   }
 }
