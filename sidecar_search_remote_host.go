@@ -166,9 +166,9 @@ func (self *SidecarSearch) SetRemote(mode string, callback SidecarResultCallback
 	sidecarSearchAnswer(func() *SidecarResult {
 		ctx, err := self.callCtx()
 		if err != nil {
-			return sidecarSearchResultOf(err)
+			return sidecarSearchResultOf(self.ctx, err)
 		}
-		return sidecarSearchResultOf(self.backend.setRemote(ctx, mode))
+		return sidecarSearchResultOf(self.ctx, self.backend.setRemote(ctx, mode))
 	}, callback)
 }
 
@@ -179,9 +179,9 @@ func (self *SidecarSearch) AcknowledgeIndexer(memberId *Id, allow bool, callback
 	sidecarSearchAnswer(func() *SidecarResult {
 		ctx, err := self.callCtx()
 		if err != nil {
-			return sidecarSearchResultOf(err)
+			return sidecarSearchResultOf(self.ctx, err)
 		}
-		return sidecarSearchResultOf(self.backend.acknowledgeIndexer(ctx, sidecarSearchRepoIdOf(memberId), allow))
+		return sidecarSearchResultOf(self.ctx, self.backend.acknowledgeIndexer(ctx, sidecarSearchRepoIdOf(memberId), allow))
 	}, callback)
 }
 

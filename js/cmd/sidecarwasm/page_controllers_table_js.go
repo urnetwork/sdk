@@ -69,6 +69,8 @@ func (self pageControllerListener) MentorChanged() { self() }
 
 func (self pageControllerListener) ModelPickerViewChanged() { self() }
 
+func (self pageControllerListener) ModelProvidersViewChanged() { self() }
+
 func (self pageControllerListener) ModelSettingsViewChanged() { self() }
 
 func (self pageControllerListener) NewCategoryChanged() { self() }
@@ -76,6 +78,8 @@ func (self pageControllerListener) NewCategoryChanged() { self() }
 func (self pageControllerListener) NewGroupChanged() { self() }
 
 func (self pageControllerListener) OtherDevicesViewChanged() { self() }
+
+func (self pageControllerListener) PersonalPlansViewChanged() { self() }
 
 func (self pageControllerListener) PlanChanged() { self() }
 
@@ -1783,6 +1787,58 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"modelProviders": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"answer":        {{"revision", pageControllerArgText}},
+			"ask":           {{"provider", pageControllerArgText}, {"answer", pageControllerArgText}},
+			"cancelAnswer":  nil,
+			"clearError":    nil,
+			"closeProvider": nil,
+			"loadNewer":     nil,
+			"loadOlder":     nil,
+			"openProvider":  {{"provider", pageControllerArgText}},
+			"refresh":       nil,
+			"setAtNewest":   {{"at_newest", pageControllerArgBool}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelProvidersViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "answer":
+						controller.Answer(args.text("revision"))
+					case "ask":
+						controller.Ask(args.text("provider"), args.text("answer"))
+					case "cancelAnswer":
+						controller.CancelAnswer()
+					case "clearError":
+						controller.ClearError()
+					case "closeProvider":
+						controller.CloseProvider()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "openProvider":
+						controller.OpenProvider(args.text("provider"))
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"modelSettings": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -2006,6 +2062,67 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Revoke(args.integer("revocation_version"))
 					case "setKeyOn":
 						controller.SetKeyOn(args.text("row_key"), args.bool("on"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"personalPlans": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"askMachine":       {{"machine_key", pageControllerArgText}, {"act", pageControllerArgText}},
+			"cancel":           nil,
+			"clearError":       nil,
+			"closeMachines":    nil,
+			"connect":          {{"plan", pageControllerArgText}},
+			"disconnect":       {{"plan", pageControllerArgText}},
+			"loadMoreMachines": nil,
+			"proceed":          {{"revision", pageControllerArgText}},
+			"refresh":          nil,
+			"replace":          {{"plan", pageControllerArgText}},
+			"sendCode":         {{"code", pageControllerArgText}},
+			"setLimitWait":     {{"plan", pageControllerArgText}, {"wait", pageControllerArgBool}},
+			"setMachineQuery":  {{"query", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenPersonalPlansViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askMachine":
+						controller.AskMachine(args.text("machine_key"), args.text("act"))
+					case "cancel":
+						controller.Cancel()
+					case "clearError":
+						controller.ClearError()
+					case "closeMachines":
+						controller.CloseMachines()
+					case "connect":
+						controller.Connect(args.text("plan"))
+					case "disconnect":
+						controller.Disconnect(args.text("plan"))
+					case "loadMoreMachines":
+						controller.LoadMoreMachines()
+					case "proceed":
+						controller.Proceed(args.text("revision"))
+					case "refresh":
+						controller.Refresh()
+					case "replace":
+						controller.Replace(args.text("plan"))
+					case "sendCode":
+						controller.SendCode(args.text("code"))
+					case "setLimitWait":
+						controller.SetLimitWait(args.text("plan"), args.bool("wait"))
+					case "setMachineQuery":
+						controller.SetMachineQuery(args.text("query"))
 					}
 					return nil, nil
 				},

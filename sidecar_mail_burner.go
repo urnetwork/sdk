@@ -19,11 +19,11 @@
 // A category's rotation (§15.9's Rotation, AN-10) is the book's RotateAddress over rotateBurner, MailClient.RotateBurner,
 // an outward action as a creation is.
 //
-// The remote backend calls ur burner's methods (cli's cmd_burner.go): burner.create and burner.rotate unconfirmed,
-// since the daemon's gate holds them for I-8 and no word of the app's stands in for that; burner.burn, a Confirm method, sent confirmed,
-// the bound call being the person's act in the app's UI; burner.pause and burner.ls, plain. mail.codes is a Confirm
-// method (cli's daemon_mail.go), since its TOTP codes come from vault secrets, sent confirmed as the vault's are. A
-// code is never logged (I-7). Safe for concurrent use.
+// The remote backend calls ur burner's methods (cli's cmd_burner.go): burner.create unconfirmed, since the daemon's gate
+// holds it for I-8 and no word of the app's stands in for that; burner.burn, burner.rotate and burner.pause, Confirm
+// methods, sent confirmed, the bound call being the person's act in the app's UI (owner decision 1171), and a rotation
+// still held by the gate; burner.ls, plain. mail.codes is a Confirm method (cli's daemon_mail.go), since its TOTP codes
+// come from vault secrets, sent confirmed as the vault's are. A code is never logged (I-7). Safe for concurrent use.
 
 package sdk
 
@@ -486,10 +486,10 @@ func (self *sidecarMailRemoteBackend) burn(ctx context.Context, address string) 
 	return nil
 }
 
-// See sidecarMailBackend: burner.pause, local and plain.
+// See sidecarMailBackend: burner.pause, local, and a Confirm method: a paused address refuses the person's mail.
 func (self *sidecarMailRemoteBackend) pauseBurner(ctx context.Context, address string, paused bool) error {
 	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, Paused: paused}
-	if err := self.remote.call(ctx, sidecarControlMethodBurnerPause, params, false, &sidecarControlBurnerReply{}); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodBurnerPause, params, true, &sidecarControlBurnerReply{}); err != nil {
 		return sidecarMailRemoteErr(err, "pause burners through its daemon")
 	}
 	return nil
@@ -514,12 +514,12 @@ func (self *sidecarMailRemoteBackend) burners(ctx context.Context) ([]*sidecarMa
 	return burners, nil
 }
 
-// See sidecarMailRotateBackend: burner.rotate, unconfirmed as burner.create is: the daemon's gate holds it for I-8,
-// answered with the approval it waits on.
+// See sidecarMailRotateBackend: burner.rotate, a Confirm method, since it ends an address. The daemon's gate may still
+// hold it for I-8, answered with the approval it waits on.
 func (self *sidecarMailRemoteBackend) rotateBurner(ctx context.Context, address string, stopNow bool) (*sidecarMailBurnerRotated, error) {
 	reply := &sidecarControlBurnerReply{}
 	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, StopNow: stopNow}
-	if err := self.remote.call(ctx, sidecarControlMethodBurnerRotate, params, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodBurnerRotate, params, true, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "rotate burners through its daemon")
 	}
 	if reply.ApprovalId != nil {

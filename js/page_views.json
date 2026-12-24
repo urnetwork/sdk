@@ -603,6 +603,19 @@
       "remove": "a browser keeps no model files"
     }
   },
+  "modelProviders": {
+    "unversioned": ["refresh", "openProvider", "closeProvider", "loadOlder", "loadNewer", "setAtNewest", "ask", "cancelAnswer", "clearError"],
+    "left_out": {
+      "openNotice": "the page tells of nothing outside of itself, so nothing there opens a notice"
+    },
+    "lists": {"window": "overruns"}
+  },
+  "personalPlans": {
+    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
+    "left_out": {
+      "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
+    }
+  },
   "modelSettings": {
     "unversioned": [
       "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",

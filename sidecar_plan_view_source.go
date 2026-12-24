@@ -32,7 +32,7 @@ func newSidecarProgramPlanSource(owner *Sidecar, api *Api, programId string, run
 type sidecarProgramPlanFollower struct {
 	source *sidecarProgramPlanSource
 	ctx    context.Context
-	told   func(encoded []byte)
+	told   func(encoded []byte, err error)
 	// the revision of the last plan told
 	revision int64
 }
@@ -48,10 +48,10 @@ func (self *sidecarProgramPlanFollower) OnStatus(statusJson string) {
 		page = newSidecarJsonObject([]byte(encoded))
 	}
 	self.revision = max(self.revision, sidecarPlanRevision(page.object("work")))
-	self.told(sidecarProgramPlanState(page, self.source.runId, self.revision))
+	self.told(sidecarProgramPlanState(page, self.source.runId, self.revision), nil)
 }
 
-func (self *sidecarProgramPlanSource) follow(told func(encoded []byte)) (Sub, error) {
+func (self *sidecarProgramPlanSource) follow(told func(encoded []byte, err error)) (Sub, error) {
 	ctx, cancel := context.WithCancel(self.programs.ctx())
 	sub, err := self.programs.Subscribe(self.programId, &sidecarProgramPlanFollower{source: self, ctx: ctx, told: told})
 	if err != nil {
