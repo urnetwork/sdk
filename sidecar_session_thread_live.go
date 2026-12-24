@@ -23,11 +23,14 @@ package sdk
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The tunables of a thread.
@@ -1179,21 +1182,42 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 	if event.ApprovalId == "" || self.approvalWithLock(event.ApprovalId) != nil {
 		return
 	}
+	approval := &SidecarThreadApprovalView{
+		ApprovalId:   event.ApprovalId,
+		ApprovalKind: sidecarThreadWords(event.Kind),
+		// all of it, however long: the person approves what is written here
+		Text:      sidecarShownText(event.Text),
+		Shortened: event.Text == "" || 0 < event.Omitted,
+		Tainted:   event.Tainted,
+		Evidence:  sidecarThreadWordList(event.Evidence),
+		// the snapshot has them, once they are read
+		AnswerDevices: NewStringList(),
+	}
+	approval.addPage(event.Page)
 	self.awaitWithLock(&SidecarThreadRow{
 		Kind:      SidecarThreadApproval,
 		Untrusted: event.Tainted,
-		Approval: &SidecarThreadApprovalView{
-			ApprovalId:   event.ApprovalId,
-			ApprovalKind: sidecarThreadWords(event.Kind),
-			// all of it, however long: the person approves what is written here
-			Text:      sidecarShownText(event.Text),
-			Shortened: event.Text == "" || 0 < event.Omitted,
-			Tainted:   event.Tainted,
-			Evidence:  sidecarThreadWordList(event.Evidence),
-			// the snapshot has them, once they are read
-			AnswerDevices: NewStringList(),
-		},
+		Approval:  approval,
 	})
+}
+
+// The parts of the request's page as the card draws them; empty for an event
+// without one, or with one this app cannot read, which its Text then says.
+func (self *SidecarThreadApprovalView) addPage(encoded json.RawMessage) {
+	sent := &sidecar.ApprovalPage{}
+	if len(encoded) == 0 || json.Unmarshal(encoded, sent) != nil {
+		sent = &sidecar.ApprovalPage{}
+	}
+	page := sidecarApprovalPageOf(sent, nil)
+	self.Worded = page.Worded && !self.Shortened
+	self.Subject = sidecarShownText(page.Subject)
+	self.Meanings = sidecarApprovalNotesShown(page.Meanings, nil)
+	self.Warnings = sidecarApprovalNotesShown(page.Warnings, nil)
+	self.Reasons = sidecarApprovalNotesShown(page.Reasons, nil)
+	self.Fields, self.SupportFields = NewSidecarApprovalFieldList(), NewSidecarApprovalFieldList()
+	self.Fields.addShown(page.Fields, nil)
+	self.SupportFields.addShown(page.SupportFields, nil)
+	self.UseCount, self.Template = int64(sent.Uses), sent.Template
 }
 
 // The row of an approval, waiting or not.

@@ -4,7 +4,8 @@ package sdk
 
 // sidecar_storage_view_controller.go -- Account > Storage (DESIGN-UI.md ST2 to
 // ST5, ST17): where the network's data lives, this device's part of it and its
-// cap, what waits for the holder, a phone's own backup, and an export.
+// cap, what waits for the holder, a phone's own backup, an export, and the
+// person's git repositories (sidecar_storage_repositories.go).
 //
 // The storage tells of its changes, so nothing here polls. A part that could
 // not be read is listed in UnreadPartIds: what it last said stays, and nothing
@@ -112,6 +113,8 @@ type SidecarStorageSnapshot struct {
 	NoticeId    string `json:"notice_id"`
 	NoticeActId string `json:"notice_act_id"`
 	NoticeText  string `json:"notice_text"`
+	// the git repositories, with a read of their own
+	Repositories *SidecarStorageRepositories `json:"repositories"`
 }
 
 // The storage as this page shows it.
@@ -142,6 +145,7 @@ type sidecarStorageViewSource interface {
 	setBackup(ctx context.Context, on bool) (*SidecarResult, error)
 	// begins an export into dir, which goes on after the page
 	export(dir string)
+	sidecarStorageRepositorySource
 }
 
 type sidecarStorageViewState struct {
@@ -153,6 +157,8 @@ type sidecarStorageViewState struct {
 	noticeId    string
 	noticeActId string
 	noticeText  string
+
+	repositories sidecarStorageRepositoriesState
 }
 
 type SidecarStorageViewController struct {
@@ -165,6 +171,9 @@ type SidecarStorageViewController struct {
 	owners     sidecarViewAsks
 	acts       sidecarViewSends
 	answeredAt time.Time
+
+	repositories *sidecarReader[sidecarStorageViewState, *sidecarStorageRepositoriesReading]
+	makes        sidecarViewSends
 }
 
 func newSidecarStorageViewController(
@@ -178,6 +187,7 @@ func newSidecarStorageViewController(
 		member: member,
 		left: func(state *sidecarStorageViewState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+			state.repositories.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 		},
 		start: self.start,
 		forget: func(state *sidecarStorageViewState) {
@@ -185,8 +195,13 @@ func newSidecarStorageViewController(
 				state.reading = sidecarStorageReading{}
 				state.owns = false
 			}
+			if state.read.hidden != "" || state.repositories.read.hidden != "" {
+				state.repositories.reading = sidecarStorageRepositoriesReading{}
+				state.repositories.answer = nil
+			}
 		},
 	})
+	self.repositories = self.newRepositoriesReader()
 	return self
 }
 
@@ -204,6 +219,7 @@ func (self *SidecarStorageViewController) start() {
 	})
 	self.take()
 	self.askOwner()
+	self.repositories.ask(false)
 }
 
 func (self *SidecarStorageViewController) askOwner() {
@@ -234,6 +250,10 @@ func (self *SidecarStorageViewController) take() {
 	if hidden {
 		self.forgetState()
 	}
+	if reading != nil && self.current().repositories.read.hidden != "" {
+		// this device was not set up yet when they were asked for
+		self.repositories.ask(false)
+	}
 }
 
 func sidecarStorageReadOf(state *sidecarStorageViewState) *sidecarRead {
@@ -242,7 +262,10 @@ func sidecarStorageReadOf(state *sidecarStorageViewState) *sidecarRead {
 
 // Reads the storage again: the person's Retry or pull.
 func (self *SidecarStorageViewController) Refresh() {
-	self.do(func() { self.refresh(true) })
+	self.do(func() {
+		self.refresh(true)
+		self.repositories.ask(true)
+	})
 }
 
 func (self *SidecarStorageViewController) refresh(asked bool) {
@@ -409,6 +432,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		NoticeId:           state.noticeId,
 		NoticeActId:        state.noticeActId,
 		NoticeText:         state.noticeText,
+		Repositories:       state.repositories.snapshot(),
 	}
 	snapshot.UnreadPartIds.addAll(reading.unreadPartIds...)
 	if status := reading.status; status != nil {

@@ -120,7 +120,7 @@
     }
   },
   "storage": {
-    "unversioned": ["dismissNotice", "refresh"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh"],
     "left_out": {
       "getCapEffect": "a browser's cap is the core's own",
       "saveCap": "a browser's cap is the core's own",

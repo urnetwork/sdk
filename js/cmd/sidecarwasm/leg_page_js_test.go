@@ -295,6 +295,9 @@ func TestPageOperationOpensAKeychainThatTheIdleTimeClosed(t *testing.T) {
 	keyStore := newWebCryptoKeyStore(database)
 	settings := newPageSettings()
 	settings.KeychainSettings.AutoLockTimeout = 2 * time.Second
+	if err := applyPageServiceUrls(settings, testPageServiceUrls()); err != nil {
+		t.Fatal(err)
+	}
 	instance, err := sidecar.NewSidecarInstance(t.Context(), &sidecar.SidecarInstanceArgs{
 		Backend:  newIndexedDbStoreBackend(database),
 		KeyStore: keyStore,
