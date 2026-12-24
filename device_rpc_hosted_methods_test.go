@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,7 +23,8 @@ import (
 )
 
 // The methods a hosted device refuses: the tools for studying and steering
-// exits, the log upload, the diagnostic answers and a miner's fleet signing.
+// exits, the log upload, the diagnostic answers and a miner's fleet signing. No
+// app of ours calls one on a hosted device.
 var testingHostedRpcRefusedMethodNames = []string{
 	"DiagnosticManifestJson",
 	"DropExit",
@@ -79,6 +81,24 @@ var testingHostedDroppedStateFieldNames = []string{
 	"TunnelStarted",
 	"VpnInterfaceWhileOffline",
 	"WindowStatus",
+}
+
+// The state that a hosted device leaves out of its answer to a sync: its provide
+// secret keys, and what isn't queryable state.
+var testingHostedUntoldStateFieldNames = []string{
+	"ControlIpFamilyPolicy",
+	"Destination",
+	"ExtenderReset",
+	"HotspotProxyEnabled",
+	"HotspotProxyNotifyOnJoin",
+	"IngressDns",
+	"InitProvideSecretKeys",
+	"LoadProvideSecretKeys",
+	"LogVerbosity",
+	"RemoveDestination",
+	"ResetEgressSecurityPolicyStats",
+	"ResetIngressSecurityPolicyStats",
+	"Shuffle",
 }
 
 // The names that aren't in exactly one of the lists.
@@ -182,7 +202,6 @@ func TestDeviceRpcNoEffectMethodAnswersWithoutRunning(t *testing.T) {
 }
 
 func TestHostedDeviceRemoteStateFieldsAreSorted(t *testing.T) {
-	allowedFieldNames := slices.Collect(maps.Keys(hostedDeviceRemoteStateFieldNames))
 	var state DeviceRemoteState
 	stateValue := reflect.ValueOf(&state).Elem()
 	fieldNames := []string{}
@@ -190,21 +209,32 @@ func TestHostedDeviceRemoteStateFieldsAreSorted(t *testing.T) {
 		fieldNames = append(fieldNames, stateValue.Type().Field(i).Name)
 		stateValue.Field(i).FieldByName("IsSet").SetBool(true)
 	}
-	for _, fieldName := range testingNotInOneList(fieldNames, allowedFieldNames, testingHostedDroppedStateFieldNames) {
-		t.Errorf("DeviceRemoteState.%s must be in one list: does a hosted device apply it?", fieldName)
-	}
-	for _, fieldName := range slices.Concat(allowedFieldNames, testingHostedDroppedStateFieldNames) {
-		if !slices.Contains(fieldNames, fieldName) {
-			t.Errorf("%s is listed but isn't a field of DeviceRemoteState", fieldName)
-		}
-	}
 
-	hostedState := hostedDeviceRemoteState(state)
-	hostedStateValue := reflect.ValueOf(&hostedState).Elem()
-	for _, fieldName := range fieldNames {
-		isSet := hostedStateValue.FieldByName(fieldName).FieldByName("IsSet").Bool()
-		if dropped := slices.Contains(testingHostedDroppedStateFieldNames, fieldName); isSet == dropped {
-			t.Errorf("%s: applied = %t", fieldName, isSet)
+	for _, direction := range []struct {
+		name              string
+		fieldNames        map[string]bool
+		omittedFieldNames []string
+	}{
+		{name: "applied", fieldNames: hostedDeviceRemoteStateFieldNames, omittedFieldNames: testingHostedDroppedStateFieldNames},
+		{name: "told", fieldNames: hostedDeviceToldStateFieldNames, omittedFieldNames: testingHostedUntoldStateFieldNames},
+	} {
+		listedFieldNames := slices.Collect(maps.Keys(direction.fieldNames))
+		for _, fieldName := range testingNotInOneList(fieldNames, listedFieldNames, direction.omittedFieldNames) {
+			t.Errorf("DeviceRemoteState.%s must be in one list: is it %s on a hosted device?", fieldName, direction.name)
+		}
+		for _, fieldName := range slices.Concat(listedFieldNames, direction.omittedFieldNames) {
+			if !slices.Contains(fieldNames, fieldName) {
+				t.Errorf("%s is listed but isn't a field of DeviceRemoteState", fieldName)
+			}
+		}
+
+		hostedState := deviceRemoteStateOfFields(state, direction.fieldNames)
+		hostedStateValue := reflect.ValueOf(&hostedState).Elem()
+		for _, fieldName := range fieldNames {
+			isSet := hostedStateValue.FieldByName(fieldName).FieldByName("IsSet").Bool()
+			if omitted := slices.Contains(direction.omittedFieldNames, fieldName); isSet == omitted {
+				t.Errorf("%s: %s = %t", fieldName, direction.name, isSet)
+			}
 		}
 	}
 }
@@ -380,6 +410,78 @@ func TestHostedDeviceAppliesTheListedSyncState(t *testing.T) {
 	}
 	if texts := testingProvideSecretKeyTexts(device); !slices.Equal(texts, provideSecretKeyTexts) {
 		t.Errorf("the provide secret keys are %v, want %v", texts, provideSecretKeyTexts)
+	}
+}
+
+type testingProvideSecretKeysCounter struct {
+	count atomic.Int64
+}
+
+func (self *testingProvideSecretKeysCounter) ProvideSecretKeysChanged(provideSecretKeys *ProvideSecretKeyList) {
+	self.count.Add(1)
+}
+
+type testingOfflineSignal struct {
+	offline chan struct{}
+}
+
+func (self *testingOfflineSignal) OfflineChanged(offline bool, vpnInterfaceWhileOffline bool) {
+	if offline {
+		select {
+		case self.offline <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// A remote with a listener for the keys, added before its sync and after it. The
+// device tells its changes in order, so once the later one is here, the one of the
+// keys would be.
+func TestHostedDeviceTellsNoProvideSecretKeys(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	hosted := testing_newHostedRpcDevice(t, ctx)
+	device := hosted.deviceLocal
+	device.LoadProvideSecretKeys(testingProvideSecretKeyList("synthetic-key-1"))
+	if len(testingProvideSecretKeyTexts(device)) == 0 {
+		t.Fatal("the device has no provide secret keys, so this test tells nothing")
+	}
+	deviceRemote := hosted.newRemoteWithSettings(t, func(settings *deviceRpcSettings) {
+		settings.BrowserStateOnly = false
+	})
+	provideSecretKeys := &testingProvideSecretKeysCounter{}
+	defer deviceRemote.AddProvideSecretKeysListener(provideSecretKeys).Close()
+	signal := &testingOfflineSignal{offline: make(chan struct{}, 1)}
+	defer deviceRemote.AddOfflineChangeListener(signal).Close()
+	hosted.serveGeneration("generation-1")
+	deviceRemote.Sync()
+	if !deviceRemote.waitForSync(30 * time.Second) {
+		t.Fatal("the remote did not sync")
+	}
+	defer deviceRemote.AddProvideSecretKeysListener(provideSecretKeys).Close()
+	service := deviceRemote.getService()
+
+	device.LoadProvideSecretKeys(testingProvideSecretKeyList("synthetic-key-2"))
+	device.SetOffline(true)
+	select {
+	case <-signal.offline:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the remote did not hear the device's change")
+	}
+
+	if count := provideSecretKeys.count.Load(); count != 0 {
+		t.Errorf("the device told its provide secret keys %d times", count)
+	}
+	known := func() bool {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		return deviceRemote.lastKnownState.LoadProvideSecretKeys.IsSet
+	}()
+	if known {
+		t.Error("the sync's answer has the provide secret keys")
+	}
+	if service == nil || deviceRemote.getService() != service {
+		t.Error("a listener for the keys ended the rpc session")
 	}
 }
 

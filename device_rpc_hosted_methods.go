@@ -13,7 +13,11 @@ import (
 // the lists answers "rpc: can't find method", as an older device answers, and a
 // new method is refused until it's listed: TestHostedDeviceRpcMethodsAreSorted
 // fails for one that is neither served nor refused by name. The same goes for the
-// state a remote sends with a sync.
+// state a remote sends with a sync, and the state the device answers it with.
+//
+// A refused read answers an error too, and not an empty value: only a remote of an
+// earlier release sends one, and only when its app calls it, never by itself. That
+// remote then reconnects.
 
 // The session of a remote, the api requests and connections it sends through the
 // device, and messaging, which answers on its own that a hosted device has none.
@@ -168,7 +172,6 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"AddProvideModeChangeListener",
 	"AddProvideNetworkModeChangeListener",
 	"AddProvidePausedChangeListener",
-	"AddProvideSecretKeysListener",
 	"AddProvideShareStatusChangeListener",
 	"AddProviderEgressContractDetailsChangeListener",
 	"AddProviderEgressContractStatsChangeListener",
@@ -220,7 +223,6 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"RemoveProvideModeChangeListener",
 	"RemoveProvideNetworkModeChangeListener",
 	"RemoveProvidePausedChangeListener",
-	"RemoveProvideSecretKeysListener",
 	"RemoveProvideShareStatusChangeListener",
 	"RemoveProviderEgressContractDetailsChangeListener",
 	"RemoveProviderEgressContractStatsChangeListener",
@@ -241,8 +243,9 @@ var hostedDeviceRpcListenerMethodNames = []string{
 // Setters and commands that have no effect on a hosted device: they belong to a
 // device on its owner's own hardware. Each answers success without running,
 // since a remote closes its session on an error, and a released one may still
-// send them.
+// send them. A listener here is never told.
 var hostedDeviceRpcNoEffectMethodNames = []string{
+	"AddProvideSecretKeysListener",
 	"AllowHotspotProxyDevice",
 	"ApplyExtenderReset",
 	"DisconnectHotspotProxyDevice",
@@ -250,6 +253,7 @@ var hostedDeviceRpcNoEffectMethodNames = []string{
 	"InitProvideSecretKeys",
 	"LoadProvideSecretKeys",
 	"RegenerateHotspotProxyCredentials",
+	"RemoveProvideSecretKeysListener",
 	"SetAlwaysUseExtenders",
 	"SetControlIpFamilyPolicy",
 	"SetDnsResolverSettings",
@@ -321,11 +325,50 @@ var hostedDeviceRemoteStateFieldNames = map[string]bool{
 	"Shuffle":                         true,
 }
 
-// state with every field unset that a hosted device doesn't apply.
-func hostedDeviceRemoteState(state DeviceRemoteState) DeviceRemoteState {
+// The state a hosted device answers a sync with, by its field in
+// DeviceRemoteState. A remote keeps what it knew of a field that is left out.
+var hostedDeviceToldStateFieldNames = map[string]bool{
+	"AllowForeground":            true,
+	"AlwaysUseExtenders":         true,
+	"BlockActionOverrides":       true,
+	"BlockerEnabled":             true,
+	"CanPromptIntroFunnel":       true,
+	"CanRefer":                   true,
+	"CanShowRatingDialog":        true,
+	"ConnectEnabled":             true,
+	"ContractStatus":             true,
+	"DefaultLocation":            true,
+	"DnsResolverSettings":        true,
+	"EgressSecurityPolicyStats":  true,
+	"IngressSecurityPolicyStats": true,
+	"Location":                   true,
+	"MeasurementsEnabled":        true,
+	"Offline":                    true,
+	"PerformanceProfile":         true,
+	"ProvideControlMode":         true,
+	"ProvideEnabled":             true,
+	"ProvideExtender":            true,
+	"ProvideExtenderPortMapping": true,
+	"ProvideMode":                true,
+	"ProvideNetworkMode":         true,
+	"ProvidePaused":              true,
+	"ProvideShareLimits":         true,
+	"ProviderTransportSettings":  true,
+	"ProviderTransportStatus":    true,
+	"ReliabilitySettings":        true,
+	"RouteLocal":                 true,
+	"TransportSettings":          true,
+	"TransportStatus":            true,
+	"TunnelStarted":              true,
+	"VpnInterfaceWhileOffline":   true,
+	"WindowStatus":               true,
+}
+
+// state with every field unset that isn't in fieldNames.
+func deviceRemoteStateOfFields(state DeviceRemoteState, fieldNames map[string]bool) DeviceRemoteState {
 	stateValue := reflect.ValueOf(&state).Elem()
 	for i := range stateValue.NumField() {
-		if !hostedDeviceRemoteStateFieldNames[stateValue.Type().Field(i).Name] {
+		if !fieldNames[stateValue.Type().Field(i).Name] {
 			stateValue.Field(i).SetZero()
 		}
 	}

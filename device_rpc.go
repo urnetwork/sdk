@@ -260,10 +260,10 @@ type deviceRpcSettings struct {
 	// listeners keep working. Hosted transport is pinned to H1. Set by the
 	// platform hosted rpc. This is the rpc layer of the same guard
 	// `DeviceLocalSettings.HostedIncompatible` enforces inside DeviceLocal. The
-	// DeviceLocalRpc serves only the methods, and applies only the sync state,
-	// that device_rpc_hosted_methods.go lists. No rpc carries a VLESS server, a
-	// custom or manual extender or a bootstrap DoH server, which a hosted device
-	// refuses on every path.
+	// DeviceLocalRpc serves only the methods, and applies and answers only the
+	// sync state, that device_rpc_hosted_methods.go lists. No rpc carries a VLESS
+	// server, a custom or manual extender or a bootstrap DoH server, which a
+	// hosted device refuses on every path.
 	DisableHostedIncompatible bool
 
 	// DeviceGeneration identifies the specific hosted DeviceLocal instance an
@@ -12349,6 +12349,10 @@ func (self *DeviceLocalRpc) state() DeviceRemoteState {
 	// ExtenderReset are one-shot commands applied during sync, not queryable
 	// local state, so they stay unset. The current connect location is reported via Location.
 
+	if self.settings.DisableHostedIncompatible {
+		// the one list of what a hosted device tells
+		return deviceRemoteStateOfFields(state, hostedDeviceToldStateFieldNames)
+	}
 	return state
 }
 
@@ -12446,7 +12450,7 @@ func (self *DeviceLocalRpc) Sync(
 	hostedIncompatible := self.settings.DisableHostedIncompatible
 	if hostedIncompatible {
 		// the one list of what a hosted device applies
-		state = hostedDeviceRemoteState(state)
+		state = deviceRemoteStateOfFields(state, hostedDeviceRemoteStateFieldNames)
 	}
 
 	if state.CanShowRatingDialog.IsSet {
@@ -12760,8 +12764,10 @@ func (self *DeviceLocalRpc) Sync(
 	for _, defaultLocationChangeListenerId := range syncRequest.DefaultLocationChangeListenerIds {
 		self.addDefaultLocationChangeListener(defaultLocationChangeListenerId)
 	}
-	for _, provideSecretKeysListenerId := range syncRequest.ProvideSecretKeysListenerIds {
-		self.addProvideSecretKeysListener(provideSecretKeysListenerId)
+	if !hostedIncompatible {
+		for _, provideSecretKeysListenerId := range syncRequest.ProvideSecretKeysListenerIds {
+			self.addProvideSecretKeysListener(provideSecretKeysListenerId)
+		}
 	}
 	for _, tunnelChangeListenerId := range syncRequest.TunnelChangeListenerIds {
 		self.addTunnelChangeListener(tunnelChangeListenerId)
