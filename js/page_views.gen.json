@@ -9662,6 +9662,54 @@
       "open_agent_id"
     ]
   },
+  "setUp": {
+    "params": [
+      {
+        "name": "may_start",
+        "kind": "bool"
+      }
+    ],
+    "actions": {
+      "createCode": {
+        "params": []
+      },
+      "setOffline": {
+        "params": [
+          {
+            "name": "offline",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "frame": {
+      "later": {
+        "params": []
+      },
+      "setUp": {
+        "params": []
+      },
+      "words": {
+        "params": [],
+        "answers": true
+      },
+      "wroteDown": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "code_id",
+      "error_id",
+      "offline",
+      "has_words",
+      "code_only",
+      "own_store",
+      "starter_name",
+      "starter_sidecar_id"
+    ]
+  },
   "skillCopy": {
     "params": [
       {

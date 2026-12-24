@@ -89,6 +89,8 @@ func (self pageControllerListener) RunRequestsChanged() { self() }
 
 func (self pageControllerListener) SessionsChanged() { self() }
 
+func (self pageControllerListener) SetUpChanged() { self() }
+
 func (self pageControllerListener) SkillGetChanged() { self() }
 
 func (self pageControllerListener) SkillImportChanged() { self() }
@@ -2622,6 +2624,51 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDevice(args.text("device_id"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"setUp": {
+		params: pageControllerParams{{"may_start", pageControllerArgBool}},
+		actions: map[string]pageControllerParams{
+			"createCode": nil,
+			"setOffline": {{"offline", pageControllerArgBool}},
+		},
+		frame: map[string]pageControllerParams{
+			"later":     nil,
+			"setUp":     nil,
+			"words":     nil,
+			"wroteDown": nil,
+		},
+		beforeAdmission: true,
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSetUpViewController(args.bool("may_start"), owner.PagePresenceCheck())
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "createCode":
+						controller.CreateCode()
+					case "later":
+						controller.Later()
+					case "setOffline":
+						controller.SetOffline(args.bool("offline"))
+					case "setUp":
+						controller.SetUp()
+					case "words":
+						return controller.Words(), nil
+					case "wroteDown":
+						controller.WroteDown()
 					}
 					return nil, nil
 				},
