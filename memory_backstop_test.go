@@ -79,21 +79,21 @@ func TestFlowOpenerDropsNewFlowsOverTheMemoryBackstopAndAdmitsThemUnderIt(t *tes
 		// a flow admitted under the line
 		reading.Store(int64(line))
 		admittedFlow := flowOpenerTestPacket(t, flowOpenerTestUdpData, 1, 0)
-		if !limiter.admitPacket(admittedFlow) {
+		if !limiter.admitPacket(admittedFlow, false) {
 			t.Fatal("under the line an opener was dropped")
 		}
 		tokens := limiter.tokenUnits
 
 		reading.Store(int64(line + 1))
 		for i, kind := range kinds {
-			if limiter.admitPacket(flowOpenerTestPacket(t, kind, 100+i, 9)) {
+			if limiter.admitPacket(flowOpenerTestPacket(t, kind, 100+i, 9), false) {
 				t.Errorf("over the line a new flow's opener of kind %d was admitted", kind)
 			}
 		}
 		if limiter.tokenUnits != tokens {
 			t.Errorf("openers dropped over the line took tokens")
 		}
-		if !limiter.admitPacket(admittedFlow) {
+		if !limiter.admitPacket(admittedFlow, false) {
 			t.Error("over the line a packet of an admitted flow was dropped")
 		}
 		if dropped := limiter.backstopDroppedCount.Load(); dropped != int64(len(kinds)) {
@@ -102,7 +102,7 @@ func TestFlowOpenerDropsNewFlowsOverTheMemoryBackstopAndAdmitsThemUnderIt(t *tes
 
 		reading.Store(int64(line))
 		for i, kind := range kinds {
-			if !limiter.admitPacket(flowOpenerTestPacket(t, kind, 100+i, 9)) {
+			if !limiter.admitPacket(flowOpenerTestPacket(t, kind, 100+i, 9), false) {
 				t.Errorf("under the line a new flow's opener of kind %d was dropped", kind)
 			}
 		}

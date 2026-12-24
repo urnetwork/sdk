@@ -11149,7 +11149,12 @@ func newDeviceRemoteHttpResponseWithLimit(requestId connect.Id, bodyBytes []byte
 		// rate limit refused before sending carries the server's refusal that
 		// holds it, and crosses as that refusal (connect.HttpRateLimitedError).
 		status, ok := err.(*connect.HttpStatusError)
-		if limited, limitedOk := err.(*connect.HttpRateLimitedError); limitedOk && limited.Refusal != nil {
+		// The marker of a request that was not sent may hold the limit's error.
+		limitedErr := err
+		if notSent, notSentOk := err.(*connect.RequestNotSentError); notSentOk && notSent != nil {
+			limitedErr = notSent.Err
+		}
+		if limited, limitedOk := limitedErr.(*connect.HttpRateLimitedError); limitedOk && limited != nil && limited.Refusal != nil {
 			status, ok = limited.Refusal, true
 		}
 		if ok && status != nil && len(status.Body) <= maxBodyBytes {
@@ -16178,6 +16183,11 @@ func (self *DeviceLocalRpc) HttpPostRaw(httpRequest *DeviceRemoteHttpRequest, _ 
 		httpRequest.RequestBodyBytes = nil
 		return fmt.Errorf("device rpc http request exceeds %d-byte limit", self.settings.httpMaxBodyBytes())
 	}
+	requestCtx, err := self.httpRequestContext(httpRequest.RequestUrl)
+	if err != nil {
+		httpRequest.RequestBodyBytes = nil
+		return err
+	}
 
 	release, ok := self.tryAcquireHttp()
 	if !ok {
@@ -16192,23 +16202,24 @@ func (self *DeviceLocalRpc) HttpPostRaw(httpRequest *DeviceRemoteHttpRequest, _ 
 		// given back on every way out, a panic too
 		defer releaseFetch()
 		defer uncountBody()
-		self.postHttpRaw(httpRequest, httpRequest.RequestBodyBytes, uncountBody, releaseFetch)
+		self.postHttpRaw(requestCtx, httpRequest, httpRequest.RequestBodyBytes, uncountBody, releaseFetch)
 	})
 	return nil
 }
 
-// Sends a relayed POST with its body and hands its answer to the app. The
-// body's count in the device's connect ledger goes back with uncountBody once
-// the POST returns. Runs on the request's worker, which holds a fetch slot,
-// given back with releaseFetch once the answer has its delivery slot; both
-// may be called more than once.
+// Sends a relayed POST with its body in requestCtx (httpRequestContext) and
+// hands its answer to the app. The body's count in the device's connect ledger
+// goes back with uncountBody once the POST returns. Runs on the request's
+// worker, which holds a fetch slot, given back with releaseFetch once the
+// answer has its delivery slot; both may be called more than once.
 func (self *DeviceLocalRpc) postHttpRaw(
+	requestCtx context.Context,
 	httpRequest *DeviceRemoteHttpRequest,
 	requestBodyBytes []byte,
 	uncountBody func(),
 	releaseFetch func(),
 ) {
-	requestCtx := connect.WithClientInfo(self.ctx, httpRequest.ClientInfo)
+	requestCtx = connect.WithClientInfo(requestCtx, httpRequest.ClientInfo)
 	if httpRequest.IdempotencyKey != "" {
 		// the remote's key, so every attempt the strategy sends, and the
 		// remote's retry of an operation that got no answer, carry it
@@ -16248,6 +16259,11 @@ func (self *DeviceLocalRpc) answerHttpRaw(requestId connect.Id, bodyBytes []byte
 }
 
 func (self *DeviceLocalRpc) HttpGetRaw(httpRequest *DeviceRemoteHttpRequest, _ RpcVoid) error {
+	requestCtx, err := self.httpRequestContext(httpRequest.RequestUrl)
+	if err != nil {
+		return err
+	}
+
 	release, ok := self.tryAcquireHttp()
 	if !ok {
 		return fmt.Errorf("device rpc http concurrency limit reached")
@@ -16264,7 +16280,7 @@ func (self *DeviceLocalRpc) HttpGetRaw(httpRequest *DeviceRemoteHttpRequest, _ R
 		}()
 
 		bodyBytes, err := connect.HttpGetWithStrategyRaw(
-			connect.WithClientInfo(self.ctx, httpRequest.ClientInfo),
+			connect.WithClientInfo(requestCtx, httpRequest.ClientInfo),
 			self.deviceLocal.clientStrategy,
 			httpRequest.RequestUrl,
 			httpRequest.ByJwt,

@@ -23,6 +23,7 @@
 . TestDeviceLocalRouteLocalOverloadBackpressure
 . TestDeviceLocalRouteLocalOverloadBackpressureSeesALostSegment
 . TestDeviceLocalRpcWindowMonitorReadsTheClientUnderTheStateLock
+. TestDeviceLocalStartupDnsFloodIsBoundedByTheUpgradeMux
 . TestDeviceLocalSyntheticDeviceRemoteMemorySoak
 . TestMemoryAutotune
 . TestMemoryBoundIosSpaceStartHoldsNoStoredPostQuantumProof

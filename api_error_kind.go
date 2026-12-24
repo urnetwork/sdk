@@ -29,6 +29,8 @@ package sdk
 //     (connect.RequestNotSentError), such as a call that administers the
 //     account made without the network credential
 //     (ErrNetworkCredentialRequired). Nothing ran: the person signs in again.
+//     A call that only waited too long for its turn to be sent, such as under
+//     a rate limit, is not one: signing in again would not help it.
 //   - ApiErrorKindRetryShortly: the server could not take the request now
 //     (HTTP 503, such as the server's 503 idempotency_unavailable when its
 //     store of keys is unavailable). Nothing ran: back off for
@@ -206,11 +208,16 @@ func apiIdempotencyConflictCode(statusError *connect.HttpStatusError) string {
 // Whether err was refused before any of its request was sent: a
 // connect.RequestNotSentError on err's own chain. As connect reads it
 // (idempotencyRequestNotSent), the parts of a join are not searched, since
-// another part may have reached the server.
+// another part may have reached the server. connect marks a request that ended
+// while it waited for its turn the same way: that is a wait, not a refusal, so
+// it reads as the rate limit, the timeout or the cancel that ended it.
 func apiErrorNotSent(err error) bool {
 	for ; err != nil; err = errors.Unwrap(err) {
 		if _, ok := err.(*connect.RequestNotSentError); ok {
-			return true
+			var limited *connect.HttpRateLimitedError
+			return !errors.As(err, &limited) &&
+				!errors.Is(err, context.DeadlineExceeded) &&
+				!errors.Is(err, context.Canceled)
 		}
 	}
 	return false

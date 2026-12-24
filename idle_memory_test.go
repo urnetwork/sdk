@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"runtime/debug"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -130,6 +131,42 @@ func TestMobileMemoryReclaimerGatesTargetFlightAndCooldown(t *testing.T) {
 	if got := reclaimer.attempt(); got.outcome != mobileMemoryReclaimed || reclaimCount != 3 {
 		t.Fatalf("physical-pressure result = %+v count=%d", got, reclaimCount)
 	}
+}
+
+// A quiet reclaim that kept the caches ran, and within its cooldown the process
+// passes its physical line. The reclaim that drops the caches used to wait for
+// the rest of that minute; it has its own cooldown now.
+func TestMobileMemoryReclaimerPhysicalPressureDoesNotWaitForAReclaimThatKeptTheCaches(t *testing.T) {
+	now := time.Unix(100, 0)
+	snapshot := mobileMemoryReclaimSnapshot{runtimeByteCount: 21}
+	var shedCaches []bool
+	reclaimer := &mobileMemoryReclaimer{
+		targetByteCount:         func() int64 { return 20 },
+		physicalTargetByteCount: func() int64 { return 40 },
+		maxPoolOutstanding:      2,
+		quietRetry:              mobileIdleMemoryTrimRetryDelay,
+		cooldown:                time.Minute,
+		now:                     func() time.Time { return now },
+		sample:                  func() mobileMemoryReclaimSnapshot { return snapshot },
+		reclaim:                 func(shed bool) { shedCaches = append(shedCaches, shed) },
+	}
+	assertAttempt := func(want mobileMemoryReclaimResult, wantShedCaches ...bool) {
+		t.Helper()
+		if got := reclaimer.attempt(); got != want || !slices.Equal(shedCaches, wantShedCaches) {
+			t.Fatalf("attempt = %+v after the reclaims %v, want %+v after %v", got, shedCaches, want, wantShedCaches)
+		}
+	}
+
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimed}, false)
+	now = now.Add(10 * time.Second)
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimCooldown, retryAfter: 50 * time.Second}, false)
+	snapshot.physicalByteCount = 41
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimed}, false, true)
+	// a reclaim that dropped the caches holds off every other one
+	now = now.Add(10 * time.Second)
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimCooldown, retryAfter: 50 * time.Second}, false, true)
+	snapshot.physicalByteCount = 0
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimCooldown, retryAfter: 50 * time.Second}, false, true)
 }
 
 func TestMobileMemoryPressureRearmsOnlyAfterMaterialAboveTargetDrop(t *testing.T) {

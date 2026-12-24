@@ -11,7 +11,7 @@ Three artifacts, one behaviour:
 | --- | --- |
 | `bringyour/egress` on Docker Hub | `docker run --network host -e UR_AGENT_KEY bringyour/egress` (Linux) |
 | `@urnetwork/egress` on npm | `npx @urnetwork/egress` |
-| `urnetwork-sdk` on PyPI | `pip install urnetwork-sdk`, then `urnetwork-egress` or `python -m urnetwork_egress` |
+| `urnetwork` on PyPI | `pip install urnetwork`, then `urnetwork-egress` or `python -m urnetwork_egress` |
 
 They are built from this directory (the Go egress and the Dockerfile here,
 the npm package in `npm/`) and from `../python/src/urnetwork_egress/`, a
@@ -99,7 +99,7 @@ openssl pkeyutl -verify -pubin -inkey urnetwork-update-ed25519.pem -rawin \
 
 # the npm package and the wheel: their hashes are in the sums
 npm pack @urnetwork/egress@<version> && shasum -a 256 -c --ignore-missing SHA256SUMS
-pip download --no-deps urnetwork-sdk==<version> && shasum -a 256 -c --ignore-missing SHA256SUMS
+pip download --no-deps urnetwork==<version> && shasum -a 256 -c --ignore-missing SHA256SUMS
 
 # the image: pull it by the digest the sums list, never by tag alone
 docker pull bringyour/egress@sha256:$(awk '$2 == "bringyour-egress-<version>.index.json" {print $1}' SHA256SUMS)
