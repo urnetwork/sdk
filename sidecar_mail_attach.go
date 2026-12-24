@@ -9,7 +9,9 @@ package sdk
 //     it here by a path that it can read until the snapshot's row is no longer
 //     Reading. It is copied beside the draft, sealed, so what goes out is what was
 //     chosen, and it goes with the draft: sent, discarded or taken off. A system
-//     that gives no path has the app make a copy, which AttachCopy removes.
+//     that gives no path has the app make a copy, which AttachCopy removes. A copy
+//     that takes the app a while, of a file in a cloud, is named before it is made
+//     (ExpectCopy), so the message knows of it from the start.
 //   - How much one message takes is on the screen before a file is chosen
 //     (FilesMaxByteCount, FileMaxCount). A file past it is not attached, and the
 //     snapshot says which one. What a recipient's mail server takes is the check's
@@ -93,13 +95,17 @@ func sidecarMailMissingId(at int, name string) string {
 	return "missing:" + strconv.Itoa(at) + ":" + name
 }
 
-// A file on its way into the draft. removed is of the view's goroutine.
+// A file on its way into the draft. removed and expected are of the view's goroutine.
 type sidecarMailAttaching struct {
-	id      string
+	id string
+	// as the row shows it, and as the app gave it
 	name    string
+	given   string
 	ctx     context.Context
 	cancel  context.CancelFunc
 	removed bool
+	// the app is still copying it (ExpectCopy)
+	expected bool
 }
 
 func sidecarMailFilesEqual(a []*sidecar.MailDraftFile, b []*sidecar.MailDraftFile) bool {
@@ -122,47 +128,112 @@ func (self *SidecarMailComposeViewController) AttachCopy(name string, path strin
 	self.attach(name, path, remove)
 }
 
+// Names a file that the app is about to copy, before it copies it: a row of Files at
+// once, Reading, and Missing where the message closes before the copy is there.
+// Answers the row's Id, which AttachExpected takes, and RemoveFile. The app stops
+// copying where the row goes. A snapshot that says CanAttach is false takes none.
+func (self *SidecarMailComposeViewController) ExpectCopy(name string) string {
+	id := self.nextAttachId()
+	self.act(func() {
+		if attaching := self.expect(id, name); attaching != nil {
+			attaching.expected = true
+			self.keepNow()
+		}
+	})
+	return id
+}
+
+// Attaches the copy at path for the row of ExpectCopy, as AttachCopy does; "" where
+// the app could not make it. The copy is removed also where the row is gone.
+func (self *SidecarMailComposeViewController) AttachExpected(id string, path string) {
+	remove := func() {
+		if path != "" {
+			os.Remove(path)
+		}
+	}
+	// also where the screen is closed already
+	context.AfterFunc(self.ctx, remove)
+	self.act(func() {
+		at := slices.IndexFunc(self.attaching, func(attaching *sidecarMailAttaching) bool { return attaching.id == id && attaching.expected })
+		if at < 0 {
+			remove()
+			return
+		}
+		attaching := self.attaching[at]
+		attaching.expected = false
+		if path == "" {
+			self.attached(attaching, nil, errSidecarMailCopyFailed)
+			return
+		}
+		self.readAttaching(attaching, path, remove)
+	})
+}
+
+var errSidecarMailCopyFailed = errors.New("the app could not copy the file")
+
+func (self *SidecarMailComposeViewController) nextAttachId() string {
+	return "reading:" + strconv.FormatInt(self.attachCount.Add(1), 10)
+}
+
 // done is called at least once, when path is not read any more.
 func (self *SidecarMailComposeViewController) attach(name string, path string, done func()) {
+	id := self.nextAttachId()
 	self.act(func() {
-		source, ok := self.source.(sidecarMailAttachSource)
-		if !ok || !self.canAttach() {
+		attaching := self.expect(id, name)
+		if attaching == nil {
 			done()
 			return
 		}
-		self.attachErrorId, self.attachErrorName = "", ""
-		line := sidecarMailLine(name)
-		// the one that was missing, once more
-		self.dropMissing(slices.Index(self.form.missing, line))
-		if self.settings.Limits.FileMaxCount <= len(self.form.files)+len(self.attaching)+len(self.form.missing) {
-			self.attachErrorId, self.attachErrorName = SidecarMailAttachTooMany, line
-			done()
-			return
-		}
-		self.attachCount += 1
-		ctx, cancel := context.WithCancel(self.ctx)
-		attaching := &sidecarMailAttaching{id: "reading:" + strconv.Itoa(self.attachCount), name: line, ctx: ctx, cancel: cancel}
-		// attached, refused, taken off, or the screen closed
-		context.AfterFunc(ctx, done)
-		self.attaching = append(self.attaching, attaching)
-		key := self.key
-		self.outbox.holdFiles(key)
-		sidecarViewSend(self.sidecarView, &self.attaches, func(ctx context.Context) (*sidecar.MailDraftFile, error) {
-			ctx, cancel := context.WithTimeout(ctx, self.settings.AttachTimeout)
-			// a system removes no file that is still open
-			defer done()
-			defer cancel()
-			defer context.AfterFunc(attaching.ctx, cancel)()
-			if err := attaching.ctx.Err(); err != nil {
-				return nil, err
-			}
-			return source.attachFile(ctx, key, name, path)
-		}, func(file *sidecar.MailDraftFile, err error) {
-			self.attached(attaching, file, err)
-			self.workOut()
-		})
+		self.readAttaching(attaching, path, done)
 		// from now on, for an app that ends before the file is there
 		self.keepNow()
+	})
+}
+
+// The row of a file that is to be attached; nil where the message takes none, and the
+// snapshot says why.
+func (self *SidecarMailComposeViewController) expect(id string, name string) *sidecarMailAttaching {
+	if !self.canAttach() {
+		return nil
+	}
+	self.attachErrorId, self.attachErrorName = "", ""
+	line := sidecarMailLine(name)
+	// the one that was missing, once more
+	self.dropMissing(slices.Index(self.form.missing, line))
+	if self.settings.Limits.FileMaxCount <= len(self.form.files)+len(self.attaching)+len(self.form.missing) {
+		self.attachErrorId, self.attachErrorName = SidecarMailAttachTooMany, line
+		return nil
+	}
+	ctx, cancel := context.WithCancel(self.ctx)
+	attaching := &sidecarMailAttaching{id: id, name: line, given: name, ctx: ctx, cancel: cancel}
+	self.attaching = append(self.attaching, attaching)
+	return attaching
+}
+
+// Copies the file at path into the draft. done as attach's.
+func (self *SidecarMailComposeViewController) readAttaching(attaching *sidecarMailAttaching, path string, done func()) {
+	source, ok := self.source.(sidecarMailAttachSource)
+	if !ok {
+		done()
+		return
+	}
+	// attached, refused, taken off, or the screen closed
+	context.AfterFunc(attaching.ctx, done)
+	key := self.key
+	self.outbox.holdFiles(key)
+	sidecarViewSend(self.sidecarView, &self.attaches, func(ctx context.Context) (*sidecar.MailDraftFile, error) {
+		ctx, cancel := context.WithTimeout(ctx, self.settings.AttachTimeout)
+		// a system removes no file that is still open
+		defer done()
+		defer cancel()
+		defer context.AfterFunc(attaching.ctx, cancel)()
+		if err := attaching.ctx.Err(); err != nil {
+			return nil, err
+		}
+		return source.attachFile(ctx, key, attaching.given, path)
+	}, func(file *sidecar.MailDraftFile, err error) {
+		self.attached(attaching, file, err)
+		self.workOut()
 	})
 }
 

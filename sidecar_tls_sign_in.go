@@ -8,14 +8,15 @@
 // so a desktop app shows what its daemon keeps. Every structure is JSON text.
 //
 //	State()                        the network's public names as last read, at once and never waiting on the core:
-//	                               may_edit_rules, whether this device is a config writer and so may set routes and
-//	                               invites, and endpoints, each with its name (tls/<port>/<host>), host, port, url,
-//	                               published (this device publishes it), granted and agreed (the network's rules
-//	                               grant it, every grant alike), audience, app_mode, open_routes, visitor_pays,
-//	                               charges_pending (visitors' paying was turned off here, and what they agreed to
-//	                               pay has not ended yet), expires_ms, and its routes ([{prefix, mode}], "/"
-//	                               required where the table sets none) and invites as this device compiled them. A
-//	                               read that failed lists no endpoints and carries unavailable's code and message
+//	                               may_edit_rules, whether this device may set routes and invites, as the device of
+//	                               an Owner, an Admin or a Network admin (§7.9), role_refused where it may not since
+//	                               its member has another role, and endpoints, each with its name (tls/<port>/<host>),
+//	                               host, port, url, published (this device publishes it), granted and agreed (the
+//	                               network's rules grant it, every grant alike), audience, app_mode, open_routes,
+//	                               visitor_pays, charges_pending (visitors' paying was turned off here, and what they
+//	                               agreed to pay has not ended yet), expires_ms, and its routes ([{prefix, mode}],
+//	                               "/" required where the table sets none) and invites as this device compiled them.
+//	                               A read that failed lists no endpoints and carries unavailable's code and message
 //	Refresh()                      reads the names again in the background; the listeners hear a change
 //	AddListener(listener)          OnTlsSignInChanged once a read differs from the one before: after Refresh, an
 //	                               action, a change of network, and every RefreshInterval while a listener is held;
@@ -48,6 +49,8 @@
 //	invalid            a name, route or invite the tls block refuses (the core's ErrTlsSignInRulesInvalid)
 //	not_config_writer  this device is no config writer: nothing was saved, and an admin's device sets the rules;
 //	                   until then the front serves every route required
+//	role               the person's role may not change the access policy, which the rules are part of: nothing was
+//	                   saved, and an Owner, an Admin or a Network admin sets them
 //	stale              no read of the current network's names stands: the network changed, or none was read yet
 //	unknown_name       the latest read lists no such name
 //	not_publisher      SetSignIn on a name this device does not publish
@@ -133,6 +136,7 @@ const (
 	sidecarTlsSignInCodeRequest         = "request"
 	sidecarTlsSignInCodeInvalid         = "invalid"
 	sidecarTlsSignInCodeNotConfigWriter = "not_config_writer"
+	sidecarTlsSignInCodeRole            = "role"
 	sidecarTlsSignInCodeStale           = "stale"
 	sidecarTlsSignInCodeUnknownName     = "unknown_name"
 	sidecarTlsSignInCodeNotPublisher    = "not_publisher"
@@ -463,6 +467,7 @@ type sidecarTlsSignInCall struct {
 // State as the app reads it: the core's sign-in state, as tls.sign_in_state also answers it, and why it is absent.
 type sidecarTlsSignInState struct {
 	MayEditRules bool                         `json:"may_edit_rules"`
+	RoleRefused  bool                         `json:"role_refused,omitempty"`
 	Endpoints    []*sidecar.TlsSignInEndpoint `json:"endpoints"`
 	Unavailable  *sidecarTlsSignInUnavailable `json:"unavailable,omitempty"`
 }
@@ -888,7 +893,7 @@ func sidecarTlsSignInStateOf(read *sidecar.TlsSignInState) (*sidecarTlsSignInSta
 	if read == nil || read.Endpoints == nil {
 		return nil, false
 	}
-	state := &sidecarTlsSignInState{MayEditRules: read.MayEditRules, Endpoints: make([]*sidecar.TlsSignInEndpoint, 0, len(read.Endpoints))}
+	state := &sidecarTlsSignInState{MayEditRules: read.MayEditRules, RoleRefused: read.RoleRefused && !read.MayEditRules, Endpoints: make([]*sidecar.TlsSignInEndpoint, 0, len(read.Endpoints))}
 	for _, endpoint := range read.Endpoints {
 		if endpoint == nil || endpoint.Host == "" || endpoint.Port <= 0 ||
 			endpoint.Name != "tls/"+strconv.Itoa(endpoint.Port)+"/"+endpoint.Host {
@@ -1039,6 +1044,10 @@ func (self *SidecarTlsSignIn) write(name string, run func(ctx context.Context, n
 	case sidecar.TlsSignInRulesSaved, sidecar.TlsSignInRulesUnchanged:
 		return sidecarTlsSignInJson(&sidecarTlsSignInAnswer{Ok: true, Rules: result.Rules, GrantNeeded: result.GrantNeeded})
 	case sidecar.TlsSignInRulesNotConfigWriter:
+		if result.RoleRefused {
+			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeRole,
+				"Your role can't change the access policy. Ask an Owner, an Admin or a Network admin."))
+		}
 		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeNotConfigWriter,
 			"This device is not a config writer: an admin's device sets the rules, and until then every route stays required."))
 	}

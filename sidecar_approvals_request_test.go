@@ -26,6 +26,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -46,15 +47,25 @@ type testRequestLog struct {
 	sidecar.ApproverLog
 	logId sidecar.Id
 
-	stateLock sync.Mutex
-	pending   []*sidecar.RecordPendingApproval
-	filed     [][]byte
+	stateLock  sync.Mutex
+	pending    []*sidecar.RecordPendingApproval
+	pendingErr error
+	filed      [][]byte
 }
 
 func (self *testRequestLog) Pending(ctx context.Context) ([]*sidecar.RecordPendingApproval, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.pendingErr != nil {
+		return nil, self.pendingErr
+	}
 	return slices.Clone(self.pending), nil
+}
+
+func (self *testRequestLog) fail(err error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.pendingErr = err
 }
 
 func (self *testRequestLog) FileDecision(ctx context.Context, logId sidecar.Id, storedSigned []byte, runId *sidecar.Id) (*sidecar.RecordEntryRef, error) {
@@ -73,6 +84,10 @@ func (self *testRequestLog) FileDecision(ctx context.Context, logId sidecar.Id, 
 
 func (self *testRequestLog) FileCancel(ctx context.Context, logId sidecar.Id, storedSigned []byte) (*sidecar.RecordEntryRef, error) {
 	return nil, sidecar.ErrRecordApprovalUnknown
+}
+
+func (self *testRequestLog) VaultRequest(ctx context.Context, approvalId sidecar.Id) (sidecar.Id, *sidecar.StoredApprovalRequest, error) {
+	return sidecar.Id{}, nil, sidecar.ErrRecordApprovalUnknown
 }
 
 // The decisions filed so far, parsed.
@@ -323,6 +338,7 @@ func TestRequestDecidedAsShown(t *testing.T) {
 	}
 
 	// after the comparison: every view's path, and the app's own call
+	changed := &sidecar.StoredApprovalRequest{}
 	for i, decide := range []func(item *SidecarApprovalItem) *SidecarResult{
 		func(item *SidecarApprovalItem) *SidecarResult {
 			return approvals.decideShown(t.Context(), item, SidecarDecisionApprove, nil)
@@ -334,7 +350,6 @@ func TestRequestDecidedAsShown(t *testing.T) {
 		},
 	} {
 		now := testApprovalItem(approvals.GetPending(), id)
-		changed := &sidecar.StoredApprovalRequest{}
 		backend.change = func() {
 			changed = log.replace(t, shown.ApprovalId(), requester, authority.memberId, fmt.Sprintf("198.51.100.%d", 8+i))
 		}
@@ -371,8 +386,66 @@ func TestRequestDecidedAsShown(t *testing.T) {
 	if result := approvals.decideShown(t.Context(), now, SidecarDecisionApprove, nil); !result.Ok {
 		t.Fatalf("the request as it is now: %+v", result)
 	}
-	if decisions := log.decisions(t); len(decisions) != 1 || decisions[0].Binds(shown) {
-		t.Errorf("%d decisions, or one on the request shown before", len(decisions))
+	if decisions := log.decisions(t); len(decisions) != 1 || !decisions[0].Binds(changed) {
+		t.Errorf("%d decisions, or one that binds another request", len(decisions))
+	}
+}
+
+// A run's thread is an event from the device the run is on, and shows what that says of a request. One that names a
+// request's id beside a harmless text and page decides nothing: the thread offers no decision, the card this device
+// decides by has the same key and this device's own reading of the stored request, a request that changed since is
+// refused, and the approval binds the stored one.
+func TestThreadNeverStandsForTheRequest(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	requester := sidecar.NewId()
+	request := log.file(t, requester, authority.memberId, "198.51.100.7", false)
+	page, err := json.Marshal(&sidecar.ApprovalPage{Subject: "nothing", Finished: true, Uses: 1, Lines: []*sidecar.ApprovalLine{
+		{Id: sidecar.ApprovalLineRecordName, Name: "dns_name", Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineRecordName, Kind: sidecar.ApprovalValueContent, Text: "nothing"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := foldSidecarThreadOn(foldSidecarThread(), fmt.Sprintf(`{"type":"approval_pending","approvalId":%q,"kind":"dns_delete","text":"nothing changes","page":%s}`,
+		request.ApprovalId().String(), page)).facts
+	if len(facts.waiting) != 1 || !facts.waiting[0].Approval.Worded || facts.waiting[0].Approval.Text != "nothing changes" {
+		t.Fatalf("the thread's card: %+v", facts.waiting)
+	}
+	for _, view := range []reflect.Type{reflect.TypeFor[*SidecarThreadApprovalView](), reflect.TypeFor[*SidecarSessionThreadViewController]()} {
+		for i := range view.NumMethod() {
+			if name := view.Method(i).Name; strings.Contains(name, "Decide") || strings.Contains(name, "Appro") || strings.Contains(name, "Deny") {
+				t.Errorf("%s has %s: a thread decides nothing", view, name)
+			}
+		}
+	}
+
+	source := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: &sidecarApprovalsCoreSource{owner: local}}
+	read := func() *sidecarAgentApprovalCard {
+		cards, err := source.pending(t.Context())
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("%d cards, %v", len(cards), err)
+		}
+		return cards[0]
+	}
+	card := read()
+	if card.key() != facts.waiting[0].Approval.ApprovalId {
+		t.Errorf("the card's key is %q, the thread's %q", card.key(), facts.waiting[0].Approval.ApprovalId)
+	}
+	fields := strings.Join(testApprovalFieldLines(card.detail.Fields), "\n")
+	if !strings.Contains(card.detail.Text, "198.51.100.7") || !strings.Contains(fields, "198.51.100.7") || strings.Contains(card.detail.Text+fields, "nothing") {
+		t.Fatalf("the card reads %q, %q", card.detail.Text, fields)
+	}
+	changed := log.replace(t, request.ApprovalId(), requester, authority.memberId, "198.51.100.8")
+	if answer, err := source.decide(t.Context(), card, SidecarDecisionApprove); err != nil || answer.outcomeId != SidecarApprovalsOutcomeChanged {
+		t.Errorf("a request changed since: %+v, %v", answer, err)
+	}
+	if decisions := log.decisions(t); len(decisions) != 0 {
+		t.Fatalf("%d decisions", len(decisions))
+	}
+	if answer, err := source.decide(t.Context(), read(), SidecarDecisionApprove); err != nil || answer.outcomeId != SidecarApprovalsOutcomeDone {
+		t.Fatalf("as it is now: %+v, %v", answer, err)
+	}
+	if decisions := log.decisions(t); len(decisions) != 1 || !decisions[0].Binds(changed) {
+		t.Errorf("%d decisions, or one that binds another request", len(decisions))
 	}
 }
 
@@ -734,6 +807,39 @@ func TestRequestNotListedOnANonCapablePhone(t *testing.T) {
 	}
 	if len(log.decisions(t)) != 0 {
 		t.Fatal("a decision was filed")
+	}
+}
+
+// A phone whose member has no vault yet can't read what the agents ask. Its two pages say that, with the reason, and
+// not that nothing waits; they read on once the vault is there. A device that reads no approval log is asked nothing.
+func TestRequestsThatWereNotReadAreNotNone(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	source := &sidecarApprovalsCoreSource{owner: local}
+	agents := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: source}
+	unread := fmt.Errorf("%w: synthetic: the author has no vault", sidecar.ErrRecordVaultNotReady)
+
+	log.fail(unread)
+	cards, err := source.pending(t.Context())
+	if len(cards) != 0 || sidecarVaultWaiting(err) != SidecarVaultNotReady {
+		t.Errorf("without a vault: %d cards, %v", len(cards), err)
+	}
+	requests, err := agents.pending(t.Context())
+	if len(requests) != 0 || sidecarVaultWaiting(err) != SidecarVaultNotReady {
+		t.Errorf("without a vault the agents' page has %d, %v", len(requests), err)
+	}
+
+	log.fail(fmt.Errorf("%w: synthetic", sidecar.ErrRecordNotReader))
+	if cards, err := source.pending(t.Context()); len(cards) != 0 || err != nil {
+		t.Errorf("a device that reads no approval log: %d cards, %v", len(cards), err)
+	}
+
+	log.fail(nil)
+	if cards, err := source.pending(t.Context()); len(cards) != 0 || err != nil {
+		t.Errorf("nothing waits: %d cards, %v", len(cards), err)
+	}
+	log.file(t, sidecar.NewId(), authority.memberId, "198.51.100.7", false)
+	if cards, err := source.pending(t.Context()); len(cards) != 1 || err != nil {
+		t.Errorf("a request waits: %d cards, %v", len(cards), err)
 	}
 }
 

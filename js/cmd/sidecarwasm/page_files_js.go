@@ -4,14 +4,17 @@
 // disk to read one from:
 //
 //	filePut(requestJson, file)  {id, op: "file_put", purpose}: copies a file the person picked, a Blob, and answers the
-//	                            name a controller opens it by
+//	                            name a controller opens it by. For "store_import", file is the page's list
+//	                            of {path, file}, an export of the network's storage, which stays the browser's
+//	                            and is read from there (storage_import_js.go)
 //	fileTake(requestJson)       {id, op: "file_take", file}: hands over a file that a controller wrote (its snapshot's
 //	                            written_file), once, as {reply, blob}
 //
 //   - A file too large is refused by its size, before a byte of it is read. How many are held, and how much together,
 //     is bounded by the holder (sdk's sidecar_page_files.go).
-//   - Only a full member device has them, by the same admission as the controllers. They end with the view that reads
-//     or wrote them, and all of them with the enrollment, at a lock, at sign-out and with the Worker.
+//   - Only a full member device has them, by the same admission as the controllers. An export is given back on a device
+//     that isn't one yet, and reaches the views alone that open before the admission. All of them end with the view that
+//     reads or wrote them, with the enrollment, at a lock, at sign-out and with the Worker.
 //   - worker.js takes these from its own frame alone, and never relays them. The page gives no path and no name, and
 //     the person's name of the file never comes here.
 
@@ -37,6 +40,7 @@ const (
 
 	// what the page may pick a file for
 	pageFilePurposeProgramImport = "program_import"
+	pageFilePurposeStoreImport   = "store_import"
 
 	pageFileRequestMaxByteCount = 1024
 )
@@ -136,6 +140,9 @@ func (self *pageControllers) putFile(raw []byte, file js.Value) []byte {
 	if request == nil {
 		return reply.answer("", errPageControllerArgs)
 	}
+	if request.Purpose == pageFilePurposeStoreImport {
+		return reply.answer(self.putStoreImport(request, file))
+	}
 	return reply.answer(func() (string, error) {
 		if request.Purpose != pageFilePurposeProgramImport || request.File != "" ||
 			file.Type() != js.TypeObject || !file.InstanceOf(js.Global().Get("Blob")) {
@@ -157,6 +164,32 @@ func (self *pageControllers) putFile(raw []byte, file js.Value) []byte {
 		defer input.Close()
 		return owner.AddPageFile(int64(file.Get("size").Float()), input)
 	}())
+}
+
+// Holds the export in the page's list for "Restore from an export", which opens before the admission.
+func (self *pageControllers) putStoreImport(request *pageFileRequest, files js.Value) (string, error) {
+	if request.File != "" {
+		return "", errPageControllerArgs
+	}
+	folder, err := newPageStorageImportFolder(files)
+	if errors.Is(err, errPageStorageImportFiles) {
+		return "", errPageControllerArgs
+	}
+	if err != nil {
+		return "", err
+	}
+	if self == nil {
+		return "", errPageView
+	}
+	identity, ok := self.standing(self.enrolled)
+	if !ok {
+		return "", errPageView
+	}
+	owner, ok := self.ownerOf(self.enrolled, identity)
+	if !ok {
+		return "", errPageView
+	}
+	return owner.AddPageFolder(folder)
 }
 
 func (self *pageControllers) takeFile(raw []byte) ([]byte, js.Value) {

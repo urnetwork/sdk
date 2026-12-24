@@ -25,7 +25,8 @@ import (
 // function that answers a value and an error, and an error made in the middle of another function are for whoever writes
 // or reads them.
 func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
-	core := newTestSidecarWorld(t).open(t).Core()
+	local := newTestSidecarWorld(t).open(t)
+	core := local.Core()
 	keeping := map[string]func(err error) error{
 		"sidecarAgentInstructionsCoreError":  sidecarAgentInstructionsCoreError,
 		"sidecarAgentInstructionsWriteError": func(err error) error { return sidecarAgentInstructionsWriteError(err, true) },
@@ -72,6 +73,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarStoragePairingErr":            sidecarStoragePairingErr,
 		"sidecarSupportReadError":             sidecarSupportReadError,
 		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
+		"sidecarViewFailureOf":                func(err error) error { return sidecarViewFailureOf(local.ctx, err) },
 	}
 	const server = "the server failed, and no store of the person's"
 	others := map[string]string{

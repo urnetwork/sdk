@@ -88,6 +88,8 @@ type Api struct {
 	// the session this API asked the server to revoke while carrying one of
 	// its credentials: that session's revocation is not another device's
 	selfRevokedSessionId *connect.Id
+	// the network whose deletion this API asked for and saw confirmed
+	selfDeletedNetworkId *connect.Id
 
 	httpPostRaw            connect.HttpPostRawFunction
 	httpPostRawGeneration  uint64 // POST binding epoch, guarded by mutex

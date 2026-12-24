@@ -111,9 +111,10 @@ func (self *sidecarTeamJoinRefusal) err() error {
 // See sidecarTeamJoinSource.
 func (self *sidecarTeamJoinApiSource) join(ctx context.Context, inviteBearer string) (*sidecarTeamJoined, error) {
 	result := &struct {
-		NetworkId   *Id                     `json:"network_id"`
-		InvitedRole string                  `json:"invited_role"`
-		Error       *sidecarTeamJoinRefusal `json:"error"`
+		NetworkId      *Id                     `json:"network_id"`
+		InvitedRole    string                  `json:"invited_role"`
+		WaitingForSeat bool                    `json:"waiting_for_seat"`
+		Error          *sidecarTeamJoinRefusal `json:"error"`
 	}{}
 	if err := self.post(ctx, self.api.teamInviteAccept, &struct {
 		InviteBearer string `json:"invite_bearer"`
@@ -126,7 +127,7 @@ func (self *sidecarTeamJoinApiSource) join(ctx context.Context, inviteBearer str
 	case result.NetworkId == nil:
 		return nil, &sidecarTeamError{code: SidecarTeamErrorUnknown}
 	}
-	joined := &sidecarTeamJoined{networkId: result.NetworkId.String(), role: SidecarTeamRoleMember}
+	joined := &sidecarTeamJoined{networkId: result.NetworkId.String(), role: SidecarTeamRoleMember, waitingForSeat: result.WaitingForSeat}
 	if sidecarTeamRoleKnown(result.InvitedRole) {
 		joined.role = result.InvitedRole
 	}
@@ -159,11 +160,11 @@ func (self *sidecarTeamJoinApiSource) open(ctx context.Context, networkId string
 }
 
 // The link that opens an app on joining with invite, which is a secret as the
-// invitation is. The invitation is behind the "#", which no browser sends. invite
-// itself where the network has no such link.
+// invitation is. The invitation is behind the "#", which no browser sends, and
+// its own "#" is %23 there. invite itself where the network has no such link.
 func (self *Api) teamInviteLink(invite string) string {
 	if invite == "" || self.linkHostName == "" {
 		return invite
 	}
-	return "https://" + self.linkHostName + "/c#" + invite
+	return "https://" + self.linkHostName + "/c#" + strings.Replace(invite, "#", "%23", 1)
 }

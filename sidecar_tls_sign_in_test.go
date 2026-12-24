@@ -366,6 +366,7 @@ func TestSidecarTlsSignInRefusesWhatTheCoreRefuses(t *testing.T) {
 		code   string
 	}{
 		{result: &sidecar.TlsSignInRulesResult{Rules: sidecar.TlsSignInRulesNotConfigWriter}, code: sidecarTlsSignInCodeNotConfigWriter},
+		{result: &sidecar.TlsSignInRulesResult{Rules: sidecar.TlsSignInRulesNotConfigWriter, RoleRefused: true}, code: sidecarTlsSignInCodeRole},
 		{err: fmt.Errorf("%w: /secret-path is no prefix", sidecar.ErrTlsSignInRulesInvalid), code: sidecarTlsSignInCodeInvalid},
 		{err: fmt.Errorf("%w: no verified config", sidecar.ErrTlsPublishUnavailable), code: sidecarTlsSignInCodeUnavailable},
 		{err: sidecar.ErrTlsSignInWrongNetwork, code: sidecarTlsSignInCodeWrongNetwork},

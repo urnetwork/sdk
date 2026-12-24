@@ -33,6 +33,7 @@ type testBridgeSignInSource struct {
 	stateLock sync.Mutex
 	name      *sidecarBridgeName
 	writer    bool
+	role      bool
 	failure   string
 	read      bool
 
@@ -86,7 +87,7 @@ func (self *testBridgeSignInSource) names() ([]byte, bool) {
 	if self.name != nil {
 		names = append(names, self.name)
 	}
-	state := map[string]any{"may_edit_rules": self.writer, "endpoints": names}
+	state := map[string]any{"may_edit_rules": self.writer, "role_refused": self.role, "endpoints": names}
 	if self.failure != "" {
 		state = map[string]any{"may_edit_rules": false, "endpoints": []string{}, "unavailable": map[string]string{"code": self.failure}}
 	}
@@ -308,8 +309,13 @@ func TestSidecarBridgeSignInEditsWhatMayBeEdited(t *testing.T) {
 		view.SetRouteMode("/", SidecarBridgeRoutePublic)
 		view.AddInvites("me@inbox.example")
 		sidecarViewSettle()
-		if snapshot := view.GetSnapshot(); snapshot.Edited || snapshot.CanEditRules {
+		if snapshot := view.GetSnapshot(); snapshot.Edited || snapshot.CanEditRules || snapshot.RulesReasonId != SidecarBridgeRulesDevice {
 			t.Fatalf("someone who writes no rules edits them: %+v", snapshot)
+		}
+		source.set(func(source *testBridgeSignInSource) { source.role = true })
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.CanEditRules || snapshot.RulesReasonId != SidecarBridgeRulesRole {
+			t.Fatalf("a role that sets no rules: %+v", snapshot)
 		}
 		for what, change := range map[string]func(name *sidecarBridgeName){
 			SidecarBridgeFixedNotPublisher: func(name *sidecarBridgeName) { name.Published = false },
@@ -330,8 +336,13 @@ func TestSidecarBridgeSignInEditsWhatMayBeEdited(t *testing.T) {
 				t.Fatalf("%s is %+v", what, snapshot)
 			}
 		}
-		source.set(func(source *testBridgeSignInSource) { source.name, source.writer = testBridgeName(), true })
+		source.set(func(source *testBridgeSignInSource) {
+			source.name, source.writer, source.role = testBridgeName(), true, false
+		})
 		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); !snapshot.CanEditRules || snapshot.RulesReasonId != "" {
+			t.Fatalf("someone who writes the rules: %+v", snapshot)
+		}
 		for _, audience := range sidecarBridgeSignInAudiences {
 			for _, pays := range sidecarBridgePays {
 				view.SetAudience(audience)

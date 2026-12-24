@@ -53,3 +53,7 @@ func (self *sidecarSetUpPageHost) starterName(ctx context.Context, sidecarId str
 func (self *sidecarSetUpPageHost) presenceCheck() sidecar.SidecarPresenceCheck {
 	return self.check
 }
+
+func (self *sidecarSetUpPageHost) restoresExport() bool {
+	return true
+}

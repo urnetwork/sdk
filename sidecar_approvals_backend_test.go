@@ -24,6 +24,8 @@ type testApprovalsBackend struct {
 	previews []bool
 	// the member's devices, nil where they can't be read
 	listed []*SidecarDevice
+	// what the read of the agents' requests met
+	requestsErr error
 }
 
 func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
@@ -32,7 +34,7 @@ func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
 	self.items = items
 }
 
-func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error) {
+func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.previews = append(self.previews, preview)
@@ -41,7 +43,7 @@ func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]
 		copied := *item
 		items = append(items, &copied)
 	}
-	return items, nil
+	return &sidecarApprovalsPending{items: items, requestsErr: self.requestsErr}, nil
 }
 
 func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {

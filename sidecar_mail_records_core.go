@@ -26,28 +26,24 @@ func (self *Sidecar) OpenMailRecordsViewController(api *Api) *SidecarMailRecords
 }
 
 // See sidecarMailRecordsSource.
-func (self *sidecarMailOwnerSource) readNetworkMail(ctx context.Context) (string, error) {
-	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
+func (self *sidecarMailOwnerSource) readNetworkMail(ctx context.Context) (*sidecarNetworkMail, error) {
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarNetworkMail, error) {
 		backend, ok := mail.backend.(sidecarNetworkMailBackend)
 		if !ok {
-			return "", errSidecarMailUnavailable
+			return nil, errSidecarMailUnavailable
 		}
-		return backend.networkMail(ctx, false)
+		return backend.networkMail(ctx)
 	})
 }
 
 // See sidecarMailRecordsSource.
-func (self *sidecarMailOwnerSource) turnOnNetworkMail(ctx context.Context) error {
-	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
+func (self *sidecarMailOwnerSource) turnOnNetworkMail(ctx context.Context, over string) error {
+	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (struct{}, error) {
 		backend, ok := mail.backend.(sidecarNetworkMailBackend)
 		if !ok {
-			return "", errSidecarMailUnavailable
+			return struct{}{}, errSidecarMailUnavailable
 		}
-		state, err := backend.networkMail(ctx, true)
-		if err == nil && state != SidecarNetworkMailOn {
-			err = errSidecarMailReadEmpty
-		}
-		return state, err
+		return struct{}{}, backend.enableNetworkMail(ctx, over)
 	})
 	return err
 }

@@ -39,7 +39,7 @@ func (self *sidecarThreadTestDaemon) call(ctx context.Context, method string, pa
 	}
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	if !confirmed {
+	if !confirmed && method != sidecarControlMethodDevicesList {
 		return errors.New("the call was not confirmed")
 	}
 	self.asked = append(self.asked, method+" "+string(encoded))
@@ -130,6 +130,37 @@ func TestSidecarThreadOfADaemonAsksOnItsWire(t *testing.T) {
 	}
 }
 
+// The daemon's own list names the devices, and the person's word that a device is asked about no more goes to it.
+func TestSidecarThreadOfADaemonNamesDevicesAndStopsAsking(t *testing.T) {
+	id, err := sidecar.ParseId("0d000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(&sidecarControlDevicesListReply{Devices: []*sidecarControlDevice{{SidecarId: sidecarControlIdOf(newId([16]byte(id))), Name: "dana-laptop"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, daemon := newSidecarThreadTestSource(map[string][]any{
+		sidecarControlMethodDevicesList:           {string(encoded)},
+		sidecar.HarnessDaemonMethodStopAskingAway: {`null`, &sidecarControlError{Message: sidecar.ErrHarnessAgentUnknown.Error()}},
+	})
+	names, err := source.deviceNames(t.Context())
+	if err != nil || !maps.Equal(names, map[sidecar.Id]string{id: "dana-laptop"}) {
+		t.Fatalf("the devices are %v, %v", names, err)
+	}
+	if err := source.stopAskingAway(t.Context(), sidecarTestThreadAgentId); err != nil {
+		t.Fatal(err)
+	}
+	if err := source.stopAskingAway(t.Context(), sidecarTestThreadAgentId); err == nil {
+		t.Error("a refusal is not told")
+	}
+	params := &sidecar.HarnessStopAskingAwayParams{}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(daemon.asked[1], sidecar.HarnessDaemonMethodStopAskingAway+" ")), params); err != nil ||
+		params.Network != daemon.networkId || params.Agent != sidecarTestThreadAgentId {
+		t.Errorf("asked by %s", daemon.asked[1])
+	}
+}
+
 // A daemon from before threads refuses the member it does not know, and still tells
 // its events. One from before any of this has no page either.
 func TestSidecarThreadOfAnOlderDaemon(t *testing.T) {
@@ -181,5 +212,43 @@ func TestSidecarThreadOpenRefusals(t *testing.T) {
 	}
 	if _, _, err := newSidecarHarnessThreadSource(&Sidecar{}, 0).open(t.Context(), sidecarTestThreadAgentId, ""); !errors.As(err, &readError) || readError.state != SidecarReadUnavailable {
 		t.Errorf("a Sidecar with no core: %v", err)
+	}
+}
+
+// The threads that are open share one channel to the daemon, which ends with the last of them, in whichever order they
+// close.
+func TestSidecarThreadsShareTheDaemonsChannel(t *testing.T) {
+	for _, order := range [][]int{{0, 1}, {1, 0}} {
+		source, daemon := newSidecarThreadTestSource(map[string][]any{
+			sidecarControlMethodHarnessEvents: {`{"events":[],"next":40,"thread":{"agent":"` + sidecarTestThreadAgentId + `","run":"` + sidecarTestThreadRunId + `","after":40}}`},
+		})
+		daemonSource := source.daemon.(*sidecarThreadDaemonSource)
+		releases := []func(){}
+		for range 2 {
+			_, release, err := source.open(t.Context(), sidecarTestThreadAgentId, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			releases = append(releases, release)
+		}
+		poll := daemonSource.poll
+		releases[order[0]]()
+		releases[order[0]]()
+		if _, err := source.events(t.Context(), sidecarTestThreadAgentId, 40, false); err != nil || poll == nil || daemonSource.poll != poll {
+			t.Errorf("closed in order %v: the other thread lost its channel: %v", order, err)
+		}
+		releases[order[1]]()
+		ended, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := source.events(ended, sidecarTestThreadAgentId, 40, false); err == nil || daemonSource.poll != nil {
+			t.Errorf("closed in order %v: the channel stays open: %v", order, err)
+		}
+		// an opening that fails holds none
+		daemon.lock.Lock()
+		daemon.replies[sidecarControlMethodHarnessEvents] = []any{errSidecarRemoteOffline}
+		daemon.lock.Unlock()
+		if _, _, err := source.open(t.Context(), sidecarTestThreadAgentId, ""); err == nil || daemonSource.poll != nil || daemonSource.openCount != 0 {
+			t.Errorf("a failed opening leaves %d open: %v", daemonSource.openCount, err)
+		}
 	}
 }
