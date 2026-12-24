@@ -92,6 +92,19 @@ func TestPendingSaysThatItsRequestsAreUnread(t *testing.T) {
 	listed(admission, access)
 	unread(sidecarApprovalSourceRequest)
 	listed(admission, access)
+
+	// an app paired with another network lists nothing it read of the one before, however long this one can't be read
+	unread()
+	listed(admission, access)
+	backend.set(admission)
+	backend.stateLock.Lock()
+	backend.networkId = NewId().String()
+	backend.stateLock.Unlock()
+	unread(sidecarApprovalSourceRequest, sidecarApprovalSourceAccess)
+	listed(admission)
+	if !approvals.GetPendingUnread() {
+		t.Fatal("the other network's requests read as none")
+	}
 }
 
 // A listener hears the list again by itself, soon after one that lacked requests.

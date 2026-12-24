@@ -449,6 +449,8 @@ type sidecarRevokeOutcome struct {
 // What SidecarApprovals asks of its backend: the core (sidecarApprovalsCoreBackend), ur daemon's control methods
 // (sidecarApprovalsRemoteBackend), or a test's.
 type sidecarApprovalsBackend interface {
+	// The network the items are of, where the daemon's pairing names it and may change it; else empty.
+	network() string
 	// The items waiting for this device's decision. preview shows each cleanup's list as well, which this device then
 	// keeps as the one a revoke signs; Decide's own read never does, so it signs what the person was shown. unread names
 	// the sources that could not be read in ctx's time, whose items are left out; an error is for an answer with nothing
@@ -484,10 +486,11 @@ type SidecarApprovals struct {
 	// the hashes of the files ReadFile read, by item, the items oldest first (sidecar_approval_files.go)
 	filesShown      map[sidecar.Id][]string
 	filesShownOrder []sidecar.Id
-	// each source's items as its last whole read listed them, which stand in a list while the source can't be read, and
-	// whether the last list was such a one
-	lastRead map[sidecarApprovalSource][]*SidecarApprovalItem
-	unread   bool
+	// each source's items as its last whole read listed them, which stand in a list while the source can't be read, the
+	// network they were read of, and whether the last list was such a one
+	lastRead        map[sidecarApprovalSource][]*SidecarApprovalItem
+	lastReadNetwork string
+	unread          bool
 	// whether the listeners' reader runs, and what stops the Sidecar's events from waking it
 	watching     bool
 	removeEvents func()
@@ -646,14 +649,19 @@ func (self *SidecarApprovals) GetPendingUnread() bool {
 }
 
 // One read for a list: the backend's items, and for each source it could not read those of its last whole read that
-// this Sidecar has not decided since.
+// this Sidecar has not decided since. An app paired with another network meanwhile lists nothing of the one before.
 func (self *SidecarApprovals) readItems(ctx context.Context) ([]*SidecarApprovalItem, error) {
+	network := self.backend.network()
 	items, unread, err := self.backend.pending(ctx, true)
 	if err != nil {
 		return nil, err
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.lastReadNetwork != network {
+		clear(self.lastRead)
+		self.lastReadNetwork = network
+	}
 	self.unread = 0 < len(unread)
 	read := map[sidecarApprovalSource][]*SidecarApprovalItem{}
 	for _, item := range items {
@@ -1219,6 +1227,11 @@ func sidecarApprovalKindOfCore(kind string) string {
 		return SidecarApprovalKindAdmissionsNearCap
 	}
 	return kind
+}
+
+// See sidecarApprovalsBackend: a Sidecar in the app is of one network for good.
+func (self *sidecarApprovalsCoreBackend) network() string {
+	return ""
 }
 
 // See sidecarApprovalsBackend: the core's authority items first, then its requests where the record is bound, then

@@ -22,6 +22,8 @@ type testApprovalsBackend struct {
 	selections [][]uint32
 	// the sources no read reaches now
 	unread []sidecarApprovalSource
+	// the network the pairing names
+	networkId string
 	// the previews each read asked for
 	previews []bool
 }
@@ -30,6 +32,12 @@ func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.items = items
+}
+
+func (self *testApprovalsBackend) network() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.networkId
 }
 
 func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
