@@ -2,25 +2,23 @@
 
 package sdk
 
-// sidecar_take_back_view_controller.go -- "Go back to the old device": a start over after
-// lost keys is taken back (DESIGN.md §5.9, owner decision 1175; D-UI-92). It is there from
-// the start over until the network lets the new device in, on the page of a device that
-// waits and in Storage.
+// sidecar_take_back_view_controller.go -- "Use this storage": this computer or phone goes
+// back to a device of the person's that is kept here beside the one in place, as after a
+// start over with lost keys (DESIGN.md §5.9, owner decisions 1175 and 1245; D-UI-92). The
+// page of a device that waits leads here, and the row of each kept storage (Choose).
 //
-//   - It brings the old device back, and the new one goes with its keys. Where this device
-//     started a storage of its own and that holds anything, going back is refused (Stored):
-//     nothing is deleted to go back (owner decision 1245). Where the network's storage is
-//     elsewhere, what goes is what this device kept for itself since then, and the snapshot
-//     says so from the first look (LosesSince), above the only button.
+//   - Nothing is lost and nothing is put together: a device in place that has a storage of
+//     its own is kept in its turn (StaysSince), and the person can go back to it the same
+//     way. What stands in the way stands in place of the fields (RefusalId).
 //   - The pass that the old keys had, or the recovery code, is the person's yes. Both stay
-//     the app's: they are copied for the one try and cleared, and no snapshot has them.
+//     the app's: they are copied for the one try and cleared, and no snapshot has them. A
+//     device whose keys were never lost asks for neither (NeedsNothing).
 //   - Once it is done this Sidecar is closed and the app's next session is the old device,
 //     so the page ends with its session.
 
 import (
-	"bytes"
 	"context"
-	"errors"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -46,20 +44,22 @@ type SidecarTakeBackSnapshot struct {
 	Read *SidecarReadState `json:"read"`
 	// a SidecarTakeBack* value
 	StateId string `json:"state_id"`
-	// when this device started new, in ms since the epoch
+	// since when the device in place is used here, in ms since the epoch
 	StartedAtMillis int64 `json:"started_at_millis"`
-	// this device's new storage holds something since then, which going back would delete:
-	// the page says so in place of its fields
-	Stored bool `json:"stored"`
-	// whether it does can't be told, and the page says that instead: Refresh reads it again
-	Unread bool `json:"unread"`
-	// the network's storage is elsewhere, and what this device kept for itself since then goes
-	LosesSince bool `json:"loses_since"`
+	// what it has stored since then stays here too, as a storage that the person can go back
+	// to: the page says so above its button
+	StaysSince bool `json:"stays_since"`
+	// what stands in the way, whatever opens the old device, "" for nothing:
+	// SidecarCodeTakeBackShared, -Machines, -Admitted or -Unchecked, which stands in place of
+	// the fields. Refresh reads it again
+	RefusalId string `json:"refusal_id"`
 
 	// what brings the old device back: the pass it had, whose field comes first, and the
 	// recovery code
 	HasPassField bool `json:"has_pass_field"`
 	HasCodeField bool `json:"has_code_field"`
+	// neither: the button alone is the person's yes (TakeBack)
+	NeedsNothing bool `json:"needs_nothing"`
 	// a try is allowed now, with either
 	CanTakeBack bool `json:"can_take_back"`
 	// grows with each try that went out: the page empties its fields then. A typing
@@ -74,24 +74,41 @@ type SidecarTakeBackSnapshot struct {
 	CodeWordPosition int64 `json:"code_word_position"`
 }
 
-// What a start over kept here. Immutable.
+// A kept device, as either core lists it.
+type sidecarTakeBackDevice struct {
+	id        sidecar.Id
+	atMillis  int64
+	codeOpens bool
+	passOpens bool
+	opens     bool
+}
+
+// What is kept here. Immutable.
 type sidecarTakeBackRead struct {
-	startedAtMillis int64
-	stored          bool
-	// whether it holds anything can't be told now
-	unread       bool
-	losesSince   bool
-	hasPassField bool
-	hasCodeField bool
-	nextTryIn    time.Duration
+	// the newest first
+	devices    []sidecarTakeBackDevice
+	staysSince bool
+	refusalId  string
+	nextTryIn  time.Duration
+}
+
+// Those the page is for: the one that was chosen, or every one, and nothing once that one is gone.
+func (self *sidecarTakeBackRead) of(chosenId sidecar.Id) []sidecarTakeBackDevice {
+	if self == nil || chosenId == (sidecar.Id{}) {
+		if self == nil {
+			return nil
+		}
+		return self.devices
+	}
+	return slices.DeleteFunc(slices.Clone(self.devices), func(device sidecarTakeBackDevice) bool { return device.id != chosenId })
 }
 
 // Where the page's calls go. Safe for concurrent use.
 type sidecarTakeBackSource interface {
 	// nil where nothing is kept that can come back
 	kept(ctx context.Context) (*sidecarTakeBackRead, error)
-	// takes the start over back with secret, a pass or the 12 words
-	takeBack(ctx context.Context, secret *sidecarTeamSecret, isPass bool) *SidecarResult
+	// goes back to the device that secret names or opens
+	takeBack(ctx context.Context, secret *sidecarTakeBackSecret) *SidecarResult
 	// tells each change of the Sidecar's state
 	watch(changed func()) Sub
 }
@@ -99,6 +116,7 @@ type sidecarTakeBackSource interface {
 type sidecarTakeBackState struct {
 	read         sidecarRead
 	kept         *sidecarTakeBackRead
+	chosenId     sidecar.Id
 	step         string
 	tryCount     int
 	errorId      string
@@ -107,7 +125,20 @@ type sidecarTakeBackState struct {
 
 func (self *sidecarTakeBackState) canTakeBack() bool {
 	return self.step == SidecarTakeBackChoose && self.kept != nil && self.read.hidden == "" && self.kept.nextTryIn <= 0 &&
-		!self.kept.stored && !self.kept.unread
+		self.kept.refusalId == "" && len(self.kept.of(self.chosenId)) != 0
+}
+
+// What opens the devices of the page. One that opens by itself, which only the newest or the chosen one can be here, asks
+// for nothing.
+func (self *sidecarTakeBackState) fields() (pass bool, code bool, nothing sidecar.Id) {
+	devices := self.kept.of(self.chosenId)
+	if len(devices) != 0 && devices[0].opens {
+		return false, false, devices[0].id
+	}
+	for _, device := range devices {
+		pass, code = pass || device.passOpens, code || device.codeOpens
+	}
+	return pass, code, sidecar.Id{}
 }
 
 // The controller. Safe for concurrent use.
@@ -122,8 +153,8 @@ type SidecarTakeBackViewController struct {
 	sends  sidecarViewSends
 }
 
-// The way back from a start over of this device, for the person signed in to api. Close it with the page. An app that is
-// paired with ur daemon has it from SidecarDaemon's snapshot and calls.
+// The way back to a device that is kept here, for the person signed in to api. Close it with the page. A desktop app
+// opens it from its SidecarDaemon.
 func (self *Sidecar) OpenTakeBackViewController(api *Api) *SidecarTakeBackViewController {
 	return newSidecarTakeBackViewController(self.ctx, &sidecarTakeBackCoreSource{owner: self}, newSidecarAccountRowsMember(api))
 }
@@ -147,7 +178,7 @@ func newSidecarTakeBackViewController(ctx context.Context, source sidecarTakeBac
 		read:   source.kept,
 		set: func(state *sidecarTakeBackState, kept *sidecarTakeBackRead) bool {
 			state.kept = kept
-			return kept == nil
+			return len(kept.of(state.chosenId)) == 0
 		},
 		done: func(err error) { self.waitForNextTry() },
 	}
@@ -178,28 +209,60 @@ func (self *SidecarTakeBackViewController) waitForNextTry() {
 	})
 }
 
+// The page is for one kept device, as its row in Storage names it (SidecarKeptStorage.OldSidecarId), "" for whichever the
+// code or the pass opens. Before Start, or while nothing runs.
+func (self *SidecarTakeBackViewController) Choose(sidecarId string) {
+	chosenId, _ := sidecar.ParseId(sidecarId)
+	self.do(func() {
+		if state := self.current(); state.step != SidecarTakeBackChoose || state.chosenId == chosenId {
+			return
+		}
+		self.change(func(state *sidecarTakeBackState) { state.chosenId, state.errorId, state.wordPosition = chosenId, "", 0 })
+		self.reader.ask(false)
+	})
+}
+
+// Goes back to a device that needs neither, NeedsNothing, by the person's press on the button.
+func (self *SidecarTakeBackViewController) TakeBack() {
+	self.takeBack(&sidecarTakeBackSecret{emptyCode: SidecarCodeTakeBackNothingKept})
+}
+
 // Goes back to the old device with the 12 words the person typed, in any case and apart by
-// any space. The page said what goes. words is copied: clear it after the call.
+// any space. words is copied: clear it after the call.
 func (self *SidecarTakeBackViewController) TakeBackWithCode(words []byte) {
-	self.takeBack(newSidecarTeamSecret(bytes.Clone(words)), false)
+	self.takeBack(newSidecarTakeBackCode(words))
 }
 
 // The same with the pass that the old device had. pass is copied: clear it after the call.
 func (self *SidecarTakeBackViewController) TakeBackWithPass(pass []byte) {
 	if len(pass) != 0 {
-		self.takeBack(newSidecarTeamSecret(bytes.Clone(pass)), true)
+		self.takeBack(newSidecarTakeBackPass(pass))
 	}
 }
 
-func (self *SidecarTakeBackViewController) takeBack(secret *sidecarTeamSecret, isPass bool) {
+func (self *SidecarTakeBackViewController) takeBack(secret *sidecarTakeBackSecret) {
 	self.do(func() {
 		state := self.current()
-		if !state.canTakeBack() || isPass && !state.kept.hasPassField || !isPass && !state.kept.hasCodeField {
+		hasPass, hasCode, nothingId := state.fields()
+		allowed := state.canTakeBack()
+		switch {
+		case secret.pass != nil:
+			allowed = allowed && hasPass
+		case secret.words != nil:
+			allowed = allowed && hasCode
+		default:
+			allowed = allowed && nothingId != sidecar.Id{}
+		}
+		if !allowed {
 			secret.clear()
 			return
 		}
-		if !isPass {
-			if typed := sidecarTypingErrorOf(secret); typed != nil {
+		secret.oldSidecarId = state.chosenId
+		if nothingId != (sidecar.Id{}) {
+			secret.oldSidecarId = nothingId
+		}
+		if secret.words != nil {
+			if typed := sidecarTypingErrorOf(newSidecarTeamSecret(secret.words)); typed != nil {
 				secret.clear()
 				self.change(func(state *sidecarTakeBackState) { state.errorId, state.wordPosition = typed.code, typed.wordPosition })
 				return
@@ -211,7 +274,7 @@ func (self *SidecarTakeBackViewController) takeBack(secret *sidecarTeamSecret, i
 		})
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*SidecarResult, error) {
 			defer secret.clear()
-			return self.source.takeBack(ctx, secret, isPass), nil
+			return self.source.takeBack(ctx, secret), nil
 		}, func(result *SidecarResult, err error) {
 			secret.clear()
 			self.change(func(state *sidecarTakeBackState) {
@@ -223,11 +286,14 @@ func (self *SidecarTakeBackViewController) takeBack(secret *sidecarTeamSecret, i
 				if result != nil && result.Code != "" {
 					state.errorId = result.Code
 				}
-				if state.errorId == SidecarCodeTakeBackStored && state.kept != nil {
-					// something came in between the look and the act: the page says that instead
-					kept := *state.kept
-					kept.stored = true
-					state.kept, state.errorId = &kept, ""
+				switch state.errorId {
+				case SidecarCodeTakeBackShared, SidecarCodeTakeBackMachines, SidecarCodeTakeBackAdmitted, SidecarCodeTakeBackUnchecked:
+					if state.kept != nil {
+						// it came in between the look and the act: the page says that in place of its fields
+						kept := *state.kept
+						kept.refusalId = state.errorId
+						state.kept, state.errorId = &kept, ""
+					}
 				}
 			})
 			// a wrong one may have been the last try for now, and what is kept may be gone
@@ -248,10 +314,12 @@ func (self *SidecarTakeBackViewController) GetSnapshot() *SidecarTakeBackSnapsho
 		ErrorId:          state.errorId,
 		CodeWordPosition: int64(state.wordPosition),
 	}
-	if kept := state.kept; kept != nil {
-		snapshot.StartedAtMillis, snapshot.Stored, snapshot.LosesSince = kept.startedAtMillis, kept.stored, kept.losesSince
-		snapshot.Unread = kept.unread && !kept.stored
-		snapshot.HasPassField, snapshot.HasCodeField = kept.hasPassField, kept.hasCodeField
+	if kept := state.kept; len(kept.of(state.chosenId)) != 0 {
+		// the last one that left its place did so for the one in place
+		snapshot.StartedAtMillis, snapshot.StaysSince, snapshot.RefusalId = kept.devices[0].atMillis, kept.staysSince, kept.refusalId
+		nothingId := sidecar.Id{}
+		snapshot.HasPassField, snapshot.HasCodeField, nothingId = state.fields()
+		snapshot.NeedsNothing = nothingId != sidecar.Id{}
 		if 0 < kept.nextTryIn {
 			snapshot.RetryAfterSeconds = int64((kept.nextTryIn + time.Second - 1) / time.Second)
 		}
@@ -272,46 +340,30 @@ func (self *sidecarTakeBackCoreSource) kept(ctx context.Context) (*sidecarTakeBa
 	case local == nil:
 		return nil, sidecar.ErrSidecarClosed
 	}
-	devices := local.KeptDevices()
-	if len(devices) == 0 {
-		return nil, nil
-	}
-	stored, err := local.StartOverStored(ctx)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if errors.Is(err, sidecar.ErrSidecarStartOverNothingKept) {
-		// it ended since the list above
-		return nil, nil
-	}
-	where := sidecarStorageWhereOf(sidecarStorageStatusOf(local.StorageStatus()))
 	read := &sidecarTakeBackRead{
-		// the newest comes first
-		startedAtMillis: devices[0].RetainedAtMillis,
-		stored:          stored,
-		unread:          err != nil,
-		// nothing goes with a storage of its own, which is empty here or stands in the way
-		losesSince: where == nil || !where.HolderThis && where.Id != SidecarStorageWhereIsland,
+		staysSince: sidecarStorageIsHere(sidecarStorageStatusOf(local.StorageStatus())),
+		refusalId:  sidecarDaemonTakeBackRefusal(sidecar.SidecarTakeBackRefusalReason(local.TakeBackRefusal())),
 		nextTryIn:  local.KeyTryWait(),
 	}
-	for _, device := range devices {
-		read.hasPassField = read.hasPassField || device.PassOpens
-		read.hasCodeField = read.hasCodeField || device.CodeOpens
+	for _, device := range local.KeptDevices() {
+		read.devices = append(read.devices, sidecarTakeBackDevice{
+			id: device.OldSidecarId, atMillis: device.RetainedAtMillis, codeOpens: device.CodeOpens, passOpens: device.PassOpens, opens: device.Opens,
+		})
+	}
+	if len(read.devices) == 0 {
+		return nil, nil
 	}
 	return read, nil
 }
 
-func (self *sidecarTakeBackCoreSource) takeBack(ctx context.Context, secret *sidecarTeamSecret, isPass bool) *SidecarResult {
-	var typed *sidecarTakeBackSecret
-	secret.use(func(value []byte) {
-		if isPass {
-			typed = newSidecarTakeBackPass(value)
-		} else {
-			typed = newSidecarTakeBackCode(value)
-		}
-	})
-	defer typed.clear()
-	return self.owner.takeBackStartOverNow(typed)
+// Whether the network's storage is on this device, which keeps it where it goes back to another one.
+func sidecarStorageIsHere(status *SidecarStorageStatus) bool {
+	where := sidecarStorageWhereOf(status)
+	return where != nil && where.HolderThis
+}
+
+func (self *sidecarTakeBackCoreSource) takeBack(ctx context.Context, secret *sidecarTakeBackSecret) *SidecarResult {
+	return self.owner.takeBackStartOverNow(secret)
 }
 
 func (self *sidecarTakeBackCoreSource) watch(changed func()) Sub {

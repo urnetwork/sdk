@@ -32,10 +32,11 @@ type sidecarTeamServerJoin struct {
 func (self *SidecarTeam) readJoins(ctx context.Context, api *Api) *sidecarTeamRefusal {
 	joins := []*sidecar.SidecarMemberJoin{}
 	after := ""
+	session := api.captureTeamMemberSession()
 	for range self.settings.JoinPageCount {
 		page := &sidecarTeamJoinsPage{}
 		if refusal := self.get(ctx, func(ctx context.Context) ([]byte, error) {
-			return api.teamInviteJoins(ctx, after)
+			return api.teamInviteJoins(ctx, after, session)
 		}, page); refusal != nil {
 			return refusal
 		}

@@ -13,7 +13,8 @@ package sdk
 //	""           the network has no sidecar, so there is nothing of them, and the sheet is as it was before them
 //
 // Where the store is follows the limits of the network's plan and is read as every device reads it
-// (sidecar.StorageModeOfLimits), never from the plan's name.
+// (sidecar.StorageModeOfLimits). ur.io and the browser extension link this file and not the core, so the reading is
+// written here too; TestAccountDeletionStorageReadsLimitsAsTheCore holds the two together.
 //
 // A Team sign-in deletes the person's own network, which it can't ask about, so it reads as not known.
 //
@@ -27,7 +28,6 @@ import (
 	"net/http"
 
 	"github.com/urnetwork/connect"
-	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -45,6 +45,38 @@ type accountDeletionStorage struct {
 	id string
 	// it was read: what is not known doesn't replace what was
 	known bool
+}
+
+// Of the limits api answers for a network's plan (sidecar.QuotaLimits), what says where its store is.
+type accountDeletionLimits struct {
+	Tier            string           `json:"tier"`
+	Limits          map[string]int64 `json:"limits"`
+	StoredByteCount int64            `json:"stored_byte_count"`
+	// nil from an api before the field
+	StorageHosted *bool `json:"storage_hosted"`
+}
+
+// An AccountDeletionStorage* value: hosted, or the network's own devices, or none where the limits don't say.
+func (self *accountDeletionLimits) storageId() string {
+	hosted := true
+	switch {
+	case self == nil:
+		return AccountDeletionStorageNone
+	case self.StorageHosted != nil:
+		hosted = *self.StorageHosted
+	case self.Tier == "free":
+		hosted = false
+	case self.Tier == "pro":
+		// a compute plan has hosted storage too, and its limit says so
+		storage, ok := self.Limits["storage"]
+		hosted = !ok || storage != 0
+	case self.Tier != "team":
+		return AccountDeletionStorageNone
+	}
+	if hosted {
+		return AccountDeletionStorageHosted
+	}
+	return AccountDeletionStorageOwnDevices
 }
 
 var accountDeletionStorageUnknown = accountDeletionStorage{id: AccountDeletionStorageEither}
@@ -78,16 +110,16 @@ func (self *AccountDeletionViewController) readStorage(target networkRenewalTarg
 	}
 
 	limits, storedByteCount, err := self.networkStorage(ctx, target)
-	mode := sidecar.StorageModeOfLimits(limits)
+	storageId := limits.storageId()
 	switch {
 	case !service.Available && (err != nil || storedByteCount == 0):
 		return accountDeletionStorage{known: true}, nil
 	case err != nil:
 		return accountDeletionStorageUnknown, err
-	case mode == "":
+	case storageId == AccountDeletionStorageNone:
 		// a plan this app doesn't know: asking again answers the same
 		return accountDeletionStorageUnknown, nil
-	case mode == sidecar.StorageModeHosted:
+	case storageId == AccountDeletionStorageHosted:
 		return accountDeletionStorage{id: AccountDeletionStorageHosted, known: true}, nil
 	case 0 < storedByteCount:
 		return accountDeletionStorage{id: AccountDeletionStorageEither, known: true}, nil
@@ -96,7 +128,7 @@ func (self *AccountDeletionViewController) readStorage(target networkRenewalTarg
 }
 
 // The limits of the network's plan, and how much of its content we store.
-func (self *AccountDeletionViewController) networkStorage(ctx context.Context, target networkRenewalTarget) (*sidecar.QuotaLimits, int64, error) {
+func (self *AccountDeletionViewController) networkStorage(ctx context.Context, target networkRenewalTarget) (*accountDeletionLimits, int64, error) {
 	// one day of usage: the fewest the route answers with
 	body, err := self.api.getHttpGetRawWithAdmission(self.api.admitDeletion(target), target.generation)(
 		ctx, fmt.Sprintf("%s/network/usage?count=1", self.api.apiUrl), target.byJwt,
@@ -105,8 +137,8 @@ func (self *AccountDeletionViewController) networkStorage(ctx context.Context, t
 		return nil, 0, err
 	}
 	usage := struct {
-		Limits          *sidecar.QuotaLimits `json:"limits"`
-		StoredByteCount *int64               `json:"stored_byte_count"`
+		Limits          *accountDeletionLimits `json:"limits"`
+		StoredByteCount *int64                 `json:"stored_byte_count"`
 	}{}
 	if err := json.Unmarshal(body, &usage); err != nil {
 		return nil, 0, err

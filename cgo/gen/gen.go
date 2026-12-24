@@ -448,6 +448,9 @@ var skipTypes = map[string]string{
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarLeftStorage":          "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageList":      "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageCallback":  "what other people left on a phone (gomobile only)",
 	// a phone's own presence key in its security chip (sidecar_presence_key.go) and its page: on a desktop the daemon
 	// asks, with the computer's own authenticator
 	"SidecarPresenceKeyHost":           "a phone's own presence key (gomobile only)",

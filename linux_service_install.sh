@@ -61,6 +61,8 @@ archive)
 	;;
 *) exit 2 ;;
 esac
+# the helper of before stays for 20 seconds after it was last wanted, and may not know the act that is pressed next
+systemctl stop ur-unlock.service || :
 systemctl daemon-reload
 # a service that ran through an update may still be the old one
 systemctl enable "$unit"

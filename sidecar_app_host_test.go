@@ -170,7 +170,10 @@ func (self *testAppRole) unlock(answer func(*SidecarResult, error)) {
 	self.platform.set(func() { self.unlocks = append(self.unlocks, answer) })
 }
 
-func (self *testAppRole) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+func (self *testAppRole) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	if networkId != testAppNetworkId {
+		self.call("of " + networkId)
+	}
 	self.call(fmt.Sprintf("sign-out:%t:%t", deleteStorage, keepUnreadableStorage))
 	self.platform.set(func() { self.signOuts = append(self.signOuts, answer) })
 }
@@ -425,6 +428,10 @@ func (self *testAppPlatform) finishSignOut(record sidecarAppSignOutRecord) (ende
 		ended, err = self.signOutEnded, self.finishErr
 	})
 	return
+}
+
+func (self *testAppPlatform) leftStorage(except string) ([]sidecar.SidecarStateStorage, bool, error) {
+	return self.phone.leftStorage(except)
 }
 
 // How often it went on with a sign-out.

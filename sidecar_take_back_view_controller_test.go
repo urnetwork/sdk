@@ -2,7 +2,7 @@
 
 package sdk
 
-// The way back from a start over, over a source a test answers for: the page says what is lost before anything can be
+// The way back to a kept device, over a source a test answers for: the page says what stays before anything can be
 // pressed, one press is one try, and no secret stays in it.
 
 import (
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 // Safe for concurrent use.
@@ -37,12 +38,18 @@ func (self *testTakeBackSource) kept(ctx context.Context) (*sidecarTakeBackRead,
 	return self.read, nil
 }
 
-func (self *testTakeBackSource) takeBack(ctx context.Context, secret *sidecarTeamSecret, isPass bool) *SidecarResult {
-	kind := "code "
-	if isPass {
-		kind = "pass "
+func (self *testTakeBackSource) takeBack(ctx context.Context, secret *sidecarTakeBackSecret) *SidecarResult {
+	tried := "yes"
+	switch {
+	case secret.words != nil:
+		tried = "code " + string(secret.words)
+	case secret.pass != nil:
+		tried = "pass " + string(secret.pass)
 	}
-	self.set(func() { self.tried = append(self.tried, kind+secret.text()) })
+	if secret.oldSidecarId != (sidecar.Id{}) {
+		tried += " for " + secret.oldSidecarId.String()
+	}
+	self.set(func() { self.tried = append(self.tried, tried) })
 	_ = sidecarViewWait(ctx, time.Second)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -61,21 +68,23 @@ func openTestTakeBackView(ownerCtx context.Context, source *testTakeBackSource) 
 	return view
 }
 
-func TestSidecarTakeBackSaysWhatIsLostFirst(t *testing.T) {
+func TestSidecarTakeBackSaysWhatStaysFirst(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		words := testRecoveryWords(t, 7)
 		source := &testTakeBackSource{
-			read:   &sidecarTakeBackRead{startedAtMillis: 1000, losesSince: true, hasCodeField: true},
+			read:   &sidecarTakeBackRead{devices: []sidecarTakeBackDevice{{id: sidecar.NewId(), atMillis: 1000, codeOpens: true}}, staysSince: true},
 			result: &SidecarResult{Ok: true, Value: "the old device"},
 		}
 		view := openTestTakeBackView(ownerCtx, source)
 		snapshot := view.GetSnapshot()
 		connect.AssertEqual(t, snapshot.StartedAtMillis, int64(1000))
-		connect.AssertEqual(t, []bool{snapshot.LosesSince, snapshot.Stored, snapshot.Unread}, []bool{true, false, false})
+		connect.AssertEqual(t, []bool{snapshot.StaysSince, snapshot.NeedsNothing}, []bool{true, false})
+		connect.AssertEqual(t, snapshot.RefusalId, "")
 		connect.AssertEqual(t, []bool{snapshot.HasPassField, snapshot.HasCodeField, snapshot.CanTakeBack}, []bool{false, true, true})
 
-		// no field for a pass, so none is tried
+		// no field for a pass, so none is tried, and the button alone is not enough
 		view.TakeBackWithPass([]byte("a pass"))
+		view.TakeBack()
 		typed := []byte(words)
 		view.TakeBackWithCode(typed)
 		clear(typed)
@@ -92,43 +101,77 @@ func TestSidecarTakeBackSaysWhatIsLostFirst(t *testing.T) {
 	})
 }
 
-// Nothing is deleted to go back: what this device stored since stands in the way, and so does what can't be read.
-func TestSidecarTakeBackLeavesWhatWasStoredSince(t *testing.T) {
+// What stands in the way whatever is typed stands in place of the fields, also where it came in under the page.
+func TestSidecarTakeBackSaysWhatStandsInTheWay(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		words := []byte(testRecoveryWords(t, 7))
-		source := &testTakeBackSource{result: &SidecarResult{Code: SidecarCodeTakeBackStored}}
-		read := func(change func(read *sidecarTakeBackRead)) {
-			now := &sidecarTakeBackRead{startedAtMillis: 1000, hasCodeField: true}
-			change(now)
-			source.set(func() { source.read = now })
+		source := &testTakeBackSource{result: &SidecarResult{Code: SidecarCodeTakeBackShared}}
+		devices := []sidecarTakeBackDevice{{id: sidecar.NewId(), atMillis: 1000, codeOpens: true}}
+		refuse := func(refusalId string) {
+			source.set(func() { source.read = &sidecarTakeBackRead{devices: devices, refusalId: refusalId} })
 		}
-		read(func(read *sidecarTakeBackRead) { read.stored = true })
+		refuse(SidecarCodeTakeBackMachines)
 		view := openTestTakeBackView(ownerCtx, source)
-		for _, unread := range []bool{false, true} {
-			snapshot := view.GetSnapshot()
-			connect.AssertEqual(t, []bool{snapshot.Stored, snapshot.Unread, snapshot.CanTakeBack}, []bool{!unread, unread, false})
-			connect.AssertEqual(t, snapshot.StartedAtMillis, int64(1000))
-			view.TakeBackWithCode(words)
-			sidecarViewSettle()
-			connect.AssertEqual(t, len(source.tried), 0)
-			read(func(read *sidecarTakeBackRead) { read.unread = true })
-			view.Refresh()
-			sidecarViewSettle()
-		}
+		snapshot := view.GetSnapshot()
+		connect.AssertEqual(t, snapshot.RefusalId, SidecarCodeTakeBackMachines)
+		connect.AssertEqual(t, snapshot.CanTakeBack, false)
+		connect.AssertEqual(t, snapshot.StartedAtMillis, int64(1000))
+		view.TakeBackWithCode(words)
+		sidecarViewSettle()
+		connect.AssertEqual(t, len(source.tried), 0)
 
-		// it was empty as the page looked, and mail came in before the act: the page says so, and asks no more
-		read(func(read *sidecarTakeBackRead) {})
+		// the cloud computer is gone, and then another device joins the storage before the act
+		refuse("")
 		view.Refresh()
 		sidecarViewSettle()
 		connect.AssertEqual(t, view.GetSnapshot().CanTakeBack, true)
 		view.TakeBackWithCode(words)
-		read(func(read *sidecarTakeBackRead) { read.stored = true })
+		refuse(SidecarCodeTakeBackShared)
 		sidecarViewSettle()
-		snapshot := view.GetSnapshot()
+		snapshot = view.GetSnapshot()
 		connect.AssertEqual(t, len(source.tried), 1)
 		connect.AssertEqual(t, snapshot.StateId, SidecarTakeBackChoose)
-		connect.AssertEqual(t, []bool{snapshot.Stored, snapshot.CanTakeBack}, []bool{true, false})
+		connect.AssertEqual(t, snapshot.RefusalId, SidecarCodeTakeBackShared)
+		connect.AssertEqual(t, snapshot.CanTakeBack, false)
 		connect.AssertEqual(t, snapshot.ErrorId, "")
+		view.Close()
+	})
+}
+
+// A device that was set aside opens by the button alone. The row of an older one leads to that one, with its own fields.
+func TestSidecarTakeBackIsForTheChosenDevice(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		asideId, lostId := sidecar.NewId(), sidecar.NewId()
+		source := &testTakeBackSource{
+			read: &sidecarTakeBackRead{devices: []sidecarTakeBackDevice{
+				{id: asideId, atMillis: 2000, opens: true}, {id: lostId, atMillis: 1000, passOpens: true},
+			}},
+			result: &SidecarResult{Code: SidecarCodeStartOverRetry},
+		}
+		view := openTestTakeBackView(ownerCtx, source)
+		snapshot := view.GetSnapshot()
+		connect.AssertEqual(t, []bool{snapshot.HasPassField, snapshot.HasCodeField, snapshot.NeedsNothing}, []bool{false, false, true})
+		view.TakeBack()
+		sidecarViewSettle()
+
+		view.Choose(lostId.String())
+		sidecarViewSettle()
+		snapshot = view.GetSnapshot()
+		connect.AssertEqual(t, []bool{snapshot.HasPassField, snapshot.HasCodeField, snapshot.NeedsNothing}, []bool{true, false, false})
+		// the one in place came after the last that left
+		connect.AssertEqual(t, snapshot.StartedAtMillis, int64(2000))
+		connect.AssertEqual(t, snapshot.ErrorId, "")
+		view.TakeBack()
+		view.TakeBackWithPass([]byte("a pass"))
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.tried, []string{"yes for " + asideId.String(), "pass a pass for " + lostId.String()})
+
+		// it was deleted meanwhile, and no other takes its place on the page
+		view.Choose(sidecar.NewId().String())
+		sidecarViewSettle()
+		snapshot = view.GetSnapshot()
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadEmpty)
+		connect.AssertEqual(t, snapshot.CanTakeBack, false)
 		view.Close()
 	})
 }
@@ -136,7 +179,7 @@ func TestSidecarTakeBackLeavesWhatWasStoredSince(t *testing.T) {
 func TestSidecarTakeBackThatIsRefused(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := &testTakeBackSource{
-			read:   &sidecarTakeBackRead{hasPassField: true, hasCodeField: true},
+			read:   &sidecarTakeBackRead{devices: []sidecarTakeBackDevice{{id: sidecar.NewId(), codeOpens: true, passOpens: true}}},
 			result: &SidecarResult{Code: SidecarCodeTakeBackWrongPass},
 		}
 		view := openTestTakeBackView(ownerCtx, source)
@@ -152,7 +195,8 @@ func TestSidecarTakeBackThatIsRefused(t *testing.T) {
 		connect.AssertEqual(t, snapshot.TryCount, 0)
 
 		// the last try for now
-		source.set(func() { source.read = &sidecarTakeBackRead{hasPassField: true, nextTryIn: 10 * time.Minute} })
+		byPass := []sidecarTakeBackDevice{{id: sidecar.NewId(), passOpens: true}}
+		source.set(func() { source.read = &sidecarTakeBackRead{devices: byPass, nextTryIn: 10 * time.Minute} })
 		view.TakeBackWithPass([]byte("a pass"))
 		sidecarViewSettle()
 		snapshot = view.GetSnapshot()
@@ -164,7 +208,7 @@ func TestSidecarTakeBackThatIsRefused(t *testing.T) {
 		sidecarViewSettle()
 		connect.AssertEqual(t, source.tried, []string{"pass a pass"})
 		source.set(func() {
-			source.read = &sidecarTakeBackRead{hasPassField: true}
+			source.read = &sidecarTakeBackRead{devices: byPass}
 			source.result = &SidecarResult{Code: SidecarCodeTakeBackAdmitted}
 		})
 		time.Sleep(10 * time.Minute)

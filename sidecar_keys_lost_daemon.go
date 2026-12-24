@@ -30,7 +30,7 @@ var sidecarKeysLostDaemonErrs = []error{
 	sidecar.ErrSidecarStoreLocked, sidecar.ErrSidecarStoreFailed, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarNoIdentity,
 	sidecar.ErrSidecarClosed, sidecar.ErrSidecarActMode, sidecar.ErrDaemonMethodPersonOnly, sidecar.ErrSidecarStartOverNothingKept,
 	sidecar.ErrSidecarStartOverNoPass, sidecar.ErrSidecarStartOverAdmitted, sidecar.ErrSidecarStartOverUnchecked,
-	sidecar.ErrSidecarStartOverStored,
+	sidecar.ErrSidecarStartOverShared, sidecar.ErrSidecarStartOverNeedsSecret,
 	sidecar.ErrSidecarStartOverMachines, sidecar.ErrSidecarStartOverRevoked, sidecar.ErrSidecarPassRefused,
 }
 
@@ -106,6 +106,9 @@ func sidecarTakeBackOverDaemon(ctx context.Context, remote sidecarBackend, membe
 	secret *sidecarTakeBackSecret) (*sidecar.SidecarStartOverResult, error) {
 	defer secret.clear()
 	params := &sidecar.DaemonKeychainTakeBackParams{Pass: secret.pass}
+	if secret.oldSidecarId != (sidecar.Id{}) {
+		params.OldSidecarId = &secret.oldSidecarId
+	}
 	if len(secret.words) != 0 {
 		code, err := sidecar.ParseRecoveryCode(string(secret.words))
 		if err != nil {
@@ -148,7 +151,8 @@ func (self *sidecarControlStatus) keptDevicesOf(networkId string) []*sidecarCont
 }
 
 func (self *sidecarControlStatus) networkOf(networkId string) *sidecarControlNetworkStatus {
-	for _, row := range self.Networks {
+	for i := range self.Networks {
+		row := &self.Networks[i]
 		if row.NetworkId != nil && row.NetworkId.String() == networkId || networkId == "" && len(self.Networks) == 1 {
 			return row
 		}
@@ -202,13 +206,25 @@ func (self *SidecarDaemon) TakeBackStartOverWithPass(pass []byte, callback Sidec
 	self.takeBackStartOver(newSidecarTakeBackPass(pass), callback)
 }
 
+// Brings back the kept device sidecarId, which needs neither, while the snapshot's TakeBackOpens is set:
+// Sidecar.TakeBackStartOverTo.
+func (self *SidecarDaemon) TakeBackStartOverTo(sidecarId string, callback SidecarResultCallback) {
+	self.takeBackStartOver(newSidecarTakeBackDevice(sidecarId), callback)
+}
+
 func (self *SidecarDaemon) takeBackStartOver(secret *sidecarTakeBackSecret, callback SidecarResultCallback) {
 	if callback == nil {
 		secret.clear()
 		return
 	}
 	isKept := func(snapshot *SidecarDaemonSnapshot) bool {
-		return snapshot.TakeBackCode && secret.pass == nil || snapshot.TakeBackPass && secret.words == nil
+		switch {
+		case secret.words != nil:
+			return snapshot.TakeBackCode
+		case secret.pass != nil:
+			return snapshot.TakeBackPass
+		}
+		return snapshot.TakeBackOpens
 	}
 	go func() {
 		defer secret.clear()
@@ -218,16 +234,17 @@ func (self *SidecarDaemon) takeBackStartOver(secret *sidecarTakeBackSecret, call
 	}()
 }
 
-// A status's word for a new device that has stored things: sidecar's DaemonTakeBackStored, which a phone's build doesn't have.
-const sidecarControlTakeBackStored = "take_back_stored"
-
 // The daemon's word for why nothing can come back, as a result's Code. One that a newer daemon has is what can't be told.
 func sidecarDaemonTakeBackRefusal(state string) string {
 	switch state {
 	case "":
 		return ""
-	case sidecarControlTakeBackStored:
-		return SidecarCodeTakeBackStored
+	case sidecar.SidecarTakeBackShared:
+		return SidecarCodeTakeBackShared
+	case sidecar.SidecarTakeBackMachines:
+		return SidecarCodeTakeBackMachines
+	case sidecar.SidecarTakeBackAdmitted:
+		return SidecarCodeTakeBackAdmitted
 	}
 	return SidecarCodeTakeBackUnchecked
 }

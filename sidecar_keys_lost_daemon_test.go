@@ -164,6 +164,7 @@ func TestSidecarDaemonStartsOverAsANewDevice(t *testing.T) {
 // old device back, the secret crosses once, and the old device's Sidecar is the next one handed out.
 func TestSidecarDaemonTakesAStartOverBack(t *testing.T) {
 	code, pass := testSidecarRecoveryInput(t, false), []byte("a synthetic pass")
+	oldId := sidecar.NewId()
 	for _, check := range []struct {
 		name  string
 		login bool
@@ -180,9 +181,12 @@ func TestSidecarDaemonTakesAStartOverBack(t *testing.T) {
 			act: func(hold *SidecarDaemon, callback SidecarResultCallback) {
 				hold.TakeBackStartOverWithPass(pass, callback)
 			}},
+		{name: "by the person's yes", login: true, kept: sidecar.DaemonKeptDevice{Opens: true, SetAside: true},
+			act: func(hold *SidecarDaemon, callback SidecarResultCallback) {
+				hold.TakeBackStartOverTo(oldId.String(), callback)
+			}},
 	} {
 		t.Run(check.name, func(t *testing.T) {
-			oldId := sidecar.NewId()
 			var test *testingSidecarDaemon
 			test = newTestingKeysLostDaemon(t, "", func(method string) (any, error) {
 				// under the daemon's lock
@@ -208,8 +212,10 @@ func TestSidecarDaemonTakesAStartOverBack(t *testing.T) {
 				test.daemon.set("unenrolled", "", 0)
 				test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
 			}
-			before := test.until("what is kept", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.TakeBackCode || snapshot.TakeBackPass })
-			if before.TakeBackCode != check.kept.CodeOpens || before.TakeBackPass != check.kept.PassOpens {
+			before := test.until("what is kept", func(snapshot *SidecarDaemonSnapshot) bool {
+				return snapshot.TakeBackCode || snapshot.TakeBackPass || snapshot.TakeBackOpens
+			})
+			if before.TakeBackCode != check.kept.CodeOpens || before.TakeBackPass != check.kept.PassOpens || before.TakeBackOpens != check.kept.Opens {
 				t.Fatalf("the snapshot %+v", before)
 			}
 			if owner := test.hold.GetSidecar(); (owner != nil) != check.login {
@@ -218,6 +224,7 @@ func TestSidecarDaemonTakesAStartOverBack(t *testing.T) {
 				list := owner.GetKeptDevices()
 				if list.Len() != 1 || *list.Get(0) != (SidecarKeptDevice{
 					SidecarId: oldId.String(), RetainedAtMillis: 1, CodeOpens: check.kept.CodeOpens, PassOpens: check.kept.PassOpens,
+					Opens: check.kept.Opens, SetAside: check.kept.SetAside,
 				}) {
 					t.Errorf("the attached Sidecar says %d are kept", list.Len())
 				}
@@ -229,13 +236,16 @@ func TestSidecarDaemonTakesAStartOverBack(t *testing.T) {
 			after := test.until("the old device", func(snapshot *SidecarDaemonSnapshot) bool {
 				return snapshot.State == SidecarDaemonStateReady && snapshot.Generation == before.Generation+1
 			})
-			if after.TakeBackCode || after.TakeBackPass || after.Busy != "" {
+			if after.TakeBackCode || after.TakeBackPass || after.TakeBackOpens || after.Busy != "" {
 				t.Errorf("the snapshot after %+v", after)
 			}
 			if sidecarId := test.hold.GetSidecar().GetSidecarId(); sidecarId == nil || sidecarId.String() != oldId.String() {
 				t.Errorf("attached to %v", sidecarId)
 			}
 			sent := base64.StdEncoding.EncodeToString(check.sent)
+			if check.sent == nil {
+				sent = `"old_sidecar_id":"` + oldId.String() + `"`
+			}
 			for _, request := range test.daemon.seen() {
 				if holds := strings.Contains(string(request.Params), sent); holds != (request.Method == sidecar.DaemonMethodKeychainTakeBack) {
 					t.Errorf("%s holds the secret: %t", request.Method, holds)
@@ -256,10 +266,12 @@ func TestSidecarDaemonSaysWhyNothingComesBack(t *testing.T) {
 		refusal string
 	}{
 		{},
-		{state: sidecar.DaemonTakeBackStored, refusal: SidecarCodeTakeBackStored},
-		{state: sidecar.DaemonTakeBackUnchecked, refusal: SidecarCodeTakeBackUnchecked},
+		{state: sidecar.SidecarTakeBackShared, refusal: SidecarCodeTakeBackShared},
+		{state: sidecar.SidecarTakeBackMachines, refusal: SidecarCodeTakeBackMachines},
+		{state: sidecar.SidecarTakeBackAdmitted, refusal: SidecarCodeTakeBackAdmitted},
+		{state: sidecar.SidecarTakeBackUnchecked, refusal: SidecarCodeTakeBackUnchecked},
 		{state: "a newer daemon's", refusal: SidecarCodeTakeBackUnchecked},
-		{state: sidecar.DaemonTakeBackStored, member: sidecar.NewId().String()},
+		{state: sidecar.SidecarTakeBackShared, member: sidecar.NewId().String()},
 	} {
 		t.Run(check.state+check.member, func(t *testing.T) {
 			test := newTestingKeysLostDaemon(t, check.member, func(method string) (any, error) { return nil, nil })
@@ -298,7 +310,8 @@ func TestSidecarDaemonRefusesToTakeAStartOverBack(t *testing.T) {
 		{name: "another pass", pass: []byte("synthetic"), err: sidecar.ErrSidecarPassRefused, code: SidecarCodeTakeBackWrongPass, calls: 1},
 		{name: "let in", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverAdmitted, code: SidecarCodeTakeBackAdmitted, calls: 1},
 		{name: "not checked", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverUnchecked, code: SidecarCodeTakeBackUnchecked, calls: 1},
-		{name: "stored since", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverStored, code: SidecarCodeTakeBackStored, calls: 1},
+		{name: "used by others", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverShared, code: SidecarCodeTakeBackShared, calls: 1},
+		{name: "named alone", pass: []byte("synthetic"), err: sidecar.ErrSidecarStartOverNeedsSecret, code: SidecarCodeTakeBackNeedsSecret, calls: 1},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			test := newTestingKeysLostDaemon(t, check.member, func(method string) (any, error) { return nil, check.err })
