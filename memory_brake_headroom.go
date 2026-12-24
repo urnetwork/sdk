@@ -57,7 +57,9 @@ package sdk
 // state but the time of its last change carries from one sample to the next,
 // so it never ratchets down.
 // A phone that sits at its soft limit is capped while it sits there, and the
-// cap releases as the memory frees. A cap that falls applies at once; one that
+// cap releases as the memory frees. Where only memory nothing uses holds the
+// cap at its floor, the brake returns that memory
+// (memory_brake_headroom_return.go). A cap that falls applies at once; one that
 // rises waits memoryBrakeSettings.HeadroomInterval after the last change. In
 // the window the brake samples every StartupSampleInterval (50 ms), after it
 // every SampleInterval (250 ms), with the steady brake's footprint read where
@@ -95,26 +97,36 @@ func memoryBrakeShareByteCount(byteCount ByteCount, fraction float64) ByteCount 
 // total when there is no line to size it from. Records the sample's
 // untracked memory for the report. Runs on the brake's goroutine.
 func (self *memoryBrake) headroomRootByteCount(sample memoryBrakeSample) ByteCount {
+	rootByteCount, untracked := self.headroomRootAtByteCount(sample.goTotalByteCount, sample.softLimitByteCount)
+	if 0 <= untracked {
+		self.untrackedByteCount.Store(untracked)
+	}
+	return rootByteCount
+}
+
+// The root's admissible total at a Go total under a Go soft limit, with what
+// the ledgers hold now, and the untracked memory it leaves room for: the root's
+// total and -1 when there is no line to size it from. Runs on the brake's
+// goroutine.
+func (self *memoryBrake) headroomRootAtByteCount(goTotal ByteCount, softLimit ByteCount) (rootByteCount ByteCount, untracked ByteCount) {
 	settings := self.settings
 	nominal := self.rootByteCount
-	softLimit := sample.softLimitByteCount
 	margin := settings.HeadroomMarginFraction
-	if nominal <= 0 || softLimit <= 0 || sample.goTotalByteCount < 0 || margin < 0 || 1 <= margin {
-		return nominal
+	if nominal <= 0 || softLimit <= 0 || goTotal < 0 || margin < 0 || 1 <= margin {
+		return nominal, -1
 	}
 	rootCharged := self.root.UsedByteCount()
 	charged := rootCharged
 	if self.chargedByteCount != nil {
 		charged = max(rootCharged, self.chargedByteCount())
 	}
-	untracked := max(0, sample.goTotalByteCount-charged)
-	self.untrackedByteCount.Store(untracked)
+	untracked = max(0, goTotal-charged)
 	room := softLimit - ByteCount(math.Ceil(float64(softLimit)*margin)) - untracked - (charged - rootCharged)
 	if step := memoryBrakeShareByteCount(nominal, settings.HeadroomRootStepFraction); 0 < step && 0 < room {
 		room = room / step * step
 	}
 	floor := memoryBrakeShareByteCount(nominal, settings.HeadroomRootFloorFraction)
-	return min(nominal, max(floor, room))
+	return min(nominal, max(floor, room)), untracked
 }
 
 // Moves the headroom's cap for one sample, in the startup window and, where
