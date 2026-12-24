@@ -121,7 +121,7 @@ type SidecarTeamPlanTerm struct {
 	// the store's own words for its price, "" where no store sells it here. Shown as
 	// they are, with no other price beside them
 	StorePrice string `json:"store_price"`
-	// ur.io's prices before tax, 0 where a store sells it: the first seats together,
+	// ur.io's prices, as they are charged, 0 where a store sells it: the first seats together,
 	// each further one, and the seats chosen with SetSeats
 	FirstSeatsNanoUsd int64 `json:"first_seats_nano_usd"`
 	SeatNanoUsd       int64 `json:"seat_nano_usd"`
@@ -236,7 +236,7 @@ type SidecarTeamSeatChange struct {
 	// the next period on
 	QuoteId   string `json:"quote_id"`
 	FromSeats int64  `json:"from_seats"`
-	// charged at once, tax included, in the currency's smallest unit. 0 for a seat
+	// charged at once, in all, in the currency's smallest unit. 0 for a seat
 	// removed, which stays until the period ends, and for one paid for already
 	AmountNow   int64  `json:"amount_now"`
 	Currency    string `json:"currency"`
@@ -614,7 +614,7 @@ func (self *sidecarTeamPlanSeats) needed() int64 {
 	return self.used + self.waiting
 }
 
-// What seats in all cost a term on ur.io, before tax.
+// What seats in all cost a term on ur.io.
 func (self *sidecarTeamPlanState) webNanoUsd(offer *sidecarTeamWebOffer, seats int64) int64 {
 	first, further := offer.firstSeatCents, max(0, seats-self.billing.firstSeats)
 	if self.billing.sellsFurther() {
