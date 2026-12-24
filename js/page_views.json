@@ -19,13 +19,15 @@
   },
   "harnessThread": {
     "unversioned": [
-      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
-      "respondUi", "setAtNewest", "steer"
+      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest",
+      "stopTurn"
     ],
     "left_out": {
-      "answerDialog": "respondUi answers the call itself",
-      "say": "prompt, steer and followUp answer the call themselves",
-      "stopTurn": "abort answers the call itself"
+      "abort": "stopTurn says in the snapshot what became of it",
+      "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "respondUi": "answerDialog says in the snapshot what became of it",
+      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived"
     }
   },
   "sessionThread": {
