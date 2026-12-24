@@ -5,6 +5,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,8 +47,12 @@ func TestPlanOfAThreadsSessionGoesOnWhileTheThreadIsHidden(t *testing.T) {
 			}
 			return snapshot
 		}
-		report := func(revision int, steps ...string) {
-			thread.emit(json.RawMessage(sidecarTestWork(sidecarTestThreadRunId, revision, 1, steps...)))
+		// each report has its progress in it, as a session tells it
+		report := func(revision int, done int, steps ...string) {
+			progress := fmt.Sprintf(`"steps":[%s],"progress":{"kind":"steps","goal":"Fix the test","done":%d,"failed":0,"skipped":0,"open":%d,"total":%d,"fraction":%g,"added":0,"done_24h":null,"time_left_s":null,"ended":null}}}`,
+				strings.Join(steps, ","), done, len(steps)-done, len(steps), float64(done)/float64(len(steps)))
+			work, _, _ := strings.Cut(sidecarTestWork(sidecarTestThreadRunId, revision, 1, steps...), `"steps":[`)
+			thread.emit(json.RawMessage(work + progress))
 			sidecarTestPass(2 * time.Second)
 		}
 
@@ -56,14 +62,14 @@ func TestPlanOfAThreadsSessionGoesOnWhileTheThreadIsHidden(t *testing.T) {
 		app.Start()
 		sidecarTestPass(2 * time.Second)
 		check("before the session told a plan", SidecarReadUnavailable, SidecarStaleNone, SidecarPlanNotKnown, 0)
-		report(1, sidecarTestStep("s1", "doing"))
+		report(1, 0, sidecarTestStep("s1", "doing"))
 		check("the plan", SidecarReadContent, SidecarStaleNone, "", 1)
 
 		app.Stop()
 		time.Sleep(3 * sidecarThreadLinkKeep)
-		report(2, sidecarTestStep("s1", "done"), sidecarTestStep("s2", "doing"))
+		report(2, 1, sidecarTestStep("s1", "done"), sidecarTestStep("s2", "doing"))
 		snapshot := check("the plan over the hidden thread", SidecarReadContent, SidecarStaleNone, "", 2)
-		if snapshot.Status.Goal != "Fix the test" || snapshot.Closed {
+		if snapshot.Status.Goal != "Fix the test" || snapshot.Status.Finished != 1 || snapshot.Status.Total != 2 || snapshot.Closed {
 			t.Errorf("the plan is %+v", *snapshot.Status)
 		}
 
