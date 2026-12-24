@@ -2,8 +2,9 @@
 
 package sdk
 
-// sidecar_models_host_js.go -- a browser keeps no model files, and its page
-// Worker edits no program. Its own screens hear of a change of the settings.
+// sidecar_models_host_js.go -- a browser keeps no model files. The programs are
+// those of the page Worker's core. Its own screens hear of a change of the
+// settings.
 
 import (
 	"github.com/urnetwork/connect"
@@ -12,16 +13,16 @@ import (
 )
 
 type sidecarPageModelsHost struct {
-	changeCallbacks *connect.CallbackList[func()]
+	owner *Sidecar
 }
 
 // One Worker has one core, whose screens share this.
-var sidecarPageModels = &sidecarPageModelsHost{changeCallbacks: connect.NewCallbackList[func()]()}
+var sidecarPageModelsChanged = connect.NewCallbackList[func()]()
 
 var errSidecarPageModels = &sidecarReadError{state: SidecarReadUnavailable}
 
 func newSidecarModelsHost(owner *Sidecar) sidecarModelsHost {
-	return sidecarPageModels
+	return &sidecarPageModelsHost{owner: owner}
 }
 
 func (self *sidecarPageModelsHost) pulls() []*sidecar.InferPullStatus {
@@ -37,18 +38,18 @@ func (self *sidecarPageModelsHost) remove(name string) error {
 }
 
 func (self *sidecarPageModelsHost) setProgramPick(programId string, version string, task string, id string, acknowledged bool) error {
-	return errSidecarPageModels
+	return self.owner.Programs().SetPick(programId, version, task, id, acknowledged)
 }
 
 func (self *sidecarPageModelsHost) changed() {
-	for _, changed := range self.changeCallbacks.Get() {
+	for _, changed := range sidecarPageModelsChanged.Get() {
 		connect.HandleError(changed)
 	}
 }
 
 func (self *sidecarPageModelsHost) listen(changed func(), pulled func(status *sidecar.InferPullStatus)) Sub {
-	changeId := self.changeCallbacks.Add(changed)
+	changeId := sidecarPageModelsChanged.Add(changed)
 	return newSub(func() {
-		self.changeCallbacks.Remove(changeId)
+		sidecarPageModelsChanged.Remove(changeId)
 	})
 }

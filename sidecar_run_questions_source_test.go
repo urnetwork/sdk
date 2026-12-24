@@ -17,7 +17,7 @@ func testCoreQuestion(change func(request *sidecar.HarnessQuestionRequest)) *sid
 		Id: sidecar.Id{15: 1}, AgentId: sidecar.Id{15: 2}, RunId: sidecar.Id{15: 3},
 		AskedAt: at, Deadline: at.Add(time.Minute), Attended: true, Tainted: true, Working: true,
 		Questions: []sidecar.HarnessQuestion{{
-			Header: "Login", Question: "Which one\u202e first?", Recommended: &recommended,
+			Header: "Login", Question: "Which one\u202e first? Pay\u200cPal \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", Recommended: &recommended,
 			Options: []sidecar.HarnessQuestionOption{{Label: "Mail", Description: "A code"}, {Label: "Google", Description: "OAuth", Preview: "a\nb"}},
 		}},
 	}
@@ -25,8 +25,8 @@ func testCoreQuestion(change func(request *sidecar.HarnessQuestionRequest)) *sid
 	return sidecarRunQuestionAskedOf(sidecar.NewHarnessQuestionEvent(request))
 }
 
-// A question is what the core asks, without what turns its words, and one whose option would show as other words than
-// it answers is not shown at all.
+// T32: a question is what the core asks, with what a screen would not show written out and what a language spells with
+// kept.
 func TestSidecarRunQuestionOfTheCore(t *testing.T) {
 	question := testCoreQuestion(func(request *sidecar.HarnessQuestionRequest) {})
 	if question == nil || !question.attended || !question.tainted || !question.working || question.deadlineMillis-question.askedAtMillis != 60_000 ||
@@ -34,7 +34,7 @@ func TestSidecarRunQuestionOfTheCore(t *testing.T) {
 		t.Fatalf("it is %+v", question)
 	}
 	part := question.parts[0]
-	if part.question != "Which one first?" || part.header != "Login" || part.recommended != 1 || part.multiple || len(part.options) != 2 ||
+	if part.question != "Which one\\u{202E} first? Pay\\u{200C}Pal \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645" || part.header != "Login" || part.recommended != 1 || part.multiple || len(part.options) != 2 ||
 		part.options[1] != (sidecarRunQuestionOption{label: "Google", description: "OAuth", preview: "a\nb"}) {
 		t.Fatalf("it asks %+v", part)
 	}
@@ -48,9 +48,11 @@ func TestSidecarRunQuestionOfTheCore(t *testing.T) {
 	if none.content == question.content {
 		t.Fatal("another question has the same content")
 	}
-	turned := testCoreQuestion(func(request *sidecar.HarnessQuestionRequest) { request.Questions[0].Options[0].Label = "Mail\u202e" })
-	if turned != nil {
-		t.Fatalf("an option that turns its words is shown: %+v", *turned)
+	hidden := testCoreQuestion(func(request *sidecar.HarnessQuestionRequest) {
+		request.Questions[0].Options[0] = sidecar.HarnessQuestionOption{Label: "Mail\u202e", Description: "A\u200b code", Preview: "a\u200c\n\tb\tc"}
+	})
+	if hidden == nil || hidden.parts[0].options[0] != (sidecarRunQuestionOption{label: `Mail\u{202E}`, description: `A\u{200B} code`, preview: "a\\u{200C}\n  b\\u{0009}c"}) {
+		t.Fatalf("an option with hidden characters is %+v", hidden)
 	}
 	if other := sidecarRunQuestionAskedOf(sidecar.NewHarnessEvent(sidecar.HarnessEventAgentEnd)); other != nil {
 		t.Fatalf("another event is %+v", *other)

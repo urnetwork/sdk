@@ -1,13 +1,12 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
-// sidecar_agent_source.go -- one agent's card, threads and runs from the core or the daemon.
+// sidecar_agent_source.go -- one agent's card, threads and runs, from the core's answers.
 
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -17,32 +16,27 @@ import (
 
 // See sidecarAgentSource.
 type sidecarAgentCoreSource struct {
-	owner *Sidecar
+	calls sidecarAgentsCalls
+	// the runs of the agent of a name, and the agents that are open in the harness here
+	history func(ctx context.Context, name string) (*sidecar.SessionSizes, []*sidecar.HarnessAgentState, error)
 }
 
 // The page of the member's agent of a name. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenAgentViewController(api *Api, name string) *SidecarAgentViewController {
-	return newSidecarAgentViewController(self.ctx, &sidecarAgentCoreSource{owner: self}, newSidecarViewMember(self, api), name,
-		defaultSidecarAgentSettings())
+	return newSidecarAgentViewController(self.ctx, &sidecarAgentCoreSource{calls: newSidecarAgentsCalls(self), history: sidecarAgentHistoryOf(self)},
+		newSidecarViewMember(self, api), name, defaultSidecarAgentSettings())
 }
 
 // See sidecarAgentSource.
 func (self *sidecarAgentCoreSource) follow(ctx context.Context, began func(), changed func(), heard func(threadId string)) error {
-	feed := &sidecarAgentsFeedCoreSource{owner: self.owner}
+	feed := &sidecarAgentsFeedCoreSource{calls: self.calls}
 	return feed.follow(ctx, began, func(message sidecarFeedMessage) { heard(message.threadId) }, changed)
 }
 
 // See sidecarAgentSource.
 func (self *sidecarAgentCoreSource) card(ctx context.Context, name string) (*sidecarAgentCard, error) {
 	// the retired ones too, so that a retired agent's page and those it started still show
-	requestJson, err := json.Marshal(&sidecarAgentsGraphRequest{Agent: name, Retired: true})
-	if err != nil {
-		return nil, err
-	}
-	graph := &sidecar.AgentsGraph{}
-	err = sidecarAgentsRead(ctx, self.owner, func(agents *SidecarAgents) (string, error) {
-		return agents.Graph(string(requestJson))
-	}, graph)
+	graph, err := self.calls.graph(ctx, name, true)
 	if errors.Is(err, sidecar.ErrAgentCardAbsent) {
 		return nil, nil
 	}
@@ -86,6 +80,7 @@ func sidecarAgentCardOf(graph *sidecar.AgentsGraph, name string, now time.Time) 
 			HostName:        agent.hostName,
 			Harness:         agent.harness,
 			Model:           agent.model,
+			ModelName:       sidecarModelShownName(nil, agent.model),
 			State:           agent.state,
 			Activity:        agent.activity,
 			Task:            agent.task,
@@ -143,20 +138,12 @@ func sidecarAgentCardOf(graph *sidecar.AgentsGraph, name string, now time.Time) 
 
 // See sidecarAgentSource.
 func (self *sidecarAgentCoreSource) runs(ctx context.Context, name string) (*sidecarAgentRuns, error) {
-	harness := self.owner.botHarness()
-	if harness == nil {
-		return nil, errSidecarSessionsNoHarness
-	}
-	storage, err := harness.storageOf()
-	if err != nil {
-		return nil, err
-	}
-	sizes, err := storage.Runs(ctx, &sidecar.SessionSizesFilter{AgentLabel: name})
+	sizes, states, err := self.history(ctx, name)
 	if err != nil {
 		return nil, sidecarSessionErrorOf(err)
 	}
 	if sizes == nil {
-		return nil, errSidecarHarnessRequest
+		return nil, errSidecarAgentsAnswer
 	}
 	runs := &sidecarAgentRuns{}
 	openId := ""
@@ -167,6 +154,7 @@ func (self *sidecarAgentCoreSource) runs(ctx context.Context, name string) (*sid
 		run := SidecarAgentRun{
 			Key:         size.RunId.String(),
 			Model:       sidecarSessionLine(size.Model),
+			ModelName:   sidecarModelShownName(nil, sidecarSessionLine(size.Model)),
 			FirstMillis: size.FirstMillis,
 			LastMillis:  size.LastMillis,
 			EntryCount:  int64(max(0, size.NodeCount)),
@@ -177,7 +165,7 @@ func (self *sidecarAgentCoreSource) runs(ctx context.Context, name string) (*sid
 		}
 		runs.runs = append(runs.runs, run)
 	}
-	for _, state := range harness.agentStates() {
+	for _, state := range states {
 		if openId != "" && state.Run == openId {
 			runs.strength = sidecarSessionLine(string(state.Strength))
 			runs.openAgentId = state.Agent
@@ -188,14 +176,8 @@ func (self *sidecarAgentCoreSource) runs(ctx context.Context, name string) (*sid
 
 // See sidecarAgentSource.
 func (self *sidecarAgentCoreSource) thread(ctx context.Context, threadId string) (*sidecarFeedThread, error) {
-	requestJson, err := json.Marshal(&sidecarAgentsInboxRequest{Thread: threadId})
+	inbox, err := self.calls.inbox(ctx, threadId)
 	if err != nil {
-		return nil, err
-	}
-	inbox := &sidecar.AgentPersonInbox{}
-	if err := sidecarAgentsRead(ctx, self.owner, func(agents *SidecarAgents) (string, error) {
-		return agents.Inbox(string(requestJson))
-	}, inbox); err != nil {
 		return nil, err
 	}
 	threads, err := sidecarFeedThreadsOf(inbox)

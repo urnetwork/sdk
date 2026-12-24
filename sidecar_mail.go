@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail (§18.5, §15.9's app seams, D-SDK-2, D-SDK-31, R-SDK-1; SDK-M8-04): an app's calls on its network's
 // mail, each a thin mapping onto the core's MailClient on the local backend, or onto ur daemon's control methods on
@@ -66,10 +66,6 @@ import (
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol"
 )
-
-func init() {
-	registerSidecarComponentFactory(SidecarComponentMail, newSidecarMailComponent)
-}
 
 // What an app's mail calls are held to.
 type sidecarMailSettings struct {
@@ -297,18 +293,6 @@ type sidecarMailInboxSettingsBackend interface {
 	setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error
 }
 
-// The mail component's factory: the core's MailClient, which attaches to the core's generations as the "mail"
-// component (sidecar/mail_component.go) and runs this device's receiver where policy grants the listen, the receiver
-// hosting API, or errSidecarComponentNotEnrolled while the core has no network or identity to make it for.
-func newSidecarMailComponent(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
-	client, err := local.Mail()
-	if err != nil {
-		// no network or identity yet: it waits for the enrollment, or for the keychain at a restart
-		return nil, fmt.Errorf("%w: %w", errSidecarComponentNotEnrolled, err)
-	}
-	return client, nil
-}
-
 // One network's mail for an app. Safe for concurrent use.
 type SidecarMail struct {
 	// Held under stateLock for this network only.
@@ -343,55 +327,6 @@ func newSidecarMail(ctx context.Context, backend sidecarMailBackend, settings *s
 // Ends every call in flight, which answers MAIL_UNAVAILABLE, and the book's refresh. Safe to call again.
 func (self *SidecarMail) close() {
 	self.cancel()
-}
-
-// This Sidecar's mail (§18.5): on the local backend nil unless the settings named mail and the core's mail component
-// is attached, and on the remote backend its daemon's.
-func (self *Sidecar) GetMail() *SidecarMail {
-	mail, err := traceWithReturn(func() *SidecarMail {
-		local, remote := self.backends()
-		existing, settings, backend, closed := func() (*SidecarMail, *sidecarMailSettings, sidecarMailBackend, bool) {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			return self.mail, self.mailSettings, self.mailBackend, self.closed
-		}()
-		if closed {
-			return nil
-		}
-		if existing != nil {
-			return existing
-		}
-		if settings == nil {
-			settings = defaultSidecarMailSettings()
-		}
-		if backend == nil {
-			switch {
-			case local != nil:
-				client, ok := self.component(SidecarComponentMail).(*sidecar.MailClient)
-				if !ok || client == nil {
-					return nil
-				}
-				backend = &sidecarMailCoreBackend{client: client}
-			case remote != nil:
-				backend = &sidecarMailRemoteBackend{remote: remote}
-			default:
-				return nil
-			}
-		}
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.closed {
-			return nil
-		}
-		if self.mail == nil {
-			self.mail = newSidecarMail(self.ctx, backend, settings)
-		}
-		return self.mail
-	})
-	if err != nil {
-		return nil
-	}
-	return mail
 }
 
 // Runs call on a goroutine of its own within CallTimeout and answers callback once with what it answers, or with
@@ -872,6 +807,26 @@ func (self *sidecarMailRemoteBackend) aliases(ctx context.Context) ([]*SidecarAl
 	return aliases, nil
 }
 
+// Calls on a session of its own where the backend has them, so the app's other
+// calls do not wait for a file; leave closes it.
+func (self *sidecarMailRemoteBackend) ownCall(ctx context.Context) (call func(ctx context.Context, method string, params any, reply any) error, leave func(), err error) {
+	dialer, ok := self.remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if !ok {
+		return func(ctx context.Context, method string, params any, reply any) error {
+			return self.remote.call(ctx, method, params, false, reply)
+		}, func() {}, nil
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return func(ctx context.Context, method string, params any, reply any) error {
+		return channel.call(ctx, method, params, false, reply)
+	}, func() { channel.close() }, nil
+}
+
 // See sidecarMailBackend: ur daemon's mail.send on the pairing's network (the file's comment), sent unconfirmed: I-8's
 // approval is the daemon's gate's, which no word of the app's stands in for. A send the gate holds answers
 // *sidecar.ApprovalPendingError, approval_pending:<id> to the app, and one that went its send_id; a null answer, or one
@@ -988,3 +943,13 @@ var (
 	_ sidecarMailInboxSettingsBackend = (*sidecarMailCoreBackend)(nil)
 	_ sidecarMailInboxSettingsBackend = (*sidecarMailRemoteBackend)(nil)
 )
+
+// Takes the native call's grant before its worker starts. The worker uses its normal Mail call timeout.
+func sidecarMailFillAnswer[T any](mail *SidecarMail, call func(context.Context) T, callback connect.ApiCallback[T]) {
+	if backend, ok := mail.backend.(*sidecarMailCoreBackend); ok && backend.client != nil {
+		withFill := backend.client.CaptureForegroundFillRead()
+		sidecarMailAnswer(mail, func(ctx context.Context) T { return call(withFill(ctx)) }, callback)
+		return
+	}
+	sidecarMailAnswer(mail, call, callback)
+}

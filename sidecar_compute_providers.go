@@ -130,3 +130,27 @@ func (self *SidecarCompute) answerOverrun(ctx context.Context, decision sidecar.
 	changed = true
 	return nil
 }
+
+func newSidecarModelProvidersCalls(owner *Sidecar) sidecarModelProvidersCalls {
+	return owner.Compute()
+}
+
+func (self *SidecarCompute) overrunsView(ctx context.Context, cursor string) (*sidecar.ComputeOverrunsView, error) {
+	word, err := self.overruns(ctx, cursor)
+	if err != nil {
+		return nil, err
+	}
+	view := &sidecar.ComputeOverrunsView{}
+	if err := sidecarComputeReadJson(word, nil, view); err != nil {
+		return nil, err
+	}
+	return view, nil
+}
+
+type sidecarModelProvidersComputeListener func()
+
+func (self sidecarModelProvidersComputeListener) OnComputeChanged() { self() }
+
+func (self *SidecarCompute) listenProviders(changed func()) Sub {
+	return self.AddListener(sidecarModelProvidersComputeListener(changed))
+}

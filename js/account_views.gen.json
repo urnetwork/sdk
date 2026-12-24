@@ -92,6 +92,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "state",
       "balance_nano_usd",
       "available_nano_usd",
@@ -127,6 +128,7 @@
       "plan_read.refreshing",
       "plan_read.updated_at_millis",
       "plan_read.error_id",
+      "plan_read.error_device_name",
       "plan",
       "plan_name",
       "plan_credits",
@@ -145,6 +147,7 @@
       "spend_read.refreshing",
       "spend_read.updated_at_millis",
       "spend_read.error_id",
+      "spend_read.error_device_name",
       "spend_day_count",
       "window_start_millis",
       "window_end_millis",
@@ -175,6 +178,7 @@
       "agent_read.refreshing",
       "agent_read.updated_at_millis",
       "agent_read.error_id",
+      "agent_read.error_device_name",
       "agents",
       "agents.key",
       "agents.name",
@@ -190,6 +194,7 @@
       "activity_read.refreshing",
       "activity_read.updated_at_millis",
       "activity_read.error_id",
+      "activity_read.error_device_name",
       "charge_list",
       "charge_list.count",
       "charge_list.total_count",
@@ -225,6 +230,7 @@
       "terms_read.refreshing",
       "terms_read.updated_at_millis",
       "terms_read.error_id",
+      "terms_read.error_device_name",
       "terms_version",
       "terms_text",
       "terms_may_accept",
@@ -432,6 +438,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "sheet",
       "action",
       "can_dismiss",
@@ -549,6 +556,7 @@
       "launch.read.refreshing",
       "launch.read.updated_at_millis",
       "launch.read.error_id",
+      "launch.read.error_device_name",
       "launch.role",
       "launch.state",
       "launch.error_id",
@@ -623,6 +631,650 @@
       "handoffs.proof_id"
     ]
   },
+  "team": {
+    "params": [],
+    "actions": {
+      "closeCharges": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmCharges": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openCharges": {
+        "params": [
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
+      },
+      "openNetworks": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "switchNetwork": {
+        "params": [
+          {
+            "name": "network_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "account_id",
+      "network_name",
+      "role_id",
+      "tier_id",
+      "seats_known",
+      "seats_paid",
+      "seats_used",
+      "attention",
+      "attention.id",
+      "attention.count",
+      "sections",
+      "sections.id",
+      "sections.rows",
+      "sections.rows.id",
+      "sections.rows.has_count",
+      "sections.rows.count",
+      "sections.rows.count_over",
+      "sections.rows.enabled",
+      "sections.rows.reason_id",
+      "charges",
+      "charges.allowed",
+      "charges.reason_id",
+      "charges.change",
+      "charges.change.id",
+      "charges.change.allowed",
+      "charges.change.state_id",
+      "charges.change.error_id",
+      "charges.change.error_message",
+      "show_add",
+      "add_reason_id",
+      "show_join",
+      "show_services",
+      "show_delete",
+      "delete_reason_id",
+      "deletion",
+      "deletion.id",
+      "deletion.state_id",
+      "deletion.network_id",
+      "deletion.network_name",
+      "deletion.can_confirm",
+      "deletion.error_id",
+      "deletion.error_message",
+      "networks_read",
+      "networks_read.state",
+      "networks_read.stale",
+      "networks_read.can_retry",
+      "networks_read.refreshing",
+      "networks_read.updated_at_millis",
+      "networks_read.error_id",
+      "networks_read.error_device_name",
+      "networks",
+      "networks.network_id",
+      "networks.name",
+      "networks.role_id",
+      "networks.tier_id",
+      "networks.current",
+      "networks_more",
+      "switching",
+      "switching.network_id",
+      "switching.state_id",
+      "switching.by_jwt",
+      "switching.error_id",
+      "switching.error_message"
+    ]
+  },
+  "teamAdd": {
+    "params": [],
+    "actions": {
+      "cancelEnd": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeForm": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmEnd": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "leaveEmail": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openEnd": {
+        "params": [
+          {
+            "name": "way_id",
+            "kind": "text"
+          },
+          {
+            "name": "target_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openForm": {
+        "params": [
+          {
+            "name": "way_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "send": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setEmail": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "email",
+            "kind": "text"
+          }
+        ]
+      },
+      "setEphemeral": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "ephemeral",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setExpireDays": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "days",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setExpireSeconds": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "seconds",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRole": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "role_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setScope": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "scope",
+            "kind": "text"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setUses": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "uses",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "ways",
+      "ways.id",
+      "ways.reason_id",
+      "has_waiting_count",
+      "waiting_count",
+      "auth_keys_read",
+      "auth_keys_read.state",
+      "auth_keys_read.stale",
+      "auth_keys_read.can_retry",
+      "auth_keys_read.refreshing",
+      "auth_keys_read.updated_at_millis",
+      "auth_keys_read.error_id",
+      "auth_keys_read.error_device_name",
+      "auth_keys",
+      "auth_keys.id",
+      "auth_keys.mine",
+      "auth_keys.uses",
+      "auth_keys.max_uses",
+      "auth_keys.create_millis",
+      "auth_keys.expire_millis",
+      "auth_keys.ephemeral",
+      "auth_keys.pre_approved",
+      "auth_keys.tag_count",
+      "auth_keys.revoke_reason_id",
+      "oauth_clients_read",
+      "oauth_clients_read.state",
+      "oauth_clients_read.stale",
+      "oauth_clients_read.can_retry",
+      "oauth_clients_read.refreshing",
+      "oauth_clients_read.updated_at_millis",
+      "oauth_clients_read.error_id",
+      "oauth_clients_read.error_device_name",
+      "oauth_clients",
+      "oauth_clients.id",
+      "oauth_clients.client_id",
+      "oauth_clients.scopes",
+      "oauth_clients.mine",
+      "oauth_clients.revoke_reason_id",
+      "form",
+      "form.id",
+      "form.way_id",
+      "form.state_id",
+      "form.email",
+      "form.email_error_id",
+      "form.role_id",
+      "form.roles",
+      "form.expire_days",
+      "form.max_expire_days",
+      "form.seats_full",
+      "form.uses",
+      "form.max_uses",
+      "form.uses_error_id",
+      "form.expire_seconds",
+      "form.ephemeral",
+      "form.pre_approved_reason_id",
+      "form.scopes",
+      "form.chosen_scopes",
+      "form.can_send",
+      "form.send_reason_id",
+      "form.secret",
+      "form.client_id",
+      "form.expire_millis",
+      "form.error_id",
+      "form.error_message",
+      "form.retry_after_seconds",
+      "end",
+      "end.id",
+      "end.way_id",
+      "end.target_id",
+      "end.state_id",
+      "end.key_still_admits",
+      "end.error_id",
+      "end.error_message"
+    ]
+  },
+  "teamAudit": {
+    "params": [],
+    "actions": {
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "leaveWebhookUrl": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openAddWebhook": {
+        "params": []
+      },
+      "openNewest": {
+        "params": []
+      },
+      "openRemoveWebhook": {
+        "params": [
+          {
+            "name": "webhook_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setTimeZone": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "offset_seconds",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setWebhookUrl": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "webhook_url",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.seq",
+      "rows.event_millis",
+      "rows.actor_kind_id",
+      "rows.actor_id",
+      "rows.actor_name",
+      "rows.word_id",
+      "rows.action_id",
+      "rows.target_kind_id",
+      "rows.target_id",
+      "rows.target_name",
+      "rows.target_shown",
+      "rows.result_id",
+      "rows.result_told",
+      "rows.result_failed",
+      "days",
+      "days.day",
+      "days.count",
+      "show_webhooks",
+      "webhooks_read",
+      "webhooks_read.state",
+      "webhooks_read.stale",
+      "webhooks_read.can_retry",
+      "webhooks_read.refreshing",
+      "webhooks_read.updated_at_millis",
+      "webhooks_read.error_id",
+      "webhooks_read.error_device_name",
+      "webhooks",
+      "webhooks.id",
+      "webhooks.url",
+      "webhooks.delivered_seq",
+      "webhooks.fail_millis",
+      "webhooks.next_millis",
+      "max_webhook_count",
+      "webhooks_reason_id",
+      "webhooks_full",
+      "change",
+      "change.id",
+      "change.act_id",
+      "change.state_id",
+      "change.webhook_id",
+      "change.url",
+      "change.url_error_id",
+      "change.can_send",
+      "change.send_reason_id",
+      "change.secret",
+      "change.error_id",
+      "change.error_message"
+    ]
+  },
+  "teamDomains": {
+    "params": [],
+    "actions": {
+      "add": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "cancelRemoval": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "checkNow": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeAdd": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmRemoval": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "leaveDomain": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openAdd": {
+        "params": []
+      },
+      "openRemoval": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setDomain": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "domains",
+      "domains.domain",
+      "domains.state_id",
+      "domains.verify_millis",
+      "domains.check_millis",
+      "domains.drop_millis",
+      "domains.records",
+      "domains.records.use_id",
+      "domains.records.type",
+      "domains.records.name",
+      "domains.records.value",
+      "domains.records_unread",
+      "whole",
+      "has_more",
+      "max_count",
+      "change_reason_id",
+      "full",
+      "form",
+      "form.id",
+      "form.state_id",
+      "form.domain",
+      "form.domain_error_id",
+      "form.can_send",
+      "form.send_reason_id",
+      "form.error_id",
+      "form.error_message",
+      "check",
+      "check.id",
+      "check.domain",
+      "check.state_id",
+      "check.found",
+      "check.error_id",
+      "check.error_message",
+      "removal",
+      "removal.id",
+      "removal.domain",
+      "removal.state_id",
+      "removal.found",
+      "removal.error_id",
+      "removal.error_message"
+    ]
+  },
   "teamJoin": {
     "params": [],
     "actions": {
@@ -658,6 +1310,7 @@
       "read.refreshing",
       "read.updated_at_millis",
       "read.error_id",
+      "read.error_device_name",
       "addresses",
       "network_name",
       "sign_in_reason_id",
@@ -674,6 +1327,261 @@
       "opening.by_jwt",
       "opening.error_id",
       "opening.error_message"
+    ]
+  },
+  "teamPeople": {
+    "params": [],
+    "actions": {
+      "closePerson": {
+        "params": []
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openPerson": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.email",
+      "rows.role_id",
+      "rows.role_signed",
+      "rows.pending",
+      "rows.me",
+      "rows.reauth_deadline_millis",
+      "show_search",
+      "query",
+      "owed_member_ids",
+      "person",
+      "person.row",
+      "person.row.key",
+      "person.row.version",
+      "person.row.email",
+      "person.row.role_id",
+      "person.row.role_signed",
+      "person.row.pending",
+      "person.row.me",
+      "person.row.reauth_deadline_millis",
+      "person.remove_reason_id",
+      "removal",
+      "removal.id",
+      "removal.member_id",
+      "removal.email",
+      "removal.state_id",
+      "removal.role_id",
+      "removal.signatures_needed",
+      "removal.device_count",
+      "removal.agent_count",
+      "removal.project_count",
+      "removal.signature_id",
+      "removal.ended_device_count",
+      "removal.ended_key_count",
+      "removal.key_still_admits",
+      "removal.error_id",
+      "removal.error_message"
+    ]
+  },
+  "teamSignIn": {
+    "params": [],
+    "actions": {
+      "closeConnect": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeSync": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmSync": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "connect": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "leaveIssuer": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openConnect": {
+        "params": []
+      },
+      "openNewToken": {
+        "params": []
+      },
+      "openTurnOff": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAuth": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "auth_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setClientId": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "client_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setClientSecret": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "client_secret",
+            "kind": "text"
+          }
+        ]
+      },
+      "setIssuer": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "issuer",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "providers",
+      "providers.id",
+      "providers.issuer",
+      "providers.client_id",
+      "providers.auth_id",
+      "has_more",
+      "required_known",
+      "required",
+      "sync_known",
+      "sync_on",
+      "sync_url",
+      "change_reason_id",
+      "groups_reason_id",
+      "form",
+      "form.id",
+      "form.state_id",
+      "form.issuer",
+      "form.client_id",
+      "form.auth_id",
+      "form.auths",
+      "form.needs_secret",
+      "form.has_secret",
+      "form.issuer_error_id",
+      "form.can_send",
+      "form.send_reason_id",
+      "form.error_id",
+      "form.error_message",
+      "sync",
+      "sync.id",
+      "sync.act_id",
+      "sync.state_id",
+      "sync.ends_token",
+      "sync.secret",
+      "sync.url",
+      "sync.error_id",
+      "sync.error_message"
     ]
   }
 }

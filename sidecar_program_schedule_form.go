@@ -60,7 +60,9 @@ const (
 // can.
 const (
 	SidecarRunnerFits = ""
-	// the device in hand, which does not run while its app is away
+	// the device in hand, where the app itself is what runs, and not while it is
+	// away: a phone, a tablet or a browser. A computer whose `ur daemon` holds the
+	// sidecar fits
 	SidecarRunnerThisDevice = "this_device"
 	SidecarRunnerNotLive    = "not_live"
 	SidecarRunnerReadOnly   = "read_only"
@@ -384,12 +386,16 @@ type SidecarProgramRunner struct {
 	Name string `json:"name"`
 	// a SidecarRunner* value: why it can't, "" when it can
 	Unfit string `json:"unfit"`
+	// the device in hand
+	This bool `json:"this"`
 }
 
-func newSidecarProgramRunner(device *SidecarDevice) *SidecarProgramRunner {
-	runner := &SidecarProgramRunner{Key: device.SidecarId.IdStr, Name: sidecarShownText(device.Name)}
+// daemon says that a `ur daemon` holds the sidecar of the device in hand. Only a
+// daemon runs schedules (sidecar's program_schedule_host.go).
+func newSidecarProgramRunner(device *SidecarDevice, daemon bool) *SidecarProgramRunner {
+	runner := &SidecarProgramRunner{Key: device.SidecarId.IdStr, Name: sidecarShownText(device.Name), This: device.This}
 	switch {
-	case device.This:
+	case device.This && !daemon:
 		runner.Unfit = SidecarRunnerThisDevice
 	case device.ReadOnly:
 		runner.Unfit = SidecarRunnerReadOnly
@@ -438,6 +444,9 @@ type SidecarProgramScheduleForm struct {
 	// the runner picked, "" for none, among the member's devices
 	Runner  string                    `json:"runner"`
 	Runners *SidecarProgramRunnerList `json:"runners"`
+	// the runner picked is the device in hand: a computer, which runs the schedule
+	// only while its daemon is up (SidecarDaemon's Background)
+	OnThisDevice bool `json:"on_this_device"`
 	// how long a missed run is caught up for, and how long one waits for the
 	// person before it is given up
 	CatchUpMinutes int64 `json:"catch_up_minutes"`
@@ -716,6 +725,7 @@ func (self *sidecarProgramScheduleDraft) form() *SidecarProgramScheduleForm {
 		}
 	}
 	form.Runners.addAll(self.runners...)
+	form.OnThisDevice = slices.ContainsFunc(self.runners, func(runner *SidecarProgramRunner) bool { return runner.This && runner.Key == self.runner })
 	form.Finishes.addAll(self.finishes...)
 	return form
 }

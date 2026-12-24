@@ -52,6 +52,9 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 		change(&standing)
 		return &standing
 	}
+	browser := func(role string) *sidecarTeamStanding {
+		return &sidecarTeamStanding{member: true, role: role, signsNothing: true}
+	}
 	for _, test := range []struct {
 		name     string
 		standing *sidecarTeamStanding
@@ -68,6 +71,11 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 		{"a daemon's app", with(func(s *sidecarTeamStanding) { s.roleSigned, s.readsConfig = false, false }), sidecarTeamActInvite, "", true},
 		{"a daemon's app deletes no team", with(func(s *sidecarTeamStanding) { s.roleSigned, s.readsConfig = false, false }),
 			sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
+		{"a browser signs no removal", browser(SidecarTeamRoleOwner), sidecarTeamActRemovePeople, SidecarTeamNotHere, false},
+		{"a browser admits no device", browser(SidecarTeamRoleItAdmin), sidecarTeamActApproveDevices, SidecarTeamNotHere, false},
+		{"a browser says the role first", browser(SidecarTeamRoleMember), sidecarTeamActRemovePeople, SidecarTeamNotRole, false},
+		{"a browser invites", browser(SidecarTeamRoleAdmin), sidecarTeamActInvite, "", true},
+		{"a browser deletes no team", browser(SidecarTeamRoleOwner), sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
 	} {
 		if not, sees := test.standing.not(test.act), test.standing.sees(test.act); not != test.not || sees != test.sees {
 			t.Errorf("%s: %q, sees %t; want %q, %t", test.name, not, sees, test.not, test.sees)

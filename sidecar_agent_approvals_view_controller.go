@@ -47,6 +47,11 @@ type SidecarAgentApproval struct {
 	Tainted bool `json:"tainted"`
 	// what is asked, as the decision signs it
 	Detail *SidecarApprovalDetail `json:"detail"`
+	// The member's other devices that can answer it, by name, the one added last first: to be named where this device
+	// may not decide it, never as one that is on now. At most three, or two and AnswerDevicesMore: or another of the
+	// person's devices. Empty where none is known, and then no device is named
+	AnswerDevices     *StringList `json:"answer_devices"`
+	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// a run's result that did not pass review, "" for none: it is read and decided on its own page
 	ReviewRunId string `json:"review_run_id"`
 	// the decision that is on its way, a SidecarDecision* value, "" for none
@@ -104,7 +109,8 @@ func (self *sidecarAgentApprovalCard) key() string {
 // Whether both show a person the same.
 func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool {
 	return self.agentId == other.agentId && self.runId == other.runId && self.reviewRunId == other.reviewRunId &&
-		self.tainted == other.tainted && reflect.DeepEqual(&self.detail, &other.detail)
+		self.tainted == other.tainted && self.answerDevices.equal(other.answerDevices) &&
+		reflect.DeepEqual(&self.detail, &other.detail)
 }
 
 // Where the requests are. Safe for concurrent use.
@@ -252,16 +258,18 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	detail.CanDeny = detail.CanDeny && isFree
 	detail.CanRevoke = false
 	return &SidecarAgentApproval{
-		Key:         self.card.key(),
-		Version:     self.version,
-		AgentId:     self.card.agentId,
-		RunId:       self.card.runId,
-		Tainted:     self.card.tainted,
-		Detail:      &detail,
-		ReviewRunId: self.card.reviewRunId,
-		DecidingId:  self.decidingId,
-		OutcomeId:   self.outcomeId,
-		OutcomeText: self.outcomeText,
+		Key:               self.card.key(),
+		Version:           self.version,
+		AgentId:           self.card.agentId,
+		RunId:             self.card.runId,
+		Tainted:           self.card.tainted,
+		Detail:            &detail,
+		AnswerDevices:     self.card.answerDevices.list(),
+		AnswerDevicesMore: self.card.answerDevices.more,
+		ReviewRunId:       self.card.reviewRunId,
+		DecidingId:        self.decidingId,
+		OutcomeId:         self.outcomeId,
+		OutcomeText:       self.outcomeText,
 
 		OutcomePresenceId: self.presenceId,
 	}

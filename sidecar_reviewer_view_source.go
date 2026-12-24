@@ -1,9 +1,10 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_reviewer_view_source.go -- the reviewers of this device's core or its
-// daemon. A member's settings need no open bot.
+// daemon, and of the core in ur.io's page Worker. A member's settings need no
+// open bot.
 
 import (
 	"context"

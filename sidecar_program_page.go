@@ -87,6 +87,14 @@ type SidecarProgramLink struct {
 	// its history went with it
 	History         bool  `json:"history"`
 	CreatedAtMillis int64 `json:"created_at_millis"`
+	// whom it was shared with, a SidecarShare* audience, and whom the network lets
+	// in now, "" for no one. Audience is "" where one of the two is not known to this
+	// version, or was not said: the page then says nothing of who can open the link,
+	// and offers no change of it
+	Audience    string `json:"audience"`
+	AudienceNow string `json:"audience_now"`
+	// a SidecarShare* warning
+	Warning string `json:"warning"`
 }
 
 type SidecarProgramLinkList struct {
@@ -108,8 +116,13 @@ type SidecarProgramTimes struct {
 	// 0 for no next run
 	NextRunAtMillis int64 `json:"next_run_at_millis"`
 	Paused          bool  `json:"paused"`
+	// it runs on the device in hand, as the form's OnThisDevice
+	OnThisDevice bool `json:"on_this_device"`
 	// what waiting for a cheaper price saved this month, 0 for nothing known
 	MonthSavingNanoUsd int64 `json:"month_saving_nano_usd"`
+
+	// the sidecar's id of the device it runs on
+	runner string
 }
 
 // What the program's first agent runs on, where this device may change it.
@@ -321,6 +334,10 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	for _, one := range object.objects("shares") {
 		link := &SidecarProgramLink{Key: one.plainText("share_id"), Host: one.plainText("host"), History: one.flag("history")}
 		link.CreatedAtMillis, _ = one.millis("created")
+		link.Audience, link.AudienceNow, link.Warning = one.plainText("audience"), one.plainText("audience_now"), one.plainText("warning")
+		if !isSidecarShareAudience(link.Audience) || link.AudienceNow != "" && !isSidecarShareAudience(link.AudienceNow) {
+			link.Audience, link.AudienceNow = "", ""
+		}
 		if linkProgramId, _ := one.id("program_id"); linkProgramId == programId && link.Key != "" && link.Host != "" {
 			page.Links.Add(link)
 		}
@@ -351,7 +368,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	page.CanSchedule = actions.Contains("schedule") && page.Trusted
 	page.CanUnschedule = actions.Contains("schedule") && page.Times != nil && page.Times.Key != ""
 	page.CanTrust = actions.Contains("trust") && !page.Trusted
-	page.CanRefine = page.IsOwner && refineRead
+	page.CanRefine = page.IsOwner && refineRead && sidecarProgramRefines
 	// an older daemon does not say whether a run ends. One with a deadline does
 	page.CanRunBy = page.CanRun && !object.has("item_deadline_seconds") && !object.flag("open_ended") && (object.has("open_ended") || 0 < page.DeadlineSeconds)
 
@@ -451,6 +468,7 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	}
 	self.Times = &SidecarProgramTimes{When: trigger.shown(schedule.plainText("zone")), Paused: schedule.flag("paused")}
 	self.Times.Key, _ = schedule.id("schedule_id")
+	self.Times.runner, _ = schedule.id("runner")
 	self.Times.NextRunAtMillis, _ = schedule.millis("next_run")
 
 	// Only the core that verified the schedule says what its waiting saved. One

@@ -255,13 +255,13 @@ func TestSidecarMailReceivingStops(t *testing.T) {
 			t.Fatalf("while it receives: %+v", snapshot)
 		}
 		page.source.stopErr = errors.New("the store is away")
-		page.Stop()
+		page.StopReceiving()
 		if snapshot := page.settled(); snapshot.StateId != SidecarMailReceivingOn || snapshot.ErrorId != SidecarMailReceivingErrorFailed || !snapshot.CanStop {
 			t.Fatalf("after a stop that failed: %+v", snapshot)
 		}
 		page.source.stopErr = nil
-		page.Stop()
-		page.Stop()
+		page.StopReceiving()
+		page.StopReceiving()
 		if snapshot := page.settled(); snapshot.StateId != SidecarMailReceivingOff || snapshot.ErrorId != "" || snapshot.CanStop || !snapshot.CanAsk {
 			t.Fatalf("after the stop: %+v", snapshot)
 		}
@@ -270,7 +270,7 @@ func TestSidecarMailReceivingStops(t *testing.T) {
 		}
 	})
 	testMailReceivingPageShown(t, testMailReceivingOffer(nil), func(t *testing.T, page *testMailReceivingPage) {
-		page.Stop()
+		page.StopReceiving()
 		if snapshot := page.settled(); snapshot.CanStop || page.source.stopCount != 0 {
 			t.Errorf("nothing receives here, and it stopped %d times: %+v", page.source.stopCount, snapshot)
 		}

@@ -6,7 +6,7 @@ package sdk
 // this browser, on ur.io's Burner page (sidecar DESIGN.md §15.5, D-SOCK-18;
 // owner decision 1150): where it stands, and the person's press for it. The yes
 // and the no are the approvals channel's, which shows the request ApprovalId
-// names. The permission has no end, so Stop is what gives it back.
+// names. The permission has no end, so StopReceiving is what gives it back.
 //
 // A browser asks once. After a no, or a request that nobody answered, only the
 // person's press asks again.
@@ -70,7 +70,7 @@ type SidecarMailReceivingSnapshot struct {
 	Read    *SidecarReadState `json:"read"`
 	// a SidecarMailReceiving* value
 	StateId string `json:"state_id"`
-	// Ask is offered, and Stop
+	// Ask is offered, and StopReceiving
 	CanAsk  bool `json:"can_ask"`
 	CanStop bool `json:"can_stop"`
 	// the request's card in the approvals channel, and when it lapses, in unix
@@ -265,7 +265,7 @@ func (self *SidecarMailReceivingViewController) Ask() {
 
 // The person's press to receive in this browser no more, at once and until they
 // press Ask again. Other devices go on receiving.
-func (self *SidecarMailReceivingViewController) Stop() {
+func (self *SidecarMailReceivingViewController) StopReceiving() {
 	self.do(func() {
 		if state := self.current(); !state.canStop() {
 			return

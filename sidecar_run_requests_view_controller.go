@@ -81,7 +81,8 @@ const (
 	SidecarRunChoiceSendAnyway = "send_anyway"
 )
 
-// Why an answer was not taken (SidecarRunRequest.FailedReason).
+// Why an answer was not taken (SidecarRunRequest.FailedReason), beside SidecarSaveNoKey and
+// SidecarSaveNotConfirmed.
 const (
 	SidecarRunRequestFailed  = "failed"
 	SidecarRunRequestOffline = "offline"
@@ -91,13 +92,16 @@ const (
 
 // One option of a select.
 type SidecarRunRequestOption struct {
-	// what Choose takes, and the words to show where Choice is ""
+	// what Choose takes. Never shown: see Label
 	Option string `json:"option"`
+	// the words to show where Choice is ""
+	Label string `json:"label"`
 	// a SidecarRunChoice* value
 	Choice string `json:"choice"`
-	// of a paid model, for a million tokens of each kind. HasPrice says there is one, a price of nothing included
+	// of a paid model with its shown name, for a million tokens of each kind. HasPrice says there is one, a price of nothing included
 	HasPrice                     bool   `json:"has_price"`
 	Model                        string `json:"model"`
+	ModelName                    string `json:"model_name"`
 	InputNanoUsdPerMillion       int64  `json:"input_nano_usd_per_million"`
 	CachedInputNanoUsdPerMillion int64  `json:"cached_input_nano_usd_per_million"`
 	OutputNanoUsdPerMillion      int64  `json:"output_nano_usd_per_million"`
@@ -132,11 +136,12 @@ type SidecarRunRequest struct {
 
 	// of a purpose, those it has: the model and the provider, why a call failed, and who can add credit where the
 	// person cannot
-	Model    string `json:"model"`
-	Provider string `json:"provider"`
-	Code     string `json:"code"`
-	Reason   string `json:"reason"`
-	Buyer    string `json:"buyer"`
+	Model     string `json:"model"`
+	ModelName string `json:"model_name"`
+	Provider  string `json:"provider"`
+	Code      string `json:"code"`
+	Reason    string `json:"reason"`
+	Buyer     string `json:"buyer"`
 	// the plan at its limit, and when that ends, 0 where the company did not say
 	Plan        string `json:"plan"`
 	ResetMillis int64  `json:"reset_millis"`
@@ -426,6 +431,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		Placeholder:  request.placeholder,
 		Text:         entry.text,
 		Model:        request.model,
+		ModelName:    sidecarModelShownName(nil, request.model),
 		Provider:     request.provider,
 		Code:         request.code,
 		Reason:       request.reason,
@@ -630,6 +636,9 @@ func (self *SidecarRunRequestsViewController) send(key string, write func(ctx co
 				entry.disclosureRead = sidecarRead{}
 			case sidecarIsOffline(err):
 				entry.failedReason = SidecarRunRequestOffline
+			case sidecarSaveKeyReason(err) != "":
+				// a disclosure accepted here, which nothing was saved of
+				entry.failedReason = sidecarSaveKeyReason(err)
 			default:
 				entry.failedReason = SidecarRunRequestFailed
 			}

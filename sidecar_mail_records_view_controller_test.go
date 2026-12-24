@@ -417,6 +417,36 @@ func TestMailOnThisDeviceHasNoSwitchWhereItDoesNotReceive(t *testing.T) {
 	}
 }
 
+// Mail is off: the network's own names have no records yet and none is said to be
+// set. They show once it is on, and one that is not as it should be is checked again.
+func TestMailRecordsOfANetworkWithMailOff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		label := func() *sidecarDeskDomain {
+			return testMailDomain("sam.net.example", "label", "hidden", testMailRecord("sam.net.example.", "MX", "unreachable", "a", ""))
+		}
+		domains := newTestMailDomains(label())
+		domains.mail = SidecarNetworkMailOff
+		records := openTestMailRecords(ctx, domains, "")
+		if now := records.GetSnapshot(); now.Domains.Len() != 0 || now.Read.State != SidecarReadEmpty || now.CanCheck || !now.CanTurnOn || now.NeedCount != 0 {
+			t.Fatalf("with mail off it is %+v, read %+v", now, now.Read)
+		}
+		records.TurnOnMail()
+		sidecarViewSettle()
+		now := records.GetSnapshot()
+		if now.MailState != SidecarNetworkMailOn || now.Read.State != SidecarReadContent || !now.CanCheck || now.Domains.Len() != 1 ||
+			now.Domains.Get(0).PromptId != SidecarMailDomainChecking {
+			t.Fatalf("turned on it is %+v, read %+v", now, now.Read)
+		}
+
+		// the person's own domain is theirs before
+		own := newTestMailDomains(label(), testMailDomain("shop.example", "custom", "hidden"))
+		own.mail = SidecarNetworkMailOff
+		if now := openTestMailRecords(ctx, own, "").GetSnapshot(); now.Domains.Len() != 1 || now.Domains.Get(0).Key != "shop.example" || !now.CanCheck {
+			t.Fatalf("with a domain of theirs it is %+v", now)
+		}
+	})
+}
+
 // The text the core lists for a change, and so what a review is of.
 func testMailPreview() *sidecarDeskRecords {
 	key := testMailRecord("s1._domainkey.team.example.", "TXT", "wrong", "v=DKIM1; p=ours", "v=DKIM1; p=theirs")
