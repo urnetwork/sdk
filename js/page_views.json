@@ -229,6 +229,19 @@
     "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}
   },
+  "setUp": {
+    "unversioned": ["createCode", "later", "setOffline", "setUp", "words", "wroteDown"],
+    "left_out": {
+      "notConfirmed": "the frame asks nothing once the person left its sheet"
+    },
+    "frame": {
+      "later": "it starts the network, which only a person's tap in the frame does",
+      "setUp": "it starts the network on a free plan, which only a person's tap in the frame does",
+      "words": "the recovery words are the person's alone",
+      "wroteDown": "it starts the network, which only a person's tap in the frame does"
+    },
+    "before_admission": "it starts the network that admits this browser"
+  },
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",

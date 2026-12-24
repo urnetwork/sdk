@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sdk"
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
@@ -62,5 +63,22 @@ func TestPageControllerPresenceWithoutAKeyHasNoCheck(t *testing.T) {
 		presence := &pageControllerPresence{approvals: approvals, post: func([]byte) { t.Fatal("the page was asked") }}
 		connect.AssertEqual(t, presence.Held(), false)
 		connect.AssertEqual(t, presence.Check(t.Context()) == nil, true)
+	}
+}
+
+// A check that a controller gets as it opens asks the key that the browser holds at the act, not at the opening.
+func TestPageControllerPresenceGivenAtOpeningAsksAtTheAct(t *testing.T) {
+	approvals := &pageApprovalsForTest{}
+	owner := sdk.NewSidecarOfPage(t.Context(), nil)
+	defer owner.Close()
+	check := owner.PagePresenceCheck()
+	for _, held := range []bool{false, true, false} {
+		approvals.held = held
+		owner.SetPagePresence(&pageControllerPresence{
+			approvals: func() (pageControllerApprovals, error) { return approvals, nil }, post: func([]byte) {},
+		})
+		evidence, err := check([]byte("one"))
+		connect.AssertEqual(t, evidence != nil, held)
+		connect.AssertEqual(t, err == nil, held)
 	}
 }

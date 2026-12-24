@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // What a js Sidecar has of the page's Worker.
@@ -109,6 +110,18 @@ func (self *Sidecar) pagePresenceCheck(ctx context.Context) sidecar.SidecarPrese
 		return nil
 	}
 	return presence.Check(ctx)
+}
+
+// The check for a controller that is given one as it opens. It asks the key that the
+// browser holds at the act, and signs nothing in a browser that has none by then.
+func (self *Sidecar) PagePresenceCheck() sidecar.SidecarPresenceCheck {
+	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
+		check := self.pagePresenceCheck(self.ctx)
+		if check == nil {
+			return nil, errSidecarPresenceNoSigner
+		}
+		return check(message)
+	}
 }
 
 // The core's state: locked, unenrolled, offline, online or revoked.

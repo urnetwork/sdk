@@ -120,8 +120,8 @@ type viewParam struct {
 	Kind string `json:"kind"`
 	// what the call takes, "" where the decoded value is passed as it is
 	goType string
-	// an *Api, which the Worker has none of
-	api bool
+	// what the Worker passes itself, "" for a value of the page's: it has no *Api, and asks the browser's own key
+	given string
 }
 
 type viewAction struct {
@@ -313,7 +313,10 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 	}
 	controller.openerParams = params
 	for _, param := range params {
-		if !param.api {
+		if leg != pageLeg && param.given != "" && param.given != "nil" {
+			fail("%s: the browser's own key is the page Worker's", opener)
+		}
+		if param.given == "" {
 			controller.Params = append(controller.Params, param)
 		}
 	}
@@ -373,7 +376,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		}
 		_, framed := view.Frame[action]
 		answers, fails, err := resultOf(method.Type.Results, framed)
-		if err != nil || slices.ContainsFunc(params, func(param *viewParam) bool { return param.api }) {
+		if err != nil || slices.ContainsFunc(params, func(param *viewParam) bool { return param.given != "" }) {
 			fail("%s: takes or answers what does not cross: list it under left_out if the page does without it", action)
 			continue
 		}
@@ -407,6 +410,12 @@ var paramKinds = map[string]string{
 	"string": "text", "bool": "bool", "int": "integer", "int32": "integer", "int64": "integer", "float64": "number",
 }
 
+// A parameter that no page fills in, by its type, with the Worker's own value for it.
+var givenKinds = map[string]string{
+	"Api":                          "nil",
+	"sidecar.SidecarPresenceCheck": "owner.PagePresenceCheck()",
+}
+
 func paramsOf(fields *ast.FieldList) ([]*viewParam, error) {
 	params := []*viewParam{}
 	for _, field := range fields.List {
@@ -414,15 +423,18 @@ func paramsOf(fields *ast.FieldList) ([]*viewParam, error) {
 		_, pointer := field.Type.(*ast.StarExpr)
 		_, plain := field.Type.(*ast.Ident)
 		kind := paramKinds[typed]
-		api := pointer && typed == "Api"
-		if !api && (!plain || kind == "") {
+		given := givenKinds[typed]
+		if given != "" && pointer != (typed == "Api") {
+			given = ""
+		}
+		if given == "" && (!plain || kind == "") {
 			return nil, fmt.Errorf("a parameter of type %s does not cross", typed)
 		}
 		if len(field.Names) == 0 {
 			return nil, errors.New("a parameter has no name")
 		}
 		for _, name := range field.Names {
-			param := &viewParam{Name: snakeCase(name.Name), Kind: kind, api: api}
+			param := &viewParam{Name: snakeCase(name.Name), Kind: kind, given: given}
 			if typed == "int" || typed == "int32" {
 				param.goType = typed
 			}
@@ -638,8 +650,8 @@ func goArgs(params []*viewParam) string {
 		if param.goType != "" {
 			part = param.goType + "(" + part + ")"
 		}
-		if param.api {
-			part = "nil"
+		if param.given != "" {
+			part = param.given
 		}
 		parts = append(parts, part)
 	}

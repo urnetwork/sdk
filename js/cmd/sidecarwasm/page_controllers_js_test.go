@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk"
@@ -459,6 +461,21 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 			calls.lifecycle.Close()
 			owner.Close()
 		}
+	}
+}
+
+// What starts a network, and the recovery words, are the frame's alone, and only the set-up opens before the admission.
+func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
+	for name, opener := range pageControllerOpeners {
+		frame := slices.Sorted(maps.Keys(opener.frame))
+		if name != "setUp" {
+			connect.AssertEqual(t, len(frame), 0)
+			connect.AssertEqual(t, opener.beforeAdmission, false)
+			continue
+		}
+		connect.AssertEqual(t, opener.beforeAdmission, true)
+		connect.AssertEqual(t, frame, []string{"later", "setUp", "words", "wroteDown"})
+		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), []string{"createCode", "setOffline"})
 	}
 }
 
