@@ -15,7 +15,8 @@
 //	           reconnecting, so the controllers on it read on. One that answers as another version, locked, or without
 //	           this network ends it. The same person signed in again, under a new client, keeps it
 //	again      while unavailable, after LookMinInterval doubling to LookMaxInterval, and at once at Retry, after an action,
-//	           or when the daemon goes. Attached, only the daemon's own events wake it
+//	           or when the daemon goes. Attached, only the daemon's own events wake it, once their session is up: a
+//	           daemon that ends before that is found by the same timed looks
 //	quiet      a look that only time brings is none of the person's, and leaves a keychain that the daemon's idle time closed
 //	           as it is (§5.9). The first one, and one after a press or another sign-in, opens it
 //	start      through this app's own ur (`ur app-daemon`, sidecar_daemon_host.go), which starts the person's installed
@@ -290,8 +291,8 @@ type sidecarDaemonAttached struct {
 	backend   *sidecarRemoteBackend
 	identity  sidecarDaemonIdentity
 	sidecarId *Id
-	// The events long-poll has answered: before that a session that does not is not a lost one. Under the
-	// SidecarDaemon's stateLock.
+	// The events long-poll has answered, or a look since found no daemon: before that a session that does not is not a
+	// lost one. Under the SidecarDaemon's stateLock.
 	carried bool
 }
 
@@ -753,15 +754,23 @@ func (self *SidecarDaemon) run() {
 			continue
 		}
 		if look.attached != nil {
-			previous, wait = "", 0
-			if !self.lost() {
+			previous = ""
+			lost, tells := self.lost()
+			switch {
+			case lost:
+				// the daemon is back, and the Sidecar's own sessions are about to be
+				wait = 0
+			case tells:
+				wait = 0
 				select {
 				case <-self.ctx.Done():
 				case <-self.wake:
 				}
 				continue
+			default:
+				// nothing would tell of the daemon's end yet
+				wait = min(max(2*wait, self.tuning.LookMinInterval), self.tuning.LookMaxInterval)
 			}
-			// the daemon is back, and the Sidecar's own sessions are about to be
 		} else if look.pending || look.reason != previous || wait == 0 {
 			previous, wait = look.reason, self.tuning.LookMinInterval
 		} else {
@@ -783,11 +792,16 @@ func (self *SidecarDaemon) run() {
 	}
 }
 
-// Whether an attached Sidecar waits for its daemon.
-func (self *SidecarDaemon) lost() bool {
+// Whether an attached Sidecar waits for its daemon, and whether its events session, which tells of the daemon's end, has
+// come up since it attached.
+func (self *SidecarDaemon) lost() (lost bool, tells bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.attached != nil && self.attached.state() == SidecarDaemonStateReconnecting
+	if self.attached == nil {
+		return false, true
+	}
+	lost = self.attached.state() == SidecarDaemonStateReconnecting
+	return lost, self.attached.carried
 }
 
 // The signed-in person and their client, or why there is none.
@@ -1296,6 +1310,10 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 		}
 		switch {
 		case self.attached != nil:
+			if look.attached == nil && !look.again && !look.pending {
+				// the daemon ended before its events session came up
+				self.attached.carried = true
+			}
 			snapshot.State, snapshot.Reason, snapshot.Action = self.attached.state(), "", ""
 			if snapshot.State == SidecarDaemonStateReconnecting {
 				snapshot.Reason, snapshot.Action = look.reason, look.action

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -85,6 +86,29 @@ func TestSidecarDaemonRunsInTheApp(t *testing.T) {
 	}
 }
 
+// A daemon that ends before its events session came up tells nobody. The app finds out, and runs it again.
+func TestSidecarDaemonInAppEndsBeforeItsEvents(t *testing.T) {
+	test, host := newTestingInApp(t, func(test *testingSidecarDaemon, host *testingInAppHost) error {
+		return host.serve(test.daemon)
+	})
+	defer test.close()
+	// this one refuses the events
+	test.daemon.answer = nil
+	test.hold.start()
+	test.untilState(SidecarDaemonStateReady)
+	<-host.starts
+	test.daemon.stop()
+	host.inApp.Store(false)
+	select {
+	case <-host.starts:
+	case <-time.After(testSidecarTimeout):
+		t.Fatalf("nothing starts it again: %+v", test.hold.GetSnapshot())
+	}
+	if ran := test.host.ran(); len(ran) != 0 {
+		t.Fatalf("the app ran ur: %v", ran)
+	}
+}
+
 // Where the person's own ur daemon runs, the app uses it and starts nothing. Once it ends, the app runs its own.
 func TestSidecarDaemonInAppUsesTheirs(t *testing.T) {
 	test, host := newTestingInApp(t, func(test *testingSidecarDaemon, host *testingInAppHost) error {
@@ -108,7 +132,8 @@ func TestSidecarDaemonInAppUsesTheirs(t *testing.T) {
 // A page that offers git or Claude Code asks whether ur is here. Whose daemon runs says nothing of it.
 func TestSidecarDaemonUrInstalled(t *testing.T) {
 	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), &SidecarDaemonSettings{InApp: true})
-	defer test.close()
+	// never started: there is no loop to wait for
+	defer test.hold.Close()
 	if test.hold.UrInstalled() {
 		t.Fatal("no ur is here")
 	}
