@@ -152,6 +152,10 @@ type SidecarThreadSnapshot struct {
 
 	// the last ReadOutput; nil for none
 	Output *SidecarThreadOutput `json:"output"`
+
+	// "Stop asking in this session", which a card in Waiting offers where its
+	// warning is act_offline: a SidecarThreadStopAsking* value, "" for none
+	StopAskingId string `json:"stop_asking_id"`
 }
 
 // Something a run waits for.
@@ -215,6 +219,9 @@ type sidecarThreadState struct {
 	linkErrorId string
 	isBehind    bool
 	promptOnly  bool
+	// what became of StopAskingAway, and whether the source can take it
+	stopAskingId  string
+	canStopAsking bool
 }
 
 // See SidecarThreadCan. An agent that closed is told nothing.
@@ -245,6 +252,8 @@ type SidecarSessionThreadViewController struct {
 	// the rest is the goroutine's own: the read of events, and of an output
 	follows sidecarViewAsks
 	outputs sidecarViewAsks
+	// what the person asked of the agent's session, each to its end
+	stopSends sidecarViewSends
 	// the thread began, and has all events up to after, unless some were missed
 	began  bool
 	missed bool
@@ -282,10 +291,11 @@ func newSidecarSessionThreadViewController(
 		wantOnline: func() { self.do(self.readOnline) },
 	}
 	self.sidecarView = newSidecarView(ownerCtx, viewSettings, sidecarThreadState{
-		runId:    runId,
-		follow:   SidecarThreadLive,
-		facts:    &sidecarThreadFacts{},
-		atNewest: true,
+		runId:         runId,
+		follow:        SidecarThreadLive,
+		facts:         &sidecarThreadFacts{},
+		atNewest:      true,
+		canStopAsking: sidecarThreadCanStopAsking(source),
 	}, sidecarViewHooks[sidecarThreadState]{
 		member: member,
 		left: func(state *sidecarThreadState) {
@@ -352,6 +362,7 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		OlderUnavailable: state.pages.unavailable,
 		Incomplete:       state.pages.incomplete || state.isBehind,
 		Output:           state.output,
+		StopAskingId:     state.stopAsking(),
 	}
 	snapshot.Waiting.addAll(state.facts.waiting...)
 	snapshot.Steering.addAll(state.facts.steering...)
@@ -521,6 +532,7 @@ func (self *SidecarSessionThreadViewController) open() {
 			return nil, err
 		}
 		self.hold.keep(release)
+		self.nameDevices(ctx, start.standing)
 		opened := &sidecarThreadOpened{start: start, goesOn: goesOn && start.runId == run.runId &&
 			start.isRecord == (run.isRecord || run.closed) && start.restartCount == restartCount}
 		switch {
@@ -530,6 +542,7 @@ func (self *SidecarSessionThreadViewController) open() {
 		case opened.goesOn:
 			opened.events, err = self.source.events(ctx, start.agentId, after, false)
 			if err == nil && !opened.events.gap {
+				self.nameDevices(ctx, opened.events.events)
 				return opened, nil
 			}
 			opened.goesOn = false
@@ -538,6 +551,7 @@ func (self *SidecarSessionThreadViewController) open() {
 		if err != nil {
 			return nil, err
 		}
+		self.nameDevices(ctx, opened.events.events)
 		return opened, nil
 	}, func(opened *sidecarThreadOpened, err error) {
 		if err != nil {
@@ -555,6 +569,9 @@ func (self *SidecarSessionThreadViewController) open() {
 		}
 		self.change(func(state *sidecarThreadState) {
 			state.isOpen = true
+			if state.runId != opened.start.runId {
+				state.stopAskingId = ""
+			}
 			state.runId = opened.start.runId
 			state.follow = follow
 			state.linkErrorId = opened.start.linkErrorId
@@ -642,7 +659,11 @@ func (self *SidecarSessionThreadViewController) goOn(agentId string, applied *si
 		if err := sidecarViewWait(ctx, wait); err != nil {
 			return nil, err
 		}
-		return self.source.events(ctx, agentId, after, true)
+		events, err := self.source.events(ctx, agentId, after, true)
+		if err == nil {
+			self.nameDevices(ctx, events.events)
+		}
+		return events, err
 	}, func(events *sidecarThreadEvents, err error) {
 		if err != nil {
 			// the agent may have ended or moved on meanwhile, which opening tells

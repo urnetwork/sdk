@@ -39,6 +39,9 @@ type sidecarThreadDaemon interface {
 	events(ctx context.Context, remote sidecarBackend, agentId string, after uint64, wait time.Duration) (*sidecarThreadEvents, error)
 	page(ctx context.Context, remote sidecarBackend, args *sidecar.SessionPageArgs) (*sidecar.SessionPage, error)
 	part(ctx context.Context, remote sidecarBackend, args *sidecar.SessionPartArgs) (*sidecar.SessionPartRange, error)
+	// see sidecarThreadDevices and sidecarThreadStopsAsking
+	deviceNames(ctx context.Context, remote sidecarBackend) (map[sidecar.Id]string, error)
+	stopAskingAway(ctx context.Context, remote sidecarBackend, agentId string) error
 	// what a screen tells apart of the daemon's errors
 	readError(err error) error
 }

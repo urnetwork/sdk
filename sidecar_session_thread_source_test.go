@@ -39,7 +39,7 @@ func (self *sidecarThreadTestDaemon) call(ctx context.Context, method string, pa
 	}
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	if !confirmed {
+	if !confirmed && method != sidecarControlMethodDevicesList {
 		return errors.New("the call was not confirmed")
 	}
 	self.asked = append(self.asked, method+" "+string(encoded))
@@ -127,6 +127,37 @@ func TestSidecarThreadOfADaemonAsksOnItsWire(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimPrefix(daemon.asked[3], "harness.session_page ")), &pageParams); err != nil ||
 		pageParams.Network != daemon.networkId || pageParams.RunId.String() != start.runId || pageParams.FromItemId != "0000000a" || !pageParams.Inclusive || !pageParams.LocalOnly {
 		t.Errorf("the page was asked by %s", daemon.asked[3])
+	}
+}
+
+// The daemon's own list names the devices, and the person's word that a device is asked about no more goes to it.
+func TestSidecarThreadOfADaemonNamesDevicesAndStopsAsking(t *testing.T) {
+	id, err := sidecar.ParseId("0d000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(&sidecarControlDevicesListReply{Devices: []*sidecarControlDevice{{SidecarId: sidecarControlIdOf(newId([16]byte(id))), Name: "dana-laptop"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, daemon := newSidecarThreadTestSource(map[string][]any{
+		sidecarControlMethodDevicesList:           {string(encoded)},
+		sidecar.HarnessDaemonMethodStopAskingAway: {`null`, &sidecarControlError{Message: sidecar.ErrHarnessAgentUnknown.Error()}},
+	})
+	names, err := source.deviceNames(t.Context())
+	if err != nil || !maps.Equal(names, map[sidecar.Id]string{id: "dana-laptop"}) {
+		t.Fatalf("the devices are %v, %v", names, err)
+	}
+	if err := source.stopAskingAway(t.Context(), sidecarTestThreadAgentId); err != nil {
+		t.Fatal(err)
+	}
+	if err := source.stopAskingAway(t.Context(), sidecarTestThreadAgentId); err == nil {
+		t.Error("a refusal is not told")
+	}
+	params := &sidecar.HarnessStopAskingAwayParams{}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(daemon.asked[1], sidecar.HarnessDaemonMethodStopAskingAway+" ")), params); err != nil ||
+		params.Network != daemon.networkId || params.Agent != sidecarTestThreadAgentId {
+		t.Errorf("asked by %s", daemon.asked[1])
 	}
 }
 

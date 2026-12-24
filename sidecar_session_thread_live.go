@@ -1174,7 +1174,7 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 		Tainted:   event.Tainted,
 		Evidence:  sidecarThreadWordList(event.Evidence),
 	}
-	approval.addPage(event.Page)
+	approval.addPage(event.Page, event.deviceNames)
 	self.awaitWithLock(&SidecarThreadRow{
 		Kind:      SidecarThreadApproval,
 		Untrusted: event.Tainted,
@@ -1184,7 +1184,7 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 
 // The parts of the request's page as the card draws them; empty for an event
 // without one, or with one this app cannot read, which its Text then says.
-func (self *SidecarThreadApprovalView) addPage(encoded json.RawMessage) {
+func (self *SidecarThreadApprovalView) addPage(encoded json.RawMessage, deviceNames map[sidecar.Id]string) {
 	sent := &sidecar.ApprovalPage{}
 	if len(encoded) == 0 || json.Unmarshal(encoded, sent) != nil {
 		sent = &sidecar.ApprovalPage{}
@@ -1192,12 +1192,12 @@ func (self *SidecarThreadApprovalView) addPage(encoded json.RawMessage) {
 	page := sidecarApprovalPageOf(sent, nil)
 	self.Worded = page.Worded && !self.Shortened
 	self.Subject = sidecarShownText(page.Subject)
-	self.Meanings = sidecarApprovalNotesShown(page.Meanings, nil)
-	self.Warnings = sidecarApprovalNotesShown(page.Warnings, nil)
-	self.Reasons = sidecarApprovalNotesShown(page.Reasons, nil)
+	self.Meanings = sidecarApprovalNotesShown(page.Meanings, deviceNames)
+	self.Warnings = sidecarApprovalNotesShown(page.Warnings, deviceNames)
+	self.Reasons = sidecarApprovalNotesShown(page.Reasons, deviceNames)
 	self.Fields, self.SupportFields = NewSidecarApprovalFieldList(), NewSidecarApprovalFieldList()
-	self.Fields.addShown(page.Fields, nil)
-	self.SupportFields.addShown(page.SupportFields, nil)
+	self.Fields.addShown(page.Fields, deviceNames)
+	self.SupportFields.addShown(page.SupportFields, deviceNames)
 	self.UseCount, self.Template = int64(sent.Uses), sent.Template
 }
 

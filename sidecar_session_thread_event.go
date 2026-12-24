@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The kinds of events the thread draws.
@@ -120,10 +122,13 @@ type sidecarThreadEvent struct {
 	Kind       string `json:"kind"`
 	Text       string `json:"text"`
 	// the core's page of the request
-	Page     json.RawMessage `json:"page"`
-	Tainted  bool            `json:"tainted"`
-	Evidence []string        `json:"evidence"`
-	State    string          `json:"state"`
+	Page json.RawMessage `json:"page"`
+	// the names of the devices that the page tells of
+	// (sidecar_session_thread_away.go), nil for none
+	deviceNames map[sidecar.Id]string
+	Tainted     bool     `json:"tainted"`
+	Evidence    []string `json:"evidence"`
+	State       string   `json:"state"`
 	// the device's own check decided
 	Auto json.RawMessage `json:"auto"`
 	Note string          `json:"note"`

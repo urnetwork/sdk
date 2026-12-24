@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -111,6 +112,27 @@ func (self *sidecarThreadDaemonSource) part(ctx context.Context, remote sidecarB
 	return sidecarDaemonCall[sidecar.SessionPartRange](ctx, remote, sidecar.HarnessDaemonMethodSessionPart, true, func(network string) any {
 		return &sidecar.HarnessSessionPartParams{Network: network, SessionPartArgs: *args}
 	})
+}
+
+func (self *sidecarThreadDaemonSource) deviceNames(ctx context.Context, remote sidecarBackend) (map[sidecar.Id]string, error) {
+	reply, err := sidecarDaemonCall[sidecarControlDevicesListReply](ctx, remote, sidecarControlMethodDevicesList, false, func(network string) any {
+		return &sidecarControlDevicesParams{Network: network}
+	})
+	if err != nil {
+		return nil, err
+	}
+	names := map[sidecar.Id]string{}
+	for _, device := range sidecarDevicesOfControl(reply.Devices) {
+		names[sidecar.Id(device.SidecarId.id)] = sidecarShownText(device.Name)
+	}
+	return names, nil
+}
+
+func (self *sidecarThreadDaemonSource) stopAskingAway(ctx context.Context, remote sidecarBackend, agentId string) error {
+	_, err := sidecarDaemonCall[json.RawMessage](ctx, remote, sidecar.HarnessDaemonMethodStopAskingAway, true, func(network string) any {
+		return &sidecar.HarnessStopAskingAwayParams{Network: network, Agent: agentId}
+	})
+	return err
 }
 
 // Told apart: a daemon that has no such method yet, and one that lets the
