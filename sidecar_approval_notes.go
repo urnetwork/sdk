@@ -45,6 +45,10 @@ const (
 	// some text of the request holds characters that can't be seen, which are
 	// shown as codes
 	SidecarApprovalNoteRequestHidden = "request_hidden"
+	// it counts as high risk
+	SidecarApprovalNoteRequestHighRisk = "request_high_risk"
+	// what asks had read content from outside
+	SidecarApprovalNoteRequestReadOutside = "request_read_outside"
 	// a host written in its encoded form, as its name has letters a host's own
 	// form does not hold: host
 	SidecarApprovalNoteHostInternational = "host_international"
@@ -115,6 +119,11 @@ const (
 	// Text, the name of a device of the person's own, on one line, cut, and
 	// isolated from the direction of the sentence around it
 	SidecarApprovalValueDevice = "device"
+	// a line's alone: a named choice, whose Id is one of the SidecarApprovalWord*
+	// values, each with its words in localizations' approval_word_<id>
+	SidecarApprovalValueWord = "word"
+	// a line's alone: Text, an id or a hash, in a face of equal width
+	SidecarApprovalValueCode = "code"
 )
 
 type SidecarApprovalNoteValue struct {
@@ -165,6 +174,13 @@ type SidecarApprovalPage struct {
 	Reasons *SidecarApprovalNoteList `json:"reasons"`
 	// what this device warns of
 	Warnings *SidecarApprovalNoteList `json:"warnings"`
+	// what it is about in a few words, whole, "" for nothing a person knows by name
+	Subject string `json:"subject"`
+	// what approving does
+	Meanings *SidecarApprovalNoteList `json:"meanings"`
+	// what the request holds, and what of it only support asks for
+	Fields        *SidecarApprovalFieldList `json:"fields"`
+	SupportFields *SidecarApprovalFieldList `json:"support_fields"`
 }
 
 // The notes in a list of their own, which an app may write to; empty for nil.
@@ -175,13 +191,33 @@ func (self *SidecarApprovalNoteList) copied() *SidecarApprovalNoteList {
 	}
 	for _, note := range self.getAll() {
 		copied := *note
-		copied.Values = NewSidecarApprovalNoteValueList()
-		if note.Values != nil {
-			for _, value := range note.Values.getAll() {
-				copiedValue := *value
-				copied.Values.Add(&copiedValue)
-			}
-		}
+		copied.Values = note.Values.copied()
+		list.Add(&copied)
+	}
+	return list
+}
+
+func (self *SidecarApprovalNoteValueList) copied() *SidecarApprovalNoteValueList {
+	list := NewSidecarApprovalNoteValueList()
+	if self == nil {
+		return list
+	}
+	for _, value := range self.getAll() {
+		copied := *value
+		list.Add(&copied)
+	}
+	return list
+}
+
+// The lines in a list of their own, as the notes' copied is.
+func (self *SidecarApprovalFieldList) copied() *SidecarApprovalFieldList {
+	list := NewSidecarApprovalFieldList()
+	if self == nil {
+		return list
+	}
+	for _, field := range self.getAll() {
+		copied := *field
+		copied.Values = field.Values.copied()
 		list.Add(&copied)
 	}
 	return list

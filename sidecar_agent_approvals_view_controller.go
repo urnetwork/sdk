@@ -219,10 +219,11 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	detail := self.card.detail
 	detail.Version = self.version
 	// every list is a new one: the app could write to it
-	detail.Fields = NewSidecarApprovalFieldList()
-	detail.Fields.addAll(self.card.detail.Fields.getAll()...)
+	detail.Fields = self.card.detail.Fields.copied()
+	detail.SupportFields = self.card.detail.SupportFields.copied()
 	detail.Reasons = self.card.detail.Reasons.copied()
 	detail.Warnings = self.card.detail.Warnings.copied()
+	detail.Meanings = self.card.detail.Meanings.copied()
 	detail.Flags = NewStringList()
 	detail.Flags.addAll(self.card.detail.Flags.getAll()...)
 	detail.Workers = NewSidecarApprovalWorkerList()

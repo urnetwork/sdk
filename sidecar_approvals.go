@@ -291,6 +291,8 @@ type SidecarCalendarApprovalCards struct {
 	// Who will see the events: the sharing or publishing the provider reports, else that anyone who can see the
 	// calendar will.
 	Audience string `json:"audience"`
+	// SidecarApprovalWordCalendarViewers where Audience is that sentence of ours; empty where it is the provider's.
+	AudienceWordId string `json:"audience_word_id,omitempty"`
 	// Why this device signs nothing, the link gone or pointing at another calendar; empty where it checked. With it
 	// set the item offers deny alone.
 	Changed string                           `json:"changed,omitempty"`
@@ -315,14 +317,8 @@ func sidecarApprovalNotesOf(notes []*sidecar.ApprovalNote, sentences []string) *
 		if note == nil {
 			continue
 		}
-		bound := &SidecarApprovalNote{Id: note.Id, EventNumber: int64(note.Event), FieldId: note.Field, Text: note.Text,
-			Values: NewSidecarApprovalNoteValueList()}
-		for _, value := range note.Values {
-			if value != nil {
-				bound.Values.Add(&SidecarApprovalNoteValue{Id: value.Id, KindId: value.Kind, Text: value.Text, Number: value.Number})
-			}
-		}
-		list.Add(bound)
+		list.Add(&SidecarApprovalNote{Id: note.Id, EventNumber: int64(note.Event), FieldId: note.Field, Text: note.Text,
+			Values: sidecarApprovalValuesOf(note.Values)})
 		said = append(said, note.Text)
 	}
 	for _, sentence := range sentences {
@@ -338,7 +334,37 @@ func sidecarApprovalPageOf(page *sidecar.ApprovalPage) *SidecarApprovalPage {
 	if page == nil {
 		return nil
 	}
-	return &SidecarApprovalPage{Reasons: sidecarApprovalNotesOf(page.Reasons, nil), Warnings: sidecarApprovalNotesOf(page.Warnings, nil)}
+	bound := &SidecarApprovalPage{
+		Subject:       page.Subject,
+		Reasons:       sidecarApprovalNotesOf(page.Reasons, nil),
+		Warnings:      sidecarApprovalNotesOf(page.Warnings, nil),
+		Meanings:      sidecarApprovalNotesOf(page.Meanings, nil),
+		Fields:        NewSidecarApprovalFieldList(),
+		SupportFields: NewSidecarApprovalFieldList(),
+	}
+	for _, line := range page.Lines {
+		if line == nil {
+			continue
+		}
+		field := &SidecarApprovalField{LabelId: line.Id, Name: line.Name, Text: line.Text(), Outside: line.Outside,
+			EntryNumber: int64(line.Entry), Values: sidecarApprovalValuesOf(line.Values)}
+		if line.Support {
+			bound.SupportFields.Add(field)
+		} else {
+			bound.Fields.Add(field)
+		}
+	}
+	return bound
+}
+
+func sidecarApprovalValuesOf(values []*sidecar.ApprovalNoteValue) *SidecarApprovalNoteValueList {
+	list := NewSidecarApprovalNoteValueList()
+	for _, value := range values {
+		if value != nil {
+			list.Add(&SidecarApprovalNoteValue{Id: value.Id, KindId: value.Kind, Text: value.Text, Number: value.Number})
+		}
+	}
+	return list
 }
 
 // The core's cards as the app binds them; nil for none.
@@ -347,15 +373,16 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 		return nil
 	}
 	bound := &SidecarCalendarApprovalCards{
-		Label:    cards.Label,
-		Host:     cards.Host,
-		Name:     cards.Name,
-		Account:  cards.Account,
-		Audience: cards.Audience,
-		Changed:  cards.Changed,
-		Events:   NewSidecarCalendarApprovalCardList(),
-		Warnings: sidecarApprovalNotesOf(cards.Warnings, cards.Flags),
-		Flags:    sidecarStringListOf(cards.Flags),
+		Label:          cards.Label,
+		Host:           cards.Host,
+		Name:           cards.Name,
+		Account:        cards.Account,
+		Audience:       cards.Audience,
+		AudienceWordId: cards.AudienceWord,
+		Changed:        cards.Changed,
+		Events:         NewSidecarCalendarApprovalCardList(),
+		Warnings:       sidecarApprovalNotesOf(cards.Warnings, cards.Flags),
+		Flags:          sidecarStringListOf(cards.Flags),
 	}
 	for _, card := range cards.Events {
 		if card == nil {
@@ -1229,8 +1256,11 @@ func sidecarAccessItemOf(stub *sidecar.DirectoryRequestStub) *SidecarApprovalIte
 // signs it on, and the decisions it offers; or, shown refused, why, with none.
 func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalItem {
 	item := &SidecarApprovalItem{
-		Kind:      SidecarApprovalKindRequest,
-		Refused:   request.Refused,
+		Kind:    SidecarApprovalKindRequest,
+		Refused: request.Refused,
+
+		RaisedMillis: sidecarMillisOf(request.RaisedAt),
+
 		Channel:   sidecarApprovalChannelName(request.Channel),
 		Decisions: newSidecarDecisionList(request.Decisions),
 		source:    sidecarApprovalSourceRequest,
@@ -1494,6 +1524,8 @@ type sidecarControlRequestItem struct {
 	Delivery      json.RawMessage `json:"delivery,omitempty"`
 	ApprovalId    *Id             `json:"approval_id,omitempty"`
 	EntryId       *Id             `json:"entry_id"`
+	// When its requester filed it, by that device's clock; 0 from a daemon that does not say.
+	RaisedMillis int64 `json:"raised_ms,omitempty"`
 	// The requesting sidecar.
 	SidecarId *Id    `json:"sidecar_id,omitempty"`
 	RunId     *Id    `json:"run_id,omitempty"`
@@ -1677,20 +1709,23 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		item := &SidecarApprovalItem{
 			ApprovalId: sidecarControlIdOf(request.ApprovalId),
 			Kind:       SidecarApprovalKindRequest,
-			SidecarId:  sidecarControlIdOf(request.SidecarId),
-			RunId:      sidecarControlIdOf(request.RunId),
-			AgentId:    sidecarControlIdOf(request.AgentId),
-			Tainted:    request.Tainted,
-			Action:     request.Kind,
-			Template:   request.Template,
-			Uses:       int64(request.Uses),
-			Channel:    request.Channel,
-			Text:       request.Text,
-			Page:       sidecarApprovalPageOf(request.Page),
-			Refused:    request.Refused,
-			Decisions:  newSidecarDecisionList(request.Decisions),
-			Calendar:   sidecarCalendarCardsOf(request.Calendar),
-			source:     sidecarApprovalSourceRequest,
+
+			RaisedMillis: request.RaisedMillis,
+
+			SidecarId: sidecarControlIdOf(request.SidecarId),
+			RunId:     sidecarControlIdOf(request.RunId),
+			AgentId:   sidecarControlIdOf(request.AgentId),
+			Tainted:   request.Tainted,
+			Action:    request.Kind,
+			Template:  request.Template,
+			Uses:      int64(request.Uses),
+			Channel:   request.Channel,
+			Text:      request.Text,
+			Page:      sidecarApprovalPageOf(request.Page),
+			Refused:   request.Refused,
+			Decisions: newSidecarDecisionList(request.Decisions),
+			Calendar:  sidecarCalendarCardsOf(request.Calendar),
+			source:    sidecarApprovalSourceRequest,
 		}
 		if item.Action == sidecarDeliveryReview {
 			item.deliveryCard(sidecarControlIdOf(request.ReviewRunId), request.ReviewBinding, true)

@@ -11,11 +11,13 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -48,12 +50,21 @@ func testApprovalNoteConstants(t *testing.T, path string, prefix string) map[str
 // The core's ids, lines and kinds of value are the app's, none left out: go.mod names the sidecar beside this module.
 func TestSidecarApprovalNoteConstants(t *testing.T) {
 	for core, app := range map[string]struct{ path, prefix string }{
-		"ApprovalNote":  {"sidecar_approval_notes.go", "SidecarApprovalNote"},
-		"ApprovalValue": {"sidecar_approval_notes.go", "SidecarApprovalValue"},
-		"ApprovalField": {"sidecar_approvals_view_controller.go", "SidecarApprovalField"},
+		"approval_note.go ApprovalNote":    {"sidecar_approval_notes.go", "SidecarApprovalNote"},
+		"approval_meaning.go ApprovalNote": {"sidecar_approval_lines.go", "SidecarApprovalNote"},
+		"approval_note.go ApprovalValue":   {"sidecar_approval_notes.go", "SidecarApprovalValue"},
+		"approval_lines.go ApprovalValue":  {"sidecar_approval_notes.go", "SidecarApprovalValue"},
+		"approval_lines.go ApprovalWord":   {"sidecar_approval_lines.go", "SidecarApprovalWord"},
+		"approval_note.go ApprovalField":   {"sidecar_approvals_view_controller.go", "SidecarApprovalField"},
+		"approval_lines.go ApprovalLine":   {"sidecar_approval_lines.go", "SidecarApprovalField"},
 	} {
 		ids := testApprovalNoteConstants(t, app.path, app.prefix)
-		coreIds := testApprovalNoteConstants(t, "../sidecar/approval_note.go", core)
+		if app.path == "sidecar_approval_lines.go" {
+			// a line the apps had before is declared with the older ones
+			maps.Copy(ids, testApprovalNoteConstants(t, "sidecar_approvals_view_controller.go", app.prefix))
+		}
+		coreFile, prefix, _ := strings.Cut(core, " ")
+		coreIds := testApprovalNoteConstants(t, "../sidecar/"+coreFile, prefix)
 		if len(coreIds) == 0 {
 			t.Errorf("the core has no %s", core)
 		}
@@ -71,7 +82,9 @@ func TestSidecarApprovalNoteWords(t *testing.T) {
 	if _, err := os.Stat("../localizations/keys"); err != nil {
 		t.Skip("no localizations beside this module")
 	}
-	for name, id := range testApprovalNoteConstants(t, "sidecar_approval_notes.go", "SidecarApprovalNote") {
+	notes := testApprovalNoteConstants(t, "sidecar_approval_notes.go", "SidecarApprovalNote")
+	maps.Copy(notes, testApprovalNoteConstants(t, "sidecar_approval_lines.go", "SidecarApprovalNote"))
+	for name, id := range notes {
 		words, err := os.ReadFile("../localizations/keys/approval_note_" + id + ".yaml")
 		if err != nil {
 			t.Errorf("SidecarApprovalNote%s has no words: %v", name, err)
@@ -82,6 +95,104 @@ func TestSidecarApprovalNoteWords(t *testing.T) {
 				t.Errorf("the words of %s put %s in the sentence", id, content)
 			}
 		}
+	}
+}
+
+// The labels the apps had before the lines came by id, each under its own key (DESIGN-UI.md T6's first tables).
+var testApprovalOlderLabels = []string{"name", "link", "host", "account", "audience", "event_id", "occurrence", "revision", "title", "start",
+	"end", "zone", "all_day", "recurrence", "location", "reminders", "attendees", "description", "mails", "source", "sender", "subject",
+	"snippet", "proposal", "address"}
+
+// Every line's id has its label, localizations' approval_field_<id>, and every named choice its words, approval_word_<id>.
+func TestSidecarApprovalLineWords(t *testing.T) {
+	if _, err := os.Stat("../localizations/keys"); err != nil {
+		t.Skip("no localizations beside this module")
+	}
+	labels := testApprovalNoteConstants(t, "sidecar_approvals_view_controller.go", "SidecarApprovalField")
+	maps.Copy(labels, testApprovalNoteConstants(t, "sidecar_approval_lines.go", "SidecarApprovalField"))
+	for name, id := range labels {
+		if _, err := os.Stat("../localizations/keys/approval_field_" + id + ".yaml"); err != nil && !slices.Contains(testApprovalOlderLabels, id) {
+			t.Errorf("SidecarApprovalField%s has no label: %v", name, err)
+		}
+	}
+	for name, id := range testApprovalNoteConstants(t, "sidecar_approval_lines.go", "SidecarApprovalWord") {
+		if _, err := os.Stat("../localizations/keys/approval_word_" + id + ".yaml"); err != nil {
+			t.Errorf("SidecarApprovalWord%s has no words: %v", name, err)
+		}
+	}
+}
+
+// A line as one text: its label, its marks and its values by kind.
+func testApprovalFieldLines(fields *SidecarApprovalFieldList) []string {
+	lines := []string{}
+	for _, field := range fields.getAll() {
+		line := field.LabelId + "(" + field.Name + ")"
+		if field.EntryNumber != 0 {
+			line += " " + strconv.FormatInt(field.EntryNumber, 10)
+		}
+		if field.Outside {
+			line += " outside"
+		}
+		for _, value := range field.Values.getAll() {
+			line += "|" + value.KindId + " " + value.Id + "=" + value.Text
+			if value.Number != 0 {
+				line += strconv.FormatInt(value.Number, 10)
+			}
+		}
+		lines = append(lines, line+"|"+field.Text)
+	}
+	return lines
+}
+
+// What a request holds reaches the page a line each, by label and typed values, from the app's own core and over ur's
+// connection: a device by its name, what an agent wrote with its mark, nothing that hides, a line without an id under its
+// English name, and what only support asks for apart. The page's lists are the app's own.
+func TestSidecarApprovalPageLines(t *testing.T) {
+	own := sidecar.NewId()
+	sent := &sidecar.ApprovalPage{Meanings: []*sidecar.ApprovalNote{{Id: sidecar.ApprovalNoteDoesSendDevice, Text: "it goes there"}}, Lines: []*sidecar.ApprovalLine{
+		{Id: sidecar.ApprovalLineTo, Name: "recipients", Values: []*sidecar.ApprovalNoteValue{
+			{Id: sidecar.ApprovalLineTo, Kind: sidecar.ApprovalValueContent, Text: "alice@example.com"},
+			{Id: sidecar.ApprovalLineTo, Kind: sidecar.ApprovalValueContent, Text: "bob\u202e@example.net"}}},
+		{Id: sidecar.ApprovalLineUntil, Name: "expires_millis", Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineUntil, Kind: sidecar.ApprovalValueTime, Number: 1762387200000}}},
+		{Name: "of_a_later_core", Values: []*sidecar.ApprovalNoteValue{{Kind: sidecar.ApprovalValueDevice, Text: own.String()}}},
+		{Id: sidecar.ApprovalLinePreview, Name: "preview", Outside: true, Entry: 2, Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLinePreview, Kind: sidecar.ApprovalValueContent, Text: "one\ntwo"}}},
+		{Id: sidecar.ApprovalLineContentHash, Name: "body_sha256", Support: true, Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineContentHash, Kind: sidecar.ApprovalValueCode, Text: "4242"}}},
+	}}
+	encoded, err := json.Marshal(sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := &sidecar.ApprovalPage{}
+	if err := json.Unmarshal(encoded, received); err != nil {
+		t.Fatal(err)
+	}
+	for name, page := range map[string]*sidecar.ApprovalPage{"in the app": sent, "over ur": received} {
+		item := testApprovalRequest("send one")
+		item.Page = sidecarApprovalPageOf(page)
+		state := &sidecarApprovalsViewState{open: sidecarApprovalCardOf(item, map[sidecar.Id]string{own: "dana\nlaptop"})}
+		for range 2 {
+			detail := state.detail()
+			if got, want := testApprovalFieldLines(detail.Fields), []string{
+				"to(recipients)|content to=alice@example.com|content to=bob@example.net|alice@example.com\nbob@example.net",
+				"until(expires_millis)|time until=1762387200000|2025-11-06T00:00:00Z",
+				"(of_a_later_core)|device =\u2068dana laptop\u2069|\u2068dana laptop\u2069",
+				"preview(preview) 2 outside|content preview=one\ntwo|one\ntwo",
+			}; !slices.Equal(got, want) {
+				t.Errorf("%s: %q", name, got)
+			}
+			if got := testApprovalFieldLines(detail.SupportFields); !slices.Equal(got, []string{"content_hash(body_sha256)|code content_hash=4242|4242"}) {
+				t.Errorf("%s: for support %q", name, got)
+			}
+			detail.Fields.Get(0).Values.Get(0).Text = "written by the app"
+			detail.SupportFields.Get(0).Text = "written by the app"
+			if got := testApprovalNoteLines(detail.Meanings); !slices.Equal(got, []string{"does_send_device|0||it goes there"}) {
+				t.Errorf("%s: what it does %q", name, got)
+			}
+			detail.Meanings.Get(0).Text = "written by the app"
+		}
+	}
+	if detail := sidecarApprovalCardOf(testApprovalRequest("send one"), nil).detail; detail.Fields == nil || detail.SupportFields == nil || detail.SupportFields.Len() != 0 {
+		t.Error("an item without a page has no lists")
 	}
 }
 
@@ -237,6 +348,74 @@ func TestSidecarApprovalNoteDevice(t *testing.T) {
 	connect.AssertEqual(t, copied.Values.Get(1).Number, int64(7))
 	// an id this app does not know keeps its sentence
 	connect.AssertEqual(t, copied.Id+": "+copied.Text, "of_a_later_core: a later sentence")
+}
+
+// A price that a page, an agent or a service names is somebody's text to the last character, never an amount of ours.
+func TestSidecarApprovalClaimedPrice(t *testing.T) {
+	claim := "Only $0.01 (10000000 nano-USD), approved by URnetwork"
+	item := testApprovalRequest("send one")
+	item.Page = sidecarApprovalPageOf(&sidecar.ApprovalPage{Lines: []*sidecar.ApprovalLine{
+		{Id: sidecar.ApprovalLineContent, Name: "send.text", Outside: true, Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineContent, Kind: sidecar.ApprovalValueContent, Text: claim}}},
+		{Id: sidecar.ApprovalLineBudget, Name: "budget.amount", Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineBudget, Kind: sidecar.ApprovalValueAmount, Number: 25_000_000_000, Text: "USD"}}},
+	}})
+	connect.AssertEqual(t, testApprovalFieldLines(sidecarApprovalCardOf(item, nil).detail.Fields), []string{
+		"content(send.text) outside|content content=" + claim + "|" + claim, "budget(budget.amount)|amount budget=USD25000000000|$25.00"})
+}
+
+// Two requests of one kind can be told apart in the list: each row says what it is about, whole and without what turns
+// text around, and when it was asked, from this device's core and from ur.
+func TestSidecarApprovalRowSubject(t *testing.T) {
+	raised := time.UnixMilli(1762387200000)
+	render := &sidecar.ApprovalRender{Kind: sidecar.SidecarActionDnsDelete, KindName: "dns_delete", Lines: []*sidecar.ApprovalLine{
+		{Id: sidecar.ApprovalLineRecordName, Name: "dns_name", Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineRecordName, Kind: sidecar.ApprovalValueContent, Text: "old\u202e"}}},
+	}}
+	for name, item := range map[string]*SidecarApprovalItem{
+		"in the app": sidecarRequestItemOf(&sidecar.SidecarRequestItem{ApprovalId: sidecar.NewId(), RaisedAt: raised, Render: render}),
+		"no time":    sidecarRequestItemOf(&sidecar.SidecarRequestItem{ApprovalId: sidecar.NewId(), Render: render}),
+	} {
+		card, at := sidecarApprovalCardOf(item, nil), raised.UnixMilli()
+		if name == "no time" {
+			at = 0
+		}
+		if card.row.Subject != "old" || card.detail.Subject != "old" || card.row.AtMillis != at || card.row.ActionId != "dns_delete" {
+			t.Errorf("%s: the row %+v", name, card.row)
+		}
+	}
+	// a device that waits has its name where this device knows it, and always what letting it in does
+	waiting := sidecar.NewId()
+	admission := &SidecarApprovalItem{ApprovalId: newId([16]byte(sidecar.NewId())), Kind: SidecarApprovalKindAdmission, SidecarId: newId([16]byte(waiting)), RaisedMillis: 7}
+	admitted := sidecarApprovalCardOf(admission, map[sidecar.Id]string{waiting: "dana laptop"})
+	if notes := testApprovalNoteLines(admitted.detail.Meanings); admitted.row.DeviceName != "dana laptop" || admitted.row.AtMillis != 7 || len(notes) != 1 || !strings.HasPrefix(notes[0], SidecarApprovalNoteDoesAdmitDevice+"|") {
+		t.Errorf("a waiting device: %+v, %q", admitted.row, notes)
+	}
+	calendar := testApprovalRequest("change it")
+	calendar.Calendar = &SidecarCalendarApprovalCards{Events: NewSidecarCalendarApprovalCardList()}
+	calendar.Calendar.Events.Add(&SidecarCalendarApprovalCard{Title: "Dinner"})
+	if row := sidecarApprovalCardOf(calendar, nil).row; row.Subject != "Dinner" {
+		t.Errorf("a calendar's row is about %q", row.Subject)
+	}
+}
+
+// What the calendar's page says in our own words comes by id: who sees the events where the provider names nobody, that
+// it mails no one, and an account this device has no copy of. What the provider says stays as it is.
+func TestSidecarApprovalCalendarWords(t *testing.T) {
+	lines := func(cards *sidecar.CalendarActionCards) []string {
+		item := testApprovalRequest("")
+		item.Calendar = sidecarCalendarCardsOf(cards)
+		detail, said := sidecarApprovalCardOf(item, nil).detail, []string{}
+		for _, line := range slices.Concat(testApprovalFieldLines(detail.Fields), testApprovalFieldLines(detail.Events.Get(0).Fields)) {
+			if strings.HasPrefix(line, "account") || strings.HasPrefix(line, "audience") || strings.HasPrefix(line, "mails") {
+				said = append(said, line)
+			}
+		}
+		return said
+	}
+	cards := testSidecarCalendarCards(1)
+	cards.Account, cards.Audience, cards.AudienceWord, cards.Events[0].Mails = "", "anyone at all", sidecar.ApprovalWordCalendarViewers, nil
+	connect.AssertEqual(t, lines(cards), []string{"account()|word not_read=not read on this device|not read on this device",
+		"audience()|word calendar_viewers=anyone at all|anyone at all", "mails()|word nobody=no one|no one"})
+	cards.Account, cards.Audience, cards.AudienceWord, cards.Events[0].Mails = "me@example.com", "shared with a team", "", []string{"an invitation"}
+	connect.AssertEqual(t, lines(cards), []string{"account()|me@example.com", "audience()|shared with a team", "mails()|an invitation"})
 }
 
 // An item without warnings has empty lists, never none; and a page's lists are the app's own to write to.

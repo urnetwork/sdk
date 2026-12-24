@@ -107,9 +107,21 @@ const (
 // One line of an item. A value is as its core or its writer gave it: shown,
 // never followed.
 type SidecarApprovalField struct {
-	// a SidecarApprovalField* value
+	// a SidecarApprovalField* value, one this app does not know, or "" for a
+	// line the core has no id for
 	LabelId string `json:"label_id"`
-	Text    string `json:"text"`
+	// what the line is called in English where the app has no label for LabelId
+	Name string `json:"name"`
+	// the values, each to be written as its kind is (SidecarApprovalValue*);
+	// empty for a line that is its Text alone
+	Values *SidecarApprovalNoteValueList `json:"values"`
+	// the whole line, the values in English
+	Text string `json:"text"`
+	// what an agent or somebody else wrote, which keeps the page's mark for it
+	Outside bool `json:"outside"`
+	// which entry of several the line belongs to, from 1: the second file's
+	// path; 0 where there is one
+	EntryNumber int64 `json:"entry_number"`
 	// what a change replaces: Changes says whether it does, since either can be
 	// empty
 	Before  string `json:"before"`
@@ -183,6 +195,10 @@ type SidecarApprovalRow struct {
 	ActionId string `json:"action_id"`
 	// the device it is about, "" where this device has no name for it
 	DeviceName string `json:"device_name"`
+	// what it is about in a few words: a record's name, an address, an event's
+	// title. Somebody's own words, whole, never ours: an app cuts and isolates
+	// them. "" for none
+	Subject string `json:"subject"`
 	// 0 for no time
 	AtMillis int64 `json:"at_millis"`
 	// a calendar write's events
@@ -234,7 +250,9 @@ type SidecarApprovalDetail struct {
 	DeviceName string `json:"device_name"`
 	DeviceId   string `json:"device_id"`
 	MemberId   string `json:"member_id"`
-	AtMillis   int64  `json:"at_millis"`
+	// the row's
+	Subject  string `json:"subject"`
+	AtMillis int64  `json:"at_millis"`
 	// the number to compare with the other device's, in lines of four groups; ""
 	// for none
 	SafetyNumber string `json:"safety_number"`
@@ -248,8 +266,13 @@ type SidecarApprovalDetail struct {
 	RefusedText string `json:"refused_text"`
 	// why this device takes no approval of it, shown where Approve would be;
 	// empty for none
-	Reasons *SidecarApprovalNoteList  `json:"reasons"`
-	Fields  *SidecarApprovalFieldList `json:"fields"`
+	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what approving does, a sentence each, under the request's name; empty where
+	// the name says it
+	Meanings *SidecarApprovalNoteList  `json:"meanings"`
+	Fields   *SidecarApprovalFieldList `json:"fields"`
+	// what only support asks for: ids and hashes, drawn last
+	SupportFields *SidecarApprovalFieldList `json:"support_fields"`
 	// what this device warns of, and the English of it alone
 	Warnings *SidecarApprovalNoteList   `json:"warnings"`
 	Flags    *StringList                `json:"flags"`
@@ -632,10 +655,11 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 	}
 	detail := self.open.detail
 	detail.Version = self.openVersion
-	detail.Fields = NewSidecarApprovalFieldList()
-	detail.Fields.addAll(self.open.detail.Fields.getAll()...)
+	detail.Fields = self.open.detail.Fields.copied()
+	detail.SupportFields = self.open.detail.SupportFields.copied()
 	detail.Reasons = self.open.detail.Reasons.copied()
 	detail.Warnings = self.open.detail.Warnings.copied()
+	detail.Meanings = self.open.detail.Meanings.copied()
 	detail.Events = NewSidecarApprovalEventList()
 	for _, event := range self.open.detail.Events.getAll() {
 		shown := *event

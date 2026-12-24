@@ -215,32 +215,37 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		key += sidecarApprovalIdText(item.SidecarId) + ":" + strconv.FormatInt(item.RaisedMillis, 10)
 	}
 	detail := SidecarApprovalDetail{
-		Key:          key,
-		KindId:       item.Kind,
-		ActionId:     item.Action,
-		ApprovalId:   approvalId,
-		DeviceName:   name,
-		DeviceId:     sidecarApprovalIdText(item.SidecarId),
-		MemberId:     sidecarApprovalIdText(item.MemberId),
-		AtMillis:     item.RaisedMillis,
-		SafetyNumber: sidecarSafetyNumberLines(item.SafetyNumber),
-		Text:         sidecarShownText(item.Text),
-		UseCount:     item.Uses,
-		Template:     item.Template,
-		RefusedText:  sidecarShownText(item.Refused),
-		Fields:       NewSidecarApprovalFieldList(),
-		Reasons:      NewSidecarApprovalNoteList(),
-		Warnings:     NewSidecarApprovalNoteList(),
-		Flags:        NewStringList(),
-		Events:       NewSidecarApprovalEventList(),
-		Workers:      NewSidecarApprovalWorkerList(),
-		CanApprove:   offers(SidecarDecisionApprove),
-		CanDeny:      offers(SidecarDecisionDeny),
-		CanRevoke:    offers(SidecarDecisionRevoke),
+		Key:           key,
+		KindId:        item.Kind,
+		ActionId:      item.Action,
+		ApprovalId:    approvalId,
+		DeviceName:    name,
+		DeviceId:      sidecarApprovalIdText(item.SidecarId),
+		MemberId:      sidecarApprovalIdText(item.MemberId),
+		AtMillis:      item.RaisedMillis,
+		SafetyNumber:  sidecarSafetyNumberLines(item.SafetyNumber),
+		Text:          sidecarShownText(item.Text),
+		UseCount:      item.Uses,
+		Template:      item.Template,
+		RefusedText:   sidecarShownText(item.Refused),
+		Fields:        NewSidecarApprovalFieldList(),
+		SupportFields: NewSidecarApprovalFieldList(),
+		Reasons:       NewSidecarApprovalNoteList(),
+		Warnings:      NewSidecarApprovalNoteList(),
+		Meanings:      NewSidecarApprovalNoteList(),
+		Flags:         NewStringList(),
+		Events:        NewSidecarApprovalEventList(),
+		Workers:       NewSidecarApprovalWorkerList(),
+		CanApprove:    offers(SidecarDecisionApprove),
+		CanDeny:       offers(SidecarDecisionDeny),
+		CanRevoke:     offers(SidecarDecisionRevoke),
 	}
 	if (item.Kind == SidecarApprovalKindAdmission || item.Kind == SidecarApprovalKindAdmissionAlarm) && detail.SafetyNumber == "" {
 		// a device is let in only by a number the person compared
 		detail.CanApprove = false
+	}
+	if item.Kind == SidecarApprovalKindAdmission {
+		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalAdmissionMeaning()}, nil)
 	}
 	card := &sidecarApprovalCard{proof: item}
 	if len(item.ProposalId) != 0 {
@@ -271,12 +276,16 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		// the list a revocation signs could not be shown
 		detail.CanRevoke = false
 	}
+	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
+		detail.Subject = events[0].Title
+	}
 	card.detail = detail
 	card.row = SidecarApprovalRow{
 		Key:        detail.Key,
 		KindId:     detail.KindId,
 		ActionId:   detail.ActionId,
 		DeviceName: detail.DeviceName,
+		Subject:    detail.Subject,
 		AtMillis:   detail.AtMillis,
 		EventCount: int64(detail.Events.Len()),
 		Refused:    detail.Reasons.Len() != 0,
@@ -286,10 +295,17 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 	return card
 }
 
+// Adds a line that is a named choice: its word, and its English.
+func (self *SidecarApprovalFieldList) addWord(labelId string, wordId string, text string) {
+	field := &SidecarApprovalField{LabelId: labelId, Text: text, Values: NewSidecarApprovalNoteValueList()}
+	field.Values.Add(&SidecarApprovalNoteValue{Id: wordId, KindId: SidecarApprovalValueWord, Text: text})
+	self.Add(field)
+}
+
 // A line, where it has something to say.
 func (self *SidecarApprovalFieldList) addText(labelId string, text string) {
 	if text != "" {
-		self.Add(&SidecarApprovalField{LabelId: labelId, Text: sidecarShownText(text)})
+		self.Add(&SidecarApprovalField{LabelId: labelId, Text: sidecarShownText(text), Values: NewSidecarApprovalNoteValueList()})
 	}
 }
 
@@ -336,7 +352,14 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 	self.addField(SidecarApprovalFieldLink, cards.Label)
 	self.addField(SidecarApprovalFieldHost, cards.Host)
 	self.addField(SidecarApprovalFieldAccount, cards.Account)
-	self.addField(SidecarApprovalFieldAudience, cards.Audience)
+	if cards.Account == "" {
+		self.Fields.addWord(SidecarApprovalFieldAccount, SidecarApprovalWordNotRead, "not read on this device")
+	}
+	if cards.AudienceWordId != "" {
+		self.Fields.addWord(SidecarApprovalFieldAudience, cards.AudienceWordId, cards.Audience)
+	} else {
+		self.addField(SidecarApprovalFieldAudience, cards.Audience)
+	}
 	if self.RefusedText == "" {
 		// the link moved: the item offers a denial alone
 		self.RefusedText = sidecarShownText(cards.Changed)
@@ -371,7 +394,9 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 // core gave none. A reason keeps Approve away, one this app does not know too.
 func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[sidecar.Id]string) {
 	if page != nil {
+		self.Subject = sidecarShownText(page.Subject)
 		self.Reasons = sidecarApprovalNotesShown(page.Reasons, names)
+		self.Meanings = sidecarApprovalNotesShown(page.Meanings, names)
 		for _, note := range sidecarApprovalNotesShown(page.Warnings, names).getAll() {
 			if note.EventNumber == 0 && !slices.ContainsFunc(self.Warnings.getAll(), func(held *SidecarApprovalNote) bool {
 				return held.Id == note.Id && held.Text == note.Text
@@ -379,6 +404,8 @@ func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[
 				self.Warnings.Add(note)
 			}
 		}
+		self.Fields.addShown(page.Fields, names)
+		self.SupportFields.addShown(page.SupportFields, names)
 	}
 	if self.RefusedText != "" && !slices.ContainsFunc(self.Reasons.getAll(), func(held *SidecarApprovalNote) bool {
 		return held.Text == self.RefusedText
@@ -396,15 +423,36 @@ func sidecarApprovalNotesShown(notes *SidecarApprovalNoteList, names map[sidecar
 	list := notes.copied()
 	for _, note := range list.getAll() {
 		note.Text = sidecarShownText(note.Text)
-		for _, value := range note.Values.getAll() {
-			if value.KindId == SidecarApprovalValueDevice {
-				value.Text = sidecarApprovalDeviceText(value.Text, names)
-			} else {
-				value.Text = sidecarShownText(value.Text)
-			}
-		}
+		note.Values.show(names)
 	}
 	return list
+}
+
+// Each value as a screen may draw it, a device by its name.
+func (self *SidecarApprovalNoteValueList) show(names map[sidecar.Id]string) {
+	for _, value := range self.getAll() {
+		if value.KindId == SidecarApprovalValueDevice {
+			value.Text = sidecarApprovalDeviceText(value.Text, names)
+		} else {
+			value.Text = sidecarShownText(value.Text)
+		}
+	}
+}
+
+// Adds the page's lines as they are drawn. In the English of a line a device
+// goes by its name too.
+func (self *SidecarApprovalFieldList) addShown(fields *SidecarApprovalFieldList, names map[sidecar.Id]string) {
+	for _, field := range fields.copied().getAll() {
+		text := sidecarShownText(field.Text)
+		for _, value := range field.Values.getAll() {
+			if value.KindId == SidecarApprovalValueDevice && value.Text != "" {
+				text = strings.ReplaceAll(text, value.Text, sidecarApprovalDeviceText(value.Text, names))
+			}
+		}
+		field.Values.show(names)
+		field.Name, field.Text = sidecarShownText(field.Name), text
+		self.Add(field)
+	}
 }
 
 // The most letters of a device's name that stand in a sentence.
@@ -457,6 +505,7 @@ func (self *SidecarApprovalEvent) addCard(card *SidecarCalendarApprovalCard) {
 		if held := was(before); text != "" || held != "" {
 			self.Fields.Add(&SidecarApprovalField{
 				LabelId: labelId, Text: sidecarShownText(text), Before: sidecarShownText(held), Changes: text != held,
+				Values: NewSidecarApprovalNoteValueList(),
 			})
 		}
 	}
@@ -480,6 +529,9 @@ func (self *SidecarApprovalEvent) addCard(card *SidecarCalendarApprovalCard) {
 	change(SidecarApprovalFieldAttendees, sidecarApprovalLines(card.Attendees), func(before *SidecarCalendarApprovalBefore) string { return sidecarApprovalLines(before.Attendees) })
 	change(SidecarApprovalFieldDescription, card.Description, func(before *SidecarCalendarApprovalBefore) string { return before.Description })
 	self.Fields.addText(SidecarApprovalFieldMails, sidecarApprovalLines(card.Mails))
+	if card.Mails == nil || card.Mails.Len() == 0 {
+		self.Fields.addWord(SidecarApprovalFieldMails, SidecarApprovalWordNobody, "no one")
+	}
 	self.Fields.addText(SidecarApprovalFieldSource, card.Source)
 	self.Fields.addText(SidecarApprovalFieldSender, card.SourceSender)
 	self.Fields.addText(SidecarApprovalFieldSubject, card.SourceSubject)
