@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -131,7 +132,7 @@ func main() {
 			break
 		}
 	}
-	must(err != nil && strings.Contains(err.Error(), "no space"), "the limit on files")
+	must(errors.Is(err, syscall.ENOSPC), "the limit on files")
 	check(full.Close())
 	check(os.Remove("/work/full"))
 	check(os.WriteFile("/work/after", megabyte, 0o600))
