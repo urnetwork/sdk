@@ -1585,11 +1585,15 @@ func (self *SidecarProviderKeysViewController) SetModelWindow(id string, tokenCo
 // Sets the month's limit in USD, as the person types it, such as 20 or 4.50. One
 // that is not an amount above 0 leaves the last one, and nothing is saved until
 // it is one, so that no other limit counts than the one that the field shows.
+// Whatever the text, it ends an earlier choice of no limit.
 func (self *SidecarProviderKeysViewController) SetLimit(amount string) {
 	self.choose(func(step *sidecarProviderKeyStep) {
 		nanoUsd, ok := parseSidecarUsd(amount)
 		if !ok {
 			step.limitWrong = true
+			if step.limit.NoLimit {
+				step.limit = sidecar.ProviderKeyLimitView{}
+			}
 			return
 		}
 		step.limitWrong = false
