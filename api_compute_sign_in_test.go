@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -139,9 +140,9 @@ func TestComputeApiKeepsTheSignInFromEveryOtherRefusal(t *testing.T) {
 	}
 }
 
-// The owner's sign-in reaches api's own origin alone. An answer that points elsewhere, here at another port of api's
-// host, which net/http hands the bearer and the body, ends the call: neither a compute call sent once more with the
-// sign-in nor any other call that carries it is followed there.
+// The owner's sign-in and a device's token reach api's own origin alone. An answer that points elsewhere, here at another
+// port of api's host, which net/http hands the bearer and the body, ends the call: neither a compute call sent once more
+// with the sign-in nor any other call that carries either is followed there.
 func TestComputeApiSignInFollowsNoRedirect(t *testing.T) {
 	elsewhere := &computeApiTestServer{answer: func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) }}
 	other := httptest.NewServer(elsewhere)
@@ -149,7 +150,7 @@ func TestComputeApiSignInFollowsNoRedirect(t *testing.T) {
 	networkId := NewId().String()
 	signIn, device := credentialTestNetworkJwt(t, networkId), credentialTestClientJwt(t, networkId, "device")
 	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") == "Bearer "+signIn {
+		if r.Header.Get("Authorization") == "Bearer "+signIn || !strings.HasPrefix(r.URL.Path, "/compute/") {
 			http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
 			return
 		}
@@ -184,7 +185,28 @@ func TestComputeApiSignInFollowsNoRedirect(t *testing.T) {
 			t.Errorf("%s did not reach api with the sign-in: %+v", name, seen)
 		}
 	}
+	for name, run := range map[string]func() error{
+		"a device's read": func() error {
+			_, err := api.getHttpGetRaw()(t.Context(), api.apiUrl+"/sidecar/limits", device)
+			return err
+		},
+		"a device's post": func() error {
+			_, err := api.getHttpPostRaw()(t.Context(), api.apiUrl+"/connect/control", []byte(`{}`), device)
+			return err
+		},
+		"a device's stream": func() error {
+			_, err := api.getHttpPostStreamRaw()(t.Context(), api.apiUrl+"/feedback/logs", strings.NewReader("synthetic"), device)
+			return err
+		},
+	} {
+		if err := run(); err == nil {
+			t.Errorf("%s was answered from elsewhere", name)
+		}
+		if seen := server.seen(); seen[len(seen)-1].authorization != "Bearer "+device {
+			t.Errorf("%s did not reach api with the device's token", name)
+		}
+	}
 	if seen := elsewhere.seen(); len(seen) != 0 {
-		t.Fatalf("the sign-in's calls went on to %+v", seen)
+		t.Fatalf("the calls went on to %+v", seen)
 	}
 }
