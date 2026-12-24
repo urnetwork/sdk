@@ -280,6 +280,7 @@
       "instructions.has_newer",
       "instructions.can_edit",
       "instructions.can_save",
+      "instructions.change_elsewhere",
       "is_saving",
       "failed_reason"
     ]
@@ -4966,6 +4967,7 @@
       "failed_act",
       "failed_key",
       "failed_reason",
+      "change_elsewhere",
       "list",
       "list.count",
       "list.total_count",

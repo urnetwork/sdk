@@ -152,9 +152,13 @@ type sidecarTestMemoryPage struct {
 }
 
 func newSidecarTestMemoryPage(t *testing.T, ownerCtx context.Context, memory *sidecarTestMemory) *sidecarTestMemoryPage {
+	return newSidecarTestMemoryPageOf(t, ownerCtx, memory, false)
+}
+
+func newSidecarTestMemoryPageOf(t *testing.T, ownerCtx context.Context, memory *sidecarTestMemory, readOnly bool) *sidecarTestMemoryPage {
 	member := &sidecarTestMember{}
 	self := &sidecarTestMemoryPage{
-		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, member, memory, defaultSidecarViewSettings(), defaultSidecarListSettings()),
+		SidecarMemoryViewController: newSidecarMemoryViewController(ownerCtx, member, memory, readOnly, defaultSidecarViewSettings(), defaultSidecarListSettings()),
 		t:                           t,
 		member:                      member,
 		memory:                      memory,
@@ -425,6 +429,26 @@ func TestSidecarMemorySwitch(t *testing.T) {
 
 // The page tells apart a memory that is not here, one out of reach, and one with
 // nothing in it.
+// A build that only reads the memory, as ur.io's page Worker does, asks for no change.
+func TestSidecarMemoryOnlyRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		page := newSidecarTestMemoryPageOf(t, ownerCtx, newSidecarTestMemory(3), true)
+		page.Start()
+		snapshot := page.settle()
+		if snapshot.Read.State != SidecarReadContent || snapshot.CanAct || !snapshot.ChangeElsewhere || !snapshot.Enabled || snapshot.PreferenceCount != 1 {
+			t.Fatalf("%+v", *snapshot)
+		}
+		row := page.holder.rows[2]
+		page.SetEnabled(false)
+		page.ChangePreference(row.Key, row.Version, "another")
+		page.Erase(row.Key, row.Version)
+		page.EraseAll(snapshot.Revision)
+		if snapshot = page.settle(); page.memory.version != 1 || snapshot.Act != "" || snapshot.FailedAct != "" || !snapshot.Enabled {
+			t.Fatalf("version %d, %+v", page.memory.version, *snapshot)
+		}
+	})
+}
+
 func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		memory := newSidecarTestMemory(0)

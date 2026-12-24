@@ -467,6 +467,10 @@ func (self *SidecarHarness) Close(agentId string) error {
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState = sidecar.HarnessAgentState
 
+// Whether this build's core only reads the files of a member's vault: what is remembered, the
+// person's instructions and the defaults of their agents.
+const sidecarMemberFilesReadOnly = false
+
 // The agents that are open in this device's bot or its daemon's.
 func (self *Sidecar) openAgentStates(ctx context.Context) ([]*sidecar.HarnessAgentState, error) {
 	harness := self.botHarness()

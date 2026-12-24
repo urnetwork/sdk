@@ -105,7 +105,7 @@ func sidecarMemoryAnswerOf(memory *sidecar.HarnessMemory, preferenceByteLimit in
 			MessageId:   sidecarShownText(entry.Source),
 			TimeMillis:  entry.TimeMillis,
 		}
-		if entry.Kind == SidecarMemoryPreference {
+		if entry.Kind == SidecarMemoryPreference && !sidecarMemberFilesReadOnly {
 			row.CanChange = true
 			row.TextByteLimit = max(preferenceByteLimit-len(entry.Why)-len(entry.How), 0)
 		}

@@ -73,8 +73,12 @@ type testAgentInstructionsScreen struct {
 }
 
 func openTestAgentInstructions(t *testing.T, ownerCtx context.Context, source *testAgentInstructionsSource) *testAgentInstructionsScreen {
+	return openTestAgentInstructionsOf(t, ownerCtx, source, false)
+}
+
+func openTestAgentInstructionsOf(t *testing.T, ownerCtx context.Context, source *testAgentInstructionsSource, readOnly bool) *testAgentInstructionsScreen {
 	self := &testAgentInstructionsScreen{t: t, source: source, member: &testSessionsMember{}}
-	self.SidecarAgentInstructionsViewController = newSidecarAgentInstructionsViewController(ownerCtx, source, self.member, defaultSidecarViewSettings())
+	self.SidecarAgentInstructionsViewController = newSidecarAgentInstructionsViewController(ownerCtx, source, self.member, readOnly, defaultSidecarViewSettings())
 	self.app = &sidecarTestApp[SidecarAgentInstructionsSnapshot]{
 		t:         t,
 		since:     self.GetSnapshotSince,
@@ -219,6 +223,22 @@ func TestSidecarAgentInstructionsWithNowhereToKeepThem(t *testing.T) {
 }
 
 // A word typed is one update for the app, and reads nothing.
+// A build that only reads them, as ur.io's page Worker does, writes nothing.
+func TestSidecarAgentInstructionsOnlyRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestAgentInstructionsOf(t, ownerCtx, newTestAgentInstructionsSource(), true)
+		text := screen.wrote().Instructions
+		if text.Text != " first\n" || text.CanEdit || !text.ChangeElsewhere {
+			t.Fatalf("%+v", *text)
+		}
+		screen.SetDraft("mine")
+		screen.Save(text.Revision)
+		if text = screen.wrote().Instructions; text.HasDraft || text.CanSave || text.Draft != text.Text {
+			t.Fatalf("%+v", *text)
+		}
+	})
+}
+
 func TestSidecarAgentInstructionsTypingIsCheap(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		screen := openTestAgentInstructions(t, ownerCtx, newTestAgentInstructionsSource())
