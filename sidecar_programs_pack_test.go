@@ -133,6 +133,39 @@ func TestSidecarListenersMapWaitsApart(t *testing.T) {
 	}
 }
 
+// An import reads its whole export and an export of what is left writes all of it, however large, so each takes a
+// session of its own with no bound, and the app's shared one goes on answering (HOME-6; DESIGN 5.8's RequestTimeout).
+func TestStorageImportAndLeftExportGoApart(t *testing.T) {
+	remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
+	storage := &sidecarStorageRemoteBackend{remote: remote}
+	var apart []string
+	remote.own.handle = func(ctx context.Context, method string, _ json.RawMessage, confirmed bool) (any, error) {
+		apart = append(apart, method)
+		if _, bounded := ctx.Deadline(); bounded || !confirmed {
+			t.Errorf("%s went confirmed %t, bounded %t", method, confirmed, bounded)
+		}
+		// the shared session answers while this one runs
+		if err := storage.giveUpImport(ctx); err != nil {
+			t.Errorf("another call during %s: %v", method, err)
+		}
+		if method == sidecarControlMethodStorageImport {
+			return &sidecar.DaemonStorageImportReply{Import: &sidecar.DaemonStorageImportCheck{}, Restored: sidecar.StorageRestoredWords}, nil
+		}
+		return &sidecar.DaemonStorageLeftReply{Dir: "/x/kept"}, nil
+	}
+	remote.handle = func(context.Context, string, json.RawMessage, bool) (any, error) {
+		return &sidecar.DaemonStorageImportReply{}, nil
+	}
+	restored, importErr := storage.importExport(t.Context(), "/x", nil)
+	folder, leftErr := storage.exportLeft(t.Context(), "/x")
+	if err := errors.Join(importErr, leftErr); err != nil || restored != sidecar.StorageRestoredWords || folder != "/x/kept" {
+		t.Fatalf("restored %q, wrote %q: %v", restored, folder, err)
+	}
+	if strings.Join(apart, " ") != "storage.import storage.left.export" || remote.opened != 2 || remote.closed != 2 || len(remote.taken()) != 2 {
+		t.Fatalf("apart %v, %d sessions opened, %d closed, %d calls on the shared one", apart, remote.opened, remote.closed, len(remote.taken()))
+	}
+}
+
 // A pack call that waits for the person's decision takes a session of its own, so the app's other calls go on.
 func TestProgramsPackWaitsApart(t *testing.T) {
 	remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
