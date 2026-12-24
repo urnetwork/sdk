@@ -67,7 +67,8 @@ func sidecarHarnessMemoryError(err error) error {
 	case errors.Is(err, sidecar.ErrHarnessConfigRefused), errors.Is(err, sidecar.ErrHarnessPersonOnly):
 		return &sidecarReadError{state: SidecarReadNotAllowed}
 	case errors.Is(err, sidecar.ErrHarnessConfigNoVault):
-		return &sidecarReadError{state: SidecarReadUnavailable}
+		// no vault, unless its cause says that it only waits for one
+		return &sidecarReadError{state: SidecarReadUnavailable, cause: err}
 	}
 	return err
 }

@@ -229,7 +229,11 @@ func (self *SidecarMailInbox) read(ctx context.Context) *sidecarMailInboxState {
 	if err != nil {
 		return sidecarMailInboxStateOf(nil, err)
 	}
-	return sidecarMailInboxStateOf(backend.unread(ctx))
+	unread, err := backend.unread(ctx)
+	if err != nil {
+		err = sidecarMailPartError(ctx, err)
+	}
+	return sidecarMailInboxStateOf(unread, err)
 }
 
 // Renders the same counts and refusal details for a state read and a wake.
@@ -238,7 +242,7 @@ func sidecarMailInboxStateOf(unread *sidecar.MailInboxUnread, err error) *sideca
 		Addresses: []*sidecar.MailInboxUnreadAddress{}, Burners: []*sidecar.MailInboxUnreadBurner{},
 	}}
 	unavailable := func(err error) {
-		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error()})
+		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 	if err != nil {
 		unavailable(err)

@@ -487,6 +487,26 @@ func TestProgramScheduleAFailedActIsNotRepeated(t *testing.T) {
 	})
 }
 
+// A save that failed because the storage is moving says so, with the device it waits
+// for, until the person asks again.
+func TestProgramScheduleNamesTheDeviceTheStorageWaitsFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestReviewSource()
+		source.actErr = &sidecarStorageDeviceError{err: &sidecarControlError{Reason: SidecarStorageSwitchingWaits}, name: "Studio"}
+		app := newTestReviewApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		app.review()
+		app.vc.Act(app.acceptAll().Review.Version)
+		review := app.settle().Review
+		connect.AssertEqual(t, []string{SidecarReviewStageForm, SidecarStorageSwitchingWaits, "Studio"}, []string{review.Stage, review.Problem, review.ProblemDeviceName})
+		app.review()
+		review = app.settle().Review
+		connect.AssertEqual(t, []string{SidecarReviewStageReview, "", ""}, []string{review.Stage, review.Problem, review.ProblemDeviceName})
+	})
+}
+
 // A schedule that waits for another device is asked after with the same review
 // until it is filed; a hidden sheet does not ask.
 func TestProgramScheduleWaitsForTheOtherDevice(t *testing.T) {

@@ -82,9 +82,9 @@ func sidecarConnectionsReadErr(err error) error {
 	case refusal == nil:
 		return err
 	case refusal.Refusal.Code == sidecar.DaemonConnectionCodeUnavailable, refusal.Refusal.Code == sidecar.DaemonConnectionCodeNotEnrolled:
-		return &sidecarReadError{state: SidecarReadUnavailable, id: refusal.Refusal.Code}
+		return &sidecarReadError{state: SidecarReadUnavailable, id: refusal.Refusal.Code, cause: err}
 	}
-	return &sidecarReadError{id: refusal.Refusal.Code}
+	return &sidecarReadError{id: refusal.Refusal.Code, cause: err}
 }
 
 // See sidecarConnectionsViewSource.

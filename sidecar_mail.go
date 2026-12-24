@@ -410,7 +410,24 @@ func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) 
 	}()
 }
 
-// The code of err (the file's comment): "" for none.
+// Whether err leaves it open that what was asked for was done: it was asked, and no answer came.
+func sidecarMailMayBeDone(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
+		errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
+		errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout
+}
+
+// The error of a part that a view reads, with the reason where the person's storage is moving (sidecarViewCall): a part
+// that fails fails no read, which is what the view's own call would have told of.
+func sidecarMailPartError(ctx context.Context, err error) error {
+	_, told := sidecarViewCall(ctx, func(context.Context) (struct{}, error) { return struct{}{}, err })
+	return told
+}
+
+// The code of err (the file's comment): "" for none. That the logins or their storage can't be used now
+// (sidecarVaultWaiting) comes before a code that says no more than that it failed, except where it may have been done.
 func sidecarMailCodeOf(err error) string {
 	var notLanded *sidecarMailNotLandedError
 	var refusal *sidecarControlError
@@ -428,6 +445,8 @@ func sidecarMailCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
+	case !sidecarMailMayBeDone(err) && sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case errors.Is(err, sidecar.ErrEvsHolderOffline):
 		// the paired receiver is away: an act, or a read this device did not keep, never queued
 		return sidecarMailCodeHolderOffline

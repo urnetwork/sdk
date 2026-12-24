@@ -310,6 +310,8 @@ type sidecarMailBookUnavailable struct {
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
+	// what Code and Message were made of, which is in no JSON
+	err error
 }
 
 // One vault entry for Entry and PutEntry, with its password and notes where the app holds the vault itself. ur daemon
@@ -496,7 +498,8 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	}
 	state := emptyState()
 	unavailable := func(part string, err error) {
-		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error()})
+		err = sidecarMailPartError(ctx, err)
+		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 
 	place, err := sidecarMailPlaceOf(ctx, backend)

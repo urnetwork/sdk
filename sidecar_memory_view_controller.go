@@ -43,6 +43,7 @@ const (
 
 // Why an act was not done (SidecarMemorySnapshot.FailedReason).
 const (
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
 	SidecarMemoryFailed  = "failed"
 	SidecarMemoryOffline = "offline"
 	// what was shown is not what is remembered now, which the rows show
@@ -546,6 +547,8 @@ func sidecarMemoryFailedReason(err error) string {
 	switch {
 	case errors.Is(err, errSidecarMemoryChanged):
 		return SidecarMemoryChanged
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarMemoryOffline
 	case errors.Is(err, errSidecarViewLeft), errors.As(err, &readError) && readError.state == SidecarReadNotAllowed:
