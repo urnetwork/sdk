@@ -41,6 +41,12 @@ func (self pageControllerListener) ConnectionsViewChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
+func (self pageControllerListener) GoAppChanged() { self() }
+
+func (self pageControllerListener) GoAppLogChanged() { self() }
+
+func (self pageControllerListener) GoAppsChanged() { self() }
+
 func (self pageControllerListener) HarnessesChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
@@ -947,6 +953,175 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.OpenDisclosure(args.text("disclosure_id"))
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"goApp": {
+		params: pageControllerParams{{"key", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"addModules":     nil,
+			"allowTools":     {{"byte_count", pageControllerArgInteger}},
+			"answer":         {{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"access_id", pageControllerArgText}},
+			"build":          nil,
+			"cancelBuild":    nil,
+			"cancelRun":      nil,
+			"confirmRun":     {{"digest", pageControllerArgText}},
+			"dismissError":   nil,
+			"dismissTools":   nil,
+			"findFaults":     {{"search", pageControllerArgText}, {"path", pageControllerArgText}, {"filtered", pageControllerArgBool}},
+			"keepPermission": {{"permission_key", pageControllerArgText}, {"kept", pageControllerArgBool}},
+			"keepRunning":    {{"device_id", pageControllerArgText}},
+			"loadMoreFaults": nil,
+			"openChange":     {{"path", pageControllerArgText}, {"open", pageControllerArgBool}},
+			"publish":        {{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}},
+			"refresh":        nil,
+			"run":            nil,
+			"setDayBudget":   {{"usd", pageControllerArgText}},
+			"setPublish":     {{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}},
+			"stopGoApp":      {{"device_id", pageControllerArgText}},
+			"withdraw":       {{"permission_key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGoAppViewController(nil, args.text("key"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addModules":
+						controller.AddModules()
+					case "allowTools":
+						controller.AllowTools(args.integer("byte_count"))
+					case "answer":
+						controller.Answer(args.text("question_key"), args.text("digest"), args.text("access_id"))
+					case "build":
+						controller.Build()
+					case "cancelBuild":
+						controller.CancelBuild()
+					case "cancelRun":
+						controller.CancelRun()
+					case "confirmRun":
+						controller.ConfirmRun(args.text("digest"))
+					case "dismissError":
+						controller.DismissError()
+					case "dismissTools":
+						controller.DismissTools()
+					case "findFaults":
+						controller.FindFaults(args.text("search"), args.text("path"), args.bool("filtered"))
+					case "keepPermission":
+						controller.KeepPermission(args.text("permission_key"), args.bool("kept"))
+					case "keepRunning":
+						controller.KeepRunning(args.text("device_id"))
+					case "loadMoreFaults":
+						controller.LoadMoreFaults()
+					case "openChange":
+						controller.OpenChange(args.text("path"), args.bool("open"))
+					case "publish":
+						controller.Publish(args.text("question_key"), args.text("digest"), args.text("audience_id"), args.integer("duration_millis"))
+					case "refresh":
+						controller.Refresh()
+					case "run":
+						controller.Run()
+					case "setDayBudget":
+						controller.SetDayBudget(args.text("usd"))
+					case "setPublish":
+						controller.SetPublish(args.text("question_key"), args.text("digest"), args.text("audience_id"), args.integer("duration_millis"))
+					case "stopGoApp":
+						controller.StopGoApp(args.text("device_id"))
+					case "withdraw":
+						controller.Withdraw(args.text("permission_key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"goAppLog": {
+		params: pageControllerParams{{"key", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"loadNewer":   nil,
+			"loadOlder":   nil,
+			"openNewest":  nil,
+			"refresh":     nil,
+			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+			"setDevice":   {{"device_id", pageControllerArgText}},
+			"setSearch":   {{"search", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGoAppLogViewController(nil, args.text("key"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "openNewest":
+						controller.OpenNewest()
+					case "refresh":
+						controller.Refresh()
+					case "setAtNewest":
+						controller.SetAtNewest(args.bool("at_newest"))
+					case "setDevice":
+						controller.SetDevice(args.text("device_id"))
+					case "setSearch":
+						controller.SetSearch(args.text("search"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"goApps": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"dismissMake": nil,
+			"loadOlder":   nil,
+			"makeGoApp":   {{"name", pageControllerArgText}},
+			"refresh":     nil,
+			"setSearch":   {{"search", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGoAppsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismissMake":
+						controller.DismissMake()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "makeGoApp":
+						controller.MakeGoApp(args.text("name"))
+					case "refresh":
+						controller.Refresh()
+					case "setSearch":
+						controller.SetSearch(args.text("search"))
 					}
 					return nil, nil
 				},
