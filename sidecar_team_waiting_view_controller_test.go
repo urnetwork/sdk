@@ -288,6 +288,74 @@ func TestSidecarTeamWaitingRows(t *testing.T) {
 	})
 }
 
+// An invited person's request says whom it lets in and as what, as this device
+// kept the invite, and what was compared is that too. One that cannot be let in
+// says why, and is not taken for one that was signed.
+func TestSidecarTeamWaitingInvitedPerson(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		invited := func(i int) sidecarTeamAdmission {
+			admission := testTeamAdmission(i)
+			admission.mine, admission.memberId = false, testTeamOtherId
+			admission.inviteId, admission.inviteEmail = fmt.Sprintf("invite-%d", i), "priya@team-test.example"
+			admission.inviteRole, admission.inviteGives, admission.inviteExpireMillis = SidecarTeamRoleAdmin, SidecarTeamRoleMember, 5000
+			return admission
+		}
+		stranger := testTeamAdmission(2)
+		stranger.mine, stranger.approvable, stranger.refusal = false, false, SidecarAdmissionProof
+		source := newTestTeamWaitingSource(invited(1), stranger)
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		if want := "2:" + SidecarAdmissionProof + " 1"; view.shown() != want {
+			t.Fatalf("shows %s, want %s", view.shown(), want)
+		}
+		if row := view.row(1); !row.Invited || row.InvitedEmail != "priya@team-test.example" || row.InvitedRoleId != SidecarTeamRoleAdmin ||
+			row.GivesRoleId != SidecarTeamRoleMember || row.InTeam || row.InviteExpireMillis != 5000 {
+			t.Fatalf("an invited person: %+v", row)
+		}
+		if row := view.row(2); row.Invited {
+			t.Fatalf("a stranger: %+v", row)
+		}
+		request := view.request(2)
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if request := view.GetSnapshot().Request; request.CanApprove || len(source.approved) != 0 {
+			t.Fatalf("a stranger: %s", sidecarTestJson(t, request))
+		}
+
+		// another role than the one that was compared is compared again
+		request = view.request(1)
+		if !request.CanApprove {
+			t.Fatalf("compared: %s", sidecarTestJson(t, request))
+		}
+		changed := invited(1)
+		changed.inviteGives = SidecarTeamRoleAuditor
+		source.say(changed, stranger)
+		sidecarViewSettle()
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if len(source.approved) != 0 {
+			t.Fatalf("approved %v as another role than was compared", source.approved)
+		}
+		request = view.request(1)
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.ApprovedId != SidecarTeamApprovedInvited || len(source.approved) != 1 {
+			t.Fatalf("approved %v, and says %q", source.approved, snapshot.ApprovedId)
+		}
+
+		// what may be missing from the list is said
+		if snapshot := view.GetSnapshot(); snapshot.InvitedErrorId != "" {
+			t.Fatalf("the requests were read: %q", snapshot.InvitedErrorId)
+		}
+		source.move(func(facts *sidecarTeamFacts) {
+			facts.unread = map[string]*sidecarTeamError{sidecarTeamViewJoins: {code: SidecarTeamErrorUnavailable}}
+		}, false)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.InvitedErrorId != SidecarTeamErrorUnavailable {
+			t.Fatalf("the requests were not read: %q", snapshot.InvitedErrorId)
+		}
+	})
+}
+
 // A device is approved once, and only in the request that is open.
 func TestSidecarTeamWaitingApprovesWhatIsOpen(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

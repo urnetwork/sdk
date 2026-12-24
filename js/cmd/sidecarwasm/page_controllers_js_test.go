@@ -495,18 +495,23 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 	}
 }
 
-// What starts a network, and the recovery words, are the frame's alone, and only the set-up opens before the admission.
+// What starts a network, and the recovery words, shown or typed, are the frame's alone, and only the set-up and a restore
+// from an export open before the admission.
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
+	early := map[string][2][]string{
+		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
+		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
+	}
 	for name, opener := range pageControllerOpeners {
 		frame := slices.Sorted(maps.Keys(opener.frame))
-		if name != "setUp" {
+		want, opensEarly := early[name]
+		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
+		if !opensEarly {
 			connect.AssertEqual(t, len(frame), 0)
-			connect.AssertEqual(t, opener.beforeAdmission, false)
 			continue
 		}
-		connect.AssertEqual(t, opener.beforeAdmission, true)
-		connect.AssertEqual(t, frame, []string{"later", "setUp", "words", "wroteDown"})
-		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), []string{"createCode", "setOffline"})
+		connect.AssertEqual(t, frame, want[0])
+		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), want[1])
 	}
 }
 

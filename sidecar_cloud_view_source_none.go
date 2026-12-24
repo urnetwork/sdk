@@ -25,12 +25,15 @@ func (self sidecarCloudNoSource) reading(ctx context.Context) (*sidecarCloudSetu
 	return nil, errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) signsIn() bool {
-	return false
+func (self sidecarCloudNoSource) signInCloudIds() []string {
+	return nil
 }
 
-func (self sidecarCloudNoSource) signIn(ctx context.Context) (*sidecarCloudSignIn, error) {
+func (self sidecarCloudNoSource) signIn(ctx context.Context, paged func(open func() bool, opened bool)) (*sidecarCloudSignIn, error) {
 	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarCloudNoSource) leaveSignIn(signInId string) {
 }
 
 func (self sidecarCloudNoSource) pickProject(ctx context.Context, signInId string, projectId string) (string, error) {
@@ -69,7 +72,7 @@ func (self sidecarCloudNoSource) machine(ctx context.Context, key string) (*Side
 	return nil, errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) signInTo(ctx context.Context, key string) error {
+func (self sidecarCloudNoSource) signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error {
 	return errSidecarViewUnavailable
 }
 

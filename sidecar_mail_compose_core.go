@@ -35,7 +35,7 @@ func sidecarDraftOf(draft *sidecarDeskDraft) *SidecarDraft {
 	}
 	return &SidecarDraft{
 		From: draft.from, To: list(draft.to), Cc: list(draft.cc), Bcc: list(draft.bcc), Subject: draft.subject, Body: draft.text,
-		InReplyTo: draft.inReplyTo, References: list(draft.references), key: draft.key, files: draft.files,
+		InReplyTo: draft.inReplyTo, References: list(draft.references), ReplySubject: draft.replySubject, key: draft.key, files: draft.files,
 	}
 }
 
@@ -109,15 +109,19 @@ func (self *sidecarMailOwnerSource) readOutcomes(ctx context.Context, sendId str
 		if result == nil {
 			return nil, errSidecarMailSendEmpty
 		}
-		outcomes := []*sidecarDeskOutcome{}
-		for _, domain := range sidecarSendResultDomainsOf(result, time.Now()).getAll() {
-			outcomes = append(outcomes, &sidecarDeskOutcome{
-				domain: strings.ToLower(domain.Domain), outcome: domain.Outcome, byteCount: domain.ByteCount, capByteCount: domain.CapByteCount,
-				retryAtMillis: domain.RetryAtMillis, replyCode: int(domain.ReplyCode), readable: domain.TlsLabel != "",
-			})
-		}
-		return outcomes, nil
+		return sidecarDeskOutcomesOf(result), nil
 	})
+}
+
+func sidecarDeskOutcomesOf(result *sidecar.SmtpSendResult) []*sidecarDeskOutcome {
+	outcomes := []*sidecarDeskOutcome{}
+	for _, domain := range sidecarSendResultDomainsOf(result, time.Now()).getAll() {
+		outcomes = append(outcomes, &sidecarDeskOutcome{
+			domain: strings.ToLower(domain.Domain), outcome: domain.Outcome, byteCount: domain.ByteCount, capByteCount: domain.CapByteCount,
+			retryAtMillis: domain.RetryAtMillis, replyCode: int(domain.ReplyCode), readable: domain.TlsLabel != "",
+		})
+	}
+	return outcomes
 }
 
 // See sidecarMailOutboxSource.

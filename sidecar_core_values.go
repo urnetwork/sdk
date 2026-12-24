@@ -48,6 +48,9 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		Migration:       state.Migration,
 		Paired:          state.Paired,
 		PairingPending:  state.PairingPending,
+		Switching:       state.Switching,
+		SwitchingWaits:  state.SwitchingWaits,
+		FinishingWrites: state.FinishingWrites,
 	}
 	return storage.boundStatus()
 }

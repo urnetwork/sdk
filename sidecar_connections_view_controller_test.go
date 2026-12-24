@@ -32,6 +32,8 @@ type testConnectionsSource struct {
 	person   chan struct{}
 	planErr  error
 	then     func()
+	// opens the page of a sign-in that has one, nil for a source with none
+	open func() bool
 }
 
 func (self *testConnectionsSource) set(change func()) {
@@ -83,6 +85,11 @@ func (self *testConnectionsSource) end(ctx context.Context, act string) (ended *
 }
 
 func (self *testConnectionsSource) signIn(ctx context.Context, ask *sidecarSignInAsk) (*sidecarConnectionEnd, error) {
+	var open func() bool
+	self.set(func() { open = self.open })
+	if open != nil {
+		ask.paged(open, open())
+	}
 	return self.end(ctx, strings.TrimSpace(fmt.Sprintf("%s %s%s %s", ask.actId, ask.serviceId, ask.key, strings.Join(ask.featureIds, " "))))
 }
 
@@ -282,6 +289,57 @@ func TestSidecarConnectionsSignInOutlivesThePage(t *testing.T) {
 		page.settled()
 		page.source.person <- struct{}{}
 		connect.AssertEqual(t, page.settled().NoticeId, "")
+	})
+}
+
+// The page of a sign-in through ur can be opened again while it runs, as the same
+// sign-in, and never after it ended.
+func TestSidecarConnectionsOpenThePageAgain(t *testing.T) {
+	testConnectionsPageShown(t, func(t *testing.T, page *testConnectionsPage) {
+		opened, opens := 0, false
+		page.source.person = make(chan struct{})
+		page.source.open = func() (ok bool) {
+			page.source.set(func() {
+				opened += 1
+				ok = opens
+			})
+			return
+		}
+		openedCount := func() (count int) {
+			page.source.set(func() { count = opened })
+			return
+		}
+		page.OpenSignInPageAgain()
+		connect.AssertEqual(t, openedCount(), 0)
+		page.UseHere("desk")
+		connect.AssertEqual(t, page.settled().SignInPageId, SidecarSignInPageNotOpened)
+		page.source.set(func() { opens = true })
+		page.OpenSignInPageAgain()
+		connect.AssertEqual(t, page.settled().SignInPageId, SidecarSignInPageOpened)
+		connect.AssertEqual(t, openedCount(), 2)
+		connect.AssertEqual(t, len(page.source.acts), 1)
+		page.source.person <- struct{}{}
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNone)
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarConnectionNoticeConnected)
+		page.OpenSignInPageAgain()
+		page.settled()
+		connect.AssertEqual(t, openedCount(), 2)
+
+		// each end has an id of its own, and leaves no page to open
+		page.source.ended = &sidecarConnectionEnd{refusalId: SidecarConnectionErrorReplaced}
+		page.UseHere("desk")
+		page.settled()
+		page.source.person <- struct{}{}
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarConnectionErrorReplaced)
+		connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNone)
+		page.UseHere("desk")
+		page.settled()
+		page.CancelSignIn()
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNone)
+		connect.AssertEqual(t, snapshot.NoticeId, "")
 	})
 }
 

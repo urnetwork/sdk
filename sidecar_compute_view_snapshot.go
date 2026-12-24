@@ -47,6 +47,10 @@ type SidecarComputeViewSnapshot struct {
 	StorageTargetNanoUsd int64                         `json:"storage_target_nano_usd"`
 	StorageByteCount     int64                         `json:"storage_byte_count"`
 	StorageFunded        bool                          `json:"storage_funded"`
+	// Nothing new can be uploaded until compute is added: it was read, and what is
+	// kept isn't paid for. False when the balance could not be read, where
+	// StorageFunded is false as well and says nothing.
+	StoragePaused bool `json:"storage_paused"`
 
 	// The read of the plan, and the plan in force.
 	PlanRead    *SidecarReadState `json:"plan_read"`
@@ -273,6 +277,7 @@ func (self *sidecarComputeViewState) addAccount(snapshot *SidecarComputeViewSnap
 		snapshot.StorageTargetNanoUsd = storage.targetNanoUsd
 		snapshot.StorageByteCount = storage.byteCount
 		snapshot.StorageFunded = storage.funded
+		snapshot.StoragePaused = 0 < storage.byteCount && !storage.funded
 	}
 	for _, reserve := range account.reserves {
 		if !reserve.open {

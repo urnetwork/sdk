@@ -200,6 +200,16 @@
       "approvals.detail.reasons.values.text",
       "approvals.detail.reasons.values.number",
       "approvals.detail.reasons.text",
+      "approvals.detail.instead",
+      "approvals.detail.instead.id",
+      "approvals.detail.instead.event_number",
+      "approvals.detail.instead.field_id",
+      "approvals.detail.instead.values",
+      "approvals.detail.instead.values.id",
+      "approvals.detail.instead.values.kind_id",
+      "approvals.detail.instead.values.text",
+      "approvals.detail.instead.values.number",
+      "approvals.detail.instead.text",
       "approvals.detail.meanings",
       "approvals.detail.meanings.id",
       "approvals.detail.meanings.event_number",
@@ -282,7 +292,6 @@
       "approvals.detail.workers.device_id",
       "approvals.detail.workers.member_id",
       "approvals.detail.workers.admitted_at_millis",
-      "approvals.detail.workers.changed_at_millis",
       "approvals.detail.workers.signature_count",
       "approvals.detail.asks_presence",
       "approvals.detail.asks_compare",
@@ -297,6 +306,8 @@
       "approvals.deciding_id",
       "approvals.outcome_id",
       "approvals.outcome_text",
+      "approvals.outcome_support_text",
+      "approvals.outcome_reason_id",
       "approvals.outcome_presence_id",
       "waiting_count",
       "decidable_count"
@@ -1163,6 +1174,16 @@
       "detail.reasons.values.text",
       "detail.reasons.values.number",
       "detail.reasons.text",
+      "detail.instead",
+      "detail.instead.id",
+      "detail.instead.event_number",
+      "detail.instead.field_id",
+      "detail.instead.values",
+      "detail.instead.values.id",
+      "detail.instead.values.kind_id",
+      "detail.instead.values.text",
+      "detail.instead.values.number",
+      "detail.instead.text",
       "detail.meanings",
       "detail.meanings.id",
       "detail.meanings.event_number",
@@ -1245,7 +1266,6 @@
       "detail.workers.device_id",
       "detail.workers.member_id",
       "detail.workers.admitted_at_millis",
-      "detail.workers.changed_at_millis",
       "detail.workers.signature_count",
       "detail.asks_presence",
       "detail.asks_compare",
@@ -1258,6 +1278,8 @@
       "deciding_id",
       "outcome_id",
       "outcome_text",
+      "outcome_support_text",
+      "outcome_reason_id",
       "outcome_presence_id"
     ]
   },
@@ -2283,6 +2305,7 @@
       "url",
       "expires_millis",
       "can_edit_rules",
+      "rules_reason_id",
       "fixed_id",
       "sign_in_on",
       "audience_id",
@@ -2854,6 +2877,105 @@
       "detail.acknowledged_at_millis",
       "detail.acknowledged_device_name",
       "notice_id"
+    ]
+  },
+  "git": {
+    "params": [],
+    "actions": {
+      "cancelAsk": {
+        "params": []
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "off_id",
+      "can_change",
+      "person",
+      "person.name",
+      "person.email",
+      "suggested",
+      "suggested.name",
+      "suggested.email",
+      "address_id",
+      "ask_person_id",
+      "keys",
+      "keys.key",
+      "keys.name",
+      "keys.unread",
+      "keys.public_line",
+      "keys.fingerprint",
+      "keys.fingerprint.type_name",
+      "keys.fingerprint.text",
+      "keys.brought",
+      "keys.saved_at_millis",
+      "keys.here",
+      "keys.former_device_names",
+      "keys.repository_names",
+      "keys.host_names",
+      "hosts",
+      "hosts.name",
+      "hosts.known",
+      "hosts.keys_page_url",
+      "hosts.fingerprints",
+      "hosts.fingerprints.type_name",
+      "hosts.fingerprints.text",
+      "hosts.confirmed_at_millis",
+      "hosts.needs_own_connection",
+      "hosts.own_connection",
+      "hosts.repository_names",
+      "repositories",
+      "repositories.name",
+      "repositories.address",
+      "repositories.host_name",
+      "repositories.key_key",
+      "repositories.key_name",
+      "repositories.allowed_at_millis",
+      "repositories.blocked_id",
+      "unread_count",
+      "act_id",
+      "act_key",
+      "ask",
+      "ask.id",
+      "ask.host_name",
+      "ask.repository_name",
+      "ask.fingerprint",
+      "ask.fingerprint.type_name",
+      "ask.fingerprint.text",
+      "notice_id",
+      "notice_name",
+      "notice_host_name",
+      "refusal_id",
+      "notice_fingerprint",
+      "notice_fingerprint.type_name",
+      "notice_fingerprint.text",
+      "new_key",
+      "new_key.key",
+      "new_key.name",
+      "new_key.unread",
+      "new_key.public_line",
+      "new_key.fingerprint",
+      "new_key.fingerprint.type_name",
+      "new_key.fingerprint.text",
+      "new_key.brought",
+      "new_key.saved_at_millis",
+      "new_key.here",
+      "new_key.former_device_names",
+      "new_key.repository_names",
+      "new_key.host_names"
     ]
   },
   "harnessThread": {
@@ -4309,6 +4431,9 @@
   "mailCompose": {
     "params": [],
     "actions": {
+      "cancelSend": {
+        "params": []
+      },
       "checkAgain": {
         "params": []
       },
@@ -4514,6 +4639,7 @@
       "too_many",
       "recipient_max_count",
       "text_full",
+      "needs_computer",
       "lines",
       "lines.domain",
       "lines.kind",
@@ -4589,7 +4715,11 @@
       "sent.domains.reply_code",
       "sent.domains.readable",
       "sent.inside",
-      "sent.inside_delivered"
+      "sent.inside_delivered",
+      "sent.can_cancel",
+      "sent.cancelling",
+      "sent.cancel_error_id",
+      "sent.can_remove"
     ]
   },
   "mailGroup": {
@@ -5307,6 +5437,14 @@
   "mailOutbox": {
     "params": [],
     "actions": {
+      "cancel": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "remove": {
         "params": [
           {
@@ -5341,7 +5479,46 @@
       "rows.recipients",
       "rows.recipient_count",
       "rows.subject",
-      "rows.can_remove"
+      "rows.can_remove",
+      "rows.can_cancel",
+      "rows.cancelling",
+      "rows.cancel_error_id"
+    ]
+  },
+  "mailReceiving": {
+    "params": [],
+    "actions": {
+      "ask": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "stopReceiving": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "state_id",
+      "can_ask",
+      "can_stop",
+      "approval_id",
+      "ends_at_millis",
+      "address",
+      "address_count",
+      "receiver_name",
+      "device_id",
+      "away_id",
+      "error_id"
     ]
   },
   "mailSearch": {
@@ -6912,6 +7089,14 @@
   "otherDevices": {
     "params": [],
     "actions": {
+      "answer": {
+        "params": [
+          {
+            "name": "reason_id",
+            "kind": "text"
+          }
+        ]
+      },
       "back": {
         "params": []
       },
@@ -6941,14 +7126,6 @@
       "preview": {
         "params": [
           {
-            "name": "reason_id",
-            "kind": "text"
-          },
-          {
-            "name": "held_at_millis",
-            "kind": "integer"
-          },
-          {
             "name": "since_n",
             "kind": "integer"
           }
@@ -6964,6 +7141,14 @@
         "params": [
           {
             "name": "revocation_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setHeldAt": {
+        "params": [
+          {
+            "name": "held_at_millis",
             "kind": "integer"
           }
         ]
@@ -7011,15 +7196,16 @@
       "rows.read_only",
       "rows.ephemeral",
       "rows.admitted_at_millis",
-      "rows.changed_at_millis",
       "rows.can_revoke",
       "revocation",
       "revocation.version",
       "revocation.device_key",
       "revocation.device_name",
       "revocation.step_id",
+      "revocation.removed",
       "revocation.reason_id",
       "revocation.held_at_millis",
+      "revocation.can_preview",
       "revocation.since_n",
       "revocation.since_at_millis",
       "revocation.list",
@@ -7055,6 +7241,7 @@
       "revocation.can_revoke",
       "revocation.refusal_id",
       "revocation.refusal_text",
+      "revocation.another_can_revoke",
       "outcome_id",
       "outcome_name"
     ],
@@ -11451,6 +11638,8 @@
       "offline",
       "has_words",
       "code_only",
+      "replaces",
+      "can_create_code",
       "own_store",
       "starter_name",
       "starter_sidecar_id"
@@ -12736,6 +12925,69 @@
       "repositories.answer.repository.made_at_millis",
       "repositories.answer.repository.unfinished",
       "repositories.answer.repository.device_name"
+    ]
+  },
+  "storageRestore": {
+    "params": [],
+    "actions": {
+      "check": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "frame": {
+      "goOn": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      },
+      "restore": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "state_id",
+      "export",
+      "export.time_millis",
+      "export.devices",
+      "export.devices.sidecar_id",
+      "export.devices.admitted_millis",
+      "export.devices.ephemeral",
+      "export.devices.tagged",
+      "export.member_count",
+      "export.has_code",
+      "export.admits_at_millis",
+      "export.lapses_at_millis",
+      "admits_at_millis",
+      "lapses_at_millis",
+      "act_id",
+      "error_id",
+      "error_act_id"
     ]
   },
   "support": {
@@ -14997,6 +15249,52 @@
       "receipt.parked",
       "receipt.finding_count",
       "receipt.waits"
+    ]
+  },
+  "waiting": {
+    "params": [],
+    "actions": {
+      "lookAgain": {
+        "params": []
+      },
+      "setOffline": {
+        "params": [
+          {
+            "name": "offline",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "frame": {
+      "enterWords": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "by_id",
+      "code_id",
+      "error_id",
+      "code_word_position",
+      "offline",
+      "safety_number",
+      "ur_command",
+      "can_enter_code",
+      "can_look_again",
+      "looking",
+      "code_wait_hours",
+      "code_needs_admin",
+      "codes_used",
+      "code_at_millis",
+      "code_until_millis"
     ]
   }
 }

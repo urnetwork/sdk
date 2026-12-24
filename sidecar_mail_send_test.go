@@ -477,7 +477,7 @@ func TestSendCopyNamesNoIndexer(t *testing.T) {
 		}
 	}
 	result := &sidecar.SmtpSendResult{}
-	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeFailed+1; kind += 1 {
+	for kind := sidecar.SmtpOutcomeUnspecified; kind <= sidecar.SmtpOutcomeCancelled+1; kind += 1 {
 		for _, level := range []sidecar.SmtpTlsLevel{sidecar.SmtpTlsLevelUnreached, sidecar.SmtpTlsLevelDane, sidecar.SmtpTlsLevelUnauthenticated} {
 			result.Domains = append(result.Domains, &sidecar.SmtpDomainOutcome{
 				Domain: "plain.example", Mode: sidecar.SmtpModeData, ByteCount: testSendByteCount, CapByteCount: testSendCapByteCount,
@@ -758,12 +758,12 @@ func TestSendCoreBackendTakesTheDraftWhole(t *testing.T) {
 	draft.To.Add("a@chunking.example")
 	draft.To.Add("b@plain.example")
 	draft.Bcc.Add("c@hidden.example")
-	draft.InReplyTo, draft.References = "b@x.example", NewStringList()
+	draft.InReplyTo, draft.References, draft.ReplySubject = "b@x.example", NewStringList(), "Dinner"
 	draft.References.Add("a@x.example")
 	args := sidecarMailSendArgsOf(draft)
 	if args.From != draft.From || !slices.Equal(args.To, []string{"a@chunking.example", "b@plain.example"}) || args.Cc != nil ||
 		!slices.Equal(args.Bcc, []string{"c@hidden.example"}) || args.Subject != "Plans" || args.Text != "Dinner at eight." || args.Action.RunId != nil ||
-		args.InReplyTo != "b@x.example" || !slices.Equal(args.References, []string{"a@x.example"}) {
+		args.InReplyTo != "b@x.example" || args.ReplySubject != "Dinner" || !slices.Equal(args.References, []string{"a@x.example"}) {
 		t.Errorf("the core takes %+v", args)
 	}
 }
@@ -870,6 +870,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemons := range map[string]string{
 		sidecarControlMethodMailCheckSend:  sidecar.DaemonMethodMailCheckSend,
 		sidecarControlMethodMailSendResult: sidecar.DaemonMethodMailSendResult,
+		sidecarControlMethodMailCancelSend: sidecar.DaemonMethodMailCancelSend,
 		sidecarControlMethodMailSend:       sidecar.DaemonMethodMailSend,
 	} {
 		if own != daemons {
@@ -962,7 +963,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	draft.To.Add("a@x.example")
 	draft.Cc.Add("b@y.example")
 	draft.Bcc.Add("c@z.example")
-	draft.InReplyTo, draft.References = "b@x.example", NewStringList()
+	draft.InReplyTo, draft.References, draft.ReplySubject = "b@x.example", NewStringList(), "Dinner"
 	draft.References.Add("a@x.example")
 	encoded, err := json.Marshal(sidecarControlMailDraftOf("a-network", draft))
 	if err != nil {
@@ -977,7 +978,7 @@ func TestMailSendControlWireMatchesTheDaemon(t *testing.T) {
 	if daemonDraft.Network != "a-network" || daemonDraft.From != draft.From || !slices.Equal(daemonDraft.To, []string{"a@x.example"}) ||
 		!slices.Equal(daemonDraft.Cc, []string{"b@y.example"}) || !slices.Equal(daemonDraft.Bcc, []string{"c@z.example"}) ||
 		daemonDraft.Subject != draft.Subject || daemonDraft.Text != draft.Body ||
-		daemonDraft.InReplyTo != "b@x.example" || !slices.Equal(daemonDraft.References, []string{"a@x.example"}) {
+		daemonDraft.InReplyTo != "b@x.example" || daemonDraft.ReplySubject != "Dinner" || !slices.Equal(daemonDraft.References, []string{"a@x.example"}) {
 		t.Errorf("the draft reached the daemon as %+v", daemonDraft)
 	}
 	if bare, err := json.Marshal(sidecarControlMailDraftOf("", &SidecarDraft{From: "ann@acme.root.example"})); err != nil || string(bare) != `{"from":"ann@acme.root.example"}` {
@@ -1044,6 +1045,8 @@ func startTestMailSendDaemon(t *testing.T, socketPath string, core *sidecar.Side
 		Local:          sidecar.DefaultSidecarSettings().LocalSettings,
 		Version:        testRemoteDaemonVersion,
 		Log:            sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)

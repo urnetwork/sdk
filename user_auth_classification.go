@@ -33,7 +33,6 @@ package sdk
 
 import (
 	"net/mail"
-	"regexp"
 	"strings"
 )
 
@@ -55,11 +54,11 @@ const (
 // The shape of an email address the login sends. Each domain label starts and
 // ends with a letter or digit, and the last is 2 letters or more, or an
 // internationalized label.
-var userAuthEmailPattern = regexp.MustCompile(
-	`^[A-Za-z0-9._%+-]+@` +
+var userAuthEmailPattern = &lazyRegexp{
+	expression: `^[A-Za-z0-9._%+-]+@` +
 		`([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+` +
 		`([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])$`,
-)
+}
 
 // The login's email or phone field, as Continue reads it.
 type UserAuthClassification struct {

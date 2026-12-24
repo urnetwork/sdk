@@ -785,7 +785,13 @@ func (self *sidecarThreadLive) messageEndedWithLock(event *sidecarThreadEvent) {
 		}
 		delete(group.openCallIds, message.ToolCallId)
 		if i := sidecarRowIndex(group.rows, group.key+":"+sidecarThreadCallKey(message.ToolCallId)); 0 <= i && event.Entry != "" {
-			row := group.rows[i].withTool(func(tool *SidecarThreadToolView) { tool.CanReadOutput = true })
+			row := group.rows[i].withTool(func(tool *SidecarThreadToolView) {
+				tool.CanReadOutput = true
+				if !event.Untrusted {
+					sidecarThreadSetRefusal(tool, sidecarThreadTextOf(message.Content))
+				}
+			})
+			self.calls[message.ToolCallId].applyTo(row, row.Tool)
 			row.output = sidecarThreadNodeRef{runId: self.runId, itemId: event.Entry}
 			row.Untrusted = event.Untrusted
 			self.setRowWithLock(group, row)
@@ -1004,7 +1010,6 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 			text := sidecarThreadTextOf(result.Content)
 			sidecarThreadSetOutput(row, row.Tool, text)
 			sidecarThreadSetDetails(row.Tool, result.Details)
-			sidecarThreadSetRefusal(row.Tool, text)
 		}
 		self.calls[callId].applyTo(row, row.Tool)
 	}
@@ -1197,7 +1202,7 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 		// the snapshot has them, once they are read
 		AnswerDevices: NewStringList(),
 	}
-	approval.addPage(event.Page)
+	approval.addPage(event.Page, event.deviceNames)
 	self.awaitWithLock(&SidecarThreadRow{
 		Kind:      SidecarThreadApproval,
 		Untrusted: event.Tainted,
@@ -1207,7 +1212,7 @@ func (self *sidecarThreadLive) approvalAskedWithLock(event *sidecarThreadEvent) 
 
 // The parts of the request's page as the card draws them; empty for an event
 // without one, or with one this app cannot read, which its Text then says.
-func (self *SidecarThreadApprovalView) addPage(encoded json.RawMessage) {
+func (self *SidecarThreadApprovalView) addPage(encoded json.RawMessage, deviceNames map[sidecar.Id]string) {
 	sent := &sidecar.ApprovalPage{}
 	if len(encoded) == 0 || json.Unmarshal(encoded, sent) != nil {
 		sent = &sidecar.ApprovalPage{}
@@ -1215,12 +1220,12 @@ func (self *SidecarThreadApprovalView) addPage(encoded json.RawMessage) {
 	page := sidecarApprovalPageOf(sent, nil)
 	self.Worded = page.Worded && !self.Shortened
 	self.Subject = sidecarShownText(page.Subject)
-	self.Meanings = sidecarApprovalNotesShown(page.Meanings, nil)
-	self.Warnings = sidecarApprovalNotesShown(page.Warnings, nil)
-	self.Reasons = sidecarApprovalNotesShown(page.Reasons, nil)
+	self.Meanings = sidecarApprovalNotesShown(page.Meanings, deviceNames)
+	self.Warnings = sidecarApprovalNotesShown(page.Warnings, deviceNames)
+	self.Reasons = sidecarApprovalNotesShown(page.Reasons, deviceNames)
 	self.Fields, self.SupportFields = NewSidecarApprovalFieldList(), NewSidecarApprovalFieldList()
-	self.Fields.addShown(page.Fields, nil)
-	self.SupportFields.addShown(page.SupportFields, nil)
+	self.Fields.addShown(page.Fields, deviceNames)
+	self.SupportFields.addShown(page.SupportFields, deviceNames)
 	self.UseCount, self.Template = int64(sent.Uses), sent.Template
 }
 
@@ -1314,6 +1319,9 @@ func (self *sidecarThreadLive) agentEndedWithLock(event *sidecarThreadEvent) {
 				self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineProblem, Text: title}).Untrusted = left.Untrusted
 			}
 		}
+	}
+	if notStored := event.NotStored; 0 < notStored.Count {
+		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineNotesNotStored, Detail: notStored.why(), First: notStored.Count})
 	}
 	for _, wait := range event.LongWaits {
 		on, callId := strings.TrimSpace(sidecarThreadWords(wait.On)), strings.TrimSpace(sidecarThreadWords(wait.Call))

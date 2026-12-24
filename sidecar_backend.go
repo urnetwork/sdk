@@ -101,6 +101,14 @@ type sidecarControlStatus struct {
 	IdleLocked bool                          `json:"idle_locked"`
 	Networks   []sidecarControlNetworkStatus `json:"networks"`
 	NoSidecar  string                        `json:"no_sidecar,omitempty"`
+	// Which store holds the daemon's key.
+	KeyStore string `json:"key_store,omitempty"`
+	// What keeps the daemon from that store: unreached, closed, failed or unknown.
+	KeyStoreWait string `json:"key_store_wait,omitempty"`
+	// The key store was tried and could not open the keychain, and a pass is set, which would.
+	PassOpens bool `json:"pass_opens,omitempty"`
+	// How long no other pass is taken, after too many wrong ones.
+	PassRetryAfterMs int64 `json:"pass_retry_after_ms,omitempty"`
 	// The backend stamps the reply before releasing its control session.
 	sequence uint64
 }
@@ -114,6 +122,23 @@ type sidecarControlNetworkStatus struct {
 	Generation int64  `json:"generation"`
 	// locked by the idle time alone (sidecarRemoteIdle)
 	IdleLocked bool `json:"idle_locked"`
+	// the old devices a start over kept there (sidecar_start_over_back.go); none from an older daemon
+	KeptDevices []*sidecarControlKeptDevice `json:"kept_devices"`
+	// how far a new device's check of the network's log is, nil for none (sidecar_team_checking_source.go)
+	ConfigChecking *sidecarControlConfigChecking `json:"config_checking,omitempty"`
+}
+
+// One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.
+type sidecarControlKeptDevice struct {
+	SidecarId        *Id   `json:"sidecar_id"`
+	RetainedAtMillis int64 `json:"retained_at_ms"`
+	CodeOpens        bool  `json:"code_opens"`
+	PassOpens        bool  `json:"pass_opens"`
+}
+
+type sidecarControlConfigChecking struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // pair's params: the child's token, which the app minted and gives up.
@@ -156,6 +181,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Pin       []byte `json:"pin"`
 	Witnessed bool   `json:"witnessed"`
 	Fork      bool   `json:"fork"`
+	// The bridge.AuthPin of the base the daemon's sidecar refused, encoded; absent for any other fork.
+	Refused []byte `json:"refused,omitempty"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
 }

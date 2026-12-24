@@ -597,6 +597,12 @@
         "reason_id": ""
       },
       {
+        "id": "recovery_code",
+        "group_id": "devices",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
         "id": "connected_services",
         "group_id": "devices",
         "enabled": true,

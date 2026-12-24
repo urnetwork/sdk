@@ -7,6 +7,8 @@ package sdk
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -68,6 +70,46 @@ func TestSidecarApprovalsSourceDecidesWhatWasShown(t *testing.T) {
 	cards, err = source.pending(context.Background())
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, len(cards), 0)
+}
+
+// While the agents' requests can't be read, an empty list isn't "nothing waits": the pages get what the read met, whether
+// they read by themselves or were told. What else waits is shown all the same, on the page that shows it.
+func TestSidecarApprovalsSourceSaysThatRequestsWereNotRead(t *testing.T) {
+	source, backend := testApprovalsCoreSource(t)
+	agents := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: source}
+	unread := errors.New("synthetic: the author has no vault")
+	expect := func(name string, count int, want error, requestsWant error) {
+		t.Helper()
+		cards, err := source.pending(context.Background())
+		if len(cards) != count || !errors.Is(err, want) || want == nil && err != nil {
+			t.Fatalf("%s: %d cards, %v", name, len(cards), err)
+		}
+		if requests, err := agents.pending(context.Background()); len(requests) != 0 || !errors.Is(err, requestsWant) || requestsWant == nil && err != nil {
+			t.Fatalf("%s: the agents' page has %d, %v", name, len(requests), err)
+		}
+	}
+	expect("nothing waits", 0, nil, nil)
+	backend.stateLock.Lock()
+	backend.requestsErr = unread
+	backend.stateLock.Unlock()
+	expect("unread", 0, unread, unread)
+
+	admission := testApprovalRequest("")
+	admission.Kind, admission.source = SidecarApprovalKindAdmission, sidecarApprovalSourceAuthority
+	backend.set(admission)
+	expect("a device waits", 1, nil, unread)
+
+	backend.set()
+	list := source.owner.GetApprovals().GetPending()
+	hears := &sidecarApprovalsHears{source: source, changed: func() {}}
+	hears.ApprovalsChanged(list)
+	backend.stateLock.Lock()
+	backend.requestsErr = nil
+	backend.stateLock.Unlock()
+	if cards, err := source.pending(context.Background()); len(cards) != 0 || !errors.Is(err, unread) {
+		t.Fatalf("told of a list without the requests: %d cards, %v", len(cards), err)
+	}
+	expect("read again", 0, nil, nil)
 }
 
 // What the request says of a device is shown as it is said, and is no part of
@@ -153,6 +195,10 @@ func TestSidecarApprovalsSourceOffersNoUnsafeDecision(t *testing.T) {
 		connect.AssertEqual(t, card.detail.CanApprove || card.detail.CanDeny || card.detail.CanRevoke, false)
 	}
 	connect.AssertEqual(t, cards[2].detail.RefusedText, "too old")
+	// one this device could not read says so by id, and there is nothing else to draw
+	connect.AssertEqual(t, cards[2].detail.Reasons.Get(0).Id, SidecarApprovalNoteRequestUnread)
+	connect.AssertEqual(t, cards[2].detail.Reasons.Get(0).Text, "too old")
+	connect.AssertEqual(t, cards[2].detail.Worded, true)
 	connect.AssertEqual(t, cards[3].detail.CanApprove, false)
 	connect.AssertEqual(t, cards[3].detail.CanDeny, true)
 }
@@ -171,5 +217,58 @@ func TestSidecarApprovalAnswers(t *testing.T) {
 		{sidecarApprovalsResultOf("", sidecar.ErrSidecarActRefused), SidecarApprovalsOutcomeRefused},
 	} {
 		connect.AssertEqual(t, sidecarApprovalAnswerOf(test.result).outcomeId, test.outcomeId)
+	}
+}
+
+// What this device can no longer show, open or check since it showed the request decides nothing: the list is read again,
+// where the reason stands by its id. The same by ur's text, which is all a daemon's refusal carries. Only a refusal
+// without such a reason has the core's own line, for support.
+func TestSidecarApprovalAnswerReadsAgain(t *testing.T) {
+	for _, err := range []error{sidecar.ErrApprovalNotShown, sidecar.ErrApprovalUnshown, sidecar.ErrApprovalDetailSealed,
+		sidecar.ErrApprovalListenName, sidecar.ErrApprovalCalendarLinkChanged} {
+		remote := &sidecarControlError{Code: int(sidecar.DaemonRpcFailed), Message: "approvals: " + err.Error()}
+		for _, refused := range []error{fmt.Errorf("%w: more", err), remote} {
+			answer := sidecarApprovalAnswerOf(sidecarApprovalsResultOf("", refused))
+			if answer.outcomeId != SidecarApprovalsOutcomeChanged || answer.support != "" {
+				t.Errorf("%v: %+v", refused, answer)
+			}
+		}
+	}
+	answer := sidecarApprovalAnswerOf(sidecarApprovalsResultIn(t.Context(), "", fmt.Errorf("%w: why", sidecar.ErrSidecarActRefused)))
+	if answer.outcomeId != SidecarApprovalsOutcomeRefused || !strings.Contains(answer.support, "why") {
+		t.Errorf("a refusal of the network: %+v", answer)
+	}
+}
+
+// A decision that the vault or the storage can't take now says what it waits for, by what the call's Sidecar tells too.
+// The page's own refusals stay what they are, and a lost answer names nothing: the decision may stand.
+func TestSidecarApprovalAnswerNamesWhatTheVaultWaitsFor(t *testing.T) {
+	refusal := func(reason string) error {
+		return newSidecarControlError(&sidecar.DaemonRpcError{
+			Code: sidecar.DaemonRpcFailed, Message: "refused", Data: &sidecar.DaemonRpcErrorData{Reason: reason},
+		})
+	}
+	telling := context.WithValue(t.Context(), sidecarViewFailureKey{}, func(err error) error {
+		return errors.Join(err, &sidecar.StorageSwitchingError{})
+	})
+	for _, check := range []struct {
+		ctx       context.Context
+		err       error
+		outcomeId string
+		reasonId  string
+	}{
+		{t.Context(), fmt.Errorf("decide: %w", &sidecar.StorageSwitchingError{}), SidecarApprovalsOutcomeRefused, SidecarStorageSwitching},
+		{t.Context(), refusal(sidecar.StorageSwitchingWaits), SidecarApprovalsOutcomeRefused, SidecarStorageSwitchingWaits},
+		{telling, sidecar.ErrSidecarActNoAuthority, SidecarApprovalsOutcomeRefused, SidecarStorageSwitching},
+		{telling, errSidecarApprovalDecided, SidecarApprovalsOutcomeChanged, ""},
+		{telling, errSidecarPresenceRefused, SidecarApprovalsOutcomePresence, ""},
+		{telling, sidecar.ErrSidecarApprovalAuthority, SidecarApprovalsOutcomeNotHere, ""},
+		{t.Context(), context.DeadlineExceeded, SidecarApprovalsOutcomeUnknown, ""},
+		{t.Context(), errSidecarRemoteClosed, SidecarApprovalsOutcomeUnknown, ""},
+	} {
+		answer := sidecarApprovalAnswerOf(sidecarApprovalsResultIn(check.ctx, "", check.err))
+		if answer.outcomeId != check.outcomeId || answer.reasonId != check.reasonId {
+			t.Errorf("%v: %+v", check.err, answer)
+		}
 	}
 }
