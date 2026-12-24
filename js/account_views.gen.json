@@ -1070,6 +1070,7 @@
       "rows.target_shown",
       "rows.result_id",
       "rows.result_told",
+      "rows.result_failed",
       "days",
       "days.day",
       "days.count",
