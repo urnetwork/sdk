@@ -943,6 +943,16 @@ func sidecarSearchProgressOf(progress *sidecar.SearchProgress, indexerOf func(si
 	if progress.RemoteBy != nil && indexerOf != nil {
 		bound.RemoteBy = indexerOf(*progress.RemoteBy)
 	}
+	if 0 < len(progress.Excluded) {
+		bound.Excluded = NewSidecarSearchExclusionList()
+		for _, excluded := range progress.Excluded {
+			row := &SidecarSearchExclusion{RepoId: newId([16]byte(excluded.RepoId)), Reason: excluded.Reason}
+			if excluded.RefId != nil {
+				row.RefId = newId([16]byte(*excluded.RefId))
+			}
+			bound.Excluded.Add(row)
+		}
+	}
 	return bound
 }
 

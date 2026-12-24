@@ -1135,6 +1135,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_MIGRATION_MERGE "merge"
 #define URNET_SIDECAR_MIGRATION_RETRY "retry"
 #define URNET_SIDECAR_MIGRATION_SKIP "skip"
+#define URNET_SIDECAR_MIGRATION_TAKE "take"
 #define URNET_SIDECAR_PUSH_PLATFORM_APNS "apns"
 #define URNET_SIDECAR_PUSH_PLATFORM_FCM "fcm"
 #define URNET_SIDECAR_RECEIVER_COVERAGE_FOREGROUND_ONLY "foreground-only"
@@ -1152,6 +1153,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_SEARCH_CODE_INVALID "SEARCH_INVALID"
 #define URNET_SIDECAR_SEARCH_CODE_REFUSED "SEARCH_REFUSED"
 #define URNET_SIDECAR_SEARCH_CODE_UNAVAILABLE "SEARCH_UNAVAILABLE"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_CONSENT_PENDING "consent_pending"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_DEPOSIT_ONLY "deposit_only"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_INDEX_OFF "index_off"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_NO_INDEX "no_index"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_RECEIPT "receipt"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_UNBUILT "unbuilt"
+#define URNET_SIDECAR_SEARCH_EXCLUDED_UPDATE "update"
 #define URNET_SIDECAR_SEARCH_FALLBACK_BUSY "busy"
 #define URNET_SIDECAR_SEARCH_FALLBACK_NONE "none"
 #define URNET_SIDECAR_SEARCH_FALLBACK_NOTICE "notice"
@@ -4129,6 +4137,7 @@ void urnet_sidecar_set_disclosure_locale(uint64_t self, const char* locale);
 void urnet_sidecar_set_foreground(uint64_t self, bool on);
 void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
 void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const char* token, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_set_team_join_store(uint64_t self, urnet_sidecar_key_store_delete_secret_cb key_store_delete_secret, urnet_sidecar_key_store_get_secret_cb key_store_get_secret, urnet_sidecar_key_store_put_secret_cb key_store_put_secret, void* key_store_user_data);
 void urnet_sidecar_sign_edge_login(uint64_t self, const char* origin, const char* nonce_base64, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_sign_out_device(uint64_t self, const char* review, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_start_over_as_new_device(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -4804,23 +4813,28 @@ char* urnet_sidecar_team_add_domain(uint64_t self, const char* request_json, cha
 char* urnet_sidecar_team_add_idp(uint64_t self, const char* request_json, char** out_error);
 uint64_t urnet_sidecar_team_add_listener(uint64_t self, urnet_sidecar_team_cb listener_on_team_changed, void* listener_user_data);
 char* urnet_sidecar_team_admin_events(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_approve_member_proposal(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_approve_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_audit_webhooks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_change_mail_domain(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_change_personal_mail_domain(uint64_t self, const char* expected_user_id, const char* request_json, char** out_error);
+char* urnet_sidecar_team_change_role(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_checkout(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_checkout_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_oauth_client(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_create_team(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_device_admission(uint64_t self, char** out_error);
 char* urnet_sidecar_team_invite(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_invite_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_invite_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
 bool urnet_sidecar_team_is_owner_for_member_with_api(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id);
+char* urnet_sidecar_team_member_proposals(uint64_t self, char** out_error);
 char* urnet_sidecar_team_members(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_networks(uint64_t self, char** out_error);
+char* urnet_sidecar_team_plan_change_role(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_quote_seats(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
@@ -10289,6 +10303,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   vault?: boolean
  *   admin: boolean
  *   admin_device_id?: string (uuid) | null
+ *   joins_admins?: boolean
  *   step?: string
  *   finished?: boolean
  *   clash_id?: string (uuid) | null
@@ -10437,6 +10452,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   RewritePending: boolean
  *   RescanPending: boolean
  *   TeamDeliveryPending: boolean
+ *   Unreached: string
  *   Questions: number
  *   Run: string
  *   Entries: SidecarPrivacyRowList | null
@@ -10529,6 +10545,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   message?: string
  */
 
+/* SidecarSearchExclusion (json):
+ *   repo_id: string (uuid) | null
+ *   ref_id?: string (uuid) | null
+ *   reason: string
+ */
+
+/* SidecarSearchExclusionList (json):
+ *   = SidecarSearchExclusion | null[]
+ */
+
 /* SidecarSearchHit (json):
  *   repo_id: string (uuid) | null
  *   path: string
@@ -10560,6 +10586,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   fallback_reason?: string
  *   code?: string
  *   message?: string
+ *   excluded?: SidecarSearchExclusionList | null
  */
 
 /* SidecarSearchQuery (json):
