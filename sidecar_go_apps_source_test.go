@@ -252,8 +252,11 @@ func (self *testGoAppsSource) asked() string {
 	return strings.Join(self.acts, "\n")
 }
 
-func (self *testGoAppsSource) build(ctx context.Context, key string, addImport string) error {
-	return self.act(ctx, strings.TrimSpace("build "+addImport))
+func (self *testGoAppsSource) build(ctx context.Context, key string, addModules bool) error {
+	if addModules {
+		return self.act(ctx, "build with modules")
+	}
+	return self.act(ctx, "build")
 }
 
 func (self *testGoAppsSource) cancelBuild(ctx context.Context, key string) error {

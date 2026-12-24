@@ -105,6 +105,9 @@ const (
 	SidecarGoAppActRefused = "refused"
 	SidecarGoAppActWaiting = "waiting"
 	SidecarGoAppActFailed  = "failed"
+	// it was begun, and nobody knows whether it was done: the app closed, or the
+	// answer was lost
+	SidecarGoAppActUncertain = "uncertain"
 )
 
 // Why the core did not do what the person asked.
@@ -141,11 +144,15 @@ func (self *sidecarGoAppRefusal) Error() string {
 // The id and the words of what went wrong with an action.
 func sidecarGoAppErrorOf(err error) (id string, text string) {
 	var refusal *sidecarGoAppRefusal
+	var readError *sidecarReadError
 	switch {
 	case errors.As(err, &refusal):
 		return refusal.id, sidecarShownText(refusal.text)
 	case sidecarIsOffline(err):
 		return SidecarStaleOffline, ""
+	case errors.As(err, &readError) && readError.id != "":
+		// SidecarViewNotBuilt where this device cannot build or run one
+		return readError.id, ""
 	}
 	return SidecarGoAppErrorFailed, ""
 }
@@ -320,8 +327,8 @@ type sidecarGoAppFault struct {
 	line    int64
 	column  int64
 	message string
-	// a package that no module of the go.mod has, for build's addImport; "" for another
-	// fault
+	// a package that no module of the go.mod has, for build's addModules; "" for
+	// another fault
 	missingImport string
 }
 
@@ -411,9 +418,9 @@ type sidecarGoAppsSource interface {
 	// the lines of its log on one device, "" for this one, that hold search
 	logPage(ctx context.Context, key string, deviceId string, search string, request *sidecarPageRequest[SidecarGoAppLogRow]) (*sidecarPage[SidecarGoAppLogRow], error)
 
-	// builds the source, and first adds the module that has the package addImport
-	// to its go.mod, "" for none
-	build(ctx context.Context, key string, addImport string) error
+	// builds the source, and with addModules first adds the module of each package
+	// that no module of its go.mod has
+	build(ctx context.Context, key string, addModules bool) error
 	cancelBuild(ctx context.Context, key string) error
 	review(ctx context.Context, key string) (*sidecarGoAppReview, error)
 	// runs the file of the review here, keeping the permissions of these keys

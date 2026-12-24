@@ -333,26 +333,35 @@ func (self *SidecarGoAppViewController) DismissError() {
 // Builds the source. The file that was built before stays until this one is
 // there.
 func (self *SidecarGoAppViewController) Build() {
-	self.do(func() { self.build("") })
+	self.do(func() { self.build(false) })
 }
 
-// Adds the module that has the package a fault misses to the go.mod, and builds.
-// faultKey is the fault's.
-func (self *SidecarGoAppViewController) AddModule(faultKey string) {
+// Adds the module of each of Build.MissingImports to the go.mod, and builds.
+func (self *SidecarGoAppViewController) AddModules() {
 	self.do(func() {
-		rows := self.current().faults.rows
-		if i := sidecarRowIndex(rows, faultKey); 0 <= i && rows[i].MissingImport != "" {
-			self.build(rows[i].MissingImport)
+		if page := self.current().actable(); page != nil && page.build != nil && 0 < len(page.build.missingImports()) {
+			self.build(true)
 		}
 	})
 }
 
-func (self *SidecarGoAppViewController) build(addImport string) {
+func (self *SidecarGoAppViewController) build(addModules bool) {
 	if page := self.current().actable(); page != nil && page.canBuild() {
 		self.act(SidecarGoAppDoBuild, "", func(ctx context.Context, key string) error {
-			return self.source.build(ctx, key, addImport)
+			return self.source.build(ctx, key, addModules)
 		}, nil)
 	}
+}
+
+// The packages that no module of the go.mod has, in the order of the faults.
+func (self *sidecarGoAppBuild) missingImports() []string {
+	names := []string{}
+	for _, fault := range self.faults {
+		if fault.missingImport != "" && !slices.Contains(names, fault.missingImport) {
+			names = append(names, fault.missingImport)
+		}
+	}
+	return names
 }
 
 func (self *sidecarGoAppPage) canBuild() bool {
