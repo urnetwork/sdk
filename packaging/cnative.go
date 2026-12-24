@@ -44,6 +44,12 @@ if(NOT TARGET urnetwork::sdk)
 		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_IMPLIB "${_ur_prefix}/lib/URnetworkSdk.lib")
 `
 	}
+	if system == "linux" {
+		// The library has no name of its own. Without this a program asks for it
+		// by the full path it had on the machine that linked the program.
+		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_NO_SONAME TRUE)
+`
+	}
 	config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
   set_target_properties(urnetwork::sdk-cpp PROPERTIES INTERFACE_LINK_LIBRARIES urnetwork::sdk)
 endif()
