@@ -1367,14 +1367,17 @@ func (self *SidecarDirectory) runView(view *sidecarDirectoryOpenView) {
 		refresh = ticker.C
 	}
 	for {
+		ctx := view.ctx
 		select {
 		case <-view.ctx.Done():
 			return
 		case <-view.kick:
 		case <-refresh:
+			// nobody asked just now, so a page left open has no absent holder redialed soon for as long as it stands
+			ctx = sidecar.WithoutHolderWait(view.ctx)
 		}
 		_, fetchErr := traceWithReturnError(func() (bool, error) {
-			return true, view.backend.fetch(view.ctx)
+			return true, view.backend.fetch(ctx)
 		})
 		if view.ctx.Err() != nil {
 			return
