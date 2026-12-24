@@ -90,6 +90,8 @@ export class EngineWorker {
   constructor(send) {
     this.sendBuffer = send;
     this.arriving = new Map();
+    // why a file that was asked for didn't come, by name
+    this.missing = new Map();
     this.files = new Map();
     this.modules = new Map();
     this.bridge = null;
@@ -138,6 +140,7 @@ export class EngineWorker {
 
   // A toolchain's file as a stream of its own bytes, unpacked here where the engine can.
   want(name) {
+    this.missing.delete(name);
     const plain = typeof DecompressionStream === "undefined";
     const stream = new ReadableStream({
       start: (controller) => {
@@ -159,7 +162,8 @@ export class EngineWorker {
     }
     if (missing) {
       this.arriving.delete(name);
-      controller.error(new ModuleError("no_file", `the toolchain has no ${name}`));
+      this.missing.set(name, new ModuleError("no_file", `the toolchain has no ${name}`));
+      controller.error(this.missing.get(name));
       return;
     }
     controller.enqueue(bytes);
@@ -178,7 +182,10 @@ export class EngineWorker {
   module(name, maxMemoryByteCount) {
     return this.kept(this.modules, `${name} ${maxMemoryByteCount}`, () => {
       const stream = this.want(name).pipeThrough(limitMemoryStream(maxMemoryByteCount));
-      return WebAssembly.compileStreaming(new Response(stream, { headers: { "Content-Type": "application/wasm" } }));
+      return WebAssembly.compileStreaming(new Response(stream, { headers: { "Content-Type": "application/wasm" } })).catch((error) => {
+        // Chromium's own error says nothing of the stream's
+        throw this.missing.get(name) ?? error;
+      });
     });
   }
 

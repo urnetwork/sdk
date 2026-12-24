@@ -93,6 +93,11 @@ type goAppMessageHead struct {
 	// a tool's outputs: paths out, files back
 	Outputs json.RawMessage `json:"outputs,omitempty"`
 
+	// ready and loaded: what is to be downloaded of the toolchain, and what of it has come
+	ToolsByteCount int64 `json:"toolsByteCount,omitempty"`
+	DoneByteCount  int64 `json:"doneByteCount,omitempty"`
+	ByteCount      int64 `json:"byteCount,omitempty"`
+
 	// output
 	Stream           int   `json:"stream,omitempty"`
 	DroppedByteCount int64 `json:"droppedByteCount,omitempty"`
@@ -227,6 +232,8 @@ type goAppWebEngine struct {
 
 	stateLock sync.Mutex
 	endReason string
+	// what is still to be downloaded of the toolchain, since the page said that it is ready
+	missingToolsByteCount int64
 }
 
 // The app's side of an engine, a type of its own so that goAppWebEngine exports nothing to the apps.
@@ -312,6 +319,7 @@ func (self *goAppWebEngine) run(ctx context.Context, head *goAppMessageHead, con
 				if message.head.Version != goAppEngineVersion {
 					return goAppEngineMessage{}, fmt.Errorf("the engine's page has version %d", message.head.Version)
 				}
+				self.setToolsByteCount(message.head.ToolsByteCount)
 			case message.head.Run == nil || *message.head.Run != runId:
 				// of an earlier run
 			case message.head.Type == "ended":
@@ -409,6 +417,46 @@ func (self *goAppWebEngine) runTool(ctx context.Context, tool *goAppTool) (*goAp
 		rest = rest[*outputHead.ByteCount:]
 	}
 	return result, nil
+}
+
+// What is still to be downloaded of the toolchain before anything builds, in bytes as they are sent: none on a phone, which
+// has it in the app, and none on ur.io once the browser has it. Known after the first run or read.
+func (self *goAppWebEngine) toolsByteCount() int64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.missingToolsByteCount
+}
+
+func (self *goAppWebEngine) setToolsByteCount(byteCount int64) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.missingToolsByteCount = byteCount
+}
+
+// Downloads all of that. progress, which may be nil, is told on this goroutine as files come.
+func (self *goAppWebEngine) loadTools(ctx context.Context, progress func(doneByteCount int64, byteCount int64)) error {
+	self.runLock.Lock()
+	defer self.runLock.Unlock()
+	ended, err := self.run(ctx, &goAppMessageHead{Type: "load"}, nil, func(message goAppEngineMessage) {
+		if message.head.Type != "loaded" {
+			return
+		}
+		self.setToolsByteCount(message.head.ByteCount - message.head.DoneByteCount)
+		if progress != nil {
+			progress(message.head.DoneByteCount, message.head.ByteCount)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	end, err := goAppEndOf(ended.head)
+	if err != nil {
+		return err
+	}
+	if end.reason != "exited" {
+		return fmt.Errorf("the Go tools didn't download: %s", cmp.Or(end.message, end.code))
+	}
+	return nil
 }
 
 // Reads one file of the toolchain, unpacked: its manifest, which says what else there is.

@@ -20,6 +20,8 @@ import (
 // An app whose web view is this test: page answers the messages that the sdk sends, on one goroutine as a page does.
 type testingGoAppHost struct {
 	page func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte)
+	// said by the page as it opens
+	toolsByteCount int64
 	// what the last engine was opened with
 	pageBytes []byte
 	toolchain bool
@@ -37,7 +39,7 @@ func (self *testingGoAppHost) OpenGoAppEngine(page []byte, toolchain bool, liste
 	engine := &testingGoAppEngine{listener: listener, messages: make(chan []byte, 256), closed: make(chan struct{})}
 	self.pageBytes, self.toolchain, self.engine = page, toolchain, engine
 	go func() {
-		engine.say(&goAppMessageHead{Type: "ready", Version: goAppEngineVersion}, nil)
+		engine.say(&goAppMessageHead{Type: "ready", Version: goAppEngineVersion, ToolsByteCount: self.toolsByteCount}, nil)
 		for {
 			select {
 			case message := <-engine.messages:
@@ -148,6 +150,48 @@ func TestGoAppToolchainFileIsRead(t *testing.T) {
 	}
 	if _, err := engine.readToolchainFile(testingGoAppContext(t), "other"); err == nil || !strings.Contains(err.Error(), "no_file") {
 		t.Errorf("a file that isn't there: %v", err)
+	}
+}
+
+// What is to be downloaded is known from the page, goes down as it comes, and a download that fails says so and goes on
+// later from where it was.
+func TestGoAppToolsLoad(t *testing.T) {
+	loads := 0
+	host := &testingGoAppHost{toolsByteCount: 9, page: func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		if head.Type == "read" {
+			engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "exited", Code: json.RawMessage("0")}, []byte("{}"))
+			return
+		}
+		loads += 1
+		if loads == 1 {
+			engine.say(&goAppMessageHead{Type: "loaded", Run: head.Run, DoneByteCount: 4, ByteCount: 9}, nil)
+			engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "refused", Code: json.RawMessage(`"no_file"`)}, nil)
+			return
+		}
+		engine.say(&goAppMessageHead{Type: "loaded", Run: head.Run, DoneByteCount: 5, ByteCount: 5}, nil)
+		engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "exited", Code: json.RawMessage("0")}, nil)
+	}}
+	engine := openGoAppWebEngine(host, true)
+	defer engine.close()
+	ctx := testingGoAppContext(t)
+	if _, err := engine.readToolchainFile(ctx, "manifest.json"); err != nil {
+		t.Fatal(err)
+	}
+	if engine.toolsByteCount() != 9 {
+		t.Errorf("%d bytes are to be downloaded", engine.toolsByteCount())
+	}
+	progress := [][2]int64{}
+	told := func(doneByteCount int64, byteCount int64) {
+		progress = append(progress, [2]int64{doneByteCount, byteCount})
+	}
+	if err := engine.loadTools(ctx, told); err == nil || engine.toolsByteCount() != 5 {
+		t.Errorf("a download that failed gave %v and leaves %d bytes", err, engine.toolsByteCount())
+	}
+	if err := engine.loadTools(ctx, told); err != nil || engine.toolsByteCount() != 0 {
+		t.Errorf("the download gave %v and leaves %d bytes", err, engine.toolsByteCount())
+	}
+	if !slices.Equal(progress, [][2]int64{{4, 9}, {5, 5}}) {
+		t.Errorf("the progress was %v", progress)
 	}
 }
 

@@ -2,32 +2,57 @@
 // DESIGN-COMPUTE.md section 58). It runs nothing of a Go app itself, so its thread is always free: an app that never yields
 // holds the Worker alone, and `stop` ends that within the engine's own time for it.
 //
-// The page answers two messages itself, both without a head's other fields:
-//   ready   to the app, once, with the version of these messages
+// The page speaks for itself in these messages:
+//   ready   {version, toolsByteCount} to the app, once: the version of these messages, and on ur.io what is still to be
+//           downloaded of the toolchain
+//   load    {run} from the app: downloads all of that, for a page of ur.io's. The app hears loaded {run, doneByteCount,
+//           byteCount} as it goes on, then ended. Everywhere else the toolchain is in the app, and it ends at once
 //   stop    from the app: ends whatever runs, and the Worker with everything it holds. Answered by ended {run, reason:
 //           "stopped"}, also when nothing ran. The next message gets a new Worker.
+//
+// On ur.io the page around the frame has the toolchain's files, and speaks over a port for them alone: `want` and `file`
+// (worker.mjs), load {run}, loaded {run, doneByteCount, byteCount, last, failed}, and `stop`, which ends a download.
 
 import { decodeMessage, encodeMessage } from "./message.mjs";
 
 export const MESSAGE_VERSION = 1;
 
 export class EnginePage {
-  // `createWorker()` starts a Worker; `send(buffer)` passes one message to the app.
-  constructor({ createWorker, send }) {
+  // `createWorker()` starts a Worker; `send(buffer)` passes one message to the app, and `sendFiles(buffer)` one to who has
+  // the toolchain's files, where that isn't the app.
+  constructor({ createWorker, send, sendFiles = null, toolsByteCount = 0 }) {
     this.createWorker = createWorker;
     this.send = send;
+    this.sendFiles = sendFiles;
+    this.toolsByteCount = toolsByteCount;
     this.worker = null;
     this.run = null;
   }
 
   start() {
-    this.send(encodeMessage({ type: "ready", version: MESSAGE_VERSION }));
+    this.send(encodeMessage({ type: "ready", version: MESSAGE_VERSION, toolsByteCount: this.toolsByteCount }));
   }
 
   receive(buffer) {
     const { head } = decodeMessage(buffer);
     if (head.type === "stop") {
+      this.sendFiles?.(buffer);
       this.end({ reason: "stopped" });
+      return;
+    }
+    if (head.type === "load") {
+      if (!this.sendFiles) {
+        this.send(encodeMessage({ type: "ended", run: head.run, reason: "exited", code: 0 }));
+      } else if (this.run !== null) {
+        this.send(encodeMessage({ type: "ended", run: head.run, reason: "refused", code: "busy" }));
+      } else {
+        this.run = head.run;
+        this.sendFiles(buffer);
+      }
+      return;
+    }
+    if (head.type === "loaded") {
+      this.loaded(head);
       return;
     }
     if (head.type === "tool" || head.type === "start" || head.type === "read") {
@@ -37,6 +62,18 @@ export class EnginePage {
       this.open();
     }
     this.worker.postMessage(buffer, [buffer]);
+  }
+
+  // A download may still say something after it was stopped.
+  loaded({ run, doneByteCount, byteCount, last, failed }) {
+    if (run !== this.run) {
+      return;
+    }
+    this.send(encodeMessage({ type: "loaded", run, doneByteCount, byteCount }));
+    if (last || failed) {
+      this.run = null;
+      this.send(encodeMessage({ type: "ended", run, ...(failed ? { reason: "refused", code: "no_file" } : { reason: "exited", code: 0 }) }));
+    }
   }
 
   open() {
@@ -51,7 +88,7 @@ export class EnginePage {
       if (head.type === "ended" && head.run === this.run) {
         this.run = null;
       }
-      this.send(data);
+      (head.type === "want" && this.sendFiles ? this.sendFiles : this.send)(data);
     };
     worker.onerror = (event) => {
       event.preventDefault?.();
@@ -99,10 +136,11 @@ function decodeBase64(text) {
 //   Android  window.urEngine, a listener that the web view adds. Base64 until the app sends a buffer, which it does where
 //            its web view knows them
 //   iOS      window.webkit.messageHandlers.urEngine out, window.urEngineReceive(base64) in
-//   ur.io    two MessagePorts that the page around this frame sends, once: the first leads to the page Worker, past the page
-//            itself, and the second to the page, for the toolchain's files alone. Only where this frame belongs to no origin
+//   ur.io    {type: "urEngine", toolsByteCount} from the page around this frame, once, with two MessagePorts: the first leads
+//            to the page Worker, past the page itself, and the second to the page, for the toolchain's files alone. Only
+//            where this frame belongs to no origin
 export function connect(window, createWorker) {
-  const open = (send) => new EnginePage({ createWorker, send });
+  const open = (send, more) => new EnginePage({ createWorker, send, ...more });
   const android = window.urEngine;
   const apple = window.webkit?.messageHandlers?.urEngine;
   if (android) {
@@ -119,19 +157,17 @@ export function connect(window, createWorker) {
     page.start();
   } else {
     const join = (event) => {
-      if (window.origin !== "null" || event.source !== window.parent || event.data !== "urEngine" || !event.ports[0]) {
+      if (window.origin !== "null" || event.source !== window.parent || event.data?.type !== "urEngine" || event.ports.length !== 2) {
         return;
       }
       window.removeEventListener("message", join);
       const [port, files] = event.ports;
-      const page = open((buffer) => {
-        const isWant = decodeMessage(buffer).head.type === "want";
-        (isWant && files ? files : port).postMessage(buffer, [buffer]);
+      const page = open((buffer) => port.postMessage(buffer, [buffer]), {
+        sendFiles: (buffer) => files.postMessage(buffer),
+        toolsByteCount: event.data.toolsByteCount,
       });
       port.onmessage = ({ data }) => page.receive(data);
-      if (files) {
-        files.onmessage = ({ data }) => page.receive(data);
-      }
+      files.onmessage = ({ data }) => page.receive(data);
       page.start();
     };
     window.addEventListener("message", join);

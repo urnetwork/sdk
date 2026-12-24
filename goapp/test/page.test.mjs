@@ -133,20 +133,21 @@ test("an app that sends buffers gets buffers, and one that sends base64 gets bas
   await page.close();
 });
 
-test("ur.io's frame takes one port, and only from the page around it", async () => {
+test("ur.io's frame takes one pair of ports, and only from the page around it", async () => {
   const page = openPage("port");
   const { window } = page;
   // a frame that shares the site's origin runs nothing
   window.origin = "https://ur.io";
-  window.offer({ source: window.parent, data: "urEngine", ports: [window.offered] });
-  window.origin = "null";
+  const data = { type: "urEngine", toolsByteCount: 5 };
   const port = new MessageChannel();
-  window.offer({ source: {}, data: "urEngine", ports: [port.port1] });
-  window.offer({ source: window.parent, data: "another", ports: [port.port1] });
-  window.offer({ source: window.parent, data: "urEngine", ports: [] });
-  window.offer({ source: window.parent, data: "urEngine", ports: [window.offered] });
-  await page.next("ready");
-  window.offer({ source: window.parent, data: "urEngine", ports: [port.port1] });
+  window.offer({ source: window.parent, data, ports: [window.offered, port.port1] });
+  window.origin = "null";
+  window.offer({ source: {}, data, ports: [port.port1, port.port2] });
+  window.offer({ source: window.parent, data: "another", ports: [port.port1, port.port2] });
+  window.offer({ source: window.parent, data, ports: [] });
+  window.offer({ source: window.parent, data, ports: [window.offered, port.port1] });
+  assert.equal((await page.next("ready")).toolsByteCount, 5);
+  window.offer({ source: window.parent, data, ports: [port.port2, port.port1] });
   page.send({ type: "start", run: 1, args: [] }, ends);
   assert.equal((await page.next("ended")).reason, "exited");
   port.port1.close();
@@ -158,15 +159,53 @@ test("ur.io's frame asks the page for files on the second port alone", async () 
   const { window } = page;
   window.origin = "null";
   const files = new MessageChannel();
-  const wanted = new Promise((resolve) => {
-    files.port1.onmessage = ({ data }) => resolve(decodeMessage(data).head);
-  });
-  window.offer({ source: window.parent, data: "urEngine", ports: [window.offered, files.port2] });
+  const asked = [];
+  let woken = () => {};
+  files.port1.onmessage = ({ data }) => {
+    asked.push(decodeMessage(data).head);
+    woken();
+  };
+  const nextAsked = async () => {
+    while (asked.length === 0) {
+      await new Promise((resolve) => { woken = resolve; });
+    }
+    return asked.shift();
+  };
+  const tell = (head) => files.port1.postMessage(encodeMessage(head));
+  window.offer({ source: window.parent, data: { type: "urEngine", toolsByteCount: 0 }, ports: [window.offered, files.port2] });
   await page.next("ready");
   page.send({ type: "tool", run: 1, module: "go-tool.wasm", args: [], outputs: [] });
-  assert.deepEqual(await wanted, { type: "want", name: "go-tool.wasm", plain: false });
-  files.port1.postMessage(encodeMessage({ type: "file", name: "go-tool.wasm", missing: true }));
+  assert.deepEqual(await nextAsked(), { type: "want", name: "go-tool.wasm", plain: false });
+  tell({ type: "file", name: "go-tool.wasm", missing: true });
   assert.deepEqual([(await page.next("ended")).code], ["no_file"]);
+
+  // a download, one that fails, and one that is stopped and says something more
+  page.send({ type: "load", run: 2 });
+  assert.deepEqual(await nextAsked(), { type: "load", run: 2 });
+  tell({ type: "loaded", run: 2, doneByteCount: 3, byteCount: 5 });
+  tell({ type: "loaded", run: 2, doneByteCount: 5, byteCount: 5, last: true });
+  assert.deepEqual([(await page.next("loaded")).doneByteCount, (await page.next("loaded")).doneByteCount], [3, 5]);
+  assert.deepEqual([(await page.next("ended")).reason], ["exited"]);
+  page.send({ type: "load", run: 3 });
+  await nextAsked();
+  tell({ type: "loaded", run: 3, doneByteCount: 0, byteCount: 5, failed: true });
+  assert.deepEqual([(await page.next("ended")).code], ["no_file"]);
+  page.send({ type: "load", run: 4 });
+  await nextAsked();
+  page.send({ type: "stop" });
+  assert.deepEqual(await nextAsked(), { type: "stop" });
+  assert.deepEqual([(await page.next("ended")).reason], ["stopped"]);
+  tell({ type: "loaded", run: 4, doneByteCount: 5, byteCount: 5, last: true });
+  page.send({ type: "start", run: 5, args: [] }, ends);
+  assert.deepEqual([(await page.next("ended")).run], [5]);
   files.port1.close();
+  await page.close();
+});
+
+test("where the toolchain is in the app, there is nothing to download", async () => {
+  const page = openPage("android");
+  assert.equal((await page.next("ready")).toolsByteCount, 0);
+  page.send({ type: "load", run: 1 });
+  assert.deepEqual([(await page.next("ended")).reason], ["exited"]);
   await page.close();
 });
