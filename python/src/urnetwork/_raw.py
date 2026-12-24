@@ -7050,6 +7050,8 @@ def bind(lib):
     lib.urnet_sidecar_shell_view_controller_get_snapshot_since.restype = c_void_p
     lib.urnet_sidecar_shell_view_controller_is_open.argtypes = [c_uint64]
     lib.urnet_sidecar_shell_view_controller_is_open.restype = c_bool
+    lib.urnet_sidecar_shell_view_controller_is_settled.argtypes = [c_uint64]
+    lib.urnet_sidecar_shell_view_controller_is_settled.restype = c_bool
     lib.urnet_sidecar_shell_view_controller_land.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_shell_view_controller_land.restype = c_void_p
     lib.urnet_sidecar_shell_view_controller_land_survey.argtypes = [c_uint64]
@@ -8798,6 +8800,8 @@ def bind(lib):
     lib.urnet_sidecar_instance_for_member.restype = c_void_p
     lib.urnet_sidecar_mail_name_of.argtypes = [c_char_p]
     lib.urnet_sidecar_mail_name_of.restype = c_void_p
+    lib.urnet_sidecar_shell_section_for_address.argtypes = [c_char_p]
+    lib.urnet_sidecar_shell_section_for_address.restype = c_void_p
     lib.urnet_sidecar_unlock_kind_of.argtypes = [c_char_p]
     lib.urnet_sidecar_unlock_kind_of.restype = c_void_p
     lib.urnet_sign_in_error_text.argtypes = [c_char_p, c_char_p]

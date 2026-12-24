@@ -3763,6 +3763,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_shell_view_controller_get_snapshot(long a0);
   Pointer urnet_sidecar_shell_view_controller_get_snapshot_since(long a0, long a1);
   byte urnet_sidecar_shell_view_controller_is_open(long a0);
+  byte urnet_sidecar_shell_view_controller_is_settled(long a0);
   Pointer urnet_sidecar_shell_view_controller_land(long a0, String a1);
   Pointer urnet_sidecar_shell_view_controller_land_survey(long a0);
   byte urnet_sidecar_shell_view_controller_reads_api(long a0, long a1);
@@ -4637,6 +4638,7 @@ public interface Raw extends Library {
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sidecar_instance_for_member(String a0, String a1);
   Pointer urnet_sidecar_mail_name_of(String a0);
+  Pointer urnet_sidecar_shell_section_for_address(String a0);
   Pointer urnet_sidecar_unlock_kind_of(String a0);
   Pointer urnet_sign_in_error_text(String a0, String a1);
   Pointer urnet_sign_in_refusal_text(String a0);

@@ -78635,6 +78635,7 @@ public:
 	std::optional<SidecarShellSnapshot> getSnapshot() const;
 	std::optional<SidecarShellSnapshot> getSnapshotSince(int64_t version) const;
 	bool isOpen() const;
+	bool isSettled() const;
 	std::optional<SidecarShellLanding> land(const std::string& link) const;
 	std::optional<SidecarShellLanding> landSurvey() const;
 	bool readsApi(const Api& api) const;
@@ -110744,6 +110745,10 @@ URNETWORK_SDK_INLINE bool SidecarShellViewController::isOpen() const {
 	bool r = urnet_sidecar_shell_view_controller_is_open(handle());
 	return r;
 }
+URNETWORK_SDK_INLINE bool SidecarShellViewController::isSettled() const {
+	bool r = urnet_sidecar_shell_view_controller_is_settled(handle());
+	return r;
+}
 URNETWORK_SDK_INLINE std::optional<SidecarShellLanding> SidecarShellViewController::land(const std::string& link) const {
 	char* r_c = urnet_sidecar_shell_view_controller_land(handle(), link.c_str());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -113722,6 +113727,7 @@ std::string shortClientId(const std::string& client_id);
 std::string shortSs58(const std::string& address);
 std::string sidecarInstanceForMember(const std::string& network_id, const std::string& member_id);
 std::string sidecarMailNameOf(const std::string& text);
+std::string sidecarShellSectionForAddress(const std::string& address);
 std::string sidecarUnlockKindOf(const std::string& error_id);
 std::string signInErrorText(const std::string& call_error, const std::string& refusal);
 std::string signInRefusalText(const std::string& message);
@@ -116532,6 +116538,10 @@ URNETWORK_SDK_INLINE std::string sidecarInstanceForMember(const std::string& net
 }
 URNETWORK_SDK_INLINE std::string sidecarMailNameOf(const std::string& text) {
 	char* r_c = urnet_sidecar_mail_name_of(text.c_str());
+	return detail::takeString(r_c);
+}
+URNETWORK_SDK_INLINE std::string sidecarShellSectionForAddress(const std::string& address) {
+	char* r_c = urnet_sidecar_shell_section_for_address(address.c_str());
 	return detail::takeString(r_c);
 }
 URNETWORK_SDK_INLINE std::string sidecarUnlockKindOf(const std::string& error_id) {
