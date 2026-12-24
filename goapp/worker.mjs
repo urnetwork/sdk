@@ -6,6 +6,8 @@
 //   tool    {run, module, args, environment, files, outputs, maxMemoryByteCount, maxFileByteCount} + bytes
 //           Runs a program of the toolchain once, in an instance of its own. `module` is a file of the toolchain. Each of
 //           `files` is {path, name}, a file of the toolchain, or {path, byteCount}, the next of the message's bytes.
+//   read    {run, name}: answers a file of the toolchain, unpacked, as the bytes of `ended`. For its manifest, which the
+//           driver in the core reads
 //   file    {name, last} + bytes: the next part of the toolchain's file that was asked for; or {name, missing: true}
 //   start   {run, args, areas, maxMemoryByteCount, maxFileByteCount} + bytes: runs a Go app's file. `areas` is a list of
 //           [import module, its functions' names]
@@ -105,6 +107,8 @@ export class EngineWorker {
         return this.run(head, () => this.runTool(head, bytes));
       case "start":
         return this.run(head, () => this.runApp(head, bytes));
+      case "read":
+        return this.run(head, async () => ({ head: { reason: "exited", code: 0 }, bytes: await this.file(head.name) }));
       case "file":
         return this.receiveFile(head, bytes);
       case "answer":

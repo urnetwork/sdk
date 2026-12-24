@@ -30,7 +30,7 @@ export class EnginePage {
       this.end({ reason: "stopped" });
       return;
     }
-    if (head.type === "tool" || head.type === "start") {
+    if (head.type === "tool" || head.type === "start" || head.type === "read") {
       this.run ??= head.run;
     }
     if (!this.worker) {

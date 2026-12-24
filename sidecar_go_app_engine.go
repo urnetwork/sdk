@@ -411,6 +411,24 @@ func (self *goAppWebEngine) runTool(ctx context.Context, tool *goAppTool) (*goAp
 	return result, nil
 }
 
+// Reads one file of the toolchain, unpacked: its manifest, which says what else there is.
+func (self *goAppWebEngine) readToolchainFile(ctx context.Context, name string) ([]byte, error) {
+	self.runLock.Lock()
+	defer self.runLock.Unlock()
+	ended, err := self.run(ctx, &goAppMessageHead{Type: "read", Name: name}, nil, func(goAppEngineMessage) {})
+	if err != nil {
+		return nil, err
+	}
+	end, err := goAppEndOf(ended.head)
+	if err != nil {
+		return nil, err
+	}
+	if end.reason != "exited" {
+		return nil, fmt.Errorf("%s: %s", name, cmp.Or(end.message, end.code))
+	}
+	return ended.content, nil
+}
+
 // Runs a Go app until it ends or ctx does.
 func (self *goAppWebEngine) runApp(ctx context.Context, app *goAppRun) (*goAppEnd, error) {
 	self.runLock.Lock()

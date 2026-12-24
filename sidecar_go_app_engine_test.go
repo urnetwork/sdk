@@ -127,6 +127,29 @@ func TestGoAppToolRuns(t *testing.T) {
 	}
 }
 
+// The toolchain's manifest comes through the engine, as its other files do.
+func TestGoAppToolchainFileIsRead(t *testing.T) {
+	host := &testingGoAppHost{page: func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+		if head.Type != "read" {
+			t.Errorf("message %s", head.Type)
+		}
+		if head.Name != "manifest.json" {
+			engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "refused", Code: json.RawMessage(`"no_file"`)}, nil)
+			return
+		}
+		engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "exited", Code: json.RawMessage("0")}, []byte("{}"))
+	}}
+	engine := openGoAppWebEngine(host, true)
+	defer engine.close()
+	content, err := engine.readToolchainFile(testingGoAppContext(t), "manifest.json")
+	if err != nil || string(content) != "{}" {
+		t.Errorf("the manifest reads %q, %v", content, err)
+	}
+	if _, err := engine.readToolchainFile(testingGoAppContext(t), "other"); err == nil || !strings.Contains(err.Error(), "no_file") {
+		t.Errorf("a file that isn't there: %v", err)
+	}
+}
+
 func testingGoAppJson(value any) []byte {
 	encoded, err := json.Marshal(value)
 	if err != nil {

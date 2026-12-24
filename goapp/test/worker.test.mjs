@@ -161,3 +161,12 @@ test("a program that prints without end sends a bounded part of it, and says wha
   assert.ok(4 * 1024 * 1024 - 1024 <= sent && sent < 24 * 1024 * 1024, `${sent} bytes were sent`);
   assert.ok(outputs.length < 1000, `${outputs.length} messages`);
 });
+
+test("a file of the toolchain is read as it is, and one it doesn't have is refused", async () => {
+  const engine = new Engine({ "manifest.json": encode("{}") });
+  engine.send({ type: "read", run: 1, name: "manifest.json" });
+  const { bytes, ...ended } = await engine.next("ended");
+  assert.deepEqual([ended.run, ended.reason, decode(bytes)], [1, "exited", "{}"]);
+  engine.send({ type: "read", run: 2, name: "manifest" });
+  assert.equal((await engine.next("ended")).code, "no_file");
+});
