@@ -36,6 +36,8 @@ type sidecarProgramImportSource interface {
 	review(ctx context.Context, path string) ([]byte, error)
 	act(ctx context.Context, token string, choices []byte) ([]byte, error)
 	disclosures(ctx context.Context, ids []string) []*SidecarDisclosureText
+	// the view closed
+	close()
 }
 
 type SidecarProgramImportListener interface {
@@ -173,6 +175,7 @@ func newSidecarProgramImportViewController(
 		act:         self.add,
 		disclosures: source.disclosures,
 	})
+	context.AfterFunc(self.ctx, source.close)
 	return self
 }
 

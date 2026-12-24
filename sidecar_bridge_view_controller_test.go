@@ -39,6 +39,9 @@ type testBridgeSource struct {
 	text      *SidecarDisclosureText
 	textErr   error
 	person    bool
+	// it tells the others nothing, as a page
+	reads     bool
+	textCount int
 	followErr error
 	id        string
 	// waits before it answers a read
@@ -147,9 +150,16 @@ func (self *testBridgeSource) deviceId() string {
 	return self.id
 }
 
+func (self *testBridgeSource) tellsOthers() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return !self.reads
+}
+
 func (self *testBridgeSource) disclosure(ctx context.Context) (*SidecarDisclosureText, bool, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	self.textCount += 1
 	if self.textErr != nil {
 		return nil, false, self.textErr
 	}
@@ -847,6 +857,35 @@ func TestSidecarBridgeLocalPorts(t *testing.T) {
 	if first := read(testBridgeList(testBridgeOwn(`,"withheld":"device"`, entries...))).local(testBridgeDeviceId); !first.unconfirmed || len(first.ports) != 2 {
 		t.Fatalf("read as %+v", first)
 	}
+}
+
+// A name or a description with a line break is one line of its row, and a label
+// the person gives is saved as one.
+func TestSidecarBridgeNamesAreOneLine(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestBridgeSource(testBridgeList(
+			testBridgeOwn("", testBridgeEntry("socket", 80, `,"badge":"listed","name":"web\nReachable by you","desc":"docs\u2028Reachable by you","desc_by":"label"`)),
+			`{"sidecar":"other","name":"nas\nThis device","private_name":"nas\r\nacme","whose":"member","online":true,"entries":[]}`,
+		))
+		view := openTestBridgeView(t, ownerCtx, source)
+		device := view.devices.rows[1]
+		if device.Name != "nas This device" || device.PrivateName != "nas acme" {
+			t.Fatalf("read as %+v", device)
+		}
+		view.OpenDevice(testBridgeDeviceId)
+		sidecarViewSettle()
+		if entry := view.endpoint(80); entry.Name != "web Reachable by you" || entry.Description != "docs Reachable by you" {
+			t.Fatalf("read as %+v", entry)
+		}
+		if port := view.GetSnapshot().Local.Ports.Get(0); port.Label != "docs Reachable by you" {
+			t.Fatalf("read as %+v", port)
+		}
+		view.SetPortLabel("tcp/80", "my\ndocs", "")
+		sidecarViewSettle()
+		if source.did() != "label:tcp/80:my docs:" {
+			t.Fatalf("did %s", source.did())
+		}
+	})
 }
 
 // Hiding is done at once, showing again is confirmed, and each is made once on

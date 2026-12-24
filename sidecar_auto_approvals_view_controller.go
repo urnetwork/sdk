@@ -104,6 +104,8 @@ type SidecarAutoApprovalsSnapshot struct {
 	ModeId string `json:"mode_id"`
 	// the network's policy has the disclosure Automatic needs
 	AutoOffered bool `json:"auto_offered"`
+	// Automatic is turned on in an app: this device shows the setting, and can set it to ask
+	AutoElsewhere bool `json:"auto_elsewhere"`
 	// the person acknowledged that disclosure at its version now
 	Acknowledged bool `json:"acknowledged"`
 	// the network lets the check decide nothing, whatever the mode is
@@ -132,6 +134,7 @@ type SidecarAutoApprovalsSnapshot struct {
 type sidecarAutoApprovalSettings struct {
 	modeId         string
 	autoOffered    bool
+	autoElsewhere  bool
 	acknowledged   bool
 	networkRefuses bool
 	todayCount     int64
@@ -412,6 +415,7 @@ func (self *SidecarAutoApprovalsViewController) GetSnapshotSince(version int64) 
 		Read:            state.read.snapshot(),
 		ModeId:          settings.modeId,
 		AutoOffered:     settings.autoOffered,
+		AutoElsewhere:   settings.autoElsewhere,
 		Acknowledged:    settings.acknowledged,
 		NetworkRefuses:  settings.networkRefuses,
 		TodayCount:      settings.todayCount,

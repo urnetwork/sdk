@@ -153,7 +153,7 @@ func TestSidecarPlanPageReadsAlikeOnBothBackends(t *testing.T) {
 	}
 	goalRevision := int64(readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State).Work.GoalRevision)
 	sourceOf := func(view *SidecarHarness) *sidecarHarnessPlanSource {
-		return &sidecarHarnessPlanSource{owner: &Sidecar{openedHarness: view}, agentId: agent.Id().String(), runId: agent.Run().Id().String()}
+		return &sidecarHarnessPlanSource{owner: &Sidecar{ctx: t.Context(), openedHarness: view}, agentId: agent.Id().String(), runId: agent.Run().Id().String()}
 	}
 	for name, view := range world.views() {
 		source := sourceOf(view)
@@ -164,11 +164,22 @@ func TestSidecarPlanPageReadsAlikeOnBothBackends(t *testing.T) {
 			t.Errorf("%s read another goal's step: %s", name, items)
 		}
 	}
-	// a run that another device or an enclave has, or that is over
+	// a run that another device or an enclave has with no thread open here, or that is over
 	for name, view := range world.views() {
 		source := sourceOf(view)
 		source.runId = sidecar.NewId().String()
-		_, followErr := source.follow(func(encoded []byte) { t.Errorf("%s told of a run it doesn't have: %s", name, encoded) })
+		failures := make(chan error, 1)
+		sub, err := source.follow(func(encoded []byte, err error) {
+			if encoded != nil || err == nil {
+				t.Errorf("%s told of a run it doesn't have: %s", name, encoded)
+			}
+			failures <- err
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		followErr := <-failures
+		sub.Close()
 		_, itemsErr := source.items(t.Context(), goalRevision, []byte(`{"step":"review"}`))
 		_, earlierErr := source.earlierGoals(t.Context(), 0)
 		for _, err := range []error{followErr, itemsErr, earlierErr} {
@@ -176,6 +187,15 @@ func TestSidecarPlanPageReadsAlikeOnBothBackends(t *testing.T) {
 			if !errors.As(err, &unread) || unread.state != SidecarReadUnavailable || unread.id != SidecarPlanRunNotHere {
 				t.Errorf("%s: a run it doesn't have: %v", name, err)
 			}
+		}
+		// its thread told the plan: the names and the goals before are on its own device
+		source.linked.Store(true)
+		var elsewhere *sidecarReadError
+		if _, err := source.items(t.Context(), goalRevision, []byte(`{"step":"review"}`)); !errors.As(err, &elsewhere) || elsewhere.id != sidecarPlanItemsElsewhere {
+			t.Errorf("%s: the items of a run elsewhere: %v", name, err)
+		}
+		if goals, err := source.earlierGoals(t.Context(), 0); err != nil || string(goals) != `{"goals":[]}` {
+			t.Errorf("%s: the goals before of a run elsewhere: %s, %v", name, goals, err)
 		}
 	}
 	older, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: newTestComputeDaemon(nil)}, "{}")

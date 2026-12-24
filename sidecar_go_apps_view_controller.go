@@ -289,12 +289,12 @@ func compareSidecarGoAppRows(a *SidecarGoAppRow, b *SidecarGoAppRow) int {
 func newSidecarGoAppRow(app *sidecarGoApp) *SidecarGoAppRow {
 	row := &SidecarGoAppRow{
 		Key:           app.key,
-		Name:          sidecarGoAppLine(app.name),
+		Name:          sidecarViewLine(app.name),
 		QuestionCount: len(app.questions),
 		Idle:          app.isIdle(),
 		Building:      app.building,
 		DeviceNames:   NewStringList(),
-		AgentName:     sidecarGoAppLine(app.agentName),
+		AgentName:     sidecarViewLine(app.agentName),
 		HasHole:       app.file != nil && app.file.hasHole,
 	}
 	row.StateId, row.SinceMillis = app.state()
@@ -315,11 +315,11 @@ func newSidecarGoAppRow(app *sidecarGoApp) *SidecarGoAppRow {
 		case run.thisDevice:
 			row.OnThisDevice = true
 		default:
-			row.DeviceNames.Add(sidecarGoAppLine(run.deviceName))
+			row.DeviceNames.Add(sidecarViewLine(run.deviceName))
 		}
 	}
 	if names := app.names(); 0 < len(names) {
-		row.Host, row.MoreHostCount = sidecarGoAppLine(names[0].host), len(names)-1
+		row.Host, row.MoreHostCount = sidecarViewLine(names[0].host), len(names)-1
 	}
 	return row
 }

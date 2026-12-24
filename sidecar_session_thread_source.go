@@ -57,6 +57,11 @@ func (self *sidecarHarnessThreadSource) backends() (core *sidecar.Sidecar, remot
 	return core, remote
 }
 
+// See sidecarThreadAnswerDevices.
+func (self *sidecarHarnessThreadSource) answerDevices(ctx context.Context) sidecarAnswerDevices {
+	return sidecarOwnerAnswerDevices(ctx, self.owner)
+}
+
 var errSidecarThreadUnavailable = &sidecarReadError{state: SidecarReadUnavailable}
 
 func (self *sidecarHarnessThreadSource) open(ctx context.Context, agentId string, runId string) (*sidecarThreadStart, func(), error) {

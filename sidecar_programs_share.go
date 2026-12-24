@@ -6,8 +6,9 @@
 // on. Share files kind 28 for exactly what that sheet showed and answers sidecar.ProgramShareResult's JSON: pending with
 // the approval's id until a person approves it on an approval-capable device, the app calling Share again with the same
 // review, then shared with the link. Unshare revokes one share and UnshareAll every share of a program, the person's
-// acts with no approval since they narrow. They run over the local core's ProgramShares in process or, on the remote
-// backend, over ur daemon's program.share.review, program.share and program.unshare (the root's
+// acts with no approval since they narrow; so is NarrowShare, which leaves a share's link to the network's members alone.
+// A share is for the members unless the options' audience says anyone, any URnetwork account. They run over the local core's ProgramShares in process or, on the remote
+// backend, over ur daemon's program.share.review, program.share, program.unshare and program.share.narrow (the root's
 // program_share_daemon.go). Each is the person's act in the app's UI, sent confirmed as Stop and Favorite are. A
 // derived program needs an accepted editor proposal. Selecting history and binary parts is separate from permission
 // to read history while editing. Errors keep their codes. Safe for concurrent use.
@@ -17,6 +18,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -27,6 +29,7 @@ const (
 	sidecarControlMethodProgramShareReview = "program.share.review"
 	sidecarControlMethodProgramShare       = "program.share"
 	sidecarControlMethodProgramUnshare     = "program.unshare"
+	sidecarControlMethodProgramShareNarrow = "program.share.narrow"
 )
 
 // program.share.review's params, as the daemon reads them.
@@ -38,6 +41,13 @@ type sidecarControlProgramShareReviewParams struct {
 	Proposal  string   `json:"proposal,omitempty"`
 	Citations []string `json:"citations,omitempty"`
 	Binary    []string `json:"binary,omitempty"`
+	Audience  string   `json:"audience,omitempty"`
+}
+
+// program.share.narrow's params, as the daemon reads them.
+type sidecarControlProgramShareNarrowParams struct {
+	Network string `json:"network,omitempty"`
+	Share   string `json:"share"`
 }
 
 // program.share's params, as the daemon reads them.
@@ -63,6 +73,8 @@ type sidecarProgramsShareOptions struct {
 	Proposal  string   `json:"proposal,omitempty"`
 	Citations []string `json:"citations,omitempty"`
 	Binary    []string `json:"binary,omitempty"`
+	// A SidecarShare* audience, the network's members for "".
+	Audience string `json:"audience,omitempty"`
 }
 
 // The local core's shares, or the remote backend to call; one of them.
@@ -77,7 +89,7 @@ func (self *SidecarPrograms) shareBackend() (*sidecar.ProgramShares, sidecarBack
 	return nil, nil, errSidecarProgramsNoCore
 }
 
-// Reviews the program's share, options JSON (proposal, history, citations and binary, "" for none): the sheet with its review
+// Reviews the program's share, options JSON (proposal, history, citations, binary and audience, "" for none): the sheet with its review
 // id, JSON (sidecar.ProgramShareReview). Nothing is written.
 func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (string, error) {
 	return self.reviewShareWithCtx(self.ctx(), programId, optionsJson)
@@ -92,6 +104,7 @@ func (self *SidecarPrograms) reviewShareWithCtx(ctx context.Context, programId s
 		}
 		options := &sidecarProgramsShareOptions{}
 		if !validProgramOptions(optionsJson, options) ||
+			!slices.Contains([]string{"", SidecarShareTeam, SidecarShareAnyone}, options.Audience) ||
 			!validProgramHistory(options.History, options.Proposal, options.Citations, options.Binary) {
 			return "", errSidecarProgramsRequest
 		}
@@ -102,14 +115,14 @@ func (self *SidecarPrograms) reviewShareWithCtx(ctx context.Context, programId s
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramShareReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
-				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}
+				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}
 			if err := remote.call(ctx, sidecarControlMethodProgramShareReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
 		return sidecarProgramsJson(shares.Review(ctx, &sidecar.ProgramShareArgs{ProgramId: id, Goal: options.Goal,
-			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary}, true))
+			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}, true))
 	})
 }
 
@@ -152,6 +165,27 @@ func (self *SidecarPrograms) Unshare(shareId string) error {
 			return remote.call(self.ctx(), sidecarControlMethodProgramUnshare, params, true, &sidecar.ProgramUnshareResult{})
 		}
 		_, err = shares.Unshare(self.ctx(), shareId, true)
+		return err
+	})
+}
+
+// Leaves the share to the network's members alone, under the same link: the person's act in the app's UI, as Unshare is.
+// An account of another network is refused at its next request, and what it opened or saved stays with it. Nothing makes
+// the share wider again.
+func (self *SidecarPrograms) NarrowShare(shareId string) error {
+	return traceWithError(func() error {
+		if shareId == "" {
+			return errSidecarProgramsRequest
+		}
+		shares, remote, err := self.shareBackend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			params := &sidecarControlProgramShareNarrowParams{Network: sidecarSupportNetwork(remote), Share: shareId}
+			return remote.call(self.ctx(), sidecarControlMethodProgramShareNarrow, params, true, &sidecar.ProgramShareNarrowResult{})
+		}
+		_, err = shares.Narrow(self.ctx(), shareId, true)
 		return err
 	})
 }

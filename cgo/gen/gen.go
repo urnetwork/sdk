@@ -244,17 +244,20 @@ var behavioralTypes = map[string]bool{
 	// A run's text, whose snapshot crosses as json from the version the app holds.
 	"SidecarSessionThreadViewController": true,
 	// Account's list, Team, Bridge and Connected apps
-	"SidecarTeamViewController":          true,
-	"SidecarTeamPeopleViewController":    true,
-	"SidecarTeamWaitingViewController":   true,
-	"SidecarTeamAddViewController":       true,
-	"SidecarTeamSignInViewController":    true,
-	"SidecarTeamDomainsViewController":   true,
-	"SidecarTeamAuditViewController":     true,
-	"SidecarTeamJoinViewController":      true,
-	"SidecarBridgeViewController":        true,
-	"SidecarBridgeSignInViewController":  true,
-	"SidecarConnectedAppsViewController": true,
+	"SidecarTeamViewController":           true,
+	"SidecarTeamPeopleViewController":     true,
+	"SidecarTeamWaitingViewController":    true,
+	"SidecarTeamAddViewController":        true,
+	"SidecarTeamSignInViewController":     true,
+	"SidecarTeamDomainsViewController":    true,
+	"SidecarTeamAuditViewController":      true,
+	"SidecarTeamJoinViewController":       true,
+	"SidecarSetUpViewController":          true,
+	"SidecarWaitingDevicesViewController": true,
+	"SidecarWaitingViewController":        true,
+	"SidecarBridgeViewController":         true,
+	"SidecarBridgeSignInViewController":   true,
+	"SidecarConnectedAppsViewController":  true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
@@ -297,9 +300,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarModelProvidersViewController": true,
 	"SidecarModelSettingsViewController":  true,
 	"SidecarPersonalPlansViewController":  true,
-	// Account's list
+	// what the Bot's programs tell the person
 	"SidecarProgramNoticesViewController": true,
-	// Account's list
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage

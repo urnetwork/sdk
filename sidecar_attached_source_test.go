@@ -18,7 +18,7 @@ func TestSidecarAttachedSourceReadsTheRuns(t *testing.T) {
 			"reason":"waiting for the session to finish its turn","reason_id":"session_turn","model":"harness/codex/small","effort":"high",
 			"task":"Read\nit\u202e","stoppable":true,"switch_to":"new_session"},
 		{"id":"two","device":"laptop","session":"mail","harness":"Codex","state":"waiting","sent_ms":6,"steer":"immediate","tool":"bash",
-			"prompt":{"id":"p","text":"Allow?","device":"laptop","personal":true,"local":true,"relayed":true,"deadline_ms":9}},
+			"prompt":{"id":"p","text":"Allow\u200c?\n\ttouch a","device":"laptop","personal":true,"local":true,"relayed":true,"deadline_ms":9}},
 		{"id":"three","device":"laptop","session":"mail","harness":"Codex","state":"failed","sent_ms":7,"code":"model_refused","reason":"TEE only is on."},
 		{"id":"four","device":"laptop","session":"mail","harness":"Codex","state":"paused","sent_ms":8,"stoppable":true,"extra":true}
 	]`
@@ -32,7 +32,7 @@ func TestSidecarAttachedSourceReadsTheRuns(t *testing.T) {
 		t.Errorf("%+v", *run)
 	}
 	if run := runs[1]; run.state != SidecarAttachedWaiting || run.steer != SidecarAttachedSteerNow || run.tool != "bash" || run.prompt == nil ||
-		run.prompt.text != "Allow?" || run.prompt.deadlineMillis != 9 || !run.prompt.local || !run.prompt.personal || !run.prompt.relayed {
+		run.prompt.text != "Allow\\u{200C}?\n\\u{0009}touch a" || run.prompt.deadlineMillis != 9 || !run.prompt.local || !run.prompt.personal || !run.prompt.relayed {
 		t.Errorf("%+v", *run)
 	}
 	if run := runs[2]; run.state != SidecarAttachedFailed || run.code != "model_refused" || run.reasonText != "TEE only is on." {
