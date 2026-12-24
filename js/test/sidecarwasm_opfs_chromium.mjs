@@ -12,7 +12,7 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 
 // The tests that ask nothing of the fake.
-const CONFORMANCE = "TestOpfsConformsAsADisk|TestOpfsHoldsTheLocalBackend|TestOpfsStoreOpensAgain|TestOpfsKeepsPeopleApart";
+const CONFORMANCE = "TestOpfsConformsAsADisk|TestOpfsHoldsTheLocalBackend|TestOpfsStoreOpensAgain|TestOpfsKeepsPeopleApart|TestOpfsRemovesAStore";
 
 const [wasmPath, wasmExecPath, playwrightPath, ...wanted] = process.argv.slice(2);
 

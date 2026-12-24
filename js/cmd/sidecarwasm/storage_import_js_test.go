@@ -27,11 +27,15 @@ func testPageStorageImportBlob(content []byte) js.Value {
 	return js.Global().Get("Blob").New([]any{bytes})
 }
 
-// The page's list of {name, file}.
-func testPageStorageImportList(files map[string]js.Value) js.Value {
+// The page's list of {path, file}, or of saved parts, which have no path.
+func testPageStorageImportList(files map[string]js.Value, isParts bool) js.Value {
 	list := js.Global().Get("Array").New()
-	for name, file := range files {
-		list.Call("push", map[string]any{"name": name, "file": file})
+	for path, file := range files {
+		entry := map[string]any{"file": file}
+		if !isParts {
+			entry["path"] = path
+		}
+		list.Call("push", entry)
 	}
 	return list
 }
@@ -107,7 +111,7 @@ func TestPageStorageImportReadsTheParts(t *testing.T) {
 	if len(parts) < 2 {
 		t.Fatalf("%d parts", len(parts))
 	}
-	folder, err := newPageStorageImportFolder(testPageStorageImportList(parts), true)
+	folder, err := newPageStorageImportFolder(testPageStorageImportList(parts, true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +127,7 @@ func TestPageStorageImportReadsAPickedFolder(t *testing.T) {
 		for name, content := range files {
 			given[above+name] = testPageStorageImportBlob(content)
 		}
-		folder, err := newPageStorageImportFolder(testPageStorageImportList(given), false)
+		folder, err := newPageStorageImportFolder(testPageStorageImportList(given, false))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,18 +174,22 @@ func TestPageStorageImportRefusesOtherFiles(t *testing.T) {
 		"a link":    archive(&tar.Header{Typeflag: tar.TypeSymlink, Name: directory + "/b", Linkname: "/etc/hosts"}),
 		"a twin":    archive(file, file),
 	} {
-		list := testPageStorageImportList(map[string]js.Value{name: testPageStorageImportBlob(content)})
-		if _, err := newPageStorageImportFolder(list, true); !errors.Is(err, errPageStorageImportFiles) {
+		list := testPageStorageImportList(map[string]js.Value{name: testPageStorageImportBlob(content)}, true)
+		if _, err := newPageStorageImportFolder(list); !errors.Is(err, errPageStorageImportFiles) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	for name, given := range map[string]js.Value{
-		"nothing":     js.Undefined(),
-		"no file":     testPageStorageImportList(map[string]js.Value{directory + "/a": js.ValueOf("text")}),
-		"no list":     js.ValueOf(map[string]any{"length": 1}),
-		"a bare name": js.Global().Get("Array").New("name"),
+		"nothing":       js.Undefined(),
+		"an empty pick": js.Global().Get("Array").New(),
+		"no file":       testPageStorageImportList(map[string]js.Value{directory + "/a": js.ValueOf("text")}, false),
+		"a part among files": testPageStorageImportList(map[string]js.Value{directory + "/a": testPageStorageImportBlob(nil)}, false).
+			Call("concat", testPageStorageImportList(map[string]js.Value{"": testPageStorageImportBlob(whole)}, true)),
+		"too many parts": js.Global().Get("Array").New(pageStorageImportPartMaxCount+1).Call("fill", map[string]any{"file": testPageStorageImportBlob(whole)}),
+		"no list":        js.ValueOf(map[string]any{"length": 1}),
+		"a bare name":    js.Global().Get("Array").New("name"),
 	} {
-		if _, err := newPageStorageImportFolder(given, false); !errors.Is(err, errPageStorageImportFiles) {
+		if _, err := newPageStorageImportFolder(given); !errors.Is(err, errPageStorageImportFiles) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

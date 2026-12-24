@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"syscall/js"
 	"testing"
@@ -130,6 +131,63 @@ func TestOpfsKeepsPeopleApart(t *testing.T) {
 	if body, err := testOpfsObject(t.Context(), testOpfsCluster(t, testOpfsBackend(t, second)), "head/a/b"); err != nil || body != "" {
 		t.Errorf("the second person reads %q, %v", body, err)
 	}
+}
+
+// A sign-out that removes this browser takes the person's store with all it holds, never one that is open or another
+// person's, and asks again without harm where the last try was cut short.
+func TestOpfsRemovesAStore(t *testing.T) {
+	networkId := sidecar.NewId()
+	mine := newOpfsFs(sidecar.SidecarInstanceForMember(networkId, sidecar.NewId()), defaultOpfsSettings())
+	others := newOpfsFs(sidecar.SidecarInstanceForMember(networkId, sidecar.NewId()), defaultOpfsSettings())
+	roots := func(storageFs *opfsFs, want ...string) {
+		t.Helper()
+		names, err := storageFs.StorageRoots()
+		slices.Sort(names)
+		if err != nil || !slices.Equal(names, want) {
+			t.Fatalf("holds %q, %v, want %q", names, err, want)
+		}
+	}
+	roots(mine)
+	if err := mine.RemoveStorageRoot("network"); err != nil {
+		t.Fatalf("a store that never was: %v", err)
+	}
+	write := func(storageFs *opfsFs, name string) *sidecar.StorageBackend {
+		t.Helper()
+		backend, err := sidecar.OpenStorageBackend(storageFs, name, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := testOpfsCluster(t, backend).PutIfNoneMatch(t.Context(), "head/a/b", []byte("v1"), nil); err != nil {
+			t.Fatal(err)
+		}
+		return backend
+	}
+	write(others, "network").Close()
+	write(mine, "network-2").Close()
+	open := write(mine, "network")
+	roots(mine, "network", "network-2")
+	if err := mine.RemoveStorageRoot("network"); !errors.Is(err, sidecar.ErrStorageHeld) {
+		t.Fatalf("an open store: %v", err)
+	}
+	if body, err := testOpfsObject(t.Context(), testOpfsCluster(t, open), "head/a/b"); err != nil || body != "v1" {
+		t.Fatalf("the open store holds %q, %v", body, err)
+	}
+	open.Close()
+	for range 2 {
+		if err := mine.RemoveStorageRoot("network"); err != nil {
+			t.Fatal(err)
+		}
+		roots(mine, "network-2")
+	}
+	roots(others, "network")
+	for _, name := range []string{"", ".", "..", "a/b", "network-2" + opfsOpenSuffix} {
+		if err := mine.RemoveStorageRoot(name); err == nil {
+			t.Errorf("%q was removed", name)
+		}
+	}
+	// written as a store of that name that never was
+	write(mine, "network").Close()
+	roots(mine, "network", "network-2")
 }
 
 // A browser, or a window of one, without what a store needs says so, and is no failure of the store's.

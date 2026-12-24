@@ -111,6 +111,8 @@ func (self pageControllerListener) SkillImportChanged() { self() }
 
 func (self pageControllerListener) SkillsChanged() { self() }
 
+func (self pageControllerListener) StorageRestoreViewChanged() { self() }
+
 func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
@@ -3335,6 +3337,43 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.MakeRepository(args.text("name"), args.bool("for_team"))
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"storageRestore": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"check":   {{"file", pageControllerArgText}},
+			"refresh": nil,
+		},
+		frame: map[string]pageControllerParams{
+			"goOn":    {{"words", pageControllerArgText}},
+			"restore": {{"words", pageControllerArgText}},
+		},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStorageRestoreViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "check":
+						controller.Check(args.text("file"))
+					case "goOn":
+						return controller.GoOn(args.text("words")), nil
+					case "refresh":
+						controller.Refresh()
+					case "restore":
+						return controller.Restore(args.text("words")), nil
 					}
 					return nil, nil
 				},

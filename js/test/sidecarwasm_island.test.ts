@@ -12,6 +12,7 @@ const names = [
   "TestOpfsHoldsTheLocalBackend",
   "TestOpfsStoreOpensAgain",
   "TestOpfsKeepsPeopleApart",
+  "TestOpfsRemovesAStore",
   "TestOpfsUnsupported",
   "TestOpfsHeldByAnotherWorker",
   "TestOpfsQuotaSpent",

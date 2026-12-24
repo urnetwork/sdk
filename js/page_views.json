@@ -296,6 +296,19 @@
       "resumeExport": "an export of a browser's starts again"
     }
   },
+  "storageRestore": {
+    "unversioned": [
+      "check",
+      "goOn",
+      "refresh",
+      "restore"
+    ],
+    "frame": {
+      "goOn": "the recovery words are typed in the frame's own field",
+      "restore": "the recovery words are typed in the frame's own field"
+    },
+    "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
+  },
   "otherDevices": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}

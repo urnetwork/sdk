@@ -26,6 +26,12 @@ var errPageStorageImportFiles = errors.New("storage import: not an export's file
 // How much of a file is read at a time: 256 KiB.
 const pageStorageImportReadByteCount = 256 * 1024
 
+// The most files of a picked folder, and the most saved parts.
+const (
+	pageStorageImportFileMaxCount = 200 * 1000
+	pageStorageImportPartMaxCount = 1000
+)
+
 // Where one file of the export is: a run of a File's bytes.
 type pageStorageImportFile struct {
 	blob      js.Value
@@ -40,11 +46,15 @@ type pageStorageImportFolder struct {
 
 var _ sidecar.StorageFolder = (*pageStorageImportFolder)(nil)
 
-// The folder of given, the page's list of {name, file}, or, with isParts, of saved parts in any order. A name is the
-// file's path from anywhere above the export's directory, and what lies outside of one is left out, since a person may
+// The folder of given, the page's list of {path, file}, or of saved parts in any order, which have no path. A path is
+// the file's from anywhere above the export's directory, and what lies outside of one is left out, since a person may
 // pick the folder that holds the export or the export itself.
-func newPageStorageImportFolder(given js.Value, isParts bool) (*pageStorageImportFolder, error) {
-	if !js.Global().Get("Array").Call("isArray", given).Bool() {
+func newPageStorageImportFolder(given js.Value) (*pageStorageImportFolder, error) {
+	if !js.Global().Get("Array").Call("isArray", given).Bool() || given.Length() == 0 {
+		return nil, errPageStorageImportFiles
+	}
+	isParts := given.Index(0).Type() == js.TypeObject && given.Index(0).Get("path").IsUndefined()
+	if pageStorageImportFileMaxCount < given.Length() || isParts && pageStorageImportPartMaxCount < given.Length() {
 		return nil, errPageStorageImportFiles
 	}
 	self := &pageStorageImportFolder{files: map[string]*pageStorageImportFile{}}
@@ -52,6 +62,10 @@ func newPageStorageImportFolder(given js.Value, isParts bool) (*pageStorageImpor
 	for i := range given.Length() {
 		entry := given.Index(i)
 		if entry.Type() != js.TypeObject || !entry.Get("file").InstanceOf(blobClass) {
+			return nil, errPageStorageImportFiles
+		}
+		path := entry.Get("path")
+		if isParts != path.IsUndefined() || !isParts && path.Type() != js.TypeString {
 			return nil, errPageStorageImportFiles
 		}
 		blob := entry.Get("file")
@@ -62,11 +76,7 @@ func newPageStorageImportFolder(given js.Value, isParts bool) (*pageStorageImpor
 			}
 			continue
 		}
-		name := entry.Get("name")
-		if name.Type() != js.TypeString {
-			return nil, errPageStorageImportFiles
-		}
-		if err := self.add(name.String(), &pageStorageImportFile{blob: blob, byteCount: byteCount}); err != nil {
+		if err := self.add(path.String(), &pageStorageImportFile{blob: blob, byteCount: byteCount}); err != nil {
 			return nil, err
 		}
 	}
