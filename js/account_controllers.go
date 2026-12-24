@@ -138,6 +138,9 @@ func openAccountController(api *sdk.Api, openers map[string]*accountControllerOp
 		return js.Null()
 	}
 	calls := opener.open(api, accountControllerArgs{values: args})
+	if calls == nil {
+		return js.Null()
+	}
 	bound := jsSidecarViewController(calls, calls.listen, nil)
 	bound.Set("act", js.FuncOf(func(this js.Value, args []js.Value) any {
 		action := stringArg(args, 0)

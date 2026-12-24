@@ -288,6 +288,18 @@ type sidecarApprovalCard struct {
 	proof any
 }
 
+// Each kind's place: what is about who may enter comes before what an agent
+// asks, and that before access.
+func sidecarApprovalRank(kind string) int {
+	switch kind {
+	case SidecarApprovalKindRequest:
+		return 1
+	case SidecarApprovalKindAccessRequest:
+		return 2
+	}
+	return 0
+}
+
 // What the source answers a decision with.
 type sidecarApprovalAnswer struct {
 	// a SidecarApprovalsOutcome* value

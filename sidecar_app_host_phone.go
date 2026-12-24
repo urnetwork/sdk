@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -157,6 +158,20 @@ func (self *sidecarAppPhone) checkDeviceClock(device Device) {
 	if clock, ok := device.(interface{ CheckClock() }); ok {
 		clock.CheckClock()
 	}
+}
+
+func (self *sidecarAppPhone) readGuest(device Device, answer func(guest bool, err error)) {
+	api := device.GetApi()
+	if api == nil {
+		answer(false, errors.New("the device has no api"))
+		return
+	}
+	api.SubscriptionBalance(connect.NewApiCallback(func(result *SubscriptionBalanceResult, err error) {
+		if err == nil && result == nil {
+			err = errors.New("the plan was not read")
+		}
+		answer(err == nil && result.Guest, err)
+	}))
 }
 
 func (self *sidecarAppPhone) now() time.Time {

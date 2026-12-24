@@ -328,7 +328,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		if !slices.Contains(fields, "version") {
 			fail("%s has no version", snapshot)
 		}
-		windowed := func(field string) bool { return strings.HasSuffix(field, "list.edits") }
+		windowed := func(field string) bool { return strings.HasSuffix(field, ".edits") }
 		if !controller.since && slices.ContainsFunc(fields, windowed) {
 			fail("%s has a windowed list, and the controller no GetSnapshotSince(version)", snapshot)
 		}
@@ -429,18 +429,19 @@ func resultOf(fields *ast.FieldList) (answers bool, fails bool, err error) {
 }
 
 // The page lays an answer over what it holds by its fields' names alone (ur.io's connection/snapshot.js): the rows of
-// `x_list` are `x_rows` or what lists says, and it keeps its `x` where `keep_x` is true.
+// `x_list` are `x_rows` or what lists says, which names those of a window of any other name, and it keeps its `x` where
+// `keep_x` is true.
 func checkNames(fields []string, lists map[string]string) error {
 	failures := []error{}
 	windows := map[string]bool{}
 	for _, field := range fields {
-		if window, ok := strings.CutSuffix(field, ".edits"); ok && strings.HasSuffix(window, "list") {
+		if window, ok := strings.CutSuffix(field, ".edits"); ok {
 			windows[window] = true
 			rows, named := lists[window]
 			if !named {
 				rows = strings.TrimSuffix(window, "list") + "rows"
 			}
-			if !slices.Contains(fields, rows) || !named && strings.Contains(window, ".") {
+			if !slices.Contains(fields, rows) || !named && (strings.Contains(window, ".") || !strings.HasSuffix(window, "list")) {
 				failures = append(failures, fmt.Errorf("name the rows of %s under lists", window))
 			}
 		}
@@ -542,6 +543,11 @@ type %sListener func()
 		for _, action := range actions {
 			fmt.Fprintf(&output, "%q: %s,\n", action, self.goParams(controller.Actions[action].Params))
 		}
+		// one that names what it is of may be asked for nothing
+		declined := ""
+		if 0 < len(controller.Params) {
+			declined = "if controller == nil {\nreturn nil\n}"
+		}
 		snapshotCall := "GetSnapshot()"
 		if controller.since {
 			snapshotCall = "GetSnapshotSince(version)"
@@ -549,6 +555,7 @@ type %sListener func()
 		fmt.Fprintf(&output, `},
 open: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 	controller := owner.%[3]s(%[4]s)
+	%[6]s
 	return &%[1]sCalls{
 		lifecycle: controller,
 		listen: func(changed func()) sdk.Sub { return controller.AddListener(%[1]sListener(changed)) },
@@ -558,7 +565,7 @@ open: func(owner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 		},
 		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall)
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, declined)
 		for _, name := range actions {
 			action := controller.Actions[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))
