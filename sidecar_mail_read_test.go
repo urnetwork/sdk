@@ -53,6 +53,22 @@ func TestMailMarkSeenSetsTheSeenFlagAlone(t *testing.T) {
 	}
 }
 
+// After the idle lock a phone's receiving begins again at the next touch, and no page calls that a problem.
+func TestAReceiverThatBeginsIsNoProblem(t *testing.T) {
+	for _, test := range []struct {
+		receiver sidecar.MailClientReceiverStatus
+		problem  string
+	}{
+		{receiver: sidecar.MailClientReceiverStatus{Starting: true, Problem: "nothing yet"}},
+		{receiver: sidecar.MailClientReceiverStatus{Running: true}},
+		{receiver: sidecar.MailClientReceiverStatus{Running: true, Problem: "refused"}, problem: "refused"},
+	} {
+		if problem := sidecarMailReceiverProblem(&test.receiver); problem != test.problem {
+			t.Errorf("%+v is shown as %q", test.receiver, problem)
+		}
+	}
+}
+
 // The local backend calls the core's MailClient itself: one bound to nothing answers every read and the flags
 // MAIL_UNAVAILABLE, never a guess, the Archive folder and the archive flag among them, which reach the core rather than
 // refusing as MAIL_INVALID (QD-1477); and its hint is the core's.

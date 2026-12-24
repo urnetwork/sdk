@@ -225,12 +225,20 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 	}
 	bound := &sidecarMailStatus{
 		Enabled: status.Enabled, Receiving: status.Receiver.Running, Listening: status.Receiver.Listening, Serving: status.Receiver.Serving,
-		ReceiverProblem: status.Receiver.Problem, MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
+		ReceiverProblem: sidecarMailReceiverProblem(&status.Receiver), MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
 	}
 	if status.Network != nil {
 		bound.StorageFull = status.Network.StorageFull
 	}
 	return bound, nil
+}
+
+// What is wrong with this device's receiver, "" for nothing: one that begins, as after the idle lock, only takes a moment.
+func sidecarMailReceiverProblem(receiver *sidecar.MailClientReceiverStatus) string {
+	if receiver.Starting {
+		return ""
+	}
+	return receiver.Problem
 }
 
 // See sidecarMailReadBackend: IMAP's IDLE hint, which the core raises at each message its ingest writes, each group
