@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strconv"
@@ -317,6 +318,38 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	givenUp := &sidecar.DaemonStorageImportParams{}
 	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, givenUp); !givenUp.GiveUp || givenUp.Dir != "" {
 		t.Fatalf("giving up asked %+v", givenUp)
+	}
+}
+
+// An import and its giving up run as long as the export is large: neither is under the bound of the app's other calls,
+// which here every one of them passes at once.
+func TestSidecarStorageRemoteImportHasNoCallBound(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	fake := newTestRemoteDaemon(t, socketPath)
+	daemon := &testStorageDaemon{answers: map[string][]any{}}
+	fake.answer = daemon.answer
+	fake.start()
+	remoteSettings := defaultSidecarRemoteSettings()
+	remoteSettings.CallTimeout = time.Nanosecond
+	remote, err := newSidecarRemote(context.Background(), nil, DefaultSidecarSettings(), &sidecarRemoteOptions{
+		dial: sidecarDaemonSocketDial(socketPath, testRemoteDaemonVersion), remoteSettings: remoteSettings, noStatusPoll: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testingCloseAndJoin(t, "remote", remote) })
+	storage := &sidecarStorageRemoteBackend{remote: remote.remote, after: testStorageNow}
+	if _, err := storage.exportLeft(t.Context(), "/x"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a call under the bound: %v", err)
+	}
+	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
+		Import: &sidecar.DaemonStorageImportCheck{Directory: "export-1"}, Restored: sidecar.StorageRestoredWords,
+	}, &sidecar.DaemonStorageImportReply{})
+	if restored, err := storage.importExport(t.Context(), "/x", nil); err != nil || restored != sidecar.StorageRestoredWords {
+		t.Fatalf("the import: %q, %v", restored, err)
+	}
+	if err := storage.giveUpImport(t.Context()); err != nil {
+		t.Fatalf("the giving up: %v", err)
 	}
 }
 
