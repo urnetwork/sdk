@@ -214,6 +214,8 @@ func TestErrorsAnswerTheirCodeAlone(t *testing.T) {
 		{err: &sidecar.RecordStreamRefusal{Code: protocol.EvsRefusalCode_EVS_REFUSAL_INVALID}, code: CodeFailed},
 		{err: sidecar.ErrEvsPinFork, code: CodeUnverified},
 		{err: sidecar.ErrEvsChainBroken, code: CodeUnverified},
+		{err: sidecar.ErrEvsReplyInvalid, code: CodeUnverified},
+		{err: fmt.Errorf("%w: unexpected EOF", sidecar.ErrEvsReplyCut), code: CodeUnavailable},
 		{err: sidecar.ErrEvsFormatUnsupported, code: CodeUnsupported},
 		{err: sidecar.ErrGkmUnavailable, code: CodeUnavailable},
 		{err: sidecar.ErrEvsNoConfig, code: CodeUnavailable},
