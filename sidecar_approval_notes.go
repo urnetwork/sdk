@@ -42,6 +42,40 @@ const (
 	// its location
 	SidecarApprovalNoteEventSourceTitle    = "event_source_title"
 	SidecarApprovalNoteEventSourceLocation = "event_source_location"
+	// some text of the request holds characters that can't be seen, which are
+	// shown as codes
+	SidecarApprovalNoteRequestHidden = "request_hidden"
+	// a host written in its encoded form, as its name has letters a host's own
+	// form does not hold: host
+	SidecarApprovalNoteHostInternational = "host_international"
+)
+
+// What a note says that keeps Approve away (SidecarApprovalDetail.Reasons).
+const (
+	// a text or a list is longer than this device shows whole
+	SidecarApprovalNoteRequestLong = "request_long"
+	// this version of the app does not show all of it
+	SidecarApprovalNoteRequestNewer = "request_newer"
+	// a sealed part did not open on this device
+	SidecarApprovalNoteRequestSealed = "request_sealed"
+	// this device could not read all that it holds or names
+	SidecarApprovalNoteRequestUnread = "request_unread"
+	// what it shows is not what it would do
+	SidecarApprovalNoteRequestMismatch = "request_mismatch"
+	// this device could not check the name it gives
+	SidecarApprovalNoteRequestName = "request_name"
+	// a disclosure that comes with it can't be shown here
+	SidecarApprovalNoteDisclosureMissing = "disclosure_missing"
+	// its link's host is not valid; its link leads to no host this device reads
+	SidecarApprovalNoteLinkHost    = "link_host"
+	SidecarApprovalNoteLinkUnknown = "link_unknown"
+	// a support message's files can't be shown here
+	SidecarApprovalNoteSupportFiles = "support_files"
+	// the calendar link it names can't be read here, is gone, or leads to
+	// another calendar now
+	SidecarApprovalNoteCalendarLinkUnread  = "calendar_link_unread"
+	SidecarApprovalNoteCalendarLinkGone    = "calendar_link_gone"
+	SidecarApprovalNoteCalendarLinkChanged = "calendar_link_changed"
 )
 
 // What a note's value is (SidecarApprovalNoteValue.KindId).
@@ -99,6 +133,14 @@ func NewSidecarApprovalNoteList() *SidecarApprovalNoteList {
 	return &SidecarApprovalNoteList{
 		exportedList: *newExportedList[*SidecarApprovalNote](),
 	}
+}
+
+// What a request's page says in words of its own, beside its text.
+type SidecarApprovalPage struct {
+	// why this device takes no approval of it
+	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what this device warns of
+	Warnings *SidecarApprovalNoteList `json:"warnings"`
 }
 
 // The notes in a list of their own, which an app may write to; empty for nil.

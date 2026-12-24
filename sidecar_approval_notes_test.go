@@ -77,7 +77,7 @@ func TestSidecarApprovalNoteWords(t *testing.T) {
 			t.Errorf("SidecarApprovalNote%s has no words: %v", name, err)
 			continue
 		}
-		for _, content := range []string{"{url}", "{host}", "{address}"} {
+		for _, content := range []string{"{url", "{host", "{address"} {
 			if strings.Contains(string(words), content) {
 				t.Errorf("the words of %s put %s in the sentence", id, content)
 			}
@@ -148,6 +148,62 @@ func TestSidecarApprovalNotesOfCalendar(t *testing.T) {
 	remote := sidecarCalendarCardsOf(received)
 	connect.AssertEqual(t, testApprovalNoteLines(remote.Warnings), testApprovalNoteLines(bound.Warnings))
 	connect.AssertEqual(t, testApprovalNoteLines(remote.Events.Get(0).Warnings), testApprovalNoteLines(bound.Events.Get(0).Warnings))
+}
+
+// Why this device takes no approval, and what any request warns of, come by id on the item and the page, in the app's core
+// and over ur's connection: a reason keeps Approve away whatever the item offers, one this app does not know as well; a
+// refusal without an id is a reason with its own words; and an event's warning stands on the event alone.
+func TestSidecarApprovalPageReasons(t *testing.T) {
+	sent := &sidecar.ApprovalPage{
+		Reasons: []*sidecar.ApprovalNote{{Id: sidecar.ApprovalNoteRequestLong, Text: "send.text holds 9 bytes"}, {Id: "of_a_later_core", Text: "a later\u202e reason"}},
+		Warnings: []*sidecar.ApprovalNote{
+			{Id: sidecar.ApprovalNoteHostInternational, Text: "the link's host", Values: []*sidecar.ApprovalNoteValue{
+				{Id: sidecar.ApprovalFieldHost, Kind: sidecar.ApprovalValueContent, Text: "xn--bcher-kva.example"}}},
+			testApprovalWarnedCards().Warnings[0], testApprovalWarnedCards().Events[0].Warnings[0],
+		},
+	}
+	encoded, err := json.Marshal(map[string]any{"items": []any{map[string]any{"kind": "calendar_write", "page": sent}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := &sidecarControlRequestsReply{}
+	if err := json.Unmarshal(encoded, reply); err != nil || len(reply.Items) != 1 {
+		t.Fatalf("the reply: %v", err)
+	}
+	for name, page := range map[string]*sidecar.ApprovalPage{"in the app": sent, "over ur": reply.Items[0].Page} {
+		item := testApprovalRequest("")
+		item.Page = sidecarApprovalPageOf(page)
+		item.Calendar = sidecarCalendarCardsOf(testApprovalWarnedCards())
+		detail := sidecarApprovalCardOf(item, nil).detail
+		if got, want := testApprovalNoteLines(detail.Reasons), []string{"request_long|0||send.text holds 9 bytes", "of_a_later_core|0||a later reason"}; !slices.Equal(got, want) {
+			t.Errorf("%s: the reasons %q", name, got)
+		}
+		if got, want := testApprovalNoteLines(detail.Warnings), []string{"calendar_host|0|host|content host=bad_host.example|the calendar's host",
+			"host_international|0||content host=xn--bcher-kva.example|the link's host"}; !slices.Equal(got, want) {
+			t.Errorf("%s: the warnings %q", name, got)
+		}
+		if detail.CanApprove || !detail.CanDeny {
+			t.Errorf("%s: approve %t, deny %t", name, detail.CanApprove, detail.CanDeny)
+		}
+	}
+
+	refused := testApprovalRequest("")
+	refused.Refused = "this device will not render it"
+	if detail := sidecarApprovalCardOf(refused, nil).detail; detail.CanApprove ||
+		!slices.Equal(testApprovalNoteLines(detail.Reasons), []string{"|0||this device will not render it"}) {
+		t.Errorf("a refused item: approve %t, %q", detail.CanApprove, testApprovalNoteLines(detail.Reasons))
+	}
+	moved := testApprovalRequest("")
+	cards := testApprovalWarnedCards()
+	cards.Changed = "the calendar link changed"
+	moved.Calendar = sidecarCalendarCardsOf(cards)
+	moved.Page = sidecarApprovalPageOf(&sidecar.ApprovalPage{Reasons: []*sidecar.ApprovalNote{{Id: sidecar.ApprovalNoteCalendarLinkChanged, Text: cards.Changed}}})
+	if detail := sidecarApprovalCardOf(moved, nil).detail; !slices.Equal(testApprovalNoteLines(detail.Reasons), []string{"calendar_link_changed|0||the calendar link changed"}) {
+		t.Errorf("a moved link's reasons: %q", testApprovalNoteLines(detail.Reasons))
+	}
+	if detail := sidecarApprovalCardOf(testApprovalRequest("send one"), nil).detail; !detail.CanApprove || detail.Reasons.Len() != 0 {
+		t.Errorf("a plain request: approve %t, %q", detail.CanApprove, testApprovalNoteLines(detail.Reasons))
+	}
 }
 
 // A device stands in our sentence by its name only where it is the person's own, on one line, cut, isolated and with

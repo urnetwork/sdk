@@ -198,6 +198,9 @@ type SidecarApprovalItem struct {
 	// request: the action as the core built it, with the agent's own words under their untrusted heading (§16.6),
 	// printable, for a person. Never a field to act on.
 	Text string `json:"text,omitempty"`
+	// request: what Text says in words of its own, each sentence by its id; nil for a request shown refused, and where an
+	// older core sends the text alone.
+	Page *SidecarApprovalPage `json:"page,omitempty"`
 	// request: why this device shows it refused and takes no approval of it; empty for none.
 	Refused string `json:"refused,omitempty"`
 	// access_request: the request, its reason in its untrusted text.
@@ -328,6 +331,14 @@ func sidecarApprovalNotesOf(notes []*sidecar.ApprovalNote, sentences []string) *
 		}
 	}
 	return list
+}
+
+// The core's page of a request as the app binds it; nil for none.
+func sidecarApprovalPageOf(page *sidecar.ApprovalPage) *SidecarApprovalPage {
+	if page == nil {
+		return nil
+	}
+	return &SidecarApprovalPage{Reasons: sidecarApprovalNotesOf(page.Reasons, nil), Warnings: sidecarApprovalNotesOf(page.Warnings, nil)}
 }
 
 // The core's cards as the app binds them; nil for none.
@@ -1230,6 +1241,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Template = request.Render.Template
 		item.Uses = int64(request.Render.Uses)
 		item.Text = request.Render.Text()
+		item.Page = sidecarApprovalPageOf(request.Render.Page())
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
 		item.RunId = sidecarIdOfValue(request.Render.RunId)
 		item.AgentId = sidecarIdOfValue(request.Render.AgentId)
@@ -1490,11 +1502,13 @@ type sidecarControlRequestItem struct {
 	Kind      string `json:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty"`
 	// The uses the request names (QD-1010); 0, left out, for none.
-	Uses      uint32   `json:"uses,omitempty"`
-	Text      string   `json:"text,omitempty"`
-	Refused   string   `json:"refused,omitempty"`
-	Channel   string   `json:"channel,omitempty"`
-	Decisions []string `json:"decisions"`
+	Uses uint32 `json:"uses,omitempty"`
+	Text string `json:"text,omitempty"`
+	// What the text says in words of its own (DaemonApprovalsAppItem.Page).
+	Page      *sidecar.ApprovalPage `json:"page,omitempty"`
+	Refused   string                `json:"refused,omitempty"`
+	Channel   string                `json:"channel,omitempty"`
+	Decisions []string              `json:"decisions"`
 	// A calendar write's cards (daemon_approvals_app.go's DaemonApprovalsAppItem.Calendar).
 	Calendar *sidecar.CalendarActionCards `json:"calendar,omitempty"`
 }
@@ -1672,6 +1686,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Uses:       int64(request.Uses),
 			Channel:    request.Channel,
 			Text:       request.Text,
+			Page:       sidecarApprovalPageOf(request.Page),
 			Refused:    request.Refused,
 			Decisions:  newSidecarDecisionList(request.Decisions),
 			Calendar:   sidecarCalendarCardsOf(request.Calendar),

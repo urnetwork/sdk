@@ -245,8 +245,11 @@ type SidecarApprovalDetail struct {
 	UseCount int64 `json:"use_count"`
 	Template bool  `json:"template"`
 	// why this device takes no approval of it, "" for none
-	RefusedText string                    `json:"refused_text"`
-	Fields      *SidecarApprovalFieldList `json:"fields"`
+	RefusedText string `json:"refused_text"`
+	// why this device takes no approval of it, shown where Approve would be;
+	// empty for none
+	Reasons *SidecarApprovalNoteList  `json:"reasons"`
+	Fields  *SidecarApprovalFieldList `json:"fields"`
 	// what this device warns of, and the English of it alone
 	Warnings *SidecarApprovalNoteList   `json:"warnings"`
 	Flags    *StringList                `json:"flags"`
@@ -631,6 +634,7 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 	detail.Version = self.openVersion
 	detail.Fields = NewSidecarApprovalFieldList()
 	detail.Fields.addAll(self.open.detail.Fields.getAll()...)
+	detail.Reasons = self.open.detail.Reasons.copied()
 	detail.Warnings = self.open.detail.Warnings.copied()
 	detail.Events = NewSidecarApprovalEventList()
 	for _, event := range self.open.detail.Events.getAll() {

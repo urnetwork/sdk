@@ -544,6 +544,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarApprovalDetail{},
 		sdk.SidecarApprovalField{},
 		sdk.SidecarApprovalEvent{},
+		sdk.SidecarApprovalPage{},
 		sdk.SidecarApprovalNote{},
 		sdk.SidecarApprovalNoteValue{},
 		sdk.SidecarApprovalWorker{},

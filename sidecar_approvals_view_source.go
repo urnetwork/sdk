@@ -229,6 +229,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		Template:     item.Template,
 		RefusedText:  sidecarShownText(item.Refused),
 		Fields:       NewSidecarApprovalFieldList(),
+		Reasons:      NewSidecarApprovalNoteList(),
 		Warnings:     NewSidecarApprovalNoteList(),
 		Flags:        NewStringList(),
 		Events:       NewSidecarApprovalEventList(),
@@ -254,6 +255,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 			card.eventIndexes = append(card.eventIndexes, event.Index)
 		}
 	}
+	detail.addPage(item.Page, names)
 	if item.Cleanup != nil {
 		detail.AsksPresence = item.Cleanup.Presence
 		for _, worker := range item.Cleanup.Workers.getAll() {
@@ -277,7 +279,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		DeviceName: detail.DeviceName,
 		AtMillis:   detail.AtMillis,
 		EventCount: int64(detail.Events.Len()),
-		Refused:    detail.RefusedText != "",
+		Refused:    detail.Reasons.Len() != 0,
 		CanDecide:  detail.CanApprove || detail.CanDeny || detail.CanRevoke,
 		rank:       sidecarApprovalRank(item.Kind),
 	}
@@ -360,6 +362,31 @@ func (self *SidecarApprovalDetail) addCalendar(cards *SidecarCalendarApprovalCar
 		event.addCard(card)
 		addShown(event.Flags, card.Flags)
 		self.Events.Add(event)
+	}
+}
+
+// What the page says in words of its own, after the calendar's: the notes about
+// one event are on that event's card. Why the item was refused, and why the
+// calendar link does not check, are said once, a reason with no id where the
+// core gave none. A reason keeps Approve away, one this app does not know too.
+func (self *SidecarApprovalDetail) addPage(page *SidecarApprovalPage, names map[sidecar.Id]string) {
+	if page != nil {
+		self.Reasons = sidecarApprovalNotesShown(page.Reasons, names)
+		for _, note := range sidecarApprovalNotesShown(page.Warnings, names).getAll() {
+			if note.EventNumber == 0 && !slices.ContainsFunc(self.Warnings.getAll(), func(held *SidecarApprovalNote) bool {
+				return held.Id == note.Id && held.Text == note.Text
+			}) {
+				self.Warnings.Add(note)
+			}
+		}
+	}
+	if self.RefusedText != "" && !slices.ContainsFunc(self.Reasons.getAll(), func(held *SidecarApprovalNote) bool {
+		return held.Text == self.RefusedText
+	}) {
+		self.Reasons.Add(&SidecarApprovalNote{Text: self.RefusedText, Values: NewSidecarApprovalNoteValueList()})
+	}
+	if self.Reasons.Len() != 0 {
+		self.CanApprove = false
 	}
 }
 
