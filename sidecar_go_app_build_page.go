@@ -206,7 +206,8 @@ func (self *goAppPageBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoApp
 	if progress == nil {
 		progress = func(*sidecar.GoAppBuildProgress) {}
 	}
-	if err := engine.loadTools(ctx, func(doneByteCount int64, byteCount int64) {
+	// a browser may have lost what it had, or the person deleted it: no more comes than the page last said
+	if err := engine.loadTools(ctx, max(0, self.tools.toolsByteCount()), func(doneByteCount int64, byteCount int64) {
 		progress(&sidecar.GoAppBuildProgress{Phase: sidecar.GoAppPhaseTools, DoneCount: doneByteCount, TotalCount: byteCount})
 	}); err != nil {
 		return nil, err

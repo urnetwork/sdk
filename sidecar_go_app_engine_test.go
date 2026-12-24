@@ -184,10 +184,10 @@ func TestGoAppToolsLoad(t *testing.T) {
 	told := func(doneByteCount int64, byteCount int64) {
 		progress = append(progress, [2]int64{doneByteCount, byteCount})
 	}
-	if err := engine.loadTools(ctx, told); err == nil || engine.toolsByteCount() != 5 {
+	if err := engine.loadTools(ctx, 9, told); err == nil || errors.Is(err, errGoAppToolsGone) || engine.toolsByteCount() != 5 {
 		t.Errorf("a download that failed gave %v and leaves %d bytes", err, engine.toolsByteCount())
 	}
-	if err := engine.loadTools(ctx, told); err != nil || engine.toolsByteCount() != 0 {
+	if err := engine.loadTools(ctx, 5, told); err != nil || engine.toolsByteCount() != 0 {
 		t.Errorf("the download gave %v and leaves %d bytes", err, engine.toolsByteCount())
 	}
 	if !slices.Equal(progress, [][2]int64{{4, 9}, {5, 5}}) {

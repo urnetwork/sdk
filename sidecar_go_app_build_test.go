@@ -37,6 +37,11 @@ func testingGoAppToolPage(t *testing.T, asked map[string]int) func(engine *testi
 		case "read":
 			engine.say(ended, []byte(testingGoAppManifest))
 		case "load":
+			if head.MaxByteCount < 7 {
+				engine.say(&goAppMessageHead{Type: "loaded", Run: head.Run, ByteCount: 7}, nil)
+				engine.say(&goAppMessageHead{Type: "ended", Run: head.Run, Reason: "refused", Code: json.RawMessage(`"no_file"`)}, nil)
+				return
+			}
 			engine.say(&goAppMessageHead{Type: "loaded", Run: head.Run, DoneByteCount: 7, ByteCount: 7}, nil)
 			engine.say(ended, nil)
 		case "tool":
@@ -310,8 +315,10 @@ func TestGoAppPageBuilderAnswersTheDriver(t *testing.T) {
 func TestGoAppPageBuilderSaysWhatWentWrong(t *testing.T) {
 	build := func(requests ...testingGoAppRequest) error {
 		driver := &testingGoAppDriver{requests: requests}
-		host := &testingGoAppHost{page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
-		_, err := newGoAppPageBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {}).BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
+		host := &testingGoAppHost{toolsByteCount: 7, page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
+		builder := newGoAppPageBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {})
+		builder.look()
+		_, err := builder.BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
 		return err
 	}
 	sourceErr, modulesErr := (*sidecar.GoAppSourceError)(nil), (*sidecar.GoAppModulesError)(nil)
@@ -406,6 +413,25 @@ func TestGoAppPageBuilderLooksAgain(t *testing.T) {
 	}
 }
 
+// The person sees the size before anything is downloaded: a build that finds more to download than the page said, or before
+// the page said anything, downloads nothing, and the page has the real size afterwards.
+func TestGoAppPageBuilderDownloadsNoMoreThanItSaid(t *testing.T) {
+	for _, said := range []bool{false, true} {
+		host := &testingGoAppHost{page: testingGoAppToolPage(t, map[string]int{})}
+		builder := newGoAppPageBuilder(newGoAppTools(host, time.Hour), testingNoModuleSession, func() {})
+		if said {
+			// the browser had it all, and lost it since
+			builder.look()
+		}
+		if _, err := builder.BuildGoApp(testingGoAppContext(t), &sidecar.GoAppBuildRun{Source: fstest.MapFS{}}); !errors.Is(err, errGoAppToolsGone) {
+			t.Errorf("a build that has to download first: %v", err)
+		}
+		if builder.tools.toolsByteCount() != 7 {
+			t.Errorf("%d bytes to come", builder.tools.toolsByteCount())
+		}
+	}
+}
+
 // A browser that can't open an engine at all.
 type testingOldGoAppHost struct{}
 
@@ -424,12 +450,14 @@ func TestGoAppPageBuilderStops(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(testingGoAppContext(t))
 	errEnded := errors.New("the person ended it")
 	driver := &testingGoAppDriver{requests: []testingGoAppRequest{{name: "fetch", head: &goAppBuildHead{Url: goAppModuleProxyUrl + "notes.example/@latest", MaxByteCount: 1}}}}
-	host := &testingGoAppHost{page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
-	_, err := newGoAppPageBuilder(newGoAppTools(host, time.Hour), func(sessionCtx context.Context) (sidecar.FetchSession, error) {
+	host := &testingGoAppHost{toolsByteCount: 7, page: driver.page(t, testingGoAppToolPage(t, map[string]int{}))}
+	builder := newGoAppPageBuilder(newGoAppTools(host, time.Hour), func(sessionCtx context.Context) (sidecar.FetchSession, error) {
 		cancel(errEnded)
 		<-sessionCtx.Done()
 		return nil, sessionCtx.Err()
-	}, func() {}).BuildGoApp(ctx, &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
+	}, func() {})
+	builder.look()
+	_, err := builder.BuildGoApp(ctx, &sidecar.GoAppBuildRun{Source: fstest.MapFS{}})
 	if !errors.Is(err, errEnded) {
 		t.Errorf("an ended build: %v", err)
 	}

@@ -65,7 +65,8 @@ const (
 
 var (
 	errGoAppEngineLost        = errors.New("the web engine ended")
-	errGoAppEngineUnsupported = errors.New("this phone's web engine is too old for Go apps")
+	errGoAppEngineUnsupported = errors.New("this device's web engine is too old for Go apps")
+	errGoAppToolsGone         = errors.New("the Go tools aren't in this browser. Build again to download them")
 )
 
 // The JSON head of a message, either way. The bytes follow it.
@@ -90,6 +91,7 @@ type goAppMessageHead struct {
 	ToolsByteCount int64 `json:"toolsByteCount,omitempty"`
 	DoneByteCount  int64 `json:"doneByteCount,omitempty"`
 	ByteCount      int64 `json:"byteCount,omitempty"`
+	MaxByteCount   int64 `json:"maxByteCount,omitempty"`
 
 	// output
 	Stream           int   `json:"stream,omitempty"`
@@ -453,14 +455,17 @@ func (self *goAppWebEngine) setToolsByteCount(byteCount int64) {
 	self.missingToolsByteCount = byteCount
 }
 
-// Downloads all of that. progress, which may be nil, is told on this goroutine as files come.
-func (self *goAppWebEngine) loadTools(ctx context.Context, progress func(doneByteCount int64, byteCount int64)) error {
+// Downloads all of that, or nothing where it is more than maxByteCount, which is what the person was told: then the error is
+// errGoAppToolsGone, and toolsByteCount the real size. progress, which may be nil, is told on this goroutine as files come.
+func (self *goAppWebEngine) loadTools(ctx context.Context, maxByteCount int64, progress func(doneByteCount int64, byteCount int64)) error {
 	self.runLock.Lock()
 	defer self.runLock.Unlock()
-	ended, err := self.run(ctx, &goAppMessageHead{Type: "load"}, nil, func(message goAppEngineMessage) {
+	refused := false
+	ended, err := self.run(ctx, &goAppMessageHead{Type: "load", MaxByteCount: maxByteCount}, nil, func(message goAppEngineMessage) {
 		if message.head.Type != "loaded" {
 			return
 		}
+		refused = maxByteCount < message.head.ByteCount
 		self.setToolsByteCount(message.head.ByteCount - message.head.DoneByteCount)
 		if progress != nil {
 			progress(message.head.DoneByteCount, message.head.ByteCount)
@@ -472,6 +477,9 @@ func (self *goAppWebEngine) loadTools(ctx context.Context, progress func(doneByt
 	end, err := goAppEndOf(ended.head)
 	if err != nil {
 		return err
+	}
+	if refused {
+		return errGoAppToolsGone
 	}
 	if end.reason != "exited" {
 		return fmt.Errorf("the Go tools didn't download: %s", cmp.Or(end.message, end.code))
