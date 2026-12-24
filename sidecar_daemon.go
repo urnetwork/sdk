@@ -100,6 +100,8 @@ const (
 	SidecarDaemonErrorPairRefused = "pair_refused"
 	// The network has as many devices as its plan holds.
 	SidecarDaemonErrorPairLimit = "pair_limit"
+	// The network's server did not answer. Pairing again can mend it.
+	SidecarDaemonErrorPairNoAnswer = SidecarErrorNoAnswer
 	// The daemon took the pairing, and its sidecar has not come up yet.
 	SidecarDaemonErrorPairUnready = "pair_unready"
 	// The restart could not be asked for.
@@ -465,6 +467,8 @@ func sidecarDaemonPairErrorOf(err error) string {
 		return SidecarDaemonErrorPairRefused
 	case errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed):
 		return SidecarDaemonErrorDaemonLost
+	case sidecarGotNoAnswer(err):
+		return SidecarDaemonErrorPairNoAnswer
 	}
 	return SidecarDaemonErrorFailed
 }
