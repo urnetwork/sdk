@@ -221,6 +221,24 @@ func TestSidecarThreadResultKeepsProblemsAndLongWaits(t *testing.T) {
 	}
 }
 
+// Notes that a run couldn't store are a line, beside its result too, and a reason
+// this version doesn't know is the general one.
+func TestSidecarThreadSaysWhichNotesArentStored(t *testing.T) {
+	live := foldSidecarThread(
+		`{"type":"agent_end","check":"none","notesNotStored":{"id":"memory_not_read","count":2}}`,
+		`{"type":"agent_end","check":"none","checkDetail":"no check","notesNotStored":{"id":"a_later_reason","count":1}}`,
+		`{"type":"agent_end","check":"none","notesNotStored":{"id":"memory_not_read","count":0}}`,
+		`{"type":"agent_end","check":"none"}`)
+	checkSidecarTestLines(t, "the thread", sidecarThreadLinesOf(live), []string{"line notes_not_stored", "result none", "line notes_not_stored"})
+	rows := live.view().rows
+	if line := rows[0].Line; line.Detail != SidecarThreadNotesNotRead || line.First != 2 {
+		t.Errorf("not read to its end: %+v", *line)
+	}
+	if line := rows[2].Line; line.Detail != SidecarThreadNotesUnavailable || line.First != 1 {
+		t.Errorf("a reason of a later version: %+v", *line)
+	}
+}
+
 // T29: the check, the tries, what is left open and what is remembered are one card,
 // which takes the place of a line for each problem.
 func TestSidecarThreadCheckedRunEndsWithItsResult(t *testing.T) {

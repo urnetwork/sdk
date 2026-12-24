@@ -84,6 +84,17 @@ const (
 	SidecarThreadLinePlanLimit = "plan_limit"
 	// the agent ended with its Sidecar
 	SidecarThreadLineEnded = "ended"
+	// First notes of the run aren't in the person's memory: Detail is why, a
+	// SidecarThreadNotes* value
+	SidecarThreadLineNotesNotStored = "notes_not_stored"
+)
+
+// Why a run's notes aren't in the person's memory.
+const (
+	// it wasn't read to its end in time, over many versions of another device
+	SidecarThreadNotesNotRead = "memory_not_read"
+	// it couldn't be reached, or any other reason
+	SidecarThreadNotesUnavailable = "memory_unavailable"
 )
 
 // Where a tool call is (SidecarThreadToolView.State).

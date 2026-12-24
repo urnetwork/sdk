@@ -1287,6 +1287,9 @@ func (self *sidecarThreadLive) agentEndedWithLock(event *sidecarThreadEvent) {
 			}
 		}
 	}
+	if notStored := event.NotStored; 0 < notStored.Count {
+		self.addLineWithLock(&SidecarThreadLineView{What: SidecarThreadLineNotesNotStored, Detail: notStored.why(), First: notStored.Count})
+	}
 	for _, wait := range event.LongWaits {
 		on, callId := strings.TrimSpace(sidecarThreadWords(wait.On)), strings.TrimSpace(sidecarThreadWords(wait.Call))
 		if on == "" || wait.DurationMs < sidecarThreadLongWaitMillis {
