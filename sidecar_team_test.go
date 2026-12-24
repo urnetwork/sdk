@@ -153,6 +153,7 @@ type testTeamCore struct {
 	networkKnown bool
 	roles        map[sidecar.Id]string
 	signedKnown  bool
+	overdueMs    int64
 	plan         *sidecarTeamRevokePlan
 	planErr      error
 	revocation   *sidecarTeamRevocation
@@ -194,6 +195,12 @@ func (self *testTeamCore) signedMembers() (sidecarTeamSignedMembers, bool) {
 		return nil, false
 	}
 	return &testTeamSignedMembers{roles: self.roles}, true
+}
+
+func (self *testTeamCore) socketKeyOverdueSinceMs(ctx context.Context) int64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.overdueMs
 }
 
 func (self *testTeamCore) planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error) {
@@ -1967,4 +1974,44 @@ func TestSidecarTeamSettingsDefaults(t *testing.T) {
 	if defaultSidecarTeamSettings() == settings {
 		t.Error("the defaults are one shared value")
 	}
+}
+
+// A connection key overdue to change stands in the team's state, with the words a screen shows, until a device of an
+// Owner or Admin has changed it; the event that says so has the state read again.
+func TestTeamStateNamesAnOverdueSocketKey(t *testing.T) {
+	core := &testTeamCore{signedKnown: true}
+	team, _, _ := newTestTeamWithApi(t, newTeamTestServer(), core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	if state := teamTestRead(t, team); state.SocketKeyOverdueMillis != 0 || state.SocketKeyOverdueNotice != "" {
+		t.Fatalf("a key in time: %+v", state)
+	}
+	core.stateLock.Lock()
+	core.overdueMs = 1800000000000
+	core.stateLock.Unlock()
+	state := teamTestRead(t, team)
+	if state.SocketKeyOverdueMillis != 1800000000000 || !strings.Contains(state.SocketKeyOverdueNotice, "Owner or Admin") {
+		t.Fatalf("an overdue key: %d, %q", state.SocketKeyOverdueMillis, state.SocketKeyOverdueNotice)
+	}
+}
+
+// ur daemon names it on the network's row of its status, and another network's is not this one's.
+func TestTeamRemoteCoreReadsAnOverdueSocketKeyFromTheStatus(t *testing.T) {
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodStatus: map[string]any{"networks": []map[string]any{
+			{"network_id": teamTestOtherMemberId, "socket_key_overdue_since_ms": 7},
+			{"network_id": credentialTestNetworkId, "socket_key_overdue_since_ms": 1800000000000},
+		}},
+	}}
+	core := &sidecarTeamRemoteCore{remote: &testTeamPairedDaemon{testAuthFeaturesDaemon: daemon}}
+	connect.AssertEqual(t, core.socketKeyOverdueSinceMs(t.Context()), int64(1800000000000))
+	daemon.replies[sidecarControlMethodStatus] = map[string]any{"networks": []map[string]any{{"network_id": credentialTestNetworkId}}}
+	connect.AssertEqual(t, core.socketKeyOverdueSinceMs(t.Context()), int64(0))
+}
+
+// A daemon paired in the tests' network.
+type testTeamPairedDaemon struct {
+	*testAuthFeaturesDaemon
+}
+
+func (self *testTeamPairedDaemon) network() string {
+	return credentialTestNetworkId
 }

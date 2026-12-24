@@ -28,6 +28,7 @@ func TestSidecarTeamRolesAreTheDaemonsAnswers(t *testing.T) {
 			"proposal_id": proposalId, "moves": []map[string]any{{"member_id": teamTestOtherMemberId, "role": "member", "new_role": "admin"}},
 			"admin_count": 4, "admin_threshold": 2, "signed_by": []string{teamTestMemberId}, "signatures": 2,
 			"proposed_at": 9, "not_after_ms": 1800000000000, "may_sign": true, "effect": "synthetic-effect",
+			"inboxes": []map[string]any{{"repo_id": teamTestOtherMemberId, "inbox": "admin", "keys": "waiting", "notice": "synthetic notice", "holds": true}},
 		}}},
 		sidecarControlMethodAdminMemberCosign: map[string]any{"entry_version": 10, "completes": true},
 	}}
@@ -51,6 +52,14 @@ func TestSidecarTeamRolesAreTheDaemonsAnswers(t *testing.T) {
 	proposal, _ := proposals[0].(map[string]any)
 	connect.AssertEqual(t, proposal["may_sign"], true)
 	connect.AssertEqual(t, proposal["signed_by"], []any{teamTestMemberId})
+	// what the cosigner reads before signing: an inbox whose keys the change may take along
+	inboxes, _ := proposal["inboxes"].([]any)
+	if len(inboxes) != 1 {
+		t.Fatalf("the inboxes the change may lose: %v", inboxes)
+	}
+	inbox, _ := inboxes[0].(map[string]any)
+	connect.AssertEqual(t, inbox["notice"], "synthetic notice")
+	connect.AssertEqual(t, inbox["keys"], "waiting")
 	approve := `{"proposal_id":"` + proposalId + `","effect":"synthetic-effect"}`
 	approved := answerOf(team.ApproveMemberProposal(approve))
 	connect.AssertEqual(t, approved["ok"], true)
@@ -149,7 +158,7 @@ func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 		"urMemberRoleMove":      {`json:"member_id"`, `json:"role"`, `json:"new_role,omitempty"`},
 		"urMemberProposalReply": {
 			`json:"proposal_id"`, `json:"moves"`, `json:"admin_count"`, `json:"admin_threshold"`, `json:"signed_by"`, `json:"signatures"`,
-			`json:"windowed,omitempty"`, `json:"proposed_at"`, `json:"not_after_ms"`, `json:"may_sign,omitempty"`, `json:"presence,omitempty"`, `json:"effect"`,
+			`json:"windowed,omitempty"`, `json:"proposed_at"`, `json:"not_after_ms"`, `json:"may_sign,omitempty"`, `json:"presence,omitempty"`, `json:"inboxes,omitempty"`, `json:"effect"`,
 		},
 		"urMemberProposalsReply": {`json:"proposals"`},
 		"urMemberCosignParams":   {`json:"proposal_id"`, `json:"effect"`},
