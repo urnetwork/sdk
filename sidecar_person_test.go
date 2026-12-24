@@ -15,17 +15,9 @@ import (
 	"testing"
 	"time"
 
-	gojwt "github.com/golang-jwt/jwt/v5"
-
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
-
-// The user_id and, in a team, the member_id a token names.
-type testingSidecarMember struct {
-	userId   *Id
-	memberId *Id
-}
 
 // The id SidecarEnrollment.MemberId gives this person.
 func (self testingSidecarMember) id() string {
@@ -33,23 +25,6 @@ func (self testingSidecarMember) id() string {
 		return self.memberId.String()
 	}
 	return self.userId.String()
-}
-
-func testingSidecarPersonToken(t *testing.T, networkId connect.Id, clientId *Id, member testingSidecarMember) string {
-	t.Helper()
-	claims := gojwt.MapClaims{
-		"network_id": networkId.String(),
-		"client_id":  clientId.String(),
-		"user_id":    member.userId.String(),
-	}
-	if member.memberId != nil {
-		claims["member_id"] = member.memberId.String()
-	}
-	token, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, claims).SignedString([]byte("synthetic-network-menu-key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
 }
 
 // A hold signed in as member on a new client of its daemon's network, whose sidecar is owner's.
