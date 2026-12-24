@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/urnetwork/sidecar"
@@ -64,6 +65,12 @@ func (self *sidecarMailRemoteBackend) turnOffMail(ctx context.Context) error {
 		return errSidecarMailReadEmpty
 	}
 	return nil
+}
+
+// Whether the daemon is an older one, which has no such method.
+func sidecarMailNoMethod(err error) bool {
+	var refusal *sidecarControlError
+	return errors.As(err, &refusal) && refusal.Code == sidecarControlCodeMethodNotFound
 }
 
 // See sidecarMailOffBackend.

@@ -955,6 +955,44 @@ func TestMailDomainOfAnotherIsReadOnly(t *testing.T) {
 	})
 }
 
+// A build that changes no custom domain shows one, says that the app changes it, and
+// asks the Team for nothing.
+func TestMailDomainIsChangedInTheApp(t *testing.T) {
+	for role, inApp := range map[string]bool{"owner": true, "admin": true, "member": false} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			domains := newTestMailDomains(testMailShopRecords(), testMailDomain("k7.net.example", "label", "fix"))
+			domains.book.people[0].role = role
+			domains.book.domainsInApp = true
+			records := openTestMailRecords(ctx, domains, testMailCustom)
+			page := records.GetSnapshot().Page
+			if page == nil || page.CanChange || page.InApp != inApp || page.Host != nil || page.Step != nil || page.NeedsSetUp || page.CanStopManaging || page.Records.Len() != 5 {
+				t.Fatalf("the page of %s is %+v", role, page)
+			}
+			// its own MX can be copied, and nothing that needs the host
+			if page.Records.Get(0).CanCopy != inApp || page.Records.Get(3).CanCopy {
+				t.Errorf("%s copies %t and %t", role, page.Records.Get(0).CanCopy, page.Records.Get(3).CanCopy)
+			}
+			records.SetUpDomain(testMailCustom, false)
+			records.AddDelivery(testMailCustom)
+			records.ProtectDomain(testMailCustom)
+			records.ManageDomain(testMailCustom)
+			records.StopManaging(testMailCustom)
+			records.OpenStep()
+			sidecarViewSettle()
+			domains.checkWrites(t)
+			if domains.hostReads != 0 || domains.readCount("step") != 0 {
+				t.Errorf("%s asked for the host %d times, for a step %d", role, domains.hostReads, domains.readCount("step"))
+			}
+			// the network's own are fixed here
+			records.ShowDomain("k7.net.example")
+			sidecarViewSettle()
+			if page := records.GetSnapshot().Page; page == nil || page.InApp {
+				t.Errorf("the network's own domain is %+v", page)
+			}
+		})
+	}
+}
+
 // The role is read again before each change.
 func TestMailDomainNeedsTheRoleNow(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {

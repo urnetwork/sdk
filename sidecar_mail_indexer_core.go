@@ -1,14 +1,13 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_mail_indexer_core.go -- what the mail indexer's screen
-// (sidecar_mail_indexer_view_controller.go) reads and changes of this Sidecar:
-// its mail's status, the store setup (sidecar_storage_mail.go), its enclaves
-// (sidecar_enclaves.go), their months and who answers its searches.
+// (sidecar_mail_indexer_view_controller.go) reads and changes of the enclaves
+// (sidecar_enclaves.go), on a device and in ur.io's page Worker. The rest is
+// sidecar_mail_indexer_app.go's and sidecar_mail_indexer_page_js.go's.
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 
@@ -17,67 +16,9 @@ import (
 
 const sidecarEnclaveRoleIndexer = "indexer"
 
-// The mail indexer (sidecar_mail_indexer_view_controller.go) for the member
-// signed in to api. Close it with the screen.
-func (self *Sidecar) OpenMailIndexerViewController(api *Api) *SidecarMailIndexerViewController {
-	desk, source := self.mailDeskOf(api)
-	return newSidecarMailIndexerViewController(self.ctx, source, desk, defaultSidecarMailIndexerSettings())
-}
-
-// See sidecarMailIndexerSource. A build or a device with no storage of its own
-// cannot, which is an answer.
-func (self *sidecarMailOwnerSource) canSetUpStore(ctx context.Context) (bool, error) {
-	storage := self.owner.Storage()
-	if storage == nil {
-		return false, nil
-	}
-	result, err := sidecarResultAsk(ctx, storage.CanSetUpMailStore)
-	if err != nil {
-		return false, sidecarMailReadErrorOf(err)
-	}
-	return result.Ok, nil
-}
-
 // See sidecarMailIndexerSource.
-func (self *sidecarMailOwnerSource) readStore(ctx context.Context) (*sidecarDeskStore, error) {
-	storage := self.owner.Storage()
-	if storage == nil {
-		return nil, sidecarMailReadErrorOf(errSidecarMailUnavailable)
-	}
-	result, err := sidecarResultAsk(ctx, storage.GetMailStoreReceiver)
-	if err != nil {
-		return nil, sidecarMailReadErrorOf(err)
-	}
-	if !result.Ok {
-		return nil, &sidecarReadError{id: result.Code}
-	}
-	return sidecarDeskStoreOf(result.Value)
-}
-
-func sidecarDeskStoreOf(value string) (*sidecarDeskStore, error) {
-	candidate := &sidecar.MailStoreCandidate{}
-	if err := json.Unmarshal([]byte(value), candidate); err != nil || candidate.SidecarId == (sidecar.Id{}) || candidate.FreeBytes <= 0 {
-		return nil, sidecarMailReadErrorOf(errSidecarMailReadEmpty)
-	}
-	return &sidecarDeskStore{sidecarId: candidate.SidecarId.String(), name: candidate.Name, freeBytes: candidate.FreeBytes}, nil
-}
-
-// See sidecarMailIndexerSource. The device checks the owner and the computer
-// again, and asks for the person's presence.
-func (self *sidecarMailOwnerSource) setStore(ctx context.Context, sidecarId string) error {
-	id, err := ParseId(sidecarId)
-	storage := self.owner.Storage()
-	if err != nil || storage == nil {
-		return sidecarMailRefusalOf(sidecar.ErrMailClientInvalid)
-	}
-	return sidecarResultWrite(ctx, func(callback SidecarResultCallback) {
-		storage.SetMailStoreReceiver(id, callback)
-	})
-}
-
-// See sidecarMailIndexerSource.
-func (self *sidecarMailOwnerSource) readMachines(ctx context.Context) ([]*sidecarDeskMachine, error) {
-	text, err := self.owner.Enclaves().List()
+func sidecarDeskMachinesRead(enclaves *SidecarEnclaves) ([]*sidecarDeskMachine, error) {
+	text, err := enclaves.List()
 	if errors.Is(err, ErrSidecarComputeNotBuilt) {
 		// a device that has no enclaves has none that is the indexer
 		return nil, nil
@@ -110,57 +51,20 @@ func sidecarDeskMachinesOf(text string) ([]*sidecarDeskMachine, error) {
 	return machines, nil
 }
 
-// See sidecarMailIndexerSource.
-func (self *sidecarMailOwnerSource) readReserves(ctx context.Context) ([]*sidecarDeskReserve, error) {
-	text, err := self.owner.Compute().Balance()
-	if err != nil {
-		return nil, sidecarMailReadErrorOf(err)
-	}
-	return sidecarDeskReservesOf(text)
-}
-
-func sidecarDeskReservesOf(text string) ([]*sidecarDeskReserve, error) {
-	balance := &struct {
-		Reserves []*sidecar.ComputeReserve `json:"reserves"`
-	}{}
-	if err := json.Unmarshal([]byte(text), balance); err != nil || balance.Reserves == nil {
-		// a refusal, or a balance this person may not see, says nothing of a reserve
-		return nil, sidecarMailReadErrorOf(errSidecarMailReadEmpty)
-	}
+func sidecarDeskReservesIn(answers []*sidecar.ComputeReserve) []*sidecarDeskReserve {
 	reserves := []*sidecarDeskReserve{}
-	for _, reserve := range balance.Reserves {
+	for _, reserve := range answers {
 		if reserve != nil {
 			reserves = append(reserves, &sidecarDeskReserve{
 				enclaveId: reserve.EnclaveId.String(), periodEndMillis: reserve.PeriodEndMs, renews: reserve.Renew, open: reserve.Open,
 			})
 		}
 	}
-	return reserves, nil
-}
-
-// See sidecarMailIndexerSource.
-func (self *sidecarMailOwnerSource) setReserve(ctx context.Context, enclaveId string, on bool) (bool, error) {
-	text, err := self.owner.Compute().Reserve(enclaveId, on)
-	if err != nil {
-		return false, sidecarEnclaveRefusalOf(err)
-	}
-	return sidecarDeskReserveFunded(text)
-}
-
-func sidecarDeskReserveFunded(text string) (bool, error) {
-	if refusal := sidecarComputeRemoteRefusal(text); refusal != nil {
-		return false, &sidecarMailRefusal{code: refusal.Code}
-	}
-	answer := &sidecar.ComputeReserveResult{}
-	if err := json.Unmarshal([]byte(text), answer); err != nil {
-		return false, sidecarMailRefusalOf(errSidecarMailReadEmpty)
-	}
-	return !answer.Unfunded, nil
+	return reserves
 }
 
 // See sidecarMailIndexerSource. The answer is kept whole, and is what confirms it.
-func (self *sidecarMailOwnerSource) reviewIndexer(ctx context.Context, act sidecarDeskIndexerAct) (*sidecarDeskIndexerReview, error) {
-	enclaves := self.owner.Enclaves()
+func sidecarDeskIndexerReviewAsk(enclaves *SidecarEnclaves, act sidecarDeskIndexerAct) (*sidecarDeskIndexerReview, error) {
 	var text string
 	var err error
 	switch act.kind {
@@ -221,8 +125,7 @@ func sidecarDeskIndexerReviewOf(act sidecarDeskIndexerAct, text string) (*sideca
 // See sidecarMailIndexerSource. A keeper's and a mailbox's review are held by
 // the enclaves themselves, which spend the one that was made last: any other
 // that was made since, or none, is refused.
-func (self *sidecarMailOwnerSource) confirmIndexer(ctx context.Context, review *sidecarDeskIndexerReview) error {
-	enclaves := self.owner.Enclaves()
+func sidecarDeskIndexerConfirm(enclaves *SidecarEnclaves, review *sidecarDeskIndexerReview) error {
 	text, _ := review.origin.(string)
 	var err error
 	switch review.act.kind {
