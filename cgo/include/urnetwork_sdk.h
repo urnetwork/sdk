@@ -4168,6 +4168,7 @@ void urnet_sidecar_approvals_decide(uint64_t self, const char* approval_id, cons
 void urnet_sidecar_approvals_decide_events(uint64_t self, const char* approval_id, const char* events_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_approvals_get_devices(uint64_t self);
 char* urnet_sidecar_approvals_get_pending(uint64_t self);
+bool urnet_sidecar_approvals_get_pending_unread(uint64_t self);
 void urnet_sidecar_approvals_name_device(uint64_t self, const char* sidecar_id, const char* name, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_approvals_read_file(uint64_t self, const char* approval_id, int64_t index, char** out_error);

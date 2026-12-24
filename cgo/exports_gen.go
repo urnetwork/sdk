@@ -32980,6 +32980,17 @@ func urnet_sidecar_approvals_get_pending(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_sidecar_approvals_get_pending")
 }
 
+//export urnet_sidecar_approvals_get_pending_unread
+func urnet_sidecar_approvals_get_pending_unread(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_sidecar_approvals_get_pending_unread")
+	self_, ok := resolveHandle[*sdk.SidecarApprovals](uint64(self), "urnet_sidecar_approvals_get_pending_unread")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetPendingUnread()
+	return C.bool(r0)
+}
+
 //export urnet_sidecar_approvals_name_device
 func urnet_sidecar_approvals_name_device(self C.uint64_t, sidecarId *C.char, name *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_approvals_name_device")
