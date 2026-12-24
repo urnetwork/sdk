@@ -224,7 +224,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh": nil,
 			"save":    {{"review_version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentMentorViewController(nil, args.text("agent_id"))
 			if controller == nil {
 				return nil
@@ -263,7 +263,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh": nil,
 			"save":    {{"review_version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentReviewerViewController(nil, args.text("agent"))
 			if controller == nil {
 				return nil
@@ -1569,7 +1569,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh": nil,
 			"save":    {{"review_version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMentorViewController(nil)
 
 			return &pageControllerCalls{
@@ -2190,7 +2190,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh": nil,
 			"save":    {{"review_version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramReviewerViewController(nil, args.text("program_id"))
 			if controller == nil {
 				return nil
@@ -2452,7 +2452,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh": nil,
 			"save":    {{"review_version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenReviewerViewController(nil)
 
 			return &pageControllerCalls{
@@ -3369,7 +3369,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"refresh": nil,
 			"save":    {{"review_version", pageControllerArgInteger}},
 		},
-		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateReviewerViewController(nil, args.text("model"))
 			if controller == nil {
 				return nil

@@ -113,3 +113,15 @@ func TestPageControllerPresenceNamesTheSaveItAsksFor(t *testing.T) {
 	connect.AssertEqual(t, strings.Contains(posted[0], `"save":"instructions"`) && strings.Contains(posted[0], `"session_id":"one"`), true)
 	connect.AssertEqual(t, posted[1], `{"presence_step":{"session_id":"one","done":true}}`)
 }
+
+// A save that the page has no words for opens no window: the act has no check, which the core refuses.
+func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
+	presence := &pageControllerPresence{
+		approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
+		post:      func(change []byte) { t.Errorf("the page was asked: %s", change) },
+	}
+	connect.AssertEqual(t, presence.Check(t.Context(), "a_later_save") == nil, true)
+	for _, save := range []sidecar.HarnessSave{sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn, sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline} {
+		connect.AssertEqual(t, presence.Check(t.Context(), string(save)) != nil, true)
+	}
+}
