@@ -334,6 +334,66 @@ func TestSidecarModelSettingsResidency(t *testing.T) {
 	})
 }
 
+// A rule can name codes that aren't offered to choose ("SU"). It reads as it is,
+// each code is shown and can be taken off, and the rule can be changed and saved
+// in every other way with them in it.
+func TestSidecarModelSettingsResidencyKeepsAPlaceThatIsNotOffered(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		count := len(sidecarModelPlaces())
+		for _, code := range []string{
+			"AC", "AN", "CP", "CQ", "CS", "DG", "EA", "EZ", "FQ", "IC", "NT", "PC", "SU", "TA", "UN", "YU",
+			// one that stands for another country was never offered
+			"UK",
+		} {
+			connect.AssertEqual(t, slices.Contains(sidecarModelPlaces(), code), false)
+			for _, rule := range []string{SidecarModelResidencyAllow, SidecarModelResidencyDeny} {
+				ruleOf := func(places ...string) string {
+					slices.Sort(places)
+					raw, err := json.Marshal(map[string][]string{rule: places})
+					connect.AssertEqual(t, err, nil)
+					return string(raw)
+				}
+				source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{Residency: json.RawMessage(ruleOf("US", code))}))
+				vc, _ := openTestModelSettings(ownerCtx, t, source)
+				snapshot := vc.GetSnapshot()
+				connect.AssertEqual(t, snapshot.Residency.Rule, rule)
+				connect.AssertEqual(t, snapshot.Residency.Places.Contains(code), true)
+				connect.AssertEqual(t, []any{snapshot.Places.Len(), snapshot.Places.Get(count)}, []any{count + 1, code})
+
+				// another place joins it
+				vc.SetResidencyPlace("FR", true)
+				sidecarViewSettle()
+				connect.AssertEqual(t, vc.GetSnapshot().CanSaveResidency, true)
+				vc.SaveResidency()
+				sidecarViewSettle()
+				connect.AssertEqual(t, string(source.changes[0].Residency), ruleOf("FR", "US", code))
+
+				// taken off, put back and taken off again before it is saved
+				for _, on := range []bool{false, true, false} {
+					vc.SetResidencyPlace(code, on)
+					sidecarViewSettle()
+					snapshot = vc.GetSnapshot()
+					connect.AssertEqual(t, snapshot.Residency.Places.Contains(code), on)
+					connect.AssertEqual(t, snapshot.Places.Len(), count+1)
+				}
+				vc.SaveResidency()
+				sidecarViewSettle()
+				snapshot = vc.GetSnapshot()
+				connect.AssertEqual(t, string(source.changes[1].Residency), ruleOf("FR", "US"))
+				connect.AssertEqual(t, []any{len(source.changes), snapshot.ErrorId, snapshot.ResidencyChanged}, []any{2, "", false})
+
+				// it is gone from the list with the rule that named it
+				connect.AssertEqual(t, snapshot.Places.getAll(), sidecarModelPlaces())
+				vc.SetResidencyPlace(code, true)
+				sidecarViewSettle()
+				connect.AssertEqual(t, vc.GetSnapshot().Residency.Places.Contains(code), false)
+				vc.Close()
+			}
+		}
+		connect.AssertEqual(t, len(sidecarModelPlaces()), count)
+	})
+}
+
 // The allowed models save each chosen one's every name, or every model. A list
 // past the bound is said before Save and is never sent.
 func TestSidecarModelSettingsAllowed(t *testing.T) {
@@ -485,7 +545,8 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{}))
 		source.listings[""].Entries = append(source.listings[""].Entries,
 			testModelEntry("chatgpt-gpt-6-high", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "chatgpt" }),
-			testModelEntry("google-gemini", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "google" }))
+			testModelEntry("google-gemini", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "google" }),
+			testModelEntry("workkey-model-7", "key", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "workkey" }))
 		vc, _ := openTestModelSettings(ownerCtx, t, source)
 		exits := func() map[string][]any {
 			shown := map[string][]any{}
@@ -501,7 +562,12 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 			"openrouter": {SidecarModelExitAuto, "", false, false, false},
 			"chatgpt":    {SidecarModelExitDevice, "", false, true, false},
 			"google":     {SidecarModelExitDevice, "", false, true, false},
+			// a person's own key as their plan
+			"workkey": {SidecarModelExitDevice, "", false, false, false},
 		})
+		for _, exit := range vc.GetSnapshot().Exits.getAll() {
+			connect.AssertEqual(t, []any{exit.Provider, exit.OwnKey, exit.ProviderName == "work"}, []any{exit.Provider, exit.Provider == "workkey", exit.Provider == "workkey"})
+		}
 		source.update(func(source *testModelsSource) {
 			source.settingsRead = testSettingsOf(sidecar.InferModelsSettings{Egress: map[string]sidecar.ModelEgress{"default": "auto:de", "openrouter": "exit:office"}})
 		})
@@ -514,7 +580,8 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 			"openrouter": {SidecarModelExitNamed, "office", true, false, false},
 			"chatgpt":    {SidecarModelExitAuto, "de", false, true, false},
 			// a Google AI plan calls from the machine it runs on alone
-			"google": {SidecarModelExitDevice, "", false, true, false},
+			"google":  {SidecarModelExitDevice, "", false, true, false},
+			"workkey": {SidecarModelExitAuto, "de", false, false, false},
 		})
 	})
 }

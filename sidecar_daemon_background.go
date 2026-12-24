@@ -58,10 +58,13 @@ func (self *SidecarDaemon) SetBackground(on bool) {
 	}
 	var attached *sidecarDaemonAttached
 	begun := self.change(func(snapshot *SidecarDaemonSnapshot) bool {
-		if snapshot.State != SidecarDaemonStateReady || snapshot.Busy != "" || snapshot.Background != from {
+		person := self.person()
+		if snapshot.State != SidecarDaemonStateReady || snapshot.Busy != "" || snapshot.Background != from ||
+			self.attached == nil || self.attached.identity.sidecarPerson != person {
 			return false
 		}
 		attached = self.attached
+		self.actionPerson = person
 		snapshot.Busy, snapshot.BackgroundError = SidecarDaemonActionBackground, ""
 		return true
 	})

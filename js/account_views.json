@@ -35,12 +35,20 @@
     "unversioned": [
       "cancelEnd", "closeForm", "confirmEnd", "leaveEmail", "openEnd", "openForm", "refresh", "send", "setEmail", "setEphemeral",
       "setExpireDays", "setExpireSeconds", "setRole", "setScope", "setUses"
-    ]
+    ],
+    "left_out": {
+      "setKeyRole": "a key's roles are the tags of the policy, which an approved device has verified"
+    }
   },
   "teamAudit": {
     "unversioned": [
       "closeChange", "confirmChange", "leaveWebhookUrl", "loadNewer", "loadOlder", "openAddWebhook", "openNewest", "openRemoveWebhook",
       "refresh", "setAtNewest", "setTimeZone", "setWebhookUrl"
+    ]
+  },
+  "teamBilling": {
+    "unversioned": [
+      "refresh"
     ]
   },
   "teamDomains": {
@@ -64,5 +72,15 @@
       "closeConnect", "closeSync", "confirmSync", "connect", "leaveIssuer", "openConnect", "openNewToken", "openTurnOff", "refresh",
       "setAuth", "setClientId", "setClientSecret", "setIssuer"
     ]
+  },
+  "teamPlan": {
+    "unversioned": [
+      "askSeats", "cancelPurchase", "cancelSeats", "chooseTerm", "confirmSeats", "handoffDone", "manageRenewal", "payAgain", "proceed", "refresh",
+      "setBuild", "setGuest", "setSeats", "takeHandoff"
+    ],
+    "left_out": {
+      "reportPurchase": "a browser has no store",
+      "storeProduct": "a browser has no store"
+    }
   }
 }

@@ -13,6 +13,15 @@ import (
 	"github.com/urnetwork/connect"
 )
 
+// The refusals of an invite that this device could not honor.
+const (
+	// This device may let nobody in: it is not let in itself, or its member is no Owner or Admin.
+	sidecarTeamCodeNotInviter = "not_inviter"
+	// The invite was made, and this device could not keep what proves it, so it gives no link: the person is invited
+	// again.
+	sidecarTeamCodeInviteNotKept = "invite_not_kept"
+)
+
 // The member device's side of the team: the local core, the daemon, or a test's.
 type sidecarTeamCore interface {
 	// The network this Sidecar is a member device of, false while it knows none.
@@ -24,6 +33,8 @@ type sidecarTeamCore interface {
 	// Signs and posts the MemberRevoke of memberId, the person having confirmed in the app's UI the plan of planId, its
 	// PlanId. Nothing is signed where the removal does something else by now.
 	signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string) (*sidecarTeamRevocation, error)
+	// Invites and an invited person's first device (sidecar_team_core_invites.go).
+	sidecarTeamInviteCore
 }
 
 // The members of one verified config state.

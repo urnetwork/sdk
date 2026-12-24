@@ -70,6 +70,7 @@ func sidecarDevicesOf(memberDevices []sidecar.MemberDevice) []*SidecarDevice {
 			Ephemeral:        memberDevice.Ephemeral,
 			CanApprove:       memberDevice.CanApprove,
 			State:            memberDevice.State,
+			RevokeReason:     memberDevice.RevokeReason,
 			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
 			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
 		})

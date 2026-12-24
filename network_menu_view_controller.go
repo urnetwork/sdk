@@ -55,7 +55,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -191,16 +190,16 @@ const (
 )
 
 var (
-	networkMenuWindowsSpecPattern   = regexp.MustCompile(`\bwindows\b`)
-	networkMenuLinuxSpecPattern     = regexp.MustCompile(`\blinux\b`)
-	networkMenuAndroidSpecPattern   = regexp.MustCompile(`\bandroid\b`)
-	networkMenuIphoneSpecPattern    = regexp.MustCompile(`\biphone`)
-	networkMenuIpadSpecPattern      = regexp.MustCompile(`\bipad`)
-	networkMenuVisionSpecPattern    = regexp.MustCompile(`\b(apple vision|realitydevice)`)
-	networkMenuTvSpecPattern        = regexp.MustCompile(`\bapple ?tv`)
-	networkMenuMacSpecPattern       = regexp.MustCompile(`\b(macos|imac|macbook|mac ?mini|mac ?pro|mac ?studio|mac[0-9]|xserve)`)
-	networkMenuVersionSpecPattern   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*\s+\S`)
-	networkMenuAppleWordSpecPattern = regexp.MustCompile(`\bapple\b`)
+	networkMenuWindowsSpecPattern   = &lazyRegexp{expression: `\bwindows\b`}
+	networkMenuLinuxSpecPattern     = &lazyRegexp{expression: `\blinux\b`}
+	networkMenuAndroidSpecPattern   = &lazyRegexp{expression: `\bandroid\b`}
+	networkMenuIphoneSpecPattern    = &lazyRegexp{expression: `\biphone`}
+	networkMenuIpadSpecPattern      = &lazyRegexp{expression: `\bipad`}
+	networkMenuVisionSpecPattern    = &lazyRegexp{expression: `\b(apple vision|realitydevice)`}
+	networkMenuTvSpecPattern        = &lazyRegexp{expression: `\bapple ?tv`}
+	networkMenuMacSpecPattern       = &lazyRegexp{expression: `\b(macos|imac|macbook|mac ?mini|mac ?pro|mac ?studio|mac[0-9]|xserve)`}
+	networkMenuVersionSpecPattern   = &lazyRegexp{expression: `^[0-9]+(\.[0-9]+)*\s+\S`}
+	networkMenuAppleWordSpecPattern = &lazyRegexp{expression: `\bapple\b`}
 )
 
 // One device of the network in the menu (DESIGN-UI D1, D2).

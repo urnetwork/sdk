@@ -237,10 +237,10 @@ func TestSidecarAgentApprovalsRefusedSaysWhy(t *testing.T) {
 		screen := openTestAgentApprovals(t, ownerCtx, testAgentApprovalCard("a", "one", 1000, "a"))
 		version := screen.shows("read", "a").Approvals.Get(0).Version
 		screen.source.set(func(source *testAgentApprovalsSource) {
-			source.answer = sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, text: "why"}
+			source.answer = sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, support: "why"}
 		})
 		screen.Decide("a", version, "approve")
-		if a := screen.shows(`approve a "a", read`, "a refused").Approvals.Get(0); a.OutcomeText != "why" || !a.Detail.CanApprove {
+		if a := screen.shows(`approve a "a", read`, "a refused").Approvals.Get(0); a.OutcomeText != "" || a.OutcomeSupportText != "why" || !a.Detail.CanApprove {
 			t.Fatalf("it is %+v", *a)
 		}
 	})

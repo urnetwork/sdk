@@ -204,7 +204,7 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 			card.eventIndexes = append(card.eventIndexes, event.Index)
 		}
 	}
-	detail.addPage(sidecarPageApprovalPageOf(request), names)
+	detail.addPage(sidecarPageApprovalPageOf(request), names, request.Refused != "")
 	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
 		detail.Subject = events[0].Title
 	}

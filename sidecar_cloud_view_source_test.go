@@ -57,7 +57,7 @@ func TestSidecarCloudSourceReads(t *testing.T) {
 	connect.AssertEqual(t, reading.listed[0].signsIn, true)
 	connect.AssertEqual(t, reading.unhosted, true)
 	connect.AssertEqual(t, daemon.methods(), []string{sidecarControlMethodCloudClouds})
-	connect.AssertEqual(t, source.signsIn(), false)
+	connect.AssertEqual(t, len(source.signInCloudIds()), 0)
 }
 
 // A cloud this build offers none of is not there, and a refusal keeps its id

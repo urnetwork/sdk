@@ -401,7 +401,7 @@ func TestForwardDirectoryStartsReplacementAfterBridgeClose(t *testing.T) {
 	if _, err := second.forwardingKeys(networkId); !errors.Is(err, errDeviceForwardingDirectoryBusy) {
 		t.Fatalf("waiting setup keys returned %v", err)
 	}
-	if err := second.forwardingWitness(networkId, &bridge.AuthPin{}, false); !errors.Is(err, errDeviceForwardingDirectoryBusy) {
+	if err := second.forwardingWitness(networkId, &bridge.AuthPin{}, false, nil); !errors.Is(err, errDeviceForwardingDirectoryBusy) {
 		t.Fatalf("waiting witness returned %v", err)
 	}
 	if got := second.GetBridgeRoutes().Len(); got != 0 {
