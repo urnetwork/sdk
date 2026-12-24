@@ -55,7 +55,17 @@ func memoryBrakePoolTrimTestRequire(t *testing.T, when string, want int, softLim
 // after memoryBrakePoolTrimTestSettle.
 func memoryBrakePoolTrimTestBrake(t *testing.T, process *memoryBrakeTestProcess) (*memoryBrake, *connect.TransferMemoryBudget, context.CancelFunc) {
 	t.Helper()
-	root := connect.NewTransferMemoryBudget(8 * memoryBrakeTestMib)
+	return memoryBrakePoolTrimTestBrakeWithRoot(t, process, 8*memoryBrakeTestMib)
+}
+
+// The same over a root of rootByteCount.
+func memoryBrakePoolTrimTestBrakeWithRoot(
+	t *testing.T,
+	process *memoryBrakeTestProcess,
+	rootByteCount ByteCount,
+) (*memoryBrake, *connect.TransferMemoryBudget, context.CancelFunc) {
+	t.Helper()
+	root := connect.NewTransferMemoryBudget(rootByteCount)
 	brake, _, _ := memoryBrakeStartupTestBrake(root, memoryBrakeTestIosSettings())
 	brake.processMemory = process.read
 	brake.processMemoryLimitOwned = func(ByteCount) bool { return true }
@@ -154,6 +164,107 @@ func TestMemoryBrakeEmptiesThePoolsWhenTheHeadroomCapReachesItsFloor(t *testing.
 			process.goTotalByteCount.Store(16 * mib)
 			time.Sleep(time.Second)
 			memoryBrakePoolTrimTestRequire(t, fmt.Sprintf("off the floor after fall %d", crossing), memoryBrakePoolTrimTestCount, 0, int64(crossing+1))
+		}
+	})
+}
+
+// The Go total that leaves an empty root of rootByteCount room for 16 of its
+// steps and a half under the 32-MiB soft limit's line, 30 MiB: a headroom cap of
+// 16 steps, the lowest it can take, 11 bytes above its floor at 32/32.
+func memoryBrakePoolTrimTestSixteenStepsGoTotal(settings *memoryBrakeSettings, rootByteCount ByteCount) (goTotalByteCount ByteCount, capByteCount ByteCount) {
+	step := memoryBrakeShareByteCount(rootByteCount, settings.HeadroomRootStepFraction)
+	return 30*memoryBrakeTestMib - (16*step + step/2), 16 * step
+}
+
+// Fails unless the pools hold want of the test's buffers free, the headroom
+// floor's edge has emptied them trimCount times since before, and the cap is
+// capByteCount.
+func memoryBrakePoolTrimTestCheck(t *testing.T, when string, brake *memoryBrake, before int64, want int, trimCount int64, capByteCount ByteCount) {
+	t.Helper()
+	synctest.Wait()
+	if got := brake.report().HeadroomRootByteCount; got != capByteCount {
+		t.Fatalf("MEMORY_BRAKE_POOL_TRIM: over a root of %d %s the cap is %d, want %d", brake.rootByteCount, when, got, capByteCount)
+	}
+	free, got := poolRetainedTestFree(t, memoryBrakePoolTrimTestByteCount), memoryBrakeHeadroomFloorPoolTrim.trimCount.Load()-before
+	if free != want || got != trimCount {
+		t.Errorf("MEMORY_BRAKE_POOL_TRIM: over a root of %d %s the pools hold %d free buffers after %d times emptied, want %d after %d",
+			brake.rootByteCount, when, free, got, want, trimCount)
+	}
+}
+
+// The cap is in whole steps, and the lowest it can take ends 11 bytes above
+// its floor, over the iOS packet tunnel's root and over the Android phone's.
+// The root is as short there as at the floor, so the pools are emptied there
+// too, once. Before, those 11 bytes passed for room, and a process whose Go
+// total rested there kept up to 1.85 MiB in its pools while its transfers had
+// half a root.
+func TestMemoryBrakeEmptiesThePoolsWhereTheHeadroomCapStopsLessThanAStepAboveItsFloor(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	synctest.Test(t, func(t *testing.T) {
+		for _, rootByteCount := range memoryBrakeHeadroomReturnTestRootByteCounts {
+			const mib = memoryBrakeTestMib
+			process := &memoryBrakeTestProcess{}
+			process.softLimitByteCount.Store(32 * mib)
+			process.goTotalByteCount.Store(16 * mib)
+			brake, _, cancel := memoryBrakePoolTrimTestBrakeWithRoot(t, process, rootByteCount)
+			goTotal, sixteenSteps := memoryBrakePoolTrimTestSixteenStepsGoTotal(brake.settings, rootByteCount)
+			if floor := memoryBrakeShareByteCount(rootByteCount, brake.settings.HeadroomRootFloorFraction); sixteenSteps != floor+11 {
+				t.Fatalf("16 steps of a root of %d are %d, want 11 bytes above its floor %d", rootByteCount, sixteenSteps, floor)
+			}
+			before := memoryBrakeHeadroomFloorPoolTrim.trimCount.Load()
+			memoryBrakePoolTrimTestSettle()
+			memoryBrakePoolTrimTestFill()
+			memoryBrakePoolTrimTestCheck(t, "with no cap", brake, before, memoryBrakePoolTrimTestCount, 0, 0)
+
+			process.goTotalByteCount.Store(goTotal)
+			time.Sleep(300 * time.Millisecond)
+			memoryBrakePoolTrimTestCheck(t, "with the cap at 16 steps", brake, before, 0, 1, sixteenSteps)
+			memoryBrakePoolTrimTestFill()
+			time.Sleep(2 * time.Second)
+			memoryBrakePoolTrimTestCheck(t, "8 samples later", brake, before, memoryBrakePoolTrimTestCount, 1, sixteenSteps)
+			// the device ends, and with it its side of the edge
+			cancel()
+			synctest.Wait()
+		}
+	})
+}
+
+// A cap that moves between its floor and 16 steps has not left its floor: the
+// refilled pools are left alone, however often it does. Before, each way back
+// to the floor emptied them again, and the traffic allocated its buffers anew.
+func TestMemoryBrakeKeepsThePoolsWhileTheHeadroomCapStaysLessThanAStepAboveItsFloor(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
+	synctest.Test(t, func(t *testing.T) {
+		for _, rootByteCount := range memoryBrakeHeadroomReturnTestRootByteCounts {
+			const mib = memoryBrakeTestMib
+			process := &memoryBrakeTestProcess{}
+			process.softLimitByteCount.Store(32 * mib)
+			process.goTotalByteCount.Store(16 * mib)
+			brake, _, cancel := memoryBrakePoolTrimTestBrakeWithRoot(t, process, rootByteCount)
+			goTotal, sixteenSteps := memoryBrakePoolTrimTestSixteenStepsGoTotal(brake.settings, rootByteCount)
+			floor := memoryBrakeShareByteCount(rootByteCount, brake.settings.HeadroomRootFloorFraction)
+			before := memoryBrakeHeadroomFloorPoolTrim.trimCount.Load()
+			memoryBrakePoolTrimTestSettle()
+			process.goTotalByteCount.Store(29 * mib)
+			time.Sleep(300 * time.Millisecond)
+			memoryBrakePoolTrimTestFill()
+			memoryBrakePoolTrimTestCheck(t, "at the floor", brake, before, memoryBrakePoolTrimTestCount, 1, floor)
+
+			for range 4 {
+				process.goTotalByteCount.Store(goTotal)
+				time.Sleep(time.Second)
+				memoryBrakePoolTrimTestCheck(t, "with the cap at 16 steps after its floor", brake, before, memoryBrakePoolTrimTestCount, 1, sixteenSteps)
+				process.goTotalByteCount.Store(29 * mib)
+				time.Sleep(time.Second)
+				memoryBrakePoolTrimTestCheck(t, "back at the floor from 16 steps", brake, before, memoryBrakePoolTrimTestCount, 1, floor)
+			}
+			// the device ends, and with it its side of the edge
+			cancel()
+			synctest.Wait()
 		}
 	})
 }

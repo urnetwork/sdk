@@ -162,9 +162,7 @@ func (self *memoryBrake) applyHeadroomReturn(now time.Time, sample memoryBrakeSa
 	}
 	floor := memoryBrakeShareByteCount(self.rootByteCount, settings.HeadroomRootFloorFraction)
 	step := max(1, memoryBrakeShareByteCount(self.rootByteCount, settings.HeadroomRootStepFraction))
-	// less than a step above the floor is at it: the cap is in whole steps, and
-	// the lowest one it can take ends some bytes above the floor
-	atFloor := 0 < self.headroomByteCount && self.headroomByteCount < floor+step
+	atFloor := self.headroomCapAtFloor()
 	self.noteHeadroomReturnDemand(now, atFloor, step)
 	if !atFloor {
 		self.headroomRoomTime = now
