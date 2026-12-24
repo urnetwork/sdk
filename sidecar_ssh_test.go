@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync/atomic"
 	"testing"
@@ -206,4 +207,17 @@ func TestSidecarSshGomobileShapes(t *testing.T) {
 	var _ func(*SidecarSshSession, []byte) error = (*SidecarSshSession).Write
 	var _ func(*SidecarSshSession, int, int) error = (*SidecarSshSession).Resize
 	var _ func(*SidecarSshSession) = (*SidecarSshSession).Close
+}
+
+// The person reads why their own device opens no terminal, and nothing of what a paired host or another failure says.
+func TestSidecarSshRefusalKeepsTheDevicesOwnWords(t *testing.T) {
+	worded := fmt.Errorf("%w: enclave guest: confirm this device first", sidecar.ErrSshCommandRefused)
+	if err := sidecarSshRefusal(true, worded); err != worded {
+		t.Errorf("the device's own refusal became %v", err)
+	}
+	for _, err := range []error{sidecarSshRefusal(false, worded), sidecarSshRefusal(true, io.ErrUnexpectedEOF), sidecarSshRefusal(true, nil)} {
+		if err != sidecar.ErrSshCommandRefused {
+			t.Errorf("another refusal says %v", err)
+		}
+	}
 }
