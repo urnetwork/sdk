@@ -214,6 +214,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.code = string(facts.Code)
 	asked.reason = sidecarSessionLine(facts.Reason)
 	asked.buyer = sidecarSessionLine(facts.Buyer)
+	asked.maybeCharged = facts.MaybeCharged
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
 	asked.planRevision = int64(facts.PlanRevision)
