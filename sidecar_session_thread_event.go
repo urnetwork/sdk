@@ -10,7 +10,6 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -439,8 +438,9 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 // approval it asked for, or without where the answer came at once.
 const sidecarThreadRefusalText = "the outward action was refused: "
 
-var sidecarThreadRefusalPattern = regexp.MustCompile(
-	`^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`)
+var sidecarThreadRefusalPattern = &lazyRegexp{
+	expression: `^` + sidecarThreadRefusalText + `(?:approval ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) is (denied|cancelled|expired)|approval (denied|cancelled))$`,
+}
 
 // Shows a call as refused, from its own result, which the caller has found to be the harness's: what came from outside can
 // say the same words. Only the result's message tells the two apart, as the record does, and not the call's own end. The
