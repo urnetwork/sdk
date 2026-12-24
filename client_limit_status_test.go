@@ -14,8 +14,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -75,7 +77,11 @@ func (self testingClientLimitPlatformConnection) live(t *testing.T) bool {
 }
 
 // closeForClientLimit sends the platform's client limit close: the close
-// control, the WebSocket close code on WebSocket only, then the socket close.
+// control, the WebSocket close code on WebSocket only, then the socket close,
+// once the client has ended the connection, as it does when it reads the close
+// control. A socket closed sooner fails the write a client is making, and the
+// client lets go of the connection with the close control unread: an ordinary
+// loss, with no hold.
 func (self testingClientLimitPlatformConnection) closeForClientLimit() {
 	_ = self.conn.WriteMessage(
 		websocket.BinaryMessage,
@@ -87,6 +93,11 @@ func (self testingClientLimitPlatformConnection) closeForClientLimit() {
 			websocket.FormatCloseMessage(connect.ClientLimitCloseCode, connect.ClientLimitCloseText),
 			time.Now().Add(time.Second),
 		)
+	}
+	self.startReader()
+	select {
+	case <-self.done:
+	case <-time.After(60 * time.Second):
 	}
 	self.conn.Close()
 }
@@ -605,6 +616,44 @@ func TestDeviceLocalClientLimitStatusFollowsTheProviderHold(t *testing.T) {
 	}
 	connect.AssertEqual(t, device.GetClientLimitStatus(), noneClientLimitStatus())
 	platform.nextConnectionDeclaring(t, "")
+}
+
+// The client limit close reaches a device that is writing when it comes: here it
+// still has many latency probes to send back, one for each it reads, before it
+// reads the close. In several rounds, since on a socket closed too soon the
+// device's writes fail a moment later, and it may have read the close by then.
+func TestClientLimitCloseReachesADeviceThatIsWriting(t *testing.T) {
+	for round := range 8 {
+		t.Run(fmt.Sprintf("round %d", round), testClientLimitCloseReachesADeviceThatIsWriting)
+	}
+}
+
+func testClientLimitCloseReachesADeviceThatIsWriting(t *testing.T) {
+	platform := newTestingClientLimitPlatform(t)
+	_, device := newTestingClientLimitDevice(t, platform, nil)
+	listener := newTestingClientLimitListener()
+	sub := device.AddClientLimitStatusChangeListener(listener)
+	defer sub.Close()
+
+	device.SetProvideMode(ProvideModePublic)
+	declared := platform.nextSettledConnectionDeclaring(t, device, connect.ProvideIntentDeclared)
+	probes := slices.Repeat([][]byte{make([]byte, 16)}, 4096)
+	if framed, ok := declared.conn.(*connect.FramedMessageConn); ok {
+		// a few socket writes, against one of the device for each probe
+		if err := framed.WriteMessages(probes); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		for _, probe := range probes {
+			if err := declared.conn.WriteMessage(websocket.BinaryMessage, probe); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	declared.closeForClientLimit()
+	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
+		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)
+	}
 }
 
 // A device dials before it knows its provide mode, so its first connection
