@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
 
+func (self pageControllerListener) AgentInstructionsChanged() { self() }
+
 func (self pageControllerListener) BurnerHomeChanged() { self() }
 
 func (self pageControllerListener) MailCategoryChanged() { self() }
@@ -71,6 +73,43 @@ func (self pageControllerListener) TemplatesChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerOpeners = map[string]*pageControllerOpener{
+	"agentInstructions": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"discardDraft": nil,
+			"restoreDraft": {{"text", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"retry":        nil,
+			"save":         {{"revision", pageControllerArgText}},
+			"setDraft":     {{"text", pageControllerArgText}},
+		},
+		open: func(owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAgentInstructionsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "discardDraft":
+						controller.DiscardDraft()
+					case "restoreDraft":
+						controller.RestoreDraft(args.text("text"), args.text("revision"))
+					case "retry":
+						controller.Retry()
+					case "save":
+						controller.Save(args.text("revision"))
+					case "setDraft":
+						controller.SetDraft(args.text("text"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"agentMentor": {
 		params: pageControllerParams{{"agent_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{

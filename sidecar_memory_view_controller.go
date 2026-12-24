@@ -117,6 +117,9 @@ type SidecarMemorySnapshot struct {
 	Revision string `json:"revision"`
 	// the acts are allowed now
 	CanAct bool `json:"can_act"`
+	// it is only read here, as in ur.io's page: no act is ever allowed, so show none
+	// and say where it can be changed
+	ChangeElsewhere bool `json:"change_elsewhere"`
 	// the act under way, a SidecarMemoryAct* value or "", and its row or ""
 	Act    string `json:"act"`
 	ActKey string `json:"act_key"`
@@ -138,6 +141,8 @@ type sidecarMemoryAnswer struct {
 	// names this content of this vault: another one after every change
 	revision string
 	enabled  bool
+	// this source makes no change
+	readOnly bool
 	// the oldest first
 	rows []*SidecarMemoryRow
 }
@@ -174,6 +179,7 @@ var errSidecarMemoryChanged = errors.New("the memory changed since it was shown"
 type sidecarMemoryFacts struct {
 	revision        string
 	enabled         bool
+	readOnly        bool
 	preferenceCount int
 	successCount    int
 	repairCount     int
@@ -296,6 +302,7 @@ func (self *SidecarMemoryViewController) GetSnapshotSince(version int64) *Sideca
 		NoMatch:         state.read.answered && state.window.empty() && 0 < state.facts.count(),
 		Revision:        state.facts.revision,
 		CanAct:          state.canAct(),
+		ChangeElsewhere: state.facts.readOnly,
 		Act:             state.act,
 		ActKey:          state.actKey,
 		FailedAct:       state.failedAct,
@@ -449,7 +456,7 @@ func (self *SidecarMemoryViewController) beginRow(id string, key string, version
 }
 
 func (self *sidecarMemoryState) canAct() bool {
-	return self.act == "" && self.read.answered && !self.read.offline
+	return self.act == "" && self.read.answered && !self.read.offline && !self.facts.readOnly
 }
 
 // Sends an act, one at a time: a second one while the first is under way does
@@ -555,7 +562,7 @@ func sidecarMemoryFailedReason(err error) string {
 }
 
 func (self *sidecarMemoryAnswer) facts() sidecarMemoryFacts {
-	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled}
+	facts := sidecarMemoryFacts{revision: self.revision, enabled: self.enabled, readOnly: self.readOnly}
 	for _, row := range self.rows {
 		switch row.Kind {
 		case SidecarMemoryPreference:

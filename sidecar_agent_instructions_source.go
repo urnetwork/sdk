@@ -21,9 +21,6 @@ func newSidecarAgentInstructionsSource(owner *Sidecar) sidecarAgentInstructionsS
 	return &sidecarAgentInstructionsConfigSource{owner: owner}
 }
 
-// An answer that this build cannot place, so it is neither shown nor written.
-var errSidecarAgentInstructionsAnswer = errors.New("the instructions cannot be read")
-
 // The member's config, whose calls end with ctx. It opens no harness.
 func (self *sidecarAgentInstructionsConfigSource) config(ctx context.Context) *SidecarHarness {
 	args := *self.owner.computeArgs()
@@ -53,17 +50,7 @@ func sidecarAgentInstructionsReadOf(textJson string) (*sidecarAgentInstructionsR
 	if err := json.Unmarshal([]byte(textJson), &read); err != nil {
 		return nil, err
 	}
-	if read.MaxByteCount <= 0 {
-		return nil, errSidecarAgentInstructionsAnswer
-	}
-	text := &sidecarAgentInstructionsRead{text: read.Text, maxByteCount: read.MaxByteCount}
-	if read.VaultId != (sidecar.Id{}) {
-		text.vaultId = read.VaultId.String()
-	}
-	if !read.ChangedAt.IsZero() {
-		text.changedMillis = read.ChangedAt.UnixMilli()
-	}
-	return text, nil
+	return sidecarAgentInstructionsOf(&read.HarnessInstructions)
 }
 
 // See sidecarAgentInstructionsSource.

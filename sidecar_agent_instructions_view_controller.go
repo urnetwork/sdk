@@ -43,7 +43,9 @@ type SidecarAgentInstructions struct {
 	HasNewer bool `json:"has_newer"`
 	// false while it is saved, and for a person with nowhere to keep it
 	CanEdit bool `json:"can_edit"`
-	CanSave bool `json:"can_save"`
+	// it is only read here, as in ur.io's page: say where it can be changed
+	ChangeElsewhere bool `json:"change_elsewhere"`
+	CanSave         bool `json:"can_save"`
 }
 
 // The page. Immutable. Version rises with every change.
@@ -68,6 +70,8 @@ type sidecarAgentInstructionsRead struct {
 	text          string
 	changedMillis int64
 	maxByteCount  int
+	// this source makes no change
+	readOnly bool
 }
 
 // What was shown is another now: nothing was written.
@@ -185,7 +189,9 @@ func (self *sidecarAgentInstructionsState) shown() *SidecarAgentInstructions {
 		Draft:         text.text,
 		HasDraft:      self.hasDraft,
 		MaxByteCount:  text.maxByteCount,
-		CanEdit:       text.vaultId != "" && !self.isSaving,
+		CanEdit:       text.vaultId != "" && !text.readOnly && !self.isSaving,
+
+		ChangeElsewhere: text.readOnly,
 	}
 	if self.hasDraft {
 		shown.Draft = self.draft
@@ -205,7 +211,7 @@ func (self *SidecarAgentInstructionsViewController) Retry() {
 func (self *SidecarAgentInstructionsViewController) SetDraft(text string) {
 	self.do(func() {
 		self.change(func(state *sidecarAgentInstructionsState) {
-			if state.text == nil || state.isSaving {
+			if state.text == nil || state.text.readOnly || state.isSaving {
 				return
 			}
 			if text == state.text.text {

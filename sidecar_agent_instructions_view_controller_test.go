@@ -219,6 +219,24 @@ func TestSidecarAgentInstructionsWithNowhereToKeepThem(t *testing.T) {
 }
 
 // A word typed is one update for the app, and reads nothing.
+// A core that only reads them, as ur.io's page Worker's does, is asked to write nothing.
+func TestSidecarAgentInstructionsAreOnlyReadInAPage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAgentInstructionsSource()
+		source.text.readOnly = true
+		screen := openTestAgentInstructions(t, ownerCtx, source)
+		text := screen.wrote().Instructions
+		if text.Text != " first\n" || text.CanEdit || !text.ChangeElsewhere {
+			t.Fatalf("%+v", *text)
+		}
+		screen.SetDraft("mine")
+		screen.Save(text.Revision)
+		if text = screen.wrote().Instructions; text.HasDraft || text.CanSave || text.Draft != text.Text {
+			t.Fatalf("%+v", *text)
+		}
+	})
+}
+
 func TestSidecarAgentInstructionsTypingIsCheap(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		screen := openTestAgentInstructions(t, ownerCtx, newTestAgentInstructionsSource())

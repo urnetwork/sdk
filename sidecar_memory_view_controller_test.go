@@ -28,6 +28,7 @@ type sidecarTestMemory struct {
 	// an edit fails before it is made, or after
 	editErr   error
 	answerErr error
+	readOnly  bool
 	delay     time.Duration
 	// runs before an edit is made, as another device would
 	beforeEdit func()
@@ -68,7 +69,7 @@ func (self *sidecarTestMemory) revisionWithLock() string {
 }
 
 func (self *sidecarTestMemory) answerWithLock() *sidecarMemoryAnswer {
-	return &sidecarMemoryAnswer{revision: self.revisionWithLock(), enabled: !self.disabled, rows: self.rows}
+	return &sidecarMemoryAnswer{revision: self.revisionWithLock(), enabled: !self.disabled, readOnly: self.readOnly, rows: self.rows}
 }
 
 func (self *sidecarTestMemory) read(ctx context.Context) (*sidecarMemoryAnswer, error) {
@@ -424,6 +425,28 @@ func TestSidecarMemorySwitch(t *testing.T) {
 
 // The page tells apart a memory that is not here, one out of reach, and one with
 // nothing in it.
+// A core that only reads the memory, as ur.io's page Worker's does, is asked for no change.
+func TestSidecarMemoryIsOnlyReadInAPage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		memory := newSidecarTestMemory(3)
+		memory.readOnly = true
+		page := newSidecarTestMemoryPage(t, ownerCtx, memory)
+		page.Start()
+		snapshot := page.settle()
+		if snapshot.Read.State != SidecarReadContent || snapshot.CanAct || !snapshot.ChangeElsewhere || !snapshot.Enabled || snapshot.PreferenceCount != 1 {
+			t.Fatalf("%+v", *snapshot)
+		}
+		row := page.holder.rows[2]
+		page.SetEnabled(false)
+		page.ChangePreference(row.Key, row.Version, "another")
+		page.Erase(row.Key, row.Version)
+		page.EraseAll(snapshot.Revision)
+		if snapshot = page.settle(); memory.editCount != 0 || snapshot.Act != "" || snapshot.FailedAct != "" || !snapshot.Enabled {
+			t.Fatalf("%d changes were asked for, %+v", memory.editCount, *snapshot)
+		}
+	})
+}
+
 func TestSidecarMemoryShowsWhyThereIsNone(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		memory := newSidecarTestMemory(0)
