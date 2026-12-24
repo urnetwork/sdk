@@ -121,7 +121,7 @@ func testShell(t *testing.T, signInId int64, test func(t *testing.T, vc *Sidecar
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		source := newTestShellSource(signInId)
-		vc := newSidecarShellViewController(ctx, source, defaultSidecarViewSettings())
+		vc := newSidecarShellViewController(ctx, source, defaultSidecarShellSettings())
 		defer func() {
 			vc.Close()
 			synctest.Wait()
@@ -252,7 +252,7 @@ func TestSidecarShellRemembersTheLastYes(t *testing.T) {
 			source := newTestShellSource(signInId)
 			source.accounts = map[int64]int64{1: 7, 2: 7, 3: 8}
 			source.kept = kept
-			vc := newSidecarShellViewController(t.Context(), source, defaultSidecarViewSettings())
+			vc := newSidecarShellViewController(t.Context(), source, defaultSidecarShellSettings())
 			defer func() {
 				vc.Close()
 				synctest.Wait()
@@ -478,8 +478,11 @@ type testShellOwner struct {
 	syncAnswer   SidecarShellSync
 
 	changed sidecarShellChanged
-	subs    int
-	reads   int
+	// what the icons' source is heard by
+	working     sidecarShellWorkingChanged
+	workingSubs int
+	subs        int
+	reads       int
 	// the unread read waits for this, when it is set
 	hold chan struct{}
 }
@@ -488,6 +491,12 @@ func (self *testShellOwner) listen(changed sidecarShellChanged) []Sub {
 	self.changed = changed
 	self.subs += 1
 	return []Sub{newSub(func() { self.subs -= 1 })}
+}
+
+func (self *testShellOwner) listenWorking(changed sidecarShellWorkingChanged) Sub {
+	self.working = changed
+	self.workingSubs += 1
+	return newSub(func() { self.workingSubs -= 1 })
 }
 
 func (self *testShellOwner) unread(ctx context.Context) (sidecarShellUnread, error) {

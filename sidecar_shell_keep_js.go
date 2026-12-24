@@ -13,7 +13,7 @@ type SidecarShellKeep interface {
 
 // Opens the shell over api, which it ends with, and remembers the last yes in keep. The page calls Start next.
 func OpenSidecarShellViewControllerWithKeep(api *Api, keep SidecarShellKeep) *SidecarShellViewController {
-	return newSidecarShellViewController(api.ctx, &sidecarShellApiSource{api: api, keep: &sidecarShellPageKeep{keep: keep}}, defaultSidecarViewSettings())
+	return newSidecarShellViewController(api.ctx, &sidecarShellApiSource{api: api, keep: &sidecarShellPageKeep{keep: keep}}, defaultSidecarShellSettings())
 }
 
 type sidecarShellPageKeep struct {
