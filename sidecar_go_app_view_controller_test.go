@@ -639,6 +639,7 @@ func TestGoAppKeepRunningOnTakesOnlyADeviceThatIsOn(t *testing.T) {
 		connect.AssertEqual(t, "nas", snapshot.OtherNames.Get(0))
 		connect.AssertEqual(t, true, snapshot.DataHere)
 		source.turn(func(page *sidecarGoAppPage, app *sidecarGoApp) { app.runs = app.runs[:1] })
+		source.tell(testGoAppKey(1), false)
 		connect.AssertEqual(t, false, app.settle().DataHere)
 	})
 }
