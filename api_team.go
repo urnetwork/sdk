@@ -12,6 +12,7 @@ package sdk
 //	POST /auth/network-switch            teamNetworkSwitch
 //	GET  /account/networks               teamNetworksFor
 //	GET  /network/team-settings          teamSettingsFor
+//	GET, POST /network/team-charges      teamCharges
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
@@ -165,6 +166,12 @@ func (self *Api) teamNetworksFor(ctx context.Context, session *apiTeamMemberSess
 // GET /network/team-settings reads this team's nonsecret settings for the captured Owner or Admin.
 func (self *Api) teamSettingsFor(ctx context.Context, session *apiTeamMemberSession) ([]byte, error) {
 	return session.send(ctx, self.apiUrl+"/network/team-settings", nil)
+}
+
+// GET /network/team-charges, or POST with a body {allowed}: whether the team pays for its members' data on other networks'
+// sites (owner decision 1145), for the captured member.
+func (self *Api) teamCharges(ctx context.Context, session *apiTeamMemberSession, requestBody []byte) ([]byte, error) {
+	return session.send(ctx, self.apiUrl+"/network/team-charges", requestBody)
 }
 
 // GET /network/members?after=<member_id>: a page of the team's members, the first for an empty after.

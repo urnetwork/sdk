@@ -77,6 +77,10 @@ const (
 // Why nothing follows an agent on another device or in an enclave
 // (SidecarThreadSnapshot.LinkErrorId). With no record here either it is also the
 // Read's ErrorId, with the state unavailable.
+//
+// Of a device it can also be why this one may not open it, as SidecarHarnesses' links say it: a SidecarHarnessDeniedBy*
+// value, a SidecarUnlock* value where the person was asked for this computer's unlock and it did not come,
+// SidecarErrorUnsupported from an older ur, or SidecarReadNotAllowed for a ur of another member's. Refresh asks again.
 const (
 	// the other device needs an update before it can show a session this long
 	SidecarThreadLinkOlder = "harness_older"
@@ -112,7 +116,7 @@ type SidecarThreadSnapshot struct {
 	Read *SidecarReadState `json:"read"`
 	// a SidecarThread* value
 	Follow string `json:"follow"`
-	// a SidecarThreadLink* value, "" for none
+	// a SidecarThreadLink* value or one of those named with them, "" for none
 	LinkErrorId string `json:"link_error_id"`
 	// what the person can tell the agent
 	Can *SidecarThreadCan `json:"can"`

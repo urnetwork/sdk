@@ -483,7 +483,7 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		Task:        now.task.snapshot(),
 	}
 	if now.book != nil {
-		snapshot.Receiver = now.book.place.receiverOf()
+		snapshot.Receiver = now.book.place.receiverOf(snapshot.Read)
 	}
 	if now.records != nil {
 		count := len(now.records.domains)

@@ -498,7 +498,7 @@ func (self *SidecarApprovals) watchPending() {
 			continue
 		}
 		items := func() []*SidecarApprovalItem {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
+			ctx, cancel := context.WithTimeout(sidecarQuiet(self.ctx), self.settings.ReadTimeout)
 			defer cancel()
 			items, err := self.backend.pending(ctx, true)
 			if err != nil {

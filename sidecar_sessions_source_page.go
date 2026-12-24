@@ -119,6 +119,15 @@ func (self *sidecarSessionsPageHarness) elsewhere(ctx context.Context) ([]sideca
 	return sidecarSessionsElsewhereOf(answer), nil
 }
 
+// The page opens a device's session itself, and says then why it can't.
+func sidecarSessionsDevicesDeniedBy(owner *Sidecar, member sidecarViewMember) string {
+	return ""
+}
+
+func sidecarSessionsFilesElsewhere(owner *Sidecar) bool {
+	return false
+}
+
 // See sidecarSessionsHarness. The page opens such a session itself, as a whole thread, by the row's harness, agent and
 // run (js/cmd/sidecarwasm/harness_js.go).
 func (self *sidecarSessionsPageHarness) join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {

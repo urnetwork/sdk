@@ -45,13 +45,14 @@ const (
 // opens the link itself, and Close ends it.
 func (self *Sidecar) OpenHarnessThreadViewController(api *Api, harnessId string, agentId string, runId string) *SidecarSessionThreadViewController {
 	settings := defaultSidecarThreadSettings()
+	member := newSidecarViewMember(self, api)
 	source := &sidecarLinkThreadSource{
 		record:    newSidecarHarnessThreadSource(self, settings.EventWait),
 		harnessId: harnessId,
 		eventWait: settings.EventWait,
-		callerOf:  self.harnessCaller,
+		callerOf:  func() (*sidecarHarnessCaller, error) { return self.harnessCaller(member) },
 	}
-	return openSidecarLinkThread(self.ctx, source, agentId, runId, settings, defaultSidecarThreadListSettings(), newSidecarViewMember(self, api))
+	return openSidecarLinkThread(self.ctx, source, agentId, runId, settings, defaultSidecarThreadListSettings(), member)
 }
 
 func openSidecarLinkThread(

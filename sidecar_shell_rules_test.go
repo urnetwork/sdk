@@ -164,13 +164,13 @@ func TestSidecarShellLanding(t *testing.T) {
 		},
 		{
 			"onboarding_widgets",
-			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}},
-			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}, once: true},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"widgets"}, once: true},
 		},
 		{
 			"onboarding_offer",
-			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}},
-			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}, once: true},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"upgrade_for_email"}, once: true},
 		},
 		{
 			"provider_locations",
@@ -185,8 +185,8 @@ func TestSidecarShellLanding(t *testing.T) {
 		// the survey: the Support tab's screen today, Account's Settings in the shell (Q-UI-16)
 		{
 			"onboarding_feedback",
-			sidecarShellLanding{tabId: "account", screenIds: []string{"survey"}},
-			sidecarShellLanding{tabId: "account", screenIds: []string{"settings", "survey"}},
+			sidecarShellLanding{tabId: "support"},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"settings", "survey"}, once: true},
 		},
 		// what only the shell posts, still shown after it closed
 		{"support", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "support"}},

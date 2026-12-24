@@ -2164,6 +2164,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
   long urnet_sidecar_open_disclosures_view_controller(long a0, long a1);
   long urnet_sidecar_open_file_editor_view_controller(long a0, long a1);
+  long urnet_sidecar_open_harness_thread_view_controller(long a0, long a1, String a2, String a3, String a4);
   long urnet_sidecar_open_harnesses_view_controller(long a0, long a1);
   long urnet_sidecar_open_human_input_view_controller(long a0);
   long urnet_sidecar_open_left_open_view_controller(long a0, long a1);
@@ -2819,6 +2820,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_harness_join(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_launch(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_manage(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_harness_manage_for_member(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_memory(long a0, PointerByReference a1);
   Pointer urnet_sidecar_harness_mentors(long a0, PointerByReference a1);
   Pointer urnet_sidecar_harness_model_switch_cost(long a0, String a1, String a2, PointerByReference a3);
@@ -3763,6 +3765,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_shell_view_controller_get_snapshot(long a0);
   Pointer urnet_sidecar_shell_view_controller_get_snapshot_since(long a0, long a1);
   byte urnet_sidecar_shell_view_controller_is_open(long a0);
+  byte urnet_sidecar_shell_view_controller_is_settled(long a0);
   Pointer urnet_sidecar_shell_view_controller_land(long a0, String a1);
   Pointer urnet_sidecar_shell_view_controller_land_survey(long a0);
   byte urnet_sidecar_shell_view_controller_reads_api(long a0, long a1);
@@ -4540,6 +4543,7 @@ public interface Raw extends Library {
   long urnet_new_reengage_in_app_in_dir(String a0, String a1, long a2);
   long urnet_new_referral_code_entry(long a0);
   Pointer urnet_new_route_locally_override(String a0, String a1);
+  long urnet_new_sidecar_connected_apps_view_controller(long a0);
   long urnet_new_sidecar_local(long a0, urnet_sidecar_key_store_delete_secret_cb a1, urnet_sidecar_key_store_get_secret_cb a2, urnet_sidecar_key_store_put_secret_cb a3, Pointer a4, urnet_sidecar_presence_signer_get_attestation_cb a5, urnet_sidecar_presence_signer_sign_with_presence_cb a6, Pointer a7, String a8, PointerByReference a9);
   long urnet_new_sidecar_private_inputs();
   long urnet_new_sidecar_remote(urnet_sidecar_presence_signer_get_attestation_cb a0, urnet_sidecar_presence_signer_sign_with_presence_cb a1, Pointer a2, String a3, PointerByReference a4);
@@ -4637,6 +4641,7 @@ public interface Raw extends Library {
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sidecar_instance_for_member(String a0, String a1);
   Pointer urnet_sidecar_mail_name_of(String a0);
+  Pointer urnet_sidecar_shell_section_for_address(String a0);
   Pointer urnet_sidecar_unlock_kind_of(String a0);
   Pointer urnet_sign_in_error_text(String a0, String a1);
   Pointer urnet_sign_in_refusal_text(String a0);

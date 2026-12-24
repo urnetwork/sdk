@@ -11494,6 +11494,10 @@
           }
         ]
       },
+      "handOver": {
+        "params": [],
+        "answers": true
+      },
       "keepEditing": {
         "params": []
       },
@@ -11608,7 +11612,22 @@
           }
         ]
       },
+      "setVisible": {
+        "params": [
+          {
+            "name": "first_key",
+            "kind": "text"
+          },
+          {
+            "name": "last_key",
+            "kind": "text"
+          }
+        ]
+      },
       "showNewest": {
+        "params": []
+      },
+      "showUnread": {
         "params": []
       }
     },
@@ -11672,6 +11691,11 @@
       "counts.fixed_count",
       "counts.not_planned_count",
       "counts.closed_count",
+      "unread",
+      "unread.entry",
+      "unread.direction_id",
+      "scroll_key",
+      "scroll_version",
       "filter_status_id",
       "query",
       "banner_id",

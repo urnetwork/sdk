@@ -31273,6 +31273,24 @@ func urnet_new_route_locally_override(overrideId *C.char, hosts *C.char) *C.char
 	return cJson(r0, "urnet_new_route_locally_override")
 }
 
+//export urnet_new_sidecar_connected_apps_view_controller
+func urnet_new_sidecar_connected_apps_view_controller(api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_sidecar_connected_apps_view_controller")
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_new_sidecar_connected_apps_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewSidecarConnectedAppsViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_sidecar_local
 func urnet_new_sidecar_local(networkSpace C.uint64_t, keyStore_delete_secret C.urnet_sidecar_key_store_delete_secret_cb, keyStore_get_secret C.urnet_sidecar_key_store_get_secret_cb, keyStore_put_secret C.urnet_sidecar_key_store_put_secret_cb, keyStore_user_data unsafe.Pointer, presenceSigner_get_attestation C.urnet_sidecar_presence_signer_get_attestation_cb, presenceSigner_sign_with_presence C.urnet_sidecar_presence_signer_sign_with_presence_cb, presenceSigner_user_data unsafe.Pointer, settings *C.char, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_new_sidecar_local")
@@ -36116,6 +36134,28 @@ func urnet_sidecar_open_file_editor_view_controller(self C.uint64_t, api C.uint6
 		}
 	}
 	r0 := self_.OpenFileEditorViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_open_harness_thread_view_controller
+func urnet_sidecar_open_harness_thread_view_controller(self C.uint64_t, api C.uint64_t, harnessId *C.char, agentId *C.char, runId *C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_harness_thread_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_harness_thread_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_harness_thread_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenHarnessThreadViewController(api_, goString(harnessId), goString(agentId), goString(runId))
 	if r0 == nil {
 		return 0
 	}
@@ -44772,6 +44812,21 @@ func urnet_sidecar_harness_manage(self C.uint64_t, harness *C.char, outError **C
 		return C.bool(false)
 	}
 	err := self_.Manage(goString(harness))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_harness_manage_for_member
+func urnet_sidecar_harness_manage_for_member(self C.uint64_t, expectedMemberId *C.char, harness *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_harness_manage_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_manage_for_member")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.ManageForMember(goString(expectedMemberId), goString(harness))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -55962,6 +56017,13 @@ func urnet_sidecar_sessions_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_sidecar_shell_section_for_address
+func urnet_sidecar_shell_section_for_address(address *C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_shell_section_for_address")
+	r0 := sdk.SidecarShellSectionForAddress(goString(address))
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_shell_view_controller_add_listener
 func urnet_sidecar_shell_view_controller_add_listener(self C.uint64_t, listener_shell_changed C.urnet_sidecar_shell_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_shell_view_controller_add_listener")
@@ -56053,6 +56115,17 @@ func urnet_sidecar_shell_view_controller_is_open(self C.uint64_t) C.bool {
 		return C.bool(false)
 	}
 	r0 := self_.IsOpen()
+	return C.bool(r0)
+}
+
+//export urnet_sidecar_shell_view_controller_is_settled
+func urnet_sidecar_shell_view_controller_is_settled(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_sidecar_shell_view_controller_is_settled")
+	self_, ok := resolveHandle[*sdk.SidecarShellViewController](uint64(self), "urnet_sidecar_shell_view_controller_is_settled")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsSettled()
 	return C.bool(r0)
 }
 

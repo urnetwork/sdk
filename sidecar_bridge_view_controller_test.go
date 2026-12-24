@@ -533,7 +533,7 @@ func TestSidecarBridgeEndpointsByFilterAndSearch(t *testing.T) {
 		view.OpenEndpoints("")
 		view.SetQuery(" POSTGRES ")
 		sidecarViewSettle()
-		if row := view.endpoint(5432); len(view.endpoints.rows) != 1 || !row.CanAskAccess || view.GetSnapshot().Query != " POSTGRES " {
+		if row := view.endpoint(5432); len(view.endpoints.rows) != 1 || !row.CanAskAccess || view.GetSnapshot().Query != " POSTGRES " || view.GetSnapshot().DevicesQuery != "" {
 			t.Fatalf("the search shows %s", view.shownEndpoints())
 		}
 		view.SetQuery("no such thing")

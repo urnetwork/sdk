@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,6 +72,9 @@ func (self *testingSidecarDaemonHost) install(run func(command string) (*sidecar
 	defer self.stateLock.Unlock()
 	self.urPath, self.stamp, self.run = "/test/ur", self.stamp+"+", run
 }
+
+// More looks than an app makes in two minutes: LookMinInterval doubles to LookMaxInterval, which is eight.
+const testingSidecarDaemonLookCount = 10
 
 type testingSidecarDaemonListener chan struct{}
 
@@ -162,6 +166,17 @@ func (self *testingSidecarDaemon) untilReason(reason string, action string) *Sid
 func (self *testingSidecarDaemon) untilState(state string) *SidecarDaemonSnapshot {
 	self.t.Helper()
 	return self.until(state, func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.State == state })
+}
+
+// The looks go on, more of them than an app makes in two minutes, and nothing that is shown changes, not for a moment
+// either: each change moves Version.
+func (self *testingSidecarDaemon) staysAsShown(shown *SidecarDaemonSnapshot, dials *atomic.Int64) {
+	self.t.Helper()
+	looked := dials.Load()
+	self.eventually("the looks go on", func() bool { return looked+testingSidecarDaemonLookCount <= dials.Load() })
+	if now := self.hold.GetSnapshot(); now.Version != shown.Version {
+		self.t.Fatalf("%+v became %+v", shown, now)
+	}
 }
 
 func (self *testRemoteDaemon) setExtra(name string, value any) {
@@ -416,7 +431,9 @@ func TestSidecarDaemonOtherVersion(t *testing.T) {
 			defer test.close()
 			host := &testingReleaseHost{testingSidecarDaemonHost: test.host, release: "2026.12.20+7"}
 			test.hold.host = host
+			dials := atomic.Int64{}
 			test.hold.dial = func(ctx context.Context) (sidecarControlChannel, error) {
+				dials.Add(1)
 				return nil, &sidecar.DaemonHelloRefusal{Code: sidecar.DaemonHelloErrorVersionSkew, Version: c.daemon}
 			}
 			restarts := make(chan struct{}, 1)
@@ -434,6 +451,7 @@ func TestSidecarDaemonOtherVersion(t *testing.T) {
 			if snapshot.DaemonVersion != c.release {
 				t.Fatalf("the daemon's release: %+v", snapshot)
 			}
+			test.staysAsShown(snapshot, &dials)
 			test.hold.Restart()
 			if c.action == SidecarDaemonActionRestart {
 				<-restarts
@@ -474,6 +492,50 @@ func TestSidecarDaemonStartRefused(t *testing.T) {
 			test.untilReason(SidecarDaemonReasonOtherVersion, c.action)
 		})
 	}
+}
+
+// What refused a start stays on show, and that ur is asked again only at Retry or once it is another one.
+func TestSidecarDaemonStartRefusedStays(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	test.hold.host = &testingReleaseHost{testingSidecarDaemonHost: test.host, release: "2026.12.20+7"}
+	refuse := func(command string) (*sidecarDaemonUrAnswer, error) {
+		return &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultOtherVersion, UrVersion: "2026.12.1+5"}, nil
+	}
+	dials := atomic.Int64{}
+	dial := test.hold.dial
+	test.hold.dial = func(ctx context.Context) (sidecarControlChannel, error) {
+		dials.Add(1)
+		return dial(ctx)
+	}
+	// the looks go on, and neither the snapshot nor the count of starts moves
+	stays := func(what string, starts int) {
+		t.Helper()
+		test.eventually(what+" asks its ur", func() bool { return len(test.host.ran()) == starts })
+		shown := test.until(what, func(snapshot *SidecarDaemonSnapshot) bool {
+			return snapshot.State == SidecarDaemonStateUnavailable && snapshot.Busy == ""
+		})
+		if shown.Reason != SidecarDaemonReasonOtherVersion || shown.Action != SidecarDaemonActionUpdateUr || shown.DaemonVersion != "2026.12.1+5" {
+			t.Fatalf("%s: %+v", what, shown)
+		}
+		test.staysAsShown(shown, &dials)
+		if ran := len(test.host.ran()); ran != starts {
+			t.Fatalf("%s: %d starts, want %d", what, ran, starts)
+		}
+	}
+	test.host.install(refuse)
+	test.hold.start()
+	stays("the first refusal", 1)
+	test.hold.Retry()
+	stays("Retry", 2)
+	test.host.install(refuse)
+	stays("another ur", 3)
+	test.daemon.set("online", "", 1)
+	test.host.install(func(command string) (*sidecarDaemonUrAnswer, error) {
+		test.daemon.start()
+		return &sidecarDaemonUrAnswer{Result: sidecarDaemonUrResultRunning, UrVersion: "2026.12.20+7"}, nil
+	})
+	test.untilState(SidecarDaemonStateReady)
 }
 
 // Pairing from a sign-in's tokens alone, with no device: the daemon takes the child, the hold attaches, and no token is

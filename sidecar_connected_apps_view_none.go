@@ -17,6 +17,10 @@ func newSidecarConnectedAppsViewSource(owner *Sidecar, api *Api) *sidecarConnect
 	return &sidecarConnectedAppsNoSource{}
 }
 
+func newSidecarConnectedAppsApiSource(ctx context.Context, api *Api) (source sidecarConnectedAppsSource, member sidecarViewMember, end func()) {
+	return &sidecarConnectedAppsNoSource{}, newSidecarViewPersonMember(nil, api), func() {}
+}
+
 func (self *sidecarConnectedAppsNoSource) sites() ([]byte, error) {
 	return []byte(`{"sites":[],"unavailable":[{"part":"sites","code":"` + SidecarViewNotBuilt + `"}]}`), nil
 }

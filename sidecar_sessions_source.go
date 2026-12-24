@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
@@ -33,12 +34,14 @@ type sidecarSessionsHarness interface {
 
 // See sidecarSessionsSource.
 type sidecarSessionsHarnessSource struct {
+	owner  *Sidecar
+	member sidecarViewMember
 	// the harness now, or why there is none
 	harness func() (sidecarSessionsHarness, error)
 }
 
 func newSidecarSessionsSource(owner *Sidecar, member sidecarViewMember) sidecarSessionsSource {
-	return &sidecarSessionsHarnessSource{harness: sidecarSessionsHarnessOf(owner, member)}
+	return &sidecarSessionsHarnessSource{owner: owner, member: member, harness: sidecarSessionsHarnessOf(owner, member)}
 }
 
 // The bot has no harness open here, so its sessions cannot be read.
@@ -58,7 +61,25 @@ func (self *sidecarSessionsHarnessSource) read(ctx context.Context) (*sidecarSes
 	// after the runs, so an agent that started meanwhile is among them
 	read.agents = harness.agents()
 	read.deviceNames = harness.deviceNames(ctx)
+	read.joinDeniedBy = self.joinDeniedBy(read)
 	return read, nil
+}
+
+// Why no session that another device runs can be joined from here, as the member's list of devices says it. It is asked
+// for only where there is such a session.
+func (self *sidecarSessionsHarnessSource) joinDeniedBy(read *sidecarSessionsRead) string {
+	heldElsewhere := slices.ContainsFunc(read.runs, func(run sidecarSessionRun) bool {
+		return run.claimKnown && run.holder != "" && run.holder != sidecarSessionHolderDevice+read.deviceId
+	})
+	if !heldElsewhere {
+		return ""
+	}
+	return sidecarSessionsDevicesDeniedBy(self.owner, self.member)
+}
+
+// See sidecarSessionsSource.
+func (self *sidecarSessionsHarnessSource) joinedFilesElsewhere() bool {
+	return sidecarSessionsFilesElsewhere(self.owner)
 }
 
 func sidecarSessionRunsOf(sizes *sidecar.SessionSizes, err error) ([]sidecarSessionRun, error) {

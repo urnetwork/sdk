@@ -30,6 +30,10 @@ type sidecarManagedHarnesses struct {
 	dialogs map[string]*sidecarManagedHarness
 	// the views of open threads, by agent, the last opened last. An agent that ever had one stays, with none
 	threads map[string][]*sidecarManagedHarness
+	// each device's own session with ur daemon, by the device's name
+	devices map[string]*sidecarHarnessDeviceLink
+	// the views that wait for the person's permission
+	asking map[*sidecarManagedHarness]bool
 }
 
 // The view that takes what the person tells an agent: the thread's that shows it, else the one that manages it. known is
@@ -82,8 +86,12 @@ type sidecarManagedHarness struct {
 	pack     bool
 	network  string
 	watching bool
-	life     context.Context
-	stop     context.CancelFunc
+	// in whose name a device is opened, nil where nobody was named
+	member *sidecarHarnessMember
+	// a device's own session with ur daemon, nil in process
+	device *sidecarHarnessDeviceLink
+	life   context.Context
+	stop   context.CancelFunc
 	// a thread's view: the person told the agent something, so an answer is near
 	told chan struct{}
 	// a thread's view: the agent's events. Set before the view is one of the threads
@@ -102,6 +110,8 @@ func newSidecarManagedHarnesses() *sidecarManagedHarnesses {
 		agents:  map[string]*sidecarManagedHarness{},
 		dialogs: map[string]*sidecarManagedHarness{},
 		threads: map[string][]*sidecarManagedHarness{},
+		devices: map[string]*sidecarHarnessDeviceLink{},
+		asking:  map[*sidecarManagedHarness]bool{},
 	}
 }
 
@@ -115,7 +125,11 @@ type sidecarHarnessCaller struct {
 	// a session on another device is joined, which takes a prompt and nothing else.
 	// A page attaches to it as to one in an enclave (QD-2098)
 	joinsDevices bool
-	call         func(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error)
+	// in whose name a device is joined, nil where nobody is named
+	member *sidecarHarnessMember
+	call   func(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error)
+	// the call that opens a view, with the person's permission where that takes one
+	open func(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error)
 	// whether an agent is one of this device's own
 	isHere func(agentId sidecar.Id) bool
 	// the person's enclaves, each with why it stopped where that is known
@@ -193,9 +207,12 @@ func (self *sidecarHarnessCaller) rosterRow(ctx context.Context, harnessId strin
 }
 
 // Why a harness gives no link to a session, as far as this device can tell: a
-// SidecarThreadLink* value.
+// SidecarThreadLink* value, or the reason of this one device's own that it was refused for.
 func (self *sidecarHarnessCaller) threadLinkErrorId(ctx context.Context, harnessId string, agentId string, runId string, err error) string {
+	var refusal *sidecarReadError
 	switch {
+	case errors.As(err, &refusal) && refusal.id != "":
+		return refusal.id
 	case sidecarHarnessErrorIs(err, sidecar.ErrHarnessRemoteOutdated):
 		return SidecarThreadLinkOlder
 	case errors.Is(err, errSidecarThreadLinkNoSession):

@@ -313,16 +313,21 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 	account := func(screenIds ...string) sidecarShellLanding {
 		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: screenIds}
 	}
+	// a mail's link can be opened twice, and while its page shows
+	once := func(landing sidecarShellLanding) sidecarShellLanding {
+		landing.once = 0 < len(landing.screenIds)
+		return landing
+	}
 	if step, ok := strings.CutPrefix(link, sidecarShellLinkOnboardingPrefix); ok {
 		switch step {
 		case "connect":
 			return connect
 		case "widgets":
-			return account(SidecarShellScreenWidgets)
+			return once(account(SidecarShellScreenWidgets))
 		case "offer":
-			return account(SidecarShellScreenUpgradeForEmail)
+			return once(account(SidecarShellScreenUpgradeForEmail))
 		case "feedback":
-			return self.survey()
+			return once(self.survey())
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabConnect}
 	}
@@ -429,14 +434,13 @@ func sidecarShellIsLanguage(part string) bool {
 	return len(part) == 2 && 'a' <= part[0] && part[0] <= 'z' && 'a' <= part[1] && part[1] <= 'z'
 }
 
-// Where the survey is: Account's Settings while the shell is open (Q-UI-16), else the Support tab's screen, put on
-// Account as the campaign email's link always reached it.
+// Where the survey is: Account's Settings while the shell is open (Q-UI-16), else the Support tab, whose screen it is. A
+// second one on Account would not show what an email's link filled in: the tab's own screen takes that.
 func (self sidecarShellGate) survey() sidecarShellLanding {
-	screenIds := []string{SidecarShellScreenSurvey}
-	if self.open() {
-		screenIds = []string{SidecarShellScreenSettings, SidecarShellScreenSurvey}
+	if !self.open() {
+		return sidecarShellLanding{tabId: SidecarShellTabSupport}
 	}
-	return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: screenIds}
+	return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenSettings, SidecarShellScreenSurvey}}
 }
 
 // Account's rows, each with the area whose state it shows; "" for a row no area gates. The preview's bar has no

@@ -6008,6 +6008,7 @@ export interface SidecarSessionsSnapshot {
   search: string;
   can_retry_search: boolean;
   switching: SidecarSessionSwitch | null;
+  join_denied_by: string;
   join: SidecarSessionJoin | null;
   join_list: SidecarListWindow | null;
   join_rows: SidecarSessionJoinRow[] | null;
@@ -6079,6 +6080,8 @@ export interface SidecarSessionJoin {
   device_id: string;
   device_name: string;
   state: string;
+  error_id: string;
+  files_elsewhere: boolean;
   sending: boolean;
   sent_count: number;
 }

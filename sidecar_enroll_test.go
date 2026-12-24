@@ -235,10 +235,11 @@ func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
 			code: "client_limit_exceeded", message: "The cap still applies."},
 		{status: http.StatusPaymentRequired, wire: "old payment required", code: "upgrade_required", message: "the network is at its plan's client limit"},
 		{status: http.StatusServiceUnavailable, wire: map[string]string{"code": "session_state_unavailable", "error": "The session store is unavailable."},
-			code: "session_state_unavailable", message: "The session store is unavailable."},
+			code: SidecarErrorNoAnswer, message: "api's server did not answer (HTTP 503)"},
 		{status: http.StatusServiceUnavailable, refusal: AuthNetworkClientError{Code: "temporarily_unavailable", Message: "Please try again."},
-			code: "temporarily_unavailable", message: "Please try again."},
-		{status: http.StatusBadGateway, wire: deviceToken, message: "api refused the sidecar's client (HTTP 502)"},
+			code: SidecarErrorNoAnswer, message: "api's server did not answer (HTTP 503)"},
+		{status: http.StatusBadGateway, wire: deviceToken, code: SidecarErrorNoAnswer, message: "api's server did not answer (HTTP 502)"},
+		{status: http.StatusNotFound, wire: deviceToken, message: "api refused the sidecar's client (HTTP 404)"},
 	} {
 		if test.status == 0 {
 			test.status = http.StatusOK

@@ -3141,6 +3141,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"delete":            {{"entry", pageControllerArgText}},
 			"discard":           {{"client_ref", pageControllerArgText}},
 			"eraseRecord":       {{"entry", pageControllerArgText}},
+			"handOver":          nil,
 			"keepEditing":       nil,
 			"loadNewer":         nil,
 			"loadOlder":         nil,
@@ -3158,7 +3159,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAtNewest":       {{"at_newest", pageControllerArgBool}},
 			"setDraft":          {{"text", pageControllerArgText}},
 			"setFilter":         {{"status_id", pageControllerArgText}},
+			"setVisible":        {{"first_key", pageControllerArgText}, {"last_key", pageControllerArgText}},
 			"showNewest":        nil,
+			"showUnread":        nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSupportViewController(nil)
@@ -3186,6 +3189,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Discard(args.text("client_ref"))
 					case "eraseRecord":
 						controller.EraseRecord(args.text("entry"))
+					case "handOver":
+						return controller.HandOver(), nil
 					case "keepEditing":
 						controller.KeepEditing()
 					case "loadNewer":
@@ -3220,8 +3225,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDraft(args.text("text"))
 					case "setFilter":
 						controller.SetFilter(args.text("status_id"))
+					case "setVisible":
+						controller.SetVisible(args.text("first_key"), args.text("last_key"))
 					case "showNewest":
 						controller.ShowNewest()
+					case "showUnread":
+						controller.ShowUnread()
 					}
 					return nil, nil
 				},

@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -18,16 +19,21 @@ import (
 type sidecarSessionsOpenedHarness struct {
 	owner   *Sidecar
 	harness *SidecarHarness
-	// who the search is for, as the app is signed in
+	// who the search and a joined session are for, as the app is signed in
 	person sidecarViewPerson
+	// nil where the app names nobody
+	member sidecarViewMember
 	// the most characters of a joined message kept
 	messageCharCount int
 }
 
 func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (sidecarSessionsHarness, error) {
 	person := sidecarViewPerson{}
-	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
+	signedIn, ok := member.(*sidecarViewSignedIn)
+	if ok {
 		person = signedIn.person
+	} else {
+		member = nil
 	}
 	messageCharCount := defaultSidecarSessionsSettings().JoinMessageCharCount
 	return func() (sidecarSessionsHarness, error) {
@@ -35,7 +41,7 @@ func sidecarSessionsHarnessOf(owner *Sidecar, member sidecarViewMember) func() (
 		if harness == nil {
 			return nil, errSidecarSessionsNoHarness
 		}
-		return &sidecarSessionsOpenedHarness{owner: owner, harness: harness, person: person, messageCharCount: messageCharCount}, nil
+		return &sidecarSessionsOpenedHarness{owner: owner, harness: harness, person: person, member: member, messageCharCount: messageCharCount}, nil
 	}
 }
 
@@ -131,6 +137,33 @@ func (self *sidecarSessionsOpenedHarness) elsewhere(ctx context.Context) ([]side
 	return sidecarSessionsElsewhereOf(answer), nil
 }
 
+// Why no session of another device can be joined from here. A list that can't be read says nothing: joining answers for
+// itself then.
+func sidecarSessionsDevicesDeniedBy(owner *Sidecar, member sidecarViewMember) string {
+	signedIn, ok := member.(*sidecarViewSignedIn)
+	if !ok {
+		return ""
+	}
+	listJson, err := owner.RemoteHarnesses().ListForMember(signedIn.person.memberId.String())
+	if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
+		return SidecarErrorUnsupported
+	}
+	listed := struct {
+		DevicesDeniedBy string `json:"devices_denied_by"`
+	}{}
+	if err != nil || json.Unmarshal([]byte(listJson), &listed) != nil {
+		return ""
+	}
+	return sidecarHarnessesDeniedByOf(listed.DevicesDeniedBy)
+}
+
+// ur daemon opens no file of a joined session: the core keeps a joined session's files open for its whole process, and
+// any program of this computer's user may call ur (COMPUTE §7.10, decided 2026-12-23).
+func sidecarSessionsFilesElsewhere(owner *Sidecar) bool {
+	_, remote := owner.backends()
+	return remote != nil
+}
+
 // One joined session, on the bot's harness.
 type sidecarSessionHarnessLink struct {
 	harness *SidecarHarness
@@ -144,12 +177,17 @@ type sidecarSessionHarnessLink struct {
 func (self *sidecarSessionsOpenedHarness) join(ctx context.Context, harnessId string, runId string, receive func(message *sidecarSessionMessage)) (sidecarSessionLink, error) {
 	harness := self.harness
 	link := &sidecarSessionHarnessLink{harness: harness, holder: harnessId}
-	open := harness.Join
-	if !strings.HasPrefix(harnessId, sidecarSessionHolderDevice) {
-		open = harness.Attach
-	}
 	var err error
-	if link.agentId, err = open(harnessId, runId); err != nil {
+	if strings.HasPrefix(harnessId, sidecarSessionHolderDevice) {
+		var member *sidecarHarnessMember
+		if self.member != nil {
+			member = &sidecarHarnessMember{id: self.person.memberId, current: self.member.current}
+		}
+		link.agentId, err = harness.joinFor(ctx, member, harnessId, runId)
+	} else {
+		link.agentId, err = harness.Attach(harnessId, runId)
+	}
+	if err != nil {
 		return nil, err
 	}
 	link.sub = harness.AddListener(&sidecarSessionHarnessListener{

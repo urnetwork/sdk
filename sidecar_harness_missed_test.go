@@ -28,6 +28,7 @@ type testMissedHarness struct {
 	refusedWatchCount  int
 	watches            []sidecar.HarnessWatchOptions
 	manageCount        int
+	permitCount        int
 }
 
 func (self *testMissedHarness) network() string { return "example" }
@@ -47,6 +48,8 @@ func (self *testMissedHarness) call(ctx context.Context, method string, params a
 		return &sidecarControlError{Message: sidecar.ErrHarnessRemoteMissed.Error()}
 	}
 	switch p.Operation {
+	case sidecar.HarnessRemotePermit:
+		self.permitCount += 1
 	case "manage":
 		self.manageCount += 1
 		if 0 < self.refusedManageCount {
@@ -176,5 +179,36 @@ func TestSidecarHarnessManagesAgainAfterMissedEvents(t *testing.T) {
 				t.Errorf("%d views are left", len(backend.views))
 			}
 		})
+	})
+}
+
+// Over ur daemon a device is opened again by the person alone, since that can ask them for this computer's unlock.
+func TestSidecarHarnessLeavesADeviceAfterMissedEvents(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		row := sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}
+		backend := &testMissedHarness{rows: []sidecar.HarnessManageAgent{row}, views: map[string]bool{}}
+		harness := newSidecarHarnessOver(&sidecarComputeArgs{ctx: ownerCtx, remote: backend}, nil, &sidecarHarnessHost{}, nil)
+		device, memberId := sidecarSessionHolderDevice+sidecar.NewId().String(), sidecar.NewId().String()
+		for round := 1; round <= 2; round += 1 {
+			if err := harness.ManageForMember(memberId, device); err != nil {
+				t.Fatal(err)
+			}
+			if err := harness.Watch(device, "{}"); err != nil {
+				t.Fatal(err)
+			}
+			if err := harness.Prompt(row.Id.String(), "go on"); err != nil {
+				t.Fatal(err)
+			}
+			backend.miss()
+			sidecarTestPass(time.Minute)
+			backend.set(func() {
+				if backend.permitCount != round || backend.manageCount != round {
+					t.Errorf("round %d: asked %d times, managed %d times", round, backend.permitCount, backend.manageCount)
+				}
+			})
+			if harness.Prompt(row.Id.String(), "late") == nil {
+				t.Error("a prompt after the view ended")
+			}
+		}
 	})
 }

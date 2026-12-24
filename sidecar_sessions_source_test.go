@@ -59,6 +59,16 @@ func TestSidecarSessionsSourceNeedsTheBotsHarness(t *testing.T) {
 	}
 }
 
+// An app that runs the sidecar itself opens a joined session's files, and one attached to ur daemon does not.
+func TestSidecarSessionsSourceSaysWhereJoinedFilesOpen(t *testing.T) {
+	if newSidecarSessionsSource(&Sidecar{local: &sidecar.Sidecar{}}, nil).joinedFilesElsewhere() {
+		t.Error("an app with its own sidecar says that the files are elsewhere")
+	}
+	if !newSidecarSessionsSource(&Sidecar{remote: &sidecarRemoteBackend{}}, nil).joinedFilesElsewhere() {
+		t.Error("an app attached to ur says that it opens the files")
+	}
+}
+
 func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 	id := func(n int) sidecar.Id {
 		return sidecar.Id{15: byte(n)}
