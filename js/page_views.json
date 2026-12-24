@@ -134,7 +134,7 @@
   "botRun": {
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
-      "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
+      "goOn", "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
       "closeCompact", "compact", "firstPassTold"
     ],
     "left_out": {

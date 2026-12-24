@@ -682,6 +682,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarCloudMake{},
 		sdk.SidecarCloudMachinesSnapshot{},
 		sdk.SidecarCloudMachine{},
+		sdk.SidecarCloudUnfinishedSnapshot{},
 		// the Bot's run and all around it: sessions, harnesses, deadlines, questions, requests, agents and what is open
 		sdk.SidecarSessionsSnapshot{},
 		sdk.SidecarSessionRow{},
