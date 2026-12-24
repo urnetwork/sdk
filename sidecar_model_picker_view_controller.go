@@ -525,7 +525,7 @@ func sidecarModelMatches(entry *sidecar.InferPickerRow, query string) bool {
 	said := []string{entry.Name, entry.Id}
 	for _, member := range []*sidecar.InferModelsEntry{entry.Worker, entry.Mentor} {
 		if member != nil {
-			said = append(said, member.Alias, member.Provider, sidecarModelProviderName(member.Provider), sidecarModelShownName(member, ""))
+			said = append(said, member.Alias, member.Provider, sidecarModelProviderNameOf(member.Provider), sidecarModelShownName(member, ""))
 		}
 	}
 	text := strings.ToLower(strings.Join(said, "\n"))
