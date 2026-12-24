@@ -210,6 +210,11 @@ func (self *SidecarSignOutViewController) read() {
 			if errors.Is(err, errSidecarSignOutNotOpen) {
 				errorId = SidecarSignOutNotOpen
 			}
+			if errorId == SidecarSignOutNotEnrolled {
+				// nothing here can be lost, so nothing is asked. The device still hears of it: an enrollment under way ends
+				self.signOut(&sidecarSignOutState{}, false, false)
+				return
+			}
 			self.show(sidecarSignOutState{stepId: SidecarSignOutStepFailed, errorId: errorId})
 			return
 		}
