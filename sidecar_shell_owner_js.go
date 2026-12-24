@@ -36,3 +36,8 @@ func (self sidecarShellNoOwner) bar(ctx context.Context) (sidecarShellBarState, 
 func (self sidecarShellNoOwner) sync(ctx context.Context) (SidecarShellSync, bool) {
 	return SidecarShellSync{}, false
 }
+
+// See sidecarShellOwner.
+func (self sidecarShellNoOwner) warning() string {
+	return SidecarShellWarningNone
+}
