@@ -39,6 +39,7 @@ type testRemoteDaemonRequest struct {
 	Id          json.RawMessage `json:"id"`
 	Params      json.RawMessage `json:"params"`
 	UrConfirmed bool            `json:"ur_confirmed"`
+	UrQuiet     bool            `json:"ur_quiet"`
 	// the line as it arrived
 	line []byte
 }
@@ -61,8 +62,12 @@ type testRemoteDaemon struct {
 	pairedJwts []string
 	// answers a request in place of the daemon's own, when it returns true
 	answer func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool)
+	// runs before a request's answer, with its session and without the lock: it may send notifications, and wait
+	beforeAnswer func(request testRemoteDaemonRequest, conn net.Conn)
 	// extra fields every status reply carries
 	statusExtra map[string]any
+	// the old devices of the network that a start over kept
+	keptDevices []sidecar.DaemonKeptDevice
 	// whose sidecar its enrollment says it is, "" as an older daemon says
 	memberId string
 	// enrolled with no generation yet, as one that starts over
@@ -179,6 +184,9 @@ func (self *testRemoteDaemon) serve(conn net.Conn) {
 		if err := json.Unmarshal(line, &request); err != nil {
 			return
 		}
+		if self.beforeAnswer != nil {
+			self.beforeAnswer(request, conn)
+		}
 		result, refusal := self.handle(request)
 		response := map[string]any{"jsonrpc": "2.0", "id": request.Id}
 		if refusal != nil {
@@ -216,6 +224,8 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 				"state":      self.state,
 				"reason":     self.reason,
 				"generation": self.generation,
+				// absent from an older daemon's, null here for none
+				"kept_devices": self.keptDevices,
 			}},
 		}
 		for name, value := range self.statusExtra {

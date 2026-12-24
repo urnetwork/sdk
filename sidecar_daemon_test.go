@@ -202,6 +202,13 @@ func TestSidecarDaemonAnsweredReasons(t *testing.T) {
 		{"not hosted", func(daemon *testRemoteDaemon) { daemon.networkId = otherNetwork; daemon.set("online", "", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
 		{"signed in again", func(daemon *testRemoteDaemon) { daemon.set("unenrolled", "expired", 1) }, SidecarDaemonReasonNotPaired, SidecarDaemonActionPair},
 		{"keys lost", func(daemon *testRemoteDaemon) { daemon.set("unenrolled", "keystore_lost", 1) }, SidecarDaemonReasonKeystoreLost, ""},
+		{"keys lost, beside a network that is back", func(daemon *testRemoteDaemon) {
+			daemon.set("online", "", 1)
+			daemon.setExtra("networks", []map[string]any{
+				{"network_id": otherNetwork, "state": "online", "generation": 1},
+				{"network_id": daemon.networkId, "state": "unenrolled", "reason": "keystore_lost", "generation": 1},
+			})
+		}, SidecarDaemonReasonKeystoreLost, ""},
 		{"locked", func(daemon *testRemoteDaemon) { daemon.set("locked", "", 1) }, SidecarDaemonReasonLocked, SidecarDaemonActionUnlock},
 		{"locked, not hosted", func(daemon *testRemoteDaemon) { daemon.networkId = otherNetwork; daemon.set("locked", "", 0) }, SidecarDaemonReasonLocked, SidecarDaemonActionUnlock},
 		{"revoked", func(daemon *testRemoteDaemon) { daemon.set("revoked", "signed", 1) }, SidecarDaemonReasonRevoked, ""},
@@ -224,6 +231,109 @@ func TestSidecarDaemonAnsweredReasons(t *testing.T) {
 				t.Fatalf("ur ran beside a daemon that answers: %v", ran)
 			}
 		})
+	}
+}
+
+// How many of the requests for method the daemon has seen are the person's own, and how many are quiet.
+func (self *testRemoteDaemon) loudAndQuiet(method string) (int, int) {
+	loud, quiet := 0, 0
+	for _, request := range self.seen() {
+		switch {
+		case request.Method != method:
+		case request.UrQuiet:
+			quiet++
+		default:
+			loud++
+		}
+	}
+	return loud, quiet
+}
+
+// Opening the app and pressing Retry use the daemon's keychain, as another person's sign-in does. A look that time alone
+// brings, or a renewed token, is nobody's: it would keep the keychain from ever closing again.
+func TestSidecarDaemonLooksQuietly(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	test.daemon.set("revoked", "signed", 1)
+	test.daemon.start()
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonRevoked, "")
+	looks := func(loud int) {
+		t.Helper()
+		_, before := test.daemon.loudAndQuiet(sidecarControlMethodStatus)
+		test.eventually("three more quiet looks", func() bool {
+			_, quiet := test.daemon.loudAndQuiet(sidecarControlMethodStatus)
+			return before+3 <= quiet
+		})
+		for _, method := range []string{sidecarControlMethodStatus, sidecarControlMethodEnrollment} {
+			if count, _ := test.daemon.loudAndQuiet(method); count != loud {
+				t.Fatalf("%d requests for %s use the keychain, not %d", count, method, loud)
+			}
+		}
+	}
+	looks(1)
+	networkId, _ := credentialNetworkId(test.api.GetByJwt())
+	userId, err := ParseId(credentialTestUserId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	test.api.SetByJwt(testingSidecarPersonToken(t, networkId, NewId(), testingSidecarMember{userId: userId}))
+	looks(1)
+	test.hold.Retry()
+	test.eventually("a look of the person's", func() bool {
+		loud, _ := test.daemon.loudAndQuiet(sidecarControlMethodEnrollment)
+		return 1 < loud
+	})
+	looks(2)
+}
+
+// An app that opens beside a daemon whose keychain the idle time closed never says locked: its first look opens it. Once
+// attached, the next idle lock leaves the Sidecar and its state, and no look of the hold's opens it again.
+func TestSidecarDaemonOpensAnIdleLockedKeychain(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	daemon := test.daemon
+	daemon.set("offline", "", 1)
+	idleLocked := true
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if !request.UrQuiet && request.Method != sidecarControlMethodEvents {
+			idleLocked = false
+		}
+		if !idleLocked || request.Method != sidecarControlMethodStatus {
+			return testingEmptyEvents(request)
+		}
+		return map[string]any{"state": "locked", "idle_locked": true, "generation": 1, "networks": []map[string]any{{
+			"network_id": daemon.networkId, "sidecar_id": daemon.sidecarId, "state": "locked", "idle_locked": true, "generation": 1,
+		}}}, nil, true
+	}
+	seen := &testingSidecarDaemonReasons{hold: test.hold}
+	test.hold.AddListener(seen)
+	daemon.start()
+	test.hold.start()
+	ready := test.untilState(SidecarDaemonStateReady)
+
+	func() {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		idleLocked = true
+	}()
+	owner := test.hold.GetSidecar()
+	loud, quiet := daemon.loudAndQuiet(sidecarControlMethodStatus)
+	test.hold.lookNow()
+	test.eventually("a look at the closed keychain", func() bool {
+		_, count := daemon.loudAndQuiet(sidecarControlMethodStatus)
+		return quiet < count
+	})
+	if count, _ := daemon.loudAndQuiet(sidecarControlMethodStatus); count != loud {
+		t.Fatalf("a look of the hold's own opened the keychain: %d, was %d", count, loud)
+	}
+	if snapshot := test.hold.GetSnapshot(); snapshot.State != SidecarDaemonStateReady || snapshot.Generation != ready.Generation || test.hold.GetSidecar() != owner {
+		t.Fatalf("after an idle lock: %+v, was %+v", snapshot, ready)
+	}
+	for _, reason := range seen.list() {
+		if strings.Contains(reason, SidecarDaemonReasonLocked) {
+			t.Fatalf("the app was shown an idle lock: %v", seen.list())
+		}
 	}
 }
 
