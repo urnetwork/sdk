@@ -316,3 +316,16 @@ func mintSidecarClient(ctx context.Context, deviceApi *Api, byJwt string, parent
 	}
 	return result, nil
 }
+
+// An enrollment's result, with SidecarErrorNoAnswer where the server gave none, and SidecarErrorServerUntrusted.
+func sidecarEnrollResultOf(sidecarId string, err error) *SidecarResult {
+	result := sidecarResultOf(sidecarId, err)
+	switch {
+	case result.Ok || result.Code != "":
+	case sidecarServerUntrusted(err):
+		result.Code = SidecarErrorServerUntrusted
+	case sidecarGotNoAnswer(err):
+		result.Code = SidecarErrorNoAnswer
+	}
+	return result
+}
