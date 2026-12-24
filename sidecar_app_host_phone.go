@@ -386,6 +386,9 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 		// it ends a cloud sign-in that is under way
 		self.owner.CloudSetup().SetCloudKeyHost(services.cloudKeyHost)
 	}
+	if services.goAppEngines != served.goAppEngines {
+		self.owner.SetGoAppEngineHost(services.goAppEngines)
+	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
 	}
