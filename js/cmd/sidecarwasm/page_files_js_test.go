@@ -75,10 +75,10 @@ func TestPageFilesAreOfTheMember(t *testing.T) {
 			t.Fatalf("%s answered %+v", name, reply)
 		}
 	}
-	before := controllers.owner
+	before := controllers.pageControllers.admitted.owner
 	controllers.identity.member = sidecar.Id{9}
 	controllers.put(t, testPageFilePut, blob)
-	if controllers.owner == before {
+	if controllers.pageControllers.admitted.owner == before {
 		t.Fatal("another member's files are the first one's")
 	}
 	controllers.admitted = false

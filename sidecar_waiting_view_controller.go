@@ -448,9 +448,7 @@ func (self *sidecarWaitingCoreSource) read() (*sidecarWaitingRead, error) {
 }
 
 func (self *sidecarWaitingCoreSource) follow(ctx context.Context, changed func()) {
-	if self.owner.events != nil {
-		context.AfterFunc(ctx, self.owner.events.addListener(sidecarWaitingHears(changed)))
-	}
+	context.AfterFunc(ctx, self.owner.AddEventListener(sidecarWaitingHears(changed)).Close)
 }
 
 func (self *sidecarWaitingCoreSource) askLog() {
