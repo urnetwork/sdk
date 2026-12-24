@@ -806,6 +806,17 @@ func TestSidecarTeamViewSwitchesNetwork(t *testing.T) {
 		if len(source.switched) != 1 || switching == nil || switching.StateId != SidecarTeamStepDone || switching.ByJwt == "" {
 			t.Fatalf("%d sent, %+v", len(source.switched), switching)
 		}
+		// whoever stays after all can choose again
+		view.StayHere()
+		sidecarViewSettle()
+		if view.GetSnapshot().Switching != nil {
+			t.Fatal("the sign-in is kept though the person stays")
+		}
+		view.SwitchNetwork(testTeamOtherId)
+		sidecarViewSettle()
+		if switching := view.GetSnapshot().Switching; len(source.switched) != 2 || switching == nil || switching.ByJwt == "" {
+			t.Fatalf("chosen again: %d sent, %+v", len(source.switched), switching)
+		}
 		view.Stop()
 		if view.GetSnapshot().Switching != nil {
 			t.Fatal("the sign-in outlived the screen")

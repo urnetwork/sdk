@@ -71,6 +71,9 @@ const (
 	// How long the question about the storage takes no yes after it came up. Its
 	// button lies where Sign out was.
 	sidecarSignOutStorageGuard = time.Second
+	// How long AskIfAnythingIsLost works without a word: mostly nothing is lost, and a
+	// question that shows and goes again would only startle.
+	sidecarSignOutQuiet = time.Second
 	// How many of those who use the storage are named. The others are counted.
 	sidecarSignOutNameCount = 3
 )
@@ -133,7 +136,9 @@ type SidecarSignOutSnapshot struct {
 
 // The snapshot's state. Immutable.
 type sidecarSignOutState struct {
-	stepId  string
+	stepId string
+	// the step isn't shown yet: nobody was asked anything
+	quiet   bool
 	read    sidecarSignOutRead
 	errorId string
 }
@@ -142,6 +147,7 @@ type SidecarSignOutViewController struct {
 	*sidecarView[sidecarSignOutState]
 	source sidecarSignOutSource
 	reads  sidecarViewAsks
+	waits  sidecarViewAsks
 	sends  sidecarViewSends
 	// when the question about the storage came up
 	storageAskedAt time.Time
@@ -179,6 +185,7 @@ func (self *SidecarSignOutViewController) Ask() {
 		case SidecarSignOutStepReading:
 			// the person wants to be asked after all
 			self.onlyIfLost = false
+			self.speakUp()
 		}
 	})
 }
@@ -186,7 +193,7 @@ func (self *SidecarSignOutViewController) Ask() {
 // Begins the sign-out that something else takes, as switching networks or ending this
 // device's session. The person is asked as by Ask where a storage or unsaved work here
 // would be deleted or left, or can't be read, and where nothing could let them in again.
-// Otherwise it signs out without a question. What can't be found out, as offline, is
+// Otherwise it signs out without a question, and shows a step only if that takes long. What can't be found out, as offline, is
 // SidecarSignOutStepFailed: nobody says that nothing would be lost.
 func (self *SidecarSignOutViewController) AskIfAnythingIsLost() {
 	self.do(func() {
@@ -216,6 +223,7 @@ func (self *SidecarSignOutViewController) Cancel() {
 			return
 		}
 		self.reads.drop()
+		self.waits.drop()
 		self.change(func(state *sidecarSignOutState) { *state = sidecarSignOutState{} })
 	})
 }
@@ -226,7 +234,15 @@ func (self *SidecarSignOutViewController) read() {
 		self.show(sidecarSignOutState{stepId: SidecarSignOutStepDone})
 		return
 	}
-	self.show(sidecarSignOutState{stepId: SidecarSignOutStepReading})
+	now := self.current()
+	// what shows already doesn't go and come back
+	quiet := self.onlyIfLost && (now.stepId == SidecarSignOutStepNone || now.quiet)
+	self.show(sidecarSignOutState{stepId: SidecarSignOutStepReading, quiet: quiet})
+	if quiet {
+		sidecarViewAsk(self.sidecarView, &self.waits, func(ctx context.Context) (bool, error) {
+			return true, sidecarViewWait(ctx, sidecarSignOutQuiet)
+		}, func(waited bool, err error) { self.speakUp() })
+	}
 	sidecarViewAsk(self.sidecarView, &self.reads, self.source.read, func(read *sidecarSignOutRead, err error) {
 		if err != nil || read == nil || read.storage == nil {
 			errorId := newSidecarSignOutResult(sidecarSignOutError(err)).Code
@@ -235,19 +251,26 @@ func (self *SidecarSignOutViewController) read() {
 			}
 			if errorId == SidecarSignOutNotEnrolled {
 				// nothing here can be lost, so nothing is asked. The device still hears of it: an enrollment under way ends
-				self.signOut(&sidecarSignOutState{}, false, false)
+				self.signOut(&sidecarSignOutState{quiet: self.current().quiet}, false, false)
 				return
 			}
 			self.show(sidecarSignOutState{stepId: SidecarSignOutStepFailed, errorId: errorId})
 			return
 		}
 		if self.onlyIfLost && read.losesNothing() {
-			self.signOut(&sidecarSignOutState{}, false, false)
+			self.signOut(&sidecarSignOutState{quiet: self.current().quiet}, false, false)
 			return
 		}
 		self.onlyIfLost = false
 		self.show(sidecarSignOutState{stepId: read.stepId(), read: *read})
 	})
+}
+
+// Shows the step that was kept quiet.
+func (self *SidecarSignOutViewController) speakUp() {
+	if self.current().quiet {
+		self.change(func(state *sidecarSignOutState) { state.quiet = false })
+	}
 }
 
 func (self *SidecarSignOutViewController) show(state sidecarSignOutState) {
@@ -354,6 +377,9 @@ func (self *SidecarSignOutViewController) signOut(state *sidecarSignOutState, de
 func (self *SidecarSignOutViewController) GetSnapshot() *SidecarSignOutSnapshot {
 	state, version, _ := self.since(0)
 	snapshot := &SidecarSignOutSnapshot{Version: version, StepId: state.stepId, OtherNames: NewStringList(), ErrorId: state.errorId}
+	if state.quiet {
+		snapshot.StepId = SidecarSignOutStepNone
+	}
 	storage := state.read.storage
 	if storage == nil {
 		return snapshot

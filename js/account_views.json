@@ -23,7 +23,7 @@
     }
   },
   "team": {
-    "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "switchNetwork"],
+    "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "stayHere", "switchNetwork"],
     "left_out": {
       "cancelDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
       "confirmDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
@@ -49,7 +49,7 @@
     ]
   },
   "teamJoin": {
-    "unversioned": ["join", "openTeam", "refresh", "setInvite"]
+    "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
   },
   "teamPeople": {
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
