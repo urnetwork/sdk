@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -110,5 +111,19 @@ func TestLocalInferenceTwinBridgesTheListener(t *testing.T) {
 	}
 	if core.Capabilities() != host.Capabilities() {
 		t.Error("the capabilities were not passed through")
+	}
+}
+
+// The engine an app carries is this package's own on the iPhone, Android and the Mac, and is refused elsewhere, where the
+// app's engine runs in a program of its own; nothing is opened before a model loads, and no device is taken on trust
+// without its memory.
+func TestSidecarLocalEngineOnlyWhereAnAppCarriesOne(t *testing.T) {
+	carried := runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "android"
+	engine, err := NewSidecarLocalEngine("/no/such/library", 8<<30)
+	if carried != (err == nil) || carried != (engine != nil) {
+		t.Fatalf("on %s an app's engine is %v, %v", runtime.GOOS, engine, err)
+	}
+	if _, err := NewSidecarLocalEngine("", 8<<30); err == nil {
+		t.Error("an engine of no library")
 	}
 }

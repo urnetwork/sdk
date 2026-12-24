@@ -389,6 +389,9 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 	if services.goAppEngines != served.goAppEngines {
 		self.owner.SetGoAppEngineHost(services.goAppEngines)
 	}
+	if services.localEngine != served.localEngine {
+		self.owner.SetLocalInferenceHost(services.localEngine)
+	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
 	}
