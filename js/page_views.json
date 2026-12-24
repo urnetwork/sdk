@@ -23,6 +23,7 @@
       "respondUi", "setAtNewest", "steer"
     ],
     "left_out": {
+      "stopAskingAway": "it lets a standing grant count again, and names nothing the person saw: an app does it",
       "answerDialog": "respondUi answers the call itself",
       "say": "prompt, steer and followUp answer the call themselves",
       "stopTurn": "abort answers the call itself"
@@ -31,6 +32,7 @@
   "sessionThread": {
     "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
     "left_out": {
+      "stopAskingAway": "this browser's agents are told by the harness operations",
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
       "followUp": "this browser's agents are told by the harness operations",
@@ -57,6 +59,7 @@
   "connections": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
     "left_out": {
+      "openSignInPageAgain": "a page runs no sign-in to a service",
       "setAppLinkHeld": "a page runs no sign-in to a service",
       "chooseService": "a page runs no sign-in to a service",
       "closeService": "a page runs no sign-in to a service",
@@ -641,7 +644,7 @@
     "lists": {"window": "overruns"}
   },
   "personalPlans": {
-    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
+    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
     }
