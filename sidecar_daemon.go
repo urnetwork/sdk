@@ -522,6 +522,18 @@ func (self *SidecarDaemon) SetStarter(starter SidecarDaemonStarter) {
 	self.lookNow()
 }
 
+// Whether ur itself is installed on this computer, beside an app that runs without it. The programs of this computer that
+// use ur's own commands need it: git and jj with a repository's address, and Claude Code and Codex, whose settings name
+// it. A page that offers those says so where this is false. A sandboxed app can't see it and always hears false. It looks
+// at the disk, so not for each frame.
+func (self *SidecarDaemon) UrInstalled() bool {
+	if !self.host.canStart() {
+		return false
+	}
+	path, _ := self.host.findUr("")
+	return path != ""
+}
+
 // Restarts the daemon on the release that is installed, ending what it has open. Only while Action is restart.
 func (self *SidecarDaemon) Restart() {
 	self.act(SidecarDaemonActionRestart, self.tuning.RestartTimeout, func(ctx context.Context, _ sidecarPerson) string {

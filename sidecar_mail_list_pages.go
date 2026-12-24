@@ -91,6 +91,8 @@ type sidecarDeskMailPage struct {
 type sidecarMailListSource interface {
 	readMail(ctx context.Context, request *sidecarDeskMailRequest) (*sidecarDeskMailPage, error)
 	readBook(ctx context.Context) (*sidecarDeskBook, error)
+	// Whether Trash is emptied, beside the rest of the mail's status.
+	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
 }
 
 // A place in a mailbox: just past one message, in the order newest first.

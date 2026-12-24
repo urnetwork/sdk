@@ -177,8 +177,8 @@ func (self *linuxServicePlan) commandFor(download *linuxServiceDownload) string 
 	case linuxServiceKindDnf:
 		return "sudo dnf install " + quoted
 	case linuxServiceKindZypper:
-		// openSUSE leaves a package's service off
-		return "sudo zypper install --allow-unsigned-rpm " + quoted + " && " + linuxServiceStartCommand
+		// openSUSE leaves a package's service off, and zypper can end with 106 after an install that went through
+		return "sudo zypper install --allow-unsigned-rpm " + quoted + "; " + linuxServiceStartCommand
 	case linuxServiceKindPacman:
 		return "sudo pacman -U " + quoted
 	}

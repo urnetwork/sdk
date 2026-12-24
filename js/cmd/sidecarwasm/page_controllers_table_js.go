@@ -85,6 +85,8 @@ func (self pageControllerListener) ModelProvidersViewChanged() { self() }
 
 func (self pageControllerListener) ModelSettingsViewChanged() { self() }
 
+func (self pageControllerListener) ModelTuningChanged() { self() }
+
 func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
@@ -136,6 +138,8 @@ func (self pageControllerListener) TemplateResultsChanged() { self() }
 func (self pageControllerListener) TemplatesChanged() { self() }
 
 func (self pageControllerListener) ThreadChanged() { self() }
+
+func (self pageControllerListener) TuningViewChanged() { self() }
 
 func (self pageControllerListener) WaitingChanged() { self() }
 
@@ -1008,18 +1012,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"harnessThread": {
 		params: pageControllerParams{{"harness_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
-			"abort":       nil,
-			"closeOutput": nil,
-			"followUp":    {{"text", pageControllerArgText}},
-			"goToNewest":  nil,
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"prompt":      {{"text", pageControllerArgText}},
-			"readOutput":  {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
-			"refresh":     nil,
-			"respondUi":   {{"request_id", pageControllerArgText}, {"response_json", pageControllerArgText}},
-			"setAtNewest": {{"at_newest", pageControllerArgBool}},
-			"steer":       {{"text", pageControllerArgText}},
+			"answerDialog": {{"request_id", pageControllerArgText}, {"response_json", pageControllerArgText}},
+			"closeOutput":  nil,
+			"goToNewest":   nil,
+			"loadNewer":    nil,
+			"loadOlder":    nil,
+			"readOutput":   {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
+			"refresh":      nil,
+			"say":          {{"how", pageControllerArgText}, {"text", pageControllerArgText}},
+			"setAtNewest":  {{"at_newest", pageControllerArgBool}},
+			"stopTurn":     nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessThreadViewController(nil, args.text("harness_id"), args.text("agent_id"), args.text("run_id"))
@@ -1035,30 +1037,26 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
-					case "abort":
-						return nil, controller.Abort()
+					case "answerDialog":
+						controller.AnswerDialog(args.text("request_id"), args.text("response_json"))
 					case "closeOutput":
 						controller.CloseOutput()
-					case "followUp":
-						return nil, controller.FollowUp(args.text("text"))
 					case "goToNewest":
 						controller.GoToNewest()
 					case "loadNewer":
 						controller.LoadNewer()
 					case "loadOlder":
 						controller.LoadOlder()
-					case "prompt":
-						return nil, controller.Prompt(args.text("text"))
 					case "readOutput":
 						controller.ReadOutput(args.text("key"), args.integer("offset"))
 					case "refresh":
 						controller.Refresh()
-					case "respondUi":
-						return nil, controller.RespondUi(args.text("request_id"), args.text("response_json"))
+					case "say":
+						controller.Say(args.text("how"), args.text("text"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
-					case "steer":
-						return nil, controller.Steer(args.text("text"))
+					case "stopTurn":
+						controller.StopTurn()
 					}
 					return nil, nil
 				},
@@ -2234,6 +2232,39 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"modelTuning": {
+		params: pageControllerParams{{"model", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"clearFailed": nil,
+			"goBack":      {{"tuning_id", pageControllerArgText}},
+			"refresh":     nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelTuningViewController(nil, args.text("model"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "clearFailed":
+						controller.ClearFailed()
+					case "goBack":
+						controller.GoBack(args.text("tuning_id"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"newCategory": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -3145,10 +3176,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"runPrivacy": {
 		params: pageControllerParams{{"run", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
-			"decide":     {{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}},
-			"refresh":    nil,
-			"setSearch":  {{"text", pageControllerArgText}},
-			"setSection": {{"section_id", pageControllerArgText}},
+			"confirmPreview": {{"version", pageControllerArgInteger}, {"confirm", pageControllerArgBool}},
+			"decide":         {{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}},
+			"previewText":    {{"version", pageControllerArgInteger}, {"text", pageControllerArgText}},
+			"refresh":        nil,
+			"setSearch":      {{"text", pageControllerArgText}},
+			"setSection":     {{"section_id", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunPrivacyViewController(args.text("run"))
@@ -3164,8 +3197,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "confirmPreview":
+						return nil, controller.ConfirmPreview(args.integer("version"), args.bool("confirm"))
 					case "decide":
 						return nil, controller.Decide(args.integer("version"), int(args.integer("index")), args.bool("keep"), args.bool("all"))
+					case "previewText":
+						return nil, controller.PreviewText(args.integer("version"), args.text("text"))
 					case "refresh":
 						return nil, controller.Refresh()
 					case "setSearch":
@@ -3273,13 +3310,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"sessionThread": {
 		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
-			"closeOutput": nil,
-			"goToNewest":  nil,
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"readOutput":  {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
-			"refresh":     nil,
-			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+			"closeOutput":    nil,
+			"goToNewest":     nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"readOutput":     {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
+			"refresh":        nil,
+			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
+			"stopAskingAway": nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSessionThreadViewController(nil, args.text("agent_id"), args.text("run_id"))
@@ -3309,6 +3347,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Refresh()
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					case "stopAskingAway":
+						controller.StopAskingAway()
 					}
 					return nil, nil
 				},
@@ -4140,6 +4180,37 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":
 						controller.SetZone(args.text("zone"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"tuning": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"loadOlder": nil,
+			"refresh":   nil,
+			"setQuery":  {{"query", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTuningViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "loadOlder":
+						controller.LoadOlder()
+					case "refresh":
+						controller.Refresh()
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
 					}
 					return nil, nil
 				},

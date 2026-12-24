@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"runtime/debug"
@@ -188,15 +189,35 @@ func (self *goAppTools) cannotBuild() string {
 
 // The toolchain's list of itself.
 func (self *goAppTools) readManifest(ctx context.Context) ([]byte, error) {
-	engine, release := self.hold()
-	defer release()
-	return engine.readToolchainFile(ctx, "manifest.json")
+	var manifest []byte
+	err := self.use(func(engine *goAppWebEngine) (err error) {
+		manifest, err = engine.readToolchainFile(ctx, "manifest.json")
+		return err
+	})
+	return manifest, err
 }
 
 func (self *goAppTools) runTool(ctx context.Context, tool *goAppTool) (*goAppToolResult, error) {
-	engine, release := self.hold()
-	defer release()
-	return engine.runTool(ctx, tool)
+	var result *goAppToolResult
+	err := self.use(func(engine *goAppWebEngine) (err error) {
+		result, err = engine.runTool(ctx, tool)
+		return err
+	})
+	return result, err
+}
+
+// Runs run with the engine. Another build's stop closes it under those that wait for their turn, and they get the next one.
+func (self *goAppTools) use(run func(engine *goAppWebEngine) error) error {
+	for {
+		err := func() error {
+			engine, release := self.hold()
+			defer release()
+			return run(engine)
+		}()
+		if !errors.Is(err, errGoAppEngineStopped) {
+			return err
+		}
+	}
 }
 
 // What builds keep for the next one while the app is open: downloaded modules and compiled packages, by name. Over

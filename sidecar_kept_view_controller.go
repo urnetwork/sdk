@@ -296,12 +296,15 @@ func (self *SidecarKeptViewController) Refresh() {
 func (self *SidecarKeptViewController) poll() {
 	self.polls.drop()
 	if interval := self.settings.PollInterval; 0 < interval && self.current().reading.moves() {
-		sidecarViewAsk(self.sidecarView, &self.polls, func(ctx context.Context) (bool, error) {
-			return true, sidecarViewWait(ctx, interval)
-		}, func(waited bool, err error) {
-			if err == nil {
-				self.reader.ask(false)
-			}
+		// quietly, so a page that is left open doesn't keep the keychain open
+		self.sidecarView.asking(true, func() {
+			sidecarViewAsk(self.sidecarView, &self.polls, func(ctx context.Context) (bool, error) {
+				return true, sidecarViewWait(ctx, interval)
+			}, func(waited bool, err error) {
+				if err == nil {
+					self.reader.ask(false)
+				}
+			})
 		})
 	}
 }

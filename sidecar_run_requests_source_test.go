@@ -80,6 +80,26 @@ func TestSidecarRunRequestOfAProviderKey(t *testing.T) {
 	connect.AssertEqual(t, []any{asked.providerKey, asked.providerKeyName(), asked.providerKeyStop(), asked.ProviderText.Shown()}, []any{"", "", "", ""})
 }
 
+// A failed call that may have been charged says so on the harness's own questions, and on nobody else's.
+func TestSidecarRunRequestSaysWhatMayHaveBeenCharged(t *testing.T) {
+	for purpose, says := range map[sidecar.HarnessUiPurpose]bool{
+		sidecar.HarnessUiPurposeModelFailure: true, sidecar.HarnessUiPurposeProviderKey: true, "": false, "another": false,
+	} {
+		for _, charged := range []bool{true, false} {
+			asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
+				Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{sidecar.HarnessFailureRetry}, Purpose: purpose,
+				Message: "It went away. " + sidecar.HarnessUiMaybeChargedText,
+				Facts:   &sidecar.HarnessUiFacts{Model: "claude", Code: sidecar.InferErrorCapacity, MaybeCharged: charged},
+			})
+			shown := (&sidecarRunRequestsState{}).shown(&sidecarRunRequestEntry{request: asked})
+			connect.AssertEqual(t, shown.MaybeCharged, charged && says)
+			// the field says it, so the message doesn't say it a second time in English
+			connect.AssertEqual(t, strings.Contains(shown.Message, sidecar.HarnessUiMaybeChargedText), !shown.MaybeCharged)
+			connect.AssertEqual(t, strings.HasPrefix(shown.Message, "It went away."), true)
+		}
+	}
+}
+
 func TestSidecarRunRequestPricesAreTheOptions(t *testing.T) {
 	asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
 		Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{"a", "b"}, Purpose: sidecar.HarnessUiPurposePaidModel,

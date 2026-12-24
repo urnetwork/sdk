@@ -105,6 +105,26 @@ func TestSidecarDaemonInAppUsesTheirs(t *testing.T) {
 	}
 }
 
+// A page that offers git or Claude Code asks whether ur is here. Whose daemon runs says nothing of it.
+func TestSidecarDaemonUrInstalled(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), &SidecarDaemonSettings{InApp: true})
+	defer test.close()
+	if test.hold.UrInstalled() {
+		t.Fatal("no ur is here")
+	}
+	test.host.install(nil)
+	if !test.hold.UrInstalled() {
+		t.Fatal("ur is here")
+	}
+	test.host.sandboxed = true
+	if test.hold.UrInstalled() {
+		t.Fatal("a sandboxed app can't see it")
+	}
+	if ran := test.host.ran(); len(ran) != 0 {
+		t.Fatalf("asking ran ur: %v", ran)
+	}
+}
+
 func TestSidecarDaemonInAppFailures(t *testing.T) {
 	for _, c := range []struct {
 		name    string
