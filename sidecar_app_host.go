@@ -325,6 +325,7 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
+	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
 
@@ -977,6 +978,12 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// The engine that runs the person's local models in the app (NewSidecarLocalEngine), nil for none. Set as the app starts,
+// so each Sidecar the host opens has it before a run can ask for it.
+func (self *SidecarAppHost) SetLocalInferenceHost(localEngine SidecarLocalInferenceHost) {
+	self.serve(func(services *sidecarAppServices) { services.localEngine = localEngine })
 }
 
 // What has the system ask the person for this Mac's own unlock and its approval key, nil for none (SidecarPersonUnlock). A

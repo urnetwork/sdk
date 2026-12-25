@@ -3807,11 +3807,13 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_REPOSITORY_READS "read"
 #define URNET_SIDECAR_STORAGE_REPOSITORY_WRITES "write"
 #define URNET_SIDECAR_STORAGE_RESTORE_ACT_CHECK "check"
+#define URNET_SIDECAR_STORAGE_RESTORE_ACT_GIVE_UP "give_up"
 #define URNET_SIDECAR_STORAGE_RESTORE_ACT_GO_ON "go_on"
 #define URNET_SIDECAR_STORAGE_RESTORE_ACT_NONE ""
 #define URNET_SIDECAR_STORAGE_RESTORE_ACT_RESTORE "restore"
 #define URNET_SIDECAR_STORAGE_RESTORE_ADMITTED "admitted"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_FILES "files"
+#define URNET_SIDECAR_STORAGE_RESTORE_ERROR_FOLDER "folder"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_INDEXER "indexer"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_IN_USE "in_use"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_KNOWN "known"
@@ -3819,6 +3821,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_NONE ""
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_NO_ROOM "no_room"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_NO_WORDS "no_words"
+#define URNET_SIDECAR_STORAGE_RESTORE_ERROR_OTHER_EXPORT "other_export"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_RETRY "retry"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_WORDS_OTHER "words_other"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_WORDS_REPLACED "words_replaced"
@@ -4413,6 +4416,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_WAITING_NO_FIRST_DEVICE "no_first_device"
 #define URNET_SIDECAR_WAITING_READING "reading"
 #define URNET_SIDECAR_WAITING_REMOVED "removed"
+#define URNET_SIDECAR_WAITING_RESTORE "restore"
+#define URNET_SIDECAR_WAITING_RESTORE_WORDS "restore_words"
 #define URNET_SIDECAR_WAITING_TO_BE_LET_IN "waiting"
 #define URNET_SIDECAR_WAKE_CLASS_EVS "evs"
 #define URNET_SIDECAR_WAKE_CLASS_SUPPORT "support"
@@ -7695,6 +7700,7 @@ uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* use
 char* urnet_sidecar_open_standing_approvals_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_storage_move_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_storage_pairing_view_controller(uint64_t self, uint64_t api);
+char* urnet_sidecar_open_storage_restore_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_storage_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_support_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_take_back_view_controller(uint64_t self, uint64_t api);
@@ -23120,6 +23126,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarStorageRepositoryList (json):
  *   = SidecarStorageRepository | null[]
+ */
+
+/* SidecarStorageRestoreViewController (json):
  */
 
 /* SidecarStorageSnapshot (json):

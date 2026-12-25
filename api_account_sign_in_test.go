@@ -74,6 +74,74 @@ func TestAccountSignInBeforeTheDeviceStarts(t *testing.T) {
 	connect.AssertEqual(t, localState.GetByJwt(), "")
 }
 
+// Between two runs of the device the API's calls carry the client, and the sign-in made since the start stays for the
+// next one. A stored network credential goes first, and somebody else's sign-in goes away.
+func TestAuthorizationIsRestoredWithoutADevice(t *testing.T) {
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+
+	launched := newRenewalTestApi(t)
+	signedOut := newTestSealedLocalState(t, t.TempDir(), nil, true)
+	launched.api.restoreAuthorization(signedOut)
+	connect.AssertEqual(t, launched.api.GetByJwt(), "")
+	if err := signedOut.SetByClientJwt(clientJwt); err != nil {
+		t.Fatal(err)
+	}
+	launched.api.restoreAuthorization(signedOut)
+	connect.AssertEqual(t, launched.api.GetByJwt(), clientJwt)
+	connect.AssertEqual(t, launched.api.HasNetworkCredential(), false)
+
+	localState := signedOut
+	owner := launched.startDevice(t, localState, clientJwt)
+	connect.AssertEqual(t, launched.api.keepAccountSignIn(networkJwt, localState), AccountSignInKept)
+	launched.api.closeDeviceOwner(owner)
+	connect.AssertEqual(t, launched.api.GetByJwt(), "")
+	launched.api.restoreAuthorization(localState)
+	connect.AssertEqual(t, launched.api.GetByJwt(), clientJwt)
+	connect.AssertEqual(t, launched.api.HasNetworkCredential(), true)
+	launched.startDevice(t, localState, clientJwt)
+	connect.AssertEqual(t, launched.api.HasNetworkCredential(), true)
+	launched.requireNoLogout(t)
+
+	stored := newTestSealedLocalState(t, t.TempDir(), nil, false)
+	if err := stored.SetByJwt(networkJwt); err != nil {
+		t.Fatal(err)
+	}
+	if err := stored.SetByClientJwt(clientJwt); err != nil {
+		t.Fatal(err)
+	}
+	relaunched := newRenewalTestApi(t)
+	relaunched.api.restoreAuthorization(stored)
+	connect.AssertEqual(t, relaunched.api.GetByJwt(), networkJwt)
+
+	// a stored one that the server refused isn't taken up again, now or by the next device
+	refused := newRenewalTestApi(t)
+	refused.api.networkByJwtRejected = networkJwt
+	refused.api.restoreAuthorization(stored)
+	connect.AssertEqual(t, refused.api.GetByJwt(), clientJwt)
+	connect.AssertEqual(t, refused.api.HasNetworkCredential(), false)
+	refused.startDevice(t, stored, clientJwt)
+	connect.AssertEqual(t, refused.api.HasNetworkCredential(), false)
+
+	for name, claims := range map[string]gojwt.MapClaims{
+		"another network":           {"network_id": credentialTestOtherNetworkId, "user_id": credentialTestUserId},
+		"another person of the one": {"network_id": credentialTestNetworkId, "user_id": NewId().String()},
+	} {
+		claims["client_id"], claims["device_id"] = credentialTestClientId, credentialTestDeviceId
+		otherClientJwt := credentialTestJwt(t, claims)
+		other := newTestSealedLocalState(t, t.TempDir(), nil, true)
+		if err := other.SetByClientJwt(otherClientJwt); err != nil {
+			t.Fatal(err)
+		}
+		api := newRenewalTestApi(t).api
+		connect.AssertEqual(t, api.keepAccountSignIn(networkJwt, localState), AccountSignInKept)
+		api.restoreAuthorization(other)
+		if api.GetByJwt() != otherClientJwt || api.HasNetworkCredential() {
+			t.Errorf("%s: the sign-in of before stayed", name)
+		}
+	}
+}
+
 // Another account, and what is no person's sign-in, change nothing.
 func TestAccountSignInOfSomebodyElseIsRefused(t *testing.T) {
 	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
