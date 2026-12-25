@@ -9,14 +9,14 @@
 //   load    {run} from the app: downloads all of that, for a page of ur.io's. The app hears loaded {run, doneByteCount,
 //           byteCount} as it goes on, then ended. Everywhere else the toolchain is in the app, and it ends at once
 //   stop    from the app: ends whatever runs, and the Worker with everything it holds. Answered by ended {run, reason:
-//           "stopped"}, also when nothing ran. The next message gets a new Worker.
+//           "stopped"}, also when nothing ran. The next program gets a new Worker.
 //
 // On ur.io the page around the frame has the toolchain's files, and speaks over a port for them alone: `want` and `file`
 // (worker.mjs), load {run}, loaded {run, doneByteCount, byteCount, last, failed}, and `stop`, which ends a download.
 
 import { decodeMessage, encodeMessage } from "./message.mjs";
 
-export const MESSAGE_VERSION = 1;
+export const MESSAGE_VERSION = 2;
 
 export class EnginePage {
   // `createWorker()` starts a Worker; `send(buffer)` passes one message to the app, and `sendFiles(buffer)` one to who has
@@ -58,9 +58,13 @@ export class EnginePage {
     }
     if (head.type === "tool" || head.type === "start" || head.type === "read") {
       this.run ??= head.run;
+      if (!this.worker) {
+        this.open();
+      }
     }
     if (!this.worker) {
-      this.open();
+      // for a program that was stopped meanwhile
+      return;
     }
     this.worker.postMessage(buffer, [buffer]);
   }

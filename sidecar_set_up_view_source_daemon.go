@@ -38,7 +38,7 @@ const (
 
 // The set-up page's calls over remote.
 func newSidecarSetUpDaemonSource(owner *Sidecar, app *sidecarSetUpAppHost, remote sidecarBackend) *sidecarSetUpDaemonSource {
-	host := &sidecarSetUpDaemonHost{sidecarSetUpAppHost: app, remote: remote}
+	host := &sidecarSetUpDaemonHost{sidecarSetUpAppHost: app, remote: remote, isInApp: IsSidecarInApp}
 	return &sidecarSetUpDaemonSource{host: host, sidecarSetUpCoreSource: &sidecarSetUpCoreSource{
 		sidecarSetUpHost: host, owner: owner, core: host.core, pollInterval: sidecarSetUpDaemonPollInterval, bindTimeout: sidecarSetUpDaemonBindTimeout,
 	}}
@@ -61,6 +61,8 @@ func (self *sidecarSetUpDaemonSource) awaitStarted(ctx context.Context) (*sideca
 type sidecarSetUpDaemonHost struct {
 	*sidecarSetUpAppHost
 	remote sidecarBackend
+	// whether the services are this app's own
+	isInApp func() bool
 
 	// the pass under way's own, which runs on one goroutine; nil for none
 	session *sidecarRemoteSession
@@ -163,6 +165,12 @@ func (self *sidecarSetUpDaemonHost) endSession() {
 // The daemon asks the person, and the app's own presence key answers where the log asks for one.
 func (self *sidecarSetUpDaemonHost) presenceCheck() sidecar.SidecarPresenceCheck {
 	return nil
+}
+
+// OpenStorageRestoreViewController's page takes an export back in the app's own services. A person's own ur has a command for
+// it.
+func (self *sidecarSetUpDaemonHost) restoresExport() bool {
+	return self.isInApp()
 }
 
 // One status row, read as the page reads a core.

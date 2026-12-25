@@ -130,6 +130,10 @@ type SidecarShellSnapshot struct {
 	Sync         *SidecarShellSync     `json:"sync"`
 	// a SidecarShellWarning* value
 	WarningId string `json:"warning_id"`
+	// The network needs a newer version of URnetwork: one line over every page of the sidecar, with the way to update,
+	// and in the place of what a page can't load. What is on the device stays readable, and the VPN isn't touched. It
+	// ends by itself (sidecar_update.go)
+	UpdateRequired bool `json:"update_required"`
 }
 
 // Where a link lands.
@@ -171,8 +175,10 @@ type sidecarShellState struct {
 	bar           sidecarShellBarState
 	sync          SidecarShellSync
 	warningId     string
-	botWorking    bool
-	burnerWorking bool
+	// the network needs a newer version
+	updateRequired bool
+	botWorking     bool
+	burnerWorking  bool
 }
 
 // Where the shell reads the network's answer. Safe for concurrent use.
@@ -202,6 +208,8 @@ type sidecarShellOwner interface {
 	sync(ctx context.Context) (SidecarShellSync, bool)
 	// a SidecarShellWarning* value, none while it isn't known
 	warning() string
+	// whether the network needs a newer version of this app
+	updateRequired(ctx context.Context) (bool, error)
 }
 
 // The unread counts of the badges.
@@ -210,14 +218,15 @@ type sidecarShellUnread struct {
 	support sidecarShellCount
 }
 
-// What a Sidecar tells: a count's or the areas' new answer, and that the bar, the status lines or the warning are to be
-// read again.
+// What a Sidecar tells: a count's or the areas' new answer, and that the bar, the status lines, the warning or the
+// update are to be read again.
 type sidecarShellChanged struct {
 	unread  func(unread sidecarShellUnread)
 	areas   func(areas []SidecarShellArea)
 	bar     func()
 	sync    func()
 	warning func()
+	update  func()
 }
 
 // The controller. Safe for concurrent use.
@@ -235,6 +244,7 @@ type SidecarShellViewController struct {
 	availableSignInId int64
 	unreadAsks        sidecarViewAsks
 	areaAsks          sidecarViewAsks
+	updateAsks        sidecarViewAsks
 	// what moves the icons (sidecar_shell_working.go): followed under workingId while the app is not hidden
 	workingHold   time.Duration
 	hidden        bool
@@ -425,6 +435,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 			state.bar = sidecarShellBarState{}
 			state.sync = SidecarShellSync{}
 			state.warningId = SidecarShellWarningNone
+			state.updateRequired = false
 		})
 		if self.following {
 			self.followOwner()
@@ -438,6 +449,7 @@ func (self *SidecarShellViewController) leaveOwner() {
 	self.leaveWorking()
 	self.unreadAsks.drop()
 	self.areaAsks.drop()
+	self.updateAsks.drop()
 	for _, sub := range self.ownerSubs {
 		sub.Close()
 	}
@@ -480,6 +492,9 @@ func (self *SidecarShellViewController) followOwner() {
 		warning: func() {
 			told(self.readWarning)
 		},
+		update: func() {
+			told(self.readUpdate)
+		},
 	})
 	sidecarViewAsk(self.sidecarView, &self.unreadAsks, owner.unread, func(unread sidecarShellUnread, err error) {
 		if err == nil {
@@ -494,6 +509,7 @@ func (self *SidecarShellViewController) followOwner() {
 	self.readBar()
 	self.readSync()
 	self.readWarning()
+	self.readUpdate()
 	self.followWorking()
 }
 
@@ -532,6 +548,19 @@ func (self *SidecarShellViewController) readWarning() {
 	warningId := self.owner.warning()
 	self.change(func(state *sidecarShellState) {
 		state.warningId = warningId
+	})
+}
+
+// A read that failed keeps what is shown.
+func (self *SidecarShellViewController) readUpdate() {
+	self.asking(true, func() {
+		sidecarViewAsk(self.sidecarView, &self.updateAsks, self.owner.updateRequired, func(required bool, err error) {
+			if err == nil {
+				self.change(func(state *sidecarShellState) {
+					state.updateRequired = required
+				})
+			}
+		})
 	})
 }
 
@@ -581,6 +610,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		bar = self.bar
 		sync = self.sync
 		snapshot.WarningId = self.warningId
+		snapshot.UpdateRequired = self.updateRequired
 	}
 	snapshot.Bar = bar.snapshot(version)
 	if sync.StateId == "" {

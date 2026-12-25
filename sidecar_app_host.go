@@ -63,7 +63,9 @@ const (
 	SidecarAppHostSetUp = "set_up"
 	// the network runs, and another device, or the person's recovery code, has to let this one in:
 	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known, and
-	// SidecarWaitingRemoved for a device that was let in and removed before it was used
+	// SidecarWaitingRemoved for a device that was let in and removed before it was used. With SidecarWaitingRestore and
+	// SidecarWaitingRestoreWords this device is restoring its storage from an export, or waits after that, and the page is
+	// OpenStorageRestoreViewController's
 	SidecarAppHostWaiting = "waiting"
 	// it can't run here: ReasonId
 	SidecarAppHostUnavailable = "unavailable"
@@ -276,6 +278,8 @@ type sidecarAppCore struct {
 	// value, or SidecarWaitingRemoved
 	waiting   bool
 	waitingBy string
+	// a restore from an export has begun here and isn't over: SidecarWaitingRestore or SidecarWaitingRestoreWords
+	restore string
 	// it was set up and never let in, as far as it can tell, and read nothing of its network's log yet
 	logUnread bool
 	// it ended by itself: a start over was taken back, and the old device opens in another one
@@ -321,6 +325,7 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
+	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
 
@@ -973,6 +978,12 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// The engine that runs the person's local models in the app (NewSidecarLocalEngine), nil for none. Set as the app starts,
+// so each Sidecar the host opens has it before a run can ask for it.
+func (self *SidecarAppHost) SetLocalInferenceHost(localEngine SidecarLocalInferenceHost) {
+	self.serve(func(services *sidecarAppServices) { services.localEngine = localEngine })
 }
 
 // What has the system ask the person for this Mac's own unlock and its approval key, nil for none (SidecarPersonUnlock). A
@@ -1749,6 +1760,9 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 	case session.core.stateId == SidecarAppHostRevoked && session.core.waiting:
 		return SidecarAppHostWaiting, session.core.waitingBy, ""
 	case session.core.stateId != SidecarAppHostOffline && session.core.stateId != SidecarAppHostOnline:
+	case session.core.restore != "":
+		// also once it is let in, which its storage doesn't open by
+		return SidecarAppHostWaiting, session.core.restore, ""
 	case start == SidecarNetworkStartAbsent:
 		return SidecarAppHostSetUp, "", ""
 	case start == SidecarNetworkStartAsked:
