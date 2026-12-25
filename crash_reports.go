@@ -11,9 +11,10 @@ package sdk
 //
 // An app hands the store what its platform reports of the app's crashes and
 // hangs. On Apple platforms that is MetricKit's diagnostic payloads
-// (AddMetricKitDiagnosticPayload). The store itself is platform neutral: a
-// report is a crashReport, and another platform's source adds its own the same
-// way (add).
+// (AddMetricKitDiagnosticPayload). On Android, Windows and Linux it is what the
+// app left on the disk as it crashed (TakeCrashFiles, AddNativeCrash;
+// crash_files.go). The store itself is platform neutral: a report is a
+// crashReport, and each source adds its own (add).
 //
 // A report is kept as it would be sent, and only that: its kind (crash or
 // hang), the app's version and build, the os version, the device's model, the
@@ -21,7 +22,8 @@ package sdk
 // exception's type, code and signal, an objective-c exception's name and
 // class, a sanitized termination reason (sanitizeExitDiagnosticsReason), a
 // hang's duration, and the call stacks as binary names, binary uuids, offsets
-// into the binaries and sample counts. Never a time finer than the day, a
+// into the binaries and sample counts, or as function names with their source
+// file's name and line. Never a time finer than the day, a
 // memory address, a path, an id of the user, the network, the client or the
 // device, the region, or free text without a bound. Nothing leaves the device
 // until the user answers Send (CrashReportViewController).
@@ -53,6 +55,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -91,6 +94,13 @@ type crashReportSettings struct {
 	MaxFrameDepth     int
 	// The longest binary name a frame keeps, in bytes.
 	BinaryNameMaxLength int
+	// The longest function name a frame keeps, in bytes.
+	FunctionNameMaxLength int
+	// The most read of a crash file, in bytes, and how many of the go crash
+	// file's first bytes tell it apart from one written after it was emptied
+	// (crash_files.go).
+	CrashFileMaxByteCount  int64
+	CrashFileHeadByteCount int
 	// The most digests remembered, and for how long. MetricKit keeps its past
 	// payloads for 7 days and hands them to the app at each start.
 	HandledMaxCount  int
@@ -124,6 +134,9 @@ func defaultCrashReportSettings() *crashReportSettings {
 		MaxFrameCount:          4096,
 		MaxFrameDepth:          512,
 		BinaryNameMaxLength:    128,
+		FunctionNameMaxLength:  256,
+		CrashFileMaxByteCount:  4 * 1024 * 1024,
+		CrashFileHeadByteCount: 4 * 1024,
 		HandledMaxCount:        512,
 		HandledRetention:       14 * 24 * time.Hour,
 		StateMaxByteCount:      256 * 1024,
@@ -146,7 +159,7 @@ type crashReport struct {
 	ReportId string `json:"report_id"`
 	// the app's platform, an EventPlatform* value
 	Platform string `json:"platform"`
-	// where the report came from: metrickit
+	// where the report came from: metrickit, go, java or native
 	Source string `json:"source"`
 	// CrashReportKind*
 	Kind string `json:"kind"`
@@ -186,7 +199,12 @@ type crashReportFrame struct {
 	BinaryUuid string `json:"binary_uuid,omitempty"`
 	// the frame's offset into its binary's text segment, which with the
 	// binary's uuid symbolicates it
-	Offset      uint64              `json:"offset"`
+	Offset uint64 `json:"offset"`
+	// in place of a binary and an offset, a function by its name, with its
+	// source file's name and the line
+	Function    string              `json:"function,omitempty"`
+	File        string              `json:"file,omitempty"`
+	Line        int                 `json:"line,omitempty"`
 	SampleCount int                 `json:"sample_count,omitempty"`
 	SubFrames   []*crashReportFrame `json:"sub_frames,omitempty"`
 }
@@ -203,15 +221,15 @@ func (self *crashReport) saysWhatHappened() bool {
 		return true
 	}
 	return slices.ContainsFunc(self.CallStacks, func(callStack *crashReportCallStack) bool {
-		return crashReportFramesNameABinary(callStack.Frames)
+		return crashReportFramesNameAPlace(callStack.Frames)
 	})
 }
 
-// Whether a frame names its binary, by name or uuid: an offset alone is into
-// nothing.
-func crashReportFramesNameABinary(frames []*crashReportFrame) bool {
+// Whether a frame names its function, or its binary by name or uuid: an offset
+// alone is into nothing.
+func crashReportFramesNameAPlace(frames []*crashReportFrame) bool {
 	return slices.ContainsFunc(frames, func(frame *crashReportFrame) bool {
-		return frame.BinaryName != "" || frame.BinaryUuid != "" || crashReportFramesNameABinary(frame.SubFrames)
+		return frame.Function != "" || frame.BinaryName != "" || frame.BinaryUuid != "" || crashReportFramesNameAPlace(frame.SubFrames)
 	})
 }
 
@@ -224,6 +242,10 @@ func (self *crashReport) digest() string {
 	if err != nil {
 		return ""
 	}
+	return crashReportBytesDigest(content)
+}
+
+func crashReportBytesDigest(content []byte) string {
 	sum := sha256.Sum256(content)
 	return hex.EncodeToString(sum[:16])
 }
@@ -261,6 +283,8 @@ type crashReportState struct {
 	Version int                   `json:"version"`
 	Reports []*crashReportEntry   `json:"reports"`
 	Handled []*crashReportHandled `json:"handled"`
+	// how far the crash files were read (crash_files.go), nil before the first
+	CrashFiles *crashFilesState `json:"crash_files,omitempty"`
 }
 
 func (self *crashReportState) handled(digest string) bool {
@@ -313,11 +337,16 @@ type CrashReportStore struct {
 	now       func() time.Time
 	log       connect.Logger
 	listeners *connect.CallbackList[func()]
+	// the last TakeCrashFiles took a go crash (isGoCrashSignal)
+	goCrashTaken atomic.Bool
+	// the app and the device the crashes it looked for are of
+	crashedFacts atomic.Pointer[CrashReportFacts]
 }
 
 // NewCrashReportStore opens the store in dir, made when missing, for the
 // app's platform, an EventPlatform* value (EventPlatformIos,
-// EventPlatformMacos).
+// EventPlatformMacos, EventPlatformAndroid, EventPlatformWindows,
+// EventPlatformLinux).
 func NewCrashReportStore(dir string, platform string) *CrashReportStore {
 	return newCrashReportStore(dir, platform, defaultCrashReportSettings(), time.Now, connect.DefaultLogger())
 }
