@@ -1475,6 +1475,7 @@ func TestSidecarAppHostAnEnrollmentThatIsRefused(t *testing.T) {
 		message string
 	}{
 		{name: "outside the preview", result: &SidecarResult{Code: "not_preview", Message: "not yet"}, state: "unavailable not_preview", message: "not yet"},
+		{name: "a team not paid for", result: &SidecarResult{Code: SidecarErrorTeamUnpaid, Message: "pay first"}, state: "unavailable team_unpaid", message: "pay first"},
 		{name: "refused", result: &SidecarResult{Code: "too_many", Message: "too many devices"}, state: "unavailable enroll_refused", message: "too many devices"},
 		{name: "failed", err: errors.New("no network"), state: "unavailable enroll_refused", message: "no network"},
 		{name: "waits for people", result: &SidecarResult{Ok: true, Value: "approval_pending:1"}, state: "unavailable enroll_refused"},

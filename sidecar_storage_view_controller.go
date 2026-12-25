@@ -46,6 +46,10 @@ const (
 	SidecarStorageNoticeNoUnlock = "no_unlock"
 )
 
+// The refusal of an act that the person closed the prompt of: nothing was done, and
+// they know it.
+const sidecarStorageCodeNotUnlocked = "not_unlocked"
+
 // How an export goes (SidecarStorageExport.StateId).
 const (
 	SidecarStorageExportRunning = "running"
@@ -369,6 +373,8 @@ func sidecarStorageNoticeOf(result *SidecarResult, err error) (noticeId string, 
 	switch {
 	case err == nil && result != nil && result.Code == SidecarStorageNoticeNoUnlock:
 		return SidecarStorageNoticeNoUnlock, ""
+	case err == nil && result != nil && result.Code == sidecarStorageCodeNotUnlocked:
+		return SidecarStorageNoticeNone, ""
 	case err != nil || result == nil || result.Code == SidecarCodeUnavailable:
 		return SidecarStorageNoticeCheck, ""
 	case result.Ok:
@@ -463,6 +469,8 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.JoinedAfterStartOver = reading.joined && snapshot.Where != nil && snapshot.Where.HolderName != "" && !snapshot.Where.HolderThis
 		snapshot.KeysMissing = status.BackupRecovery
 		snapshot.PairedCount = int64(status.PairedCount)
+		snapshot.HostedByteCount, snapshot.IncludedByteCount = status.HostedByteCount, status.IncludedByteCount
+		snapshot.CanMoveToHosted = status.CanMoveToHosted
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 	}
 	return snapshot

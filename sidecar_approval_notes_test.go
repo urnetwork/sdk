@@ -522,7 +522,7 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 	// a recovery says whose code it was, what becomes of it, who can stop it, also where this device can't, and from when
 	// its device can get in; so does its admission, beside what every admission says
 	const mine, ask, from = SidecarApprovalNoteDoesRecoverMine, SidecarApprovalNoteDoesRecoverAsk, SidecarApprovalNoteDoesRecoverFrom
-	const window, admitting = SidecarApprovalKindRecoveryWindow, SidecarApprovalKindAdmission
+	const window, admit = SidecarApprovalKindRecoveryWindow, SidecarApprovalKindAdmission
 	approve, deny := []string{SidecarDecisionApprove}, []string{SidecarDecisionApprove, SidecarDecisionDeny}
 	for _, each := range []struct {
 		kind      string
@@ -541,7 +541,7 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 		{kind: window, stopBy: "owner", at: 9, mine: true, sameCode: true, decisions: approve, noteIds: []string{mine, SidecarApprovalNoteDoesRecoverCosign, from}},
 		{kind: window, stopBy: "owner", at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverCosign, from}},
 		{kind: window, stopBy: "admin", at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverSigned, from}},
-		{kind: admitting, at: 9, decisions: approve, noteIds: []string{SidecarApprovalNoteDoesAdmitDevice, ask, from}},
+		{kind: admit, at: 9, decisions: approve, noteIds: []string{SidecarApprovalNoteDoesAdmitDevice, ask, from}},
 		// an older core
 		{kind: window, decisions: deny},
 	} {

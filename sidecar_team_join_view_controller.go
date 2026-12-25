@@ -20,7 +20,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/base32"
 	"strings"
 	"time"
 )
@@ -328,41 +327,4 @@ func (self *SidecarTeamJoinViewController) GetSnapshot() *SidecarTeamJoinSnapsho
 		snapshot.Opening.ErrorId, snapshot.Opening.ErrorMessage = opening.err.snapshot()
 	}
 	return snapshot
-}
-
-// An invitation's form, which sidecar's config_invite.go describes. The bearer is
-// before a "#" and all that the server is given: what follows is for the
-// invited device alone.
-const (
-	sidecarTeamInvitePrefix          = "ur-invite-"
-	sidecarTeamInviteIdByteCount     = 16
-	sidecarTeamInviteSecretByteCount = 32
-	// more than any message that has an invitation
-	sidecarTeamInviteTextByteCount = 16 * 1024
-)
-
-var sidecarTeamInviteEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
-
-// The bearer of the invitation in text, "" for text that has none.
-func sidecarTeamInviteOf(text string) string {
-	i := strings.Index(text, sidecarTeamInvitePrefix)
-	if i < 0 || sidecarTeamInviteTextByteCount < len(text) {
-		return ""
-	}
-	rest := text[i+len(sidecarTeamInvitePrefix):]
-	if end := strings.IndexFunc(rest, func(r rune) bool { return !('a' <= r && r <= 'z' || '2' <= r && r <= '7' || r == '-') }); 0 <= end {
-		rest = rest[:end]
-	}
-	idText, secretText, _ := strings.Cut(rest, "-")
-	if !sidecarTeamInvitePart(idText, sidecarTeamInviteIdByteCount) || !sidecarTeamInvitePart(secretText, sidecarTeamInviteSecretByteCount) {
-		return ""
-	}
-	return sidecarTeamInvitePrefix + idText + "-" + secretText
-}
-
-// Whether text is byteCount bytes as an invitation writes them.
-func sidecarTeamInvitePart(text string, byteCount int) bool {
-	value, err := sidecarTeamInviteEncoding.DecodeString(text)
-	defer clear(value)
-	return err == nil && len(value) == byteCount && sidecarTeamInviteEncoding.EncodeToString(value) == text
 }

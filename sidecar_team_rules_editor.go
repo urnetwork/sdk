@@ -522,8 +522,11 @@ func (self *SidecarTeamRulesViewController) KeepRule() {
 		if now := state.entry(entry.key()); now != nil && now.is(entry) {
 			entry = now
 		} else if entry.rule == nil {
-			// another page threw the draft away that it was of
-			self.changes.redraft(state, state.draft.add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditAdd, kind: editor.kind, fields: editor.fields, atEnd: true}))
+			// another page threw the draft away that it was of, or saved it: the draft is
+			// then kept with a change of the rule that the policy has
+			self.changes.redraft(state, state.draft.add(sidecarTeamRulesEdit{
+				serial: entry.edit.serial, act: sidecarTeamRulesEditAdd, kind: editor.kind, fields: editor.fields, atEnd: true,
+			}))
 			return
 		}
 		self.changes.redraft(state, state.draft.set(entry, editor.fields))

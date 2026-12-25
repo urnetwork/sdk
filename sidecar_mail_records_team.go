@@ -10,13 +10,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
-	"github.com/urnetwork/sidecar"
+	"slices"
 )
 
-// The person's own device changes a custom domain's mail
-// (SidecarMailDomainPage.InApp).
-const sidecarMailDomainsInApp = false
+// This device changes a custom domain's mail (SidecarMailDomainPage.InApp).
+func (self *sidecarMailOwnerSource) domainsInApp() bool {
+	return false
+}
 
 // See sidecarMailRecordsSource. On a personal network the owner alone may.
 func (self *sidecarMailOwnerSource) readMailAdmin(ctx context.Context) (bool, error) {
@@ -190,27 +190,15 @@ func (self *sidecarMailOwnerSource) copyStep(ctx context.Context, domain string,
 }
 
 func (self *sidecarMailOwnerSource) changeDomain(ctx context.Context, domain string, request map[string]any) (*sidecarDeskDomainChange, error) {
-	answer := &struct {
-		Domain   string                `json:"domain"`
-		ApplyUrl string                `json:"apply_url"`
-		Provider string                `json:"provider"`
-		Records  []*sidecar.MailRecord `json:"records"`
-	}{}
+	answer := &sidecarMailDomainAnswer{}
 	request["domain"] = domain
 	if err := self.askTeamMail(ctx, request, answer); err != nil {
 		return nil, sidecarMailTeamRefusalOf(err)
 	}
-	if answer.Domain != domain {
+	if answer.Domain != domain || slices.Contains(answer.Records, nil) {
 		return nil, sidecarMailTeamRefusalOf(errSidecarMailReadEmpty)
 	}
-	change := &sidecarDeskDomainChange{provider: answer.Provider, applyUrl: answer.ApplyUrl}
-	for _, record := range answer.Records {
-		if record == nil {
-			return nil, sidecarMailTeamRefusalOf(errSidecarMailReadEmpty)
-		}
-		change.records = append(change.records, sidecarDeskRecordOf(record))
-	}
-	return change, nil
+	return answer.change(), nil
 }
 
 // See sidecarMailRecordsSource.
