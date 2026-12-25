@@ -74,6 +74,7 @@ func (self *pageMailFixture) SubmitSend(_ context.Context, args *sidecar.MailSen
 func TestPageMemberViews(t *testing.T) {
 	fixture := &pageMailFixture{current: sidecar.Id{1}}
 	write := true
+	var leftErr error
 	app := &pageViews{
 		member: func(want bool) (sidecar.Id, error) {
 			if want && !write {
@@ -84,6 +85,9 @@ func TestPageMemberViews(t *testing.T) {
 		mail: func() (pageViewMail, error) { return fixture, nil },
 		storage: func() *sidecar.SidecarStorageState {
 			return &sidecar.SidecarStorageState{HolderAccount: "not shared", Migrations: 2, Queued: 1}
+		},
+		left: func() (*pageLeftStorages, error) {
+			return &pageLeftStorages{Storages: []*pageLeftStorage{{ByteCount: 7, LastUsedAtMillis: 1000}}}, leftErr
 		},
 		sessions: func(_ context.Context, member sidecar.Id, query string) (*pageSessionList, error) {
 			if query == "move" {
@@ -105,6 +109,11 @@ func TestPageMemberViews(t *testing.T) {
 		}
 	}
 	call(`"op":"app_storage"`, `"migrations":2`)
+	call(`"op":"app_storage_left"`, `{"storages":[{"byte_count":7,"last_used_at_millis":1000}],"partial":false}`)
+	call(`"op":"app_storage_left","member":"x"`, "")
+	leftErr = errors.New("not shared")
+	call(`"op":"app_storage_left"`, "")
+	leftErr = nil
 	call(`"op":"app_sessions","query":"held words"`, "research")
 	call(`"op":"app_sessions","query":"held words"`, `"incomplete":true`)
 	call(`"op":"app_sessions","query":"move"`, "")
