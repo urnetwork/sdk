@@ -176,7 +176,8 @@ func (self *sidecarHarnessRemoteHistory) SearchRuns(ctx context.Context, filter 
 func (self *sidecarHarnessRemoteHistory) ExpireOldestBlobs(ctx context.Context, capName string) (*sidecar.SessionExpired, error) {
 	expired := &sidecar.SessionExpired{}
 	params := &sidecarControlHarnessRunsExpireParams{Network: self.harness.network(), Cap: capName}
-	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessRunsExpire, params, true, expired); err != nil {
+	// as Prune: the daemon waits for the log here too
+	if err := sidecarConfigSaveApart(ctx, self.harness.remote(), sidecarControlMethodHarnessRunsExpire, params, expired); err != nil {
 		return nil, err
 	}
 	return expired, nil
@@ -200,11 +201,14 @@ func (self *sidecarHarnessRemoteHistory) PrunePlan(ctx context.Context, spec *si
 	return plan, nil
 }
 
-// The app calls it only from the person's yes to the plan, which the daemon takes as confirmed.
+// The app calls it only from the person's yes to the plan, which the daemon takes as confirmed. It goes on a session of
+// its own (sidecar_config_save.go), whose bound stands still while the daemon says that the request waits, as it does for
+// a log that does not stand yet. Given up on the shared session, it would hold the app's other calls back until then, show
+// the daemon as offline and end what the daemon keeps for that session, a managed device's view among it.
 func (self *sidecarHarnessRemoteHistory) Prune(ctx context.Context, spec *sidecar.SessionPruneSpec) (*sidecar.SessionPruned, error) {
 	pruned := &sidecar.SessionPruned{}
 	params := &sidecarControlHarnessRunsPruneParams{Network: self.harness.network(), SessionPruneSpec: *spec}
-	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessRunsPrune, params, true, pruned); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.harness.remote(), sidecarControlMethodHarnessRunsPrune, params, pruned); err != nil {
 		return nil, err
 	}
 	return pruned, nil

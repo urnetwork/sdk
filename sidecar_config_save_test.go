@@ -115,9 +115,10 @@ func (self *testWaitingDaemon) serve(conn net.Conn) {
 	}
 }
 
-// Every save of a network's config, a role or a name, and every act the daemon may ask the person about, goes on a
-// session of its own: all of them wait at once, a read of the app's answers meanwhile, and past CallTimeout each is still
-// answered, once its wait ended, through the bounds the app's screens call it in.
+// Every save of a network's config, a role or a name, every act the daemon may ask the person about, and every erasure of
+// their runs, which waits for the log, goes on a session of its own: all of them wait at once, a read of the app's answers
+// meanwhile, and past CallTimeout each is still answered, once its wait ended, through the bounds the app's screens call it
+// in.
 func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	daemon := startTestWaitingDaemon(t)
 	callTimeout := testingScaled(2 * time.Second)
@@ -172,6 +173,7 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	storageRemote := &sidecarStorageRemoteBackend{remote: remote}
 	tls := &sidecarTlsSignInRemoteCore{remote: remote}
 	compute := &sidecarComputeArgs{ctx: ctx, remote: remote}
+	harness := &SidecarHarness{args: compute}
 	memory := newSidecarDisclosureMemory()
 	memory.idShowns["synthetic"] = &sidecarDisclosureShown{version: 1, locale: "en"}
 
@@ -232,6 +234,14 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 				return nil
 			})
 			return <-answers
+		},
+		sidecarControlMethodHarnessRunsPrune: func() error {
+			_, err := harness.Prune(`{"entries":["` + sidecar.NewId().String() + `"]}`)
+			return err
+		},
+		sidecarControlMethodHarnessRunsExpire: func() error {
+			_, err := harness.ExpireOldestBlobs("")
+			return err
 		},
 		sidecarControlMethodDisclosureAckNetwork:    func() error { return ackSidecarNetworkDisclosure(compute, memory, "synthetic") },
 		sidecarControlMethodDisclosureRemoveNetwork: func() error { return removeSidecarNetworkDisclosure(compute, memory, "synthetic") },
