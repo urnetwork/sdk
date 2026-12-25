@@ -252,6 +252,9 @@ type SidecarErasure struct {
 	ObjectsLeft int64 `json:"objects_left,omitempty"`
 	// Their closure bytes.
 	BytesLeft int64 `json:"bytes_left,omitempty"`
+	// The last try that couldn't read a path's oldest versions, in unix milliseconds: a part is left that no erasure
+	// can name yet; 0 where the last try read all of them.
+	UnreachedMillis int64 `json:"unreached_millis,omitempty"`
 	// The last 429's retry, in unix milliseconds; 0 when none waits.
 	NextTryMillis int64 `json:"next_try_millis,omitempty"`
 	// The bound on its finish, in unix milliseconds; 0 below the limit.
