@@ -234,3 +234,30 @@ func TestSidecarEnclaveLaunchOutlivesAPanicInItsKey(t *testing.T) {
 		t.Errorf("the launch answered %v after %q", err, test.sent)
 	}
 }
+
+// A panic after the launch named its command is answered as no key too: the launch ends at once with its own refusal and
+// that reason, on the app's own core and on ur daemon, and does not wait out the relay's time for an answer.
+func TestSidecarEnclaveLaunchHearsOfAPanicInMakingItsKey(t *testing.T) {
+	for name, argsOf := range map[string]func(*testEnclaveKeyLaunch) *sidecarComputeArgs{
+		"the app's own core": func(test *testEnclaveKeyLaunch) *sidecarComputeArgs {
+			return &sidecarComputeArgs{local: &sidecar.Sidecar{}, enclaveKeys: test.relay}
+		},
+		"ur daemon": func(test *testEnclaveKeyLaunch) *sidecarComputeArgs {
+			return &sidecarComputeArgs{remote: test.daemon}
+		},
+	} {
+		test := newTestEnclaveKeyLaunch(t)
+		test.answer = func() ([]byte, error) { panic(errors.New("a synthetic panic")) }
+		args := argsOf(test)
+		args.team = func() *SidecarTeam { return test.team }
+		ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+		err := test.run(ctx, args)
+		if ctx.Err() != nil {
+			t.Errorf("%s: the launch waited on after the panic", name)
+		}
+		cancel()
+		if !errors.Is(err, sidecar.ErrEnclaveKeyUnanswered) || !strings.Contains(err.Error(), "a synthetic panic") || len(test.sent) != 1 || test.key != "" {
+			t.Errorf("%s: the launch answered %v after %q", name, err, test.sent)
+		}
+	}
+}

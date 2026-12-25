@@ -122,9 +122,27 @@ func (self *SidecarPlans) listWithRead(read func(context.Context) ([]*sidecar.Pl
 	return raw, nil
 }
 
+// What this device can go on with at a limit, by its own list of models: to wait alone where that can't be read.
+func (self *SidecarPlans) limitChoices() []string {
+	models := newSidecarModels(self.args)
+	defer models.close()
+	defer context.AfterFunc(self.ctx, models.close)()
+	listing, _, err := models.listing()
+	if err != nil {
+		return []string{sidecar.PlanLimitWait}
+	}
+	return listing.PlanLimitChoices()
+}
+
+// A limit told of once, beside the view it is of.
+type sidecarPlanFreshLimit struct {
+	viewId string
+	limit  *sidecar.PlanLimit
+}
+
 // A new reset, once. Reentrant listeners may read the newly listed state.
 func (self *SidecarPlans) observeLimits(views []*sidecar.PlanView) {
-	fresh := []*sidecar.PlanLimit{}
+	fresh := []sidecarPlanFreshLimit{}
 	next := map[string]int64{}
 	self.stateLock.Lock()
 	for _, view := range views {
@@ -133,21 +151,42 @@ func (self *SidecarPlans) observeLimits(views []*sidecar.PlanView) {
 		}
 		next[view.Id] = view.Limit.ResetAtMs
 		if self.limits[view.Id] != view.Limit.ResetAtMs {
-			fresh = append(fresh, view.Limit)
+			fresh = append(fresh, sidecarPlanFreshLimit{viewId: view.Id, limit: view.Limit})
 		}
 	}
 	self.limits = next
 	self.stateLock.Unlock()
-	for _, limit := range fresh {
+	if len(fresh) == 0 || len(self.listeners.Get()) == 0 {
+		return
+	}
+	// a choice this device can't carry out isn't offered (DESIGN-COMPUTE 30.9)
+	choices := self.limitChoices()
+	if self.ctx.Err() != nil {
+		// closed while its models were read, which reads as none to go on with
+		return
+	}
+	for _, told := range fresh {
+		if !self.limitStands(told) {
+			continue
+		}
 		event := struct {
 			*sidecar.PlanLimit
 			Choices []string `json:"choices"`
-		}{PlanLimit: limit, Choices: []string{sidecar.PlanLimitWait, sidecar.PlanLimitLocal, sidecar.PlanLimitPaid}}
+		}{PlanLimit: told.limit, Choices: choices}
 		raw, _ := json.Marshal(event)
 		for _, listener := range self.listeners.Get() {
 			connect.HandleError(func() { listener.PlanLimit(string(raw)) })
 		}
 	}
+}
+
+// Whether the newest list still shows the limit: another list may have been read while this one read the device's
+// models, and what it showed was told already.
+func (self *SidecarPlans) limitStands(told sidecarPlanFreshLimit) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	resetAtMs, listed := self.limits[told.viewId]
+	return listed && resetAtMs == told.limit.ResetAtMs
 }
 
 // The screen must display these words in full before asking the person.

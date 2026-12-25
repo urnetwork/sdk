@@ -796,30 +796,45 @@ func (self *sidecarRemoteBackend) dialOwn(ctx context.Context) (sidecarControlCh
 // the answer, as at a daemon's restart, reads offline, as the shared one's does, and one that the app's own Close ended
 // reads closed; a daemon's refusal is its own. A backend that opens no session of its own takes the shared one's.
 func sidecarCallApart(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) error {
+	return sidecarCallsApart(ctx, remote, func(call sidecarControlCall) error {
+		return call(ctx, method, params, confirmed, result)
+	})
+}
+
+// One call to the daemon, as a backend's and a control session's are.
+type sidecarControlCall func(ctx context.Context, method string, params any, confirmed bool, result any) error
+
+// See sidecarCallApart: work's calls, one after another, on one session of their own, which the daemon holds an act of
+// several calls to. The session ends with work.
+func sidecarCallsApart(ctx context.Context, remote sidecarBackend, work func(call sidecarControlCall) error) error {
 	dialer, ok := remote.(interface {
 		dialOwn(ctx context.Context) (sidecarControlChannel, error)
 	})
 	if !ok {
-		return remote.call(ctx, method, params, confirmed, result)
-	}
-	ended := func(err error) error {
-		if own, ok := remote.(*sidecarRemoteBackend); ok && own.ctx.Err() != nil {
-			// the daemon may answer still: nothing is said of it
-			return errSidecarRemoteClosed
-		}
-		return errors.Join(errSidecarRemoteOffline, err)
+		return work(remote.call)
 	}
 	channel, err := dialer.dialOwn(ctx)
 	if err != nil {
-		return ended(err)
+		return sidecarSessionEndedErr(remote, err)
 	}
 	defer channel.close()
-	err = channel.call(ctx, method, params, confirmed, result)
-	var refusal *sidecarControlError
-	if err == nil || errors.As(err, &refusal) {
-		return err
+	return work(func(ctx context.Context, method string, params any, confirmed bool, result any) error {
+		err := channel.call(ctx, method, params, confirmed, result)
+		var refusal *sidecarControlError
+		if err == nil || errors.As(err, &refusal) {
+			return err
+		}
+		return sidecarSessionEndedErr(remote, err)
+	})
+}
+
+// What a call answers whose own control session did not open or ended before the answer, with err, no refusal of the
+// daemon's: offline, or closed once the app's own Close ended it, since the daemon may answer still.
+func sidecarSessionEndedErr(remote sidecarBackend, err error) error {
+	if own, ok := remote.(*sidecarRemoteBackend); ok && own.ctx.Err() != nil {
+		return errSidecarRemoteClosed
 	}
-	return ended(err)
+	return errors.Join(errSidecarRemoteOffline, err)
 }
 
 // One call within timeout, dialing a session when none is open. A session that fails is dropped and the backend reads

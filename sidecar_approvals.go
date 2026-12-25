@@ -1993,7 +1993,7 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		var unknown *sidecarControlError
 		if errors.As(err, &unknown) && unknown.Code == sidecarControlCodeMethodNotFound {
 			params := &sidecarControlDecideParams{ApprovalId: item.ApprovalId, Decision: decision}
-			return "", self.remote.call(ctx, sidecarControlMethodApprovalsDecide, params, true, nil)
+			return "", sidecarCallApart(ctx, self.remote, sidecarControlMethodApprovalsDecide, params, true, nil)
 		}
 		if err != nil {
 			return "", err
@@ -2014,7 +2014,7 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		if selected != nil {
 			params.Selected = &selected
 		}
-		return "", self.remote.call(ctx, sidecarControlMethodApprovalsAppRequest, params, true, nil)
+		return "", sidecarCallApart(ctx, self.remote, sidecarControlMethodApprovalsAppRequest, params, true, nil)
 	}
 	return "", errSidecarApprovalUnknown
 }
@@ -2112,7 +2112,7 @@ func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId si
 	var unknown *sidecarControlError
 	if errors.As(err, &unknown) && unknown.Code == sidecarControlCodeMethodNotFound {
 		reply = &sidecarControlDevicesRevokeReply{}
-		err = self.remote.call(ctx, sidecarControlMethodDevicesRevoke, params, true, reply)
+		err = sidecarCallApart(ctx, self.remote, sidecarControlMethodDevicesRevoke, params, true, reply)
 		refusal = nil
 	}
 	if err != nil {

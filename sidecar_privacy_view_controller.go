@@ -125,11 +125,17 @@ type SidecarPrivacySnapshot struct {
 	TeamDeliveryPending bool
 	// After an answer that redacted a value, the places no program reaches, to show with its result.
 	Unreached string
-	Questions int
-	Run       string
-	Entries   *SidecarPrivacyRowList
-	Saved     *SidecarPrivacyRowList
-	Preview   *SidecarPrivacyPreview
+	// With it, each place the value went that no redaction changes, once each. ExportCount is how many exports hold it and
+	// NeverLeft says that the record knows of no place outside the person's devices: both are of a value the person
+	// redacted themselves (ConfirmPreview), whose history was read, and 0 and false after an answer to a question.
+	Caveats     *SidecarPrivacyCaveatList
+	ExportCount int
+	NeverLeft   bool
+	Questions   int
+	Run         string
+	Entries     *SidecarPrivacyRowList
+	Saved       *SidecarPrivacyRowList
+	Preview     *SidecarPrivacyPreview
 	// The attached harnesses' own files for the newest redaction here. More of them may be found by SearchStores
 	// while StoresRemaining is set, and may hold it unfound while StoresIncomplete is.
 	Stores           *SidecarPrivacyStoreList
@@ -165,8 +171,8 @@ type sidecarPrivacyState struct {
 	storeIds      []string
 	// the answer given in this operation turned a value to redact, until the read after it
 	answered bool
-	// what the newest answer said no program reaches, empty after one that redacted nothing
-	unreached string
+	// what the newest answer said of the value it redacted, the zero value after one that redacted nothing
+	decided sidecar.RedactionDecided
 }
 
 // One operation at a time. No lock is held during reads, writes, or
@@ -365,12 +371,16 @@ func (self *SidecarPrivacyViewController) perform(version int64, work func(*Side
 	})
 }
 
-// Each provider caveat carries the label recorded when the text left.
+// Each provider caveat carries the label recorded when the text left. Several values of one answer may have gone to one
+// place, which is said once, as `ur redact` says it.
 func sidecarPrivacyCaveats(caveats []sidecar.RedactionCaveat) *SidecarPrivacyCaveatList {
 	result := &SidecarPrivacyCaveatList{}
 	for _, caveat := range caveats {
 		sent := caveat.Sent
-		result.Add(&SidecarPrivacyCaveat{Kind: sent.Kind, Provider: sent.Provider, Model: sent.Model, Label: sent.Label, AtMs: sent.AtMs, Possible: caveat.Possible, Rotate: caveat.Rotate})
+		row := SidecarPrivacyCaveat{Kind: sent.Kind, Provider: sent.Provider, Model: sent.Model, Label: sent.Label, AtMs: sent.AtMs, Possible: caveat.Possible, Rotate: caveat.Rotate}
+		if !slices.ContainsFunc(result.getAll(), func(other *SidecarPrivacyCaveat) bool { return *other == row }) {
+			result.Add(&row)
+		}
 	}
 	return result
 }
@@ -389,7 +399,8 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 	var list sidecar.RedactionListView
 	view.ListUnavailable = err != nil || json.Unmarshal([]byte(raw), &list) != nil
 	view.addStores(state, list.Stores, version)
-	view.Unreached = state.unreached
+	view.Unreached, view.Caveats = state.decided.Unreached, sidecarPrivacyCaveats(state.decided.Caveats)
+	view.ExportCount, view.NeverLeft = len(state.decided.Exports), state.decided.NeverLeft
 	if !view.ListUnavailable {
 		view.DeviceOnly = list.DeviceOnly
 		// the list says when every device's history is rewritten; an answer just given may not have reached it
@@ -492,7 +503,12 @@ func (self *SidecarPrivacyViewController) SearchStores(version int64, index int)
 			if index >= len(state.records) || state.records[index].canRedact {
 				return sidecar.ErrRedactionAnswer
 			}
-			state.takeStores([]string{state.records[index].id}, nil)
+			id := state.records[index].id
+			if !slices.Contains(state.decided.EntryIds, id) {
+				// who was sent the newest value is not said beside the files of another one
+				state.decided = sidecar.RedactionDecided{EntryIds: []string{id}, Unreached: state.decided.Unreached}
+			}
+			state.takeStores([]string{id}, nil)
 		}
 		entryIds, err := json.Marshal(state.storeEntryIds)
 		if err != nil {
@@ -606,7 +622,7 @@ func (self *SidecarPrivacyViewController) Decide(version int64, index int, keep 
 		if json.Unmarshal([]byte(result), &decided) != nil {
 			return sidecar.ErrRedactionAnswer
 		}
-		state.answered, state.unreached = decided.HistoryRewritePending, decided.Unreached
+		state.answered, state.decided = decided.HistoryRewritePending, decided
 		if !keep {
 			state.takeStores(decided.EntryIds, decided.Stores)
 		}
@@ -683,8 +699,11 @@ func (self *SidecarPrivacyViewController) ConfirmPreview(version int64, confirm 
 			if json.Unmarshal([]byte(result), &decided) != nil {
 				return sidecar.ErrRedactionAnswer
 			}
-			state.answered, state.unreached = decided.HistoryRewritePending, decided.Unreached
+			state.answered, state.decided = decided.HistoryRewritePending, decided
 			state.takeStores(decided.EntryIds, decided.Stores)
+		} else {
+			// an earlier value's result would read as this one's
+			state.decided = sidecar.RedactionDecided{}
 		}
 		return self.read(operation, state)
 	})

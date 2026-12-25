@@ -273,6 +273,12 @@ func newSidecarLocal(
 	if err := applySidecarServiceUrls(networkSpace, coreSettings); err != nil {
 		return nil, err
 	}
+	// the core dials as the app's own api calls and device do (network_space_strategy.go)
+	var spaceStrategySettings *connect.ClientStrategySettings
+	if networkSpace.clientStrategy != nil && networkSpace.clientStrategySettings != nil {
+		spaceStrategySettings = networkSpace.derivedClientStrategySettings()
+		coreSettings.Connect.ClientStrategySettings = spaceStrategySettings
+	}
 	// on Community this app's device holds its own island, served by these while the app is open (D-REPO-10)
 	coreSettings.Connect.StorageEngines = newSidecarStorageEngines(coreSettings.Storage.MemoryByteCount)
 	// the app's launches, once the signed policy pins a Cathedral room; no_enclave_provider until then (DESIGN-COMPUTE
@@ -310,6 +316,11 @@ func newSidecarLocal(
 	supportLog := openSidecarSupportLog(settings.StateDir, coreSettings)
 	keyStoreAdapter.support = supportLog
 	cancelCtx, cancel := context.WithCancel(ctx)
+	if spaceStrategySettings != nil && coreSettings.Connect.ClientStrategySettings == spaceStrategySettings {
+		coreSettings.Connect.ClientStrategyOpened = func(strategy *connect.ClientStrategy) {
+			networkSpace.followClientStrategy(cancelCtx, strategy)
+		}
+	}
 	instance, err := sidecar.NewSidecarInstance(cancelCtx, &sidecar.SidecarInstanceArgs{
 		Backend:   backend,
 		KeyStore:  keyStoreAdapter,
@@ -340,7 +351,7 @@ func newSidecarLocal(
 		cancel()
 		return nil, err
 	}
-	searchHost.core = local
+	searchHost.setCore(local)
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
 		local.SetForeground(!settings.InitiallyPaused)
@@ -486,7 +497,10 @@ func (self *Sidecar) addDeferredComponentsAtStore(local *sidecar.Sidecar) {
 		waits := self.deferredAtStore
 		self.deferredBuildLock.Unlock()
 		if waits {
-			self.addDeferredComponents(local)
+			// a panic ends this pass alone: the next event builds what still waits
+			connect.HandleError(func() {
+				self.addDeferredComponents(local)
+			})
 		}
 		select {
 		case <-opened:
@@ -512,8 +526,13 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 	if component == nil {
 		return errors.New("its factory built nothing")
 	}
-	if _, err := local.AddComponent(component); err != nil {
-		component.Close()
+	// a panic in what it runs, such as the component's own binding, refuses this component as its factory's does
+	if err := traceWithError(func() error {
+		_, err := local.AddComponent(component)
+		return err
+	}); err != nil {
+		// one that panics here too is refused all the same, or the names after it would wait for nothing
+		connect.HandleError(component.Close)
 		return err
 	}
 	self.stateLock.Lock()

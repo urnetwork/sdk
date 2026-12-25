@@ -90,7 +90,7 @@ func (self *DeviceLocal) applyStoredAlwaysUseExtenders(localState *LocalState) {
 		alwaysUseExtenders, _ = localState.alwaysUseExtendersIfSet()
 	}
 	self.alwaysUseExtenders.Store(alwaysUseExtenders)
-	self.clientStrategy.SetAlwaysUseExtenders(alwaysUseExtenders)
+	self.setStrategyAlwaysUseExtenders(alwaysUseExtenders)
 	if localState != nil {
 		// until the device closes
 		context.AfterFunc(self.ctx, localState.addAlwaysUseExtendersListener(self.alwaysUseExtendersStored))
@@ -122,9 +122,9 @@ func (self *NetworkSpace) followAlwaysUseExtenders() {
 	}
 	localState := self.asyncLocalState.GetLocalState()
 	// subscribed before the read, so a write in between is not missed
-	context.AfterFunc(self.ctx, localState.addAlwaysUseExtendersListener(self.clientStrategy.SetAlwaysUseExtenders))
+	context.AfterFunc(self.ctx, localState.addAlwaysUseExtendersListener(self.setAlwaysUseExtenders))
 	alwaysUseExtenders, _ := localState.alwaysUseExtendersIfSet()
-	self.clientStrategy.SetAlwaysUseExtenders(alwaysUseExtenders)
+	self.setAlwaysUseExtenders(alwaysUseExtenders)
 }
 
 // Calls `listener` with the account's saved setting each time a write in this
@@ -162,7 +162,7 @@ func (self *DeviceLocal) applyAlwaysUseExtenders() {
 	if self.log != nil {
 		self.log.Infof("[device]always use extenders = %t\n", alwaysUseExtenders)
 	}
-	self.clientStrategy.SetAlwaysUseExtenders(alwaysUseExtenders)
+	self.setStrategyAlwaysUseExtenders(alwaysUseExtenders)
 	var apiGenerator *connect.ApiMultiClientGenerator
 	var transportSettings *TransportSettings
 	func() {
