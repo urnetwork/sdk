@@ -71,6 +71,12 @@ type LocalState struct {
 	// credential clears it. Credential renewal changes neither.
 	signInGeneration uint64
 	signedOut        bool
+	// The stored sign-in is from an earlier run and nothing has said yet that its
+	// account has a sign-in method, so a session-only store keeps it
+	// (persistedAuthState, endStoredNetworkCredential). Guarded by authStateLock.
+	signInMethodUnknown bool
+	// One read at a time asks for it (Api.settleStoredSignIn).
+	storedSignInSettling atomic.Bool
 	// The two as one number, for a reader that must not wait for the lock, which
 	// is held across file writes (setSignInMarkWithLock).
 	signInMark atomic.Uint64
@@ -268,6 +274,7 @@ func newLocalStateWithAuthSettings(ctx context.Context, localStorageHome string,
 		cancel:                  cancel,
 		localStorageDir:         localStorageDir,
 		authSettings:            authSettings,
+		signInMethodUnknown:     authSettings.sessionOnlyNetworkCredential,
 		providerPriorsRetention: providerPriorsStaleAfter,
 
 		provideControlModeAutoCarried: provideControlModeAutoCarriedOnPlatform(runtime.GOOS),
@@ -313,6 +320,10 @@ func (self *LocalState) SetByJwt(byJwt string) error {
 	return self.updateAuthState(func(state *persistedLocalAuthState) (bool, error) {
 		if state.ByJwt == byJwt {
 			return false, nil
+		}
+		if byJwt != "" {
+			// a sign-in of now went through a sign-in method
+			self.signInMethodUnknown = false
 		}
 		state.ByJwt = byJwt
 		state.ByClientJwt = ""

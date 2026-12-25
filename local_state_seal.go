@@ -330,9 +330,11 @@ func (self *LocalState) deleteAuthStateSealKeyLocked(keyId []byte) {
 // What .auth_state keeps of state: with the network credential kept for the session only, no by_jwt once a device
 // client exists, so the network credential lives in the Api's memory and dies with the session (§18.7); otherwise
 // all of it. A by_jwt beside no client token stays: it is the sign-in that mints the device client, or a shipped
-// Apple extension's client marker (selectStartupClientJwt).
+// Apple extension's client marker (selectStartupClientJwt). So does one a file held from an earlier run, until the
+// server said that the account has a sign-in method (endStoredNetworkCredential): a legacy guest network has none, and
+// could never sign in again. Caller holds authStateLock.
 func (self *LocalState) persistedAuthState(state persistedLocalAuthState) persistedLocalAuthState {
-	if self.authSettings.sessionOnlyNetworkCredential && state.ByClientJwt != "" {
+	if self.authSettings.sessionOnlyNetworkCredential && state.ByClientJwt != "" && !self.signInMethodUnknown {
 		state.ByJwt = ""
 	}
 	return state
