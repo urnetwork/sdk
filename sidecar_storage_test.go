@@ -688,6 +688,19 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	}
 }
 
+// A move whose store showed two histories says so, also where the other store is out of reach beside it, and one whose
+// store is only out of reach says that there is none open to move from.
+func TestSidecarStorageMigrationHidesNoFork(t *testing.T) {
+	for _, beside := range []error{sidecar.ErrStorageStoreUnreachable, sidecar.ErrSidecarNoIdentity} {
+		if _, err := sidecarStorageMigrationAnswer(nil, beside); !sidecarStorageIsRefusal(err, SidecarCodeUnavailable) {
+			t.Errorf("%v alone is told as %v", beside, err)
+		}
+		if migration, err := sidecarStorageMigrationAnswer(nil, errors.Join(beside, sidecar.ErrEvsHeadForked)); migration != nil || !errors.Is(err, sidecar.ErrEvsHeadForked) {
+			t.Errorf("a fork beside %v is told as %v", beside, err)
+		}
+	}
+}
+
 // Whether err is a refusal with code.
 func sidecarStorageIsRefusal(err error, code string) bool {
 	var refusal *sidecarStorageRefusal
