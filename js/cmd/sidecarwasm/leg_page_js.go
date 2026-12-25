@@ -26,6 +26,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
+	"syscall/js"
 
 	"github.com/urnetwork/connect"
 
@@ -53,7 +55,43 @@ func newPageSettings() *sidecar.SidecarSettings {
 	infer := *settings.Infer
 	infer.BrowserTab = true
 	settings.Infer = &infer
+	applyPageComputePolicyOrigin(settings, pageWorkerOrigin())
 	return settings
+}
+
+// Where the key origin serves the signed compute policy and its freshness tickets: ur.io's own path for them
+// (DESIGN-COMPUTE §5.4's Distribution; mmm's nginx.conf.j2), over the same files.
+const pageComputePolicyPath = "/compute/policy/v1"
+
+// The origin this Worker's script came from, the key origin's, or "" where the program runs under none, as a test in
+// Node does. https alone, as a policy's serving path is.
+func pageWorkerOrigin() string {
+	location := js.Global().Get("location")
+	if location.Type() != js.TypeObject {
+		return ""
+	}
+	origin := location.Get("origin")
+	if origin.Type() != js.TypeString || !strings.HasPrefix(origin.String(), "https://") {
+		return ""
+	}
+	return origin.String()
+}
+
+// Has the network fetch the compute policy and its tickets from origin, the Worker's own: a policy that turns a plan or a
+// provider off, or takes the place of one that ran out, then reaches a page as it reaches every device. The key origin's
+// policy names no other host that serves them, ur.io among them, so the browser refuses the apps' path (§18.8). What
+// arrives is trusted by its signature alone. "" leaves settings as they are.
+func applyPageComputePolicyOrigin(settings *sidecar.SidecarSettings, origin string) {
+	if origin == "" {
+		return
+	}
+	attest := sidecar.DefaultAttestSettings()
+	if settings.Attest != nil {
+		copied := *settings.Attest
+		attest = &copied
+	}
+	attest.FetchBaseUrls = []string{origin + pageComputePolicyPath}
+	settings.Attest = attest
 }
 
 // The network's Sidecar on host, the apps' NewSidecar with no host component, on the platform a part configured or

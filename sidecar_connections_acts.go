@@ -53,9 +53,10 @@
 //
 // Each act is the person's in the app's UI (D-CORE-13), filed with the core as their confirmed act. The listener hears
 // the end once, as JSON: {"connection": {...}, "features_off": [...]} where the sign-in connected, else {"refusal":
-// {"code", ...}}, the daemon's shapes (oauth_daemon.go), so an app reads one shape from either. A remote backend answers
-// ErrSidecarComputeNotBuilt for every act but LeavePlan, Leave and Answer, which it hands its daemon, as for List: on a
-// desktop with a daemon the person runs ur connect, and answers in the app the card of an agent there. A reading
+// {"code", ...}}, the daemon's shapes (oauth_daemon.go), so an app reads one shape from either. An app on a desktop's
+// daemon hands each act to the daemon as the person's confirmed one (sidecar_connections_remote.go): the daemon runs the
+// sign-in and its loopback takes the redirect, and the app's Open only opens the page; an act refused before its page was
+// sent is the act's error, as in process. A reading
 // for Disconnect: the plan is read and carried out in one call, so the links removed are those standing then, which
 // the app's screen lists beside the connection. Safe for concurrent use.
 
@@ -270,18 +271,30 @@ func sidecarConnectNewArgs(request *sidecarConnectRequest, features []string) *s
 		Features: features, Label: request.Label, Egress: request.Egress, AndroidScheme: !request.AppLink}
 }
 
+// Connect's json, refused where it does not read or names no service.
+func readSidecarConnectRequest(requestJson string) (*sidecarConnectRequest, error) {
+	request := &sidecarConnectRequest{}
+	decoder := json.NewDecoder(bytes.NewReader([]byte(requestJson)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(request); err != nil || request.Service == "" {
+		return nil, errSidecarConnectRequest
+	}
+	return request, nil
+}
+
 // A new connection, the person's act in the app (see the file header).
 func (self *SidecarConnections) Connect(requestJson string, listener SidecarConnectListener) error {
 	return traceWithError(func() error {
+		if remote := self.remote(); remote != nil {
+			return self.connectRemote(remote, requestJson, listener)
+		}
 		local, host, err := self.signIn()
 		if err != nil {
 			return err
 		}
-		request := &sidecarConnectRequest{}
-		decoder := json.NewDecoder(bytes.NewReader([]byte(requestJson)))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(request); err != nil || request.Service == "" {
-			return errSidecarConnectRequest
+		request, err := readSidecarConnectRequest(requestJson)
+		if err != nil {
+			return err
 		}
 		features := request.Features
 		if len(features) == 0 {
@@ -305,6 +318,10 @@ func (self *SidecarConnections) Connect(requestJson string, listener SidecarConn
 // One more feature of the connection labeled label, the person's act in the app.
 func (self *SidecarConnections) AddFeature(label string, feature string, listener SidecarConnectListener) error {
 	return traceWithError(func() error {
+		if remote := self.remote(); remote != nil {
+			return self.signInRemote(remote, sidecar.DaemonMethodConnectionsConnect, &sidecar.DaemonConnectionConnectParams{
+				Network: sidecarSupportNetwork(remote), Purpose: sidecar.ConnectPurposeAddFeature, Label: label, Features: []string{feature}}, listener)
+		}
 		local, host, err := self.signIn()
 		if err != nil {
 			return err
@@ -321,6 +338,10 @@ func (self *SidecarConnections) AddFeature(label string, feature string, listene
 // The connection labeled label made usable on this device, the person's act in the app (§25.7).
 func (self *SidecarConnections) UseHere(label string, listener SidecarConnectListener) error {
 	return traceWithError(func() error {
+		if remote := self.remote(); remote != nil {
+			return self.signInRemote(remote, sidecar.DaemonMethodConnectionsConnect, &sidecar.DaemonConnectionConnectParams{
+				Network: sidecarSupportNetwork(remote), Purpose: sidecar.ConnectPurposeUseHere, Label: label}, listener)
+		}
 		local, host, err := self.signIn()
 		if err != nil {
 			return err
@@ -337,6 +358,10 @@ func (self *SidecarConnections) UseHere(label string, listener SidecarConnectLis
 // The connection labeled label replaced, the person's act in the app (see the file header).
 func (self *SidecarConnections) Replace(label string, listener SidecarConnectListener) error {
 	return traceWithError(func() error {
+		if remote := self.remote(); remote != nil {
+			return self.signInRemote(remote, sidecar.DaemonMethodConnectionsReplace, &sidecar.DaemonConnectionLabelParams{
+				Network: sidecarSupportNetwork(remote), Label: label}, listener)
+		}
 		local, host, err := self.signIn()
 		if err != nil {
 			return err
@@ -369,6 +394,10 @@ func (self *SidecarConnections) Replace(label string, listener SidecarConnectLis
 // The connections a revoked device could read, as the app offers to replace them (see the file header).
 func (self *SidecarConnections) ToReplace() (string, error) {
 	return traceWithReturnError(func() (string, error) {
+		if remote := self.remote(); remote != nil {
+			return readRemoteSidecarConnections[*sidecar.ConnectionReplaceOffer](self.ctx(), remote, sidecar.DaemonMethodConnectionsReplaceLs,
+				&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)})
+		}
 		local, err := self.local()
 		if err != nil {
 			return "", err
@@ -389,6 +418,10 @@ func (self *SidecarConnections) ToReplace() (string, error) {
 // The person's answer that the connection labeled label need not be replaced (see the file header).
 func (self *SidecarConnections) DismissReplace(label string) error {
 	return traceWithError(func() error {
+		if remote := self.remote(); remote != nil {
+			return actRemoteSidecarConnections(self.ctx(), remote, sidecar.DaemonMethodConnectionsReplaceDismiss,
+				&sidecar.DaemonConnectionLabelParams{Network: sidecarSupportNetwork(remote), Label: label}, &sidecar.DaemonConnectionDismissed{})
+		}
 		local, err := self.local()
 		if err != nil {
 			return err
@@ -559,6 +592,9 @@ func sidecarConnectReply(connected *sidecar.DaemonConnectionConnected, err error
 // The connection labeled label disconnected, the person's act in the app (see the file header).
 func (self *SidecarConnections) Disconnect(label string) error {
 	return traceWithError(func() error {
+		if remote := self.remote(); remote != nil {
+			return self.disconnectRemote(remote, label)
+		}
 		local, err := self.local()
 		if err != nil {
 			return err
@@ -675,6 +711,8 @@ func (self *SidecarConnections) remote() sidecarBackend {
 // A refusal with nothing done, by the code the daemon and the core name it by.
 type sidecarConnectionsRefusalError struct {
 	code string
+	// the core's error of the same refusal, nil where the code names more than one
+	cause error
 }
 
 // Names the code alone.
@@ -682,15 +720,30 @@ func (self *sidecarConnectionsRefusalError) Error() string {
 	return "connections: refused: " + self.code
 }
 
+// The core's error an act in process answers for the same refusal.
+func (self *sidecarConnectionsRefusalError) Unwrap() error {
+	return self.cause
+}
+
 // One connections method through remote: a refusal's reply, else the answer into result.
 func sidecarConnectionsCall(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
+	return sidecarConnectionsCallBy(ctx, remote.call, method, params, confirmed, result)
+}
+
+// sidecarConnectionsCall by call, a session's.
+func sidecarConnectionsCallBy(ctx context.Context, call sidecarControlCall, method string, params any, confirmed bool, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	raw := json.RawMessage{}
-	if err := remote.call(ctx, method, params, confirmed, &raw); err != nil {
+	if err := call(ctx, method, params, confirmed, &raw); err != nil {
 		return nil, err
 	}
+	return readSidecarConnectionsReply(raw, result)
+}
+
+// A connections method's reply: a refusal, else the answer into result.
+func readSidecarConnectionsReply(raw json.RawMessage, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
 	refusal := &sidecar.DaemonConnectionRefusalReply{}
 	if json.Unmarshal(raw, refusal) == nil && refusal.Refusal != nil && refusal.Refusal.Code != "" {
 		return refusal, nil

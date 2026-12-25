@@ -40,13 +40,14 @@
 //	                          the person opens it again (sidecar_team_join.go)
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
-//	                          the repos that rotate, the shared inboxes whose keys may go with the devices, each with
-//	                          what to do first, and that the member's devices keep what they had downloaded
+//	                          the repos that rotate, the shared inboxes and the Team's record whose keys may go with
+//	                          the devices, each with what to do first, and that the member's devices keep what they had
+//	                          downloaded
 //	RemoveMember(json)        {"member_id", "lose_inboxes"}, the person having confirmed the plan: refused as inbox_keys,
-//	                          with nothing done and the plan beside it, while a shared inbox would lose its keys with
-//	                          the member's devices, or a repo what they moved into it, unless lose_inboxes says the
-//	                          person read that and removes the member all the same. A plan that can't be read, as
-//	                          with ur daemon down, refuses it the same way with no plan, the message saying why; then
+//	                          with nothing done and the plan beside it, while a shared inbox or the Team's record would
+//	                          lose its keys with the member's devices, or a repo what they moved into it, unless
+//	                          lose_inboxes says the person read that and removes the member all the same. A plan that
+//	                          can't be read, as with ur daemon down, refuses it the same way with no plan, the message saying why; then
 //	                          POST /network/member-remove, the server's denial at once, with what it ended; then the
 //	                          MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
@@ -125,13 +126,13 @@ const sidecarTeamNoSuchMemberMessage = "No such member of the team."
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
 
-// What RemoveMember answers, nothing done, while a shared inbox would lose its keys with the member's devices, or a repo
-// what they moved into it.
+// What RemoveMember answers, nothing done, while a shared inbox or the Team's record would lose its keys with the member's
+// devices, or a repo what they moved into it.
 const sidecarTeamCodeInboxKeys = "inbox_keys"
 
-// What a removal answers where this device can't tell whether a shared inbox would lose its keys, or a repo what the
-// member's devices moved into it, the cause after it.
-const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox would lose its keys for good with the member's devices, or a repo what they moved into it. Try again later, or remove the member all the same. The cause: "
+// What a removal answers where this device can't tell whether a shared inbox or the Team's record would lose its keys, or
+// a repo what the member's devices moved into it, the cause after it.
+const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox or the Team's record would lose its keys for good with the member's devices, or a repo what they moved into it. Try again later, or remove the member all the same. The cause: "
 
 // The error object a route's answer may carry: a code where the route names one, and its message.
 type sidecarTeamRouteError struct {

@@ -2,6 +2,12 @@
 
 // A member-bound Team invitation admits one POST on the opening API and
 // signed enrollment. Its bearer is returned only while that scope is current.
+//
+// A check that met a lock other work holds for a moment says nothing of the
+// person: the app's own workers read the sign-in, and a component writes the
+// keychain. The invitation makes such a check again, within its time, before
+// it is sent and above all once its reply is here, since a refusal there would
+// lose the only receipt of an invitation the server has made.
 package sdk
 
 import (
@@ -57,6 +63,9 @@ func (self *SidecarTeam) InviteForMemberWithApi(api *Api, expectedMemberId strin
 	defer cancel()
 	post := new(apiHttpPostInstallation)
 	scope, refusal := self.captureMemberScope(api, expected, post)
+	for refusal != nil && refusal.unsettled && self.awaitInviteCheck(ctx) {
+		scope, refusal = self.captureMemberScope(api, expected, post)
+	}
 	if refusal != nil {
 		return refuseTeamMemberInvite(refusal)
 	}
@@ -70,7 +79,11 @@ func (self *SidecarTeam) InviteForMemberWithApi(api *Api, expectedMemberId strin
 	if stopStore := scope.cancelOnStoreClose(cancel); stopStore != nil {
 		defer stopStore()
 	}
-	if refusal := scope.captureConfig(ctx, expected); refusal != nil {
+	refusal = scope.captureConfig(ctx, expected)
+	for refusal != nil && refusal.unsettled && self.awaitInviteCheck(ctx) {
+		refusal = scope.captureConfig(ctx, expected)
+	}
+	if refusal != nil {
 		return refuseTeamMemberInvite(refusal)
 	}
 	role, known := scope.config.MemberRole(sidecar.Id(expected.id))
@@ -92,16 +105,50 @@ func teamMemberInviteRoleAllowed(role bridge.MemberRole, signed bool) bool {
 	return signed && (role == bridge.MemberRole_MEMBER_ROLE_OWNER || role == bridge.MemberRole_MEMBER_ROLE_ADMIN)
 }
 
+// The pause before a check that settled nothing is made again. False where ctx ends first.
+func (self *SidecarTeam) awaitInviteCheck(ctx context.Context) bool {
+	if self.testingInviteCheckUnsettled != nil {
+		self.testingInviteCheckUnsettled()
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(self.settings.InviteCheckPause):
+		return true
+	}
+}
+
+// A signed config that can wait out the core's own locks, as the core's member scope does: false where it stands no more.
+type teamMemberSettledConfig interface {
+	SettledCurrent(ctx context.Context) bool
+}
+
+// refusal, made again for as long as it meets a lock other work holds and ctx stands. The caller holds no lock that
+// refusal takes.
+func (self *sidecarTeamMemberRead) settledRefusal(ctx context.Context, ended *networkCredentialEndStamp) *sidecarTeamRefusal {
+	for {
+		refusal := self.refusal(ctx, ended)
+		if refusal == nil || !refusal.unsettled {
+			return refusal
+		}
+		// a config that moved on is unsettled too, but it ends the scope captured here, and the core tells which it was
+		config, settles := self.config.(teamMemberSettledConfig)
+		if !settles || !self.team.awaitInviteCheck(ctx) || !config.SettledCurrent(ctx) {
+			return self.refusal(ctx, ended)
+		}
+	}
+}
+
 // Uses a per-call transport and lets the connected attempt check the complete scope.
 func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte) (string, error) {
-	if refusal := self.refusal(ctx, nil); refusal != nil {
+	if refusal := self.settledRefusal(ctx, nil); refusal != nil {
 		return refuseTeamMemberInvite(refusal)
 	}
 	session := *self.session
 	admitted := false
 	session.httpPostRaw = func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
 		return connect.HttpPostOnceWithStrategyRaw(ctx, self.postInstallation.origin.strategy, url, body, byJwt, func(ctx context.Context) error {
-			if refusal := self.refusal(ctx, nil); refusal != nil {
+			if refusal := self.settledRefusal(ctx, nil); refusal != nil {
 				return &teamMemberDispatchRefusal{refusal: refusal}
 			}
 			admitted = true
@@ -125,9 +172,14 @@ func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte) 
 	return self.publishInvite(ctx, decodeTeamMemberInviteReceipt(response, session.target.byJwt), nil)
 }
 
-// Reuses the stock rejection transaction and checks its exact stamp after callbacks.
+// Reuses the stock rejection transaction and checks its exact stamp after callbacks. The transaction's own check
+// gives way to a lock other work holds, which is waited out before it.
 func (self *sidecarTeamMemberRead) rejectInvite(ctx context.Context, cause string) (string, error) {
-	stamp, ended := self.endRejectedCredential(ctx, cause)
+	var stamp networkCredentialEndStamp
+	ended := false
+	if self.settledRefusal(ctx, nil) == nil {
+		stamp, ended = self.endRejectedCredential(ctx, cause)
+	}
 	if !ended {
 		refusal := teamMemberReadChanged()
 		if ctx.Err() != nil {
@@ -146,8 +198,10 @@ func (self *sidecarTeamMemberRead) publishInvite(ctx context.Context, answer *si
 	if err != nil {
 		return "", errApiRequestFailed
 	}
-	// Scope lifetimes are checked independently of the transport deadline.
-	if refusal := self.refusal(context.WithoutCancel(ctx), ended); refusal != nil {
+	// Scope lifetimes are checked independently of the transport deadline, with a call's time of their own.
+	settled, cancel := self.team.memberReadContext(self.session.api)
+	defer cancel()
+	if refusal := self.settledRefusal(settled, ended); refusal != nil {
 		return refuseTeamMemberInvite(refusal)
 	}
 	if answer.Ok && ctx.Err() != nil {

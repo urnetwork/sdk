@@ -176,10 +176,11 @@ func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 }
 
 // A core on this device, a phone's, names what a cosigner's signature may take along, as ur daemon's reply does: the
-// shared inboxes whose keys may go, and the repos that may lose what was moved into them.
+// shared inboxes and the Team's record whose keys may go, and the repos that may lose what was moved into them.
 func TestSidecarTeamLocalProposalNamesWhatItMayTakeAlong(t *testing.T) {
 	inboxes := []*sidecar.InboxKeys{
 		{RepoId: sidecar.NewId(), Inbox: protocol.RepoInbox_REPO_INBOX_ADMIN, Keys: sidecar.InboxKeysWaiting},
+		{RepoId: sidecar.NewId(), Keys: sidecar.InboxKeysWaiting, Record: true},
 		{RepoId: sidecar.NewId(), Keys: sidecar.InboxKeysNobody, Moved: true, Name: "synthetic repo"},
 	}
 	bound := sidecarTeamProposalOf(&sidecar.MemberProposal{
@@ -191,7 +192,7 @@ func TestSidecarTeamLocalProposalNamesWhatItMayTakeAlong(t *testing.T) {
 	if len(bound.Inboxes) != len(inboxes) {
 		t.Fatalf("%d of the %d rows", len(bound.Inboxes), len(inboxes))
 	}
-	for i, kind := range []string{"admin", "moved"} {
+	for i, kind := range []string{"admin", "record", "moved"} {
 		row := bound.Inboxes[i]
 		connect.AssertEqual(t, row.RepoId.String(), inboxes[i].RepoId.String())
 		connect.AssertEqual(t, row.Inbox, kind)
