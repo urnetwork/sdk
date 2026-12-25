@@ -1493,6 +1493,7 @@ public interface Raw extends Library {
   void urnet_file_editor_view_controller_export(long a0, byte a1);
   void urnet_file_editor_view_controller_find(long a0, String a1, byte a2);
   Pointer urnet_file_editor_view_controller_get_snapshot(long a0);
+  void urnet_file_editor_view_controller_hand_over(long a0, String a1, byte a2);
   void urnet_file_editor_view_controller_history(long a0, byte a1);
   void urnet_file_editor_view_controller_save(long a0, String a1);
   void urnet_file_editor_view_controller_search(long a0, String a1, byte a2);
@@ -2395,6 +2396,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_list(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_read(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_report_spam(long a0, String a1, byte a2, PointerByReference a3);
+  Pointer urnet_sidecar_mail_inbox_save_attachment(long a0, String a1, long a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_mail_inbox_search(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_sends(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_set_spam_report_settings(long a0, String a1, PointerByReference a2);

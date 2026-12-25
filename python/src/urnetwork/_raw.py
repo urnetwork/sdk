@@ -2587,6 +2587,8 @@ def bind(lib):
     lib.urnet_file_editor_view_controller_find.restype = None
     lib.urnet_file_editor_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_file_editor_view_controller_get_snapshot.restype = c_void_p
+    lib.urnet_file_editor_view_controller_hand_over.argtypes = [c_uint64, c_char_p, c_bool]
+    lib.urnet_file_editor_view_controller_hand_over.restype = None
     lib.urnet_file_editor_view_controller_history.argtypes = [c_uint64, c_bool]
     lib.urnet_file_editor_view_controller_history.restype = None
     lib.urnet_file_editor_view_controller_save.argtypes = [c_uint64, c_char_p]
@@ -4391,6 +4393,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_inbox_read.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_report_spam.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_report_spam.restype = c_void_p
+    lib.urnet_sidecar_mail_inbox_save_attachment.argtypes = [c_uint64, c_char_p, c_int64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_inbox_save_attachment.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_search.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_search.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_sends.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

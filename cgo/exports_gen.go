@@ -22395,6 +22395,16 @@ func urnet_file_editor_view_controller_get_snapshot(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_file_editor_view_controller_get_snapshot")
 }
 
+//export urnet_file_editor_view_controller_hand_over
+func urnet_file_editor_view_controller_hand_over(self C.uint64_t, path *C.char, share C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_hand_over")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_hand_over")
+	if !ok {
+		return
+	}
+	self_.HandOver(goString(path), bool(share))
+}
+
 //export urnet_file_editor_view_controller_history
 func urnet_file_editor_view_controller_history(self C.uint64_t, forward C.bool) {
 	defer cgoGuard("urnet_file_editor_view_controller_history")
@@ -37482,6 +37492,21 @@ func urnet_sidecar_mail_inbox_report_spam(self C.uint64_t, messageId *C.char, no
 		return nil
 	}
 	r0, err := self_.ReportSpam(goString(messageId), bool(noticeSeen))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_inbox_save_attachment
+func urnet_sidecar_mail_inbox_save_attachment(self C.uint64_t, messageId *C.char, index C.int64_t, directory *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_inbox_save_attachment")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_save_attachment")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SaveAttachment(goString(messageId), int64(index), goString(directory))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

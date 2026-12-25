@@ -6745,6 +6745,7 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> import_export_millis;
 	std::optional<int32_t> import_kept_count;
 	std::optional<int32_t> import_unkept_count;
+	std::optional<std::string> not_open;
 	std::optional<bool> holder_reachable;
 	std::optional<bool> migration_pending;
 	std::optional<int64_t> migration_byte_count;
@@ -30026,6 +30027,9 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.import_unkept_count) {
 		j["import_unkept_count"] = *v.import_unkept_count;
 	}
+	if (v.not_open) {
+		j["not_open"] = *v.not_open;
+	}
 	if (v.holder_reachable) {
 		j["holder_reachable"] = *v.holder_reachable;
 	}
@@ -30240,6 +30244,11 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.import_unkept_count = std::move(tmp);
+	}
+	if (auto it = j.find("not_open"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.not_open = std::move(tmp);
 	}
 	if (auto it = j.find("holder_reachable"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -41004,6 +41013,7 @@ public:
 	void export_(bool share) const;
 	void find(const std::string& query, bool advance) const;
 	std::optional<FileEditorSnapshot> getSnapshot() const;
+	void handOver(const std::string& path, bool share) const;
 	void history(bool forward) const;
 	void save(const std::string& choice) const;
 	void search(const std::string& words, bool names_only) const;
@@ -42298,6 +42308,7 @@ public:
 	std::string list(const std::string& request_json) const;
 	std::string read(const std::string& message_id) const;
 	std::string reportSpam(const std::string& message_id, bool notice_seen) const;
+	std::string saveAttachment(const std::string& message_id, int64_t index, const std::string& directory) const;
 	std::string search(const std::string& request_json) const;
 	std::string sends(const std::string& request_json) const;
 	std::string setSpamReportSettings(const std::string& request_json) const;
@@ -60248,6 +60259,9 @@ inline std::optional<FileEditorSnapshot> FileEditorViewController::getSnapshot()
 	}
 	return detail::parseJson<FileEditorSnapshot>(r_s->c_str());
 }
+inline void FileEditorViewController::handOver(const std::string& path, bool share) const {
+	urnet_file_editor_view_controller_hand_over(handle(), path.c_str(), share);
+}
 inline void FileEditorViewController::history(bool forward) const {
 	urnet_file_editor_view_controller_history(handle(), forward);
 }
@@ -66247,6 +66261,14 @@ inline std::string SidecarMailInbox::read(const std::string& message_id) const {
 inline std::string SidecarMailInbox::reportSpam(const std::string& message_id, bool notice_seen) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_report_spam(handle(), message_id.c_str(), notice_seen, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::saveAttachment(const std::string& message_id, int64_t index, const std::string& directory) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_save_attachment(handle(), message_id.c_str(), index, directory.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

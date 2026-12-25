@@ -1199,6 +1199,7 @@ EXPORTS
 	urnet_file_editor_view_controller_export
 	urnet_file_editor_view_controller_find
 	urnet_file_editor_view_controller_get_snapshot
+	urnet_file_editor_view_controller_hand_over
 	urnet_file_editor_view_controller_history
 	urnet_file_editor_view_controller_save
 	urnet_file_editor_view_controller_search
@@ -2299,6 +2300,7 @@ EXPORTS
 	urnet_sidecar_mail_inbox_list
 	urnet_sidecar_mail_inbox_read
 	urnet_sidecar_mail_inbox_report_spam
+	urnet_sidecar_mail_inbox_save_attachment
 	urnet_sidecar_mail_inbox_search
 	urnet_sidecar_mail_inbox_sends
 	urnet_sidecar_mail_inbox_set_spam_report_settings
