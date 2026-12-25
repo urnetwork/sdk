@@ -4387,7 +4387,7 @@ entries:
     url: https://github.com/urnetwork/proxy
     spdx: MPL-2.0
     copyright: Copyright (c) 2023 BringYour, Inc.
-    text: f7a9b2f7dcb0
+    text: cc5756f5aae6
   - name: github.com/urnetwork/quic-go
     kind: software
     origin: go
@@ -6386,14 +6386,6 @@ entries:
     spdx: ISC
     copyright: Copyright (c) 2016, Contributors
     text: 852bf81203aa
-  - name: Windows Implementation Libraries (WIL)
-    kind: software
-    origin: extra
-    apps: [windows]
-    url: https://github.com/microsoft/wil
-    spdx: MIT
-    copyright: Copyright (c) Microsoft Corporation
-    text: 25c4576db4a9
   - name: windows-link (in LiteRT-LM)
     version: v0.21.0
     kind: software
