@@ -347,6 +347,9 @@ func TestSidecarComputePlansOpenAtOnce(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ChosenPlan, "mini")
 		connect.AssertEqual(t, snapshot.Button.NanoUsd, int64(14_990_000_000))
 		connect.AssertEqual(t, snapshot.Plans.Len(), 6)
+		// what lies with URnetwork without credit; Community has none, and a plan the service says nothing of
+		connect.AssertEqual(t, []int64{snapshot.Plans.Get(0).StorageByteCount, snapshot.Plans.Get(1).StorageByteCount, snapshot.Plans.Get(2).StorageByteCount, snapshot.Plans.Get(5).StorageByteCount},
+			[]int64{0, 10_000_000_000, 0, 10_000_000_000})
 		choices := []string{}
 		for _, plan := range snapshot.Choices.getAll() {
 			choices = append(choices, plan.Plan)

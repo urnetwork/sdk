@@ -68,7 +68,9 @@ type sidecarTeamPlanSeats struct {
 	least   int64
 	most    int64
 	fixed   bool
-	members []sidecarTeamWaitingMember
+	// the storage with URnetwork that is included now
+	storageByteCount int64
+	members          []sidecarTeamWaitingMember
 }
 
 // A Pro that runs beside the plan.
@@ -86,6 +88,8 @@ type sidecarTeamBilling struct {
 	seats         *sidecarTeamPlanSeats
 	paymentDue    bool
 	firstSeats    int64
+	// what each paid seat adds to the storage that is included, 0 for nothing
+	seatStorageByteCount int64
 	// why nothing is sold to this network where others can buy it, "" for none
 	notForSale string
 	// with notForSale of the own storage: it can be moved to URnetwork, and is then sold
@@ -102,6 +106,15 @@ func (self *sidecarTeamBilling) webOffer(term string) *sidecarTeamWebOffer {
 		}
 	}
 	return nil
+}
+
+// The storage that is included with so many paid seats, 0 where seats add none: for
+// a Team from before the seats were sold too, which keeps its own amount.
+func (self *sidecarTeamBilling) storageByteCount(seats int64) int64 {
+	if self == nil || self.seats != nil && self.seats.fixed {
+		return 0
+	}
+	return max(0, seats) * self.seatStorageByteCount
 }
 
 // Whether something bills the plan's first seats.
@@ -197,16 +210,18 @@ type sidecarTeamBillingAnswer struct {
 		Least          int64 `json:"least"`
 		Most           int64 `json:"most"`
 		Fixed          bool  `json:"fixed"`
+		StorageBytes   int64 `json:"storage_byte_count"`
 		WaitingMembers []*struct {
 			MemberId string    `json:"member_id"`
 			Email    string    `json:"email"`
 			WaitTime time.Time `json:"wait_time"`
 		} `json:"waiting_members"`
 	} `json:"seats"`
-	PaymentDue bool   `json:"payment_due"`
-	NotForSale string `json:"not_for_sale"`
-	Move       bool   `json:"move"`
-	Offer      *struct {
+	PaymentDue           bool   `json:"payment_due"`
+	SeatStorageByteCount int64  `json:"seat_storage_byte_count"`
+	NotForSale           string `json:"not_for_sale"`
+	Move                 bool   `json:"move"`
+	Offer                *struct {
 		FirstSeats int64 `json:"first_seats"`
 		Web        []*struct {
 			Term                     string  `json:"term"`
@@ -232,7 +247,7 @@ func (self *sidecarTeamBillingAnswer) billing() *sidecarTeamBilling {
 	if self.Team == nil {
 		return nil
 	}
-	billing := &sidecarTeamBilling{team: *self.Team, paymentDue: self.PaymentDue, notForSale: self.NotForSale, move: self.Move}
+	billing := &sidecarTeamBilling{team: *self.Team, paymentDue: self.PaymentDue, notForSale: self.NotForSale, move: self.Move, seatStorageByteCount: max(0, self.SeatStorageByteCount)}
 	for _, row := range self.Subscriptions {
 		if row != nil {
 			billing.subscriptions = append(billing.subscriptions, sidecarTeamSubscription{
@@ -244,6 +259,7 @@ func (self *sidecarTeamBillingAnswer) billing() *sidecarTeamBilling {
 	if seats := self.Seats; seats != nil {
 		billing.seats = &sidecarTeamPlanSeats{
 			paid: seats.Paid, used: seats.Used, waiting: seats.Waiting, next: seats.Next, least: seats.Least, most: seats.Most, fixed: seats.Fixed,
+			storageByteCount: max(0, seats.StorageBytes),
 		}
 		for _, member := range seats.WaitingMembers {
 			if member != nil {
