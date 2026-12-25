@@ -138,6 +138,15 @@ func TestSidecarWaitingOverUrTakesTheCodeOnce(t *testing.T) {
 		})
 		return posted
 	})
+	// where the log took it and it lacks a signature, the page names no time
+	ur.locked(func() {
+		ur.replies[sidecar.DaemonMethodNetworkWaiting] = &sidecar.DaemonNetworkWaitingReply{
+			State: string(sidecar.SidecarWaitWaiting), Activator: string(sidecar.SidecarWaitActivatorServer),
+			Recovery: &sidecar.DaemonWaitingRecovery{Phase: string(sidecar.SidecarRecoveryPending), Proposal: true, ActivatesAfterMs: 1_800_000_000_000, NeedsSignature: true},
+		}
+	})
+	snapshot = testWaitingUntil(t, view, "a signature", func(snapshot *SidecarWaitingSnapshot) bool { return snapshot.CodeId == SidecarWaitingCodeSignature })
+	connect.AssertEqual(t, snapshot.CodeAtMillis, int64(0))
 	recovered := 0
 	for _, request := range ur.seen() {
 		if request.Method == sidecar.DaemonMethodRecoveryRecover {

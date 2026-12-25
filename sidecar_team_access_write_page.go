@@ -67,7 +67,7 @@ func (self *sidecarTeamAccessPageSource) planOwnSessions(ctx context.Context, on
 	plan := &sidecarTeamRulesPlan{added: change.Added, removed: change.Removed}
 	if change.Save != nil {
 		plan.digest, plan.previewOnly = hex.EncodeToString(change.Save.Digest[:]), change.Save.PreviewOnly
-		plan.leftOut = sidecarTeamLeftOutOf(change.Save.LeftOut)
+		plan.leftOut, plan.pending = sidecarTeamLeftOutOf(change.Save.LeftOut), sidecarTeamLeftOutOf(change.Save.Pending)
 	}
 	return plan, nil
 }
@@ -85,7 +85,7 @@ func (self *sidecarTeamAccessPageSource) saveOwnSessions(ctx context.Context, on
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
 	defer cancel()
 	_, err = core.SaveAclAttach(ctx, on, [sha256.Size]byte(planned), sidecar.SidecarActConfirmed)
-	return sidecarTeamPageError(err, sidecarTeamRulesError)
+	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
 }
 
 // See sidecarTeamRulesWriter.
@@ -120,7 +120,7 @@ func (self *sidecarTeamAccessPageSource) saveRules(ctx context.Context, edits []
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
 	defer cancel()
 	_, err = core.SaveAclPolicyEdits(ctx, editing, digest, sidecar.SidecarActConfirmed)
-	return sidecarTeamPageError(err, sidecarTeamRulesError)
+	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
 }
 
 // See sidecarTeamRulesWriter.

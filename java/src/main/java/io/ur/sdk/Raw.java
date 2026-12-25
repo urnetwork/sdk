@@ -2493,7 +2493,6 @@ public interface Raw extends Library {
   void urnet_sidecar_attached_runs_view_controller_open_run(long a0, String a1);
   void urnet_sidecar_attached_runs_view_controller_resend(long a0, long a1);
   void urnet_sidecar_attached_runs_view_controller_retry(long a0);
-  void urnet_sidecar_attached_runs_view_controller_retry_disclosure(long a0);
   void urnet_sidecar_attached_runs_view_controller_search(long a0, String a1, String a2);
   void urnet_sidecar_attached_runs_view_controller_search_sessions(long a0, String a1);
   void urnet_sidecar_attached_runs_view_controller_send(long a0, String a1, String a2, String a3, String a4, String a5);
@@ -2503,7 +2502,6 @@ public interface Raw extends Library {
   void urnet_sidecar_attached_runs_view_controller_stop(long a0);
   void urnet_sidecar_attached_runs_view_controller_stop_run(long a0, String a1);
   void urnet_sidecar_attached_runs_view_controller_switch_to(long a0, String a1, String a2);
-  void urnet_sidecar_attached_runs_view_controller_understand(long a0, long a1);
   Pointer urnet_sidecar_auto_approval_settings_review_get_settings_json(long a0);
   Pointer urnet_sidecar_auto_approvals_history(long a0, PointerByReference a1);
   byte urnet_sidecar_auto_approvals_set_settings(long a0, String a1, PointerByReference a2);
@@ -2738,7 +2736,6 @@ public interface Raw extends Library {
   void urnet_sidecar_compute_plans_view_controller_choose_enclave(long a0, String a1);
   void urnet_sidecar_compute_plans_view_controller_choose_seller(long a0, String a1);
   void urnet_sidecar_compute_plans_view_controller_close(long a0);
-  void urnet_sidecar_compute_plans_view_controller_disclosure_shown(long a0, String a1, long a2);
   void urnet_sidecar_compute_plans_view_controller_dismiss(long a0);
   Pointer urnet_sidecar_compute_plans_view_controller_get_snapshot(long a0);
   Pointer urnet_sidecar_compute_plans_view_controller_get_snapshot_since(long a0, long a1);
@@ -3600,7 +3597,6 @@ public interface Raw extends Library {
   void urnet_sidecar_model_picker_view_controller_set_query(long a0, String a1);
   void urnet_sidecar_model_picker_view_controller_set_show_all(long a0, byte a1);
   void urnet_sidecar_model_picker_view_controller_set_task(long a0, String a1);
-  void urnet_sidecar_model_picker_view_controller_set_tee_only(long a0, byte a1);
   void urnet_sidecar_model_picker_view_controller_start(long a0);
   void urnet_sidecar_model_picker_view_controller_stop(long a0);
   void urnet_sidecar_model_picker_view_controller_toggle_detail(long a0, String a1);
@@ -3646,7 +3642,6 @@ public interface Raw extends Library {
   void urnet_sidecar_model_settings_view_controller_set_default(long a0, String a1, String a2);
   void urnet_sidecar_model_settings_view_controller_set_residency_place(long a0, String a1, byte a2);
   void urnet_sidecar_model_settings_view_controller_set_residency_rule(long a0, String a1);
-  void urnet_sidecar_model_settings_view_controller_set_tee_only(long a0, byte a1);
   void urnet_sidecar_model_settings_view_controller_start(long a0);
   void urnet_sidecar_model_settings_view_controller_stop(long a0);
   void urnet_sidecar_model_tiers_view_controller_accept(long a0, long a1);

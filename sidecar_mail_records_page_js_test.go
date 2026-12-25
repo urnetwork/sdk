@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -18,6 +19,8 @@ type testPageDns struct {
 	answers map[string]testPageDnsAnswer
 	asked   []string
 	bodies  map[string]string
+	// until when each was waited for
+	deadlines map[string]time.Time
 }
 
 type testPageDnsAnswer struct {
@@ -29,6 +32,7 @@ type testPageDnsAnswer struct {
 func (self *testPageDns) Ask(ctx context.Context, name string, body []byte) (int, []byte, error) {
 	self.asked = append(self.asked, name)
 	self.bodies[name] = string(body)
+	self.deadlines[name], _ = ctx.Deadline()
 	answer := self.answers[name]
 	return answer.status, []byte(answer.body), answer.err
 }
@@ -50,7 +54,7 @@ func newTestPageDns(t *testing.T, networkId sidecar.Id, change func(zone *sideca
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := &testPageDns{bodies: map[string]string{}, answers: map[string]testPageDnsAnswer{
+	page := &testPageDns{bodies: map[string]string{}, deadlines: map[string]time.Time{}, answers: map[string]testPageDnsAnswer{
 		sidecarPageNetworkDns:              {status: 200, body: string(encoded)},
 		sidecarPageNetworkDnsCustomHostAdd: {status: 200, body: strings.ReplaceAll(testPageDnsAdded, "@", sidecar.DnsCustomHostWeakDisclosure)},
 	}}
@@ -106,11 +110,40 @@ func TestSidecarPageAllowsTheMailHostThatWasRead(t *testing.T) {
 			t.Errorf("%s: %v, and it may have been made", name, err)
 		}
 	}
-	dns, page = newTestPageDns(t, networkId, same)
-	page.answers[sidecarPageNetworkDnsCustomHostAdd] = testPageDnsAnswer{status: 403}
+	for body, code := range map[string]string{
+		"":                                     SidecarMailErrorRecordsRole,
+		"null":                                 SidecarMailErrorRecordsRole,
+		`{"error":"another","code":"another"}`: SidecarMailErrorRecordsRole,
+		`{"error":"Sign in again to do this.","code":"sign_in_again"}`: SidecarTeamErrorSignInAgain,
+	} {
+		dns, page := newTestPageDns(t, networkId, same)
+		page.answers[sidecarPageNetworkDnsCustomHostAdd] = testPageDnsAnswer{status: 403, body: body}
+		var refusal *sidecarMailRefusal
+		if _, err := dns.allow(t.Context(), "example.org", host); !errors.As(err, &refusal) || refusal.unknown || refusal.code != code {
+			t.Errorf("refused with %q: %v", body, err)
+		}
+	}
+}
+
+// A change waits until the person signed in again, which the page may ask of them, and a
+// read does not. A sign-in that ended asks the same of them.
+func TestSidecarPageWaitsForASignInBeforeAChange(t *testing.T) {
+	dns, page := newTestPageDns(t, sidecar.NewId(), func(zone *sidecarTeamMailZone) {})
+	page.answers[sidecarPageNetworkDnsConnect] = testPageDnsAnswer{status: 401}
+	start := time.Now()
+	if _, err := dns.binding(t.Context(), "example.org"); err != nil {
+		t.Fatal(err)
+	}
 	var refusal *sidecarMailRefusal
-	if _, err := dns.allow(t.Context(), "example.org", host); !errors.As(err, &refusal) || refusal.unknown || refusal.code != SidecarMailErrorRecordsRole {
-		t.Errorf("a member who may not: %v", err)
+	if _, err := dns.change(t.Context(), sidecarPageNetworkDnsConnect, "example.org", []string{"mx"}, map[string]any{"domain": "example.org"}); !errors.As(err, &refusal) ||
+		refusal.unknown || refusal.code != SidecarTeamErrorSignInAgain {
+		t.Errorf("without a sign-in: %v", err)
+	}
+	if wait := page.deadlines[sidecarPageNetworkDns].Sub(start); wait <= 0 || time.Minute < wait {
+		t.Errorf("a read is waited for %s", wait)
+	}
+	if wait := page.deadlines[sidecarPageNetworkDnsConnect].Sub(start); wait < 5*time.Minute || time.Hour < wait {
+		t.Errorf("a change is waited for %s", wait)
 	}
 }
 

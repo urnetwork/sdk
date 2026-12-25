@@ -281,6 +281,17 @@ func TestSidecarStorageMoveCounts(t *testing.T) {
 	connect.AssertEqual(t, now.rows[0].KindId, "general")
 }
 
+// The core stops a move while its files move, and not while a device changes over.
+func TestSidecarStorageMoveCanPauseWhileItsFilesMove(t *testing.T) {
+	for phaseId, canPause := range map[string]bool{
+		SidecarStorageMovePhaseNone: true, SidecarStorageMovePhaseWait: true, SidecarStorageMovePhaseFiles: true,
+		SidecarStorageMovePhaseSwitch: false, SidecarStorageMovePhaseTogether: false,
+	} {
+		now := newSidecarMoveReading(&sidecarMovesReading{}, testMigration("running", func(migration *SidecarMigration) { migration.Phase = phaseId }))
+		connect.AssertEqual(t, []any{phaseId, now.move.StepId, now.move.CanPause}, []any{phaseId, SidecarStorageMoveStepMoving, canPause})
+	}
+}
+
 // Start says yes to the plan that was shown, once, and to a place it offers.
 func TestSidecarStorageMoveStarts(t *testing.T) {
 	nasId := NewId()

@@ -73,8 +73,11 @@ const (
 	SidecarWaitingCodeCounts = "counts"
 	// as counts, by the device that keeps the network's storage, while its app is open. It has to be by the day of CodeUntilMillis
 	SidecarWaitingCodeCountsByHolder = "counts_by_holder"
-	// it was taken, and an admin has to approve the device too
+	// it was taken, and one admin has to approve the device too
 	SidecarWaitingCodeAdmin = "admin"
+	// an Owner's or an Admin's, which isn't enough by itself, or no longer: an admin or another Owner has to sign before the
+	// device gets in. Once one did, it counts. The page names no time until then
+	SidecarWaitingCodeSignature = "signature"
 	// the device is in: enter the code once more to finish
 	SidecarWaitingCodeAgain = "again"
 	// another device stopped it
@@ -445,7 +448,9 @@ func (self *sidecarWaitingState) codeId() string {
 		return SidecarWaitingCodeExpired
 	case recovery.Ended != sidecar.SidecarRecoveryEndNone:
 		return SidecarWaitingCodeEnded
-	case recovery.ProposalKind == bridge.ProposalKind_PROPOSAL_KIND_RECOVERY_SCOPED, recovery.Proposal && admission != nil && admission.CodeNeeded:
+	case recovery.NeedsSignature:
+		return SidecarWaitingCodeSignature
+	case recovery.ProposalKind == bridge.ProposalKind_PROPOSAL_KIND_RECOVERY_SCOPED:
 		return SidecarWaitingCodeAdmin
 	case recovery.ActivatesAfter.IsZero():
 		return SidecarWaitingCodeSent

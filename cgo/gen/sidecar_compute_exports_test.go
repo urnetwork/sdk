@@ -9,7 +9,7 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 	controllers := map[string][]string{
 		"ComputePlans": {
 			"OpenEnclave", "SetEnclaveName", "SetEnclaveShape", "ChooseSeller", "SetReserve", "ChooseEnclave",
-			"SearchSellers", "MoreSellers", "SavedState", "RestoreState", "DisclosureShown", "GetSnapshot",
+			"SearchSellers", "MoreSellers", "SavedState", "RestoreState", "GetSnapshot",
 			"GetSnapshotSince", "AddListener", "SetBuild", "SetGuest", "SetProStore", "SetProRenewal", "Open", "OpenPlan", "OpenRequest", "Choose",
 			"SetCredits", "SetMethod", "Dismiss", "Refresh", "Proceed", "PayAgain", "StoreProduct", "StoreSubscription",
 			"ReportPurchase", "TakeHandoff", "HandoffDone", "SetSuggestion", "AdvanceSuggestion",

@@ -2492,7 +2492,6 @@ module URnetwork
       attach_function :urnet_sidecar_attached_runs_view_controller_open_run, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_attached_runs_view_controller_resend, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_attached_runs_view_controller_retry, [:uint64], :void, blocking: true
-      attach_function :urnet_sidecar_attached_runs_view_controller_retry_disclosure, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_attached_runs_view_controller_search, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_attached_runs_view_controller_search_sessions, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_attached_runs_view_controller_send, [:uint64, :string, :string, :string, :string, :string], :void, blocking: true
@@ -2502,7 +2501,6 @@ module URnetwork
       attach_function :urnet_sidecar_attached_runs_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_attached_runs_view_controller_stop_run, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_attached_runs_view_controller_switch_to, [:uint64, :string, :string], :void, blocking: true
-      attach_function :urnet_sidecar_attached_runs_view_controller_understand, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_auto_approval_settings_review_get_settings_json, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_auto_approvals_history, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_auto_approvals_set_settings, [:uint64, :string, :pointer], :bool, blocking: true
@@ -2737,7 +2735,6 @@ module URnetwork
       attach_function :urnet_sidecar_compute_plans_view_controller_choose_enclave, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_choose_seller, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_close, [:uint64], :void, blocking: true
-      attach_function :urnet_sidecar_compute_plans_view_controller_disclosure_shown, [:uint64, :string, :int64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_dismiss, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
@@ -3599,7 +3596,6 @@ module URnetwork
       attach_function :urnet_sidecar_model_picker_view_controller_set_query, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_model_picker_view_controller_set_show_all, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_model_picker_view_controller_set_task, [:uint64, :string], :void, blocking: true
-      attach_function :urnet_sidecar_model_picker_view_controller_set_tee_only, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_model_picker_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_model_picker_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_model_picker_view_controller_toggle_detail, [:uint64, :string], :void, blocking: true
@@ -3645,7 +3641,6 @@ module URnetwork
       attach_function :urnet_sidecar_model_settings_view_controller_set_default, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_set_residency_place, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_set_residency_rule, [:uint64, :string], :void, blocking: true
-      attach_function :urnet_sidecar_model_settings_view_controller_set_tee_only, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_model_tiers_view_controller_accept, [:uint64, :int64], :void, blocking: true
