@@ -18,7 +18,7 @@
 //	                      team's rules under it does (rules), and the digest SaveOwnRole takes back. A range is a prefix
 //	                      of the block or a size alone, /24 to /20, and a role made without one takes a free /24. The
 //	                      plan's address_moves reads "ready" where this change turns address moves on, which the person
-//	                      confirms with it, and is left out where addresses do not move and it takes the last role away.
+//	                      confirms with it, and is left out where it takes the last role away and turns nothing on.
 //	                      Refused in words for the person for each rule it breaks
 //	SaveOwnRole(json)     the same change with the plan's digest, the person having confirmed what the plan showed.
 //	                      Refused, to be planned again, once the team's rules, roles or addresses changed since
@@ -26,7 +26,8 @@
 // The people of the team's rules are named to the signing device by their members, whom this reads from the server's
 // member list (Owners and Admins read it); that device holds each to the verified log. The server says which member an
 // email is, so an app shows the plan's rules.resolutions, each new or changed one with its member, before the person
-// confirms: a signature under an email alone would let the server choose who is in the role.
+// confirms: a signature under an email alone would let the server choose who is in the role. A plan without them, as a
+// signing device whose ur is an older one answers, is refused.
 
 package sdk
 
@@ -46,6 +47,9 @@ const (
 	sidecarControlMethodAdminRolesPlan = "admin.roles.plan"
 	sidecarControlMethodAdminRolesSave = "admin.roles.save"
 )
+
+// A plan that leaves out what its save signs, as ur admin roles refuses one too.
+var errSidecarTeamOwnRolePlan = errors.New("the device that signs does not show the whole change: update ur there and try again")
 
 // The member device's side of a team's own roles.
 type sidecarTeamOwnRoleCore interface {
@@ -220,6 +224,11 @@ func (self *SidecarTeam) planOwnRole(ctx context.Context, request *sidecar.TeamR
 		if plan, err = self.core.planOwnRole(ctx, request); err == nil && 0 < len(plan.NeedMembers) {
 			err = errors.New("the signing device still asks for the members it was given")
 		}
+	}
+	if err == nil && (plan.Digest == "" || plan.Rules == nil) {
+		// a daemon of an older release counts the rules alone: the person would sign the members the server names for the
+		// emails without seeing them
+		err = errSidecarTeamOwnRolePlan
 	}
 	if err != nil {
 		return nil, self.coreRefusal(err)
