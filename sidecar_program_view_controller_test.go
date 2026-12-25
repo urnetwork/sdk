@@ -299,24 +299,30 @@ func (self *testProgramApp) settle() *SidecarProgramSnapshot {
 // A link is told of an audience that this version knows, now and as it was made, or
 // of none: no app then says who can open it, or offers to change that.
 func TestProgramPageNamesNoAudienceItDoesNotKnow(t *testing.T) {
-	for _, c := range []struct{ audience, now, wantAudience, wantNow string }{
-		{"anyone", "team", "anyone", "team"},
-		{"team", "team", "team", "team"},
-		{"anyone", "", "anyone", ""},
-		{"partners", "partners", "", ""},
-		{"partners", "team", "", ""},
-		{"anyone", "partners", "", ""},
-		{"", "team", "", ""},
+	for _, c := range []struct{ audience, now, state, wantAudience, wantNow string }{
+		{"anyone", "team", "", "anyone", "team"},
+		{"team", "team", "", "team", "team"},
+		{"anyone", "", "", "anyone", ""},
+		{"partners", "partners", "", "", ""},
+		{"partners", "team", "", "", ""},
+		{"anyone", "partners", "", "", ""},
+		{"", "team", "", "", ""},
+		// a share that is off lets nobody in
+		{"anyone", "anyone", sidecar.ProgramStateOffUnchecked, "anyone", ""},
+		{"team", "team", "a later state", "team", ""},
 	} {
 		page := testProgramPage()
 		page["shares"] = []any{map[string]any{"program_id": testProgramId(1), "share_id": "s1", "host": "studio", "audience": c.audience, "audience_now": c.now}}
+		if c.state != "" {
+			page["shares"].([]any)[0].(map[string]any)["state"] = c.state
+		}
 		encoded, err := json.Marshal(page)
 		if err != nil {
 			t.Fatal(err)
 		}
 		links := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Links
 		if links.Len() != 1 || links.Get(0).Audience != c.wantAudience || links.Get(0).AudienceNow != c.wantNow {
-			t.Errorf("%q, now %q: %+v", c.audience, c.now, links.getAll())
+			t.Errorf("%q, now %q, state %q: %+v", c.audience, c.now, c.state, links.getAll())
 		}
 	}
 }
@@ -483,6 +489,7 @@ func TestProgramPageSaysThatItsScheduleDoesNotStartHere(t *testing.T) {
 		{name: "not said", runner: testProgramId(30), state: "active", notStarting: true},
 		{name: "paused here", runner: testProgramId(30), state: "paused", hosted: false, notStarting: true},
 		{name: "off", runner: testProgramId(30), state: "off", hosted: false, hasRun: true},
+		{name: "off since a removed device set it", runner: testProgramId(30), state: sidecar.ProgramStateOffUnchecked, hosted: false, hasRun: true},
 		{name: "another device's", runner: testProgramId(31), state: "active", hosted: false, hasRun: true},
 	} {
 		page := testProgramPage()
