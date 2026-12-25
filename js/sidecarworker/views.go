@@ -173,15 +173,15 @@ func errorReply(err error) *Reply {
 
 // err's code. Its text goes nowhere.
 func codeOf(err error) string {
+	// a store too slow for a request's own time ends it with a cancel that nobody asked for; what an error beside it says
+	// of a statement that did not check still comes first
+	unanswered := errors.Is(err, sidecar.ErrEvsReplyCut) || errors.Is(err, sidecar.ErrEvsReplyLate)
 	switch {
 	case errors.Is(err, ErrTlsGroupWeak):
 		return CodeUpdateBrowser
 	case errors.Is(err, ErrTlsGroupUnread):
 		return CodeUnavailable
-	case errors.Is(err, sidecar.ErrEvsReplyCut), errors.Is(err, sidecar.ErrEvsReplyLate):
-		// before the next: a store too slow for the request's own time ends it with a cancel that nobody asked for
-		return CodeUnavailable
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case !unanswered && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)):
 		return CodeCancelled
 	case errors.Is(err, errWorkerTooLarge):
 		return CodeTooLarge
@@ -205,7 +205,7 @@ func codeOf(err error) string {
 		return CodeUnverified
 	case errors.Is(err, sidecar.ErrEvsFormatUnsupported):
 		return CodeUnsupported
-	case errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
+	case unanswered, errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReceiptGate), errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, sidecar.ErrDirectoryCardsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReadStale):
 		return CodeUnavailable

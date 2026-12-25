@@ -201,13 +201,12 @@ func pageStorageReply(id string, code string, view any) []byte {
 
 // What the page is told of err.
 func pageStorageCode(err error) string {
+	// a store too slow for a request's own time ends it with a cancel that nobody asked for
+	unanswered := errors.Is(err, sidecar.ErrEvsReplyCut) || errors.Is(err, sidecar.ErrEvsReplyLate)
 	switch {
 	case errors.Is(err, errPageFolderEnded):
 		return sidecarworker.CodeCancelled
-	case errors.Is(err, sidecar.ErrEvsReplyCut), errors.Is(err, sidecar.ErrEvsReplyLate):
-		// a store too slow for a request's own time ends it with a cancel that nobody asked for
-		return sidecarworker.CodeUnavailable
-	case errors.Is(err, context.Canceled):
+	case !unanswered && errors.Is(err, context.Canceled):
 		return sidecarworker.CodeCancelled
 	case errors.Is(err, errPagePickedFiles):
 		return sidecar.StorageRefusalExportInvalid
@@ -220,6 +219,9 @@ func pageStorageCode(err error) string {
 	}
 	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
 		return refusal.Code
+	}
+	if unanswered {
+		return sidecarworker.CodeUnavailable
 	}
 	return sidecarworker.CodeFailed
 }

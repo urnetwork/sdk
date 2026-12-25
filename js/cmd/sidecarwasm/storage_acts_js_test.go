@@ -233,6 +233,7 @@ func TestPageStorageTellsASlowStoreFromACancel(t *testing.T) {
 		{err: errPageFolderEnded, code: sidecarworker.CodeCancelled},
 		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyCut, context.Canceled), code: sidecarworker.CodeUnavailable},
 		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyLate, context.Canceled), code: sidecarworker.CodeUnavailable},
+		{err: errors.Join(sidecar.ErrEvsReplyCut, sidecar.ErrStorageJoinMismatch), code: sidecar.StorageRefusalPairMismatch},
 	} {
 		if code := pageStorageCode(c.err); code != c.code {
 			t.Errorf("%v is told as %s, not %s", c.err, code, c.code)
