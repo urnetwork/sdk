@@ -130,6 +130,7 @@ type AppSplitViewController struct {
 	stateLock     sync.Mutex
 	capabilities  *SplitTunnelCapabilities
 	overrides     *BlockActionOverrideList
+	overridesRead openingRead
 	installedApps []*SplitInstalledApp
 	// the platform has listed its installed apps (SetInstalledApps)
 	installedListed bool
@@ -151,7 +152,7 @@ func newAppSplitViewController(ctx context.Context, store splitRuleStore) *AppSp
 		listeners:    connect.NewCallbackList[AppSplitListener](),
 	}
 	vc.overridesSub = store.AddBlockActionOverridesChangeListener(vc)
-	vc.BlockActionOverridesChanged(store.GetBlockActionOverrides())
+	vc.setOverrides(store.GetBlockActionOverrides(), false)
 	return vc
 }
 
@@ -203,7 +204,15 @@ func (self *AppSplitViewController) SetInstalledApps(apps *SplitInstalledAppList
 
 // BlockActionOverridesChangeListener
 func (self *AppSplitViewController) BlockActionOverridesChanged(overrides *BlockActionOverrideList) {
+	self.setOverrides(overrides, true)
+}
+
+// Takes the rules, from the listener or from the opening read.
+func (self *AppSplitViewController) setOverrides(overrides *BlockActionOverrideList, heard bool) {
 	self.update(func() {
+		if !self.overridesRead.applies(heard) {
+			return
+		}
 		owned := NewBlockActionOverrideList()
 		if overrides != nil {
 			owned.addAll(overrides.getAll()...)
