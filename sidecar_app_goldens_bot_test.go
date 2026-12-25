@@ -680,7 +680,7 @@ func TestAppModelsGoldens(t *testing.T) {
 	none := testModelsListing()
 	none.Recommended = ""
 	settings := &sidecar.InferModelsSettings{
-		Default: "chutes-qwen3.8-27b-tee-high", Allow: []string{"chutes-*", "local-*"}, TeeOnly: true, SignInMail: "withhold",
+		Default: "chutes-qwen3.8-27b-tee-high", Allow: []string{"chutes-*", "local-*"}, SignInMail: "withhold",
 		Tiers:   []sidecar.ModelTier{sidecar.ModelTierEnterprise, sidecar.ModelTierLight},
 		Harness: map[string]map[string]string{"pi": {"fast": "local-gemma-4-e2b-off", "smart": "chutes-qwen3.8-27b-tee-high"}},
 		Agents:  map[string]string{"planner": "chutes-qwen3.8-27b-tee-high"},
