@@ -76,11 +76,7 @@ func (self *SidecarHarness) setPreferences(request *sidecar.HarnessInstructionsS
 // the app's other calls go on meanwhile on the shared one, and is bounded by that wait and CallTimeout together: a
 // daemon that answers nothing holds the person's save no longer.
 func sidecarSaveApart(ctx context.Context, remote sidecarBackend, method string, params any) error {
-	callTimeout := defaultSidecarRemoteSettings().CallTimeout
-	if backend, ok := remote.(*sidecarRemoteBackend); ok {
-		callTimeout = backend.settings.CallTimeout
-	}
-	saveCtx, cancel := context.WithTimeout(ctx, sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout+callTimeout)
+	saveCtx, cancel := context.WithTimeout(ctx, sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout+sidecarCallTimeoutOf(remote))
 	defer cancel()
 	return sidecarCallApart(saveCtx, remote, method, params, true, &json.RawMessage{})
 }

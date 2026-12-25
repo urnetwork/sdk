@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -28,6 +29,12 @@ type testManagedHarness struct {
 	// what the managed agent still asks, and the answers it was sent
 	questions []*sidecar.HarnessQuestionRequest
 	answers   []*sidecar.HarnessQuestionResponse
+	// the events the view reads next, what it is told while the host is dialed again, the answers to dialogs that reached
+	// the host, and a word for each time the view asked for events, dropped where one still waits to be heard
+	events  []json.RawMessage
+	away    error
+	dialogs []string
+	polled  chan struct{}
 	// the host dropped events the view was never shown, said once
 	gap bool
 }
@@ -98,12 +105,29 @@ func (self *testManagedHarness) call(ctx context.Context, method string, params 
 			self.questions = slices.DeleteFunc(self.questions, func(asked *sidecar.HarnessQuestionRequest) bool { return asked.Id == question.Response.Id })
 		}
 		response.Questions = self.questions
+	case "respond_ui":
+		var answer sidecar.HarnessUiResponse
+		if p.View == "" || json.Unmarshal(p.Body, &answer) != nil || answer.Value == nil {
+			self.wrong = true
+			return sidecar.ErrHarnessRpcRefused
+		}
+		if self.away != nil {
+			return self.away
+		}
+		self.dialogs = append(self.dialogs, answer.Id+" "+*answer.Value)
 	case "unmanage", "watch", "events":
 		if p.View == "" {
 			self.wrong = true
 			return sidecar.ErrHarnessRpcRefused
 		}
 		if p.Operation == "events" {
+			select {
+			case self.polled <- struct{}{}:
+			default:
+			}
+			if response.Reconnecting = self.away != nil; !response.Reconnecting {
+				response.Events, self.events = self.events, nil
+			}
 			response.Gap, self.gap = self.gap, false
 		}
 	default:
@@ -287,6 +311,69 @@ func TestSidecarHarnessManagementQuestions(t *testing.T) {
 	defer backend.lock.Unlock()
 	if backend.wrong || len(backend.answers) != 1 || backend.answers[0].Id != asked.Id || !slices.Equal(backend.answers[0].Answers[0].Choices, []int{1}) {
 		t.Fatalf("the agent got %+v, fallback=%v", backend.answers, backend.wrong)
+	}
+}
+
+// A dialog of a managed agent outlives the link it came over: an answer that was not sent leaves it open, and the one
+// that reaches the host is the only one. It ends with its view.
+func TestSidecarHarnessManagementDialogOutlivesItsLink(t *testing.T) {
+	for _, away := range []error{sidecar.ErrHarnessRemoteReconnecting, &sidecarControlError{Code: 1, Message: sidecar.ErrHarnessRemoteReconnecting.Error()}} {
+		backend := &testManagedHarness{row: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String(), polled: make(chan struct{}, 1)}
+		view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
+		view.settings.WorkEventInterval = time.Millisecond
+		const target = "enclave:studio"
+		// returns once the view took the events and the state it was given: it asked for them, and then for the next
+		read := func(away error, dialogs ...string) {
+			t.Helper()
+			backend.lock.Lock()
+			for i, id := range dialogs {
+				event := sidecar.NewHarnessUiRequestEvent(&sidecar.HarnessUiRequest{Id: id, Method: sidecar.HarnessUiSelect, Title: "Remote model failure", Options: []string{sidecar.HarnessFailureRetry}})
+				event.Agent, event.Enclave, event.Seq = backend.row.Id.String(), target, uint64(i+1)
+				raw, err := event.Json()
+				if err != nil {
+					t.Error(err)
+				}
+				backend.events = append(backend.events, raw)
+			}
+			backend.away = away
+			select {
+			case <-backend.polled:
+			default:
+			}
+			backend.lock.Unlock()
+			for range 2 {
+				select {
+				case <-backend.polled:
+				case <-time.After(time.Minute):
+					t.Fatal("the view stopped reading its events")
+				}
+			}
+		}
+		retry := `{"value":"` + sidecar.HarnessFailureRetry + `"}`
+		if err := errors.Join(view.Manage(target), view.Watch(target, `{}`)); err != nil {
+			t.Fatal(err)
+		}
+		read(nil, "first", "second")
+		read(away)
+		if err := view.RespondUi("first", retry); !errors.Is(err, away) {
+			t.Fatalf("an answer while the host is away: %v", err)
+		}
+		read(nil)
+		if err := view.RespondUi("first", retry); err != nil {
+			t.Fatalf("an answer once the host is back: %v", err)
+		}
+		if err := view.RespondUi("first", retry); !errors.Is(err, errSidecarHarnessRequest) {
+			t.Fatalf("a second answer: %v", err)
+		}
+		view.Unmanage(target)
+		if err := view.RespondUi("second", retry); !errors.Is(err, errSidecarHarnessRequest) {
+			t.Fatalf("an answer after the view ended: %v", err)
+		}
+		backend.lock.Lock()
+		if backend.wrong || !slices.Equal(backend.dialogs, []string{"first " + sidecar.HarnessFailureRetry}) {
+			t.Fatalf("the host was answered %q, fallback=%v", backend.dialogs, backend.wrong)
+		}
+		backend.lock.Unlock()
 	}
 }
 
