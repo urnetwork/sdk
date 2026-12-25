@@ -51,6 +51,11 @@ type sidecarHostClass struct {
 	appHostStorage bool
 	// the island rides the phone's OS backup unless the person turns it off (Storage.OsBackup; SetBackup)
 	osBackup bool
+	// what the proof of the member's own mail to addresses outside URnetwork takes while it is made (sidecar_smtp_prover.go):
+	// at most this many threads, one processor fewer than there are, and this much memory for what it would else work out
+	// again. It comes on top of the budget, for some seconds a mail
+	proofWorkerMaxCount     int
+	proofRowMemoryByteCount int64
 }
 
 // How one host class's search keeps the index (§18.4's Search block, D-SDK-21, D-SDK-25), which applySidecarSearchHost
@@ -108,6 +113,9 @@ func defaultSidecarHostClassSettings() *sidecarHostClassSettings {
 			search:                phoneSearch(),
 			appHostStorage:        true,
 			osBackup:              true,
+			// what keeps the largest part of a mail of 100 KB, about 2.1 million witness bits of 17.9 octets
+			proofWorkerMaxCount:     4,
+			proofRowMemoryByteCount: 40 * 1024 * 1024,
 		},
 		Android: &sidecarHostClass{
 			name:                  SidecarHostClassAndroid,
@@ -116,6 +124,9 @@ func defaultSidecarHostClassSettings() *sidecarHostClassSettings {
 			search:                phoneSearch(),
 			appHostStorage:        true,
 			osBackup:              true,
+			// what keeps the largest part of a mail of 100 KB, about 2.1 million witness bits of 17.9 octets
+			proofWorkerMaxCount:     4,
+			proofRowMemoryByteCount: 40 * 1024 * 1024,
 		},
 		Desktop: &sidecarHostClass{
 			name:                  SidecarHostClassDesktop,
@@ -128,6 +139,9 @@ func defaultSidecarHostClassSettings() *sidecarHostClassSettings {
 				DirectoryBuckets:      true,
 				SyncRoundCount:        1,
 			},
+			// the proof's own default, which keeps every part whole
+			proofWorkerMaxCount:     8,
+			proofRowMemoryByteCount: 192 * 1024 * 1024,
 		},
 	}
 }

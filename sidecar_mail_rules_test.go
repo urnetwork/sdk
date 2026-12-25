@@ -83,6 +83,23 @@ func TestBurnerHomeInANetworkOlderThanMailsRules(t *testing.T) {
 			t.Errorf("once they are on the home is %+v, rules %+v", now, now.Rules)
 		}
 
+		// an Owner or Admin turned mail off for everybody, which the home says; and while this device's receiver starts,
+		// from when mail comes in
+		box.do(func() {
+			box.book = testMailOffBook()
+			box.status = &sidecarDeskStatus{off: true, turnedOff: true, startsAtMillis: 9000, indexer: SidecarMailIndexerUnknown}
+		})
+		if now = home.act(home.Refresh); now.Body != SidecarBurnerHomeOff || !now.TurnedOff || now.StartsAtMillis != 0 {
+			t.Errorf("turned off for the network the home is %+v", now)
+		}
+		box.do(func() {
+			box.book = testMailFirstBook()
+			box.status = &sidecarDeskStatus{enabled: true, receiving: true, startsAtMillis: 9000, indexer: SidecarMailIndexerStanding}
+		})
+		if now = home.act(home.Refresh); now.Body != SidecarBurnerHomeMail || now.TurnedOff || now.StartsAtMillis != 9000 {
+			t.Errorf("while the receiver starts the home is %+v", now)
+		}
+
 		// with mail off they come before turning it on
 		box.do(func() {
 			box.book = testMailOffBook()

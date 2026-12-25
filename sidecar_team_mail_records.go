@@ -44,27 +44,6 @@ func (self *SidecarTeam) ChangePersonalMailDomain(expectedUserId, requestJson st
 	return self.changeMailDomain(expectedUserId, requestJson, true)
 }
 
-// A Team credential cannot be substituted for an owner's personal sign-in or vice versa.
-func (self *SidecarTeam) mailDomainSession(expectedId string, personal bool) (*apiTeamMemberSession, *sidecarTeamCredential, *sidecarTeamRefusal) {
-	if !personal {
-		return self.memberSession(expectedId)
-	}
-	user, err := ParseId(expectedId)
-	if err != nil || user.id == [16]byte{} {
-		return nil, nil, sidecarTeamRequestRefusal("the owner needs a valid user id")
-	}
-	session, credential, refusal := self.boundNetworkSession()
-	if refusal != nil {
-		return nil, nil, refusal
-	}
-	claims, ok := unverifiedCredentialClaims(session.target.byJwt)
-	_, member := claims["member_id"]
-	if !ok || member || credential.userId == nil || credential.userId.Cmp(user) != 0 {
-		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the personal sign-in does not match the expected owner"}
-	}
-	return session, credential, nil
-}
-
 // Prepare only an explicit change to the captured identity's own domain.
 func (self *SidecarTeam) changeMailDomain(expectedId, requestJson string, personal bool) (string, error) {
 	return traceWithReturnError(func() (string, error) {

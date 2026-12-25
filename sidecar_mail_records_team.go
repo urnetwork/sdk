@@ -48,10 +48,7 @@ func (self *sidecarMailOwnerSource) askTeamMail(ctx context.Context, request any
 		return &sidecarMailRefusal{code: sidecarTeamCodeCredential}
 	}
 	credential := sidecarTeamCredentialOf(self.api.networkCredential())
-	team := self.owner.Team()
-	if team.currentApi() != self.api {
-		team.SetApi(self.api)
-	}
+	team := self.team()
 	requestJson, err := json.Marshal(request)
 	if err != nil {
 		return err
@@ -76,9 +73,41 @@ func (self *sidecarMailOwnerSource) askTeamMail(ctx context.Context, request any
 		return err
 	}
 	if !refusal.Ok {
-		return &sidecarMailRefusal{code: refusal.Code, unknown: refusal.Code == sidecarTeamCodeUnavailable || refusal.Code == sidecarTeamCodeError}
+		return sidecarMailRefusalOfTeam(refusal.Code)
 	}
 	return json.Unmarshal([]byte(answerJson), answer)
+}
+
+// See sidecarMailRecordsSource.
+func (self *sidecarMailOwnerSource) switchNetworkMail(ctx context.Context, on bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if self.api == nil {
+		return &sidecarMailRefusal{code: sidecarTeamCodeCredential}
+	}
+	credential := sidecarTeamCredentialOf(self.api.networkCredential())
+	if refusal := self.team().switchNetworkMail(ctx, credential, on); refusal != nil {
+		return sidecarMailRefusalOfTeam(refusal.Code)
+	}
+	if mail, err := self.mail(ctx); err == nil {
+		mail.Book().change()
+	}
+	return nil
+}
+
+// The Team that asks with this screen's own Api.
+func (self *sidecarMailOwnerSource) team() *SidecarTeam {
+	team := self.owner.Team()
+	if team.currentApi() != self.api {
+		team.SetApi(self.api)
+	}
+	return team
+}
+
+// A refusal that has no answer may have been done.
+func sidecarMailRefusalOfTeam(code string) *sidecarMailRefusal {
+	return &sidecarMailRefusal{code: code, unknown: code == sidecarTeamCodeUnavailable || code == sidecarTeamCodeError}
 }
 
 // Asks for the review of a mail host, or allows it. The Team refuses a preview

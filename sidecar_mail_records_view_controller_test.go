@@ -24,17 +24,19 @@ type testMailDomains struct {
 	mailErr error
 	// what another device left of turning it on
 	unfinished *sidecarDeskMailUnfinished
-	admin      bool
-	records    *sidecarDeskRecords
-	preview    *sidecarDeskRecords
-	host       *sidecarDeskMailHost
-	step       *sidecarDeskPolicyStep
-	stepErr    error
-	change     *sidecarDeskDomainChange
-	page       *sidecarDeskDomainChange
-	recordErr  error
-	writeErr   error
-	waiting    time.Duration
+	// an Owner or Admin turned it off for the whole network
+	turnedOff bool
+	admin     bool
+	records   *sidecarDeskRecords
+	preview   *sidecarDeskRecords
+	host      *sidecarDeskMailHost
+	step      *sidecarDeskPolicyStep
+	stepErr   error
+	change    *sidecarDeskDomainChange
+	page      *sidecarDeskDomainChange
+	recordErr error
+	writeErr  error
+	waiting   time.Duration
 	// what a preview of Fix answers, nil for none
 	previewErr error
 	// changes what a preview of the host answers after the first
@@ -133,7 +135,19 @@ func (self *testMailDomains) readOtherReceivers(ctx context.Context) (string, er
 func (self *testMailDomains) readNetworkMail(ctx context.Context) (*sidecarNetworkMail, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return &sidecarNetworkMail{state: self.mail, unfinished: self.unfinished}, self.mailErr
+	return &sidecarNetworkMail{state: self.mail, unfinished: self.unfinished, turnedOff: self.turnedOff}, self.mailErr
+}
+
+func (self *testMailDomains) switchNetworkMail(ctx context.Context, on bool) error {
+	what, mail := "off for all", SidecarNetworkMailOff
+	if on {
+		what, mail = "on again", SidecarNetworkMailOn
+	}
+	err := self.write(ctx, what)
+	if err == nil {
+		self.do(func() { self.mail, self.turnedOff = mail, !on })
+	}
+	return err
 }
 
 func (self *testMailDomains) turnOnNetworkMail(ctx context.Context, over string) error {
@@ -435,6 +449,106 @@ func TestMailStartsAgainInThePlaceOfWhatWasLeft(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Mail off for the whole network, and on again: an Owner's or Admin's alone, once a press, after they could read which
+// domains of their own it leaves. Everybody else reads that it is off, and has no button.
+func TestMailIsTurnedOffForTheWholeNetworkAndOnAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		left := testMailDomain("gone.example", "custom", "hidden")
+		left.departedMillis = 5
+		domains := newTestMailDomains(testMailDomain("sam.net.example", "label", "hidden"), testMailDomain("shop.example", "custom", "hidden"), left)
+		domains.status = sidecarDeskStatus{enabled: true, receiving: true}
+		domains.recordErr = &sidecarReadError{offline: true}
+		records := openTestMailRecords(ctx, domains, "")
+		check := func(what string, mail string, turnedOff bool, canTurnOff bool, canTurnOn bool, task string) *SidecarMailRecordsSnapshot {
+			t.Helper()
+			sidecarViewSettle()
+			now := records.GetSnapshot()
+			if now.MailState != mail || now.TurnedOff != turnedOff || now.CanTurnOff != canTurnOff || now.CanTurnOn != canTurnOn || now.Task.State != task {
+				t.Fatalf("%s: %+v, task %+v", what, now, now.Task)
+			}
+			return now
+		}
+		// what it would leave isn't known yet
+		check("the domains unread", SidecarNetworkMailOn, false, false, false, SidecarMailTaskNone)
+		domains.do(func() { domains.recordErr = nil })
+		records.Refresh()
+		if now := check("on", SidecarNetworkMailOn, false, true, false, SidecarMailTaskNone); now.OwnDomains.Len() != 1 || now.OwnDomains.Get(0) != "shop.example" {
+			t.Fatalf("its own domains: %+v", now.OwnDomains)
+		}
+
+		domains.do(func() { domains.writeErr = &sidecarMailRefusal{code: sidecarTeamCodeRole} })
+		records.TurnOffMail()
+		if now := check("refused", SidecarNetworkMailOn, false, true, false, SidecarMailTaskRefused); now.Task.ErrorId != sidecarTeamCodeRole || now.Act != SidecarMailRecordsActTurnOff {
+			t.Fatalf("the refusal: %+v", now.Task)
+		}
+		domains.checkWrites(t, "off for all")
+		domains.do(func() { domains.writeErr = nil })
+		records.TurnOffMail()
+		records.TurnOffMail()
+		if now := check("off", SidecarNetworkMailOff, true, false, true, SidecarMailTaskDone); now.OwnDomains.Len() != 1 {
+			t.Fatalf("its own domains once it is off: %+v", now.OwnDomains)
+		}
+		domains.checkWrites(t, "off for all")
+
+		// no device's own enable takes it back
+		records.TurnOnMail()
+		records.TurnOnMail()
+		check("on again", SidecarNetworkMailOn, false, true, false, SidecarMailTaskDone)
+		domains.checkWrites(t, "on again")
+
+		// one who may not reads why it is off
+		member := newTestMailDomains(testMailDomain("shop.example", "custom", "hidden"))
+		member.book.people = []*sidecarDeskPerson{{memberId: "01", role: "member", me: true}}
+		member.admin = false
+		records = openTestMailRecords(ctx, member, "")
+		check("a member's, on", SidecarNetworkMailOn, false, false, false, SidecarMailTaskNone)
+		member.do(func() { member.mail, member.turnedOff = SidecarNetworkMailOff, true })
+		records.TurnOffMail()
+		records.Refresh()
+		check("a member's, off", SidecarNetworkMailOff, true, false, false, SidecarMailTaskNone)
+		records.TurnOnMail()
+		check("a member's press", SidecarNetworkMailOff, true, false, false, SidecarMailTaskNone)
+		member.checkWrites(t)
+	})
+}
+
+// Turned off for the whole network after the person read that it never was on: their press is of another act.
+func TestMailTurnedOffMeanwhileIsNotTurnedOnUnread(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains()
+		domains.mail = SidecarNetworkMailOff
+		records := openTestMailRecords(ctx, domains, "")
+		domains.do(func() { domains.turnedOff = true })
+		records.TurnOnMail()
+		sidecarViewSettle()
+		if now := records.GetSnapshot(); now.Task.State != SidecarMailTaskRefused || now.Task.ErrorId != SidecarMailErrorRecordsChanged || !now.TurnedOff || !now.CanTurnOn {
+			t.Fatalf("it is %+v, task %+v", now, now.Task)
+		}
+		domains.checkWrites(t)
+		records.TurnOnMail()
+		sidecarViewSettle()
+		domains.checkWrites(t, "on again")
+	})
+}
+
+// While a device that was just allowed to receive waits for its key to be known, the switch says from when mail comes in.
+func TestMailRecordsSayWhenMailComesInHere(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains()
+		domains.status = sidecarDeskStatus{enabled: true, receiving: true, startsAtMillis: 7000}
+		records := openTestMailRecords(ctx, domains, "")
+		if now := records.GetSnapshot(); now.HereState != SidecarMailHereOn || now.StartsAtMillis != 7000 {
+			t.Fatalf("while it starts: %+v", now)
+		}
+		domains.do(func() { domains.status = sidecarDeskStatus{enabled: true, receiving: true, serving: true} })
+		records.Refresh()
+		sidecarViewSettle()
+		if now := records.GetSnapshot(); now.StartsAtMillis != 0 {
+			t.Fatalf("once it serves: %+v", now)
+		}
+	})
 }
 
 // The switch of this one device: what the person hears before and after, one write a press, and the network's mail on all

@@ -55,6 +55,12 @@ func (self *sidecarMailOwnerSource) readMailAdmin(ctx context.Context) (bool, er
 	return book.changesMail(), nil
 }
 
+// See sidecarMailRecordsSource. The page's Worker holds no sign-in of the person:
+// the page itself does it, with NetworkMail (sidecar_network_mail_page_js.go).
+func (self *sidecarMailOwnerSource) switchNetworkMail(ctx context.Context, on bool) error {
+	return &sidecarMailRefusal{code: sidecarMailCodeRefused}
+}
+
 // The requests that the page makes for a change of the mail of a domain of the
 // network that this device is enrolled in.
 type sidecarPageDns struct {

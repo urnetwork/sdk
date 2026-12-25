@@ -1535,6 +1535,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH "does_push"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH_AGAIN "does_push_again"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RAISE_BUDGET "does_raise_budget"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_OWNER "does_recover_owner"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_SIGNED "does_recover_signed"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_REPLACE_COMMITS "does_replace_commits"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULE "does_schedule"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULED "does_scheduled"
@@ -2964,6 +2966,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_MAIL_SEND_LINE_MAYBE_LARGE "maybe_large"
 #define URNET_SIDECAR_MAIL_SEND_LINE_SLOW "slow"
 #define URNET_SIDECAR_MAIL_SEND_LINE_TOO_LARGE "too_large"
+#define URNET_SIDECAR_MAIL_SEND_LINE_UPLOAD "upload"
 #define URNET_SIDECAR_MAIL_SIZE_BYTE "byte"
 #define URNET_SIDECAR_MAIL_SIZE_GIGABYTE "gigabyte"
 #define URNET_SIDECAR_MAIL_SIZE_KILOBYTE "kilobyte"
@@ -13757,6 +13760,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   can_save: boolean
  *   can_discard: boolean
  *   can_export: boolean
+ *   can_build_go_app: boolean
  *   can_search: boolean
  *   can_advance: boolean
  */
@@ -16227,6 +16231,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   signatures_needed?: number
  *   invite?: SidecarApprovalInvite | null
  *   refusal_id?: string
+ *   stop_by?: string
+ *   alone?: boolean
  *   claimed_device_name?: string
  *   claimed_member_email?: string
  *   claimed_member_mine?: boolean
@@ -16591,6 +16597,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   name: string
  *   short_name: string
  *   seen: string
+ *   tier_id: string
  *   hold_reason: string
  *   local_model: string
  *   stop_charged: boolean
@@ -18899,11 +18906,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* SidecarHumanInputField (json):
- *   Label: string
- *   Kind: string
- *   Saved: boolean
- *   CanUseForRun: boolean
- *   CanSave: boolean
+ *   label: string
+ *   kind: string
+ *   saved: boolean
+ *   can_use_for_run: boolean
+ *   can_save: boolean
  */
 
 /* SidecarHumanInputFieldList (json):
@@ -18911,28 +18918,28 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* SidecarHumanInputSnapshot (json):
- *   Version: number
- *   RequestId: string
- *   RequestVersion: number
- *   PendingCount: number
- *   Answer: string
- *   CanSubmit: boolean
- *   Agent: string
- *   Task: string
- *   Tool: string
- *   Call: string
- *   CallCharCount: number
- *   HiddenCount: number
- *   Tainted: boolean
- *   Destination: string
- *   DestinationFlag: string
- *   Provider: string
- *   Label: string
- *   Egress: string
- *   NotAfterMs: number
- *   Fields: SidecarHumanInputFieldList | null
- *   EndedReason: string
- *   EndedPresenceId: string
+ *   version: number
+ *   request_id: string
+ *   request_version: number
+ *   pending_count: number
+ *   answer: string
+ *   can_submit: boolean
+ *   agent: string
+ *   task: string
+ *   tool: string
+ *   call: string
+ *   call_char_count: number
+ *   hidden_count: number
+ *   tainted: boolean
+ *   destination: string
+ *   destination_flag: string
+ *   provider: string
+ *   label: string
+ *   egress: string
+ *   not_after_ms: number
+ *   fields: SidecarHumanInputFieldList | null
+ *   ended_reason: string
+ *   ended_presence_id: string
  */
 
 /* SidecarIndexer (json):
@@ -23154,6 +23161,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cap_byte_count?: number
  *   prediction?: string
  *   expected_delay_millis?: number
+ *   upload_byte_count?: number
  *   outcome?: string
  *   retry_after_millis?: number
  *   retry_at_millis?: number
@@ -24423,6 +24431,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   needed_count: number
  *   ends_millis: number
  *   recovery_wait: boolean
+ *   recovery_owner: boolean
  *   reason_id: string
  *   completes: boolean
  *   needs_owner: boolean
