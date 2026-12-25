@@ -97,6 +97,12 @@ func TestSidecarStorageBackupAppliedAtStartAndEachChange(t *testing.T) {
 		t.Fatalf("the retry: %+v %s", applies, storage.State())
 	}
 
+	// the island this phone gives to another device stays in the backup until that one has taken it
+	storage.applyStatus(&SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, HolderThis: true, Backup: true})
+	if applies := host.applied(); len(applies) != 4 {
+		t.Fatalf("the given island: %+v", applies)
+	}
+
 	// a store another device holds is not the island: the directory comes out of the backup
 	storage.applyStatus(&SidecarStorageStatus{Mode: "network", Backup: true})
 	if applies := host.applied(); len(applies) != 5 || applies[4].included {
