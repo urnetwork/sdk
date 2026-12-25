@@ -1412,6 +1412,10 @@ export interface SidecarStorageStatus {
   switching?: boolean;
   switching_waits?: boolean;
   finishing_writes?: boolean;
+  hosted_byte_count?: number;
+  included_byte_count?: number;
+  can_move_to_hosted?: boolean;
+  move_version?: number;
 }
 
 export interface SidecarDevice {
@@ -4702,10 +4706,10 @@ export interface SidecarComputeLaunch {
   layout: string;
   search: string;
   seller_count: number;
+  sellers_reason: string;
   clouds_wait: boolean;
   terms: SidecarComputeLaunchTerms | null;
   needs_tiers: boolean;
-  disclosure: SidecarComputeDisclosure | null;
 }
 
 export interface SidecarComputeLaunchTerms {
@@ -4722,17 +4726,6 @@ export interface SidecarComputeLaunchTerms {
   reserve_nano_usd: number;
   restart: boolean;
   tier_id: string;
-}
-
-export interface SidecarComputeDisclosure {
-  id: string;
-  version: number;
-  label: string;
-  asks: string;
-  summary: string;
-  exposed_lines: string[] | null;
-  private_lines: string[] | null;
-  shown: boolean;
 }
 
 export interface SidecarComputeEnclaveRow {
@@ -4916,8 +4909,6 @@ export interface SidecarModelPickerSnapshot {
   sources: SidecarModelTagSource[] | null;
   can_connect_google: boolean;
   settings_read: SidecarReadState | null;
-  tee_only: boolean;
-  can_set_tee_only: boolean;
   team_tee_only: boolean;
   settings_unreadable: boolean;
   confirm: SidecarModelReview | null;
@@ -5147,7 +5138,6 @@ export interface SidecarModelSettingsSnapshot {
   picks: SidecarModelPickRow[] | null;
   default_model: SidecarModelDefault | null;
   tiers_off_count: number;
-  tee_only: boolean;
   team_tee_only: boolean;
   can_set_cache: boolean;
   cache_longer: string;
@@ -8000,8 +7990,6 @@ export interface SidecarAttachedSend {
   harnesses: string[] | null;
   session: SidecarAttachedSession | null;
   needs_tiers: boolean;
-  disclosure: SidecarDisclosureText | null;
-  disclosure_read: SidecarReadState | null;
   failed_reason: string;
   failed_code: string;
   can_resend: boolean;

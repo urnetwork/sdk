@@ -37,14 +37,14 @@ const (
 	sidecarPageNetworkDnsCustomHostAdd = "dns_custom_host_add"
 )
 
-// The longest one of them is waited for, as a Team's own request is.
-const sidecarPageNetworkDnsTimeout = 30 * time.Second
-
-// A page that makes no requests only shows a custom domain's mail
-// (SidecarMailDomainPage.InApp).
-func (self *sidecarMailOwnerSource) domainsInApp() bool {
-	return self.owner.pageNetwork() == nil
-}
+// The longest that one of them is waited for: a read as a Team's own request is, and a
+// change until the person signed in again, which the page may ask of them before it
+// sends the change once more (owner decision 1356). The page itself gives up a request
+// that gets no answer, long before.
+const (
+	sidecarPageNetworkDnsReadTimeout   = 30 * time.Second
+	sidecarPageNetworkDnsChangeTimeout = 10 * time.Minute
+)
 
 // See sidecarMailRecordsSource. The core refuses what the member may not do.
 func (self *sidecarMailOwnerSource) readMailAdmin(ctx context.Context) (bool, error) {
@@ -84,20 +84,24 @@ func (self *sidecarMailOwnerSource) pageDns() (*sidecarPageDns, error) {
 // After an error that is unknown, a change may have been made.
 func (self *sidecarPageDns) ask(ctx context.Context, name string, request any, answer any) error {
 	var body []byte
+	timeout := sidecarPageNetworkDnsReadTimeout
 	if request != nil {
 		encoded, err := json.Marshal(request)
 		if err != nil {
 			return err
 		}
 		body = encoded
+		timeout = sidecarPageNetworkDnsChangeTimeout
 	}
-	askCtx, cancel := context.WithTimeout(ctx, sidecarPageNetworkDnsTimeout)
+	askCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	status, reply, err := self.network.Ask(askCtx, name, body)
 	switch {
 	case err != nil:
 		return &sidecarMailRefusal{code: sidecarMailCodeUnavailable, unknown: true, cause: err}
-	case status == http.StatusUnauthorized, status == http.StatusForbidden:
+	case status == http.StatusUnauthorized, status == http.StatusForbidden && sidecarPageDnsAsksSignIn(reply):
+		return &sidecarMailRefusal{code: SidecarTeamErrorSignInAgain}
+	case status == http.StatusForbidden:
 		return &sidecarMailRefusal{code: SidecarMailErrorRecordsRole}
 	case http.StatusBadRequest <= status && status < http.StatusInternalServerError:
 		return &sidecarMailRefusal{code: sidecarMailCodeUnavailable}
@@ -108,6 +112,15 @@ func (self *sidecarPageDns) ask(ctx context.Context, name string, request any, a
 		return &sidecarMailRefusal{code: sidecarMailCodeUnavailable, unknown: true, cause: err}
 	}
 	return nil
+}
+
+// Whether a refusal only asks for a recent sign-in in the place of the page's limited
+// one (owner decision 1356): nothing was done, and the same press works after it.
+func sidecarPageDnsAsksSignIn(reply []byte) bool {
+	refusal := struct {
+		Code string `json:"code"`
+	}{}
+	return json.Unmarshal(reply, &refusal) == nil && refusal.Code == SidecarTeamErrorSignInAgain
 }
 
 // What the network's zone says now of the domain's one mail host.

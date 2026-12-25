@@ -13,11 +13,6 @@ import (
 	"slices"
 )
 
-// This device changes a custom domain's mail (SidecarMailDomainPage.InApp).
-func (self *sidecarMailOwnerSource) domainsInApp() bool {
-	return false
-}
-
 // See sidecarMailRecordsSource. On a personal network the owner alone may.
 func (self *sidecarMailOwnerSource) readMailAdmin(ctx context.Context) (bool, error) {
 	book, err := self.readBook(ctx)

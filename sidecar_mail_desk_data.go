@@ -77,8 +77,6 @@ type sidecarDeskBook struct {
 	// the source has neither the mail tools and settings nor the blocking of
 	// senders
 	noTools bool
-	// this build changes no custom domain's mail, and the app does
-	domainsInApp bool
 	// why no login's password, notes or code shows here at all, "" where they do
 	// (SidecarMailCategorySnapshot.SecretsBlocked)
 	secretsBlocked string

@@ -1371,9 +1371,6 @@
       "retry": {
         "params": []
       },
-      "retryDisclosure": {
-        "params": []
-      },
       "search": {
         "params": [
           {
@@ -1455,14 +1452,6 @@
           {
             "name": "when_busy",
             "kind": "text"
-          }
-        ]
-      },
-      "understand": {
-        "params": [
-          {
-            "name": "version",
-            "kind": "integer"
           }
         ]
       }
@@ -1654,29 +1643,6 @@
       "send.session.permission",
       "send.session.busy",
       "send.needs_tiers",
-      "send.disclosure",
-      "send.disclosure.version",
-      "send.disclosure.id",
-      "send.disclosure.text_version",
-      "send.disclosure.text_revision",
-      "send.disclosure.locale",
-      "send.disclosure.label_text",
-      "send.disclosure.summary",
-      "send.disclosure.exposed",
-      "send.disclosure.private",
-      "send.disclosure.asks",
-      "send.disclosure.asks_text",
-      "send.disclosure.acknowledged",
-      "send.disclosure.covered",
-      "send.disclosure.changed",
-      "send.disclosure_read",
-      "send.disclosure_read.state",
-      "send.disclosure_read.stale",
-      "send.disclosure_read.can_retry",
-      "send.disclosure_read.refreshing",
-      "send.disclosure_read.updated_at_millis",
-      "send.disclosure_read.error_id",
-      "send.disclosure_read.error_device_name",
       "send.failed_reason",
       "send.failed_code",
       "send.can_resend",
@@ -8267,14 +8233,6 @@
           }
         ]
       },
-      "setTeeOnly": {
-        "params": [
-          {
-            "name": "tee_only",
-            "kind": "bool"
-          }
-        ]
-      },
       "toggleDetail": {
         "params": [
           {
@@ -8480,8 +8438,6 @@
       "settings_read.updated_at_millis",
       "settings_read.error_id",
       "settings_read.error_device_name",
-      "tee_only",
-      "can_set_tee_only",
       "team_tee_only",
       "settings_unreadable",
       "confirm",
@@ -8949,14 +8905,6 @@
             "kind": "text"
           }
         ]
-      },
-      "setTeeOnly": {
-        "params": [
-          {
-            "name": "tee_only",
-            "kind": "bool"
-          }
-        ]
       }
     },
     "fields": [
@@ -9000,7 +8948,6 @@
       "default_model.efforts",
       "default_model.unavailable",
       "tiers_off_count",
-      "tee_only",
       "team_tee_only",
       "can_set_cache",
       "cache_longer",
