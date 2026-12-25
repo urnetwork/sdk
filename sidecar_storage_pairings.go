@@ -69,7 +69,7 @@ func (self *SidecarStorage) takePairings(pairings *sidecarStoragePairings) {
 
 // The devices Start may name: the network's other islands that sockets' list shows online now.
 func (self *SidecarPairings) Candidates(callback SidecarDeviceListCallback) {
-	self.storage.run1(func(ctx context.Context) error {
+	self.storage.run1(sidecarStorageReadFaultOf[SidecarDeviceList](self.storage, callback), func(ctx context.Context) error {
 		pairings, err := self.read(ctx)
 		var list *SidecarDeviceList
 		if err == nil {
@@ -90,7 +90,7 @@ func (self *SidecarPairings) Candidates(callback SidecarDeviceListCallback) {
 
 // This island's pairings, and those ended or retired lately; none on Pro, Team or a network store.
 func (self *SidecarPairings) List(callback SidecarPairingListCallback) {
-	self.storage.run1(func(ctx context.Context) error {
+	self.storage.run1(sidecarStorageReadFaultOf[SidecarPairingList](self.storage, callback), func(ctx context.Context) error {
 		pairings, err := self.read(ctx)
 		var list *SidecarPairingList
 		if err == nil {
@@ -112,7 +112,7 @@ func (self *SidecarPairings) List(callback SidecarPairingListCallback) {
 // closes, in unix milliseconds.
 func (self *SidecarPairings) Open(callback SidecarResultCallback) {
 	storage := self.storage
-	storage.run1(func(ctx context.Context) error {
+	storage.run1(storage.faultOf(callback), func(ctx context.Context) error {
 		pairings, err := storage.backend.openPairing(ctx)
 		value := ""
 		if err == nil {
@@ -133,7 +133,11 @@ func (self *SidecarPairings) Start(peerId *Id, callback SidecarPairingCallback) 
 		self.answerPairing(callback, nil, &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a peer is named"})
 		return
 	}
-	storage.run1(func(ctx context.Context) error {
+	fault := func(err error) {
+		self.answerPairing(callback, nil, err)
+		storage.Refresh()
+	}
+	storage.run1(fault, func(ctx context.Context) error {
 		pairing, err := storage.backend.startPairing(ctx, peerId)
 		self.answerPairing(callback, pairing, err)
 		storage.Refresh()
@@ -179,7 +183,7 @@ func (self *SidecarPairings) Confirm(pairingId *Id, matches bool, callback Sidec
 		storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a pairing is named"})
 		return
 	}
-	storage.runSigned(func(ctx context.Context) error {
+	storage.runSigned(storage.faultOf(callback), func(ctx context.Context) error {
 		peerId, err := self.peerOf(ctx, pairingId)
 		value := ""
 		if err == nil {
@@ -203,7 +207,7 @@ func (self *SidecarPairings) Unpair(peerId *Id, callback SidecarResultCallback) 
 		storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a peer is named"})
 		return
 	}
-	storage.runSigned(func(ctx context.Context) error {
+	storage.runSigned(storage.faultOf(callback), func(ctx context.Context) error {
 		storage.answer(callback, "", storage.backend.unpair(ctx, peerId, storage.signer))
 		storage.Refresh()
 		return nil

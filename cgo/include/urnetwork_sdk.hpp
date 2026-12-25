@@ -6745,6 +6745,7 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> import_export_millis;
 	std::optional<int32_t> import_kept_count;
 	std::optional<int32_t> import_unkept_count;
+	std::optional<std::string> not_open;
 	std::optional<bool> holder_reachable;
 	std::optional<bool> migration_pending;
 	std::optional<int64_t> migration_byte_count;
@@ -30026,6 +30027,9 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.import_unkept_count) {
 		j["import_unkept_count"] = *v.import_unkept_count;
 	}
+	if (v.not_open) {
+		j["not_open"] = *v.not_open;
+	}
 	if (v.holder_reachable) {
 		j["holder_reachable"] = *v.holder_reachable;
 	}
@@ -30240,6 +30244,11 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.import_unkept_count = std::move(tmp);
+	}
+	if (auto it = j.find("not_open"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.not_open = std::move(tmp);
 	}
 	if (auto it = j.find("holder_reachable"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -41942,6 +41951,7 @@ public:
 	void answerOverrun(const std::string& provider, const std::string& answer) const;
 	std::string balance() const;
 	std::string buyCredits(int64_t usd, const std::string& method) const;
+	std::string chargeMismatches() const;
 	std::string charges(const std::string& request_json) const;
 	std::string checkout(const std::string& request_json) const;
 	void notNow(const std::string& action) const;
@@ -64228,6 +64238,14 @@ inline std::string SidecarCompute::balance() const {
 inline std::string SidecarCompute::buyCredits(int64_t usd, const std::string& method) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_buy_credits(handle(), usd, method.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::chargeMismatches() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_charge_mismatches(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

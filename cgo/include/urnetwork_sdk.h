@@ -4224,6 +4224,7 @@ uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute
 bool urnet_sidecar_compute_answer_overrun(uint64_t self, const char* provider, const char* answer, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_buy_credits(uint64_t self, int64_t usd, const char* method, char** out_error);
+char* urnet_sidecar_compute_charge_mismatches(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_checkout(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_compute_not_now(uint64_t self, const char* action, char** out_error);
@@ -10735,6 +10736,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   import_export_millis?: number
  *   import_kept_count?: number
  *   import_unkept_count?: number
+ *   not_open?: string
  *   holder_reachable?: boolean
  *   migration_pending?: boolean
  *   migration_byte_count?: number
