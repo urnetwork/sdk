@@ -211,6 +211,8 @@ type sidecarDeskStatus struct {
 	offHere          bool
 	// a SidecarMailIndexer* value
 	indexer string
+	// nil where the network's rules let the person have an address
+	rules *sidecarDeskRules
 	// where the trash isn't emptied as promised, nil where it is
 	trash *sidecarDeskTrash
 }
@@ -253,6 +255,8 @@ type sidecarDeskMail struct {
 	// validated, opportunistic, member-signed, "" for any other
 	tlsLabel string
 	code     string
+	// the person's rule that used its unsubscribe link, "" for none
+	unsubscribedRuleId string
 }
 
 // The category of a message, by its current label.

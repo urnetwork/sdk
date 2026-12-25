@@ -37,6 +37,7 @@ func sidecarBotRunModelsOf(settings *sidecar.InferModelsSettings, listing *sidec
 		defaultModel: settings.Default,
 		teamFloor:    settings.McpReadRule == sidecar.ComputeModelRuleFloor,
 		teeOnly:      settings.TeeOnly || settings.McpReadRule == sidecar.ComputeModelRuleTeeOnly,
+		noModel:      sidecarNoModelOf(listing),
 	}
 	switch settings.McpReadRule {
 	case "", sidecar.ComputeModelRuleFloor, sidecar.ComputeModelRuleTeeOnly:
