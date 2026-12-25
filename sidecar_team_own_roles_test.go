@@ -272,6 +272,10 @@ func TestSidecarTeamRightsAreSignedApart(t *testing.T) {
 		view.SetRight(SidecarTeamRightKeys, true)
 		view.SetRight(SidecarTeamRightBilling, true)
 		view.SetRight(SidecarTeamRightRead, false)
+		sidecarViewSettle()
+		if view.GetSnapshot().RightsMoved {
+			t.Error("rights for nobody are a change")
+		}
 		view.SetRightHolder("member-ben", true)
 		view.SetRightHolder("member-ivy", true)
 		sidecarViewSettle()
@@ -328,8 +332,10 @@ func TestSidecarTeamRightsNobodyGets(t *testing.T) {
 		}
 		view.SetRightHolder(testTeamMemberId, false)
 		sidecarViewSettle()
-		if !view.GetSnapshot().RightsMoved {
-			t.Error("who left the role can't lose its rights")
+		view.OpenRightsChange()
+		sidecarViewSettle()
+		if !view.GetSnapshot().RightsMoved || len(rights.planned) != 1 || len(rights.planned[0].rights) != 0 || len(rights.planned[0].memberIds) != 0 {
+			t.Errorf("who left the role loses its rights by %+v", rights.planned)
 		}
 		view.NewRole()
 		sidecarViewSettle()
@@ -377,6 +383,7 @@ func TestSidecarTeamFirstRoleTurnsThemOn(t *testing.T) {
 		rights.signErr = &sidecarTeamError{code: SidecarTeamErrorPresence, presenceId: "canceled"}
 		view.OpenRole(sidecarTeamOwnRoleKey(testTeamOwnRoleId))
 		view.SetRight(SidecarTeamRightPolicy, true)
+		view.SetRightHolder("member-ben", true)
 		view.OpenRightsChange()
 		sidecarViewSettle()
 		view.ConfirmRightsChange(view.GetSnapshot().RightsChange.Id)

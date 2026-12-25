@@ -96,6 +96,10 @@ const (
 	SidecarTeamChangeSuperseded = "superseded"
 	// from then on every admin would have to sign, so it isn't to be signed
 	SidecarTeamChangeAllAdmins = "all_admins"
+	// somebody who would gain by it has no device in the Team yet
+	SidecarTeamChangeNoDevice = "no_device"
+	// an Owner signs it before this person can
+	SidecarTeamChangeOwnerFirst = "owner_first"
 	// a device's: the approvals page signs it, and shows what that needs
 	SidecarTeamChangeOnApprovals = "on_approvals"
 )

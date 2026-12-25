@@ -216,6 +216,57 @@ func (self *sidecarTeamAccessPageSource) signChange(ctx context.Context, proposa
 	return sidecarTeamChangeSignedOf(result.Pending, proposal), nil
 }
 
+// The rights of asked as the core takes them, once the page said the address of everybody who is to hold them.
+func (self *sidecarTeamAccessPageSource) namedRights(asked *sidecarTeamRightsAsked) (*sidecarTeamCoreRights, sidecar.MemberRights, error) {
+	for _, memberId := range asked.memberIds {
+		if _, err := self.named(memberId, asked.addresses[memberId]); err != nil {
+			return nil, 0, err
+		}
+	}
+	read, err := newSidecarTeamCoreRights(asked)
+	if err != nil {
+		return nil, 0, err
+	}
+	rights, err := read.memberRights()
+	return read, rights, err
+}
+
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamAccessPageSource) planRights(ctx context.Context, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
+	core, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	named, rights, err := self.namedRights(asked)
+	if err != nil {
+		return nil, err
+	}
+	read, err := core.PlanRoleRights(named.roleId, rights, named.memberIds, named.addresses)
+	if err != nil {
+		return nil, sidecarTeamRoleError(err)
+	}
+	return sidecarTeamRightsPlanOf(read, asked)
+}
+
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamAccessPageSource) signRights(ctx context.Context, asked *sidecarTeamRightsAsked, digest string) (*sidecarTeamSigned, error) {
+	core, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	named, rights, err := self.namedRights(asked)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
+	defer cancel()
+	result, err := core.SignRoleRights(ctx, named.roleId, rights, named.memberIds, named.addresses, digest, sidecar.SidecarActConfirmed, self.presence(ctx))
+	if err != nil {
+		return nil, sidecarTeamPageError(err, sidecarTeamSignError)
+	}
+	return sidecarTeamRoleSignedOf(result.Pending, result.ProposalId), nil
+}
+
 // See sidecarTeamRightsWriter.
 func (self *sidecarTeamAccessPageSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
 	core, err := self.core()

@@ -386,6 +386,10 @@ type sidecarTeamAccessProposal struct {
 	superseded bool
 	// every admin would have to sign from then on
 	locking bool
+	// somebody who would gain by it has no device of their own yet
+	noDevice bool
+	// an Owner has to sign before this device
+	ownerFirst bool
 	// names at its signature what this says it does, "" from an older daemon
 	digest string
 	// of an own role's rights

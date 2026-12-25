@@ -80,6 +80,53 @@ func sidecarTeamWaitingChangesOf(read *sidecar.TeamAccess) int64 {
 	return count
 }
 
+// A sidecarTeamRightsAsked as the core takes it, with the address that was shown for
+// each person it is about, empty for one who has none.
+// The rights that a role is to have, and who holds them, as the core takes them.
+type sidecarTeamCoreRights struct {
+	roleId    sidecar.Id
+	rights    []string
+	memberIds []sidecar.Id
+	addresses map[sidecar.Id]string
+}
+
+// What the person asks, with its ids read.
+func newSidecarTeamCoreRights(asked *sidecarTeamRightsAsked) (*sidecarTeamCoreRights, error) {
+	roleId, err := connect.ParseId(asked.roleId)
+	if err != nil {
+		return nil, err
+	}
+	made := &sidecarTeamCoreRights{roleId: sidecar.Id(roleId), rights: asked.rights, memberIds: []sidecar.Id{}, addresses: map[sidecar.Id]string{}}
+	for _, memberId := range asked.memberIds {
+		id, err := connect.ParseId(memberId)
+		if err != nil {
+			return nil, err
+		}
+		made.memberIds = append(made.memberIds, sidecar.Id(id))
+	}
+	for memberId, address := range asked.addresses {
+		id, err := connect.ParseId(memberId)
+		if err != nil {
+			return nil, err
+		}
+		made.addresses[sidecar.Id(id)] = address
+	}
+	return made, nil
+}
+
+// The rights by the core's own type.
+func (self *sidecarTeamCoreRights) memberRights() (sidecar.MemberRights, error) {
+	rights := sidecar.MemberRights(0)
+	for _, name := range self.rights {
+		right, err := sidecar.ParseMemberRight(name)
+		if err != nil {
+			return 0, err
+		}
+		rights |= right
+	}
+	return rights, nil
+}
+
 // What a refused signature says. One that a daemon or a time limit left without an
 // answer may have been made.
 func sidecarTeamSignError(err error) error {
@@ -97,6 +144,12 @@ var sidecarTeamRoleErrors = []struct {
 	code string
 }{
 	{err: sidecar.ErrSidecarAddressDiffers, code: SidecarTeamErrorAddressUnconfirmed},
+	{err: sidecar.ErrSidecarAddressUnsaid, code: SidecarTeamErrorAddressUnconfirmed},
+	// in a Team where nothing waits for an Owner's signature, an Owner makes the change
+	{err: sidecar.ErrSidecarRoleOwner, code: SidecarTeamErrorRole},
+	{err: sidecar.ErrSidecarRightsOff, code: SidecarTeamErrorChanged},
+	{err: sidecar.ErrSidecarRightsNotHeld, code: SidecarTeamErrorTooFewAdmins},
+	{err: sidecar.ErrSidecarRightsNoDevice, code: SidecarTeamErrorNoDevice},
 	{err: sidecar.ErrSidecarRoleLastOwner, code: SidecarTeamErrorLastOwner},
 	{err: sidecar.ErrSidecarRoleStep, code: SidecarTeamErrorMemberFirst},
 	{err: sidecar.ErrSidecarRoleNoDevice, code: SidecarTeamErrorNoDevice},

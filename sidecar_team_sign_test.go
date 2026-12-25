@@ -110,7 +110,7 @@ func TestSidecarTeamSignRefusals(t *testing.T) {
 		view := openTestTeamRulesView(t, ownerCtx, source)
 		for i, refusal := range []*sidecarTeamError{
 			{code: SidecarTeamErrorChanged}, {code: SidecarTeamChangeSuperseded}, {code: SidecarTeamChangeAllAdmins}, {code: SidecarTeamErrorAddressUnconfirmed},
-			{code: SidecarTeamErrorRole}, {code: SidecarTeamErrorPresence, presenceId: SidecarPresenceKeyNone}, {code: SidecarTeamErrorUnknown},
+			{code: SidecarTeamErrorRole}, {code: SidecarTeamErrorPresence, presenceId: "none"}, {code: SidecarTeamErrorUnknown},
 		} {
 			source.set(func(*testTeamSource) { source.signErr = refusal })
 			view.OpenSign("proposal-1")
@@ -155,6 +155,16 @@ func TestSidecarTeamChangeIsSignable(t *testing.T) {
 			admin: SidecarTeamChangeSuperseded, other: SidecarTeamChangeNotCounted},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.locking, proposal.maySign = true, false }),
 			admin: SidecarTeamChangeAllAdmins, other: SidecarTeamChangeNotCounted},
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.noDevice, proposal.maySign = true, false }),
+			admin: SidecarTeamChangeNoDevice, other: SidecarTeamChangeNotCounted},
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.ownerFirst, proposal.maySign = true, false }),
+			admin: SidecarTeamChangeOwnerFirst, other: SidecarTeamChangeNotCounted},
+		// an own role's rights: signed with what they do, and never without
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) {
+			proposal.change, proposal.rightsMoved = SidecarTeamChangeRoleRights, []*sidecarTeamRightsMoved{{memberId: "member-ben", gains: []string{SidecarTeamRightRead}}}
+		})},
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.change = SidecarTeamChangeRoleRights }),
+			admin: SidecarTeamChangeNotShown, other: SidecarTeamChangeNotShown},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.change = SidecarTeamChangeDeviceAdmit }),
 			admin: SidecarTeamChangeOnApprovals, other: SidecarTeamChangeOnApprovals},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.change = SidecarTeamChangeDeviceRevoke }),
