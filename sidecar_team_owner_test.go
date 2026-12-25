@@ -120,7 +120,11 @@ func TestSidecarTeamOwnerCheckOutwaitsAKeychainWriteBehindIt(t *testing.T) {
 	team := owner.local.Team()
 	team.settings.OwnerCheckTimeout = testTeamEnrolledTimeout
 	releaseFirst := gate.hold(t, ctx, func() error { return secrets.Put("first-write", []byte("synthetic")) })
-	second := &testTeamKeychainHold{entered: make(chan struct{}), release: make(chan struct{})}
+	// this write alone: one of the sidecar's own may stand at the gate ahead of the check, which would wait behind it with
+	// nobody to let it go
+	second := &testTeamKeychainHold{
+		writer: "TestSidecarTeamOwnerCheckOutwaitsAKeychainWriteBehindIt", entered: make(chan struct{}), release: make(chan struct{}),
+	}
 	releaseSecond := sync.OnceFunc(func() { close(second.release) })
 	defer releaseSecond()
 	team.testingOwnerCheckUnsettled = releaseSecond
