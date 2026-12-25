@@ -667,6 +667,10 @@ func sidecarEvsMessageOf(err error) string {
 	if errors.Is(err, sidecar.ErrEvsFirstKeyWaits) {
 		return "this device has no key of the repo yet, and waits for another of your network's devices to give it one; try again in a moment"
 	}
+	if offline, ok := sidecar.EvsHolderOfflineOf(err); ok && offline.Moving {
+		// the holder is there, and its name alone would say that it is away (§11.13.1's joined row)
+		return "this repo is still moving to the hosted store; try again once it has moved"
+	}
 	if offline, ok := sidecar.EvsHolderOfflineOf(err); ok && offline.Holder != "" {
 		// the holder's name alone, which the app shows as "on <holder>, offline" (D-SDK-37); never its id
 		return offline.Holder
