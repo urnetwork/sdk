@@ -526,6 +526,8 @@ typedef void (*urnet_sidecar_cloud_resource_list_cb)(void* user_data, const char
 void urnet_invoke_sidecar_cloud_resource_list(urnet_sidecar_cloud_resource_list_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_cloud_setup_view_cb)(void* user_data);
 void urnet_invoke_sidecar_cloud_setup_view(urnet_sidecar_cloud_setup_view_cb cb, void* user_data);
+typedef void (*urnet_sidecar_cloud_unfinished_view_cb)(void* user_data);
+void urnet_invoke_sidecar_cloud_unfinished_view(urnet_sidecar_cloud_unfinished_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
 void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data);
 typedef void (*urnet_sidecar_compute_cb)(void* user_data);
@@ -696,6 +698,8 @@ typedef void (*urnet_sidecar_plans_plan_limit_cb)(void* user_data, const char* e
 void urnet_invoke_sidecar_plans_plan_limit(urnet_sidecar_plans_plan_limit_cb cb, void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_plans_plans_changed_cb)(void* user_data);
 void urnet_invoke_sidecar_plans_plans_changed(urnet_sidecar_plans_plans_changed_cb cb, void* user_data);
+typedef void (*urnet_sidecar_presence_key_view_cb)(void* user_data);
+void urnet_invoke_sidecar_presence_key_view(urnet_sidecar_presence_key_view_cb cb, void* user_data);
 typedef char* (*urnet_sidecar_presence_registration_create_credential_cb)(void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len);
 char* urnet_invoke_sidecar_presence_registration_create_credential(urnet_sidecar_presence_registration_create_credential_cb cb, void* user_data, const uint8_t* challenge, int32_t challenge_len, const uint8_t* user_handle, int32_t user_handle_len);
 typedef bool (*urnet_sidecar_presence_registration_current_cb)(void* user_data);
