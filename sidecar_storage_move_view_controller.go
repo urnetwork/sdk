@@ -791,7 +791,9 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	drives := migration.Driver && !move.Waits
 	move.CanStart = drives && (move.StepId == SidecarStorageMoveStepNew || move.StepId == SidecarStorageMoveStepReview && !move.NoRoom ||
 		move.StepId == SidecarStorageMoveStepOffer && move.BlockedId == SidecarStorageMoveBlockedNone || move.StepId == SidecarStorageMoveStepAsk)
-	move.CanPause = drives && move.StepId == SidecarStorageMoveStepMoving
+	// a change-over is not left halfway, and what is brought together after it neither
+	move.CanPause = drives && move.StepId == SidecarStorageMoveStepMoving &&
+		move.PhaseId != SidecarStorageMovePhaseSwitch && move.PhaseId != SidecarStorageMovePhaseTogether
 	move.CanResume = drives && (move.StepId == SidecarStorageMoveStepPaused || move.StepId == SidecarStorageMoveStepFailed)
 	now.setClash(repos, int64(len(clashes)))
 	now.setPlan()

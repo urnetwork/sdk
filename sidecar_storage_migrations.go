@@ -484,7 +484,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 	if migration.Message == "" {
 		migration.Message = self.JobError
 	}
-	if self.LogStep != "" || 0 < self.RepoCount || 0 < len(self.Devices) {
+	if self.Stage != "" || self.LogStep != "" || 0 < self.RepoCount || 0 < len(self.Devices) {
 		self.boundMove(migration)
 	}
 	for _, choice := range self.Choices {
