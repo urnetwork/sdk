@@ -272,8 +272,14 @@ func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, 
 	client.SendBufferSettings.ResendQueueBudget, client.ReceiveBufferSettings.ReceiveQueueBudget =
 		deviceLocalTransferBudgets(client.SendBufferSettings, clientShare, parent)
 	if receiveParent != parent {
-		client.ReceiveBufferSettings.ReceiveQueueBudget = parentDeviceLocalTransferBudget(
-			client.ReceiveBufferSettings.ReceiveQueueBudget, receiveParent,
+		rx := parentDeviceLocalTransferBudget(client.ReceiveBufferSettings.ReceiveQueueBudget, receiveParent)
+		client.ReceiveBufferSettings.ReceiveQueueBudget = rx
+		// A few connections can hold that budget full while they wait for a lost
+		// message. The next message of every other connection then comes in
+		// through this reserve beside it, as on a phone. Its total is only a
+		// permission: a message takes its room in the tree until it is delivered.
+		client.ReceiveBufferSettings.ReceiveHeadRecoveryBudget = connect.NewTransferMemoryBudgetWithParent(
+			rx.TotalByteCount(), receiveParent,
 		)
 	}
 	// The provider settings deliberately copy this same Pack pointer. The

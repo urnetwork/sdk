@@ -327,3 +327,45 @@ func TestComputerConnectionGoesOnWhileOthersHoldTheMemory(t *testing.T) {
 		return defaultDeviceLocalSettingsWithMemoryTargetForPlatform(128*1024*1024, "linux")
 	})
 }
+
+// The window clients that a computer's device really builds share one reserve,
+// and it follows the budget beside it when the device starts and stops
+// providing: a larger one would never be used.
+func TestComputerWindowClientsShareTheMissingMessageReserve(t *testing.T) {
+	newSettings := func() *DeviceLocalSettings {
+		return defaultDeviceLocalSettingsWithMemoryTargetForPlatform(128*1024*1024, "linux")
+	}
+	check := func(when string, receive *connect.ReceiveBufferSettings) {
+		t.Helper()
+		reserve, queue := receive.ReceiveHeadRecoveryBudget, receive.ReceiveQueueBudget
+		if reserve == nil {
+			t.Fatalf("%s: a computer has no reserve for a missing message", when)
+		}
+		if reserve == queue || reserve.Parent() == nil || reserve.Parent() != queue.Parent() {
+			t.Errorf("%s: the reserve is not beside the budget of the received messages", when)
+		}
+		if reserve.TotalByteCount() != queue.TotalByteCount() {
+			t.Errorf("%s: the reserve has %d bytes, the budget beside it %d", when, reserve.TotalByteCount(), queue.TotalByteCount())
+		}
+	}
+	window := newSettings()
+	window.HostedIncompatible = true
+	window.KeepWindowClientKeysLocal = true
+	check("window client", testingWindowClientSettings(t, window).ReceiveBufferSettings)
+
+	settings := newSettings()
+	settings.AllowProvider = true
+	configureDeviceLocalClientMemoryForPlatform(settings, nil, false)
+	device := &DeviceLocal{settings: settings}
+	for _, provideActive := range []bool{false, true, false} {
+		device.applyProvideMemorySharesWithLock(provideActive)
+		check("provide changed", settings.ReceiveBufferSettings)
+	}
+	// a computer's provider has a receive budget of its own, without a parent
+	provider := newDeviceClientSettings(&settings.ClientSettings, "", nil)
+	_, _, _, providerShare := deviceMemoryShares(settings)
+	configureDeviceLocalProviderMemory(provider, providerShare, nil)
+	if provider.ReceiveBufferSettings.ReceiveHeadRecoveryBudget != nil {
+		t.Error("the provider took the reserve of the device's own traffic")
+	}
+}
