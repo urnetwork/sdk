@@ -1413,6 +1413,7 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 	names := map[string]string{
 		sidecarControlMethodPair:              sidecar.DaemonMethodPair,
 		sidecarControlPairRefusedOtherMember:  sidecar.SidecarApiCodeOtherMember,
+		sidecarControlPairRefusedTeamUnpaid:   sidecar.SidecarApiCodeTeamUnpaid,
 		sidecarControlMethodEnrollment:        sidecar.DaemonMethodSidecarEnrollment,
 		sidecarControlMethodForwardingSetup:   sidecar.DaemonMethodForwardingSetup,
 		sidecarControlMethodForwardingWitness: sidecar.DaemonMethodForwardingWitness,

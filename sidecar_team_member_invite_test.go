@@ -484,6 +484,7 @@ func TestSidecarTeamMemberInviteClassifiesCurrentVerdicts(t *testing.T) {
 		replace bool
 	}{
 		{label: "role", status: http.StatusForbidden, code: sidecarTeamCodeRole},
+		{label: "limited sign-in", status: http.StatusForbidden, code: sidecarTeamCodeSignInAgain},
 		{label: "gateway", status: http.StatusBadGateway, code: sidecarTeamCodeAmbiguousInvite},
 		{label: "missing bearer", code: sidecarTeamCodeAmbiguousInvite},
 		{label: "escaped reflection", code: sidecarTeamCodeAmbiguousInvite},
@@ -503,6 +504,8 @@ func TestSidecarTeamMemberInviteClassifiesCurrentVerdicts(t *testing.T) {
 				reflected := strings.ReplaceAll(jwt, ".", `\u002e`)
 				writer.Write(response[:len(response)-1])
 				io.WriteString(writer, `,"extra":"`+reflected+`"}`)
+			case "limited sign-in":
+				io.WriteString(writer, `{"error":"Sign in again to do this.","code":"sign_in_again"}`)
 			default:
 				io.WriteString(writer, `{}`)
 			}

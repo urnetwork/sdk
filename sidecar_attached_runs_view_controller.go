@@ -3,8 +3,8 @@
 package sdk
 
 // sidecar_attached_runs_view_controller.go -- the runs sent to sessions that are open in the person's harnesses
-// (DESIGN-UI.md's T19), a session's prompt (T21), and the send of a new one: to which session (T20), after its
-// harness's disclosure (T22).
+// (DESIGN-UI.md's T19), a session's prompt (T21), and the send of a new one: to which session (T20), once the page of
+// the privacy tiers is accepted (T86).
 //
 //   - Each act is the person's own tap, made once on what was shown. The core checks it again as it is made, and an act
 //     whose answer never came is not made again until the runs were read.
@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Where a send is (SidecarAttachedSend.Step).
@@ -27,8 +29,6 @@ const (
 	SidecarAttachedSendReading = "reading"
 	// Sessions has several: ChooseSession
 	SidecarAttachedSendChoose = "choose"
-	// the harness's disclosure is to be read first: Understand
-	SidecarAttachedSendDisclosure = "disclosure"
 	// the page of the privacy tiers is to be accepted first: NeedsTiers
 	SidecarAttachedSendTiers   = "tiers"
 	SidecarAttachedSendSending = "sending"
@@ -66,7 +66,7 @@ func defaultSidecarAttachedSettings() *sidecarAttachedSettings {
 
 // A task on its way to a session. Immutable.
 type SidecarAttachedSend struct {
-	// what ChooseSession, Understand and Resend name
+	// what ChooseSession and Resend name
 	Version int64 `json:"version"`
 	// a SidecarAttachedSend* value
 	Step string `json:"step"`
@@ -89,9 +89,6 @@ type SidecarAttachedSend struct {
 	// the page of the privacy tiers (SidecarModelTiersViewController) is to be shown over this one. Once it is
 	// accepted, here or on another device, the send goes on by itself. CancelSend is Not now
 	NeedsTiers bool `json:"needs_tiers"`
-	// its harness's disclosure, whole, nil until it is read, which DisclosureRead tells of
-	Disclosure     *SidecarDisclosureText `json:"disclosure"`
-	DisclosureRead *SidecarReadState      `json:"disclosure_read"`
 
 	// a SidecarAttachedFailed* value, "" for none, and the core's name for a refusal
 	FailedReason string `json:"failed_reason"`
@@ -140,8 +137,6 @@ type sidecarAttachedStart struct {
 	offerId  string
 	task     string
 	whenBusy string
-	// the disclosure that the person read just now, nil when it was acknowledged before
-	understood *sidecarAttachedNotice
 }
 
 var (
@@ -167,7 +162,6 @@ type sidecarAttachedSource interface {
 	watch(changed func()) Sub
 	runs(ctx context.Context) ([]*sidecarAttachedRunRead, error)
 	offers(ctx context.Context) ([]*sidecarAttachedOffer, error)
-	disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error)
 	// the id of the run
 	start(ctx context.Context, start *sidecarAttachedStart) (string, error)
 	answer(ctx context.Context, runId string, promptId string, allow bool) error
@@ -193,9 +187,6 @@ type sidecarAttachedSending struct {
 	// the one picked, as it was shown
 	key    string
 	picked *sidecarAttachedOffer
-
-	disclosure     *SidecarDisclosureText
-	disclosureRead sidecarRead
 
 	failedReason string
 	failedCode   string
@@ -235,13 +226,12 @@ type SidecarAttachedRunsViewController struct {
 	pages    *sidecarAttachedPages
 	list     *sidecarList[sidecarAttachedRunsState, SidecarAttachedRun]
 
-	news            sidecarViewPace
-	wake            sidecarViewAsks
-	offerReads      sidecarViewAsks
-	disclosureReads sidecarViewAsks
-	tierWaits       sidecarViewAsks
-	starts          sidecarViewSends
-	sendCount       int64
+	news       sidecarViewPace
+	wake       sidecarViewAsks
+	offerReads sidecarViewAsks
+	tierWaits  sidecarViewAsks
+	starts     sidecarViewSends
+	sendCount  int64
 }
 
 // The runs of the member signed in to api. It ends with Close, or with the Sidecar.
@@ -382,8 +372,6 @@ func (self *SidecarAttachedRunsViewController) sendOf(state *sidecarAttachedRuns
 		shown.Session = send.picked.shown(send.key)
 		shown.Session.Version = 1
 	}
-	shown.Disclosure = send.disclosure
-	shown.DisclosureRead = send.disclosureRead.snapshot()
 	shown.FailedReason = send.failedReason
 	shown.FailedCode = send.failedCode
 	shown.CanResend = send.step == SidecarAttachedSendFailed && send.afterRead == 0
@@ -564,8 +552,6 @@ func (self *SidecarAttachedRunsViewController) goOn() {
 		self.readSessions(true)
 	case send.step == SidecarAttachedSendChoose || send.step == SidecarAttachedSendNoSession:
 		self.readSessions(false)
-	case send.step == SidecarAttachedSendDisclosure && send.disclosure == nil && !send.disclosureRead.failed:
-		self.readDisclosure(send.picked.notice)
 	case send.step == SidecarAttachedSendTiers:
 		self.waitTiers()
 	}
@@ -601,8 +587,7 @@ func (self *SidecarAttachedRunsViewController) wakeAt(at int64) {
 
 // Sends a task to a session that has a model open. offerId names the one offer that a list of models showed, "" for any.
 // effort is as the model's own names, "" for its greatest, and whenBusy a SidecarAttachedAuto, Queue or NewSession,
-// "" for the person's setting. One session whose disclosure was read before takes it at once; otherwise the snapshot's
-// Send says what is needed first.
+// "" for the person's setting. One session takes it at once; otherwise the snapshot's Send says what is needed first.
 func (self *SidecarAttachedRunsViewController) Send(offerId string, model string, effort string, whenBusy string, task string) {
 	if strings.TrimSpace(task) == "" || offerId == "" && model == "" {
 		return
@@ -661,17 +646,6 @@ func (self *SidecarAttachedRunsViewController) ChooseSession(version int64, key 
 	})
 }
 
-// Sends, the person having read the disclosure that Send's version showed.
-func (self *SidecarAttachedRunsViewController) Understand(version int64) {
-	self.do(func() {
-		send := self.current().send
-		if send == nil || send.version != version || send.step != SidecarAttachedSendDisclosure || send.disclosure == nil {
-			return
-		}
-		self.start(send, send.picked.notice)
-	})
-}
-
 // Sends again what was not taken. One that may have been taken waits until the runs were read, for the person to look.
 func (self *SidecarAttachedRunsViewController) Resend(version int64) {
 	self.do(func() {
@@ -690,7 +664,6 @@ func (self *SidecarAttachedRunsViewController) Resend(version int64) {
 // Another step of the send, nil for none: what was shown of the last one can be decided no more.
 func (self *SidecarAttachedRunsViewController) setSend(send *sidecarAttachedSending) {
 	self.offerReads.drop()
-	self.disclosureReads.drop()
 	self.tierWaits.drop()
 	if send != nil {
 		self.sendCount += 1
@@ -831,57 +804,13 @@ func (self *sidecarAttachedSending) setRows() {
 	self.rows = rows
 }
 
-// The send goes to one offer: at once, or after its harness's disclosure.
+// The send goes to one offer. Where the page of the privacy tiers isn't accepted yet, it waits for that.
 func (self *SidecarAttachedRunsViewController) pick(send *sidecarAttachedSending, key string, offer *sidecarAttachedOffer) {
 	next := *send
 	next.key = key
 	next.picked = offer
 	next.failedReason, next.failedCode = "", ""
-	next.disclosure = nil
-	next.disclosureRead = sidecarRead{}
-	if offer.notice.isSettled() {
-		self.start(&next, nil)
-		return
-	}
-	next.step = SidecarAttachedSendDisclosure
-	self.setSend(&next)
-	self.readDisclosure(offer.notice)
-}
-
-// Reads the picked harness's disclosure whole. One that is not the text its offer is bound to is not shown for it.
-func (self *SidecarAttachedRunsViewController) readDisclosure(notice *sidecarAttachedNotice) {
-	sidecarViewAsk(self.sidecarView, &self.disclosureReads, func(ctx context.Context) (*SidecarDisclosureText, error) {
-		text, err := self.source.disclosure(ctx, notice.id)
-		if err == nil && (text.Id != notice.id || text.TextVersion != notice.version || text.TextRevision != notice.revision || text.Locale != notice.locale) {
-			return nil, errSidecarAttachedChanged
-		}
-		return text, err
-	}, func(text *SidecarDisclosureText, err error) {
-		if errors.Is(err, errSidecarAttachedChanged) {
-			self.changed()
-			return
-		}
-		self.changeSend(func(send *sidecarAttachedSending) {
-			if err != nil {
-				send.disclosureRead.fail(err, time.Time{})
-				return
-			}
-			send.disclosure = text.following(nil)
-			send.disclosureRead.answer(false)
-		})
-	})
-}
-
-// Reads the disclosure again after a failure.
-func (self *SidecarAttachedRunsViewController) RetryDisclosure() {
-	self.do(func() {
-		send := self.current().send
-		if send == nil || send.step != SidecarAttachedSendDisclosure || send.disclosure != nil {
-			return
-		}
-		self.changeSend(func(send *sidecarAttachedSending) { send.disclosureRead.begin(true) })
-		self.readDisclosure(send.picked.notice)
-	})
+	self.start(&next)
 }
 
 // What was shown is not so any more: the person decides again on what is.
@@ -905,14 +834,13 @@ func (self *SidecarAttachedRunsViewController) changed() {
 func (self *SidecarAttachedRunsViewController) waitTiers() {
 	sidecarViewAsk(self.sidecarView, &self.tierWaits, self.source.waitModelTiers, func(accepted bool, err error) {
 		if send := self.current().send; accepted && err == nil && send != nil && send.step == SidecarAttachedSendTiers {
-			self.start(send, nil)
+			self.start(send)
 		}
 	})
 }
 
-// Sends the task to the offer picked, once. understood is the disclosure that the person read just now, nil when it was
-// acknowledged before. The sessions are read again first, and the offer must still show as it did.
-func (self *SidecarAttachedRunsViewController) start(picked *sidecarAttachedSending, understood *sidecarAttachedNotice) {
+// Sends the task to the offer picked, once. The sessions are read again first, and the offer must still show as it did.
+func (self *SidecarAttachedRunsViewController) start(picked *sidecarAttachedSending) {
 	send := *picked
 	send.step = SidecarAttachedSendSending
 	self.setSend(&send)
@@ -926,15 +854,16 @@ func (self *SidecarAttachedRunsViewController) start(picked *sidecarAttachedSend
 			return "", err
 		}
 		offer := sidecarAttachedAsShown(offers, send.key, send.picked)
-		if offer == nil || !offer.notice.isSettled() && understood == nil {
+		if offer == nil {
 			return "", errSidecarAttachedChanged
+		}
+		if !offer.notice.isSettled() {
+			// a policy from before the page, which no screen asks for any more
+			return "", &sidecarAttachedRefusal{code: sidecar.ComputeDisclosureCodeRequired}
 		}
 		start := &sidecarAttachedStart{offerId: offer.id, task: send.task, whenBusy: send.whenBusy}
 		if start.whenBusy == "" {
 			start.whenBusy = offer.whenBusy
-		}
-		if !offer.notice.isSettled() {
-			start.understood = understood
 		}
 		runId, err := self.source.start(ctx, start)
 		if err == nil && runId == "" {

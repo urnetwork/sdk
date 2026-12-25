@@ -609,8 +609,28 @@ func (self *testSetUpCore) bindRecoveryCode(ctx context.Context, code *sidecar.R
 
 func (self *testSetUpCore) askLog() {}
 
+// One whose log and store a test says.
+type testSetUpOpeningCore struct {
+	testSetUpCore
+	known bool
+	mode  sidecar.StorageMode
+	open  bool
+}
+
+func (self *testSetUpOpeningCore) recoveryKey() ([]byte, bool) {
+	return self.keySha256, self.known
+}
+
+func (self *testSetUpOpeningCore) startStore() (sidecar.StorageMode, bool) {
+	return self.mode, self.open
+}
+
 type testSetUpHost struct {
 	sidecarSetUpHost
+}
+
+func (self *testSetUpHost) mayStart(ctx context.Context) (bool, error) {
+	return true, nil
 }
 
 func (self *testSetUpHost) presenceCheck() sidecar.SidecarPresenceCheck {
@@ -619,6 +639,75 @@ func (self *testSetUpHost) presenceCheck() sidecar.SidecarPresenceCheck {
 
 func (self *testSetUpHost) restoresExport() bool {
 	return false
+}
+
+// The page doesn't read for ever: where the plan is never known, or the device's own store never opens, a look ends and the
+// page says that it waits. In a network that stands, nothing has to open.
+func TestSidecarSetUpLooksEndWithoutAStore(t *testing.T) {
+	key := []byte{1}
+	for _, test := range []struct {
+		name  string
+		core  func(passed time.Duration) *testSetUpOpeningCore
+		want  sidecarSetUpOpening
+		err   error
+		after time.Duration
+	}{
+		{name: "its own store opens", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{mode: sidecar.StorageModeIsland, open: 5*time.Second <= passed}
+		}, want: sidecarSetUpOpening{may: true, ownStore: true}, after: 5 * time.Second},
+		{name: "its own store never opens", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{mode: sidecar.StorageModeIsland}
+		}, err: context.DeadlineExceeded, after: sidecarSetUpStoreWait},
+		{name: "the plan is never known", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{}
+		}, err: context.DeadlineExceeded, after: sidecarSetUpStoreWait},
+		{name: "a restored store", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{known: true, mode: sidecar.StorageModeIsland}
+		}, want: sidecarSetUpOpening{code: SidecarSetUpCodeNone, ownStore: true}},
+		{name: "its log comes meanwhile", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{
+				testSetUpCore: testSetUpCore{keySha256: key}, known: 5*time.Second <= passed, mode: sidecar.StorageModeIsland,
+			}
+		}, want: sidecarSetUpOpening{may: true, code: SidecarSetUpCodeOn, ownStore: true}, after: 5 * time.Second},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			begun := time.Now()
+			source := &sidecarSetUpCoreSource{
+				sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second, bindTimeout: sidecarSetUpBindWait,
+				core: func(ctx context.Context) (sidecarSetUpCore, error) { return test.core(time.Since(begun)), nil },
+			}
+			opening, err := source.opening(ownerCtx)
+			if passed := time.Since(begun); !errors.Is(err, test.err) || passed != test.after {
+				t.Fatalf("%s: %v after %s", test.name, err, passed)
+			}
+			if test.err == nil {
+				connect.AssertEqual(t, *opening, test.want)
+			} else if failure := sidecarSetUpFailureOf(err); failure != SidecarSetUpErrorOffline {
+				t.Fatalf("%s: the page says %q", test.name, failure)
+			}
+		})
+	}
+}
+
+// The page sends the person to sign in again. Back from there it reads anew, and they set up.
+func TestSidecarSetUpAfterANewSignIn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{mayErr: &sidecarSetUpFailure{id: SidecarSetUpErrorSignIn, err: errors.New("synthetic")}}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.SetUp()
+		view.Stop()
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.Start()
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.Stop()
+		source.set(func() { source.may, source.mayErr = true, nil })
+		view.Start()
+		connect.AssertEqual(t, view.shown(), "intro")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "words")
+		view.Close()
+	})
 }
 
 // A core that doesn't answer for a while, as ur does while it begins again, ends no wait of a start that was asked for:

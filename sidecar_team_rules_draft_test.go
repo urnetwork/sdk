@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -366,6 +367,262 @@ func TestSidecarTeamRulesSaveLeavesWhatCameAfter(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The text that the policy of these tests has of a rule that was saved with fields.
+func testTeamRuleText(fields *sidecarTeamRuleFields) string {
+	return "{ says " + fields.note + " }"
+}
+
+// A plan to confirm, with the text of each rule that edits write.
+func testTeamRulesWrites(edits []*sidecarTeamRulesEdit) (*sidecarTeamRulesPlan, error) {
+	plan := &sidecarTeamRulesPlan{digest: "rules", texts: map[int64]string{}}
+	for _, edit := range edits {
+		if edit.act == sidecarTeamRulesEditAdd || edit.act == sidecarTeamRulesEditSet {
+			plan.texts[edit.serial] = testTeamRuleText(edit.fields)
+		}
+	}
+	return plan, nil
+}
+
+// Drafts a rule on the page: the group ops dials the tag db.
+func (self *testTeamRulesView) addRule(note string) {
+	self.AddRule(SidecarTeamAccessRuleGrant)
+	self.AddRulePart(SidecarTeamRuleFieldFrom, "group:ops")
+	self.AddRulePart(SidecarTeamRuleFieldTo, "tag:db")
+	self.SetRuleWay("dial", true)
+	self.SetRuleNote(note)
+	self.KeepRule()
+	sidecarViewSettle()
+}
+
+// The policy with the rule that addRule drafts, as its save has it.
+func testTeamRuleAdded(note string) func(policy *sidecarTeamAccess) {
+	return func(policy *sidecarTeamAccess) {
+		policy.rules = append(slices.Clone(policy.rules), &sidecarTeamAccessRule{
+			id: "rule-new", kind: SidecarTeamAccessRuleGrant, number: 4, text: testTeamRuleText(&sidecarTeamRuleFields{note: note}), note: note,
+			from: []string{"group:ops"}, to: []string{"tag:db"}, allow: []string{"dial"},
+		})
+	}
+}
+
+// A rule that one page saves while another changes it is added once: what the other
+// page says is then a change of the rule that the policy has.
+func TestSidecarTeamRulesSaveAddsARuleOnce(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		source.rulesPlanOf = testTeamRulesWrites
+		saves, changes := openTestTeamRulesView(t, ownerCtx, source), openTestTeamRulesView(t, ownerCtx, source)
+		saves.addRule("first")
+		late := openTestTeamRulesView(t, ownerCtx, source)
+		late.EditRule("draft:1")
+		saves.Review()
+		sidecarViewSettle()
+		hold := make(chan struct{})
+		source.set(func(source *testTeamSource) { source.hold = hold })
+		saves.ConfirmChange(saves.GetSnapshot().Change.Id)
+		sidecarViewSettle()
+		changes.EditRule("draft:1")
+		changes.SetRuleNote("second")
+		changes.KeepRule()
+		sidecarViewSettle()
+		close(hold)
+		sidecarViewSettle()
+		source.save(testTeamRuleAdded("first"))
+		sidecarViewSettle()
+		for _, view := range []*testTeamRulesView{saves, changes} {
+			if marks, want := view.marks(), []string{"rule-own ", "rule-admin ", "rule-db ", "rule-new changed", "rule-ask "}; !slices.Equal(marks, want) {
+				t.Errorf("the rows are %q, want %q", marks, want)
+			}
+		}
+		// one that had it open all the while changes the same rule
+		late.SetRuleNote("third")
+		late.KeepRule()
+		sidecarViewSettle()
+		changes.Review()
+		sidecarViewSettle()
+		sent := source.planned[len(source.planned)-1].edits
+		if len(source.planned) != 2 || len(sent) != 1 || sent[0].act != sidecarTeamRulesEditSet || sent[0].at.text != "{ says first }" || sent[0].fields.note != "third" {
+			t.Errorf("%d plans, the last of %+v", len(source.planned), sent)
+		}
+	})
+}
+
+// A save without an answer isn't told as one that failed. The policy says what became of
+// it, once a page hears of it or before the next save at the latest, and what it has of
+// the draft isn't saved again.
+func TestSidecarTeamRulesSaveWithoutAnAnswer(t *testing.T) {
+	for _, each := range []struct {
+		name string
+		// the policy has it, and the pages heard so before the person asks again
+		made  bool
+		heard bool
+
+		state     string
+		editCount int64
+		planCount int
+	}{
+		{name: "made", made: true, heard: true, state: SidecarTeamRulesStepDone, planCount: 1},
+		{name: "made, and no page heard of it", made: true, state: SidecarTeamRulesStepSame, planCount: 2},
+		{name: "not made", state: SidecarTeamRulesStepConfirm, editCount: 1, planCount: 2},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTeamRulesSource()
+			source.rulesPlanOf = testTeamRulesWrites
+			view, other := openTestTeamRulesView(t, ownerCtx, source), openTestTeamRulesView(t, ownerCtx, source)
+			view.addRule("first")
+			view.Review()
+			sidecarViewSettle()
+			source.set(func(*testTeamSource) { source.saveErr = &sidecarTeamError{code: SidecarTeamErrorUnknown} })
+			view.ConfirmChange(view.GetSnapshot().Change.Id)
+			sidecarViewSettle()
+			if snapshot := view.GetSnapshot(); snapshot.Change.StateId != SidecarTeamRulesStepFailed || snapshot.Change.ErrorId != SidecarTeamErrorUnknown || snapshot.Draft.EditCount != 1 {
+				t.Fatalf("%s: without an answer it is %+v, the draft %+v", each.name, snapshot.Change, snapshot.Draft)
+			}
+			source.set(func(*testTeamSource) {
+				source.saveErr = nil
+				if each.made && !each.heard {
+					policy := *source.policy
+					policy.stateNumber += 1
+					testTeamRuleAdded("first")(&policy)
+					source.policy = &policy
+				}
+			})
+			if each.heard {
+				source.save(testTeamRuleAdded("first"))
+			} else {
+				view.Review()
+			}
+			sidecarViewSettle()
+			snapshot := view.GetSnapshot()
+			if snapshot.Change == nil || snapshot.Change.StateId != each.state || snapshot.Change.ErrorId != "" || len(source.planned) != each.planCount {
+				t.Errorf("%s: the change is %+v after %d plans", each.name, snapshot.Change, len(source.planned))
+			}
+			if left := other.GetSnapshot().Draft.EditCount; snapshot.Draft.EditCount != each.editCount || left != each.editCount {
+				t.Errorf("%s: %d edits are left, and %d on another page", each.name, snapshot.Draft.EditCount, left)
+			}
+			if rows := len(view.rules.rows); rows != 5 {
+				t.Errorf("%s: the page shows %q", each.name, view.marks())
+			}
+		})
+	}
+}
+
+// Another page reviews the draft while its save is on its way: the policy has the rule
+// already, so it isn't planned to be added again.
+func TestSidecarTeamRulesReviewDuringASave(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		source.rulesPlanOf = testTeamRulesWrites
+		saves, reviews := openTestTeamRulesView(t, ownerCtx, source), openTestTeamRulesView(t, ownerCtx, source)
+		saves.addRule("first")
+		saves.Review()
+		sidecarViewSettle()
+		hold := make(chan struct{})
+		source.set(func(source *testTeamSource) { source.hold = hold })
+		saves.ConfirmChange(saves.GetSnapshot().Change.Id)
+		sidecarViewSettle()
+		source.set(func(shared *testTeamSource) {
+			shared.hold = nil
+			policy := *source.policy
+			policy.stateNumber += 1
+			testTeamRuleAdded("first")(&policy)
+			source.policy = &policy
+		})
+		reviews.Review()
+		sidecarViewSettle()
+		if snapshot := reviews.GetSnapshot(); snapshot.Change == nil || snapshot.Change.StateId != SidecarTeamRulesStepSame || snapshot.Draft.EditCount != 0 {
+			t.Errorf("the review is %+v, the draft %+v", snapshot.Change, snapshot.Draft)
+		}
+		close(hold)
+		sidecarViewSettle()
+		if snapshot := saves.GetSnapshot(); snapshot.Change.StateId != SidecarTeamRulesStepDone || snapshot.Draft.EditCount != 0 || !slices.Equal(source.saved, []string{"rules"}) {
+			t.Errorf("the save is %+v, the draft %+v, saved %q", snapshot.Change, snapshot.Draft, source.saved)
+		}
+	})
+}
+
+// What a policy has of a save, by what it had before.
+func TestSidecarTeamRulesSaveIsFoundInThePolicy(t *testing.T) {
+	grant := SidecarTeamAccessRuleGrant
+	policy := func(number uint64, people []string, texts ...string) *sidecarTeamAccess {
+		group := &sidecarTeamAccessRole{key: "group:ops"}
+		for _, email := range people {
+			group.people = append(group.people, &sidecarTeamAccessPerson{email: email})
+		}
+		access := &sidecarTeamAccess{stateNumber: number, roles: []*sidecarTeamAccessRole{group}}
+		for _, text := range texts {
+			access.rules = append(access.rules, &sidecarTeamAccessRule{kind: grant, text: text})
+		}
+		return access
+	}
+	draft := (*sidecarTeamRulesDraft)(nil).add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditAdd, kind: grant}).
+		add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditRemove, kind: grant, at: sidecarTeamRuleAt{text: "gone"}}).
+		add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditMove, kind: grant, at: sidecarTeamRuleAt{text: "stays"}}).
+		add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditPersonAdd, group: "group:ops", email: "ivy@fleet.example"}).
+		add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditPersonRemove, group: "group:ops", email: "away@fleet.example"})
+	save := &sidecarTeamRulesSave{edits: draft.edits, texts: map[int64]string{draft.edits[0].serial: "new"}, before: policy(7, nil, "gone", "stays", "new")}
+	ivy := []string{"Ivy@fleet.example"}
+	for _, each := range []struct {
+		name   string
+		access *sidecarTeamAccess
+		made   int
+	}{
+		{name: "before it", access: save.before},
+		{name: "an older one, without the rule that it removes", access: policy(6, nil, "stays", "new")},
+		{name: "after it", access: policy(8, ivy, "stays", "new", "new"), made: 5},
+		{name: "somebody else removed the rule", access: policy(8, nil, "stays", "new"), made: 1},
+		{name: "all but the new rule", access: policy(8, ivy, "stays", "new"), made: 2},
+	} {
+		if made := save.madeIn(each.access); len(made) != each.made {
+			t.Errorf("%s: it has %d edits, want %d", each.name, len(made), each.made)
+		}
+	}
+}
+
+// What a save leaves of a draft that another page changed meanwhile.
+func TestSidecarTeamRulesDraftWithoutASave(t *testing.T) {
+	says := func(note string) *sidecarTeamRuleFields { return &sidecarTeamRuleFields{note: note} }
+	grant := SidecarTeamAccessRuleGrant
+	draft := (*sidecarTeamRulesDraft)(nil).add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditAdd, kind: grant, fields: says("new")}).
+		add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditSet, kind: grant, at: sidecarTeamRuleAt{index: 2, text: "old"}, fields: says("set")}).
+		add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditRoleAdd, role: &sidecarTeamOwnRoleFields{id: "role", name: "Night"}})
+	save := &sidecarTeamRulesSave{edits: draft.edits, texts: map[int64]string{draft.edits[0].serial: "{ new }", draft.edits[1].serial: "{ set }"}}
+	// the draft with edit in the place of the one with its id
+	changed := func(id int64, change func(edit *sidecarTeamRulesEdit)) *sidecarTeamRulesDraft {
+		return draft.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit {
+			next := *edits[id-1]
+			change(&next)
+			edits[id-1] = &next
+			return edits
+		})
+	}
+	for _, each := range []struct {
+		name  string
+		held  *sidecarTeamRulesDraft
+		wants string
+	}{
+		{name: "nothing", held: draft},
+		{name: "the added rule as it was", held: changed(1, func(edit *sidecarTeamRulesEdit) { edit.fields = says("new") })},
+		{name: "the added rule", held: changed(1, func(edit *sidecarTeamRulesEdit) { edit.fields = says("newer") }), wants: "rule_set { new } newer"},
+		{name: "the added role", held: changed(3, func(edit *sidecarTeamRulesEdit) { edit.role = &sidecarTeamOwnRoleFields{id: "role", name: "Day"} }), wants: "role_set Day"},
+		{name: "the changed rule", held: draft.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit { return slices.Delete(edits, 1, 2) }).
+			add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditSet, kind: grant, at: sidecarTeamRuleAt{index: 2, text: "old"}, fields: says("set again")}), wants: "rule_set { set } set again"},
+		{name: "a rule of a draft begun since", held: (*sidecarTeamRulesDraft)(nil).add(sidecarTeamRulesEdit{act: sidecarTeamRulesEditAdd, kind: grant, fields: says("other")}),
+			wants: "rule_add  other"},
+	} {
+		left := []string{}
+		for _, edit := range each.held.without(save).edits {
+			if edit.role != nil {
+				left = append(left, edit.act+" "+edit.role.name)
+			} else {
+				left = append(left, edit.act+" "+edit.at.text+" "+edit.fields.note)
+			}
+		}
+		if said := strings.Join(left, ", "); said != each.wants {
+			t.Errorf("%s: %q is left, want %q", each.name, said, each.wants)
+		}
 	}
 }
 

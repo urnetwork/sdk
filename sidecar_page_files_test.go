@@ -102,6 +102,39 @@ func TestSidecarPageFilesLetUnopenedOnesGo(t *testing.T) {
 	}
 }
 
+// Nor of what a controller writes, whose size nobody knows before.
+func TestSidecarPageFilesLetUnopenedOnesGoForAWrittenOne(t *testing.T) {
+	files := newTestPageFiles()
+	picked := addTestPageFile(t, files, "picked")
+	view := files.ofView()
+	name, err := view.write(func(output io.Writer) error {
+		for _, text := range []string{"wri", "tten"} {
+			if _, err := io.WriteString(output, text); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := files.take(name); err != nil || string(data) != "written" {
+		t.Fatalf("took %q: %v", data, err)
+	}
+	if got := readTestPageFile(view, picked); got != errSidecarPageFile.Error() {
+		t.Fatalf("read %q", got)
+	}
+	// one that a view reads stays
+	opened := addTestPageFile(t, files, "opened")
+	readTestPageFile(view, opened)
+	if _, err := view.write(func(output io.Writer) error {
+		_, err := io.WriteString(output, "written")
+		return err
+	}); !errors.Is(err, errSidecarPageFileTooLarge) || readTestPageFile(view, opened) != "opened" {
+		t.Fatalf("beside an open file: %v", err)
+	}
+}
+
 func TestSidecarPageFilesHoldOnlyWhatIsWhole(t *testing.T) {
 	files := newTestPageFiles()
 	for name, input := range map[string]io.Reader{

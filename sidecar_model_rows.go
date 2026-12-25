@@ -201,10 +201,9 @@ func sidecarModelTierRefused(row *sidecar.InferPickerRow) bool {
 }
 
 // Whether the settings of now have the tier Not private off, by the person or the
-// network, which keeps the work out of every open session. An older daemon says it
-// with its own name for it.
+// network, which keeps the work out of every open session.
 func sidecarModelNotPrivateOff(settings *sidecar.InferModelsSettings) bool {
-	return settings.TeeOnly || slices.Contains(sidecarModelTiersOffOf(settings), SidecarModelTierNotPrivate)
+	return slices.Contains(sidecarModelTiersOffOf(settings), SidecarModelTierNotPrivate)
 }
 
 // The tiers that are off by the settings of now, in the order shown.
@@ -223,14 +222,8 @@ func sidecarModelNetworkNotPrivateOff(settings *sidecar.InferModelsSettings) boo
 	return settings.NetworkTiers != nil && !slices.Contains(settings.NetworkTiers, sidecar.ModelTierNotPrivate)
 }
 
-// Whether a rule is that of the privacy tiers, by its name of now or of an older
-// daemon.
-func sidecarModelTierRule(rule sidecar.ComputeModelRule) bool {
-	return rule == sidecar.ComputeModelRuleTier || rule == sidecarModelRuleTeeOnly
-}
-
-// Whether the settings of now have a model's tier off. One of no tier is an older
-// daemon's, which knows the TEE alone.
+// Whether the settings of now have a model's tier off. One that nothing says the
+// tier of goes on only on this device or in a TEE.
 func sidecarModelTierIsOff(entry *sidecar.InferModelsEntry, settings *sidecar.InferModelsSettings) bool {
 	if tierId := sidecarModelTierIdOf(entry.Tier); tierId != "" {
 		return slices.Contains(sidecarModelTiersOffOf(settings), tierId)
@@ -330,7 +323,6 @@ const (
 	SidecarModelSessionTierOff     = "tier_off"
 	// a rule of the team or of the person keeps the work out of it
 	SidecarModelSessionTeamTeeOnly    = "team_tee_only"
-	SidecarModelSessionTeeOnly        = "tee_only"
 	SidecarModelSessionTeamNotAllowed = "team_not_allowed"
 	SidecarModelSessionNotAllowed     = "not_allowed"
 )
@@ -342,7 +334,7 @@ func sidecarModelSessionState(row *sidecar.InferPickerRow, settings *sidecar.Inf
 		return SidecarModelSessionTeamTeeOnly
 	case settings != nil && sidecarModelNetworkNotPrivateOff(settings):
 		return SidecarModelSessionTeamTierOff
-	case settings != nil && sidecarModelNotPrivateOff(settings) || refusedBy == sidecar.ComputeModelRuleTier || refusedBy == sidecarModelRuleTeeOnly:
+	case settings != nil && sidecarModelNotPrivateOff(settings) || refusedBy == sidecar.ComputeModelRuleTier:
 		return SidecarModelSessionTierOff
 	case refusedBy == sidecar.ComputeModelRuleProvider:
 		return SidecarModelSessionTeamNotAllowed
