@@ -1986,6 +1986,8 @@ export interface SidecarMailIndexerMachine {
   provider: string;
   label: string;
   badge: string;
+  tier_id: string;
+  tier_off: boolean;
   disclosure: string;
   hour_nano_usd: number;
   month_nano_usd: number;
@@ -2754,6 +2756,28 @@ export interface SidecarMigration {
   grace_end_millis?: number;
   code?: string;
   message?: string;
+  part_id?: string;
+  blocked?: string;
+  blocked_name?: string;
+  need_byte_count?: number;
+  needs_second?: boolean;
+  in_app?: boolean;
+  waits_for?: string;
+  waits_for_name?: string;
+  waits_for_count?: number;
+  phase?: string;
+  kept_byte_count?: number;
+  kept_count?: number;
+  driver_name?: string;
+  driver_phone?: boolean;
+  heard_millis?: number;
+  included_byte_count?: number;
+  month_nano_usd?: number;
+  need_nano_usd?: number;
+  repo_count?: number;
+  moved_repo_count?: number;
+  lost?: boolean;
+  lost_changes?: boolean;
 }
 
 export interface SidecarMigrationRepo {
@@ -2955,6 +2979,7 @@ export interface SidecarMentorSuggestion {
   reason: string;
   tests: string;
   price: string;
+  tier_id: string;
 }
 
 export interface SidecarMentorTerms {
@@ -2962,6 +2987,8 @@ export interface SidecarMentorTerms {
   price: string;
   label: string;
   worker_label: string;
+  tier_id: string;
+  worker_tier_id: string;
 }
 
 export interface SidecarMentorSnapshot {
@@ -3964,6 +3991,7 @@ export interface SidecarReviewerTerms {
   summary: string;
   check_nano_usd: number;
   label: string;
+  tier_id: string;
 }
 
 export interface SidecarReviewerSnapshot {
@@ -4560,6 +4588,7 @@ export interface SidecarComputePlanRow {
   price_state: string;
   month_nano_usd: number;
   compute_credits: number;
+  storage_byte_count: number;
   current: boolean;
   chosen: boolean;
   reason: string;
@@ -4652,6 +4681,7 @@ export interface SidecarComputeLaunch {
   seller_count: number;
   clouds_wait: boolean;
   terms: SidecarComputeLaunchTerms | null;
+  needs_tiers: boolean;
   disclosure: SidecarComputeDisclosure | null;
 }
 
@@ -4668,6 +4698,7 @@ export interface SidecarComputeLaunchTerms {
   reserve: boolean;
   reserve_nano_usd: number;
   restart: boolean;
+  tier_id: string;
 }
 
 export interface SidecarComputeDisclosure {
@@ -4685,6 +4716,8 @@ export interface SidecarComputeEnclaveRow {
   enclave_id: string;
   name: string;
   running: boolean;
+  tier_id: string;
+  tier_off: boolean;
   reserved_until_millis: number;
   reserve_left_nano_usd: number;
   chosen: boolean;
@@ -4695,6 +4728,8 @@ export interface SidecarComputeSellerRow {
   provider: string;
   provider_name: string;
   label: string;
+  tier_id: string;
+  tier_off: boolean;
   region_claim: string;
   hour_nano_usd: number;
   reserve_nano_usd: number;
@@ -4853,6 +4888,7 @@ export interface SidecarModelPickerSnapshot {
   list: SidecarListWindow | null;
   rows: SidecarModelRow[] | null;
   hidden_count: number;
+  tiers_off_count: number;
   search: SidecarModelSearchRow[] | null;
   sources: SidecarModelTagSource[] | null;
   can_connect_google: boolean;
@@ -4921,6 +4957,7 @@ export interface SidecarModelRow {
   provider: string;
   provider_name: string;
   label: string;
+  tier_id: string;
   holder: string;
   price: string;
   privacy: string;
@@ -4956,6 +4993,7 @@ export interface SidecarModelMember {
   provider_name: string;
   label: string;
   label_signed: boolean;
+  tier_id: string;
   disclosure: string;
   harness: string;
   harness_measured: boolean;
@@ -4969,6 +5007,7 @@ export interface SidecarModelReview {
   name: string;
   price: string;
   privacy: string;
+  tier_id: string;
   members: SidecarModelMember[] | null;
 }
 
@@ -4992,6 +5031,7 @@ export interface SidecarModelAlternate {
   name: string;
   full_names: string[] | null;
   provider_name: string;
+  tier_id: string;
   price: string;
   disclosure: string;
   on: boolean;
@@ -5019,8 +5059,59 @@ export interface SidecarModelSearchRow {
   provider: string;
   provider_name: string;
   label: string;
+  tier_id: string;
   usd_per_search: string;
   disclosure: string;
+}
+
+export interface SidecarModelTiersSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  tiers: SidecarModelTierRow[] | null;
+  tiers_off_count: number;
+  title: string;
+  note: string;
+  locale: string;
+  text_version: number;
+  accepted: boolean;
+  can_accept: boolean;
+  accepting: boolean;
+  changed: boolean;
+  company: SidecarModelTierCompanyPage | null;
+  error_act: string;
+  error_id: string;
+}
+
+export interface SidecarModelTierRow {
+  key: string;
+  version: number;
+  tier_id: string;
+  text: string;
+  on: boolean;
+  can_change: boolean;
+  changing: boolean;
+  lock_id: string;
+  lock_by_name: string;
+  lock_millis: number;
+  companies: SidecarModelTierCompanyRow[] | null;
+}
+
+export interface SidecarModelTierCompanyRow {
+  key: string;
+  name: string;
+  kind_id: string;
+  is_new: boolean;
+  off_id: string;
+  can_open: boolean;
+}
+
+export interface SidecarModelTierCompanyPage {
+  key: string;
+  name: string;
+  kind_id: string;
+  tier_id: string;
+  read: SidecarReadState | null;
+  text: SidecarDisclosureText | null;
 }
 
 export interface SidecarModelSettingsSnapshot {
@@ -5032,6 +5123,7 @@ export interface SidecarModelSettingsSnapshot {
   unreadable_reason: string;
   picks: SidecarModelPickRow[] | null;
   default_model: SidecarModelDefault | null;
+  tiers_off_count: number;
   tee_only: boolean;
   team_tee_only: boolean;
   can_set_cache: boolean;
@@ -5227,6 +5319,7 @@ export interface SidecarModelPickRow {
   mentor: string;
   role: string;
   local: boolean;
+  tier_id: string;
   unavailable: boolean;
 }
 
@@ -5235,6 +5328,7 @@ export interface SidecarModelDefault {
   key: string;
   name: string;
   local: boolean;
+  tier_id: string;
   effort: string;
   efforts: string[] | null;
   unavailable: boolean;
@@ -5282,6 +5376,7 @@ export interface SidecarModelAllowRow {
   provider: string;
   provider_name: string;
   label: string;
+  tier_id: string;
   local: boolean;
   allowed: boolean;
   name_count: number;
@@ -5304,6 +5399,7 @@ export interface SidecarModelResetRow {
   name: string;
   price: string;
   privacy: string;
+  tier_id: string;
   local: boolean;
   free: boolean;
   disclosures: string[] | null;
@@ -5344,6 +5440,7 @@ export interface SidecarModelProvidersSnapshot {
 export interface SidecarModelProviderRow {
   key: string;
   name: string;
+  tier_id: string;
   state: string;
   question: boolean;
   can_keep: boolean;
@@ -5438,6 +5535,7 @@ export interface SidecarProviderKeyRow {
   key: string;
   provider: string;
   name: string;
+  tier_id: string;
   address: string;
   state: string;
   notices: string[] | null;
@@ -5581,6 +5679,7 @@ export interface SidecarPersonalPlanRow {
   key: string;
   name: string;
   company: string;
+  tier_id: string;
   state: string;
   account: string;
   reset_millis: number;
@@ -6212,6 +6311,9 @@ export interface SidecarStorageSnapshot {
   part: SidecarStoragePart | null;
   sync: SidecarStorageSync | null;
   moving: SidecarStorageMoving | null;
+  hosted_byte_count: number;
+  included_byte_count: number;
+  can_move_to_hosted: boolean;
   full_holder_name: string;
   backup: SidecarStorageBackup | null;
   keys_missing: boolean;
@@ -6316,6 +6418,8 @@ export interface SidecarTeamPlanSnapshot {
   buy_seats: number;
   buy_seats_least: number;
   buy_seats_most: number;
+  seat_storage_byte_count: number;
+  storage_byte_count: number;
   button: SidecarComputeButton | null;
   purchase: SidecarTeamPlanPurchase | null;
   change: SidecarTeamSeatChange | null;
@@ -6371,6 +6475,7 @@ export interface SidecarTeamPlanSeats {
   remove_reason_id: string;
   least: number;
   most: number;
+  storage_byte_count: number;
 }
 
 export interface SidecarTeamSeatWaiting {
@@ -6388,6 +6493,7 @@ export interface SidecarTeamSeatChange {
   currency: string;
   renew_millis: number;
   term_id: string;
+  storage_byte_count: number;
   error_id: string;
   error_message: string;
   min_seats: number;
@@ -6606,6 +6712,29 @@ export interface SidecarStorageMove {
   not_here_id: string;
   error_id: string;
   error_text: string;
+  blocked_id: string;
+  blocked_name: string;
+  need_byte_count: number;
+  plan_id: string;
+  needs_second: boolean;
+  devices: SidecarStorageMoveDeviceRow[] | null;
+  support_id: string;
+  waits_for_id: string;
+  waits_for_name: string;
+  waits_for_count: number;
+  trash_names: string[] | null;
+  reconnect_names: string[] | null;
+  phase_id: string;
+  kept_byte_count: number;
+  kept_count: number;
+  can_use_mobile_data: boolean;
+  keep_open: boolean;
+  done_by_phone: boolean;
+  heard_at_millis: number;
+  included_byte_count: number;
+  month_nano_usd: number;
+  need_nano_usd: number;
+  lost_changes: boolean;
 }
 
 export interface SidecarStorageMovePlace {
@@ -6744,6 +6873,8 @@ export interface SidecarThreadSearch {
   queries: string[] | null;
   results: SidecarThreadSearchResult[] | null;
   nano_usd: number;
+  provider_name: string;
+  tier_id: string;
   disclosure_id: string;
   disclosure_version: number;
 }
@@ -6760,6 +6891,9 @@ export interface SidecarThreadStatusView {
   model: string;
   model_name: string;
   label: string;
+  tier_id: string;
+  provider_name: string;
+  holder_text: string;
   nano_usd: number;
   run_nano_usd: number;
   mentor_count: number;
@@ -6943,6 +7077,7 @@ export interface SidecarCloudSetupSnapshot {
   price: SidecarCloudPrice | null;
   price_read: SidecarReadState | null;
   act_id: string;
+  needs_tiers: boolean;
   machine: SidecarCloudMachine | null;
   makes: SidecarCloudMake[] | null;
   waits_for_console: boolean;
@@ -7019,6 +7154,7 @@ export interface SidecarCloudMachinesSnapshot {
   price_read: SidecarReadState | null;
   can_resize: boolean;
   can_delete_removed: boolean;
+  needs_tiers: boolean;
   act_id: string;
   notice_id: string;
   notice_error_id: string;
@@ -7034,6 +7170,8 @@ export interface SidecarCloudMachine {
   size_id: string;
   disk_byte_count: number;
   confidential_id: string;
+  tier_id: string;
+  tier_off: boolean;
   state_id: string;
   step_id: string;
   reason_text: string;
@@ -7180,6 +7318,8 @@ export interface SidecarHarnessRow {
   kind: string;
   name: string;
   status: string;
+  tier_id: string;
+  tier_off: boolean;
   denied_by: string;
   agents: SidecarHarnessAgentRow[] | null;
 }
@@ -7412,6 +7552,7 @@ export interface SidecarRunRequestOption {
   input_nano_usd_per_million: number;
   cached_input_nano_usd_per_million: number;
   output_nano_usd_per_million: number;
+  tier_id: string;
 }
 
 export interface SidecarAgentsFeedSnapshot {
@@ -7787,6 +7928,7 @@ export interface SidecarAttachedRun {
   model: string;
   model_name: string;
   effort: string;
+  tier_id: string;
   task: string;
   sent_millis: number;
   state: string;
@@ -7834,6 +7976,7 @@ export interface SidecarAttachedSend {
   has_more: boolean;
   harnesses: string[] | null;
   session: SidecarAttachedSession | null;
+  needs_tiers: boolean;
   disclosure: SidecarDisclosureText | null;
   disclosure_read: SidecarReadState | null;
   failed_reason: string;
@@ -7848,6 +7991,7 @@ export interface SidecarAttachedSession {
   project: string;
   session: string;
   harness: string;
+  tier_id: string;
   model: string;
   model_name: string;
   effort: string;
