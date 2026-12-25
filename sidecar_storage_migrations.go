@@ -16,8 +16,10 @@
 // Each act's answer is a SidecarResult whose Value is the migration's state after it; the state's migrations are read
 // again. Progress comes as storage events, which the controller turns into a fresh List.
 //
-// Incomplete: the local backend lists the core's own migrations (StorageMigrationEngine.List) and answers every act
-// UNAVAILABLE. The acts run the migration as a job that outlives the call, which ur daemon's job layer does
+// A move to a plan's hosted storage runs in an app too, by the core's own runner (sidecar_storage_move_local.go).
+//
+// Incomplete: the local backend lists the core's own migrations (StorageMigrationEngine.List) and answers every act of
+// any other migration UNAVAILABLE. The acts run the migration as a job that outlives the call, which ur daemon's job layer does
 // (daemon_storage_migrate.go: the jobs, a held store's migrations driven on its holder, a whole move's refusal, a
 // review's approval); that layer links into no app host yet, and an app's own runner beside it would be a second
 // copy of its rules. A store held elsewhere lists only this device's records locally.
@@ -137,6 +139,27 @@ func (self *SidecarMigrations) Resume(migrationId *Id, callback SidecarResultCal
 	})
 }
 
+// Lets migrationId's run go on over a connection that costs by the byte.
+func (self *SidecarMigrations) useMobileData(migrationId *Id, callback SidecarResultCallback) {
+	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.storage.backend.useMobileData(ctx, migrationId)
+	})
+}
+
+// Goes on without the device that did the moving, which leaves the network.
+func (self *SidecarMigrations) goOnWithout(migrationId *Id, callback SidecarResultCallback) {
+	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.storage.backend.goOnWithout(ctx, migrationId)
+	})
+}
+
+// Answers what migrationId asks about a device that was removed here.
+func (self *SidecarMigrations) answerRemovedDevice(migrationId *Id, remove bool, callback SidecarResultCallback) {
+	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.storage.backend.answerRemovedDevice(ctx, migrationId, remove)
+	})
+}
+
 // See sidecarStorageBackend: the core's own records.
 func (self *sidecarStorageLocalBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
 	engine := self.local.StorageMigrations()
@@ -150,24 +173,46 @@ func (self *sidecarStorageLocalBackend) migrations(ctx context.Context) ([]*Side
 	}
 	migrations := make([]*SidecarMigration, 0, len(records))
 	for _, record := range records {
+		if record.Stage != "" {
+			// the app's own runner drives it
+			migrations = append(migrations, self.moveOfCore(ctx, record))
+			continue
+		}
 		// no act of this app drives it yet (the file's comment)
 		migrations = append(migrations, sidecarStorageMigrationOfCore(record, false))
+	}
+	if elsewhere := self.moveElsewhere(ctx); elsewhere != nil {
+		migrations = append(migrations, elsewhere)
 	}
 	return migrations, nil
 }
 
-// See sidecarStorageBackend: not built in an app host (the file's comment).
+// See sidecarStorageBackend: a move to a plan's hosted storage is the core's own runner's, and no other is built in an app
+// host (the file's comment).
 func (self *sidecarStorageLocalBackend) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
+	if args.clashId == nil && self.holdsMove(args.migrationId) {
+		return self.startMove(ctx, args)
+	}
 	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
 }
 
-// See sidecarStorageBackend: not built in an app host.
+// See sidecarStorageBackend: as migrate.
 func (self *sidecarStorageLocalBackend) pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	if self.holdsMove(migrationId) {
+		return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
+			return moves.Pause(sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
+		})
+	}
 	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
 }
 
-// See sidecarStorageBackend: not built in an app host.
+// See sidecarStorageBackend: as migrate.
 func (self *sidecarStorageLocalBackend) resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	if self.holdsMove(migrationId) {
+		return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
+			return moves.Resume(sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
+		})
+	}
 	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
 }
 
@@ -337,6 +382,35 @@ type sidecarControlStorageMigration struct {
 	Error             string                                 `json:"error,omitempty"`
 	JobError          string                                 `json:"job_error,omitempty"`
 	Holder            *Id                                    `json:"holder,omitempty"`
+
+	// a move to a plan's hosted storage alone
+	LogStep           string                    `json:"log_step,omitempty"`
+	WaitsFor          string                    `json:"waits_for,omitempty"`
+	WaitsForName      string                    `json:"waits_for_name,omitempty"`
+	Stage             string                    `json:"stage,omitempty"`
+	KeptByteCount     int64                     `json:"kept_byte_count,omitempty"`
+	KeptCount         int64                     `json:"kept_count,omitempty"`
+	NeedNanoUsd       int64                     `json:"need_nano_usd,omitempty"`
+	IncludedByteCount int64                     `json:"included_byte_count,omitempty"`
+	MonthNanoUsd      int64                     `json:"month_nano_usd,omitempty"`
+	RepoCount         int64                     `json:"repo_count,omitempty"`
+	FinishedRepoCount int64                     `json:"finished_repo_count"`
+	HeardAtMs         int64                     `json:"heard_at,omitempty"`
+	HolderPhone       bool                      `json:"holder_phone,omitempty"`
+	Lost              bool                      `json:"lost,omitempty"`
+	LostChanges       bool                      `json:"lost_changes,omitempty"`
+	Devices           []*sidecarMigrationDevice `json:"devices,omitempty"`
+	InApp             bool                      `json:"in_app,omitempty"`
+}
+
+// storage.look_for_team's reply.
+type sidecarControlStorageLookForTeamReply struct {
+	Migration     *sidecarControlStorageMigration `json:"migration,omitempty"`
+	Blocked       string                          `json:"blocked,omitempty"`
+	BlockedName   string                          `json:"blocked_name,omitempty"`
+	NeedByteCount int64                           `json:"need_byte_count,omitempty"`
+	NeedsSecond   bool                            `json:"needs_second,omitempty"`
+	Refusal       *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
 }
 
 // storage.migrations's reply.
@@ -392,6 +466,9 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 	if migration.Message == "" {
 		migration.Message = self.JobError
 	}
+	if self.LogStep != "" || 0 < self.RepoCount || 0 < len(self.Devices) {
+		self.boundMove(migration)
+	}
 	for _, choice := range self.Choices {
 		migration.Choices.Add(sidecarStorageStoreRowOf(choice.Mode, choice.HolderId, choice.Name))
 	}
@@ -440,6 +517,99 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		migration.Repos.Add(row)
 	}
 	return migration
+}
+
+// A stage of the core's as the page's phase, "" outside the files.
+func sidecarMigrationPhaseOf(stage string) string {
+	switch stage {
+	case SidecarStorageMovePhaseWait, SidecarStorageMovePhaseFiles, SidecarStorageMovePhaseSwitch, SidecarStorageMovePhaseTogether:
+		return stage
+	}
+	return SidecarStorageMovePhaseNone
+}
+
+// Fills what a move to a plan's hosted storage says beside the rest.
+func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigration) {
+	migration.PartId, migration.WaitsFor, migration.InApp = self.LogStep, self.WaitsFor, self.InApp
+	migration.WaitsForName, migration.Phase = self.WaitsForName, sidecarMigrationPhaseOf(self.Stage)
+	migration.KeptByteCount, migration.KeptCount = self.KeptByteCount, self.KeptCount
+	migration.IncludedByteCount, migration.MonthNanoUsd, migration.NeedNanoUsd = self.IncludedByteCount, self.MonthNanoUsd, self.NeedNanoUsd
+	migration.RepoCount, migration.MovedRepoCount = self.RepoCount, self.FinishedRepoCount
+	migration.HeardMillis, migration.Lost, migration.LostChanges = self.HeardAtMs, self.Lost, self.LostChanges
+	if self.Holder != nil {
+		// another device's part, as our servers have it: nothing is asked of it from here
+		migration.HeldElsewhere, migration.Driver = false, false
+		migration.DriverName, migration.DriverPhone = self.Source.Name, self.HolderPhone
+	}
+	for _, device := range self.Devices {
+		if device != nil {
+			migration.devices = append(migration.devices, device)
+		}
+	}
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) lookForTeam(ctx context.Context) (*SidecarMigration, error) {
+	reply := &sidecarControlStorageLookForTeamReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageLookForTeam, &sidecarControlStorageParams{Network: self.network()}, false, reply); err != nil {
+		return nil, err
+	}
+	if err := reply.Refusal.refusal(); err != nil {
+		return nil, err
+	}
+	if reply.Migration == nil && reply.Blocked == "" {
+		return nil, nil
+	}
+	offer := newSidecarMigrationOffer()
+	if reply.Migration != nil {
+		offer = reply.Migration.bound()
+	}
+	offer.Blocked, offer.BlockedName = reply.Blocked, reply.BlockedName
+	offer.NeedByteCount, offer.NeedsSecond = reply.NeedByteCount, reply.NeedsSecond
+	return offer, nil
+}
+
+// An offer of which nothing is known but that it stands.
+func newSidecarMigrationOffer() *SidecarMigration {
+	return &SidecarMigration{
+		Reason: sidecarMigrationUpgrade, State: "pending", PartId: sidecarMigrationPartOffer, RoomByteCount: -1,
+		Destination: SidecarStorageStoreHosted, Driver: true,
+		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
+	}
+}
+
+// See sidecarStorageBackend: a daemon's move never waits for a connection that costs nothing.
+func (self *sidecarStorageRemoteBackend) useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: "ur daemon moves over any connection"}
+}
+
+// See sidecarStorageBackend. The answer has no migration where our servers list none any more.
+func (self *sidecarStorageRemoteBackend) goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	params := &sidecarControlStorageMigrationParams{Network: self.network(), Migration: migrationId.String()}
+	reply := &sidecarControlStorageMigrateReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageGoOnWithout, params, true, reply); err != nil {
+		return nil, err
+	}
+	if err := reply.Refusal.refusal(); err != nil {
+		return nil, err
+	}
+	if reply.Migration == nil {
+		return nil, nil
+	}
+	return reply.Migration.bound(), nil
+}
+
+// storage.answer_removed_device's params.
+type sidecarControlStorageAnswerRemovedParams struct {
+	Network   string `json:"network,omitempty"`
+	Migration string `json:"migration"`
+	Remove    bool   `json:"remove"`
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error) {
+	params := &sidecarControlStorageAnswerRemovedParams{Network: self.network(), Migration: migrationId.String(), Remove: remove}
+	return self.callMigrate(ctx, sidecarControlMethodStorageAnswerGone, params)
 }
 
 // See sidecarStorageBackend.

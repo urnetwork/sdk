@@ -429,6 +429,10 @@ func (self *sidecarAppLocal) stopsMail() bool {
 	return local != nil && local.EndingStopsMail()
 }
 
+func (self *sidecarAppLocal) setMetered(metered bool) {
+	self.owner.setMetered(metered)
+}
+
 func (self *sidecarAppLocal) setForeground(on bool) {
 	self.owner.SetForeground(on)
 }
