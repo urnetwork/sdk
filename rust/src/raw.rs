@@ -322,6 +322,7 @@ pub type urnet_sidecar_mail_message_cb = Option<unsafe extern "C" fn(*mut c_void
 pub type urnet_sidecar_mail_outbox_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_mail_picture_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_mail_place_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_sidecar_mail_receiving_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_mail_records_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_mail_records_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_mail_search_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -385,10 +386,12 @@ pub type urnet_sidecar_skill_get_cb = Option<unsafe extern "C" fn(*mut c_void) -
 pub type urnet_sidecar_skill_import_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_skills_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_ssh_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_sidecar_standing_approvals_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_storage_bar_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_storage_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_storage_move_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_storage_pairing_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_sidecar_storage_restore_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_storage_status_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_storage_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_support_form_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -420,6 +423,7 @@ pub type urnet_sidecar_threads_cb = Option<unsafe extern "C" fn(*mut c_void, *co
 pub type urnet_sidecar_tls_sign_in_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_tuning_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_unsaved_work_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_sidecar_update_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_used_at_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_vault_entries_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_waiting_devices_view_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -2284,10 +2288,10 @@ pub struct Raw {
     pub urnet_sidecar_open_skill_link_view_controller: unsafe extern "C" fn(u64, u64, *const c_char) -> u64,
     pub urnet_sidecar_open_skills_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_ssh: unsafe extern "C" fn(u64, *const c_char, *const c_char, i64, i64, urnet_sidecar_ssh_cb, *mut c_void, *mut *mut c_char) -> u64,
-    pub urnet_sidecar_open_standing_approvals_view_controller: unsafe extern "C" fn(u64, u64) -> *mut c_char,
+    pub urnet_sidecar_open_standing_approvals_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_storage_move_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_storage_pairing_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
-    pub urnet_sidecar_open_storage_restore_view_controller: unsafe extern "C" fn(u64, u64) -> *mut c_char,
+    pub urnet_sidecar_open_storage_restore_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_storage_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_support_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_take_back_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
@@ -2309,6 +2313,7 @@ pub struct Raw {
     pub urnet_sidecar_open_template_update_view_controller: unsafe extern "C" fn(u64, u64, *const c_char) -> u64,
     pub urnet_sidecar_open_templates_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_tuning_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
+    pub urnet_sidecar_open_update_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_open_waiting_devices_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_open_waiting_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_sidecar_plans: unsafe extern "C" fn(u64) -> u64,
@@ -3433,6 +3438,15 @@ pub struct Raw {
     pub urnet_sidecar_mail_outbox_view_controller_remove: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_sidecar_mail_outbox_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_mail_outbox_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_mail_receiving_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_mail_receiving_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_mail_receiving_view_controller_ask: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_mail_receiving_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_mail_receiving_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_mail_receiving_view_controller_get_snapshot_since: unsafe extern "C" fn(u64, i64) -> *mut c_char,
+    pub urnet_sidecar_mail_receiving_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_mail_receiving_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_mail_receiving_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_mail_receiving_view_controller_stop_receiving: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_mail_records_view_controller_add_delivery: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_sidecar_mail_records_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_mail_records_view_cb, *mut c_void) -> u64,
     pub urnet_sidecar_mail_records_view_controller_allow_host: unsafe extern "C" fn(u64, *const c_char) -> (),
@@ -4172,6 +4186,21 @@ pub struct Raw {
     pub urnet_sidecar_ssh_session_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_ssh_session_resize: unsafe extern "C" fn(u64, i64, i64, *mut *mut c_char) -> bool,
     pub urnet_sidecar_ssh_session_write: unsafe extern "C" fn(u64, *const u8, i32, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_standing_approvals_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_standing_approvals_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_standing_approvals_view_controller_ask_take_back: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_cancel_review: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_confirm: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_dismiss_notice: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_standing_approvals_view_controller_load_more: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_load_more_ended: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_select: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_set_filter: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_set_query: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_standing_approvals_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_storage_add_bar_listener: unsafe extern "C" fn(u64, urnet_sidecar_storage_bar_cb, *mut c_void) -> u64,
     pub urnet_sidecar_storage_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_storage_cb, *mut c_void) -> u64,
     pub urnet_sidecar_storage_bar: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -4220,6 +4249,18 @@ pub struct Raw {
     pub urnet_sidecar_storage_pairing_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_storage_pairing_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_storage_pairing_view_controller_unpair: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_storage_restore_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_storage_restore_view_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_storage_restore_view_controller_cancel: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_storage_restore_view_controller_check: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_storage_restore_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_storage_restore_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_storage_restore_view_controller_get_snapshot_since: unsafe extern "C" fn(u64, i64) -> *mut c_char,
+    pub urnet_sidecar_storage_restore_view_controller_give_up: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_storage_restore_view_controller_go_on: unsafe extern "C" fn(u64, *const c_char) -> bool,
+    pub urnet_sidecar_storage_restore_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_storage_restore_view_controller_restore: unsafe extern "C" fn(u64, *const c_char) -> bool,
+    pub urnet_sidecar_storage_restore_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_storage_restore_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_storage_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_storage_view_cb, *mut c_void) -> u64,
     pub urnet_sidecar_storage_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_storage_view_controller_dismiss_notice: unsafe extern "C" fn(u64) -> (),
@@ -4625,6 +4666,13 @@ pub struct Raw {
     pub urnet_sidecar_tuning_view_controller_set_query: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_sidecar_tuning_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_tuning_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_update_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_update_change_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_update_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_update_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_update_view_controller_get_snapshot_since: unsafe extern "C" fn(u64, i64) -> *mut c_char,
+    pub urnet_sidecar_update_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_update_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_update_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_waiting_devices_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_waiting_devices_view_cb, *mut c_void) -> u64,
     pub urnet_sidecar_waiting_devices_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_sidecar_waiting_devices_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -7004,6 +7052,7 @@ impl Raw {
             urnet_sidecar_open_template_update_view_controller: unsafe { *library.get(b"urnet_sidecar_open_template_update_view_controller\0")? },
             urnet_sidecar_open_templates_view_controller: unsafe { *library.get(b"urnet_sidecar_open_templates_view_controller\0")? },
             urnet_sidecar_open_tuning_view_controller: unsafe { *library.get(b"urnet_sidecar_open_tuning_view_controller\0")? },
+            urnet_sidecar_open_update_view_controller: unsafe { *library.get(b"urnet_sidecar_open_update_view_controller\0")? },
             urnet_sidecar_open_waiting_devices_view_controller: unsafe { *library.get(b"urnet_sidecar_open_waiting_devices_view_controller\0")? },
             urnet_sidecar_open_waiting_view_controller: unsafe { *library.get(b"urnet_sidecar_open_waiting_view_controller\0")? },
             urnet_sidecar_plans: unsafe { *library.get(b"urnet_sidecar_plans\0")? },
@@ -8128,6 +8177,15 @@ impl Raw {
             urnet_sidecar_mail_outbox_view_controller_remove: unsafe { *library.get(b"urnet_sidecar_mail_outbox_view_controller_remove\0")? },
             urnet_sidecar_mail_outbox_view_controller_start: unsafe { *library.get(b"urnet_sidecar_mail_outbox_view_controller_start\0")? },
             urnet_sidecar_mail_outbox_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_mail_outbox_view_controller_stop\0")? },
+            urnet_sidecar_mail_receiving_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_add_listener\0")? },
+            urnet_sidecar_mail_receiving_view_controller_ask: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_ask\0")? },
+            urnet_sidecar_mail_receiving_view_controller_close: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_close\0")? },
+            urnet_sidecar_mail_receiving_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_get_snapshot\0")? },
+            urnet_sidecar_mail_receiving_view_controller_get_snapshot_since: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_get_snapshot_since\0")? },
+            urnet_sidecar_mail_receiving_view_controller_refresh: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_refresh\0")? },
+            urnet_sidecar_mail_receiving_view_controller_start: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_start\0")? },
+            urnet_sidecar_mail_receiving_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_stop\0")? },
+            urnet_sidecar_mail_receiving_view_controller_stop_receiving: unsafe { *library.get(b"urnet_sidecar_mail_receiving_view_controller_stop_receiving\0")? },
             urnet_sidecar_mail_records_view_controller_add_delivery: unsafe { *library.get(b"urnet_sidecar_mail_records_view_controller_add_delivery\0")? },
             urnet_sidecar_mail_records_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_mail_records_view_controller_add_listener\0")? },
             urnet_sidecar_mail_records_view_controller_allow_host: unsafe { *library.get(b"urnet_sidecar_mail_records_view_controller_allow_host\0")? },
@@ -8867,6 +8925,21 @@ impl Raw {
             urnet_sidecar_ssh_session_close: unsafe { *library.get(b"urnet_sidecar_ssh_session_close\0")? },
             urnet_sidecar_ssh_session_resize: unsafe { *library.get(b"urnet_sidecar_ssh_session_resize\0")? },
             urnet_sidecar_ssh_session_write: unsafe { *library.get(b"urnet_sidecar_ssh_session_write\0")? },
+            urnet_sidecar_standing_approvals_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_add_listener\0")? },
+            urnet_sidecar_standing_approvals_view_controller_ask_take_back: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_ask_take_back\0")? },
+            urnet_sidecar_standing_approvals_view_controller_cancel_review: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_cancel_review\0")? },
+            urnet_sidecar_standing_approvals_view_controller_close: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_close\0")? },
+            urnet_sidecar_standing_approvals_view_controller_confirm: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_confirm\0")? },
+            urnet_sidecar_standing_approvals_view_controller_dismiss_notice: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_dismiss_notice\0")? },
+            urnet_sidecar_standing_approvals_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_get_snapshot\0")? },
+            urnet_sidecar_standing_approvals_view_controller_load_more: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_load_more\0")? },
+            urnet_sidecar_standing_approvals_view_controller_load_more_ended: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_load_more_ended\0")? },
+            urnet_sidecar_standing_approvals_view_controller_refresh: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_refresh\0")? },
+            urnet_sidecar_standing_approvals_view_controller_select: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_select\0")? },
+            urnet_sidecar_standing_approvals_view_controller_set_filter: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_set_filter\0")? },
+            urnet_sidecar_standing_approvals_view_controller_set_query: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_set_query\0")? },
+            urnet_sidecar_standing_approvals_view_controller_start: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_start\0")? },
+            urnet_sidecar_standing_approvals_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_standing_approvals_view_controller_stop\0")? },
             urnet_sidecar_storage_add_bar_listener: unsafe { *library.get(b"urnet_sidecar_storage_add_bar_listener\0")? },
             urnet_sidecar_storage_add_listener: unsafe { *library.get(b"urnet_sidecar_storage_add_listener\0")? },
             urnet_sidecar_storage_bar: unsafe { *library.get(b"urnet_sidecar_storage_bar\0")? },
@@ -8915,6 +8988,18 @@ impl Raw {
             urnet_sidecar_storage_pairing_view_controller_start: unsafe { *library.get(b"urnet_sidecar_storage_pairing_view_controller_start\0")? },
             urnet_sidecar_storage_pairing_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_storage_pairing_view_controller_stop\0")? },
             urnet_sidecar_storage_pairing_view_controller_unpair: unsafe { *library.get(b"urnet_sidecar_storage_pairing_view_controller_unpair\0")? },
+            urnet_sidecar_storage_restore_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_add_listener\0")? },
+            urnet_sidecar_storage_restore_view_controller_cancel: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_cancel\0")? },
+            urnet_sidecar_storage_restore_view_controller_check: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_check\0")? },
+            urnet_sidecar_storage_restore_view_controller_close: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_close\0")? },
+            urnet_sidecar_storage_restore_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_get_snapshot\0")? },
+            urnet_sidecar_storage_restore_view_controller_get_snapshot_since: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_get_snapshot_since\0")? },
+            urnet_sidecar_storage_restore_view_controller_give_up: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_give_up\0")? },
+            urnet_sidecar_storage_restore_view_controller_go_on: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_go_on\0")? },
+            urnet_sidecar_storage_restore_view_controller_refresh: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_refresh\0")? },
+            urnet_sidecar_storage_restore_view_controller_restore: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_restore\0")? },
+            urnet_sidecar_storage_restore_view_controller_start: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_start\0")? },
+            urnet_sidecar_storage_restore_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_storage_restore_view_controller_stop\0")? },
             urnet_sidecar_storage_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_storage_view_controller_add_listener\0")? },
             urnet_sidecar_storage_view_controller_close: unsafe { *library.get(b"urnet_sidecar_storage_view_controller_close\0")? },
             urnet_sidecar_storage_view_controller_dismiss_notice: unsafe { *library.get(b"urnet_sidecar_storage_view_controller_dismiss_notice\0")? },
@@ -9320,6 +9405,13 @@ impl Raw {
             urnet_sidecar_tuning_view_controller_set_query: unsafe { *library.get(b"urnet_sidecar_tuning_view_controller_set_query\0")? },
             urnet_sidecar_tuning_view_controller_start: unsafe { *library.get(b"urnet_sidecar_tuning_view_controller_start\0")? },
             urnet_sidecar_tuning_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_tuning_view_controller_stop\0")? },
+            urnet_sidecar_update_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_update_view_controller_add_listener\0")? },
+            urnet_sidecar_update_view_controller_close: unsafe { *library.get(b"urnet_sidecar_update_view_controller_close\0")? },
+            urnet_sidecar_update_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_update_view_controller_get_snapshot\0")? },
+            urnet_sidecar_update_view_controller_get_snapshot_since: unsafe { *library.get(b"urnet_sidecar_update_view_controller_get_snapshot_since\0")? },
+            urnet_sidecar_update_view_controller_refresh: unsafe { *library.get(b"urnet_sidecar_update_view_controller_refresh\0")? },
+            urnet_sidecar_update_view_controller_start: unsafe { *library.get(b"urnet_sidecar_update_view_controller_start\0")? },
+            urnet_sidecar_update_view_controller_stop: unsafe { *library.get(b"urnet_sidecar_update_view_controller_stop\0")? },
             urnet_sidecar_waiting_devices_view_controller_add_listener: unsafe { *library.get(b"urnet_sidecar_waiting_devices_view_controller_add_listener\0")? },
             urnet_sidecar_waiting_devices_view_controller_close: unsafe { *library.get(b"urnet_sidecar_waiting_devices_view_controller_close\0")? },
             urnet_sidecar_waiting_devices_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sidecar_waiting_devices_view_controller_get_snapshot\0")? },
