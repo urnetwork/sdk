@@ -663,9 +663,10 @@ func (self *SidecarStorage) runSigned(fault func(err error), call func(ctx conte
 	self.runWithin(self.settings.CallTimeout+self.settings.PresenceTimeout, fault, call)
 }
 
+// See run1: timeout is of the act's own work (sidecar_config_save.go).
 func (self *SidecarStorage) runWithin(timeout time.Duration, fault func(err error), call func(ctx context.Context) error) {
 	go func() {
-		ctx, cancel := context.WithTimeout(self.ctx, timeout)
+		ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, timeout)
 		defer cancel()
 		if err := traceWithError(func() error { return call(ctx) }); err != nil {
 			trace(func() {

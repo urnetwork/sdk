@@ -379,11 +379,11 @@ func (self *SidecarMail) signTimeout(signatures int) time.Duration {
 	return time.Duration(max(1, signatures)) * (self.settings.CallTimeout + self.settings.PresenceTimeout)
 }
 
-// sidecarMailAnswer within timeout.
+// sidecarMailAnswer within timeout of the call's own work (sidecar_config_save.go).
 func sidecarMailAnswerWithin[T any](self *SidecarMail, timeout time.Duration, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := context.WithTimeout(self.ctx, timeout)
+			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, timeout)
 			defer cancel()
 			return call(ctx), nil
 		})
@@ -875,9 +875,9 @@ func (self *sidecarMailRemoteBackend) setReceiverEnabled(ctx context.Context, en
 	scope := int32(protocol.IndexerScope_INDEXER_SCOPE_MEMBER)
 	if enabled {
 		params := &sidecarControlIndexerParams{Scope: scope, Services: []int32{int32(protocol.IndexerService_INDEXER_SERVICE_MAIL)}}
-		return self.remote.call(ctx, sidecarControlMethodIndexerDesignate, params, true, nil)
+		return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerDesignate, params, nil)
 	}
-	return self.remote.call(ctx, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, true, nil)
+	return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, nil)
 }
 
 // mail.coverage's params and reply, as cli's daemon_mail.go names them.
