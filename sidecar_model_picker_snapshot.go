@@ -62,6 +62,19 @@ const (
 	SidecarModelFileRemoving    = "removing"
 )
 
+// Why this device has no model of its own to pick (SidecarModelPickerSnapshot.LocalNoneId), "" where it has one. The app
+// says it where those models would stand.
+const (
+	// the app has no engine for a device of this kind
+	SidecarModelLocalNoneUnsupported = "unsupported"
+	// the engine's program isn't where the app was installed: installing the app again puts it back
+	SidecarModelLocalNoneEngineMissing = "engine_missing"
+	// the system can't confine the engine, so none runs
+	SidecarModelLocalNoneSystem = "system"
+	// what the device can run didn't read; the next read may
+	SidecarModelLocalNoneUnread = "unread"
+)
+
 type SidecarModelTag struct {
 	// a SidecarModelTag* value
 	State string `json:"state"`
@@ -82,7 +95,9 @@ type SidecarModelLocal struct {
 	// -1 while the size is not known
 	Percent int `json:"percent"`
 	// why the last download ended: download_corrupt, download_unavailable,
-	// download_no_space, model_refused, canceled or pull_failed
+	// download_absent (the network's servers don't have the file yet),
+	// download_no_space, model_refused, canceled or pull_failed. A disk without
+	// the room says download_no_space before any download began
 	ErrorId            string `json:"error_id"`
 	MinMemoryByteCount int64  `json:"min_memory_byte_count"`
 	// the fastest rate the release measured, on RateDevice; 0 for none
@@ -362,6 +377,11 @@ type SidecarModelPickerSnapshot struct {
 	PickKey  string `json:"pick_key"`
 	PickName string `json:"pick_name"`
 	OwnName  string `json:"own_name"`
+	// a SidecarModelLocalNone* value, "" where this device has a model of its own
+	LocalNoneId string `json:"local_none_id"`
+	// nil for a person who has a model. Where it is there, the page shows it in place
+	// of the empty list
+	NoModel *SidecarNoModel `json:"no_model"`
 	// none while a search is on
 	Recommended *SidecarModelRowList `json:"recommended"`
 	List        *SidecarListWindow   `json:"list"`
@@ -438,6 +458,7 @@ func (self *sidecarModelPickerState) snapshot(version int64, held *sidecarModelP
 	}
 	snapshot.CanConnectGoogle = self.scope.use == SidecarModelUsePersonal && self.showAll
 	snapshot.Baseline = sidecarShownText(list.picker.Baseline)
+	snapshot.LocalNoneId, snapshot.NoModel = string(list.picker.LocalNone), list.noModel
 	snapshot.PickKey = self.pick(list.picker)
 	if entry := list.picker.Entry(snapshot.PickKey); entry != nil {
 		snapshot.PickName = sidecarModelRowName(entry)
@@ -710,6 +731,9 @@ func (self *sidecarModelPickerState) onDevice(worker *sidecar.InferModelsEntry) 
 		if pull.Error != nil && pull.Error.Code != "" {
 			local.ErrorId = pull.Error.Code
 		}
+	case worker.Local.NoSpace && local.State != SidecarModelFileWhole:
+		local.State = SidecarModelFileFailed
+		local.ErrorId = string(sidecar.InferDownloadErrorNoSpace)
 	}
 	return local
 }

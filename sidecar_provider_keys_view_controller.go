@@ -768,6 +768,10 @@ func (self *SidecarProviderKeysViewController) Replace(slug string) {
 		if key.Provider == sidecar.ProviderKeyCustom && key.Address == "" {
 			// typed on a device the person removed, so it counts for nothing
 			step.kind = SidecarProviderKeyStepAddress
+			if key.Label == "" {
+				// nor does its name read, so this one is asked for as a new one is
+				step.act, step.slug = SidecarProviderKeyActConnect, ""
+			}
 			self.setStep(step)
 			return
 		}

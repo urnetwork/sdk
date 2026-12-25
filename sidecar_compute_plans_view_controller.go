@@ -1408,7 +1408,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 	if act != SidecarComputeActPlan {
 		creditRange := self.creditRange(self.method)
 		switch {
-		case !self.catalog.salesOpen:
+		case !self.catalog.creditsOpen():
 			return off(act, SidecarComputeReasonSalesClosed)
 		case !creditRange.contains(self.credits):
 			return off(act, SidecarComputeReasonNoCredits)
@@ -1616,7 +1616,7 @@ func (self *sidecarComputePlansState) offers(purchase *sidecarComputePurchase) s
 	switch {
 	case !self.catalog.mayBuy:
 		return SidecarComputeErrorMayNotBuy
-	case !self.catalog.salesOpen:
+	case !self.catalog.creditsOpen():
 		return SidecarComputeErrorSalesClosed
 	case !self.catalog.creditRange(self.build, purchase.method).contains(purchase.credits),
 		self.catalog.creditsOfferId(purchase.credits, purchase.method) != purchase.offerId:
@@ -1979,6 +1979,8 @@ func sidecarComputeReasonError(reason string) string {
 		return SidecarComputeErrorMayNotBuy
 	case SidecarComputeReasonSalesClosed:
 		return SidecarComputeErrorSalesClosed
+	case SidecarComputeReasonOwnStorage:
+		return SidecarComputeErrorOwnStorage
 	case SidecarComputeReasonCurrentPlan:
 		return SidecarComputeErrorCurrentPlan
 	case SidecarComputeReasonStoreMissing:

@@ -28,7 +28,7 @@ type testTeamRulesView struct {
 func openTestTeamRulesView(t *testing.T, ownerCtx context.Context, source *testTeamAccessSource) *testTeamRulesView {
 	t.Helper()
 	self := &testTeamRulesView{rules: &sidecarTestHolder[SidecarTeamAccessRuleRow]{}}
-	self.SidecarTeamRulesViewController = newSidecarTeamRulesViewController(ownerCtx, source, source, &testTeamMember{})
+	self.SidecarTeamRulesViewController = newSidecarTeamRulesViewController(ownerCtx, source, source, &testTeamMember{}, &source.drafts)
 	self.app = &sidecarTestApp[SidecarTeamRulesSnapshot]{
 		t:         t,
 		since:     self.GetSnapshotSince,
@@ -173,20 +173,22 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestTeamAccessSource()
 		waits := *source.policy.proposals[0]
-		signed, notCounted, unshown, roles := waits, waits, waits, waits
+		signed, notCounted, unshown, roles, older := waits, waits, waits, waits, waits
+		older.id, older.digest = "proposal-6", ""
 		signed.id, signed.signed = "proposal-2", true
 		notCounted.id, notCounted.maySign = "proposal-3", false
 		unshown.id, unshown.shown = "proposal-4", false
 		roles.id, roles.change, roles.memberId = "proposal-5", SidecarTeamChangeRoles, ""
 		roles.roles = []*sidecarTeamAccessRoleChange{{memberId: "member-ben", before: SidecarTeamRoleMember, after: SidecarTeamRoleAdmin}}
-		roles.neededBefore, roles.neededAfter, roles.window = 2, 3, true
-		source.policy.proposals = append(source.policy.proposals, &signed, &notCounted, &unshown, &roles)
+		roles.neededBefore, roles.neededAfter, roles.window, roles.needsOwner = 2, 3, true, true
+		source.policy.oneOwner = true
+		source.policy.proposals = append(source.policy.proposals, &signed, &notCounted, &unshown, &roles, &older)
 		view := openTestTeamRulesView(t, ownerCtx, source)
 		snapshot := view.GetSnapshot()
-		if snapshot.NeededCount != 2 || snapshot.AdminCount != 3 || snapshot.Waiting.Len() != 5 {
+		if snapshot.NeededCount != 2 || snapshot.AdminCount != 3 || snapshot.Waiting.Len() != 6 || !snapshot.OneOwner {
 			t.Fatalf("%d of %d, %d wait", snapshot.NeededCount, snapshot.AdminCount, snapshot.Waiting.Len())
 		}
-		for i, reason := range []string{SidecarViewNotBuilt, SidecarTeamChangeSigned, SidecarTeamChangeNotCounted, SidecarTeamChangeNotShown, SidecarViewNotBuilt} {
+		for i, reason := range []string{"", SidecarTeamChangeSigned, SidecarTeamChangeNotCounted, SidecarTeamChangeNotShown, "", SidecarViewNotBuilt} {
 			if change := snapshot.Waiting.Get(i); change.ReasonId != reason {
 				t.Errorf("%s: %q, want %q", change.Key, change.ReasonId, reason)
 			}
@@ -199,7 +201,7 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 			t.Errorf("a change that can't be shown is %q", snapshot.Waiting.Get(3).ChangeId)
 		}
 		change := snapshot.Waiting.Get(4)
-		if role := change.Roles.Get(0); change.Subject != nil || role.Person.Email != "ben@fleet.example" || role.AfterRoleId != SidecarTeamRoleAdmin || change.NeededBefore != 2 || change.NeededAfter != 3 || !change.RecoveryWait {
+		if role := change.Roles.Get(0); role.Devices.Len() != 1 || role.Devices.Get(0).DeviceName != "Ben's phone" || !change.NeedsOwner || change.Completes || change.Subject != nil || role.Person.Email != "ben@fleet.example" || role.AfterRoleId != SidecarTeamRoleAdmin || change.NeededBefore != 2 || change.NeededAfter != 3 || !change.RecoveryWait {
 			t.Errorf("the change of roles is %+v", change)
 		}
 	})

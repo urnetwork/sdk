@@ -70,7 +70,7 @@ const (
 	SidecarApprovalNoteActDoneSimilar = "act_done_similar"
 	// device was offline when the session went on without it: there is no time. A
 	// run's card then offers "Stop asking in this session"
-	// (SidecarThreadSnapshot.StopAskingId)
+	// (SidecarThreadSnapshot.StopAskingId; on ur.io SidecarAgentApproval's)
 	SidecarApprovalNoteActOffline = "act_offline"
 )
 
@@ -126,6 +126,34 @@ const (
 	SidecarApprovalNoteCalendarLinkUnread  = "calendar_link_unread"
 	SidecarApprovalNoteCalendarLinkGone    = "calendar_link_gone"
 	SidecarApprovalNoteCalendarLinkChanged = "calendar_link_changed"
+)
+
+// What a note says that keeps Approve away on a computer that approves what its own agent asks with its unlock
+// (SidecarApprovalDetail.Reasons), and what the network takes in its place (SidecarApprovalDetail.Instead).
+const (
+	// what it allows lasts, or is more than one act
+	SidecarApprovalNoteUnlockLasting = "unlock_lasting"
+	// the network's rules take no unlock for it
+	SidecarApprovalNoteUnlockPolicy = "unlock_policy"
+	// this computer could not read the network's rules for it
+	SidecarApprovalNoteUnlockPolicyUnread = "unlock_policy_unread"
+	// this computer can't show all of it
+	SidecarApprovalNoteUnlockUnshown = "unlock_unshown"
+	// another of the person's devices; an approval key on this computer; either
+	SidecarApprovalNoteInsteadDevice    = "instead_device"
+	SidecarApprovalNoteInsteadKey       = "instead_key"
+	SidecarApprovalNoteInsteadDeviceKey = "instead_device_key"
+)
+
+// What a note says of a request that the approval key held on this computer approves, not the computer's unlock
+// (SidecarApprovalDetail.Meanings, with AsksKey).
+const (
+	// what it allows lasts, or is more than one act
+	SidecarApprovalNoteKeyLasting = "key_lasting"
+	// the network's rules take no unlock for it: an admin turned it off, or left it out
+	SidecarApprovalNoteKeyPolicy = "key_policy"
+	// neither is said
+	SidecarApprovalNoteKeyApproves = "key_approves"
 )
 
 // Why a request was not approved automatically (SidecarApprovalNote.Id): that it

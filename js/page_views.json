@@ -23,7 +23,7 @@
       "stopTurn"
     ],
     "left_out": {
-      "stopAskingAway": "only a run of this browser's own agents can be told so",
+      "stopAskingAway": "a request's own card says it (agentApprovals): this thread shows none",
       "abort": "stopTurn says in the snapshot what became of it",
       "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
@@ -181,6 +181,9 @@
   "runDeadline": {
     "unversioned": ["retry", "setAgent"]
   },
+  "standingApprovals": {
+    "unversioned": ["refresh", "setFilter", "setQuery", "loadMore", "loadMoreEnded", "select", "askTakeBack", "cancelReview", "dismissNotice"]
+  },
   "harnesses": {
     "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
     "left_out": {
@@ -203,6 +206,10 @@
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
+  },
+  "update": {
+    "unversioned": ["refresh"],
+    "before_admission": "a page that is too old can't see that this browser was admitted"
   },
   "leftOpen": {
     "unversioned": [
@@ -322,7 +329,9 @@
   },
   "storageRestore": {
     "unversioned": [
+      "cancel",
       "check",
+      "giveUp",
       "goOn",
       "refresh",
       "restore"
@@ -651,7 +660,7 @@
     "lists": {"domain_list": "domains", "page.record_list": "page.records"}
   },
   "mailTools": {
-    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
   "mailCleanup": {
@@ -669,7 +678,11 @@
     ]
   },
   "mailBlocked": {
-    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+    "unversioned": ["keep", "loadMore", "refresh", "search", "setFilter", "show", "unblock"]
+  },
+  "mailRules": {
+    "unversioned": ["cancelPreview", "clearError", "leave", "loadMore", "preview", "refresh", "turnOff"],
+    "lists": {"preview.list": "preview.rows"}
   },
   "mailIndexer": {
     "unversioned": [
@@ -754,5 +767,37 @@
     "lists": {
       "allow.list": "allow.rows"
     }
+  },
+  "goApps": {
+    "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
+  },
+  "fileEditor": {
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine", "type"],
+    "left_out": {
+      "edit": "the page gives each change as a range",
+      "exportTo": "a page writes to no folder",
+      "getText": "the snapshot has it",
+      "getView": "the snapshot has it",
+      "namedFiles": "the thread's own",
+      "showDraft": "no page of ur.io lists drafts"
+    }
+  },
+  "goApp": {
+    "unversioned": [
+      "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
+      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
+      "withdraw"
+    ],
+    "left_out": {
+      "openPlaces": "a page keeps nothing running on another device (T77)",
+      "pickPlace": "a page keeps nothing running on another device (T77)",
+      "runOn": "a page keeps nothing running on another device (T77)"
+    },
+    "lists": {
+      "faults.list": "faults.rows"
+    }
+  },
+  "goAppLog": {
+    "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
   }
 }

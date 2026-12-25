@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 package sdk
 
@@ -13,6 +13,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -28,12 +29,28 @@ const (
 	FileEditorActLeave  = "leave"
 )
 
+// By what an email found a file (FileEditorCard.WhyKindId).
+const (
+	FileEditorWhyMail = "mail"
+	// one that the person wrote
+	FileEditorWhyMailYou = "mail_you"
+)
+
+// Who changed a file (ChangedById).
+const (
+	FileEditorByYou    = "you"
+	FileEditorByAgent  = "agent"
+	FileEditorByPerson = "person"
+)
+
 // A file found, before it is opened. It is no permission to open or change it.
 // Immutable.
 type FileEditorCard struct {
 	// for Choose
 	Key string `json:"key"`
-	// untrusted, all of it. Location is the device and folder it is in
+	// untrusted, all of it. Location is the device and folder it is in. Preview is the
+	// first five lines, "" while Reading: the app shows it at the first tap, and a tap on
+	// it is Choose
 	Name     string `json:"name"`
 	Path     string `json:"path"`
 	Location string `json:"location"`
@@ -41,9 +58,24 @@ type FileEditorCard struct {
 	// why it was found, and why it can only be read; "" for neither
 	Why      string `json:"why"`
 	ReadOnly string `json:"read_only"`
-	// who wrote it last, and when; "" and 0 when not known
+	// a FileEditorWhy* value for a file that an email found, whose line the app words;
+	// "" for another reason, which Why says
+	WhyKindId string `json:"why_kind_id"`
+	// the email's sender, "" for the person, and its words, untrusted; when it was
+	// written, and the message to open
+	WhyFrom      string `json:"why_from"`
+	WhyWords     string `json:"why_words"`
+	WhyMillis    int64  `json:"why_millis"`
+	WhyMessageId string `json:"why_message_id"`
+	// where WhyWords has what was looked for: start and end pairs in UTF-16
+	WhyMarks *IntList `json:"why_marks"`
+	// a FileEditorBy* value, "" when not known; the agent's or the other person's name;
+	// and the device, "" for this one. ChangedNow is less than a minute ago
+	ChangedById     string `json:"changed_by_id"`
 	Writer          string `json:"writer"`
+	WriterDevice    string `json:"writer_device"`
 	ChangedAtMillis int64  `json:"changed_at_millis"`
+	ChangedNow      bool   `json:"changed_now"`
 	ByteCount       int64  `json:"byte_count"`
 	// the drafts of the person's that wait on this device, for Choose
 	DraftIds *StringList `json:"draft_ids"`
@@ -85,9 +117,12 @@ type FileEditorFile struct {
 	ReadOnly string `json:"read_only"`
 	// what became of it: opened, draft, waiting, saved, merged, copied or draft_kept
 	State string `json:"state"`
-	// who wrote it last beside the person, and when; "" and 0 when not known
+	// who changed it last, as in FileEditorCard
+	ChangedById     string `json:"changed_by_id"`
 	Writer          string `json:"writer"`
+	WriterDevice    string `json:"writer_device"`
 	ChangedAtMillis int64  `json:"changed_at_millis"`
+	ChangedNow      bool   `json:"changed_now"`
 	// the most bytes that can be edited
 	EditByteCount int64 `json:"edit_byte_count"`
 }
@@ -95,8 +130,10 @@ type FileEditorFile struct {
 // Someone changed the file while the person did, where the two can't be joined by
 // themselves. Immutable.
 type FileEditorConflict struct {
-	// untrusted, who, and when; "" and 0 when not known
+	// untrusted, who, as in FileEditorCard, and when; "" and 0 when not known
+	ChangedById     string `json:"changed_by_id"`
 	Writer          string `json:"writer"`
+	WriterDevice    string `json:"writer_device"`
 	ChangedAtMillis int64  `json:"changed_at_millis"`
 	// From the person's text to the other's: a line removed is the person's, one
 	// added is the other's. What could be joined is in both. Empty when they differ in
@@ -118,6 +155,12 @@ type FileEditorView struct {
 	Cards     *FileEditorCardList `json:"cards"`
 	MoreCount int                 `json:"more_count"`
 	Coverage  *StringList         `json:"coverage"`
+	// what deleted mail alone found, nil or empty for nothing, and how many there are in
+	// all. They stand under a fold of the app's, closed for each new search
+	DeletedCards *FileEditorCardList `json:"deleted_cards"`
+	DeletedCount int                 `json:"deleted_count"`
+	// the whole answer isn't there yet: Cards has the names, or the last answer
+	Reading bool `json:"reading"`
 
 	// nil until a file opened, and without a conflict
 	File     *FileEditorFile     `json:"file"`
@@ -210,7 +253,7 @@ func (self *fileViewEditor) view(version int64) *FileEditorView {
 	view := &FileEditorView{
 		Version: version, Closed: now.Selection == nil, Coverage: NewStringList(), TextRevision: self.textRevision, Cursor: now.Cursor,
 		Find: now.Query, MatchCount: now.Matches, Waiter: sidecarShownText(now.Waiter), Busy: now.Busy, Dirty: now.Dirty, Editable: now.Editable && !now.Busy,
-		CanUndo: now.Undo, CanRedo: now.Redo, CanSave: now.CanSave, CanDiscard: now.CanDiscard, CanExport: now.CanExport, CanSearch: now.CanList, CanAdvance: now.CanAdvance,
+		CanUndo: now.Undo, CanRedo: now.Redo, CanSave: now.CanSave, CanDiscard: now.CanDiscard, CanExport: now.CanExport, CanSearch: now.CanList, CanAdvance: now.CanAdvance, Reading: now.Reading,
 	}
 	if now.Selection != nil {
 		view.Path, view.Words, view.NamesOnly = sidecarShownText(now.Selection.Path), now.Selection.Query, now.Selection.NamesOnly
@@ -220,15 +263,18 @@ func (self *fileViewEditor) view(version int64) *FileEditorView {
 	}
 	if self.cards != nil {
 		view.Cards, view.MoreCount, view.Coverage = self.cards.cards, self.cards.moreCount, self.cards.coverage
+		view.DeletedCards, view.DeletedCount = self.cards.deleted, self.cards.deletedCount
 	}
 	if file := now.Revision; file != nil {
 		view.File = &FileEditorFile{
-			Path: sidecarShownText(file.Path), ReadOnly: sidecarShownText(file.ReadOnly), State: file.State, Writer: sidecarShownText(file.Writer),
-			ChangedAtMillis: 1000 * file.ChangedSeconds, EditByteCount: int64(file.EditByteCount),
+			Path: sidecarShownText(file.Path), ReadOnly: sidecarShownText(file.ReadOnly), State: file.State,
+			ChangedAtMillis: 1000 * file.ChangedSeconds, ChangedNow: fileViewChangedNow(file.ChangedSeconds), EditByteCount: int64(file.EditByteCount),
 		}
+		view.File.ChangedById, view.File.Writer, view.File.WriterDevice = fileViewChanged(file.ChangedBy, file.Writer, file.WriterDevice)
 	}
 	if conflict := now.Conflict; conflict != nil {
-		view.Conflict = &FileEditorConflict{Writer: sidecarShownText(conflict.Writer), ChangedAtMillis: 1000 * conflict.ChangedSeconds, Changes: conflict.changes}
+		view.Conflict = &FileEditorConflict{ChangedAtMillis: 1000 * conflict.ChangedSeconds, Changes: conflict.changes}
+		view.Conflict.ChangedById, view.Conflict.Writer, view.Conflict.WriterDevice = fileViewChanged(conflict.ChangedBy, conflict.Writer, conflict.WriterDevice)
 		if conflict.changes == nil {
 			view.Conflict.Changes = NewSidecarDiffLineList()
 		}
@@ -290,37 +336,73 @@ type fileViewCards struct {
 	cards     *FileEditorCardList
 	moreCount int
 	coverage  *StringList
+	// what deleted mail alone found
+	deleted      *FileEditorCardList
+	deletedCount int
 }
 
-func newFileViewCards(encoded []byte) *fileViewCards {
-	var result struct {
-		Cards []struct {
-			Path           string   `json:"path"`
-			Name           string   `json:"name"`
-			Location       string   `json:"location"`
-			Size           int64    `json:"size"`
-			ChangedSeconds int64    `json:"changed_seconds"`
-			Writer         string   `json:"writer"`
-			Preview        string   `json:"preview"`
-			Why            string   `json:"why"`
-			ReadOnly       string   `json:"read_only"`
-			DraftIds       []string `json:"draft_ids"`
-		} `json:"cards"`
-		More     int      `json:"more"`
-		Coverage []string `json:"coverage"`
+// A card as the core answers it.
+type fileViewCard struct {
+	Path           string   `json:"path"`
+	Name           string   `json:"name"`
+	Location       string   `json:"location"`
+	Size           int64    `json:"size"`
+	ChangedSeconds int64    `json:"changed_seconds"`
+	ChangedBy      string   `json:"changed_by"`
+	Writer         string   `json:"writer"`
+	WriterDevice   string   `json:"writer_device"`
+	Preview        string   `json:"preview"`
+	Why            string   `json:"why"`
+	ReadOnly       string   `json:"read_only"`
+	DraftIds       []string `json:"draft_ids"`
+	// the email that found it, nil for another reason
+	Mail *struct {
+		Id         string `json:"id"`
+		From       string `json:"from"`
+		Own        bool   `json:"own"`
+		Words      string `json:"words"`
+		TimeMillis int64  `json:"time_millis"`
+	} `json:"mail"`
+}
+
+// words are what was looked for, "" for a path.
+func (self *fileViewCard) shown(words string) *FileEditorCard {
+	card := &FileEditorCard{
+		Key: self.Path, Name: sidecarShownText(self.Name), Path: sidecarShownText(self.Path), Location: sidecarShownText(self.Location),
+		Preview: sidecarShownText(self.Preview), Why: sidecarShownText(self.Why), ReadOnly: sidecarShownText(self.ReadOnly),
+		ChangedAtMillis: 1000 * self.ChangedSeconds, ChangedNow: fileViewChangedNow(self.ChangedSeconds), ByteCount: self.Size, DraftIds: NewStringList(), WhyMarks: NewIntList(),
 	}
-	if json.Unmarshal(encoded, &result) != nil {
+	card.ChangedById, card.Writer, card.WriterDevice = fileViewChanged(self.ChangedBy, self.Writer, self.WriterDevice)
+	card.DraftIds.addAll(self.DraftIds...)
+	if mail := self.Mail; mail != nil {
+		card.WhyKindId, card.WhyFrom = FileEditorWhyMail, sidecarShownText(mail.From)
+		if mail.Own {
+			card.WhyKindId, card.WhyFrom = FileEditorWhyMailYou, ""
+		}
+		card.WhyWords, card.WhyMillis, card.WhyMessageId = sidecarShownText(mail.Words), mail.TimeMillis, mail.Id
+		card.WhyMarks = fileViewMarks(card.WhyWords, words)
+	}
+	return card
+}
+
+// words are what was looked for, "" for a path.
+func newFileViewCards(encoded []byte, words string) *fileViewCards {
+	var result struct {
+		Cards        []*fileViewCard `json:"cards"`
+		Deleted      []*fileViewCard `json:"deleted"`
+		DeletedCount int             `json:"deleted_count"`
+		More         int             `json:"more"`
+		Coverage     []string        `json:"coverage"`
+	}
+	if json.Unmarshal(encoded, &result) != nil || result.Cards == nil || slices.Contains(result.Cards, nil) || slices.Contains(result.Deleted, nil) {
 		return nil
 	}
-	cards := &fileViewCards{cards: NewFileEditorCardList(), moreCount: result.More, coverage: NewStringList()}
+	cards := &fileViewCards{cards: NewFileEditorCardList(), moreCount: result.More, coverage: NewStringList(), deleted: NewFileEditorCardList(), deletedCount: result.DeletedCount}
 	for _, one := range result.Cards {
-		card := &FileEditorCard{
-			Key: one.Path, Name: sidecarShownText(one.Name), Path: sidecarShownText(one.Path), Location: sidecarShownText(one.Location),
-			Preview: sidecarShownText(one.Preview), Why: sidecarShownText(one.Why), ReadOnly: sidecarShownText(one.ReadOnly),
-			Writer: sidecarShownText(one.Writer), ChangedAtMillis: 1000 * one.ChangedSeconds, ByteCount: one.Size, DraftIds: NewStringList(),
-		}
-		card.DraftIds.addAll(one.DraftIds...)
-		cards.cards.Add(card)
+		cards.cards.Add(one.shown(words))
+	}
+	for _, one := range result.Deleted {
+		cards.deleted.Add(one.shown(words))
 	}
 	for _, place := range result.Coverage {
 		cards.coverage.Add(sidecarShownText(place))
@@ -340,7 +422,7 @@ func fileViewCardOf(read func(string) (string, error), path string, agentId stri
 	if err != nil {
 		return nil
 	}
-	cards := newFileViewCards([]byte(raw))
+	cards := newFileViewCards([]byte(raw), "")
 	if cards == nil || cards.cards.Len() != 1 || cards.cards.Get(0).Key != target.Path {
 		return nil
 	}

@@ -10,7 +10,15 @@ package sdk
 //     the save adds and takes out, as the policy writes them. The save names that
 //     plan, so a policy that changed meanwhile is not written over: StateId is then
 //     SidecarTeamRulesStepChanged, and the person asks for the change again.
-//   - The first change is the switch for people's own Bot sessions (owner decision
+//   - The person's own edits of the rules (sidecar_team_rules_draft.go) are one
+//     change: every rule before and after, who gains and who loses what, and what to
+//     think of twice. A warning that is Hard takes a yes of its own (Understood).
+//   - Where the policy can't be saved as it would be, StateId is
+//     SidecarTeamRulesStepBlocked and the change says why, with what puts it right: a
+//     test of the policy that fails is taken out (RemoveCheck), and a person who left
+//     the Team is taken out of the rules (DropDeparted). Either is an edit of the
+//     draft, and the change is worked out again.
+//   - Another change is the switch for people's own Bot sessions (owner decision
 //     1144). On: "People can open their own Bot sessions on their other devices and
 //     cloud computers." Below it: "When this is off, a person can't watch or steer a
 //     session that runs on another of their devices or cloud computers. Their devices
@@ -19,6 +27,9 @@ package sdk
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -43,6 +54,11 @@ const SidecarTeamRulesNoPolicy = "no_policy"
 const (
 	SidecarTeamRulesOwnSessionsOn  = "own_sessions_on"
 	SidecarTeamRulesOwnSessionsOff = "own_sessions_off"
+	// the person's edits of the rules, or of a group's people
+	SidecarTeamRulesEdits  = "rules_edit"
+	SidecarTeamRulesPeople = "group_people"
+	// a Team without a policy of its own takes the one that a new Team starts with
+	SidecarTeamRulesStart = "rules_start"
 )
 
 // Where a change is (SidecarTeamRulesChange.StateId).
@@ -50,16 +66,58 @@ const (
 	// it is being worked out
 	SidecarTeamRulesStepReading = "reading"
 	SidecarTeamRulesStepConfirm = "confirm"
+	// it can't be saved as it is: Problems, Failed or Departed says why
+	SidecarTeamRulesStepBlocked = "blocked"
 	SidecarTeamRulesStepSaving  = "saving"
 	SidecarTeamRulesStepDone    = "done"
 	// the policy changed, or it stands so already: nothing was saved
 	SidecarTeamRulesStepChanged = "changed"
-	SidecarTeamRulesStepFailed  = "failed"
+	// the policy says all of it already, so there is nothing to save
+	SidecarTeamRulesStepSame   = "same"
+	SidecarTeamRulesStepFailed = "failed"
+)
+
+// What somebody gains or loses (SidecarTeamRulesEffect.KindId).
+const (
+	// To's devices, by Ports
+	SidecarTeamRulesEffectReach = "reach"
+	// other networks, through To's devices
+	SidecarTeamRulesEffectRoute = "route"
+	// each their own devices, by Ports, and other networks through them
+	SidecarTeamRulesEffectOwn      = "own"
+	SidecarTeamRulesEffectOwnRoute = "own_route"
+	// Ways on What, or asking for them
+	SidecarTeamRulesEffectResource = "resource"
+	SidecarTeamRulesEffectAsk      = "ask"
+	// owning the tag What: letting devices in as it. Whole people alone, as is approve
+	SidecarTeamRulesEffectTag = "tag"
+	// approving what others ask for: What, by Ways
+	SidecarTeamRulesEffectApprove = "approve"
+	// approving what they ask for themselves, so that nobody else has to: What, by Ways
+	SidecarTeamRulesEffectApproveOwn = "approve_own"
+)
+
+// What to think of twice (SidecarTeamRulesWarning.WarningId).
+const (
+	// the person loses something that they reach
+	SidecarTeamRulesWarnYou = "you_lose"
+	// no admin reaches Subjects' devices any more
+	SidecarTeamRulesWarnAdmins = "admins_lose"
+	// no rule is left
+	SidecarTeamRulesWarnNobody = "no_rules"
+	// Subjects reach their own devices no more
+	SidecarTeamRulesWarnOwn = "own_devices"
+	// Parts outside the Team get something
+	SidecarTeamRulesWarnOutside = "outside"
+	// everybody in the Team reaches every device
+	SidecarTeamRulesWarnEveryone = "everyone"
+	// people may ask, and Parts, who would approve, are nobody
+	SidecarTeamRulesWarnApprover = "nobody_approves"
 )
 
 // Why a change can't be saved here (SidecarTeamRulesChange.ErrorId), beside
-// SidecarTeamErrorRole and SidecarTeamErrorFailed: this device writes nothing of
-// the network's config.
+// SidecarTeamErrorRole, SidecarTeamErrorPresence and SidecarTeamErrorFailed: this
+// device writes nothing of the network's config.
 const SidecarTeamRulesErrorDevice = "not_config_writer"
 
 // The switch for people's own Bot sessions.
@@ -81,18 +139,126 @@ type SidecarTeamLeftOutList struct {
 	exportedList[*SidecarTeamLeftOut]
 }
 
+// One rule or person that a change adds, changes, moves or takes out.
+type SidecarTeamRulesChangeItem struct {
+	// a SidecarTeamRulesMark* value
+	MarkId string `json:"mark_id"`
+	// SidecarTeamAccessRuleGrant or SidecarTeamAccessRuleRequest, "" for a group's
+	// person and for a test of the policy
+	KindId string `json:"kind_id"`
+	// the text in the policy with its comments, "" where there is none
+	Before string `json:"before"`
+	After  string `json:"after"`
+	// a group's name, or a tag's, and whose address
+	Group string `json:"group"`
+	Email string `json:"email"`
+}
+
+type SidecarTeamRulesChangeItemList struct {
+	exportedList[*SidecarTeamRulesChangeItem]
+}
+
+// People and devices that gain or lose the same.
+type SidecarTeamRulesEffect struct {
+	// a SidecarTeamRulesEffect* value
+	KindId string `json:"kind_id"`
+	// the first of them, and how many there are
+	Who      *SidecarTeamAccessSubjectList `json:"who"`
+	WhoCount int64                         `json:"who_count"`
+	To       *SidecarTeamAccessSubjectList `json:"to"`
+	ToCount  int64                         `json:"to_count"`
+	// what it is about where that is no device, nil for none
+	What *SidecarTeamRulePart `json:"what"`
+	// DESIGN §8.4's names for what may be done, and the ports, none for every port
+	Ways  *StringList `json:"ways"`
+	Ports *StringList `json:"ports"`
+}
+
+type SidecarTeamRulesEffectList struct {
+	exportedList[*SidecarTeamRulesEffect]
+}
+
+type SidecarTeamRulesWarning struct {
+	// a SidecarTeamRulesWarn* value
+	WarningId string `json:"warning_id"`
+	// the change is saved only after the person said yes to it
+	Hard bool `json:"hard"`
+	// the first of whom it is about, and how many there are
+	Subjects     *SidecarTeamAccessSubjectList `json:"subjects"`
+	SubjectCount int64                         `json:"subject_count"`
+	Parts        *SidecarTeamRulePartList      `json:"parts"`
+}
+
+type SidecarTeamRulesWarningList struct {
+	exportedList[*SidecarTeamRulesWarning]
+}
+
+// A test of the policy that it would fail.
+type SidecarTeamRulesFailedCheck struct {
+	Key string `json:"key"`
+	// whom the test asks for, and what it asks: a resource#action, "" for a test that
+	// can't run at all
+	Asker *SidecarTeamRulePart `json:"asker"`
+	Check string               `json:"check"`
+	// the test wants it allowed, else refused
+	WantsAllowed bool `json:"wants_allowed"`
+	// this device can't tell, and another may
+	Unknown bool `json:"unknown"`
+}
+
+type SidecarTeamRulesFailedCheckList struct {
+	exportedList[*SidecarTeamRulesFailedCheck]
+}
+
+// Somebody whom the policy names for the first time.
+type SidecarTeamRulesPerson struct {
+	Email    string `json:"email"`
+	MemberId string `json:"member_id"`
+	// a SidecarTeamRole* value
+	RoleId      string `json:"role_id"`
+	DeviceCount int64  `json:"device_count"`
+}
+
+type SidecarTeamRulesPersonList struct {
+	exportedList[*SidecarTeamRulesPerson]
+}
+
 // A change of the rules that is shown.
 type SidecarTeamRulesChange struct {
 	Id int64 `json:"id"`
-	// SidecarTeamRulesOwnSessionsOn or SidecarTeamRulesOwnSessionsOff
+	// what it does: SidecarTeamRulesOwnSessionsOn, SidecarTeamRulesOwnSessionsOff,
+	// SidecarTeamRulesEdits, SidecarTeamRulesPeople or SidecarTeamRulesStart
 	ChangeId string `json:"change_id"`
 	// a SidecarTeamRulesStep* value
 	StateId string `json:"state_id"`
-	// the rules that the save adds and takes out, as the policy writes them
+	// the rules that the save of a switch adds and takes out, as the policy writes
+	// them
 	Added   *StringList             `json:"added"`
 	Removed *StringList             `json:"removed"`
 	LeftOut *SidecarTeamLeftOutList `json:"left_out"`
 	ErrorId string                  `json:"error_id"`
+	// of SidecarTeamErrorPresence: a SidecarPresenceKey* value, "" where it is not known
+	PresenceId string `json:"presence_id"`
+
+	// of the person's own edits
+	Items *SidecarTeamRulesChangeItemList `json:"items"`
+	Gains *SidecarTeamRulesEffectList     `json:"gains"`
+	Loses *SidecarTeamRulesEffectList     `json:"loses"`
+	// how many more there are than Gains and Loses hold
+	MoreEffectCount int64                        `json:"more_effect_count"`
+	Warnings        *SidecarTeamRulesWarningList `json:"warnings"`
+	// the person said yes to what is Hard among them (SetChangeUnderstood)
+	NeedsUnderstood bool `json:"needs_understood"`
+	Understood      bool `json:"understood"`
+	CanConfirm      bool `json:"can_confirm"`
+	// people whom the policy names for the first time
+	People *SidecarTeamRulesPersonList `json:"people"`
+	// how many repos other devices may read afterwards
+	RepoCount int64 `json:"repo_count"`
+	// why it can't be saved as it is
+	Problems *SidecarTeamRuleProblemList      `json:"problems"`
+	Failed   *SidecarTeamRulesFailedCheckList `json:"failed"`
+	Departed *StringList                      `json:"departed"`
 }
 
 type sidecarTeamLeftOut struct {
@@ -110,22 +276,100 @@ type sidecarTeamRulesPlan struct {
 	digest string
 	// this device can show the change and not save it
 	previewOnly bool
+
+	// of edits
+	unchanged bool
+	// an edit's rule is no more as the person saw it
+	conflict    bool
+	items       []*SidecarTeamRulesChangeItem
+	problems    []*sidecarTeamRulesPlanProblem
+	failed      []*sidecarTeamRulesPlanFailed
+	departed    []string
+	people      []*SidecarTeamRulesPerson
+	effects     []*sidecarTeamRulesPlanEffect
+	effectCount int
+	warnings    []*sidecarTeamRulesPlanWarning
+	repoCount   int64
 }
 
-// The writes of the rules' page. Safe for concurrent use.
+// A problem of the edit at a place among those sent, -1 for none of them.
+type sidecarTeamRulesPlanProblem struct {
+	edit     int
+	fieldId  string
+	reasonId string
+	value    string
+}
+
+type sidecarTeamRulesPlanFailed struct {
+	at      sidecarTeamRuleAt
+	list    string
+	asker   string
+	check   string
+	unknown bool
+}
+
+type sidecarTeamRulesPlanEffect struct {
+	gains       bool
+	kind        string
+	memberIds   []string
+	deviceIds   []string
+	toMemberIds []string
+	toDeviceIds []string
+	what        string
+	ways        []string
+	ports       []string
+}
+
+type sidecarTeamRulesPlanWarning struct {
+	id        string
+	hard      bool
+	memberIds []string
+	deviceIds []string
+	texts     []string
+}
+
+// The writes of the rules' pages. Safe for concurrent use.
 type sidecarTeamRulesWriter interface {
 	planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error)
 	// saves the plan that digest names, and nothing else
 	saveOwnSessions(ctx context.Context, on bool, digest string) error
+	// works out edits, with the members behind the addresses that they name
+	planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error)
+	saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error
+
+	// what a field of a rule takes without a name of the Team's, an entry as the
+	// policy writes it or why it can't stand there, and why no policy takes a rule,
+	// nil where one may. Each answers at once and asks nobody
+	ruleWords(kind string, fieldId string) []string
+	rulePart(kind string, fieldId string, text string) (string, *SidecarTeamRuleProblem)
+	checkRule(kind string, fields *sidecarTeamRuleFields) *SidecarTeamRuleProblem
+	sidecarTeamSigner
 }
 
-// A change in the page's state. Immutable.
+// A change in a page's state. Immutable.
 type sidecarTeamRulesChangeState struct {
-	id      int64
-	on      bool
-	step    string
-	plan    *sidecarTeamRulesPlan
-	errorId string
+	id       int64
+	changeId string
+	step     string
+	plan     *sidecarTeamRulesPlan
+	errorId  string
+	// why the person's unlock did not work
+	presenceId string
+	// the draft it was worked out from, and the edits as they were sent
+	draft      *sidecarTeamRulesDraft
+	edits      []*sidecarTeamRulesEdit
+	understood bool
+	save       func(ctx context.Context, digest string) error
+	// as it is drawn
+	shown *SidecarTeamRulesChange
+}
+
+func (self *sidecarTeamRulesChangeState) hard() bool {
+	return self.plan != nil && slices.ContainsFunc(self.plan.warnings, func(warning *sidecarTeamRulesPlanWarning) bool { return warning.hard })
+}
+
+func (self *sidecarTeamRulesChangeState) canConfirm() bool {
+	return self.step == SidecarTeamRulesStepConfirm && (self.understood || !self.hard())
 }
 
 func (self *sidecarTeamRulesState) ownSessions() *SidecarTeamOwnSessions {
@@ -148,118 +392,416 @@ func (self *sidecarTeamRulesState) ownSessions() *SidecarTeamOwnSessions {
 	return shown
 }
 
-func (self *sidecarTeamRulesState) shownChange() *SidecarTeamRulesChange {
-	change := self.change
-	if change == nil {
-		return nil
+// The most people and devices that one line names.
+const sidecarTeamRulesSubjectCount = 20
+
+func (self *sidecarTeamAccessBook) subjects(memberIds []string, deviceIds []string) (*SidecarTeamAccessSubjectList, int64) {
+	list := &SidecarTeamAccessSubjectList{}
+	for _, memberId := range memberIds[:min(len(memberIds), sidecarTeamRulesSubjectCount)] {
+		list.Add(self.subject(memberId, ""))
 	}
+	for _, deviceId := range deviceIds[:min(len(deviceIds), sidecarTeamRulesSubjectCount-list.Len())] {
+		list.Add(self.subject("", deviceId))
+	}
+	return list, int64(len(memberIds) + len(deviceIds))
+}
+
+// A change as it is drawn. book is nil where the policy isn't read.
+func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *SidecarTeamRulesChange {
 	shown := &SidecarTeamRulesChange{
-		Id: change.id, ChangeId: SidecarTeamRulesOwnSessionsOff, StateId: change.step, ErrorId: change.errorId,
-		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{},
+		Id: self.id, ChangeId: self.changeId, StateId: self.step, ErrorId: self.errorId, PresenceId: self.presenceId, Understood: self.understood, NeedsUnderstood: self.hard(), CanConfirm: self.canConfirm(),
+		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{}, Items: &SidecarTeamRulesChangeItemList{},
+		Gains: &SidecarTeamRulesEffectList{}, Loses: &SidecarTeamRulesEffectList{}, Warnings: &SidecarTeamRulesWarningList{}, People: &SidecarTeamRulesPersonList{},
+		Problems: &SidecarTeamRuleProblemList{}, Failed: &SidecarTeamRulesFailedCheckList{}, Departed: NewStringList(),
 	}
-	if change.on {
-		shown.ChangeId = SidecarTeamRulesOwnSessionsOn
+	plan := self.plan
+	if plan == nil {
+		return shown
 	}
-	if plan := change.plan; plan != nil {
-		shown.Added, shown.Removed = sidecarTeamAccessTexts(plan.added), sidecarTeamAccessTexts(plan.removed)
-		for _, record := range plan.leftOut {
-			signer := &SidecarTeamAccessSubject{}
-			if self.book != nil {
-				signer = self.book.subject(record.memberId, record.deviceId)
-			}
-			shown.LeftOut.Add(&SidecarTeamLeftOut{RecordId: record.record, Signer: signer})
+	if book == nil {
+		book = newSidecarTeamAccessBook(&sidecarTeamAccess{}, nil)
+	}
+	shown.Added, shown.Removed, shown.Departed = sidecarTeamAccessTexts(plan.added), sidecarTeamAccessTexts(plan.removed), sidecarTeamAccessTexts(plan.departed)
+	for _, record := range plan.leftOut {
+		shown.LeftOut.Add(&SidecarTeamLeftOut{RecordId: record.record, Signer: book.subject(record.memberId, record.deviceId)})
+	}
+	for _, item := range plan.items {
+		shown.Items.Add(item)
+	}
+	for _, effect := range plan.effects {
+		drawn := &SidecarTeamRulesEffect{KindId: effect.kind, Ways: sidecarTeamAccessTexts(effect.ways), Ports: sidecarTeamAccessTexts(effect.ports)}
+		drawn.Who, drawn.WhoCount = book.subjects(effect.memberIds, effect.deviceIds)
+		drawn.To, drawn.ToCount = book.subjects(effect.toMemberIds, effect.toDeviceIds)
+		if effect.what != "" {
+			drawn.What = book.part(effect.what)
 		}
+		if effect.gains {
+			shown.Gains.Add(drawn)
+		} else {
+			shown.Loses.Add(drawn)
+		}
+	}
+	shown.MoreEffectCount = int64(max(0, plan.effectCount-len(plan.effects)))
+	for _, warning := range plan.warnings {
+		drawn := &SidecarTeamRulesWarning{WarningId: warning.id, Hard: warning.hard, Parts: book.parts(warning.texts)}
+		drawn.Subjects, drawn.SubjectCount = book.subjects(warning.memberIds, warning.deviceIds)
+		shown.Warnings.Add(drawn)
+	}
+	for _, person := range plan.people {
+		shown.People.Add(person)
+	}
+	shown.RepoCount = plan.repoCount
+	entries := []*sidecarTeamRuleEntry{}
+	if len(plan.problems) != 0 {
+		entries, _ = self.draft.lay(book.sidecarTeamAccess.rules)
+	}
+	for _, problem := range plan.problems {
+		drawn := &SidecarTeamRuleProblem{FieldId: problem.fieldId, ReasonId: problem.reasonId, Value: sidecarViewLine(problem.value)}
+		if 0 <= problem.edit && problem.edit < len(self.edits) {
+			drawn.RowKey = sidecarTeamRulesRowOf(entries, self.edits[problem.edit])
+		}
+		shown.Problems.Add(drawn)
+	}
+	for i, failed := range plan.failed {
+		shown.Failed.Add(&SidecarTeamRulesFailedCheck{
+			Key: strconv.Itoa(i), Asker: book.part(failed.asker), Check: sidecarViewLine(failed.check), WantsAllowed: failed.list == "accept", Unknown: failed.unknown || failed.list == "src",
+		})
 	}
 	return shown
 }
 
-func (self *SidecarTeamRulesViewController) setChange(change *sidecarTeamRulesChangeState) {
-	sidecarViewSet(self.sidecarView, func(state *sidecarTeamRulesState) {
-		state.change = change
+// The row among entries that edit is about, "" for none: a group's person has none.
+func sidecarTeamRulesRowOf(entries []*sidecarTeamRuleEntry, edit *sidecarTeamRulesEdit) string {
+	for _, entry := range entries {
+		if edit.kind != "" && edit.of(entry.kind, entry.at()) {
+			return entry.key()
+		}
+	}
+	return ""
+}
+
+// The change that a page shows, and the draft that it comes from: worked out, shown,
+// confirmed and saved. On the view's goroutine.
+type sidecarTeamRulesChanger[S any] struct {
+	view   *sidecarView[S]
+	writer sidecarTeamRulesWriter
+	// where the page's state has them
+	changeOf func(state *S) **sidecarTeamRulesChangeState
+	draftOf  func(state *S) **sidecarTeamRulesDraft
+	bookOf   func(state *S) *sidecarTeamAccessBook
+	factsOf  func(state *S) *sidecarTeamFacts
+	// draws the page after its draft changed, and reads the policy again
+	show    func(state *S)
+	refresh func()
+	// where the draft stays while the app runs, for every page about the policy
+	drafts *sidecarTeamRulesDrafts
+
+	asks   sidecarViewAsks
+	sends  sidecarViewSends
+	nextId int64
+}
+
+func (self *sidecarTeamRulesChanger[S]) set(change *sidecarTeamRulesChangeState) {
+	sidecarViewSet(self.view, func(state *S) {
+		if change != nil {
+			change.shown = change.draw(self.bookOf(state))
+		}
+		*self.changeOf(state) = change
 	})
+}
+
+func (self *sidecarTeamRulesChanger[S]) current() *sidecarTeamRulesChangeState {
+	return *self.changeOf(self.view.current())
+}
+
+func (self *sidecarTeamRulesChanger[S]) saving() bool {
+	change := self.current()
+	return change != nil && change.step == SidecarTeamRulesStepSaving
+}
+
+// Whose draft the page shows, "" before that is known.
+func (self *sidecarTeamRulesChanger[S]) keyOf(state *S) string {
+	facts := self.factsOf(state)
+	if facts == nil || facts.memberId == "" {
+		return ""
+	}
+	return facts.networkId + "/" + facts.memberId
+}
+
+// Follows the draft that another page changes, while the page is shown.
+func (self *sidecarTeamRulesChanger[S]) start() {
+	self.view.keep(self.drafts.listen(func() { self.view.do(self.takeUp) }))
+	self.takeUp()
+}
+
+// Puts draft in state's place, and keeps it for the other pages and the next time.
+func (self *sidecarTeamRulesChanger[S]) redraft(state *S, draft *sidecarTeamRulesDraft) {
+	if draft.empty() {
+		draft = nil
+	}
+	*self.draftOf(state) = draft
+	if key := self.keyOf(state); key != "" {
+		self.drafts.keep(key, draft)
+	}
+}
+
+// Takes up the person's draft as it is kept, once it is known who they are.
+func (self *sidecarTeamRulesChanger[S]) takeUp() {
+	state := self.view.current()
+	key := self.keyOf(state)
+	if key == "" || self.saving() {
+		return
+	}
+	if draft := self.drafts.get(key); draft != *self.draftOf(state) {
+		sidecarViewSet(self.view, func(state *S) {
+			*self.draftOf(state) = draft
+			self.show(state)
+		})
+	}
+}
+
+// Works a change out and shows it.
+func (self *sidecarTeamRulesChanger[S]) open(change sidecarTeamRulesChangeState, plan func(ctx context.Context) (*sidecarTeamRulesPlan, error)) {
+	self.nextId += 1
+	change.id, change.step = self.nextId, SidecarTeamRulesStepReading
+	self.set(&change)
+	sidecarViewAsk(self.view, &self.asks, plan, func(plan *sidecarTeamRulesPlan, err error) {
+		next := change
+		switch {
+		case err != nil:
+			next.step, next.errorId = sidecarTeamRulesStep(err)
+		case plan.unchanged:
+			next.step = SidecarTeamRulesStepSame
+		case plan.conflict:
+			next.step = SidecarTeamRulesStepChanged
+		case len(plan.problems) != 0 || len(plan.failed) != 0 || len(plan.departed) != 0:
+			next.step, next.plan = SidecarTeamRulesStepBlocked, plan
+		case plan.digest == "":
+			next.step = SidecarTeamRulesStepChanged
+		case plan.previewOnly:
+			next.step, next.plan, next.errorId = SidecarTeamRulesStepFailed, plan, SidecarTeamRulesErrorDevice
+		default:
+			next.step, next.plan = SidecarTeamRulesStepConfirm, plan
+		}
+		self.set(&next)
+		switch next.step {
+		case SidecarTeamRulesStepSame:
+			self.forget(next.draft)
+		case SidecarTeamRulesStepChanged:
+			self.refresh()
+		}
+	})
+}
+
+// Takes draft off the page, if it is still the one there.
+func (self *sidecarTeamRulesChanger[S]) forget(draft *sidecarTeamRulesDraft) {
+	if draft == nil || *self.draftOf(self.view.current()) != draft {
+		return
+	}
+	sidecarViewSet(self.view, func(state *S) {
+		self.redraft(state, nil)
+		self.show(state)
+	})
+}
+
+// Works out the person's edits, and shows them to be confirmed.
+func (self *sidecarTeamRulesChanger[S]) review() {
+	state := self.view.current()
+	draft, book := *self.draftOf(state), self.bookOf(state)
+	if draft.empty() || book == nil || self.saving() {
+		return
+	}
+	changeId := SidecarTeamRulesPeople
+	if slices.ContainsFunc(draft.edits, func(edit *sidecarTeamRulesEdit) bool { return edit.group == "" }) {
+		changeId = SidecarTeamRulesEdits
+	}
+	edits := book.sentRoles(draft.sent(book.sidecarTeamAccess.rules))
+	if len(edits) == 0 {
+		// somebody else did all of it already
+		self.forget(draft)
+		return
+	}
+	self.openEdits(changeId, draft, edits, book.membersOf(draft))
+}
+
+func (self *sidecarTeamRulesChanger[S]) openEdits(changeId string, draft *sidecarTeamRulesDraft, edits []*sidecarTeamRulesEdit, members map[string]string) {
+	self.open(sidecarTeamRulesChangeState{changeId: changeId, draft: draft, edits: edits, save: func(ctx context.Context, digest string) error {
+		return self.writer.saveRules(ctx, edits, members, digest)
+	}}, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
+		return self.writer.planRules(ctx, edits, members)
+	})
+}
+
+// The members behind the addresses that draft names, as the Team's people have them.
+func (self *sidecarTeamAccessBook) membersOf(draft *sidecarTeamRulesDraft) map[string]string {
+	members := map[string]string{}
+	add := func(email string) {
+		if memberId := self.memberIds[strings.ToLower(email)]; memberId != "" {
+			members[strings.ToLower(email)] = memberId
+		}
+	}
+	for _, edit := range draft.edits {
+		if edit.act == sidecarTeamRulesEditPersonAdd {
+			add(edit.email)
+			if edit.memberId != "" {
+				members[strings.ToLower(edit.email)] = edit.memberId
+			}
+		}
+		if edit.fields == nil || edit.act == sidecarTeamRulesEditRemove {
+			continue
+		}
+		for _, text := range slices.Concat(edit.fields.from, edit.fields.to, edit.fields.via, edit.fields.approvers) {
+			if email, person := strings.CutPrefix(text, "user:"); person {
+				add(email)
+			}
+		}
+	}
+	return members
+}
+
+func (self *sidecarTeamRulesChanger[S]) confirm(id int64) {
+	change := self.current()
+	if change == nil || change.id != id || !change.canConfirm() {
+		return
+	}
+	saving := *change
+	saving.step = SidecarTeamRulesStepSaving
+	self.set(&saving)
+	sidecarViewSend(self.view, &self.sends, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, saving.save(ctx, saving.plan.digest)
+	}, func(_ struct{}, err error) {
+		if err == nil {
+			// saved, whatever became of the page since
+			self.forget(saving.draft)
+		} else {
+			// a draft that another page changed meanwhile
+			defer self.takeUp()
+		}
+		if held := self.current(); held == nil || held.id != id {
+			// the person signed out meanwhile
+			return
+		}
+		ended := saving
+		ended.step = SidecarTeamRulesStepDone
+		if err != nil {
+			ended.step, ended.errorId = sidecarTeamRulesStep(err)
+			ended.presenceId = sidecarTeamErrorOf(err).presence()
+		}
+		self.set(&ended)
+		// the page shows what is in force now, whatever became of the save
+		self.refresh()
+	})
+}
+
+func (self *sidecarTeamRulesChanger[S]) close(id int64) {
+	if change := self.current(); change != nil && change.id == id && change.step != SidecarTeamRulesStepSaving {
+		self.asks.drop()
+		self.set(nil)
+	}
+}
+
+func (self *sidecarTeamRulesChanger[S]) understand(id int64, understood bool) {
+	if change := self.current(); change != nil && change.id == id && change.step == SidecarTeamRulesStepConfirm {
+		next := *change
+		next.understood = understood
+		self.set(&next)
+	}
+}
+
+// Puts edits that let a blocked change be saved into the draft, and works it out
+// again.
+func (self *sidecarTeamRulesChanger[S]) repair(id int64, edits func(plan *sidecarTeamRulesPlan) []sidecarTeamRulesEdit) {
+	change := self.current()
+	if change == nil || change.id != id || change.step != SidecarTeamRulesStepBlocked || change.draft == nil || *self.draftOf(self.view.current()) != change.draft {
+		return
+	}
+	added := edits(change.plan)
+	if len(added) == 0 {
+		return
+	}
+	sidecarViewSet(self.view, func(state *S) {
+		draft := change.draft
+		for _, edit := range added {
+			draft = draft.add(edit)
+		}
+		self.redraft(state, draft)
+		self.show(state)
+	})
+	self.review()
+}
+
+func (self *sidecarTeamRulesChanger[S]) removeCheck(id int64, key string) {
+	self.repair(id, func(plan *sidecarTeamRulesPlan) []sidecarTeamRulesEdit {
+		i, err := strconv.Atoi(key)
+		if err != nil || i < 0 || len(plan.failed) <= i {
+			return nil
+		}
+		return []sidecarTeamRulesEdit{{act: sidecarTeamRulesEditCheckRemove, at: plan.failed[i].at, list: plan.failed[i].list, check: plan.failed[i].check}}
+	})
+}
+
+func (self *sidecarTeamRulesChanger[S]) dropDeparted(id int64) {
+	self.repair(id, func(plan *sidecarTeamRulesPlan) []sidecarTeamRulesEdit {
+		edits := []sidecarTeamRulesEdit{}
+		for _, email := range plan.departed {
+			edits = append(edits, sidecarTeamRulesEdit{act: sidecarTeamRulesEditPersonDrop, email: email})
+		}
+		return edits
+	})
+}
+
+// A view that stops has no answer to wait for: a change that was being worked out
+// is gone, and one that is shown was worked out before, so it is asked for again.
+func (self *sidecarTeamRulesChanger[S]) stop() {
+	if change := self.current(); change != nil && change.step != SidecarTeamRulesStepSaving {
+		self.set(nil)
+	}
 }
 
 // Works out what turning the switch for people's own Bot sessions changes, and
 // shows it to be confirmed.
 func (self *SidecarTeamRulesViewController) OpenOwnSessions(on bool) {
 	self.do(func() {
-		state := self.current()
-		if state.change != nil && state.change.step == SidecarTeamRulesStepSaving || state.ownSessions().EditReasonId != "" {
+		if self.changes.saving() || self.current().ownSessions().EditReasonId != "" {
 			return
 		}
-		self.nextChangeId += 1
-		change := &sidecarTeamRulesChangeState{id: self.nextChangeId, on: on, step: SidecarTeamRulesStepReading}
-		self.setChange(change)
-		sidecarViewAsk(self.sidecarView, &self.changeAsks, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
+		changeId := SidecarTeamRulesOwnSessionsOff
+		if on {
+			changeId = SidecarTeamRulesOwnSessionsOn
+		}
+		self.changes.open(sidecarTeamRulesChangeState{changeId: changeId, save: func(ctx context.Context, digest string) error {
+			return self.writer.saveOwnSessions(ctx, on, digest)
+		}}, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
 			return self.writer.planOwnSessions(ctx, on)
-		}, func(plan *sidecarTeamRulesPlan, err error) {
-			next := *change
-			switch {
-			case err != nil:
-				next.step, next.errorId = sidecarTeamRulesStep(err)
-			case plan.digest == "":
-				next.step = SidecarTeamRulesStepChanged
-			case plan.previewOnly:
-				next.step, next.plan, next.errorId = SidecarTeamRulesStepFailed, plan, SidecarTeamRulesErrorDevice
-			default:
-				next.step, next.plan = SidecarTeamRulesStepConfirm, plan
-			}
-			self.setChange(&next)
-			if next.step == SidecarTeamRulesStepChanged {
-				self.reading.refresh(self.current().facts)
-			}
 		})
 	})
 }
 
 // Saves the change that is shown, once.
 func (self *SidecarTeamRulesViewController) ConfirmChange(id int64) {
-	self.do(func() {
-		state := self.current()
-		change := state.change
-		if change == nil || change.id != id || change.step != SidecarTeamRulesStepConfirm {
-			return
-		}
-		saving := *change
-		saving.step = SidecarTeamRulesStepSaving
-		self.setChange(&saving)
-		sidecarViewSend(self.sidecarView, &self.changeSends, func(ctx context.Context) (struct{}, error) {
-			return struct{}{}, self.writer.saveOwnSessions(ctx, saving.on, saving.plan.digest)
-		}, func(_ struct{}, err error) {
-			if held := self.current().change; held == nil || held.id != id {
-				// the person signed out meanwhile
-				return
-			}
-			ended := saving
-			ended.step = SidecarTeamRulesStepDone
-			if err != nil {
-				ended.step, ended.errorId = sidecarTeamRulesStep(err)
-			}
-			self.setChange(&ended)
-			// the switch shows what is in force now, whatever became of the save
-			self.reading.refresh(self.current().facts)
-		})
-	})
+	self.do(func() { self.changes.confirm(id) })
 }
 
 // Closes a change that is not being saved. One that was not confirmed changes
-// nothing.
+// nothing, and the draft stays.
 func (self *SidecarTeamRulesViewController) CloseChange(id int64) {
-	self.do(func() {
-		if change := self.current().change; change != nil && change.id == id && change.step != SidecarTeamRulesStepSaving {
-			self.changeAsks.drop()
-			self.setChange(nil)
-		}
-	})
+	self.do(func() { self.changes.close(id) })
 }
 
-// A view that stops has no answer to wait for: a change that was being worked out
-// is gone, and one that is shown was worked out before, so it is asked for again.
-// On the view's goroutine.
-func (self *SidecarTeamRulesViewController) stopChange() {
-	if change := self.current().change; change != nil && change.step != SidecarTeamRulesStepSaving {
-		self.setChange(nil)
-	}
+// Says yes to what the change warns of, or takes it back.
+func (self *SidecarTeamRulesViewController) SetChangeUnderstood(id int64, understood bool) {
+	self.do(func() { self.changes.understand(id, understood) })
+}
+
+// Takes the test with key, one of a blocked change's Failed, out of the policy too.
+func (self *SidecarTeamRulesViewController) RemoveCheck(id int64, key string) {
+	self.do(func() { self.changes.removeCheck(id, key) })
+}
+
+// Takes the people who left the Team, a blocked change's Departed, out of the rules
+// and groups too.
+func (self *SidecarTeamRulesViewController) DropDeparted(id int64) {
+	self.do(func() { self.changes.dropDeparted(id) })
 }
 
 func sidecarTeamRulesStep(err error) (step string, errorId string) {
@@ -268,7 +810,8 @@ func sidecarTeamRulesStep(err error) (step string, errorId string) {
 		switch refusal.code {
 		case SidecarTeamErrorChanged:
 			return SidecarTeamRulesStepChanged, ""
-		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy:
+		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy,
+			SidecarTeamErrorPresence:
 			return SidecarTeamRulesStepFailed, refusal.code
 		}
 	}

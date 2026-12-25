@@ -11,8 +11,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
-	"strings"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -27,6 +25,14 @@ type sidecarTeamAccessCore interface {
 	// that digest names, as the person confirmed it
 	planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error)
 	saveOwnSessions(ctx context.Context, on bool, digest string) error
+	// a person's edits of the policy: what they change, and the save of the plan that
+	// digest names
+	planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error)
+	saveRules(ctx context.Context, editing *sidecar.AclPolicyEditing, digest string) error
+	// turning the Team's own roles on: what it does, and doing it as the plan of digest
+	// said
+	planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error)
+	turnRolesOn(ctx context.Context, digest string) error
 }
 
 func (self *sidecarTeamLocalCore) teamAccess(ctx context.Context) (*sidecar.TeamAccess, error) {
@@ -58,6 +64,23 @@ func (self *sidecarTeamLocalCore) saveOwnSessions(ctx context.Context, on bool, 
 	return err
 }
 
+func (self *sidecarTeamLocalCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
+	return self.local.PlanAclPolicyEdits(ctx, editing)
+}
+
+func (self *sidecarTeamLocalCore) saveRules(ctx context.Context, editing *sidecar.AclPolicyEditing, digest string) error {
+	_, err := self.local.SaveAclPolicyEdits(ctx, editing, digest, sidecar.SidecarActConfirmed)
+	return err
+}
+
+func (self *sidecarTeamLocalCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	return self.local.PlanTeamRolesOn(ctx)
+}
+
+func (self *sidecarTeamLocalCore) turnRolesOn(ctx context.Context, digest string) error {
+	return self.local.TurnTeamRolesOn(ctx, digest, sidecar.SidecarActConfirmed)
+}
+
 // The daemon's methods; TestSidecarTeamRemoteAccessMethodsMatchUr holds them and
 // their params to its source.
 const (
@@ -65,7 +88,24 @@ const (
 	sidecarControlMethodTeamAccessCheck  = "team.access.check"
 	sidecarControlMethodTeamSessionsPlan = "team.access.sessions.plan"
 	sidecarControlMethodTeamSessionsSave = "team.access.sessions.save"
+	sidecarControlMethodTeamRulesPlan    = "team.access.edit.plan"
+	sidecarControlMethodTeamRulesSave    = "team.access.edit.save"
+	sidecarControlMethodTeamRolesOnPlan  = "team.roles.on.plan"
+	sidecarControlMethodTeamRolesOn      = "team.roles.on"
 )
+
+// Of both methods of turning own roles on; the second's has a digest.
+type sidecarControlTeamRolesOnParams struct {
+	Network string `json:"network,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+}
+
+// Of both methods of the rules' edits; the save's has a digest.
+type sidecarControlTeamRulesParams struct {
+	Network string                    `json:"network,omitempty"`
+	Editing *sidecar.AclPolicyEditing `json:"editing"`
+	Digest  string                    `json:"digest,omitempty"`
+}
 
 type sidecarControlTeamSessionsPlanParams struct {
 	Network string `json:"network,omitempty"`
@@ -125,6 +165,35 @@ func (self *sidecarTeamRemoteCore) saveOwnSessions(ctx context.Context, on bool,
 	return self.remote.call(ctx, sidecarControlMethodTeamSessionsSave, params, true, &struct{}{})
 }
 
+func (self *sidecarTeamRemoteCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
+	plan := &sidecar.AclPolicyEditPlan{}
+	params := &sidecarControlTeamRulesParams{Network: self.network(), Editing: editing}
+	if err := self.remote.call(ctx, sidecarControlMethodTeamRulesPlan, params, false, plan); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// The Confirm method, sent confirmed.
+func (self *sidecarTeamRemoteCore) saveRules(ctx context.Context, editing *sidecar.AclPolicyEditing, digest string) error {
+	params := &sidecarControlTeamRulesParams{Network: self.network(), Editing: editing, Digest: digest}
+	return self.remote.call(ctx, sidecarControlMethodTeamRulesSave, params, true, &struct{}{})
+}
+
+func (self *sidecarTeamRemoteCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	plan := &sidecar.SidecarRolesOnPlan{}
+	if err := self.remote.call(ctx, sidecarControlMethodTeamRolesOnPlan, &sidecarControlTeamRolesOnParams{Network: self.network()}, false, plan); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// The Confirm method, sent confirmed.
+func (self *sidecarTeamRemoteCore) turnRolesOn(ctx context.Context, digest string) error {
+	params := &sidecarControlTeamRolesOnParams{Network: self.network(), Digest: digest}
+	return self.remote.call(ctx, sidecarControlMethodTeamRolesOn, params, true, &struct{}{})
+}
+
 // The core that reads the policy, for the sign-in that this view is of.
 func (self *sidecarTeamCoreSource) accessCore() (sidecarTeamAccessCore, error) {
 	if err := self.bound(); err != nil {
@@ -152,7 +221,39 @@ func (self *sidecarTeamCoreSource) access(ctx context.Context) (*sidecarTeamAcce
 	for id, email := range names {
 		access.emails[connect.Id(id).String()] = email
 	}
+	self.nameRest(ctx, access)
+	self.nameSigned(ctx, access)
 	return access, nil
+}
+
+// Names the people after the Team's first page, which is all that its own read lists: an
+// address that no list was seen to have counts as nobody's. A page that can't be read
+// ends it, and those after it stay unnamed.
+func (self *sidecarTeamCoreSource) nameRest(ctx context.Context, access *sidecarTeamAccess) {
+	state := self.team.viewStateOf(self.api)
+	if state == nil || !state.MembersMore || len(state.Members) == 0 {
+		return
+	}
+	after := ""
+	for _, member := range state.Members {
+		after = max(after, member.MemberId.String())
+	}
+	for {
+		page, err := self.people(ctx, after)
+		if err != nil {
+			return
+		}
+		for _, person := range page.people {
+			if person.email != "" {
+				access.emails[person.memberId] = person.email
+			}
+		}
+		last := page.lastId()
+		if !page.more || last <= after {
+			return
+		}
+		after = last
+	}
 }
 
 // See sidecarTeamAccessSource.
@@ -203,15 +304,9 @@ func (self *sidecarTeamCoreSource) planOwnSessions(ctx context.Context, on bool)
 	if err != nil {
 		return nil, sidecarTeamRulesError(err)
 	}
-	plan := &sidecarTeamRulesPlan{added: read.Added, removed: read.Removed, digest: read.Digest, previewOnly: read.PreviewOnly}
-	for _, record := range read.LeftOut {
-		if record != nil {
-			plan.leftOut = append(plan.leftOut, sidecarTeamLeftOut{
-				record: record.Record, memberId: sidecarTeamAccessIdOf(record.MemberId), deviceId: sidecarTeamAccessIdOf(&record.SignerId),
-			})
-		}
-	}
-	return plan, nil
+	return &sidecarTeamRulesPlan{
+		added: read.Added, removed: read.Removed, digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut),
+	}, nil
 }
 
 // See sidecarTeamRulesWriter.
@@ -223,6 +318,56 @@ func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool,
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
 	defer cancel()
 	return sidecarTeamRulesError(core.saveOwnSessions(ctx, on, digest))
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
+	core, err := self.accessCore()
+	if err != nil {
+		return nil, err
+	}
+	editing, err := sidecarTeamRulesEditingOf(edits, members)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	read, err := core.planRules(ctx, editing)
+	if err != nil {
+		return nil, sidecarTeamRulesError(err)
+	}
+	return sidecarTeamRulesPlanOf(read), nil
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error {
+	core, err := self.accessCore()
+	if err != nil {
+		return err
+	}
+	editing, err := sidecarTeamRulesEditingOf(edits, members)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	return sidecarTeamRulesError(core.saveRules(ctx, editing, digest))
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) ruleWords(kind string, fieldId string) []string {
+	return sidecar.AclPolicyRuleWords(kind, fieldId)
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) rulePart(kind string, fieldId string, text string) (string, *SidecarTeamRuleProblem) {
+	written, refusal := sidecar.AclPolicyRulePart(kind, fieldId, text)
+	return written, sidecarTeamRuleProblemOf(refusal)
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) checkRule(kind string, fields *sidecarTeamRuleFields) *SidecarTeamRuleProblem {
+	return sidecarTeamRuleProblemOf(sidecar.CheckAclPolicyRule(kind, sidecarTeamRuleFieldsTo(fields)))
 }
 
 // See sidecarTeamAddSource.
@@ -263,145 +408,28 @@ func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sideca
 	return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
 }
 
-// Whether err is target, or a daemon's refusal that says so.
-func sidecarTeamAccessIs(err error, target error) bool {
-	var refusal *sidecarControlError
-	return errors.Is(err, target) || errors.As(err, &refusal) && strings.Contains(refusal.Message, target.Error())
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamCoreSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
+	core, err := self.accessCore()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	read, err := core.planRolesOn(ctx)
+	if err != nil {
+		return nil, sidecarTeamRolesOnError(err)
+	}
+	return sidecarTeamRolesOnPlanOf(read)
 }
 
-// What a refused change of the rules says.
-func sidecarTeamRulesError(err error) error {
-	is := func(target error) bool { return sidecarTeamAccessIs(err, target) }
-	switch {
-	case err == nil:
-		return nil
-	case is(sidecar.ErrAclPolicyRole):
-		return &sidecarTeamError{code: SidecarTeamErrorRole}
-	case is(sidecar.ErrConfigWriterNotWriter):
-		return &sidecarTeamError{code: SidecarTeamRulesErrorDevice}
-	case is(sidecar.ErrAclSaveUnconfirmed), is(sidecar.ErrAclSaveStale), is(sidecar.ErrConfigHeadConflict), is(sidecar.ErrConfigHeadMismatch):
-		return &sidecarTeamError{code: SidecarTeamErrorChanged}
-	case is(sidecar.ErrAclAttachEnclavesOff):
-		return &sidecarTeamError{code: SidecarTeamOwnSessionsEnclavesOff}
-	case is(sidecar.ErrAclAttachNoDocument):
-		return &sidecarTeamError{code: SidecarTeamRulesNoPolicy}
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamCoreSource) turnRolesOn(ctx context.Context, digest string) error {
+	core, err := self.accessCore()
+	if err != nil {
+		return err
 	}
-	return sidecarTeamAccessError(err)
-}
-
-// What a failure of the core's says.
-func sidecarTeamAccessError(err error) error {
-	var refusal *sidecarControlError
-	remote := errors.As(err, &refusal)
-	is := func(target error) bool { return sidecarTeamAccessIs(err, target) }
-	switch {
-	case remote && refusal.Code == sidecarControlCodeMethodNotFound:
-		// a daemon from before these pages
-		return &sidecarTeamError{code: SidecarViewNotBuilt}
-	case is(sidecar.ErrTeamAccessNotHeld), is(sidecar.ErrSidecarNoIdentity), is(sidecar.ErrSidecarStoreAbsent):
-		return &sidecarTeamError{code: SidecarTeamAccessNotHeld}
-	case is(sidecar.ErrTeamAccessUpgrade):
-		return &sidecarTeamError{code: SidecarTeamAccessUpgrade}
-	case is(sidecar.ErrTeamAccessForked):
-		return &sidecarTeamError{code: SidecarTeamAccessForked}
-	}
-	return err
-}
-
-// "" for none.
-func sidecarTeamAccessIdOf(id *sidecar.Id) string {
-	if id == nil {
-		return ""
-	}
-	return connect.Id(*id).String()
-}
-
-// The core's answer in the pages' own values. A value that a daemon left out is
-// skipped, never made up.
-func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
-	access := &sidecarTeamAccess{
-		stateNumber: read.N, timeMillis: read.TimeMs, hasDocument: read.HasDocument, emails: map[string]string{},
-		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), ownSessions: read.OwnSessions,
-	}
-	ruleIds := map[string]bool{}
-	// a role's rules by their places in the answer
-	places := make([]int, len(read.Rules))
-	for i, rule := range read.Rules {
-		places[i] = -1
-		if rule == nil {
-			continue
-		}
-		places[i] = len(access.rules)
-		id := sidecarTeamAccessIdOf(&rule.RuleId)
-		for ruleIds[id] {
-			// one rule that is written twice is two rows
-			id += "+"
-		}
-		ruleIds[id] = true
-		access.rules = append(access.rules, &sidecarTeamAccessRule{
-			id: id, kind: rule.Kind, number: int64(rule.Index) + 1, name: rule.DocumentId, note: rule.Note, from: rule.Src, to: rule.Dst,
-			allow: rule.Allow, ports: rule.Ports, via: rule.Via, expiresMillis: rule.ExpiresMs, expired: rule.Expired,
-			approvers: rule.Approver, approverCount: int64(rule.Approvers), maxMillis: rule.MaxExpiryMs,
-		})
-	}
-	for _, role := range read.Roles {
-		if role == nil {
-			continue
-		}
-		made := &sidecarTeamAccessRole{key: role.Key, kind: role.Kind, name: role.Name, directory: role.Directory, owners: role.Owners}
-		for _, person := range role.People {
-			if person != nil {
-				made.people = append(made.people, &sidecarTeamAccessPerson{
-					memberId: sidecarTeamAccessIdOf(person.MemberId), email: person.Email, inTeam: person.Member, inForce: person.InForce,
-				})
-			}
-		}
-		for _, id := range role.DeviceIds {
-			made.deviceIds = append(made.deviceIds, sidecarTeamAccessIdOf(&id))
-		}
-		for _, i := range role.Reach {
-			if 0 <= i && i < len(places) && 0 <= places[i] {
-				made.reach = append(made.reach, places[i])
-			}
-		}
-		access.roles = append(access.roles, made)
-	}
-	for _, device := range read.Devices {
-		if device != nil {
-			access.devices = append(access.devices, &sidecarTeamAccessDevice{
-				id: sidecarTeamAccessIdOf(&device.SidecarId), memberId: sidecarTeamAccessIdOf(device.MemberId), sponsorId: sidecarTeamAccessIdOf(device.SponsorId),
-				name: device.Name, tags: device.Tags, ephemeral: device.Ephemeral, address: device.Address, state: device.State,
-			})
-		}
-	}
-	if addresses := read.Addresses; addresses != nil {
-		access.addresses = &SidecarTeamAddresses{
-			Block: addresses.Block, Services: addresses.Services, DeviceLimit: int64(addresses.HostCount), TakenCount: int64(addresses.Taken),
-		}
-	}
-	for _, proposal := range read.Proposals {
-		if proposal == nil {
-			continue
-		}
-		made := &sidecarTeamAccessProposal{
-			id: proposal.ProposalId, change: proposal.Change, shown: proposal.Shown, notAfterMillis: proposal.NotAfterMs, window: proposal.Window,
-			counted: int64(proposal.Counted), needed: int64(proposal.Needed), signed: proposal.Signed, maySign: proposal.MaySign,
-			memberId: sidecarTeamAccessIdOf(proposal.MemberId), deviceId: sidecarTeamAccessIdOf(proposal.SidecarId), role: proposal.Role,
-			tags: proposal.Tags, compromised: proposal.Compromised, neededBefore: int64(proposal.NeededBefore), neededAfter: int64(proposal.NeededAfter),
-		}
-		for _, signer := range proposal.Signers {
-			if signer != nil {
-				made.signers = append(made.signers, &sidecarTeamAccessSigner{
-					memberId: sidecarTeamAccessIdOf(signer.MemberId), deviceId: sidecarTeamAccessIdOf(signer.SidecarId), recovery: signer.Recovery,
-				})
-			}
-		}
-		for _, change := range proposal.Roles {
-			if change != nil {
-				made.roles = append(made.roles, &sidecarTeamAccessRoleChange{memberId: sidecarTeamAccessIdOf(&change.MemberId), before: change.Before, after: change.After})
-			}
-		}
-		access.proposals = append(access.proposals, made)
-	}
-	return access
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	return sidecarTeamRolesOnError(core.turnRolesOn(ctx, digest))
 }

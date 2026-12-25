@@ -143,8 +143,10 @@ type sidecarComputeCatalog struct {
 	networkId   string
 	networkPlan string
 	salesOpen   bool
-	mayBuy      bool
-	plans       []sidecarComputePlan
+	// why no plan is sold to this network where others can buy one, "" for none
+	notForSale string
+	mayBuy     bool
+	plans      []sidecarComputePlan
 	// nil when the catalog sells none
 	credits     *sidecarComputeCreditPrices
 	sellers     []sidecarComputeSeller
@@ -324,10 +326,16 @@ func (self *sidecarComputeCreditRange) lowered(credits int64) int64 {
 // The most steps a credit range may have. A catalog past it is not one of ours.
 const sidecarComputeCreditStepMaxCount = 100
 
+// Whether credits are sold: with the plans, and also to a network whose own devices
+// hold its storage, since credits need none of it with URnetwork.
+func (self *sidecarComputeCatalog) creditsOpen() bool {
+	return self.salesOpen || self.notForSale == SidecarComputeReasonOwnStorage
+}
+
 // What a card, or the coin, can buy here; nil for nothing.
 func (self *sidecarComputeCatalog) creditRange(build sidecarComputeBuild, method string) *sidecarComputeCreditRange {
 	prices := self.credits
-	if !self.mayBuy || !self.salesOpen || !build.direct || prices == nil {
+	if !self.mayBuy || !self.creditsOpen() || !build.direct || prices == nil {
 		return nil
 	}
 	step := prices.stepNanoUsd
@@ -477,6 +485,9 @@ const (
 	// the person may not buy for this network: T66 asks those who may
 	SidecarComputeReasonMayNotBuy   = "may_not_buy"
 	SidecarComputeReasonSalesClosed = "sales_closed"
+	// the network's own devices hold its settings and files, and a plan needs them
+	// with URnetwork, where they can't be moved yet. A Team's page says it too
+	SidecarComputeReasonOwnStorage = "own_storage"
 	// it is the plan in force
 	SidecarComputeReasonCurrentPlan = "current_plan"
 	// it is smaller than the plan in force. Only a larger one starts now
@@ -502,6 +513,8 @@ func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId 
 		return SidecarComputeReasonNoPlan
 	case !self.mayBuy:
 		return SidecarComputeReasonMayNotBuy
+	case !self.salesOpen && self.notForSale == SidecarComputeReasonOwnStorage:
+		return SidecarComputeReasonOwnStorage
 	case !self.salesOpen:
 		return SidecarComputeReasonSalesClosed
 	case paid != nil && paid.tier == plan.tier:

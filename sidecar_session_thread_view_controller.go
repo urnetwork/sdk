@@ -268,6 +268,8 @@ type SidecarSessionThreadViewController struct {
 	// the devices that can answer an approval, and the approval they were read for
 	answers    sidecarViewAsks
 	answersFor string
+	// the messages that agents read (sidecar_session_thread_mail.go)
+	mailAsks sidecarViewAsks
 	// the thread began, and has all events up to after, unless some were missed
 	began  bool
 	missed bool
@@ -314,6 +316,7 @@ func newSidecarSessionThreadViewController(
 		member: member,
 		left: func(state *sidecarThreadState) {
 			state.read.hidden = SidecarReadNotAllowed
+			self.live.mails.forget()
 			if linked, ok := source.(interface{ close() }); ok {
 				// it is another person's from here on
 				go linked.close()
@@ -331,6 +334,7 @@ func newSidecarSessionThreadViewController(
 		setFacts: func(state *sidecarThreadState, facts any) {
 			state.pages = facts.(sidecarThreadRecordFacts)
 		},
+		answeredRows: self.showMails,
 	})
 	return self
 }
@@ -440,6 +444,7 @@ func (self *SidecarSessionThreadViewController) showAtNewest() {
 func (self *SidecarSessionThreadViewController) Refresh() {
 	self.do(func() {
 		self.pages.goOnline()
+		self.live.mails.forgetMissing()
 		if state := self.current(); self.began && state.read.hidden == "" {
 			self.list.refresh(true)
 			if state.linkErrorId != "" {
@@ -511,6 +516,7 @@ func (self *SidecarSessionThreadViewController) start() {
 	self.askedOnline = false
 	self.failures = 0
 	self.answersFor = ""
+	self.live.mails.forgetMissing()
 	self.hold.begin()
 	self.open()
 }
@@ -762,6 +768,7 @@ func (self *SidecarSessionThreadViewController) applied(changes *sidecarThreadCh
 	}
 	self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
 	self.readAnswerDevices()
+	self.showMails()
 }
 
 // Reads what is shown again with the network, once for each time the thread is

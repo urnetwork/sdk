@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 // One controller owns one screen and one enrollment. A single worker
 // orders open, draft, save and leave. Fast local edits never wait on I/O.
@@ -43,10 +43,13 @@ type fileViewSubscription struct{ listener FileEditorListener }
 // The screen's state and actions. Close is terminal. The worker releases
 // the exact opened session even when its answer arrived during Close.
 type FileEditorViewController struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	work      chan struct{}
-	change    chan struct{}
+	ctx    context.Context
+	cancel context.CancelFunc
+	work   chan struct{}
+	change chan struct{}
+	// something else is looked for (file_editor_look.go)
+	nameLook  chan struct{}
+	wholeLook chan struct{}
 	stateLock sync.Mutex
 	started   bool
 	closed    bool
@@ -54,13 +57,16 @@ type FileEditorViewController struct {
 	editor    fileViewEditor
 	queue     []fileViewWork
 	version   int64
-	listeners []*fileViewSubscription
+	// the version that the text of textOf came with
+	textVersion int64
+	textOf      int64
+	listeners   []*fileViewSubscription
 }
 
 // Bound to the owner lifetime. The native host attaches before Start.
 func newFileEditorViewController(parent context.Context) *FileEditorViewController {
 	ctx, cancel := context.WithCancel(parent)
-	return &FileEditorViewController{ctx: ctx, cancel: cancel, work: make(chan struct{}, 1), change: make(chan struct{}, 1)}
+	return &FileEditorViewController{ctx: ctx, cancel: cancel, work: make(chan struct{}, 1), change: make(chan struct{}, 1), nameLook: make(chan struct{}, 1), wholeLook: make(chan struct{}, 1)}
 }
 
 // Bind only once. Never substitute a new identity under a running editor.
@@ -72,6 +78,8 @@ func (self *FileEditorViewController) bind(source fileViewAccess) bool {
 	}
 	self.source = source
 	go self.run(source)
+	go self.runLooks(source, self.nameLook, true)
+	go self.runLooks(source, self.wholeLook, false)
 	go self.notify()
 	return true
 }
@@ -88,6 +96,7 @@ func (self *FileEditorViewController) Start() {
 	case self.work <- struct{}{}:
 	default:
 	}
+	self.wakeLooks()
 	self.publish()
 }
 
@@ -141,6 +150,9 @@ func (self *FileEditorViewController) GetSnapshot() *FileEditorSnapshot {
 // Called with the lock held. All listeners share the same current version.
 func (self *FileEditorViewController) publish() {
 	self.version++
+	if self.textOf != self.editor.textRevision {
+		self.textOf, self.textVersion = self.editor.textRevision, self.version
+	}
 	select {
 	case self.change <- struct{}{}:
 	default:
@@ -309,7 +321,7 @@ func (self *FileEditorViewController) ShowLine(path string, agent string, line i
 	data, _ := json.Marshal(target)
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
 		raw, err := source.Card(string(data))
-		cards := newFileViewCards([]byte(raw))
+		cards := newFileViewCards([]byte(raw), "")
 		if err != nil || cards == nil {
 			return fileViewFailed(FileEditorActFind, err)
 		}
@@ -339,7 +351,7 @@ func (self *FileEditorViewController) ShowDraft(path string, agent string, draft
 	data, _ := json.Marshal(target)
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
 		raw, err := source.Card(string(data))
-		cards := newFileViewCards([]byte(raw))
+		cards := newFileViewCards([]byte(raw), "")
 		if err != nil || cards == nil {
 			return fileViewFailed(FileEditorActFind, err)
 		}
@@ -363,7 +375,8 @@ func (self *FileEditorViewController) ShowDraft(path string, agent string, draft
 	}})
 }
 
-// Retry, search within the selected scope or switch to a names-only list.
+// Retry, search within the selected scope or switch to a names-only list. The last
+// answer stays while it looks (Reading).
 func (self *FileEditorViewController) Search(words string, namesOnly bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -375,7 +388,7 @@ func (self *FileEditorViewController) Search(words string, namesOnly bool) {
 		target.Path, target.Query, target.DraftId = "", words, ""
 	}
 	target.NamesOnly = namesOnly
-	self.cards(target)
+	self.look(&fileViewLook{target: target})
 }
 
 // Paths and names are shown only after the actual core reply was validated.
@@ -396,7 +409,7 @@ func (self *FileEditorViewController) cards(target fileViewSelection) {
 		}
 		return func(editor *fileViewEditor) {
 			editor.Cards = json.RawMessage(raw)
-			editor.cards = newFileViewCards(editor.Cards)
+			editor.cards = newFileViewCards(editor.Cards, target.Query)
 		}
 	}})
 }
@@ -409,16 +422,18 @@ func (self *FileEditorViewController) Choose(path, draftId string) {
 	if !self.ready() || editor.Selection == nil || editor.Revision != nil || path == "" {
 		return
 	}
+	type choice struct {
+		Path     string   `json:"path"`
+		DraftIds []string `json:"draft_ids"`
+	}
 	var result struct {
-		Cards []struct {
-			Path     string   `json:"path"`
-			DraftIds []string `json:"draft_ids"`
-		} `json:"cards"`
+		Cards   []choice `json:"cards"`
+		Deleted []choice `json:"deleted"`
 	}
 	if json.Unmarshal(editor.Cards, &result) != nil {
 		return
 	}
-	for _, card := range result.Cards {
+	for _, card := range slices.Concat(result.Cards, result.Deleted) {
 		if card.Path != path || draftId != "" && !slices.Contains(card.DraftIds, draftId) {
 			continue
 		}

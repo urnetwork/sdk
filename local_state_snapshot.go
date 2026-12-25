@@ -70,6 +70,13 @@ func (self *LocalAuthStateSnapshot) ParseByJwt() (*ByJwt, error) {
 	return parseLocalByJwt(self.state.ByJwt)
 }
 
+// Parses the claims of the captured client credential, as ParseByJwt does the
+// admin's: the same network, name and person, where the store keeps no network
+// credential (NetworkSpaceValues.SessionOnlyNetworkCredential).
+func (self *LocalAuthStateSnapshot) ParseByClientJwt() (*ByJwt, error) {
+	return parseLocalByJwt(self.state.ByClientJwt)
+}
+
 // Checks the captured pair before reading the current saved destination.
 // Supersession is an error, not a missing destination. Native owners must
 // still revalidate their own lifecycle before publishing the returned value.

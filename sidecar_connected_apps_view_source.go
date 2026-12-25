@@ -26,7 +26,7 @@ func newSidecarConnectedAppsViewSource(owner *Sidecar, api *Api) *sidecarConnect
 func newSidecarConnectedAppsCoreSource(connectedApps func() *SidecarConnectedApps, api *Api) *sidecarConnectedAppsCoreSource {
 	self := &sidecarConnectedAppsCoreSource{connectedApps: connectedApps, api: api}
 	if api != nil {
-		if person, ok := sidecarViewPersonOf(api.networkCredential()); ok {
+		if person, ok := api.signedIn().person(); ok {
 			self.memberId = person.memberId.String()
 		}
 	}
@@ -41,7 +41,7 @@ func newSidecarConnectedAppsApiSource(ctx context.Context, api *Api) (source sid
 	release := apps.holdApi(api)
 	person := sidecarViewPerson{}
 	if api != nil {
-		person, _ = sidecarViewPersonOf(api.networkCredential())
+		person, _ = api.signedIn().person()
 	}
 	member = newSidecarViewSignedIn(api, func() (sidecarViewEnrollment, bool) {
 		return sidecarViewEnrollment{networkId: person.networkId}, true

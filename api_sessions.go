@@ -107,6 +107,9 @@ type RevokeNetworkSessionArgs struct {
 }
 type RevokeOtherNetworkSessionsArgs struct {
 	OperationId *Id `json:"operation_id"`
+	// this device's own session where it is an earlier sign-in's, which the
+	// server keeps as well (deviceSessionId). The api fills it in
+	DeviceSessionId *Id `json:"device_session_id,omitempty"`
 }
 type GetNetworkSessionsCallback connect.ApiCallback[*NetworkSessionsResult]
 type SessionOperationCallback connect.ApiCallback[*SessionOperationResult]
@@ -186,6 +189,24 @@ func (self *Api) captureNetworkTarget() networkRenewalTarget {
 	defer self.mutex.Unlock()
 	return networkRenewalTarget{byJwt: self.networkByJwt, generation: self.networkByJwtGeneration, store: self.networkByJwtStore}
 }
+
+// The session of this device's client where it isn't target's: after a restart
+// the app asks for a new sign-in for the account's pages, and the device goes on
+// by the client of the one before (api_account_sign_in.go). This computer has
+// both then. nil where they are one, and for another person's client.
+func (self *Api) deviceSessionId(target networkRenewalTarget) *Id {
+	self.mutex.Lock()
+	byJwt := self.byJwt
+	self.mutex.Unlock()
+	if !credentialNamesClient(byJwt) || !samePerson(target.byJwt, byJwt) {
+		return nil
+	}
+	device, current := credentialSessionId(byJwt), credentialSessionId(target.byJwt)
+	if device == nil || current != nil && *current == *device {
+		return nil
+	}
+	return newId(*device)
+}
 func (self *Api) networkTargetCurrent(target networkRenewalTarget) bool {
 	_, ok := self.currentNetworkTarget(target)
 	return ok
@@ -193,7 +214,9 @@ func (self *Api) networkTargetCurrent(target networkRenewalTarget) bool {
 func (self *Api) currentNetworkTarget(target networkRenewalTarget) (networkRenewalTarget, bool) {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	if target.byJwt == "" || target.generation != self.networkByJwtGeneration || target.store != self.networkByJwtStore {
+	// a session-only credential leaves its store without a new sign-in (settleStoredSignIn)
+	if target.byJwt == "" || target.generation != self.networkByJwtGeneration ||
+		(target.store != self.networkByJwtStore && !self.networkByJwtSessionOnly) {
 		return target, false
 	}
 	if target.byJwt == self.networkByJwt {
@@ -225,6 +248,11 @@ func (self *Api) sessionOperationFor(ctx context.Context, path string, args any,
 	// later session_revoked answers are this sign-out, not another device's.
 	if revoke, ok := args.(*RevokeNetworkSessionArgs); ok && revoke != nil {
 		self.noteSelfRevocation(target.byJwt, revoke.SessionId)
+	}
+	if others, ok := args.(*RevokeOtherNetworkSessionsArgs); ok && others != nil && others.DeviceSessionId == nil {
+		withDevice := *others
+		withDevice.DeviceSessionId = self.deviceSessionId(target)
+		args = &withDevice
 	}
 	var raw []byte
 	var err error

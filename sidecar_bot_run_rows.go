@@ -38,6 +38,7 @@ func sidecarBotRunModelsOf(settings *sidecar.InferModelsSettings, listing *sidec
 		teamFloor:    settings.McpReadRule == sidecar.ComputeModelRuleFloor,
 		tierOff:      sidecarModelNotPrivateOff(settings) || sidecarModelTierRule(settings.McpReadRule),
 		teamTierOff:  sidecarModelNetworkNotPrivateOff(settings),
+		noModel:      sidecarNoModelOf(listing),
 	}
 	switch {
 	case settings.McpReadRule == "" || settings.McpReadRule == sidecar.ComputeModelRuleFloor || sidecarModelTierRule(settings.McpReadRule):

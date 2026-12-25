@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 // Shared file screen decisions. The editor keeps unsaved bytes and
 // undo history in memory only. All native positions are UTF-16 offsets.
@@ -21,6 +21,8 @@ type fileViewSelection struct {
 	Host      string `json:"host,omitempty"`
 	DraftId   string `json:"draft_id,omitempty"`
 	NamesOnly bool   `json:"names_only,omitempty"`
+	// the names alone, while the words are typed
+	Typing bool `json:"typing,omitempty"`
 }
 
 // The caller supplies the current workspace. A repository URL is independent of it.
@@ -41,7 +43,9 @@ type fileViewRevision struct {
 	SessionId           string `json:"session_id"`
 	EditByteCount       int    `json:"edit_byte_count"`
 	DraftIntervalMillis int64  `json:"draft_interval_millis"`
+	ChangedBy           string `json:"changed_by,omitempty"`
 	Writer              string `json:"writer,omitempty"`
+	WriterDevice        string `json:"writer_device,omitempty"`
 	ChangedSeconds      int64  `json:"changed_seconds,omitempty"`
 	Waiter              string `json:"waiter,omitempty"`
 	State               string `json:"state"`
@@ -72,6 +76,7 @@ type fileViewState struct {
 	Matches    int    `json:"matches"`
 	Waiter     string `json:"waiter"`
 	Busy       bool   `json:"busy"`
+	Reading    bool   `json:"reading"`
 	Failed     bool   `json:"failed"`
 	Dirty      bool   `json:"dirty"`
 	Editable   bool   `json:"editable"`
@@ -99,6 +104,8 @@ type fileViewEditor struct {
 	textRevision int64
 	// the line, from 1, that the file is opened at, 0 for where the cursor was
 	line int
+	// what is looked for and not all answered, nil for nothing
+	look *fileViewLook
 	// what of the state is made once, for the typed view
 	cards        *fileViewCards
 	failedAct    string
@@ -124,6 +131,7 @@ func (self *fileViewEditor) snapshot(version int64) *FileEditorSnapshot {
 func (self *fileViewEditor) stateNow() *fileViewState {
 	view := self.fileViewState
 	view.Editable = self.editable()
+	view.Reading = self.look != nil
 	live := !view.Busy
 	view.Undo = live && view.Editable && len(self.undo) > 0
 	view.Redo = live && view.Editable && len(self.redo) > 0

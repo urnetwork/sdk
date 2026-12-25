@@ -65,6 +65,13 @@ type SidecarAgentApproval struct {
 	OutcomeReasonId string `json:"outcome_reason_id"`
 	// see SidecarApprovalsSnapshot
 	OutcomePresenceId string `json:"outcome_presence_id"`
+	// see SidecarApprovalsSnapshot
+	OutcomeUnlockId string `json:"outcome_unlock_id"`
+	// "Stop asking in this session", a SidecarThreadStopAsking* value: where the request's warning is act_offline, on ur.io.
+	// "" elsewhere, also in the apps, whose run's thread offers it
+	StopAskingId string `json:"stop_asking_id"`
+	// with failed: why the run's device wasn't reached, a SidecarThreadLink* value, or "" for one that answered and refused
+	StopAskingErrorId string `json:"stop_asking_error_id"`
 }
 
 type SidecarAgentApprovalList struct {
@@ -136,6 +143,10 @@ type sidecarAgentApprovalEntry struct {
 	outcomeSupport string
 	reasonId       string
 	presenceId     string
+	unlockId       string
+	// see SidecarAgentApproval
+	stopAskingId      string
+	stopAskingErrorId string
 }
 
 type sidecarAgentApprovalsState struct {
@@ -155,6 +166,7 @@ type SidecarAgentApprovalsViewController struct {
 	news      sidecarViewPace
 	reads     sidecarReader[sidecarAgentApprovalsState, []*sidecarAgentApprovalCard]
 	decides   sidecarViewSends
+	stops     sidecarViewSends
 	isStarted bool
 	// the versions given so far
 	versionCount int64
@@ -226,7 +238,11 @@ func (self *SidecarAgentApprovalsViewController) GetSnapshot() *SidecarAgentAppr
 			snapshot.DecidableCount += 1
 		}
 		if snapshot.Approvals.Len() < self.settings.ShownCount {
-			snapshot.Approvals.Add(entry.shown())
+			shown := entry.shown()
+			if shown.StopAskingId = self.stopAsking(entry); shown.StopAskingId == SidecarThreadStopAskingFailed {
+				shown.StopAskingErrorId = entry.stopAskingErrorId
+			}
+			snapshot.Approvals.Add(shown)
 		}
 	}
 	if state.read.answered && snapshot.WaitingCount == 0 && snapshot.Read.State == SidecarReadContent {
@@ -281,6 +297,7 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 		OutcomeSupportText: self.outcomeSupport,
 		OutcomeReasonId:    self.reasonId,
 		OutcomePresenceId:  self.presenceId,
+		OutcomeUnlockId:    self.unlockId,
 	}
 }
 
@@ -318,6 +335,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			entry.outcomeSupport = ""
 			entry.reasonId = ""
 			entry.presenceId = ""
+			entry.unlockId = ""
 		})
 		card := entry.card
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
@@ -340,6 +358,7 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 				entry.outcomeSupport = answer.support
 				entry.reasonId = answer.reasonId
 				entry.presenceId = answer.presenceId
+				entry.unlockId = answer.unlockId
 				if answer.outcomeId != SidecarApprovalsOutcomeUnknown {
 					entry.decidingId = ""
 				}
