@@ -419,6 +419,11 @@ func (self *sidecarAppLocal) losesEnclave() bool {
 	return local != nil && local.EndingLosesEnclave()
 }
 
+func (self *sidecarAppLocal) stopsMail() bool {
+	local, _ := self.owner.backends()
+	return local != nil && local.EndingStopsMail()
+}
+
 func (self *sidecarAppLocal) setForeground(on bool) {
 	self.owner.SetForeground(on)
 }

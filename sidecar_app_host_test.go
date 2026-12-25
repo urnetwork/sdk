@@ -99,6 +99,7 @@ type testAppRole struct {
 	working bool
 	// an enclave of the person's own waits to be let in
 	makingEnclave bool
+	sendingMail   bool
 	// each sign-out it was asked for, which the test answers
 	signOuts []func(*SidecarResult, error)
 }
@@ -214,6 +215,11 @@ func (self *testAppRole) busy() (working bool) {
 func (self *testAppRole) losesEnclave() (making bool) {
 	self.platform.set(func() { making = self.makingEnclave })
 	return making
+}
+
+func (self *testAppRole) stopsMail() (sending bool) {
+	self.platform.set(func() { sending = self.sendingMail })
+	return sending
 }
 
 func (self *testAppRole) setForeground(on bool) {
@@ -770,21 +776,24 @@ func TestSidecarAppHostOpensAnotherForOneThatEnded(t *testing.T) {
 }
 
 // What a quit would cut is asked of the Sidecar that is open, and of none that has closed: an enclave that waits to be let
-// in is no agent's turn, and an agent's turn is no such enclave.
+// in is no agent's turn, an agent's turn is no such enclave, and a mail that is being sent is neither.
 func TestSidecarAppHostSaysWhatAQuitCuts(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		check := func(busy bool, losesEnclave bool) {
+		check := func(busy bool, losesEnclave bool, stopsMail bool) {
 			t.Helper()
 			connect.AssertEqual(t, host.IsBusy(), busy)
 			connect.AssertEqual(t, host.QuitLosesEnclave(), losesEnclave)
+			connect.AssertEqual(t, host.QuitStopsMail(), stopsMail)
 		}
-		check(false, false)
+		check(false, false, false)
 		role := host.front("online", "")
-		check(false, false)
+		check(false, false, false)
 		role.platform.settledSet(func() { role.makingEnclave = true })
-		check(false, true)
+		check(false, true, false)
 		role.platform.settledSet(func() { role.makingEnclave, role.working = false, true })
-		check(true, false)
+		check(true, false, false)
+		role.platform.settledSet(func() { role.working, role.sendingMail = false, true })
+		check(false, false, true)
 	})
 }
 
