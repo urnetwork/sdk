@@ -4,6 +4,10 @@
     "chutes-*",
     "local-*"
   ],
+  "tiers": [
+    "enterprise",
+    "light"
+  ],
   "tee_only": true,
   "sign_in_mail": "withhold",
   "mcp_mail": false,

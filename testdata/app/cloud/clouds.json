@@ -69,6 +69,6 @@
       "cpu-4": "n2d-standard-4",
       "cpu-8": "n2d-standard-8"
     },
-    "sign_in": true
+    "sign_in": false
   }
 ]
