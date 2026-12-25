@@ -131,6 +131,50 @@ func TestSidecarTeamPolicyIsTheDaemonsAnswer(t *testing.T) {
 	}
 }
 
+// ur daemon may host several networks and refuses a call that names none of them, so each of the Team page's calls for
+// its policy and its own roles names the network this Sidecar follows, whatever the app's own JSON said.
+func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
+	digest := strings.Repeat("ab", 32)
+	methods := map[string]any{
+		sidecarControlMethodAclShow:        &sidecar.AclPolicyDocument{Source: "{}"},
+		sidecarControlMethodAclPushPlan:    &sidecar.AclPolicyPlanAnswer{Digest: digest, Tests: &sidecar.AclPolicyTestAnswer{}},
+		sidecarControlMethodAclPush:        &sidecar.AclPolicySaveAnswer{EntryVersion: 12},
+		sidecarControlMethodAdminRolesList: &sidecar.TeamRolesAnswer{},
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest},
+		sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 13},
+	}
+	daemon := &testTeamPairedDaemon{testAuthFeaturesDaemon: &testAuthFeaturesDaemon{replies: methods}}
+	team := newTestTeam(t, &sidecarTeamRemoteCore{remote: daemon})
+	answerOf := teamTestAnswerOf(t)
+	policy := `{"source":"{\"grants\":[{\"src\":[\"autogroup:member\"],\"dst\":[\"*\"],\"allow\":[\"dial\"]}]}","digest":"` + digest + `","network":"another"}`
+	role := `{"name":"contractors","new":true,"digest":"` + digest + `","network":"another"}`
+	for name, answer := range map[string]map[string]any{
+		"Policy": answerOf(team.Policy()), "PlanPolicy": answerOf(team.PlanPolicy(policy)), "SavePolicy": answerOf(team.SavePolicy(policy)),
+		"OwnRoles": answerOf(team.OwnRoles()), "PlanOwnRole": answerOf(team.PlanOwnRole(role)), "SaveOwnRole": answerOf(team.SaveOwnRole(role)),
+	} {
+		if answer["ok"] != true {
+			t.Errorf("%s: %v", name, answer)
+		}
+	}
+	called := map[string]bool{}
+	for _, call := range daemon.taken() {
+		if _, own := methods[call.method]; !own {
+			// what the team reads for its state
+			continue
+		}
+		called[call.method] = true
+		var params sidecarControlNetworkParams
+		if err := json.Unmarshal(call.params, &params); err != nil || params.Network != credentialTestNetworkId {
+			t.Errorf("%s names the network %q: %s, %v", call.method, params.Network, call.params, err)
+		}
+	}
+	for method := range methods {
+		if !called[method] {
+			t.Errorf("%s was not called", method)
+		}
+	}
+}
+
 // The daemon's policy methods are ur's; their bodies are one type in both.
 func TestSidecarTeamRemotePolicyMethodsMatchUr(t *testing.T) {
 	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_acl.go"))

@@ -80,7 +80,7 @@ func (self *sidecarRemoteForwardingCommunity) HandForwardingCommunity(ctx contex
 	defer cancel()
 	channel, err := self.backend.dialOwn(ctx)
 	if err != nil {
-		return nil, errors.Join(errSidecarRemoteOffline, err)
+		return nil, sidecarSessionEndedErr(self.backend, err)
 	}
 	defer channel.close()
 	result := &sidecar.ForwardingCommunityHandResult{}
@@ -97,7 +97,7 @@ func (self *sidecarRemoteForwardingCommunity) HandForwardingCommunity(ctx contex
 			case refusal != nil:
 				return result, err
 			default:
-				return result, errors.Join(errSidecarRemoteOffline, err)
+				return result, sidecarSessionEndedErr(self.backend, err)
 			}
 		}
 		if reply.Page == nil {
