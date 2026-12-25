@@ -10,6 +10,8 @@ package main
 import (
 	"context"
 
+	"github.com/urnetwork/connect"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -41,14 +43,14 @@ func startPageApprovals(network *pageNetwork) (pageComponent, error) {
 		default:
 		}
 	})
-	go func() {
+	go connect.HandleError(func() {
 		defer close(self.done)
 		defer removeEvents()
 		runPageApprovalGate(ctx, wake, func() <-chan struct{} {
 			_, changed := network.local.WatchMemberReplica()
 			return changed
 		}, network.installApprovalGate)
-	}()
+	})
 	return self, nil
 }
 
