@@ -467,7 +467,9 @@
       "queued_count": 0,
       "full_holder_name": "",
       "full_here": false
-    }
+    },
+    "warning_id": "",
+    "update_required": false
   },
   "shell_open": {
     "version": 3,
@@ -719,6 +721,8 @@
       "queued_count": 0,
       "full_holder_name": "",
       "full_here": false
-    }
+    },
+    "warning_id": "",
+    "update_required": false
   }
 }

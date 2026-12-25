@@ -107,7 +107,7 @@ const (
 	SidecarShellRowExtenders          = "extenders"
 	SidecarShellRowCheckIp            = "check_ip"
 	SidecarShellRowReview             = "review"
-	// a desktop app's switch, not a page (SidecarDaemon.SetBackground): only while the daemon's snapshot has a Background
+	// in no list: a desktop app's one switch is its own, which starts it at the person's sign-in (owner decision 1229)
 	SidecarShellRowKeepRunning = "keep_running"
 	SidecarShellRowSurvey      = "survey"
 )
@@ -501,7 +501,6 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowExtenders, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowCheckIp, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowReview, groupId: SidecarShellGroupMore},
-		{id: SidecarShellRowKeepRunning, groupId: SidecarShellGroupSystem},
 		{id: SidecarShellRowSurvey},
 	}
 }

@@ -121,7 +121,11 @@ func TestSidecarStartNetworkMintsOnTheAccountsSignIn(t *testing.T) {
 	t.Cleanup(core.Close)
 	childId, firstId := sidecar.NewId(), sidecar.NewId()
 	childToken := testSidecarChildToken(t, credentialTestNetworkId, childId.String(), 0)
-	firstToken := testSidecarChildToken(t, credentialTestNetworkId, firstId.String(), 0)
+	// a client of the account's own says in its token what it can't do
+	firstToken := credentialTestJwt(t, gojwt.MapClaims{
+		"network_id": credentialTestNetworkId, "user_id": credentialTestUserId, "client_id": firstId.String(), "device_id": credentialTestDeviceId,
+		"admin_refused": true, "strict_exp": true, "declares_no_egress": true,
+	})
 	signIn, deviceToken := credentialTestNetworkJwt(t, credentialTestNetworkId), credentialTestClientJwt(t, credentialTestNetworkId, "device")
 	refused, named := true, true
 	mints := []*sidecarChildMintArgs{}

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 const (
@@ -243,6 +244,13 @@ func TestCreateRecoveryCodeSendsNoWord(t *testing.T) {
 	signer := newTestPresenceSigner(t)
 	local, authority, _ := newTestApprovalsSidecar(t, signer)
 	installTestRecoveryCodeConfig(t, local.Core(), authority)
+	func() {
+		// the log asks for the presence key, so its signature is the person's yes and no unlock is asked
+		authority.stateLock.Lock()
+		defer authority.stateLock.Unlock()
+		authority.liveKeys = []*bridge.KeyRow{signer.keyRow(t)}
+		authority.covered[bridge.SignedType_SIGNED_RECOVERY_BIND] = true
+	}()
 	app := testRecoveryApp(t, testRecoveryOverDaemon, local, signer)
 	sent := &testRecoveryDial{}
 	backend := app.remote.(*sidecarRemoteBackend)

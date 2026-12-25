@@ -21,7 +21,18 @@ import (
 // person signed in here.
 func newTestingKeysLostDaemon(t *testing.T, memberId string, answer func(method string) (any, error)) *testingSidecarDaemon {
 	t.Helper()
-	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	api := testingSidecarDaemonApi(t)
+	networkId, ok := credentialNetworkId(api.GetByJwt())
+	if !ok {
+		t.Fatal("the test's sign-in names no network")
+	}
+	func() {
+		// the account's sign-in, of the same person: the pages are theirs
+		api.mutex.Lock()
+		defer api.mutex.Unlock()
+		api.networkByJwt = credentialTestNetworkJwt(t, networkId.String())
+	}()
+	test := newTestingSidecarDaemon(t, api, nil)
 	t.Cleanup(test.close)
 	reason := SidecarDaemonReasonOtherSignIn
 	if memberId == "" {
