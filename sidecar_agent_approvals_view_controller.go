@@ -54,6 +54,9 @@ type SidecarAgentApproval struct {
 	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// a run's result that did not pass review, "" for none: it is read and decided on its own page
 	ReviewRunId string `json:"review_run_id"`
+	// with ReviewRunId: the reviewer's reasons, what waits and until when, as fields; nil for none, and from an older core,
+	// whose request is only its text
+	Review *SidecarDeliveryReview `json:"review"`
 	// the decision that is on its way, a SidecarDecision* value, "" for none
 	DecidingId string `json:"deciding_id"`
 	// what came of the last one, a SidecarApprovalsOutcome* value, whose words say it all: OutcomeText is always empty
@@ -110,6 +113,7 @@ type sidecarAgentApprovalCard struct {
 	agentId     string
 	runId       string
 	reviewRunId string
+	review      *SidecarDeliveryReview
 	tainted     bool
 }
 
@@ -120,7 +124,7 @@ func (self *sidecarAgentApprovalCard) key() string {
 // Whether both show a person the same.
 func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool {
 	return self.agentId == other.agentId && self.runId == other.runId && self.reviewRunId == other.reviewRunId &&
-		self.tainted == other.tainted && self.answerDevices.equal(other.answerDevices) &&
+		self.review.encoding() == other.review.encoding() && self.tainted == other.tainted && self.answerDevices.equal(other.answerDevices) &&
 		reflect.DeepEqual(&self.detail, &other.detail)
 }
 
@@ -292,6 +296,7 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 		AnswerDevices:      self.card.answerDevices.list(),
 		AnswerDevicesMore:  self.card.answerDevices.more,
 		ReviewRunId:        self.card.reviewRunId,
+		Review:             self.card.review,
 		DecidingId:         self.decidingId,
 		OutcomeId:          self.outcomeId,
 		OutcomeSupportText: self.outcomeSupport,
