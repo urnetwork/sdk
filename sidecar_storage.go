@@ -658,6 +658,8 @@ func (self *SidecarStorage) run1(fault func(err error), call func(ctx context.Co
 			trace(func() {
 				fault(err)
 			})
+			// the act may have gone before it panicked, so the state is read again, as after any other answer
+			self.Refresh()
 		}
 	}()
 }

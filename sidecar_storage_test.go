@@ -677,6 +677,20 @@ func TestSidecarStorageAnswersEveryCallThatPanics(t *testing.T) {
 	requireTestStorageFault(t, "pairing begun", func(callback *testEvsCallback[*SidecarPairing]) { pairings.Start(id, callback) })
 }
 
+// An act that panics may have gone, as the state read after it says: a screen does not go on showing what was before it.
+func TestSidecarStorageReadsAgainAfterAnActThatPanics(t *testing.T) {
+	backend := newTestStorageBackend()
+	storage := newTestStorage(t, backend, nil)
+	listener := newTestStorageListener()
+	storage.AddListener(listener)
+	listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && state.Status.Holder == "phone" })
+	backend.setErr("unpair", testStoragePanic{})
+	// what the act did before it panicked
+	backend.setStatus(&SidecarStorageStatus{Mode: sidecarStorageModeIsland, Holder: "tablet"})
+	requireTestStorageFault(t, "unpair", func(callback *testEvsCallback[*SidecarResult]) { storage.Pairings().Unpair(NewId(), callback) })
+	listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && state.Status.Holder == "tablet" })
+}
+
 // A part whose read panics is unavailable, as one whose read fails, and the next read finds it again.
 func TestSidecarStorageReadsOnPastAPartThatPanics(t *testing.T) {
 	for _, part := range []string{sidecarStoragePartStatus, sidecarStoragePartMigrations, sidecarStoragePartPairings} {
