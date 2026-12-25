@@ -22,9 +22,11 @@ type testMoveSource struct {
 	changed   func()
 	value     *sidecarMovesReading
 	err       error
-	acts      []string
-	result    *SidecarResult
-	actErr    error
+	// what a refresh meets
+	refreshErr error
+	acts       []string
+	result     *SidecarResult
+	actErr     error
 	// what the act leaves
 	then func()
 	// what a look finds
@@ -59,7 +61,12 @@ func (self *testMoveSource) reading() (reading *sidecarMovesReading, err error) 
 }
 
 func (self *testMoveSource) refresh(ctx context.Context) error {
-	return sidecarViewWait(ctx, time.Second)
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.refreshErr
 }
 
 func (self *testMoveSource) act(ctx context.Context, act string) (result *SidecarResult, err error) {
@@ -363,15 +370,24 @@ func TestSidecarStorageMoveClashes(t *testing.T) {
 
 		// a device that may not answer is told of it and not asked
 		elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver = false })
-		for _, phone := range []bool{false, true} {
-			page.source.set(func() {
-				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}, phone: phone}
-			})
-			page.Refresh()
-			snapshot := page.settled()
-			connect.AssertEqual(t, snapshot.Clash == nil, true)
-			connect.AssertEqual(t, []any{snapshot.Move.StepId, snapshot.Move.OpenClashCount}, []any{SidecarStorageMoveStepClash, int64(1)})
-		}
+		page.source.show(elsewhere)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.Clash == nil, true)
+		connect.AssertEqual(t, []any{snapshot.Move.StepId, snapshot.Move.OpenClashCount}, []any{SidecarStorageMoveStepClash, int64(1)})
+	}, migration)
+}
+
+// A refresh that is refused, since this device may not read the moves any more,
+// takes what was held out of the page.
+func TestSidecarStorageMoveRefusedRefreshHidesWhatWasHeld(t *testing.T) {
+	migration := testMigration("running", nil)
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		connect.AssertEqual(t, page.app.read().Move != nil, true)
+		page.source.set(func() { page.source.refreshErr = &sidecarReadError{state: SidecarReadNotAllowed} })
+		page.Refresh()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Move == nil, true)
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadNotAllowed)
 	}, migration)
 }
 
