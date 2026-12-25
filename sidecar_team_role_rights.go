@@ -48,6 +48,11 @@ const (
 // (SidecarTeamRoleEditSnapshot.ErrorId).
 const SidecarTeamRoleHasRights = "has_rights"
 
+// Own roles can't be turned on now (SidecarTeamRolesTurnOn.ErrorId), beside
+// SidecarTeamErrorRole, SidecarTeamErrorChanged, SidecarTeamErrorPresence and
+// SidecarTeamAccessUpgrade: this device is offline, or the server doesn't take them yet.
+const SidecarTeamRolesOnNotYet = "not_yet"
+
 // A waiting change of an own role's rights (SidecarTeamAccessChange.ChangeId).
 const SidecarTeamChangeRoleRights = "role_rights"
 
@@ -152,6 +157,8 @@ type SidecarTeamRolesTurnOn struct {
 	// until then, and how many there are
 	Devices     *SidecarTeamAccessSubjectList `json:"devices"`
 	DeviceCount int64                         `json:"device_count"`
+	// there are more than DeviceCount, and the server lists no further
+	MoreDevices bool `json:"more_devices"`
 }
 
 // The rights that a role is to have, whole, and the server's addresses of the people it
@@ -187,6 +194,8 @@ type sidecarTeamRolesOnPlan struct {
 	digest      string
 	deviceIds   []string
 	deviceCount int64
+	// there are more than deviceCount
+	more bool
 }
 
 // The writes that the log signs for own roles. Safe for concurrent use.
@@ -374,7 +383,7 @@ func (self *sidecarTeamRolesOnState) snapshot(book *sidecarTeamAccessBook) *Side
 	}
 	snapshot := &SidecarTeamRolesTurnOn{Id: self.id, StateId: self.step, Devices: &SidecarTeamAccessSubjectList{}, PresenceId: self.err.presence()}
 	if self.plan != nil {
-		snapshot.DeviceCount = self.plan.deviceCount
+		snapshot.DeviceCount, snapshot.MoreDevices = self.plan.deviceCount, self.plan.more
 		if book != nil {
 			snapshot.Devices, _ = book.subjects(nil, self.plan.deviceIds)
 		}

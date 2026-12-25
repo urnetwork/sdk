@@ -170,6 +170,8 @@ func sidecarTeamRulesError(err error) error {
 		return &sidecarTeamError{code: SidecarTeamErrorRole}
 	case is(sidecar.ErrConfigWriterNotWriter):
 		return &sidecarTeamError{code: SidecarTeamRulesErrorDevice}
+	case is(sidecar.ErrSidecarActPresence):
+		return &sidecarTeamError{code: SidecarTeamErrorPresence}
 	case is(sidecar.ErrAclSaveUnconfirmed), is(sidecar.ErrAclSaveStale), is(sidecar.ErrConfigHeadConflict), is(sidecar.ErrConfigHeadMismatch):
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
 	case is(sidecar.ErrAclAttachEnclavesOff):
@@ -313,4 +315,37 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		access.proposals = append(access.proposals, made)
 	}
 	return access
+}
+
+// What the core says of turning own roles on. Roles that are on already are another
+// Team than the one that was shown.
+func sidecarTeamRolesOnPlanOf(read *sidecar.SidecarRolesOnPlan) (*sidecarTeamRolesOnPlan, error) {
+	if read.On || read.Digest == "" {
+		return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
+	}
+	plan := &sidecarTeamRolesOnPlan{digest: read.Digest, deviceCount: int64(len(read.DeviceIds)), more: read.More}
+	for _, deviceId := range read.DeviceIds {
+		plan.deviceIds = append(plan.deviceIds, sidecarTeamAccessIdOf(&deviceId))
+	}
+	return plan, nil
+}
+
+// What a refused turning-on says.
+func sidecarTeamRolesOnError(err error) error {
+	is := func(target error) bool { return sidecarTeamAccessIs(err, target) }
+	switch {
+	case err == nil:
+		return nil
+	case is(sidecar.ErrSidecarApprovalChanged):
+		return &sidecarTeamError{code: SidecarTeamErrorChanged}
+	case is(sidecar.ErrSidecarActPresence):
+		return &sidecarTeamError{code: SidecarTeamErrorPresence}
+	case is(sidecar.ErrAuthFeatureUnsupported):
+		return &sidecarTeamError{code: SidecarTeamAccessUpgrade}
+	case is(sidecar.ErrAuthFeatureServicesLack), is(sidecar.ErrTeamRolesOnUnknown):
+		return &sidecarTeamError{code: SidecarTeamRolesOnNotYet}
+	case is(sidecar.ErrServiceSettingsSigner):
+		return &sidecarTeamError{code: SidecarTeamErrorRole}
+	}
+	return sidecarTeamRulesError(err)
 }
