@@ -2907,7 +2907,12 @@ func (self *DeviceRemote) GetLicenses(app string) *LicenseInfoList {
 	return GetLicenses(app)
 }
 
+// GetStats returns nil while the rpc is down, and for a hosted device, which
+// doesn't serve it: the counters have no exported field to send.
 func (self *DeviceRemote) GetStats() *DeviceStats {
+	if self.settings.DisableHostedIncompatible {
+		return nil
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 

@@ -122,7 +122,6 @@ var hostedDeviceRpcReadMethodNames = []string{
 	"GetReliabilitySettings",
 	"GetRouteLocal",
 	"GetShouldShowRatingDialog",
-	"GetStats",
 	"GetSupportsExtenderPin",
 	"GetTransportDelay",
 	"GetTransportSettings",
