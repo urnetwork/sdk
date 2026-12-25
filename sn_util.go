@@ -67,7 +67,8 @@ const (
 	// read the state again (ApiErrorKindInProgress)
 	SnErrorCodeInProgress = "in_progress"
 	// a call to URnetwork was refused before it was sent, for want of the
-	// network credential: nothing happened, and the person signs in again
+	// network credential, or by the server, which asks for a recent sign-in:
+	// nothing happened, and the person signs in again
 	// (ApiErrorKindNotSent)
 	SnErrorCodeNotSent = "not_sent"
 	// URnetwork could not take the call now: nothing happened, and a try in a

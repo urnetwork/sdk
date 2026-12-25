@@ -235,10 +235,10 @@ func TestSidecarSetUpARefusedPressChangesNothing(t *testing.T) {
 	}{
 		{name: "no connection", err: func(source *testSetUpSource) { source.startErr = errors.New("no route") }, shown: "words offline", calls: "words start"},
 		{name: "refused", err: func(source *testSetUpSource) {
-			source.startErr = &sidecarChildMintRefusal{code: "client_limit_exceeded"}
+			source.startErr = sidecarSetUpAppFailure(&sidecarChildMintRefusal{code: "client_limit_exceeded"})
 		},
 			shown: "words failed", calls: "words start"},
-		{name: "another sign-in needed", err: func(source *testSetUpSource) { source.startErr = ErrNetworkCredentialRequired }, shown: "words sign_in", calls: "words start"},
+		{name: "another sign-in needed", err: func(source *testSetUpSource) { source.startErr = sidecarSetUpAppFailure(ErrNetworkCredentialRequired) }, shown: "words sign_in", calls: "words start"},
 		{name: "later, no connection", later: true, err: func(source *testSetUpSource) { source.startErr = errors.New("no route") },
 			shown: "intro offline", calls: "words start"},
 	} {
@@ -502,7 +502,7 @@ func TestSidecarSetUpAsksWhoMayFirst(t *testing.T) {
 		connect.AssertEqual(t, source.called(), "")
 		view.Close()
 
-		source = &testSetUpSource{mayErr: ErrNetworkCredentialRequired}
+		source = &testSetUpSource{mayErr: sidecarSetUpAppFailure(ErrNetworkCredentialRequired)}
 		view = openTestSetUpView(t, ownerCtx, source)
 		connect.AssertEqual(t, view.shown(), "intro sign_in")
 		view.SetUp()

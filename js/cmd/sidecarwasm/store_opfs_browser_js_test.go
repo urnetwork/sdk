@@ -126,7 +126,7 @@ func TestOpfsBrowserHolds(t *testing.T) {
 // Another tab's store is refused, never opened twice.
 func TestOpfsBrowserIsHeld(t *testing.T) {
 	storageFs := testOpfsBrowserFs(t)
-	storageFs.settings.HeldTimeout = time.Second
+	storageFs.Settings.HeldTimeout = time.Second
 	backend, err := sidecar.OpenStorageBackend(storageFs, "network", nil, nil)
 	if err == nil {
 		backend.Close()

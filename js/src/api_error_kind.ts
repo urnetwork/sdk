@@ -20,7 +20,9 @@
 //   answer was too large to keep, which IdempotentOperation hands back as
 //   the key's answer) or idempotency_outcome_unknown (a copy ended without an
 //   answer, met without an operation) "outcome_unknown", since the request
-//   may have run and must not simply be tried again (owner 2026-12-15);
+//   may have run and must not simply be tried again (owner 2026-12-15); a 403
+//   sign_in_again (the act asks for a recent sign-in) "not_sent", since the
+//   server refused it before any of it ran and signs nobody out;
 //   anything else "failed", a call without a key that got no answer included
 //   (apiErrorKindOfCallFailure);
 // - a client's own token source that refused (a session guard): the call was
@@ -35,7 +37,8 @@
 //   tell;
 // - in_progress: the same, while its first copy may still run: wait, then
 //   re-check;
-// - not_sent: refused before it was sent: nothing ran; sign in again;
+// - not_sent: refused before it was sent, or until the person signs in again:
+//   nothing ran; sign in again;
 // - retry_shortly: the server could not take it now: nothing ran; try again
 //   after apiErrorRetryAfterMillisFor;
 // - list_too_long: a list the Go sdk reads a page at a time (the wasm's
@@ -71,6 +74,9 @@ const idempotencyErrorCodeInProgress = "idempotency_in_progress";
 const idempotencyErrorCodeAnswerNotRetained = "idempotency_answer_not_retained";
 const idempotencyErrorCodeOutcomeUnknown = "idempotency_outcome_unknown";
 
+/** The code of the server's 403 to an act that asks for a recent sign-in (server session/limited_sign_in.go). */
+const signInAgainErrorCode = "sign_in_again";
+
 /** The `code` a JSON refusal body carries, "" for none. */
 function refusalCode(body: unknown): string {
   if (body !== null && typeof body === "object") {
@@ -101,6 +107,9 @@ export function apiErrorKindOfOperationFailure(last: { status?: number; code?: s
 export function apiErrorKindOfCallFailure(kind: string, status: number, body: unknown): ApiErrorKind {
   if (kind === "http" && status === 503) {
     return ApiErrorKindRetryShortly;
+  }
+  if (kind === "http" && status === 403 && refusalCode(body) === signInAgainErrorCode) {
+    return ApiErrorKindNotSent;
   }
   if (kind === "http" && status === 409) {
     switch (refusalCode(body)) {

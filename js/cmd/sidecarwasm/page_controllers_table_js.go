@@ -37,6 +37,8 @@ func (self pageControllerListener) BridgeSignInChanged() { self() }
 
 func (self pageControllerListener) BurnerHomeChanged() { self() }
 
+func (self pageControllerListener) ComputeSpendChanged() { self() }
+
 func (self pageControllerListener) ConnectionsViewChanged() { self() }
 
 func (self pageControllerListener) DeletedNetworkChanged() { self() }
@@ -148,6 +150,8 @@ func (self pageControllerListener) SkillImportChanged() { self() }
 func (self pageControllerListener) SkillsChanged() { self() }
 
 func (self pageControllerListener) StandingApprovalsChanged() { self() }
+
+func (self pageControllerListener) StorageMoveViewChanged() { self() }
 
 func (self pageControllerListener) StorageRestoreViewChanged() { self() }
 
@@ -922,6 +926,34 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetProfileName(args.text("name"))
 					case "turnOnMailRules":
 						controller.TurnOnMailRules()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"computeSpend": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"refresh":   nil,
+			"setWindow": {{"window", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenComputeSpendViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setWindow":
+						controller.SetWindow(args.text("window"))
 					}
 					return nil, nil
 				},
@@ -4381,6 +4413,52 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"storageMove": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"choose":        {{"key", pageControllerArgText}},
+			"dismissNotice": nil,
+			"goOnWithout":   {{"plan_version", pageControllerArgInteger}},
+			"loadNewer":     nil,
+			"loadOlder":     nil,
+			"lookForPro":    nil,
+			"lookForTeam":   nil,
+			"refresh":       nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStorageMoveViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "goOnWithout":
+						controller.GoOnWithout(args.integer("plan_version"))
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "lookForPro":
+						controller.LookForPro()
+					case "lookForTeam":
+						controller.LookForTeam()
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"storageRestore": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -4890,6 +4968,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"moveRuleDown":         {{"key", pageControllerArgText}},
 			"moveRuleUp":           {{"key", pageControllerArgText}},
 			"namePerson":           {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
+			"openComputerUnlock":   {{"on", pageControllerArgBool}},
 			"openOwnSessions":      {{"on", pageControllerArgBool}},
 			"openSign":             {{"key", pageControllerArgText}},
 			"refresh":              nil,
@@ -4964,6 +5043,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.MoveRuleUp(args.text("key"))
 					case "namePerson":
 						controller.NamePerson(args.text("member_id"), args.text("email"))
+					case "openComputerUnlock":
+						controller.OpenComputerUnlock(args.bool("on"))
 					case "openOwnSessions":
 						controller.OpenOwnSessions(args.bool("on"))
 					case "openSign":

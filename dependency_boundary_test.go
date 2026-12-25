@@ -840,9 +840,9 @@ const (
 )
 
 // The page Worker's logic (SDK-M4-04), which the main links: a package of this module that names no sdk or connect
-// package itself, which the rest of the closure rule holds, so it is the one other path under
-// github.com/urnetwork/sdk the leg may hold.
-const sidecarWasmWorkerPath = "github.com/urnetwork/sdk/js/sidecarworker"
+// package itself, which the rest of the closure rule holds, and what the page's programs share of the browser
+// (js/pageworker), which is held to the same: the other two paths under github.com/urnetwork/sdk the leg may hold.
+var sidecarWasmOwnPaths = []string{"github.com/urnetwork/sdk/js/sidecarworker", "github.com/urnetwork/sdk/js/pageworker"}
 
 // What sidecar.wasm's closure must not hold, each with why. A path is under a root as the messaging
 // matcher reads it, whole path elements. The main links the sidecar root, protocol and the Worker's
@@ -942,7 +942,7 @@ func sidecarWasmConnectFindings(legName string, imports map[string][]string) []s
 func sidecarWasmClosureFindings(legName string, mainPath string, packages []string) []string {
 	findings := []string{}
 	for _, packagePath := range packages {
-		if packagePath == mainPath || packagePath == sidecarWasmWorkerPath {
+		if packagePath == mainPath || slices.Contains(sidecarWasmOwnPaths, packagePath) {
 			continue
 		}
 		for root, why := range sidecarWasmRefusedRoots {

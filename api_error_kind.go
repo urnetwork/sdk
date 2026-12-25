@@ -30,9 +30,12 @@ package sdk
 //   - ApiErrorKindNotSent: the call was refused before any of it was sent
 //     (connect.RequestNotSentError), such as a call that administers the
 //     account made without the network credential
-//     (ErrNetworkCredentialRequired). Nothing ran: the person signs in again.
-//     A call that only waited too long for its turn to be sent, such as under
-//     a rate limit, is not one: signing in again would not help it.
+//     (ErrNetworkCredentialRequired). Or the server refused it for a recent
+//     sign-in, 403 sign_in_again (server session/limited_sign_in.go), before
+//     any of it ran. Nothing ran: the person signs in again. They are not
+//     signed out by it. A call that only waited too long for its turn to be
+//     sent, such as under a rate limit, is not one: signing in again would
+//     not help it.
 //   - ApiErrorKindRetryShortly: the server could not take the request now
 //     (HTTP 503, such as the server's 503 idempotency_unavailable when its
 //     store of keys is unavailable). Nothing ran: back off for
@@ -77,7 +80,8 @@ const (
 	// the request may or may not have taken effect, and its first copy may
 	// still be running: wait, then re-check
 	ApiErrorKindInProgress = "in_progress"
-	// refused before it was sent: nothing ran
+	// refused before it was sent, or by the server until the person signs in
+	// again: nothing ran
 	ApiErrorKindNotSent = "not_sent"
 	// the server could not take it now: nothing ran; wait, then try again
 	ApiErrorKindRetryShortly = "retry_shortly"
@@ -127,6 +131,8 @@ func ApiErrorKindFor(err error) string {
 		switch {
 		case statusError.StatusCode == http.StatusServiceUnavailable:
 			return ApiErrorKindRetryShortly
+		case sidecarTeamAsksSignIn(statusError):
+			return ApiErrorKindNotSent
 		case apiStatusErrorInProgress(statusError):
 			// a call whose caller ended it while another copy ran: the key's
 			// first copy may still be running

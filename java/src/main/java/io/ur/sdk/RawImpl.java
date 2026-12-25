@@ -4192,6 +4192,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_team_rules_view_controller_move_rule(long a0, String a1, String a2);
     void urnet_sidecar_team_rules_view_controller_move_rule_down(long a0, String a1);
     void urnet_sidecar_team_rules_view_controller_move_rule_up(long a0, String a1);
+    void urnet_sidecar_team_rules_view_controller_open_computer_unlock(long a0, byte a1);
     void urnet_sidecar_team_rules_view_controller_open_own_sessions(long a0, byte a1);
     void urnet_sidecar_team_rules_view_controller_open_sign(long a0, String a1);
     void urnet_sidecar_team_rules_view_controller_refresh(long a0);
@@ -4235,9 +4236,9 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_team_sign_in_view_controller_set_auth(long a0, long a1, String a2);
     void urnet_sidecar_team_sign_in_view_controller_set_client_id(long a0, long a1, String a2);
     void urnet_sidecar_team_sign_in_view_controller_set_client_secret(long a0, long a1, String a2);
-    void urnet_sidecar_team_sign_in_view_controller_set_issuer(long a0, long a1, String a2);
   }
   public interface Part14 extends Library {
+    void urnet_sidecar_team_sign_in_view_controller_set_issuer(long a0, long a1, String a2);
     void urnet_sidecar_team_sign_in_view_controller_start(long a0);
     void urnet_sidecar_team_sign_in_view_controller_stop(long a0);
     long urnet_sidecar_team_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_view_cb a1, Pointer a2);
@@ -4537,9 +4538,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_create_payment_reference();
     long urnet_crypto_asset_decimals(String a0);
     Pointer urnet_crypto_asset_icon_key(String a0);
-    Pointer urnet_crypto_asset_label(String a0);
   }
   public interface Part15 extends Library {
+    Pointer urnet_crypto_asset_label(String a0);
     Pointer urnet_crypto_asset_label_key(String a0);
     Pointer urnet_crypto_asset_lines_for(String a0);
     Pointer urnet_crypto_asset_market(String a0);
@@ -4839,9 +4840,9 @@ public final class RawImpl implements Raw {
     void urnet_set_extender_store_read_only(byte a0);
     byte urnet_set_ios_memory_policy_for_testing(byte a0);
     byte urnet_set_log_dir(String a0, PointerByReference a1);
-    byte urnet_set_log_dir_for_process(String a0, String a1, PointerByReference a2);
   }
   public interface Part16 extends Library {
+    byte urnet_set_log_dir_for_process(String a0, String a1, PointerByReference a2);
     byte urnet_set_log_verbosity(long a0, PointerByReference a1);
     void urnet_set_memory_limit(long a0);
     void urnet_set_memory_profile_rate(long a0);
@@ -9114,6 +9115,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_team_rules_view_controller_move_rule(long a0, String a1, String a2) { part13.urnet_sidecar_team_rules_view_controller_move_rule(a0, a1, a2); }
   public void urnet_sidecar_team_rules_view_controller_move_rule_down(long a0, String a1) { part13.urnet_sidecar_team_rules_view_controller_move_rule_down(a0, a1); }
   public void urnet_sidecar_team_rules_view_controller_move_rule_up(long a0, String a1) { part13.urnet_sidecar_team_rules_view_controller_move_rule_up(a0, a1); }
+  public void urnet_sidecar_team_rules_view_controller_open_computer_unlock(long a0, byte a1) { part13.urnet_sidecar_team_rules_view_controller_open_computer_unlock(a0, a1); }
   public void urnet_sidecar_team_rules_view_controller_open_own_sessions(long a0, byte a1) { part13.urnet_sidecar_team_rules_view_controller_open_own_sessions(a0, a1); }
   public void urnet_sidecar_team_rules_view_controller_open_sign(long a0, String a1) { part13.urnet_sidecar_team_rules_view_controller_open_sign(a0, a1); }
   public void urnet_sidecar_team_rules_view_controller_refresh(long a0) { part13.urnet_sidecar_team_rules_view_controller_refresh(a0); }
@@ -9157,7 +9159,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_team_sign_in_view_controller_set_auth(long a0, long a1, String a2) { part13.urnet_sidecar_team_sign_in_view_controller_set_auth(a0, a1, a2); }
   public void urnet_sidecar_team_sign_in_view_controller_set_client_id(long a0, long a1, String a2) { part13.urnet_sidecar_team_sign_in_view_controller_set_client_id(a0, a1, a2); }
   public void urnet_sidecar_team_sign_in_view_controller_set_client_secret(long a0, long a1, String a2) { part13.urnet_sidecar_team_sign_in_view_controller_set_client_secret(a0, a1, a2); }
-  public void urnet_sidecar_team_sign_in_view_controller_set_issuer(long a0, long a1, String a2) { part13.urnet_sidecar_team_sign_in_view_controller_set_issuer(a0, a1, a2); }
+  public void urnet_sidecar_team_sign_in_view_controller_set_issuer(long a0, long a1, String a2) { part14.urnet_sidecar_team_sign_in_view_controller_set_issuer(a0, a1, a2); }
   public void urnet_sidecar_team_sign_in_view_controller_start(long a0) { part14.urnet_sidecar_team_sign_in_view_controller_start(a0); }
   public void urnet_sidecar_team_sign_in_view_controller_stop(long a0) { part14.urnet_sidecar_team_sign_in_view_controller_stop(a0); }
   public long urnet_sidecar_team_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_view_controller_add_listener(a0, a1, a2); }
@@ -9457,7 +9459,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_create_payment_reference() { return part14.urnet_create_payment_reference(); }
   public long urnet_crypto_asset_decimals(String a0) { return part14.urnet_crypto_asset_decimals(a0); }
   public Pointer urnet_crypto_asset_icon_key(String a0) { return part14.urnet_crypto_asset_icon_key(a0); }
-  public Pointer urnet_crypto_asset_label(String a0) { return part14.urnet_crypto_asset_label(a0); }
+  public Pointer urnet_crypto_asset_label(String a0) { return part15.urnet_crypto_asset_label(a0); }
   public Pointer urnet_crypto_asset_label_key(String a0) { return part15.urnet_crypto_asset_label_key(a0); }
   public Pointer urnet_crypto_asset_lines_for(String a0) { return part15.urnet_crypto_asset_lines_for(a0); }
   public Pointer urnet_crypto_asset_market(String a0) { return part15.urnet_crypto_asset_market(a0); }
@@ -9757,7 +9759,7 @@ public final class RawImpl implements Raw {
   public void urnet_set_extender_store_read_only(byte a0) { part15.urnet_set_extender_store_read_only(a0); }
   public byte urnet_set_ios_memory_policy_for_testing(byte a0) { return part15.urnet_set_ios_memory_policy_for_testing(a0); }
   public byte urnet_set_log_dir(String a0, PointerByReference a1) { return part15.urnet_set_log_dir(a0, a1); }
-  public byte urnet_set_log_dir_for_process(String a0, String a1, PointerByReference a2) { return part15.urnet_set_log_dir_for_process(a0, a1, a2); }
+  public byte urnet_set_log_dir_for_process(String a0, String a1, PointerByReference a2) { return part16.urnet_set_log_dir_for_process(a0, a1, a2); }
   public byte urnet_set_log_verbosity(long a0, PointerByReference a1) { return part16.urnet_set_log_verbosity(a0, a1); }
   public void urnet_set_memory_limit(long a0) { part16.urnet_set_memory_limit(a0); }
   public void urnet_set_memory_profile_rate(long a0) { part16.urnet_set_memory_profile_rate(a0); }

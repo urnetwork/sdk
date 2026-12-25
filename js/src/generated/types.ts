@@ -2489,7 +2489,6 @@ export interface SidecarMailDomainPage {
   domain: SidecarMailDomainRow | null;
   can_fix: boolean;
   can_change: boolean;
-  in_app: boolean;
   record_list: SidecarListWindow | null;
   records: SidecarMailDnsRecord[] | null;
   can_search: boolean;
@@ -6862,6 +6861,20 @@ export interface SidecarStorageMoveRepoRow {
   history: boolean;
   choice_id: string;
   text: string;
+}
+
+export interface SidecarStorageMoveDeviceRow {
+  key: string;
+  name: string;
+  this_device: boolean;
+  phone: boolean;
+  state_id: string;
+  waits_for_id: string;
+  byte_count: number;
+  moved_byte_count: number;
+  heard_at_millis: number;
+  lets_in: boolean;
+  paired_at_millis: number;
 }
 
 export interface SidecarThreadSnapshot {

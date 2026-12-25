@@ -332,3 +332,17 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRouteReplies(t *testing.T) {
 		}
 	}
 }
+
+// A Team's deletion that only wants a recent sign-in did nothing, so nobody is told that its outcome is unknown.
+func TestSidecarTeamDeletionAsksForARecentSignIn(t *testing.T) {
+	for body, code := range map[string]string{
+		`{"error":"Sign in again to do this.","code":"sign_in_again"}`: SidecarTeamErrorSignInAgain,
+		`{"error":"Not for this role.","code":"role"}`:                 SidecarTeamErrorUnknown,
+	} {
+		var refusal *sidecarTeamError
+		err := sidecarTeamDeletionError(nil, fmt.Errorf("synthetic call: %w", &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(body)}))
+		if !errors.As(err, &refusal) || refusal.code != code {
+			t.Errorf("%s reads as %v", body, err)
+		}
+	}
+}

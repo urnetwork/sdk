@@ -8829,6 +8829,8 @@ def bind(lib):
     lib.urnet_sidecar_team_rules_view_controller_move_rule_down.restype = None
     lib.urnet_sidecar_team_rules_view_controller_move_rule_up.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_team_rules_view_controller_move_rule_up.restype = None
+    lib.urnet_sidecar_team_rules_view_controller_open_computer_unlock.argtypes = [c_uint64, c_bool]
+    lib.urnet_sidecar_team_rules_view_controller_open_computer_unlock.restype = None
     lib.urnet_sidecar_team_rules_view_controller_open_own_sessions.argtypes = [c_uint64, c_bool]
     lib.urnet_sidecar_team_rules_view_controller_open_own_sessions.restype = None
     lib.urnet_sidecar_team_rules_view_controller_open_sign.argtypes = [c_uint64, c_char_p]

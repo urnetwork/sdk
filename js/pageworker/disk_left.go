@@ -10,7 +10,7 @@
 //
 // Only the files' names, sizes and dates are read, and no file's bytes.
 
-package main
+package pageworker
 
 import (
 	"errors"
@@ -22,24 +22,24 @@ import (
 )
 
 // What one other person has in this browser.
-type pageLeftStorage struct {
+type LeftStorage struct {
 	ByteCount int64 `json:"byte_count"`
 	// when one of its files was written last, in ms since the epoch
 	LastUsedAtMillis int64 `json:"last_used_at_millis"`
 }
 
-type pageLeftStorages struct {
-	Storages []*pageLeftStorage `json:"storages"`
+type LeftStorageList struct {
+	Storages []*LeftStorage `json:"storages"`
 	// some of it couldn't be read, so there is more than Storages says
 	Partial bool `json:"partial"`
 }
 
 // What everybody but the instance has here: none where this browser can hold none.
-func (self *opfsFs) LeftStorages() (*pageLeftStorages, error) {
-	left := &pageLeftStorages{Storages: []*pageLeftStorage{}}
+func (self *Disk) LeftStorages() (*LeftStorageList, error) {
+	left := &LeftStorageList{Storages: []*LeftStorage{}}
 	top, err := opfsTop()
 	if err == nil {
-		top, err = awaitBrowser(top, "getDirectoryHandle", opfsStoreDirectoryName)
+		top, err = Await(top, "getDirectoryHandle", DiskDirectoryName)
 		err = opfsError(err)
 	}
 	if errors.Is(err, fs.ErrNotExist) || opfsHoldsNone(err) {
@@ -53,11 +53,11 @@ func (self *opfsFs) LeftStorages() (*pageLeftStorages, error) {
 		return nil, err
 	}
 	for _, name := range names {
-		if name == self.instance {
+		if name == self.Instance {
 			continue
 		}
-		storage := &pageLeftStorage{}
-		directory, err := awaitBrowser(top, "getDirectoryHandle", name)
+		storage := &LeftStorage{}
+		directory, err := Await(top, "getDirectoryHandle", name)
 		if err == nil {
 			err = storage.add(directory, &left.Partial)
 		}
@@ -72,15 +72,15 @@ func (self *opfsFs) LeftStorages() (*pageLeftStorages, error) {
 }
 
 // Counts the files under directory. One that goes meanwhile isn't there, and one that can't be read sets partial.
-func (self *pageLeftStorage) add(directory js.Value, partial *bool) error {
+func (self *LeftStorage) add(directory js.Value, partial *bool) error {
 	directories, files, err := opfsNames(directory)
 	if err != nil {
 		return err
 	}
 	for _, name := range files {
-		file, err := awaitBrowser(directory, "getFileHandle", name)
+		file, err := Await(directory, "getFileHandle", name)
 		if err == nil {
-			file, err = awaitBrowser(file, "getFile")
+			file, err = Await(file, "getFile")
 		}
 		if err = opfsError(err); errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -92,7 +92,7 @@ func (self *pageLeftStorage) add(directory js.Value, partial *bool) error {
 		self.LastUsedAtMillis = max(self.LastUsedAtMillis, opfsByteCount(file.Get("lastModified")))
 	}
 	for _, name := range directories {
-		below, err := awaitBrowser(directory, "getDirectoryHandle", name)
+		below, err := Await(directory, "getDirectoryHandle", name)
 		if err == nil {
 			err = self.add(below, partial)
 		}
@@ -105,7 +105,7 @@ func (self *pageLeftStorage) add(directory js.Value, partial *bool) error {
 
 // The names in directory: its directories, and its files.
 func opfsNames(directory js.Value) (directories []string, files []string, err error) {
-	entries, err := callBrowser(directory, "entries")
+	entries, err := Call(directory, "entries")
 	if err != nil {
 		return nil, nil, opfsError(err)
 	}

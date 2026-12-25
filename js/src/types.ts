@@ -1752,6 +1752,7 @@ export interface SidecarAccountView {
  * `close()` releases the host; close the controllers it opened first.
  */
 export interface AccountHost {
+  /** Installs the sign-in. Another one of the same person in the same network, renewed or made again, leaves the open controllers as they are. */
   setByJwt(byJwt: string): void;
   getByJwt(): string;
   /** Why the server ended the sign-in once a confirmed 401 cleared it: see AuthLogoutCause. setByJwt of a new credential clears it. */

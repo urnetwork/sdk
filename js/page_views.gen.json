@@ -2748,6 +2748,71 @@
       "login_list": "logins"
     }
   },
+  "computeSpend": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      },
+      "setWindow": {
+        "params": [
+          {
+            "name": "window",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "window",
+      "spend_day_count",
+      "first_charge_day",
+      "spend_nano_usd",
+      "spend_refunded_nano_usd",
+      "saved_nano_usd",
+      "days",
+      "days.day",
+      "days.amount_nano_usd",
+      "services",
+      "services.service",
+      "services.amount_nano_usd",
+      "services.refunded_nano_usd",
+      "services.model_count",
+      "services.search_count",
+      "models",
+      "models.key",
+      "models.name",
+      "models.amount_nano_usd",
+      "models.refunded_nano_usd",
+      "models.cached_basis_points",
+      "models.cache_write_tokens",
+      "agent_read",
+      "agent_read.state",
+      "agent_read.stale",
+      "agent_read.can_retry",
+      "agent_read.refreshing",
+      "agent_read.updated_at_millis",
+      "agent_read.error_id",
+      "agent_read.error_device_name",
+      "agents",
+      "agents.key",
+      "agents.name",
+      "agents.amount_nano_usd",
+      "agents.refunded_nano_usd",
+      "agents.cached_basis_points",
+      "agents.cache_write_tokens",
+      "agents_recent_only"
+    ]
+  },
   "connections": {
     "params": [],
     "actions": {
@@ -7365,7 +7430,6 @@
       "page.domain.checked_millis",
       "page.can_fix",
       "page.can_change",
-      "page.in_app",
       "page.record_list",
       "page.record_list.count",
       "page.record_list.total_count",
@@ -16142,6 +16206,183 @@
       "repositories.answer.repository.device_name"
     ]
   },
+  "storageMove": {
+    "params": [],
+    "actions": {
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "goOnWithout": {
+        "params": [
+          {
+            "name": "plan_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "lookForPro": {
+        "params": []
+      },
+      "lookForTeam": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "moves",
+      "moves.key",
+      "moves.step_id",
+      "moves.from",
+      "moves.from.key",
+      "moves.from.store_id",
+      "moves.from.name",
+      "moves.to",
+      "moves.to.key",
+      "moves.to.store_id",
+      "moves.to.name",
+      "moves.byte_count",
+      "move",
+      "move.key",
+      "move.step_id",
+      "move.reason_id",
+      "move.from",
+      "move.from.key",
+      "move.from.store_id",
+      "move.from.name",
+      "move.to",
+      "move.to.key",
+      "move.to.store_id",
+      "move.to.name",
+      "move.places",
+      "move.places.key",
+      "move.places.store_id",
+      "move.places.name",
+      "move.plan_version",
+      "move.repo_count",
+      "move.byte_count",
+      "move.object_count",
+      "move.room_byte_count",
+      "move.no_room",
+      "move.remaining_millis",
+      "move.moved_repo_count",
+      "move.moved_byte_count",
+      "move.now_repo_name",
+      "move.now_repo_state",
+      "move.skipped_repo_count",
+      "move.skipped_byte_count",
+      "move.elsewhere_repo_count",
+      "move.clash_count",
+      "move.open_clash_count",
+      "move.readmit_count",
+      "move.done_by_name",
+      "move.waits",
+      "move.grace_ends_at_millis",
+      "move.can_start",
+      "move.can_pause",
+      "move.can_resume",
+      "move.not_here",
+      "move.not_here_id",
+      "move.error_id",
+      "move.error_text",
+      "move.blocked_id",
+      "move.blocked_name",
+      "move.need_byte_count",
+      "move.plan_id",
+      "move.needs_second",
+      "move.devices",
+      "move.devices.key",
+      "move.devices.name",
+      "move.devices.this_device",
+      "move.devices.phone",
+      "move.devices.state_id",
+      "move.devices.waits_for_id",
+      "move.devices.byte_count",
+      "move.devices.moved_byte_count",
+      "move.devices.heard_at_millis",
+      "move.devices.lets_in",
+      "move.devices.paired_at_millis",
+      "move.support_id",
+      "move.waits_for_id",
+      "move.waits_for_name",
+      "move.waits_for_count",
+      "move.trash_names",
+      "move.reconnect_names",
+      "move.phase_id",
+      "move.kept_byte_count",
+      "move.kept_count",
+      "move.can_use_mobile_data",
+      "move.keep_open",
+      "move.done_by_phone",
+      "move.heard_at_millis",
+      "move.included_byte_count",
+      "move.month_nano_usd",
+      "move.need_nano_usd",
+      "move.lost_changes",
+      "clash",
+      "clash.version",
+      "clash.number",
+      "clash.count",
+      "clash.repo_name",
+      "clash.kind_id",
+      "clash.reason_id",
+      "clash.byte_count",
+      "clash.object_count",
+      "clash.choice_ids",
+      "clash.keep_both_name",
+      "clash.text",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.kind_id",
+      "rows.state_id",
+      "rows.object_count",
+      "rows.byte_count",
+      "rows.history",
+      "rows.choice_id",
+      "rows.text",
+      "act_id",
+      "notice_id",
+      "notice_text"
+    ]
+  },
   "storageRestore": {
     "params": [],
     "actions": {
@@ -16850,6 +17091,15 @@
       "change.left_out.signer.device_id",
       "change.left_out.signer.device_name",
       "change.left_out.signer.recovery",
+      "change.pending",
+      "change.pending.record_id",
+      "change.pending.signer",
+      "change.pending.signer.member_id",
+      "change.pending.signer.email",
+      "change.pending.signer.me",
+      "change.pending.signer.device_id",
+      "change.pending.signer.device_name",
+      "change.pending.signer.recovery",
       "change.error_id",
       "change.presence_id",
       "change.items",
@@ -17385,6 +17635,15 @@
       "change.left_out.signer.device_id",
       "change.left_out.signer.device_name",
       "change.left_out.signer.recovery",
+      "change.pending",
+      "change.pending.record_id",
+      "change.pending.signer",
+      "change.pending.signer.member_id",
+      "change.pending.signer.email",
+      "change.pending.signer.me",
+      "change.pending.signer.device_id",
+      "change.pending.signer.device_name",
+      "change.pending.signer.recovery",
       "change.error_id",
       "change.presence_id",
       "change.items",
@@ -17734,6 +17993,15 @@
       "change.left_out.signer.device_id",
       "change.left_out.signer.device_name",
       "change.left_out.signer.recovery",
+      "change.pending",
+      "change.pending.record_id",
+      "change.pending.signer",
+      "change.pending.signer.member_id",
+      "change.pending.signer.email",
+      "change.pending.signer.me",
+      "change.pending.signer.device_id",
+      "change.pending.signer.device_name",
+      "change.pending.signer.recovery",
       "change.error_id",
       "change.presence_id",
       "change.items",
@@ -17978,6 +18246,14 @@
           }
         ]
       },
+      "openComputerUnlock": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
       "openOwnSessions": {
         "params": [
           {
@@ -18200,6 +18476,10 @@
       "own_sessions",
       "own_sessions.state_id",
       "own_sessions.edit_reason_id",
+      "computer_unlock",
+      "computer_unlock.state_id",
+      "computer_unlock.edit_reason_id",
+      "computer_unlock.rule_count",
       "change",
       "change.id",
       "change.change_id",
@@ -18215,6 +18495,15 @@
       "change.left_out.signer.device_id",
       "change.left_out.signer.device_name",
       "change.left_out.signer.recovery",
+      "change.pending",
+      "change.pending.record_id",
+      "change.pending.signer",
+      "change.pending.signer.member_id",
+      "change.pending.signer.email",
+      "change.pending.signer.me",
+      "change.pending.signer.device_id",
+      "change.pending.signer.device_name",
+      "change.pending.signer.recovery",
       "change.error_id",
       "change.presence_id",
       "change.items",

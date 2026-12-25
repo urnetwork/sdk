@@ -40,7 +40,10 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 	m := map[string]any{}
 
 	m["setByJwt"] = js.FuncOf(func(this js.Value, args []js.Value) any {
-		api.SetByJwt(stringArg(args, 0))
+		// the same person's, renewed or signed in again, leaves open what is open
+		if byJwt := stringArg(args, 0); !api.ReplaceSignIn(byJwt) {
+			api.SetByJwt(byJwt)
+		}
 		return js.Null()
 	})
 	m["signOut"] = promiseMethod(func(args []js.Value) js.Value {

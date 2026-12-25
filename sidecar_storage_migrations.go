@@ -292,7 +292,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		row := &SidecarMigrationRepo{
 			RepoId: sidecarIdOfValue(repo.RepoId), Name: repo.Name, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
 			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), Step: string(repo.Step),
-			Finished: repo.Finished(), ClashId: sidecarIdOf(repo.ClashId), Message: repo.Error,
+			Finished: repo.Finished(), ClashId: sidecarIdOf(repo.ClashId), Message: repo.Error, WholeArrival: repo.WholeArrival && !repo.Finished(),
 		}
 		if repo.Kind != 0 {
 			row.Kind = repo.Kind.String()
@@ -354,6 +354,7 @@ type sidecarControlStorageMigrationRepo struct {
 	Step          string `json:"step"`
 	Finished      bool   `json:"finished,omitempty"`
 	Error         string `json:"error,omitempty"`
+	WholeArrival  bool   `json:"whole_arrival,omitempty"`
 }
 
 // One clash as the daemon names it.
@@ -402,6 +403,7 @@ type sidecarControlStorageMigration struct {
 	WaitsFor          string                    `json:"waits_for,omitempty"`
 	WaitsForName      string                    `json:"waits_for_name,omitempty"`
 	WaitsForCount     int64                     `json:"waits_for_count,omitempty"`
+	ClosedName        string                    `json:"closed_name,omitempty"`
 	TrashNames        []string                  `json:"trash_names,omitempty"`
 	ReconnectNames    []string                  `json:"reconnect_names,omitempty"`
 	Plan              string                    `json:"plan,omitempty"`
@@ -527,7 +529,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		row := &SidecarMigrationRepo{
 			RepoId: repo.RepoId, Name: repo.Name, Kind: repo.Kind, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
 			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: repo.AdminDeviceId, Step: repo.Step,
-			Finished: repo.Finished, Message: repo.Error,
+			Finished: repo.Finished, Message: repo.Error, WholeArrival: repo.WholeArrival,
 		}
 		if repo.RepoId != nil {
 			row.ClashId = clashOfRepo[repo.RepoId.id]
@@ -551,6 +553,7 @@ func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigratio
 	migration.PartId, migration.WaitsFor, migration.InApp = sidecarMigrationPartOf(self.Stage, self.LogStep), self.WaitsFor, self.InApp
 	migration.planId = self.Plan
 	migration.WaitsForName, migration.Phase = self.WaitsForName, sidecarMigrationPhaseOf(self.Stage)
+	migration.closedName = self.ClosedName
 	migration.KeptByteCount, migration.KeptCount = self.KeptByteCount, self.KeptCount
 	migration.WaitsForCount, migration.trashNames, migration.reconnectNames = self.WaitsForCount, self.TrashNames, self.ReconnectNames
 	migration.IncludedByteCount, migration.MonthNanoUsd, migration.NeedNanoUsd = self.IncludedByteCount, self.MonthNanoUsd, self.NeedNanoUsd

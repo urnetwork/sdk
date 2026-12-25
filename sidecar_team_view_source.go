@@ -402,9 +402,12 @@ func (self *sidecarTeamCoreSource) deleteTeam(ctx context.Context, target sideca
 // Why a deletion was refused, or that nobody knows.
 func sidecarTeamDeletionError(result *NetworkDeleteResult, err error) error {
 	var notSent *connect.RequestNotSentError
+	var status *connect.HttpStatusError
 	switch {
 	case errors.As(err, &notSent):
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
+	case errors.As(err, &status) && sidecarTeamAsksSignIn(status):
+		return &sidecarTeamError{code: SidecarTeamErrorSignInAgain}
 	case err != nil || result == nil:
 		return &sidecarTeamError{code: SidecarTeamErrorUnknown}
 	case result.Error != nil:

@@ -17,6 +17,8 @@ func (self accountControllerListener) ConnectedAppsViewChanged() { self() }
 
 func (self accountControllerListener) NetworkMailChanged() { self() }
 
+func (self accountControllerListener) StorageMoveViewChanged() { self() }
+
 func (self accountControllerListener) SupportFormChanged() { self() }
 
 func (self accountControllerListener) TeamAddChanged() { self() }
@@ -256,6 +258,49 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.TurnOff()
 					case "turnOn":
 						controller.TurnOn()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"storageMove": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"choose":        {{"key", accountControllerArgText}},
+			"dismissNotice": nil,
+			"loadNewer":     nil,
+			"loadOlder":     nil,
+			"lookForPro":    nil,
+			"lookForTeam":   nil,
+			"refresh":       nil,
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarStorageMoveViewController()
+
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "loadNewer":
+						controller.LoadNewer()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "lookForPro":
+						controller.LookForPro()
+					case "lookForTeam":
+						controller.LookForTeam()
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},
