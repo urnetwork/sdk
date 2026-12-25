@@ -130,7 +130,7 @@ func TestSidecarTeamOwnSessionsIsOffered(t *testing.T) {
 		}{
 			{change: func(policy *sidecarTeamAccess) { policy.ownSessions = SidecarTeamOwnSessionsEnclavesOff }, state: SidecarTeamOwnSessionsEnclavesOff,
 				reason: SidecarTeamOwnSessionsEnclavesOff},
-			{change: func(policy *sidecarTeamAccess) { policy.ownSessions = "" }, reason: SidecarViewNotBuilt},
+			{change: func(policy *sidecarTeamAccess) { policy.ownSessions = "" }, reason: SidecarViewUpdateRequired},
 			{change: func(policy *sidecarTeamAccess) {
 				policy.ownSessions, policy.hasDocument = SidecarTeamOwnSessionsOn, false
 			}, state: SidecarTeamOwnSessionsOn, reason: SidecarTeamRulesNoPolicy},

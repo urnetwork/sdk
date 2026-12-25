@@ -381,7 +381,7 @@ func (self *sidecarTeamRulesState) ownSessions() *SidecarTeamOwnSessions {
 		shown.StateId = book.ownSessions
 		switch {
 		case shown.StateId == "":
-			shown.EditReasonId = SidecarViewNotBuilt
+			shown.EditReasonId = SidecarViewUpdateRequired
 		case shown.EditReasonId != "":
 		case shown.StateId == SidecarTeamOwnSessionsEnclavesOff:
 			shown.EditReasonId = SidecarTeamOwnSessionsEnclavesOff
@@ -810,7 +810,7 @@ func sidecarTeamRulesStep(err error) (step string, errorId string) {
 		switch refusal.code {
 		case SidecarTeamErrorChanged:
 			return SidecarTeamRulesStepChanged, ""
-		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy,
+		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarViewUpdateRequired, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy,
 			SidecarTeamErrorPresence:
 			return SidecarTeamRulesStepFailed, refusal.code
 		}
