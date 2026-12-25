@@ -181,6 +181,9 @@
   "runDeadline": {
     "unversioned": ["retry", "setAgent"]
   },
+  "standingApprovals": {
+    "unversioned": ["refresh", "setFilter", "setQuery", "loadMore", "loadMoreEnded", "select", "askTakeBack", "cancelReview", "dismissNotice"]
+  },
   "harnesses": {
     "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
     "left_out": {
