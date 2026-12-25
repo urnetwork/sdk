@@ -2146,20 +2146,31 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailRecords": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"addDelivery":     {{"domain", pageControllerArgText}},
+			"allowHost":       {{"review_id", pageControllerArgText}},
 			"applyFix":        {{"fix_id", pageControllerArgText}},
 			"checkNow":        nil,
+			"closeCopy":       nil,
 			"closeFix":        nil,
+			"closeStep":       nil,
+			"copyStep":        {{"step_id", pageControllerArgText}},
 			"dismissTask":     nil,
 			"loadMoreDomains": nil,
 			"loadMoreRecords": nil,
+			"manageDomain":    {{"domain", pageControllerArgText}},
 			"openFix":         nil,
+			"openStep":        nil,
+			"openedProvider":  nil,
+			"protectDomain":   {{"domain", pageControllerArgText}},
 			"refresh":         nil,
 			"replaceKey":      {{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}},
 			"searchDomains":   {{"query", pageControllerArgText}},
 			"searchRecords":   {{"query", pageControllerArgText}},
+			"setUpDomain":     {{"domain", pageControllerArgText}, {"with_delivery", pageControllerArgBool}},
 			"showDomain":      {{"domain", pageControllerArgText}},
 			"skipKey":         {{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}},
 			"startAgain":      {{"id", pageControllerArgText}},
+			"stopManaging":    {{"domain", pageControllerArgText}},
 			"turnOffHere":     nil,
 			"turnOnHere":      nil,
 			"turnOnMail":      nil,
@@ -2176,20 +2187,38 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addDelivery":
+						controller.AddDelivery(args.text("domain"))
+					case "allowHost":
+						controller.AllowHost(args.text("review_id"))
 					case "applyFix":
 						controller.ApplyFix(args.text("fix_id"))
 					case "checkNow":
 						controller.CheckNow()
+					case "closeCopy":
+						controller.CloseCopy()
 					case "closeFix":
 						controller.CloseFix()
+					case "closeStep":
+						controller.CloseStep()
+					case "copyStep":
+						controller.CopyStep(args.text("step_id"))
 					case "dismissTask":
 						controller.DismissTask()
 					case "loadMoreDomains":
 						controller.LoadMoreDomains()
 					case "loadMoreRecords":
 						controller.LoadMoreRecords()
+					case "manageDomain":
+						controller.ManageDomain(args.text("domain"))
 					case "openFix":
 						controller.OpenFix()
+					case "openStep":
+						controller.OpenStep()
+					case "openedProvider":
+						controller.OpenedProvider()
+					case "protectDomain":
+						controller.ProtectDomain(args.text("domain"))
 					case "refresh":
 						controller.Refresh()
 					case "replaceKey":
@@ -2198,12 +2227,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SearchDomains(args.text("query"))
 					case "searchRecords":
 						controller.SearchRecords(args.text("query"))
+					case "setUpDomain":
+						controller.SetUpDomain(args.text("domain"), args.bool("with_delivery"))
 					case "showDomain":
 						controller.ShowDomain(args.text("domain"))
 					case "skipKey":
 						controller.SkipKey(args.text("fix_id"), args.text("key"))
 					case "startAgain":
 						controller.StartAgain(args.text("id"))
+					case "stopManaging":
+						controller.StopManaging(args.text("domain"))
 					case "turnOffHere":
 						controller.TurnOffHere()
 					case "turnOnHere":
