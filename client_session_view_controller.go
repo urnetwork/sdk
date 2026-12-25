@@ -720,8 +720,8 @@ func (self *ClientSessionViewController) loadSessions(target networkRenewalTarge
 				seenSessionIds[sessionId] = true
 			}
 			if deviceSessionId != nil && info.SessionId != nil && info.SessionId.Cmp(deviceSessionId) == 0 {
-				// this computer's too, though the account's pages have a newer sign-in
-				info.Current = true
+				// this computer's, which the current one stands for
+				continue
 			}
 			listing.sessions = append(listing.sessions, info)
 		}
@@ -803,12 +803,11 @@ func (self *ClientSessionViewController) RevokeSession(sessionId *Id) {
 // which has a question first. false for every other.
 func (self *ClientSessionViewController) asksSignOut(sessionId *Id) bool {
 	target := self.api.captureNetworkTarget()
-	deviceSessionId := self.api.deviceSessionId(target)
 	own := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		current := self.state.CurrentSessionId
-		return !self.closed && (current != nil && current.Cmp(sessionId) == 0 || deviceSessionId != nil && deviceSessionId.Cmp(sessionId) == 0)
+		return !self.closed && current != nil && current.Cmp(sessionId) == 0
 	}()
 	if !own || !sidecarAsksBeforeSignOut(target.byJwt) {
 		return false
@@ -899,17 +898,6 @@ func (self *ClientSessionViewController) revoke(sessionId *Id, bulk bool) {
 	self.mutation++
 	operationId := action.OperationId
 	currentSession := self.state.CurrentSessionId
-	deviceSession := self.api.deviceSessionId(target)
-	// this computer's own, and the other of its two where the device goes on by
-	// an earlier sign-in: they end together
-	signsOut := !bulk && (currentSession != nil && currentSession.Cmp(sessionId) == 0 || deviceSession != nil && deviceSession.Cmp(sessionId) == 0)
-	var otherSession *Id
-	if signsOut && deviceSession != nil {
-		otherSession = deviceSession
-		if deviceSession.Cmp(sessionId) == 0 {
-			otherSession = currentSession
-		}
-	}
 	self.stateLock.Unlock()
 	self.publish()
 	go func() {
@@ -919,13 +907,11 @@ func (self *ClientSessionViewController) revoke(sessionId *Id, bulk bool) {
 		if self.testingBeforeSubmit != nil {
 			self.testingBeforeSubmit()
 		}
-		revokeOther := func() {
-			// one that fails is still in the list of the person's other devices
-			self.api.sessionOperationFor(self.ctx, "/network/revoke-session", &RevokeNetworkSessionArgs{OperationId: NewId(), SessionId: otherSession}, target)
-		}
-		if otherSession != nil && otherSession == deviceSession {
-			// by the sign-in that ends below
-			revokeOther()
+		if deviceSessionId := self.api.deviceSessionId(target); !bulk && deviceSessionId != nil && currentSession != nil && currentSession.Cmp(sessionId) == 0 {
+			// this computer's earlier session ends with it, and first, by the
+			// sign-in that ends below. One that fails to is in the list of the
+			// person's other devices
+			self.api.sessionOperationFor(self.ctx, "/network/revoke-session", &RevokeNetworkSessionArgs{OperationId: NewId(), SessionId: deviceSessionId}, target)
 		}
 		var result *SessionOperationResult
 		var err error
@@ -968,10 +954,7 @@ func (self *ClientSessionViewController) revoke(sessionId *Id, bulk bool) {
 		}
 		self.stateLock.Unlock()
 		self.publish()
-		if enforced && signsOut {
-			if otherSession != nil && otherSession != deviceSession {
-				revokeOther()
-			}
+		if enforced && !bulk && tracked && currentSession != nil && currentSession.Cmp(sessionId) == 0 {
 			if current, ok := self.api.currentNetworkTarget(target); ok {
 				// this session was signed out here: no cause, and the
 				// whole app signs out, as the confirmation said
