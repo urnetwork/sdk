@@ -14,6 +14,10 @@
 // falls back to the legacy files or to the plaintext envelope, and once the store answers again the state reads as
 // it was.
 //
+// A store that works and holds no such key is another thing: the key stays on its device, so a file that a person
+// moved to a new computer, or restored there, comes without it and opens never again. It reads as nobody signed in,
+// so that they can sign in, and stays as it is until that sign-in replaces it.
+//
 // A sealed file:
 //
 //	"UAS1" || key id (16 random B) || nonce (12 random B) || AES-256-GCM(key, the envelope's json, AAD below)
@@ -95,7 +99,7 @@ var (
 	ErrLocalStateSealerFailed = errors.New("the auth state's OS keystore failed")
 	// The file is sealed and this local state has no sealer to open it.
 	errLocalAuthStateSealedWithoutSealer = errors.New("the auth state is sealed and no sealer is installed")
-	// The file's key is gone from the app's keystore, so the file opens no more.
+	// The file's key is gone from the app's keystore, so the file opens no more, and its state reads as empty.
 	errLocalAuthStateSealKeyAbsent = errors.New("the auth state's sealing key is absent")
 	// The file does not open under its key: a flipped byte, a truncation, or a file from elsewhere.
 	errLocalAuthStateSealBroken = errors.New("the sealed auth state does not open")
