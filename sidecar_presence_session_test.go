@@ -4,11 +4,12 @@ package sdk
 
 // An act that may stop for the person's presence check has the person's time (DESIGN §5.8, §18.5): over ur daemon it goes
 // on a session of its own, under no bound of the app's other calls, both calls of a two-call act on the one session; and
-// the Storage and Team screens give the signature a time past the 60 s the daemon's own prompt waits.
+// the Storage, Team and Mail screens give the signature a time past the 60 s the daemon's own prompt waits.
 
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -120,9 +121,15 @@ func TestSidecarRemoteSigningActsHaveASessionOfTheirOwn(t *testing.T) {
 		sidecarControlMethodAdminMemberRole:       map[string]any{"entry_version": 9},
 		sidecarControlMethodAdminMemberCosign:     map[string]any{"entry_version": 9},
 		sidecarControlMethodAdminDelegationRevoke: map[string]any{},
+		"mail.enable":                     map[string]any{"enabled_time_ms": 1},
+		sidecarControlMethodIdGroupCreate: map[string]any{"repo_id": deviceId},
+		sidecarControlMethodIdGroupAdd:    map[string]any{},
+		sidecarControlMethodIdGroupRemove: map[string]any{},
+		sidecarControlMethodIdAdminCreate: map[string]any{"address": map[string]any{"address": "admin@synthetic.example", "kind": "admin"}},
 	})
 	storage := &sidecarStorageRemoteBackend{remote: remote, after: testStorageNow}
 	team := &sidecarTeamRemoteCore{remote: remote}
+	mail := &sidecarMailRemoteBackend{remote: remote}
 	if _, err := storage.status(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a call under the bound: %v", err)
 	}
@@ -150,6 +157,24 @@ func TestSidecarRemoteSigningActsHaveASessionOfTheirOwn(t *testing.T) {
 		}},
 		{sidecarControlMethodAdminDelegationRevoke, func(ctx context.Context) error {
 			_, err := team.endPreApproval(ctx, teamTestDelegationId(1))
+			return err
+		}},
+		{"mail.enable", func(ctx context.Context) error {
+			_, err := mail.networkMail(ctx, true)
+			return err
+		}},
+		{sidecarControlMethodIdGroupCreate, func(ctx context.Context) error {
+			_, err := mail.createGroup(ctx, "crew", "Crew", false)
+			return err
+		}},
+		{sidecarControlMethodIdGroupAdd, func(ctx context.Context) error {
+			return mail.addGroupMember(ctx, "crew", sidecar.Id(deviceId.id), memberId)
+		}},
+		{sidecarControlMethodIdGroupRemove, func(ctx context.Context) error {
+			return mail.removeGroupMember(ctx, "crew", sidecar.Id(deviceId.id), memberId)
+		}},
+		{sidecarControlMethodIdAdminCreate, func(ctx context.Context) error {
+			_, err := mail.createAdminInbox(ctx)
 			return err
 		}},
 	} {
@@ -342,4 +367,100 @@ func TestSidecarTeamSignaturesWaitForThePerson(t *testing.T) {
 		}
 	}
 	core.bounds.check(t, settings.CallTimeout, []string{"remove", "role", "cosign", "delegation"}, []string{"plan"})
+}
+
+type testPresenceMail struct {
+	*testMailBackend
+	bounds *testPresenceBounds
+}
+
+func (self *testPresenceMail) networkMail(ctx context.Context, enable bool) (string, error) {
+	if !enable {
+		self.bounds.note(ctx, "state")
+		return "off", nil
+	}
+	self.bounds.note(ctx, "enable")
+	return "on", nil
+}
+
+func (self *testPresenceMail) networkMailOff(ctx context.Context) (string, error) {
+	return "off", nil
+}
+
+func (self *testPresenceMail) receiveNetworkMail(ctx context.Context) (string, error) {
+	self.bounds.note(ctx, "receive")
+	return "on", nil
+}
+
+func (self *testPresenceMail) createGroup(ctx context.Context, localPart string, displayName string, private bool) (sidecar.Id, error) {
+	self.bounds.note(ctx, "group")
+	return self.testMailBackend.createGroup(ctx, localPart, displayName, private)
+}
+
+func (self *testPresenceMail) addGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
+	self.bounds.note(ctx, "add")
+	return self.testMailBackend.addGroupMember(ctx, group, expectedRepoId, memberId)
+}
+
+func (self *testPresenceMail) removeGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
+	self.bounds.note(ctx, "out")
+	return self.testMailBackend.removeGroupMember(ctx, group, expectedRepoId, memberId)
+}
+
+func (self *testPresenceMail) deleteAddress(ctx context.Context, localPart string, expectedRepoId sidecar.Id) error {
+	self.bounds.note(ctx, "delete")
+	return self.testMailBackend.deleteAddress(ctx, localPart, expectedRepoId)
+}
+
+func (self *testPresenceMail) adminInbox(ctx context.Context) (*sidecarMailBookAdminInbox, error) {
+	return &sidecarMailBookAdminInbox{}, nil
+}
+
+func (self *testPresenceMail) createAdminInbox(ctx context.Context) (*SidecarAlias, error) {
+	self.bounds.note(ctx, "admin inbox")
+	return &SidecarAlias{Address: "admin@synthetic.example", Kind: "admin"}, nil
+}
+
+// Turning mail on, taking its receiving over and every change of a group sign statements, and each leaves the person's
+// time for the check beside the call's, a group's every member theirs; a read and an address's removal, which sign none,
+// do not.
+func TestSidecarMailSignaturesWaitForThePerson(t *testing.T) {
+	if settings := defaultSidecarMailSettings(); settings.PresenceTimeout <= 60*time.Second {
+		t.Fatalf("the daemon's prompt alone waits 60 s, the app's mail %v", settings.PresenceTimeout)
+	}
+	repoId, memberId := sidecar.NewId(), sidecar.NewId()
+	backend := &testPresenceMail{
+		testMailBackend: &testMailBackend{createdGroupRepoId: repoId},
+		bounds:          &testPresenceBounds{left: map[string]time.Duration{}},
+	}
+	mail := newTestSidecarMail(t, backend)
+	callTimeout := mail.settings.CallTimeout
+	for name, act := range map[string]func(callback SidecarResultCallback){
+		"enable": mail.EnableNetworkMail, "receive": mail.ReceiveNetworkMailHere, "state": mail.GetNetworkMailState,
+	} {
+		callback := newTestEvsCallback[*SidecarResult]()
+		act(callback)
+		if result, err := callback.await(t); err != nil || result == nil || !result.Ok {
+			t.Errorf("%s: %+v, %v", name, result, err)
+		}
+	}
+	book := mail.Book()
+	member := `"member_id":"` + memberId.String() + `"`
+	group := `"group":"crew","expected_repo_id":"` + repoId.String() + `"`
+	members := `"member_ids":["` + memberId.String() + `","` + sidecar.NewId().String() + `","` + sidecar.NewId().String() + `"]`
+	for name, act := range map[string]func() (string, error){
+		"group":       func() (string, error) { return book.CreateGroup(`{"local_part":"crew"}`) },
+		"add":         func() (string, error) { return book.AddGroupMembers(`{` + group + `,` + members + `}`) },
+		"out":         func() (string, error) { return book.RemoveGroupMember(`{` + group + `,` + member + `}`) },
+		"admin inbox": book.CreateAdminInbox,
+		"delete":      func() (string, error) { return book.DeleteAddress(`{"local_part":"synthetic"}`) },
+	} {
+		answerJson, err := act()
+		answer := &sidecarMailBookAnswer{}
+		if err != nil || json.Unmarshal([]byte(answerJson), answer) != nil || !answer.Ok {
+			t.Errorf("%s: %s, %v", name, answerJson, err)
+		}
+	}
+	backend.bounds.check(t, callTimeout, []string{"enable", "receive", "group", "add", "out", "admin inbox"}, []string{"state", "delete"})
+	backend.bounds.check(t, 3*(callTimeout+mail.settings.PresenceTimeout)-callTimeout, []string{"add"}, nil)
 }
