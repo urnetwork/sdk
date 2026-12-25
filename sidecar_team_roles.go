@@ -77,7 +77,8 @@ type sidecarTeamRolePlan struct {
 	// The Owners and Admins it leaves, and how many of them sign a change to them from then on.
 	AdminCount     int `json:"admin_count"`
 	AdminThreshold int `json:"admin_threshold"`
-	// The admin inbox where its keys may go with the role, none in most changes: the app shows its notice.
+	// The admin inbox where its keys may go with the role, and the repos that may lose what was moved into them (inbox
+	// moved), none in most changes: the app shows each one's notice.
 	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
 }
 
@@ -102,7 +103,8 @@ type sidecarTeamProposal struct {
 	NotAfterMs int64  `json:"not_after_ms"`
 	MaySign    bool   `json:"may_sign,omitempty"`
 	Presence   bool   `json:"presence,omitempty"`
-	// The shared inboxes whose keys the removal or role change may take along, as this device sees them now: the app
+	// The shared inboxes whose keys the removal or role change may take along, and the repos that may lose what was moved
+	// into them (inbox moved), as this device sees them now: the app
 	// shows each one's notice before the person signs. Shown alone, never held.
 	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
 	Effect  string                    `json:"effect"`
