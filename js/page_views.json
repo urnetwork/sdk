@@ -584,6 +584,7 @@
       "reply",
       "retryOutcomes",
       "send",
+      "sendAgain",
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
@@ -727,24 +728,19 @@
     }
   },
   "tuning": {
-    "unversioned": ["refresh", "loadOlder", "setQuery"]
+    "unversioned": ["refresh", "loadOlder", "setQuery", "setDevice"]
   },
   "modelTuning": {
-    "unversioned": ["refresh", "clearFailed", "goBack"],
+    "opener": "OpenModelTuningViewControllerOn",
+    "unversioned": ["refresh", "clearFailed", "goBack", "openStart", "closeStart", "begin", "stopTuning", "goOn", "use"],
     "left_out": {
-      "openStart": "no tuning runs in a browser",
-      "closeStart": "no tuning runs in a browser",
-      "begin": "no tuning runs in a browser",
-      "stopTuning": "no tuning runs in a browser",
-      "goOn": "no tuning runs in a browser",
-      "use": "a browser reaches no computer that has a result",
-      "forget": "a browser reaches no computer that has a result",
-      "openSend": "a browser reaches no computer that has a result",
-      "closeSend": "a browser reaches no computer that has a result",
-      "setWithName": "a browser reaches no computer that has a result",
-      "setSendText": "a browser reaches no computer that has a result",
-      "send": "a browser reaches no computer that has a result",
-      "sendAnyway": "a browser reaches no computer that has a result"
+      "forget": "a tuning is removed on the computer that ran it",
+      "openSend": "a result is sent from the computer that found it",
+      "closeSend": "a result is sent from the computer that found it",
+      "setWithName": "a result is sent from the computer that found it",
+      "setSendText": "a result is sent from the computer that found it",
+      "send": "a result is sent from the computer that found it",
+      "sendAnyway": "a result is sent from the computer that found it"
     }
   },
   "modelSettings": {

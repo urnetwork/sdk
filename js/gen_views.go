@@ -107,6 +107,8 @@ func namesWhatWasSeen(name string) bool {
 
 // One controller of page_views.json.
 type pageView struct {
+	// the opener's name where it isn't Open<Name>ViewController, "" where it is
+	Opener      string            `json:"opener,omitempty"`
 	Unversioned []string          `json:"unversioned"`
 	LeftOut     map[string]string `json:"left_out,omitempty"`
 	// each one with why the page doesn't have it
@@ -301,6 +303,9 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		failures = append(failures, fmt.Errorf("%s: "+format, append([]any{name}, args...)...))
 	}
 	opener := leg.opener + upperFirst(name) + "ViewController"
+	if view.Opener != "" {
+		opener = view.Opener
+	}
 	open := self.method(leg.owner, opener)
 	if open == nil {
 		return nil, fmt.Errorf("%s: *sdk.%s has no %s on the leg of %s", name, leg.owner, opener, leg.goPath)
