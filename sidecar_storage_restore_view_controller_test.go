@@ -334,7 +334,10 @@ func TestSidecarStorageRestoreKeepsTheExportWhileHidden(t *testing.T) {
 			}
 		})
 		page.Stop()
-		sidecarViewSettle()
+		// the core reads the folder on, so the page holds it
+		if now := page.settled(); now.ActId != SidecarStorageRestoreActCheck || !now.HoldsFolder {
+			t.Fatalf("hidden while it is checked: %+v", now)
+		}
 		page.Start()
 		if now := page.settled(); now.Export == nil || now.ActId != "" {
 			t.Fatalf("after a check that went on: %+v", now)
@@ -348,6 +351,47 @@ func TestSidecarStorageRestoreKeepsTheExportWhileHidden(t *testing.T) {
 			t.Fatalf("closed: let go of %d times", page.source.letGoes)
 		}
 	})
+}
+
+// A check that ended while an app's page was hidden shows its export, or why there is none, and one that was cancelled
+// lets go of the folder.
+func TestSidecarStorageRestoreCheckEndedWhileHidden(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		err   error
+		found bool
+	}{
+		{name: "checked", found: true},
+		{name: "refused", err: errors.New(SidecarStorageRestoreErrorNoRoom)},
+		{name: "cancelled"},
+	} {
+		testStorageRestoreShown(t, SidecarStorageRestoreReady, func(t *testing.T, page *testStorageRestorePage) {
+			page.source.set(func() { page.source.goesOn = true })
+			page.settled()
+			page.Check("a-folder")
+			time.Sleep(time.Second / 2)
+			page.Stop()
+			page.settled()
+			page.source.set(func() {
+				page.source.value = sidecarStorageRestoreReading{stateId: SidecarStorageRestoreReady, err: test.err}
+				if test.found {
+					page.source.value.export = page.source.export
+				}
+				if test.err != nil {
+					page.source.value.errActId = SidecarStorageRestoreActCheck
+				}
+			})
+			page.Start()
+			now := page.settled()
+			if now.ActId != "" || (now.Export != nil) != test.found || now.HoldsFolder != test.found || (now.ErrorId != "") != (test.err != nil) {
+				t.Fatalf("%s: %+v", test.name, now)
+			}
+			page.Check("another-folder")
+			if now := page.settled(); now.Export == nil || now.ActId != "" || !slices.Equal(page.asked(), []string{"check a-folder", "check another-folder"}) {
+				t.Fatalf("%s, checked again: %+v, asked %q", test.name, now, page.asked())
+			}
+		})
+	}
 }
 
 // A page that only offers the way in, as the first set-up page does, never lets go of the export that another page checked.
