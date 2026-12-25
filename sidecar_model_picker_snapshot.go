@@ -396,9 +396,7 @@ type SidecarModelPickerSnapshot struct {
 	// Connect for a Google AI plan (T61) has a place under Show all
 	CanConnectGoogle bool `json:"can_connect_google"`
 
-	SettingsRead  *SidecarReadState `json:"settings_read"`
-	TeeOnly       bool              `json:"tee_only"`
-	CanSetTeeOnly bool              `json:"can_set_tee_only"`
+	SettingsRead *SidecarReadState `json:"settings_read"`
 	// the team keeps its work to models in a TEE or on a device
 	TeamTeeOnly bool `json:"team_tee_only"`
 	// the settings do not read, so no model may run
@@ -443,8 +441,6 @@ func (self *sidecarModelPickerState) snapshot(version int64, held *sidecarModelP
 	snapshot.List = sidecarListWindowOf(&self.window, heldWindow, snapshot.Rows.Add)
 	snapshot.Recommended.addAll(self.recommended...)
 	if rules := self.rules.now(); rules != nil {
-		snapshot.TeeOnly = rules.TeeOnly
-		snapshot.CanSetTeeOnly = !rules.Unreadable
 		snapshot.TeamTeeOnly = rules.McpReadRule == sidecar.ComputeModelRuleFloor
 		snapshot.SettingsUnreadable = rules.Unreadable
 	}

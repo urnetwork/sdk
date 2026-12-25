@@ -24,7 +24,8 @@ func (self *sidecarStorageLocalBackend) moveOfCore(ctx context.Context, record *
 	moves := self.local.StorageMoves()
 	view := moves.View(record.MigrationId)
 	migration := sidecarStorageMigrationOfCore(record, true)
-	migration.PartId, migration.InApp = record.Stage.LogStep(), true
+	migration.PartId, migration.InApp = sidecarMigrationPartOf(string(record.Stage), view.LogStep(record.Stage)), true
+	migration.planId = moves.Plan()
 	migration.WaitsFor, migration.WaitsForName = string(view.WaitsFor), view.WaitsForName
 	migration.NeedNanoUsd, migration.Running = view.NeedNanoUsd, view.Active
 	migration.Phase = sidecarMigrationPhaseOf(string(record.Stage))
@@ -41,12 +42,13 @@ func (self *sidecarStorageLocalBackend) moveOfCore(ctx context.Context, record *
 // The network's move where this device has no part in it, nil for none.
 func (self *sidecarStorageLocalBackend) moveElsewhere(ctx context.Context) *SidecarMigration {
 	moves := self.local.StorageMoves()
-	move := moves.ElsewhereShown(ctx)
+	move := moves.ElsewhereShown()
 	if move == nil {
 		return nil
 	}
-	_, files := moves.Elsewhere(ctx)
+	_, files := moves.Elsewhere()
 	migration := sidecarMigrationOfServed(move, files, time.Now())
+	migration.planId = moves.Plan()
 	migration.devices = sidecarMigrationDevicesOf(moves.Devices(ctx, nil))
 	return migration
 }
@@ -59,7 +61,7 @@ func (self *sidecarStorageLocalBackend) startMove(ctx context.Context, args *sid
 		migrationId := sidecar.Id(args.migrationId.id)
 		migration, err := moves.Resume(migrationId, sidecar.SidecarActConfirmed)
 		if errors.Is(err, sidecar.ErrStorageMigrationUnknown) {
-			migration, err = moves.Start(ctx, migrationId, sidecar.SidecarActConfirmed)
+			migration, err = moves.Start(ctx, migrationId, sidecar.SidecarActConfirmed, self.check)
 		}
 		return migration, err
 	})
@@ -112,7 +114,14 @@ func (self *sidecarStorageLocalBackend) useMobileData(ctx context.Context, migra
 // See sidecarStorageBackend.
 func (self *sidecarStorageLocalBackend) answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error) {
 	return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
-		return moves.AnswerRemovedDevice(ctx, sidecar.Id(migrationId.id), remove, sidecar.SidecarActConfirmed)
+		return moves.AnswerRemovedDevice(ctx, sidecar.Id(migrationId.id), remove, sidecar.SidecarActConfirmed, self.check)
+	})
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageLocalBackend) approveSecond(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
+		return moves.ApproveSecond(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed, self.check)
 	})
 }
 
@@ -125,7 +134,7 @@ func (self *sidecarStorageLocalBackend) pauseSession(ctx context.Context, migrat
 
 // See sidecarStorageBackend.
 func (self *sidecarStorageLocalBackend) goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	if err := self.local.StorageMoves().GoOnWithout(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed); err != nil {
+	if err := self.local.StorageMoves().GoOnWithout(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed, self.check); err != nil {
 		return nil, sidecarStorageLocalErr(err)
 	}
 	return self.moveElsewhere(ctx), nil

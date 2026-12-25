@@ -178,7 +178,7 @@
   "attachedRuns": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "search", "openRun", "closeRun", "answer", "steer", "switchTo",
-      "stopRun", "send", "cancelSend", "searchSessions", "retryDisclosure"
+      "stopRun", "send", "cancelSend", "searchSessions"
     ]
   },
   "sessions": {
@@ -757,7 +757,7 @@
   "modelPicker": {
     "unversioned": [
       "refresh", "setTask", "setShowAll", "setQuery", "loadOlder", "toggleDetail", "openCombination", "closeCombination", "clearError", "cancelPick",
-      "setTeeOnly", "setAlternate"
+      "setAlternate"
     ],
     "left_out": {
       "setAnySeller": "no app draws other sellers' prices yet",
@@ -801,7 +801,7 @@
   },
   "modelSettings": {
     "unversioned": [
-      "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
+      "refresh", "clearError", "setDefault", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
       "cancelResidency", "saveResidency", "editAllowed", "cancelAllowed", "setAllowed", "setAllowedQuery",
       "loadMoreAllowed", "saveAllowed", "allowEvery", "openReset", "cancelReset", "openExits", "closeExits", "chooseExit"
     ],
@@ -850,6 +850,10 @@
       "setAtNewest": "the page lists the people by its own sign-in",
       "setQuery": "the page lists the people by its own sign-in"
     }
+  },
+  "teamAsk": {
+    "unversioned": ["ask", "refresh", "setInvite"],
+    "before_admission": "it asks for this browser to be let in"
   },
   "teamDeletion": {
     "unversioned": ["cancel", "confirm", "open", "setName"]

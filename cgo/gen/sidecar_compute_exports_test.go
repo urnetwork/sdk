@@ -21,10 +21,10 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 		"ModelPicker": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "SetTask", "SetShowAll", "SetQuery", "LoadOlder",
 			"ToggleDetail", "OpenCombination", "CloseCombination", "ClearError", "Pick", "ConfirmPick", "CancelPick",
-			"SetTeeOnly", "SetAnySeller", "SetAlternate", "Download", "Remove",
+			"SetAnySeller", "SetAlternate", "Download", "Remove",
 		},
 		"ModelSettings": {
-			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetDefault", "SetTeeOnly",
+			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetDefault",
 			"SetCacheLonger", "SetResidencyRule", "SetResidencyPlace", "CancelResidency", "SaveResidency",
 			"EditAllowed", "CancelAllowed", "SetAllowed", "SetAllowedQuery", "LoadMoreAllowed", "SaveAllowed", "AllowEvery",
 			"OpenReset", "CancelReset", "ConfirmReset", "OpenExits", "CloseExits", "ChooseExit",

@@ -59,7 +59,6 @@ const (
 // The acts an error is of (SidecarModelPickerSnapshot.ErrorAct).
 const (
 	SidecarModelActPick      = "pick"
-	SidecarModelActTeeOnly   = "tee_only"
 	SidecarModelActSeller    = "seller"
 	SidecarModelActAlternate = "alternate"
 	SidecarModelActDownload  = "download"
@@ -776,18 +775,6 @@ func (self *SidecarModelPickerViewController) save(task string, entry *sidecar.I
 		if err != nil {
 			self.readList(task, false)
 		}
-	})
-}
-
-// Keeps the person's work to models in a TEE or on their device, or not.
-func (self *SidecarModelPickerViewController) SetTeeOnly(teeOnly bool) {
-	self.do(func() {
-		if rules := self.current().rules.open(); rules == nil || rules.TeeOnly == teeOnly {
-			return
-		}
-		self.set(SidecarModelActTeeOnly, &sidecar.InferModelsChange{TeeOnly: &teeOnly}, func(settings *sidecar.InferModelsSettings) {
-			settings.TeeOnly = teeOnly
-		})
 	})
 }
 

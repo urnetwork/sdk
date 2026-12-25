@@ -206,9 +206,15 @@ func newSidecarSetUpViewController(ctx context.Context, source sidecarSetUpSourc
 			*state = sidecarSetUpState{step: SidecarSetUpReading}
 		},
 		start: func() {
-			switch self.current().step {
+			switch state := self.current(); state.step {
 			case SidecarSetUpReading:
 				self.read()
+			case SidecarSetUpIntro:
+				if state.failure == SidecarSetUpErrorSignIn {
+					// the person may have signed in again meanwhile
+					self.change(func(state *sidecarSetUpState) { state.step, state.failure = SidecarSetUpReading, "" })
+					self.read()
+				}
 			case SidecarSetUpOtherFirst:
 				self.readName()
 			case SidecarSetUpDone:
@@ -732,27 +738,45 @@ func sidecarSetUpClosed(err error) bool {
 	return errors.Is(err, sidecar.ErrSidecarClosed) || errors.Is(err, errSidecarRemoteClosed)
 }
 
+// How long one look waits for where this device would start the network. The page then says that it waits, and looks again.
+const sidecarSetUpStoreWait = 30 * time.Second
+
 func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpOpening, error) {
 	core, err := self.core(ctx)
 	if err != nil {
 		return nil, err
 	}
-	opening := &sidecarSetUpOpening{}
-	if key, known := core.recoveryKey(); known {
-		opening.code = SidecarSetUpCodeNone
-		if key != nil {
-			opening.code = SidecarSetUpCodeOn
+	opening := &sidecarSetUpOpening{code: sidecarSetUpCodeOf(core)}
+	if opening.code == "" {
+		if opening.may, err = self.mayStart(ctx); err != nil || !opening.may {
+			return opening, err
 		}
-	} else if opening.may, err = self.mayStart(ctx); err != nil || !opening.may {
-		return opening, err
 	}
-	// a new enrollment learns its plan a moment later, and its own store opens after that
+	// a new enrollment learns its plan a moment later, and its own store opens after that. In a network that stands nothing
+	// starts, also where its log comes only now
+	ctx, cancel := context.WithTimeout(ctx, sidecarSetUpStoreWait)
+	defer cancel()
 	err = self.await(ctx, func(core sidecarSetUpCore) bool {
+		if opening.code == "" {
+			opening.code = sidecarSetUpCodeOf(core)
+		}
 		mode, open := core.startStore()
 		opening.ownStore = mode == sidecar.StorageModeIsland
-		return mode != "" && (open || !opening.ownStore)
+		return mode != "" && (open || !opening.ownStore || opening.code != "")
 	})
 	return opening, err
+}
+
+// Whether a code counts in the network this device stands in, "" while it stands in none.
+func sidecarSetUpCodeOf(core sidecarSetUpCore) string {
+	key, known := core.recoveryKey()
+	switch {
+	case !known:
+		return ""
+	case key == nil:
+		return SidecarSetUpCodeNone
+	}
+	return SidecarSetUpCodeOn
 }
 
 func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error) {

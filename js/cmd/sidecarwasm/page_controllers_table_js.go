@@ -155,6 +155,8 @@ func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
 
+func (self pageControllerListener) TeamAskChanged() { self() }
+
 func (self pageControllerListener) TeamDeletionChanged() { self() }
 
 func (self pageControllerListener) TeamGroupChanged() { self() }
@@ -2144,20 +2146,31 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailRecords": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"addDelivery":     {{"domain", pageControllerArgText}},
+			"allowHost":       {{"review_id", pageControllerArgText}},
 			"applyFix":        {{"fix_id", pageControllerArgText}},
 			"checkNow":        nil,
+			"closeCopy":       nil,
 			"closeFix":        nil,
+			"closeStep":       nil,
+			"copyStep":        {{"step_id", pageControllerArgText}},
 			"dismissTask":     nil,
 			"loadMoreDomains": nil,
 			"loadMoreRecords": nil,
+			"manageDomain":    {{"domain", pageControllerArgText}},
 			"openFix":         nil,
+			"openStep":        nil,
+			"openedProvider":  nil,
+			"protectDomain":   {{"domain", pageControllerArgText}},
 			"refresh":         nil,
 			"replaceKey":      {{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}},
 			"searchDomains":   {{"query", pageControllerArgText}},
 			"searchRecords":   {{"query", pageControllerArgText}},
+			"setUpDomain":     {{"domain", pageControllerArgText}, {"with_delivery", pageControllerArgBool}},
 			"showDomain":      {{"domain", pageControllerArgText}},
 			"skipKey":         {{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}},
 			"startAgain":      {{"id", pageControllerArgText}},
+			"stopManaging":    {{"domain", pageControllerArgText}},
 			"turnOffHere":     nil,
 			"turnOnHere":      nil,
 			"turnOnMail":      nil,
@@ -2174,20 +2187,38 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addDelivery":
+						controller.AddDelivery(args.text("domain"))
+					case "allowHost":
+						controller.AllowHost(args.text("review_id"))
 					case "applyFix":
 						controller.ApplyFix(args.text("fix_id"))
 					case "checkNow":
 						controller.CheckNow()
+					case "closeCopy":
+						controller.CloseCopy()
 					case "closeFix":
 						controller.CloseFix()
+					case "closeStep":
+						controller.CloseStep()
+					case "copyStep":
+						controller.CopyStep(args.text("step_id"))
 					case "dismissTask":
 						controller.DismissTask()
 					case "loadMoreDomains":
 						controller.LoadMoreDomains()
 					case "loadMoreRecords":
 						controller.LoadMoreRecords()
+					case "manageDomain":
+						controller.ManageDomain(args.text("domain"))
 					case "openFix":
 						controller.OpenFix()
+					case "openStep":
+						controller.OpenStep()
+					case "openedProvider":
+						controller.OpenedProvider()
+					case "protectDomain":
+						controller.ProtectDomain(args.text("domain"))
 					case "refresh":
 						controller.Refresh()
 					case "replaceKey":
@@ -2196,12 +2227,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SearchDomains(args.text("query"))
 					case "searchRecords":
 						controller.SearchRecords(args.text("query"))
+					case "setUpDomain":
+						controller.SetUpDomain(args.text("domain"), args.bool("with_delivery"))
 					case "showDomain":
 						controller.ShowDomain(args.text("domain"))
 					case "skipKey":
 						controller.SkipKey(args.text("fix_id"), args.text("key"))
 					case "startAgain":
 						controller.StartAgain(args.text("id"))
+					case "stopManaging":
+						controller.StopManaging(args.text("domain"))
 					case "turnOffHere":
 						controller.TurnOffHere()
 					case "turnOnHere":
@@ -4507,6 +4542,38 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"teamAsk": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"ask":       {{"text", pageControllerArgText}},
+			"refresh":   nil,
+			"setInvite": {{"text", pageControllerArgText}},
+		},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamAskViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "ask":
+						controller.Ask(args.text("text"))
+					case "refresh":
+						controller.Refresh()
+					case "setInvite":
+						controller.SetInvite(args.text("text"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"teamDeletion": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -5013,8 +5080,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
 			"setEvery":      {{"every", pageControllerArgText}},
 			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setLibrary":    {{"library", pageControllerArgText}},
 			"setRepository": {{"repository", pageControllerArgText}},
 			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTeach":      {{"on", pageControllerArgBool}},
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
@@ -5056,10 +5125,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetEvery(args.text("every"))
 					case "setHours":
 						controller.SetHours(int(args.integer("hours")))
+					case "setLibrary":
+						controller.SetLibrary(args.text("library"))
 					case "setRepository":
 						controller.SetRepository(args.text("repository"))
 					case "setReviewer":
 						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTeach":
+						controller.SetTeach(args.bool("on"))
 					case "setTime":
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":
@@ -5151,8 +5224,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
 			"setEvery":      {{"every", pageControllerArgText}},
 			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setLibrary":    {{"library", pageControllerArgText}},
 			"setRepository": {{"repository", pageControllerArgText}},
 			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTeach":      {{"on", pageControllerArgBool}},
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
@@ -5194,10 +5269,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetEvery(args.text("every"))
 					case "setHours":
 						controller.SetHours(int(args.integer("hours")))
+					case "setLibrary":
+						controller.SetLibrary(args.text("library"))
 					case "setRepository":
 						controller.SetRepository(args.text("repository"))
 					case "setReviewer":
 						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTeach":
+						controller.SetTeach(args.bool("on"))
 					case "setTime":
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":
@@ -5223,8 +5302,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
 			"setEvery":      {{"every", pageControllerArgText}},
 			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setLibrary":    {{"library", pageControllerArgText}},
 			"setRepository": {{"repository", pageControllerArgText}},
 			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTeach":      {{"on", pageControllerArgBool}},
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
@@ -5264,10 +5345,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetEvery(args.text("every"))
 					case "setHours":
 						controller.SetHours(int(args.integer("hours")))
+					case "setLibrary":
+						controller.SetLibrary(args.text("library"))
 					case "setRepository":
 						controller.SetRepository(args.text("repository"))
 					case "setReviewer":
 						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTeach":
+						controller.SetTeach(args.bool("on"))
 					case "setTime":
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":

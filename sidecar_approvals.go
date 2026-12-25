@@ -182,7 +182,10 @@ type SidecarApprovalItem struct {
 	StopBy string `json:"stop_by,omitempty"`
 	// recovery_window: it takes effect at the window's end with no other signature
 	Alone bool `json:"alone,omitempty"`
-	// admission and admission_alarm: what the request says of the device, which no one has checked and no decision is
+	// recovery_window, and the admission that a recovery key began: when the device gets in at the earliest, in unix
+	// milliseconds; 0 for none and from an older core
+	ActivatesAfterMillis int64 `json:"activates_after_millis,omitempty"`
+	// admission, admission_alarm and recovery_window: what the request says of the device, which no one has checked and no decision is
 	// about: the name it gave itself, and whose device it is said to be, by their address or as this device's own
 	// member. An app shows them as the request's own words, beside the number that the person compares. Each is empty
 	// where nothing is known.
@@ -927,6 +930,8 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			StopBy:           coreItem.StopBy,
 			Alone:            coreItem.Alone,
 
+			ActivatesAfterMillis: sidecarMillisOf(coreItem.ActivatesAfter),
+
 			ClaimedDeviceName:  claims[coreItem.ApprovalId].DeviceName,
 			ClaimedMemberEmail: claims[coreItem.ApprovalId].MemberEmail,
 			ClaimedMemberMine:  claims[coreItem.ApprovalId].MemberMine,
@@ -1169,6 +1174,7 @@ type sidecarControlApprovalItem struct {
 	RefusalId        string                `json:"refusal_id,omitempty"`
 	StopBy           string                `json:"stop_by,omitempty"`
 	Alone            bool                  `json:"alone,omitempty"`
+	ActivatesAfterMs int64                 `json:"activates_after_ms,omitempty"`
 
 	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
 	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
@@ -1434,6 +1440,8 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			RefusalId:        sidecarAdmissionReasonOf(replyItem.RefusalId),
 			StopBy:           replyItem.StopBy,
 			Alone:            replyItem.Alone,
+
+			ActivatesAfterMillis: replyItem.ActivatesAfterMs,
 
 			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
 			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,
