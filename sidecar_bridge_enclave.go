@@ -484,13 +484,48 @@ func (self *SidecarBridgeViewController) setStop(stop sidecarBridgeStop) {
 }
 
 // Asks whether to stop the enclave of id, as it was shown at version.
-func (self *SidecarBridgeViewController) StopEnclave(id string, version int64) {}
+func (self *SidecarBridgeViewController) StopEnclave(id string, version int64) {
+	self.do(func() {
+		state := self.current()
+		card := state.openCard()
+		if card == nil || card.id != id || !card.canStop || state.cardVersion(card) != version || state.stop.step == SidecarBridgeStepWorking {
+			return
+		}
+		self.setStop(sidecarBridgeStop{enclaveId: id, incarnation: card.incarnation, step: SidecarBridgeStepConfirm})
+	})
+}
 
 // Stops the enclave that was asked about.
-func (self *SidecarBridgeViewController) ConfirmStopEnclave(id string) {}
+func (self *SidecarBridgeViewController) ConfirmStopEnclave(id string) {
+	self.do(func() {
+		stop := self.current().stop
+		if stop.enclaveId != id || stop.step != SidecarBridgeStepConfirm {
+			return
+		}
+		stop.step = SidecarBridgeStepWorking
+		self.setStop(stop)
+		sidecarViewSend(self.sidecarView, &self.stops, func(ctx context.Context) (bool, error) {
+			return true, self.source.stopEnclave(ctx, stop.enclaveId, stop.incarnation)
+		}, func(_ bool, err error) {
+			next := sidecarBridgeStop{enclaveId: stop.enclaveId}
+			if err != nil {
+				next.step = SidecarBridgeStepFailed
+				next.errorId, _ = sidecarComputeActErrorOf(err)
+			}
+			self.setStop(next)
+			self.readCards()
+		})
+	})
+}
 
 // Closes that question, or a stop that failed.
-func (self *SidecarBridgeViewController) CancelStopEnclave(id string) {}
+func (self *SidecarBridgeViewController) CancelStopEnclave(id string) {
+	self.do(func() {
+		if stop := self.current().stop; stop.enclaveId == id && stop.step != SidecarBridgeStepWorking {
+			self.setStop(sidecarBridgeStop{enclaveId: id})
+		}
+	})
+}
 
 // The enclave of the device whose page is open, null for none.
 func (self *sidecarBridgeState) enclaveSnapshot() *SidecarBridgeEnclave {
