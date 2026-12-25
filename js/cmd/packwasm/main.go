@@ -1,12 +1,13 @@
 // Makes a Go program for wasm smaller for the page that loads it. No code and no feature goes:
 //
-//	go run ./cmd/packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-drop-names] -- <go build's arguments>
-//	go run ./cmd/packwasm pack [-drop-names] <in.wasm> <out.wasm>
+//	go run ./cmd/packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-keep-names] -- <go build's arguments>
+//	go run ./cmd/packwasm pack [-keep-names] <in.wasm> <out.wasm>
 //	go run ./cmd/packwasm stack <unpacked.wasm> < error.txt
 //
 // build is what a release runs (build.go): Go compiles one sort for all types (overlay.go), and pack takes out the lines of
-// the functions, all but the last part of their names (tables.go, names.go), and a table's unread bytes. A release keeps the
-// unpacked file: stack finds the names and lines of an error of the packed program in it (stack.go).
+// the functions, their names (tables.go, names.go), and a table's unread bytes. A release keeps the unpacked file: stack finds
+// the names and lines of an error of the packed program in it (stack.go). With -keep-names a short name stays, which some
+// 3 MB of ur.io's page Worker are, so that a build of one's own names the functions in the browser's console by itself.
 //
 // The unread bytes: Go's linker gives the runtime a table that leads from an address of the program to the function there
 // (runtime.findfunctab; cmd/link/internal/ld/pcln.go). It has an entry of 20 bytes for every 4 KiB of addresses. On wasm
@@ -78,7 +79,7 @@ func defaultPackSettings() *packSettings {
 		minGapByteCount:  10,
 		minFunctionCount: 512,
 		dropLines:        true,
-		names:            shortNames,
+		names:            numberedNames,
 	}
 }
 
@@ -514,8 +515,8 @@ func packFile(inPath string, outPath string, settings *packSettings) error {
 func main() {
 	flags := flag.NewFlagSet("packwasm", flag.ExitOnError)
 	usage := func() {
-		fmt.Fprintln(os.Stderr, "usage: packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-drop-names] -- <go build's arguments>\n"+
-			"       packwasm pack [-drop-names] <in.wasm> <out.wasm>\n"+
+		fmt.Fprintln(os.Stderr, "usage: packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-keep-names] -- <go build's arguments>\n"+
+			"       packwasm pack [-keep-names] <in.wasm> <out.wasm>\n"+
 			"       packwasm stack <unpacked.wasm> < error.txt")
 		os.Exit(2)
 	}
@@ -523,9 +524,9 @@ func main() {
 	if len(os.Args) < 2 {
 		usage()
 	}
-	command, args, dropNames := os.Args[1], &buildArgs{settings: defaultPackSettings()}, false
+	command, args, keepNames := os.Args[1], &buildArgs{settings: defaultPackSettings()}, false
 	if command == "build" || command == "pack" {
-		flags.BoolVar(&dropNames, "drop-names", false, "leave out the functions' names too, each for a number")
+		flags.BoolVar(&keepNames, "keep-names", false, "keep a short name of each function, not a number")
 	}
 	if command == "build" {
 		flags.StringVar(&args.outPath, "o", "", "the packed program")
@@ -533,8 +534,8 @@ func main() {
 		flags.StringVar(&args.overlayPath, "overlay", "", "another overlay for go build")
 	}
 	flags.Parse(os.Args[2:])
-	if dropNames {
-		args.settings.names = numberedNames
+	if keepNames {
+		args.settings.names = shortNames
 	}
 	var err error
 	switch {

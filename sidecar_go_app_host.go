@@ -51,7 +51,8 @@ func (self *Sidecar) SetGoAppEngineHost(host GoAppEngineHost) {
 	})
 }
 
-// Runs Go apps, each in an engine of its own.
+// Runs Go apps, each in an engine of its own. The pipe between the file and its app is this engine's messages: a web view's
+// on a phone, a MessagePort's on ur.io.
 type goAppWebRunner struct {
 	host GoAppEngineHost
 }
@@ -61,7 +62,7 @@ func (self *goAppWebRunner) RunGoApp(ctx context.Context, run *sidecar.GoAppEngi
 	engine := openGoAppWebEngine(self.host, false)
 	defer engine.close()
 	end, err := engine.runApp(ctx, &goAppRun{
-		file: run.File, args: run.Args, areas: run.Modules,
+		file: run.File, args: run.Args, pipeAreas: run.Areas, pipe: run.Pipe,
 		maxMemoryByteCount: run.MaxMemoryByteCount, maxFileByteCount: run.MaxFileByteCount,
 		started: run.Started,
 		output: func(stream int, content []byte, droppedByteCount int64) {
@@ -69,7 +70,6 @@ func (self *goAppWebRunner) RunGoApp(ctx context.Context, run *sidecar.GoAppEngi
 				run.Output(stream == 2, content, droppedByteCount)
 			}
 		},
-		call: run.Call,
 	})
 	switch {
 	case ctx.Err() != nil:

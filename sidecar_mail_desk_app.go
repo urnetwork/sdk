@@ -111,7 +111,8 @@ func (self *sidecarMailOwnerSource) readTeam(ctx context.Context, memberIds []st
 	if self.api == nil {
 		return nil, &sidecarReadError{id: sidecarTeamCodeCredential}
 	}
-	credential := sidecarTeamCredentialOf(self.api.networkCredential())
+	signedIn := self.api.signedIn()
+	credential := sidecarTeamCredentialOf(signedIn.byJwt)
 	if credential.networkId == nil {
 		return nil, &sidecarReadError{id: sidecarTeamCodeCredential}
 	}
@@ -141,6 +142,10 @@ func (self *sidecarMailOwnerSource) readTeam(ctx context.Context, memberIds []st
 			return nil, err
 		}
 		if !page.Ok {
+			if page.Code == sidecarTeamCodeCredential && signedIn.byClient {
+				// the Team names its people to the account's sign-in alone
+				return team, nil
+			}
 			switch page.Code {
 			case sidecarTeamCodeClosed, sidecarTeamCodeCredential, sidecarTeamCodeRole, sidecarTeamCodeSessionChanged,
 				sidecarTeamCodeSignedOut, sidecarTeamCodeWrongMember, sidecarTeamCodeWrongNetwork:

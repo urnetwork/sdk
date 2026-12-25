@@ -29,7 +29,7 @@ const (
 )
 
 // Why an action is not offered, "" where it is. An app says it beside what is
-// off. SidecarViewNotBuilt is one too.
+// off. SidecarViewNotBuilt and SidecarViewUpdateRequired are too.
 const (
 	// the person's role does not have it
 	SidecarTeamNotRole = "role"

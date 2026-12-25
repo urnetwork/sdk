@@ -12,6 +12,7 @@ package sdk
 //     signature first, and removes only while the plan is still the one shown. It
 //     is sent once. Where the denial stands and the signature could not be made,
 //     the person is listed as owed until one is.
+//   - A change of their role is in sidecar_team_role_change.go.
 
 import (
 	"context"
@@ -49,6 +50,9 @@ type SidecarTeamPerson struct {
 	// removing them is offered; else why it is not, or "role" for a person whose
 	// page shows nothing about it
 	RemoveReasonId string `json:"remove_reason_id"`
+	// changing their role is offered; else why it is not, or "role" as above
+	// (sidecar_team_role_change.go)
+	RoleReasonId string `json:"role_reason_id"`
 }
 
 // A removal while it is open.
@@ -66,6 +70,8 @@ type SidecarTeamRemoval struct {
 	// how many admins must sign, this device's among them; 0 for a person no admin
 	// has admitted yet, whose removal needs no signature
 	SignaturesNeeded int64 `json:"signatures_needed"`
+	// as SidecarTeamRoleChange has it, for the removal of an Owner
+	NeedsOwner bool `json:"needs_owner"`
 	// the person's devices that lose access, the agents that stay, and the
 	// projects that need a new key before their next write
 	DeviceCount  int64 `json:"device_count"`
@@ -99,6 +105,11 @@ type SidecarTeamPeopleSnapshot struct {
 	// the person whose page is open, and the removal
 	Person  *SidecarTeamPerson  `json:"person"`
 	Removal *SidecarTeamRemoval `json:"removal"`
+	// the change of the person's role, nil while none is open
+	RoleChange *SidecarTeamRoleChange `json:"role_change"`
+	// the Team has a single Owner, whose loss would leave nobody to name another:
+	// for an Owner or an Admin, once it is known
+	OneOwner bool `json:"one_owner"`
 }
 
 // What removing a person signs, as the config has it now.
@@ -107,6 +118,7 @@ type sidecarTeamRemovalPlan struct {
 	planId         string
 	role           string
 	signatureCount int
+	needsOwner     bool
 	deviceIds      []string
 	agentIds       []string
 	repoIds        []string
@@ -124,6 +136,7 @@ type sidecarTeamRemovalOutcome struct {
 // The People controller's source.
 type sidecarTeamPeopleSource interface {
 	sidecarTeamSource
+	sidecarTeamRoleSource
 	// One page of the Team's people, a checked one.
 	people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error)
 	planRemoval(ctx context.Context, memberId string) (*sidecarTeamRemovalPlan, error)
@@ -150,8 +163,11 @@ type sidecarTeamPeopleState struct {
 	teamRead sidecarRead
 	facts    *sidecarTeamFacts
 	// the person whose page is open, as last seen
-	person  *SidecarTeamPersonRow
-	removal *sidecarTeamRemoval
+	person     *SidecarTeamPersonRow
+	removal    *sidecarTeamRemoval
+	roleChange *sidecarTeamRoleChange
+	ownerRead  sidecarRead
+	oneOwner   bool
 }
 
 // The controller. Safe for concurrent use.
@@ -168,6 +184,13 @@ type SidecarTeamPeopleViewController struct {
 	planAsks      sidecarViewAsks
 	removals      sidecarViewSends
 	nextRemovalId int64
+
+	roleAsks         sidecarViewAsks
+	roleSends        sidecarViewSends
+	nextRoleChangeId int64
+
+	ownerReader *sidecarReader[sidecarTeamPeopleState, bool]
+	ownerPace   sidecarViewPace
 }
 
 // The people of the Team of the person signed in to api. Close it with the
@@ -182,9 +205,11 @@ func newSidecarTeamPeopleViewController(ctx context.Context, source sidecarTeamP
 		member: member,
 		left: func(state *sidecarTeamPeopleState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
+			state.roleChange = nil
+			state.ownerRead, state.oneOwner = sidecarRead{}, false
 		},
 		start: self.start,
-		stop:  self.dropRemoval,
+		stop:  self.dropActs,
 	})
 	self.people = newSidecarTeamPeopleList(func(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
 		page, err := self.source.people(ctx, after)
@@ -212,6 +237,7 @@ func newSidecarTeamPeopleViewController(ctx context.Context, source sidecarTeamP
 		factsOf: func(state *sidecarTeamPeopleState) **sidecarTeamFacts { return &state.facts },
 		moved:   self.factsMoved,
 	}
+	self.ownerReader = self.newOwnerReader()
 	return self
 }
 
@@ -242,6 +268,7 @@ func (self *SidecarTeamPeopleViewController) sees() bool {
 }
 
 func (self *SidecarTeamPeopleViewController) factsMoved(facts *sidecarTeamFacts) {
+	self.readOwners()
 	state := self.current()
 	switch {
 	case !self.sees():
@@ -251,7 +278,7 @@ func (self *SidecarTeamPeopleViewController) factsMoved(facts *sidecarTeamFacts)
 		// the role went: what it showed goes at once
 		self.list.asks.drop()
 		self.queryAsks.drop()
-		self.dropRemoval()
+		self.dropActs()
 		self.change(func(state *sidecarTeamPeopleState) {
 			state.window = sidecarWindow[SidecarTeamPersonRow]{}
 			state.person = nil
@@ -273,6 +300,10 @@ func (self *SidecarTeamPeopleViewController) factsMoved(facts *sidecarTeamFacts)
 	if removal := self.current().removal; removal != nil && removal.step == SidecarTeamStepConfirm &&
 		!facts.standing.sees(sidecarTeamActRemovePeople) {
 		self.dropRemoval()
+	}
+	if change := self.current().roleChange; change != nil && change.step != SidecarTeamStepDone && change.step != SidecarTeamStepFailed &&
+		!facts.standing.sees(sidecarTeamActRemovePeople) {
+		self.dropRoleChange()
 	}
 }
 
@@ -342,7 +373,7 @@ func (self *SidecarTeamPeopleViewController) OpenPerson(memberId string) {
 
 func (self *SidecarTeamPeopleViewController) ClosePerson() {
 	self.do(func() {
-		self.dropRemoval()
+		self.dropActs()
 		self.change(func(state *sidecarTeamPeopleState) {
 			state.person = nil
 		})
@@ -360,7 +391,7 @@ func (self *sidecarTeamPeopleState) notRemovable(memberId string) string {
 	if not := self.facts.standing.not(sidecarTeamActRemovePeople); not != "" {
 		return not
 	}
-	if self.removal != nil && self.removal.step == SidecarTeamStepSending {
+	if self.removal != nil && self.removal.step == SidecarTeamStepSending || self.roleChange != nil && self.roleChange.step == SidecarTeamStepSending {
 		return SidecarTeamNotBusy
 	}
 	return ""
@@ -408,6 +439,12 @@ func (self *SidecarTeamPeopleViewController) setRemoval(removal *sidecarTeamRemo
 	self.change(func(state *sidecarTeamPeopleState) {
 		state.removal = removal
 	})
+}
+
+// Closes what is open about the person and not being sent.
+func (self *SidecarTeamPeopleViewController) dropActs() {
+	self.dropRemoval()
+	self.dropRoleChange()
 }
 
 // Closes a removal that is not being sent.
@@ -489,18 +526,27 @@ func (self *SidecarTeamPeopleViewController) GetSnapshotSince(version int64) *Si
 	snapshot.ShowSearch = state.query != "" || snapshot.List.TotalCount < 0 || sidecarTeamSearchPeopleCount < snapshot.List.TotalCount
 	if state.facts != nil && state.facts.standing.sees(sidecarTeamActRemovePeople) {
 		snapshot.OwedMemberIds.addAll(state.facts.owedMemberIds...)
+		snapshot.OneOwner = state.oneOwner && state.read.answered
 	}
 	if state.person != nil {
-		person := &SidecarTeamPerson{Row: state.person, RemoveReasonId: state.notRemovable(state.person.Key)}
-		if i := sidecarRowIndex(state.window.rows, state.person.Key); 0 <= i {
-			person.Row = state.window.rows[i]
-		}
-		snapshot.Person = person
+		row := state.personRow()
+		snapshot.Person = &SidecarTeamPerson{Row: row, RemoveReasonId: state.notRemovable(row.Key), RoleReasonId: state.notRoleChangeable(row)}
 	}
 	if state.removal != nil {
 		snapshot.Removal = state.removal.snapshot()
 	}
+	if state.roleChange != nil {
+		snapshot.RoleChange = state.roleChange.snapshot()
+	}
 	return snapshot
+}
+
+// The row of the person whose page is open, as the list has it now.
+func (self *sidecarTeamPeopleState) personRow() *SidecarTeamPersonRow {
+	if i := sidecarRowIndex(self.window.rows, self.person.Key); 0 <= i {
+		return self.window.rows[i]
+	}
+	return self.person
 }
 
 func (self *sidecarTeamRemoval) snapshot() *SidecarTeamRemoval {
@@ -513,7 +559,7 @@ func (self *sidecarTeamRemoval) snapshot() *SidecarTeamRemoval {
 	}
 	if plan := self.plan; plan != nil {
 		snapshot.RoleId = plan.role
-		snapshot.SignaturesNeeded = int64(plan.signatureCount)
+		snapshot.SignaturesNeeded, snapshot.NeedsOwner = int64(plan.signatureCount), plan.needsOwner
 		snapshot.DeviceCount = int64(len(plan.deviceIds))
 		snapshot.AgentCount = int64(len(plan.agentIds))
 		snapshot.ProjectCount = int64(len(plan.repoIds))

@@ -127,6 +127,9 @@ func (self *sidecarModelRulesEditor[S]) set(change *sidecar.InferModelsChange, a
 	})
 }
 
+// What an older daemon calls the tier Not private being off.
+const sidecarModelRuleTeeOnly sidecar.ComputeModelRule = "tee_only"
+
 // Checks the settings as a device or its daemon gave them. A rule this version
 // does not know is never read as none.
 func sidecarCheckModelSettings(settings *sidecar.InferModelsSettings) error {
@@ -141,8 +144,8 @@ func sidecarCheckModelSettings(settings *sidecar.InferModelsSettings) error {
 	switch settings.McpReadRule {
 	case "":
 		return nil
-	case sidecar.ComputeModelRuleFloor, sidecar.ComputeModelRuleTeeOnly:
-		if !settings.Unreadable && (settings.TeeOnly || settings.McpReadRule == sidecar.ComputeModelRuleFloor) {
+	case sidecar.ComputeModelRuleFloor, sidecar.ComputeModelRuleTier, sidecarModelRuleTeeOnly:
+		if !settings.Unreadable && (sidecarModelNotPrivateOff(settings) || settings.McpReadRule == sidecar.ComputeModelRuleFloor) {
 			return nil
 		}
 	}

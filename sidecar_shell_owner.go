@@ -92,6 +92,11 @@ func (self *sidecarShellCoreOwner) warning() string {
 	return SidecarShellWarningNone
 }
 
+// See sidecarShellOwner.
+func (self *sidecarShellCoreOwner) updateRequired(ctx context.Context) (bool, error) {
+	return (&sidecarUpdateOwnerSource{owner: self.owner}).required(ctx)
+}
+
 // The status lines for status; false for one that is not read yet.
 func sidecarShellSyncOf(status *SidecarStorageStatus) (SidecarShellSync, bool) {
 	if status == nil {
@@ -138,6 +143,7 @@ func (self *sidecarShellHears) SidecarEventReceived(event *SidecarEvent) {
 	if event != nil && event.Kind == string(sidecar.SidecarEventOnlyDevice) {
 		self.changed.warning()
 	}
+	(&sidecarUpdateHears{changed: self.changed.update}).SidecarEventReceived(event)
 }
 
 func (self *sidecarShellHears) OnStorageBarChanged() {

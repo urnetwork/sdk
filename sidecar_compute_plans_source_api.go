@@ -150,14 +150,16 @@ func (self *sidecarComputePlansApiSource) post(ctx context.Context, path string,
 
 // GET /compute/tiers for one who is signed in.
 type sidecarComputeTiersAnswer struct {
-	SalesOpen *bool `json:"sales_open"`
-	MayBuy    *bool `json:"may_buy"`
-	Plans     []*struct {
+	SalesOpen  *bool  `json:"sales_open"`
+	NotForSale string `json:"not_for_sale"`
+	MayBuy     *bool  `json:"may_buy"`
+	Plans      []*struct {
 		Plan              string `json:"plan"`
 		Tier              string `json:"tier"`
 		Name              string `json:"name"`
 		MonthNanoUsd      int64  `json:"month_nano_usd"`
 		ComputeCredits    int64  `json:"compute_credits"`
+		StorageByteCount  int64  `json:"storage_byte_count"`
 		AppStoreProductId string `json:"app_store_product_id"`
 		PlayProductId     string `json:"play_product_id"`
 	} `json:"plans"`
@@ -200,7 +202,7 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 		return nil, errSidecarComputeAnswer
 	}
 	catalog := &sidecarComputeCatalog{
-		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, mayBuy: *answer.MayBuy,
+		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, notForSale: answer.NotForSale, mayBuy: *answer.MayBuy,
 	}
 	if err := catalog.setPrices(answer.PriceList); err != nil {
 		return nil, err
@@ -209,7 +211,7 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 		if plan != nil {
 			catalog.plans = append(catalog.plans, sidecarComputePlan{
 				plan: plan.Plan, tier: plan.Tier, name: plan.Name, monthNanoUsd: plan.MonthNanoUsd, computeCredits: plan.ComputeCredits,
-				appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
+				storageByteCount: max(0, plan.StorageByteCount), appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
 			})
 		}
 	}
@@ -525,4 +527,14 @@ func (self sidecarComputeNoDevice) disclosure(ctx context.Context, provider stri
 
 func (self sidecarComputeNoDevice) markDisclosure(ctx context.Context, disclosure *sidecarComputeDisclosure, acknowledged bool) error {
 	return errSidecarComputeNoDevice
+}
+
+// Nothing is started here, so nothing waits for the page.
+func (self sidecarComputeNoDevice) askModelTiers(ctx context.Context) error {
+	return nil
+}
+
+func (self sidecarComputeNoDevice) waitModelTiers(ctx context.Context) (bool, error) {
+	<-ctx.Done()
+	return false, ctx.Err()
 }

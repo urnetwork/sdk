@@ -9,6 +9,7 @@ import { gzipSync } from "node:zlib";
 import { decodeMessage, encodeMessage } from "../message.mjs";
 import { joinBytes } from "../module.mjs";
 import { EngineWorker } from "../worker.mjs";
+import { bytesOfFrames, frame } from "./frames.mjs";
 
 const encode = (value) => new TextEncoder().encode(value);
 const decode = (bytes) => new TextDecoder().decode(bytes);
@@ -21,11 +22,15 @@ function packedFile(folder, name) {
   return packed.get(name);
 }
 
+const noCall = async () => { throw new Error("no call was offered"); };
+
 // One engine: `run(head, bytes)` sends a message and answers its end, with what was printed. `call(head, request)` answers
-// {head, bytes} for a call of the program's.
-export function openEngine(folder, call = async () => { throw new Error("no call was offered"); }) {
+// {head, bytes} for a call of the program's. `ask({area, call, args, bytes})` answers {result, bytes} for one that comes over
+// the pipe, as a stream of its own: the length of a head, the head, the bytes, both ways (sidecar ur/wire).
+export function openEngine(folder, call = noCall, ask = noCall) {
   let runId = 0;
   let current = null;
+  const streams = new Map();
   const worker = new EngineWorker((buffer) => {
     const { head, bytes } = decodeMessage(buffer);
     const content = bytes.slice();
@@ -42,7 +47,25 @@ export function openEngine(folder, call = async () => { throw new Error("no call
     } else if (head.type === "call") {
       const answer = await call(head, bytes);
       send({ type: "answer", run: head.run, id: head.id, code: 0 }, answer);
+    } else if (head.type === "open") {
+      streams.set(head.stream, { area: head.area, parts: [] });
+    } else if (head.type === "pipe") {
+      for (const { number, bytes: part } of bytesOfFrames(bytes)) {
+        const stream = streams.get(number);
+        if (stream && part.byteLength !== 0) {
+          stream.parts.push(part);
+        } else if (stream) {
+          streams.delete(number);
+          await answer(head.run, number, stream);
+        }
+      }
     }
+  };
+  const answer = async (run, number, { area, parts }) => {
+    const asked = decodeMessage(joinBytes(parts).buffer);
+    const { result, bytes } = await ask({ area, ...asked.head, bytes: asked.bytes });
+    const message = new Uint8Array(encodeMessage({ code: 0, result }, bytes));
+    send({ type: "pipe", run }, joinBytes([frame(number, message), frame(number)]));
   };
   return {
     run: (head, bytes) => new Promise((resolve, reject) => {

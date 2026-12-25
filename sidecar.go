@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -97,6 +98,8 @@ type Sidecar struct {
 	cancel         context.CancelFunc
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
+	// see SidecarAppHost.SetGoAppsHidden
+	goAppsHidden atomic.Bool
 	// the app's, which says who is signed in; nil on the remote backend
 	networkSpace *NetworkSpace
 	// A remote Sidecar's sign-in, whose networkSpace is nil (signedInMember).
@@ -172,6 +175,8 @@ type Sidecar struct {
 	mailDeskSource *sidecarMailOwnerSource
 	// forwarding's setup for the app's VPN component (sidecar_forward_setup.go), made at the first use
 	forwarding *sidecarForwarding
+	// what each member changed in the Team's access policy and has not saved (sidecar_team_rules_draft.go)
+	teamRulesDrafts sidecarTeamRulesDrafts
 	// the approvals and device revocation wrapper (sidecar_approvals.go), made at the first GetApprovals; its
 	// tunables, nil for the defaults; and a test's backend in place of this Sidecar's own, nil otherwise
 	approvals         *SidecarApprovals

@@ -490,7 +490,7 @@ func TestBuildPageKeepsTheUnpackedProgram(t *testing.T) {
 	if err := buildPage(args); err != nil {
 		t.Fatal(err)
 	}
-	for path, wanted := range map[string][]byte{args.outPath: packTestProgram(t, shortNames), args.unpackedPath: testProgram(t)} {
+	for path, wanted := range map[string][]byte{args.outPath: packTestProgram(t, numberedNames), args.unpackedPath: testProgram(t)} {
 		if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, wanted) {
 			t.Errorf("%s has %d bytes, not the %d of the tests' own: %v", filepath.Base(path), len(data), len(wanted), err)
 		}

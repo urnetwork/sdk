@@ -87,8 +87,9 @@ type SidecarProgramLink struct {
 	// its history went with it
 	History         bool  `json:"history"`
 	CreatedAtMillis int64 `json:"created_at_millis"`
-	// whom it was shared with, a SidecarShare* audience, and whom the network lets
-	// in now, "" for no one. Audience is "" where one of the two is not known to this
+	// whom it was shared with, a SidecarShare* audience, and who gets in now, "" for
+	// no one: the network's setting shuts it, or it is off since a device changed it
+	// that was removed, and then only a new share opens it again. Audience is "" where one of the two is not known to this
 	// version, or was not said: the page then says nothing of who can open the link,
 	// and offers no change of it
 	Audience    string `json:"audience"`
@@ -368,6 +369,10 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 		if !isSidecarShareAudience(link.Audience) || link.AudienceNow != "" && !isSidecarShareAudience(link.AudienceNow) {
 			link.Audience, link.AudienceNow = "", ""
 		}
+		if one.plainText("state") != "" {
+			// off, whatever the audience says, and one this version doesn't know too
+			link.AudienceNow = ""
+		}
 		if linkProgramId, _ := one.id("program_id"); linkProgramId == programId && link.Key != "" && link.Host != "" {
 			page.Links.Add(link)
 		}
@@ -501,7 +506,9 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	self.Times.runner, _ = schedule.id("runner")
 	self.Times.NextRunAtMillis, _ = schedule.millis("next_run")
 	state, _ := schedule.text("state")
-	self.Times.on, self.Times.hosted = state != "off", object.flag("runs_schedules")
+	// one that this version doesn't know is off, as one is that a removed device set
+	self.Times.on = slices.Contains([]string{"", sidecar.ProgramStateActive, sidecar.ProgramStatePaused}, state)
+	self.Times.hosted = object.flag("runs_schedules")
 	self.Times.setLast(schedule, state)
 
 	// Only the core that verified the schedule says what its waiting saved. One

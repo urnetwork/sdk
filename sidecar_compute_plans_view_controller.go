@@ -85,6 +85,7 @@ func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
 type sidecarComputePlansSource interface {
 	sidecarViewMember
 	sidecarComputeEnclaveSource
+	sidecarModelTiersNeed
 	tiers(ctx context.Context) (*sidecarComputeCatalog, error)
 	balance(ctx context.Context) (*sidecarComputeAmounts, error)
 	// Which sheet the action needs. From memory. asked is whether the person
@@ -353,6 +354,7 @@ type SidecarComputePlansViewController struct {
 	enclavesAnsweredAt time.Time
 	launchAsks         sidecarViewAsks
 	launchSends        sidecarViewSends
+	launchTierWaits    sidecarViewAsks
 	// the terms in review, which are started exactly as they came
 	plan *sidecarComputeLaunchPlan
 }
@@ -426,6 +428,7 @@ func (self *SidecarComputePlansViewController) start() {
 	))
 	self.waitExpire()
 	self.waitAgain()
+	self.waitLaunchTiers()
 	state := self.current()
 	enclave := sidecarComputeRoleOf(state.sheet) != ""
 	switch {
@@ -1405,7 +1408,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 	if act != SidecarComputeActPlan {
 		creditRange := self.creditRange(self.method)
 		switch {
-		case !self.catalog.salesOpen:
+		case !self.catalog.creditsOpen():
 			return off(act, SidecarComputeReasonSalesClosed)
 		case !creditRange.contains(self.credits):
 			return off(act, SidecarComputeReasonNoCredits)
@@ -1613,7 +1616,7 @@ func (self *sidecarComputePlansState) offers(purchase *sidecarComputePurchase) s
 	switch {
 	case !self.catalog.mayBuy:
 		return SidecarComputeErrorMayNotBuy
-	case !self.catalog.salesOpen:
+	case !self.catalog.creditsOpen():
 		return SidecarComputeErrorSalesClosed
 	case !self.catalog.creditRange(self.build, purchase.method).contains(purchase.credits),
 		self.catalog.creditsOfferId(purchase.credits, purchase.method) != purchase.offerId:
@@ -1976,6 +1979,8 @@ func sidecarComputeReasonError(reason string) string {
 		return SidecarComputeErrorMayNotBuy
 	case SidecarComputeReasonSalesClosed:
 		return SidecarComputeErrorSalesClosed
+	case SidecarComputeReasonOwnStorage:
+		return SidecarComputeErrorOwnStorage
 	case SidecarComputeReasonCurrentPlan:
 		return SidecarComputeErrorCurrentPlan
 	case SidecarComputeReasonStoreMissing:

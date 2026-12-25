@@ -26,6 +26,10 @@
 //	window    in the background the OS may grant a moment for a fill, a search or a wake, to a device this sign-in has
 //	          set up. A paused Sidecar runs the first and the last under a grant of its own; a search, which may take
 //	          minutes, has a small Sidecar without the listeners.
+//	sending   the proof of a mail outside the network is made on this phone (owner decision 1214), and a send that is cut
+//	          starts over the next time. An app that leaves the front while SendingMail stands asks its OS for time, gives
+//	          it with SetWindow(SidecarAppWindowSend) and lets go of it once SendingMail is false. Only the app's own
+//	          Sidecar runs under it, and none opens for it.
 //
 // It isn't a view controller: it has no screen, and it lives as long as the process does.
 
@@ -113,6 +117,7 @@ const (
 	SidecarAppWindowFill   = "fill"
 	SidecarAppWindowSearch = "search"
 	SidecarAppWindowWake   = "wake"
+	SidecarAppWindowSend   = "send"
 )
 
 // What the open Sidecar is for: the app, or a window in the background.
@@ -205,6 +210,9 @@ type SidecarAppHostSnapshot struct {
 	FillSessionId   int64 `json:"fill_session_id"`
 	SearchSessionId int64 `json:"search_session_id"`
 	WakeSessionId   int64 `json:"wake_session_id"`
+	// the app's Sidecar is sending a mail outside the network now: leaving the front, ask the OS for time, and give it
+	// with SidecarAppWindowSend. In front or not, it is false once nothing is being sent
+	SendingMail bool `json:"sending_mail"`
 	// what the app's Sidecar was opened for: its network, its device client and its instance, which is one person's in
 	// one network: what an app keeps beside the state goes by it
 	NetworkId string `json:"network_id"`
@@ -282,6 +290,8 @@ type sidecarAppCore struct {
 	restore string
 	// it was set up and never let in, as far as it can tell, and read nothing of its network's log yet
 	logUnread bool
+	// it is sending a mail outside the network now (MailClient.OutsideSending)
+	sendingMail bool
 	// it ended by itself: a start over was taken back, and the old device opens in another one
 	closed bool
 }
@@ -325,6 +335,7 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
+	goAppsHidden bool
 	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
@@ -346,9 +357,14 @@ type sidecarAppRole interface {
 	busy() bool
 	// is making an enclave that its end would lose
 	losesEnclave() bool
+	// is itself sending a mail that its end would stop until the next start
+	stopsMail() bool
 	// reads the network's log now
 	askLog()
 	setForeground(on bool)
+	// frees the memory of the AI models on this device that no run uses now
+	freeModels()
+	setMetered(metered bool)
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -510,6 +526,8 @@ type sidecarAppSignInAsk struct {
 	account *sidecarAppAccount
 	asked   bool
 	actId   string
+	// the server could not be asked: the next try of the person asks again
+	failed bool
 }
 
 // A paused Sidecar's leave to run for one window: end once the core gave it.
@@ -553,6 +571,8 @@ type SidecarAppHost struct {
 	// the phone has no network, and how often one came back
 	offline     bool
 	returnCount int
+	// whether the connection costs by the byte, nil until the app says so
+	metered *bool
 	// each window's end, by its kind
 	windows  map[string]time.Time
 	services sidecarAppServices
@@ -811,6 +831,20 @@ func (self *SidecarAppHost) SetOffline(offline bool) {
 	})
 }
 
+// Whether what this phone or computer is connected over costs by the byte, as the OS says it: true for mobile data, a
+// hotspot or a Low Data Mode connection. The app reports it at its start and at each change. A move of the storage to
+// our servers then waits, or asks (SidecarStorageMoveViewController.UseMobileData); on a phone that never reports it, it
+// waits too.
+func (self *SidecarAppHost) SetMetered(metered bool) {
+	self.update(func() {
+		self.metered = &metered
+		if session := self.session; session != nil {
+			role := session.role
+			self.step(func() { role.setMetered(metered) })
+		}
+	})
+}
+
 // The person touched the app: counts as a use of the open Sidecar's keychain, and opens one that the core closed because
 // nobody used it for a while. An app calls it for each touch and key press, on any thread; most of them cost a lock.
 func (self *SidecarAppHost) Used() {
@@ -876,6 +910,9 @@ func (self *SidecarAppHost) Retry() {
 func (self *SidecarAppHost) retryWithLock() {
 	self.retryErasesWithLock()
 	self.retrySignOutsWithLock()
+	if ask := self.signInAsk; ask != nil && ask.failed {
+		self.signInAsk = &sidecarAppSignInAsk{account: ask.account, actId: ask.actId}
+	}
 	session := self.session
 	if session == nil {
 		return
@@ -922,7 +959,7 @@ func (self *SidecarAppHost) SetUserUnlocked(unlocked bool) {
 func (self *SidecarAppHost) SetWindow(kindId string, budgetMillis int64) {
 	self.update(func() {
 		switch kindId {
-		case SidecarAppWindowFill, SidecarAppWindowSearch, SidecarAppWindowWake:
+		case SidecarAppWindowFill, SidecarAppWindowSearch, SidecarAppWindowWake, SidecarAppWindowSend:
 		default:
 			return
 		}
@@ -956,9 +993,13 @@ func (self *SidecarAppHost) CheckClock() {
 	})
 }
 
-// The phone is short of memory: a paused Sidecar closes now.
+// The device is short of memory: an AI model on it that no run uses is let go, and a paused Sidecar closes now. The next run
+// loads its model again. A Mac's app tells this too, and its Sidecar stays open.
 func (self *SidecarAppHost) LowMemory() {
 	self.update(func() {
+		if session := self.session; session != nil && session.role != nil {
+			self.step(session.role.freeModels)
+		}
 		if !self.foreground {
 			self.pauseEnded, self.memoryShort = true, true
 		}
@@ -978,6 +1019,14 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// Shows nothing of Go apps in this app, also of those on the person's other devices: the pages of Go apps, their logs and
+// what the compiler keeps read as unavailable, none can be made, FileEditorView.CanBuildGoApp stays false, and an engine that
+// SetGoAppEngineHost gives is not used. For a build that comes without them, which calls it once, as it starts: a page that
+// is open keeps what it opened with. A request to publish still comes to the approvals, as from any other device.
+func (self *SidecarAppHost) SetGoAppsHidden(hidden bool) {
+	self.serve(func(services *sidecarAppServices) { services.goAppsHidden = hidden })
 }
 
 // The engine that runs the person's local models in the app (NewSidecarLocalEngine), nil for none. Set as the app starts,
@@ -1049,6 +1098,12 @@ func (self *SidecarAppHost) IsBusy() bool {
 // quits (owner decision 1260). Anything else goes on, or says that it stopped, at the next start.
 func (self *SidecarAppHost) QuitLosesEnclave() bool {
 	return self.askRole(sidecarAppRole.losesEnclave)
+}
+
+// Whether quitting the app now stops a mail that this computer itself is sending: it then waits until the app runs
+// again. A Mac app says so in the question before it quits (owner decision 1319).
+func (self *SidecarAppHost) QuitStopsMail() bool {
+	return self.askRole(sidecarAppRole.stopsMail)
 }
 
 // Asks the open Sidecar, with no lock held; false for none.
@@ -1295,6 +1350,10 @@ func (self *SidecarAppHost) openedWithLock(session *sidecarAppSession, role side
 // Hands the Sidecar over to what it was opened for.
 func (self *SidecarAppHost) showWithLock(session *sidecarAppSession) {
 	session.shown = true
+	if metered := self.metered; metered != nil {
+		role := session.role
+		self.step(func() { role.setMetered(*metered) })
+	}
 	if session.kindId != sidecarAppSessionApp {
 		if until, ok := self.windows[session.kindId]; ok && session.kindId == SidecarAppWindowFill {
 			// it opened paused, and runs for the fill alone
@@ -1435,7 +1494,7 @@ func (self *SidecarAppHost) followWithLock() {
 			self.step(func() { self.read(session, nil) })
 		}
 	}
-	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowWake} {
+	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowWake, SidecarAppWindowSend} {
 		until, open := self.windows[kindId]
 		held := session.grants[kindId]
 		switch {
@@ -1590,6 +1649,7 @@ func (self *SidecarAppHost) askSignInWithLock() {
 			self.update(func() {
 				switch {
 				case err != nil:
+					ask.failed = true
 				case guest:
 					ask.actId = SidecarAppHostActAddSignIn
 				default:
@@ -1693,7 +1753,7 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 			snapshot.CoreStateId = session.core.stateId
 			snapshot.CoreReasonId = session.core.reasonId
 			if session.shown {
-				snapshot.SidecarId = session.core.sidecarId
+				snapshot.SidecarId, snapshot.SendingMail = session.core.sidecarId, session.core.sendingMail
 			}
 		}
 	}

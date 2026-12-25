@@ -498,8 +498,8 @@ type SidecarGoAppSnapshot struct {
 	Stopping         bool   `json:"stopping"`
 	StartingDeviceId string `json:"starting_device_id"`
 	// what was not done, until the next action or DismissError: why, a
-	// SidecarGoAppError* value or SidecarStaleOffline, and the core's words,
-	// untrusted
+	// SidecarGoAppError* value or SidecarStaleOffline, on ur.io also
+	// SidecarSaveNoKey or SidecarSaveNotConfirmed, and the core's words, untrusted
 	FailedId  string `json:"failed_id"`
 	ErrorId   string `json:"error_id"`
 	ErrorText string `json:"error_text"`

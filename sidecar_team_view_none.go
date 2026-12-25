@@ -3,9 +3,10 @@
 package sdk
 
 // sidecar_team_view_none.go -- the Team screens' sources where no sidecar and no
-// Team route is linked, as in a page: every read answers not_built, so the
-// screens draw what the design has for a surface that is not there.
-// TODO a page's own source, once it is decided what a browser may reach.
+// Team route is linked: every read answers not_built, so the screens draw what
+// the design has for a surface that is not there. ur.io's page Worker reads the
+// roles and the access rules, and nothing else of a Team
+// (sidecar_team_access_source_page.go).
 
 import (
 	"context"
@@ -16,16 +17,6 @@ type sidecarTeamNoSource struct{}
 
 func errSidecarTeamNotBuilt() error {
 	return &sidecarTeamError{code: SidecarViewNotBuilt}
-}
-
-// The person's sign-in is not the reason that nothing is shown, so the view
-// asks after none.
-func newSidecarViewPersonMember(owner *Sidecar, api *Api) sidecarViewMember {
-	return nil
-}
-
-func newSidecarTeamViewSource(owner *Sidecar, api *Api) *sidecarTeamNoSource {
-	return &sidecarTeamNoSource{}
 }
 
 func (self *sidecarTeamNoSource) listen(changed func()) Sub {
@@ -137,6 +128,62 @@ func (self *sidecarTeamNoSource) planOwnSessions(ctx context.Context, on bool) (
 
 func (self *sidecarTeamNoSource) saveOwnSessions(ctx context.Context, on bool, digest string) error {
 	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) planRights(ctx context.Context, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) signRights(ctx context.Context, asked *sidecarTeamRightsAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) turnRolesOn(ctx context.Context, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) ruleWords(kind string, fieldId string) []string {
+	return nil
+}
+
+func (self *sidecarTeamNoSource) rulePart(kind string, fieldId string, text string) (string, *SidecarTeamRuleProblem) {
+	return "", &SidecarTeamRuleProblem{FieldId: fieldId, ReasonId: SidecarTeamRuleProblemOther}
+}
+
+func (self *sidecarTeamNoSource) checkRule(kind string, fields *sidecarTeamRuleFields) *SidecarTeamRuleProblem {
+	return &SidecarTeamRuleProblem{ReasonId: SidecarTeamRuleProblemOther}
+}
+
+func (self *sidecarTeamNoSource) planRole(ctx context.Context, asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) oneOwner(ctx context.Context) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) signChange(ctx context.Context, proposal *sidecarTeamAccessProposal, addresses map[string]string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) waitingChanges(ctx context.Context) (int64, error) {
+	return 0, errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {

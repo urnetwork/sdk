@@ -98,6 +98,8 @@ type SidecarProviderKeyRow struct {
 	Provider string `json:"provider"`
 	// The company, or the address's name as the person wrote it.
 	Name string `json:"name"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 	// "" for a listed provider, and for an address that has to be typed again.
 	Address string `json:"address"`
 	// SidecarProviderKeyNotConnected and the others.
@@ -264,11 +266,11 @@ func (self *sidecarProviderKeysState) snapshot(version int64, settings *sidecarP
 			continue
 		}
 		if key := self.key(definition.Slug("")); key != nil {
-			snapshot.Keys.Add(sidecarProviderKeyRowOf(key))
+			snapshot.Keys.Add(sidecarProviderKeyRowOf(key, self.keys.tierId))
 			continue
 		}
 		snapshot.Keys.Add(&SidecarProviderKeyRow{
-			Key: definition.Slug(""), Provider: definition.Id, Name: definition.Name, State: SidecarProviderKeyNotConnected, Notices: NewStringList(),
+			Key: definition.Slug(""), Provider: definition.Id, Name: definition.Name, TierId: self.keys.tierId, State: SidecarProviderKeyNotConnected, Notices: NewStringList(),
 			KeyPageUrl: definition.KeyPageUrl, CanConnect: true,
 		})
 	}
@@ -280,7 +282,7 @@ func (self *sidecarProviderKeysState) snapshot(version int64, settings *sidecarP
 	}
 	slices.SortFunc(addresses, func(a *sidecar.ProviderKeyView, b *sidecar.ProviderKeyView) int { return cmp.Compare(a.Slug, b.Slug) })
 	for _, key := range addresses {
-		snapshot.Keys.Add(sidecarProviderKeyRowOf(key))
+		snapshot.Keys.Add(sidecarProviderKeyRowOf(key, self.keys.tierId))
 	}
 	snapshot.CanAddAddress = self.takesAddress(settings)
 	if key := self.key(self.openSlug); key != nil {
@@ -301,9 +303,9 @@ func sidecarProviderKeyName(key *sidecar.ProviderKeyView) string {
 	return sidecarShownText(cmp.Or(key.Company, key.Label, strings.TrimSuffix(key.Slug, "key")))
 }
 
-func sidecarProviderKeyRowOf(key *sidecar.ProviderKeyView) *SidecarProviderKeyRow {
+func sidecarProviderKeyRowOf(key *sidecar.ProviderKeyView, tierId string) *SidecarProviderKeyRow {
 	row := &SidecarProviderKeyRow{
-		Key: key.Slug, Provider: key.Provider, Name: sidecarProviderKeyName(key), Address: sidecarShownText(key.Address), State: key.State,
+		Key: key.Slug, Provider: key.Provider, Name: sidecarProviderKeyName(key), TierId: tierId, Address: sidecarShownText(key.Address), State: key.State,
 		Notices: NewStringList(), Revision: sidecarProviderKeyRowRevision(key),
 		NoLimit: key.NoLimit, LimitNanoUsd: key.LimitNanoUsd, UnsettledNanoUsd: key.UnsettledNanoUsd, EndsMillis: key.EndsMs,
 		ModelCount: len(key.Models), FormerDeviceCount: len(key.FormerSidecarIds), KeyPageUrl: key.KeyPageUrl,
@@ -349,7 +351,7 @@ func sidecarProviderKeyRowOf(key *sidecar.ProviderKeyView) *SidecarProviderKeyRo
 
 func (self *sidecarProviderKeysState) page(key *sidecar.ProviderKeyView, settings *sidecarProviderKeysViewSettings) *SidecarProviderKeyPage {
 	page := &SidecarProviderKeyPage{
-		Row: sidecarProviderKeyRowOf(key), Models: NewSidecarProviderKeyModelRowList(), Apps: NewSidecarProviderKeyAppRowList(),
+		Row: sidecarProviderKeyRowOf(key, self.keys.tierId), Models: NewSidecarProviderKeyModelRowList(), Apps: NewSidecarProviderKeyAppRowList(),
 		UsageRead: self.usageRead.snapshot(), Usage: NewSidecarProviderKeyUsageRowList(),
 	}
 	names := map[string]string{}

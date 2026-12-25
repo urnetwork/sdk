@@ -11,7 +11,8 @@ package sdk
 //     device, and a page has none.
 //   - A price comes from the service, for ur.io's checkout, or from the store the
 //     app was installed from. Where neither names one, nothing is for sale: the
-//     page says "Coming soon", with no price and no button (Button.Reason).
+//     page says "Coming soon", or why this network alone can't buy it, with no price
+//     and no button (Button.Reason).
 //   - What the person should know before they pay comes as Notes: that the network
 //     becomes the team for good, that transfer stops at the pool or what more of it
 //     costs, and what becomes of a UR Pro that runs.
@@ -41,7 +42,17 @@ import (
 // (SidecarComputeButton.Act), beside SidecarComputeActPlan for the plan.
 const SidecarTeamActSeats = "buy_seats"
 
-// Why nothing can be bought, or no seat changed, beside SidecarComputeReason*.
+// Moves the settings of a network whose own devices hold them to URnetwork, which a
+// Team needs before it is paid (SidecarComputeButton.Act, with the reason
+// SidecarComputeReasonOwnStorage). It takes no money. The app opens the storage's move
+// page for SidecarTeamHandoffOpenMove, and calls Refresh when the person comes back.
+const SidecarTeamActMove = "move_storage"
+const SidecarTeamHandoffOpenMove = "open_move"
+
+// Why nothing can be bought, or no seat changed, beside SidecarComputeReason*. Of
+// those, SidecarComputeReasonOwnStorage stands in the place of "Coming soon" for a
+// network whose own devices hold its settings and files, with SidecarTeamActMove as
+// the button where they can be moved.
 // Keep these untyped so gomobile exports them on every app platform.
 const (
 	// not for sale here yet: "Coming soon", with no price and no button
@@ -222,6 +233,9 @@ type SidecarTeamPlanSeats struct {
 	// the fewest and the most that AskSeats takes
 	Least int64 `json:"least"`
 	Most  int64 `json:"most"`
+	// the storage with URnetwork that is included now without credit, all paid seats
+	// together, 0 for none
+	StorageByteCount int64 `json:"storage_byte_count"`
 }
 
 // A change of the seats, from the question what it costs to its end.
@@ -242,6 +256,9 @@ type SidecarTeamSeatChange struct {
 	Currency    string `json:"currency"`
 	RenewMillis int64  `json:"renew_millis"`
 	TermId      string `json:"term_id"`
+	// the storage that is included with Seats: at once for a seat added, and from
+	// RenewMillis on for one removed. 0 when seats add none
+	StorageByteCount int64 `json:"storage_byte_count"`
 	// SidecarTeamPlanError* or SidecarTeamError*
 	ErrorId      string `json:"error_id"`
 	ErrorMessage string `json:"error_message"`
@@ -266,11 +283,15 @@ type SidecarTeamPlanSnapshot struct {
 	Notes *SidecarTeamPlanNoteList `json:"notes"`
 	// the seats to buy in all, and between what they can be set. A store sells the
 	// first ones alone
-	BuySeats      int64                    `json:"buy_seats"`
-	BuySeatsLeast int64                    `json:"buy_seats_least"`
-	BuySeatsMost  int64                    `json:"buy_seats_most"`
-	Button        *SidecarComputeButton    `json:"button"`
-	Purchase      *SidecarTeamPlanPurchase `json:"purchase"`
+	BuySeats      int64 `json:"buy_seats"`
+	BuySeatsLeast int64 `json:"buy_seats_least"`
+	BuySeatsMost  int64 `json:"buy_seats_most"`
+	// the storage with URnetwork that is included without credit, for each seat and
+	// with BuySeats together, 0 when seats add none
+	SeatStorageByteCount int64                    `json:"seat_storage_byte_count"`
+	StorageByteCount     int64                    `json:"storage_byte_count"`
+	Button               *SidecarComputeButton    `json:"button"`
+	Purchase             *SidecarTeamPlanPurchase `json:"purchase"`
 
 	Change *SidecarTeamSeatChange `json:"change"`
 
@@ -331,6 +352,15 @@ func (self *sidecarTeamPlanPurchase) waits() bool {
 		return true
 	}
 	return self.unsettled()
+}
+
+// Whether the service refused the store's proof for good. That the plan is on says
+// nothing of this payment then: another one paid for it.
+func (self *sidecarTeamPlanPurchase) refused() bool {
+	if self.state != SidecarComputePurchaseFailed || self.err == nil {
+		return false
+	}
+	return self.err.code == SidecarComputeErrorPaidOtherNetwork || self.err.code == SidecarComputeErrorPaidNotAccepted
 }
 
 type sidecarTeamSeatChange struct {
@@ -544,7 +574,7 @@ func (self *SidecarTeamPlanViewController) CancelPurchase() {
 
 func (self *sidecarTeamPlanState) setBilling(billing *sidecarTeamBilling) {
 	self.billing = billing
-	if self.purchase.waits() && billing.has(self.purchase.seats) {
+	if self.purchase.waits() && !self.purchase.refused() && billing.has(self.purchase.seats) {
 		if self.purchase.money != SidecarComputeMoneyYes {
 			// it is on, which does not say who paid
 			self.purchase.money = SidecarComputeMoneyUnknown
@@ -661,6 +691,8 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 		return none(SidecarTeamReasonOn)
 	case billing.on() && self.build.store():
 		return none(SidecarTeamReasonOnWeb)
+	case billing.notForSale == SidecarComputeReasonOwnStorage && !billing.move:
+		return none(SidecarComputeReasonOwnStorage)
 	case self.build.market == "":
 		return none(SidecarComputeReasonNotSoldHere)
 	case self.build.beta && self.build.store():
@@ -693,6 +725,10 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 		}
 		button.nanoUsd = self.webNanoUsd(offer, seats)
 		button.offerId = fmt.Sprintf("%s|%d|%d|%d|%s", offer.term, seats, button.nanoUsd, offer.transferTibCents, billing.offerNote())
+	}
+	if billing.notForSale == SidecarComputeReasonOwnStorage {
+		// what it costs is known, and nothing is paid before the move
+		button = sidecarComputeButton{act: SidecarTeamActMove, state: SidecarComputeButtonReady, reason: SidecarComputeReasonOwnStorage}
 	}
 	switch self.guest {
 	case SidecarComputeGuestNo:
@@ -778,6 +814,8 @@ func (self *SidecarTeamPlanViewController) Proceed(offerId string) {
 			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: state.purchase.url})
 		case SidecarComputeActSignIn:
 			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffAddSignIn})
+		case SidecarTeamActMove:
+			self.handOff(sidecarComputeHandoff{kind: SidecarTeamHandoffOpenMove})
 		case SidecarComputeActPlan, SidecarTeamActSeats:
 			if button.offerId != offerId {
 				if offerId != "" {
@@ -841,7 +879,10 @@ func (self *SidecarTeamPlanViewController) buy(offerId string) {
 		}
 		fresh := *state
 		fresh.billing = bought.billing
-		if fresh.button().offerId != offerId {
+		switch button := fresh.button(); {
+		case button.reason == SidecarComputeReasonOwnStorage:
+			return bought, &sidecarTeamError{code: SidecarComputeErrorOwnStorage}
+		case button.offerId != offerId:
 			return bought, errSidecarTeamOfferMoved
 		}
 		if !bought.billing.team {
@@ -1202,7 +1243,10 @@ func (self *sidecarTeamPlanState) addReason() string {
 	case billing.paymentDue:
 		return SidecarTeamReasonPaymentDue
 	case billing.sellsFurther():
-		if self.button().offerId == "" {
+		switch button := self.button(); {
+		case button.reason == SidecarComputeReasonOwnStorage:
+			return button.reason
+		case button.offerId == "":
 			return SidecarTeamReasonComingSoon
 		}
 		return SidecarTeamReasonCheckout
@@ -1347,6 +1391,7 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 		snapshot.Change.QuoteId, snapshot.Change.FromSeats = quote.id(), quote.FromNextSeats
 		snapshot.Change.AmountNow, snapshot.Change.Currency = quote.AmountNow, quote.Currency
 		snapshot.Change.RenewMillis, snapshot.Change.TermId = quote.RenewTime.UnixMilli(), quote.Term
+		snapshot.Change.StorageByteCount = self.billing.storageByteCount(quote.Seats)
 	}
 	for _, handoff := range self.handoffs {
 		snapshot.Handoffs.Add(&SidecarComputeHandoff{
@@ -1361,6 +1406,7 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 		return snapshot
 	}
 	snapshot.Team, snapshot.PlanOn, snapshot.PaymentDue = billing.team, billing.on(), billing.paymentDue
+	snapshot.SeatStorageByteCount, snapshot.StorageByteCount = billing.storageByteCount(1), billing.storageByteCount(snapshot.BuySeats)
 	for _, subscription := range billing.subscriptions {
 		snapshot.Subscriptions.Add(&SidecarTeamPlanSubscription{
 			Market: subscription.market, TermId: subscription.term, Seats: subscription.seats, NextSeats: subscription.nextSeats, Renews: subscription.renews,
@@ -1372,6 +1418,7 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 		snapshot.Seats = &SidecarTeamPlanSeats{
 			Paid: seats.paid, Used: seats.used, Next: seats.next, WaitingCount: seats.waiting, Waiting: NewSidecarTeamSeatWaitingList(),
 			NeededSeats: seats.needed(), AddReasonId: self.addReason(), RemoveReasonId: self.removeReason(), Least: seats.least, Most: seats.most,
+			StorageByteCount: seats.storageByteCount,
 		}
 		for _, member := range seats.members {
 			snapshot.Seats.Waiting.Add(&SidecarTeamSeatWaiting{MemberId: member.memberId, Email: member.email, WaitMillis: member.waitMillis})

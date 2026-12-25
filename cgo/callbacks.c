@@ -2266,6 +2266,13 @@ void urnet_invoke_sidecar_mail_place(urnet_sidecar_mail_place_cb cb, void* user_
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_mail_receiving(urnet_sidecar_mail_receiving_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_mail_records(urnet_sidecar_mail_records_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -2274,6 +2281,13 @@ void urnet_invoke_sidecar_mail_records(urnet_sidecar_mail_records_cb cb, void* u
 }
 
 void urnet_invoke_sidecar_mail_records_view(urnet_sidecar_mail_records_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_mail_rules(urnet_sidecar_mail_rules_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -2707,6 +2721,13 @@ void urnet_invoke_sidecar_ssh(urnet_sidecar_ssh_cb cb, void* user_data, const ch
 	cb(user_data, event_json);
 }
 
+void urnet_invoke_sidecar_standing_approvals(urnet_sidecar_standing_approvals_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_storage_bar(urnet_sidecar_storage_bar_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
@@ -2729,6 +2750,13 @@ void urnet_invoke_sidecar_storage_move_view(urnet_sidecar_storage_move_view_cb c
 }
 
 void urnet_invoke_sidecar_storage_pairing_view(urnet_sidecar_storage_pairing_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_storage_restore_view(urnet_sidecar_storage_restore_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -2840,6 +2868,13 @@ void urnet_invoke_sidecar_team_domains_view(urnet_sidecar_team_domains_view_cb c
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_team_group_view(urnet_sidecar_team_group_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_team_join_view(urnet_sidecar_team_join_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
@@ -2862,6 +2897,13 @@ void urnet_invoke_sidecar_team_people_view(urnet_sidecar_team_people_view_cb cb,
 }
 
 void urnet_invoke_sidecar_team_plan_view(urnet_sidecar_team_plan_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_team_role_edit_view(urnet_sidecar_team_role_edit_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -2950,6 +2992,13 @@ void urnet_invoke_sidecar_unsaved_work(urnet_sidecar_unsaved_work_cb cb, void* u
 		return;
 	}
 	cb(user_data, unsaved_json, err_param);
+}
+
+void urnet_invoke_sidecar_update_change(urnet_sidecar_update_change_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sidecar_used_at(urnet_sidecar_used_at_cb cb, void* user_data, const char* result_json, const char* err_param) {

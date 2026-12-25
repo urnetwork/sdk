@@ -573,6 +573,12 @@
         "reason_id": ""
       },
       {
+        "id": "lasting_approvals",
+        "group_id": "approvals",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
         "id": "model_providers",
         "group_id": "approvals",
         "enabled": true,

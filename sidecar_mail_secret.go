@@ -110,9 +110,9 @@ func (self *SidecarMail) LostNetwork(api *Api) *SidecarLostNetwork {
 	if api == nil {
 		return lost
 	}
-	credential := api.networkCredential()
-	if person, ok := sidecarViewPersonOf(credential); ok && person.networkId == *networkId {
-		claims, _ := unverifiedCredentialClaims(credential)
+	signedIn := api.signedIn()
+	if person, ok := signedIn.person(); ok && person.networkId == *networkId {
+		claims, _ := unverifiedCredentialClaims(signedIn.byJwt)
 		name, _ := claims["network_name"].(string)
 		if lost.Name = sidecarViewLine(name); lost.Name == "" {
 			lost.Name = networkId.String()
@@ -191,11 +191,16 @@ func (self *sidecarMailRemoteBackend) mailScope(person sidecarViewPerson) (*side
 // call has a session of its own: the app's other calls go on meanwhile, and one that
 // is given up closes the session, which takes the prompt off the screen.
 func (self *sidecarMailRemoteBackend) askPerson(ctx context.Context, method string, params any, reply any) error {
+	return self.askPersonWithin(ctx, sidecarMailRevealTimeout, method, params, reply)
+}
+
+// askPerson for a method that takes longer than a secret does once it is unlocked.
+func (self *sidecarMailRemoteBackend) askPersonWithin(ctx context.Context, timeout time.Duration, method string, params any, reply any) error {
 	remote, ok := self.remote.(*sidecarRemoteBackend)
 	if !ok {
 		return errSidecarMailUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, sidecarMailRevealTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// a close of the app's Sidecar ends the prompt too
 	stop := context.AfterFunc(remote.ctx, cancel)

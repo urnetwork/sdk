@@ -258,7 +258,11 @@ func (self *sidecarMailOwnerSource) readBook(ctx context.Context) (*sidecarDeskB
 				return nil, sidecarMailReadErrorOfCode(part.Code, part.err)
 			}
 		}
-		return sidecarDeskBookOf(state), nil
+		book := sidecarDeskBookOf(state)
+		if !book.misses(sidecarDeskPartVault) {
+			book.trash = self.readTrash(ctx, mail)
+		}
+		return book, nil
 	})
 }
 
@@ -547,7 +551,7 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 			enabled: status.Enabled, off: status.NetworkKnown && !status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
 			receiverProblem: status.ReceiverProblem != "" && !status.NotReceiver, receiverApprovalId: status.ReceiverApprovalId, receiverRefused: status.ReceiverRefused,
 			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere,
-			indexer: SidecarMailIndexerUnknown,
+			indexer: SidecarMailIndexerUnknown, rules: sidecarDeskRulesOf(status.Rules),
 		}
 		switch {
 		case status.MailIndexerKnown && status.MailIndexer:
@@ -693,6 +697,9 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 	}
 	if message.RepoId == (sidecar.Id{}) {
 		mail.repoId = ""
+	}
+	if slices.Contains(message.Labels, sidecar.MailLabelRuleUnopened) {
+		mail.unsubscribedRuleId = SidecarMailRuleUnopenedLists
 	}
 	switch message.SpamReason {
 	case "":

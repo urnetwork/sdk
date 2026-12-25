@@ -23,10 +23,12 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The version of the messages that this file speaks.
-const goAppEngineVersion = 1
+const goAppEngineVersion = 2
 
 // How long a stopped engine has to say so before it is closed. The page answers at once, since nothing runs on its thread.
 const goAppStopTimeout = 900 * time.Millisecond
@@ -87,6 +89,7 @@ type goAppMessageHead struct {
 	Environment        []string        `json:"environment,omitempty"`
 	Files              []goAppFileHead `json:"files,omitempty"`
 	Areas              json.RawMessage `json:"areas,omitempty"`
+	PipeAreas          []string        `json:"pipeAreas,omitempty"`
 	MaxMemoryByteCount int64           `json:"maxMemoryByteCount,omitempty"`
 	MaxFileByteCount   int64           `json:"maxFileByteCount,omitempty"`
 
@@ -99,11 +102,11 @@ type goAppMessageHead struct {
 	ByteCount      int64 `json:"byteCount,omitempty"`
 	MaxByteCount   int64 `json:"maxByteCount,omitempty"`
 
-	// output
-	Stream           int   `json:"stream,omitempty"`
-	DroppedByteCount int64 `json:"droppedByteCount,omitempty"`
+	// output, 1 or 2; and open, one of the pipe's
+	Stream           uint32 `json:"stream,omitempty"`
+	DroppedByteCount int64  `json:"droppedByteCount,omitempty"`
 
-	// call and answer
+	// open, and call and answer
 	Area string `json:"area,omitempty"`
 	Name string `json:"name,omitempty"`
 	Id   uint32 `json:"id,omitempty"`
@@ -208,7 +211,11 @@ type goAppRun struct {
 	// instead of file, one of the toolchain's, in an engine that was opened to build
 	module string
 	args   []string
-	// the areas that the app offers, an import module and its functions' names; the file's import list has to lie within
+	// the areas that the file may open a stream to, each an import module, and the app's end of its pipe. The file's import
+	// list has to lie within them. goapp/pipe.mjs holds the file to the pipe's rules
+	pipeAreas []string
+	pipe      sidecar.GoAppPipe
+	// instead of those, for ur.io's driver: import modules with their functions' names, which make calls
 	areas              map[string][]string
 	maxMemoryByteCount int64
 	maxFileByteCount   int64
@@ -536,6 +543,7 @@ func (self *goAppWebEngine) runApp(ctx context.Context, app *goAppRun) (*goAppEn
 		Module:             app.module,
 		Args:               app.args,
 		Areas:              areas,
+		PipeAreas:          app.pipeAreas,
 		MaxMemoryByteCount: app.maxMemoryByteCount,
 		MaxFileByteCount:   app.maxFileByteCount,
 	}
@@ -546,10 +554,22 @@ func (self *goAppWebEngine) runApp(ctx context.Context, app *goAppRun) (*goAppEn
 			if json.Unmarshal(message.head.Areas, &names) == nil && app.started != nil {
 				app.started(names)
 			}
+			if app.pipe != nil {
+				run := message.head.Run
+				app.pipe.Attach(func(frames []byte) {
+					if !self.hasEnded() {
+						self.send(&goAppMessageHead{Type: "pipe", Run: run}, frames)
+					}
+				})
+			}
 		case "output":
 			if app.output != nil {
-				app.output(message.head.Stream, message.content, message.head.DroppedByteCount)
+				app.output(int(message.head.Stream), message.content, message.head.DroppedByteCount)
 			}
+		case "open":
+			app.pipe.Open(message.head.Area, message.head.Stream)
+		case "pipe":
+			app.pipe.Write(message.content)
 		case "call":
 			self.handOn(app, message)
 		}
@@ -566,10 +586,8 @@ func (self *goAppWebEngine) handOn(app *goAppRun, message goAppEngineMessage) {
 	run := message.head.Run
 	id := message.head.Id
 	app.call(message.head.Area, message.head.Name, message.content, func(code int32, response []byte) {
-		select {
-		case <-self.ended:
+		if self.hasEnded() {
 			return
-		default:
 		}
 		codeJson, _ := json.Marshal(code)
 		self.send(&goAppMessageHead{Type: "answer", Run: run, Id: id, Code: codeJson}, response)

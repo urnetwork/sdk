@@ -262,6 +262,7 @@ export interface RevokeNetworkSessionArgs {
 
 export interface RevokeOtherNetworkSessionsArgs {
   operation_id: string | null;
+  device_session_id?: string | null;
 }
 
 export interface ClientInfo {
@@ -1616,6 +1617,7 @@ export interface SidecarBurnerHomeSnapshot {
   indexer: string;
   indexer_ask: string;
   storage_full: boolean;
+  rules: SidecarMailRules | null;
   create: SidecarAddressForm | null;
   new_inbox: SidecarNewInbox | null;
   can_add_inbox: boolean;
@@ -1672,6 +1674,10 @@ export interface SidecarMailBlocked {
   subscribe_url: string;
   can_unblock: boolean;
   change_to: string;
+  rule_id: string;
+  can_subscribe: boolean;
+  can_keep: boolean;
+  kept: boolean;
   task: SidecarMailTask | null;
 }
 
@@ -1682,6 +1688,7 @@ export interface SidecarMailBlockedSnapshot {
   blocked_count: number;
   kept_count: number;
   unblocked_count: number;
+  rule_count: number;
   full: boolean;
   max_count: number;
   oldest: SidecarMailBlocked[] | null;
@@ -1715,6 +1722,7 @@ export interface SidecarMailLogin {
   has_code: boolean;
   has_passkey: boolean;
   can_rotate: boolean;
+  can_end: boolean;
   updated_millis: number;
   page_key: string;
 }
@@ -1802,6 +1810,9 @@ export interface SidecarMailCategorySnapshot {
   form: SidecarMailLoginForm | null;
   address_rotation: SidecarMailAddressRotation | null;
   password_rotation: SidecarMailPasswordRotation | null;
+  end: SidecarMailLoginEnd | null;
+  trash: SidecarMailTrashedLogin[] | null;
+  trash_task: SidecarMailTask | null;
   used_entry_id: string;
   used_read: SidecarReadState | null;
   used: SidecarMailUse[] | null;
@@ -1924,6 +1935,7 @@ export interface SidecarMailSent {
   domains: SidecarMailSentDomain[] | null;
   inside: string[] | null;
   inside_delivered: boolean;
+  keep_open: boolean;
   can_cancel: boolean;
   cancelling: boolean;
   cancel_error_id: string;
@@ -2146,6 +2158,7 @@ export interface SidecarMailRow {
   spam_reason: string;
   spam_percent: number;
   can_not_spam: boolean;
+  unsubscribed_rule_id: string;
 }
 
 export interface SidecarMailDay {
@@ -2283,6 +2296,7 @@ export interface SidecarMailMessageSnapshot {
   bar: SidecarMailAct[] | null;
   menu: SidecarMailAct[] | null;
   unsubscribe: SidecarMailUnsubscribe | null;
+  unsubscribed_rule_id: string;
   notice: SidecarMailNotice | null;
 }
 
@@ -2587,6 +2601,57 @@ export interface SidecarMailTask {
   error_id: string;
 }
 
+export interface SidecarMailRule {
+  key: string;
+  version: number;
+  id: string;
+  on: boolean;
+  can_turn_on: boolean;
+  can_turn_off: boolean;
+  not_here_id: string;
+  can_get_model: boolean;
+  working: boolean;
+  done_count: number;
+  today_count: number;
+  last_run_millis: number;
+  message_min_count: number;
+  window_days: number;
+  day_max_count: number;
+}
+
+export interface SidecarMailRuleSender {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+  verified: boolean;
+  message_count: number;
+  last_millis: number;
+  leave: boolean;
+}
+
+export interface SidecarMailRulePreview {
+  rule_id: string;
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarMailRuleSender[] | null;
+  leave_count: number;
+  today_count: number;
+  checked_count: number;
+  to_check_count: number;
+  can_turn_on: boolean;
+  working: boolean;
+}
+
+export interface SidecarMailRulesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  rules: SidecarMailRule[] | null;
+  preview: SidecarMailRulePreview | null;
+  error_id: string;
+}
+
 export interface SidecarMailToolsInbox {
   key: string;
   version: number;
@@ -2618,6 +2683,8 @@ export interface SidecarMailToolsSnapshot {
   can_clean: boolean;
   cleanup_read: SidecarReadState | null;
   cleanup_count: number;
+  can_rule: boolean;
+  rules_on_count: number;
   calendar_read: SidecarReadState | null;
   calendars: SidecarMailCalendar[] | null;
   events_mode_id: string;
@@ -4861,6 +4928,8 @@ export interface SidecarModelPickerSnapshot {
   pick_key: string;
   pick_name: string;
   own_name: string;
+  local_none_id: string;
+  no_model: SidecarNoModel | null;
   recommended: SidecarModelRow[] | null;
   list: SidecarListWindow | null;
   rows: SidecarModelRow[] | null;
@@ -5693,6 +5762,7 @@ export interface SidecarShellSnapshot {
   bar: SidecarShellBar | null;
   sync: SidecarShellSync | null;
   warning_id: string;
+  update_required: boolean;
 }
 
 export interface SidecarShellTab {
@@ -6719,6 +6789,7 @@ export interface SidecarThreadToolView {
   can_read_output: boolean;
   diff: SidecarThreadDiff | null;
   search: SidecarThreadSearch | null;
+  mail: SidecarThreadMail | null;
   job_id: string;
   job_reason: string;
   job_error: string;
@@ -6741,6 +6812,12 @@ export interface SidecarThreadDiffLine {
   added: boolean;
   removed: boolean;
   text: string;
+}
+
+export interface SidecarThreadMail {
+  address: string;
+  sender: string;
+  subject: string;
 }
 
 export interface SidecarThreadSearch {
@@ -7897,6 +7974,8 @@ export interface SidecarAgentApproval {
   outcome_reason_id: string;
   outcome_presence_id: string;
   outcome_unlock_id: string;
+  stop_asking_id: string;
+  stop_asking_error_id: string;
 }
 
 export interface SidecarAgentApprovalsSnapshot {
@@ -7930,6 +8009,7 @@ export interface SidecarBotRunModel {
   seen: string;
   hold_reason: string;
   local_model: string;
+  stop_charged: boolean;
 }
 
 export interface SidecarBotRunNext {
@@ -7987,6 +8067,7 @@ export interface SidecarBotRunSnapshot {
   read: SidecarReadState | null;
   session: SidecarBotRunSession | null;
   model: SidecarBotRunModel | null;
+  no_model: SidecarNoModel | null;
   next: SidecarBotRunNext | null;
   has_agent_count: boolean;
   agent_count: number;

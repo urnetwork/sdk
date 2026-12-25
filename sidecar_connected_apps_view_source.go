@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_page && (js || !sidecar_http)
 
 package sdk
 
@@ -19,16 +19,10 @@ type sidecarConnectedAppsCoreSource struct {
 	memberId string
 }
 
-func newSidecarConnectedAppsViewSource(owner *Sidecar, api *Api) *sidecarConnectedAppsCoreSource {
-	return newSidecarConnectedAppsCoreSource(owner.ConnectedApps, api)
-}
-
 func newSidecarConnectedAppsCoreSource(connectedApps func() *SidecarConnectedApps, api *Api) *sidecarConnectedAppsCoreSource {
 	self := &sidecarConnectedAppsCoreSource{connectedApps: connectedApps, api: api}
 	if api != nil {
-		if person, ok := sidecarViewPersonOf(api.networkCredential()); ok {
-			self.memberId = person.memberId.String()
-		}
+		self.memberId = sidecarConnectedAppsMemberId(api)
 	}
 	return self
 }
@@ -39,13 +33,7 @@ func newSidecarConnectedAppsApiSource(ctx context.Context, api *Api) (source sid
 	settings := defaultSidecarConnectedAppsSettings()
 	apps := newSidecarConnectedApps(ctx, nil, nil, settings)
 	release := apps.holdApi(api)
-	person := sidecarViewPerson{}
-	if api != nil {
-		person, _ = sidecarViewPersonOf(api.networkCredential())
-	}
-	member = newSidecarViewSignedIn(api, func() (sidecarViewEnrollment, bool) {
-		return sidecarViewEnrollment{networkId: person.networkId}, true
-	})
+	member = newSidecarConnectedAppsMember(api)
 	source = newSidecarConnectedAppsCoreSource(func() *SidecarConnectedApps { return apps }, api)
 	return source, member, func() {
 		// a change that the person confirmed before the page closed has its time

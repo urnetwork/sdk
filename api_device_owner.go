@@ -122,6 +122,9 @@ func (self *Api) setDeviceByJwt(prepared *deviceAuthStartup, owner *deviceAuthPu
 	if err == nil && noticeAdopted {
 		self.notifyAdoptedAccountSignInNotice()
 	}
+	if err == nil {
+		self.settleStoredSignIn(prepared.localState)
+	}
 	return err
 }
 
@@ -167,6 +170,9 @@ func (self *Api) installDeviceRemote(
 	}
 	if err == nil && noticeAdopted {
 		self.notifyAdoptedAccountSignInNotice()
+	}
+	if err == nil {
+		self.settleStoredSignIn(prepared.localState)
 	}
 	return err
 }

@@ -26,11 +26,11 @@ func testComputeCatalog() *sidecarComputeCatalog {
 		networkId: testComputeNetworkId, networkPlan: "team", salesOpen: true, mayBuy: true,
 		plans: []sidecarComputePlan{
 			{plan: "community", name: "Community"},
-			{plan: "network_pro", name: "Pro", monthNanoUsd: 5_000_000_000},
+			{plan: "network_pro", name: "Pro", monthNanoUsd: 5_000_000_000, storageByteCount: 10_000_000_000},
 			testComputeTier("mini", "Compute Mini", 14_990_000_000, 5),
 			testComputeTier("pro", "Compute Pro", 29_990_000_000, 15),
 			testComputeTier("ultra", "Compute Ultra", 99_990_000_000, 70),
-			{plan: "team", name: "Team", monthNanoUsd: 10_000_000_000},
+			{plan: "team", name: "Team", monthNanoUsd: 10_000_000_000, storageByteCount: 10_000_000_000},
 		},
 		credits: &sidecarComputeCreditPrices{
 			stepNanoUsd: 5_000_000_000, cardMinNanoUsd: 5_000_000_000, cardMaxNanoUsd: 500_000_000_000,
@@ -89,6 +89,13 @@ func TestSidecarComputePlanReasonsUseCurrentRights(t *testing.T) {
 		{catalog: plans.testPaid("pro", "stripe"), build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonSmallerPlan},
 		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false }), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonMayNotBuy},
 		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) { catalog.salesOpen = false }), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonSalesClosed},
+		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) {
+			catalog.salesOpen, catalog.notForSale = false, "own_storage"
+		}), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonOwnStorage},
+		// a reason this build has no words for
+		{catalog: mini.testWith(func(catalog *sidecarComputeCatalog) {
+			catalog.salesOpen, catalog.notForSale = false, "another"
+		}), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonSalesClosed},
 		{catalog: plans, build: sidecarComputeBuildOf(ClientDistributionPlay, true), plan: "mini", reason: SidecarComputeReasonBetaBuild},
 		{catalog: plans, build: sidecarComputeBuildOf("unknown", false), plan: "mini", reason: SidecarComputeReasonNotSoldHere},
 		{catalog: plans, build: sidecarComputeBuildOf("", false), plan: "mini", reason: SidecarComputeReasonNotSoldHere},
@@ -96,6 +103,18 @@ func TestSidecarComputePlanReasonsUseCurrentRights(t *testing.T) {
 		if reason := test.catalog.planReason(test.build, test.plan); reason != test.reason {
 			t.Errorf("case %d: %q for %q, want %q", i, reason, test.plan, test.reason)
 		}
+	}
+}
+
+// Credits are sold where only the plans are not, for the storage on the network's own
+// devices, and nowhere else with the plans closed.
+func TestSidecarComputeCreditsAreSoldToAnOwnStorage(t *testing.T) {
+	for reason, sold := range map[string]bool{"": false, "another": false, SidecarComputeReasonOwnStorage: true} {
+		catalog := testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) {
+			catalog.salesOpen, catalog.notForSale = false, reason
+		})
+		connect.AssertEqual(t, catalog.creditRange(testComputeDirect, sidecarComputeMethodCard) != nil, sold)
+		connect.AssertEqual(t, catalog.creditRange(testComputePlay, sidecarComputeMethodCard) == nil, true)
 	}
 }
 

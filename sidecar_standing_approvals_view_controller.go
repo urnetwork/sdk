@@ -68,6 +68,8 @@ const (
 	SidecarStandingBlockedAdmin = "admin"
 	// this device may take nothing back, such as one that only reads
 	SidecarStandingBlockedDevice = "device"
+	// another person of the Team approved it, and takes it back
+	SidecarStandingBlockedApprover = "approver"
 )
 
 // What came of the last Take back (SidecarStandingNotice.OutcomeId).
@@ -78,7 +80,7 @@ const (
 	SidecarStandingOutcomeDoneUntold = "done_untold"
 	// it had ended already
 	SidecarStandingOutcomeGone = "gone"
-	// another device or an admin takes it back; nothing changed
+	// another device or person takes it back; nothing changed
 	SidecarStandingOutcomeElsewhere = "elsewhere"
 	// this device may take nothing back; nothing changed
 	SidecarStandingOutcomeDevice = "device"
@@ -206,10 +208,11 @@ type SidecarStandingApprovalsSnapshot struct {
 	Version int64 `json:"version"`
 	// empty when nothing stands, also while Ended has rows. A list that can't be read whole is never empty
 	Read *SidecarReadState `json:"read"`
-	// how many stand, and a SidecarSize* value for how to draw them
+	// how many stand, and a SidecarSize* value for how to draw them: SidecarSizeLarge, with the filters and the search, also
+	// while one of them is on
 	ApprovalCount int64  `json:"approval_count"`
 	SizeId        string `json:"size_id"`
-	// the groups that have any, in their order
+	// the groups that have any, and the one that FilterId names, in their order
 	Groups *SidecarStandingApprovalGroupList `json:"groups"`
 	// the group and the words that are shown alone, "" for all
 	FilterId string `json:"filter_id"`
@@ -675,6 +678,10 @@ func (self *sidecarStandingApprovalsState) snapshot(version int64) *SidecarStand
 			groupApprovals[approval.GroupId] = append(groupApprovals[approval.GroupId], approval)
 		}
 	}
+	if self.filterId != "" || self.query != "" {
+		// a list that shrank keeps what the person needs to see all of it again
+		snapshot.SizeId = SidecarSizeLarge
+	}
 	if snapshot.SizeId == SidecarSizeMedium {
 		matched = matched[:0]
 		for _, groupId := range sidecarStandingGroupIds {
@@ -682,7 +689,7 @@ func (self *sidecarStandingApprovalsState) snapshot(version int64) *SidecarStand
 		}
 	}
 	for _, groupId := range sidecarStandingGroupIds {
-		if count := groupCounts[groupId]; 0 < count {
+		if count := groupCounts[groupId]; 0 < count || groupId == self.filterId {
 			snapshot.Groups.Add(&SidecarStandingApprovalGroup{GroupId: groupId, Count: count})
 		}
 	}

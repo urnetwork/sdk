@@ -182,6 +182,12 @@ func (self *LocalState) readAuthStateLocked() (persistedLocalAuthState, error) {
 		if sealed {
 			// a locked or failed sealer, or none, leaves the file as it is
 			data, readErr = self.unsealAuthStateLocked(data)
+			if errors.Is(readErr, errLocalAuthStateSealKeyAbsent) {
+				// the key never leaves its device, and this file came without it, as
+				// in a move to a new computer: nobody is signed in here. The file
+				// stays until the next sign-in replaces it
+				return emptyPersistedLocalAuthState(), nil
+			}
 			if readErr != nil {
 				return persistedLocalAuthState{}, readErr
 			}
