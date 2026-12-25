@@ -6819,6 +6819,9 @@ export interface SidecarStorageMove {
   closed_name: string;
   trash_names: string[] | null;
   reconnect_names: string[] | null;
+  depositing_names: string[] | null;
+  reader_names: string[] | null;
+  left: SidecarStorageMoveLeftRow[] | null;
   phase_id: string;
   kept_byte_count: number;
   kept_count: number;

@@ -2150,6 +2150,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_WRONG_CODE "RECOVERY_UNLOCK_WRONG_CODE"
 #define URNET_SIDECAR_CODE_RECOVERY_WORDS "RECOVERY_CODE_WORDS"
 #define URNET_SIDECAR_CODE_REVOKE_CANCELLED "REVOKE_CANCELLED"
+#define URNET_SIDECAR_CODE_REVOKE_MOVING "REVOKE_MOVING"
 #define URNET_SIDECAR_CODE_REVOKE_NOT_CAPABLE "REVOKE_NOT_CAPABLE"
 #define URNET_SIDECAR_CODE_REVOKE_NOT_OWN "REVOKE_NOT_OWN"
 #define URNET_SIDECAR_CODE_REVOKE_PARKS_SELF "REVOKE_PARKS_SELF"
@@ -2594,8 +2595,11 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_GO_APP_AREA_ENCLAVES "enclaves"
 #define URNET_SIDECAR_GO_APP_AREA_EVS "evs"
 #define URNET_SIDECAR_GO_APP_AREA_FETCH "fetch"
+#define URNET_SIDECAR_GO_APP_AREA_INTERNET "internet"
+#define URNET_SIDECAR_GO_APP_AREA_LISTEN "listen"
 #define URNET_SIDECAR_GO_APP_AREA_MAIL "mail"
 #define URNET_SIDECAR_GO_APP_AREA_MODELS "models"
+#define URNET_SIDECAR_GO_APP_AREA_NET "net"
 #define URNET_SIDECAR_GO_APP_AREA_OTHER "other"
 #define URNET_SIDECAR_GO_APP_AREA_RECORD "record"
 #define URNET_SIDECAR_GO_APP_AREA_SEARCH "search"
@@ -24660,6 +24664,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   closed_name: string
  *   trash_names: StringList | null
  *   reconnect_names: StringList | null
+ *   depositing_names: StringList | null
+ *   reader_names: StringList | null
+ *   left: SidecarStorageMoveLeftRowList | null
  *   phase_id: string
  *   kept_byte_count: number
  *   kept_count: number
@@ -24703,6 +24710,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarStorageMoveDeviceRowList (json):
  *   = SidecarStorageMoveDeviceRow | null[]
+ */
+
+/* SidecarStorageMoveLeftRow (json):
+ *   key: string
+ *   name: string
+ *   keyless: boolean
+ */
+
+/* SidecarStorageMoveLeftRowList (json):
+ *   = SidecarStorageMoveLeftRow | null[]
  */
 
 /* SidecarStorageMovePlace (json):
