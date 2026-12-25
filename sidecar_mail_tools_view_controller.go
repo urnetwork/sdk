@@ -4,9 +4,10 @@ package sdk
 
 // sidecar_mail_tools_view_controller.go -- Mail tools (DESIGN-UI.md B18): the
 // inboxes and groups they are for, how many senders the Block Wizard would show,
-// and the calendars this member's events go to. The wizard itself and Blocked
-// senders are sidecar_mail_cleanup_view_controller.go's and
-// sidecar_mail_blocked_view_controller.go's.
+// how many rules are on, and the calendars this member's events go to. The wizard
+// itself, Blocked senders and Rules are sidecar_mail_cleanup_view_controller.go's,
+// sidecar_mail_blocked_view_controller.go's and
+// sidecar_mail_rules_view_controller.go's.
 //
 // The tools of an inbox show while the book, as read last, says that it is this
 // person's. When the book changes that is checked again first.
@@ -109,6 +110,10 @@ type SidecarMailToolsSnapshot struct {
 	// how many senders the wizard would show, which takes a while the first time
 	CleanupRead  *SidecarReadState `json:"cleanup_read"`
 	CleanupCount int               `json:"cleanup_count"`
+	// Rules is for it (sidecar_mail_rules_view_controller.go), as the two are, and
+	// how many of them are on
+	CanRule      bool `json:"can_rule"`
+	RulesOnCount int  `json:"rules_on_count"`
 
 	CalendarRead *SidecarReadState        `json:"calendar_read"`
 	Calendars    *SidecarMailCalendarList `json:"calendars"`
@@ -131,6 +136,8 @@ type sidecarDeskCalendar struct {
 type sidecarMailToolsSource interface {
 	// The senders the Block Wizard would show now.
 	countBlockBatch(ctx context.Context) (int, error)
+	// The rules that are on.
+	countMailRules(ctx context.Context) (int, error)
 	// Of this member alone.
 	readCalendars(ctx context.Context, memberId string) ([]*sidecarDeskCalendar, error)
 	// Whether the calendars changed, while this device can tell.
@@ -175,6 +182,8 @@ type sidecarMailToolsState struct {
 
 	cleanupRead  sidecarRead
 	cleanupCount int
+	rulesRead    sidecarRead
+	rulesOnCount int
 	calendarRead sidecarRead
 	calendars    []*sidecarDeskCalendar
 	eventsModeId string
@@ -189,6 +198,7 @@ type SidecarMailToolsViewController struct {
 
 	// the view's goroutine's own
 	countReader    *sidecarReader[sidecarMailToolsState, int]
+	rulesReader    *sidecarReader[sidecarMailToolsState, int]
 	calendarReader *sidecarReader[sidecarMailToolsState, []*sidecarDeskCalendar]
 	eventsAsks     sidecarViewAsks
 	keeper         sidecarRowKeeper[SidecarMailToolsInbox]
@@ -231,6 +241,15 @@ func newSidecarMailToolsViewController(
 		},
 		set: func(state *sidecarMailToolsState, count int) bool {
 			state.cleanupCount = count
+			return count == 0
+		},
+	}
+	self.rulesReader = &sidecarReader[sidecarMailToolsState, int]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarMailToolsState) *sidecarRead { return &state.rulesRead },
+		read:   source.countMailRules,
+		set: func(state *sidecarMailToolsState, count int) bool {
+			state.rulesOnCount = count
 			return count == 0
 		},
 	}
@@ -294,6 +313,9 @@ func (self *SidecarMailToolsViewController) Refresh() {
 		if state.canClean() && state.cleanupRead.failed {
 			self.countReader.ask(true)
 		}
+		if state.canClean() && state.rulesRead.failed {
+			self.rulesReader.ask(true)
+		}
 		if state.inbox != nil && state.calendarRead.failed {
 			self.calendarReader.ask(true)
 		}
@@ -309,13 +331,27 @@ func (self *SidecarMailToolsViewController) CountCleanup() {
 	})
 }
 
+// Rules closed: another number of them may be on.
+func (self *SidecarMailToolsViewController) CountRules() {
+	self.do(func() {
+		if self.current().canClean() {
+			self.rulesReader.ask(false)
+		}
+	})
+}
+
 func (self *SidecarMailToolsViewController) start() {
 	self.keep(self.desk.follow(func() {
 		self.do(self.followDesk)
 	}))
 	self.readEventsMode()
 	counted := self.current().cleanupRead.answered
+	countedRules := self.current().rulesRead.answered
 	self.followDesk()
+	if countedRules && self.current().canClean() {
+		// another device may have turned one on or off
+		self.rulesReader.ask(false)
+	}
 	if counted && self.current().canClean() {
 		// senders came and went while it did not show
 		self.countReader.ask(false)
@@ -362,6 +398,9 @@ func (self *SidecarMailToolsViewController) readTools() {
 	}
 	if state.canClean() && !state.cleanupRead.answered && !state.cleanupRead.failed && !self.countReader.asks.asking() {
 		self.countReader.ask(false)
+	}
+	if state.canClean() && !state.rulesRead.answered && !state.rulesRead.failed && !self.rulesReader.asks.asking() {
+		self.rulesReader.ask(false)
 	}
 	me := state.book.me()
 	if me == nil || me.memberId == self.memberId {
@@ -487,6 +526,9 @@ func (self *SidecarMailToolsViewController) GetSnapshotSince(version int64) *Sid
 		CanClean:     now.canClean(),
 		CleanupRead:  now.cleanupRead.snapshot(),
 		CleanupCount: now.cleanupCount,
+		// a daemon from before the rules has none
+		CanRule:      now.canClean() && now.rulesRead.hidden == "",
+		RulesOnCount: now.rulesOnCount,
 		CalendarRead: now.calendarRead.snapshot(),
 		Calendars:    NewSidecarMailCalendarList(),
 	}
