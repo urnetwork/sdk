@@ -62,21 +62,6 @@ func (self *sidecarComputeViewApiSource) spend(ctx context.Context, by string) (
 	return nil, errSidecarComputeNoDevice
 }
 
-// The service a charge's kind counts to (§14.2).
-func sidecarComputeKindService(kind int) string {
-	switch kind {
-	case 1:
-		return SidecarComputeServiceInference
-	case 2, 3, 4:
-		return SidecarComputeServiceEnclaves
-	case 5:
-		return SidecarComputeServiceAdjustments
-	case 6:
-		return SidecarComputeServiceSearch
-	}
-	return SidecarComputeServiceOther
-}
-
 // GET /compute/charges.
 type sidecarComputeChargesAnswer struct {
 	Charges []*struct {
