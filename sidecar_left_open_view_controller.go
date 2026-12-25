@@ -517,11 +517,12 @@ func (self *SidecarLeftOpenViewController) GetSnapshotSince(version int64) *Side
 		snapshot.OpenCount = answer.questionCount + answer.workCount + answer.problemCount
 		snapshot.Amber = answer.amber
 		snapshot.HasReminder = answer.notice != ""
-		snapshot.CanSearch = self.settings.SearchRowCount <= len(answer.items)
 		snapshot.WaitingCount = answer.waitingCount
 		snapshot.ClosedCount = answer.closedCount
 		snapshot.DroppedCount = answer.droppedCount
 		isLimited := now.query != "" || now.group != ""
+		// a short list that is limited still has what clears it
+		snapshot.CanSearch = self.settings.SearchRowCount <= len(answer.items) || isLimited
 		if !isLimited {
 			snapshot.FinishCount = answer.finishCount
 		}
@@ -591,7 +592,7 @@ func (self *SidecarLeftOpenViewController) reviewOf(now *sidecarLeftOpenState, h
 	for _, note := range reading.notes {
 		shown.Notes.Add(&note)
 	}
-	shown.CanSearch = self.settings.SearchRowCount <= len(reading.effects)
+	shown.CanSearch = self.settings.SearchRowCount <= len(reading.effects) || now.reviewQuery != "" || now.reviewFilter != ""
 	if reading.question != nil {
 		shown.Question = review.card()
 		shown.Question.CanSend = isCurrent && shown.Question.CanSend
