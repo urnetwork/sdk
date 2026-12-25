@@ -12,14 +12,17 @@
 //	PlanOwnRole(json)     a change, as sidecar.TeamRoleRequest says it: {"name", "new": true, "add_people": [emails],
 //	                      "add_reach": [{"to": ["tag:build"], "ports": ["tcp:22"]}], "range", "group",
 //	                      "management_role"} makes one, the same fields and remove_people and remove_reach change one,
-//	                      and "remove": true takes one away: the role as it was and as it will be, and the digest
-//	                      SaveOwnRole takes back. A range is a prefix of the block or a size alone, /24 to /20, and a role
-//	                      made without one takes a free /24. Refused in words for the person for each rule it breaks
+//	                      and "remove": true takes one away: the role as it was and as it will be, what the save of the
+//	                      team's rules under it does (rules), and the digest SaveOwnRole takes back. A range is a prefix
+//	                      of the block or a size alone, /24 to /20, and a role made without one takes a free /24. Refused
+//	                      in words for the person for each rule it breaks
 //	SaveOwnRole(json)     the same change with the plan's digest, the person having confirmed what the plan showed.
 //	                      Refused, to be planned again, once the team's rules, roles or addresses changed since
 //
 // The people of the team's rules are named to the signing device by their members, whom this reads from the server's
-// member list (Owners and Admins read it); that device holds each to the verified log.
+// member list (Owners and Admins read it); that device holds each to the verified log. The server says which member an
+// email is, so an app shows the plan's rules.resolutions, each new or changed one with its member, before the person
+// confirms: a signature under an email alone would let the server choose who is in the role.
 
 package sdk
 
