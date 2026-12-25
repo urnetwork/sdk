@@ -70,7 +70,7 @@ func (self *sidecarAppSignOutSource) opened() (*Sidecar, error) {
 	defer self.host.stateLock.Unlock()
 	session := self.host.session
 	switch {
-	case session == nil || session.openRefusal != nil:
+	case session == nil || session.openRefusal != nil || session.isCutOff():
 		return nil, errSidecarSignOutNotOpen
 	case !session.shown && (session.unlock == sidecarAppUnlockFailed || session.unlock == sidecarAppUnlockLate):
 		return nil, sidecar.ErrSidecarStoreLocked
