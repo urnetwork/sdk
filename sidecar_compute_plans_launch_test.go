@@ -335,15 +335,6 @@ func (self *testComputePlansSource) launch(ctx context.Context, plan *sidecarCom
 	return self.launchErr
 }
 
-func (self *testComputePlansSource) disclosure(ctx context.Context, provider string, version int64) (*sidecarComputeDisclosure, error) {
-	return &sidecarComputeDisclosure{id: "enclave:" + provider, version: version, summary: "Whoever holds it could read it."}, nil
-}
-
-func (self *testComputePlansSource) markDisclosure(ctx context.Context, disclosure *sidecarComputeDisclosure, acknowledged bool) error {
-	self.count(fmt.Sprintf("mark:%v", acknowledged))
-	return nil
-}
-
 func (self *testComputePlansHolder) openTask() {
 	self.t.Helper()
 	self.vc.OpenEnclave(SidecarComputeSheetTask)
@@ -377,12 +368,11 @@ func TestSidecarComputeNoSellerIsPreselected(t *testing.T) {
 	})
 }
 
-// Choose, review the device's own terms, read and accept its disclosure, start
-// once: with the very answer that was reviewed.
+// Choose, review the device's own terms, start once: with the very answer that
+// was reviewed.
 func TestSidecarComputeStartIsWhatWasReviewed(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := testComputeEnclaveSource()
-		source.disclosed = true
 		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
 		holder.openTask()
 		holder.vc.ChooseSeller("tee-a")
@@ -390,20 +380,30 @@ func TestSidecarComputeStartIsWhatWasReviewed(t *testing.T) {
 		snapshot := holder.await("the terms", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.Terms != nil })
 		connect.AssertEqual(t, snapshot.Launch.Terms.Name, "studio")
 		connect.AssertEqual(t, []string{snapshot.Launch.ProviderName, snapshot.Launch.Terms.ProviderName}, []string{"tee-a", "tee-a"})
-		connect.AssertEqual(t, snapshot.Button.Reason, SidecarComputeReasonDisclosure)
-		holder.vc.DisclosureShown("enclave:tee-a", 2)
-		holder.vc.DisclosureShown("enclave:tee-a", 3)
-		holder.vc.Proceed(holder.ready(SidecarComputeActAcknowledge).Button.OfferId)
 		offerId := holder.ready(SidecarComputeActStart).Button.OfferId
 		holder.vc.Proceed(offerId)
 		holder.vc.Proceed(offerId)
 		holder.await("started", func(snapshot *SidecarComputePlansSnapshot) bool {
 			return snapshot.Launch.State == SidecarComputeLaunchStarted
 		})
-		connect.AssertEqual(t, source.counted("mark:false"), 1)
-		connect.AssertEqual(t, source.counted("mark:true"), 1)
 		connect.AssertEqual(t, source.counted("launch"), 1)
 		connect.AssertEqual(t, source.launched, any(1))
+	})
+}
+
+// The text of a policy from before the page of the privacy tiers has nobody to ask
+// any more: its enclave isn't started, and nothing waits for a page.
+func TestSidecarComputeTextThatNoPageStandsFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := testComputeEnclaveSource()
+		source.disclosed = true
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.openTask()
+		holder.vc.ChooseSeller("tee-a")
+		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
+		snapshot := holder.await("the refusal", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.ErrorId != "" })
+		connect.AssertEqual(t, []any{snapshot.Launch.ErrorId, snapshot.Launch.NeedsTiers, snapshot.Launch.Terms == nil}, []any{SidecarComputeErrorFailed, false, true})
+		connect.AssertEqual(t, source.counted("launch"), 0)
 	})
 }
 

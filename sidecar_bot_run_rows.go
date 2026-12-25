@@ -36,12 +36,12 @@ func sidecarBotRunModelsOf(settings *sidecar.InferModelsSettings, listing *sidec
 		picks:        settings.Picks,
 		defaultModel: settings.Default,
 		teamFloor:    settings.McpReadRule == sidecar.ComputeModelRuleFloor,
-		tierOff:      sidecarModelNotPrivateOff(settings) || sidecarModelTierRule(settings.McpReadRule),
+		tierOff:      sidecarModelNotPrivateOff(settings) || settings.McpReadRule == sidecar.ComputeModelRuleTier,
 		teamTierOff:  sidecarModelNetworkNotPrivateOff(settings),
 		noModel:      sidecarNoModelOf(listing),
 	}
 	switch {
-	case settings.McpReadRule == "" || settings.McpReadRule == sidecar.ComputeModelRuleFloor || sidecarModelTierRule(settings.McpReadRule):
+	case settings.McpReadRule == "" || settings.McpReadRule == sidecar.ComputeModelRuleFloor || settings.McpReadRule == sidecar.ComputeModelRuleTier:
 		models.unreadable = settings.Unreadable
 	default:
 		// a rule that this version does not know
@@ -67,7 +67,7 @@ func sidecarBotRunModelsOf(settings *sidecar.InferModelsSettings, listing *sidec
 		case listed.RefusedBy == "":
 		case listed.RefusedBy == sidecar.ComputeModelRuleFloor:
 			entry.refused = SidecarBotHoldTeam
-		case sidecarModelTierRule(listed.RefusedBy):
+		case listed.RefusedBy == sidecar.ComputeModelRuleTier:
 			entry.refused = SidecarBotHoldTierOff
 		default:
 			entry.refused = SidecarBotHoldRefused

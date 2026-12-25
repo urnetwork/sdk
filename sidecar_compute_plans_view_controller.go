@@ -1299,8 +1299,6 @@ func (self *SidecarComputePlansViewController) Proceed(offerId string) {
 		switch button.act {
 		case SidecarComputeActReview:
 			self.reviewLaunch()
-		case SidecarComputeActAcknowledge:
-			self.markDisclosure(state.launch.disclosure, true)
 		case SidecarComputeActStart:
 			self.startEnclave()
 		case SidecarComputeActRetry:
