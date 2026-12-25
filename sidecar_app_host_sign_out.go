@@ -113,6 +113,15 @@ func (self *SidecarAppHost) followSignOutsWithLock() {
 		self.beginSignOutWithLock(signOut)
 	}
 	for instance, signOut := range self.signOuts {
+		if signOut.asked && !signOut.begun && signOut != self.signOutWithLock() {
+			// its sign-in ended while the Sidecar was still opening: nothing was asked of a core
+			code := SidecarSignOutNotOpen
+			if self.account == nil {
+				code = SidecarSignOutNotEnrolled
+			}
+			self.signOutAnsweredWithLock(signOut, &SidecarResult{Code: code}, nil)
+			continue
+		}
 		if signOut.record.Finished {
 			// no sign-in says nothing: the app may not have read its own yet
 			if self.account != nil && self.account.clientId != signOut.record.ClientId {

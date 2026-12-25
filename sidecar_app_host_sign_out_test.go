@@ -167,6 +167,31 @@ func TestSidecarAppHostSignsOutWithNoSidecarOpen(t *testing.T) {
 	})
 }
 
+// The sign-in ends while a sign-out still waits for its Sidecar to open: the page hears so, and the next sign-in isn't
+// signed out by it.
+func TestSidecarAppHostAnswersASignOutWhoseSignInEnded(t *testing.T) {
+	again := newTestAppDevice()
+	again.clientId = testAppOtherClientId
+	for _, test := range []struct {
+		next Device
+		code string
+	}{
+		{next: nil, code: SidecarSignOutNotEnrolled},
+		{next: again, code: SidecarSignOutNotOpen},
+	} {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			host.SetForeground(true)
+			results := host.signsOut(true, false)
+			connect.AssertEqual(t, host.openCount(), 1)
+			connect.AssertEqual(t, len(results), 0)
+			host.SetDevice(test.next)
+			connect.AssertEqual(t, (<-results).Code, test.code)
+			host.requireSignOutOnFile()
+			connect.AssertEqual(t, host.GetSnapshot().SignedOut, false)
+		})
+	}
+}
+
 // A keychain that stays locked refuses it, and doesn't let the page wait for good.
 func TestSidecarAppHostSignsOutOnlyUnlocked(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
