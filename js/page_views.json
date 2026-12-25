@@ -758,5 +758,37 @@
     "lists": {
       "allow.list": "allow.rows"
     }
+  },
+  "goApps": {
+    "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
+  },
+  "fileEditor": {
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine"],
+    "left_out": {
+      "edit": "the page gives each change as a range",
+      "exportTo": "a page writes to no folder",
+      "getText": "the snapshot has it",
+      "getView": "the snapshot has it",
+      "namedFiles": "the thread's own",
+      "showDraft": "no page of ur.io lists drafts"
+    }
+  },
+  "goApp": {
+    "unversioned": [
+      "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
+      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
+      "withdraw"
+    ],
+    "left_out": {
+      "openPlaces": "a page keeps nothing running on another device (T77)",
+      "pickPlace": "a page keeps nothing running on another device (T77)",
+      "runOn": "a page keeps nothing running on another device (T77)"
+    },
+    "lists": {
+      "faults.list": "faults.rows"
+    }
+  },
+  "goAppLog": {
+    "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
   }
 }
