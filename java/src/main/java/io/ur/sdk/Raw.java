@@ -2287,6 +2287,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_open_standing_approvals_view_controller(long a0, long a1);
   long urnet_sidecar_open_storage_move_view_controller(long a0, long a1);
   long urnet_sidecar_open_storage_pairing_view_controller(long a0, long a1);
+  Pointer urnet_sidecar_open_storage_restore_view_controller(long a0, long a1);
   long urnet_sidecar_open_storage_view_controller(long a0, long a1);
   long urnet_sidecar_open_support_view_controller(long a0, long a1);
   long urnet_sidecar_open_take_back_view_controller(long a0, long a1);

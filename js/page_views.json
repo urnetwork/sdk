@@ -207,6 +207,10 @@
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
   },
+  "update": {
+    "unversioned": ["refresh"],
+    "before_admission": "a page that is too old can't see that this browser was admitted"
+  },
   "leftOpen": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "setLooking", "search", "openItem", "openProblem", "openWork",

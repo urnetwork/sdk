@@ -582,6 +582,39 @@ func testModelFile(state sidecar.InferPullFileState) *sidecar.InferPickerRow {
 	return row
 }
 
+// A device that can run no model of its own says which reason that is, and one
+// without the room for a file says so before anything is downloaded.
+func TestSidecarModelPickerSaysWhyNoLocalModel(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		full := testModelFile(sidecar.InferPullFileAbsent)
+		full.Worker.Local.NoSpace = true
+		source := newTestModelsSource(full)
+		vc, _ := openTestModelPicker(ownerCtx, t, source, testPersonalModels("files"))
+		snapshot := vc.GetSnapshot()
+		local := snapshot.Rows.Get(0).OnDevice
+		connect.AssertEqual(t, []string{snapshot.LocalNoneId, local.State, local.ErrorId}, []string{"", SidecarModelFileFailed, "download_no_space"})
+		connect.AssertEqual(t, snapshot.Rows.Get(0).Fix, SidecarModelFixDownload)
+		connect.AssertEqual(t, source.counted("pull:local"), 0)
+
+		reasons := map[sidecar.InferLocalNone]string{
+			sidecar.InferLocalNoneUnsupported:   SidecarModelLocalNoneUnsupported,
+			sidecar.InferLocalNoneEngineMissing: SidecarModelLocalNoneEngineMissing,
+			sidecar.InferLocalNoneSystem:        SidecarModelLocalNoneSystem,
+			sidecar.InferLocalNoneUnread:        SidecarModelLocalNoneUnread,
+		}
+		for none, id := range reasons {
+			picker := testModelPicker("files")
+			picker.LocalNone = none
+			bare := newTestModelsSource()
+			bare.update(func(source *testModelsSource) {
+				source.listings["files"] = &sidecar.InferModelsListing{Picker: picker, LocalNone: none}
+			})
+			bareVc, _ := openTestModelPicker(ownerCtx, t, bare, testPersonalModels("files"))
+			connect.AssertEqual(t, bareVc.GetSnapshot().LocalNoneId, id)
+		}
+	})
+}
+
 // A download's news changes its one row and reads nothing. Its end reads the
 // models once, which then say that the file is whole.
 func TestSidecarModelPickerDownloads(t *testing.T) {

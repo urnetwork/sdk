@@ -38525,6 +38525,28 @@ func urnet_sidecar_open_storage_pairing_view_controller(self C.uint64_t, api C.u
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_open_storage_restore_view_controller
+func urnet_sidecar_open_storage_restore_view_controller(self C.uint64_t, api C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_open_storage_restore_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_storage_restore_view_controller")
+	if !ok {
+		return nil
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_storage_restore_view_controller")
+		if !ok {
+			return nil
+		}
+	}
+	r0 := self_.OpenStorageRestoreViewController(api_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_open_storage_restore_view_controller")
+}
+
 //export urnet_sidecar_open_storage_view_controller
 func urnet_sidecar_open_storage_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_storage_view_controller")

@@ -892,7 +892,7 @@ func TestMailSendAgainNamesTheFilesThatAreGone(t *testing.T) {
 // A queued message says who sends it, and what is not known is not said.
 func TestMailQueuedSaysWhoSendsIt(t *testing.T) {
 	for sender, want := range map[string]string{
-		sidecarMailSenderHere: SidecarMailOutcomeQueued, sidecarMailSenderComputer: SidecarMailOutcomeQueued,
+		sidecarMailSenderHere: SidecarMailOutcomeQueuedHere, sidecarMailSenderComputer: SidecarMailOutcomeQueued,
 		sidecarMailSenderNone: SidecarMailOutcomeQueuedNeedsComputer, sidecarMailSenderUnknown: SidecarMailOutcomeQueuedUnknown, "new": SidecarMailOutcomeQueuedUnknown,
 	} {
 		if shown := (&sidecarDeskOutcome{outcome: SidecarMailOutcomeQueued}).shown(sender); shown != want {
@@ -901,6 +901,37 @@ func TestMailQueuedSaysWhoSendsIt(t *testing.T) {
 		if shown := (&sidecarDeskOutcome{outcome: SidecarMailOutcomeDeferred}).shown(sender); shown != SidecarMailOutcomeDeferred {
 			t.Errorf("one tried again is %s by %q", shown, sender)
 		}
+	}
+}
+
+// The app that sends a mail itself says to keep it open, and only until every domain
+// has an end: a mail that a computer sends goes with the app closed too.
+func TestMailSentSaysToKeepTheAppOpen(t *testing.T) {
+	for _, vector := range []struct {
+		sender   string
+		outcomes []string
+		keep     bool
+	}{
+		{sender: sidecarMailSenderHere, outcomes: []string{SidecarMailOutcomeQueued}, keep: true},
+		{sender: sidecarMailSenderHere, outcomes: []string{SidecarMailOutcomeSent, SidecarMailOutcomeDeferred}, keep: true},
+		{sender: sidecarMailSenderHere, outcomes: []string{SidecarMailOutcomeDeferred, SidecarMailOutcomeSent}, keep: true},
+		{sender: sidecarMailSenderHere, outcomes: []string{SidecarMailOutcomeSent, SidecarMailOutcomeUnconfirmed}},
+		{sender: sidecarMailSenderHere, outcomes: []string{SidecarMailOutcomeCancelled}},
+		{sender: sidecarMailSenderHere},
+		{sender: sidecarMailSenderComputer, outcomes: []string{SidecarMailOutcomeQueued}},
+		{sender: sidecarMailSenderNone, outcomes: []string{SidecarMailOutcomeQueued}},
+		{sender: sidecarMailSenderUnknown, outcomes: []string{SidecarMailOutcomeDeferred}},
+	} {
+		send := &sidecarMailSend{form: &sidecarMailForm{}, stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{}}
+		for _, outcome := range vector.outcomes {
+			send.outcomes.domains = append(send.outcomes.domains, &sidecarDeskOutcome{domain: outcome + ".example", outcome: outcome})
+		}
+		if sent := send.sentOf(vector.sender); sent.KeepOpen != vector.keep {
+			t.Errorf("sent by %q with %v: keep open %t", vector.sender, vector.outcomes, sent.KeepOpen)
+		}
+	}
+	if sent := (&sidecarMailSend{form: &sidecarMailForm{}, stage: SidecarMailOutboxSent}).sentOf(sidecarMailSenderHere); sent.KeepOpen {
+		t.Error("a mail of which nothing is known says to keep the app open")
 	}
 }
 
