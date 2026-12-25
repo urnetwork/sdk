@@ -4389,6 +4389,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_inbox_read.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_report_spam.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_report_spam.restype = c_void_p
+    lib.urnet_sidecar_mail_inbox_save_attachment.argtypes = [c_uint64, c_char_p, c_int64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_inbox_save_attachment.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_search.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_search.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_sends.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

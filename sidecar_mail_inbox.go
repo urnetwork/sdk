@@ -61,6 +61,8 @@
 //	                     false back to inbox (its undo), verdict spam, not_spam (B20's Not spam, which teaches the
 //	                     mailbox's filter) or none; {"ok": true, "taught", "teach_failed"}, each count left out at 0. A
 //	                     person's act: the remote backend sends it confirmed
+//	SaveAttachment(id, index, directory)
+//	                     one attachment Read listed, to a new file in a folder (sidecar_mail_attachment.go)
 //	Status()             {"ok": true, "status": {...}}: mail on, this device's receiver, whether a mail indexer stands
 //	                     and §15.6's prompt while none does
 //	Wake(callback)       the app's vendor wake of class evs, which a paired receiver's new mail sends while the app is
