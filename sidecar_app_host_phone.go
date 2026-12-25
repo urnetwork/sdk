@@ -294,6 +294,8 @@ func (self *sidecarAppPhone) after(wait time.Duration, call func()) (cancel func
 type sidecarAppLocal struct {
 	owner *Sidecar
 	sub   Sub
+	// where a restore from an export stands, nil before listen
+	restore *sidecarAppRestoreWatch
 	// what it was given last; the host gives one thing at a time
 	served sidecarAppServices
 }
@@ -307,6 +309,7 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		core.closed = local.Closed()
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
+	core.restore = self.restore.waitId()
 	core.logUnread = self.owner.logUnread()
 	if core.waitingBy == SidecarWaitingRemoved && core.stateId != SidecarAppHostRevoked {
 		// the log says so before the core has verified it, which takes keys that never come
@@ -439,13 +442,16 @@ func (self *sidecarAppEvents) SidecarEventReceived(event *SidecarEvent) {
 }
 
 func (self *sidecarAppLocal) listen(changed func()) {
+	self.restore = newSidecarAppRestoreWatch(self.owner, changed)
 	self.sub = self.owner.AddEventListener(&sidecarAppEvents{changed: changed})
+	self.restore.start()
 }
 
 func (self *sidecarAppLocal) close(closed func()) {
 	if self.sub != nil {
 		self.sub.Close()
 	}
+	self.restore.close()
 	self.owner.CloseWithCallback(sidecarAppAnswer(func(*SidecarResult, error) { closed() }))
 }
 

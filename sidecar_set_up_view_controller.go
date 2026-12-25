@@ -14,8 +14,8 @@ package sdk
 //   - On the free plan the network's store is this device's own (OwnStore). It is
 //     lost with the device, whatever the person wrote down, so "Set up" shows no
 //     words and the app checks before it that the person is there. Where the host
-//     takes an export back (ur.io), it offers a code afterwards: with an export the
-//     person saved, that brings the store back.
+//     takes an export back (sidecar_storage_restore_view_controller.go), it offers a
+//     code afterwards: with an export the person saved, that brings the store back.
 //   - Then the device asks for its network's first record, waits until a log
 //     stands, and binds the code, in one pass. The page never says that the code is
 //     on before the core read it back from the log.

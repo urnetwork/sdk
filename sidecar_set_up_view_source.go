@@ -52,9 +52,10 @@ func (self *sidecarSetUpAppHost) presenceCheck() sidecar.SidecarPresenceCheck {
 	return sidecarPresenceCheckOf(self.owner.presenceSigner)
 }
 
-// No app has a page that takes an export back.
+// Where the store is in this process, OpenStorageRestoreViewController's page takes an export back.
 func (self *sidecarSetUpAppHost) restoresExport() bool {
-	return false
+	core, _ := self.owner.backends()
+	return core != nil && core.StorageRestoreAloneRun() != nil
 }
 
 func sidecarSetUpAppFailure(err error) error {
