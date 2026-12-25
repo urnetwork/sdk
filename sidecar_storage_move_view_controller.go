@@ -52,6 +52,10 @@ const (
 	// they are with our servers, and the files stay where they are until the Team is
 	// paid
 	SidecarStorageMoveStepUnpaid = "unpaid"
+	// this is the person's second device, and what it stores joins what is with our
+	// servers once they say yes on it: StartMove, with ByteCount, TrashNames and
+	// ReconnectNames as they are shown. Until then nothing of it goes anywhere
+	SidecarStorageMoveStepAsk = "ask"
 	// the device that does the moving hasn't been heard from for long, and
 	// GoOnWithout goes on without it
 	SidecarStorageMoveStepLost = "lost"
@@ -324,8 +328,10 @@ type SidecarStorageMove struct {
 	BlockedName string `json:"blocked_name"`
 	// the space that is missing here (room), 0 for not known
 	NeedByteCount int64 `json:"need_byte_count"`
-	// at offer: the plan it is for, a SidecarStorageMovePlan* value, and that another
-	// admin has to approve it too
+	// the plan it is for, a SidecarStorageMovePlan* value: at offer the one that the page
+	// was opened for, later the one that the network has, "" for none and not known, where
+	// the Team's page is the one to pay on. And at offer that another admin has to approve
+	// it too
 	PlanId      string `json:"plan_id"`
 	NeedsSecond bool   `json:"needs_second"`
 	// each device that brings a storage in, this one first where it has a part, and at
@@ -498,6 +504,7 @@ type sidecarStorageMoveViewSource interface {
 	goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error)
 	pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
+	approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 }
 
 // The key of what is offered, before it is a move of an id.
@@ -619,6 +626,8 @@ func sidecarMoveStepOf(migration *SidecarMigration) string {
 		return SidecarStorageMoveStepAccount
 	case sidecarMigrationPartUnpaid:
 		return SidecarStorageMoveStepUnpaid
+	case sidecarMigrationPartAsk:
+		return SidecarStorageMoveStepAsk
 	}
 	switch migration.State {
 	case "running":
@@ -768,7 +777,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 		}
 	}
 	switch move.StepId {
-	case SidecarStorageMoveStepOffer, SidecarStorageMoveStepAccount, SidecarStorageMoveStepUnpaid:
+	case SidecarStorageMoveStepOffer, SidecarStorageMoveStepAccount, SidecarStorageMoveStepUnpaid, SidecarStorageMoveStepAsk:
 		// no file moves yet, so no list of them stands under it
 		now.rows = nil
 	}
@@ -781,7 +790,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	// a device that is away answers nothing
 	drives := migration.Driver && !move.Waits
 	move.CanStart = drives && (move.StepId == SidecarStorageMoveStepNew || move.StepId == SidecarStorageMoveStepReview && !move.NoRoom ||
-		move.StepId == SidecarStorageMoveStepOffer && move.BlockedId == SidecarStorageMoveBlockedNone)
+		move.StepId == SidecarStorageMoveStepOffer && move.BlockedId == SidecarStorageMoveBlockedNone || move.StepId == SidecarStorageMoveStepAsk)
 	move.CanPause = drives && move.StepId == SidecarStorageMoveStepMoving
 	move.CanResume = drives && (move.StepId == SidecarStorageMoveStepPaused || move.StepId == SidecarStorageMoveStepFailed)
 	now.setClash(repos, int64(len(clashes)))
@@ -913,6 +922,17 @@ func (self *sidecarMoveReading) setPlan() {
 		add(place.Name)
 	}
 	count(self.move.RoomByteCount)
+	if self.move.StepId == SidecarStorageMoveStepAsk {
+		// what the person loses with the yes is part of it
+		count(self.move.ByteCount)
+		for _, name := range self.move.TrashNames.getAll() {
+			add(name)
+		}
+		add("reconnect")
+		for _, name := range self.move.ReconnectNames.getAll() {
+			add(name)
+		}
+	}
 	if self.move.StepId == SidecarStorageMoveStepOffer || self.move.StepId == SidecarStorageMoveStepLost {
 		// what the person reads there has its sizes, its price and its times in it
 		count(self.move.ByteCount)
@@ -1152,6 +1172,7 @@ func sidecarMoveShownOf(reading *sidecarMovesReading, shownKey string) *SidecarM
 	}
 	stepIds := []string{
 		SidecarStorageMoveStepLost,
+		SidecarStorageMoveStepAsk,
 		SidecarStorageMoveStepAccount,
 		SidecarStorageMoveStepMoving,
 		SidecarStorageMoveStepClash,
@@ -1313,7 +1334,9 @@ func (self *SidecarStorageMoveViewController) moveNow() *sidecarMoveReading {
 }
 
 // Starts the move to the place of placeKey, "" where it has one or offers only
-// one, or says yes to what it listed. planVersion is the plan that was shown.
+// one, or says yes to what it listed. planVersion is the plan that was shown. At
+// offer and at ask a phone and a Mac check that the person is there first, as at
+// set-up; elsewhere ur asks for the computer's unlock. GoOnWithout is the same.
 func (self *SidecarStorageMoveViewController) StartMove(planVersion int64, placeKey string) {
 	self.do(func() {
 		now := self.moveNow()
@@ -1325,6 +1348,9 @@ func (self *SidecarStorageMoveViewController) StartMove(planVersion int64, place
 			return
 		}
 		self.act(SidecarStorageMoveActStart, func(ctx context.Context) (*SidecarResult, error) {
+			if now.move.StepId == SidecarStorageMoveStepAsk {
+				return self.source.approveSecond(ctx, now.migration)
+			}
 			return self.source.start(ctx, now.migration, placeKey)
 		})
 	})

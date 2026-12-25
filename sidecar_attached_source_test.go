@@ -69,12 +69,11 @@ func TestSidecarAttachedSourceSends(t *testing.T) {
 		*offer.notice != (sidecarAttachedNotice{id: "harness:codex", version: 2, revision: 1, locale: "en", text: "Read these terms."}) {
 		t.Fatalf("%+v %+v", *offer, *offer.notice)
 	}
-	start := &sidecarAttachedStart{offerId: offer.id, task: "Send \"quoted\"\ntext", whenBusy: SidecarAttachedQueue, understood: offer.notice}
+	start := &sidecarAttachedStart{offerId: offer.id, task: "Send \"quoted\"\ntext", whenBusy: SidecarAttachedQueue}
 	if runId, err := source.start(t.Context(), start); err != nil || runId != "run" {
 		t.Fatal(runId, err)
 	}
 	// the one offer was not taken, and another is not
-	start.understood = nil
 	if runId, err := source.start(t.Context(), start); runId != "" || !errors.Is(err, errSidecarAttachedChanged) {
 		t.Fatal(runId, err)
 	}
@@ -85,7 +84,7 @@ func TestSidecarAttachedSourceSends(t *testing.T) {
 	}
 	for method, requests := range map[string][]string{
 		"runs.start": {
-			`{"offer":"id","task":"Send \"quoted\"\ntext","when_busy":"queue","disclosure":{"id":"harness:codex","version":2}}`,
+			`{"offer":"id","task":"Send \"quoted\"\ntext","when_busy":"queue"}`,
 			`{"offer":"id","task":"Send \"quoted\"\ntext","when_busy":"queue"}`,
 		},
 		"runs.answer": {`{"run":"` + runId + `","prompt":"` + promptId + `","allow":false}`},

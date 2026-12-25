@@ -112,9 +112,6 @@ func (self *testModelsSource) set(ctx context.Context, change *sidecar.InferMode
 			return nil, self.setErr
 		}
 		settings := *self.settingsRead
-		if change.TeeOnly != nil {
-			settings.TeeOnly = *change.TeeOnly
-		}
 		if change.AddSeller != "" {
 			settings.AnySeller = append(slices.Clone(settings.AnySeller), change.AddSeller)
 		}
@@ -465,40 +462,21 @@ func TestSidecarModelPickerFailures(t *testing.T) {
 	})
 }
 
-// The settings that don't read allow no change. The switch shows as it was set
-// while it is saved, and goes back when it was not.
-func TestSidecarModelPickerTeeOnly(t *testing.T) {
+// The settings that don't read say so, and the network's own floor is told apart
+// from a privacy tier that is off.
+func TestSidecarModelPickerSettings(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestModelsSource(testOwnModel())
 		source.settingsRead = &sidecar.InferModelsSettings{Unreadable: true}
 		vc, _ := openTestModelPicker(ownerCtx, t, source, testPersonalModels("files"))
 		connect.AssertEqual(t, vc.GetSnapshot().SettingsUnreadable, true)
-		vc.SetTeeOnly(true)
-		sidecarViewSettle()
-		connect.AssertEqual(t, source.counted("set"), 0)
 
 		source.update(func(source *testModelsSource) {
 			source.settingsRead = &sidecar.InferModelsSettings{McpReadRule: sidecar.ComputeModelRuleFloor}
-			source.delay, source.setErr = time.Second, errors.New("refused")
 		})
 		vc.Refresh()
 		sidecarViewSettle()
-		connect.AssertEqual(t, vc.GetSnapshot().TeamTeeOnly, true)
-		vc.SetTeeOnly(true)
-		synctest.Wait()
-		connect.AssertEqual(t, vc.GetSnapshot().TeeOnly, true)
-		sidecarViewSettle()
-		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, snapshot.TeeOnly, false)
-		connect.AssertEqual(t, []string{snapshot.ErrorAct, snapshot.ErrorId}, []string{SidecarModelActTeeOnly, SidecarModelErrorFailed})
-
-		source.update(func(source *testModelsSource) { source.setErr = nil })
-		vc.SetTeeOnly(true)
-		vc.SetTeeOnly(true)
-		sidecarViewSettle()
-		connect.AssertEqual(t, vc.GetSnapshot().TeeOnly, true)
-		connect.AssertEqual(t, vc.GetSnapshot().ErrorAct, "")
-		connect.AssertEqual(t, source.counted("set"), 2)
+		connect.AssertEqual(t, []bool{vc.GetSnapshot().SettingsUnreadable, vc.GetSnapshot().TeamTeeOnly}, []bool{false, true})
 	})
 }
 

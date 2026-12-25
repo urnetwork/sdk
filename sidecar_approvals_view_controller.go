@@ -252,10 +252,10 @@ type SidecarApprovalDetail struct {
 	DeviceName string `json:"device_name"`
 	DeviceId   string `json:"device_id"`
 	MemberId   string `json:"member_id"`
-	// what the request to let the device in says of it: the name the device gave
-	// itself, and whose it is said to be, by their address or as the person's own.
-	// Nobody has checked them, so they stand under a line that says so, and the
-	// number below is what is compared. "" and false where nothing is known,
+	// what the request to let the device in, or the recovery that names it, says of
+	// it: the name the device gave itself, and whose it is said to be, by their
+	// address or as the person's own. Nobody has checked them, so they stand under a
+	// line that says so, and an admission's number below is what is compared. "" and false where nothing is known,
 	// which shows no row
 	ClaimedDeviceName  string `json:"claimed_device_name"`
 	ClaimedMemberEmail string `json:"claimed_member_email"`
@@ -465,6 +465,16 @@ type sidecarApprovalsViewState struct {
 // Without what the request says of its device, which no decision is about.
 func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 	self.ClaimedDeviceName, self.ClaimedMemberEmail, self.ClaimedMemberMine = "", "", false
+	if self.Meanings != nil {
+		// a recovery's sentence on whose code it was follows whose device it is said to be
+		meanings := NewSidecarApprovalNoteList()
+		for _, note := range self.Meanings.getAll() {
+			if note.Id != SidecarApprovalNoteDoesRecoverMine && note.Id != SidecarApprovalNoteDoesRecoverAsk {
+				meanings.Add(note)
+			}
+		}
+		self.Meanings = meanings
+	}
 	return self
 }
 

@@ -173,6 +173,8 @@ func testStorageRestoreShown(t *testing.T, stateId string, test func(t *testing.
 			ownerCtx, &testShownMember{}, page.source, defaultSidecarViewSettings())
 		defer page.Close()
 		page.Start()
+		// the page takes an export, or the words, once it knows where the restore stands
+		page.settled()
 		test(t, page)
 	})
 }
@@ -356,6 +358,38 @@ func TestSidecarStorageRestoreKeepsTheExportWhileHidden(t *testing.T) {
 		sidecarViewSettle()
 		if page.source.letGoes != 1 {
 			t.Fatalf("closed: let go of %d times", page.source.letGoes)
+		}
+	})
+}
+
+// A phone's picker lies over the page, so its answer can come while the page is hidden, or before it knows where the restore
+// stands: the export is checked once it does.
+func TestSidecarStorageRestoreChecksWhatWasPickedWhileHidden(t *testing.T) {
+	testStorageRestoreShown(t, SidecarStorageRestoreReady, func(t *testing.T, page *testStorageRestorePage) {
+		page.source.set(func() { page.source.goesOn = true })
+		page.Stop()
+		page.Check("a-folder")
+		if now := page.settled(); now.ActId != "" || len(page.asked()) != 0 {
+			t.Fatalf("hidden: %+v, asked %q", now, page.asked())
+		}
+		page.Start()
+		if now := page.settled(); now.Export == nil || now.ActId != "" || !slices.Equal(page.asked(), []string{"check a-folder"}) {
+			t.Fatalf("shown again: %+v, asked %q", now, page.asked())
+		}
+		page.Stop()
+		page.Start()
+		page.Check("another-folder")
+		if now := page.settled(); now.Export == nil || now.ActId != "" || !slices.Equal(page.asked(), []string{"check a-folder", "check another-folder"}) {
+			t.Fatalf("picked before the page read: %+v, asked %q", now, page.asked())
+		}
+	})
+	// a restore that goes on takes none
+	testStorageRestoreShown(t, SidecarStorageRestoreWaiting, func(t *testing.T, page *testStorageRestorePage) {
+		page.Stop()
+		page.Check("a-folder")
+		page.Start()
+		if now := page.settled(); now.ActId != "" || len(page.asked()) != 0 {
+			t.Fatalf("while it waits: %+v, asked %q", now, page.asked())
 		}
 	})
 }

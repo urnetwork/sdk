@@ -209,6 +209,10 @@ func (self *testStorageBackend) answerRemovedDevice(ctx context.Context, migrati
 	return self.migrateAct("removed device", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }
 
+func (self *testStorageBackend) approveSecond(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("approve second", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
 func (self *testStorageBackend) pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
 	return self.migrateAct("pause session", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }

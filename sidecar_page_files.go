@@ -102,11 +102,7 @@ func (self *sidecarPageFiles) reserve(file *sidecarPageFile) (string, error) {
 	if self.closed {
 		return "", errSidecarPageFile
 	}
-	// a picked file that no view opened gives way to the next
-	for 0 < len(self.unopened) && !self.fitsWithLock(1, file.byteCount) {
-		self.dropWithLock(self.unopened[0])
-	}
-	if !self.fitsWithLock(1, file.byteCount) {
+	if !self.makeRoomWithLock(1, file.byteCount) {
 		return "", errSidecarPageFilesFull
 	}
 	self.files[name] = file
@@ -114,6 +110,14 @@ func (self *sidecarPageFiles) reserve(file *sidecarPageFile) (string, error) {
 		self.unopened = append(self.unopened, name)
 	}
 	return name, nil
+}
+
+// As fitsWithLock, once the picked files that no view opened gave way.
+func (self *sidecarPageFiles) makeRoomWithLock(fileCount int, byteCount int64) bool {
+	for 0 < len(self.unopened) && !self.fitsWithLock(fileCount, byteCount) {
+		self.dropWithLock(self.unopened[0])
+	}
+	return self.fitsWithLock(fileCount, byteCount)
 }
 
 // Whether that many more files and bytes have room.
@@ -270,7 +274,7 @@ func (self *sidecarPageFileOutput) Write(data []byte) (int, error) {
 		if self.files.files[self.name] != self.file {
 			return errSidecarPageFile
 		}
-		if !self.files.fitsWithLock(0, int64(len(data))) {
+		if !self.files.makeRoomWithLock(0, int64(len(data))) {
 			return errSidecarPageFileTooLarge
 		}
 		self.file.byteCount += int64(len(data))

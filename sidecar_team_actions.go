@@ -224,15 +224,6 @@ func sidecarTeamMemberRouteRefusal(err error) *sidecarTeamRefusal {
 	return refusal
 }
 
-// Whether a refusal asks for a recent sign-in in the place of the limited one that was sent. Its code alone says so; its
-// sentence may change.
-func sidecarTeamAsksSignIn(status *connect.HttpStatusError) bool {
-	refusal := struct {
-		Code string `json:"code"`
-	}{}
-	return status.StatusCode == http.StatusForbidden && json.Unmarshal(status.Body, &refusal) == nil && refusal.Code == sidecarTeamCodeSignInAgain
-}
-
 // A request's JSON body.
 func sidecarTeamBody(request any) ([]byte, error) {
 	return json.Marshal(request)

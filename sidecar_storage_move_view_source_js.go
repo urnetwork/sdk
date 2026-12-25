@@ -46,6 +46,10 @@ func (self sidecarStorageMoveNoSource) useMobileData(ctx context.Context, migrat
 	return nil, errSidecarViewUnavailable
 }
 
+func (self sidecarStorageMoveNoSource) approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
 func (self sidecarStorageMoveNoSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
 	return nil, errSidecarViewUnavailable
 }
