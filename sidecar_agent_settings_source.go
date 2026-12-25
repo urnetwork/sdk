@@ -132,12 +132,21 @@ func sidecarAgentApprovalsOf(word string) ([]sidecarAgentApproval, error) {
 	approvals := []sidecarAgentApproval{}
 	for _, row := range rows {
 		policy := &sidecar.ThreadFinishPolicy{}
-		if !sidecarAgentGroupOf(row, policy, "repository", "target", "remote", "destination", "practice", "standing") {
+		names := []string{"repository", "target", "remote", "destination", "practice", "standing"}
+		if fields := map[string]json.RawMessage{}; json.Unmarshal(row, &fields) == nil {
+			// a row with nothing on record, and one of an earlier daemon, has neither
+			for _, name := range []string{"approval_id", "allowed_ms"} {
+				if _, ok := fields[name]; ok {
+					names = append(names, name)
+				}
+			}
+		}
+		if !sidecarAgentGroupOf(row, policy, names...) {
 			return nil, errSidecarThreadsUnavailable
 		}
 		approval := sidecarAgentApproval{
 			repository: policy.Repository, target: policy.Target, remote: policy.Remote, destination: policy.Destination,
-			practice: policy.Practice, standing: policy.Standing,
+			practice: policy.Practice, standing: policy.Standing, approvalId: policy.ApprovalId, allowedMs: policy.AllowedMs,
 		}
 		for _, name := range []string{approval.repository, approval.target, approval.remote, approval.destination} {
 			if strings.TrimSpace(name) == "" || strings.ContainsFunc(name, unicode.IsControl) {
@@ -162,7 +171,7 @@ func (self *sidecarAgentSettingsCoreSource) revoke(ctx context.Context, approval
 	}
 	_, err = self.threads.request(ctx, sidecar.ThreadDaemonRevoke, &sidecar.ThreadDaemonParams{Policy: &sidecar.ThreadFinishPolicy{
 		Repository: approval.repository, Target: approval.target, Remote: approval.remote, Destination: approval.destination,
-		Practice: approval.practice, Standing: true,
+		Practice: approval.practice, Standing: true, ApprovalId: approval.approvalId, AllowedMs: approval.allowedMs,
 	}}, true)
 	return sidecarAgentSettingsWriteError(err)
 }
