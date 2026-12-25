@@ -522,7 +522,7 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 	// a recovery says whose code it was, what becomes of it, who can stop it, also where this device can't, and from when
 	// its device can get in; so does its admission, beside what every admission says
 	const mine, ask, from = SidecarApprovalNoteDoesRecoverMine, SidecarApprovalNoteDoesRecoverAsk, SidecarApprovalNoteDoesRecoverFrom
-	window, admission := SidecarApprovalKindRecoveryWindow, SidecarApprovalKindAdmission
+	const window, admitting = SidecarApprovalKindRecoveryWindow, SidecarApprovalKindAdmission
 	approve, deny := []string{SidecarDecisionApprove}, []string{SidecarDecisionApprove, SidecarDecisionDeny}
 	for _, each := range []struct {
 		kind      string
@@ -530,19 +530,23 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 		alone     bool
 		at        int64
 		mine      bool
+		sameCode  bool
 		decisions []string
 		noteIds   []string
 	}{
 		{kind: window, stopBy: "owner", alone: true, at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverOwner, from}},
 		{kind: window, stopBy: "owner", alone: true, at: 9, mine: true, decisions: deny, noteIds: []string{mine, SidecarApprovalNoteDoesRecoverOwner, from}},
+		// on a device that the same code let in: Deny is offered and stops nothing, and once it was used it is offered no more
+		{kind: window, stopBy: "owner", alone: true, at: 9, mine: true, sameCode: true, decisions: deny, noteIds: []string{mine, SidecarApprovalNoteDoesRecoverSameCode, from}},
+		{kind: window, stopBy: "owner", at: 9, mine: true, sameCode: true, decisions: approve, noteIds: []string{mine, SidecarApprovalNoteDoesRecoverCosign, from}},
 		{kind: window, stopBy: "owner", at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverCosign, from}},
 		{kind: window, stopBy: "admin", at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverSigned, from}},
-		{kind: admission, at: 9, decisions: approve, noteIds: []string{SidecarApprovalNoteDoesAdmitDevice, ask, from}},
+		{kind: admitting, at: 9, decisions: approve, noteIds: []string{SidecarApprovalNoteDoesAdmitDevice, ask, from}},
 		// an older core
 		{kind: window, decisions: deny},
 	} {
 		recovery := &SidecarApprovalItem{ApprovalId: newId([16]byte(sidecar.NewId())), Kind: each.kind, SidecarId: newId([16]byte(waiting)), ClaimedMemberMine: each.mine,
-			StopBy: each.stopBy, Alone: each.alone, ActivatesAfterMillis: each.at, Decisions: newSidecarDecisionList(each.decisions)}
+			StopBy: each.stopBy, Alone: each.alone, DenyAsksSignature: each.sameCode, ActivatesAfterMillis: each.at, Decisions: newSidecarDecisionList(each.decisions)}
 		card := sidecarApprovalCardOf(recovery, nil)
 		noteIds := []string{}
 		for _, note := range card.detail.Meanings.getAll() {
