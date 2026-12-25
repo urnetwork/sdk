@@ -10,8 +10,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/urnetwork/sidecar"
 )
 
 // Opens the move of the network's storage, for the person signed in to this Api.
@@ -26,12 +24,12 @@ func (self *Api) OpenSidecarStorageMoveViewController() *SidecarStorageMoveViewC
 }
 
 // GET /network/storage/move: how far each device is, and which one holds the storage.
-func (self *Api) storageServedMoves(ctx context.Context) (*sidecar.StorageServedMoves, error) {
+func (self *Api) storageServedMoves(ctx context.Context) (*sidecarServedMoves, error) {
 	body, err := self.teamGet(ctx, self.apiUrl+"/network/storage/move")
 	if err != nil {
 		return nil, err
 	}
-	served := &sidecar.StorageServedMoves{}
+	served := &sidecarServedMoves{}
 	if err := json.Unmarshal(body, served); err != nil {
 		return nil, err
 	}

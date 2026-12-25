@@ -254,10 +254,10 @@ func TestSidecarAgentApprovalsOfOneAgent(t *testing.T) {
 			cards = append(cards, testAgentApprovalCard(fmt.Sprint("a", i), "one", int64(1000+i), "a"))
 		}
 		review := testAgentApprovalCard("b", "two", 3000, "b")
-		review.reviewRunId = "run"
+		review.reviewRunId, review.review = "run", &SidecarDeliveryReview{Severity: "major"}
 		screen := openTestAgentApprovals(t, ownerCtx, append(cards, review)...)
 		snapshot := screen.shows("read", "b, a4, a3")
-		if b := snapshot.Approvals.Get(0); snapshot.WaitingCount != 6 || b.Detail.CanApprove || b.Detail.CanDeny || b.ReviewRunId != "run" {
+		if b := snapshot.Approvals.Get(0); snapshot.WaitingCount != 6 || b.Detail.CanApprove || b.Detail.CanDeny || b.ReviewRunId != "run" || b.Review == nil || b.Review.Severity != "major" {
 			t.Fatalf("it is %+v", *snapshot)
 		}
 		screen.SetAgent("one")

@@ -15,12 +15,11 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
-	"github.com/urnetwork/sidecar"
 )
 
 // The move as a page shows it that has no part in it. files is what the same answer
 // says of the network's files.
-func sidecarMigrationOfServed(move *sidecar.StorageServedMove, files string, now time.Time) *SidecarMigration {
+func sidecarMigrationOfServed(move *sidecarServedMove, files string, now time.Time) *SidecarMigration {
 	state, partId, waitsFor := move.Shown(now, files)
 	return &SidecarMigration{
 		MigrationId: sidecarIdOfValue(move.MigrationId), Reason: sidecarMigrationUpgrade, State: string(state),
@@ -36,7 +35,7 @@ func sidecarMigrationOfServed(move *sidecar.StorageServedMove, files string, now
 
 // The move that a page shows which has no part in it, of our servers' answer; nil for
 // none. planId is the plan that the network has, "" for not known.
-func sidecarMigrationElsewhereOf(served *sidecar.StorageServedMoves, devices []*sidecar.StorageMoveDevice, planId string, now time.Time) *SidecarMigration {
+func sidecarMigrationElsewhereOf(served *sidecarServedMoves, devices []*sidecarServedMoveDevice, planId string, now time.Time) *SidecarMigration {
 	move := served.Shown()
 	if move == nil {
 		return nil
@@ -48,7 +47,7 @@ func sidecarMigrationElsewhereOf(served *sidecar.StorageServedMoves, devices []*
 	return migration
 }
 
-func sidecarMigrationDevicesOf(devices []*sidecar.StorageMoveDevice) []*sidecarMigrationDevice {
+func sidecarMigrationDevicesOf(devices []*sidecarServedMoveDevice) []*sidecarMigrationDevice {
 	rows := make([]*sidecarMigrationDevice, 0, len(devices))
 	for _, device := range devices {
 		row := &sidecarMigrationDevice{
@@ -92,16 +91,16 @@ func defaultSidecarStorageMoveServedSettings() *sidecarStorageMoveServedSettings
 // nothing, so what would be done on the device that does the moving is unavailable.
 // Safe for concurrent use.
 type sidecarStorageMoveServedSource struct {
-	read func(ctx context.Context) (*sidecar.StorageServedMoves, error)
+	read func(ctx context.Context) (*sidecarServedMoves, error)
 	// each device that brings a storage in, as far as this browser knows
-	devices func(ctx context.Context, served *sidecar.StorageServedMoves) []*sidecar.StorageMoveDevice
+	devices func(ctx context.Context, served *sidecarServedMoves) []*sidecarServedMoveDevice
 	// the plan that the network has, "" for not known
 	planId func() string
 	// whether the storage is this browser's own
 	holds func() bool
 	// goes on without the device of a move; nil in a browser that is no device of the
 	// network, which removes nobody
-	without  func(ctx context.Context, migrationId sidecar.Id, leave ...sidecar.Id) error
+	without  func(ctx context.Context, migrationId sidecarServedId, leave ...sidecarServedId) error
 	settings *sidecarStorageMoveServedSettings
 
 	stateLock sync.Mutex
@@ -113,10 +112,10 @@ type sidecarStorageMoveServedSource struct {
 }
 
 // What a page of the account knows by itself.
-func newSidecarStorageMoveServedSource(read func(ctx context.Context) (*sidecar.StorageServedMoves, error)) *sidecarStorageMoveServedSource {
+func newSidecarStorageMoveServedSource(read func(ctx context.Context) (*sidecarServedMoves, error)) *sidecarStorageMoveServedSource {
 	return &sidecarStorageMoveServedSource{
 		read: read,
-		devices: func(ctx context.Context, served *sidecar.StorageServedMoves) []*sidecar.StorageMoveDevice {
+		devices: func(ctx context.Context, served *sidecarServedMoves) []*sidecarServedMoveDevice {
 			return served.Devices(time.Now())
 		},
 		planId:   func() string { return SidecarStorageMovePlanNone },
@@ -126,7 +125,7 @@ func newSidecarStorageMoveServedSource(read func(ctx context.Context) (*sidecar.
 }
 
 // Asks our servers, and holds the answer unless a later ask has answered.
-func (self *sidecarStorageMoveServedSource) ask(ctx context.Context) (*sidecar.StorageServedMoves, error) {
+func (self *sidecarStorageMoveServedSource) ask(ctx context.Context) (*sidecarServedMoves, error) {
 	self.stateLock.Lock()
 	self.asked += 1
 	ask := self.asked
@@ -158,12 +157,11 @@ func (self *sidecarStorageMoveServedSource) ask(ctx context.Context) (*sidecar.S
 // What a failed read of our servers' answer tells the page.
 func sidecarStorageServedError(err error) error {
 	var status *connect.HttpStatusError
-	var refusal *sidecar.SidecarApiError
 	var netErr net.Error
 	switch {
 	case err == nil:
 		return nil
-	case errors.As(err, &status) && status.StatusCode == http.StatusForbidden, errors.As(err, &refusal) && refusal.Status == http.StatusForbidden:
+	case errors.As(err, &status) && status.StatusCode == http.StatusForbidden, sidecarServedForbidden(err):
 		return &sidecarReadError{state: SidecarReadNotAllowed, cause: err}
 	case errors.As(err, &netErr), errors.Is(err, context.DeadlineExceeded):
 		return &sidecarReadError{offline: true, cause: err}
@@ -190,7 +188,7 @@ func (self *sidecarStorageMoveServedSource) interval() time.Duration {
 	defer self.stateLock.Unlock()
 	if self.held != nil {
 		for _, migration := range self.held.migrations {
-			if migration.State != string(sidecar.SidecarMigrationDone) {
+			if migration.State != sidecarServedMoveDone {
 				return self.settings.MoveInterval
 			}
 		}
@@ -212,7 +210,7 @@ func (self *sidecarStorageMoveServedSource) refresh(ctx context.Context) error {
 // The device that holds the storage moves it, and the person goes there.
 func (self *sidecarStorageMoveServedSource) look(ctx context.Context) (*SidecarMigration, error) {
 	served, err := self.ask(ctx)
-	if err != nil || served.Log != sidecar.StorageServedLogDevices {
+	if err != nil || served.Log != sidecarServedLogDevices {
 		return nil, err
 	}
 	offer := newSidecarMigrationOffer()
@@ -226,10 +224,10 @@ func (self *sidecarStorageMoveServedSource) look(ctx context.Context) (*SidecarM
 }
 
 // What the person goes on without too, as the core takes it.
-func sidecarStorageLeaveOf(leave []*Id) []sidecar.Id {
-	repoIds := []sidecar.Id{}
+func sidecarStorageLeaveOf(leave []*Id) []sidecarServedId {
+	repoIds := []sidecarServedId{}
 	for _, repoId := range leave {
-		repoIds = append(repoIds, sidecar.Id(repoId.id))
+		repoIds = append(repoIds, sidecarServedId(repoId.id))
 	}
 	return repoIds
 }
@@ -238,9 +236,9 @@ func (self *sidecarStorageMoveServedSource) goOnWithout(ctx context.Context, mig
 	if self.without == nil {
 		return nil, errSidecarViewUnavailable
 	}
-	err := self.without(ctx, sidecar.Id(migration.MigrationId.id), sidecarStorageLeaveOf(leave)...)
-	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
-		return &SidecarResult{Code: refusal.Code, Message: refusal.Message, left: sidecarStorageLeftOf(err)}, nil
+	err := self.without(ctx, sidecarServedId(migration.MigrationId.id), sidecarStorageLeaveOf(leave)...)
+	if refused := sidecarServedRefusal(err); refused != nil {
+		return refused, nil
 	}
 	if err != nil {
 		return nil, err

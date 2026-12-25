@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
@@ -134,6 +135,9 @@ func sidecarPageAgentApprovalCardOf(request *sidecar.SidecarRequestItem, names m
 		card.tainted = render.Tainted
 		if request.Delivery != nil {
 			card.reviewRunId = card.runId
+			if delivery, err := json.Marshal(request.Delivery); err == nil {
+				card.review = newSidecarDeliveryCard(newSidecarJsonObject(delivery))
+			}
 		}
 	}
 	detail.addPage(sidecarPageApprovalPageOf(request), names, request.Refused != "")
