@@ -441,11 +441,14 @@ func (self *SidecarComputePlansViewController) start() {
 		self.refresh(false)
 	}
 	self.resume()
+	// a store's sheet over the app stops the screen, and its proof can come before
+	// the next start
+	for proofId, proof := range self.proofs {
+		self.report(proofId, proof)
+	}
 }
 
 func (self *SidecarComputePlansViewController) stop() {
-	// the app hands every proof over again at the next start
-	clear(self.proofs)
 	self.refreshAgain = false
 	// a read of the store answered to a screen that is gone is not used
 	self.store = nil
