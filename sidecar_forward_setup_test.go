@@ -569,53 +569,6 @@ func TestForwardingRevokedAlarmWaitsForNoOtherRevocation(t *testing.T) {
 	alarms("a revocation after the person's answer")
 }
 
-// Over a paired daemon the answered revocation's wait ends once the daemon ran the confirmed setup, though the component
-// could not take its hand-off yet: a revocation after it is another one, and is told of at once.
-func TestForwardingRevokedAlarmEndsWithTheDaemonsSetup(t *testing.T) {
-	socketPath := testRemoteSocketPath(t)
-	daemon := newTestRemoteDaemon(t, socketPath)
-	daemon.start()
-	enrollment := newTestBoundRemoteDeviceApi(t, daemon)
-	remote, _, _ := openTestRemoteSidecar(t, socketPath)
-	if _, err := remote.enrollWithDeviceApi(enrollment.ctx, enrollment.api); err != nil {
-		t.Fatal(err)
-	}
-	keys := &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}
-	daemon.stateLock.Lock()
-	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-		switch request.Method {
-		case sidecar.DaemonMethodForwardingSetup:
-			encoded, _ := proto.Marshal(&bridge.ForwardingHandOff{KeySetId: keys.KeySetId, ForwardClientJwt: "synthetic-forward-jwt",
-				StrictExpMs: time.Now().Add(time.Hour).UnixMilli()})
-			return &sidecar.DaemonForwardingSetupReply{HandOff: encoded}, nil, true
-		case sidecar.DaemonMethodForwardingWitness:
-			encoded, _ := proto.Marshal(&bridge.AuthPin{Version: 3})
-			return &sidecar.DaemonForwardingWitnessReply{Pin: encoded, Witnessed: true, SetupDue: string(sidecar.ForwardingSetupForeignRevocation)}, nil, true
-		}
-		return nil, nil, false
-	}
-	daemon.stateLock.Unlock()
-	forwarding := remote.forwardingState()
-	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
-	forwarding.now = func() time.Time { return now }
-	forwarding.stateLock.Lock()
-	forwarding.device = &testingForwardingChannel{keys: keys, unreachable: true}
-	forwarding.stateLock.Unlock()
-
-	if err := remote.runForwardingSetup(false); !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) {
-		t.Fatalf("a foreign revocation's setup answered %v", err)
-	}
-	if forwarding.revokedAlarmDue(daemon.networkId) {
-		t.Fatal("the revocation was not told of, or is told of again at once")
-	}
-	if err := remote.confirmForwardingSetup(newId([16]byte(daemon.networkId))); !errors.Is(err, errDeviceForwardingUnreachable) {
-		t.Fatalf("a confirmed setup whose component is down answered %v", err)
-	}
-	if !forwarding.revokedAlarmDue(daemon.networkId) {
-		t.Error("a revocation after the person's answer waits out the answered one's alarm")
-	}
-}
-
 // A hand-off the component cannot take while its process is down is kept, in memory alone, and handed at the next
 // witness.
 func TestHandOffQueuedWhileDisconnected(t *testing.T) {

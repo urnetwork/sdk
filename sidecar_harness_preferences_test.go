@@ -9,11 +9,32 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/urnetwork/sidecar"
 )
+
+// An in-memory transport. Pairing, sockets, providers and credentials are not needed.
+// It stands here because this file alone of those that use it is also built for phones.
+type tool1ControlProbe struct {
+	invoke func(ctx context.Context, method string, params any, confirmed bool, result any) error
+	stop   func()
+	closed sync.Once
+}
+
+func (self *tool1ControlProbe) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	return self.invoke(ctx, method, params, confirmed, result)
+}
+
+func (self *tool1ControlProbe) close() {
+	self.closed.Do(func() {
+		if self.stop != nil {
+			self.stop()
+		}
+	})
+}
 
 // A settings editor shares the original lifetime and vault. Confirming
 // one preference can never submit another field or launch work.
