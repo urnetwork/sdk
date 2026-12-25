@@ -393,6 +393,28 @@ func TestOlderGenerationEventDropped(t *testing.T) {
 	}
 }
 
+// The local core's count starts again for the device that follows a start over: its events reach the listeners from the
+// first, and one the sdk raises itself is of the generation now.
+func TestCoreEventsFollowAGenerationCountThatStartsAgain(t *testing.T) {
+	dispatch := newSidecarEventDispatch(t.Context(), defaultSidecarEventSettings())
+	defer dispatch.close()
+	listener := newTestRecordingListener()
+	dispatch.addListener(listener)
+	for _, generation := range []int64{3, 4, 0, 1} {
+		dispatch.offerCore(sidecar.SidecarEvent{Kind: sidecar.SidecarEventState, Generation: generation})
+	}
+	dispatch.offerOwn(sidecar.SidecarEvent{Kind: "own"})
+	dispatch.offerCore(sidecar.SidecarEvent{Kind: "done", Generation: 1})
+	listener.awaitKind(t, "done")
+	generations := []int64{}
+	for _, event := range listener.recorded() {
+		generations = append(generations, event.Generation)
+	}
+	if !slices.Equal(generations, []int64{3, 4, 0, 1, 1, 1}) {
+		t.Errorf("delivered generations %v", generations)
+	}
+}
+
 // A listener that panics loses only its own call: the next listener and the next event still arrive.
 func TestListenerPanicLosesOnlyItsCall(t *testing.T) {
 	dispatch := newSidecarEventDispatch(t.Context(), defaultSidecarEventSettings())
