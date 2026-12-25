@@ -2266,6 +2266,7 @@ urnet_sidecar_mail_inbox_flag <- SidecarMailInbox.Flag
 urnet_sidecar_mail_inbox_list <- SidecarMailInbox.List
 urnet_sidecar_mail_inbox_read <- SidecarMailInbox.Read
 urnet_sidecar_mail_inbox_report_spam <- SidecarMailInbox.ReportSpam
+urnet_sidecar_mail_inbox_save_attachment <- SidecarMailInbox.SaveAttachment
 urnet_sidecar_mail_inbox_search <- SidecarMailInbox.Search
 urnet_sidecar_mail_inbox_sends <- SidecarMailInbox.Sends
 urnet_sidecar_mail_inbox_set_spam_report_settings <- SidecarMailInbox.SetSpamReportSettings
