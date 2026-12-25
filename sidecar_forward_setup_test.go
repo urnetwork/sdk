@@ -28,9 +28,11 @@ type testingSetupCore struct {
 	confirmed int
 	setUpKeys []*bridge.ForwardingKeys
 	// what the next setups fail with, one each
-	setUpErrs  []error
-	witnessPin *bridge.AuthPin
-	fork       bool
+	setUpErrs []error
+	// how many of the next setups panic, before any of setUpErrs
+	setUpPanicCount int
+	witnessPin      *bridge.AuthPin
+	fork            bool
 	// the zones the network's names answer under, and who is told when they move
 	nameZones          []string
 	nameZonesCallbacks connect.CallbackList[func()]
@@ -90,6 +92,10 @@ func (self *testingSetupCore) SetUpForwarding(ctx context.Context, networkId sid
 	defer self.stateLock.Unlock()
 	if self.due == sidecar.ForwardingSetupForeignRevocation {
 		return nil, sidecar.ErrForwardingSetupNeedsConfirm
+	}
+	if 0 < self.setUpPanicCount {
+		self.setUpPanicCount -= 1
+		panic(errors.New("a synthetic panic"))
 	}
 	if 0 < len(self.setUpErrs) {
 		err := self.setUpErrs[0]
@@ -371,6 +377,39 @@ func TestSetupGoesAgainAfterAFailure(t *testing.T) {
 	defer core.stateLock.Unlock()
 	if len(core.setUpErrs) != 0 || len(core.setUpKeys) != 1 {
 		t.Errorf("%d failures were left and %d setups ran", len(core.setUpErrs), len(core.setUpKeys))
+	}
+}
+
+// A setup that panics is one that failed: the app goes on, and the setup goes again until the component has its keys.
+func TestSetupGoesAgainAfterAPanic(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNoneLive, witnessPin: &bridge.AuthPin{Version: 3},
+		setUpPanicCount: 2}
+	device := &testingAttachedForwardingDevice{
+		testingForwardingChannel: &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}},
+		handed:                   make(chan struct{}, 1),
+	}
+	local := testingCommunitySidecar(t, core, device)
+	settings := local.forwardingState().settings
+	settings.WitnessInterval, settings.RetryInterval = time.Hour, time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.runForwardingWitness(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	select {
+	case <-device.handed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the component never got its keys after two setups that panicked")
+	}
+	core.stateLock.Lock()
+	defer core.stateLock.Unlock()
+	if core.setUpPanicCount != 0 || len(core.setUpKeys) != 1 {
+		t.Errorf("%d panics were left and %d setups ran", core.setUpPanicCount, len(core.setUpKeys))
 	}
 }
 

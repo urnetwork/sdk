@@ -30,6 +30,8 @@ import (
 	"sync"
 	"syscall/js"
 
+	"github.com/urnetwork/connect"
+
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
@@ -130,16 +132,17 @@ func startPageStorageActs(network *pageNetwork) (pageComponent, error) {
 		return nil, errPageView
 	}
 	stagingName := network.networkId.String() + ".export"
+	settings := defaultPageStorageFolderSettings()
 	ctx, cancel := context.WithCancel(network.ctx)
 	self := &pageStorageActs{
-		core: network.local, settings: defaultPageStorageFolderSettings(), member: network.viewMember, waiting: network.awaitsStore,
+		core: network.local, settings: settings, member: network.viewMember, waiting: network.awaitsStore,
 		staging: func() (*opfsRoot, error) {
 			root, err := pageStorageFs().OpenStorageRoot(stagingName)
 			if err != nil {
 				return nil, err
 			}
 			staging := root.(*opfsRoot)
-			if err := clearPageStaging(staging); err != nil {
+			if err := clearPageStaging(staging, settings.ListPageCount); err != nil {
 				staging.Close()
 				return nil, err
 			}
@@ -147,14 +150,18 @@ func startPageStorageActs(network *pageNetwork) (pageComponent, error) {
 		},
 		ctx: ctx, cancel: cancel,
 	}
-	go func() {
+	go connect.HandleError(func() {
 		self.fileLock.Lock()
 		defer self.fileLock.Unlock()
+		if self.ctx.Err() != nil {
+			// closed first: the staging directory may be the next page's by now
+			return
+		}
 		// a browser without these files has staged none
 		if staging, err := self.staging(); err == nil {
 			staging.Close()
 		}
-	}()
+	})
 	return self, nil
 }
 
@@ -347,7 +354,7 @@ func (self *pageStorageActs) exportTo(ctx context.Context, into string, value js
 	defer port.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go func() {
+	go connect.HandleError(func() {
 		// the page's cancel, or this browser's end of the network
 		select {
 		case <-port.ended:
@@ -355,7 +362,7 @@ func (self *pageStorageActs) exportTo(ctx context.Context, into string, value js
 		case <-ctx.Done():
 		}
 		cancel()
-	}()
+	})
 	var folder sidecar.StorageFolder = &pagePortFolder{ctx: ctx, port: port, settings: self.settings}
 	finish := func() error { return nil }
 	if into == pageStorageIntoParts {

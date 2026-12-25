@@ -52,13 +52,24 @@ func TestPageNamesReposByTheNetworksLabel(t *testing.T) {
 		reads.Add(1)
 		return fmt.Sprintf(`{"network_id":%q,"label":"brave-heron-12"}`, networkId), true
 	})
+	landed := make(chan struct{}, 1)
+	remove := network.local.AddNameZonesCallback(func() {
+		select {
+		case landed <- struct{}{}:
+		default:
+		}
+	})
+	defer remove()
 	repoId := sidecar.NewId()
 	named := func() string {
 		return network.local.EvsRepoRemotes(nil, map[sidecar.Id]protocol.RepoKind{repoId: protocol.RepoKind_REPO_KIND_GENERAL})[repoId].Url
 	}
 	want := (&sidecar.GitRemoteUrl{Network: "brave-heron-12", RepoId: repoId}).String()
-	for deadline := time.Now().Add(20 * time.Second); named() != want; time.Sleep(20 * time.Millisecond) {
-		if deadline.Before(time.Now()) {
+	late := time.After(20 * time.Second)
+	for named() != want {
+		select {
+		case <-landed:
+		case <-late:
 			_, err := network.local.NetworkLabels()
 			t.Fatalf("the page names the repo %q after %d reads of the label (%v, %+v), want %q", named(), reads.Load(), err, network.local.Status(), want)
 		}

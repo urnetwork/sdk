@@ -1104,7 +1104,10 @@ func (self *SidecarEvs) follow() {
 	}
 	self.followOnce.Do(func() {
 		bound, _ := self.watchReplica()
-		go self.followReplica(bound)
+		// a panic ends the following alone, not the app
+		go connect.HandleError(func() {
+			self.followReplica(bound)
+		})
 	})
 }
 
