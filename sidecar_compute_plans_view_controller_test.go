@@ -42,6 +42,7 @@ type testComputePlansSource struct {
 	// T67's (sidecar_compute_plans_launch_test.go)
 	enclaveRows []sidecarComputeEnclave
 	machineRows []sidecarComputeMachine
+	machinesErr error
 	disclosed   bool
 	launchErr   error
 	launchRuns  bool

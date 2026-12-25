@@ -9047,10 +9047,14 @@ def bind(lib):
     lib.urnet_sidecar_templates_view_controller_set_every.restype = None
     lib.urnet_sidecar_templates_view_controller_set_hours.argtypes = [c_uint64, c_int64]
     lib.urnet_sidecar_templates_view_controller_set_hours.restype = None
+    lib.urnet_sidecar_templates_view_controller_set_library.argtypes = [c_uint64, c_char_p]
+    lib.urnet_sidecar_templates_view_controller_set_library.restype = None
     lib.urnet_sidecar_templates_view_controller_set_repository.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_templates_view_controller_set_repository.restype = None
     lib.urnet_sidecar_templates_view_controller_set_reviewer.argtypes = [c_uint64, c_int64, c_char_p, c_char_p]
     lib.urnet_sidecar_templates_view_controller_set_reviewer.restype = None
+    lib.urnet_sidecar_templates_view_controller_set_teach.argtypes = [c_uint64, c_bool]
+    lib.urnet_sidecar_templates_view_controller_set_teach.restype = None
     lib.urnet_sidecar_templates_view_controller_set_time.argtypes = [c_uint64, c_int64, c_int64]
     lib.urnet_sidecar_templates_view_controller_set_time.restype = None
     lib.urnet_sidecar_templates_view_controller_set_zone.argtypes = [c_uint64, c_char_p]

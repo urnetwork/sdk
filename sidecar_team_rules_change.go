@@ -290,6 +290,9 @@ type sidecarTeamRulesPlan struct {
 	effectCount int
 	warnings    []*sidecarTeamRulesPlanWarning
 	repoCount   int64
+	// the exact text of each rule that the edits add or change, once it is saved, by
+	// the edit's serial
+	texts map[int64]string
 }
 
 // A problem of the edit at a place among those sent, -1 for none of them.
@@ -370,6 +373,15 @@ func (self *sidecarTeamRulesChangeState) hard() bool {
 
 func (self *sidecarTeamRulesChangeState) canConfirm() bool {
 	return self.step == SidecarTeamRulesStepConfirm && (self.understood || !self.hard())
+}
+
+// What of the draft it puts into the policy: nothing for a change that comes from none.
+func (self *sidecarTeamRulesChangeState) saves() *sidecarTeamRulesSave {
+	save := &sidecarTeamRulesSave{}
+	if !self.draft.empty() {
+		save.edits, save.texts = self.draft.edits, self.plan.texts
+	}
+	return save
 }
 
 func (self *sidecarTeamRulesState) ownSessions() *SidecarTeamOwnSessions {
@@ -672,7 +684,7 @@ func (self *sidecarTeamRulesChanger[S]) confirm(id int64) {
 		err := saving.save(ctx, saving.plan.digest)
 		if err == nil {
 			// here, since a page that closed meanwhile hears nothing of it
-			self.drafts.saved(key, saving.draft)
+			self.drafts.saved(key, saving.saves())
 		}
 		return struct{}{}, err
 	}, func(_ struct{}, err error) {

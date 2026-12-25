@@ -233,7 +233,8 @@ type SidecarMailDomainPage struct {
 	CanFix bool `json:"can_fix"`
 	// the person may set up and change its mail
 	CanChange bool `json:"can_change"`
-	// they may in the app: a browser only shows a custom domain's mail
+	// they may in the app: a page that sends no request to the network only shows a
+	// custom domain's mail
 	InApp bool `json:"in_app"`
 
 	RecordList     *SidecarListWindow        `json:"record_list"`

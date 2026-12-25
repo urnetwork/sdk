@@ -4781,8 +4781,10 @@ public interface Raw extends Library {
   void urnet_sidecar_templates_view_controller_set_draft_model(long a0, long a1, String a2);
   void urnet_sidecar_templates_view_controller_set_every(long a0, String a1);
   void urnet_sidecar_templates_view_controller_set_hours(long a0, long a1);
+  void urnet_sidecar_templates_view_controller_set_library(long a0, String a1);
   void urnet_sidecar_templates_view_controller_set_repository(long a0, String a1);
   void urnet_sidecar_templates_view_controller_set_reviewer(long a0, long a1, String a2, String a3);
+  void urnet_sidecar_templates_view_controller_set_teach(long a0, byte a1);
   void urnet_sidecar_templates_view_controller_set_time(long a0, long a1, long a2);
   void urnet_sidecar_templates_view_controller_set_zone(long a0, String a1);
   void urnet_sidecar_templates_view_controller_start(long a0);

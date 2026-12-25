@@ -337,6 +337,9 @@ type SidecarComputeLaunch struct {
 	// first.
 	Search      string `json:"search"`
 	SellerCount int64  `json:"seller_count"`
+	// Why the shape has no seller at all, whatever the search: SidecarComputeReasonNoSellers
+	// or SidecarComputeReasonNoRoom, "" while it has one or none was read yet.
+	SellersReason string `json:"sellers_reason"`
 	// The prices of the clouds the person connected were not read, since the
 	// sheet opened by itself: say so in the place of their rows, with Refresh.
 	CloudsWait bool `json:"clouds_wait"`
@@ -689,6 +692,9 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 		shown.Layout = SidecarComputeLayoutMedium
 	}
 	offers := market.offers(shape, restart)
+	if len(offers) == 0 && launch.read.answered && !launch.machinesFailed {
+		shown.SellersReason = launch.sellersReason()
+	}
 	search := strings.ToLower(strings.TrimSpace(launch.search))
 	for i := range offers {
 		offer := &offers[i]
