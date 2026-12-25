@@ -2915,6 +2915,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_START_AGAIN "start_again"
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_STEP "step"
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_STOP "stop_managing"
+#define URNET_SIDECAR_MAIL_RECORDS_ACT_TURN_OFF "turn_off"
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_TURN_ON "turn_on"
 #define URNET_SIDECAR_MAIL_RECORD_CHECKING "checking"
 #define URNET_SIDECAR_MAIL_RECORD_DELIVERY "delivery"
@@ -4456,6 +4457,9 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEMPLATE_CHECK_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_TEMPLATE_COSTS_MORE "costs_more"
 #define URNET_SIDECAR_TEMPLATE_DRAFTS "drafts"
+#define URNET_SIDECAR_TEMPLATE_DRAFT_AGENTS "agents"
+#define URNET_SIDECAR_TEMPLATE_DRAFT_DESCRIPTION "description"
+#define URNET_SIDECAR_TEMPLATE_DRAFT_REPOSITORY "repository"
 #define URNET_SIDECAR_TEMPLATE_FILE_BASELINE "baseline"
 #define URNET_SIDECAR_TEMPLATE_FILE_BESIDE "beside"
 #define URNET_SIDECAR_TEMPLATE_FILE_KEPT "adopt"
@@ -4471,6 +4475,13 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEMPLATE_NO_MODEL "no_model"
 #define URNET_SIDECAR_TEMPLATE_NO_RUNNER "no_runner"
 #define URNET_SIDECAR_TEMPLATE_PROPOSAL_ONLY "proposal"
+#define URNET_SIDECAR_TEMPLATE_RARELY_OPENED "rarely_opened"
+#define URNET_SIDECAR_TEMPLATE_TEACH_DROPPED "dropped"
+#define URNET_SIDECAR_TEMPLATE_TEACH_HAS_SKILL "has_skill"
+#define URNET_SIDECAR_TEMPLATE_TEACH_MEASURED "measured"
+#define URNET_SIDECAR_TEMPLATE_TEACH_NOT_NEEDED "not_needed"
+#define URNET_SIDECAR_TEMPLATE_TEACH_NOT_USED "library_not_used"
+#define URNET_SIDECAR_TEMPLATE_TEACH_TOO_FEW "too_few_tasks"
 #define URNET_SIDECAR_TEMPLATE_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_TEMPLATE_UPDATE "update"
 #define URNET_SIDECAR_THREAD_ANSWER "answer"
@@ -9405,6 +9416,7 @@ void urnet_sidecar_mail_records_view_controller_start_again(uint64_t self, const
 void urnet_sidecar_mail_records_view_controller_stop(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_stop_managing(uint64_t self, const char* domain);
 void urnet_sidecar_mail_records_view_controller_turn_off_here(uint64_t self);
+void urnet_sidecar_mail_records_view_controller_turn_off_mail(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_turn_on_here(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_turn_on_mail(uint64_t self);
 
@@ -10930,8 +10942,10 @@ void urnet_sidecar_templates_view_controller_set_day(uint64_t self, const char* 
 void urnet_sidecar_templates_view_controller_set_draft_model(uint64_t self, int64_t review_version, const char* model);
 void urnet_sidecar_templates_view_controller_set_every(uint64_t self, const char* every);
 void urnet_sidecar_templates_view_controller_set_hours(uint64_t self, int64_t hours);
+void urnet_sidecar_templates_view_controller_set_library(uint64_t self, const char* library);
 void urnet_sidecar_templates_view_controller_set_repository(uint64_t self, const char* repository);
 void urnet_sidecar_templates_view_controller_set_reviewer(uint64_t self, int64_t review_version, const char* model, const char* quote);
+void urnet_sidecar_templates_view_controller_set_teach(uint64_t self, bool on);
 void urnet_sidecar_templates_view_controller_set_time(uint64_t self, int64_t hour, int64_t minute);
 void urnet_sidecar_templates_view_controller_set_zone(uint64_t self, const char* zone);
 void urnet_sidecar_templates_view_controller_start(uint64_t self);
@@ -17020,6 +17034,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   receiver: SidecarMailReceiver | null
  *   indexer: string
  *   indexer_ask: string
+ *   turned_off: boolean
+ *   starts_at_millis: number
  *   storage_full: boolean
  *   rules: SidecarMailRules | null
  *   create: SidecarAddressForm | null
@@ -20228,6 +20244,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   can_stop: boolean
  *   approval_id: string
  *   ends_at_millis: number
+ *   starts_at_millis: number
  *   address: string
  *   address_count: number
  *   receiver_name: string
@@ -20293,11 +20310,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   read: SidecarReadState | null
  *   mail_state: string
  *   can_turn_on: boolean
+ *   turned_off: boolean
+ *   can_turn_off: boolean
+ *   own_domains: StringList | null
  *   unfinished: SidecarMailUnfinished | null
  *   here_state: string
  *   can_turn_off_here: boolean
  *   can_turn_on_here: boolean
  *   others: string
+ *   starts_at_millis: number
  *   indexer: string
  *   receiver: SidecarMailReceiver | null
  *   checking: boolean
@@ -25667,6 +25688,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   when: SidecarProgramScheduleForm | null
  *   task: string
  *   can_draft: boolean
+ *   can_teach: boolean
  *   sha256: string
  */
 
@@ -25715,6 +25737,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* SidecarTemplateDraft (json):
+ *   kind_id: string
  *   for_agents: boolean
  *   model: string
  *   effect: SidecarTemplateEffect | null
@@ -25740,6 +25763,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   wording_spread: number
  *   margin: number
  *   minimum_points: number
+ *   clearer_description: boolean
  */
 
 /* SidecarTemplateFastTests (json):
@@ -25789,12 +25813,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   repository: string
  *   when: SidecarProgramScheduleForm | null
  *   draft_model: string
+ *   teach: boolean
+ *   library: string
+ *   needs_draft_model: boolean
  *   whole: boolean
  *   when_problem: string
  */
 
 /* SidecarTemplateList (json):
  *   = SidecarTemplate | null[]
+ */
+
+/* SidecarTemplateOpenings (json):
+ *   opened_count: number
+ *   known_count: number
+ *   not_known_count: number
+ *   rare: boolean
+ *   has_gain: boolean
+ *   gain_points: number
  */
 
 /* SidecarTemplatePlan (json):
@@ -25823,6 +25859,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   draft_model: string
  *   draft_label: string
  *   draft_nano_usd: number
+ *   teach: SidecarTemplateTeachPlan | null
  *   run_budget_nano_usd: number
  *   month_budget_nano_usd: number
  *   sha256: string
@@ -25845,6 +25882,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarTemplateReport (json):
  *   path: string
  *   sha256: string
+ *   skill: string
+ *   always_read: boolean
+ *   library: string
+ *   teach_state_id: string
+ *   drafted_from: StringList | null
+ *   skill_lines: SidecarDiffLineList | null
+ *   addition: SidecarTemplatePull | null
  *   effect: SidecarTemplateEffect | null
  *   scores: SidecarTemplateScoreList | null
  *   model: string
@@ -25854,6 +25898,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   total_run_count: number
  *   removal: SidecarTemplatePull | null
  *   drafts: SidecarTemplateDraftList | null
+ *   dropped_draft_count: number
  */
 
 /* SidecarTemplateResultsSnapshot (json):
@@ -25874,6 +25919,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   has_per_pass: boolean
  *   nano_usd_per_pass: number
  *   minutes_per_pass: number
+ *   openings: SidecarTemplateOpenings | null
  */
 
 /* SidecarTemplateScoreList (json):
@@ -25887,6 +25933,20 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarTemplateSlowTestList (json):
  *   = SidecarTemplateSlowTest | null[]
+ */
+
+/* SidecarTemplateTeachPlan (json):
+ *   library: string
+ *   skill_paths: StringList | null
+ *   mined_count: number
+ *   own_count: number
+ *   drafted_from_count: number
+ *   measured_on_count: number
+ *   needed_count: number
+ *   run_count: number
+ *   cost_nano_usd: number
+ *   asks_over_nano_usd: number
+ *   own_tasks_path: string
  */
 
 /* SidecarTemplatesSnapshot (json):

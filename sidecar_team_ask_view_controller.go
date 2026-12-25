@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 package sdk
 
@@ -293,26 +293,4 @@ func (self *SidecarTeamAskViewController) GetSnapshot() *SidecarTeamAskSnapshot 
 		}
 	}
 	return snapshot
-}
-
-// The invitation in text with its last part, which is not checked: what this
-// device takes a "#" to separate, a link may write as "%23". "" for text without.
-func sidecarTeamWholeInviteOf(text string) string {
-	bearer := sidecarTeamInviteOf(text)
-	if bearer == "" {
-		return ""
-	}
-	_, rest, _ := strings.Cut(text, bearer)
-	fragment, ok := strings.CutPrefix(rest, "#")
-	if !ok {
-		if fragment, ok = strings.CutPrefix(rest, "%23"); !ok {
-			return ""
-		}
-	}
-	if end := strings.IndexFunc(fragment, func(r rune) bool {
-		return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '-' || r == '_')
-	}); 0 <= end {
-		fragment = fragment[:end]
-	}
-	return bearer + "#" + fragment
 }

@@ -538,10 +538,11 @@ func (self *SidecarMemoryViewController) made(act *sidecarMemoryAct, now *sideca
 		if now != nil {
 			state.facts = now.facts()
 		}
+		if err != nil {
+			// with the act's end: a page that sees it end without a failure closes what was typed
+			state.failedAct, state.failedKey, state.failedReason = act.id, act.key, sidecarMemoryFailedReason(err)
+		}
 	})
-	if err != nil {
-		self.fail(act.id, act.key, sidecarMemoryFailedReason(err))
-	}
 	self.list.refresh(false)
 }
 

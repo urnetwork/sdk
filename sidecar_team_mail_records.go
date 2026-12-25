@@ -7,7 +7,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"slices"
 	"strings"
 )
@@ -19,6 +18,16 @@ type sidecarTeamMailChange struct {
 	ApplyUrl string               `json:"apply_url,omitempty"`
 	Provider string               `json:"provider,omitempty"`
 	Records  []*SidecarMailRecord `json:"records"`
+}
+
+func (self *sidecarTeamMailChange) mail() *sidecarMailDomainAnswer {
+	return &sidecarMailDomainAnswer{Domain: self.Domain, ApplyUrl: self.ApplyUrl, Provider: self.Provider, Records: self.Records}
+}
+
+func (self *sidecarTeamSettings) mailDomainLimits() *sidecarMailDomainLimits {
+	return &sidecarMailDomainLimits{
+		ProviderNameMaxBytes: self.MailDnsProviderNameMaxBytes, NameMaxBytes: self.MailPolicyNameMaxBytes, LabelMaxBytes: self.MailPolicyLabelMaxBytes,
+	}
 }
 
 // Select signed template groups, begin or end managed DMARC, review or approve
@@ -101,21 +110,7 @@ func (self *SidecarTeam) changeMailDomain(expectedId, requestJson string, person
 		if !current() {
 			return self.answer(&sidecarTeamMailChange{}, changed)
 		}
-		invalid := answer.Domain != request.Domain || (len(answer.Records) == 0) == (answer.ApplyUrl == "") ||
-			len(answer.Provider) > self.settings.MailDnsProviderNameMaxBytes || strings.ContainsAny(answer.Provider, "\r\n\t")
-		if answer.ApplyUrl != "" {
-			link, err := url.Parse(answer.ApplyUrl)
-			invalid = invalid || err != nil || request.Manage != nil || link.Scheme != "https" || link.Hostname() == "" ||
-				link.User != nil || link.Fragment != "" || !strings.HasSuffix(link.Path, "/v2/domainTemplates/providers/bringyour.com/services/mail/apply") ||
-				len(link.Query()["domain"]) != 1 || len(link.Query()["groupId"]) != 1 || len(link.Query()["sig"]) != 1 ||
-				link.Query().Get("domain") != request.Domain || link.Query().Get("groupId") != strings.Join(request.Groups, ",") || link.Query().Get("sig") == ""
-		}
-		for _, row := range answer.Records {
-			if row == nil || row.Replacement != "" || row.Want == "" || row.Type == "" || !strings.HasSuffix("."+row.Owner, "."+request.Domain+".") {
-				invalid = true
-			}
-		}
-		if invalid {
+		if !answer.mail().answers(request.Domain, request.Groups, self.settings.mailDomainLimits()) {
 			return self.answer(&sidecarTeamMailChange{}, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "Check this domain again."})
 		}
 		return self.answer(answer, nil)

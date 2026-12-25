@@ -91,9 +91,16 @@ const (
 	SidecarComputeReasonChooseSeller = "choose_seller"
 	// no seller has the shape at a price that agrees with itself
 	SidecarComputeReasonNoSellers = "no_sellers"
+	// this network keeps its settings and files on its own devices, so we rent it
+	// no cloud computer: one in the person's own cloud is what it can have
+	SidecarComputeReasonNoRoom = "no_room"
 	// the disclosure is not on the screen yet (DisclosureShown)
 	SidecarComputeReasonDisclosure = "disclosure"
 )
+
+// The listing's answer to a network that is rented no cloud computer of ours. It is
+// no failed read.
+var errSidecarComputeNoRoom = errors.New("compute: this network is rented no cloud computer")
 
 // The sellers shown before MoreSellers: what one page holds in T67's large
 // layout.
@@ -123,7 +130,9 @@ type sidecarComputeLaunchState struct {
 	machines     []sidecarComputeMachine
 	// the listing did not answer, which is not the same as no seller
 	machinesFailed bool
-	clouds         []sidecarComputeCloudOffer
+	// none is rented to this network
+	noRoom bool
+	clouds []sidecarComputeCloudOffer
 	// the person asked for clouds, and no read has answered since; and none was
 	// read, for want of that
 	cloudsAsked bool
@@ -354,7 +363,7 @@ func (self *sidecarComputePlansState) launchButton() sidecarComputeButton {
 	case launch.machinesFailed:
 		return retry
 	case len(self.launchMarket().offers(self.launchShape(), launch.restarting())) == 0:
-		return off(SidecarComputeActReview, SidecarComputeReasonNoSellers)
+		return off(SidecarComputeActReview, self.launch.sellersReason())
 	}
 	return off(SidecarComputeActReview, SidecarComputeReasonChooseSeller)
 }
@@ -405,6 +414,7 @@ type sidecarComputeMarketAnswer struct {
 	indexerShape   string
 	machines       []sidecarComputeMachine
 	machinesFailed bool
+	noRoom         bool
 	clouds         []sidecarComputeCloudOffer
 	cloudsWait     bool
 }
@@ -435,7 +445,8 @@ func (self *SidecarComputePlansViewController) readMarket(ctx context.Context, r
 		shapes = slices.Compact(shapes)
 	}
 	machines, err := self.source.machines(ctx)
-	market.machines, market.machinesFailed = machines, err != nil
+	market.noRoom = errors.Is(err, errSidecarComputeNoRoom)
+	market.machines, market.machinesFailed = machines, err != nil && !market.noRoom
 	market.cloudsWait = !compare
 	if compare {
 		for _, shape := range shapes {
@@ -509,10 +520,19 @@ func (self *SidecarComputePlansViewController) readEnclaves(asked bool) {
 	})
 }
 
+// Why no seller has the shape.
+func (self *sidecarComputeLaunchState) sellersReason() string {
+	if self.noRoom {
+		return SidecarComputeReasonNoRoom
+	}
+	return SidecarComputeReasonNoSellers
+}
+
 func (self *sidecarComputeLaunchState) setMarket(market sidecarComputeMarketAnswer) {
 	self.indexerShape = market.indexerShape
 	self.machines = market.machines
 	self.machinesFailed = market.machinesFailed
+	self.noRoom = market.noRoom
 	self.clouds = market.clouds
 	self.cloudsWait = market.cloudsWait
 }

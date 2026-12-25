@@ -3506,6 +3506,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_records_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_stop_managing, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_turn_off_here, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_mail_records_view_controller_turn_off_mail, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_turn_on_here, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_turn_on_mail, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_rules_view_controller_add_listener, [:uint64, :urnet_sidecar_mail_rules_cb, :pointer], :uint64, blocking: true
@@ -4779,8 +4780,10 @@ module URnetwork
       attach_function :urnet_sidecar_templates_view_controller_set_draft_model, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_every, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_hours, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_templates_view_controller_set_library, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_repository, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_reviewer, [:uint64, :int64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_templates_view_controller_set_teach, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_time, [:uint64, :int64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_zone, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_start, [:uint64], :void, blocking: true
