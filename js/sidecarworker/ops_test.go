@@ -225,6 +225,8 @@ func TestErrorsAnswerTheirCodeAlone(t *testing.T) {
 		{err: &sidecar.EvsError{Status: http.StatusNotFound}, code: CodeNotFound},
 		{err: &sidecar.EvsError{Status: http.StatusForbidden}, code: CodeRefused},
 		{err: &sidecar.EvsError{Status: http.StatusServiceUnavailable}, code: CodeUnavailable},
+		{err: &sidecar.EvsError{Status: http.StatusBadGateway, OutcomeUnknown: true}, code: CodeUnavailable},
+		{err: fmt.Errorf("a key: %w", sidecar.ErrGkmNoAnswer), code: CodeUnavailable},
 		{err: context.Canceled, code: CodeCancelled},
 		{err: errors.New("anything else /secret/path"), code: CodeFailed},
 	} {
