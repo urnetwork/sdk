@@ -235,6 +235,8 @@ func (testStorageNoEngine) Handler() http.Handler { return http.NotFoundHandler(
 // A phone starts while its own store stays closed, as after a restore that was cut. The parts that read the network's
 // data are there as soon as the store opens, in the same run of the app.
 func TestAPhoneWhoseStoreOpensLateReadsItWithoutARestart(t *testing.T) {
+	// as a phone's build links it with its engines
+	sidecar.LinkStorageService()
 	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
 	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
 	api := newTestStorageLimitsApi(networkId, childId, childToken, func() string { return "free" })
