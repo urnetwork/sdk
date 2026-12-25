@@ -502,7 +502,7 @@ func TestForwardingRevokedAlarmRepeatsAtDoublingWaits(t *testing.T) {
 	forwarding.now = func() time.Time { return now }
 	raisedAt := []time.Duration{}
 	for now.Before(start.Add(72 * time.Hour)) {
-		if forwarding.revokedAlarmDue() {
+		if forwarding.revokedAlarmDue(core.networkId) {
 			raisedAt = append(raisedAt, now.Sub(start))
 		}
 		now = now.Add(forwarding.settings.WitnessInterval)
@@ -522,9 +522,51 @@ func TestForwardingRevokedAlarmRepeatsAtDoublingWaits(t *testing.T) {
 	core.due = sidecar.ForwardingSetupNotDue
 	core.stateLock.Unlock()
 	local.sendForwardingWitness(t.Context())
-	if !forwarding.revokedAlarmDue() {
+	if !forwarding.revokedAlarmDue(core.networkId) {
 		t.Error("a later revocation waited out the earlier one's alarm")
 	}
+}
+
+// The alarm's waits are of one network's one revocation: an app that follows another network tells of the one there at
+// once, and so it does of a revocation that comes after the person's answer, though no witness came between the two.
+func TestForwardingRevokedAlarmWaitsForNoOtherRevocation(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupForeignRevocation}
+	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
+	local := testingSetupSidecar(t, core, channel)
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	local.forwardingState().now = func() time.Time { return now }
+	received := make(chan *SidecarEvent, 16)
+	local.AddEventListener(&testSidecarListener{events: received})
+	alarms := func(what string) {
+		t.Helper()
+		if err := local.runForwardingSetup(false); !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) {
+			t.Fatalf("%s: the setup answered %v", what, err)
+		}
+		timeout := time.After(testSidecarTimeout)
+		for {
+			select {
+			case event := <-received:
+				if event.BridgeAlarm == SidecarBridgeAlarmForwardingRevoked {
+					return
+				}
+			case <-timeout:
+				t.Fatalf("%s raised no alarm", what)
+			}
+		}
+	}
+	alarms("the first revocation")
+	core.networkId = sidecar.NewId()
+	alarms("a revocation in the network the app moved to")
+
+	confirm := newTestEvsCallback[*SidecarResult]()
+	local.ConfirmForwardingSetup(newId([16]byte(core.networkId)), confirm)
+	if result, err := confirm.await(t); err != nil || !result.Ok {
+		t.Fatalf("the confirmation answered %+v, %v", result, err)
+	}
+	core.stateLock.Lock()
+	core.due = sidecar.ForwardingSetupForeignRevocation
+	core.stateLock.Unlock()
+	alarms("a revocation after the person's answer")
 }
 
 // A hand-off the component cannot take while its process is down is kept, in memory alone, and handed at the next
