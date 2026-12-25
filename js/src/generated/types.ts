@@ -1735,6 +1735,7 @@ export interface SidecarPairing {
   peer_confirmed?: boolean;
   filing_pending?: boolean;
   not_filed?: boolean;
+  not_filed_by_peer?: boolean;
   receiver?: boolean;
   unpaired_by_peer?: boolean;
   hand_off_pending?: boolean;

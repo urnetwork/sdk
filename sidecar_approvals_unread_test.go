@@ -182,6 +182,32 @@ func TestPendingListenerDropsAnotherNetworksList(t *testing.T) {
 	backend.err = nil
 	backend.stateLock.Unlock()
 	listener.next(t, 1)
+
+	// a pairing as a list is handed on leaves that list the network's it was read of
+	backend.stateLock.Lock()
+	backend.afterRead = func() {
+		backend.of, backend.err = sidecarApprovalsReader{network: NewId().String()}, sidecar.ErrSidecarActNoAuthority
+	}
+	backend.stateLock.Unlock()
+	approvals.wakeListeners()
+	listener.next(t, 1)
+	approvals.wakeListeners()
+	listener.next(t, 0)
+
+	// and a device whose identity became known as it read is told from the one that logs in after it
+	first := backend.of.network
+	backend.stateLock.Lock()
+	backend.err = nil
+	backend.midRead = func() {
+		backend.of.sidecarId, backend.midRead = NewId().String(), nil
+	}
+	backend.stateLock.Unlock()
+	listener.next(t, 1)
+	backend.stateLock.Lock()
+	backend.of, backend.err = sidecarApprovalsReader{network: first, sidecarId: NewId().String()}, sidecar.ErrSidecarActNoAuthority
+	backend.stateLock.Unlock()
+	approvals.wakeListeners()
+	listener.next(t, 0)
 }
 
 // An app whose daemon ur paired follows the network of the daemon's status, and its approvals with it.
