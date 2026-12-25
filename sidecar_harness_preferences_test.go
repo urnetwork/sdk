@@ -8,7 +8,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -135,6 +137,43 @@ func TestSidecarHarnessPreferencesLeaveTheSharedSession(t *testing.T) {
 		release <- struct{}{}
 		if err := <-saved; err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A daemon that ends in the middle of a person's save reads offline, as it does for every other call, its refusal is its
+// own words, and one that answers nothing ends the save at the wait it may take and one call's bound.
+func TestSidecarHarnessPreferencesSaveEnds(t *testing.T) {
+	refusal := &sidecarControlError{Code: -32000, Message: "a synthetic refusal"}
+	cut := errors.New("synthetic: the session ended")
+	for _, row := range []struct {
+		answer  error
+		offline bool
+	}{{answer: cut, offline: true}, {answer: refusal}} {
+		bounds := []time.Duration{}
+		remote := newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+			return &tool1ControlProbe{invoke: func(ctx context.Context, method string, _ any, confirmed bool, result any) error {
+				end, bounded := ctx.Deadline()
+				if !bounded {
+					t.Errorf("%s has no bound", method)
+				}
+				bounds = append(bounds, time.Until(end))
+				return row.answer
+			}}, nil
+		}, defaultSidecarRemoteSettings(), nil, nil)
+		defer remote.close()
+		core := &Sidecar{ctx: t.Context(), remote: remote}
+		longest := sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout + defaultSidecarRemoteSettings().CallTimeout
+		for _, err := range []error{
+			core.HarnessPreferences().SetInstructions(sidecar.NewId().String(), "brief", "concise", true),
+			core.AutoApprovals().SetSettings(`{"mode":"ask"}`),
+		} {
+			if !errors.Is(err, row.answer) || errors.Is(err, errSidecarRemoteOffline) != row.offline {
+				t.Errorf("a save that ends with %v: %v", row.answer, err)
+			}
+		}
+		if len(bounds) != 2 || slices.Max(bounds) > longest || slices.Min(bounds) <= sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout {
+			t.Errorf("the saves are bounded by %v, not %s", bounds, longest)
 		}
 	}
 }

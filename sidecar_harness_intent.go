@@ -66,10 +66,23 @@ func (self *SidecarHarness) SetInstructions(vault string, before string, text st
 	})
 }
 
-// Sends a confirmed edit of the preferences to the paired daemon, which waits up to 20 s for a network's config that is
-// moving on. It takes a session of its own, so the app's other calls go on meanwhile on the shared one.
+// Sends a confirmed edit of the preferences to the paired daemon.
 func (self *SidecarHarness) setPreferences(request *sidecar.HarnessInstructionsSetParams) error {
-	return sidecarCallApart(self.ctx(), self.remote(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+	return sidecarSaveApart(self.ctx(), self.remote(), sidecar.HarnessDaemonMethodInstructionsSet, request)
+}
+
+// Sends a confirmed edit of the member's harness config to the paired daemon, which waits up to
+// ModelsKeySettings.ConfigWriteMovedTimeout for a network's config that is moving on. It takes a session of its own, so
+// the app's other calls go on meanwhile on the shared one, and is bounded by that wait and CallTimeout together: a
+// daemon that answers nothing holds the person's save no longer.
+func sidecarSaveApart(ctx context.Context, remote sidecarBackend, method string, params any) error {
+	callTimeout := defaultSidecarRemoteSettings().CallTimeout
+	if backend, ok := remote.(*sidecarRemoteBackend); ok {
+		callTimeout = backend.settings.CallTimeout
+	}
+	saveCtx, cancel := context.WithTimeout(ctx, sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout+callTimeout)
+	defer cancel()
+	return sidecarCallApart(saveCtx, remote, method, params, true, &json.RawMessage{})
 }
 
 // A question belongs to an exact run, even when an agent name is reused.
