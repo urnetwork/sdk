@@ -156,16 +156,17 @@ func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urMemberRoleParams":    {`json:"member_id"`, `json:"role"`},
+		"urMemberRoleParams":    {`json:"network,omitempty"`, `json:"member_id"`, `json:"role"`},
 		"urMemberRolePlanReply": {`json:"member_id"`, `json:"role"`, `json:"new_role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"admin_count"`, `json:"admin_threshold"`},
 		"urMemberRoleMove":      {`json:"member_id"`, `json:"role"`, `json:"new_role,omitempty"`},
 		"urMemberProposalReply": {
 			`json:"proposal_id"`, `json:"moves"`, `json:"admin_count"`, `json:"admin_threshold"`, `json:"signed_by"`, `json:"signatures"`,
 			`json:"windowed,omitempty"`, `json:"proposed_at"`, `json:"not_after_ms"`, `json:"may_sign,omitempty"`, `json:"presence,omitempty"`, `json:"inboxes,omitempty"`, `json:"effect"`,
 		},
-		"urMemberProposalsReply": {`json:"proposals"`},
-		"urMemberCosignParams":   {`json:"proposal_id"`, `json:"effect"`},
-		"urMemberCosignReply":    {`json:"entry_version,omitempty"`, `json:"pending,omitempty"`, `json:"completes,omitempty"`},
+		"urMemberProposalsParams": {`json:"network,omitempty"`},
+		"urMemberProposalsReply":  {`json:"proposals"`},
+		"urMemberCosignParams":    {`json:"network,omitempty"`, `json:"proposal_id"`, `json:"effect"`},
+		"urMemberCosignReply":     {`json:"entry_version,omitempty"`, `json:"pending,omitempty"`, `json:"completes,omitempty"`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(cli[declaration], field) {

@@ -9,10 +9,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // ur daemon as a policy's person asks it: a plan without its emails' members answers which it needs.
@@ -132,7 +134,7 @@ func TestSidecarTeamPolicyIsTheDaemonsAnswer(t *testing.T) {
 }
 
 // ur daemon may host several networks and refuses a call that names none of them, so each of the Team page's calls for
-// its policy and its own roles names the network this Sidecar follows, whatever the app's own JSON said.
+// its policy, its own roles and its people names the network this Sidecar follows, whatever the app's own JSON said.
 func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	methods := map[string]any{
@@ -140,11 +142,21 @@ func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 		sidecarControlMethodAclPushPlan:    &sidecar.AclPolicyPlanAnswer{Digest: digest, Tests: &sidecar.AclPolicyTestAnswer{}},
 		sidecarControlMethodAclPush:        &sidecar.AclPolicySaveAnswer{EntryVersion: 12},
 		sidecarControlMethodAdminRolesList: &sidecar.TeamRolesAnswer{},
-		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest},
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest, Rules: &sidecar.AclSavePreviewAnswer{}},
 		sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 13},
+
+		sidecarControlMethodAdminMemberPlan:       map[string]any{"member_id": teamTestOtherMemberId, "role": "member", "signatures": 1},
+		sidecarControlMethodAdminMemberAct:        map[string]any{"entry_version": 14},
+		sidecarControlMethodAdminMemberInviteLink: map[string]any{"link": "https://team-test.example/join"},
+		sidecarControlMethodAdminMemberRolePlan:   map[string]any{"member_id": teamTestOtherMemberId, "role": "member", "new_role": "admin"},
+		sidecarControlMethodAdminMemberRole:       map[string]any{"entry_version": 15},
+		sidecarControlMethodAdminMemberProposals:  map[string]any{"proposals": []map[string]any{}},
+		sidecarControlMethodAdminMemberCosign:     map[string]any{"entry_version": 16},
+		sidecarControlMethodAdminDelegationRevoke: map[string]any{},
 	}
 	daemon := &testTeamPairedDaemon{testAuthFeaturesDaemon: &testAuthFeaturesDaemon{replies: methods}}
-	team := newTestTeam(t, &sidecarTeamRemoteCore{remote: daemon})
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	team := newTestTeam(t, core)
 	answerOf := teamTestAnswerOf(t)
 	policy := `{"source":"{\"grants\":[{\"src\":[\"autogroup:member\"],\"dst\":[\"*\"],\"allow\":[\"dial\"]}]}","digest":"` + digest + `","network":"another"}`
 	role := `{"name":"contractors","new":true,"digest":"` + digest + `","network":"another"}`
@@ -154,6 +166,45 @@ func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 	} {
 		if answer["ok"] != true {
 			t.Errorf("%s: %v", name, answer)
+		}
+	}
+	memberId := teamTestSidecarId(t, teamTestOtherMemberId)
+	for name, call := range map[string]func() error{
+		"planMemberRevoke": func() error {
+			_, err := core.planMemberRevoke(t.Context(), memberId)
+			return err
+		},
+		"signMemberRevoke": func() error {
+			_, err := core.signMemberRevoke(t.Context(), memberId, false)
+			return err
+		},
+		"inviteLink": func() error {
+			_, err := core.inviteLink(t.Context(), &sidecar.MemberInviteIssue{Bearer: "synthetic-bearer", ExpireTime: time.UnixMilli(1_900_000_000_000)}, "member")
+			return err
+		},
+		"planMemberRole": func() error {
+			_, err := core.planMemberRole(t.Context(), memberId, bridge.MemberRole_MEMBER_ROLE_ADMIN)
+			return err
+		},
+		"changeMemberRole": func() error {
+			_, err := core.changeMemberRole(t.Context(), memberId, bridge.MemberRole_MEMBER_ROLE_ADMIN, false)
+			return err
+		},
+		"memberProposals": func() error {
+			_, err := core.memberProposals(t.Context())
+			return err
+		},
+		"cosignMemberProposal": func() error {
+			_, err := core.cosignMemberProposal(t.Context(), strings.Repeat("0c", 32), "synthetic-effect")
+			return err
+		},
+		"endPreApproval": func() error {
+			_, err := core.endPreApproval(t.Context(), teamTestDelegationId(1))
+			return err
+		},
+	} {
+		if err := call(); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 	called := map[string]bool{}
