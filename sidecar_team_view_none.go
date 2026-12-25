@@ -139,6 +139,26 @@ func (self *sidecarTeamNoSource) saveOwnSessions(ctx context.Context, on bool, d
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) planRole(ctx context.Context, asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) oneOwner(ctx context.Context) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) signChange(ctx context.Context, proposal *sidecarTeamAccessProposal, addresses map[string]string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) waitingChanges(ctx context.Context) (int64, error) {
+	return 0, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

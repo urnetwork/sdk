@@ -152,6 +152,7 @@ func (self *sidecarTeamCoreSource) access(ctx context.Context) (*sidecarTeamAcce
 	for id, email := range names {
 		access.emails[connect.Id(id).String()] = email
 	}
+	self.nameSigned(ctx, access)
 	return access, nil
 }
 
@@ -321,7 +322,7 @@ func sidecarTeamAccessIdOf(id *sidecar.Id) string {
 func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 	access := &sidecarTeamAccess{
 		stateNumber: read.N, timeMillis: read.TimeMs, hasDocument: read.HasDocument, emails: map[string]string{},
-		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), ownSessions: read.OwnSessions,
+		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), oneOwner: read.OneOwner, ownSessions: read.OwnSessions,
 	}
 	ruleIds := map[string]bool{}
 	// a role's rules by their places in the answer
@@ -388,6 +389,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			counted: int64(proposal.Counted), needed: int64(proposal.Needed), signed: proposal.Signed, maySign: proposal.MaySign,
 			memberId: sidecarTeamAccessIdOf(proposal.MemberId), deviceId: sidecarTeamAccessIdOf(proposal.SidecarId), role: proposal.Role,
 			tags: proposal.Tags, compromised: proposal.Compromised, neededBefore: int64(proposal.NeededBefore), neededAfter: int64(proposal.NeededAfter),
+			completes: proposal.Completes, needsOwner: proposal.NeedsOwner, superseded: proposal.Superseded, locking: proposal.Locking, digest: proposal.Digest,
 		}
 		for _, signer := range proposal.Signers {
 			if signer != nil {

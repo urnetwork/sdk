@@ -69,6 +69,16 @@ type sidecarTeamError struct {
 	message string
 	// how long to wait, for SidecarTeamErrorLimited
 	retryAfterMillis int64
+	// a SidecarPresenceKey* value, for SidecarTeamErrorPresence
+	presenceId string
+}
+
+// Why the person's unlock did not work, "" for another refusal.
+func (self *sidecarTeamError) presence() string {
+	if self == nil {
+		return ""
+	}
+	return self.presenceId
 }
 
 func (self *sidecarTeamError) Error() string {
@@ -431,6 +441,8 @@ type sidecarTeamOverviewSource interface {
 	setOwnKeys(ctx context.Context, allowed bool) error
 	// Tells that the rules changed, until the answer closes.
 	listenOwnKeys(changed func()) Sub
+	// How many changes of the admins wait for the person's signature on this device.
+	waitingChanges(ctx context.Context) (int64, error)
 	// Deletes target. The server checks the role, the name and the membership
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error

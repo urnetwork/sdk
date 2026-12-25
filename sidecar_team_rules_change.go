@@ -117,6 +117,7 @@ type sidecarTeamRulesWriter interface {
 	planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error)
 	// saves the plan that digest names, and nothing else
 	saveOwnSessions(ctx context.Context, on bool, digest string) error
+	sidecarTeamSigner
 }
 
 // A change in the page's state. Immutable.
