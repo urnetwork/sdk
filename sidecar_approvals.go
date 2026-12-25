@@ -998,7 +998,11 @@ func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected [
 			if err == nil && decision == SidecarDecisionRevoke && item.source == sidecarApprovalSourceAuthority && item.SidecarId != nil {
 				// an AdminSet member's device is revoked once others signed too
 				return self.waitsResult(ctx, value, func(waiting *SidecarApprovalItem) bool {
-					return waiting.SidecarId != nil && waiting.SidecarId.id == item.SidecarId.id
+					return waiting.SidecarId != nil && waiting.SidecarId.id == item.SidecarId.id &&
+						// one that waited before this answer is another act about the device, as an earlier revocation of it
+						!slices.ContainsFunc(items, func(before *SidecarApprovalItem) bool {
+							return before.Kind == SidecarApprovalKindProposal && bytes.Equal(before.ProposalId, waiting.ProposalId)
+						})
 				})
 			}
 			result := sidecarApprovalsResultOf(value, err)
