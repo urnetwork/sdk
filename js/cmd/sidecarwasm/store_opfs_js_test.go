@@ -181,7 +181,7 @@ func TestOpfsRemovesAStore(t *testing.T) {
 		roots(mine, "network-2")
 	}
 	roots(others, "network")
-	for _, name := range []string{"", ".", "..", "a/b", "network-2" + opfsOpenSuffix} {
+	for _, name := range []string{"", ".", "..", "a/b", "network-2.open"} {
 		if err := mine.RemoveStorageRoot(name); err == nil {
 			t.Errorf("%q was removed", name)
 		}
