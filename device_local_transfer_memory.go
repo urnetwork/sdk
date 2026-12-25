@@ -249,10 +249,18 @@ func (self *deviceLocalTransferMemory) configureProviderHeadRecovery(settings *c
 const deviceLocalProviderIdleTransferByteCount ByteCount = (256 + 384) * 1024
 
 func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, memory *deviceLocalTransferMemory, mobile bool) {
-	_, clientShare, _, _ := deviceMemoryShares(settings)
+	_, clientShare, _, providerShare := deviceMemoryShares(settings)
 	var parent *connect.TransferMemoryBudget
 	if memory != nil {
 		parent = memory.client
+	}
+	receiveParent := parent
+	if receiveParent == nil && 0 < clientShare {
+		// A device with a target and without the low-memory hierarchy counts
+		// what it receives in one tree too. A message is then paid once, from
+		// its decode on, and waits for its connection under the device's
+		// shared budget instead of connect's fixed limit for each connection.
+		receiveParent = connect.NewTransferMemoryBudget(clientShare + providerShare)
 	}
 	client := &settings.ClientSettings
 	if 0 < settings.SendSequenceMemoryByteCount {
@@ -263,10 +271,17 @@ func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, 
 	configuredH1Count := client.ReceiveBufferSettings.H1SequenceBufferSize
 	client.SendBufferSettings.ResendQueueBudget, client.ReceiveBufferSettings.ReceiveQueueBudget =
 		deviceLocalTransferBudgets(client.SendBufferSettings, clientShare, parent)
+	if receiveParent != parent {
+		client.ReceiveBufferSettings.ReceiveQueueBudget = parentDeviceLocalTransferBudget(
+			client.ReceiveBufferSettings.ReceiveQueueBudget, receiveParent,
+		)
+	}
 	// The provider settings deliberately copy this same Pack pointer. The
 	// shared handoff is one client-group owner, never a second provider pool.
+	// A provider with a receive pool outside this tree drops it
+	// (configureDeviceLocalProviderMemory).
 	client.ReceiveBufferSettings.PackQueueBudget = parentDeviceLocalTransferBudget(
-		mobilePackQueueBudgetForPlatform(settings.MemoryTargetByteCount, clientShare, mobile), parent,
+		packQueueBudgetForTarget(settings.MemoryTargetByteCount, clientShare), receiveParent,
 	)
 	applyMobileLowMemoryClientSettingsForPlatform(client, settings.MemoryTargetByteCount, mobile)
 	// the provider's client settings are cloned from these
