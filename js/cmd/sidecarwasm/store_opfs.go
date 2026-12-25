@@ -345,13 +345,18 @@ func opfsByteCount(value js.Value) int64 {
 
 // An access handle on file, waiting out a Worker that is ending and still has it.
 func (self *opfsRoot) openHandle(file js.Value) (js.Value, error) {
-	deadline := time.Now().Add(self.opfs.settings.HeldTimeout)
+	return self.opfs.whileHeld(func() (js.Value, error) { return awaitBrowser(file, "createSyncAccessHandle") })
+}
+
+// What call answers once the browser no longer refuses it for a file that another Worker has, or at HeldTimeout.
+func (self *opfsFs) whileHeld(call func() (js.Value, error)) (js.Value, error) {
+	deadline := time.Now().Add(self.settings.HeldTimeout)
 	for {
-		handle, err := awaitBrowser(file, "createSyncAccessHandle")
+		value, err := call()
 		if !isBrowserError(err, "NoModificationAllowedError") || !time.Now().Before(deadline) {
-			return handle, err
+			return value, err
 		}
-		time.Sleep(self.opfs.settings.HeldRetryInterval)
+		time.Sleep(self.settings.HeldRetryInterval)
 	}
 }
 

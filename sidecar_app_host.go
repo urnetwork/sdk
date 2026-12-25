@@ -67,7 +67,9 @@ const (
 	SidecarAppHostSetUp = "set_up"
 	// the network runs, and another device, or the person's recovery code, has to let this one in:
 	// OpenWaitingViewController's page. ReasonId is who can, a SidecarWaitingBy* value, "" while that isn't known, and
-	// SidecarWaitingRemoved for a device that was let in and removed before it was used
+	// SidecarWaitingRemoved for a device that was let in and removed before it was used. With SidecarWaitingRestore and
+	// SidecarWaitingRestoreWords this device is restoring its storage from an export, or waits after that, and the page is
+	// OpenStorageRestoreViewController's
 	SidecarAppHostWaiting = "waiting"
 	// it can't run here: ReasonId
 	SidecarAppHostUnavailable = "unavailable"
@@ -284,6 +286,8 @@ type sidecarAppCore struct {
 	// value, or SidecarWaitingRemoved
 	waiting   bool
 	waitingBy string
+	// a restore from an export has begun here and isn't over: SidecarWaitingRestore or SidecarWaitingRestoreWords
+	restore string
 	// it was set up and never let in, as far as it can tell, and read nothing of its network's log yet
 	logUnread bool
 	// it is sending a mail outside the network now (MailClient.OutsideSending)
@@ -331,6 +335,7 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
+	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
 
@@ -351,9 +356,13 @@ type sidecarAppRole interface {
 	busy() bool
 	// is making an enclave that its end would lose
 	losesEnclave() bool
+	// is itself sending a mail that its end would stop until the next start
+	stopsMail() bool
 	// reads the network's log now
 	askLog()
 	setForeground(on bool)
+	// frees the memory of the AI models on this device that no run uses now
+	freeModels()
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -961,9 +970,13 @@ func (self *SidecarAppHost) CheckClock() {
 	})
 }
 
-// The phone is short of memory: a paused Sidecar closes now.
+// The device is short of memory: an AI model on it that no run uses is let go, and a paused Sidecar closes now. The next run
+// loads its model again. A Mac's app tells this too, and its Sidecar stays open.
 func (self *SidecarAppHost) LowMemory() {
 	self.update(func() {
+		if session := self.session; session != nil && session.role != nil {
+			self.step(session.role.freeModels)
+		}
 		if !self.foreground {
 			self.pauseEnded, self.memoryShort = true, true
 		}
@@ -983,6 +996,12 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// The engine that runs the person's local models in the app (NewSidecarLocalEngine), nil for none. Set as the app starts,
+// so each Sidecar the host opens has it before a run can ask for it.
+func (self *SidecarAppHost) SetLocalInferenceHost(localEngine SidecarLocalInferenceHost) {
+	self.serve(func(services *sidecarAppServices) { services.localEngine = localEngine })
 }
 
 // What has the system ask the person for this Mac's own unlock and its approval key, nil for none (SidecarPersonUnlock). A
@@ -1048,6 +1067,12 @@ func (self *SidecarAppHost) IsBusy() bool {
 // quits (owner decision 1260). Anything else goes on, or says that it stopped, at the next start.
 func (self *SidecarAppHost) QuitLosesEnclave() bool {
 	return self.askRole(sidecarAppRole.losesEnclave)
+}
+
+// Whether quitting the app now stops a mail that this computer itself is sending: it then waits until the app runs
+// again. A Mac app says so in the question before it quits (owner decision 1319).
+func (self *SidecarAppHost) QuitStopsMail() bool {
+	return self.askRole(sidecarAppRole.stopsMail)
 }
 
 // Asks the open Sidecar, with no lock held; false for none.
@@ -1759,6 +1784,9 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 	case session.core.stateId == SidecarAppHostRevoked && session.core.waiting:
 		return SidecarAppHostWaiting, session.core.waitingBy, ""
 	case session.core.stateId != SidecarAppHostOffline && session.core.stateId != SidecarAppHostOnline:
+	case session.core.restore != "":
+		// also once it is let in, which its storage doesn't open by
+		return SidecarAppHostWaiting, session.core.restore, ""
 	case start == SidecarNetworkStartAbsent:
 		return SidecarAppHostSetUp, "", ""
 	case start == SidecarNetworkStartAsked:

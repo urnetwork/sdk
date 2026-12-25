@@ -12,6 +12,7 @@ import (
 	"slices"
 	"syscall/js"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -25,6 +26,8 @@ type testStoredPerson struct {
 	memberId  sidecar.Id
 	worker    *pageWorker
 	stores    *opfsFs
+	// the closed store's name among them, the network's own
+	store string
 }
 
 func newTestStoredPerson(t *testing.T) *testStoredPerson {
@@ -34,7 +37,8 @@ func newTestStoredPerson(t *testing.T) *testStoredPerson {
 	installTestPageBindApi(t)
 	self := &testStoredPerson{t: t, control: control, prefix: testDatabaseNamePrefix(t), networkId: sidecar.NewId(), memberId: sidecar.NewId()}
 	self.stores = newOpfsFs(sidecar.SidecarInstanceForMember(self.networkId, self.memberId), defaultOpfsSettings())
-	backend, err := sidecar.OpenStorageBackend(self.stores, "network", nil, nil)
+	self.store = sidecar.StorageStoreDirectoryName(self.networkId, nil)
+	backend, err := sidecar.OpenStorageBackend(self.stores, self.store, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +67,7 @@ func (self *testStoredPerson) keeps(both bool) {
 		self.t.Fatal(err)
 	}
 	database := self.control.Get("databases").Call("has", indexedDbMemberName(self.prefix, self.networkId, self.memberId)).Bool()
-	if database != both || slices.Contains(names, "network") != both {
+	if database != both || slices.Contains(names, self.store) != both {
 		self.t.Fatalf("the keys are there: %t, the stores %q; want both %t", database, names, both)
 	}
 }
@@ -94,8 +98,14 @@ func TestRemoveRefusesStorageThatMayNotGo(t *testing.T) {
 		}
 		person.keeps(true)
 	}
-	// another device joined between the question and the sign-out: no mark stays for the next start to act on
+	// another device joined between the question and the sign-out: no mark stands for the next start to act on, not even
+	// while the core judges the storage again
 	signOut.storage, signOut.err = &sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageOwn}, sidecar.ErrSidecarLogoutStorageShared
+	signOut.during = func() {
+		if marked, err := person.worker.current().database.get(indexedDbKeysStore, pageRemovingKey); err != nil || !marked.IsUndefined() {
+			t.Errorf("marked before the core's answer: %v, %v", marked, err)
+		}
+	}
 	if view, err := person.worker.remove(t.Context(), true); err != nil || view.Storage == nil || signOut.count != 1 {
 		t.Fatalf("refused by the sign-out: %+v, %v", view, err)
 	}
@@ -124,6 +134,59 @@ func TestRemoveTakesOwnStorageWithTheKeys(t *testing.T) {
 	}
 }
 
+// ur.io staged without its member pages, and a store from before: this page Worker opens no store, so nobody here can say
+// whose it is. The removal says so and takes nothing, with the person's yes too. The core judges, not a made-up answer.
+func TestRemoveSeesAStoreItCannotOpen(t *testing.T) {
+	person := newTestStoredPerson(t)
+	network := person.worker.current()
+	if network.memberDevice {
+		t.Fatal("this Worker is a member device's")
+	}
+	for _, deleteStorage := range []bool{false, true} {
+		view, err := person.worker.remove(t.Context(), deleteStorage)
+		if err != nil || view.Storage == nil || view.Storage.State != string(sidecar.SidecarLogoutStorageUnknown) {
+			t.Fatalf("with yes %t: %+v, %v", deleteStorage, view, err)
+		}
+		if person.worker.current() != network {
+			t.Fatal("the sidecar was closed")
+		}
+		person.keeps(true)
+	}
+	// no store, and nothing to ask about
+	if err := person.stores.RemoveStorageRoot(person.store); err != nil {
+		t.Fatal(err)
+	}
+	if view, err := person.worker.remove(t.Context(), false); err != nil || view.Storage != nil {
+		t.Fatalf("without a store: %+v, %v", view, err)
+	}
+	person.keeps(false)
+}
+
+// The browser takes the files of a Worker that ended back a moment after its lock, so the start after it waits for them.
+func TestRemoveWaitsForTheWorkerThatEnded(t *testing.T) {
+	person := newTestStoredPerson(t)
+	if err := person.worker.current().database.put(indexedDbKeysStore, pageRemovingKey, js.ValueOf(true)); err != nil {
+		t.Fatal(err)
+	}
+	person.worker.close(t.Context())
+	disk := testFakeOpfs(t)
+	path := "store/" + person.stores.instance + "/" + person.store + "/format"
+	disk.Call("hold", path)
+	const wait = 200 * time.Millisecond
+	began := time.Now()
+	time.AfterFunc(wait, func() { disk.Call("release", path) })
+	person.open()
+	if waited := time.Since(began); waited < wait {
+		t.Fatalf("it opened after %s, with the file still held", waited)
+	}
+	if networks := person.worker.current().instance.Networks(); len(networks) != 0 {
+		t.Fatalf("it came back with %+v", networks)
+	}
+	if names, err := person.stores.StorageRoots(); err != nil || slices.Contains(names, person.store) {
+		t.Fatalf("the storage stayed: %q, %v", names, err)
+	}
+}
+
 // The page went away in the middle: the next start finishes, before it opens anything, and begins as a new browser.
 func TestRemoveIsFinishedByTheNextStart(t *testing.T) {
 	person := newTestStoredPerson(t)
@@ -136,7 +199,7 @@ func TestRemoveIsFinishedByTheNextStart(t *testing.T) {
 	if networks := person.worker.current().instance.Networks(); len(networks) != 0 {
 		t.Fatalf("it came back with %+v", networks)
 	}
-	if names, err := person.stores.StorageRoots(); err != nil || slices.Contains(names, "network") {
+	if names, err := person.stores.StorageRoots(); err != nil || slices.Contains(names, person.store) {
 		t.Fatalf("the storage stayed: %q, %v", names, err)
 	}
 	// once finished, the next start finds no mark

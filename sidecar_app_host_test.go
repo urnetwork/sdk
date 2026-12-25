@@ -99,6 +99,7 @@ type testAppRole struct {
 	working bool
 	// an enclave of the person's own waits to be let in
 	makingEnclave bool
+	sendingMail   bool
 	// each sign-out it was asked for, which the test answers
 	signOuts []func(*SidecarResult, error)
 }
@@ -216,8 +217,17 @@ func (self *testAppRole) losesEnclave() (making bool) {
 	return making
 }
 
+func (self *testAppRole) stopsMail() (sending bool) {
+	self.platform.set(func() { sending = self.sendingMail })
+	return sending
+}
+
 func (self *testAppRole) setForeground(on bool) {
 	self.call(map[bool]string{true: "front", false: "back"}[on])
+}
+
+func (self *testAppRole) freeModels() {
+	self.call("free")
 }
 
 func (self *testAppRole) grant(kindId string, budget time.Duration) func() {
@@ -770,21 +780,24 @@ func TestSidecarAppHostOpensAnotherForOneThatEnded(t *testing.T) {
 }
 
 // What a quit would cut is asked of the Sidecar that is open, and of none that has closed: an enclave that waits to be let
-// in is no agent's turn, and an agent's turn is no such enclave.
+// in is no agent's turn, an agent's turn is no such enclave, and a mail that is being sent is neither.
 func TestSidecarAppHostSaysWhatAQuitCuts(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		check := func(busy bool, losesEnclave bool) {
+		check := func(busy bool, losesEnclave bool, stopsMail bool) {
 			t.Helper()
 			connect.AssertEqual(t, host.IsBusy(), busy)
 			connect.AssertEqual(t, host.QuitLosesEnclave(), losesEnclave)
+			connect.AssertEqual(t, host.QuitStopsMail(), stopsMail)
 		}
-		check(false, false)
+		check(false, false, false)
 		role := host.front("online", "")
-		check(false, false)
+		check(false, false, false)
 		role.platform.settledSet(func() { role.makingEnclave = true })
-		check(false, true)
+		check(false, true, false)
 		role.platform.settledSet(func() { role.makingEnclave, role.working = false, true })
-		check(true, false)
+		check(true, false, false)
+		role.platform.settledSet(func() { role.working, role.sendingMail = false, true })
+		check(false, false, true)
 	})
 }
 
@@ -2412,8 +2425,12 @@ func TestSidecarAppHostMeasuresThePauseOfAHeldProcess(t *testing.T) {
 
 func TestSidecarAppHostClosesWhenMemoryIsShort(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		role := host.front("online", "")
 		host.LowMemory()
+		role := host.front("online", "")
+		role.called()
+		host.LowMemory()
+		// in front only the models that nothing uses go
+		connect.AssertEqual(t, role.called(), "free")
 		connect.AssertEqual(t, role.isClosed(), false)
 		host.SetForeground(false)
 		connect.AssertEqual(t, role.isClosed(), false)
@@ -2642,10 +2659,11 @@ type testAppCloudKeyHost struct {
 // that serves a window has none of them.
 func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		connectHost, cloudKeyHost := &testAppConnectHost{}, &testAppCloudKeyHost{}
+		connectHost, cloudKeyHost, localEngine := &testAppConnectHost{}, &testAppCloudKeyHost{}, &testLocalInferenceHost{name: "app"}
 		host.SetLocale("de-AT")
 		host.SetConnectHost(connectHost)
 		host.SetCloudKeyHost(cloudKeyHost)
+		host.SetLocalInferenceHost(localEngine)
 		served := func(role *testAppRole) (services sidecarAppServices) {
 			host.platform.settledSet(func() { services = role.served })
 			return
@@ -2660,14 +2678,51 @@ func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 		synctest.Wait()
 		window.finishClose()
 		first := host.opened("online", "")
-		if services := served(first); services != (sidecarAppServices{connectHost: connectHost, cloudKeyHost: cloudKeyHost, locale: "de-AT"}) {
+		if services := served(first); services != (sidecarAppServices{connectHost: connectHost, cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "de-AT"}) {
 			t.Fatalf("the app's has %v", services)
 		}
 		host.SetLocale("fr")
 		host.SetConnectHost(nil)
-		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, locale: "fr"}) {
+		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "fr"}) {
 			t.Fatalf("after a change it has %v", services)
 		}
+	})
+}
+
+// Notes the engine its role has as the shell shows its Sidecar.
+type testAppEngineShell struct {
+	testAppShell
+	role   *testAppRole
+	engine SidecarLocalInferenceHost
+}
+
+func (self *testAppEngineShell) AttachSidecar(owner *Sidecar) {
+	if owner != nil {
+		self.role.platform.set(func() { self.engine = self.role.served.localEngine })
+	}
+	self.testAppShell.AttachSidecar(owner)
+}
+
+// The app's engine for local models is there before a screen has the Sidecar, so no run starts without it.
+func TestSidecarAppHostGivesTheEngineBeforeAScreen(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		localEngine := &testLocalInferenceHost{name: "app"}
+		host.SetLocalInferenceHost(localEngine)
+		shell := &testAppEngineShell{testAppShell: testAppShell{open: true}}
+		host.setShell(shell)
+		host.SetForeground(true)
+		open := host.lastOpen()
+		memberId := open.account.memberId.String()
+		shell.role = &testAppRole{platform: host.platform, memberId: memberId, owner: &Sidecar{}, said: newTestAppCore(memberId, "online", "")}
+		open.answer <- testAppOpened{role: shell.role}
+		if shell.shows() != shell.role.owner {
+			t.Fatal("the shell never showed the Sidecar")
+		}
+		host.platform.settledSet(func() {
+			if shell.engine != localEngine {
+				t.Errorf("the screen came with the engine %v", shell.engine)
+			}
+		})
 	})
 }
 

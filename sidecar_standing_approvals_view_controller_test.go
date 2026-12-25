@@ -450,6 +450,41 @@ func TestSidecarStandingApprovalsAtEverySize(t *testing.T) {
 	}
 }
 
+// A filter and a search stay on the page while they are on: when the group that is shown has nothing left, and when a long
+// list gets short, so the person can always switch them off.
+func TestSidecarStandingApprovalsKeepTheFilterInReach(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		approvals := []*SidecarStandingApproval{testStandingApproval(SidecarStandingKindNetwork, "partner")}
+		for i := range 101 {
+			approvals = append(approvals, testStandingApproval(SidecarStandingKindListen, fmt.Sprintf("port %d", i)))
+		}
+		screen := openTestStanding(t, ownerCtx, approvals...)
+		screen.SetFilter(SidecarStandingGroupNetworks)
+		screen.shows("read", "partner", "")
+		screen.takeBackNow("network_share:partner")
+		snapshot := screen.shows("take back network_share:partner, read", "", "done partner")
+		if snapshot.Groups.Len() != 2 || snapshot.Groups.Get(1).GroupId != SidecarStandingGroupNetworks || snapshot.Groups.Get(1).Count != 0 {
+			t.Fatalf("the groups are %+v", snapshot.Groups.getAll())
+		}
+		screen.SetFilter("")
+		sidecarViewSettle()
+		if snapshot := screen.app.read(); snapshot.Groups.Len() != 1 || snapshot.MatchCount != 101 {
+			t.Fatalf("%d groups, %d approvals", snapshot.Groups.Len(), snapshot.MatchCount)
+		}
+
+		screen.SetQuery("port 7")
+		screen.source.set(func(source *testStandingSource) { source.reading.approvals = approvals[1:4] })
+		screen.source.tell()
+		if snapshot := screen.shows("read", "", "done partner"); snapshot.SizeId != SidecarSizeLarge || snapshot.ApprovalCount != 3 {
+			t.Fatalf("%s of %d", snapshot.SizeId, snapshot.ApprovalCount)
+		}
+		screen.SetQuery("")
+		if snapshot := screen.shows("", "port 0, port 1, port 2", "done partner"); snapshot.SizeId != SidecarSizeSmall {
+			t.Fatalf("it is drawn %s", snapshot.SizeId)
+		}
+	})
+}
+
 // The page of one approval follows it, stays while it can't be read, and is left when it stands no more.
 func TestSidecarStandingApprovalsOpenOne(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

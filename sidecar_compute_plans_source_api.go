@@ -150,9 +150,10 @@ func (self *sidecarComputePlansApiSource) post(ctx context.Context, path string,
 
 // GET /compute/tiers for one who is signed in.
 type sidecarComputeTiersAnswer struct {
-	SalesOpen *bool `json:"sales_open"`
-	MayBuy    *bool `json:"may_buy"`
-	Plans     []*struct {
+	SalesOpen  *bool  `json:"sales_open"`
+	NotForSale string `json:"not_for_sale"`
+	MayBuy     *bool  `json:"may_buy"`
+	Plans      []*struct {
 		Plan              string `json:"plan"`
 		Tier              string `json:"tier"`
 		Name              string `json:"name"`
@@ -200,7 +201,7 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 		return nil, errSidecarComputeAnswer
 	}
 	catalog := &sidecarComputeCatalog{
-		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, mayBuy: *answer.MayBuy,
+		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, notForSale: answer.NotForSale, mayBuy: *answer.MayBuy,
 	}
 	if err := catalog.setPrices(answer.PriceList); err != nil {
 		return nil, err

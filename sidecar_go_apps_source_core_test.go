@@ -333,6 +333,9 @@ func TestGoAppsSourceTellsErrorsApart(t *testing.T) {
 		{err: sidecar.ErrGoAppNoEngine, state: SidecarReadUnavailable, readId: SidecarViewNotBuilt, actId: SidecarViewNotBuilt},
 		{err: &sidecar.GoAppRefusal{Id: sidecar.GoAppRefusedNameTaken, Text: "another has it"}, actId: SidecarGoAppErrorNameTaken, actText: "another has it"},
 		{err: errors.New("the disk is full"), actId: SidecarGoAppErrorFailed},
+		// the browser's key, for an address and for more money in a day
+		{err: fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner), actId: SidecarSaveNoKey},
+		{err: fmt.Errorf("%w: the window was closed", sidecar.ErrSidecarActPresence), actId: SidecarSaveNotConfirmed},
 	} {
 		core.err = c.err
 		_, err := source.page(t.Context(), "k")

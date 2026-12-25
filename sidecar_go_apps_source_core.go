@@ -89,6 +89,8 @@ func sidecarGoAppsActErrorOf(err error) error {
 	switch {
 	case errors.As(err, &refusal):
 		return &sidecarGoAppRefusal{id: refusal.Id, text: refusal.Text}
+	case sidecarSaveKeyReason(err) != "":
+		return &sidecarGoAppRefusal{id: sidecarSaveKeyReason(err)}
 	case errors.Is(err, sidecar.ErrGoAppNoEngine):
 		return errSidecarViewNotBuilt()
 	case errors.Is(err, sidecar.ErrGoAppUnknown):

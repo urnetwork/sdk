@@ -87,6 +87,9 @@ func TestLocalAuthSnapshotHealthyOptionalClaimsAndClientOnlyCompatibility(t *tes
 	if claims, err := snapshot.ParseByJwt(); err == nil || claims != nil {
 		t.Fatal("admin parser fell back to provider claims")
 	}
+	if claims, err := snapshot.ParseByClientJwt(); err != nil || claims == nil {
+		t.Fatal("the client's own claims were not read")
+	}
 }
 
 func TestPairedSnapshotCheckedLocationErrorNeverMeansAbsent(t *testing.T) {

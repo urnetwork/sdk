@@ -294,6 +294,8 @@ func (self *sidecarAppPhone) after(wait time.Duration, call func()) (cancel func
 type sidecarAppLocal struct {
 	owner *Sidecar
 	sub   Sub
+	// where a restore from an export stands, nil before listen
+	restore *sidecarAppRestoreWatch
 	// ends followSending
 	stopSending func()
 	// what it was given last; the host gives one thing at a time
@@ -309,6 +311,7 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		core.closed = local.Closed()
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
+	core.restore = self.restore.waitId()
 	core.logUnread = self.owner.logUnread()
 	if mail := self.owner.attachedMail(); mail != nil {
 		core.sendingMail, _ = mail.OutsideSending()
@@ -393,6 +396,9 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 	if services.goAppEngines != served.goAppEngines {
 		self.owner.SetGoAppEngineHost(services.goAppEngines)
 	}
+	if services.localEngine != served.localEngine {
+		self.owner.SetLocalInferenceHost(services.localEngine)
+	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
 	}
@@ -418,8 +424,23 @@ func (self *sidecarAppLocal) losesEnclave() bool {
 	return local != nil && local.EndingLosesEnclave()
 }
 
+func (self *sidecarAppLocal) stopsMail() bool {
+	local, _ := self.owner.backends()
+	return local != nil && local.EndingStopsMail()
+}
+
 func (self *sidecarAppLocal) setForeground(on bool) {
 	self.owner.SetForeground(on)
+}
+
+// On a goroutine of its own, since letting gigabytes go takes a while.
+func (self *sidecarAppLocal) freeModels() {
+	go trace(func() {
+		if local, _ := self.owner.backends(); local != nil {
+			// a core without models holds none
+			local.InferLocalFree()
+		}
+	})
 }
 
 func (self *sidecarAppLocal) grant(kindId string, budget time.Duration) (end func()) {
@@ -449,7 +470,9 @@ func (self *sidecarAppEvents) SidecarEventReceived(event *SidecarEvent) {
 }
 
 func (self *sidecarAppLocal) listen(changed func()) {
+	self.restore = newSidecarAppRestoreWatch(self.owner, changed)
 	self.sub = self.owner.AddEventListener(&sidecarAppEvents{changed: changed})
+	self.restore.start()
 	ctx, cancel := context.WithCancel(self.owner.ctx)
 	self.stopSending = cancel
 	go connect.HandleError(func() { self.followSending(ctx, changed) })
@@ -486,6 +509,7 @@ func (self *sidecarAppLocal) close(closed func()) {
 	if self.sub != nil {
 		self.sub.Close()
 	}
+	self.restore.close()
 	if self.stopSending != nil {
 		self.stopSending()
 	}

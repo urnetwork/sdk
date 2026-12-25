@@ -166,6 +166,7 @@ func TestOpfsRemovesAStore(t *testing.T) {
 	write(mine, "network-2").Close()
 	open := write(mine, "network")
 	roots(mine, "network", "network-2")
+	mine.settings.HeldTimeout = 100 * time.Millisecond
 	if err := mine.RemoveStorageRoot("network"); !errors.Is(err, sidecar.ErrStorageHeld) {
 		t.Fatalf("an open store: %v", err)
 	}
@@ -217,6 +218,34 @@ func TestOpfsUnsupported(t *testing.T) {
 	defer navigatorStorage.Set("getDirectory", had)
 	if _, err := testOpfsFs(t).OpenStorageRoot("network"); !errors.Is(err, sidecar.ErrStorageUnsupported) {
 		t.Errorf("a store opened where the browser refuses one: %v", err)
+	}
+	if names, err := testOpfsFs(t).StorageRoots(); err != nil || len(names) != 0 {
+		t.Errorf("a window that can hold no store holds %q, %v", names, err)
+	}
+}
+
+// Where the browser's private files can't be read just now, nobody can say that no store is in them.
+func TestOpfsDoesNotCallAFailureEmpty(t *testing.T) {
+	testFakeOpfs(t)
+	storageFs := testOpfsFs(t)
+	testOpfsBackend(t, storageFs).Close()
+	navigatorStorage := js.Global().Get("navigator").Get("storage")
+	had := navigatorStorage.Get("getDirectory")
+	fail := js.FuncOf(func(this js.Value, args []js.Value) any {
+		failed := js.Global().Get("Error").New("failed")
+		failed.Set("name", "UnknownError")
+		return js.Global().Get("Promise").Call("reject", failed)
+	})
+	defer fail.Release()
+	navigatorStorage.Set("getDirectory", fail)
+	names, err := storageFs.StorageRoots()
+	removed := storageFs.RemoveStorageRoot("network")
+	navigatorStorage.Set("getDirectory", had)
+	if err == nil || removed == nil {
+		t.Fatalf("it answers %q, %v, and removes with %v", names, err, removed)
+	}
+	if names, err := storageFs.StorageRoots(); err != nil || !slices.Equal(names, []string{"network"}) {
+		t.Fatalf("read again it answers %q, %v", names, err)
 	}
 }
 
