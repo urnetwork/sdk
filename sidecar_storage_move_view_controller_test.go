@@ -118,6 +118,10 @@ func (self *testMoveSource) answerRemovedDevice(ctx context.Context, migration *
 	return self.act(ctx, "keep "+migration.WaitsForName)
 }
 
+func (self *testMoveSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "pause "+migration.WaitsForName)
+}
+
 // A move of sam-phone's island to nas, with what change makes of it.
 func testMigration(state string, change func(migration *SidecarMigration)) *SidecarMigration {
 	migration := &SidecarMigration{

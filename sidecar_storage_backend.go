@@ -42,6 +42,7 @@ const (
 	sidecarControlMethodStorageLookForTeam  = "storage.look_for_team"
 	sidecarControlMethodStorageGoOnWithout  = "storage.go_on_without"
 	sidecarControlMethodStorageAnswerGone   = "storage.answer_removed_device"
+	sidecarControlMethodStoragePauseSession = "storage.pause_session"
 	sidecarControlMethodStoragePairings     = "storage.pairings"
 	sidecarControlMethodStoragePair         = "storage.pair"
 	sidecarControlMethodStoragePairBegin    = "storage.pair.begin"
