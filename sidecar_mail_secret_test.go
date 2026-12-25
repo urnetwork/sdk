@@ -252,7 +252,8 @@ func TestMailSecretNamesTheNetworkThatLostItsKeys(t *testing.T) {
 		return nil, nil, false
 	})
 	app := &SidecarMail{backend: mail}
-	api := &Api{byJwt: credentialTestNetworkJwt(t, person.networkId.String())}
+	// the account's sign-in names its person
+	api := &Api{networkByJwt: credentialTestNetworkJwt(t, person.networkId.String())}
 	asks := []func() error{
 		func() error {
 			_, err := mail.revealSecret(t.Context(), person, entryId, SidecarMailSecretPassword)
@@ -296,7 +297,7 @@ func TestMailSecretNamesTheNetworkThatLostItsKeys(t *testing.T) {
 	}
 	// a name with a line break is one line
 	mail.lostNetworkId = &person.networkId
-	broken := &Api{byJwt: credentialTestJwt(t, gojwt.MapClaims{"network_id": person.networkId.String(), "user_id": credentialTestUserId, "network_name": "credential\ntest"})}
+	broken := &Api{networkByJwt: credentialTestJwt(t, gojwt.MapClaims{"network_id": person.networkId.String(), "user_id": credentialTestUserId, "network_name": "credential\ntest"})}
 	if named := app.LostNetwork(broken); named == nil || named.Name != "credential test" {
 		t.Errorf("the network is named as %+v", named)
 	}
