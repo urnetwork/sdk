@@ -73,7 +73,8 @@ type SidecarAgentsListener interface {
 	// subject as this device read them.
 	OnNotification(notificationJson string)
 	// The cards, statuses or summaries changed: List and Graph answer anew, and Inbox does for a message that says
-	// sender_unread, which its sender's card verifies once it is read again.
+	// sender_unread, once this device read what verifies its sender: the card, or the key of another member's agents.
+	// Also after messages this listener could not hear, as more at once than the daemon holds: Inbox has them.
 	OnAgentsChanged()
 }
 

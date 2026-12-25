@@ -189,6 +189,62 @@ func TestSidecarHumanInputTakenName(t *testing.T) {
 	}
 }
 
+// A request whose presence did not verify comes back before the ones that wait behind it, and says so. Its answer goes
+// to it alone.
+func TestSidecarHumanInputUnverified(t *testing.T) {
+	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
+	view := (&Sidecar{host: &sdkSidecarHost{human: source}}).OpenHumanInputViewController()
+	defer view.Close()
+	view.Start()
+	request := func(label string, unverified bool) *sidecar.HumanInputRequest {
+		return &sidecar.HumanInputRequest{RequestId: sidecar.NewId(), Call: label, Unverified: unverified,
+			Destination: sidecar.HumanDestination{Origin: "https://demo.example:443"}, Fields: []sidecar.HumanInputField{{Kind: "password", Label: label}}}
+	}
+	source.queue = []*sidecarInputPrompt{{ctx: t.Context(), ready: make(chan struct{}), request: *request("behind", false)}}
+	shown := make(chan *SidecarHumanInputSnapshot, 1)
+	sub := view.AddListener(testSidecarInputListener(func() {
+		if current := view.GetSnapshot(); current.Call == "again" {
+			select {
+			case shown <- current:
+			default:
+			}
+		}
+	}))
+	defer sub.Close()
+	type result struct {
+		answer *sidecar.HumanInputAnswer
+		err    error
+	}
+	results := make(chan result, 1)
+	go func() {
+		answer, err := source.prompt(t.Context(), request("again", true))
+		results <- result{answer: answer, err: err}
+	}()
+	select {
+	case current := <-shown:
+		if !current.Unverified || current.PendingCount != 2 || current.Fields.Len() != 1 || current.Fields.Get(0).Label != "again" {
+			t.Fatalf("the dialog asks again as %+v", current)
+		}
+		input := NewSidecarPrivateInputs()
+		if err := input.Add([]byte("synthetic-one"), false, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.Submit(current.Version, input); err != nil {
+			t.Fatal(err)
+		}
+	case <-t.Context().Done():
+		t.Fatal("the request did not come back")
+	}
+	if got := <-results; got.err != nil || len(got.answer.Values) != 1 || string(got.answer.Values[0]) != "synthetic-one" {
+		t.Fatalf("the second try ended with %v", got.err)
+	} else {
+		clearSidecarPrivateInputs(got.answer)
+	}
+	if next := view.GetSnapshot(); next.Unverified || next.Call != "behind" {
+		t.Fatalf("after it the dialog shows %+v", next)
+	}
+}
+
 // Same account alone cannot identify a broker after reconnection.
 func TestSidecarHumanInputOwner(t *testing.T) {
 	identity := sidecar.SidecarIdentity{NetworkId: sidecar.NewId(), SidecarId: sidecar.NewId(), Generation: 1, IdentityPublicKey: []byte("synthetic")}

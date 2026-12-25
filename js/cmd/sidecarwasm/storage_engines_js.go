@@ -23,6 +23,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/urnetwork/connect"
+
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/evsservice"
 	"github.com/urnetwork/sidecar/evsservice/dropverify"
@@ -137,7 +139,7 @@ func startPageStores(network *pageNetwork) (pageComponent, error) {
 		default:
 		}
 	})
-	go func() {
+	go connect.HandleError(func() {
 		defer close(self.done)
 		defer removeEvents()
 		for network.local.Identity() == nil || network.local.StorageMode() == sidecar.StorageModeHosted {
@@ -158,7 +160,7 @@ func startPageStores(network *pageNetwork) (pageComponent, error) {
 		}
 		defer remove()
 		<-ctx.Done()
-	}()
+	})
 	return self, nil
 }
 

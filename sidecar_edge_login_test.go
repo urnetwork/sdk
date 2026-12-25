@@ -103,6 +103,12 @@ func (self *testEdgeLoginAuthority) AddEntryCallback(callback sidecar.SidecarAut
 // An enrolled local Sidecar that dials nothing but its test servers.
 func newTestEnrolledSidecar(t *testing.T) *Sidecar {
 	t.Helper()
+	return newTestEnrolledSidecarWith(t, nil)
+}
+
+// newTestEnrolledSidecar that calls built, when it is set, once the components that waited for the identity are built.
+func newTestEnrolledSidecarWith(t *testing.T, built func()) *Sidecar {
+	t.Helper()
 	world := newTestSidecarWorld(t)
 	childClientId := sidecar.NewId()
 	coreUrl := newTestTlsCoreServer(t, childClientId.String())
@@ -126,6 +132,7 @@ func newTestEnrolledSidecar(t *testing.T) *Sidecar {
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 			return nil
 		},
+		deferredComponentsBuilt: built,
 	})
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
 	if _, err := local.enrollWithDeviceApi(ctx, deviceApi); err != nil {

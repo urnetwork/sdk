@@ -8,14 +8,17 @@
 //	OwnRoles()            the roles in their order, as the newest verified log holds them: each with its range and how
 //	                      much of it is in use, its people, with management_due for one whose own signed change to the
 //	                      role's built-in rights is still to come, what it reaches and the devices whose first role it is,
-//	                      with their addresses
+//	                      with their addresses; and address_moves, whether a device's address moves with its first role:
+//	                      {"state": "on"}, "ready" where the next change of a role turns that on, for good, or "waiting"
+//	                      with the "devices" to update first, a device keeping its address until then
 //	PlanOwnRole(json)     a change, as sidecar.TeamRoleRequest says it: {"name", "new": true, "add_people": [emails],
 //	                      "add_reach": [{"to": ["tag:build"], "ports": ["tcp:22"]}], "range", "group",
 //	                      "management_role"} makes one, the same fields and remove_people and remove_reach change one,
 //	                      and "remove": true takes one away: the role as it was and as it will be, what the save of the
 //	                      team's rules under it does (rules), and the digest SaveOwnRole takes back. A range is a prefix
-//	                      of the block or a size alone, /24 to /20, and a role made without one takes a free /24. Refused
-//	                      in words for the person for each rule it breaks
+//	                      of the block or a size alone, /24 to /20, and a role made without one takes a free /24. The
+//	                      plan's address_moves reads "ready" where this change turns address moves on, which the person
+//	                      confirms with it. Refused in words for the person for each rule it breaks
 //	SaveOwnRole(json)     the same change with the plan's digest, the person having confirmed what the plan showed.
 //	                      Refused, to be planned again, once the team's rules, roles or addresses changed since
 //
@@ -60,7 +63,13 @@ func (self *sidecarTeamLocalCore) ownRoles(ctx context.Context) (*sidecar.TeamRo
 	if err != nil {
 		return nil, err
 	}
-	return sidecar.TeamRolesAnswerOf(views), nil
+	moves, err := self.local.TeamAddressMoves()
+	if err != nil {
+		return nil, err
+	}
+	answer := sidecar.TeamRolesAnswerOf(views)
+	answer.AddressMoves = moves.Answer()
+	return answer, nil
 }
 
 // See sidecarTeamOwnRoleCore.
@@ -135,6 +144,8 @@ func (self *sidecarTeamNoCore) saveOwnRole(ctx context.Context, request *sidecar
 type sidecarTeamOwnRolesAnswer struct {
 	sidecarTeamRefusal
 	Roles []*sidecar.TeamRoleAnswer `json:"roles"`
+	// Whether a device's address moves with its first role.
+	AddressMoves *sidecar.TeamAddressMovesAnswer `json:"address_moves,omitempty"`
 }
 
 // The team's own roles (the file's comment). Reads only the verified log: nothing is sent.
@@ -148,7 +159,7 @@ func (self *SidecarTeam) OwnRoles() (string, error) {
 			return self.answer(answer, self.coreRefusal(err))
 		}
 		// a read changes nothing, so it tells no listener
-		answer.Roles, answer.Ok = append(answer.Roles, roles.Roles...), true
+		answer.Roles, answer.AddressMoves, answer.Ok = append(answer.Roles, roles.Roles...), roles.AddressMoves, true
 		return sidecarTeamJson(answer)
 	})
 }

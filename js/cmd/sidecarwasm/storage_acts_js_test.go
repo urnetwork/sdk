@@ -134,7 +134,7 @@ func testActs(t *testing.T, core *testActsCore, partByteCount int64) *pageStorag
 			if err != nil {
 				return nil, err
 			}
-			return root.(*opfsRoot), clearPageStaging(root.(*opfsRoot))
+			return root.(*opfsRoot), clearPageStaging(root.(*opfsRoot), settings.ListPageCount)
 		},
 	}
 }
@@ -242,6 +242,41 @@ func TestPageStorageTellsASlowStoreFromACancel(t *testing.T) {
 		if code := pageStorageCode(c.err); code != c.code {
 			t.Errorf("%v is told as %s, not %s", c.err, code, c.code)
 		}
+	}
+}
+
+// Storage acts that end before they cleared what a killed export staged open no staging directory any more: it may be
+// the next page's by then. Ones that stand clear it.
+func TestStorageActsEndedAtOnceOpenNoStaging(t *testing.T) {
+	control := testFakeOpfs(t)
+	start := func() (*pageStorageActs, string) {
+		network := &pageNetwork{networkId: sidecar.NewId(), ctx: t.Context(), local: &sidecar.Sidecar{}, memberDevice: true}
+		component, err := startPageStorageActs(network)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return component.(*pageStorageActs), network.networkId.String() + ".export"
+	}
+	staged := func(name string) bool {
+		return slices.ContainsFunc(testOpfsPaths(control), func(path string) bool { return strings.Contains(path, name) })
+	}
+	ended, endedName := start()
+	ended.Close()
+	standing, standingName := start()
+	defer standing.Close()
+	// both goroutines started before the browser answered either, so by the standing one's directory the ended one is at
+	// work or done, and a Close waits for it
+	for step := 0; !staged(standingName); step += 1 {
+		if step == 1000 {
+			t.Fatal("standing acts never opened their staging directory")
+		}
+		if err := yieldToEventLoop(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ended.Close()
+	if staged(endedName) {
+		t.Error("acts that ended opened their staging directory")
 	}
 }
 
