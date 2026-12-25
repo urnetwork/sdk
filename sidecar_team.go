@@ -46,7 +46,8 @@
 // signed Owner's or Admin's: on a local enrollment. Through ur daemon they stay unavailable (fail closed), since its
 // events cannot fence a later State against a role-only change (AN-124). DESIGN-UI.md's own roles with address
 // ranges (TM5, TM6) are read and changed apart from this state (sidecar_team_own_roles.go), an auth key taking a role by
-// its tag; the access-rule editor (TM7) is not designed yet. Safe for concurrent use.
+// its tag, and so is the network's policy document (sidecar_team_policy.go); the editor that shows its rules one by one
+// (TM7) is not designed yet. Safe for concurrent use.
 
 package sdk
 
@@ -79,6 +80,9 @@ type SidecarTeamListener interface {
 type sidecarTeamSettings struct {
 	// The bound of one action, its route call and a removal's MemberRevoke together: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
+	// ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The bound of one read of the whole state, its routes read side by side: 30 s.
 	ReadTimeout time.Duration
 	// While a listener is held, how often the state is read again for what other admins and devices changed: 60 s.
@@ -114,6 +118,7 @@ type sidecarTeamSettings struct {
 func defaultSidecarTeamSettings() *sidecarTeamSettings {
 	return &sidecarTeamSettings{
 		CallTimeout:                 30 * time.Second,
+		PresenceTimeout:             2 * time.Minute,
 		ReadTimeout:                 30 * time.Second,
 		RefreshInterval:             60 * time.Second,
 		RefreshMinInterval:          2 * time.Second,

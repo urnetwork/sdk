@@ -159,3 +159,43 @@ func TestSidecarFilesCarryTheCardWhole(t *testing.T) {
 		t.Errorf("the open from the card asked for %+v", daemon.opened)
 	}
 }
+
+// The app's picker, as the person leaves it.
+type testFilePicker struct {
+	reply string
+	err   error
+}
+
+func (self *testFilePicker) Share(string) (string, error)  { return self.reply, self.err }
+func (self *testFilePicker) Export(string) (string, error) { return self.reply, self.err }
+
+// A sheet the person closed is recorded as nothing exported and shown as no failure. A copy that could not be made is a
+// failure, and so is a screen without a picker (DESIGN-COMPUTE 39.19).
+func TestFileViewShowsNoFailureForAClosedPicker(t *testing.T) {
+	for _, c := range []struct {
+		picker  *testFilePicker
+		reports int
+		fails   bool
+	}{
+		{picker: &testFilePicker{}},
+		{picker: &testFilePicker{err: errors.New("the disk is full")}, fails: true},
+		{picker: &testFilePicker{reply: `{"kind":"share","target":"Mail"}`}, reports: 1},
+		{fails: true},
+	} {
+		daemon := &testFileEditorDaemon{canceled: c.reports == 0}
+		access := &fileViewSidecar{SidecarFiles: (&Sidecar{ctx: t.Context(), remote: daemon}).Files()}
+		if c.picker != nil {
+			access.host = c.picker
+		}
+		if _, err := access.Export("opening", "share"); (err != nil) != c.fails || daemon.reports != c.reports {
+			t.Errorf("the picker %+v ended as %v with %d disclosures", c.picker, err, daemon.reports)
+		}
+		if c.picker == nil {
+			continue
+		}
+		// a caller of the bare call still learns that nothing left
+		if _, err := access.exportWithHost("opening", "share", c.picker); errors.Is(err, sidecar.ErrFileExportCanceled) != (c.reports == 0) {
+			t.Errorf("the call with the picker %+v answered %v", c.picker, err)
+		}
+	}
+}

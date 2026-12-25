@@ -1640,6 +1640,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     long urnet_sidecar_connected_apps(long a0);
     long urnet_sidecar_connections(long a0);
+    Pointer urnet_sidecar_device_clock(long a0, PointerByReference a1);
     Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
     Pointer urnet_sidecar_enclave_bash(long a0, String a1, String a2, PointerByReference a3);
     long urnet_sidecar_enclaves(long a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_enclaves_held(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1);
     byte urnet_sidecar_enclaves_keeper(long a0, String a1, String a2, PointerByReference a3);
-    Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3);
   }
   public interface Part6 extends Library {
+    Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_enclaves_launch_plan(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_enclaves_list(long a0, PointerByReference a1);
     Pointer urnet_sidecar_enclaves_machines(long a0, PointerByReference a1);
@@ -2121,9 +2122,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
     byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
     byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5);
-    Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);
   }
   public interface Part7 extends Library {
+    Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_programs_status(long a0, String a1, PointerByReference a2);
     byte urnet_sidecar_programs_stop(long a0, String a1, PointerByReference a2);
@@ -2262,8 +2263,10 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_team_own_roles(long a0, PointerByReference a1);
     Pointer urnet_sidecar_team_plan_change_role(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_plan_own_role(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_plan_policy(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_plan_remove_idp(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_policy(long a0, PointerByReference a1);
     Pointer urnet_sidecar_team_quote_seats(long a0, String a1, PointerByReference a2);
     void urnet_sidecar_team_refresh(long a0);
     Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
@@ -2274,6 +2277,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_save_own_role(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_save_policy(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_seats(long a0, PointerByReference a1);
     void urnet_sidecar_team_set_api(long a0, long a1);
@@ -2420,12 +2424,14 @@ public final class RawImpl implements Raw {
     Pointer urnet_x_sign_in_attempt_encode(long a0);
     Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2);
     Pointer urnet_x_sign_in_attempt_get_nonce(long a0);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0);
     Pointer urnet_x_sign_in_attempt_get_state(long a0);
     Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1);
-    Pointer urnet_account_points_load_after_read(String a0, byte a1);
   }
   public interface Part8 extends Library {
+    Pointer urnet_account_points_load_after_read(String a0, byte a1);
     Pointer urnet_account_points_payment_sums_of(String a0, String a1);
     Pointer urnet_account_points_sums_of(String a0);
     double urnet_alpha_from_rao(long a0);
@@ -2722,12 +2728,14 @@ public final class RawImpl implements Raw {
     Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
     Pointer urnet_parse_hotspot_proxy_devices_link(String a0);
     Pointer urnet_parse_id(String a0, PointerByReference a1);
+  }
+  public interface Part9 extends Library {
     Pointer urnet_parse_play_install_referrer(String a0);
     Pointer urnet_parse_vless_link(String a0);
     byte urnet_password_long_enough(String a0);
-    Pointer urnet_pay_sheet_disclosure_for(String a0);
   }
   public interface Part9 extends Library {
+    Pointer urnet_pay_sheet_disclosure_for(String a0);
     byte urnet_payment_method_allows_plan(String a0, String a1);
     Pointer urnet_payment_methods(String a0, String a1);
     Pointer urnet_plan_account_name(String a0, byte a1);
@@ -4489,6 +4497,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part5.urnet_sidecar_confirm_forwarding_setup(a0, a1, a2, a3); }
   public long urnet_sidecar_connected_apps(long a0) { return part5.urnet_sidecar_connected_apps(a0); }
   public long urnet_sidecar_connections(long a0) { return part5.urnet_sidecar_connections(a0); }
+  public Pointer urnet_sidecar_device_clock(long a0, PointerByReference a1) { return part5.urnet_sidecar_device_clock(a0, a1); }
   public Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1) { return part5.urnet_sidecar_disclosures(a0, a1); }
   public Pointer urnet_sidecar_enclave_bash(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_enclave_bash(a0, a1, a2, a3); }
   public long urnet_sidecar_enclaves(long a0) { return part5.urnet_sidecar_enclaves(a0); }
@@ -4668,7 +4677,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_enclaves_held(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_enclaves_held(a0, a1, a2); }
   public Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1) { return part5.urnet_sidecar_enclaves_indexer_shape(a0, a1); }
   public byte urnet_sidecar_enclaves_keeper(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_enclaves_keeper(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_enclaves_keeper_plan(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sidecar_enclaves_keeper_plan(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_enclaves_launch_plan(long a0, String a1, PointerByReference a2) { return part6.urnet_sidecar_enclaves_launch_plan(a0, a1, a2); }
   public Pointer urnet_sidecar_enclaves_list(long a0, PointerByReference a1) { return part6.urnet_sidecar_enclaves_list(a0, a1); }
   public Pointer urnet_sidecar_enclaves_machines(long a0, PointerByReference a1) { return part6.urnet_sidecar_enclaves_machines(a0, a1); }
@@ -4968,7 +4977,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part6.urnet_sidecar_programs_set_instructions(a0, a1, a2, a3, a4, a5, a6); }
   public byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part6.urnet_sidecar_programs_set_pick(a0, a1, a2, a3, a4, a5, a6); }
   public byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5) { return part6.urnet_sidecar_programs_set_single_attempt(a0, a1, a2, a3, a4, a5); }
-  public Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2) { return part6.urnet_sidecar_programs_share(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_programs_share(a0, a1, a2); }
   public Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_programs_show(a0, a1, a2); }
   public Pointer urnet_sidecar_programs_status(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_programs_status(a0, a1, a2); }
   public byte urnet_sidecar_programs_stop(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_programs_stop(a0, a1, a2); }
@@ -5107,8 +5116,10 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_team_own_roles(long a0, PointerByReference a1) { return part7.urnet_sidecar_team_own_roles(a0, a1); }
   public Pointer urnet_sidecar_team_plan_change_role(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_plan_change_role(a0, a1, a2); }
   public Pointer urnet_sidecar_team_plan_own_role(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_plan_own_role(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_plan_policy(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_plan_policy(a0, a1, a2); }
   public Pointer urnet_sidecar_team_plan_remove_idp(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_plan_remove_idp(a0, a1, a2); }
   public Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_plan_remove_member(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_policy(long a0, PointerByReference a1) { return part7.urnet_sidecar_team_policy(a0, a1); }
   public Pointer urnet_sidecar_team_quote_seats(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_quote_seats(a0, a1, a2); }
   public void urnet_sidecar_team_refresh(long a0) { part7.urnet_sidecar_team_refresh(a0); }
   public Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_remove_audit_webhook(a0, a1, a2); }
@@ -5119,6 +5130,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_revoke_auth_key(a0, a1, a2); }
   public Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_revoke_oauth_client(a0, a1, a2); }
   public Pointer urnet_sidecar_team_save_own_role(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_save_own_role(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_save_policy(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_save_policy(a0, a1, a2); }
   public Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_team_scim_changes(a0, a1, a2); }
   public Pointer urnet_sidecar_team_seats(long a0, PointerByReference a1) { return part7.urnet_sidecar_team_seats(a0, a1); }
   public void urnet_sidecar_team_set_api(long a0, long a1) { part7.urnet_sidecar_team_set_api(a0, a1); }
@@ -5268,7 +5280,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0) { return part7.urnet_x_sign_in_attempt_get_return_scheme(a0); }
   public Pointer urnet_x_sign_in_attempt_get_state(long a0) { return part7.urnet_x_sign_in_attempt_get_state(a0); }
   public Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1) { return part7.urnet_x_sign_in_attempt_start_url(a0, a1); }
-  public Pointer urnet_account_points_load_after_read(String a0, byte a1) { return part7.urnet_account_points_load_after_read(a0, a1); }
+  public Pointer urnet_account_points_load_after_read(String a0, byte a1) { return part8.urnet_account_points_load_after_read(a0, a1); }
   public Pointer urnet_account_points_payment_sums_of(String a0, String a1) { return part8.urnet_account_points_payment_sums_of(a0, a1); }
   public Pointer urnet_account_points_sums_of(String a0) { return part8.urnet_account_points_sums_of(a0); }
   public double urnet_alpha_from_rao(long a0) { return part8.urnet_alpha_from_rao(a0); }
@@ -5568,7 +5580,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_parse_play_install_referrer(String a0) { return part8.urnet_parse_play_install_referrer(a0); }
   public Pointer urnet_parse_vless_link(String a0) { return part8.urnet_parse_vless_link(a0); }
   public byte urnet_password_long_enough(String a0) { return part8.urnet_password_long_enough(a0); }
-  public Pointer urnet_pay_sheet_disclosure_for(String a0) { return part8.urnet_pay_sheet_disclosure_for(a0); }
+  public Pointer urnet_pay_sheet_disclosure_for(String a0) { return part9.urnet_pay_sheet_disclosure_for(a0); }
   public byte urnet_payment_method_allows_plan(String a0, String a1) { return part9.urnet_payment_method_allows_plan(a0, a1); }
   public Pointer urnet_payment_methods(String a0, String a1) { return part9.urnet_payment_methods(a0, a1); }
   public Pointer urnet_plan_account_name(String a0, byte a1) { return part9.urnet_plan_account_name(a0, a1); }

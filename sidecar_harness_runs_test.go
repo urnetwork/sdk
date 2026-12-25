@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -191,6 +193,93 @@ func TestSidecarHarnessRunsQueryUsesConfirmedLocalDaemon(t *testing.T) {
 	daemon.unsupported = true
 	if _, err := view.Runs(`{"query":"owned text","agent_label":"worker"}`); !errors.Is(err, errSidecarHarnessRemoteUnbuilt) {
 		t.Fatalf("an unsupported daemon must report its error: %v", err)
+	}
+}
+
+// A paired daemon that lists and prunes, and what it was asked.
+type testHarnessRunsPruneDaemon struct {
+	sidecarBackend
+	paired  string
+	movesTo string
+	entryId sidecar.Id
+	logId   sidecar.Id
+	calls   []string
+}
+
+func (self *testHarnessRunsPruneDaemon) network() string {
+	return self.paired
+}
+
+func (self *testHarnessRunsPruneDaemon) call(_ context.Context, method string, params any, confirmed bool, reply any) error {
+	encoded, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	self.calls = append(self.calls, fmt.Sprintf("%s %t %s", method, confirmed, encoded))
+	switch reply := reply.(type) {
+	case *sidecar.SessionPrunePlan:
+		*reply = sidecar.SessionPrunePlan{LogId: self.logId, Items: []*sidecar.SessionPruneItem{{EntryId: self.entryId, Kind: "session_blob"}},
+			Impact: &sidecar.RecordEraseSessionImpact{}}
+	case *sidecar.SessionPruned:
+		*reply = sidecar.SessionPruned{LogId: self.logId, Erased: []sidecar.Id{self.entryId}, KeyCount: 1}
+	}
+	if self.movesTo != "" {
+		self.paired = self.movesTo
+	}
+	return nil
+}
+
+// An app whose Harness runs in ur daemon lists what a prune of a run takes and then erases just those entries, the
+// second call alone confirmed, and reads the same JSON as in its own process.
+func TestSidecarHarnessPruneAsksTheDaemon(t *testing.T) {
+	daemon := &testHarnessRunsPruneDaemon{paired: "device-network", entryId: sidecar.NewId(), logId: sidecar.NewId()}
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+	runId := sidecar.NewId().String()
+	listed, err := view.PrunePlan(`{"run":"` + runId + `","scope":"blobs"}`)
+	plan := &sidecar.SessionPrunePlan{}
+	if err != nil || json.Unmarshal([]byte(listed), plan) != nil || plan.LogId != daemon.logId || len(plan.Items) != 1 ||
+		plan.Items[0].EntryId != daemon.entryId || plan.Impact == nil {
+		t.Fatalf("the daemon's plan reads %s, %v", listed, err)
+	}
+	entries := `"entries":["` + daemon.entryId.String() + `"],"log":"` + daemon.logId.String() + `"}`
+	erased, err := view.Prune("{" + entries)
+	pruned := &sidecar.SessionPruned{}
+	if err != nil || json.Unmarshal([]byte(erased), pruned) != nil || len(pruned.Erased) != 1 || pruned.Erased[0] != daemon.entryId || pruned.KeyCount != 1 {
+		t.Fatalf("the daemon's prune reads %s, %v", erased, err)
+	}
+	want := []string{
+		`harness.runs_prune_plan false {"network":"device-network","run":"` + runId + `","scope":"blobs"}`,
+		`harness.runs_prune true {"network":"device-network",` + entries,
+	}
+	if !slices.Equal(daemon.calls, want) {
+		t.Fatalf("the daemon was asked %v, want %v", daemon.calls, want)
+	}
+	daemon.movesTo = "another-network"
+	if listed, err := view.PrunePlan(`{"run":"` + runId + `"}`); listed != "" || !errors.Is(err, errSidecarHarnessSearchNetworkChanged) {
+		t.Fatalf("a plan read while the pairing moved: %s, %v", listed, err)
+	}
+}
+
+// A prune names entries, on both backends: a run may have written more since the person read the list.
+func TestSidecarHarnessPruneTakesNoRun(t *testing.T) {
+	runId, entryId := sidecar.NewId().String(), sidecar.NewId().String()
+	world := newSidecarHarnessTestWorld(t, nil, true)
+	history := &sidecarHarnessTestHistory{}
+	world.view.history = history
+	daemon := &testHarnessRunsPruneDaemon{paired: "device-network"}
+	remote := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+	for _, view := range []*SidecarHarness{world.view, remote} {
+		for _, spec := range []string{`{"run":"` + runId + `"}`, `{"run":"` + runId + `","entries":["` + entryId + `"]}`} {
+			if erased, err := view.Prune(spec); erased != "" || !errors.Is(err, errSidecarHarnessRequest) {
+				t.Errorf("a prune of %s: %q, %v", spec, erased, err)
+			}
+		}
+	}
+	if len(history.prunes) != 0 || len(daemon.calls) != 0 {
+		t.Fatalf("a refused prune reached a backend: %v, %v", history.prunes, daemon.calls)
+	}
+	if _, err := world.view.Prune(`{"entries":["` + entryId + `"]}`); err != nil || len(history.prunes) != 1 {
+		t.Fatalf("a prune of an entry: %v, %v", history.prunes, err)
 	}
 }
 

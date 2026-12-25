@@ -234,11 +234,11 @@ func (self *sidecarTeamRemoteCore) planMemberRole(ctx context.Context, memberId 
 	return plan, nil
 }
 
-// See sidecarTeamRoleCore: a Confirm method, sent confirmed.
+// See sidecarTeamRoleCore: a Confirm method, sent confirmed, on a session of its own, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	reply := &sidecarTeamRevocation{}
 	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), LoseInboxes: loseInboxes}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberRole, params, true, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberRole, params, true, reply); err != nil {
 		return nil, err
 	}
 	return self.waits(ctx, reply), nil
@@ -253,11 +253,11 @@ func (self *sidecarTeamRemoteCore) memberProposals(ctx context.Context) ([]*side
 	return reply.Proposals, nil
 }
 
-// See sidecarTeamRoleCore: a Confirm method, sent confirmed.
+// See sidecarTeamRoleCore: a Confirm method, sent confirmed, on a session of its own, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) cosignMemberProposal(ctx context.Context, proposalId string, effect string) (*sidecarTeamCosign, error) {
 	reply := &sidecarTeamCosign{}
 	params := &sidecarTeamCosignRequest{ProposalId: proposalId, Effect: effect}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberCosign, params, true, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberCosign, params, true, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -360,7 +360,9 @@ func (self *SidecarTeam) ChangeRole(requestJson string) (string, error) {
 				return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(sidecarTeamInboxesHeldBy(plan.Inboxes))})
 			}
 		}
-		answer.Change, err = self.core.changeMemberRole(ctx, memberId, role, request.LoseInboxes)
+		signCtx, signCancel := self.signCtx()
+		defer signCancel()
+		answer.Change, err = self.core.changeMemberRole(signCtx, memberId, role, request.LoseInboxes)
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
@@ -408,7 +410,7 @@ func (self *SidecarTeam) ApproveMemberProposal(requestJson string) (string, erro
 		if request.ProposalId == "" || request.Effect == "" {
 			return self.answer(answer, sidecarTeamRequestRefusal("an approval names the proposal_id and effect the person was shown"))
 		}
-		ctx, cancel := self.callCtx()
+		ctx, cancel := self.signCtx()
 		defer cancel()
 		cosign, err := self.core.cosignMemberProposal(ctx, request.ProposalId, request.Effect)
 		if err != nil {
