@@ -677,6 +677,30 @@ func TestSidecarTeamViewTellsTheCheckOfTheLog(t *testing.T) {
 	})
 }
 
+// A check that ended while the page was hidden is not on the page that comes back.
+func TestSidecarTeamViewForgetsACheckThatEndedWhileItWasHidden(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		source.stateLock.Lock()
+		told := slices.Collect(maps.Values(source.checks))
+		source.stateLock.Unlock()
+		told[0](&SidecarTeamChecking{DoneCount: 640, TotalCount: 10000})
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Checking == nil {
+			t.Fatal("the check is not told")
+		}
+		view.Stop()
+		sidecarViewSettle()
+		// the source tells nothing of a check that no longer runs
+		view.Start()
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Checking != nil {
+			t.Errorf("the page still checks: %+v", snapshot.Checking)
+		}
+	})
+}
+
 // The deletion opened and checked, waiting for the name.
 func (self *testTeamView) confirmOwner() *SidecarTeamDeletion {
 	self.t.Helper()

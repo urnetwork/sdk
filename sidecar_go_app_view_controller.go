@@ -112,9 +112,10 @@ type SidecarGoAppViewController struct {
 	faultShownCount int
 	pace            sidecarViewPace
 	reviews         sidecarViewAsks
-	// the card before a run is being read
-	reviewing   bool
-	placeReader *sidecarReader[sidecarGoAppState, *sidecarGoAppPlaces]
+	// the card before a run is being read, and the person's Run waits for it
+	reviewing    bool
+	reviewStarts bool
+	placeReader  *sidecarReader[sidecarGoAppState, *sidecarGoAppPlaces]
 	// Stop is apart, so that it waits for nothing, and so is what another device
 	// has to do, so that nothing waits for that
 	acts   sidecarViewSends
@@ -489,7 +490,7 @@ func (self *SidecarGoAppViewController) readReview(starts bool) {
 	if page == nil {
 		return
 	}
-	self.reviewing = true
+	self.reviewing, self.reviewStarts = true, starts
 	sidecarViewAsk(self.sidecarView, &self.reviews, func(ctx context.Context) (*sidecarGoAppReviewed, error) {
 		review, err := self.source.review(ctx, page.app.key)
 		if err != nil {
@@ -502,7 +503,9 @@ func (self *SidecarGoAppViewController) readReview(starts bool) {
 		return reviewed, nil
 	}, func(reviewed *sidecarGoAppReviewed, err error) {
 		self.reviewing = false
-		self.change(func(state *sidecarGoAppState) { state.makingId = "" })
+		if starts {
+			self.change(func(state *sidecarGoAppState) { state.makingId = "" })
+		}
 		switch {
 		case err != nil:
 			self.failed(SidecarGoAppDoRun, err)
@@ -538,7 +541,9 @@ func (self *SidecarGoAppViewController) dropReview() {
 	if self.reviewing {
 		self.reviewing = false
 		self.reviews.drop()
-		self.change(func(state *sidecarGoAppState) { state.makingId = "" })
+		if self.reviewStarts {
+			self.change(func(state *sidecarGoAppState) { state.makingId = "" })
+		}
 	}
 }
 
@@ -585,6 +590,8 @@ func (self *SidecarGoAppViewController) ConfirmRun(digest string) {
 		case state.reviewed.review.digest != digest:
 			self.moved(SidecarGoAppDoRun)
 		default:
+			// a card read before the run began would open again after it
+			self.dropReview()
 			self.run(digest, state.keptKeys)
 		}
 	})
