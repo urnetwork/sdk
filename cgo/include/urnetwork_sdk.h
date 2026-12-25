@@ -4088,6 +4088,7 @@ uint64_t urnet_sidecar_compute(uint64_t self);
 void urnet_sidecar_confirm_forwarding_setup(uint64_t self, const char* network_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_connected_apps(uint64_t self);
 uint64_t urnet_sidecar_connections(uint64_t self);
+char* urnet_sidecar_device_clock(uint64_t self, char** out_error);
 char* urnet_sidecar_disclosures(uint64_t self, char** out_error);
 char* urnet_sidecar_enclave_bash(uint64_t self, const char* enclave, const char* command, char** out_error);
 uint64_t urnet_sidecar_enclaves(uint64_t self);

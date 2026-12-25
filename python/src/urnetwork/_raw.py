@@ -3641,6 +3641,8 @@ def bind(lib):
     lib.urnet_sidecar_connected_apps.restype = c_uint64
     lib.urnet_sidecar_connections.argtypes = [c_uint64]
     lib.urnet_sidecar_connections.restype = c_uint64
+    lib.urnet_sidecar_device_clock.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_device_clock.restype = c_void_p
     lib.urnet_sidecar_disclosures.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_disclosures.restype = c_void_p
     lib.urnet_sidecar_enclave_bash.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]

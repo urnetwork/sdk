@@ -41769,6 +41769,7 @@ public:
 	void confirmForwardingSetup(const std::string& network_id, SidecarResultCallback callback) const;
 	SidecarConnectedApps connectedApps() const;
 	SidecarConnections connections() const;
+	std::string deviceClock() const;
 	std::string disclosures() const;
 	std::string enclaveBash(const std::string& enclave, const std::string& command) const;
 	SidecarEnclaves enclaves() const;
@@ -63400,6 +63401,14 @@ inline SidecarConnectedApps Sidecar::connectedApps() const {
 inline SidecarConnections Sidecar::connections() const {
 	SidecarConnections r(urnet_sidecar_connections(handle()));
 	return r;
+}
+inline std::string Sidecar::deviceClock() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_device_clock(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string Sidecar::disclosures() const {
 	char* err_c = nullptr;
