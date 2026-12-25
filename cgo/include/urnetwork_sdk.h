@@ -6025,8 +6025,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   FlowLedgerBudgetByteCount: number
  *   FlowLedgerCountedByteCount: number
  *   DialLedgerResponseBodyOverflowByteCount: number
- *   NatFlowBudgetByteCount: number
- *   NatFlowUsedByteCount: number
  *   TransferRootReservedByteCount: number
  *   TransferRootReleasedByteCount: number
  *   ClientTransferBudgetByteCount: number

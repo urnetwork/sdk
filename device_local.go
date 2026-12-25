@@ -444,7 +444,11 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
 	clientSettings.ReceiveBufferSettings.PackQueueBudget =
-		packQueueBudgetForTarget(memoryTargetByteCount, clientShareByteCount)
+		mobilePackQueueBudgetForPlatform(
+			memoryTargetByteCount,
+			clientShareByteCount,
+			lowMemoryProfile,
+		)
 	// p2p peer connections admit against a DEDICATED budget (see
 	// deviceLocalWebRtcBudget) with a phone-sized SCTP buffer, not the shared
 	// receive queue that active transfer starves. Only on a memory-targeted
@@ -466,7 +470,6 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		connectLedgerTargetFraction:   1.0 / 32,
 		flowMemoryTargetFraction:      1.0 / 64,
 		tunnelNatMemoryTargetFraction: 1.0 / 64,
-		exitFlowMemoryTargetFraction:  1.0 / 8,
 		// every platform with a soft limit, sized from it
 		memoryBackstop: defaultMemoryBackstopSettings(),
 		// the steady-memory gate has not failed: the limited window follows
@@ -870,15 +873,6 @@ type DeviceLocalSettings struct {
 	// KiB at 32 MiB. Non-positive: the nat counts nothing and keeps its count
 	// cap.
 	tunnelNatMemoryTargetFraction float64
-	// The share of the memory target that the connections of the device's exit
-	// nat may hold in the transfer root (connect
-	// LocalUserNatSettings.FlowMemoryBudget), at least as much as the nat's
-	// ledger, which then holds the data they move, and otherwise at most half
-	// of what the root's other parts leave the device's own traffic. A ceiling
-	// under the root, whose limit is unchanged. With both in the nat's ledger,
-	// the runtime reserve left the connections of others' pages next to no
-	// room. Non-positive: the nat's ledger holds both.
-	exitFlowMemoryTargetFraction float64
 	// The measured memory backstop (memory_backstop.go): while the process's
 	// heap objects and goroutine stacks are over a line sized from the soft
 	// limit and the runtime reserve, new flows and DNS questions are dropped,
@@ -3666,11 +3660,6 @@ type DeviceLocalMemoryUsage struct {
 	// ClientStrategy.ResponseBodyOverflowByteCount).
 	// Cumulative for the device's strategy; zero without a ledger.
 	DialLedgerResponseBodyOverflowByteCount int64
-	// What the connections of the exit nat hold for their lifetime, in the root
-	// beside the data they move (DeviceLocalSettings.exitFlowMemoryTargetFraction).
-	// Zero when the nat's ledger holds both.
-	NatFlowBudgetByteCount int64
-	NatFlowUsedByteCount   int64
 
 	TransferRootReservedByteCount    int64
 	TransferRootReleasedByteCount    int64
@@ -8351,7 +8340,6 @@ func (self *DeviceLocal) ensureRemoteUserNatProviderWithLock() error {
 		applyProviderExitEgress(localUserNatSettings, self.networkSpace, self.settings.ProviderDialContextSettings)
 		if self.transferMemory != nil {
 			localUserNatSettings.MemoryBudget = self.transferMemory.nat
-			localUserNatSettings.FlowMemoryBudget = self.transferMemory.natFlows
 		}
 		localUserNat, err := connect.TryNewLocalUserNat(
 			client.Ctx(),

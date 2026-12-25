@@ -74,10 +74,6 @@ type deviceLocalTransferMemory struct {
 	// (DeviceLocalSettings.tunnelNatMemoryTargetFraction); nil without a
 	// share.
 	tunnelNat *connect.TransferMemoryBudget
-	// The connections of the device's exit nat, beside nat, which then holds
-	// the data they move (DeviceLocalSettings.exitFlowMemoryTargetFraction);
-	// nil when nat holds both.
-	natFlows *connect.TransferMemoryBudget
 	// The device's measured memory backstop (memory_backstop.go), which its
 	// flow opener, its carriers' dials and its strategy's API requests ask
 	// before they admit new work; nil for none.
@@ -121,16 +117,6 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 	}
 	if natShare := deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.tunnelNatMemoryTargetFraction); 0 < natShare {
 		memory.tunnelNat = connect.NewTransferMemoryBudgetWithParent(natShare, root)
-	}
-	if exitShare := deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.exitFlowMemoryTargetFraction); 0 < exitShare && 0 < providerShare {
-		// others' connections hold theirs for as long as they are open, so the
-		// device's own traffic keeps as much of what the other parts leave
-		others := max(deviceLocalProviderIdleTransferByteCount, providerShare/2) + memory.nat.TotalByteCount()
-		if memory.tunnelNat != nil {
-			others += memory.tunnelNat.TotalByteCount()
-		}
-		exitShare = min(exitShare, (root.TotalByteCount()-others)/2)
-		memory.natFlows = connect.NewTransferMemoryBudgetWithParent(max(exitShare, providerShare/2), root)
 	}
 	return memory
 }
@@ -263,18 +249,10 @@ func (self *deviceLocalTransferMemory) configureProviderHeadRecovery(settings *c
 const deviceLocalProviderIdleTransferByteCount ByteCount = (256 + 384) * 1024
 
 func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, memory *deviceLocalTransferMemory, mobile bool) {
-	_, clientShare, _, providerShare := deviceMemoryShares(settings)
+	_, clientShare, _, _ := deviceMemoryShares(settings)
 	var parent *connect.TransferMemoryBudget
 	if memory != nil {
 		parent = memory.client
-	}
-	receiveParent := parent
-	if receiveParent == nil && 0 < clientShare {
-		// A device with a target and without the low-memory hierarchy counts
-		// what it receives in one tree too. A message is then paid once, from
-		// its decode on, and waits for its connection under the device's
-		// shared budget instead of connect's fixed limit for each connection.
-		receiveParent = connect.NewTransferMemoryBudget(clientShare + providerShare)
 	}
 	client := &settings.ClientSettings
 	if 0 < settings.SendSequenceMemoryByteCount {
@@ -285,17 +263,10 @@ func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, 
 	configuredH1Count := client.ReceiveBufferSettings.H1SequenceBufferSize
 	client.SendBufferSettings.ResendQueueBudget, client.ReceiveBufferSettings.ReceiveQueueBudget =
 		deviceLocalTransferBudgets(client.SendBufferSettings, clientShare, parent)
-	if receiveParent != parent {
-		client.ReceiveBufferSettings.ReceiveQueueBudget = parentDeviceLocalTransferBudget(
-			client.ReceiveBufferSettings.ReceiveQueueBudget, receiveParent,
-		)
-	}
 	// The provider settings deliberately copy this same Pack pointer. The
 	// shared handoff is one client-group owner, never a second provider pool.
-	// A provider with a receive pool outside this tree drops it
-	// (configureDeviceLocalProviderMemory).
 	client.ReceiveBufferSettings.PackQueueBudget = parentDeviceLocalTransferBudget(
-		packQueueBudgetForTarget(settings.MemoryTargetByteCount, clientShare), receiveParent,
+		mobilePackQueueBudgetForPlatform(settings.MemoryTargetByteCount, clientShare, mobile), parent,
 	)
 	applyMobileLowMemoryClientSettingsForPlatform(client, settings.MemoryTargetByteCount, mobile)
 	// the provider's client settings are cloned from these
@@ -430,11 +401,6 @@ func applyDeviceLocalTransferMemoryUsage(usage *DeviceLocalMemoryUsage, memory *
 	usage.NatUsedByteCount = nat.UsedByteCount
 	usage.NatReservedByteCount = nat.ReservedByteCount
 	usage.NatReleasedByteCount = nat.ReleasedByteCount
-	if memory.natFlows != nil {
-		natFlows := memory.natFlows.Stats()
-		usage.NatFlowBudgetByteCount = natFlows.TotalByteCount
-		usage.NatFlowUsedByteCount = natFlows.UsedByteCount
-	}
 	usage.ClientReceiveByteCount += pack.UsedByteCount - usage.PackQueueUsedByteCount
 	usage.ClientReceiveByteCount += head.UsedByteCount - usage.ClientReceiveHeadRecoveryUsedByteCount
 	usage.ClientReceiveHeadRecoveryBudgetByteCount = head.TotalByteCount

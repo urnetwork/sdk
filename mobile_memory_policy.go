@@ -154,15 +154,12 @@ func mobileReceiveQueueMaxByteCountForPool(
 	return maxByteCount
 }
 
-// packQueueBudgetForTarget sizes the budget of the received messages that wait
-// for their connection from the memory target, on every platform alike. A
-// device without a target has none, and keeps connect's limit for each
-// connection.
-func packQueueBudgetForTarget(
+func mobilePackQueueBudgetForPlatform(
 	memoryTargetByteCount ByteCount,
 	clientShareByteCount ByteCount,
+	mobile bool,
 ) *connect.TransferMemoryBudget {
-	if memoryTargetByteCount <= 0 {
+	if !mobileMemoryPolicyEnabledForPlatform(memoryTargetByteCount, mobile) {
 		return nil
 	}
 	return connect.NewTransferMemoryBudget(

@@ -248,10 +248,6 @@ func memoryBoundIosNatTcpPacket(sourceIp net.IP, sourcePort int, destinationIp n
 // upstream has no descriptor to poll, a flow over one reads on its own
 // worker either way, and a worker parked in the poller's system call is never
 // idle to the bubble. No claim depends on it.
-//
-// Here the exit nat's connections are held in the nat ledger too. The device
-// gives them a ledger of their own (DeviceLocalSettings.exitFlowMemoryTargetFraction,
-// TestSharingPhoneHasRoomForOthersPages).
 func TestMemoryBoundIosDeviceLocalNatEgressNatsStayInTheDeviceNatLedger(t *testing.T) {
 	memoryBoundIosNatSetProcessTarget(t)
 	fixture := testingAuthClientShapeSpace(t)

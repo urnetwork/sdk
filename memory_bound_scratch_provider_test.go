@@ -417,24 +417,15 @@ func TestMemoryBoundScratchProviderSourceOpenAllocation(t *testing.T) {
 }
 
 // Sources held with a datagram each at a peer that has not answered, more
-// offered than the provider admits: more than the ledger of the exit nat's
-// connections can hold at what one source's flow claims for its life. One
-// source's flow, echoed before the baseline, starts the exit nat's shared
-// readers, which the nat's fixed claim paid for before the baseline too.
+// offered than the provider admits. One source's flow, echoed before the
+// baseline, starts the exit nat's shared readers, which the nat's fixed claim
+// paid for before the baseline too.
 func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
 	if runProviderScratchTest(t) {
 		return
 	}
+	const offered = 192
 	ios := newProviderScratchIos(t)
-	claimByteCount := providerLocalUserNatSettingsForProfile(
-		ios.providerShare,
-		ios.settings.MemoryTargetByteCount,
-		true,
-		connect.NewNoopLogger(),
-		ios.settings.ProviderDialContextSettings,
-	).UdpBufferSettings.FlowMemoryByteCount
-	most := int(ios.memory.natFlows.TotalByteCount() / claimByteCount)
-	offered := most + most/4
 	provider := newProviderScratchProvider(t, ios, 2+offered, true)
 	echo := newProviderScratchUdpPeer(t, false, 1)
 	held := newProviderScratchUdpPeer(t, true, offered)
@@ -451,18 +442,16 @@ func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
 	baseFlowCount := provider.exitNat.FlowStats().UdpFlowCount
 
 	baseline := beginProviderScratchInFlight(ios)
-	admitted := 0
 	for index := range offered {
 		provider.receive(sources[index], providerScratchUdp4Packet(providerScratchFirstPort+1+index, held.port, payload))
-		if (index+1)%providerScratchFenceEvery != 0 && index+1 < offered {
-			continue
+		if (index+1)%providerScratchFenceEvery == 0 {
+			provider.fence(t)
 		}
-		provider.fence(t)
-		// The peer has these before the next are offered: its socket buffer
-		// holds fewer than the ledger can admit.
-		for open := int(provider.exitNat.FlowStats().UdpFlowCount - baseFlowCount); admitted < open; admitted += 1 {
-			providerScratchWait(t, held.arrived, "a held source's datagram at the peer")
-		}
+	}
+	provider.fence(t)
+	admitted := int(provider.exitNat.FlowStats().UdpFlowCount - baseFlowCount)
+	for range admitted {
+		providerScratchWait(t, held.arrived, "a held source's datagram at the peer")
 	}
 	result := baseline.end(ios, offered, admitted)
 	result.check(t, "provider sources in flight", providerScratchInFlightAllowance, providerScratchGoroutineBound(result.chargedBytes))
