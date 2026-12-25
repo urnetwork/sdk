@@ -380,7 +380,7 @@ func TestDeviceLocalProviderReplacementLogsItsCauseOnce(t *testing.T) {
 	device.remoteUserNatProviderSourceLifecycleSaturated(oldGeneration)
 	device.waitLifecycleWorkers()
 
-	want := []string{"[device]provider part replaced: too many clients gone for good\n"}
+	want := []string{"[device]provider part replaced: too many gone clients not cleaned up yet\n"}
 	if lines := log.replacedLines(); !slices.Equal(lines, want) {
 		t.Fatalf("lines = %q, want %q", lines, want)
 	}

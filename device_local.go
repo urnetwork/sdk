@@ -8483,7 +8483,7 @@ func (self *DeviceLocal) remoteUserNatProviderSourceLifecycleSaturated(
 
 	self.startLifecycleWorkerWithLock(func() {
 		if self.log != nil {
-			self.log.Infof("[device]provider part replaced: too many clients gone for good\n")
+			self.log.Infof("[device]provider part replaced: too many gone clients not cleaned up yet\n")
 		}
 		if self.beforeRemoteUserNatProviderRotationJoinForTest != nil {
 			self.beforeRemoteUserNatProviderRotationJoinForTest()
