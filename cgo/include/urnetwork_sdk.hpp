@@ -7033,6 +7033,8 @@ struct SidecarPairing {
 	std::optional<std::string> number;
 	std::optional<bool> confirmed;
 	std::optional<bool> peer_confirmed;
+	std::optional<bool> filing_pending;
+	std::optional<bool> not_filed;
 	std::optional<bool> receiver;
 	std::optional<bool> unpaired_by_peer;
 	std::optional<bool> hand_off_pending;
@@ -31858,6 +31860,12 @@ inline void to_json(nlohmann::json& j, const SidecarPairing& v) {
 	if (v.peer_confirmed) {
 		j["peer_confirmed"] = *v.peer_confirmed;
 	}
+	if (v.filing_pending) {
+		j["filing_pending"] = *v.filing_pending;
+	}
+	if (v.not_filed) {
+		j["not_filed"] = *v.not_filed;
+	}
 	if (v.receiver) {
 		j["receiver"] = *v.receiver;
 	}
@@ -31910,6 +31918,16 @@ inline void from_json(const nlohmann::json& j, SidecarPairing& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.peer_confirmed = std::move(tmp);
+	}
+	if (auto it = j.find("filing_pending"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.filing_pending = std::move(tmp);
+	}
+	if (auto it = j.find("not_filed"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.not_filed = std::move(tmp);
 	}
 	if (auto it = j.find("receiver"); it != j.end() && !it->is_null()) {
 		bool tmp{};

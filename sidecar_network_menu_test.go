@@ -279,6 +279,19 @@ func TestNetworkMenuDesktopRestoredDevice(t *testing.T) {
 	}
 }
 
+// Both backends carry that a pairing waits for its admission to land, and that it never did.
+func TestSidecarPairingCarriesItsFiling(t *testing.T) {
+	for _, filed := range []bool{false, true} {
+		local := sidecarStoragePairingOfCore(&sidecar.IslandPairing{PairingId: sidecar.NewId(), PeerId: sidecar.NewId(), FilingPending: !filed, NotFiled: filed})
+		remote := (&sidecarControlStoragePairing{PairingId: NewId(), PeerId: NewId(), FilingPending: !filed, NotFiled: filed}).bound()
+		for _, pairing := range []*SidecarPairing{local, remote} {
+			if pairing.FilingPending == filed || pairing.NotFiled != filed {
+				t.Fatalf("filed %t: %+v", filed, pairing)
+			}
+		}
+	}
+}
+
 // The app reads its choices from Storage. No pending or stale row can
 // offer a number comparison after the pairing window closes.
 func TestNetworkMenuPairedDevicesControls(t *testing.T) {
@@ -323,10 +336,18 @@ func TestNetworkMenuPairedDevicesControls(t *testing.T) {
 	}
 	pair.Confirmed = true
 	check(9, "")
+	// both persons confirmed, and this island's admission has not landed: nothing is left to answer, and they are not paired
+	pair.PeerConfirmed, pair.FilingPending, pair.Number = true, true, ""
+	check(9, "")
+	pair.FilingPending = false
 	pair.State = sidecar.IslandPairingPaired
 	check(10, "unpair")
 	pair.State = sidecar.IslandPairingEnded
 	check(10, "")
+	// it never landed, which the person reads and takes away
+	pair.NotFiled = true
+	check(10, "unpair")
+	pair.NotFiled = false
 	pair.UnpairedByPeer = true
 	check(10, "unpair")
 	pair.UnpairedByPeer = false
