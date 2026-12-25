@@ -209,6 +209,8 @@ type sidecarDeskStatus struct {
 	offHere          bool
 	// a SidecarMailIndexer* value
 	indexer string
+	// nil where the network's rules let the person have an address
+	rules *sidecarDeskRules
 }
 
 // One message as a list and its screen hold it.

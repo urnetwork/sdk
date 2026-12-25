@@ -2399,6 +2399,9 @@
             "kind": "text"
           }
         ]
+      },
+      "turnOnMailRules": {
+        "params": []
       }
     },
     "fields": [
@@ -2423,6 +2426,14 @@
       "indexer",
       "indexer_ask",
       "storage_full",
+      "rules",
+      "rules.state_id",
+      "rules.is_admin",
+      "rules.can_turn_on",
+      "rules.turning_on",
+      "rules.pausing_count",
+      "rules.pausing_more",
+      "rules.error_id",
       "create",
       "create.text",
       "create.fill_number",

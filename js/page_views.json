@@ -355,7 +355,8 @@
       "search",
       "setBurnedOpen",
       "setNewInboxSettings",
-      "setProfileName"
+      "setProfileName",
+      "turnOnMailRules"
     ],
     "left_out": {
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"

@@ -203,6 +203,10 @@ type SidecarBurnerHomeSnapshot struct {
 	// the network's storage is full, so mail waits
 	StorageFull bool `json:"storage_full"`
 
+	// The network is older than mail's rules, or its own policy leaves mail out, so
+	// nobody can make an address: shown in the place of Create, and of turning mail
+	// on where Body is off. nil where nothing is in the way
+	Rules *SidecarMailRules `json:"rules"`
 	// Create your address (B2), nil where the person has one or that is not known
 	Create *SidecarAddressForm `json:"create"`
 	// New inbox (B9), nil while it is closed
@@ -283,6 +287,7 @@ type sidecarBurnerHomeSource interface {
 	setPreference(ctx context.Context, address string, change *sidecarDeskPreferenceChange) error
 	// The profile's name, "" where it has none or the source cannot say.
 	readProfileName(ctx context.Context) (string, error)
+	turnOnMailRules(ctx context.Context) error
 }
 
 type sidecarBurnerHomeSettings struct {
@@ -356,6 +361,9 @@ type sidecarBurnerHomeState struct {
 
 	create   sidecarAddressFormState
 	newInbox sidecarNewInboxState
+	// TurnOnMailRules is on its way, and why the last one did nothing
+	rulesTurningOn bool
+	rulesErrorId   string
 
 	query      string
 	burnedOpen bool
@@ -413,6 +421,7 @@ type SidecarBurnerHomeViewController struct {
 	codeWaits     sidecarViewAsks
 	codesRead     []*sidecarDeskMailedCode
 	settingsSends sidecarViewSends
+	rulesSends    sidecarViewSends
 }
 
 func newSidecarBurnerHomeViewController(
@@ -592,6 +601,27 @@ func (self *SidecarBurnerHomeViewController) SaveNewInboxSettings() {
 // waits for an approval that would make it is withdrawn.
 func (self *SidecarBurnerHomeViewController) CloseNewInbox() {
 	self.do(self.closeNewInbox)
+}
+
+// Turns mail's rules on for the network, once and for good: an Owner's or Admin's
+// press, where Rules offers it.
+func (self *SidecarBurnerHomeViewController) TurnOnMailRules() {
+	self.do(func() {
+		if rules := self.current().rules(); rules == nil || !rules.CanTurnOn {
+			return
+		}
+		self.change(func(state *sidecarBurnerHomeState) {
+			state.rulesTurningOn, state.rulesErrorId = true, SidecarMailRulesErrorNone
+		})
+		sidecarViewSend(self.sidecarView, &self.rulesSends, func(ctx context.Context) (bool, error) {
+			return true, self.source.turnOnMailRules(ctx)
+		}, func(turnedOn bool, err error) {
+			self.change(func(state *sidecarBurnerHomeState) {
+				state.rulesTurningOn, state.rulesErrorId = false, sidecarMailRulesErrorOf(err)
+			})
+			self.readStatus(false)
+		})
+	})
 }
 
 // Shows the inboxes, groups, categories and logins that match alone; "" for all.
@@ -1244,14 +1274,23 @@ func (self *sidecarBurnerHomeState) body() string {
 	return SidecarBurnerHomeMail
 }
 
+// What stands between the person and an address, nil for nothing.
+func (self *sidecarBurnerHomeState) rules() *SidecarMailRules {
+	body := self.body()
+	if self.status == nil || self.status.rules == nil || body != SidecarBurnerHomeMail && body != SidecarBurnerHomeOff {
+		return nil
+	}
+	return self.status.rules.snapshot(self.rulesTurningOn, self.rulesErrorId)
+}
+
 // The person has no address of their own, which is known: whose each is, and
 // that the mail is here to make one in.
 func (self *sidecarBurnerHomeState) firstRun() bool {
-	return self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && !self.book.hasOwn()
+	return self.rules() == nil && self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && !self.book.hasOwn()
 }
 
 func (self *sidecarBurnerHomeState) canAddInbox() bool {
-	return self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && self.book.hasOwn()
+	return self.rules() == nil && self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && self.book.hasOwn()
 }
 
 // Who can set an indexer up, by a book read since it last changed.
@@ -1270,6 +1309,7 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 		Indexer:     self.indexer,
 		IndexerAsk:  self.indexerAsk(),
 		StorageFull: self.status != nil && self.status.storageFull,
+		Rules:       self.rules(),
 		CanAddInbox: self.canAddInbox(),
 
 		OffersSendWhenApproved: self.choice.offered,
