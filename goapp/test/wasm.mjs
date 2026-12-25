@@ -12,9 +12,12 @@ const TYPES = [
   [[I32], []], // 4: proc_exit
   [[I32, I32, I32, I32], [I32]], // 5: fd_write
   [[], [I32]], // 6: sched_yield
+  [[I32, I32], []], // 7: ur.pipe write
+  [[I32, I32], [I32]], // 8: ur.pipe read
 ];
 
-export const TYPE = { none: 0, call: 1, idle: 2, take: 3, exit: 4, write: 5, yield: 6 };
+// An area's open and ur_data take one number, as proc_exit does.
+export const TYPE = { none: 0, call: 1, idle: 2, take: 3, exit: 4, write: 5, yield: 6, open: 4, data: 4, pipeWrite: 7, pipeRead: 8 };
 
 export const op = {
   end: [0x0b],

@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jCmFupC0dypJOVHBgTVz0ZpX5DPtbwEJEVPT9LDbBWE=' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cPGHpXaPY6METHBwEj8s13V8CFsoSxQJLV20amXFN7w=' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Go apps</title>
 </head>
 <body>
@@ -1039,7 +1039,7 @@ function checkImports(module, given) {
     if (!given.get(moduleName)?.has(name)) {
       throw new ModuleError("unknown_import", `this app has no ${moduleName} ${name}`);
     }
-    if (moduleName.startsWith("ur.") && moduleName !== "ur.rt") {
+    if (moduleName.startsWith("ur.") && moduleName !== "ur.rt" && moduleName !== "ur.pipe") {
       areas.add(moduleName);
     }
   }
@@ -1231,19 +1231,251 @@ function yieldInLoops(bytes) {
 }
 return { yieldInLoops };
 })();
-modules.bridge = (() => {
-// The bridge of a Go app in a web engine, in its event form (sidecar DESIGN-COMPUTE.md section 58, CO-196): a call goes
-// out with an id and returns at once, and its answer comes back by calling the file's own export. Between calls the file
-// has the engine to itself for as long as it runs, so no engine needs shared memory, threads or a call that blocks.
+modules.pipe = (() => {
+// A Go app's end of the pipe to the device and the sidecar that its app made for it (sidecar DESIGN-COMPUTE.md section 58):
+// streams, in frames of [stream u32, byteCount u32, bytes], little endian. What the frames say is for the two ends, the
+// package ur in the file and the core in the app, and both have the frames from sidecar's ur/wire. This holds the file to
+// the pipe's own rules, before a message leaves the Worker: a file that writes in an endless loop would fill the app's
+// memory before anybody outside had read a frame.
 //
-// What the file exports: ur_start(), ur_done(id, code, byteCount), ur_wake(). What it imports beside its areas:
-// ur.rt idle(due), which the runtime calls as the last thing before one of those three returns, and ur.rt take(id, pointer,
-// byteCount), which copies an answer into the file's memory. An answer waits for that only until its ur_done returns: every
-// goroutine has run by then, the one that asked too, and a host that kept more could be filled. The areas' own functions
-// all have one form, (id, pointer, byteCount), the request's bytes.
+//   byteCount 0   ends the writer's side of its stream
+//   the file's    streams are odd, and begin with its import `ur.<area> open(stream)`
+//   the app's     are even, and begin with a control frame. Each side's numbers only go up
+//   stream 0      is for control, 12 bytes a frame: [1, stream, n] gives the other side n more bytes to write; [2, stream,
+//                 code] ends a stream at once; [3, stream, parent], from the app alone, begins one, a visitor under the
+//                 listener's. What still comes for a stream that is over is dropped
+//
+// Each direction of a stream begins with STREAM_BYTE_COUNT. Who has used it up waits until the reader gives some back, which
+// in the file is the goroutine that writes: `write` itself returns at once, so a slow reader holds up its own stream alone.
+
+const { joinBytes } = modules.module;
+
+const STREAM_BYTE_COUNT = 64 * 1024;
+
+const HEAD_BYTE_COUNT = 8;
+const MAX_FRAME_BYTE_COUNT = 64 * 1024;
+const CONTROL_BYTE_COUNT = 12;
+const CONTROL_GIVE = 1;
+const CONTROL_END = 2;
+const CONTROL_BEGIN = 3;
+
+// Frames gather until the file waits, or there are this many bytes of them: a message costs far more than its bytes.
+const SEND_BYTE_COUNT = 64 * 1024;
+
+// The file broke a rule: it is broken or hostile, and it ends.
+class PipeError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PipeError";
+  }
+}
+
+// The frames in `bytes`: each lies from start to end, and its bytes from at.
+function* framesOf(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let start = 0;
+  while (start < bytes.byteLength) {
+    const at = start + HEAD_BYTE_COUNT;
+    const byteCount = at <= bytes.byteLength ? view.getUint32(start + 4, true) : 0;
+    const end = at + byteCount;
+    if (bytes.byteLength < end || MAX_FRAME_BYTE_COUNT < byteCount) {
+      throw new PipeError("a frame is cut off, or too long");
+    }
+    const number = view.getUint32(start, true);
+    if (number !== 0) {
+      yield { number, byteCount, start, end };
+    } else if (byteCount === CONTROL_BYTE_COUNT) {
+      const [kind, about, value] = [0, 4, 8].map((offset) => view.getUint32(at + offset, true));
+      yield { number, byteCount, start, end, kind, about, value };
+    } else {
+      throw new PipeError("a control frame of another length");
+    }
+    start = end;
+  }
+}
+
+const isFiles = (number) => number % 2 === 1;
+
+class Pipe {
+  // `opened(area, stream)` and `send(frames)` pass on what the file does, in its order. `send` may keep the bytes. The app
+  // refuses a stream long before `maxStreamCount` is reached, but a file that never waits doesn't hear of it.
+  constructor({ opened, send, maxStreamCount = 4096 }) {
+    this.opened = opened;
+    this.sendFrames = send;
+    this.maxStreamCount = maxStreamCount;
+    // by number: what the file may still write, what it was sent and hasn't given back, and which sides have ended
+    this.streams = new Map();
+    this.fileStreamCount = 0;
+    this.lastFileNumber = 0;
+    this.lastAppNumber = 0;
+    // since the file last waited
+    this.openCount = 0;
+    this.parts = [];
+    this.byteCount = 0;
+  }
+
+  // How many streams are open: what a file that waits may be waiting for.
+  get streamCount() {
+    return this.streams.size;
+  }
+
+  add(number) {
+    this.streams.set(number, { allowance: STREAM_BYTE_COUNT, heldByteCount: 0, fileEnded: false, appEnded: false });
+    this.fileStreamCount += isFiles(number) ? 1 : 0;
+  }
+
+  remove(number) {
+    if (this.streams.delete(number)) {
+      this.fileStreamCount -= isFiles(number) ? 1 : 0;
+    }
+  }
+
+  removeEnded(number, { fileEnded, appEnded }) {
+    if (fileEnded && appEnded) {
+      this.remove(number);
+    }
+  }
+
+  // The stream that the file names, or null for one that is over.
+  streamOf(number) {
+    const stream = this.streams.get(number);
+    if (!stream && (isFiles(number) ? this.lastFileNumber : this.lastAppNumber) < number) {
+      throw new PipeError(`stream ${number} was never open`);
+    }
+    return stream ?? null;
+  }
+
+  // The file opens a stream to an area.
+  open(area, number) {
+    if (!isFiles(number) || number <= this.lastFileNumber) {
+      throw new PipeError(`stream ${number} isn't a new one of the file's`);
+    }
+    this.openCount += 1;
+    if (this.maxStreamCount <= this.fileStreamCount || this.maxStreamCount < this.openCount) {
+      throw new PipeError("the file opened too many streams");
+    }
+    this.lastFileNumber = number;
+    this.add(number);
+    this.flush();
+    this.opened(area, number);
+  }
+
+  // Takes the frames that the file wrote. The bytes are the file's memory, so they are copied.
+  write(bytes) {
+    let from = 0;
+    const keep = (to) => {
+      if (from < to) {
+        this.parts.push(bytes.slice(from, to));
+        this.byteCount += to - from;
+      }
+    };
+    for (const frame of framesOf(bytes)) {
+      if (!this.passes(frame)) {
+        keep(frame.start);
+        from = frame.end;
+      }
+    }
+    keep(bytes.byteLength);
+    if (SEND_BYTE_COUNT <= this.byteCount) {
+      this.flush();
+    }
+  }
+
+  // Whether a frame of the file's goes on to the app. Each that does is paid for: by the stream's allowance, by bytes that
+  // the file was sent, or by a stream that is over with it.
+  passes({ number, byteCount, kind, about, value }) {
+    if (number === 0) {
+      const stream = this.streamOf(about);
+      if (kind === CONTROL_END) {
+        this.remove(about);
+      } else if (kind !== CONTROL_GIVE || value === 0) {
+        throw new PipeError("not a control frame of a file's");
+      } else if (stream !== null) {
+        if (stream.heldByteCount < value) {
+          throw new PipeError(`the file gave back more of stream ${about} than it was sent`);
+        }
+        stream.heldByteCount -= value;
+      }
+      return stream !== null;
+    }
+    const stream = this.streamOf(number);
+    if (stream === null) {
+      return false;
+    }
+    if (stream.fileEnded || stream.allowance < byteCount) {
+      throw new PipeError(`the file wrote more on stream ${number} than it may`);
+    }
+    stream.allowance -= byteCount;
+    if (byteCount === 0) {
+      stream.fileEnded = true;
+      this.removeEnded(number, stream);
+    }
+    return true;
+  }
+
+  // Notes what the app sends, on its way to the file. What it says of a stream that the file ended meanwhile changes nothing.
+  receive(bytes) {
+    for (const { number, byteCount, kind, about, value } of framesOf(bytes)) {
+      if (number === 0 && kind === CONTROL_BEGIN) {
+        this.lastAppNumber = about;
+        this.add(about);
+      } else if (number === 0 && kind === CONTROL_END) {
+        this.remove(about);
+      } else if (number === 0) {
+        const stream = this.streams.get(about);
+        if (stream) {
+          stream.allowance += value;
+        }
+      } else {
+        const stream = this.streams.get(number);
+        if (stream) {
+          stream.heldByteCount += byteCount;
+          stream.appEnded ||= byteCount === 0;
+          this.removeEnded(number, stream);
+        }
+      }
+    }
+  }
+
+  // Sends what has gathered.
+  flush() {
+    if (this.byteCount === 0) {
+      return;
+    }
+    const frames = this.parts.length === 1 ? this.parts[0] : joinBytes(this.parts);
+    this.parts = [];
+    this.byteCount = 0;
+    this.sendFrames(frames);
+  }
+
+  // The file has come to wait.
+  idle() {
+    this.openCount = 0;
+    this.flush();
+  }
+}
+return { STREAM_BYTE_COUNT, PipeError, Pipe };
+})();
+modules.bridge = (() => {
+// The bridge of a Go app in a web engine, in its event form (sidecar DESIGN-COMPUTE.md section 58, CO-196): whatever the
+// file asks for goes out and returns at once, and what comes back comes by calling the file's own export. Between calls the
+// file has the engine to itself for as long as it runs, so no engine needs shared memory, threads or a call that blocks.
+//
+// What every file exports: ur_start() and ur_wake(). What it imports: ur.rt idle(due), which the runtime calls as the last
+// thing before one of the exports returns.
+//
+// A Go app reaches its own device and sidecar by the pipe (pipe.mjs). It imports ur.pipe write(pointer, byteCount), for
+// whole frames, ur.pipe read(pointer, byteCount), which answers how much it copied, and an open(stream) for each area that
+// it uses. It exports ur_data(byteCount), which is called with frames that wait, and reads all of them before it returns.
+//
+// The driver of ur.io's builds, a program of ours, makes calls instead. Its area's functions all have one form, (id,
+// pointer, byteCount), the request's bytes, and an answer comes by its export ur_done(id, code, byteCount), which copies it
+// with ur.rt take(id, pointer, byteCount). An answer waits for that only until its ur_done returns: every goroutine has run
+// by then, the one that asked too, and a host that kept more could be filled.
 //
 // One bridge serves one instance and is used from one thread. It never calls the file from inside one of the file's calls.
 
+const { Pipe } = modules.pipe;
 const { ProgramExit } = modules.wasi;
 
 // setTimeout's own limit; a later timer is looked at again then.
@@ -1257,12 +1489,27 @@ const BridgeCode = {
 };
 
 class Bridge {
-  // `areas` is a map of an import module's name to a set of its functions' names. `send(call)` hands a call on, with a copy
-  // of its bytes. `idled()` is called each time the file has come to wait, and `ended(result)` once, when it has ended by
-  // itself.
-  constructor({ areas, send, ended, idled = () => {}, maxOpenCallCount = 4096, maxOpenByteCount = 32 * 1024 * 1024 }) {
+  // `areas` is a map of an import module's name to a set of its functions' names, for calls, and `send(call)` hands a call
+  // on, with a copy of its bytes. `pipeAreas` are the import modules that open a stream; `opened(area, stream)` and
+  // `sendFrames(frames)` hand on what the file does with the pipe. `idled()` is called each time the file has come to wait,
+  // and `ended(result)` once, when it has ended by itself.
+  constructor({
+    areas = new Map(),
+    send = () => {},
+    pipeAreas = [],
+    opened = () => {},
+    sendFrames = () => {},
+    ended,
+    idled = () => {},
+    maxOpenCallCount = 4096,
+    maxOpenByteCount = 32 * 1024 * 1024,
+  }) {
     this.areas = areas;
     this.send = send;
+    this.pipeAreas = pipeAreas;
+    this.pipe = new Pipe({ opened, send: sendFrames });
+    // the frames that wait for the file
+    this.arrived = new Uint8Array(0);
     this.ended = ended;
     this.idled = idled;
     this.maxOpenCallCount = maxOpenCallCount;
@@ -1299,7 +1546,33 @@ class Bridge {
         modules[area][name] = (id, pointer, byteCount) => this.call(area, name, id >>> 0, pointer >>> 0, byteCount >>> 0);
       }
     }
+    if (0 < this.pipeAreas.length) {
+      modules["ur.pipe"] = {
+        write: (pointer, byteCount) => this.pipe.write(this.memoryAt(pointer >>> 0, byteCount >>> 0)),
+        read: (pointer, byteCount) => this.read(pointer >>> 0, byteCount >>> 0),
+      };
+      for (const area of this.pipeAreas) {
+        modules[area] = { open: (stream) => this.pipe.open(area, stream >>> 0) };
+      }
+    }
     return modules;
+  }
+
+  // A part of the file's memory, good until the file runs on.
+  memoryAt(pointer, byteCount) {
+    const { buffer } = this.exports.memory;
+    if (buffer.byteLength < pointer + byteCount) {
+      throw new BridgeError("a place lies outside of the file's memory");
+    }
+    return new Uint8Array(buffer, pointer, byteCount);
+  }
+
+  // Copies the next of what waits in the pipe into the file's memory.
+  read(pointer, byteCount) {
+    const part = this.arrived.subarray(0, byteCount);
+    this.memoryAt(pointer, part.byteLength).set(part);
+    this.arrived = this.arrived.subarray(part.byteLength);
+    return part.byteLength;
   }
 
   // A file that breaks these rules is broken or hostile, and an errno it could overlook would hide that: it ends.
@@ -1359,6 +1632,21 @@ class Bridge {
     this.taking = null;
   }
 
+  // Hands the file frames from the app.
+  receive(frames) {
+    if (this.done) {
+      return;
+    }
+    this.pipe.receive(frames);
+    this.arrived = frames;
+    this.enter(() => {
+      this.exports.ur_data(frames.byteLength);
+      if (0 < this.arrived.byteLength) {
+        throw new BridgeError("the file left bytes in the pipe");
+      }
+    });
+  }
+
   // Lets the file run until all of its goroutines wait, then sees what it waits for.
   enter(run) {
     if (this.done) {
@@ -1380,13 +1668,14 @@ class Bridge {
       this.running = false;
     }
     this.idled();
+    this.pipe.idle();
     if (0 < this.refused.length && this.refusing === null) {
       this.refuse();
     }
     if (0n <= this.due) {
       const millis = Number((this.due + NANOS_PER_MILLI - 1n) / NANOS_PER_MILLI);
       this.timer = setTimeout(() => this.enter(() => this.exports.ur_wake()), Math.min(millis, MAX_TIMER_MILLIS));
-    } else if (this.openCalls.size === 0) {
+    } else if (this.openCalls.size === 0 && this.pipe.streamCount === 0) {
       this.finish({ reason: "deadlock" });
     }
   }
@@ -1399,8 +1688,10 @@ class Bridge {
     }, 0);
   }
 
+  // What the file wrote before its end still goes out.
   finish(result) {
     this.stop();
+    this.pipe.flush();
     this.ended(result);
   }
 
@@ -1464,15 +1755,19 @@ modules.worker = (() => {
 //   read    {run, name}: answers a file of the toolchain, unpacked, as the bytes of `ended`. For its manifest, which the
 //           driver in the core reads
 //   file    {name, last} + bytes: the next part of the toolchain's file that was asked for; or {name, missing: true}
-//   start   {run, args, areas, maxMemoryByteCount, maxFileByteCount} + bytes: runs a Go app's file. `areas` is a list of
-//           [import module, its functions' names]. With {module} and no bytes it runs a file of the toolchain in the same way:
-//           on ur.io the builds' driver is one, since nothing that builds may be in the page Worker
-//   answer  {run, id, code} + bytes: the answer to a call. One that comes after its run is dropped
+//   start   {run, args, pipeAreas, maxMemoryByteCount, maxFileByteCount} + bytes: runs a Go app's file. `pipeAreas` are the
+//           import modules that it may open a stream to. With {module, areas} and no bytes it runs a file of the toolchain in
+//           the same way: on ur.io the builds' driver is one, since nothing that builds may be in the page Worker. It makes
+//           calls, and `areas` is a list of [import module, its functions' names]
+//   pipe    {run} + frames (pipe.mjs), once the file has opened a stream
+//   answer  {run, id, code} + bytes: the answer to a call. What comes after its run is dropped, as it is of the pipe
 // To the app:
 //   want    {name, plain}: the toolchain's file is needed, as it lies in the app, compressed with gzip, or unpacked where
 //           `plain` is true, since this engine can't (iOS before 16.4). An engine opened for a Go app is never given one.
-//   started {run, areas}: the areas that the file's own import list names
+//   started {run, areas}: the areas that the file's own import list names, before its first instruction
 //   output  {run, stream, droppedByteCount} + bytes
+//   open    {run, area, stream}: the file opened a stream; in one order with `pipe`
+//   pipe    {run} + frames
 //   call    {run, area, name, id} + bytes
 //   ended   {run, reason, code, message, outputs, stats} + bytes: `reason` is exited, failed, refused or deadlock; the page
 //           adds stopped (page.mjs). Each of `outputs` is {path, byteCount}, in the order of the bytes, or {path, missing: true}
@@ -1572,6 +1867,8 @@ class EngineWorker {
         return this.run(head, async () => ({ head: { reason: "exited", code: 0 }, bytes: await this.file(head.name) }));
       case "file":
         return this.receiveFile(head, bytes);
+      case "pipe":
+        return head.run === this.runId ? this.bridge?.receive(bytes) : undefined;
       case "answer":
         return head.run === this.runId ? this.bridge?.answer(head.id, head.code, bytes) : undefined;
       default:
@@ -1725,9 +2022,16 @@ class EngineWorker {
     };
     const module = await (head.module ? this.module(head.module, maxMemoryByteCount) : compile());
     const areas = new Map((head.areas ?? []).map(([area, names]) => [area, new Set(names)]));
+    const pipeAreas = head.pipeAreas ?? [];
     const used = checkImports(
       module,
-      new Map([[WASI_MODULE, new Set(WASI_FUNCTION_NAMES)], ["ur.rt", new Set(["idle", "take"])], ...areas]),
+      new Map([
+        [WASI_MODULE, new Set(WASI_FUNCTION_NAMES)],
+        ["ur.rt", new Set(["idle", "take"])],
+        ...(0 < pipeAreas.length ? [["ur.pipe", new Set(["read", "write"])]] : []),
+        ...pipeAreas.map((area) => [area, new Set(["open"])]),
+        ...areas,
+      ]),
     );
     const output = this.output(head.run);
     const files = new MemoryFiles({ maxByteCount: head.maxFileByteCount ?? DEFAULT_FILE_BYTE_COUNT });
@@ -1738,13 +2042,17 @@ class EngineWorker {
     const finished = new Promise((resolve) => {
       finish = resolve;
     });
+    // what was printed before is seen before what the file does now
+    const say = (message, content) => {
+      output.flush();
+      this.send({ run: head.run, ...message }, content);
+    };
     const bridge = new Bridge({
       areas,
-      send: ({ area, name, id, bytes: request }) => {
-        // what was printed before the call is seen before what the call does
-        output.flush();
-        this.send({ type: "call", run: head.run, area, name, id }, request);
-      },
+      send: ({ area, name, id, bytes: request }) => say({ type: "call", area, name, id }, request),
+      pipeAreas,
+      opened: (area, stream) => say({ type: "open", area, stream }),
+      sendFrames: (frames) => say({ type: "pipe" }, frames),
       ended: finish,
       idled: () => output.flush(),
     });
@@ -1828,14 +2136,14 @@ modules.page = (() => {
 //   load    {run} from the app: downloads all of that, for a page of ur.io's. The app hears loaded {run, doneByteCount,
 //           byteCount} as it goes on, then ended. Everywhere else the toolchain is in the app, and it ends at once
 //   stop    from the app: ends whatever runs, and the Worker with everything it holds. Answered by ended {run, reason:
-//           "stopped"}, also when nothing ran. The next message gets a new Worker.
+//           "stopped"}, also when nothing ran. The next program gets a new Worker.
 //
 // On ur.io the page around the frame has the toolchain's files, and speaks over a port for them alone: `want` and `file`
 // (worker.mjs), load {run}, loaded {run, doneByteCount, byteCount, last, failed}, and `stop`, which ends a download.
 
 const { decodeMessage, encodeMessage } = modules.message;
 
-const MESSAGE_VERSION = 1;
+const MESSAGE_VERSION = 2;
 
 class EnginePage {
   // `createWorker()` starts a Worker; `send(buffer)` passes one message to the app, and `sendFiles(buffer)` one to who has
@@ -1877,9 +2185,13 @@ class EnginePage {
     }
     if (head.type === "tool" || head.type === "start" || head.type === "read") {
       this.run ??= head.run;
+      if (!this.worker) {
+        this.open();
+      }
     }
     if (!this.worker) {
-      this.open();
+      // for a program that was stopped meanwhile
+      return;
     }
     this.worker.postMessage(buffer, [buffer]);
   }

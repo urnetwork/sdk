@@ -150,7 +150,7 @@ export function checkImports(module, given) {
     if (!given.get(moduleName)?.has(name)) {
       throw new ModuleError("unknown_import", `this app has no ${moduleName} ${name}`);
     }
-    if (moduleName.startsWith("ur.") && moduleName !== "ur.rt") {
+    if (moduleName.startsWith("ur.") && moduleName !== "ur.rt" && moduleName !== "ur.pipe") {
       areas.add(moduleName);
     }
   }

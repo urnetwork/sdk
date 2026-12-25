@@ -40,7 +40,7 @@ function wrap(name) {
 
 const bundle = (names, tail) => `"use strict";\nconst modules = {};\n${names.map(wrap).join("")}${tail}`;
 
-const workerSource = bundle(["wasi", "module", "loops", "bridge", "message", "worker"], `
+const workerSource = bundle(["wasi", "module", "loops", "pipe", "bridge", "message", "worker"], `
 const engine = new modules.worker.EngineWorker((buffer) => self.postMessage(buffer, [buffer]), { endsLate: self.name === "endsLate" });
 self.onmessage = ({ data }) => engine.receive(data);
 `);
