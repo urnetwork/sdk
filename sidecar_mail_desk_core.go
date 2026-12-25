@@ -259,7 +259,6 @@ func (self *sidecarMailOwnerSource) readBook(ctx context.Context) (*sidecarDeskB
 			}
 		}
 		book := sidecarDeskBookOf(state)
-		book.domainsInApp = self.domainsInApp()
 		if !book.misses(sidecarDeskPartVault) {
 			book.trash = self.readTrash(ctx, mail)
 		}
