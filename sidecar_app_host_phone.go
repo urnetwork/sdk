@@ -420,6 +420,16 @@ func (self *sidecarAppLocal) setForeground(on bool) {
 	self.owner.SetForeground(on)
 }
 
+// On a goroutine of its own, since letting gigabytes go takes a while.
+func (self *sidecarAppLocal) freeModels() {
+	go trace(func() {
+		if local, _ := self.owner.backends(); local != nil {
+			// a core without models holds none
+			local.InferLocalFree()
+		}
+	})
+}
+
 func (self *sidecarAppLocal) grant(kindId string, budget time.Duration) (end func()) {
 	local, _ := self.owner.backends()
 	if local == nil {
