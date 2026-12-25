@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_told_list.go -- whether a change event of DeviceLocal has a

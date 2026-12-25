@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // SYSTEM STOP ALWAYS WINS (owner decision, 2026-12-17; monitor alerts 221,

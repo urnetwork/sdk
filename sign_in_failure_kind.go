@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Why a sign-in call failed, on every sign-in step and every app: a kind each

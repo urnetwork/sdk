@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The device's flow opener rate (owner decision 2026-12-17, "Rate-limit new

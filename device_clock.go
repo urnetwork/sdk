@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The device clock: how far it is off URnetwork's, for the app's message

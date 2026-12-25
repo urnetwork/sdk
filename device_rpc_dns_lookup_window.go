@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The dns lookup window over the device rpc as deltas, as the block action
 // window crosses it (device_rpc_block_action_window.go). The device's window
 // changes at each lookup epoch (at most one a second while apps resolve): the

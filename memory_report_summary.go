@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The memory report's summary, memory-report.txt (memory_report.go): the

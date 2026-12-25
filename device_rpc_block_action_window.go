@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The block action window over the device rpc as deltas. The device's window
 // changes at each block action epoch (at most one a second while traffic
 // flows): the epoch's actions enter at the newest end, and the ones past the

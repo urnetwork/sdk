@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The startup trace's own files (startup_trace.go), in the process's log

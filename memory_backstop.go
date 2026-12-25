@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The device's measured memory backstop (connect memory_backstop.go; owner

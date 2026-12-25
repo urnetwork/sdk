@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The startup memory trace (owner 2026-12-17, "instrument the phone").

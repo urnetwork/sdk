@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The connection status the connect screen shows (connect_view_controller.go)

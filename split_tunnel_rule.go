@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // split_tunnel_rule.go -- the one split tunnel rule model every app uses

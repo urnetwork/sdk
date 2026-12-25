@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The memory a log upload holds while it zips and posts (owner 2026-12-20:

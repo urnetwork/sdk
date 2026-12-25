@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The start history of a log directory: when each process that logged there

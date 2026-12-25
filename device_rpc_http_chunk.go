@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // An api answer over the device rpc in pieces. The app's api calls go out from
 // the device process (on ios the packet tunnel extension), which hands each
 // answer to the app in a reverse rpc (DeviceLocalRpc.HttpGetRaw, HttpPostRaw).

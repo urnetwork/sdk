@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The requests a remote sends through its device (HttpGetRaw, HttpPostRaw,

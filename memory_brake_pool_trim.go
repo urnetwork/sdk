@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The memory brake's two edges that empty the process's pools (owner

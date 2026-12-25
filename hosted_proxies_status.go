@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // hosted_proxies_status.go -- what an app or the web says about hosted proxies

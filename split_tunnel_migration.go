@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // split_tunnel_migration.go -- brings a device's stored split tunnel rules into

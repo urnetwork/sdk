@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // An api request's body over the device rpc in pieces (owner 2026-12-19: count
 // all, limit the big). The app's api POSTs go out from the device process (on
 // ios the packet tunnel extension), and a POST's body can be 2 MiB

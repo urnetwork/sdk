@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The network extension's memory report, for "send feedback with logs" (owner

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The rpc queues in the device's memory. The device process and its apps talk

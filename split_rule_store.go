@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // split_rule_store.go -- where the two split tunnel view controllers read and

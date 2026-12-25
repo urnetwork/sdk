@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The other-plan notice (SubscriptionState.OtherPlan), one rule for every app

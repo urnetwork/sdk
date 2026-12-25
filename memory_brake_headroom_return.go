@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The memory brake's return of idle memory while the headroom cap holds the

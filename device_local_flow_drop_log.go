@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The log lines of the new flows and DNS questions the device drops while the

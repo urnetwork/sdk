@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // split_tunnel_plan.go -- what each platform can enforce of the split tunnel

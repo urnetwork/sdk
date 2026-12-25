@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The root's measured headroom cap: the transfer root sized to the room the

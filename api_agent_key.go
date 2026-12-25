@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Agent keys (server model/agent_key_model.go and model/agent_usage_model.go;

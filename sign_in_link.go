@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // sign_in_link.go -- a sign-in that arrives from outside the app asks before it

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // hosted_smtp_warning.go -- the warning a network holds after one of its hosted

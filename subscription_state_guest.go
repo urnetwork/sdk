@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // When a guest, a network with no way to sign in, is asked to add one (owner,

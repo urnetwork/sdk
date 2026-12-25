@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The rules for the apps' pay web views: the web view that shows the ur.io pay
