@@ -42,16 +42,26 @@ func newPageFetchTransport(settings *pageFetchSettings) pageFetchTransport {
 	return pageFetchTransport{settings: settings}
 }
 
-// One request, through the default transport as it stands now, or in pieces.
+// The headers net/http takes for fetch's options (mode, credentials, redirect) and never sends.
+const (
+	pageFetchOptionPrefix   = "js.fetch:"
+	pageFetchRedirectOption = pageFetchOptionPrefix + "redirect"
+)
+
+// One request, through the default transport as it stands now, or in pieces. fetch follows a redirect before any client
+// here sees it, so one that carries a credential or a body fails at a redirect instead: neither leaves the address it is
+// for, whatever its caller's own rule is.
 func (self pageFetchTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	carries := request.Header.Get("Authorization") != "" || request.Body != nil && request.Body != http.NoBody
+	if carries && request.Header.Get(pageFetchRedirectOption) == "" {
+		request = request.Clone(request.Context())
+		if request.Header == nil {
+			request.Header = make(http.Header)
+		}
+		request.Header.Set(pageFetchRedirectOption, "error")
+	}
 	if _, ok := http.DefaultTransport.(*http.Transport); !ok || request.Body == nil || request.ContentLength < self.settings.UploadByteCount {
 		return http.DefaultTransport.RoundTrip(request)
-	}
-	for name := range request.Header {
-		if strings.HasPrefix(name, "js.fetch:") {
-			// net/http's own options, which only it reads
-			return http.DefaultTransport.RoundTrip(request)
-		}
 	}
 	return self.upload(request)
 }
@@ -67,13 +77,17 @@ func (self pageFetchTransport) upload(request *http.Request) (*http.Response, er
 	controller := js.Global().Get("AbortController").New()
 	options := js.Global().Get("Object").New()
 	headers := js.Global().Get("Headers").New()
+	options.Set("method", request.Method)
+	options.Set("credentials", "same-origin")
 	for name, values := range request.Header {
+		if option, ok := strings.CutPrefix(name, pageFetchOptionPrefix); ok {
+			options.Set(option, request.Header.Get(name))
+			continue
+		}
 		for _, value := range values {
 			headers.Call("append", name, value)
 		}
 	}
-	options.Set("method", request.Method)
-	options.Set("credentials", "same-origin")
 	options.Set("signal", controller.Get("signal"))
 	options.Set("headers", headers)
 	options.Set("body", body)

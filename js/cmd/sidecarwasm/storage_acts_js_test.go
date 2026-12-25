@@ -222,6 +222,25 @@ func testActsSameFiles(got map[string]string, want map[string]string) bool {
 	return true
 }
 
+// A person's own end is told as cancelled, and a store too slow for a request's own time as unavailable, though the
+// request that it ended carries the same cancel.
+func TestPageStorageTellsASlowStoreFromACancel(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code string
+	}{
+		{err: context.Canceled, code: sidecarworker.CodeCancelled},
+		{err: errPageFolderEnded, code: sidecarworker.CodeCancelled},
+		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyCut, context.Canceled), code: sidecarworker.CodeUnavailable},
+		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyLate, context.Canceled), code: sidecarworker.CodeUnavailable},
+		{err: errors.Join(sidecar.ErrEvsReplyCut, sidecar.ErrStorageJoinMismatch), code: sidecar.StorageRefusalPairMismatch},
+	} {
+		if code := pageStorageCode(c.err); code != c.code {
+			t.Errorf("%v is told as %s, not %s", c.err, code, c.code)
+		}
+	}
+}
+
 // An export fills the folder the person picked, each file whole, and the page is told how it goes.
 func TestStorageActsExportIntoAPickedFolder(t *testing.T) {
 	testFakeOpfs(t)
