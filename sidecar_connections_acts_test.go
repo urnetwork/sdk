@@ -3,7 +3,8 @@
 // The person's acts on their connected services through the SDK (sidecar_connections_acts.go; CONN-M13-10): the browser
 // seam answers a sign-in's callback once, a desktop's page opened while its loopback takes the redirect; Android's
 // AuthorizationClient answer read strictly into the core's shape; the App Link only where the app says its Auth Tab
-// holds it verified; every act refused before anything is read without a local core or a browser seam.
+// holds it verified; every act refused before anything is read without a core or a browser seam. An app on a desktop's
+// daemon is in sidecar_connections_remote_test.go.
 
 package sdk
 
@@ -206,25 +207,37 @@ func TestAndroidAppLinkOnlyWhenVerified(t *testing.T) {
 	}
 }
 
-// Without a local core every act but the answer to a card, which a daemon takes, answers ErrSidecarComputeNotBuilt and
-// sends nothing to a daemon; with one but no
+// Without a core or a daemon every act answers ErrSidecarComputeNotBuilt; on a daemon a sign-in with no browser seam sends
+// nothing, and with a core but no
 // browser seam a sign-in is refused before anything is read; an answer that does not read is refused, and one to no card
 // that waits is not found.
 func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
+	none := (&Sidecar{}).Connections()
+	for name, err := range map[string]error{
+		"connect":    none.Connect(`{"service":"google"}`, nil),
+		"add":        none.AddFeature("personal", "mail", nil),
+		"here":       none.UseHere("personal", nil),
+		"replace":    none.Replace("personal", nil),
+		"dismiss":    none.DismissReplace("personal"),
+		"disconnect": none.Disconnect("personal"),
+	} {
+		if !errors.Is(err, ErrSidecarComputeNotBuilt) {
+			t.Errorf("%s without a core or a daemon: %v", name, err)
+		}
+	}
+	if _, err := none.ToReplace(); !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Errorf("what to replace without a core or a daemon: %v", err)
+	}
 	daemon := newTestComputeDaemon(nil)
-	for _, owner := range []*Sidecar{{}, {remote: daemon}} {
-		connections := owner.Connections()
-		for name, err := range map[string]error{
-			"connect":    connections.Connect(`{"service":"google"}`, nil),
-			"add":        connections.AddFeature("personal", "mail", nil),
-			"here":       connections.UseHere("personal", nil),
-			"replace":    connections.Replace("personal", nil),
-			"dismiss":    connections.DismissReplace("personal"),
-			"disconnect": connections.Disconnect("personal"),
-		} {
-			if !errors.Is(err, ErrSidecarComputeNotBuilt) {
-				t.Errorf("%s without a local core: %v", name, err)
-			}
+	remote := (&Sidecar{remote: daemon}).Connections()
+	for name, err := range map[string]error{
+		"connect": remote.Connect(`{"service":"google"}`, nil),
+		"add":     remote.AddFeature("personal", "mail", nil),
+		"here":    remote.UseHere("personal", nil),
+		"replace": remote.Replace("personal", nil),
+	} {
+		if !errors.Is(err, errSidecarConnectNoHost) {
+			t.Errorf("%s on a daemon without a browser seam: %v", name, err)
 		}
 	}
 	if err := (&Sidecar{}).Connections().Answer("request", `{}`); !errors.Is(err, ErrSidecarComputeNotBuilt) {

@@ -351,7 +351,7 @@ func newSidecarLocal(
 		cancel()
 		return nil, err
 	}
-	searchHost.core = local
+	searchHost.setCore(local)
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
 		local.SetForeground(!settings.InitiallyPaused)

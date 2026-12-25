@@ -173,6 +173,27 @@ func TestSidecarPrivacyRedactionProgress(t *testing.T) {
 	}
 }
 
+// The flags of a Team's record: how many this person's devices tell others of, and how many others tell this person of
+// (DESIGN-COMPUTE §37.21; SCRUB-14). An app shows neither a member nor an entry's fields.
+func TestSidecarPrivacyTeamFlags(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	if snapshot := view.GetSnapshot(); snapshot.TeamDeliveryPending || snapshot.TeamNoticeCount != 0 || snapshot.TeamFlagCount != 0 {
+		t.Fatalf("a Team with nothing flagged reads %+v", snapshot)
+	}
+	func() {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[sidecar.RedactionsDaemonMethodList] = &sidecar.RedactionListView{TeamDeliveryPending: true, TeamNoticeCount: 2, TeamFlagMoreCount: 3,
+			TeamFlags: []*sidecar.RedactionTeamFlag{{LogId: sidecar.NewId(), EntryId: sidecar.NewId(), Fields: []string{"ContextBody.project"}, MemberIds: []sidecar.Id{sidecar.NewId()}}}}
+	}()
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := view.GetSnapshot(); !snapshot.TeamDeliveryPending || snapshot.TeamNoticeCount != 2 || snapshot.TeamFlagCount != 4 {
+		t.Fatalf("two entries flagged and four to look at read %+v", snapshot)
+	}
+}
+
 // A selection never enters the snapshot. Canceled, stale and switched
 // sessions cannot later confirm it, and the owned bytes are cleared.
 func TestSidecarPrivacySelection(t *testing.T) {

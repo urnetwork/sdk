@@ -76,6 +76,9 @@ type sidecarMailSettings struct {
 	// The bound of one call that answers through a callback: 30 s, a confirmed designation's signing and filing
 	// included.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that signs a statement and may stop for one:
+	// 2 min, past the 60 s ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The bound of GetAliases and GetReceiverCoverage, which answer on the caller's thread: 10 s.
 	ReadTimeout time.Duration
 	// How often the book, while a listener is held, reads its state to tell a change another device made
@@ -91,20 +94,17 @@ type sidecarMailSettings struct {
 	// paired receiver and the state's read after it, within the window an OS gives a background push: 25 s, as
 	// Support().Wake's.
 	WakeTimeout time.Duration
-	// The bound of the inbox's SaveAttachment (sidecar_mail_attachment.go): 30 min, a message of 50 MiB at 256 kbit/s. A
-	// receiver that falls silent ends it long before, at the core's own bound.
-	AttachmentTimeout time.Duration
 }
 
 // The defaults, a fresh value each call.
 func defaultSidecarMailSettings() *sidecarMailSettings {
 	return &sidecarMailSettings{
 		CallTimeout:          30 * time.Second,
+		PresenceTimeout:      2 * time.Minute,
 		ReadTimeout:          10 * time.Second,
 		BookRefreshInterval:  30 * time.Second,
 		InboxRefreshInterval: 30 * time.Second,
 		WakeTimeout:          25 * time.Second,
-		AttachmentTimeout:    30 * time.Minute,
 	}
 }
 
@@ -371,9 +371,19 @@ func (self *Sidecar) GetMail() *SidecarMail {
 // Runs call on a goroutine of its own within CallTimeout and answers callback once with what it answers, or with
 // call's panic as the error.
 func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
+	sidecarMailAnswerWithin(self, self.settings.CallTimeout, call, callback)
+}
+
+// The time of an act that signs signatures statements, each of which may stop for the person's presence check.
+func (self *SidecarMail) signTimeout(signatures int) time.Duration {
+	return time.Duration(max(1, signatures)) * (self.settings.CallTimeout + self.settings.PresenceTimeout)
+}
+
+// sidecarMailAnswer within timeout of the call's own work (sidecar_config_save.go).
+func sidecarMailAnswerWithin[T any](self *SidecarMail, timeout time.Duration, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, timeout)
 			defer cancel()
 			return call(ctx), nil
 		})
@@ -865,9 +875,9 @@ func (self *sidecarMailRemoteBackend) setReceiverEnabled(ctx context.Context, en
 	scope := int32(protocol.IndexerScope_INDEXER_SCOPE_MEMBER)
 	if enabled {
 		params := &sidecarControlIndexerParams{Scope: scope, Services: []int32{int32(protocol.IndexerService_INDEXER_SERVICE_MAIL)}}
-		return self.remote.call(ctx, sidecarControlMethodIndexerDesignate, params, true, nil)
+		return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerDesignate, params, nil)
 	}
-	return self.remote.call(ctx, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, true, nil)
+	return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, nil)
 }
 
 // mail.coverage's params and reply, as cli's daemon_mail.go names them.

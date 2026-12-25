@@ -555,19 +555,24 @@ func TestDeviceForwardingCommunityHandedAtAPairing(t *testing.T) {
 	}
 
 	for _, step := range []struct {
-		before int32
-		event  *SidecarEvent
-		woken  bool
+		before  int32
+		pending bool
+		event   *SidecarEvent
+		woken   bool
 	}{
 		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage)}},
 		{event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2}}, woken: true},
 		{before: 2, event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2, QueuedCount: 7}}},
 		{before: 2, event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 1}}, woken: true},
+		// a new device in the place of one that left keeps the number, and its pairing waited before it was made
+		{before: 2, event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2, PairingPending: true}}},
+		{before: 2, pending: true, event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2, PairingPending: true}}},
+		{before: 2, pending: true, event: &SidecarEvent{Kind: string(sidecar.SidecarEventStorage), Storage: &SidecarStorageStatus{PairedCount: 2}}, woken: true},
 	} {
-		wake := &sidecarForwardingWitnessWake{wake: make(chan struct{}, 1), pairedCount: step.before}
+		wake := &sidecarForwardingWitnessWake{wake: make(chan struct{}, 1), pairedCount: step.before, pairingPending: step.pending}
 		wake.SidecarEventReceived(step.event)
 		if woken := len(wake.wake) != 0; woken != step.woken {
-			t.Errorf("woken %t by %+v after %d paired", woken, step.event.Storage, step.before)
+			t.Errorf("woken %t by %+v after %d paired, one waiting %t", woken, step.event.Storage, step.before, step.pending)
 		}
 	}
 }

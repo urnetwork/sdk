@@ -40,13 +40,14 @@
 //	                          the person opens it again (sidecar_team_join.go)
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
-//	                          the repos that rotate, the shared inboxes whose keys may go with the devices, each with
-//	                          what to do first, and that the member's devices keep what they had downloaded
+//	                          the repos that rotate, the shared inboxes and the Team's record whose keys may go with
+//	                          the devices, each with what to do first, and that the member's devices keep what they had
+//	                          downloaded
 //	RemoveMember(json)        {"member_id", "lose_inboxes"}, the person having confirmed the plan: refused as inbox_keys,
-//	                          with nothing done and the plan beside it, while a shared inbox would lose its keys with
-//	                          the member's devices, or a repo what they moved into it, unless lose_inboxes says the
-//	                          person read that and removes the member all the same. A plan that can't be read, as
-//	                          with ur daemon down, refuses it the same way with no plan, the message saying why; then
+//	                          with nothing done and the plan beside it, while a shared inbox or the Team's record would
+//	                          lose its keys with the member's devices, or a repo what they moved into it, unless
+//	                          lose_inboxes says the person read that and removes the member all the same. A plan that
+//	                          can't be read, as with ur daemon down, refuses it the same way with no plan, the message saying why; then
 //	                          POST /network/member-remove, the server's denial at once, with what it ended; then the
 //	                          MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
@@ -125,13 +126,13 @@ const sidecarTeamNoSuchMemberMessage = "No such member of the team."
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
 
-// What RemoveMember answers, nothing done, while a shared inbox would lose its keys with the member's devices, or a repo
-// what they moved into it.
+// What RemoveMember answers, nothing done, while a shared inbox or the Team's record would lose its keys with the member's
+// devices, or a repo what they moved into it.
 const sidecarTeamCodeInboxKeys = "inbox_keys"
 
-// What a removal answers where this device can't tell whether a shared inbox would lose its keys, or a repo what the
-// member's devices moved into it, the cause after it.
-const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox would lose its keys for good with the member's devices, or a repo what they moved into it. Try again later, or remove the member all the same. The cause: "
+// What a removal answers where this device can't tell whether a shared inbox or the Team's record would lose its keys, or
+// a repo what the member's devices moved into it, the cause after it.
+const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox or the Team's record would lose its keys for good with the member's devices, or a repo what they moved into it. Try again later, or remove the member all the same. The cause: "
 
 // The error object a route's answer may carry: a code where the route names one, and its message.
 type sidecarTeamRouteError struct {
@@ -162,9 +163,15 @@ func (self *SidecarTeam) routeRefusal(routeError *sidecarTeamRouteError) *sideca
 	return &sidecarTeamRefusal{Code: code, Message: self.boundedMessage(routeError.Message)}
 }
 
-// A context within CallTimeout of the team's.
+// A context within CallTimeout of the team's: of the action's own work, not of its save's wait for a base another device
+// is to sign first (sidecar_config_save.go).
 func (self *SidecarTeam) callCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	return sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
+}
+
+// callCtx for a signature that may stop for the person's presence check, whose time is beside the call's.
+func (self *SidecarTeam) signCtx() (context.Context, context.CancelFunc) {
+	return sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout+self.settings.PresenceTimeout)
 }
 
 // One route call with the Api the app set, its answer decoded into result: the refusal, nil once the route answered.
@@ -885,7 +892,10 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			answer.DeletedApiKeyCount = result.DeletedApiKeyCount
 			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
 		}
-		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id), request.LoseInboxes)
+		// in its own time: the denial above has had the call's
+		signCtx, signCancel := self.signCtx()
+		defer signCancel()
+		revocation, err := self.core.signMemberRevoke(signCtx, sidecar.Id(memberId.id), request.LoseInboxes)
 		if errors.Is(err, sidecar.ErrMemberPlanNoMember) {
 			// the log has no row and no device of the member, so the denial was the whole removal. Should the log be behind,
 			// the state's owed removals name the member once it is not
@@ -1016,7 +1026,7 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, aut
 		return "", nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
 	}
 	settings := self.settings.PreApproval
-	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+settings.LandTimeout+settings.DeliverTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout+self.settings.PresenceTimeout+settings.LandTimeout+settings.DeliverTimeout)
 	defer cancel()
 	authKey, delegationId, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
 		AuthKey:  bearer,
@@ -1090,7 +1100,7 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 		}
 		if len(delegationId) != 0 {
 			// the authority every copy of the key carries ends first: the key's bearer alone admits nobody
-			ctx, cancel := self.callCtx()
+			ctx, cancel := self.signCtx()
 			defer cancel()
 			pending, err := self.core.endPreApproval(ctx, delegationId)
 			if err != nil {

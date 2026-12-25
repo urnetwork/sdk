@@ -73,8 +73,8 @@ type teamTestAnswer struct {
 	body   string
 }
 
-// An api server answering each team route from answers, by "METHOD path", 404 for a route it holds no answer for,
-// recording every request.
+// An api server answering each team route from answers, by "METHOD path?query" for one query's own answer, else by
+// "METHOD path", 404 for a route it holds no answer for, recording every request.
 type teamTestServer struct {
 	stateLock sync.Mutex
 	requests  []teamSeenRequest
@@ -95,7 +95,10 @@ func (self *teamTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		byJwt:    strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "),
 		body:     string(body),
 	})
-	answer, ok := self.answers[r.Method+" "+r.URL.Path]
+	answer, ok := self.answers[r.Method+" "+r.URL.RequestURI()]
+	if !ok {
+		answer, ok = self.answers[r.Method+" "+r.URL.Path]
+	}
 	self.stateLock.Unlock()
 	if !ok {
 		http.Error(w, "no such route", http.StatusNotFound)
@@ -1512,7 +1515,7 @@ func TestSidecarTeamRemoteCoreEndsADelegation(t *testing.T) {
 	connect.AssertEqual(t, calls[0].confirmed, true)
 	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin_delegations.go"))
 	if !strings.Contains(cli["urMethodAdminDelegationRevoke"], strconv.Quote(sidecarControlMethodAdminDelegationRevoke)) ||
-		!strings.Contains(cli["urDelegationRevokeParams"], `json:"delegation_id"`) {
+		!strings.Contains(cli["urDelegationRevokeParams"], `json:"delegation_id"`) || !strings.Contains(cli["urDelegationRevokeParams"], `json:"network,omitempty"`) {
 		t.Error("ur admin delegations revoke's method or params moved")
 	}
 }
@@ -2071,10 +2074,10 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urMemberRevokeParams":     {`json:"member_id"`},
+		"urMemberRevokeParams":     {`json:"network,omitempty"`, `json:"member_id"`},
 		"urMemberRevokePlanReply":  {`json:"member_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
 		"urMemberRevokeActReply":   {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
-		"urMemberInviteLinkParams": {`json:"invite_bearer"`, `json:"role"`, `json:"expire_ms"`},
+		"urMemberInviteLinkParams": {`json:"network,omitempty"`, `json:"invite_bearer"`, `json:"role"`, `json:"expire_ms"`},
 		"urMemberInviteLinkReply":  {`json:"link"`},
 	} {
 		for _, field := range fields {
@@ -2139,6 +2142,8 @@ func TestSidecarTeamSettingsDefaults(t *testing.T) {
 	settings := defaultSidecarTeamSettings()
 	for name, positive := range map[string]bool{
 		"CallTimeout": 0 < settings.CallTimeout, "ReadTimeout": 0 < settings.ReadTimeout,
+		"OwnerCheckTimeout": 0 < settings.OwnerCheckTimeout, "OwnerCheckPause": 0 < settings.OwnerCheckPause,
+		"InviteCheckPause": 0 < settings.InviteCheckPause, "PresenceTimeout": 0 < settings.PresenceTimeout,
 		"RefreshInterval": 0 < settings.RefreshInterval, "RefreshMinInterval": 0 < settings.RefreshMinInterval,
 		"InviteDefaultExpireDays": 0 < settings.InviteDefaultExpireDays, "MessageMaxByteCount": 0 < settings.MessageMaxByteCount,
 		"UsageDayCount": 0 < settings.UsageDayCount, "AdminEventPageCount": 0 < settings.AdminEventPageCount,

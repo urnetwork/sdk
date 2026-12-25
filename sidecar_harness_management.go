@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"strings"
@@ -493,8 +494,15 @@ func (self *SidecarHarness) managedAct(id, operation string, params, reading any
 	return true, nil
 }
 
+// Whether err is the word of the view, or of its daemon, that the host is dialed again and nothing was sent.
+func sidecarManagedReconnects(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, sidecar.ErrHarnessRemoteReconnecting) || errors.As(err, &refusal) && refusal.Message == sidecar.ErrHarnessRemoteReconnecting.Error()
+}
+
 // Only the originating view may answer this request. A local answer
-// never follows an unavailable link or a previous response.
+// never follows a previous response. One that was not sent, since the
+// host is dialed again, leaves the request open for the next.
 func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) (bool, error) {
 	self.stateLock.Lock()
 	state := self.managed
@@ -515,6 +523,13 @@ func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) 
 		return true, errSidecarHarnessRequest
 	}
 	_, err := self.managedCall(view.life, view, "respond_ui", response)
+	if sidecarManagedReconnects(err) {
+		state.lock.Lock()
+		defer state.lock.Unlock()
+		if view.life.Err() == nil {
+			state.dialogs[response.Id] = view
+		}
+	}
 	return true, err
 }
 
@@ -596,12 +611,21 @@ func (self *SidecarHarness) managedEvent(event *sidecar.HarnessEvent) {
 
 // The local transport labels attachment state. A peer cannot supply it.
 func (self *SidecarHarness) managedStatus(view *sidecarManagedHarness, status string) {
+	self.managedStatusOver(view, status, false)
+}
+
+// As managedStatus. gap says that the host no longer has all that its agents did while the link was down, so what is
+// drawn of them is not all of it.
+func (self *SidecarHarness) managedStatusOver(view *sidecarManagedHarness, status string, gap bool) {
 	mode := "manage"
 	if view.session != "" {
 		mode = "session"
 	}
 	event := sidecar.NewHarnessAttachStatusEvent(status, view.name, mode)
 	event.Agent, event.Enclave = view.agent, view.name
+	if gap {
+		event.SetField("gap", true)
+	}
 	self.managedEvent(event)
 }
 
@@ -621,17 +645,14 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 		if response.Reconnecting != reconnecting {
 			reconnecting = response.Reconnecting
 			if reconnecting {
-				state.lock.Lock()
-				for id, target := range state.dialogs {
-					if target == view {
-						state.dialogs[id] = nil
-					}
-				}
-				state.lock.Unlock()
+				// the dialogs the person was shown stay answerable: their agents wait for the answer over the next link too
 				self.managedStatus(view, "reconnecting")
 			} else {
-				self.managedStatus(view, "attached")
+				self.managedStatusOver(view, "attached", response.Gap)
 			}
+		} else if response.Gap {
+			// an act of the person's dialed the host before this reader found the link down
+			self.managedStatusOver(view, "attached", true)
 		}
 		for _, raw := range response.Events {
 			var event sidecar.HarnessEvent

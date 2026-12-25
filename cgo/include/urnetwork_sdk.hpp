@@ -6745,6 +6745,7 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> import_export_millis;
 	std::optional<int32_t> import_kept_count;
 	std::optional<int32_t> import_unkept_count;
+	std::optional<std::string> not_open;
 	std::optional<bool> holder_reachable;
 	std::optional<bool> migration_pending;
 	std::optional<int64_t> migration_byte_count;
@@ -7117,6 +7118,8 @@ struct SidecarPrivacySnapshot {
 	bool RewritePending{};
 	bool RescanPending{};
 	bool TeamDeliveryPending{};
+	int64_t TeamNoticeCount{};
+	int64_t TeamFlagCount{};
 	std::string Unreached{};
 	std::optional<SidecarPrivacyCaveatList> Caveats;
 	int64_t ExportCount{};
@@ -30026,6 +30029,9 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.import_unkept_count) {
 		j["import_unkept_count"] = *v.import_unkept_count;
 	}
+	if (v.not_open) {
+		j["not_open"] = *v.not_open;
+	}
 	if (v.holder_reachable) {
 		j["holder_reachable"] = *v.holder_reachable;
 	}
@@ -30240,6 +30246,11 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.import_unkept_count = std::move(tmp);
+	}
+	if (auto it = j.find("not_open"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.not_open = std::move(tmp);
 	}
 	if (auto it = j.find("holder_reachable"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -32303,6 +32314,8 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacySnapshot& v) {
 	j["RewritePending"] = v.RewritePending;
 	j["RescanPending"] = v.RescanPending;
 	j["TeamDeliveryPending"] = v.TeamDeliveryPending;
+	j["TeamNoticeCount"] = v.TeamNoticeCount;
+	j["TeamFlagCount"] = v.TeamFlagCount;
 	j["Unreached"] = v.Unreached;
 	if (v.Caveats) {
 		j["Caveats"] = *v.Caveats;
@@ -32356,6 +32369,12 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v) {
 	}
 	if (auto it = j.find("TeamDeliveryPending"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TeamDeliveryPending);
+	}
+	if (auto it = j.find("TeamNoticeCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TeamNoticeCount);
+	}
+	if (auto it = j.find("TeamFlagCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TeamFlagCount);
 	}
 	if (auto it = j.find("Unreached"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Unreached);
@@ -41004,6 +41023,7 @@ public:
 	void export_(bool share) const;
 	void find(const std::string& query, bool advance) const;
 	std::optional<FileEditorSnapshot> getSnapshot() const;
+	void handOver(const std::string& path, bool share) const;
 	void history(bool forward) const;
 	void save(const std::string& choice) const;
 	void search(const std::string& words, bool names_only) const;
@@ -41941,6 +41961,7 @@ public:
 	void answerOverrun(const std::string& provider, const std::string& answer) const;
 	std::string balance() const;
 	std::string buyCredits(int64_t usd, const std::string& method) const;
+	std::string chargeMismatches() const;
 	std::string charges(const std::string& request_json) const;
 	std::string checkout(const std::string& request_json) const;
 	void notNow(const std::string& action) const;
@@ -60248,6 +60269,9 @@ inline std::optional<FileEditorSnapshot> FileEditorViewController::getSnapshot()
 	}
 	return detail::parseJson<FileEditorSnapshot>(r_s->c_str());
 }
+inline void FileEditorViewController::handOver(const std::string& path, bool share) const {
+	urnet_file_editor_view_controller_hand_over(handle(), path.c_str(), share);
+}
 inline void FileEditorViewController::history(bool forward) const {
 	urnet_file_editor_view_controller_history(handle(), forward);
 }
@@ -64224,6 +64248,14 @@ inline std::string SidecarCompute::balance() const {
 inline std::string SidecarCompute::buyCredits(int64_t usd, const std::string& method) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_buy_credits(handle(), usd, method.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCompute::chargeMismatches() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_charge_mismatches(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

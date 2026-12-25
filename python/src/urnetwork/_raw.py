@@ -2587,6 +2587,8 @@ def bind(lib):
     lib.urnet_file_editor_view_controller_find.restype = None
     lib.urnet_file_editor_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_file_editor_view_controller_get_snapshot.restype = c_void_p
+    lib.urnet_file_editor_view_controller_hand_over.argtypes = [c_uint64, c_char_p, c_bool]
+    lib.urnet_file_editor_view_controller_hand_over.restype = None
     lib.urnet_file_editor_view_controller_history.argtypes = [c_uint64, c_bool]
     lib.urnet_file_editor_view_controller_history.restype = None
     lib.urnet_file_editor_view_controller_save.argtypes = [c_uint64, c_char_p]
@@ -3875,6 +3877,8 @@ def bind(lib):
     lib.urnet_sidecar_compute_balance.restype = c_void_p
     lib.urnet_sidecar_compute_buy_credits.argtypes = [c_uint64, c_int64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_buy_credits.restype = c_void_p
+    lib.urnet_sidecar_compute_charge_mismatches.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_compute_charge_mismatches.restype = c_void_p
     lib.urnet_sidecar_compute_charges.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_charges.restype = c_void_p
     lib.urnet_sidecar_compute_checkout.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

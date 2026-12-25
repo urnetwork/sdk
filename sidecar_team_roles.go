@@ -8,17 +8,20 @@
 //	                          auditor and member: what the change does, from the verified log, for the app to show before
 //	                          the person confirms: the role as it is and as it will be, whether it changes the admin set,
 //	                          how many admins sign, how many Owners and Admins it leaves, and in plan.inboxes the admin
-//	                          inbox where its keys may go with the role, with a notice for the person. Refused in words for the
-//	                          person where no signature here could make it: their own role, the last Owner's, a change to
-//	                          the admin set by no Owner, or another such change still waiting
+//	                          inbox and the Team's record where their keys may go with the role, with a notice for the
+//	                          person. Refused in words for the person where no signature here could make it: their own
+//	                          role, the last Owner's, a change to the admin set by no Owner, or another such change still
+//	                          waiting
 //	ChangeRole(json)          the same request, the person having confirmed the plan: signs the AdminSet or MemberAdmit
 //	                          under the app's presence check where the log covers it. change.proposal_id says it waits
-//	                          for the other admins, and change.waits for whom and until when, in words. Refused as inbox_keys, with the plan, while the admin inbox would lose
-//	                          its keys with the role, unless lose_inboxes says the person read that and goes on
+//	                          for the other admins, and change.waits for whom and until when, in words. Refused as
+//	                          inbox_keys, with the plan, while the admin inbox or the Team's record would lose its keys
+//	                          with the role, unless lose_inboxes says the person read that and goes on
 //	MemberProposals()         the open changes to the team's people, a role's or a removal's, for each admin's app: whose
 //	                          role goes from what to what (no new_role for a removal), who signed, how many it takes, when
 //	                          it expires, may_sign, whether this device's person may sign it, and inboxes, the shared
-//	                          inboxes whose keys it may take along as this device sees them, each with a notice
+//	                          inboxes and the Team's record whose keys it may take along as this device sees them, each
+//	                          with a notice
 //	ApproveMemberProposal(json)
 //	                          {"proposal_id", "effect"}, both as MemberProposals answered them, the person having
 //	                          confirmed it: this device's signature of exactly that. Refused where the change would do
@@ -64,6 +67,8 @@ type sidecarTeamRoleRequest struct {
 	Role     string `json:"role"`
 	// ChangeRole's: the person read that the admin inbox may lose its keys.
 	LoseInboxes bool `json:"lose_inboxes,omitempty"`
+	// The daemon's params' alone: followedNetwork's, whatever the app's own JSON said.
+	Network string `json:"network,omitempty"`
 }
 
 // A role change's plan.
@@ -118,6 +123,8 @@ type sidecarTeamProposals struct {
 type sidecarTeamCosignRequest struct {
 	ProposalId string `json:"proposal_id"`
 	Effect     string `json:"effect"`
+	// The daemon's params' alone, as sidecarTeamRoleRequest's.
+	Network string `json:"network,omitempty"`
 }
 
 // What a cosign did.
@@ -224,18 +231,18 @@ func (self *sidecarTeamLocalCore) cosignMemberProposal(ctx context.Context, prop
 // See sidecarTeamRoleCore.
 func (self *sidecarTeamRemoteCore) planMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole) (*sidecarTeamRolePlan, error) {
 	plan := &sidecarTeamRolePlan{}
-	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role)}
+	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), Network: self.followedNetwork()}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberRolePlan, params, false, plan); err != nil {
 		return nil, err
 	}
 	return plan, nil
 }
 
-// See sidecarTeamRoleCore: a Confirm method, sent confirmed.
+// See sidecarTeamRoleCore: a Confirm method, sent confirmed, on a session of its own, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	reply := &sidecarTeamRevocation{}
-	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), LoseInboxes: loseInboxes}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberRole, params, true, reply); err != nil {
+	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), LoseInboxes: loseInboxes, Network: self.followedNetwork()}
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberRole, params, true, reply); err != nil {
 		return nil, err
 	}
 	return self.waits(ctx, reply), nil
@@ -244,17 +251,17 @@ func (self *sidecarTeamRemoteCore) changeMemberRole(ctx context.Context, memberI
 // See sidecarTeamRoleCore.
 func (self *sidecarTeamRemoteCore) memberProposals(ctx context.Context) ([]*sidecarTeamProposal, error) {
 	reply := &sidecarTeamProposals{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberProposals, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberProposals, self.networkParams(), false, reply); err != nil {
 		return nil, err
 	}
 	return reply.Proposals, nil
 }
 
-// See sidecarTeamRoleCore: a Confirm method, sent confirmed.
+// See sidecarTeamRoleCore: a Confirm method, sent confirmed, on a session of its own, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) cosignMemberProposal(ctx context.Context, proposalId string, effect string) (*sidecarTeamCosign, error) {
 	reply := &sidecarTeamCosign{}
-	params := &sidecarTeamCosignRequest{ProposalId: proposalId, Effect: effect}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberCosign, params, true, reply); err != nil {
+	params := &sidecarTeamCosignRequest{ProposalId: proposalId, Effect: effect, Network: self.followedNetwork()}
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberCosign, params, true, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -357,7 +364,9 @@ func (self *SidecarTeam) ChangeRole(requestJson string) (string, error) {
 				return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(sidecarTeamInboxesHeldBy(plan.Inboxes))})
 			}
 		}
-		answer.Change, err = self.core.changeMemberRole(ctx, memberId, role, request.LoseInboxes)
+		signCtx, signCancel := self.signCtx()
+		defer signCancel()
+		answer.Change, err = self.core.changeMemberRole(signCtx, memberId, role, request.LoseInboxes)
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
@@ -405,7 +414,7 @@ func (self *SidecarTeam) ApproveMemberProposal(requestJson string) (string, erro
 		if request.ProposalId == "" || request.Effect == "" {
 			return self.answer(answer, sidecarTeamRequestRefusal("an approval names the proposal_id and effect the person was shown"))
 		}
-		ctx, cancel := self.callCtx()
+		ctx, cancel := self.signCtx()
 		defer cancel()
 		cosign, err := self.core.cosignMemberProposal(ctx, request.ProposalId, request.Effect)
 		if err != nil {

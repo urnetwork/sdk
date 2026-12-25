@@ -187,8 +187,9 @@ type sidecarForwardingWitnessWake struct {
 	wake chan struct{}
 
 	stateLock sync.Mutex
-	// the devices the island was paired with at the last storage event
-	pairedCount int32
+	// the devices the island was paired with at the last storage event, and whether a pairing waited then
+	pairedCount    int32
+	pairingPending bool
 }
 
 func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEvent) {
@@ -201,18 +202,17 @@ func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEve
 	}
 }
 
-// Whether event says that the number of devices the island is paired with is another than at the last one.
+// Whether event says that the island is paired with other devices than at the last one: their number is another, or a
+// pairing that waited then waits no more, which may have put a new device in the place of one that left.
 func (self *sidecarForwardingWitnessWake) pairedMoved(event *SidecarEvent) bool {
 	if event.Kind != string(sidecar.SidecarEventStorage) || event.Storage == nil {
 		return false
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.pairedCount == event.Storage.PairedCount {
-		return false
-	}
-	self.pairedCount = event.Storage.PairedCount
-	return true
+	moved := self.pairedCount != event.Storage.PairedCount || self.pairingPending && !event.Storage.PairingPending
+	self.pairedCount, self.pairingPending = event.Storage.PairedCount, event.Storage.PairingPending
+	return moved
 }
 
 // Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
@@ -389,6 +389,11 @@ func (self *Sidecar) runForwardingSetup(confirmed bool) error {
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, forwarding.settings.SetupTimeout)
 	defer cancel()
+	if !confirmed {
+		// The witness loop's own setup, which nobody waits for: unsaid, a daemon would take it for a person's request, and
+		// redial a store's holder that is away every few seconds for as long as the setup goes again.
+		ctx = sidecar.WithoutHolderWait(ctx)
+	}
 	networkId, core, err := self.forwardingNetwork()
 	if err != nil {
 		return err
@@ -452,6 +457,11 @@ func (self *Sidecar) runRemoteForwardingSetup(ctx context.Context, device device
 	handOff, err := self.relayForwardingSetup(ctx, keys, confirmed)
 	if err != nil {
 		return err
+	}
+	if confirmed {
+		// the daemon records the person's answer with the setup it runs, so a revocation it finds from here on is another
+		// one, whether or not the component takes this hand-off now
+		self.forwardingState().clearRevokedAlarm()
 	}
 	return self.forwardingState().deliver(device, handOff)
 }
@@ -754,12 +764,7 @@ func (self *Sidecar) confirmForwardingSetup(networkId *Id) error {
 		// a revocation that the setup finds from here on is another one, which no witness may have come between to tell
 		self.forwardingState().clearRevokedAlarm()
 	}
-	err = self.runForwardingSetup(true)
-	if core == nil && err == nil {
-		// a daemon records the confirmation with the setup it runs
-		self.forwardingState().clearRevokedAlarm()
-	}
-	return err
+	return self.runForwardingSetup(true)
 }
 
 // Ends the witness loop: the Sidecar closed.
