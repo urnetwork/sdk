@@ -79,6 +79,9 @@ type SidecarTeamListener interface {
 type sidecarTeamSettings struct {
 	// The bound of one action, its route call and a removal's MemberRevoke together: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
+	// ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The bound of one read of the whole state, its routes read side by side: 30 s.
 	ReadTimeout time.Duration
 	// While a listener is held, how often the state is read again for what other admins and devices changed: 60 s.
@@ -112,6 +115,7 @@ type sidecarTeamSettings struct {
 func defaultSidecarTeamSettings() *sidecarTeamSettings {
 	return &sidecarTeamSettings{
 		CallTimeout:                 30 * time.Second,
+		PresenceTimeout:             2 * time.Minute,
 		ReadTimeout:                 30 * time.Second,
 		RefreshInterval:             60 * time.Second,
 		RefreshMinInterval:          2 * time.Second,

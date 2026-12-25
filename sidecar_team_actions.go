@@ -164,6 +164,11 @@ func (self *SidecarTeam) callCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(self.ctx, self.settings.CallTimeout)
 }
 
+// callCtx for a signature that may stop for the person's presence check, whose time is beside the call's.
+func (self *SidecarTeam) signCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(self.ctx, self.settings.CallTimeout+self.settings.PresenceTimeout)
+}
+
 // One route call with the Api the app set, its answer decoded into result: the refusal, nil once the route answered.
 func (self *SidecarTeam) call(ctx context.Context, send func(ctx context.Context, api *Api) ([]byte, error), result any) *sidecarTeamRefusal {
 	api := self.currentApi()
@@ -882,7 +887,10 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			answer.DeletedApiKeyCount = result.DeletedApiKeyCount
 			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
 		}
-		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id), request.LoseInboxes)
+		// in its own time: the denial above has had the call's
+		signCtx, signCancel := self.signCtx()
+		defer signCancel()
+		revocation, err := self.core.signMemberRevoke(signCtx, sidecar.Id(memberId.id), request.LoseInboxes)
 		if errors.Is(err, sidecar.ErrMemberPlanNoMember) {
 			// the log has no row and no device of the member, so the denial was the whole removal. Should the log be behind,
 			// the state's owed removals name the member once it is not
@@ -1013,7 +1021,7 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, aut
 		return "", nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
 	}
 	settings := self.settings.PreApproval
-	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+settings.LandTimeout+settings.DeliverTimeout)
+	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+self.settings.PresenceTimeout+settings.LandTimeout+settings.DeliverTimeout)
 	defer cancel()
 	authKey, delegationId, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
 		AuthKey:  bearer,
@@ -1087,7 +1095,7 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 		}
 		if len(delegationId) != 0 {
 			// the authority every copy of the key carries ends first: the key's bearer alone admits nobody
-			ctx, cancel := self.callCtx()
+			ctx, cancel := self.signCtx()
 			defer cancel()
 			pending, err := self.core.endPreApproval(ctx, delegationId)
 			if err != nil {
