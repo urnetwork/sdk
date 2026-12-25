@@ -208,6 +208,10 @@ func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (m
 			if !slices.Contains(emails, email) {
 				continue
 			}
+			if other, found := members[email]; found && other != memberId {
+				// taking either would sign for a person nobody chose
+				return nil, sidecarTeamRequestRefusal("the team's member list holds more than one member as " + email + ", so which of them is meant is not known")
+			}
 			members[email] = memberId
 		}
 		if len(missing()) == 0 {
