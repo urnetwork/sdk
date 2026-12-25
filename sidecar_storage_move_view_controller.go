@@ -346,6 +346,9 @@ type SidecarStorageMove struct {
 	// waits for (session) and how many there are
 	WaitsForName  string `json:"waits_for_name"`
 	WaitsForCount int64  `json:"waits_for_count"`
+	// while it waits: the repo that is closed on this device meanwhile, whose changes
+	// wait too and which can be read, "" for none
+	ClosedName string `json:"closed_name"`
 	// this device's own part, empty for none: what is in its trash and can't be
 	// restored once it has changed over; and the agents and servers that it alone had
 	// let in, which the person connects again afterwards
@@ -414,6 +417,8 @@ type SidecarStorageMoveRepoRow struct {
 	ByteCount   int64  `json:"byte_count"`
 	// a vault's history, which is counted apart
 	History bool `json:"history"`
+	// changes to it wait until all of it has arrived, which the page says before the yes
+	WholeArrival bool `json:"whole_arrival"`
 	// what became of its clash, a choice's id, "" for none
 	ChoiceId string `json:"choice_id"`
 	Text     string `json:"text"`
@@ -733,14 +738,15 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	move.ClashCount = int64(len(clashes))
 	for i, repo := range sidecarMoveReposOf(migration) {
 		row := &SidecarStorageMoveRepoRow{
-			Key:         repo.RepoId.String(),
-			Name:        sidecarShownName(repo.Name),
-			KindId:      sidecarMoveKindOf(repo.Kind),
-			ObjectCount: repo.ObjectCount,
-			ByteCount:   repo.ByteCount,
-			History:     repo.Vault,
-			Text:        sidecarShownText(repo.Message),
-			place:       i,
+			Key:          repo.RepoId.String(),
+			Name:         sidecarShownName(repo.Name),
+			KindId:       sidecarMoveKindOf(repo.Kind),
+			ObjectCount:  repo.ObjectCount,
+			ByteCount:    repo.ByteCount,
+			History:      repo.Vault,
+			WholeArrival: repo.WholeArrival,
+			Text:         sidecarShownText(repo.Message),
+			place:        i,
 		}
 		clash := repoClashes[row.Key]
 		row.StateId = sidecarMoveRepoStateOf(repo, clash)
@@ -809,6 +815,9 @@ func (self *sidecarMoveReading) setTeam() {
 	move.BlockedName = sidecarShownName(migration.BlockedName)
 	move.WaitsForId = migration.WaitsFor
 	move.WaitsForName, move.WaitsForCount = sidecarShownName(migration.WaitsForName), migration.WaitsForCount
+	if !move.NotHere && !migration.HeldElsewhere {
+		move.ClosedName = sidecarShownName(migration.closedName)
+	}
 	move.TrashNames, move.ReconnectNames = NewStringList(), NewStringList()
 	for _, name := range migration.trashNames {
 		move.TrashNames.Add(sidecarShownName(name))

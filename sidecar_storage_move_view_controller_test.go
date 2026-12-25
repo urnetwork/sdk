@@ -547,6 +547,22 @@ func TestSidecarStorageMoveAsksOnTheSecondDevice(t *testing.T) {
 	}, asked)
 }
 
+// The page names the repo whose changes wait while the move does, and before the yes
+// each one that arrives whole. Of another device's move it names none.
+func TestSidecarStorageMoveNamesWhatWaits(t *testing.T) {
+	wire := &sidecarControlStorageMigration{
+		MigrationId: NewId(), Reason: sidecarMigrationUpgrade, State: "running", Stage: "files", Driver: NewId(),
+		WaitsFor: SidecarStorageMoveWaitsForCredit, ClosedName: "notes",
+		Repos: []*sidecarControlStorageMigrationRepo{{RepoId: NewId(), Name: "notes", WholeArrival: true}, {RepoId: NewId(), Name: "photos"}},
+	}
+	now := newSidecarMoveReading(&sidecarMovesReading{}, wire.bound())
+	connect.AssertEqual(t, now.move.ClosedName, "notes")
+	connect.AssertEqual(t, []any{len(now.rows), now.rows[0].WholeArrival, now.rows[1].WholeArrival}, []any{2, true, false})
+
+	wire.Holder = NewId()
+	connect.AssertEqual(t, newSidecarMoveReading(&sidecarMovesReading{}, wire.bound()).move.ClosedName, "")
+}
+
 // Whoever closed the prompt for their unlock knows that nothing was done. A computer
 // that can't show one says so.
 func TestSidecarStorageNoticeOfAnUnlock(t *testing.T) {
