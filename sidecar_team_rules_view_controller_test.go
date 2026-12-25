@@ -204,6 +204,13 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 				t.Errorf("%s: %d of %d have signed", change.Key, change.SignedCount, change.NeededCount)
 			}
 		}
+		// one of theirs that a later one overtook: neither an admin's to stop nor in effect
+		// by itself, so the page says neither
+		overtaken := *source.policy.proposals[0]
+		overtaken.window, overtaken.stopBy, overtaken.completes = true, "owner", true
+		if change := newSidecarTeamAccessBook(source.policy, nil).change(&overtaken, true); change.RecoveryWait || change.RecoveryOwner || change.Completes || change.NeededCount != 2 {
+			t.Errorf("an overtaken recovery is %+v", change)
+		}
 		removal := snapshot.Waiting.Get(0)
 		if signer := removal.Signers.Get(0); removal.Subject.Email != "ben@fleet.example" || !signer.Me || signer.DeviceName != "Ana's laptop" || removal.SignedCount != 1 || removal.NeededCount != 2 {
 			t.Errorf("the removal is %+v, signed by %+v", removal, signer)
