@@ -2654,6 +2654,7 @@
       "logins.has_code",
       "logins.has_passkey",
       "logins.can_rotate",
+      "logins.can_end",
       "logins.updated_millis",
       "logins.page_key",
       "add_login_key",
@@ -5063,8 +5064,23 @@
       "closeAddressRotation": {
         "params": []
       },
+      "closeEnd": {
+        "params": []
+      },
       "dismissTask": {
         "params": []
+      },
+      "endLogin": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
       },
       "hideUses": {
         "params": []
@@ -5075,8 +5091,24 @@
       "openAddressRotation": {
         "params": []
       },
+      "putBack": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
+      },
       "refresh": {
         "params": []
+      },
+      "reviewEnd": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
       },
       "rotateAddress": {
         "params": [
@@ -5191,6 +5223,7 @@
       "logins.has_code",
       "logins.has_passkey",
       "logins.can_rotate",
+      "logins.can_end",
       "logins.updated_millis",
       "logins.page_key",
       "login_count",
@@ -5274,6 +5307,42 @@
       "password_rotation.task.state",
       "password_rotation.task.approval_id",
       "password_rotation.task.error_id",
+      "end",
+      "end.entry_id",
+      "end.version",
+      "end.read",
+      "end.read.state",
+      "end.read.stale",
+      "end.read.can_retry",
+      "end.read.refreshing",
+      "end.read.updated_at_millis",
+      "end.read.error_id",
+      "end.read.error_device_name",
+      "end.site",
+      "end.site_url",
+      "end.address",
+      "end.kept_for",
+      "end.list_count",
+      "end.can_end",
+      "end.unsubscribe",
+      "end.burn",
+      "end.delete",
+      "end.unsubscribe_reason_id",
+      "end.task",
+      "end.task.state",
+      "end.task.approval_id",
+      "end.task.error_id",
+      "trash",
+      "trash.key",
+      "trash.version",
+      "trash.name",
+      "trash.address",
+      "trash.ends_millis",
+      "trash.can_put_back",
+      "trash_task",
+      "trash_task.state",
+      "trash_task.approval_id",
+      "trash_task.error_id",
       "used_entry_id",
       "used_read",
       "used_read.state",
