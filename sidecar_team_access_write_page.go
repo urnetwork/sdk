@@ -10,7 +10,7 @@ package sdk
 //   - The browser's own key confirms each one, over the plan or the statements themselves, and no answer counts for a
 //     second change. Where the network's log asks no countersignature the core asks the key all the same, and a browser
 //     without one changes nothing (sidecar's runRoleAct and aclSaveAsked). The page is told which kind of change waits
-//     for the key (sidecar.HarnessSaveTeamChange, HarnessSaveAccessRule), not what it says.
+//     for the key (sidecar.HarnessSaveTeamChange, HarnessSaveAccessRules), not what it says.
 //   - A role is given, and a change of people signed, only by the address that the page said of the person, which the
 //     core holds to the config's. Nobody signs for a person of whom the page said none.
 
