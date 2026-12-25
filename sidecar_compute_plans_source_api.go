@@ -159,6 +159,7 @@ type sidecarComputeTiersAnswer struct {
 		Name              string `json:"name"`
 		MonthNanoUsd      int64  `json:"month_nano_usd"`
 		ComputeCredits    int64  `json:"compute_credits"`
+		StorageByteCount  int64  `json:"storage_byte_count"`
 		AppStoreProductId string `json:"app_store_product_id"`
 		PlayProductId     string `json:"play_product_id"`
 	} `json:"plans"`
@@ -210,7 +211,7 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 		if plan != nil {
 			catalog.plans = append(catalog.plans, sidecarComputePlan{
 				plan: plan.Plan, tier: plan.Tier, name: plan.Name, monthNanoUsd: plan.MonthNanoUsd, computeCredits: plan.ComputeCredits,
-				appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
+				storageByteCount: max(0, plan.StorageByteCount), appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
 			})
 		}
 	}

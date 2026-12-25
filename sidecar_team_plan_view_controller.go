@@ -233,6 +233,9 @@ type SidecarTeamPlanSeats struct {
 	// the fewest and the most that AskSeats takes
 	Least int64 `json:"least"`
 	Most  int64 `json:"most"`
+	// the storage with URnetwork that is included now without credit, all paid seats
+	// together, 0 for none
+	StorageByteCount int64 `json:"storage_byte_count"`
 }
 
 // A change of the seats, from the question what it costs to its end.
@@ -253,6 +256,9 @@ type SidecarTeamSeatChange struct {
 	Currency    string `json:"currency"`
 	RenewMillis int64  `json:"renew_millis"`
 	TermId      string `json:"term_id"`
+	// the storage that is included with Seats: at once for a seat added, and from
+	// RenewMillis on for one removed. 0 when seats add none
+	StorageByteCount int64 `json:"storage_byte_count"`
 	// SidecarTeamPlanError* or SidecarTeamError*
 	ErrorId      string `json:"error_id"`
 	ErrorMessage string `json:"error_message"`
@@ -277,11 +283,15 @@ type SidecarTeamPlanSnapshot struct {
 	Notes *SidecarTeamPlanNoteList `json:"notes"`
 	// the seats to buy in all, and between what they can be set. A store sells the
 	// first ones alone
-	BuySeats      int64                    `json:"buy_seats"`
-	BuySeatsLeast int64                    `json:"buy_seats_least"`
-	BuySeatsMost  int64                    `json:"buy_seats_most"`
-	Button        *SidecarComputeButton    `json:"button"`
-	Purchase      *SidecarTeamPlanPurchase `json:"purchase"`
+	BuySeats      int64 `json:"buy_seats"`
+	BuySeatsLeast int64 `json:"buy_seats_least"`
+	BuySeatsMost  int64 `json:"buy_seats_most"`
+	// the storage with URnetwork that is included without credit, for each seat and
+	// with BuySeats together, 0 when seats add none
+	SeatStorageByteCount int64                    `json:"seat_storage_byte_count"`
+	StorageByteCount     int64                    `json:"storage_byte_count"`
+	Button               *SidecarComputeButton    `json:"button"`
+	Purchase             *SidecarTeamPlanPurchase `json:"purchase"`
 
 	Change *SidecarTeamSeatChange `json:"change"`
 
@@ -1372,6 +1382,7 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 		snapshot.Change.QuoteId, snapshot.Change.FromSeats = quote.id(), quote.FromNextSeats
 		snapshot.Change.AmountNow, snapshot.Change.Currency = quote.AmountNow, quote.Currency
 		snapshot.Change.RenewMillis, snapshot.Change.TermId = quote.RenewTime.UnixMilli(), quote.Term
+		snapshot.Change.StorageByteCount = self.billing.storageByteCount(quote.Seats)
 	}
 	for _, handoff := range self.handoffs {
 		snapshot.Handoffs.Add(&SidecarComputeHandoff{
@@ -1386,6 +1397,7 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 		return snapshot
 	}
 	snapshot.Team, snapshot.PlanOn, snapshot.PaymentDue = billing.team, billing.on(), billing.paymentDue
+	snapshot.SeatStorageByteCount, snapshot.StorageByteCount = billing.storageByteCount(1), billing.storageByteCount(snapshot.BuySeats)
 	for _, subscription := range billing.subscriptions {
 		snapshot.Subscriptions.Add(&SidecarTeamPlanSubscription{
 			Market: subscription.market, TermId: subscription.term, Seats: subscription.seats, NextSeats: subscription.nextSeats, Renews: subscription.renews,
@@ -1397,6 +1409,7 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 		snapshot.Seats = &SidecarTeamPlanSeats{
 			Paid: seats.paid, Used: seats.used, Next: seats.next, WaitingCount: seats.waiting, Waiting: NewSidecarTeamSeatWaitingList(),
 			NeededSeats: seats.needed(), AddReasonId: self.addReason(), RemoveReasonId: self.removeReason(), Least: seats.least, Most: seats.most,
+			StorageByteCount: seats.storageByteCount,
 		}
 		for _, member := range seats.members {
 			snapshot.Seats.Waiting.Add(&SidecarTeamSeatWaiting{MemberId: member.memberId, Email: member.email, WaitMillis: member.waitMillis})

@@ -182,9 +182,14 @@ type SidecarComputePlanRow struct {
 	PriceState     string `json:"price_state"`
 	MonthNanoUsd   int64  `json:"month_nano_usd"`
 	ComputeCredits int64  `json:"compute_credits"`
-	Current        bool   `json:"current"`
-	Chosen         bool   `json:"chosen"`
-	Reason         string `json:"reason"`
+	// The storage with URnetwork that the plan includes without credit: for the
+	// network, and on "team" for each paid seat, all seats together. 0 for none, or
+	// when the service doesn't say: show no line then. What lies on the person's own
+	// devices never counts. Show it in decimal GB, as every size
+	StorageByteCount int64  `json:"storage_byte_count"`
+	Current          bool   `json:"current"`
+	Chosen           bool   `json:"chosen"`
+	Reason           string `json:"reason"`
 	// The store's product and its own price, "" where no store sells it.
 	ProductId  string `json:"product_id"`
 	StorePrice string `json:"store_price"`
@@ -614,7 +619,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		plan := &catalog.plans[i]
 		row := &SidecarComputePlanRow{
 			Plan: plan.plan, Name: plan.name, Compute: plan.tier != "", PriceState: plan.priceState(), MonthNanoUsd: plan.monthNanoUsd,
-			ComputeCredits: plan.computeCredits, Current: plan.plan == snapshot.CurrentPlan, Chosen: plan.plan == self.chosen,
+			ComputeCredits: plan.computeCredits, StorageByteCount: plan.storageByteCount, Current: plan.plan == snapshot.CurrentPlan, Chosen: plan.plan == self.chosen,
 			ProductId: self.build.productId(catalog, plan),
 		}
 		if row.Compute {
