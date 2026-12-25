@@ -486,7 +486,10 @@ func (self *Sidecar) addDeferredComponentsAtStore(local *sidecar.Sidecar) {
 		waits := self.deferredAtStore
 		self.deferredBuildLock.Unlock()
 		if waits {
-			self.addDeferredComponents(local)
+			// a panic ends this pass alone: the next event builds what still waits
+			connect.HandleError(func() {
+				self.addDeferredComponents(local)
+			})
 		}
 		select {
 		case <-opened:
@@ -512,7 +515,11 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 	if component == nil {
 		return errors.New("its factory built nothing")
 	}
-	if _, err := local.AddComponent(component); err != nil {
+	// a panic in what it runs, such as the component's own binding, refuses this component as its factory's does
+	if err := traceWithError(func() error {
+		_, err := local.AddComponent(component)
+		return err
+	}); err != nil {
 		component.Close()
 		return err
 	}
