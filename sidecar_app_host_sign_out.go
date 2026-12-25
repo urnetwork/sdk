@@ -113,6 +113,15 @@ func (self *SidecarAppHost) followSignOutsWithLock() {
 		self.beginSignOutWithLock(signOut)
 	}
 	for instance, signOut := range self.signOuts {
+		if signOut.asked && !signOut.begun && signOut != self.signOutWithLock() {
+			// its sign-in ended while the Sidecar was still opening: nothing was asked of a core
+			code := SidecarSignOutNotOpen
+			if self.account == nil {
+				code = SidecarSignOutNotEnrolled
+			}
+			self.signOutAnsweredWithLock(signOut, &SidecarResult{Code: code}, nil)
+			continue
+		}
 		if signOut.record.Finished {
 			// no sign-in says nothing: the app may not have read its own yet
 			if self.account != nil && self.account.clientId != signOut.record.ClientId {
@@ -167,12 +176,6 @@ func (self *SidecarAppHost) beginSignOutWithLock(signOut *sidecarAppSignOut) {
 		})
 	case session.kindId == sidecarAppSessionApp && session.shown:
 		signOut.begun = true
-		if signOut.record.instance != session.instance {
-			// the place of an earlier build turned out to be the person's own
-			delete(self.signOuts, signOut.record.instance)
-			signOut.record.instance = session.instance
-			self.signOuts[session.instance] = signOut
-		}
 		role, record := session.role, signOut.record
 		self.step(func() {
 			if err := self.platform.keepSignOut(record); err != nil {
