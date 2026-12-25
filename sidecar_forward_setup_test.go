@@ -31,8 +31,10 @@ type testingSetupCore struct {
 	setUpErrs []error
 	// how many of the next setups panic, before any of setUpErrs
 	setUpPanicCount int
-	witnessPin      *bridge.AuthPin
-	fork            bool
+	// how many of the next witness reads panic
+	witnessPanicCount int
+	witnessPin        *bridge.AuthPin
+	fork              bool
 	// the zones the network's names answer under, and who is told when they move
 	nameZones          []string
 	nameZonesCallbacks connect.CallbackList[func()]
@@ -111,6 +113,10 @@ func (self *testingSetupCore) SetUpForwarding(ctx context.Context, networkId sid
 func (self *testingSetupCore) ForwardingWitness(networkId sidecar.Id) (*sidecar.ForwardingWitness, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if 0 < self.witnessPanicCount {
+		self.witnessPanicCount -= 1
+		panic(errors.New("a synthetic panic"))
+	}
 	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, SetupDue: self.due, NameZones: self.nameZones}, nil
 }
 
@@ -410,6 +416,32 @@ func TestSetupGoesAgainAfterAPanic(t *testing.T) {
 	defer core.stateLock.Unlock()
 	if core.setUpPanicCount != 0 || len(core.setUpKeys) != 1 {
 		t.Errorf("%d panics were left and %d setups ran", core.setUpPanicCount, len(core.setUpKeys))
+	}
+}
+
+// A witness that panics is one that did not go: the app goes on, and the component has it after a short wait, not at the
+// next interval.
+func TestWitnessGoesAgainAfterAPanic(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNotDue, witnessPin: &bridge.AuthPin{Version: 3},
+		witnessPanicCount: 2}
+	channel := &testingForwardingChannel{witnessed: make(chan struct{}, 1)}
+	local := testingCommunitySidecar(t, core, channel)
+	settings := local.forwardingState().settings
+	settings.WitnessInterval, settings.RetryInterval = time.Hour, time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.runForwardingWitness(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	select {
+	case <-channel.witnessed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the component never got the witness after two that panicked")
 	}
 }
 

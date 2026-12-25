@@ -559,10 +559,14 @@ func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 	}
 	retry := time.Duration(0)
 	for {
-		self.sendForwardingWitness(ctx)
+		// a panic is a witness that did not go: the app goes on, and the witness goes again after a wait
+		err := trace(func() { self.sendForwardingWitness(ctx) })
+		if err != nil && ctx.Err() == nil {
+			connect.DefaultLogger().Warningf("[bridge]the VPN component was not sent the network's state: %v", err)
+		}
 		for waiting := true; waiting; {
 			wait := forwarding.settings.WitnessInterval
-			if forwarding.undone() {
+			if err != nil || forwarding.undone() {
 				retry = min(max(2*retry, forwarding.settings.RetryInterval), wait)
 				wait = retry
 			}
