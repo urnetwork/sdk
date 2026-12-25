@@ -61,11 +61,18 @@ func sidecarTeamRulesEditingOf(edits []*sidecarTeamRulesEdit, members map[string
 		return &sidecar.AclPolicyEditAt{Index: at.index, Text: at.text}
 	}
 	for _, edit := range edits {
-		if edit.own != nil {
-			// TODO the core's edits of own roles
-			return nil, &sidecarTeamError{code: SidecarViewNotBuilt}
-		}
 		made := &sidecar.AclPolicyEdit{Act: edit.act, Kind: edit.kind, Group: edit.group, Email: edit.email, List: edit.list, Check: edit.check}
+		if own := edit.own; own != nil {
+			id, err := connect.ParseId(own.id)
+			if err != nil {
+				return nil, err
+			}
+			roleId := sidecar.Id(id)
+			made.RoleId = &roleId
+			if edit.act != sidecarTeamRulesEditRoleRemove {
+				made.Role = &sidecar.AclOwnRole{Id: roleId, Name: own.name, Group: own.group, Tag: own.tag, Range: own.addressRange, Directory: own.directory}
+			}
+		}
 		switch edit.act {
 		case sidecarTeamRulesEditAdd, sidecarTeamRulesEditSet:
 			made.Rule = sidecarTeamRuleFieldsTo(edit.fields)
@@ -107,10 +114,13 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan) *sidecarTeamRulesPl
 			MarkId: SidecarTeamRulesMarkChanged, KindId: change.Kind, Before: sidecarShownText(change.Before), After: sidecarShownText(change.After),
 			Group: sidecarViewLine(change.Group), Email: sidecarViewLine(change.Email),
 		}
+		if change.Role != "" {
+			item.KindId, item.Group = SidecarTeamAccessOwn, sidecarViewLine(change.Role)
+		}
 		switch change.Act {
-		case sidecar.AclPolicyEditRuleAdd, sidecar.AclPolicyEditGroupAdd, sidecar.AclPolicyEditPersonAdd, sidecar.AclPolicyEditStart:
+		case sidecar.AclPolicyEditRuleAdd, sidecar.AclPolicyEditGroupAdd, sidecar.AclPolicyEditPersonAdd, sidecar.AclPolicyEditStart, sidecar.AclPolicyEditRoleAdd:
 			item.MarkId = SidecarTeamRulesMarkAdded
-		case sidecar.AclPolicyEditRuleRemove, sidecar.AclPolicyEditGroupRemove, sidecar.AclPolicyEditPersonRemove, sidecar.AclPolicyEditCheckRemove:
+		case sidecar.AclPolicyEditRuleRemove, sidecar.AclPolicyEditGroupRemove, sidecar.AclPolicyEditPersonRemove, sidecar.AclPolicyEditCheckRemove, sidecar.AclPolicyEditRoleRemove:
 			item.MarkId = SidecarTeamRulesMarkRemoved
 		case sidecar.AclPolicyEditRuleMove:
 			item.MarkId = SidecarTeamRulesMarkMoved
@@ -227,6 +237,13 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		testCount: int64(len(read.Tests)), keptKeys: read.Kept,
 		ownRolesOn: read.OwnRolesOn, mayGive: read.MayGiveRights, notSignable: read.RightsNotSignable,
 	}
+	for _, own := range read.OwnRoles {
+		if own != nil {
+			access.ownRoles = append(access.ownRoles, &sidecarTeamOwnRole{
+				id: sidecarTeamAccessIdOf(&own.Id), name: own.Name, group: own.Group, tag: own.Tag, addressRange: own.Range, directory: own.Directory, builtIn: own.BuiltIn,
+			})
+		}
+	}
 	for _, rights := range read.RoleRights {
 		if rights != nil {
 			access.rights = append(access.rights, &sidecarTeamRoleRights{
@@ -327,6 +344,14 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		access.proposals = append(access.proposals, made)
 	}
 	return access
+}
+
+// The key by which the core's question names a role of the page's key.
+func sidecarTeamCoreRoleKey(key string) string {
+	if id, own := strings.CutPrefix(key, SidecarTeamAccessOwn+":"); own {
+		return "role:" + id
+	}
+	return key
 }
 
 func sidecarTeamRightsMovedOf(people []*sidecar.TeamAccessRightsChange) []*sidecarTeamRightsMoved {
