@@ -2973,6 +2973,7 @@ inline constexpr const char* SidecarMailRecordsActSetUp = "set_up";
 inline constexpr const char* SidecarMailRecordsActStartAgain = "start_again";
 inline constexpr const char* SidecarMailRecordsActStep = "step";
 inline constexpr const char* SidecarMailRecordsActStop = "stop_managing";
+inline constexpr const char* SidecarMailRecordsActTurnOff = "turn_off";
 inline constexpr const char* SidecarMailRecordsActTurnOn = "turn_on";
 inline constexpr const char* SidecarMailReplyCategory = "category";
 inline constexpr const char* SidecarMailReplyNoAddress = "no_address";
@@ -12346,6 +12347,8 @@ struct SidecarBurnerHomeSnapshot {
 	std::optional<SidecarMailReceiver> receiver;
 	std::string indexer{};
 	std::string indexer_ask{};
+	bool turned_off{};
+	int64_t starts_at_millis{};
 	bool storage_full{};
 	std::optional<SidecarMailRules> rules;
 	std::optional<SidecarAddressForm> create;
@@ -15150,6 +15153,7 @@ struct SidecarMailReceivingSnapshot {
 	bool can_stop{};
 	std::string approval_id{};
 	int64_t ends_at_millis{};
+	int64_t starts_at_millis{};
 	std::string address{};
 	int64_t address_count{};
 	std::string receiver_name{};
@@ -15180,11 +15184,15 @@ struct SidecarMailRecordsSnapshot {
 	std::optional<SidecarReadState> read;
 	std::string mail_state{};
 	bool can_turn_on{};
+	bool turned_off{};
+	bool can_turn_off{};
+	std::optional<StringList> own_domains;
 	std::optional<SidecarMailUnfinished> unfinished;
 	std::string here_state{};
 	bool can_turn_off_here{};
 	bool can_turn_on_here{};
 	std::string others{};
+	int64_t starts_at_millis{};
 	std::string indexer{};
 	std::optional<SidecarMailReceiver> receiver;
 	bool checking{};
@@ -48451,6 +48459,8 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarBurnerHomeSnap
 	}
 	j["indexer"] = v.indexer;
 	j["indexer_ask"] = v.indexer_ask;
+	j["turned_off"] = v.turned_off;
+	j["starts_at_millis"] = v.starts_at_millis;
 	j["storage_full"] = v.storage_full;
 	if (v.rules) {
 		j["rules"] = *v.rules;
@@ -48537,6 +48547,12 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarBurnerHomeSn
 	}
 	if (auto it = j.find("indexer_ask"); it != j.end() && !it->is_null()) {
 		it->get_to(v.indexer_ask);
+	}
+	if (auto it = j.find("turned_off"); it != j.end() && !it->is_null()) {
+		it->get_to(v.turned_off);
+	}
+	if (auto it = j.find("starts_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.starts_at_millis);
 	}
 	if (auto it = j.find("storage_full"); it != j.end() && !it->is_null()) {
 		it->get_to(v.storage_full);
@@ -61156,6 +61172,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailReceivingS
 	j["can_stop"] = v.can_stop;
 	j["approval_id"] = v.approval_id;
 	j["ends_at_millis"] = v.ends_at_millis;
+	j["starts_at_millis"] = v.starts_at_millis;
 	j["address"] = v.address;
 	j["address_count"] = v.address_count;
 	j["receiver_name"] = v.receiver_name;
@@ -61189,6 +61206,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailReceivin
 	}
 	if (auto it = j.find("ends_at_millis"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ends_at_millis);
+	}
+	if (auto it = j.find("starts_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.starts_at_millis);
 	}
 	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
 		it->get_to(v.address);
@@ -61296,6 +61316,11 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailRecordsSna
 	}
 	j["mail_state"] = v.mail_state;
 	j["can_turn_on"] = v.can_turn_on;
+	j["turned_off"] = v.turned_off;
+	j["can_turn_off"] = v.can_turn_off;
+	if (v.own_domains) {
+		j["own_domains"] = *v.own_domains;
+	}
 	if (v.unfinished) {
 		j["unfinished"] = *v.unfinished;
 	}
@@ -61303,6 +61328,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailRecordsSna
 	j["can_turn_off_here"] = v.can_turn_off_here;
 	j["can_turn_on_here"] = v.can_turn_on_here;
 	j["others"] = v.others;
+	j["starts_at_millis"] = v.starts_at_millis;
 	j["indexer"] = v.indexer;
 	if (v.receiver) {
 		j["receiver"] = *v.receiver;
@@ -61352,6 +61378,17 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailRecordsS
 	if (auto it = j.find("can_turn_on"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_turn_on);
 	}
+	if (auto it = j.find("turned_off"); it != j.end() && !it->is_null()) {
+		it->get_to(v.turned_off);
+	}
+	if (auto it = j.find("can_turn_off"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_turn_off);
+	}
+	if (auto it = j.find("own_domains"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.own_domains = std::move(tmp);
+	}
 	if (auto it = j.find("unfinished"); it != j.end() && !it->is_null()) {
 		SidecarMailUnfinished tmp{};
 		it->get_to(tmp);
@@ -61368,6 +61405,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailRecordsS
 	}
 	if (auto it = j.find("others"); it != j.end() && !it->is_null()) {
 		it->get_to(v.others);
+	}
+	if (auto it = j.find("starts_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.starts_at_millis);
 	}
 	if (auto it = j.find("indexer"); it != j.end() && !it->is_null()) {
 		it->get_to(v.indexer);
@@ -94358,6 +94398,7 @@ public:
 	void stop() const;
 	void stopManaging(const std::string& domain) const;
 	void turnOffHere() const;
+	void turnOffMail() const;
 	void turnOnHere() const;
 	void turnOnMail() const;
 };
@@ -127011,6 +127052,9 @@ URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::stopManaging(const s
 }
 URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::turnOffHere() const {
 	urnet_sidecar_mail_records_view_controller_turn_off_here(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::turnOffMail() const {
+	urnet_sidecar_mail_records_view_controller_turn_off_mail(handle());
 }
 URNETWORK_SDK_INLINE void SidecarMailRecordsViewController::turnOnHere() const {
 	urnet_sidecar_mail_records_view_controller_turn_on_here(handle());
