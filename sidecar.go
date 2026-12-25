@@ -286,6 +286,8 @@ func newSidecarLocal(
 	if err := applySidecarServiceUrls(networkSpace, coreSettings); err != nil {
 		return nil, err
 	}
+	// a phone sends its member's mail to addresses outside URnetwork itself, while the app is open
+	coreSettings.Connect.SmtpProver = newSidecarSmtpProver()
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}

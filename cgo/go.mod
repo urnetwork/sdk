@@ -187,9 +187,6 @@ replace github.com/urnetwork/sidecar/cli => ../../sidecar/cli
 
 replace github.com/urnetwork/sidecar/smtpproof => ../../sidecar/smtpproof
 
-// gnark's go.mod names this tool, and nothing here builds it (../../sidecar/cli/go.mod).
-exclude github.com/consensys/gnark-solidity-checker v0.2.0
-
 // sidecar's go-smtp fork and mox subset, which a dependency's replaces cannot carry here
 // (sidecar/third_party/*/URNETWORK.md).
 replace github.com/emersion/go-smtp => ../../sidecar/third_party/go-smtp
