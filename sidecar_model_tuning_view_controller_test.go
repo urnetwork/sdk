@@ -164,7 +164,7 @@ var (
 func sidecarTestTuningView(id sidecar.Id, state tuning.State, change func(view *tuning.View)) *tuning.View {
 	view := &tuning.View{Runs: 120, Tries: 122, SpentNanoUsd: 2_000_000_000, Record: tuning.Record{
 		Id:      id,
-		Subject: &tuning.Subject{Model: sidecarTestTunedModel, Provider: "engy", Counting: tuning.CountCharged},
+		Subject: &tuning.Subject{Model: sidecarTestTunedModel, Provider: "engy", Kind: sidecar.InferCatalogKindDirect, Counting: tuning.CountCharged},
 		Limit:   tuning.Limit{NanoUsd: 8_000_000_000},
 		State:   state,
 	}}

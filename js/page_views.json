@@ -3,15 +3,15 @@
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "previewText": "nothing is selected on the page of all secrets",
+      "confirmPreview": "nothing is selected on the page of all secrets"
     }
   },
   "runPrivacy": {
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "erase": "a run's card has no saved secret",
-      "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "preview": "takes the text itself as bytes: a page asks previewText"
     }
   },
   "memory": {
@@ -19,20 +19,21 @@
   },
   "harnessThread": {
     "unversioned": [
-      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
-      "respondUi", "setAtNewest", "steer"
+      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest",
+      "stopTurn"
     ],
     "left_out": {
-      "stopAskingAway": "it lets a standing grant count again, and names nothing the person saw: an app does it",
-      "answerDialog": "respondUi answers the call itself",
-      "say": "prompt, steer and followUp answer the call themselves",
-      "stopTurn": "abort answers the call itself"
+      "stopAskingAway": "only a run of this browser's own agents can be told so",
+      "abort": "stopTurn says in the snapshot what became of it",
+      "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "respondUi": "answerDialog says in the snapshot what became of it",
+      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived"
     }
   },
   "sessionThread": {
-    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest", "stopAskingAway"],
     "left_out": {
-      "stopAskingAway": "this browser's agents are told by the harness operations",
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
       "followUp": "this browser's agents are told by the harness operations",
@@ -75,10 +76,10 @@
   "bridge": {
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
-      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule"
+      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
+      "addRule"
     ],
     "left_out": {
-      "addRule": "a rule is added in an app",
       "openDisclosure": "a browser tells the network nothing of itself",
       "acknowledgeDisclosure": "a browser tells the network nothing of itself",
       "setDeviceHidden": "a browser tells the network nothing of itself",
@@ -137,7 +138,7 @@
   "botRun": {
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
-      "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
+      "goOn", "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
       "closeCompact", "compact", "firstPassTold"
     ],
     "left_out": {
@@ -444,13 +445,14 @@
       "searchFiles",
       "showAsText",
       "showMessage",
-      "undo"
+      "undo",
+      "unsubscribeFrom"
     ],
     "left_out": {
       "dropFile": "a page's files come through file_take, not into a folder",
       "readFile": "a page's files come through file_take, not into a folder",
       "readPicture": "its answer does not cross yet",
-      "unsubscribe": "a browser cannot ask a list's own server"
+      "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
     "lists": {
       "file_list": "files"
@@ -614,6 +616,78 @@
       "showInbox"
     ]
   },
+  "mailRecords": {
+    "unversioned": [
+      "applyFix",
+      "checkNow",
+      "closeFix",
+      "dismissTask",
+      "loadMoreDomains",
+      "loadMoreRecords",
+      "openFix",
+      "refresh",
+      "replaceKey",
+      "searchDomains",
+      "searchRecords",
+      "showDomain",
+      "skipKey",
+      "startAgain",
+      "turnOffHere",
+      "turnOnHere",
+      "turnOnMail"
+    ],
+    "left_out": {
+      "addDelivery": "a custom domain's mail is changed in the app",
+      "allowHost": "a custom domain's mail is changed in the app",
+      "closeCopy": "a custom domain's mail is changed in the app",
+      "closeStep": "a custom domain's mail is changed in the app",
+      "copyStep": "a custom domain's mail is changed in the app",
+      "manageDomain": "a custom domain's mail is changed in the app",
+      "openStep": "a custom domain's mail is changed in the app",
+      "openedProvider": "a custom domain's mail is changed in the app",
+      "protectDomain": "a custom domain's mail is changed in the app",
+      "setUpDomain": "a custom domain's mail is changed in the app",
+      "stopManaging": "a custom domain's mail is changed in the app"
+    },
+    "lists": {"domain_list": "domains", "page.record_list": "page.records"}
+  },
+  "mailTools": {
+    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "lists": {"list": "inboxes"}
+  },
+  "mailCleanup": {
+    "unversioned": [
+      "back",
+      "blockSender",
+      "choose",
+      "editCard",
+      "finish",
+      "more",
+      "refresh",
+      "showChange",
+      "showCleanup",
+      "showSender"
+    ]
+  },
+  "mailBlocked": {
+    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+  },
+  "mailIndexer": {
+    "unversioned": [
+      "allowSearch",
+      "closeReview",
+      "confirm",
+      "refresh",
+      "reviewDelete",
+      "reviewKeeper",
+      "reviewMailbox",
+      "reviewStop",
+      "setReserve"
+    ],
+    "left_out": {
+      "setUpStore": "the computer is asked over the devices' own pairing, which a browser has none of"
+    }
+  },
   "agentSettings": {
     "unversioned": [
       "refresh", "clearError", "setHedge", "setWhenBusy", "setDefaultMinutes", "setProposalCapMinutes", "setNotifyFirstPass", "setDigest",
@@ -649,6 +723,27 @@
     "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
+    }
+  },
+  "tuning": {
+    "unversioned": ["refresh", "loadOlder", "setQuery"]
+  },
+  "modelTuning": {
+    "unversioned": ["refresh", "clearFailed", "goBack"],
+    "left_out": {
+      "openStart": "no tuning runs in a browser",
+      "closeStart": "no tuning runs in a browser",
+      "begin": "no tuning runs in a browser",
+      "stopTuning": "no tuning runs in a browser",
+      "goOn": "no tuning runs in a browser",
+      "use": "a browser reaches no computer that has a result",
+      "forget": "a browser reaches no computer that has a result",
+      "openSend": "a browser reaches no computer that has a result",
+      "closeSend": "a browser reaches no computer that has a result",
+      "setWithName": "a browser reaches no computer that has a result",
+      "setSendText": "a browser reaches no computer that has a result",
+      "send": "a browser reaches no computer that has a result",
+      "sendAnyway": "a browser reaches no computer that has a result"
     }
   },
   "modelSettings": {

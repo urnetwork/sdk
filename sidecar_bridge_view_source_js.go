@@ -4,8 +4,8 @@ package sdk
 
 // sidecar_bridge_view_source_js.go -- Account › Bridge on ur.io, over the core of
 // the page's Worker: the network's lists to read (sidecar_bridge_page.go). The page
-// publishes nothing of itself, so listeners:publish is never asked for, and nothing
-// is changed here.
+// publishes nothing of itself, so listeners:publish is never asked for. All that is
+// changed here is the network's policy, by a rule that the person's passkey confirms.
 
 import (
 	"context"
@@ -118,11 +118,21 @@ func (self *sidecarBridgePageSource) planRule(ctx context.Context, deviceId stri
 	case err != nil:
 		return nil, err
 	}
-	return json.Marshal(sidecarBridgePagePlan(plan))
+	return json.Marshal(sidecarBridgePagePlan(plan, self.owner.pagePresenceHeld()))
 }
 
+// The core asks the person's passkey for the rule (pageSavePresence), and closing the
+// screen ends the question.
 func (self *sidecarBridgePageSource) addRule(ctx context.Context, planId string) ([]byte, error) {
-	return nil, errSidecarViewNotBuilt()
+	listeners, err := self.lists()
+	if err != nil {
+		return nil, err
+	}
+	result, err := listeners.AddRule(ctx, sidecar.SidecarActConfirmed, false, planId)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(result)
 }
 
 func (self *sidecarBridgePageSource) hideDevice(ctx context.Context, hide bool) error {

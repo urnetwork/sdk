@@ -124,6 +124,10 @@ func (self *SidecarAppHost) followSignOutsWithLock() {
 		if self.closed || !self.unlocked || signOut.asked || signOut.finishing || signOut.refusal != nil || 0 < self.busy[instance] {
 			continue
 		}
+		if self.session != nil && self.session.role != nil && self.session.instance == instance {
+			// the person's next sign-in has this state open, and what is left goes once it has closed
+			continue
+		}
 		signOut.finishing = true
 		self.busy[instance] += 1
 		record := signOut.record
@@ -178,7 +182,7 @@ func (self *SidecarAppHost) beginSignOutWithLock(signOut *sidecarAppSignOut) {
 				})
 				return
 			}
-			role.signOut(signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
+			role.signOut(record.NetworkId, signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
 				self.update(func() { self.signOutAnsweredWithLock(signOut, result, err) })
 			})
 		})

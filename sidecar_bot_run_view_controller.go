@@ -161,6 +161,8 @@ type SidecarBotRunSession struct {
 	State string `json:"state"`
 	// its agent is at work
 	Running bool `json:"running"`
+	// the app closed while its agent was at work, and nothing went on since: the page says so and offers GoOn
+	CutOff bool `json:"cut_off"`
 	// it read content from outside, so what it sends waits for the person
 	Tainted bool `json:"tainted"`
 	// the task type its model was picked for
@@ -290,6 +292,8 @@ type SidecarBotRunSnapshot struct {
 	// the agent is at work, so a message can also wait for all its work, and Stop ends its turn
 	CanQueue bool `json:"can_queue"`
 	CanStop  bool `json:"can_stop"`
+	// the session was cut off and can go on now
+	CanGoOn bool `json:"can_go_on"`
 	// a message is on its way, a SidecarBotSend* value
 	SendingMode string `json:"sending_mode"`
 
@@ -314,6 +318,7 @@ type sidecarBotRunAgent struct {
 	task          string
 	strengthId    string
 	running       bool
+	cutOff        bool
 	tainted       bool
 	contextTokens int64
 	contextWindow int64
@@ -646,6 +651,7 @@ func (self *SidecarBotRunViewController) GetSnapshot() *SidecarBotRunSnapshot {
 		CanSend:            canSend,
 		CanQueue:           canSend && state.isRunning(),
 		CanStop:            state.isRunning(),
+		CanGoOn:            state.canGoOn(),
 		SendingMode:        state.sendingMode,
 		Compact:            state.shownCompact(),
 	}
@@ -729,8 +735,16 @@ func (self *sidecarBotRunState) holdReason() string {
 
 // Whether what the composer holds can go now.
 func (self *sidecarBotRunState) canSend() bool {
-	return self.read.answered && self.hasDraft && self.draftOver == 0 && self.sendingMode == SidecarBotSendNone &&
-		!self.ended && self.holdReason() == SidecarBotHoldNone
+	return self.hasDraft && self.draftOver == 0 && self.takesMessage()
+}
+
+// Whether a message can go now, whatever it says.
+func (self *sidecarBotRunState) takesMessage() bool {
+	return self.read.answered && self.sendingMode == SidecarBotSendNone && !self.ended && self.holdReason() == SidecarBotHoldNone
+}
+
+func (self *sidecarBotRunState) canGoOn() bool {
+	return self.agentId != "" && self.session != nil && self.session.cutOff && self.takesMessage()
 }
 
 func (self *sidecarBotRunState) shownSession(settings *sidecarBotRunSettings) *SidecarBotRunSession {
@@ -745,6 +759,7 @@ func (self *sidecarBotRunState) shownSession(settings *sidecarBotRunSettings) *S
 		shown.RunId = session.runId
 		shown.Name = session.name
 		shown.Running = self.isRunning()
+		shown.CutOff = session.cutOff
 		shown.Tainted = session.tainted
 		shown.TaskId = session.task
 		shown.StrengthId = session.strengthId
@@ -1052,6 +1067,18 @@ func (self *SidecarBotRunViewController) Queue() {
 	self.do(func() { self.deliver(true) })
 }
 
+// Has a session that was cut off go on, with words: an ordinary message of the person's in their own language, such as
+// "Go on". What the composer holds stays.
+func (self *SidecarBotRunViewController) GoOn(words string) {
+	self.do(func() {
+		words = strings.TrimSpace(words)
+		if words == "" || !self.isOpen || !self.current().canGoOn() {
+			return
+		}
+		self.sendText(SidecarBotSendPrompt, words, func() {})
+	})
+}
+
 func (self *SidecarBotRunViewController) deliver(queued bool) {
 	state := self.current()
 	sent := self.heldDraft()
@@ -1080,6 +1107,16 @@ func (self *SidecarBotRunViewController) deliver(queued bool) {
 	case state.isRunning():
 		mode = SidecarBotSendSteer
 	}
+	self.sendText(mode, text, func() {
+		if self.heldDraft() == sent {
+			self.clearDraft()
+		}
+	})
+}
+
+// Sends text to the session shown, or starts one with it. taken runs once it was taken.
+func (self *SidecarBotRunViewController) sendText(mode string, text string, taken func()) {
+	state := self.current()
 	self.change(func(state *sidecarBotRunState) {
 		state.sendingMode = mode
 		state.notice = SidecarBotRunNotice{}
@@ -1098,8 +1135,8 @@ func (self *SidecarBotRunViewController) deliver(queued bool) {
 		}
 		return agentId, self.source.send(ctx, agentId, mode, text)
 	}, func(agentId string, err error) {
-		if err == nil && self.heldDraft() == sent {
-			self.clearDraft()
+		if err == nil {
+			taken()
 		}
 		if sessionGeneration != self.sessionGeneration {
 			// the person looks at another session now

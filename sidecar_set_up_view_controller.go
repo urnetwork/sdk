@@ -76,6 +76,8 @@ const (
 // Why a press changed nothing (SidecarSetUpSnapshot.ErrorId).
 const (
 	SidecarSetUpErrorPresence = "presence"
+	// this computer has no way to ask for its unlock, so the network is started and the code is off
+	SidecarSetUpErrorNoUnlock = "no_unlock"
 	SidecarSetUpErrorOffline  = "offline"
 	// a new sign-in is needed
 	SidecarSetUpErrorSignIn = "sign_in"
@@ -137,7 +139,8 @@ type sidecarSetUpSource interface {
 	// a SidecarNetworkStart* value
 	start() string
 	opening(ctx context.Context) (*sidecarSetUpOpening, error)
-	startNetwork(ctx context.Context) error
+	// words are the code that bindCode is given next, "" for none
+	startNetwork(ctx context.Context, words string) error
 	// waits until a log stands: for this device's own, until it stands in it
 	awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error)
 	// the starting device's name, as the server has it
@@ -404,7 +407,7 @@ func (self *SidecarSetUpViewController) begin(words *sidecarTeamSecret, codeOnly
 		if codeOnly {
 			return nil
 		}
-		return self.source.startNetwork(ctx)
+		return self.source.startNetwork(ctx, words.text())
 	}, words)
 }
 
@@ -596,7 +599,8 @@ func sidecarSetUpFailureOf(err error) string {
 // (sidecar_set_up_view_source_js.go).
 type sidecarSetUpHost interface {
 	mayStart(ctx context.Context) (bool, error)
-	startNetwork(ctx context.Context) error
+	// keySha256 names the code that is bound next, as the log will; nil for none
+	startNetwork(ctx context.Context, keySha256 []byte) error
 	starterName(ctx context.Context, sidecarId string) (string, error)
 	// nil where the core asks the person nothing
 	presenceCheck() sidecar.SidecarPresenceCheck
@@ -605,38 +609,97 @@ type sidecarSetUpHost interface {
 	restoresExport() bool
 }
 
-// The page's calls on this device's own core.
+// What the page reads and does on the device's core at one moment: in this process, or over ur daemon
+// (sidecar_set_up_view_source_daemon.go).
+type sidecarSetUpCore interface {
+	// the hash of the code that counts, nil for none; known only on a device that stands in its network
+	recoveryKey() (keySha256 []byte, known bool)
+	// where the first record goes, "" while the plan isn't known, and whether that store takes it now
+	startStore() (mode sidecar.StorageMode, open bool)
+	// the device that started the network, "" while that isn't known, and whether it is another one
+	starter() (sidecarId string, other bool)
+	startRefused() bool
+	bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error)
+	askLog()
+}
+
+// The core in this process.
+type sidecarSetUpLocalCore struct {
+	owner *Sidecar
+	local *sidecar.Sidecar
+}
+
+func (self *sidecarSetUpLocalCore) recoveryKey() ([]byte, bool) {
+	return self.local.CurrentRecoveryKey()
+}
+
+func (self *sidecarSetUpLocalCore) startStore() (sidecar.StorageMode, bool) {
+	return self.local.NetworkStartStore()
+}
+
+func (self *sidecarSetUpLocalCore) starter() (string, bool) {
+	return self.owner.networkStarter(self.local)
+}
+
+func (self *sidecarSetUpLocalCore) startRefused() bool {
+	return self.local.NetworkStartRefused()
+}
+
+func (self *sidecarSetUpLocalCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
+	return self.local.BindRecoveryCode(ctx, code, false, sidecar.SidecarActConfirmed, check)
+}
+
+func (self *sidecarSetUpLocalCore) askLog() {
+	self.local.AskNetworkLog()
+}
+
+// The page's calls on the device's core.
 type sidecarSetUpCoreSource struct {
 	sidecarSetUpHost
 	owner *Sidecar
+	// the core as it is now
+	core func(ctx context.Context) (sidecarSetUpCore, error)
 	// how often a wait reads the core
 	pollInterval time.Duration
+	// how long a binding goes on, with what it asks of the person
+	bindTimeout time.Duration
 }
 
 func newSidecarSetUpCoreSource(owner *Sidecar, host sidecarSetUpHost) *sidecarSetUpCoreSource {
-	return &sidecarSetUpCoreSource{sidecarSetUpHost: host, owner: owner, pollInterval: 500 * time.Millisecond}
-}
-
-func (self *sidecarSetUpCoreSource) core() (*sidecar.Sidecar, error) {
-	local, _ := self.owner.backends()
-	if local == nil {
-		return nil, sidecar.ErrSidecarClosed
+	return &sidecarSetUpCoreSource{sidecarSetUpHost: host, owner: owner, pollInterval: 500 * time.Millisecond, bindTimeout: sidecarSetUpBindWait,
+		core: func(ctx context.Context) (sidecarSetUpCore, error) {
+			local, _ := owner.backends()
+			if local == nil {
+				return nil, sidecar.ErrSidecarClosed
+			}
+			return &sidecarSetUpLocalCore{owner: owner, local: local}, nil
+		},
 	}
-	return local, nil
 }
 
 func (self *sidecarSetUpCoreSource) start() string {
 	return self.owner.GetNetworkStart()
 }
 
+func (self *sidecarSetUpCoreSource) startNetwork(ctx context.Context, words string) error {
+	if words == "" {
+		return self.sidecarSetUpHost.startNetwork(ctx, nil)
+	}
+	keySha256, err := sidecarSetUpKeySha256(words)
+	if err != nil {
+		return err
+	}
+	return self.sidecarSetUpHost.startNetwork(ctx, keySha256)
+}
+
 // Asks until ok, at pollInterval.
-func (self *sidecarSetUpCoreSource) await(ctx context.Context, ok func(local *sidecar.Sidecar) bool) error {
+func (self *sidecarSetUpCoreSource) await(ctx context.Context, ok func(core sidecarSetUpCore) bool) error {
 	for {
-		local, err := self.core()
+		core, err := self.core(ctx)
 		if err != nil {
 			return err
 		}
-		if ok(local) {
+		if ok(core) {
 			return nil
 		}
 		if err := sidecarViewWait(ctx, self.pollInterval); err != nil {
@@ -646,12 +709,12 @@ func (self *sidecarSetUpCoreSource) await(ctx context.Context, ok func(local *si
 }
 
 func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpOpening, error) {
-	local, err := self.core()
+	core, err := self.core(ctx)
 	if err != nil {
 		return nil, err
 	}
 	opening := &sidecarSetUpOpening{}
-	if key, known := local.CurrentRecoveryKey(); known {
+	if key, known := core.recoveryKey(); known {
 		opening.code = SidecarSetUpCodeNone
 		if key != nil {
 			opening.code = SidecarSetUpCodeOn
@@ -660,8 +723,8 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 		return opening, err
 	}
 	// a new enrollment learns its plan a moment later, and its own store opens after that
-	err = self.await(ctx, func(local *sidecar.Sidecar) bool {
-		mode, open := local.NetworkStartStore()
+	err = self.await(ctx, func(core sidecarSetUpCore) bool {
+		mode, open := core.startStore()
 		opening.ownStore = mode == sidecar.StorageModeIsland
 		return mode != "" && (open || !opening.ownStore)
 	})
@@ -670,21 +733,21 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 
 func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error) {
 	started, refused := &sidecarSetUpStarted{}, false
-	err := self.await(ctx, func(local *sidecar.Sidecar) bool {
-		sidecarId, other := self.owner.networkStarter(local)
+	err := self.await(ctx, func(core sidecarSetUpCore) bool {
+		sidecarId, other := core.starter()
 		if sidecarId == "" {
-			refused = local.NetworkStartRefused()
+			refused = core.startRefused()
 			return refused
 		}
 		started.starterId, started.other = sidecarId, other
-		mode, _ := local.NetworkStartStore()
+		mode, _ := core.startStore()
 		started.ownStore = mode == sidecar.StorageModeIsland
 		started.restores = started.ownStore && self.restoresExport()
 		if other {
 			return true
 		}
 		// its own log lets this device in with its first record
-		_, known := local.CurrentRecoveryKey()
+		_, known := core.recoveryKey()
 		return known
 	})
 	if refused && err == nil {
@@ -706,10 +769,11 @@ func (self *sidecarSetUpCoreSource) newWords() ([]string, error) {
 const sidecarSetUpBindWait = time.Minute
 
 func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, sidecarSetUpBindWait)
+	ctx, cancel := context.WithTimeout(ctx, self.bindTimeout)
 	defer cancel()
+	begun := time.Now()
 	for {
-		local, err := self.core()
+		core, err := self.core(ctx)
 		if err != nil {
 			return SidecarSetUpCodeOff, nil
 		}
@@ -717,14 +781,15 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 		if err != nil {
 			return SidecarSetUpCodeOff, nil
 		}
-		rotation, err := local.BindRecoveryCode(ctx, code, false, sidecar.SidecarActConfirmed, self.presenceCheck())
+		rotation, err := core.bindRecoveryCode(ctx, code, self.presenceCheck())
+		code.Erase()
 		switch {
 		case rotation != nil && len(rotation.ProposalId) != 0:
 			return SidecarSetUpCodeApproval, nil
 		case rotation != nil && (err == nil || errors.Is(err, sidecar.ErrSidecarActPending)):
 			return self.awaitCodeFor(ctx, words, 10*time.Second), nil
 		case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrSidecarActNoAuthority):
-			if waitErr := sidecarViewWait(ctx, self.pollInterval); waitErr != nil {
+			if waitErr := sidecarViewWait(ctx, self.pollInterval); waitErr != nil || sidecarSetUpBindWait <= time.Since(begun) {
 				return SidecarSetUpCodeOff, nil
 			}
 			continue
@@ -751,24 +816,35 @@ func (self *sidecarSetUpCoreSource) awaitCodeFor(ctx context.Context, words stri
 }
 
 func (self *sidecarSetUpCoreSource) awaitCode(ctx context.Context, words string) (string, error) {
-	code, err := sidecar.ParseRecoveryCode(words)
+	keySha256, err := sidecarSetUpKeySha256(words)
 	if err != nil {
 		return "", err
 	}
-	keys, err := code.Keys()
-	if err != nil {
-		return "", err
-	}
-	keySha256 := sidecar.RecoveryKeySha256(keys.SigningPublicKey())
-	keys.Erase()
-	return SidecarSetUpCodeOn, self.await(ctx, func(local *sidecar.Sidecar) bool {
-		current, _ := local.CurrentRecoveryKey()
+	return SidecarSetUpCodeOn, self.await(ctx, func(core sidecarSetUpCore) bool {
+		current, _ := core.recoveryKey()
 		return bytes.Equal(current, keySha256)
 	})
 }
 
-func (self *sidecarSetUpCoreSource) askLog() {
-	if local, err := self.core(); err == nil {
-		local.AskNetworkLog()
+// The hash by which the log names the code of words.
+func sidecarSetUpKeySha256(words string) ([]byte, error) {
+	code, err := sidecar.ParseRecoveryCode(words)
+	if err != nil {
+		return nil, err
 	}
+	defer code.Erase()
+	keys, err := code.Keys()
+	if err != nil {
+		return nil, err
+	}
+	defer keys.Erase()
+	return sidecar.RecoveryKeySha256(keys.SigningPublicKey()), nil
+}
+
+func (self *sidecarSetUpCoreSource) askLog() {
+	go func() {
+		if core, err := self.core(self.owner.ctx); err == nil {
+			core.askLog()
+		}
+	}()
 }

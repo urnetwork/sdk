@@ -20,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const testBridgeDeviceId = "device-0000"
@@ -1125,6 +1127,37 @@ func TestSidecarBridgeAddsTheRuleThatIsShown(t *testing.T) {
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.Rule != nil || snapshot.Entry != nil {
 			t.Fatalf("closed as %+v", snapshot)
+		}
+	})
+}
+
+// On ur.io's page the person's key confirms the rule. Without its yes the page says
+// which it was, and the rule, planned anew, can be added again.
+func TestSidecarBridgeRuleThatTheKeyDidNotConfirm(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestBridgeSource(testBridgeList(testBridgeOwn(""), `{"sidecar":"other","whose":"member","online":true,"entries":[`+
+			testBridgeEntry("socket", 5432, `,"badge":"blocked"`)+`]}`))
+		source.planJson = `{"v":1,"plan_id":"plan","rule":"{}","opens_also":[],"may_edit":true}`
+		view := openTestBridgeView(t, ownerCtx, source)
+		view.OpenEndpoints("")
+		sidecarViewSettle()
+		view.OpenEntry(view.endpoint(5432).Key)
+		sidecarViewSettle()
+		for _, answer := range []struct {
+			step string
+			err  error
+		}{
+			{step: SidecarSaveNoKey, err: fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner)},
+			{step: SidecarSaveNotConfirmed, err: fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, context.Canceled)},
+			{step: SidecarBridgeStepFailed, err: errors.New("no answer")},
+		} {
+			plans := source.planCount
+			source.set(false, func(source *testBridgeSource) { source.actErr = answer.err })
+			view.AddRule("plan")
+			sidecarViewSettle()
+			if rule := view.GetSnapshot().Rule; rule.StepId != answer.step || !rule.CanAdd || source.planCount != plans+1 {
+				t.Errorf("%s: %+v after %d plans", answer.step, rule, source.planCount-plans)
+			}
 		}
 	})
 }

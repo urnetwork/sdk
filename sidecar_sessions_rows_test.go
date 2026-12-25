@@ -192,6 +192,19 @@ func TestSidecarSessionsActions(t *testing.T) {
 	}
 }
 
+// Only the session whose agent the app's close cut off says so.
+func TestSidecarSessionsRowSaysThatItWasCutOff(t *testing.T) {
+	sessions := testSessions(testSessionsScope(
+		sidecarSessionAgent{agentId: "a1", runId: "r1", cutOff: true},
+		sidecarSessionAgent{agentId: "a2", runId: "r2"},
+	), testSessionRun("r1", 3), testSessionRun("r2", 2), testSessionRun("r3", 1))
+	for i, cutOff := range []bool{true, false, false} {
+		if row := sessions.row(i); row.CutOff != cutOff {
+			t.Errorf("%s: %+v", row.Key, *row)
+		}
+	}
+}
+
 func TestSidecarSessionsRowSaysWhereItRanAndItsContext(t *testing.T) {
 	scope := testSessionsScope(
 		sidecarSessionAgent{agentId: "a1", name: "claude-code", runId: "r1", contextTokens: 180_000, contextWindow: 200_000},

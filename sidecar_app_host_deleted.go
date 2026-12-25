@@ -181,7 +181,10 @@ func (self *SidecarAppHost) followSignInWithLock(account *sidecarAppAccount) {
 		self.signInSub.Close()
 	}
 	self.signInAccount = account
-	self.signInSub = self.platform.followSignIn(account.device, func(cause string) { self.signInEnded(account, cause) })
+	self.signInSub = self.platform.followSignIn(account.device, func(cause string) {
+		self.leave(account)
+		self.signInEnded(account, cause)
+	})
 	// it may have ended before it was followed
 	self.signInEnded(account, self.platform.signInCause(account.device))
 }
@@ -255,7 +258,7 @@ func (self *SidecarAppHost) eraseWithLock() {
 		return
 	}
 	for instance, deletion := range self.deletions {
-		if !deletion.record.Confirmed || deletion.record.Erased || deletion.running || deletion.refusal != nil || 0 < self.busy[instance] {
+		if !deletion.record.Confirmed || deletion.record.Erased || deletion.running || deletion.refusal != nil || self.inUseWithLock(instance) {
 			continue
 		}
 		deletion.running = true
@@ -365,7 +368,7 @@ func (self *SidecarAppHost) holdDeletion(ctx context.Context, instance string) (
 			if deletion == nil || self.closed {
 				return sidecarAppDeletedNetwork{}, false, errSidecarNoDeletedNetwork
 			}
-			if 0 < self.busy[instance] {
+			if self.inUseWithLock(instance) {
 				return sidecarAppDeletedNetwork{}, false, nil
 			}
 			self.busy[instance] += 1
