@@ -14,8 +14,8 @@ package sdk
 //   - On the free plan the network's store is this device's own (OwnStore). It is
 //     lost with the device, whatever the person wrote down, so "Set up" shows no
 //     words and the app checks before it that the person is there. Where the host
-//     takes an export back (ur.io), it offers a code afterwards: with an export the
-//     person saved, that brings the store back.
+//     takes an export back (sidecar_storage_restore_view_controller.go), it offers a
+//     code afterwards: with an export the person saved, that brings the store back.
 //   - Then the device asks for its network's first record, waits until a log
 //     stands, and binds the code, in one pass. The page never says that the code is
 //     on before the core read it back from the log.
@@ -81,7 +81,10 @@ const (
 	SidecarSetUpErrorOffline  = "offline"
 	// a new sign-in is needed
 	SidecarSetUpErrorSignIn = "sign_in"
-	SidecarSetUpErrorFailed = "failed"
+	// a URnetwork app or browser extension on this computer keeps the account's sign-in where other programs read it: the
+	// person updates it, and then this works
+	SidecarSetUpErrorHostStore = "host_store"
+	SidecarSetUpErrorFailed    = "failed"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -589,6 +592,8 @@ func sidecarSetUpFailureOf(err error) string {
 		return failure.id
 	case errors.Is(err, sidecar.ErrSidecarActPresence):
 		return SidecarSetUpErrorPresence
+	case sidecarHostStoreRefused(err):
+		return SidecarSetUpErrorHostStore
 	case errors.Is(err, sidecar.ErrSidecarEnrollNotAdminRefused), errors.Is(err, sidecar.ErrSidecarOtherMember), errors.Is(err, sidecar.ErrSidecarNetworkStartStore):
 		return SidecarSetUpErrorFailed
 	}
