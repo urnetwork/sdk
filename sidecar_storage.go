@@ -227,7 +227,9 @@ type sidecarStorageBackend interface {
 	goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error)
 	answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error)
 	pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
-	approveSecond(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	// migration is the one that the person read: the yes is to whom it names. An answer that
+	// still asks names others.
+	approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarMigration, error)
 	pairings(ctx context.Context) (*sidecarStoragePairings, error)
 	openPairing(ctx context.Context) (*sidecarStoragePairings, error)
 	startPairing(ctx context.Context, peerId *Id) (*SidecarPairing, error)

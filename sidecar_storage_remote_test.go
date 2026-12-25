@@ -12,12 +12,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -243,6 +245,51 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 		t.Fatalf("import: %+v", result)
 	}
 	daemon.last(t, sidecar.DaemonMethodStorageImport, true, &sidecar.DaemonStorageFolderParams{})
+}
+
+// The second device's yes says whom the person read, and what comes back still asking
+// names whom it asks for now. Going on without a device names what can't be kept, and the
+// next call gives up just that.
+func TestSidecarStorageRemoteCarriesWhatThePersonRead(t *testing.T) {
+	storage, daemon := openTestStorageRemote(t)
+	backend, migrationId := storage.backend, sidecar.NewId()
+	asks := func(readers ...string) *sidecar.DaemonStorageMigrateReply {
+		return &sidecar.DaemonStorageMigrateReply{Migration: &sidecar.DaemonStorageMigration{
+			MigrationId: migrationId, Reason: string(sidecar.SidecarMigrationUpgrade), State: string(sidecar.SidecarMigrationRunning), Running: true,
+			Stage: string(sidecar.StorageMoveStageAsk), ReaderNames: readers, DepositingNames: []string{"scanner"},
+		}}
+	}
+	daemon.on(sidecar.DaemonMethodStorageApproveSecond, asks("backup agent"), asks("backup agent"))
+	read := &SidecarMigration{MigrationId: newId(migrationId), depositingNames: []string{"scanner"}}
+	for _, readers := range [][]string{nil, {"backup agent"}} {
+		answered, err := backend.approveSecond(t.Context(), read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		params := &sidecar.DaemonStorageApproveSecondParams{}
+		daemon.last(t, sidecar.DaemonMethodStorageApproveSecond, true, params)
+		connect.AssertEqual(t, []any{params.Migration, params.ReaderNames, params.DepositingNames}, []any{migrationId.String(), readers, []string{"scanner"}})
+		connect.AssertEqual(t, []any{answered.PartId, answered.readerNames, answered.depositingNames}, []any{sidecarMigrationPartAsk, []string{"backup agent"}, []string{"scanner"}})
+		read = answered
+	}
+
+	brokenId, keylessId := sidecar.NewId(), sidecar.NewId()
+	daemon.on(sidecar.DaemonMethodStorageGoOnWithout, &sidecar.DaemonStorageMigrateReply{
+		Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "not everything can be kept"},
+		Left:    []*sidecar.DaemonStorageLeft{{RepoId: keylessId, Keyless: true}, {RepoId: brokenId}},
+	}, &sidecar.DaemonStorageMigrateReply{})
+	_, err := backend.goOnWithout(t.Context(), newId(migrationId), nil)
+	var refusal *sidecarStorageRefusal
+	if !errors.As(err, &refusal) || refusal.left == nil {
+		t.Fatalf("the first yes: %v", err)
+	}
+	connect.AssertEqual(t, []any{len(refusal.left.repoIds), len(refusal.left.keylessIds)}, []any{1, 1})
+	if _, err := backend.goOnWithout(t.Context(), newId(migrationId), refusal.left.all()); err != nil {
+		t.Fatalf("the second yes: %v", err)
+	}
+	params := &sidecar.DaemonStorageGoOnWithoutParams{}
+	daemon.last(t, sidecar.DaemonMethodStorageGoOnWithout, true, params)
+	connect.AssertEqual(t, params.Leave, []sidecar.Id{brokenId, keylessId})
 }
 
 func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {

@@ -116,9 +116,10 @@ func (self *sidecarStorageLocalBackend) answerRemovedDevice(ctx context.Context,
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageLocalBackend) approveSecond(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+func (self *sidecarStorageLocalBackend) approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarMigration, error) {
 	return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
-		return moves.ApproveSecond(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed, self.check)
+		names := sidecar.StorageSecondNames{ReaderNames: migration.readerNames, DepositingNames: migration.depositingNames}
+		return moves.ApproveSecond(ctx, sidecar.Id(migration.MigrationId.id), names, sidecar.SidecarActConfirmed, self.check)
 	})
 }
 
