@@ -26,6 +26,7 @@ type testMailAttachmentBackend struct {
 	directories []string
 }
 
+// See sidecarMailAttachmentBackend; it keeps what it was asked.
 func (self *testMailAttachmentBackend) saveAttachment(ctx context.Context, args *sidecar.MailAttachmentArgs, directory string) (*sidecar.MailAttachmentSaved, error) {
 	self.args, self.directories = append(self.args, args), append(self.directories, directory)
 	return self.saved, self.err
@@ -45,6 +46,7 @@ func testMailAttachmentAnswer(t *testing.T, inbox *SidecarMailInbox, messageId s
 	return answer
 }
 
+// An app gets the saved file's place, name, type and size, and a code of its own for each way a save fails.
 func TestMailInboxSaveAttachmentAnswersTheFile(t *testing.T) {
 	backend := &testMailAttachmentBackend{testMailReadBackend: newTestMailReadBackend(), saved: &sidecar.MailAttachmentSaved{
 		Path: "/synthetic/report.pdf", Name: "report.pdf", Type: "application/pdf", ByteCount: 7, Damaged: true,
@@ -83,6 +85,7 @@ func TestMailInboxSaveAttachmentAnswersTheFile(t *testing.T) {
 	}
 }
 
+// An app beside ur daemon has the daemon save it, through the confirmed method.
 func TestMailInboxSaveAttachmentRemoteCallsTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
