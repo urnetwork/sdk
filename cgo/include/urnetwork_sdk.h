@@ -1535,6 +1535,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH "does_push"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH_AGAIN "does_push_again"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RAISE_BUDGET "does_raise_budget"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_OWNER "does_recover_owner"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_SIGNED "does_recover_signed"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_REPLACE_COMMITS "does_replace_commits"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULE "does_schedule"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULED "does_scheduled"
@@ -16229,6 +16231,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   signatures_needed?: number
  *   invite?: SidecarApprovalInvite | null
  *   refusal_id?: string
+ *   stop_by?: string
+ *   alone?: boolean
  *   claimed_device_name?: string
  *   claimed_member_email?: string
  *   claimed_member_mine?: boolean
@@ -24427,6 +24431,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   needed_count: number
  *   ends_millis: number
  *   recovery_wait: boolean
+ *   recovery_owner: boolean
  *   reason_id: string
  *   completes: boolean
  *   needs_owner: boolean

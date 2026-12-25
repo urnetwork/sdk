@@ -1593,6 +1593,8 @@ inline constexpr const char* SidecarApprovalNoteDoesPriceUnknown = "does_price_u
 inline constexpr const char* SidecarApprovalNoteDoesPush = "does_push";
 inline constexpr const char* SidecarApprovalNoteDoesPushAgain = "does_push_again";
 inline constexpr const char* SidecarApprovalNoteDoesRaiseBudget = "does_raise_budget";
+inline constexpr const char* SidecarApprovalNoteDoesRecoverOwner = "does_recover_owner";
+inline constexpr const char* SidecarApprovalNoteDoesRecoverSigned = "does_recover_signed";
 inline constexpr const char* SidecarApprovalNoteDoesReplaceCommits = "does_replace_commits";
 inline constexpr const char* SidecarApprovalNoteDoesSchedule = "does_schedule";
 inline constexpr const char* SidecarApprovalNoteDoesScheduled = "does_scheduled";
@@ -11579,6 +11581,8 @@ struct SidecarApprovalItem {
 	std::optional<int32_t> signatures_needed;
 	std::optional<SidecarApprovalInvite> invite;
 	std::optional<std::string> refusal_id;
+	std::optional<std::string> stop_by;
+	std::optional<bool> alone;
 	std::optional<std::string> claimed_device_name;
 	std::optional<std::string> claimed_member_email;
 	std::optional<bool> claimed_member_mine;
@@ -18702,6 +18706,7 @@ struct SidecarTeamAccessChange {
 	int64_t needed_count{};
 	int64_t ends_millis{};
 	bool recovery_wait{};
+	bool recovery_owner{};
 	std::string reason_id{};
 	bool completes{};
 	bool needs_owner{};
@@ -45019,6 +45024,12 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarApprovalItem& 
 	if (v.refusal_id) {
 		j["refusal_id"] = *v.refusal_id;
 	}
+	if (v.stop_by) {
+		j["stop_by"] = *v.stop_by;
+	}
+	if (v.alone) {
+		j["alone"] = *v.alone;
+	}
 	if (v.claimed_device_name) {
 		j["claimed_device_name"] = *v.claimed_device_name;
 	}
@@ -45171,6 +45182,16 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarApprovalItem
 		std::string tmp{};
 		it->get_to(tmp);
 		v.refusal_id = std::move(tmp);
+	}
+	if (auto it = j.find("stop_by"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.stop_by = std::move(tmp);
+	}
+	if (auto it = j.find("alone"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.alone = std::move(tmp);
 	}
 	if (auto it = j.find("claimed_device_name"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -77112,6 +77133,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamAccessChan
 	j["needed_count"] = v.needed_count;
 	j["ends_millis"] = v.ends_millis;
 	j["recovery_wait"] = v.recovery_wait;
+	j["recovery_owner"] = v.recovery_owner;
 	j["reason_id"] = v.reason_id;
 	j["completes"] = v.completes;
 	j["needs_owner"] = v.needs_owner;
@@ -77187,6 +77209,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamAccessCh
 	}
 	if (auto it = j.find("recovery_wait"); it != j.end() && !it->is_null()) {
 		it->get_to(v.recovery_wait);
+	}
+	if (auto it = j.find("recovery_owner"); it != j.end() && !it->is_null()) {
+		it->get_to(v.recovery_owner);
 	}
 	if (auto it = j.find("reason_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.reason_id);
