@@ -30,6 +30,7 @@ func (self *sidecarComputePlansCoreSource) enclaves(ctx context.Context) ([]side
 			enclaves = append(enclaves, sidecarComputeEnclave{
 				enclaveId: summary.EnclaveId.String(), name: summary.Name, state: summary.State, incarnation: int64(summary.Incarnation),
 				role: summary.Role, shape: summary.Shape, provider: summary.Provider, keeper: summary.Keeper != nil,
+				tierId: sidecarModelTierIdOf(summary.Tier), tierOff: summary.TierOff,
 			})
 		}
 	}
@@ -120,10 +121,25 @@ func (self *sidecarComputePlansCoreSource) launchPlan(ctx context.Context, spec 
 	if errors.Is(err, sidecar.ErrEnclaveLaunchChanged) {
 		return nil, &sidecarComputeActError{id: SidecarComputeErrorTermsChanged, refused: true}
 	}
+	if refused := sidecarComputeTierRefusal(err); refused != nil {
+		return nil, refused
+	}
 	if err != nil {
 		return nil, sidecarComputePlansActError(err, false)
 	}
 	return sidecarComputeLaunchPlanOf(word)
+}
+
+// The core's refusal of an enclave by its privacy tier: the page is to be accepted
+// first, or the tier is off. Nil for any other error.
+func sidecarComputeTierRefusal(err error) error {
+	switch {
+	case sidecarNeedsModelTiers(err):
+		return errSidecarModelTiersNeeded
+	case sidecarModelTierOffRefused(err):
+		return &sidecarComputeActError{id: SidecarComputeErrorTierOff, refused: true}
+	}
+	return nil
 }
 
 // The plan with the device's whole answer beside its terms: the answer as it
@@ -162,6 +178,9 @@ func (self *sidecarComputePlansCoreSource) launch(ctx context.Context, plan *sid
 		// this device checked the terms again before it did anything. A daemon's
 		// answer can be of a start that ran
 		return &sidecarComputeActError{id: SidecarComputeErrorTermsChanged, refused: true}
+	}
+	if refused := sidecarComputeTierRefusal(err); refused != nil {
+		return refused
 	}
 	// with no approval to ask for, nothing was started
 	return sidecarComputePlansActError(err, !errors.Is(err, sidecar.ErrSidecarGateDenied))

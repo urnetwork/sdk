@@ -36,7 +36,16 @@ func (self *sidecarModelProvidersCoreSource) providers(ctx context.Context) (*si
 	if err != nil {
 		return nil, err
 	}
-	return sidecarModelProvidersOfView(view)
+	providers, err := sidecarModelProvidersOfView(view)
+	if err != nil {
+		return nil, err
+	}
+	tierIds := self.modelTierIds(ctx)
+	for i := range providers.providers {
+		provider := &providers.providers[i]
+		provider.tierId = tierIds.of(sidecarModelTierFamilyProvider, provider.provider)
+	}
+	return providers, nil
 }
 
 func (self *sidecarModelProvidersCoreSource) overruns(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarModelOverrunRow], error) {

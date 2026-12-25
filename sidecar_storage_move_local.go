@@ -29,6 +29,7 @@ func (self *sidecarStorageLocalBackend) moveOfCore(ctx context.Context, record *
 	migration.NeedNanoUsd, migration.Running = view.NeedNanoUsd, view.Active
 	migration.Phase = sidecarMigrationPhaseOf(string(record.Stage))
 	migration.KeptByteCount, migration.KeptCount = record.KeptByteCount, record.KeptCount
+	migration.WaitsForCount, migration.trashNames, migration.reconnectNames = int64(view.WaitsForCount), record.TrashNames, record.ReconnectNames
 	if record.Stage == sidecar.StorageMoveStageCleaning && record.State == sidecar.SidecarMigrationRunning {
 		// everything has moved: what is left to clean here is nobody's concern
 		migration.State, migration.Running = string(sidecar.SidecarMigrationDone), false
@@ -112,6 +113,13 @@ func (self *sidecarStorageLocalBackend) useMobileData(ctx context.Context, migra
 func (self *sidecarStorageLocalBackend) answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error) {
 	return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
 		return moves.AnswerRemovedDevice(ctx, sidecar.Id(migrationId.id), remove, sidecar.SidecarActConfirmed)
+	})
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageLocalBackend) pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
+		return moves.PauseSession(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
 	})
 }
 

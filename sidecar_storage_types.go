@@ -99,8 +99,10 @@ type SidecarMigration struct {
 	InApp bool `json:"in_app,omitempty"`
 	// What its run waits for, a SidecarStorageMoveWaitsFor* value.
 	WaitsFor string `json:"waits_for,omitempty"`
-	// The device that it asks about (removed_device).
-	WaitsForName string `json:"waits_for_name,omitempty"`
+	// The device that it asks about (removed_device), or the first session that it waits for (session) and how many there
+	// are.
+	WaitsForName  string `json:"waits_for_name,omitempty"`
+	WaitsForCount int64  `json:"waits_for_count,omitempty"`
 	// Where its run is, a SidecarStorageMovePhase* value, and what stays on the device because it couldn't be read or
 	// compared.
 	Phase         string `json:"phase,omitempty"`
@@ -126,6 +128,9 @@ type SidecarMigration struct {
 	devices []*sidecarMigrationDevice
 	// an offer's plan, a SidecarStorageMovePlan* value
 	planId string
+	// what can't be restored from this device's trash after its change-over, and what is connected again then
+	trashNames     []string
+	reconnectNames []string
 }
 
 // One device's part of a move to a plan's hosted storage. Immutable.

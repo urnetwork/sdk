@@ -54,6 +54,10 @@ func (self sidecarStorageMoveNoSource) answerRemovedDevice(ctx context.Context, 
 	return nil, errSidecarViewUnavailable
 }
 
+func (self sidecarStorageMoveNoSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
 // What a page's sources of moving and pairing a store have in common.
 type sidecarStorageNoSource struct{}
 

@@ -223,7 +223,7 @@ func (self *testAppRole) stopsMail() (sending bool) {
 }
 
 func (self *testAppRole) setMetered(metered bool) {
-	self.say(fmt.Sprintf("metered %t", metered))
+	self.call(fmt.Sprintf("metered:%t", metered))
 }
 
 func (self *testAppRole) setForeground(on bool) {

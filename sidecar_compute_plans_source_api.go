@@ -527,3 +527,13 @@ func (self sidecarComputeNoDevice) disclosure(ctx context.Context, provider stri
 func (self sidecarComputeNoDevice) markDisclosure(ctx context.Context, disclosure *sidecarComputeDisclosure, acknowledged bool) error {
 	return errSidecarComputeNoDevice
 }
+
+// Nothing is started here, so nothing waits for the page.
+func (self sidecarComputeNoDevice) askModelTiers(ctx context.Context) error {
+	return nil
+}
+
+func (self sidecarComputeNoDevice) waitModelTiers(ctx context.Context) (bool, error) {
+	<-ctx.Done()
+	return false, ctx.Err()
+}

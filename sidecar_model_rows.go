@@ -35,9 +35,15 @@ func sidecarModelTasks() []string {
 	}
 }
 
-// Where a model runs and who sees the work (SidecarModelRow.Group). A pair is
-// in the group of the member that keeps less.
+// Who can read the work (SidecarModelRow.Group), in the order shown: a pair is in
+// the group of the member that keeps less, and a session that is open in a harness
+// in the last.
 const (
+	SidecarModelGroupEnterprise = SidecarModelTierEnterprise
+	SidecarModelGroupLight      = SidecarModelTierLight
+	SidecarModelGroupNotPrivate = SidecarModelTierNotPrivate
+
+	// The groups of an older daemon, which says no tier: where a model runs.
 	SidecarModelGroupDevice = "device"
 	SidecarModelGroupTee    = "tee"
 	SidecarModelGroupPlans  = "plans"
@@ -184,6 +190,54 @@ func sidecarModelPickable(row *sidecar.InferPickerRow) bool {
 	return row.Id == worker+"+mentor:"+mentor || row.Id == worker+"+fallback:"+mentor
 }
 
+// Whether a row is of a privacy tier that is off, so that no list has it.
+func sidecarModelTierRefused(row *sidecar.InferPickerRow) bool {
+	for _, entry := range []*sidecar.InferModelsEntry{row.Worker, row.Mentor} {
+		if entry != nil && entry.RefusedBy == sidecar.ComputeModelRuleTier {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether the settings of now have the tier Not private off, by the person or the
+// network, which keeps the work out of every open session. An older daemon says it
+// with its own name for it.
+func sidecarModelNotPrivateOff(settings *sidecar.InferModelsSettings) bool {
+	return settings.TeeOnly || slices.Contains(sidecarModelTiersOffOf(settings), SidecarModelTierNotPrivate)
+}
+
+// The tiers that are off by the settings of now, in the order shown.
+func sidecarModelTiersOffOf(settings *sidecar.InferModelsSettings) []string {
+	off := []string{}
+	for _, tier := range sidecar.ModelTiersAll() {
+		if settings.Tiers != nil && !slices.Contains(settings.Tiers, tier) || settings.NetworkTiers != nil && !slices.Contains(settings.NetworkTiers, tier) {
+			off = append(off, string(tier))
+		}
+	}
+	return off
+}
+
+// Whether the network has the tier Not private off, whatever the person set.
+func sidecarModelNetworkNotPrivateOff(settings *sidecar.InferModelsSettings) bool {
+	return settings.NetworkTiers != nil && !slices.Contains(settings.NetworkTiers, sidecar.ModelTierNotPrivate)
+}
+
+// Whether a rule is that of the privacy tiers, by its name of now or of an older
+// daemon.
+func sidecarModelTierRule(rule sidecar.ComputeModelRule) bool {
+	return rule == sidecar.ComputeModelRuleTier || rule == sidecarModelRuleTeeOnly
+}
+
+// Whether the settings of now have a model's tier off. One of no tier is an older
+// daemon's, which knows the TEE alone.
+func sidecarModelTierIsOff(entry *sidecar.InferModelsEntry, settings *sidecar.InferModelsSettings) bool {
+	if tierId := sidecarModelTierIdOf(entry.Tier); tierId != "" {
+		return slices.Contains(sidecarModelTiersOffOf(settings), tierId)
+	}
+	return sidecarModelNotPrivateOff(settings) && !sidecarModelTeeAllowed(entry)
+}
+
 func sidecarModelRefused(entry *sidecar.InferModelsEntry) bool {
 	return entry.RefusedBy != "" || entry.Unavailable == "model_refused"
 }
@@ -203,7 +257,7 @@ func sidecarModelShown(row *sidecar.InferPickerRow, pick string) bool {
 // Whether the settings of now let a session take the task. They can refuse it
 // before the next listing says so.
 func sidecarModelSessionAllowed(row *sidecar.InferPickerRow, settings *sidecar.InferModelsSettings) bool {
-	if settings == nil || settings.Unreadable || settings.McpReadRule != "" || settings.TeeOnly || row.Worker == nil || sidecarModelRefused(row.Worker) {
+	if settings == nil || settings.Unreadable || settings.McpReadRule != "" || sidecarModelNotPrivateOff(settings) || row.Worker == nil || sidecarModelRefused(row.Worker) {
 		return false
 	}
 	return settings.Allow == nil || slices.ContainsFunc(settings.Allow, func(glob string) bool {
@@ -270,6 +324,10 @@ const (
 	SidecarModelSessionBusy        = "busy"
 	SidecarModelSessionClosed      = "closed"
 	SidecarModelSessionUnavailable = "unavailable"
+	// the privacy tier of every harness, Not private, is off, for the team or for
+	// the person
+	SidecarModelSessionTeamTierOff = "team_tier_off"
+	SidecarModelSessionTierOff     = "tier_off"
 	// a rule of the team or of the person keeps the work out of it
 	SidecarModelSessionTeamTeeOnly    = "team_tee_only"
 	SidecarModelSessionTeeOnly        = "tee_only"
@@ -282,8 +340,10 @@ func sidecarModelSessionState(row *sidecar.InferPickerRow, settings *sidecar.Inf
 	switch refusedBy := row.Worker.RefusedBy; {
 	case settings != nil && settings.McpReadRule == sidecar.ComputeModelRuleFloor || refusedBy == sidecar.ComputeModelRuleFloor:
 		return SidecarModelSessionTeamTeeOnly
-	case settings != nil && settings.TeeOnly || refusedBy == sidecar.ComputeModelRuleTeeOnly:
-		return SidecarModelSessionTeeOnly
+	case settings != nil && sidecarModelNetworkNotPrivateOff(settings):
+		return SidecarModelSessionTeamTierOff
+	case settings != nil && sidecarModelNotPrivateOff(settings) || refusedBy == sidecar.ComputeModelRuleTier || refusedBy == sidecarModelRuleTeeOnly:
+		return SidecarModelSessionTierOff
 	case refusedBy == sidecar.ComputeModelRuleProvider:
 		return SidecarModelSessionTeamNotAllowed
 	case settings != nil && !sidecarModelSessionAllowed(row, settings):
