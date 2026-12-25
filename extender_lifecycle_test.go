@@ -73,9 +73,9 @@ func TestNetworkSpaceCloseJoinsTheExtenderNetwork(t *testing.T) {
 
 	// a settings change that lands after the close installs nothing: the
 	// replacement would be a loop nothing will ever join
-	values := networkSpace.valuesCopy()
+	values, valuesRevision := networkSpace.valuesCopyAndRevision()
 	values.ExtenderHosts = []string{"192.0.2.1"}
-	networkSpace.applyExtenderValues(&values)
+	networkSpace.applyInPlaceValues(&values, valuesRevision)
 	if networkSpace.getExtenderNetworkClient() != nil {
 		t.Fatal("a settings change installed a network client into a closed space")
 	}
