@@ -75,6 +75,8 @@ const (
 	SidecarCloudErrorRevokeFirst = "CLOUD_REVOKE_FIRST"
 	// the enclave's evidence did not hold: it is never approved
 	SidecarCloudErrorEvidence = "CLOUD_EVIDENCE"
+	// an enclave's privacy tier is off, by the person or their network
+	SidecarCloudErrorTierOff = "CLOUD_TIER_OFF"
 	// this device's key was removed in the cloud's console
 	SidecarCloudErrorAccessRemoved = "CLOUD_ACCESS_REMOVED"
 	// the person denied the machine

@@ -63,6 +63,8 @@ const (
 
 	// T67: the enclave's terms are not the ones chosen
 	SidecarComputeErrorTermsChanged = "terms_changed"
+	// the enclave's privacy tier is off, by the person or their network
+	SidecarComputeErrorTierOff = "tier_off"
 )
 
 // A refusal's code as the sdk or the server names it, as the id an app has

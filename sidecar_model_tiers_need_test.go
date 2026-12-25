@@ -139,9 +139,9 @@ func TestSidecarAttachedSendWaitsForTheTiers(t *testing.T) {
 	})
 }
 
-// An enclave starts with exactly the terms that were reviewed, once, after the
-// page. Not now leaves them to be started or not.
-func TestSidecarComputeStartWaitsForTheTiers(t *testing.T) {
+// The review of an enclave waits for the page, and then shows the terms: accepting
+// the page starts nothing.
+func TestSidecarComputeReviewWaitsForTheTiers(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := testComputeEnclaveSource()
 		source.needTiers()
@@ -149,7 +149,37 @@ func TestSidecarComputeStartWaitsForTheTiers(t *testing.T) {
 		holder.openTask()
 		holder.vc.ChooseSeller("tee-a")
 		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
-		holder.vc.Proceed(holder.ready(SidecarComputeActStart).Button.OfferId)
+		needsTiers := func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.NeedsTiers }
+		snapshot := holder.await("the page", needsTiers)
+		connect.AssertEqual(t, []any{snapshot.Launch.State, snapshot.Launch.Terms == nil, snapshot.Launch.ErrorId}, []any{SidecarComputeLaunchChoosing, true, ""})
+		connect.AssertEqual(t, []string{snapshot.Button.Act, snapshot.Button.State}, []string{SidecarComputeActReview, SidecarComputeButtonBusy})
+		connect.AssertEqual(t, source.counted("plan"), 0)
+
+		holder.vc.CancelStart()
+		offerId := holder.ready(SidecarComputeActReview).Button.OfferId
+		connect.AssertEqual(t, holder.vc.GetSnapshot().Launch.Provider, "tee-a")
+		holder.vc.Proceed(offerId)
+		holder.await("the page again", needsTiers)
+		source.acceptTiers()
+		holder.ready(SidecarComputeActStart)
+		connect.AssertEqual(t, holder.vc.GetSnapshot().Launch.Terms.Name, "studio")
+		sidecarViewSettle()
+		connect.AssertEqual(t, []int{source.counted("launch"), source.counted("plan")}, []int{0, 1})
+	})
+}
+
+// An enclave starts with exactly the terms that were reviewed, once, after the
+// page, where that changed since. Not now leaves them to be started or not.
+func TestSidecarComputeStartWaitsForTheTiers(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := testComputeEnclaveSource()
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.openTask()
+		holder.vc.ChooseSeller("tee-a")
+		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
+		reviewed := holder.ready(SidecarComputeActStart).Button.OfferId
+		source.needTiers()
+		holder.vc.Proceed(reviewed)
 		needsTiers := func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.NeedsTiers }
 		snapshot := holder.await("the page", needsTiers)
 		connect.AssertEqual(t, snapshot.Launch.State, SidecarComputeLaunchReview)
@@ -179,13 +209,12 @@ func TestSidecarComputeChangedChoiceStartsNothingAfterTheTiers(t *testing.T) {
 		holder.openTask()
 		holder.vc.ChooseSeller("tee-a")
 		holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
-		holder.vc.Proceed(holder.ready(SidecarComputeActStart).Button.OfferId)
 		holder.await("the page", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Launch.NeedsTiers })
 		holder.vc.ChooseSeller("tee-b")
 		source.acceptTiers()
 		sidecarViewSettle()
 		connect.AssertEqual(t, holder.vc.GetSnapshot().Launch.NeedsTiers, false)
-		connect.AssertEqual(t, source.counted("launch"), 0)
+		connect.AssertEqual(t, []int{source.counted("launch"), source.counted("plan")}, []int{0, 0})
 	})
 }
 
@@ -237,6 +266,46 @@ func TestSidecarCloudSetupWaitsForTheTiers(t *testing.T) {
 		page.Create(testCloudPlace(page).Price.Version)
 		connect.AssertEqual(t, page.settled().NeedsTiers, false)
 		connect.AssertEqual(t, len(page.source.called("create")), 1)
+	})
+}
+
+// A stopped enclave in the person's own cloud starts after the page, once. One whose
+// tier is off says so and asks the cloud nothing.
+func TestSidecarCloudMachineStartWaitsForTheTiers(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		const key = "m2"
+		page.source.needTiers()
+		page.Open(key)
+		page.settled()
+		page.StartMachine(key)
+		snapshot := page.settled()
+		connect.AssertEqual(t, []any{snapshot.NeedsTiers, snapshot.ActId, snapshot.NoticeId}, []any{true, "", ""})
+		connect.AssertEqual(t, len(page.source.called("start")), 0)
+		page.CancelStart()
+		page.source.acceptTiers()
+		connect.AssertEqual(t, page.settled().NeedsTiers, false)
+		connect.AssertEqual(t, len(page.source.called("start")), 0)
+
+		page.source.needTiers()
+		page.StartMachine(key)
+		connect.AssertEqual(t, page.settled().NeedsTiers, true)
+		page.source.acceptTiers()
+		connect.AssertEqual(t, page.settled().NeedsTiers, false)
+		connect.AssertEqual(t, len(page.source.called("start")), 1)
+	})
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		const key = "m2"
+		page.source.set(func() {
+			machine := *page.source.held[1]
+			machine.TierId, machine.TierOff = SidecarModelTierLight, true
+			page.source.held[1] = &machine
+		})
+		page.Open(key)
+		page.settled()
+		page.StartMachine(key)
+		snapshot := page.settled()
+		connect.AssertEqual(t, []string{snapshot.NoticeId, snapshot.NoticeErrorId}, []string{SidecarCloudMachineNoticeRefused, SidecarCloudErrorTierOff})
+		connect.AssertEqual(t, len(page.source.called("start")), 0)
 	})
 }
 

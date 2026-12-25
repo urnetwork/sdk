@@ -11,6 +11,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 )
@@ -89,6 +90,11 @@ type SidecarCloudMachinesSnapshot struct {
 	// open: offer DeleteRemoved, as "I've already deleted it in the cloud's console"
 	CanDeleteRemoved bool `json:"can_delete_removed"`
 
+	// the start of the enclave that is open waits for the page of the privacy tiers
+	// (SidecarModelTiersViewController), which is to be shown over this one. Once it is
+	// accepted the start goes on by itself. CancelStart is Not now
+	NeedsTiers bool `json:"needs_tiers"`
+
 	ActId         string `json:"act_id"`
 	NoticeId      string `json:"notice_id"`
 	NoticeErrorId string `json:"notice_error_id"`
@@ -99,6 +105,7 @@ type SidecarCloudMachinesSnapshot struct {
 // *sidecarCloudRefusal says that what became of an act is not known. Safe for
 // concurrent use.
 type sidecarCloudMachinesViewSource interface {
+	sidecarModelTiersNeed
 	reading(ctx context.Context) (*sidecarCloudSetupReading, error)
 	signInCloudIds() []string
 	machines(ctx context.Context) ([]*SidecarCloudMachine, error)
@@ -127,6 +134,8 @@ type sidecarCloudMachinesViewState struct {
 	machineRead sidecarRead
 	machine     *SidecarCloudMachine
 	needsSignIn bool
+	// its start waits for the page of the privacy tiers
+	needsTiers bool
 
 	sizeIds      []string
 	sizeId       string
@@ -152,7 +161,7 @@ func (self *sidecarCloudMachinesViewState) dropPrice() {
 }
 
 func (self *sidecarCloudMachinesViewState) dropMachine() {
-	self.key, self.machine, self.machineRead, self.needsSignIn = "", nil, sidecarRead{}, false
+	self.key, self.machine, self.machineRead, self.needsSignIn, self.needsTiers = "", nil, sidecarRead{}, false, false
 	self.sizeIds, self.sizeId, self.diskGib = nil, "", 0
 	self.deleteShutOut = false
 	self.dropPrice()
@@ -180,6 +189,8 @@ type SidecarCloudMachinesViewController struct {
 	sizes  sidecarViewAsks
 	prices sidecarViewAsks
 	acts   sidecarViewSends
+	// the wait for the page of the privacy tiers
+	tierWaits sidecarViewAsks
 	// ends the sign-in that runs, and opens its page again; nil when none does
 	cancelSignIn   context.CancelFunc
 	openSignInPage func() bool
@@ -198,7 +209,10 @@ func newSidecarCloudMachinesViewController(
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 			state.machineRead.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 		},
-		start: func() { self.refresh(false) },
+		start: func() {
+			self.refresh(false)
+			self.waitTiers()
+		},
 	})
 	self.reader = &sidecarReader[sidecarCloudMachinesViewState, []*SidecarCloudMachine]{
 		view:   self.sidecarView,
@@ -446,6 +460,8 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 					state.machine = nil
 				}
 			case err == errSidecarCloudLeft:
+			case errors.Is(err, errSidecarModelTiersNeeded):
+				state.needsTiers = true
 			case refused:
 				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, refusal.id, sidecarShownText(refusal.text)
 				state.needsSignIn = state.needsSignIn || refusal.id == SidecarCloudErrorSignIn || refusal.id == SidecarCloudErrorAccessRemoved
@@ -458,6 +474,7 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 		})
 		self.reader.ask(false)
 		self.readMachine(false, 0)
+		self.waitTiers()
 	})
 	return true
 }
@@ -535,12 +552,57 @@ func (self *SidecarCloudMachinesViewController) OpenSignInPageAgain() {
 	})
 }
 
-// Starts the machine, which its cloud bills for.
+// Starts the machine, which its cloud bills for. An enclave needs the page of the
+// privacy tiers first (NeedsTiers).
 func (self *SidecarCloudMachinesViewController) StartMachine(key string) {
 	self.do(func() {
-		if machine := self.current().machine; machine != nil && machine.StateId == SidecarCloudMachineStopped {
-			self.act(key, SidecarCloudMachineActStart, SidecarCloudMachineNoticeNone, func(ctx context.Context) error { return self.source.start(ctx, key) })
+		if !self.current().needsTiers {
+			self.start(key)
 		}
+	})
+}
+
+func (self *SidecarCloudMachinesViewController) start(key string) {
+	machine := self.current().machine
+	if machine == nil || machine.StateId != SidecarCloudMachineStopped {
+		return
+	}
+	enclave := sidecarCloudIsEnclave(machine.KindId)
+	if enclave && machine.TierOff {
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.dropNotice()
+			state.noticeId, state.noticeErrorId = SidecarCloudMachineNoticeRefused, SidecarCloudErrorTierOff
+		})
+		return
+	}
+	self.act(key, SidecarCloudMachineActStart, SidecarCloudMachineNoticeNone, func(ctx context.Context) error {
+		if enclave {
+			if err := self.source.askModelTiers(ctx); err != nil {
+				return err
+			}
+		}
+		return self.source.start(ctx, key)
+	})
+}
+
+// Goes on with a start that waits for the page, once it is accepted.
+func (self *SidecarCloudMachinesViewController) waitTiers() {
+	if !self.current().needsTiers {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.tierWaits, self.source.waitModelTiers, func(accepted bool, err error) {
+		if state := self.current(); accepted && err == nil && state.needsTiers {
+			self.change(func(state *sidecarCloudMachinesViewState) { state.needsTiers = false })
+			self.start(state.key)
+		}
+	})
+}
+
+// Leaves a start that waits for the page of the privacy tiers.
+func (self *SidecarCloudMachinesViewController) CancelStart() {
+	self.do(func() {
+		self.tierWaits.drop()
+		self.change(func(state *sidecarCloudMachinesViewState) { state.needsTiers = false })
 	})
 }
 
@@ -630,6 +692,7 @@ func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int
 		DiskGib:          state.diskGib,
 		PriceRead:        state.priceRead.snapshot(),
 		CanResize:        state.canResize() && state.actId == "",
+		NeedsTiers:       state.needsTiers,
 		CanDeleteRemoved: state.deleteShutOut && state.actId == "",
 		ActId:            state.actId,
 		NoticeId:         state.noticeId,

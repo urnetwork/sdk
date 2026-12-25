@@ -333,6 +333,9 @@ func (self *sidecarComputePlansState) launchButton() sidecarComputeButton {
 			offerId: sidecarDigestOf("terms", *launch.terms),
 		}
 	}
+	if launch.needsTiers {
+		return sidecarComputeButton{act: SidecarComputeActReview, state: SidecarComputeButtonBusy}
+	}
 	retry := sidecarComputeButton{act: SidecarComputeActRetry, state: SidecarComputeButtonReady}
 	if !launch.read.answered {
 		if launch.read.failed || launch.read.offline || launch.read.hidden != "" {
@@ -671,6 +674,10 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 		if !stands {
 			return answer, changed
 		}
+		// the device plans nothing for an enclave before the page is accepted
+		if err := self.source.askModelTiers(ctx); err != nil {
+			return answer, err
+		}
 		plan, err := self.source.launchPlan(ctx, spec)
 		if err != nil {
 			return answer, err
@@ -697,6 +704,8 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 				state.launch.setMarket(*answer.market)
 			}
 			switch {
+			case errors.Is(err, errSidecarModelTiersNeeded):
+				state.launch.needsTiers = true
 			case err != nil:
 				state.launch.errorId, _ = sidecarComputeActErrorOf(err)
 			case answer.short:
@@ -711,6 +720,7 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 		if answer.short {
 			self.readStore(false)
 		}
+		self.waitLaunchTiers()
 	})
 }
 
@@ -826,8 +836,8 @@ func (self *SidecarComputePlansViewController) needLaunchTiers(plan *sidecarComp
 	self.waitLaunchTiers()
 }
 
-// Leaves a start that waits for the page of the privacy tiers: its terms stay, to
-// be started or not.
+// Leaves a review or a start that waits for the page of the privacy tiers. What was
+// chosen stays, and the terms where they were shown.
 func (self *SidecarComputePlansViewController) CancelStart() {
 	self.do(func() {
 		self.launchTierWaits.drop()
@@ -837,8 +847,9 @@ func (self *SidecarComputePlansViewController) CancelStart() {
 	})
 }
 
-// Goes on with a start that waits for the page. Every change of what is chosen, and
-// closing the sheet, takes it back.
+// Goes on with what waits for the page: the review of a choice, which shows its
+// terms, or the start of the terms that were shown. Every change of what is chosen,
+// and closing the sheet, takes it back.
 func (self *SidecarComputePlansViewController) waitLaunchTiers() {
 	if !self.current().launch.needsTiers {
 		return
@@ -850,6 +861,10 @@ func (self *SidecarComputePlansViewController) waitLaunchTiers() {
 		self.change(func(state *sidecarComputePlansState) {
 			state.launch.needsTiers = false
 		})
-		self.startEnclave()
+		if self.current().launch.state == SidecarComputeLaunchReview {
+			self.startEnclave()
+			return
+		}
+		self.reviewLaunch()
 	})
 }

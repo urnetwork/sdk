@@ -264,7 +264,9 @@ type sidecarCloudSetupViewState struct {
 	actId string
 	// the plan that is made once the page of the privacy tiers is accepted, "" for none
 	tiersPlanId string
-	machine     *SidecarCloudMachine
+	// the machine whose going on waits for it, "" for none
+	tiersResumeKey string
+	machine        *SidecarCloudMachine
 
 	noticeId      string
 	noticeErrorId string
@@ -284,6 +286,11 @@ func (self *sidecarCloudSetupViewState) kind() *SidecarCloudKind {
 		return offer.kind(self.choice.KindId)
 	}
 	return nil
+}
+
+// The page of the privacy tiers is to be shown, for what waits for it.
+func (self *sidecarCloudSetupViewState) needsTiers() bool {
+	return self.tiersPlanId != "" || self.tiersResumeKey != ""
 }
 
 func (self *sidecarCloudSetupViewState) dropNotice() {
@@ -448,7 +455,7 @@ func (self *SidecarCloudSetupViewController) choose(choose func(state *sidecarCl
 	before := self.current().choice
 	self.change(func(state *sidecarCloudSetupViewState) {
 		state.dropNotice()
-		state.tiersPlanId = ""
+		state.tiersPlanId, state.tiersResumeKey = "", ""
 		choose(state)
 		choice := &state.choice
 		choice.StoreOn = choice.StoreOn && state.canHoldStore && choice.KindId != SidecarCloudKindAgentsEnclave && choice.KindId != ""
@@ -833,7 +840,7 @@ func (self *SidecarCloudSetupViewController) Create(priceVersion int64) {
 	self.do(func() {
 		state := self.current()
 		priced := state.priced
-		if priced == nil || state.priceVersion != priceVersion || state.stepId != SidecarCloudSetupPlace || state.actId != "" || state.tiersPlanId != "" || state.machine != nil {
+		if priced == nil || state.priceVersion != priceVersion || state.stepId != SidecarCloudSetupPlace || state.actId != "" || state.needsTiers() || state.machine != nil {
 			return
 		}
 		if cloudId := state.choice.CloudId; cloudId == SidecarCloudAmazon && !slices.Contains(self.source.signInCloudIds(), cloudId) {
@@ -874,15 +881,19 @@ func (self *SidecarCloudSetupViewController) create(planId string) {
 
 // Goes on with a making that waits for the page of the privacy tiers.
 func (self *SidecarCloudSetupViewController) waitTiers() {
-	if self.current().tiersPlanId == "" {
+	if !self.current().needsTiers() {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.tierWaits, self.source.waitModelTiers, func(accepted bool, err error) {
-		planId := self.current().tiersPlanId
-		if !accepted || err != nil || planId == "" {
+		planId, resumeKey := self.current().tiersPlanId, self.current().tiersResumeKey
+		if !accepted || err != nil || planId == "" && resumeKey == "" {
 			return
 		}
-		self.change(func(state *sidecarCloudSetupViewState) { state.tiersPlanId = "" })
+		self.change(func(state *sidecarCloudSetupViewState) { state.tiersPlanId, state.tiersResumeKey = "", "" })
+		if resumeKey != "" {
+			self.resume(resumeKey)
+			return
+		}
 		self.prices.drop()
 		self.create(planId)
 	})
@@ -892,7 +903,7 @@ func (self *SidecarCloudSetupViewController) waitTiers() {
 func (self *SidecarCloudSetupViewController) CancelCreate() {
 	self.do(func() {
 		self.tierWaits.drop()
-		self.change(func(state *sidecarCloudSetupViewState) { state.tiersPlanId = "" })
+		self.change(func(state *sidecarCloudSetupViewState) { state.tiersPlanId, state.tiersResumeKey = "", "" })
 	})
 }
 
@@ -900,16 +911,28 @@ func (self *SidecarCloudSetupViewController) CancelCreate() {
 func (self *SidecarCloudSetupViewController) TryAgain() {
 	self.do(func() {
 		machine := self.current().machine
-		if machine != nil && machine.StateId == SidecarCloudMachineFailed && self.current().actId == "" {
+		if machine != nil && machine.StateId == SidecarCloudMachineFailed && self.current().actId == "" && !self.current().needsTiers() {
 			self.resume(machine.Key)
 		}
 	})
 }
 
+// Goes on with a machine that was begun. An enclave needs the page first, as a new
+// one does; one opened by its key alone is not known to be one until it is read.
 func (self *SidecarCloudSetupViewController) resume(key string) {
+	machine := self.current().machine
+	enclave := machine != nil && machine.Key == key && sidecarCloudIsEnclave(machine.KindId)
 	self.make(func(ctx context.Context, tell func(machine *SidecarCloudMachine)) error {
+		if enclave {
+			if err := self.source.askModelTiers(ctx); err != nil {
+				return err
+			}
+		}
 		return self.source.resume(ctx, key, tell)
-	}, nil)
+	}, func() {
+		self.change(func(state *sidecarCloudSetupViewState) { state.tiersResumeKey = key })
+		self.waitTiers()
+	})
 }
 
 // Follows one making to its end. needsTiers is called for one that was refused
@@ -928,11 +951,11 @@ func (self *SidecarCloudSetupViewController) make(run func(ctx context.Context, 
 	}, func(_ bool, err error) {
 		self.change(func(state *sidecarCloudSetupViewState) {
 			state.actId = ""
-			if err != nil && !(needsTiers != nil && errors.Is(err, errSidecarModelTiersNeeded)) {
+			if err != nil && !errors.Is(err, errSidecarModelTiersNeeded) {
 				state.refused(err)
 			}
 		})
-		if needsTiers != nil && errors.Is(err, errSidecarModelTiersNeeded) {
+		if errors.Is(err, errSidecarModelTiersNeeded) {
 			needsTiers()
 		}
 		self.askPrice(false)
@@ -1036,7 +1059,7 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 		Comparing:     state.comparing,
 		PriceRead:     state.priceRead.snapshot(),
 		ActId:         state.actId,
-		NeedsTiers:    state.tiersPlanId != "",
+		NeedsTiers:    state.needsTiers(),
 		Machine:       state.machine,
 		Makes:         NewSidecarCloudMakeList(),
 		NoticeId:      state.noticeId,
