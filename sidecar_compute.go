@@ -430,11 +430,6 @@ const (
 	SidecarComputeFinalizeNone = "none"
 )
 
-// The refusal reply's shape, the daemon's DaemonComputeRefusalReply.
-type sidecarComputeRefusalReply struct {
-	Refusal *sidecarComputeRefusal `json:"refusal"`
-}
-
 // The params the daemon's methods take, as compute_daemon.go names them; the daemon reads params strictly.
 type sidecarControlComputeParams struct {
 	Network string `json:"network,omitempty"`
@@ -509,15 +504,6 @@ func sidecarComputeRemoteJson(ctx context.Context, remote sidecarBackend, method
 		return "", err
 	}
 	return string(result), nil
-}
-
-// The refusal a remote answer is, nil for any other answer.
-func sidecarComputeRemoteRefusal(answer string) *sidecarComputeRefusal {
-	reply := &sidecarComputeRefusalReply{}
-	if json.Unmarshal([]byte(answer), reply) == nil && reply.Refusal != nil && reply.Refusal.Code != "" {
-		return reply.Refusal
-	}
-	return nil
 }
 
 // The network's balance as the person may see it, JSON (§9.7, §9.10).

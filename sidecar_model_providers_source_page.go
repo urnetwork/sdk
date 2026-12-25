@@ -24,16 +24,8 @@ func newSidecarModelProvidersCalls(owner *Sidecar) sidecarModelProvidersCalls {
 	return &sidecarPageProvidersCalls{owner: owner}
 }
 
-func (self *sidecarPageProvidersCalls) client() (*sidecar.ComputeClient, error) {
-	core, _ := self.owner.viewBackends()
-	if core == nil {
-		return nil, errSidecarComputeNoCore
-	}
-	return core.ComputeClient()
-}
-
 func (self *sidecarPageProvidersCalls) overrunsView(ctx context.Context, cursor string) (*sidecar.ComputeOverrunsView, error) {
-	client, err := self.client()
+	client, err := self.owner.pageComputeClient()
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +35,7 @@ func (self *sidecarPageProvidersCalls) overrunsView(ctx context.Context, cursor 
 // The core asks the browser's own key where an answer changes the network's rules
 // (pageSavePresence).
 func (self *sidecarPageProvidersCalls) answerOverrun(ctx context.Context, decision sidecar.ComputeProviderDecision) error {
-	client, err := self.client()
+	client, err := self.owner.pageComputeClient()
 	if err != nil {
 		return err
 	}

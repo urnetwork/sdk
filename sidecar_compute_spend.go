@@ -224,3 +224,117 @@ func (self *sidecarComputeSpend) recentOnly() bool {
 		return slices.ContainsFunc(line.rows, func(row sidecarComputeSpendRow) bool { return row.key != "" && row.total == nil })
 	})
 }
+
+// The service a charge's kind counts to (§14.2).
+func sidecarComputeKindService(kind int) string {
+	switch kind {
+	case 1:
+		return SidecarComputeServiceInference
+	case 2, 3, 4:
+		return SidecarComputeServiceEnclaves
+	case 5:
+		return SidecarComputeServiceAdjustments
+	case 6:
+		return SidecarComputeServiceSearch
+	}
+	return SidecarComputeServiceOther
+}
+
+// -- as a page shows it
+
+// A bar of the chart.
+type SidecarComputeSpendDay struct {
+	// UTC, YYYY-MM-DD
+	Day           string `json:"day"`
+	AmountNanoUsd int64  `json:"amount_nano_usd"`
+}
+
+type SidecarComputeSpendDayList struct {
+	exportedList[*SidecarComputeSpendDay]
+}
+
+func NewSidecarComputeSpendDayList() *SidecarComputeSpendDayList {
+	return &SidecarComputeSpendDayList{exportedList: *newExportedList[*SidecarComputeSpendDay]()}
+}
+
+type SidecarComputeServiceRow struct {
+	// SidecarComputeService*
+	Service         string `json:"service"`
+	AmountNanoUsd   int64  `json:"amount_nano_usd"`
+	RefundedNanoUsd int64  `json:"refunded_nano_usd"`
+	ModelCount      int    `json:"model_count"`
+	SearchCount     int64  `json:"search_count"`
+}
+
+type SidecarComputeServiceRowList struct {
+	exportedList[*SidecarComputeServiceRow]
+}
+
+func NewSidecarComputeServiceRowList() *SidecarComputeServiceRowList {
+	return &SidecarComputeServiceRowList{exportedList: *newExportedList[*SidecarComputeServiceRow]()}
+}
+
+// A model's or an agent's spend.
+type SidecarComputeSpendRow struct {
+	Key string `json:"key"`
+	// As this device names it, "" when it can't.
+	Name            string `json:"name"`
+	AmountNanoUsd   int64  `json:"amount_nano_usd"`
+	RefundedNanoUsd int64  `json:"refunded_nano_usd"`
+	// The share of input from a cache in basis points, -1 for nothing to say,
+	// and the tokens written to one.
+	CachedBasisPoints int64 `json:"cached_basis_points"`
+	CacheWriteTokens  int64 `json:"cache_write_tokens"`
+}
+
+type SidecarComputeSpendRowList struct {
+	exportedList[*SidecarComputeSpendRow]
+}
+
+func NewSidecarComputeSpendRowList() *SidecarComputeSpendRowList {
+	return &SidecarComputeSpendRowList{exportedList: *newExportedList[*SidecarComputeSpendRow]()}
+}
+
+// Adds the bars, the services and the models of a window to a page's lists.
+func (self *sidecarComputeSpend) addTo(
+	days *SidecarComputeSpendDayList,
+	services *SidecarComputeServiceRowList,
+	models *SidecarComputeSpendRowList,
+	window string,
+) {
+	for i, amountNanoUsd := range self.dayAmounts() {
+		days.Add(&SidecarComputeSpendDay{Day: self.days[i], AmountNanoUsd: amountNanoUsd})
+	}
+	for _, sum := range self.services(window) {
+		services.Add(&SidecarComputeServiceRow{
+			Service: sum.service, AmountNanoUsd: sum.figures.amountNanoUsd, RefundedNanoUsd: sum.figures.refundedNanoUsd,
+			ModelCount: sum.modelCount, SearchCount: sum.figures.searches,
+		})
+	}
+	models.addRows(self.linesOf(SidecarComputeServiceInference), window)
+	models.nameModels()
+}
+
+// Names each model as every screen does. Two that would read the same, one
+// model at two sellers, keep the catalog's names, which tell them apart.
+func (self *SidecarComputeSpendRowList) nameModels() {
+	rows := self.getAll()
+	counts := map[string]int{}
+	for _, row := range rows {
+		counts[sidecarModelNameOf("", sidecarShownText(row.Name))] += 1
+	}
+	for _, row := range rows {
+		if name := sidecarModelNameOf("", sidecarShownText(row.Name)); counts[name] == 1 {
+			row.Name = name
+		}
+	}
+}
+
+func (self *SidecarComputeSpendRowList) addRows(lines []sidecarComputeSpendLine, window string) {
+	for _, row := range sidecarComputeBreakdown(lines, window) {
+		self.Add(&SidecarComputeSpendRow{
+			Key: row.key, Name: row.name, AmountNanoUsd: row.figures.amountNanoUsd, RefundedNanoUsd: row.figures.refundedNanoUsd,
+			CachedBasisPoints: row.figures.cachedBasisPoints(), CacheWriteTokens: row.figures.cacheWriteTokens,
+		})
+	}
+}

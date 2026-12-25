@@ -37,6 +37,8 @@ func (self pageControllerListener) BridgeSignInChanged() { self() }
 
 func (self pageControllerListener) BurnerHomeChanged() { self() }
 
+func (self pageControllerListener) ComputeSpendChanged() { self() }
+
 func (self pageControllerListener) ConnectionsViewChanged() { self() }
 
 func (self pageControllerListener) DeletedNetworkChanged() { self() }
@@ -924,6 +926,34 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetProfileName(args.text("name"))
 					case "turnOnMailRules":
 						controller.TurnOnMailRules()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"computeSpend": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"refresh":   nil,
+			"setWindow": {{"window", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenComputeSpendViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setWindow":
+						controller.SetWindow(args.text("window"))
 					}
 					return nil, nil
 				},
