@@ -340,6 +340,33 @@ func TestSidecarModelTiersSwitchIsSavedBeforeTheAcceptance(t *testing.T) {
 	})
 }
 
+// Texts that changed while a switch was being saved were not shown when the person
+// accepted: nothing is accepted, and they are shown as changed.
+func TestSidecarModelTiersAcceptanceThatWaitedIsOfWhatWasShown(t *testing.T) {
+	testModelTiersShown(t, func(t *testing.T, vc *SidecarModelTiersViewController, source *testModelTiersSource) {
+		source.update(func(source *testModelTiersSource, page *sidecar.ModelTiersPage) { source.setDelay = 10 * time.Second })
+		sidecarViewSettle()
+		textVersion := vc.GetSnapshot().TextVersion
+		vc.SetTier(SidecarModelTierNotPrivate, false)
+		vc.Accept(textVersion)
+		synctest.Wait()
+		connect.AssertEqual(t, vc.GetSnapshot().Accepting, true)
+		source.update(func(source *testModelTiersSource, page *sidecar.ModelTiersPage) {
+			page.Text.Version, page.Tiers[1].Text = 3, "The holder can."
+		})
+		sidecarViewSettle()
+		snapshot := vc.GetSnapshot()
+		connect.AssertEqual(t, []any{snapshot.Accepted, snapshot.Accepting, snapshot.CanAccept, snapshot.Changed, textVersion < snapshot.TextVersion},
+			[]any{false, false, true, true, true})
+		connect.AssertEqual(t, source.take(), "set [enterprise light]")
+
+		vc.Accept(snapshot.TextVersion)
+		sidecarViewSettle()
+		connect.AssertEqual(t, vc.GetSnapshot().Accepted, true)
+		connect.AssertEqual(t, source.take(), "accept models:tiers 3.1 en")
+	})
+}
+
 // An admin's word locks a switch and names them, and the last tier that is on can't
 // be turned off. The person's own choice under the admin's is kept.
 func TestSidecarModelTiersLocks(t *testing.T) {
