@@ -316,6 +316,8 @@ type sidecarDispatchItem struct {
 	// made in the same network or another network's after a pairing: its generations start anew, so the floor starts
 	// again at its own (D-SDK-14)
 	fresh bool
+	// an event of the sdk's own, of the generation now
+	own bool
 }
 
 // One Sidecar's delivery of its core's events to its app listeners. Safe for concurrent use.
@@ -360,6 +362,19 @@ func (self *sidecarEventDispatch) offer(event sidecar.SidecarEvent) {
 	self.offerItem(sidecarDispatchItem{event: &event})
 }
 
+// The local core's callback. The core delivers in order and drops an older generation's event itself, and its count
+// starts again for the new device after a start over or a sign-out, so each of its events is the generation now: held to
+// the lost device's count, the new one's would reach no listener until its own passed it.
+func (self *sidecarEventDispatch) offerCore(event sidecar.SidecarEvent) {
+	self.offerItem(sidecarDispatchItem{event: &event, fresh: true})
+}
+
+// offer of an event this sdk raises itself, which no core stamped: it takes the generation of the event delivered
+// before it.
+func (self *sidecarEventDispatch) offerOwn(event sidecar.SidecarEvent) {
+	self.offerItem(sidecarDispatchItem{event: &event, own: true})
+}
+
 // offer of the first event of a sidecar the remote backend did not follow before (sidecarDispatchItem.fresh).
 func (self *sidecarEventDispatch) offerFresh(event sidecar.SidecarEvent) {
 	self.offerItem(sidecarDispatchItem{event: &event, fresh: true})
@@ -382,6 +397,9 @@ func (self *sidecarEventDispatch) run() {
 		case <-self.ctx.Done():
 			return
 		case item := <-self.events:
+			if item.own {
+				item.event.Generation = self.newestGeneration
+			}
 			self.deliver(item.event, item.fresh)
 		}
 	}

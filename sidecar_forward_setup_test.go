@@ -382,6 +382,8 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 	local := testingSetupSidecar(t, core, channel)
 	received := make(chan *SidecarEvent, 16)
 	local.AddEventListener(&testSidecarListener{events: received})
+	// an enrolled app has heard of its generation already, which the sdk's own alarm must not fall behind
+	local.events.offerCore(sidecar.SidecarEvent{Kind: "enrolled", Generation: 7})
 	if err := local.runForwardingSetup(false); !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) {
 		t.Errorf("a foreign revocation's setup answered %v", err)
 	}
@@ -394,7 +396,7 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 			if event.Kind != "bridge_alarm" {
 				continue
 			}
-			if event.BridgeAlarm != SidecarBridgeAlarmForwardingRevoked {
+			if event.BridgeAlarm != SidecarBridgeAlarmForwardingRevoked || event.Generation != 7 {
 				t.Errorf("event %+v", event)
 			}
 			alarmed = true
@@ -414,6 +416,43 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 	local.ConfirmForwardingSetup(NewId(), other)
 	if result, _ := other.await(t); result.Ok {
 		t.Error("a confirmation for another network was taken")
+	}
+}
+
+// The alarm of a revocation that waits goes at once and then at doubling waits up to a day, though every witness finds
+// the revocation again; one that ended and came back alarms at once.
+func TestForwardingRevokedAlarmRepeatsAtDoublingWaits(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupForeignRevocation, witnessPin: &bridge.AuthPin{Version: 3}}
+	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
+	local := testingSetupSidecar(t, core, channel)
+	forwarding := local.forwardingState()
+	start := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	now := start
+	forwarding.now = func() time.Time { return now }
+	raisedAt := []time.Duration{}
+	for now.Before(start.Add(72 * time.Hour)) {
+		if forwarding.revokedAlarmDue() {
+			raisedAt = append(raisedAt, now.Sub(start))
+		}
+		now = now.Add(forwarding.settings.WitnessInterval)
+	}
+	want := []time.Duration{0}
+	for at, wait := time.Duration(0), 10*time.Minute; ; wait = min(2*wait, 24*time.Hour) {
+		if at += wait; 72*time.Hour <= at {
+			break
+		}
+		want = append(want, at)
+	}
+	if !slices.Equal(raisedAt, want) {
+		t.Errorf("raised at %v, want %v", raisedAt, want)
+	}
+
+	core.stateLock.Lock()
+	core.due = sidecar.ForwardingSetupNotDue
+	core.stateLock.Unlock()
+	local.sendForwardingWitness(t.Context())
+	if !forwarding.revokedAlarmDue() {
+		t.Error("a later revocation waited out the earlier one's alarm")
 	}
 }
 
