@@ -1834,7 +1834,7 @@ type sidecarApprovalsRemoteBackend struct {
 	remote sidecarBackend
 }
 
-// The network the pairing bound, as a devices method's network argument.
+// See sidecarApprovalsBackend: whose items the daemon answers now, the zero reader of a backend that names none.
 func (self *sidecarApprovalsRemoteBackend) reader() sidecarApprovalsReader {
 	if named, ok := self.remote.(interface{ approvalsReader() sidecarApprovalsReader }); ok {
 		return named.approvalsReader()
@@ -1842,7 +1842,7 @@ func (self *sidecarApprovalsRemoteBackend) reader() sidecarApprovalsReader {
 	return sidecarApprovalsReader{}
 }
 
-// The network a call names, empty before a pairing.
+// The network the pairing bound, as a devices method's network argument, empty before a pairing.
 func (self *sidecarApprovalsRemoteBackend) network() string {
 	if named, ok := self.remote.(interface{ network() string }); ok {
 		return named.network()
