@@ -408,6 +408,11 @@ func (self *sidecarAppLocal) busy() bool {
 	return local != nil && local.Working()
 }
 
+func (self *sidecarAppLocal) losesEnclave() bool {
+	local, _ := self.owner.backends()
+	return local != nil && local.EndingLosesEnclave()
+}
+
 func (self *sidecarAppLocal) setForeground(on bool) {
 	self.owner.SetForeground(on)
 }

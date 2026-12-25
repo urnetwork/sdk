@@ -1416,6 +1416,8 @@ func TestMailRemoteRefusalCodes(t *testing.T) {
 		{refusal: failed(fmt.Errorf("%w: check a send", sidecar.ErrMailSendUnavailable)), code: sidecarMailCodeUnavailable},
 		{refusal: failed(fmt.Errorf("%w: %w", sidecar.ErrMailUnbound, errors.New("synthetic"))), code: sidecarMailCodeUnavailable},
 		{refusal: failed(fmt.Errorf("%w: kind 14", sidecar.ErrApprovalNoLookup)), code: sidecarMailCodeUnavailable},
+		{refusal: failed(sidecar.ErrMemberTeamScopeBusy), code: sidecarMailCodeBusy},
+		{refusal: failed(sidecar.ErrMemberTeamScopeRefused), code: sidecarMailCodeRefused},
 		{refusal: failed(sidecar.ErrMailSendUnknown), code: sidecarMailCodeInvalid},
 		{refusal: failed(fmt.Errorf("%w: a message needs a From and a recipient", sidecar.ErrMailSendInvalid)), code: sidecarMailCodeInvalid},
 		{refusal: failed(sidecar.ErrMailNoMailbox), code: sidecarMailCodeNoMailbox},

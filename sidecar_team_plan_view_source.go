@@ -27,7 +27,7 @@ const (
 	SidecarTeamTermYear  = "year"
 )
 
-// One way to buy the plan on ur.io. Prices are cents, before tax.
+// One way to buy the plan on ur.io. Prices are cents, as they are charged.
 type sidecarTeamWebOffer struct {
 	term           string
 	firstSeatCents int64

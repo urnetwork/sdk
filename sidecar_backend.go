@@ -146,6 +146,8 @@ type sidecarControlNetworkStatus struct {
 	NetworkStartRefused bool `json:"network_start_refused,omitempty"`
 	// why none of them can come back now, "" where one can: the daemon's own word (sidecarDaemonTakeBackRefusal)
 	TakeBackState string `json:"take_back_state"`
+	// which storage it goes on in after a start over, a SidecarStorageStart* value or ""
+	StorageStart string `json:"storage_start,omitempty"`
 	// where it stands while it isn't in the network's log, and who can let it in (sidecar_waiting_view_source.go)
 	WaitState    string `json:"wait_state,omitempty"`
 	WaitBy       string `json:"wait_by,omitempty"`

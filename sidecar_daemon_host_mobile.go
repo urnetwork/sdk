@@ -57,6 +57,11 @@ func (self *sidecarDaemonPhone) stopInApp(ctx context.Context) bool {
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) keepsNetwork(instance string, networkId sidecar.Id) (bool, error) {
+	return false, nil
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonPhone) findUr(urPath string) (string, string) {
 	return "", ""
 }

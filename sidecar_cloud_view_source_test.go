@@ -135,6 +135,46 @@ func TestSidecarCloudSourceMachines(t *testing.T) {
 	remove := &sidecarControlCloudDeleteParams{}
 	connect.AssertEqual(t, json.Unmarshal(calls[2].params, remove), nil)
 	connect.AssertEqual(t, remove.DeleteStore, true)
+	connect.AssertEqual(t, remove.Removed, false)
+
+	connect.AssertEqual(t, source.deleteRemoved(ctx, first.Key, false), nil)
+	calls = daemon.taken()[5:]
+	connect.AssertEqual(t, len(calls), 1)
+	connect.AssertEqual(t, calls[0].confirmed, true)
+	remove = &sidecarControlCloudDeleteParams{}
+	connect.AssertEqual(t, json.Unmarshal(calls[0].params, remove), nil)
+	connect.AssertEqual(t, remove.StackId, indexer.StackId)
+	connect.AssertEqual(t, remove.Removed, true)
+}
+
+// The enclaves left unfinished are asked for alone, which reads no cloud, and an
+// older daemon's answer of every machine is no reason to show the others. Among
+// all the machines such a one says that it failed, whatever its cloud says.
+func TestSidecarCloudSourceUnfinished(t *testing.T) {
+	whole, cut := testCloudStack(sidecar.CloudKindAgentsEnclave), testCloudStack(sidecar.CloudKindAgentsEnclave)
+	cut.Unfinished, cut.Record.Step = true, sidecar.CloudStepEvidence
+	cut.Vm = &sidecar.CloudVmStatus{State: "running"}
+	source, daemon := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+		return []*sidecar.CloudStackStatus{whole, cut}, nil
+	})
+	unfinished, err := source.unfinished(context.Background())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(unfinished), 1)
+	connect.AssertEqual(t, unfinished[0].Key, cut.StackId.String())
+	connect.AssertEqual(t, unfinished[0].IsUnfinished, true)
+	asked := &sidecar.DaemonCloudStacksParams{}
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 1)
+	connect.AssertEqual(t, calls[0].method, sidecar.DaemonMethodCloudStacks)
+	connect.AssertEqual(t, json.Unmarshal(calls[0].params, asked), nil)
+	connect.AssertEqual(t, asked.UnfinishedOnly, true)
+
+	machines, err := source.machines(context.Background())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(machines), 2)
+	connect.AssertEqual(t, machines[0].IsUnfinished, false)
+	connect.AssertEqual(t, machines[1].IsUnfinished, true)
+	connect.AssertEqual(t, machines[1].StateId, SidecarCloudMachineFailed)
 }
 
 // A price is of the machine and the disk asked for, and its plan is made once.

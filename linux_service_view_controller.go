@@ -13,7 +13,7 @@ package sdk
 //     (linuxServiceSystem.look), again and again while something is missing, so the banner and the dialog go by themselves.
 //   - The dialog's steps: about (what is installed and why), downloading, password (the next window is the system's),
 //     installing, done. Each password comes right after a press, so the download is a press of its own. Where the app
-//     can't install (linux_service_install.go), the package or a command takes the place of the last three.
+//     can't install (sidecar_linux_service_install.go), the package or a command takes the place of the last three.
 //   - The act that opened the dialog isn't done afterwards: the person presses it again, as in the web app. They may have
 //     waited for minutes, and may not want it any more.
 //   - The app and the service must be of one release. An older service is updated to the app's release; for a newer one
