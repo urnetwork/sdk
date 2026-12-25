@@ -196,6 +196,10 @@ func (self *sidecarSetUpDaemonCore) recoveryKey() ([]byte, bool) {
 	return keySha256, err == nil && len(keySha256) != 0
 }
 
+func (self *sidecarSetUpDaemonCore) recoveryKeyWaits() bool {
+	return self.row.RecoveryKeyWaiting != ""
+}
+
 func (self *sidecarSetUpDaemonCore) startStore() (sidecar.StorageMode, bool) {
 	switch self.row.NetworkStartStore {
 	case sidecarControlStartStoreHosted:

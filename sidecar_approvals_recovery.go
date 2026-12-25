@@ -72,7 +72,11 @@ func sidecarRecoveryCodeResultOf(rotation *sidecar.RecoveryRotation, err error) 
 		notes = append(notes, result.Message)
 	}
 	if len(rotation.ProposalId) != 0 {
-		notes = append(notes, "Other admins must approve recovery binding "+hex.EncodeToString(rotation.ProposalId)+" before this code can be used.")
+		note := "This code doesn't count yet: an Owner or admin must approve it first (change " + hex.EncodeToString(rotation.ProposalId) + ")."
+		if len(rotation.PreviousKeySha256) != 0 {
+			note += " Your old code works until then."
+		}
+		notes = append(notes, note)
 	} else if !rotation.Pending && rotation.RewrapPending {
 		notes = append(notes, "Recovery wraps are not ready yet.")
 	}

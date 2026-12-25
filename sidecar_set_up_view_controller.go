@@ -30,7 +30,8 @@ package sdk
 //     shows new ones.
 //   - A device that is set up already and has no code opens at its words. One with a
 //     code that counts opens at that, and CreateCode makes a new one, which replaces
-//     it only once it counts itself.
+//     it only once it counts itself. A code that waits for an admin's approval is
+//     none that counts: the page opens at that, and says which one does until then.
 
 import (
 	"bytes"
@@ -69,7 +70,8 @@ const (
 	SidecarSetUpCodeOff  = "off"
 	// signed, and not in the log yet: the words stay on the page until it is known
 	SidecarSetUpCodeUnknown = "unknown"
-	// the other admins have to approve it
+	// an Owner or admin has to approve it first. With Replaces the older code counts until then. A page that opens at it
+	// is of a code made earlier, and CreateCode makes one in its place
 	SidecarSetUpCodeApproval = "approval"
 )
 
@@ -121,6 +123,8 @@ type SidecarSetUpSnapshot struct {
 type sidecarSetUpOpening struct {
 	// this device stands in its network already: whether a code counts, "" before it does
 	code string
+	// a code counts, also while another waits for approval
+	counts bool
 	// this person may start the network
 	may      bool
 	ownStore bool
@@ -173,8 +177,10 @@ type sidecarSetUpState struct {
 	// a code counts that this page didn't make
 	otherCode bool
 	// the device was set up before the page opened, so the page is about its code
-	stood   bool
-	started sidecarSetUpStarted
+	stood bool
+	// the page opened at a code that waits for approval, and made none since
+	foundWaiting bool
+	started      sidecarSetUpStarted
 }
 
 // The controller. Safe for concurrent use.
@@ -280,7 +286,8 @@ func (self *SidecarSetUpViewController) readIn(wait time.Duration) {
 			state.codeOnly = opening.code != ""
 			switch {
 			case opening.code != "":
-				state.step, state.code, state.stood, state.otherCode = SidecarSetUpDone, opening.code, true, opening.code == SidecarSetUpCodeOn
+				state.step, state.code, state.stood, state.otherCode = SidecarSetUpDone, opening.code, true, opening.counts
+				state.foundWaiting = opening.code == SidecarSetUpCodeApproval
 			case opening.may:
 				state.step = SidecarSetUpIntro
 			default:
@@ -330,6 +337,8 @@ func (self *sidecarSetUpState) canCreateCode() bool {
 		return self.stood || !self.ownStore || self.restores
 	case SidecarSetUpCodeOn:
 		return self.otherCode
+	case SidecarSetUpCodeApproval:
+		return self.foundWaiting
 	}
 	return false
 }
@@ -397,7 +406,10 @@ func (self *SidecarSetUpViewController) goOn(withCode bool) {
 		if state.codeOnly {
 			self.change(func(state *sidecarSetUpState) {
 				state.step, state.code, state.words, state.failure = SidecarSetUpDone, SidecarSetUpCodeNone, nil, ""
-				if state.otherCode {
+				switch {
+				case state.foundWaiting:
+					state.code = SidecarSetUpCodeApproval
+				case state.otherCode:
 					state.code = SidecarSetUpCodeOn
 				}
 			})
@@ -410,7 +422,7 @@ func (self *SidecarSetUpViewController) goOn(withCode bool) {
 // Starts the network, unless codeOnly says that it stands, and binds the code of words, nil for none.
 func (self *SidecarSetUpViewController) begin(words *sidecarTeamSecret, codeOnly bool) {
 	self.change(func(state *sidecarSetUpState) {
-		state.step, state.words, state.failure = SidecarSetUpWorking, words, ""
+		state.step, state.words, state.failure, state.foundWaiting = SidecarSetUpWorking, words, "", false
 	})
 	self.run(func(ctx context.Context, words *sidecarTeamSecret) error {
 		if codeOnly {
@@ -625,6 +637,8 @@ type sidecarSetUpHost interface {
 type sidecarSetUpCore interface {
 	// the hash of the code that counts, nil for none; known only on a device that stands in its network
 	recoveryKey() (keySha256 []byte, known bool)
+	// whether a newer code of the person's waits for approval
+	recoveryKeyWaits() bool
 	// where the first record goes, "" while the plan isn't known, and whether that store takes it now
 	startStore() (mode sidecar.StorageMode, open bool)
 	// the device that started the network, "" while that isn't known, and whether it is another one
@@ -642,6 +656,10 @@ type sidecarSetUpLocalCore struct {
 
 func (self *sidecarSetUpLocalCore) recoveryKey() ([]byte, bool) {
 	return self.local.CurrentRecoveryKey()
+}
+
+func (self *sidecarSetUpLocalCore) recoveryKeyWaits() bool {
+	return len(self.local.WaitingRecoveryKey()) != 0
 }
 
 func (self *sidecarSetUpLocalCore) startStore() (sidecar.StorageMode, bool) {
@@ -746,7 +764,8 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 	if err != nil {
 		return nil, err
 	}
-	opening := &sidecarSetUpOpening{code: sidecarSetUpCodeOf(core)}
+	opening := &sidecarSetUpOpening{}
+	opening.code, opening.counts = sidecarSetUpCodeOf(core)
 	if opening.code == "" {
 		if opening.may, err = self.mayStart(ctx); err != nil || !opening.may {
 			return opening, err
@@ -758,7 +777,7 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 	defer cancel()
 	err = self.await(ctx, func(core sidecarSetUpCore) bool {
 		if opening.code == "" {
-			opening.code = sidecarSetUpCodeOf(core)
+			opening.code, opening.counts = sidecarSetUpCodeOf(core)
 		}
 		mode, open := core.startStore()
 		opening.ownStore = mode == sidecar.StorageModeIsland
@@ -767,16 +786,18 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 	return opening, err
 }
 
-// Whether a code counts in the network this device stands in, "" while it stands in none.
-func sidecarSetUpCodeOf(core sidecarSetUpCore) string {
+// Where the person's code is in the network this device stands in, "" while it stands in none, and whether one counts.
+func sidecarSetUpCodeOf(core sidecarSetUpCore) (code string, counts bool) {
 	key, known := core.recoveryKey()
 	switch {
 	case !known:
-		return ""
+		return "", false
+	case core.recoveryKeyWaits():
+		return SidecarSetUpCodeApproval, key != nil
 	case key == nil:
-		return SidecarSetUpCodeNone
+		return SidecarSetUpCodeNone, false
 	}
-	return SidecarSetUpCodeOn
+	return SidecarSetUpCodeOn, true
 }
 
 func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error) {

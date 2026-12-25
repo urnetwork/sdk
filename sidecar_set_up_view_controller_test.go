@@ -33,6 +33,8 @@ type testSetUpSource struct {
 	mayErr  error
 	// a device that stands in its network, and one whose network's store is its own
 	standing string
+	// with standing at a code that waits for approval: an older one counts
+	counts   bool
 	ownStore bool
 	startErr error
 	// what awaitStarted answers, which waits while it is nil
@@ -71,7 +73,7 @@ func (self *testSetUpSource) start() string {
 
 func (self *testSetUpSource) opening(ctx context.Context) (opening *sidecarSetUpOpening, err error) {
 	self.set(func() {
-		opening, err = &sidecarSetUpOpening{code: self.standing, may: self.may, ownStore: self.ownStore}, self.mayErr
+		opening, err = &sidecarSetUpOpening{code: self.standing, counts: self.standing == SidecarSetUpCodeOn || self.counts, may: self.may, ownStore: self.ownStore}, self.mayErr
 	})
 	return
 }
@@ -423,6 +425,34 @@ func TestSidecarSetUpReplacesACodeOnceTheNewOneCounts(t *testing.T) {
 	})
 }
 
+// A code that an admin still has to approve is none that counts: the page opens at that, says whether an older one counts
+// until then, and makes another only on the person's word.
+func TestSidecarSetUpOpensAtACodeThatWaits(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, counts := range []bool{false, true} {
+			source := &testSetUpSource{standing: SidecarSetUpCodeApproval, counts: counts, started: &sidecarSetUpStarted{starterId: "a-sidecar"}, code: SidecarSetUpCodeApproval}
+			view := openTestSetUpView(t, ownerCtx, source)
+			require := func(shown string, canCreateCode bool) {
+				t.Helper()
+				connect.AssertEqual(t, view.shown(), shown)
+				connect.AssertEqual(t, view.GetSnapshot().Replaces, counts)
+				connect.AssertEqual(t, view.GetSnapshot().CanCreateCode, canCreateCode)
+			}
+			require("done approval", true)
+			view.CreateCode()
+			require("words", false)
+			// nothing was made, so the older one still waits
+			view.Later()
+			require("done approval", true)
+			view.CreateCode()
+			view.WroteDown()
+			// the page says that this one waits, and offers no third
+			require("done approval", false)
+			view.Close()
+		}
+	})
+}
+
 // A code is on only once the log says so.
 func TestSidecarSetUpSaysWhatTheLogSaysOfTheCode(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -584,6 +614,11 @@ type testSetUpCore struct {
 	keySha256 []byte
 	// what a code that is bound is in the log as
 	binds []byte
+	waits bool
+}
+
+func (self *testSetUpCore) recoveryKeyWaits() bool {
+	return self.waits
 }
 
 func (self *testSetUpCore) recoveryKey() ([]byte, bool) {
@@ -668,7 +703,7 @@ func TestSidecarSetUpLooksEndWithoutAStore(t *testing.T) {
 			return &testSetUpOpeningCore{
 				testSetUpCore: testSetUpCore{keySha256: key}, known: 5*time.Second <= passed, mode: sidecar.StorageModeIsland,
 			}
-		}, want: sidecarSetUpOpening{may: true, code: SidecarSetUpCodeOn, ownStore: true}, after: 5 * time.Second},
+		}, want: sidecarSetUpOpening{may: true, code: SidecarSetUpCodeOn, counts: true, ownStore: true}, after: 5 * time.Second},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			begun := time.Now()
