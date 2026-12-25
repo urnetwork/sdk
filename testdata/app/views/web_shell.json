@@ -695,12 +695,6 @@
         "reason_id": ""
       },
       {
-        "id": "keep_running",
-        "group_id": "system",
-        "enabled": true,
-        "reason_id": ""
-      },
-      {
         "id": "survey",
         "group_id": "",
         "enabled": true,
