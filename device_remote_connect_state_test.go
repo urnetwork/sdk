@@ -52,6 +52,17 @@ func (self *testingConnectStateRecorder) ConnectChanged(connectEnabled bool) {
 	self.add(fmt.Sprintf("connect:%t", connectEnabled))
 }
 
+// Seeds from the getters, as an app does on its main thread: a change that is
+// told meanwhile is heard after the seed.
+func (self *testingConnectStateRecorder) seed(deviceRemote *DeviceRemote) {
+	seed := &testingConnectStateRecorder{}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	seed.ConnectLocationChanged(deviceRemote.GetConnectLocation())
+	seed.ConnectChanged(deviceRemote.GetConnectEnabled())
+	self.events = append(self.events, seed.events...)
+}
+
 // A remote whose lifecycle never reaches a device: every write is pending.
 func testingConnectStateRemote(t *testing.T) (*DeviceRemote, *testingConnectStateRecorder) {
 	t.Helper()
@@ -683,8 +694,7 @@ func TestDeviceRemoteConnectListenerGapThenDeviceDisconnectIsTold(t *testing.T) 
 	// the getters answer what the remote knew, from before the gap; the reads
 	// the seed starts tell the listeners the device's state once they land
 	// (device_remote_getter_read.go)
-	second.ConnectLocationChanged(deviceRemote.GetConnectLocation())
-	second.ConnectChanged(deviceRemote.GetConnectEnabled())
+	second.seed(deviceRemote)
 	testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetConnectEnabled)
 	testingAssertConnectStateLastHeard(t, deviceRemote, second, "tapped", true)
 
