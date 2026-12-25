@@ -288,6 +288,10 @@ func testEachCoreEventLeaf(t *testing.T, check func(leaf string, event *sidecar.
 			}
 			check(name, withZeroStruct(), &sidecar.SidecarEvent{})
 			for j := 0; j < structType.NumField(); j += 1 {
+				if !structType.Field(j).IsExported() {
+					// what the core keeps for itself there, no package can read, and so no binding
+					continue
+				}
 				event := withZeroStruct()
 				inner := reflect.ValueOf(event).Elem().Field(i).Elem().Field(j)
 				if !testSetSyntheticEventField(inner, structType.Field(j).Name) {
