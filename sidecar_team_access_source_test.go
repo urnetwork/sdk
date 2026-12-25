@@ -451,16 +451,37 @@ func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
 	named("without the last page", 2, "one", "two", "three", "")
 }
 
-// A waiting change that the apps have no words for says so and is signed on no page: a person's recovery code, and what
-// a newer daemon names.
+// A waiting change that the apps have no words for says so and is signed on no page: what a newer daemon names.
 func TestSidecarTeamAccessChangeWithoutWords(t *testing.T) {
 	for change, words := range map[string]bool{
 		sidecar.TeamAccessChangeMemberRemove: true, sidecar.TeamAccessChangeRoleRights: true,
-		sidecar.TeamAccessChangeRecoveryCode: false, "a later kind": false,
+		sidecar.TeamAccessChangeRecoveryCode: true, "a later kind": false,
 	} {
 		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd"}}})
 		if proposal := access.proposals[0]; proposal.shown != words || !words && proposal.notSignable(true) != SidecarTeamChangeNotShown {
 			t.Errorf("%s: shown %t, %q", change, proposal.shown, proposal.notSignable(true))
+		}
+	}
+}
+
+// A recovery code that waits says whose it is and whether it ends one that counts, and never the code.
+func TestSidecarTeamAccessSaysWhoseCodeWaits(t *testing.T) {
+	member := sidecar.NewId()
+	for _, replaces := range []bool{false, true} {
+		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{
+			ProposalId: "ab", Change: sidecar.TeamAccessChangeRecoveryCode, Shown: true, MaySign: true, Completes: true, Digest: "cd",
+			MemberId: &member, Replaces: replaces, Needed: 1, Signers: []*sidecar.TeamAccessSigner{{MemberId: &member}},
+		}}})
+		book := newSidecarTeamAccessBook(access, nil)
+		change := book.change(access.proposals[0], true)
+		if change.ChangeId != SidecarTeamChangeRecoveryCode || change.ReasonId != "" || !change.Completes || change.Replaces != replaces ||
+			change.Subject == nil || change.Subject.MemberId != member.String() || change.SignedCount != 0 || change.NeededCount != 1 {
+			t.Errorf("replaces %t: %+v", replaces, change)
+		}
+		if count := sidecarTeamWaitingChangesOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{
+			ProposalId: "ab", Change: sidecar.TeamAccessChangeRecoveryCode, Shown: true, MaySign: true, Digest: "cd", MemberId: &member,
+		}}}); count != 1 {
+			t.Errorf("%d changes wait for the person", count)
 		}
 	}
 }
