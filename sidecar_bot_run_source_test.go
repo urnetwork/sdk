@@ -148,3 +148,20 @@ func TestSidecarBotRunACostThatCannotBeIsNotShown(t *testing.T) {
 		t.Fatalf("it is %+v", *shown)
 	}
 }
+
+// Stop is no end of the cost for a private model that URnetwork sells, and for it alone (decision 1283).
+func TestSidecarBotRunStopIsChargedForAPrivateModelOfOurs(t *testing.T) {
+	models := testCoreModels(func(settings *sidecar.InferModelsSettings, listing *sidecar.InferModelsListing) {
+		listing.Entries = append(listing.Entries,
+			&sidecar.InferModelsEntry{Name: "sold-tee", Names: []string{"sold-tee"}, Provider: "chutes", Kind: sidecar.InferCatalogKindTee, Label: sidecar.ComputeLabelA1, Signed: true},
+			&sidecar.InferModelsEntry{Name: "sold-direct", Names: []string{"sold-direct"}, Provider: "engy", Kind: sidecar.InferCatalogKindDirect, Label: sidecar.ComputeLabelNone, Signed: true},
+			&sidecar.InferModelsEntry{Name: "own-key", Names: []string{"own-key"}, Provider: "engy", Kind: sidecar.InferCatalogKindKey, Label: sidecar.ComputeLabelNone},
+		)
+	})
+	for name, charged := range map[string]bool{"sold-tee": true, "sold-direct": false, "own-key": false, "qwen-4b": false, "harness/claude/opus": false, "gone": false} {
+		state := &sidecarBotRunState{models: models, session: &sidecarBotRunAgent{runId: "run", model: name}}
+		if shown := state.shownModel(); shown == nil || shown.StopCharged != charged {
+			t.Errorf("%s: %+v", name, shown)
+		}
+	}
+}

@@ -189,9 +189,14 @@ type SidecarBotRunModel struct {
 	ShortName string `json:"short_name"`
 	// a SidecarBotModelSeen* value
 	Seen string `json:"seen"`
+	// its pill (a SidecarModelTier* value), "" where the list says none, such as a model on this device
+	TierId string `json:"tier_id"`
 	// a SidecarBotHold* value, and the model on this device that can be used instead, "" for none
 	HoldReason string `json:"hold_reason"`
 	LocalModel string `json:"local_model"`
+	// a private model that URnetwork sells: after Stop it may still finish its answer, and the person pays for all it
+	// writes. The app says so beside Stop (bot_run_stop_charged)
+	StopCharged bool `json:"stop_charged"`
 }
 
 // What the next session starts with.
@@ -801,6 +806,10 @@ func (self *sidecarBotRunState) shownModel() *SidecarBotRunModel {
 	}
 	if entry != nil {
 		shown.Seen = entry.seen
+		if entry.listed != nil {
+			shown.TierId = sidecarModelTierIdOf(entry.listed.Tier)
+			shown.StopCharged = entry.listed.Kind == sidecar.InferCatalogKindTee
+		}
 	}
 	if shown.HoldReason != SidecarBotHoldNone && self.modelsCurrent {
 		shown.LocalModel = self.models.localOffer()

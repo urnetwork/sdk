@@ -87,7 +87,12 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself"
+      "closeChange": "a browser tells the network nothing of itself",
+      "makeEnclave": "an enclave is made on a device that can check its chip",
+      "cancelEnclave": "an enclave is made on a device that can check its chip",
+      "stopEnclave": "an enclave is stopped on a device of the person's",
+      "confirmStopEnclave": "an enclave is stopped on a device of the person's",
+      "cancelStopEnclave": "an enclave is stopped on a device of the person's"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
@@ -408,7 +413,8 @@
       "search",
       "setBurnedOpen",
       "setNewInboxSettings",
-      "setProfileName"
+      "setProfileName",
+      "turnOnMailRules"
     ],
     "left_out": {
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
@@ -486,11 +492,14 @@
     "unversioned": [
       "burn",
       "closeAddressRotation",
+      "closeEnd",
       "dismissTask",
       "hideUses",
       "loadMoreLogins",
       "openAddressRotation",
+      "putBack",
       "refresh",
+      "reviewEnd",
       "rotateAddress",
       "searchLogins",
       "setPaused",

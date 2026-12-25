@@ -222,6 +222,10 @@ func (self *testAppRole) stopsMail() (sending bool) {
 	return sending
 }
 
+func (self *testAppRole) setMetered(metered bool) {
+	self.call(fmt.Sprintf("metered:%t", metered))
+}
+
 func (self *testAppRole) setForeground(on bool) {
 	self.call(map[bool]string{true: "front", false: "back"}[on])
 }

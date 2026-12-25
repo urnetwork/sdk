@@ -193,6 +193,26 @@ func (self *testStorageBackend) resume(ctx context.Context, migrationId *Id) (*S
 	return self.migrateAct("resume", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }
 
+func (self *testStorageBackend) lookForTeam(ctx context.Context) (*SidecarMigration, error) {
+	return nil, self.record("look for team")
+}
+
+func (self *testStorageBackend) useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("mobile data", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("go on without", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error) {
+	return self.migrateAct("removed device", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("pause session", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
 func (self *testStorageBackend) pairingsRead() (*sidecarStoragePairings, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

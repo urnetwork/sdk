@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -85,12 +86,25 @@ func sidecarSetModels(ctx context.Context, core *sidecar.Sidecar, remote sidecar
 			return fmt.Errorf("%w: the daemon did not confirm the placement setting", errSidecarModelsRequest)
 		}
 	}
+	if change.Tiers != nil {
+		// a daemon from before the tiers would leave them all on
+		if json.Unmarshal(reply, after) != nil || !sidecarSameModelTiers(after.Tiers, *change.Tiers) {
+			return fmt.Errorf("%w: the daemon did not confirm the privacy tiers", errSidecarModelsRequest)
+		}
+	}
 	if mode := change.CacheLonger; mode != nil {
 		if json.Unmarshal(reply, after) != nil || after.CacheLonger != *mode {
 			return fmt.Errorf("%w: the daemon did not confirm the cache setting", errSidecarModelsRequest)
 		}
 	}
 	return nil
+}
+
+// Whether both are the same tiers, in any order.
+func sidecarSameModelTiers(tiers []sidecar.ModelTier, others []sidecar.ModelTier) bool {
+	return !slices.ContainsFunc(sidecar.ModelTiersAll(), func(tier sidecar.ModelTier) bool {
+		return slices.Contains(tiers, tier) != slices.Contains(others, tier)
+	})
 }
 
 // The models of a task type, all of them, each with its reason where it can't

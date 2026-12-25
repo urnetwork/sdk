@@ -266,7 +266,7 @@ func (self *sidecarTeamCoreSource) check(ctx context.Context, question *sidecarT
 	if err != nil {
 		return nil, err
 	}
-	asked := &sidecar.TeamAccessQuestion{Role: question.role, Host: sidecar.Id(hostId), Protocol: question.protocol, Port: int(question.port)}
+	asked := &sidecar.TeamAccessQuestion{Role: sidecarTeamCoreRoleKey(question.role), Host: sidecar.Id(hostId), Protocol: question.protocol, Port: int(question.port)}
 	if question.deviceId != "" {
 		deviceId, err := connect.ParseId(question.deviceId)
 		if err != nil {
