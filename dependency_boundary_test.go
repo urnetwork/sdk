@@ -1163,6 +1163,9 @@ var (
 		"sidecar_go_app_build_test.go": {sidecarImportModulePath + "/goapp"},
 		// a phone keeps its network's store by itself, which the core has no engines for
 		"sidecar_storage_engines_phone.go": {sidecarImportModulePath + "/storageengines"},
+		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
+		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
+		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
 	}
 	// The view controllers of tuning (sidecar DESIGN-COMPUTE.md section 55), beside the role's: its runs, and the comparison
 	// that says which of two models did better.
