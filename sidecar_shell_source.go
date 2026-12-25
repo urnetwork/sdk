@@ -21,20 +21,32 @@ type sidecarShellKeep interface {
 	setSidecarAvailable(account string, available bool) error
 }
 
-// See sidecarShellSource: the generation of the network credential, which each sign-in and sign-out moves and a
-// renewal keeps. One that is signed out names none, whatever its generation.
-func (self *sidecarShellApiSource) signInId() int64 {
-	target := self.api.captureNetworkTarget()
-	if target.byJwt == "" {
-		return 0
+// Whose shell it is, by the generation of the sign-in, which each sign-in and sign-out moves and a renewal keeps. Where
+// a device's client says who is signed in (api_client_sign_in.go), the account's sign-in comes and goes beside it: the
+// shell goes by the yes that was kept, and the server, which answers the account's sign-in alone, is asked while there is
+// one. Signed out there is none, whatever the generation.
+func (self *sidecarShellApiSource) signIn() (byJwt string, signInId int64) {
+	signedIn := self.api.signedIn()
+	switch {
+	case signedIn.byJwt == "":
+		return "", 0
+	case signedIn.byClient:
+		// below zero, so it is never the account's of the same generation
+		return signedIn.byJwt, -int64(signedIn.generation)
 	}
-	return int64(target.generation)
+	return signedIn.byJwt, int64(signedIn.generation)
+}
+
+// See sidecarShellSource.
+func (self *sidecarShellApiSource) signInId() int64 {
+	_, signInId := self.signIn()
+	return signInId
 }
 
 // See sidecarShellSource. The read is bound to the captured sign-in from here to its answer.
 func (self *sidecarShellApiSource) available(ctx context.Context, signInId int64) (bool, error) {
 	target := self.api.captureNetworkTarget()
-	if target.byJwt == "" || int64(target.generation) != signInId {
+	if target.byJwt == "" || self.signInId() != signInId {
 		return false, fmt.Errorf("%w: GET %s", ErrNetworkCredentialRequired, sidecarAvailabilityPath)
 	}
 	result, err := self.api.sidecarAvailabilityFor(ctx, target)
@@ -47,15 +59,15 @@ func (self *sidecarShellApiSource) available(ctx context.Context, signInId int64
 // Where the yes is kept and whose it is, while signInId is held: nil and "" for an Api with no local state, whose shell
 // remembers nothing over a restart, and for a credential that names no network or nobody in it.
 func (self *sidecarShellApiSource) kept(signInId int64) (sidecarShellKeep, string) {
-	target := self.api.captureNetworkTarget()
-	if target.byJwt == "" || int64(target.generation) != signInId {
+	byJwt, held := self.signIn()
+	if byJwt == "" || held != signInId {
 		return nil, ""
 	}
-	networkId, ok := credentialNetworkId(target.byJwt)
+	networkId, ok := credentialNetworkId(byJwt)
 	if !ok {
 		return nil, ""
 	}
-	memberId, ok := credentialMemberId(target.byJwt)
+	memberId, ok := credentialMemberId(byJwt)
 	if !ok {
 		return nil, ""
 	}

@@ -33,7 +33,7 @@ func (self *sidecarBridgeCoreSource) network() (string, string) {
 	if self.api == nil {
 		return "", ""
 	}
-	claims, _ := unverifiedCredentialClaims(self.api.networkCredential())
+	claims, _ := unverifiedCredentialClaims(self.api.signedIn().byJwt)
 	name, _ := claims["network_name"].(string)
 	listeners := self.owner.Listeners()
 	device := func() sidecarListenersDevice {
