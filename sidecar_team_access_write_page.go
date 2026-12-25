@@ -147,7 +147,7 @@ func (self *sidecarTeamAccessPageSource) named(memberId string, address string) 
 	}
 	names, _ := self.owner.teamNames.all()
 	if said, known := names[memberId]; !known || said != address {
-		return sidecar.Id{}, &sidecarTeamError{code: SidecarTeamErrorAddress}
+		return sidecar.Id{}, &sidecarTeamError{code: SidecarTeamErrorAddressUnconfirmed}
 	}
 	return sidecar.Id(id), nil
 }
@@ -216,6 +216,19 @@ func (self *sidecarTeamAccessPageSource) signChange(ctx context.Context, proposa
 	return sidecarTeamChangeSignedOf(result.Pending, proposal), nil
 }
 
+// See sidecarTeamRoleSource.
+func (self *sidecarTeamAccessPageSource) oneOwner(ctx context.Context) (bool, error) {
+	core, err := self.core()
+	if err != nil {
+		return false, err
+	}
+	read, err := core.TeamAccess()
+	if err != nil {
+		return false, sidecarTeamAccessError(err)
+	}
+	return read.OneOwner, nil
+}
+
 // See sidecarTeamPeopleSource: the people whose addresses the page said, as the signed config has them now. The page
 // lists everybody by its own sign-in, and opens here the one whose role it changes.
 func (self *sidecarTeamAccessPageSource) people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
@@ -261,7 +274,7 @@ func (self *SidecarTeamPeopleViewController) OpenNamedPerson(memberId string, em
 			return
 		}
 		self.change(func(state *sidecarTeamPeopleState) {
-			state.person = person.row()
+			state.person = sidecarTeamPersonRowOf(person)
 		})
 	})
 }

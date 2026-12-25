@@ -55,6 +55,8 @@ type sidecarTeamRevokePlan struct {
 	AdminSet bool `json:"admin_set,omitempty"`
 	// The admins' signatures it needs, this device's the first; more than one goes as a proposal others cosign.
 	Signatures int `json:"signatures"`
+	// It removes an Owner and no Owner has signed, this device's signature counted.
+	NeedsOwner bool `json:"needs_owner,omitempty"`
 	// The member's untagged devices it revokes.
 	DeviceIds []*Id `json:"device_ids"`
 	// The tagged agents the member sponsors, which stay with their tags' grants.

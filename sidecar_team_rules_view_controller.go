@@ -92,6 +92,12 @@ const (
 	SidecarTeamChangeNotCounted = "not_counted"
 	// this app can't show what it does
 	SidecarTeamChangeNotShown = "not_shown"
+	// a later change of the admins waits: that one is signed
+	SidecarTeamChangeSuperseded = "superseded"
+	// from then on every admin would have to sign, so it isn't to be signed
+	SidecarTeamChangeAllAdmins = "all_admins"
+	// a device's: the approvals page signs it, and shows what that needs
+	SidecarTeamChangeOnApprovals = "on_approvals"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -157,6 +163,8 @@ type SidecarTeamAccessRoleChange struct {
 	// SidecarTeamRole* values
 	BeforeRoleId string `json:"before_role_id"`
 	AfterRoleId  string `json:"after_role_id"`
+	// their devices, which tell who they are beside an address
+	Devices *SidecarTeamAccessSubjectList `json:"devices"`
 }
 
 type SidecarTeamAccessRoleChangeList struct {
@@ -191,6 +199,11 @@ type SidecarTeamAccessChange struct {
 	RecoveryWait bool `json:"recovery_wait"`
 	// why the person can't sign it here, "" where they can
 	ReasonId string `json:"reason_id"`
+	// the person's signature is the last one it takes
+	Completes bool `json:"completes"`
+	// it makes or removes an Owner and no Owner has signed it, the person's own
+	// signature counted: it waits until one does
+	NeedsOwner bool `json:"needs_owner"`
 }
 
 type SidecarTeamAccessChangeList struct {
@@ -238,6 +251,10 @@ type SidecarTeamRulesSnapshot struct {
 	Waiting     *SidecarTeamAccessChangeList `json:"waiting"`
 	NeededCount int64                        `json:"needed_count"`
 	AdminCount  int64                        `json:"admin_count"`
+	// the Team has a single Owner, whose loss would leave nobody to name another
+	OneOwner bool `json:"one_owner"`
+	// the one the person signs, nil while none is open (sidecar_team_sign.go)
+	Sign *SidecarTeamChangeSign `json:"sign"`
 }
 
 // A check in the state. Immutable.
@@ -277,6 +294,7 @@ type sidecarTeamRulesState struct {
 	draft  *sidecarTeamRulesDraft
 	editor *sidecarTeamRuleEditorState
 	change *sidecarTeamRulesChangeState
+	sign   *sidecarTeamSignState
 	laid   sidecarTeamRulesLaid
 }
 
@@ -379,6 +397,8 @@ type SidecarTeamRulesViewController struct {
 	checkAsks    sidecarViewAsks
 	changes      *sidecarTeamRulesChanger[sidecarTeamRulesState]
 	nextEditorId int64
+	signSends    sidecarViewSends
+	nextSignId   int64
 }
 
 // The access rules of the Team of the person signed in to api. Close it with the
@@ -397,6 +417,7 @@ func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAc
 		member: member,
 		left: func(state *sidecarTeamRulesState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
+			state.sign = nil
 		},
 		start: func() {
 			self.reading.start()
@@ -407,6 +428,7 @@ func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAc
 				self.editCheck(func(check *sidecarTeamAccessCheckState) {})
 			}
 			self.changes.stop()
+			self.dropSign()
 		},
 	})
 	self.changes = &sidecarTeamRulesChanger[sidecarTeamRulesState]{
@@ -540,7 +562,7 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 			}
 		}
 		for _, proposal := range book.proposals {
-			state.waiting.Add(book.change(proposal))
+			state.waiting.Add(book.change(proposal, state.signsChanges()))
 		}
 
 		if state.check.askerDevice {
@@ -567,18 +589,21 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 	self.showEditor(state)
 }
 
-// A waiting change as the page shows it.
-func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal) *SidecarTeamAccessChange {
+// A waiting change as the page shows it, for a person whose role signs such changes,
+// or for one whose role doesn't.
+func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, signs bool) *SidecarTeamAccessChange {
 	change := &SidecarTeamAccessChange{
 		Key: proposal.id, ChangeId: proposal.change, RoleId: proposal.role, Tags: sidecarTeamAccessTexts(proposal.tags), Compromised: proposal.compromised,
 		Roles: &SidecarTeamAccessRoleChangeList{}, Signers: &SidecarTeamAccessSubjectList{}, SignedCount: proposal.counted, NeededCount: proposal.needed,
-		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window,
+		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window, ReasonId: proposal.notSignable(signs), Completes: proposal.completes, NeedsOwner: proposal.needsOwner,
 	}
 	if proposal.memberId != "" || proposal.deviceId != "" {
-		change.Subject = self.subject(proposal.memberId, proposal.deviceId)
+		change.Subject = self.signedFor(proposal.memberId, proposal.deviceId)
 	}
 	for _, role := range proposal.roles {
-		change.Roles.Add(&SidecarTeamAccessRoleChange{Person: self.subject(role.memberId, ""), BeforeRoleId: role.before, AfterRoleId: role.after})
+		change.Roles.Add(&SidecarTeamAccessRoleChange{
+			Person: self.signedFor(role.memberId, ""), BeforeRoleId: role.before, AfterRoleId: role.after, Devices: self.devicesOf(role.memberId),
+		})
 	}
 	if proposal.neededBefore != proposal.neededAfter {
 		change.NeededBefore, change.NeededAfter = proposal.neededBefore, proposal.neededAfter
@@ -588,15 +613,8 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal) *
 		subject.Recovery = signer.recovery
 		change.Signers.Add(subject)
 	}
-	switch {
-	case !proposal.shown:
-		change.ChangeId, change.ReasonId = SidecarTeamChangeOther, SidecarTeamChangeNotShown
-	case proposal.signed:
-		change.ReasonId = SidecarTeamChangeSigned
-	case !proposal.maySign:
-		change.ReasonId = SidecarTeamChangeNotCounted
-	default:
-		change.ReasonId = SidecarViewNotBuilt
+	if !proposal.shown {
+		change.ChangeId = SidecarTeamChangeOther
 	}
 	return change
 }
@@ -916,6 +934,7 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 		Rows:         rows,
 		Waiting:      state.waiting,
 		OwnSessions:  state.ownSessions(),
+		Sign:         state.sign.snapshot(),
 		Draft:        sidecarTeamRulesDraftState(state.facts, state.book, &state.laid),
 		KeptKeys:     NewStringList(),
 	}
@@ -933,7 +952,7 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 	}
 	if book := state.book; book != nil {
 		snapshot.AsOfMillis, snapshot.HasPolicy = book.timeMillis, book.hasDocument
-		snapshot.NeededCount, snapshot.AdminCount = book.signaturesNeeded, book.adminCount
+		snapshot.NeededCount, snapshot.AdminCount, snapshot.OneOwner = book.signaturesNeeded, book.adminCount, book.oneOwner
 		snapshot.KeptKeys, snapshot.TestCount = sidecarTeamAccessTexts(book.keptKeys), book.testCount
 		if book.savedMemberId != "" || book.savedDeviceId != "" {
 			snapshot.SavedBy = book.subject(book.savedMemberId, book.savedDeviceId)

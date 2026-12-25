@@ -187,6 +187,7 @@ func (self *sidecarTeamCoreSource) access(ctx context.Context) (*sidecarTeamAcce
 	for id, email := range names {
 		access.emails[connect.Id(id).String()] = email
 	}
+	self.nameSigned(ctx, access)
 	return access, nil
 }
 
