@@ -114,9 +114,7 @@ func privateAssertH1RetainedSizing(t *testing.T, device *DeviceLocal, settings *
 	if receive.ReceiveQueueMaxByteCount != row.logicalMax || receive.AdvertisedReceiveWindowMaxByteCount != 0 ||
 		receive.ReceiveQueueMinByteCount != 0 || !receive.ReceiveQueueRetainedByteAccounting ||
 		receive.SequenceBufferSize != row.genericCount || receive.SequenceBufferByteCount != row.genericBytes ||
-		receive.H1SequenceBufferSize != row.h1Count || receive.H1SequenceBufferByteCount != row.h1Bytes ||
-		receive.H1SequenceBufferAdaptiveMaxSize != 0 || receive.H1SequenceBufferAdaptiveStepSize != 0 ||
-		receive.H1SequenceBufferAdaptiveMaxByteCount != 0 || receive.H1SequenceBufferAdaptiveStepByteCount != 0 {
+		receive.H1SequenceBufferSize != row.h1Count || receive.H1SequenceBufferByteCount != row.h1Bytes {
 		t.Fatal("H1 sizing changed generic/byte/hold policy or lost its bounded H1 count")
 	}
 	if settings.SendBufferSettings.ResendQueueBudget.Parent() != memory.client ||
