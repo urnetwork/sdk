@@ -1174,6 +1174,7 @@ urnet_file_editor_view_controller_edit <- FileEditorViewController.Edit
 urnet_file_editor_view_controller_export <- FileEditorViewController.Export
 urnet_file_editor_view_controller_find <- FileEditorViewController.Find
 urnet_file_editor_view_controller_get_snapshot <- FileEditorViewController.GetSnapshot
+urnet_file_editor_view_controller_hand_over <- FileEditorViewController.HandOver
 urnet_file_editor_view_controller_history <- FileEditorViewController.History
 urnet_file_editor_view_controller_save <- FileEditorViewController.Save
 urnet_file_editor_view_controller_search <- FileEditorViewController.Search

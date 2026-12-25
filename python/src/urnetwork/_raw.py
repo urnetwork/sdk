@@ -2587,6 +2587,8 @@ def bind(lib):
     lib.urnet_file_editor_view_controller_find.restype = None
     lib.urnet_file_editor_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_file_editor_view_controller_get_snapshot.restype = c_void_p
+    lib.urnet_file_editor_view_controller_hand_over.argtypes = [c_uint64, c_char_p, c_bool]
+    lib.urnet_file_editor_view_controller_hand_over.restype = None
     lib.urnet_file_editor_view_controller_history.argtypes = [c_uint64, c_bool]
     lib.urnet_file_editor_view_controller_history.restype = None
     lib.urnet_file_editor_view_controller_save.argtypes = [c_uint64, c_char_p]

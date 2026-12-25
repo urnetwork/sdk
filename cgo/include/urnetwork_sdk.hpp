@@ -41013,6 +41013,7 @@ public:
 	void export_(bool share) const;
 	void find(const std::string& query, bool advance) const;
 	std::optional<FileEditorSnapshot> getSnapshot() const;
+	void handOver(const std::string& path, bool share) const;
 	void history(bool forward) const;
 	void save(const std::string& choice) const;
 	void search(const std::string& words, bool names_only) const;
@@ -60257,6 +60258,9 @@ inline std::optional<FileEditorSnapshot> FileEditorViewController::getSnapshot()
 		return std::nullopt;
 	}
 	return detail::parseJson<FileEditorSnapshot>(r_s->c_str());
+}
+inline void FileEditorViewController::handOver(const std::string& path, bool share) const {
+	urnet_file_editor_view_controller_hand_over(handle(), path.c_str(), share);
 }
 inline void FileEditorViewController::history(bool forward) const {
 	urnet_file_editor_view_controller_history(handle(), forward);

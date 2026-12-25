@@ -1109,6 +1109,7 @@ public final class RawImpl implements Raw {
     void urnet_file_editor_view_controller_export(long a0, byte a1);
     void urnet_file_editor_view_controller_find(long a0, String a1, byte a2);
     Pointer urnet_file_editor_view_controller_get_snapshot(long a0);
+    void urnet_file_editor_view_controller_hand_over(long a0, String a1, byte a2);
     void urnet_file_editor_view_controller_history(long a0, byte a1);
     void urnet_file_editor_view_controller_save(long a0, String a1);
     void urnet_file_editor_view_controller_search(long a0, String a1, byte a2);
@@ -1215,9 +1216,9 @@ public final class RawImpl implements Raw {
     byte urnet_local_state_set_connect_location(long a0, String a1, PointerByReference a2);
     byte urnet_local_state_set_control_ip_family_policy(long a0, long a1, PointerByReference a2);
     byte urnet_local_state_set_default_location(long a0, String a1, PointerByReference a2);
-    byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2);
   }
   public interface Part4 extends Library {
+    byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2);
     byte urnet_local_state_set_dns_resolver_settings(long a0, String a1, PointerByReference a2);
     byte urnet_local_state_set_extender_gossip_mode(long a0, String a1, PointerByReference a2);
     byte urnet_local_state_set_fixed_ip_backup(long a0, String a1, PointerByReference a2);
@@ -1517,9 +1518,9 @@ public final class RawImpl implements Raw {
     void urnet_provider_status_view_controller_start(long a0);
     void urnet_provider_status_view_controller_stop(long a0);
     void urnet_proxy_device_cancel(long a0);
-    void urnet_proxy_device_close(long a0);
   }
   public interface Part5 extends Library {
+    void urnet_proxy_device_close(long a0);
     long urnet_proxy_device_get_device(long a0);
     byte urnet_proxy_device_get_done(long a0);
     Pointer urnet_proxy_device_get_proxy_config_result(long a0);
@@ -3968,6 +3969,7 @@ public final class RawImpl implements Raw {
   public void urnet_file_editor_view_controller_export(long a0, byte a1) { part3.urnet_file_editor_view_controller_export(a0, a1); }
   public void urnet_file_editor_view_controller_find(long a0, String a1, byte a2) { part3.urnet_file_editor_view_controller_find(a0, a1, a2); }
   public Pointer urnet_file_editor_view_controller_get_snapshot(long a0) { return part3.urnet_file_editor_view_controller_get_snapshot(a0); }
+  public void urnet_file_editor_view_controller_hand_over(long a0, String a1, byte a2) { part3.urnet_file_editor_view_controller_hand_over(a0, a1, a2); }
   public void urnet_file_editor_view_controller_history(long a0, byte a1) { part3.urnet_file_editor_view_controller_history(a0, a1); }
   public void urnet_file_editor_view_controller_save(long a0, String a1) { part3.urnet_file_editor_view_controller_save(a0, a1); }
   public void urnet_file_editor_view_controller_search(long a0, String a1, byte a2) { part3.urnet_file_editor_view_controller_search(a0, a1, a2); }
@@ -4074,7 +4076,7 @@ public final class RawImpl implements Raw {
   public byte urnet_local_state_set_connect_location(long a0, String a1, PointerByReference a2) { return part3.urnet_local_state_set_connect_location(a0, a1, a2); }
   public byte urnet_local_state_set_control_ip_family_policy(long a0, long a1, PointerByReference a2) { return part3.urnet_local_state_set_control_ip_family_policy(a0, a1, a2); }
   public byte urnet_local_state_set_default_location(long a0, String a1, PointerByReference a2) { return part3.urnet_local_state_set_default_location(a0, a1, a2); }
-  public byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2) { return part3.urnet_local_state_set_device_local_key_material(a0, a1, a2); }
+  public byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2) { return part4.urnet_local_state_set_device_local_key_material(a0, a1, a2); }
   public byte urnet_local_state_set_dns_resolver_settings(long a0, String a1, PointerByReference a2) { return part4.urnet_local_state_set_dns_resolver_settings(a0, a1, a2); }
   public byte urnet_local_state_set_extender_gossip_mode(long a0, String a1, PointerByReference a2) { return part4.urnet_local_state_set_extender_gossip_mode(a0, a1, a2); }
   public byte urnet_local_state_set_fixed_ip_backup(long a0, String a1, PointerByReference a2) { return part4.urnet_local_state_set_fixed_ip_backup(a0, a1, a2); }
@@ -4374,7 +4376,7 @@ public final class RawImpl implements Raw {
   public void urnet_provider_status_view_controller_start(long a0) { part4.urnet_provider_status_view_controller_start(a0); }
   public void urnet_provider_status_view_controller_stop(long a0) { part4.urnet_provider_status_view_controller_stop(a0); }
   public void urnet_proxy_device_cancel(long a0) { part4.urnet_proxy_device_cancel(a0); }
-  public void urnet_proxy_device_close(long a0) { part4.urnet_proxy_device_close(a0); }
+  public void urnet_proxy_device_close(long a0) { part5.urnet_proxy_device_close(a0); }
   public long urnet_proxy_device_get_device(long a0) { return part5.urnet_proxy_device_get_device(a0); }
   public byte urnet_proxy_device_get_done(long a0) { return part5.urnet_proxy_device_get_done(a0); }
   public Pointer urnet_proxy_device_get_proxy_config_result(long a0) { return part5.urnet_proxy_device_get_proxy_config_result(a0); }
