@@ -123,6 +123,10 @@ type SidecarPrivacySnapshot struct {
 	RewritePending      bool
 	RescanPending       bool
 	TeamDeliveryPending bool
+	// How many entries of the Team's record this person's devices flag to its Owners and Admins, and how many are flagged
+	// to this person, to erase or as their author. "ur redactions" names them.
+	TeamNoticeCount int
+	TeamFlagCount   int
 	// After an answer that redacted a value, the places no program reaches, to show with its result.
 	Unreached string
 	// With it, each place the value went that no redaction changes, once each. ExportCount is how many exports hold it and
@@ -407,6 +411,7 @@ func (self *SidecarPrivacyViewController) read(operation *SidecarRedactions, sta
 		view.RewritePending = state.answered || list.HistoryRewritePending
 		view.RescanPending = list.RescanPending
 		view.TeamDeliveryPending = list.TeamDeliveryPending
+		view.TeamNoticeCount, view.TeamFlagCount = list.TeamNoticeCount, len(list.TeamFlags)+list.TeamFlagMoreCount
 		runs := map[string]string{}
 		for _, ask := range list.Asks {
 			if ask != nil && ask.RunId != nil && ask.Open() {
