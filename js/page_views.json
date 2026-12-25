@@ -325,7 +325,9 @@
   },
   "storageRestore": {
     "unversioned": [
+      "cancel",
       "check",
+      "giveUp",
       "goOn",
       "refresh",
       "restore"
