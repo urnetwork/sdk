@@ -184,6 +184,8 @@ interface Script {
    * run hundreds of downloads.
    */
   downloadOnly?: boolean;
+  /** the upload's sockets open one at a time, this far apart, as a browser's handshakes to one host do */
+  uploadOpenSpacingMs?: number;
 }
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -198,7 +200,10 @@ const scriptedExtender = (script: Script) => {
   const sent: Array<Record<string, unknown>> = [];
   const received: Array<{ bytes: number; ms: number; when: number }> = [];
   // the upload's messages, the reports sent, all at performance.now()
-  const uploadSends: Array<{ at: number; bytes: number }> = [];
+  const uploadSends: Array<{ at: number; bytes: number; stream: number }> = [];
+  // when each upload socket opened
+  const uploadOpens: number[] = [];
+  let uploadSockets = 0;
   const reports: Array<{ at: number; ms: number; bytes: number }> = [];
   const times: { uploadFirst?: number; uploadClosed?: number; done?: number } = {};
   let uploadBytes = 0;
@@ -220,11 +225,15 @@ const scriptedExtender = (script: Script) => {
       if (isControl) {
         control = this;
       }
+      const openMs = this.upload ? 1 + (script.uploadOpenSpacingMs ?? 0) * uploadSockets++ : 1;
       setTimeout(() => {
         if (this.readyState !== 0) {
           return;
         }
         this.readyState = 1;
+        if (this.upload) {
+          uploadOpens.push(performance.now());
+        }
         this.dispatch("open", {});
         if (isControl) {
           const uploadKey = script.downloadOnly ? "AAAA" : "AAAAAAAAAAAAAAAAAAAAAA";
@@ -233,7 +242,7 @@ const scriptedExtender = (script: Script) => {
             this.message({ type: "rtt", t: 0, ms });
           }
         }
-      }, 1);
+      }, openMs);
     }
 
     addEventListener(type: string, listener: Listener): void {
@@ -250,7 +259,7 @@ const scriptedExtender = (script: Script) => {
     send(data: string | Uint8Array): void {
       if (typeof data !== "string") {
         const now = performance.now();
-        uploadSends.push({ at: now, bytes: data.byteLength });
+        uploadSends.push({ at: now, bytes: data.byteLength, stream: Number(new URL(this.url).searchParams.get("stream")) });
         uploadBytes += data.byteLength;
         if (times.uploadFirst === undefined) {
           times.uploadFirst = now;
@@ -317,6 +326,7 @@ const scriptedExtender = (script: Script) => {
     received,
     /** the upload's messages as they were sent, and the reports the extender sent */
     uploadSends,
+    uploadOpens,
     reports,
     /** when the first upload message came, an upload socket was first closed, and done came */
     times,
@@ -1197,6 +1207,36 @@ test("with no report at all, the upload closes 2 s after its own start plus uplo
   // download ran at about 1 Mbps (S5, uploadStart.ts)
   assert.equal(uploadSends.reduce((sum, send) => sum + send.bytes, 0), 2 * 65536);
   assert.equal(result.endReason, "complete");
+});
+
+test("upload streams begin together though their sockets open one at a time", { timeout: 60_000 }, async (t) => {
+  // A browser makes WebSocket handshakes to one host one at a time: here the
+  // four open 300 ms apart. On the test's own clock, so the times are the
+  // client's, not this machine's.
+  const { result, extender } = await onOwnClock(t, () =>
+    runLoad(
+      {
+        hello: { ...uploadHello, maxStreams: 4 },
+        rtts: [40],
+        countBytes: true,
+        uploadOpenSpacingMs: 300,
+        uploaded: [250, 500, 750, 1000].map((ms) => ({ ms, at: ms, afterMs: ms + 20 })),
+        loadResult: { uploadVerified: true, endReason: "complete" },
+      },
+      briefDownload(),
+    ),
+  );
+  const { uploadOpens, uploadSends } = extender;
+  const firsts = [0, 1, 2, 3].map((stream) => uploadSends.find((send) => send.stream === stream)?.at ?? Infinity);
+  const sinceFirstOpen = (times: number[]) => times.map((at) => at - uploadOpens[0]).join(", ");
+  t.diagnostic(`ms after the first socket opened: sockets ${sinceFirstOpen(uploadOpens)}, first messages ${sinceFirstOpen(firsts)}`);
+  assert.equal(result.upload.streams, 4);
+  assert.deepEqual(uploadOpens.map((at) => at - uploadOpens[0]), [0, 300, 600, 900]);
+  assert.ok(uploadOpens[3] <= Math.min(...firsts), "a stream began before every socket had opened");
+  const spread = Math.max(...firsts) - Math.min(...firsts);
+  assert.ok(spread <= 150, `the streams began over ${spread} ms`);
+  // each gets its first message before any gets its second
+  assert.deepEqual(uploadSends.slice(0, 4).map((send) => send.stream).sort(), [0, 1, 2, 3]);
 });
 
 /**

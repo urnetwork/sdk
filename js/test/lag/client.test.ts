@@ -760,7 +760,7 @@ test("an upload stream that never connects does not hold up the load", { timeout
   });
 });
 
-test("upload streams start together even when their sockets open one at a time", { timeout: 30_000 }, async () => {
+test("upload streams start together even when their sockets open one at a time", { timeout: 30_000 }, async (t) => {
   // A browser makes WebSocket handshakes to one host one at a time; the mock
   // answers the upgrades 300 ms apart, as that makes them complete.
   await withMock({ uploadUpgradeSpacingMs: 300, uploadBytesPerSecond: 16 << 20 }, async (mock) => {
@@ -782,10 +782,13 @@ test("upload streams start together even when their sockets open one at a time",
     turns.slice(1).forEach((at, i) => assert.ok(300 <= at - turns[i] + 0.001, `turns ${at - turns[i]} ms apart`));
     record.uploadAnswerAt.forEach((at, k) => assert.ok(at <= opens[k] + 2, `upload socket ${k} opened ${at - opens[k]} ms before its turn`));
     const lastOpen = Math.max(...opens);
-    // no stream began before the last socket opened, and they began together
-    const spread = Math.max(...firsts) - Math.min(...firsts);
+    // How far apart the streams began here holds this machine's pauses too,
+    // so it is only printed; that the client sends their first messages
+    // within 150 ms is checked on a clock of the test's own
+    // (counting.test.ts).
+    t.diagnostic(`the streams' first messages arrived over ${(Math.max(...firsts) - Math.min(...firsts)).toFixed(0)} ms`);
+    // no stream began before the last socket opened
     assert.ok(lastOpen <= Math.min(...firsts), "a stream began before every socket had opened");
-    assert.ok(spread <= 150, `the streams began over ${spread} ms`);
     // the upload's window starts at that common start
     const phases = ofType(events, "load");
     assert.equal(phases[1].phase, "upload");
