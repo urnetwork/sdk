@@ -425,7 +425,9 @@ func (self *Api) setLoginNetworkByJwtWithLock(byJwt string) {
 // token (api_network_credential_renewal.go). A LocalState that keeps the
 // network credential for the session only (SessionOnlyNetworkCredential)
 // backs none: the credential the API holds is renewed in memory and never
-// written back, and after a relaunch there is none to adopt. Reports whether
+// written back, and after a relaunch there is none to adopt, except one from
+// before that rule whose account isn't known to have a sign-in method yet
+// (settleStoredSignIn). Reports whether
 // the kept credential or its backing changed. Callers hold authMutationLock,
 // the LocalState auth lock and mutex.
 func (self *Api) keepNetworkByJwtForDeviceWithLock(prepared *deviceAuthStartup, deviceByJwt string) bool {
@@ -447,10 +449,11 @@ func (self *Api) keepNetworkByJwtForDeviceWithLock(prepared *deviceAuthStartup, 
 	self.networkByJwtStore = nil
 	self.networkByJwtSessionOnly = false
 	if prepared.localState != nil && self.networkByJwt != "" && credentialNamesClient(deviceByJwt) {
-		if prepared.localState.sessionOnlyNetworkCredential() {
-			self.networkByJwtSessionOnly = true
-		} else if prepared.state.ByJwt == self.networkByJwt {
+		if prepared.state.ByJwt == self.networkByJwt {
+			// also a session-only store's, until its account is known to have a sign-in method (settleStoredSignIn)
 			self.networkByJwtStore = prepared.localState
+		} else if prepared.localState.sessionOnlyNetworkCredential() {
+			self.networkByJwtSessionOnly = true
 		}
 	}
 	if self.networkByJwt == networkByJwt && self.networkByJwtStore == networkByJwtStore &&
