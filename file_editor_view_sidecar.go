@@ -4,6 +4,8 @@
 // Every request and reply passes the app's live membership check.
 package sdk
 
+import "errors"
+
 // The application supplies this off-main check together with the file handle.
 type FileEditorGuard interface {
 	VerifyFileMember() bool
@@ -22,12 +24,18 @@ func (self *fileViewSidecar) valid() bool {
 }
 
 // A picker belongs to one view. The shared platform host is used only
-// by callers who did not supply their own picker.
+// by callers who did not supply their own picker. The screen shows no
+// failure for a picker the person closed.
 func (self *fileViewSidecar) Export(id, action string) (string, error) {
+	export := self.SidecarFiles.Export
 	if self.host != nil {
-		return self.exportWithHost(id, action, self.host)
+		export = func(id, action string) (string, error) { return self.exportWithHost(id, action, self.host) }
 	}
-	return self.SidecarFiles.Export(id, action)
+	reply, err := export(id, action)
+	if errors.Is(err, errFilePickerClosed) {
+		return "", nil
+	}
+	return reply, err
 }
 
 // Bind a fresh controller from the device manager to these file operations.

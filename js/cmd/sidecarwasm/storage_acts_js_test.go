@@ -280,6 +280,23 @@ func TestStorageActsEndedAtOnceOpenNoStaging(t *testing.T) {
 	}
 }
 
+// An export that comes to acts already closed is told so and opens no staging directory, which may be the next page's.
+func TestStorageActsExportNothingOnceClosed(t *testing.T) {
+	testFakeOpfs(t)
+	acts := testActs(t, testActsIsland(), 8*1024)
+	staging, opened := acts.staging, 0
+	acts.staging = func() (*opfsRoot, error) {
+		opened += 1
+		return staging()
+	}
+	acts.Close()
+	request := []byte(`{"id":"e","op":"app_storage_export","into":"parts"}`)
+	reply := testActsReply(t, acts.export(t.Context(), request, testActsPage(t, func(string, js.Value) (any, string) { return nil, "" })))
+	if reply.Code != sidecarworker.CodeCancelled || opened != 0 {
+		t.Errorf("an export after the close: %+v, staging opened %d times", reply, opened)
+	}
+}
+
 // An export fills the folder the person picked, each file whole, and the page is told how it goes.
 func TestStorageActsExportIntoAPickedFolder(t *testing.T) {
 	testFakeOpfs(t)
