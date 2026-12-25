@@ -390,7 +390,7 @@ func newSidecarLocal(
 			self.Close()
 		}
 	}()
-	self.removeEventCallback = local.AddEventCallback(self.events.offer)
+	self.removeEventCallback = local.AddEventCallback(self.events.offerCore)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
