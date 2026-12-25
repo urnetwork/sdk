@@ -28,11 +28,12 @@
 //	          that has just taken its keys lacks the pages, so they too go after RetryInterval. A failure is logged,
 //	          naming no key
 //	community on a Community network, at each witness and before it, the core's pages from its store to the component
-//	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
-//	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
-//	          gkm's statements and the paired devices' signed answers, so a narrowing reaches the component at the role's next
-//	          run. Pro and Team hand nothing; a run the component did not take whole leaves the rest to the next, the
-//	          component keeping its last state; a fork found hands nothing
+//	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), or
+//	          the daemon's on the remote backend (sidecar_remote_forward_community.go), where the device answers it:
+//	          what the component lacks of the log, its bases' rows and heads, gkm's statements and the paired devices'
+//	          signed answers, so a narrowing reaches the component at the role's next run. Pro and Team hand nothing;
+//	          a run the component did not take whole leaves the rest to the next, the component keeping its last state;
+//	          a fork found hands nothing
 //
 // The core's setup refuses where its host installed no setup sources (ErrForwardingSetupUnavailable), which an app
 // host's core does not yet compose (its config follower, gkm and statement poster, as for evs): the run reports it and
@@ -589,7 +590,7 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 		forwarding.handNameZones(device, connect.Id(networkId), nameZones)
 	}
 	if !fork && pin != nil {
-		// a Community network's pages first, so the component holds what the pin names. None from a remote core
+		// a Community network's pages first, so the component holds what the pin names
 		self.handForwardingCommunity(ctx, core, device, networkId)
 	}
 	moved := func() bool {
@@ -636,6 +637,12 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 		forwarding.communityCause = cause
 	}
 	communityCore, coreHands := core.(sidecarForwardingCommunityCore)
+	if core == nil {
+		// the daemon's Sidecar reads the pages from its store, and the app carries them
+		if backend, err := self.remoteForwarding(); err == nil {
+			communityCore, coreHands = &sidecarRemoteForwardingCommunity{backend: backend}, true
+		}
+	}
 	channel, deviceTakes := device.(deviceForwardingCommunityChannel)
 	if !coreHands || !deviceTakes {
 		keep(nil)
