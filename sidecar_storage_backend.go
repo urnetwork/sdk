@@ -513,7 +513,8 @@ func (self *sidecarStorageRemoteBackend) setBackup(ctx context.Context, enabled 
 	return nil, &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedBackupHost}
 }
 
-// See sidecarStorageBackend. The daemon's own prompt checks presence where the log covers the designation.
+// See sidecarStorageBackend. The daemon's own prompt checks presence where the log covers the designation, so the call
+// has a session of its own: the shared one answers the app's other calls while the person is asked.
 func (self *sidecarStorageRemoteBackend) setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error) {
 	params := &sidecarControlStorageDesignateParams{Network: self.network()}
 	if sidecarId != nil {
@@ -523,7 +524,11 @@ func (self *sidecarStorageRemoteBackend) setStoreIndexer(ctx context.Context, si
 		params.Enclave = enclaveId.String()
 	}
 	params.Remove = sidecarId == nil && enclaveId == nil
-	return self.callStatus(ctx, sidecarControlMethodStorageDesignate, params, true)
+	reply := &sidecarControlStorageReply{}
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodStorageDesignate, params, true, reply); err != nil {
+		return nil, err
+	}
+	return reply.answer()
 }
 
 // See sidecarStorageBackend: the daemon's job, asked again until it ends. The daemon opens a path alone.

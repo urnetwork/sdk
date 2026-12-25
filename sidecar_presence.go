@@ -15,7 +15,12 @@
 //	         confirmed, sends the evidence back under that id, and only then does the daemon sign, each statement
 //	         carrying the countersignature. A first answer with no bytes is an act the log does not cover, which the
 //	         second call signs on the person's confirmation alone. An empty signature, or no signer, ends it after the
-//	         first call, so the daemon signs nothing and the act it built lapses
+//	         first call, so the daemon signs nothing and the act it built lapses. Both go on one session of their own
+//	         (sidecarCallsApart): the daemon ends the act with the session that began it, and the app's other calls go on
+//	         on the shared one while the person reaches for the key
+//	bound    an act that may stop for a presence check has the person's time beside a call's (a controller's
+//	         PresenceTimeout): the daemon's own prompt waits Ingest.PresencePromptTimeout, 60 s, and signs after it, so an
+//	         app that gave up at a call's 30 s would tell the person nothing was signed of an act that then is
 //	wire     for a revocation, devices.revoke.begin takes devices.revoke's params ({network, plan_id, revoke_key_ids})
 //	         and answers {act_id, countersigned, refusal}; devices.revoke.finish takes {network, act_id, evidence} and
 //	         answers devices.revoke's reply. CORE-M8-03 serves both (this is the shape the sdk calls); a daemon from
@@ -129,24 +134,28 @@ func sidecarRemotePresenceAct(
 	signer SidecarPresenceSigner,
 	result any,
 ) (refusal *sidecarControlDeviceRefusal, err error) {
-	begin := &sidecarControlPresenceBeginReply{}
-	if err := remote.call(ctx, beginMethod, beginParams, true, begin); err != nil {
-		return nil, err
-	}
-	if begin.Refusal != nil {
-		return begin.Refusal, nil
-	}
-	if begin.ActId == nil {
-		return nil, errSidecarPresenceBeginReply
-	}
-	finish := &sidecarControlPresenceFinishParams{Network: network, ActId: begin.ActId}
-	if 0 < len(begin.Countersigned) {
-		evidence, err := sidecarSignWithPresence(signer, begin.Countersigned)
-		if err != nil {
-			// the daemon signs nothing: the act it built lapses unsent
-			return nil, err
+	err = sidecarCallsApart(ctx, remote, func(call sidecarControlCall) error {
+		begin := &sidecarControlPresenceBeginReply{}
+		if err := call(ctx, beginMethod, beginParams, true, begin); err != nil {
+			return err
 		}
-		finish.Evidence = evidence
-	}
-	return nil, remote.call(ctx, finishMethod, finish, true, result)
+		if begin.Refusal != nil {
+			refusal = begin.Refusal
+			return nil
+		}
+		if begin.ActId == nil {
+			return errSidecarPresenceBeginReply
+		}
+		finish := &sidecarControlPresenceFinishParams{Network: network, ActId: begin.ActId}
+		if 0 < len(begin.Countersigned) {
+			evidence, err := sidecarSignWithPresence(signer, begin.Countersigned)
+			if err != nil {
+				// the daemon signs nothing: the act it built lapses unsent
+				return err
+			}
+			finish.Evidence = evidence
+		}
+		return call(ctx, finishMethod, finish, true, result)
+	})
+	return refusal, err
 }

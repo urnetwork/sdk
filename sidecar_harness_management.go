@@ -596,12 +596,21 @@ func (self *SidecarHarness) managedEvent(event *sidecar.HarnessEvent) {
 
 // The local transport labels attachment state. A peer cannot supply it.
 func (self *SidecarHarness) managedStatus(view *sidecarManagedHarness, status string) {
+	self.managedStatusOver(view, status, false)
+}
+
+// As managedStatus. gap says that the host no longer has all that its agents did while the link was down, so what is
+// drawn of them is not all of it.
+func (self *SidecarHarness) managedStatusOver(view *sidecarManagedHarness, status string, gap bool) {
 	mode := "manage"
 	if view.session != "" {
 		mode = "session"
 	}
 	event := sidecar.NewHarnessAttachStatusEvent(status, view.name, mode)
 	event.Agent, event.Enclave = view.agent, view.name
+	if gap {
+		event.SetField("gap", true)
+	}
 	self.managedEvent(event)
 }
 
@@ -630,8 +639,11 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 				state.lock.Unlock()
 				self.managedStatus(view, "reconnecting")
 			} else {
-				self.managedStatus(view, "attached")
+				self.managedStatusOver(view, "attached", response.Gap)
 			}
+		} else if response.Gap {
+			// an act of the person's dialed the host before this reader found the link down
+			self.managedStatusOver(view, "attached", true)
 		}
 		for _, raw := range response.Events {
 			var event sidecar.HarnessEvent
