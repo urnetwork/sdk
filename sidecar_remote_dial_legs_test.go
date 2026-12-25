@@ -1,3 +1,5 @@
+//go:build !ios_extension && !ios && !android && !js
+
 // Which remote dial each slice gomobile binds selects (§18.10's tags; owner decisions 493, 554). The macOS slices are
 // desktops, and gomobile runs each of them in two configurations, failing the bind if either fails: its binding step
 // type-checks with GOOS=ios and the macos tag, and the archive the slice links compiles with GOOS=darwin and the
