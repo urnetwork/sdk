@@ -11,8 +11,7 @@ package sdk
 //
 // The app signs in with the token through POST /auth/login (auth_jwt_type
 // AuthJwtTypeMicrosoft) or adds it through POST /auth/add-auth. The apps show
-// the button on every build that can run the flow (the static stack,
-// sso_sign_in_methods.go).
+// the button on every build that can run the flow (sso_sign_in_methods.go).
 
 import (
 	"fmt"

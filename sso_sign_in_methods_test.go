@@ -1,6 +1,6 @@
 // The single sign-on stack (sso_sign_in_methods.go): the providers in one
-// order, static, every provider the build can run, and the api's list for a
-// later use. On 2026-12-06 the apps showed Microsoft while the api had no
+// order, every provider the build can run without an answer of the api, and
+// the api's list. On 2026-12-06 the apps showed Microsoft while the api had no
 // Microsoft client; with the api's list the button stays hidden until the api
 // lists Microsoft.
 package sdk
@@ -43,10 +43,9 @@ func TestSignInMethodsOfAnApiWithoutTheRouteAreGoogleAndApple(t *testing.T) {
 	}
 }
 
-// The stack is static (owner, 2026-12-07): with no api list it is every
-// provider the build can run, in the stack's order. The default before was
-// Google and Apple, which kept Microsoft and X off every app that did not
-// read the api's list.
+// With no api list the stack is every provider the build can run, in the
+// stack's order. The default before was Google and Apple, which kept Microsoft
+// and X off every app that did not read the api's list.
 func TestSignInStackWithoutAnApiListIsEveryBuildProvider(t *testing.T) {
 	if got := signInTestValues(DefaultSignInMethods()); !slices.Equal(got, []string{"google", "apple", "microsoft", "x"}) {
 		t.Fatalf("default = %v, want [google apple microsoft x]", got)
@@ -63,10 +62,11 @@ func TestSignInStackWithoutAnApiListIsEveryBuildProvider(t *testing.T) {
 	}
 }
 
-// Nothing in the sdk reads the api's list by itself: only GetSignInMethods
-// asks the route, and nothing calls it, so no startup and no screen pings the
-// api for the stack.
-func TestNothingReadsTheSignInMethodsRoute(t *testing.T) {
+// Only a sign-in surface reads the api's list: GetSignInMethods asks the
+// route, and in the sdk only the surface's controller takes it, once it starts
+// (SignInMethodsViewController.Start). So the start of an app that is signed in
+// asks the api nothing for the stack (owner, 2026-12-07).
+func TestOnlyASignInSurfaceReadsTheSignInMethodsRoute(t *testing.T) {
 	sources, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -83,8 +83,11 @@ func TestNothingReadsTheSignInMethodsRoute(t *testing.T) {
 		if source != "sso_sign_in_methods.go" && strings.Contains(text, `/auth/sign-in-methods"`) {
 			t.Errorf("%s asks the sign-in methods route", source)
 		}
-		if strings.Contains(text, ".GetSignInMethods(") {
+		if source != "sign_in_methods_view_controller.go" && strings.Contains(text, ".GetSignInMethods") {
 			t.Errorf("%s reads the api's sign-in methods", source)
+		}
+		if source != "sign_in_methods_view_controller.go" && strings.Contains(text, "OpenSignInMethodsViewController(") {
+			t.Errorf("%s opens a sign-in surface's controller", source)
 		}
 	}
 }

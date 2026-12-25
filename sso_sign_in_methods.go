@@ -4,20 +4,23 @@ package sdk
 // method" sheet: the providers in one order, Google, Apple, Microsoft, X, as
 // buttons of one look, each shown when the build can run its flow.
 //
-// The stack is static (owner, 2026-12-07: assume Microsoft and X are there on
-// the next app release; the apps can't ping the api when they open). An app
-// asks SignInStack with no api list, which is every provider its build can
-// run, in the stack's order (DefaultSignInMethods). Nothing in the sdk reads
-// the api's list by itself, at startup or when a screen opens.
+// The stack follows the server (owner, 2026-12-25: "Yes, all apps follow the
+// server"), so that a provider with a security problem can be switched off for
+// everyone at once. The sign-in screens draw SignInMethodsViewController
+// (sign_in_methods_view_controller.go), which shows the buttons at once and asks
+// in the background, and only while the screen shows: an app that is signed in
+// still asks the api nothing (owner, 2026-12-07). Its "Add sign-in method" sheet
+// draws SignInStack with no api list, and shows the api's refusal.
 //
-// The api's list stays for a later use (GetSignInMethods, server GET
-// /auth/sign-in-methods): the api lists a provider once its server
-// configuration is complete, and SignInStack with that list keeps a provider
-// the api cannot complete off the stack, as on 2026-12-06, when the apps
-// showed Sign in with Microsoft while Main had no Microsoft client and every
-// attempt ended in not_configured. An api without the route (before
-// 2026-12-06) answers 404: it completes Google and Apple only, so that is its
-// list.
+// The api's list (GetSignInMethods, server GET /auth/sign-in-methods) has a
+// provider once its server configuration is complete, and names one that is
+// switched off apart (SignInMethodsResult.Off). SignInStack with that list
+// keeps a provider the api cannot complete off the stack, as on 2026-12-06,
+// when the apps showed Sign in with Microsoft while Main had no Microsoft
+// client and every attempt ended in not_configured. An api without the route
+// (before 2026-12-06) answers 404: it completes Google and Apple only, so that
+// is its list. Without an answer the stack is every provider the build can run
+// (DefaultSignInMethods).
 
 import (
 	"errors"
@@ -44,8 +47,8 @@ var signInMethodOrder = []string{
 	SignInMethodX,
 }
 
-// The providers of the static stack: every one, in the stack's order. An app
-// shows those of them its build can run (SignInStack with no api list).
+// The providers without an answer of the api: every one, in the stack's order.
+// An app shows those of them its build can run (SignInStack with no api list).
 func DefaultSignInMethods() *StringList {
 	methods := NewStringList()
 	methods.addAll(signInMethodOrder...)
@@ -62,13 +65,17 @@ func signInMethodsWithoutTheRoute() *StringList {
 type SignInMethodsResult struct {
 	// in the stack's order, only the providers this sdk knows
 	Methods *StringList `json:"methods"`
+	// the providers the api switched off for now, as Methods; none of them is
+	// in Methods
+	Off *StringList `json:"off,omitempty"`
 }
 
 type GetSignInMethodsCallback connect.ApiCallback[*SignInMethodsResult]
 
-// The providers the api completes, in the stack's order, for a later use: no
-// app reads it today (see the file comment). An api without the route answers
-// with Google and Apple; any other failure is the callback's error.
+// The providers the api completes, in the stack's order, and those it switched
+// off. SignInMethodsViewController asks it for the apps. An api without the
+// route answers with Google and Apple; any other failure is the callback's
+// error.
 func (self *Api) GetSignInMethods(callback GetSignInMethodsCallback) {
 	go connect.HandleError(func() {
 		connect.HttpGetWithRawFunction(
@@ -104,8 +111,13 @@ func signInMethodsAnswer(result *SignInMethodsResult, err error) (*SignInMethods
 	if result.Methods != nil {
 		apiMethods = result.Methods.getAll()
 	}
+	var apiOff []string
+	if result.Off != nil {
+		apiOff = result.Off.getAll()
+	}
 	return &SignInMethodsResult{
 		Methods: orderedSignInMethods(apiMethods, nil),
+		Off:     orderedSignInMethods(apiOff, nil),
 	}, nil
 }
 
