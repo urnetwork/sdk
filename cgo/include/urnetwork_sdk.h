@@ -4533,6 +4533,7 @@ char* urnet_sidecar_mail_inbox_flag(uint64_t self, const char* request_json, cha
 char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
 char* urnet_sidecar_mail_inbox_report_spam(uint64_t self, const char* message_id, bool notice_seen, char** out_error);
+char* urnet_sidecar_mail_inbox_save_attachment(uint64_t self, const char* message_id, int64_t index, const char* directory, char** out_error);
 char* urnet_sidecar_mail_inbox_search(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_sends(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_set_spam_report_settings(uint64_t self, const char* request_json, char** out_error);
