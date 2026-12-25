@@ -108,6 +108,8 @@ type SidecarAttachedRun struct {
 	Model     string `json:"model"`
 	ModelName string `json:"model_name"`
 	Effort    string `json:"effort"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 	// what was asked, in the sender's words
 	Task       string `json:"task"`
 	SentMillis int64  `json:"sent_millis"`
@@ -230,6 +232,7 @@ type sidecarAttachedRunRead struct {
 	project string
 	harness string
 	model   string
+	tierId  string
 	effort  string
 	task    string
 	// a SidecarAttached* state
@@ -331,6 +334,7 @@ func (self *sidecarAttachedRunRead) shown(mark *sidecarAttachedMark, nowMillis i
 		Harness:      self.harness,
 		Model:        self.model,
 		ModelName:    sidecarModelShownName(nil, self.model),
+		TierId:       self.tierId,
 		Effort:       self.effort,
 		Task:         self.task,
 		SentMillis:   self.sentMillis,
@@ -424,10 +428,17 @@ type sidecarAttachedNotice struct {
 	text     string
 	// not a part of what was shown
 	acknowledged bool
+	// it asks nothing itself: the send waits for the page of the privacy tiers
+	onPage bool
+}
+
+// Whether a send to it needs no yes to this text.
+func (self *sidecarAttachedNotice) isSettled() bool {
+	return self.acknowledged || self.onPage
 }
 
 func (self sidecarAttachedNotice) sameText(other sidecarAttachedNotice) bool {
-	self.acknowledged = other.acknowledged
+	self.acknowledged, self.onPage = other.acknowledged, other.onPage
 	return self == other
 }
 
@@ -441,6 +452,8 @@ type sidecarAttachedOffer struct {
 	project  string
 	binary   string
 	harness  string
+	// its privacy tier, "" where nothing says one
+	tierId string
 	// the model's id, "harness/<binary>/<model>", and the company's name for it
 	model      string
 	modelName  string
@@ -450,6 +463,8 @@ type sidecarAttachedOffer struct {
 	whenBusy   string
 	busy       bool
 	closed     bool
+	// when its device last told of it
+	updatedMillis int64
 	// nil where there is no current one, and then nothing is sent
 	notice *sidecarAttachedNotice
 }
@@ -476,6 +491,8 @@ type SidecarAttachedSession struct {
 	Project string `json:"project"`
 	Session string `json:"session"`
 	Harness string `json:"harness"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 	// the company's name for it, what a person reads for it, and the effort the run will have
 	Model     string `json:"model"`
 	ModelName string `json:"model_name"`
@@ -538,7 +555,7 @@ func (self *sidecarAttachedSession) at(effort string) *sidecarAttachedOffer {
 
 // Whether what the person was shown of this offer is what other is, whatever its session does now.
 func (self *sidecarAttachedOffer) showsAs(other *sidecarAttachedOffer) bool {
-	return self.deviceId == other.deviceId && self.device == other.device && self.session == other.session && self.project == other.project &&
+	return self.tierId == other.tierId && self.deviceId == other.deviceId && self.device == other.device && self.session == other.session && self.project == other.project &&
 		self.binary == other.binary && self.harness == other.harness && self.model == other.model && self.modelName == other.modelName &&
 		self.effort == other.effort && self.permission == other.permission && self.path == other.path &&
 		self.notice != nil && other.notice != nil && self.notice.sameText(*other.notice)
@@ -556,6 +573,7 @@ func (self *sidecarAttachedOffer) shown(sessionKey string) *SidecarAttachedSessi
 		Project:    self.project,
 		Session:    self.session,
 		Harness:    self.harness,
+		TierId:     self.tierId,
 		Model:      self.modelName,
 		ModelName:  sidecarModelShownName(nil, self.modelName),
 		Effort:     self.effort,

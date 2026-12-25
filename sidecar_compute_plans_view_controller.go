@@ -85,6 +85,7 @@ func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
 type sidecarComputePlansSource interface {
 	sidecarViewMember
 	sidecarComputeEnclaveSource
+	sidecarModelTiersNeed
 	tiers(ctx context.Context) (*sidecarComputeCatalog, error)
 	balance(ctx context.Context) (*sidecarComputeAmounts, error)
 	// Which sheet the action needs. From memory. asked is whether the person
@@ -353,6 +354,7 @@ type SidecarComputePlansViewController struct {
 	enclavesAnsweredAt time.Time
 	launchAsks         sidecarViewAsks
 	launchSends        sidecarViewSends
+	launchTierWaits    sidecarViewAsks
 	// the terms in review, which are started exactly as they came
 	plan *sidecarComputeLaunchPlan
 }
@@ -426,6 +428,7 @@ func (self *SidecarComputePlansViewController) start() {
 	))
 	self.waitExpire()
 	self.waitAgain()
+	self.waitLaunchTiers()
 	state := self.current()
 	enclave := sidecarComputeRoleOf(state.sheet) != ""
 	switch {
@@ -438,11 +441,14 @@ func (self *SidecarComputePlansViewController) start() {
 		self.refresh(false)
 	}
 	self.resume()
+	// a store's sheet over the app stops the screen, and its proof can come before
+	// the next start
+	for proofId, proof := range self.proofs {
+		self.report(proofId, proof)
+	}
 }
 
 func (self *SidecarComputePlansViewController) stop() {
-	// the app hands every proof over again at the next start
-	clear(self.proofs)
 	self.refreshAgain = false
 	// a read of the store answered to a screen that is gone is not used
 	self.store = nil
@@ -1293,8 +1299,6 @@ func (self *SidecarComputePlansViewController) Proceed(offerId string) {
 		switch button.act {
 		case SidecarComputeActReview:
 			self.reviewLaunch()
-		case SidecarComputeActAcknowledge:
-			self.markDisclosure(state.launch.disclosure, true)
 		case SidecarComputeActStart:
 			self.startEnclave()
 		case SidecarComputeActRetry:
@@ -1405,7 +1409,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 	if act != SidecarComputeActPlan {
 		creditRange := self.creditRange(self.method)
 		switch {
-		case !self.catalog.salesOpen:
+		case !self.catalog.creditsOpen():
 			return off(act, SidecarComputeReasonSalesClosed)
 		case !creditRange.contains(self.credits):
 			return off(act, SidecarComputeReasonNoCredits)
@@ -1613,7 +1617,7 @@ func (self *sidecarComputePlansState) offers(purchase *sidecarComputePurchase) s
 	switch {
 	case !self.catalog.mayBuy:
 		return SidecarComputeErrorMayNotBuy
-	case !self.catalog.salesOpen:
+	case !self.catalog.creditsOpen():
 		return SidecarComputeErrorSalesClosed
 	case !self.catalog.creditRange(self.build, purchase.method).contains(purchase.credits),
 		self.catalog.creditsOfferId(purchase.credits, purchase.method) != purchase.offerId:
@@ -1976,6 +1980,8 @@ func sidecarComputeReasonError(reason string) string {
 		return SidecarComputeErrorMayNotBuy
 	case SidecarComputeReasonSalesClosed:
 		return SidecarComputeErrorSalesClosed
+	case SidecarComputeReasonOwnStorage:
+		return SidecarComputeErrorOwnStorage
 	case SidecarComputeReasonCurrentPlan:
 		return SidecarComputeErrorCurrentPlan
 	case SidecarComputeReasonStoreMissing:

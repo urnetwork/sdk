@@ -59,6 +59,12 @@ type SidecarTemplateForm struct {
 	When *SidecarProgramScheduleForm `json:"when"`
 	// the model that drafts, "" for none; only where Template.CanDraft
 	DraftModel string `json:"draft_model"`
+	// It writes a first skill for Library, as it was typed, instead of measuring what
+	// the repository has; only where Template.CanTeach. DraftModel writes the skill,
+	// so it can't be "" then: NeedsDraftModel while it is
+	Teach           bool   `json:"teach"`
+	Library         string `json:"library"`
+	NeedsDraftModel bool   `json:"needs_draft_model"`
 	// the form has all a plan needs. WhenProblem is a SidecarSchedule* value
 	Whole       bool   `json:"whole"`
 	WhenProblem string `json:"when_problem"`
@@ -116,6 +122,9 @@ type sidecarTemplateDraft struct {
 	hasTrigger bool
 	zone       string
 	draftModel string
+	// the library it teaches, "" until one is typed
+	teach   bool
+	library string
 	// who reviews its agents' work, with the quote it was accepted by; "" for the
 	// one it has, or auto
 	reviewerModel string
@@ -297,6 +306,8 @@ func (self *SidecarTemplatesViewController) setTemplates(state *sidecarTemplates
 		self.draft = newSidecarTemplateDraft(sidecarTemplateOf(answer.templates, self.offer))
 		self.draft.repository = self.offer.repository
 		self.draft.draftModel = self.offer.draftModel
+		self.draft.library = self.offer.library
+		self.draft.teach = self.offer.library != ""
 		state.form = self.form()
 		if self.kind == SidecarTemplateUpdate {
 			// an update has nothing to fill in first
@@ -317,6 +328,7 @@ func (self *SidecarTemplatesViewController) form() *SidecarTemplateForm {
 	form := &SidecarTemplateForm{
 		Template: self.draft.template, Change: self.kind, ProgramId: self.programId,
 		Repository: self.draft.repository, When: self.draft.trigger.shown(self.draft.zone), DraftModel: self.draft.draftModel,
+		Teach: self.draft.teach, Library: self.draft.library, NeedsDraftModel: self.draft.teach && self.draft.draftModel == "",
 	}
 	if self.offer != nil {
 		form.ProgramName = self.offer.programName
@@ -324,7 +336,8 @@ func (self *SidecarTemplatesViewController) form() *SidecarTemplateForm {
 	if self.draft.hasTrigger {
 		_, form.WhenProblem = self.draft.trigger.text()
 	}
-	form.Whole = form.WhenProblem == "" && sidecarRepositoryPathFits(strings.TrimSpace(self.draft.repository))
+	form.Whole = form.WhenProblem == "" && sidecarRepositoryPathFits(strings.TrimSpace(self.draft.repository)) &&
+		(!form.Teach || !form.NeedsDraftModel && sidecarLibraryFits(strings.TrimSpace(form.Library)))
 	return form
 }
 
@@ -386,6 +399,25 @@ func (self *SidecarTemplatesViewController) SetRepository(repository string) {
 	})
 }
 
+// Whether it writes a first skill for a library, or measures the rules and skills
+// that the repository has. That of an update is the program's own.
+func (self *SidecarTemplatesViewController) SetTeach(on bool) {
+	self.edit(func(draft *sidecarTemplateDraft) {
+		if self.offer == nil {
+			draft.teach = on && draft.template.CanTeach
+		}
+	})
+}
+
+// The library, command or internal tool as it is typed.
+func (self *SidecarTemplatesViewController) SetLibrary(library string) {
+	self.edit(func(draft *sidecarTemplateDraft) {
+		if self.offer == nil && draft.template.CanTeach {
+			draft.library = library
+		}
+	})
+}
+
 // The controls of the time, as those of a schedule (SidecarProgramScheduleForm).
 // Until one is used it runs at the release's time, or the one it has.
 
@@ -420,11 +452,11 @@ func (self *SidecarTemplatesViewController) SetZone(zone string) {
 
 // Chooses the model that drafts beside the agents, "" for none, from the form or
 // from the plan of version. The plan is made again: the model is another
-// recipient, at another price.
+// recipient, at another price. A library can't be taught with none.
 func (self *SidecarTemplatesViewController) SetDraftModel(reviewVersion int64, model string) {
 	self.choose(reviewVersion, func(draft *sidecarTemplateDraft) bool {
 		draft.draftModel = model
-		return draft.template.CanDraft && (model == "" || sidecarModelNameFits(model))
+		return draft.template.CanDraft && (model == "" && !draft.teach || sidecarModelNameFits(model))
 	})
 }
 
@@ -488,6 +520,9 @@ func (self *SidecarTemplatesViewController) request() sidecarJsonObject {
 		return request
 	}
 	request.setText("repository", strings.TrimSpace(draft.repository))
+	if self.offer == nil && draft.teach {
+		request.setText("library", strings.TrimSpace(draft.library))
+	}
 	if self.kind == SidecarTemplateUpdate {
 		request.setValue("update", true)
 	}

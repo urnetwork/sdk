@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -90,7 +91,7 @@ func TestSidecarTeamRemoteAccessMethods(t *testing.T) {
 	// a daemon from before them has no page to show
 	daemon.replies = map[string]any{}
 	_, err = core.teamAccess(context.Background())
-	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewNotBuilt {
+	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewUpdateRequired {
 		t.Errorf("an older daemon: %v is %q", err, refusal.code)
 	}
 }
@@ -122,6 +123,39 @@ func TestSidecarTeamAccessTakesNoUnknownAnswer(t *testing.T) {
 		remote := sidecarTeamAccessError(&sidecarControlError{Message: "team.access: " + err.Error()})
 		if code := sidecarTeamErrorOf(refused).code; code != want || want != SidecarTeamErrorFailed && sidecarTeamErrorOf(remote).code != want {
 			t.Errorf("%v is %q here and %q from a daemon, want %q", err, code, sidecarTeamErrorOf(remote).code, want)
+		}
+	}
+}
+
+// A save of the rules that nobody answered may have been made. One that was refused, or that no daemon was there to take,
+// was not, and a plan saves nothing.
+func TestSidecarTeamRulesSaveWithoutAnAnswerIsUnknown(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	core := &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
+	for _, each := range []struct {
+		err  error
+		want string
+	}{
+		{err: context.DeadlineExceeded, want: SidecarTeamErrorUnknown},
+		{err: errSidecarRemoteOffline, want: SidecarTeamErrorUnknown},
+		{err: errSidecarRemoteClosed, want: SidecarTeamErrorUnknown},
+		{err: &sidecarControlError{Message: "team.rules.save: " + context.DeadlineExceeded.Error()}, want: SidecarTeamErrorUnknown},
+		{err: errSidecarRemoteNotSent, want: SidecarTeamErrorFailed},
+		{err: sidecar.ErrAclSaveStale, want: SidecarTeamErrorChanged},
+	} {
+		core.err = fmt.Errorf("save: %w", each.err)
+		for name, err := range map[string]error{
+			"the rules": source.saveRules(t.Context(), nil, nil, "ab"), "the switch": source.saveOwnSessions(t.Context(), true, "ab"),
+		} {
+			if code := sidecarTeamErrorOf(err).code; err == nil || code != each.want {
+				t.Errorf("%s: %v is %q, want %q", name, each.err, code, each.want)
+			}
+		}
+		if _, err := source.planRules(t.Context(), nil, nil); err == nil || sidecarTeamErrorOf(err).code == SidecarTeamErrorUnknown {
+			t.Errorf("a plan: %v is %v", each.err, err)
 		}
 	}
 }
@@ -170,7 +204,19 @@ type testTeamAccessCore struct {
 	access *sidecar.TeamAccess
 	answer *sidecar.TeamAccessAnswer
 	plan   *sidecarControlTeamSessionsPlanReply
-	err    error
+	// what a plan of edits answers
+	rulesPlan *sidecar.AclPolicyEditPlan
+	// what a plan of turning own roles on answers
+	rolesOnPlan *sidecar.SidecarRolesOnPlan
+	err         error
+}
+
+func (self *testTeamAccessCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	return self.rolesOnPlan, self.err
+}
+
+func (self *testTeamAccessCore) turnRolesOn(ctx context.Context, digest string) error {
+	return self.err
 }
 
 func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
@@ -178,6 +224,14 @@ func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*
 }
 
 func (self *testTeamAccessCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	return self.err
+}
+
+func (self *testTeamAccessCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
+	return self.rulesPlan, self.err
+}
+
+func (self *testTeamAccessCore) saveRules(ctx context.Context, editing *sidecar.AclPolicyEditing, digest string) error {
 	return self.err
 }
 
@@ -230,12 +284,14 @@ func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
 	signerId, memberId := sidecar.Id{4}, sidecar.Id{5}
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
 		sidecarControlMethodTeamSessionsPlan: &sidecar.DaemonTeamSessionsPlanReply{From: SidecarTeamOwnSessionsOff, To: SidecarTeamOwnSessionsOn,
-			Added: []string{"a rule"}, Digest: "ab", LeftOut: []*sidecar.ConfigLeftOutRecord{{Record: "service_settings", SignerId: signerId, MemberId: &memberId}}},
+			Added: []string{"a rule"}, Digest: "ab", LeftOut: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordServices, SignerId: signerId, MemberId: &memberId}},
+			Pending: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordPolicy, SignerId: signerId, MemberId: &memberId}}},
 		sidecarControlMethodTeamSessionsSave: &sidecar.DaemonTeamSessionsSaveReply{N: 7},
 	}}
 	core := &sidecarTeamRemoteCore{remote: daemon}
 	plan, err := core.planOwnSessions(context.Background(), true)
-	if err != nil || plan.Digest != "ab" || len(plan.Added) != 1 || plan.LeftOut[0].SignerId != signerId {
+	if err != nil || plan.Digest != "ab" || len(plan.Added) != 1 || plan.LeftOut[0].SignerId != signerId ||
+		len(plan.Pending) != 1 || plan.Pending[0].Record != SidecarTeamRecordPolicy {
 		t.Fatalf("the plan is %+v, %v", plan, err)
 	}
 	if err := core.saveOwnSessions(context.Background(), true, "ab"); err != nil {
@@ -269,4 +325,82 @@ func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
 	connect.AssertEqual(t,
 		[]string{SidecarTeamOwnSessionsOn, SidecarTeamOwnSessionsSome, SidecarTeamOwnSessionsOff, SidecarTeamOwnSessionsEnclavesOff},
 		[]string{sidecar.AclAttachOn, sidecar.AclAttachSome, sidecar.AclAttachOff, sidecar.AclAttachEnclavesOff})
+	connect.AssertEqual(t,
+		[]string{SidecarTeamRecordServices, SidecarTeamRecordVersions, SidecarTeamRecordPolicy, SidecarTeamRecordBridge},
+		[]string{sidecar.ConfigHeadServiceSettingsPath, sidecar.ConfigHeadVersioningRulesPath, sidecar.ConfigHeadPolicyPath, sidecar.ConfigHeadBridgeBlockPath})
+}
+
+// A plan says what the policy has afterwards of each rule that the edits write, without the comments that the core shows
+// around it.
+func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
+	edits := []*sidecarTeamRulesEdit{
+		{serial: 7, act: sidecarTeamRulesEditSet, kind: SidecarTeamAccessRuleGrant, at: sidecarTeamRuleAt{text: "{ old }"}},
+		{serial: 8, act: sidecarTeamRulesEditAdd, kind: SidecarTeamAccessRuleGrant},
+		{serial: 9, act: sidecarTeamRulesEditRemove, kind: SidecarTeamAccessRuleGrant, at: sidecarTeamRuleAt{text: "{ gone }"}},
+	}
+	plan := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{Changes: []*sidecar.AclPolicyEditChange{
+		{Act: sidecar.AclPolicyEditRuleSet, Edit: 0, Before: "// above\n{ old } // beside", After: "// above\n{ set } // beside"},
+		{Act: sidecar.AclPolicyEditRuleAdd, Edit: 1, After: "{ added }"},
+		{Act: sidecar.AclPolicyEditRuleRemove, Edit: 2, Before: "{ gone }"},
+		// what a person who left was taken out of
+		{Act: sidecar.AclPolicyEditRuleSet, Edit: 3, Before: "{ theirs }", After: "{ }"},
+	}, Pending: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordBridge, SignerId: sidecar.Id{4}}}}, edits)
+	connect.AssertEqual(t, plan.texts, map[int64]string{7: "{ set }", 8: "{ added }"})
+	// what others changed and the save puts in force too
+	connect.AssertEqual(t, plan.pending, []sidecarTeamLeftOut{{record: SidecarTeamRecordBridge, deviceId: sidecar.Id{4}.String()}})
+}
+
+// A Team of more people than the server lists at once is read to its last page, once each: the pages name everybody that
+// a rule or a role can be given to. A page that can't be read leaves those after it unnamed, and the rest stands.
+func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	person := func(memberId string, name string) string {
+		return `{"member_id":"` + memberId + `","email":"` + name + `@team-test.example","role":"member"}`
+	}
+	page := func(more string, people ...string) string {
+		return `{"members":[` + strings.Join(people, ",") + `],"more":` + more + `}`
+	}
+	ids := []string{}
+	for i := range byte(4) {
+		ids = append(ids, connect.Id{0xf0 + i}.String())
+	}
+	server.set("GET /network/members", 0, page("true", person(teamTestMemberId, "sam"), person(ids[0], "one")))
+	server.set("GET /network/members?after="+ids[0], 0, page("true", person(ids[1], "two"), person(ids[2], "three")))
+	server.set("GET /network/members?after="+ids[2], 0, page("false", person(ids[3], "four")))
+	core := &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	core.access = &sidecar.TeamAccess{HasDocument: true}
+	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
+	teamTestRead(t, team)
+	server.take()
+
+	named := func(when string, reads int, names ...string) {
+		t.Helper()
+		access, err := source.access(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, name := range names {
+			want := ""
+			if name != "" {
+				want = name + "@team-test.example"
+			}
+			if access.emails[ids[i]] != want {
+				t.Errorf("%s: person %d is %q, want %q", when, i, access.emails[ids[i]], want)
+			}
+		}
+		asked := []string{}
+		for _, request := range server.take() {
+			if request.path == "/network/members" {
+				asked = append(asked, request.rawQuery)
+			}
+		}
+		if len(asked) != reads {
+			t.Errorf("%s: read the pages %q, want %d", when, asked, reads)
+		}
+	}
+	named("every page", 2, "one", "two", "three", "four")
+	server.set("GET /network/members?after="+ids[2], http.StatusInternalServerError, "")
+	named("without the last page", 2, "one", "two", "three", "")
 }

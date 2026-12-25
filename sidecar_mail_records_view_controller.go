@@ -61,6 +61,8 @@ const (
 const (
 	SidecarMailRecordsActNone   = ""
 	SidecarMailRecordsActTurnOn = "turn_on"
+	// for the whole network (TurnOffMail)
+	SidecarMailRecordsActTurnOff = "turn_off"
 	// turning it on in the place of what another device left (StartAgain)
 	SidecarMailRecordsActStartAgain = "start_again"
 	SidecarMailRecordsActHereOff    = "turn_off_here"
@@ -231,18 +233,18 @@ type SidecarMailDomainPage struct {
 	CanFix bool `json:"can_fix"`
 	// the person may set up and change its mail
 	CanChange bool `json:"can_change"`
-	// they may in the app: a browser only shows a custom domain's mail
-	InApp bool `json:"in_app"`
 
-	RecordList     *SidecarListWindow        `json:"record_list"`
-	Records        *SidecarMailDnsRecordList `json:"records"`
-	CanSearch      bool                      `json:"can_search"`
-	Query          string                    `json:"query"`
-	Events         *SidecarMailDnsEventList  `json:"events"`
-	NeedsSetUp     bool                      `json:"needs_set_up"`
-	CanAddDelivery bool                      `json:"can_add_delivery"`
-	Host           *SidecarMailHost          `json:"host"`
-	Policy         *SidecarMailPolicy        `json:"policy"`
+	RecordList *SidecarListWindow        `json:"record_list"`
+	Records    *SidecarMailDnsRecordList `json:"records"`
+	CanSearch  bool                      `json:"can_search"`
+	Query      string                    `json:"query"`
+	Events     *SidecarMailDnsEventList  `json:"events"`
+	// SetUpDomain and AddDelivery are offered. A domain that doesn't point its mail at
+	// URnetwork yet has neither before Host is allowed
+	NeedsSetUp     bool               `json:"needs_set_up"`
+	CanAddDelivery bool               `json:"can_add_delivery"`
+	Host           *SidecarMailHost   `json:"host"`
+	Policy         *SidecarMailPolicy `json:"policy"`
 	// the step up that is suggested, by itself once there is one; nil for none, and
 	// after CloseStep until the page is shown again
 	Step            *SidecarMailPolicyStep `json:"step"`
@@ -271,6 +273,16 @@ type SidecarMailRecordsSnapshot struct {
 	MailState string `json:"mail_state"`
 	// the person may turn it on, once they confirm what it does
 	CanTurnOn bool `json:"can_turn_on"`
+	// MailState is off because an Owner or Admin turned mail off for the whole
+	// network, which everybody in it is told. CanTurnOn is then theirs alone, by
+	// their own sign-in: TurnOnMail, or on ur.io's page NetworkMail's TurnOn
+	TurnedOff bool `json:"turned_off"`
+	// the person may turn it off for the whole network, once they confirm what it
+	// does: TurnOffMail, or on ur.io's page NetworkMail's TurnOff
+	CanTurnOff bool `json:"can_turn_off"`
+	// the network's own domains, whose MX records are in the person's DNS: what
+	// they read before they turn mail off, and on again
+	OwnDomains *StringList `json:"own_domains"`
 	// nil for nothing. While there is something CanTurnOn and CanTurnOnHere are
 	// false
 	Unfinished *SidecarMailUnfinished `json:"unfinished"`
@@ -281,6 +293,9 @@ type SidecarMailRecordsSnapshot struct {
 	CanTurnOffHere bool   `json:"can_turn_off_here"`
 	CanTurnOnHere  bool   `json:"can_turn_on_here"`
 	Others         string `json:"others"`
+	// mail was just allowed here, and comes in from then on, in unix milliseconds:
+	// until then senders try again. 0 for nothing to wait for
+	StartsAtMillis int64 `json:"starts_at_millis"`
 	// what receives the mail: a SidecarMailIndexer* value, and the device that does
 	// on Community, nil for none that is named
 	Indexer  string               `json:"indexer"`
@@ -339,6 +354,9 @@ type sidecarMailRecordsSource interface {
 	// over is the id of what another device left, where the person said to start
 	// again, "" for nothing.
 	turnOnNetworkMail(ctx context.Context, over string) error
+	// Turns mail off for the whole network, or on again after that, by the
+	// person's own sign-in.
+	switchNetworkMail(ctx context.Context, on bool) error
 	// Turns mail off on this device alone.
 	turnOffMailHere(ctx context.Context) error
 	// A SidecarMailOthers* value
@@ -416,13 +434,17 @@ type sidecarMailRecordsState struct {
 	read    sidecarRead
 	records *sidecarDeskRecords
 	mail    string
+	// see SidecarMailRecordsSnapshot.TurnedOff
+	turnedOff bool
 	// what another device left of turning it on, nil for nothing
 	unfinished *sidecarDeskMailUnfinished
 	here       string
-	others     string
-	indexer    string
-	book       *sidecarDeskBook
-	checking   bool
+	// when mail comes in here, 0 for nothing to wait for
+	startsAtMillis int64
+	others         string
+	indexer        string
+	book           *sidecarDeskBook
+	checking       bool
 
 	domains     sidecarWindow[SidecarMailDomainRow]
 	domainQuery string
@@ -538,6 +560,9 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 		MailState:   now.mail,
 		Indexer:     now.indexer,
 		CanTurnOn:   now.canTurnOn(),
+		TurnedOff:   now.turnedOff,
+		CanTurnOff:  now.canTurnOff(),
+		OwnDomains:  NewStringList(),
 		HereState:   now.here,
 		Others:      now.others,
 		Checking:    now.checking,
@@ -551,12 +576,20 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 	if left := now.unfinished; left != nil {
 		snapshot.Unfinished = &SidecarMailUnfinished{Id: left.id, Device: sidecarMailLine(left.device), CanStartAgain: left.mayReplace && !now.task.running()}
 	}
+	if now.here == SidecarMailHereOn {
+		snapshot.StartsAtMillis = now.startsAtMillis
+	}
 	snapshot.CanTurnOffHere = now.here == SidecarMailHereOn && !now.task.running()
 	snapshot.CanTurnOnHere = now.canTurnOnHere()
 	if now.book != nil {
 		snapshot.Receiver = now.book.place.receiverOf(snapshot.Read)
 	}
 	if now.records != nil {
+		for _, domain := range now.records.domains {
+			if domain.kind == "custom" && domain.departedMillis == 0 {
+				snapshot.OwnDomains.Add(domain.domain)
+			}
+		}
 		shown := now.records.shown(now.mail)
 		count := len(shown)
 		snapshot.Grouped = self.settings.MediumCount <= count
@@ -597,13 +630,14 @@ func (self *sidecarMailRecordsState) admin() bool {
 	return self.book.changesMail()
 }
 
-// The person changes a custom domain's mail, on this device.
-func (self *sidecarMailRecordsState) changesDomains() bool {
-	return self.admin() && !self.book.domainsInApp
-}
-
 func (self *sidecarMailRecordsState) canTurnOn() bool {
 	return self.mail == SidecarNetworkMailOff && self.unfinished == nil && self.admin() && !self.task.running()
+}
+
+// Not before the network's own domains are known: the person is told of them
+// first.
+func (self *sidecarMailRecordsState) canTurnOff() bool {
+	return self.mail == SidecarNetworkMailOn && self.admin() && self.canAct()
 }
 
 // Over what another device left the core turns nothing on: StartAgain does that,
@@ -638,12 +672,11 @@ func (self *sidecarMailRecordsState) page(
 	held *sidecarWindow[SidecarMailDnsRecord],
 	settings *sidecarMailRecordsSettings,
 ) *SidecarMailDomainPage {
-	canChange := domain.canChange(self.changesDomains())
+	canChange := domain.canChange(self.admin())
 	page := &SidecarMailDomainPage{
 		Domain:    domain.row(),
 		CanFix:    domain.canFix() && self.canAct(),
 		CanChange: canChange && self.canAct(),
-		InApp:     !canChange && domain.canChange(self.admin()),
 		Records:   NewSidecarMailDnsRecordList(),
 		CanSearch: settings.LargeCount <= len(domain.records),
 		Query:     self.query,
@@ -663,8 +696,10 @@ func (self *sidecarMailRecordsState) page(
 	if !canChange {
 		return page
 	}
-	page.NeedsSetUp = domain.needsDelegation()
-	page.CanAddDelivery = domain.canIncludeDelivery()
+	if needsSetUp := domain.needsDelegation(); !needsSetUp || self.host.ready() {
+		page.NeedsSetUp = needsSetUp
+		page.CanAddDelivery = domain.canIncludeDelivery()
+	}
 	page.CanStopManaging = page.Policy.Managed && self.canAct()
 	page.Host = &SidecarMailHost{State: SidecarMailHostLoading}
 	switch {
@@ -887,7 +922,7 @@ func (self *SidecarMailRecordsViewController) readMail() {
 			switch {
 			case err == nil:
 				self.setMail(state, mail.state)
-				state.unfinished = mail.unfinished
+				state.unfinished, state.turnedOff = mail.unfinished, mail.turnedOff
 			case state.mail == SidecarNetworkMailLoading:
 				state.mail = SidecarNetworkMailUnknown
 			}
@@ -895,9 +930,9 @@ func (self *SidecarMailRecordsViewController) readMail() {
 	})
 	sidecarViewAsk(self.sidecarView, &self.statusAsks, self.source.readStatus, func(status *sidecarDeskStatus, err error) {
 		self.change(func(state *sidecarMailRecordsState) {
-			state.indexer, state.here = SidecarMailIndexerUnknown, SidecarMailHereUnknown
+			state.indexer, state.here, state.startsAtMillis = SidecarMailIndexerUnknown, SidecarMailHereUnknown, 0
 			if err == nil {
-				state.indexer, state.here = status.indexer, status.here()
+				state.indexer, state.here, state.startsAtMillis = status.indexer, status.here(), status.startsAtMillis
 			}
 		})
 	})
@@ -1005,7 +1040,7 @@ func (self *SidecarMailRecordsViewController) workOut(state *sidecarMailRecordsS
 func (self *SidecarMailRecordsViewController) readHost() {
 	state := self.current()
 	domain := state.shown()
-	if !self.showing || domain == nil || !domain.canChange(state.changesDomains()) {
+	if !self.showing || domain == nil || !domain.canChange(state.admin()) {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.hostAsks, func(ctx context.Context) (*sidecarDeskMailHost, error) {
@@ -1150,7 +1185,7 @@ func (self *SidecarMailRecordsViewController) CloseStep() {
 func (self *SidecarMailRecordsViewController) readStep(says bool) {
 	state := self.current()
 	domain := state.shown()
-	if !self.showing || state.stepClosed || domain == nil || !domain.canStep(state.changesDomains()) {
+	if !self.showing || state.stepClosed || domain == nil || !domain.canStep(state.admin()) {
 		return
 	}
 	self.change(func(state *sidecarMailRecordsState) {
@@ -1250,7 +1285,8 @@ func (self *SidecarMailRecordsViewController) CopyStep(stepId string) {
 // Turns the network's mail on: the person confirmed what that does.
 func (self *SidecarMailRecordsViewController) TurnOnMail() {
 	self.do(func() {
-		if !self.current().canTurnOn() {
+		state := self.current()
+		if !state.canTurnOn() {
 			return
 		}
 		sidecarMailRecordsAct(self, SidecarMailRecordsActTurnOn, "", true, func(ctx context.Context) (bool, error) {
@@ -1263,9 +1299,38 @@ func (self *SidecarMailRecordsViewController) TurnOnMail() {
 				return true, nil
 			case mail.state != SidecarNetworkMailOff:
 				return false, &sidecarMailRefusal{code: SidecarMailErrorRecordsChanged}
+			case mail.turnedOff:
+				if !state.turnedOff {
+					// turned off meanwhile, which the person has not read
+					return false, &sidecarMailRefusal{code: SidecarMailErrorRecordsChanged}
+				}
+				return true, self.source.switchNetworkMail(ctx, true)
 			}
 			return true, self.source.turnOnNetworkMail(ctx, "")
 		}, self.turnedOn)
+	})
+}
+
+// Turns mail off for the whole network, for an Owner or Admin who confirmed what
+// that does. Its addresses and saved mail stay, and work again when one of them
+// turns it on. TurnOffHere is for this device alone.
+func (self *SidecarMailRecordsViewController) TurnOffMail() {
+	self.do(func() {
+		if !self.current().canTurnOff() {
+			return
+		}
+		sidecarMailRecordsAct(self, SidecarMailRecordsActTurnOff, "", true, func(ctx context.Context) (bool, error) {
+			return true, self.source.switchNetworkMail(ctx, false)
+		}, func(_ bool, err error) {
+			if err == nil {
+				self.change(func(state *sidecarMailRecordsState) {
+					state.turnedOff = true
+					self.setMail(state, SidecarNetworkMailOff)
+				})
+			}
+			self.readMail()
+			self.readRecords(false)
+		})
 	})
 }
 
@@ -1288,7 +1353,7 @@ func (self *SidecarMailRecordsViewController) StartAgain(id string) {
 func (self *SidecarMailRecordsViewController) turnedOn(on bool, err error) {
 	if err == nil {
 		self.change(func(state *sidecarMailRecordsState) {
-			state.unfinished = nil
+			state.unfinished, state.turnedOff = nil, false
 			self.setMail(state, SidecarNetworkMailOn)
 		})
 	}
@@ -1600,7 +1665,7 @@ func (self *SidecarMailRecordsViewController) StopManaging(domain string) {
 func (self *SidecarMailRecordsViewController) changing(domain string) *sidecarDeskDomain {
 	state := self.current()
 	shown := state.shown()
-	if shown == nil || shown.domain != domain || !shown.canChange(state.changesDomains()) || !state.canAct() {
+	if shown == nil || shown.domain != domain || !shown.canChange(state.admin()) || !state.canAct() {
 		return nil
 	}
 	return shown

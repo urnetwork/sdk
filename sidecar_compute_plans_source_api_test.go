@@ -24,11 +24,11 @@ const (
 	// Team has no price here, and fields that this version does not know
 	testComputeApiPlans = `"plans":[
 		{"plan":"community","name":"Community","month_nano_usd":0},
-		{"plan":"network_pro","name":"Pro","month_nano_usd":5000000000},
+		{"plan":"network_pro","name":"Pro","month_nano_usd":5000000000,"storage_byte_count":10000000000},
 		{"plan":"mini","tier":"mini","name":"Compute Mini","month_nano_usd":%d,"compute_credits":5,"app_store_product_id":"compute.mini.monthly","play_product_id":"compute.mini.monthly"},
 		{"plan":"pro","tier":"pro","name":"Compute Pro","month_nano_usd":29990000000,"compute_credits":15,"app_store_product_id":"compute.pro.monthly","play_product_id":"compute.pro.monthly"},
 		{"plan":"ultra","tier":"ultra","name":"Compute Ultra","month_nano_usd":99990000000,"compute_credits":70,"app_store_product_id":"compute.ultra.monthly","play_product_id":"compute.ultra.monthly"},
-		{"plan":"team","name":"Team","included_seats":3,"seat_month_nano_usd":5000000000}],
+		{"plan":"team","name":"Team","included_seats":3,"seat_month_nano_usd":5000000000,"storage_byte_count":10000000000}],
 		"price_list":{"credits":{"step_nano_usd":5000000000,"card_min_nano_usd":5000000000,"card_max_nano_usd":500000000000,"crypto_min_nano_usd":5000000000,"crypto_max_nano_usd":100000000000}}`
 	testComputeApiPaygo = `"paygo":{"state":"off","block_nano_usd":0,"cap_nano_usd":0,"period_blocks_nano_usd":0}`
 	testComputeApiPage  = `{"url":"https://checkout.stripe.com/c/pay/test","expire_time_ms":4102444800000}`
@@ -200,6 +200,8 @@ func TestSidecarComputeApiSubscribe(t *testing.T) {
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorFailed},
 		{name: "refused", plan: "mini", status: http.StatusConflict, answer: `{"code":"sales_closed"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorSalesClosed, refused: true},
+		{name: "its own devices hold its storage", plan: "mini", status: http.StatusConflict, answer: `{"code":"own_storage"}`,
+			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorOwnStorage, refused: true},
 		{name: "beside another store's", tiers: testComputeApiTiers(14_990_000_000, `,"period":{"tier":"mini","state":"active","market":"app_store","start_ms":10,"end_ms":25}`),
 			plan: "pro", errorId: SidecarComputeErrorOfferChanged, refused: true},
 		{name: "a lost answer", plan: "mini", status: http.StatusBadGateway, answer: `gateway`,

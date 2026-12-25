@@ -22,7 +22,7 @@ var functionsProgram = sync.OnceValues(func() ([]byte, error) {
 		return nil, err
 	}
 	modulePath := filepath.Join(filepath.Dir(overlay.path), "functions.wasm")
-	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
+	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", "-tags="+pointTableTag, "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
 	if output, err := build.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, output)
 	}
@@ -490,7 +490,7 @@ func TestBuildPageKeepsTheUnpackedProgram(t *testing.T) {
 	if err := buildPage(args); err != nil {
 		t.Fatal(err)
 	}
-	for path, wanted := range map[string][]byte{args.outPath: packTestProgram(t, shortNames), args.unpackedPath: testProgram(t)} {
+	for path, wanted := range map[string][]byte{args.outPath: packTestProgram(t, numberedNames), args.unpackedPath: testProgram(t)} {
 		if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, wanted) {
 			t.Errorf("%s has %d bytes, not the %d of the tests' own: %v", filepath.Base(path), len(data), len(wanted), err)
 		}

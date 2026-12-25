@@ -556,3 +556,202 @@ func TestSidecarSetUpClearsTheWordsAsThePageGoes(t *testing.T) {
 		view.Close()
 	})
 }
+
+// A page that closes over a start under way clears its words too, and the start goes on with its own to the code.
+func TestSidecarSetUpClosedWhileItWorksClearsTheWords(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, code: SidecarSetUpCodeOn}
+		view := openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.shown()
+		words := view.current().words
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "working")
+		view.Close()
+		sidecarViewSettle()
+		connect.AssertEqual(t, words.text(), "")
+		source.set(func() { source.started = &sidecarSetUpStarted{starterId: "a-sidecar"} })
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.called(), "words start bind")
+		connect.AssertEqual(t, source.bound, testSetUpWords)
+	})
+}
+
+// A device's core that stands in for one over ur.
+type testSetUpCore struct {
+	starterId string
+	keySha256 []byte
+	// what a code that is bound is in the log as
+	binds []byte
+}
+
+func (self *testSetUpCore) recoveryKey() ([]byte, bool) {
+	return self.keySha256, true
+}
+
+func (self *testSetUpCore) startStore() (sidecar.StorageMode, bool) {
+	return sidecar.StorageModeHosted, true
+}
+
+func (self *testSetUpCore) starter() (string, bool) {
+	return self.starterId, false
+}
+
+func (self *testSetUpCore) startRefused() bool {
+	return false
+}
+
+func (self *testSetUpCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
+	self.keySha256 = self.binds
+	return &sidecar.RecoveryRotation{}, nil
+}
+
+func (self *testSetUpCore) askLog() {}
+
+// One whose log and store a test says.
+type testSetUpOpeningCore struct {
+	testSetUpCore
+	known bool
+	mode  sidecar.StorageMode
+	open  bool
+}
+
+func (self *testSetUpOpeningCore) recoveryKey() ([]byte, bool) {
+	return self.keySha256, self.known
+}
+
+func (self *testSetUpOpeningCore) startStore() (sidecar.StorageMode, bool) {
+	return self.mode, self.open
+}
+
+type testSetUpHost struct {
+	sidecarSetUpHost
+}
+
+func (self *testSetUpHost) mayStart(ctx context.Context) (bool, error) {
+	return true, nil
+}
+
+func (self *testSetUpHost) presenceCheck() sidecar.SidecarPresenceCheck {
+	return nil
+}
+
+func (self *testSetUpHost) restoresExport() bool {
+	return false
+}
+
+// The page doesn't read for ever: where the plan is never known, or the device's own store never opens, a look ends and the
+// page says that it waits. In a network that stands, nothing has to open.
+func TestSidecarSetUpLooksEndWithoutAStore(t *testing.T) {
+	key := []byte{1}
+	for _, test := range []struct {
+		name  string
+		core  func(passed time.Duration) *testSetUpOpeningCore
+		want  sidecarSetUpOpening
+		err   error
+		after time.Duration
+	}{
+		{name: "its own store opens", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{mode: sidecar.StorageModeIsland, open: 5*time.Second <= passed}
+		}, want: sidecarSetUpOpening{may: true, ownStore: true}, after: 5 * time.Second},
+		{name: "its own store never opens", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{mode: sidecar.StorageModeIsland}
+		}, err: context.DeadlineExceeded, after: sidecarSetUpStoreWait},
+		{name: "the plan is never known", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{}
+		}, err: context.DeadlineExceeded, after: sidecarSetUpStoreWait},
+		{name: "a restored store", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{known: true, mode: sidecar.StorageModeIsland}
+		}, want: sidecarSetUpOpening{code: SidecarSetUpCodeNone, ownStore: true}},
+		{name: "its log comes meanwhile", core: func(passed time.Duration) *testSetUpOpeningCore {
+			return &testSetUpOpeningCore{
+				testSetUpCore: testSetUpCore{keySha256: key}, known: 5*time.Second <= passed, mode: sidecar.StorageModeIsland,
+			}
+		}, want: sidecarSetUpOpening{may: true, code: SidecarSetUpCodeOn, ownStore: true}, after: 5 * time.Second},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			begun := time.Now()
+			source := &sidecarSetUpCoreSource{
+				sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second, bindTimeout: sidecarSetUpBindWait,
+				core: func(ctx context.Context) (sidecarSetUpCore, error) { return test.core(time.Since(begun)), nil },
+			}
+			opening, err := source.opening(ownerCtx)
+			if passed := time.Since(begun); !errors.Is(err, test.err) || passed != test.after {
+				t.Fatalf("%s: %v after %s", test.name, err, passed)
+			}
+			if test.err == nil {
+				connect.AssertEqual(t, *opening, test.want)
+			} else if failure := sidecarSetUpFailureOf(err); failure != SidecarSetUpErrorOffline {
+				t.Fatalf("%s: the page says %q", test.name, failure)
+			}
+		})
+	}
+}
+
+// The page sends the person to sign in again. Back from there it reads anew, and they set up.
+func TestSidecarSetUpAfterANewSignIn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{mayErr: &sidecarSetUpFailure{id: SidecarSetUpErrorSignIn, err: errors.New("synthetic")}}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.SetUp()
+		view.Stop()
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.Start()
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.Stop()
+		source.set(func() { source.may, source.mayErr = true, nil })
+		view.Start()
+		connect.AssertEqual(t, view.shown(), "intro")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "words")
+		view.Close()
+	})
+}
+
+// A core that doesn't answer for a while, as ur does while it begins again, ends no wait of a start that was asked for:
+// the log and the code come all the same. The page's own Sidecar, once closed, ends each.
+func TestSidecarSetUpWaitsThroughACoreThatDoesNotAnswer(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		keySha256, err := sidecarSetUpKeySha256(testSetUpWords)
+		if err != nil {
+			t.Fatal(err)
+		}
+		core := &testSetUpCore{starterId: "a-sidecar", binds: keySha256}
+		failure, failureCount := errSidecarRemoteOffline, 0
+		source := &sidecarSetUpCoreSource{
+			sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second, bindTimeout: 2 * sidecarSetUpBindWait,
+			core: func(ctx context.Context) (sidecarSetUpCore, error) {
+				if 0 < failureCount {
+					failureCount -= 1
+					return nil, failure
+				}
+				return core, nil
+			},
+		}
+		failureCount = 5
+		if started, err := source.awaitStarted(ownerCtx); err != nil || started.starterId != "a-sidecar" {
+			t.Fatalf("started as %+v, %v", started, err)
+		}
+		failureCount = 5
+		if code, err := source.bindCode(ownerCtx, testSetUpWords); err != nil || code != SidecarSetUpCodeOn {
+			t.Fatalf("the code is %q, %v", code, err)
+		}
+		failureCount = 5
+		if code, err := source.awaitCode(ownerCtx, testSetUpWords); err != nil || code != SidecarSetUpCodeOn {
+			t.Fatalf("the log says %q of the code, %v", code, err)
+		}
+
+		// one that never answers: no code is called on
+		failureCount = 1 << 30
+		if code, err := source.bindCode(ownerCtx, testSetUpWords); err != nil || code != SidecarSetUpCodeOff {
+			t.Fatalf("the code is %q, %v", code, err)
+		}
+		failure = errSidecarRemoteClosed
+		begun := time.Now()
+		if _, err := source.awaitStarted(ownerCtx); !errors.Is(err, errSidecarRemoteClosed) || time.Since(begun) != 0 {
+			t.Fatalf("closed: %v after %s", err, time.Since(begun))
+		}
+	})
+}

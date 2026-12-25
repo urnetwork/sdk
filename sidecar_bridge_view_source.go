@@ -15,12 +15,17 @@ import (
 )
 
 type sidecarBridgeCoreSource struct {
+	*sidecarBridgeHoldReads
+	*sidecarBridgeEnclaveActs
 	owner *Sidecar
 	api   *Api
 }
 
 func newSidecarBridgeViewSource(owner *Sidecar, api *Api) *sidecarBridgeCoreSource {
-	return &sidecarBridgeCoreSource{owner: owner, api: api}
+	self := &sidecarBridgeCoreSource{owner: owner, api: api}
+	self.sidecarBridgeHoldReads = newSidecarBridgeHoldReads(owner, api, self.deviceId, true)
+	self.sidecarBridgeEnclaveActs = newSidecarBridgeEnclaveActs(owner)
+	return self
 }
 
 // See sidecarBridgeSource.
@@ -33,7 +38,7 @@ func (self *sidecarBridgeCoreSource) network() (string, string) {
 	if self.api == nil {
 		return "", ""
 	}
-	claims, _ := unverifiedCredentialClaims(self.api.networkCredential())
+	claims, _ := unverifiedCredentialClaims(self.api.signedIn().byJwt)
 	name, _ := claims["network_name"].(string)
 	listeners := self.owner.Listeners()
 	device := func() sidecarListenersDevice {

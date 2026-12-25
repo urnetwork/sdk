@@ -56,7 +56,8 @@ func TestNetworkCredentialDroppedOnceClientExists(t *testing.T) {
 		t.Fatalf("the file's keys changed: %v", fields)
 	}
 
-	// today's file, both credentials, is cleaned at its first read under the rule
+	// today's file, both credentials, keeps them at its first read under the rule, until the server said that the
+	// account can sign in again (TestStoredSignInEndsOnlyWithAWayBack), and is cleaned then
 	todayHome := t.TempDir()
 	today := newTestSealedLocalState(t, todayHome, nil, false)
 	if err := today.SetByJwt(networkJwt); err != nil {
@@ -70,12 +71,18 @@ func TestNetworkCredentialDroppedOnceClientExists(t *testing.T) {
 		t.Fatal("the fixture keeps no network credential")
 	}
 	cleaned := newTestSealedLocalState(t, todayHome, nil, true)
+	if kept, err := cleaned.loadAuthState(); err != nil || kept != before {
+		t.Fatalf("the first read under the rule changed the sign-in: %+v, %v", kept, err)
+	}
+	if err := cleaned.endStoredNetworkCredential(networkJwt); err != nil {
+		t.Fatal(err)
+	}
 	after, err := cleaned.loadAuthState()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if after.ByJwt != "" || after.ByClientJwt != before.ByClientJwt || after.InstanceId != before.InstanceId || after.Generation != before.Generation+1 {
-		t.Fatalf("the first read under the rule kept %+v", after)
+		t.Fatalf("the rule kept %+v", after)
 	}
 	requireNoSecretInAuthStateFile(t, testAuthStateFile(t, todayHome), networkJwt)
 

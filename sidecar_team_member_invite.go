@@ -180,6 +180,9 @@ func teamMemberInviteAttemptRefusal(err error) *sidecarTeamRefusal {
 		if status, ok := err.(*connect.HttpStatusError); ok && status != nil {
 			switch status.StatusCode {
 			case http.StatusBadRequest, http.StatusPaymentRequired, http.StatusForbidden, http.StatusTooManyRequests:
+				if sidecarTeamAsksSignIn(status) {
+					return sidecarTeamMemberRouteRefusal(status)
+				}
 				return sidecarTeamMemberRouteRefusal(&connect.HttpStatusError{StatusCode: status.StatusCode})
 			}
 			break

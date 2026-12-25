@@ -33,6 +33,8 @@ type testTeamPageServer struct {
 	// the status that the settings are refused with, 0 for none
 	refuses int
 	posted  []string
+	// what the network's mail switch is answered, nil for {}
+	switched func(route string) ([]byte, error)
 	// what a call was answered nothing for
 	unknown []string
 }
@@ -77,7 +79,11 @@ func (self *testTeamPageServer) get(_ context.Context, url string, _ string) ([]
 func (self *testTeamPageServer) post(_ context.Context, url string, _ []byte, _ string) ([]byte, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.posted = append(self.posted, strings.TrimPrefix(url, testTeamPageUrl))
+	route := strings.TrimPrefix(url, testTeamPageUrl)
+	self.posted = append(self.posted, route)
+	if self.switched != nil {
+		return self.switched(route)
+	}
 	return []byte(`{}`), nil
 }
 
@@ -128,12 +134,14 @@ func TestSidecarTeamPageOffersNoRemovalAndSendsNone(t *testing.T) {
 	person := people.GetSnapshot().Person
 	connect.AssertEqual(t, person.Row.Email, "other@team.example")
 	connect.AssertEqual(t, person.RemoveReasonId, SidecarTeamNotHere)
+	connect.AssertEqual(t, person.RoleReasonId, SidecarTeamNotHere)
 	people.OpenRemoval(testTeamPageOtherId)
+	people.OpenRoleChange(testTeamPageOtherId)
 	// the acts run in order: a person that closes was asked after the removal
 	people.ClosePerson()
 	testTeamPageUntil(t, "the person's page closed", func() bool { return people.GetSnapshot().Person == nil })
-	if people.GetSnapshot().Removal != nil {
-		t.Fatal("a browser opened a removal")
+	if snapshot := people.GetSnapshot(); snapshot.Removal != nil || snapshot.RoleChange != nil {
+		t.Fatal("a browser opened a removal, or the change of a role")
 	}
 
 	// and where something calls past the page, the source sends nothing either
@@ -142,6 +150,18 @@ func TestSidecarTeamPageOffersNoRemovalAndSendsNone(t *testing.T) {
 		func() error { _, err := source.planRemoval(t.Context(), testTeamPageOtherId); return err }(),
 		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId, ""); return err }(),
 		source.approve(t.Context(), testTeamPageOtherId),
+		func() error {
+			_, err := source.planRole(t.Context(), sidecarTeamRoleAsked{memberId: testTeamPageOtherId, role: SidecarTeamRoleAdmin})
+			return err
+		}(),
+		func() error {
+			_, err := source.changeRole(t.Context(), sidecarTeamRoleAsked{memberId: testTeamPageOtherId, role: SidecarTeamRoleAdmin}, "ab")
+			return err
+		}(),
+		func() error {
+			_, err := source.signChange(t.Context(), &sidecarTeamAccessProposal{id: "ab", digest: "cd"}, nil)
+			return err
+		}(),
 		func() error {
 			_, err := source.add(t.Context(), &sidecarTeamAsked{way: SidecarTeamWayInvite, email: "new@team.example", role: SidecarTeamRoleMember, expireDays: 7})
 			return err

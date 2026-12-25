@@ -3,9 +3,11 @@ module github.com/urnetwork/sdk/js
 go 1.27.5
 
 require (
+	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/urnetwork/connect v0.0.0
 	github.com/urnetwork/sdk v0.0.0
 	github.com/urnetwork/sidecar v0.0.0
+	github.com/urnetwork/sidecar/smtpproof v0.0.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261123192653-4dc4fb521066
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -24,7 +26,6 @@ require (
 	github.com/cosmos/go-bip39 v1.0.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/davidlazar/go-crypto v0.0.0-20200604182044-b73af7476f6c // indirect
-	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723 // indirect
 	github.com/emersion/go-imap/v2 v2.0.0-beta.9 // indirect
@@ -128,6 +129,7 @@ require (
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/image v0.48.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
@@ -159,6 +161,8 @@ replace gvisor.dev/gvisor => ../../gvisor
 replace github.com/urnetwork/operator-core => ../../operator-core
 
 replace github.com/urnetwork/sidecar => ../../sidecar
+
+replace github.com/urnetwork/sidecar/smtpproof => ../../sidecar/smtpproof
 
 // sidecar's go-smtp fork and mox subset, which a dependency's replaces cannot carry here
 // (sidecar/third_party/*/URNETWORK.md).

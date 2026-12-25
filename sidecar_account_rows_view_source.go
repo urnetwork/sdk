@@ -15,7 +15,7 @@ import (
 // Whose place and team the list shows: the person signed in to api. Its Sidecar
 // comes and goes, so no enrollment ends the list.
 func newSidecarAccountRowsMember(api *Api) sidecarViewMember {
-	person, _ := sidecarViewPersonOf(api.networkCredential())
+	person, _ := api.signedIn().person()
 	return newSidecarViewSignedIn(api, func() (sidecarViewEnrollment, bool) {
 		return sidecarViewEnrollment{networkId: person.networkId}, true
 	})

@@ -33,13 +33,23 @@ type sidecarPageCore struct {
 	calendar   *SidecarCalendar
 	// the browser's own key, nil for none, set before a controller opens
 	presence SidecarPagePresence
+	// the page's own way to the network's API, nil for none, set before a controller
+	// opens
+	network SidecarPageNetwork
+	// what the Worker's agents ask the person to type in private, nil where they are
+	// asked nothing here, set before a controller opens
+	inputs *SidecarPageInputs
 	// the Worker's remote control, nil where it has none, and this Sidecar's views by
 	// it (sidecar_harness_page.go)
 	harnesses    sidecar.HarnessPageRemote
 	harnessViews *sidecarManagedHarnesses
+	// the editor's listeners. No picker is a platform's here (sidecar_file_editor_page.go)
+	fileUi sidecarFileUi
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
 	sidecarPageMail
+	// who the Team's people are, as the page says it (sidecar_team_page_names.go)
+	teamNames sidecarTeamPageNames
 }
 
 // The key that this browser's authenticator holds for the device, which the page's
@@ -51,6 +61,16 @@ type SidecarPagePresence interface {
 	// is empty for any other. accepts names the provider whose disclosure is accepted
 	// with it, untrusted, and is empty for none.
 	Check(ctx context.Context, save string, accepts string) sidecar.SidecarPresenceCheck
+}
+
+// The requests to the network's API that the person's own sign-in has to make, which
+// stays in ur.io's page. Safe for concurrent use.
+type SidecarPageNetwork interface {
+	// Has the page send the request that name stands for, one of the frame's closed
+	// list (networkAsks in sidecar.ur.io's loader.js), with body, nil for none. The
+	// status and the body are what the page says that the API answered, unsigned, a
+	// refusal's too. An error of a change leaves open whether it was made.
+	Ask(ctx context.Context, name string, body []byte) (int, []byte, error)
 }
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
@@ -95,6 +115,21 @@ func (self *Sidecar) SetPagePresence(presence SidecarPagePresence) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.presence = presence
+}
+
+// Gives the screens the page's own way to the network's API. Set it before the first
+// of them opens.
+func (self *Sidecar) SetPageNetwork(network SidecarPageNetwork) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.network = network
+}
+
+// Nil where the page makes no request.
+func (self *Sidecar) pageNetwork() SidecarPageNetwork {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.network
 }
 
 func (self *Sidecar) pagePresence() SidecarPagePresence {

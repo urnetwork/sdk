@@ -90,12 +90,34 @@ func (self *Api) signOutCaptured(ctx context.Context, target networkRenewalTarge
 		}
 		return nil
 	}
-	if clientId := deviceClientId(); clientId != nil && 0 < settings.removeClientTimeout {
+	clientId := deviceClientId()
+	removalByJwt := func() (string, bool) {
+		current, ok := self.currentNetworkTarget(target)
+		return current.byJwt, ok
+	}
+	if target.byJwt == "" {
+		// no sign-in to the account is held, as after a restart of an app that
+		// keeps none (api_account_sign_in.go): the device's client removes itself.
+		// Its session stays until it runs out, since only a sign-in ends one
+		self.mutex.Lock()
+		deviceByJwt := self.byJwt
+		self.mutex.Unlock()
+		if claims, err := connect.ParseByJwtUnverified(deviceByJwt); err == nil && credentialNamesClient(deviceByJwt) && claims.ClientId != (connect.Id{}) {
+			clientId = newId(claims.ClientId)
+			removalByJwt = func() (string, bool) {
+				self.mutex.Lock()
+				defer self.mutex.Unlock()
+				return deviceByJwt, self.byJwt == deviceByJwt
+			}
+		}
+	}
+	deviceSessionId := self.deviceSessionId(target)
+	if clientId != nil && 0 < settings.removeClientTimeout {
 		ctx, cancel := context.WithTimeout(ctx, settings.removeClientTimeout)
 		defer cancel()
 		removed := make(chan bool, 1)
 		go connect.HandleError(func() {
-			current, ok := self.currentNetworkTarget(target)
+			byJwt, ok := removalByJwt()
 			if !ok {
 				removed <- false
 				return
@@ -105,7 +127,7 @@ func (self *Api) signOutCaptured(ctx context.Context, target networkRenewalTarge
 				removed <- false
 				return
 			}
-			raw, err := self.getHttpPostRaw()(ctx, self.apiUrl+"/network/remove-client", body, current.byJwt)
+			raw, err := self.getHttpPostRaw()(ctx, self.apiUrl+"/network/remove-client", body, byJwt)
 			if err != nil {
 				removed <- false
 				return
@@ -120,10 +142,9 @@ func (self *Api) signOutCaptured(ctx context.Context, target networkRenewalTarge
 		case <-ctx.Done():
 		}
 	}
-	if claims, err := connect.ParseByJwtUnverified(target.byJwt); err == nil && claims.SessionId != nil && 0 < settings.revokeTimeout {
+	revoke := func(sid *Id, operationId *Id) bool {
 		ctx, cancel := context.WithTimeout(ctx, settings.revokeTimeout)
 		defer cancel()
-		sid := newId(*claims.SessionId)
 		replies := make(chan *SessionOperationResult, 1)
 		go connect.HandleError(func() {
 			operation, err := self.sessionOperationFor(ctx, "/network/revoke-session", &RevokeNetworkSessionArgs{SessionId: sid, OperationId: operationId}, target)
@@ -134,9 +155,16 @@ func (self *Api) signOutCaptured(ctx context.Context, target networkRenewalTarge
 		})
 		select {
 		case operation := <-replies:
-			result.RevocationConfirmed = operation != nil && (operation.State == "enforced" || operation.State == "complete" || operation.Status == "revoked" || operation.Status == "already_revoked")
+			return operation != nil && (operation.State == "enforced" || operation.State == "complete" || operation.Status == "revoked" || operation.Status == "already_revoked")
 		case <-ctx.Done():
+			return false
 		}
+	}
+	if claims, err := connect.ParseByJwtUnverified(target.byJwt); err == nil && claims.SessionId != nil && 0 < settings.revokeTimeout {
+		// this device's earlier session first, by the sign-in that the second
+		// cutoff then refuses
+		deviceRevoked := deviceSessionId == nil || revoke(deviceSessionId, NewId())
+		result.RevocationConfirmed = revoke(newId(*claims.SessionId), operationId) && deviceRevoked
 	}
 	if current, ok := self.currentNetworkTarget(target); ok {
 		// the user signed this session out: no cause

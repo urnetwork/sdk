@@ -75,6 +75,8 @@ const (
 	SidecarCloudErrorRevokeFirst = "CLOUD_REVOKE_FIRST"
 	// the enclave's evidence did not hold: it is never approved
 	SidecarCloudErrorEvidence = "CLOUD_EVIDENCE"
+	// an enclave's privacy tier is off, by the person or their network
+	SidecarCloudErrorTierOff = "CLOUD_TIER_OFF"
 	// this device's key was removed in the cloud's console
 	SidecarCloudErrorAccessRemoved = "CLOUD_ACCESS_REMOVED"
 	// the person denied the machine
@@ -149,6 +151,10 @@ type SidecarCloudMachine struct {
 	DiskByteCount int64  `json:"disk_byte_count"`
 	// tdx or sev-snp for an enclave, which says who vouches for it
 	ConfidentialId string `json:"confidential_id"`
+	// a SidecarModelTier* value for an enclave, "" for another machine and where
+	// nothing says one, and whether that tier is off, so that it gets no new work
+	TierId  string `json:"tier_id"`
+	TierOff bool   `json:"tier_off"`
 	// a SidecarCloudMachine* state
 	StateId string `json:"state_id"`
 	// a SidecarCloudMake* step while it is made, and the one that failed

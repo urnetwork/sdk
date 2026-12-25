@@ -253,11 +253,18 @@ type SidecarStorageRestoreViewController struct {
 	hasRead bool
 	// the core's export is this page's, which checked it or found it as it opened. The first set-up page opens this
 	// controller too, to offer the way in, and holds none
-	holds    bool
+	holds bool
+	// the check that the page began goes on in the core while the page is hidden, and the first reading after says how it is
+	checkGoesOn bool
+	// what was picked while the page was hidden, as by a phone's picker over it, or had read nothing yet, "" for none:
+	// checked after the next reading
+	picked   string
 	readings sidecarViewAsks
-	looks    sidecarViewAsks
-	checks   sidecarViewAsks
-	acts     sidecarViewSends
+	// asked again quietly while a reading was out
+	askNext bool
+	looks   sidecarViewAsks
+	checks  sidecarViewAsks
+	acts    sidecarViewSends
 }
 
 func newSidecarStorageRestoreViewController(
@@ -294,15 +301,17 @@ func (self *SidecarStorageRestoreViewController) start() {
 	self.ask(false)
 }
 
-// Hidden, or closed. In ur.io the picked files go with either, and the same export picked again goes on.
+// Hidden, or closed. In ur.io the picked files go with either, and the same export picked again goes on. In an app a check
+// reads on, so the page holds its folder until that ended.
 func (self *SidecarStorageRestoreViewController) stop() {
 	isKept := self.source.leave(self.ctx.Err() != nil, self.holds)
 	self.holds = self.holds && isKept
+	self.checkGoesOn = isKept && self.current().actId == SidecarStorageRestoreActCheck
 	self.change(func(state *sidecarStorageRestoreViewState) {
 		if !isKept {
 			state.export = nil
 		}
-		if state.actId == SidecarStorageRestoreActCheck {
+		if state.actId == SidecarStorageRestoreActCheck && !isKept {
 			state.actId = SidecarStorageRestoreActNone
 		}
 	})
@@ -313,7 +322,14 @@ func (self *SidecarStorageRestoreViewController) Refresh() {
 	self.do(func() { self.ask(true) })
 }
 
+// Reads again. A change that the core told of is read once the reading that is out answered: it tells how far it is more
+// often than a slow device answers, which would show nothing till the end.
 func (self *SidecarStorageRestoreViewController) ask(asked bool) {
+	if !asked && self.readings.asking() {
+		self.askNext = true
+		return
+	}
+	self.askNext = false
 	self.change(func(state *sidecarStorageRestoreViewState) { state.read.begin(asked) })
 	sidecarViewAsk(self.sidecarView, &self.readings, self.source.reading, func(reading *sidecarStorageRestoreReading, err error) {
 		self.change(func(state *sidecarStorageRestoreViewState) {
@@ -334,6 +350,12 @@ func (self *SidecarStorageRestoreViewController) ask(asked bool) {
 		if err == nil {
 			self.pickUp(reading)
 			self.lookLater(reading)
+			if self.picked != "" {
+				self.check(self.picked)
+			}
+		}
+		if self.askNext {
+			self.ask(false)
 		}
 	})
 }
@@ -355,9 +377,9 @@ func (self *SidecarStorageRestoreViewController) lookLater(reading *sidecarStora
 
 // Goes on with what runs already as the page opens, and says why the last act without a page did nothing.
 func (self *SidecarStorageRestoreViewController) pickUp(reading *sidecarStorageRestoreReading) {
-	isFirst := !self.hasRead
-	self.hasRead = true
-	if !isFirst || self.current().actId != "" {
+	isFirst, checkGoesOn := !self.hasRead, self.checkGoesOn
+	self.hasRead, self.checkGoesOn = true, false
+	if !isFirst || self.current().actId != "" && !checkGoesOn {
 		return
 	}
 	if reading.actId == "" {
@@ -365,6 +387,10 @@ func (self *SidecarStorageRestoreViewController) pickUp(reading *sidecarStorageR
 			// a page before this one is hidden, or was closed as it was checked
 			self.holds = true
 			self.change(func(state *sidecarStorageRestoreViewState) { state.export = reading.export })
+		}
+		if checkGoesOn {
+			// it ended meanwhile
+			self.end(SidecarStorageRestoreActCheck, nil)
 		}
 		if reading.err != nil {
 			self.end(reading.errActId, reading.err)
@@ -386,19 +412,28 @@ func sidecarStorageRestoreReadOf(state *sidecarStorageRestoreViewState) *sidecar
 // written.
 func (self *SidecarStorageRestoreViewController) Check(file string) {
 	self.do(func() {
-		state := self.current()
-		if !state.reading.takesExport() || state.actId != "" && state.actId != SidecarStorageRestoreActCheck {
+		if self.stopped || !self.hasRead {
+			self.picked = file
 			return
 		}
-		self.holds = true
-		self.begin(SidecarStorageRestoreActCheck)
-		self.change(func(state *sidecarStorageRestoreViewState) { state.export = nil })
-		sidecarViewAsk(self.sidecarView, &self.checks, func(ctx context.Context) (*SidecarStorageRestoreExport, error) {
-			return self.source.check(ctx, file)
-		}, func(export *SidecarStorageRestoreExport, err error) {
-			self.change(func(state *sidecarStorageRestoreViewState) { state.export = export })
-			self.end(SidecarStorageRestoreActCheck, err)
-		})
+		self.check(file)
+	})
+}
+
+func (self *SidecarStorageRestoreViewController) check(file string) {
+	self.picked = ""
+	state := self.current()
+	if !state.reading.takesExport() || state.actId != "" && state.actId != SidecarStorageRestoreActCheck {
+		return
+	}
+	self.holds, self.checkGoesOn = true, false
+	self.begin(SidecarStorageRestoreActCheck)
+	self.change(func(state *sidecarStorageRestoreViewState) { state.export = nil })
+	sidecarViewAsk(self.sidecarView, &self.checks, func(ctx context.Context) (*SidecarStorageRestoreExport, error) {
+		return self.source.check(ctx, file)
+	}, func(export *SidecarStorageRestoreExport, err error) {
+		self.change(func(state *sidecarStorageRestoreViewState) { state.export = export })
+		self.end(SidecarStorageRestoreActCheck, err)
 	})
 }
 

@@ -28,6 +28,8 @@ const (
 
 	SidecarComputeErrorMayNotBuy   = "may_not_buy"
 	SidecarComputeErrorSalesClosed = "sales_closed"
+	// as SidecarComputeReasonOwnStorage, found after the press
+	SidecarComputeErrorOwnStorage  = "own_storage"
 	SidecarComputeErrorOtherStore  = "other_store"
 	SidecarComputeErrorCurrentPlan = "current_plan"
 	// the network may hold no more credits, or buy no more today
@@ -63,6 +65,8 @@ const (
 
 	// T67: the enclave's terms are not the ones chosen
 	SidecarComputeErrorTermsChanged = "terms_changed"
+	// the enclave's privacy tier is off, by the person or their network
+	SidecarComputeErrorTierOff = "tier_off"
 )
 
 // A refusal's code as the sdk or the server names it, as the id an app has
@@ -76,7 +80,7 @@ func sidecarComputeErrorIdOf(code string) string {
 		return SidecarComputeErrorCurrentPlan
 	case "may_not_buy", "role_required", "credential_refused":
 		return SidecarComputeErrorMayNotBuy
-	case SidecarComputeErrorSalesClosed, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
+	case SidecarComputeErrorSalesClosed, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
 		SidecarComputeErrorBusy, SidecarComputeErrorGuest:
 		return code
 	}

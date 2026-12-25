@@ -99,6 +99,7 @@ type testAppRole struct {
 	working bool
 	// an enclave of the person's own waits to be let in
 	makingEnclave bool
+	sendingMail   bool
 	// each sign-out it was asked for, which the test answers
 	signOuts []func(*SidecarResult, error)
 }
@@ -216,8 +217,21 @@ func (self *testAppRole) losesEnclave() (making bool) {
 	return making
 }
 
+func (self *testAppRole) stopsMail() (sending bool) {
+	self.platform.set(func() { sending = self.sendingMail })
+	return sending
+}
+
+func (self *testAppRole) setMetered(metered bool) {
+	self.call(fmt.Sprintf("metered:%t", metered))
+}
+
 func (self *testAppRole) setForeground(on bool) {
 	self.call(map[bool]string{true: "front", false: "back"}[on])
+}
+
+func (self *testAppRole) freeModels() {
+	self.call("free")
 }
 
 func (self *testAppRole) grant(kindId string, budget time.Duration) func() {
@@ -770,21 +784,24 @@ func TestSidecarAppHostOpensAnotherForOneThatEnded(t *testing.T) {
 }
 
 // What a quit would cut is asked of the Sidecar that is open, and of none that has closed: an enclave that waits to be let
-// in is no agent's turn, and an agent's turn is no such enclave.
+// in is no agent's turn, an agent's turn is no such enclave, and a mail that is being sent is neither.
 func TestSidecarAppHostSaysWhatAQuitCuts(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		check := func(busy bool, losesEnclave bool) {
+		check := func(busy bool, losesEnclave bool, stopsMail bool) {
 			t.Helper()
 			connect.AssertEqual(t, host.IsBusy(), busy)
 			connect.AssertEqual(t, host.QuitLosesEnclave(), losesEnclave)
+			connect.AssertEqual(t, host.QuitStopsMail(), stopsMail)
 		}
-		check(false, false)
+		check(false, false, false)
 		role := host.front("online", "")
-		check(false, false)
+		check(false, false, false)
 		role.platform.settledSet(func() { role.makingEnclave = true })
-		check(false, true)
+		check(false, true, false)
 		role.platform.settledSet(func() { role.makingEnclave, role.working = false, true })
-		check(true, false)
+		check(true, false, false)
+		role.platform.settledSet(func() { role.working, role.sendingMail = false, true })
+		check(false, false, true)
 	})
 }
 
@@ -893,6 +910,47 @@ func TestSidecarAppHostOffersANewSignIn(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A host that keeps running is never away, so a read that failed is made again as the person comes back or tries again.
+func TestSidecarAppHostThatKeepsRunningAsksForASignInAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		settings := DefaultSidecarAppHostSettings()
+		settings.KeepRunning = true
+		platform := newTestAppPlatform(t)
+		host := &testAppHost{SidecarAppHost: newSidecarAppHost(settings, platform), t: t, platform: platform}
+		host.setShell(&testAppShell{open: true})
+		host.SetDevice(newTestAppDevice())
+		host.SetUserUnlocked(true)
+		host.front("unenrolled", "session_ended")
+		connect.AssertEqual(t, host.state(), "unenrolled session_ended")
+		read := func(want int) (answer func(guest bool, err error)) {
+			t.Helper()
+			synctest.Wait()
+			count, answer := platform.guestRead()
+			connect.AssertEqual(t, count, want)
+			return answer
+		}
+		answer := read(1)
+		// one that is still out is not made twice
+		host.Retry()
+		read(1)
+		answer(false, errors.New("the server is away"))
+		host.CheckClock()
+		read(1)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+
+		host.SetForeground(false)
+		read(1)
+		host.SetForeground(true)
+		read(2)(false, errors.New("the server is away"))
+		host.Retry()
+		read(3)(false, nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, SidecarAppHostActSignInAgain)
+		host.Retry()
+		read(3)
+		host.end()
+	})
 }
 
 // The new sign-in is there, and its enrollment mends what the last one's end left.
@@ -1417,6 +1475,7 @@ func TestSidecarAppHostAnEnrollmentThatIsRefused(t *testing.T) {
 		message string
 	}{
 		{name: "outside the preview", result: &SidecarResult{Code: "not_preview", Message: "not yet"}, state: "unavailable not_preview", message: "not yet"},
+		{name: "a team not paid for", result: &SidecarResult{Code: SidecarErrorTeamUnpaid, Message: "pay first"}, state: "unavailable team_unpaid", message: "pay first"},
 		{name: "refused", result: &SidecarResult{Code: "too_many", Message: "too many devices"}, state: "unavailable enroll_refused", message: "too many devices"},
 		{name: "failed", err: errors.New("no network"), state: "unavailable enroll_refused", message: "no network"},
 		{name: "waits for people", result: &SidecarResult{Ok: true, Value: "approval_pending:1"}, state: "unavailable enroll_refused"},
@@ -2412,8 +2471,12 @@ func TestSidecarAppHostMeasuresThePauseOfAHeldProcess(t *testing.T) {
 
 func TestSidecarAppHostClosesWhenMemoryIsShort(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		role := host.front("online", "")
 		host.LowMemory()
+		role := host.front("online", "")
+		role.called()
+		host.LowMemory()
+		// in front only the models that nothing uses go
+		connect.AssertEqual(t, role.called(), "free")
 		connect.AssertEqual(t, role.isClosed(), false)
 		host.SetForeground(false)
 		connect.AssertEqual(t, role.isClosed(), false)
@@ -2533,6 +2596,39 @@ func TestSidecarAppHostAPausedOneServesAWindow(t *testing.T) {
 	}
 }
 
+// A mail that is being sent as the person leaves goes on for as long as the OS gives, past the pause too. Nothing opens
+// for one that isn't running.
+func TestSidecarAppHostASendGoesOnInTheBackground(t *testing.T) {
+	keep := time.Duration(DefaultSidecarAppHostSettings().PauseKeepMillis) * time.Millisecond
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetWindow(SidecarAppWindowSend, 25000)
+		connect.AssertEqual(t, host.openCount(), 0)
+		host.SetWindow(SidecarAppWindowSend, 0)
+
+		role := host.front("online", "")
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, false)
+		core := newTestAppCore(role.memberId, "online", "")
+		core.sendingMail = true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, true)
+		role.called()
+
+		host.SetForeground(false)
+		host.SetWindow(SidecarAppWindowSend, 25000)
+		connect.AssertEqual(t, role.called(), "back send:25s")
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, true)
+		testAppAfter(keep + time.Second)
+		connect.AssertEqual(t, role.isClosed(), false)
+
+		core.sendingMail = false
+		role.saysAll(core)
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, false)
+		host.SetWindow(SidecarAppWindowSend, 0)
+		connect.AssertEqual(t, role.called(), "end-send close")
+		connect.AssertEqual(t, host.openCount(), 1)
+	})
+}
+
 // A search may take minutes, so it has a Sidecar of its own, which serves a wake too.
 func TestSidecarAppHostASearchReplacesAPausedOne(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
@@ -2635,6 +2731,10 @@ func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 		host.SetConnectHost(nil)
 		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "fr"}) {
 			t.Fatalf("after a change it has %v", services)
+		}
+		host.SetGoAppsHidden(true)
+		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, goAppsHidden: true, localEngine: localEngine, locale: "fr"}) {
+			t.Fatalf("without Go apps it has %v", services)
 		}
 	})
 }

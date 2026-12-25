@@ -17,6 +17,7 @@ package sdk
 // reads nothing.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -58,7 +59,6 @@ const (
 // The acts an error is of (SidecarModelPickerSnapshot.ErrorAct).
 const (
 	SidecarModelActPick      = "pick"
-	SidecarModelActTeeOnly   = "tee_only"
 	SidecarModelActSeller    = "seller"
 	SidecarModelActAlternate = "alternate"
 	SidecarModelActDownload  = "download"
@@ -106,8 +106,12 @@ type sidecarModelList struct {
 	read   sidecarRead
 	picker *sidecar.InferPicker
 	search []sidecar.InferModelsSearchEntry
+	// the privacy tiers that are off
+	tiersOffCount int
 	// where its tags come from
 	sources []*SidecarModelTagSource
+	// nil for a person who has a model
+	noModel *SidecarNoModel
 }
 
 // The row a pick waits for the person's yes to.
@@ -286,22 +290,24 @@ func (self *SidecarModelPickerViewController) readList(task string, asked bool) 
 			return nil, err
 		}
 		picker := scope.picker(listing.Picker)
-		return &sidecarModelList{picker: picker, search: listing.Search, sources: sidecarModelSourcesOf(picker)}, nil
+		return &sidecarModelList{
+			picker: picker, search: listing.Search, tiersOffCount: len(listing.TiersOff), sources: sidecarModelSourcesOf(picker), noModel: sidecarNoModelOf(listing),
+		}, nil
 	}, func(read *sidecarModelList, err error) {
 		if err != nil {
 			set(func(list *sidecarModelList) {
 				if list.read.fail(err, reads.answeredAt) {
-					list.picker, list.search, list.sources = nil, nil, nil
+					list.picker, list.search, list.sources, list.noModel = nil, nil, nil, nil
 				}
 			})
 		} else {
 			reads.answeredAt = time.Now()
 			held := self.current().lists[task]
-			same := held != nil && reflect.DeepEqual(held.picker, read.picker) && reflect.DeepEqual(held.search, read.search)
+			same := held != nil && reflect.DeepEqual(held.picker, read.picker) && reflect.DeepEqual(held.search, read.search) && reflect.DeepEqual(held.noModel, read.noModel)
 			set(func(list *sidecarModelList) {
 				list.read.answer(len(read.picker.Rows) == 0)
 				if !same {
-					list.picker, list.search, list.sources = read.picker, read.search, read.sources
+					list.picker, list.search, list.sources, list.noModel = read.picker, read.search, read.sources, read.noModel
 					list.read.updatedAtMillis = reads.answeredAt.UnixMilli()
 				}
 			})
@@ -435,11 +441,19 @@ func (self *SidecarModelPickerViewController) show() {
 		for _, entry := range list.picker.Rows {
 			switch {
 			case sidecarModelSession(entry) && !sidecarModelOfferListed(entry, now), !sidecarModelMatches(entry, state.query):
+			case sidecarModelTierRefused(entry) && entry.Id != list.picker.Pick:
+				// the line of the tiers that are off stands for it
 			case state.showAll || state.shown(list.picker, entry):
 				entries = append(entries, entry)
 			default:
 				hiddenCount += 1
 			}
+		}
+		if slices.ContainsFunc(list.picker.Rows, func(row *sidecar.InferPickerRow) bool { return row.Tier.Valid() }) {
+			// by their privacy tier, and in each as they come: an older daemon says none
+			slices.SortStableFunc(entries, func(a *sidecar.InferPickerRow, b *sidecar.InferPickerRow) int {
+				return cmp.Compare(sidecarModelGroupRank(a), sidecarModelGroupRank(b))
+			})
 		}
 		if state.query == "" {
 			for _, id := range list.picker.Recommendations {
@@ -761,18 +775,6 @@ func (self *SidecarModelPickerViewController) save(task string, entry *sidecar.I
 		if err != nil {
 			self.readList(task, false)
 		}
-	})
-}
-
-// Keeps the person's work to models in a TEE or on their device, or not.
-func (self *SidecarModelPickerViewController) SetTeeOnly(teeOnly bool) {
-	self.do(func() {
-		if rules := self.current().rules.open(); rules == nil || rules.TeeOnly == teeOnly {
-			return
-		}
-		self.set(SidecarModelActTeeOnly, &sidecar.InferModelsChange{TeeOnly: &teeOnly}, func(settings *sidecar.InferModelsSettings) {
-			settings.TeeOnly = teeOnly
-		})
 	})
 }
 

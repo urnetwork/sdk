@@ -141,8 +141,8 @@ func sidecarCheckModelSettings(settings *sidecar.InferModelsSettings) error {
 	switch settings.McpReadRule {
 	case "":
 		return nil
-	case sidecar.ComputeModelRuleFloor, sidecar.ComputeModelRuleTeeOnly:
-		if !settings.Unreadable && (settings.TeeOnly || settings.McpReadRule == sidecar.ComputeModelRuleFloor) {
+	case sidecar.ComputeModelRuleFloor, sidecar.ComputeModelRuleTier:
+		if !settings.Unreadable && (sidecarModelNotPrivateOff(settings) || settings.McpReadRule == sidecar.ComputeModelRuleFloor) {
 			return nil
 		}
 	}

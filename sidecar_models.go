@@ -573,7 +573,7 @@ func (self *SidecarModels) Remove(name string) error {
 }
 
 // The person's models key as this device reads it, JSON (§16.4; the root's InferModelsSettings): the default model,
-// allow, tee_only, sign_in_mail, residency, any_seller, each harness's tiers and each agent label's default, and where it does not read, that
+// allow, the privacy tiers, sign_in_mail, residency, any_seller, each harness's tiers and each agent label's default, and where it does not read, that
 // every model is refused, and why.
 func (self *SidecarModels) Settings() (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -596,7 +596,7 @@ func (self *SidecarModels) Settings() (string, error) {
 	})
 }
 
-// A change to the person's models key, JSON (the root's InferModelsChange: default, alternates, tee_only, sign_in_mail, allow, or
+// A change to the person's models key, JSON (the root's InferModelsChange: default, alternates, tiers, sign_in_mail, allow, or
 // a harness's tier's model), each field set changing and each left out staying: the person's own act in the app's UI,
 // after the app showed them what changes, as AckDisclosure is. Locally it is written through CACL's writer as their
 // confirmed act; remotely it is the daemon's Confirm method models.set, sent confirmed. An empty change is refused.

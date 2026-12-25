@@ -165,7 +165,10 @@ type SidecarMailMessageSnapshot struct {
 	Bar         *SidecarMailActList     `json:"bar"`
 	Menu        *SidecarMailActList     `json:"menu"`
 	Unsubscribe *SidecarMailUnsubscribe `json:"unsubscribe"`
-	Notice      *SidecarMailNotice      `json:"notice"`
+	// the person's rule that unsubscribed from its list with this very message, a
+	// SidecarMailRule* id, "" for none. Unsubscribe is not offered then
+	UnsubscribedRuleId string             `json:"unsubscribed_rule_id"`
+	Notice             *SidecarMailNotice `json:"notice"`
 }
 
 // A message as a source answers it.
@@ -864,7 +867,7 @@ func (self *sidecarMailMessageState) bookHasMe() bool {
 
 // The Unsubscribe of the message as it is pressed or offered.
 func (self *sidecarMailMessageState) unsubscribeOf() *SidecarMailUnsubscribe {
-	if self.message == nil || !self.message.listMail || !self.receivedByMe() {
+	if self.message == nil || !self.message.listMail || !self.receivedByMe() || self.mail.unsubscribedRuleId != "" {
 		return sidecarMailUnsubscribeOf(self.id, SidecarMailUnsubscribeNone, nil)
 	}
 	if self.unsubscribe != nil {
@@ -908,6 +911,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 	snapshot.FilesByKind = settings.FileMediumCount <= snapshot.FileCount
 	snapshot.CanSearchFiles = settings.FileLargeCount <= snapshot.FileCount
 	mail := self.mail
+	snapshot.UnsubscribedRuleId = mail.unsubscribedRuleId
 	sender := sidecarDeskSenderOf(mail.from)
 	message := &SidecarMailMessage{
 		Id:             mail.id,

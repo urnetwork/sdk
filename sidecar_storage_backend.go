@@ -8,7 +8,7 @@
 //	        (StorageActRefusal), its code and words unchanged
 //	remote  ur daemon's storage methods (§5.8), named here since a mobile build links none of the daemon's code, and
 //	        held to the root's by sidecar_storage_remote_test.go. storage.status, storage.cache, storage.export and
-//	        storage.migrations go plain; storage.cap, storage.designate, storage.import, storage.migrate,
+//	        storage.migrations and storage.look_for_team go plain; storage.go_on_without, storage.cap, storage.designate, storage.import, storage.migrate,
 //	        storage.pause, storage.resume, storage.pair and storage.unpair go confirmed. A reply's refusal,
 //	        {refusal: {code, message}}, is the answer; a daemon's rpc error is the call's
 //
@@ -29,23 +29,28 @@ import (
 
 // The daemon's storage methods (daemon_storage*.go), as their owners name them.
 const (
-	sidecarControlMethodStorageStatus       = "storage.status"
-	sidecarControlMethodStorageCache        = "storage.cache"
-	sidecarControlMethodStorageCap          = "storage.cap"
-	sidecarControlMethodStorageDesignate    = "storage.designate"
-	sidecarControlMethodStorageExport       = "storage.export"
-	sidecarControlMethodStorageImport       = "storage.import"
-	sidecarControlMethodStorageMigrations   = "storage.migrations"
-	sidecarControlMethodStorageMigrate      = "storage.migrate"
-	sidecarControlMethodStoragePause        = "storage.pause"
-	sidecarControlMethodStorageResume       = "storage.resume"
-	sidecarControlMethodStoragePairings     = "storage.pairings"
-	sidecarControlMethodStoragePair         = "storage.pair"
-	sidecarControlMethodStoragePairBegin    = "storage.pair.begin"
-	sidecarControlMethodStoragePairFinish   = "storage.pair.finish"
-	sidecarControlMethodStorageUnpair       = "storage.unpair"
-	sidecarControlMethodStorageUnpairBegin  = "storage.unpair.begin"
-	sidecarControlMethodStorageUnpairFinish = "storage.unpair.finish"
+	sidecarControlMethodStorageStatus        = "storage.status"
+	sidecarControlMethodStorageCache         = "storage.cache"
+	sidecarControlMethodStorageCap           = "storage.cap"
+	sidecarControlMethodStorageDesignate     = "storage.designate"
+	sidecarControlMethodStorageExport        = "storage.export"
+	sidecarControlMethodStorageImport        = "storage.import"
+	sidecarControlMethodStorageMigrations    = "storage.migrations"
+	sidecarControlMethodStorageMigrate       = "storage.migrate"
+	sidecarControlMethodStoragePause         = "storage.pause"
+	sidecarControlMethodStorageResume        = "storage.resume"
+	sidecarControlMethodStorageLookForTeam   = "storage.look_for_team"
+	sidecarControlMethodStorageGoOnWithout   = "storage.go_on_without"
+	sidecarControlMethodStorageAnswerGone    = "storage.answer_removed_device"
+	sidecarControlMethodStoragePauseSession  = "storage.pause_session"
+	sidecarControlMethodStorageApproveSecond = "storage.approve_second"
+	sidecarControlMethodStoragePairings      = "storage.pairings"
+	sidecarControlMethodStoragePair          = "storage.pair"
+	sidecarControlMethodStoragePairBegin     = "storage.pair.begin"
+	sidecarControlMethodStoragePairFinish    = "storage.pair.finish"
+	sidecarControlMethodStorageUnpair        = "storage.unpair"
+	sidecarControlMethodStorageUnpairBegin   = "storage.unpair.begin"
+	sidecarControlMethodStorageUnpairFinish  = "storage.unpair.finish"
 )
 
 // A refusal as a reply carries it.
@@ -141,6 +146,8 @@ type sidecarStorageLocalBackend struct {
 	local *sidecar.Sidecar
 	// Admits an act that writes the state directory or reads the store, which the Sidecar's Close joins.
 	beginWork func() (func(), bool)
+	// the app's presence key, which a move's signed acts ask where the network's log does, nil for none
+	check sidecar.SidecarPresenceCheck
 }
 
 // The core's refusal of err as the sdk's, the error unchanged where it is no refusal.

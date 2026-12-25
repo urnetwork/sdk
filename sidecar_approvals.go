@@ -177,7 +177,18 @@ type SidecarApprovalItem struct {
 	// admission: why this device offers no approval of it, one of the SidecarAdmission reasons (sidecar_admission_reasons.go)
 	// or one a later core adds; empty where Decisions alone say it.
 	RefusalId string `json:"refusal_id,omitempty"`
-	// admission and admission_alarm: what the request says of the device, which no one has checked and no decision is
+	// recovery_window: who can stop it, "owner" for an Owner or another device of that person, "admin" for an Owner or an
+	// admin, "" from an older core. Whether this device can is Decisions' deny.
+	StopBy string `json:"stop_by,omitempty"`
+	// recovery_window: it takes effect at the window's end with no other signature
+	Alone bool `json:"alone,omitempty"`
+	// recovery_window: denying here doesn't stop it, since the same code let this device in; it then takes the admins'
+	// signatures too
+	DenyAsksSignature bool `json:"deny_asks_signature,omitempty"`
+	// recovery_window, and the admission that a recovery key began: when the device gets in at the earliest, in unix
+	// milliseconds; 0 for none and from an older core
+	ActivatesAfterMillis int64 `json:"activates_after_millis,omitempty"`
+	// admission, admission_alarm and recovery_window: what the request says of the device, which no one has checked and no decision is
 	// about: the name it gave itself, and whose device it is said to be, by their address or as this device's own
 	// member. An app shows them as the request's own words, beside the number that the person compares. Each is empty
 	// where nothing is known.
@@ -919,6 +930,11 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
 			RefusalId:        sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(coreItem.Refusal)),
+			StopBy:           coreItem.StopBy,
+			Alone:            coreItem.Alone,
+
+			DenyAsksSignature:    coreItem.DenyAsksSignature,
+			ActivatesAfterMillis: sidecarMillisOf(coreItem.ActivatesAfter),
 
 			ClaimedDeviceName:  claims[coreItem.ApprovalId].DeviceName,
 			ClaimedMemberEmail: claims[coreItem.ApprovalId].MemberEmail,
@@ -1022,14 +1038,6 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		}
 	}
 	return item
-}
-
-// The bound id of a core id, nil for the zero id.
-func sidecarIdOfValue(id sidecar.Id) *Id {
-	if id == (sidecar.Id{}) {
-		return nil
-	}
-	return newId([16]byte(id))
 }
 
 // A cleanup list as an item carries it.
@@ -1168,6 +1176,11 @@ type sidecarControlApprovalItem struct {
 	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
 	Invite           *sidecarControlInvite `json:"invite,omitempty"`
 	RefusalId        string                `json:"refusal_id,omitempty"`
+	StopBy           string                `json:"stop_by,omitempty"`
+	Alone            bool                  `json:"alone,omitempty"`
+	ActivatesAfterMs int64                 `json:"activates_after_ms,omitempty"`
+
+	DenyAsksSignature bool `json:"deny_asks_signature,omitempty"`
 
 	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
 	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
@@ -1431,6 +1444,11 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
 			RefusalId:        sidecarAdmissionReasonOf(replyItem.RefusalId),
+			StopBy:           replyItem.StopBy,
+			Alone:            replyItem.Alone,
+
+			DenyAsksSignature:    replyItem.DenyAsksSignature,
+			ActivatesAfterMillis: replyItem.ActivatesAfterMs,
 
 			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
 			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,

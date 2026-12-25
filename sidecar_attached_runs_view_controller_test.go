@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 // The runs and sessions as a test says them. Safe for concurrent use.
 type testAttachedSource struct {
+	testModelTiersNeed
 	stateLock  sync.Mutex
 	calls      []string
 	held       []*sidecarAttachedRunRead
@@ -28,13 +30,12 @@ type testAttachedSource struct {
 	delay      time.Duration
 	// of the sessions and the disclosures
 	readDelay time.Duration
-	disclosed int64
 	watchers  map[int]func()
 	watched   int
 }
 
 func newTestAttachedSource(runs ...*sidecarAttachedRunRead) *testAttachedSource {
-	return &testAttachedSource{held: runs, startRunId: testAttachedId('9'), disclosed: 2, watchers: map[int]func(){}}
+	return &testAttachedSource{held: runs, startRunId: testAttachedId('9'), watchers: map[int]func(){}}
 }
 
 func (self *testAttachedSource) set(change func(source *testAttachedSource)) {
@@ -107,16 +108,6 @@ func (self *testAttachedSource) offers(ctx context.Context) ([]*sidecarAttachedO
 	return slices.Clone(self.sessions), readErr
 }
 
-func (self *testAttachedSource) disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error) {
-	_, readErr, _ := self.said("disclosure " + id)
-	if err := self.waits(ctx); err != nil {
-		return nil, err
-	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return &SidecarDisclosureText{Id: id, TextVersion: self.disclosed, Summary: "Read these terms.", Exposed: NewStringList(), Private: NewStringList()}, readErr
-}
-
 func (self *testAttachedSource) write(ctx context.Context, call string) error {
 	delay, _, writeErr := self.said(call)
 	if 0 < delay {
@@ -128,11 +119,7 @@ func (self *testAttachedSource) write(ctx context.Context, call string) error {
 }
 
 func (self *testAttachedSource) start(ctx context.Context, start *sidecarAttachedStart) (string, error) {
-	understood := int64(0)
-	if start.understood != nil {
-		understood = start.understood.version
-	}
-	if err := self.write(ctx, fmt.Sprintf("start %s %q %s %d", start.offerId, start.task, start.whenBusy, understood)); err != nil {
+	if err := self.write(ctx, fmt.Sprintf("start %s %q %s", start.offerId, start.task, start.whenBusy)); err != nil {
 		return "", err
 	}
 	self.stateLock.Lock()
@@ -312,8 +299,17 @@ func TestSidecarAttachedRunsInTheirOrder(t *testing.T) {
 			t.Fatal("words", testAttachedKeys(screen.rows.rows))
 		}
 		screen.Search("", "nothing")
-		if snapshot = screen.settled(); !snapshot.NoMatch || snapshot.RunCount != 5 {
-			t.Fatal("no match", snapshot.NoMatch, snapshot.RunCount)
+		// a list too short for a search keeps what clears one
+		if snapshot = screen.settled(); !snapshot.NoMatch || snapshot.RunCount != 5 || !snapshot.CanSearch {
+			t.Fatal("no match", snapshot.NoMatch, snapshot.RunCount, snapshot.CanSearch)
+		}
+		screen.Search(SidecarAttachedFilterEnded, "")
+		if snapshot = screen.settled(); !snapshot.CanSearch {
+			t.Fatal("a filter has nothing that shows the others again")
+		}
+		screen.Search("", "")
+		if snapshot = screen.settled(); snapshot.CanSearch || len(screen.rows.rows) != 5 {
+			t.Fatal("all of them", snapshot.CanSearch, len(screen.rows.rows))
 		}
 	})
 }
@@ -518,7 +514,7 @@ func TestSidecarAttachedSendToTheOneSession(t *testing.T) {
 		screen.CancelSend()
 		snapshot := screen.settled()
 		calls := source.take()
-		if strings.Count(calls, "start") != 1 || !strings.Contains(calls, `start high "Read it" auto 0`) {
+		if strings.Count(calls, "start") != 1 || !strings.Contains(calls, `start high "Read it" auto`) {
 			t.Fatal(calls)
 		}
 		if snapshot.Send.Step != SidecarAttachedSendNone || snapshot.SentRunId != testAttachedId('9') {
@@ -563,7 +559,7 @@ func TestSidecarAttachedSendChooses(t *testing.T) {
 			t.Fatal("what was not shown was chosen")
 		}
 		screen.ChooseSession(send.Version, picked.Key)
-		if screen.settled(); !strings.Contains(source.take(), `start one again "Read it" queue 0`) {
+		if screen.settled(); !strings.Contains(source.take(), `start one again "Read it" queue`) {
 			t.Fatal("it did not go to the session that was picked")
 		}
 
@@ -601,6 +597,15 @@ func TestSidecarAttachedSendChooses(t *testing.T) {
 		if send = screen.settled().Send; send.Step != SidecarAttachedSendChoose || send.SessionCount != 1 {
 			t.Fatalf("%+v", send)
 		}
+		// few sessions keep what clears a search
+		screen.SearchSessions("nothing")
+		if send = screen.settled().Send; send.Sessions.Len() != 0 || !send.CanSearch {
+			t.Fatalf("%+v", send)
+		}
+		screen.SearchSessions("")
+		if send = screen.settled().Send; send.Sessions.Len() != 1 || send.CanSearch {
+			t.Fatalf("%+v", send)
+		}
 	})
 }
 
@@ -612,7 +617,7 @@ func TestSidecarAttachedSendNamesOneOffer(t *testing.T) {
 		}
 		screen := openTestAttached(t, ownerCtx, source)
 		screen.Send("low", "", "", "", "Read it")
-		if screen.settled(); !strings.Contains(source.take(), `start low "Read it" auto 0`) {
+		if screen.settled(); !strings.Contains(source.take(), `start low "Read it" auto`) {
 			t.Fatal("the offer that was named was not taken")
 		}
 		// one that is gone is not taken for another
@@ -624,7 +629,9 @@ func TestSidecarAttachedSendNamesOneOffer(t *testing.T) {
 	})
 }
 
-func TestSidecarAttachedSendAfterTheDisclosure(t *testing.T) {
+// The text of a policy from before the page of the privacy tiers has nobody to ask any more: nothing is sent, and
+// the send says so and waits for nothing.
+func TestSidecarAttachedSendOfATextThatNoPageStandsFor(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestAttachedSource()
 		offer := testAttachedOffer("one", "laptop", "high")
@@ -633,33 +640,8 @@ func TestSidecarAttachedSendAfterTheDisclosure(t *testing.T) {
 		screen := openTestAttached(t, ownerCtx, source)
 		screen.Send("", "small", "", "", "Read it")
 		send := screen.settled().Send
-		if send.Step != SidecarAttachedSendDisclosure || send.Disclosure == nil || send.Disclosure.Summary != "Read these terms." || strings.Contains(source.take(), "start") {
+		if send.Step != SidecarAttachedSendFailed || send.FailedCode != sidecar.ComputeDisclosureCodeRequired || send.NeedsTiers || strings.Contains(source.take(), "start") {
 			t.Fatalf("%+v", send)
-		}
-		screen.Understand(send.Version - 1)
-		if screen.settled(); strings.Contains(source.take(), "start") {
-			t.Fatal("another text than was shown was understood")
-		}
-		// a newer version came meanwhile: it is read first
-		source.set(func(source *testAttachedSource) {
-			next := *offer
-			next.notice = &sidecarAttachedNotice{id: "harness:codex", version: 3, text: "Read these new terms."}
-			source.sessions = []*sidecarAttachedOffer{&next}
-			source.disclosed = 3
-		})
-		screen.Understand(send.Version)
-		send = screen.settled().Send
-		if strings.Contains(source.take(), "start") || send.Step != SidecarAttachedSendChoose || send.FailedReason != SidecarAttachedFailedChanged {
-			t.Fatalf("%+v", send)
-		}
-		screen.ChooseSession(send.Version, send.Sessions.Get(0).Key)
-		send = screen.settled().Send
-		if send.Step != SidecarAttachedSendDisclosure || send.Disclosure.TextVersion != 3 {
-			t.Fatalf("%+v", send)
-		}
-		screen.Understand(send.Version)
-		if screen.settled(); !strings.Contains(source.take(), `start one "Read it" auto 3`) {
-			t.Fatal("the disclosure that was read was not acknowledged with the send")
 		}
 	})
 }
@@ -669,8 +651,8 @@ func TestSidecarAttachedSendGoesOnAfterThePageWasLeft(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestAttachedSource()
 		offer := testAttachedOffer("one", "laptop", "high")
-		offer.notice = &sidecarAttachedNotice{id: "harness:codex", version: 2, text: "Read these terms."}
 		source.sessions = []*sidecarAttachedOffer{offer}
+		source.needTiers()
 		screen := openTestAttached(t, ownerCtx, source)
 		screen.settled()
 		source.set(func(source *testAttachedSource) { source.readDelay = time.Second })
@@ -685,22 +667,21 @@ func TestSidecarAttachedSendGoesOnAfterThePageWasLeft(t *testing.T) {
 		screen.Send("", "small", "", "", "Read it")
 		time.Sleep(time.Second / 2)
 		leave()
-		time.Sleep(3 * time.Second / 2)
-		if send := screen.app.read().Send; send.Step != SidecarAttachedSendDisclosure || send.Disclosure != nil || send.Task != "Read it" {
+		send := screen.settled().Send
+		if send.Step != SidecarAttachedSendTiers || !send.NeedsTiers || send.Task != "Read it" {
 			t.Fatalf("after the sessions were being read: %+v", send)
 		}
 		leave()
-		send := screen.settled().Send
-		if send.Step != SidecarAttachedSendDisclosure || send.Disclosure == nil {
-			t.Fatalf("after the disclosure was being read: %+v", send)
+		if send = screen.settled().Send; send.Step != SidecarAttachedSendTiers || strings.Contains(source.take(), "start") {
+			t.Fatalf("after the page of the tiers was waited for: %+v", send)
 		}
 		// it changed as it was sent, and the page is left before what there is now was read
 		source.set(func(source *testAttachedSource) {
 			next := *offer
-			next.notice = &sidecarAttachedNotice{id: "harness:codex", version: 3, text: "Read these new terms."}
+			next.notice = &sidecarAttachedNotice{id: "harness:codex", version: 3, text: "Read these new terms.", acknowledged: true}
 			source.sessions = []*sidecarAttachedOffer{&next}
 		})
-		screen.Understand(send.Version)
+		source.acceptTiers()
 		time.Sleep(3 * time.Second / 2)
 		leave()
 		send = screen.settled().Send
@@ -715,10 +696,10 @@ func TestSidecarAttachedSendThatWasNotTaken(t *testing.T) {
 		source := newTestAttachedSource()
 		source.sessions = []*sidecarAttachedOffer{testAttachedOffer("one", "laptop", "high")}
 		screen := openTestAttached(t, ownerCtx, source)
-		source.set(func(source *testAttachedSource) { source.writeErr = &sidecarAttachedRefusal{code: "tee_only"} })
+		source.set(func(source *testAttachedSource) { source.writeErr = &sidecarAttachedRefusal{code: "tier"} })
 		screen.Send("", "small", "", "", "Read it")
 		send := screen.settled().Send
-		if send.Step != SidecarAttachedSendFailed || send.FailedCode != "tee_only" || !send.CanResend || send.Task != "Read it" {
+		if send.Step != SidecarAttachedSendFailed || send.FailedCode != "tier" || !send.CanResend || send.Task != "Read it" {
 			t.Fatalf("%+v", send)
 		}
 		// no answer came: the person looks at the runs first

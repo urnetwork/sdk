@@ -299,24 +299,30 @@ func (self *testProgramApp) settle() *SidecarProgramSnapshot {
 // A link is told of an audience that this version knows, now and as it was made, or
 // of none: no app then says who can open it, or offers to change that.
 func TestProgramPageNamesNoAudienceItDoesNotKnow(t *testing.T) {
-	for _, c := range []struct{ audience, now, wantAudience, wantNow string }{
-		{"anyone", "team", "anyone", "team"},
-		{"team", "team", "team", "team"},
-		{"anyone", "", "anyone", ""},
-		{"partners", "partners", "", ""},
-		{"partners", "team", "", ""},
-		{"anyone", "partners", "", ""},
-		{"", "team", "", ""},
+	for _, c := range []struct{ audience, now, state, wantAudience, wantNow string }{
+		{"anyone", "team", "", "anyone", "team"},
+		{"team", "team", "", "team", "team"},
+		{"anyone", "", "", "anyone", ""},
+		{"partners", "partners", "", "", ""},
+		{"partners", "team", "", "", ""},
+		{"anyone", "partners", "", "", ""},
+		{"", "team", "", "", ""},
+		// a share that is off lets nobody in
+		{"anyone", "anyone", sidecar.ProgramStateOffUnchecked, "anyone", ""},
+		{"team", "team", "a later state", "team", ""},
 	} {
 		page := testProgramPage()
 		page["shares"] = []any{map[string]any{"program_id": testProgramId(1), "share_id": "s1", "host": "studio", "audience": c.audience, "audience_now": c.now}}
+		if c.state != "" {
+			page["shares"].([]any)[0].(map[string]any)["state"] = c.state
+		}
 		encoded, err := json.Marshal(page)
 		if err != nil {
 			t.Fatal(err)
 		}
 		links := newSidecarProgramPage(encoded, testProgramId(1), time.Now()).Links
 		if links.Len() != 1 || links.Get(0).Audience != c.wantAudience || links.Get(0).AudienceNow != c.wantNow {
-			t.Errorf("%q, now %q: %+v", c.audience, c.now, links.getAll())
+			t.Errorf("%q, now %q, state %q: %+v", c.audience, c.now, c.state, links.getAll())
 		}
 	}
 }
@@ -483,6 +489,7 @@ func TestProgramPageSaysThatItsScheduleDoesNotStartHere(t *testing.T) {
 		{name: "not said", runner: testProgramId(30), state: "active", notStarting: true},
 		{name: "paused here", runner: testProgramId(30), state: "paused", hosted: false, notStarting: true},
 		{name: "off", runner: testProgramId(30), state: "off", hosted: false, hasRun: true},
+		{name: "off since a removed device set it", runner: testProgramId(30), state: sidecar.ProgramStateOffUnchecked, hosted: false, hasRun: true},
 		{name: "another device's", runner: testProgramId(31), state: "active", hosted: false, hasRun: true},
 	} {
 		page := testProgramPage()
@@ -961,18 +968,69 @@ func TestProgramTellsWhenItFinishes(t *testing.T) {
 	})
 }
 
+// Gives the page runCount more runs, each an hour older than the one before it.
+func (self *testProgramSource) addRuns(runCount int) {
+	runs := self.pageNow["runs"].([]any)
+	for i := range runCount {
+		runs = append(runs, map[string]any{
+			"run_id": testProgramId(1000 + i), "entry": "writer", "running": false, "agents": []string{"writer"},
+			"started": time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC).Add(-time.Duration(i) * time.Hour).Format(time.RFC3339),
+		})
+	}
+	self.pageNow["runs"] = runs
+}
+
+// An app that only asks for older runs has every run in the end, the newest first,
+// and those that start meanwhile.
+func TestProgramRunsKeepTheNewest(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		const runCount = 1000
+		source := newTestProgramSource()
+		source.addRuns(runCount)
+		app := newTestProgramApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		for range runCount / defaultSidecarListSettings().PageRowCount {
+			app.vc.LoadOlderRuns()
+			app.settle()
+		}
+		snapshot := app.vc.GetSnapshot()
+		connect.AssertEqual(t, runCount+1, snapshot.Runs.Len())
+		connect.AssertEqual(t, testProgramRunId, snapshot.Runs.Get(0).Key)
+		connect.AssertEqual(t, testProgramId(1000+runCount-1), snapshot.Runs.Get(runCount).Key)
+		connect.AssertEqual(t, false, snapshot.RunsList.HasOlder)
+		connect.AssertEqual(t, false, snapshot.RunsList.HasNewer)
+
+		// more new runs than a page has, while the app is at the oldest
+		newCount := defaultSidecarListSettings().PageRowCount + 10
+		source.set(func(source *testProgramSource) {
+			runs := source.pageNow["runs"].([]any)
+			for i := range newCount {
+				runs = append(runs, map[string]any{
+					"run_id": testProgramId(5000 + i), "entry": "writer", "running": false, "agents": []string{"writer"},
+					"started": time.Date(2027, 1, 1, i, 0, 0, 0, time.UTC).Format(time.RFC3339),
+				})
+			}
+			source.pageNow["runs"] = runs
+		})
+		app.vc.Refresh()
+		time.Sleep(time.Minute)
+		snapshot = app.settle()
+		connect.AssertEqual(t, testProgramId(5000+newCount-1), snapshot.Runs.Get(0).Key)
+		connect.AssertEqual(t, false, snapshot.RunsList.HasNewer)
+		app.vc.LoadOlderRuns()
+		snapshot = app.settle()
+		connect.AssertEqual(t, runCount+1+newCount, snapshot.Runs.Len())
+	})
+}
+
+// A status costs what the runs shown cost, not what the program has had.
 func TestProgramRunsCostLittle(t *testing.T) {
 	cost := func(runCount int) (cost sidecarUpdateCost) {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			source := newTestProgramSource()
-			runs := source.pageNow["runs"].([]any)
-			for i := range runCount {
-				runs = append(runs, map[string]any{
-					"run_id": testProgramId(1000 + i), "entry": "writer", "running": false, "agents": []string{"writer"},
-					"started": time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC).Add(-time.Duration(i) * time.Hour).Format(time.RFC3339),
-				})
-			}
-			source.pageNow["runs"] = runs
+			source.addRuns(runCount)
 			app := newTestProgramApp(t, ownerCtx, source)
 			defer app.vc.Close()
 			// the page's own reads are counted apart
@@ -981,13 +1039,8 @@ func TestProgramRunsCostLittle(t *testing.T) {
 			snapshot := app.settle()
 			connect.AssertEqual(t, runCount+1, snapshot.RunCount)
 			connect.AssertEqual(t, testProgramRunId, snapshot.Runs.Get(0).Key)
-			for range 100 {
-				app.vc.SetAtNewestRun(false)
-				app.vc.LoadOlderRuns()
-				app.settle()
-			}
-			if held := app.vc.GetSnapshot().Runs.Len(); defaultSidecarListSettings().RowLimit < held {
-				t.Fatalf("%d runs are held", held)
+			if held := snapshot.Runs.Len(); defaultSidecarListSettings().PageRowCount < held {
+				t.Fatalf("%d runs are held before any older one is asked for", held)
 			}
 			cost = measureSidecarUpdate(t, func(i int) {
 				source.tell(testProgramRunStatus(i + 3))

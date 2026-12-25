@@ -4,8 +4,7 @@ package sdk
 
 // sidecar_compute_plans_launch.go -- starting an enclave from its sheet
 // (DESIGN-UI T67): the sellers side by side, the month set aside, a review of
-// what the device itself says it would start, its signed disclosure, and the
-// start. The rules are in sidecar_compute_plans_enclave.go.
+// what the device itself says it would start, and the start. The rules are in sidecar_compute_plans_enclave.go.
 //
 // No seller is chosen for the person. What was typed and chosen is kept while a
 // payment is made, and over a restart by the app (SavedState). A start is sent
@@ -13,6 +12,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -37,11 +37,6 @@ type sidecarComputeEnclaveSource interface {
 	launchPlan(ctx context.Context, spec sidecarComputeLaunchSpec) (*sidecarComputeLaunchPlan, error)
 	// Starts exactly the plan, after the person's approval on the device.
 	launch(ctx context.Context, plan *sidecarComputeLaunchPlan) error
-	// The signed disclosure of the provider at the version, as the member signed
-	// in here must acknowledge it, in the locale of Sidecar.SetDisclosureLocale.
-	disclosure(ctx context.Context, provider string, version int64) (*sidecarComputeDisclosure, error)
-	// Records that the text was shown, and then that the person acknowledged it.
-	markDisclosure(ctx context.Context, disclosure *sidecarComputeDisclosure, acknowledged bool) error
 }
 
 // The device's own terms, and the answer they came in, which alone starts them.
@@ -51,26 +46,13 @@ type sidecarComputeLaunchPlan struct {
 	origin  any
 }
 
-// A disclosure's signed text.
-type sidecarComputeDisclosure struct {
-	id      string
-	version int64
-	label   string
-	asks    string
-	summary string
-	exposed []string
-	private []string
-	// the source's own review, which marks it
-	origin any
-}
-
 // Where a start stands (SidecarComputeLaunch.State). Keep these untyped so
 // gomobile exports them on every app platform.
 const (
 	SidecarComputeLaunchChoosing = ""
 	// the device reads the terms
 	SidecarComputeLaunchChecking = "checking"
-	// the terms are shown, and with a disclosure its text first
+	// the terms are shown
 	SidecarComputeLaunchReview = "review"
 	// sent, and waiting for the approval
 	SidecarComputeLaunchStarting = "starting"
@@ -81,8 +63,6 @@ const (
 const (
 	// read the terms of what was chosen
 	SidecarComputeActReview = "review"
-	// the disclosure was read and is accepted
-	SidecarComputeActAcknowledge = "acknowledge"
 	// start exactly what is shown
 	SidecarComputeActStart = "start"
 
@@ -90,9 +70,14 @@ const (
 	SidecarComputeReasonChooseSeller = "choose_seller"
 	// no seller has the shape at a price that agrees with itself
 	SidecarComputeReasonNoSellers = "no_sellers"
-	// the disclosure is not on the screen yet (DisclosureShown)
-	SidecarComputeReasonDisclosure = "disclosure"
+	// this network keeps its settings and files on its own devices, so we rent it
+	// no cloud computer: one in the person's own cloud is what it can have
+	SidecarComputeReasonNoRoom = "no_room"
 )
+
+// The listing's answer to a network that is rented no cloud computer of ours. It is
+// no failed read.
+var errSidecarComputeNoRoom = errors.New("compute: this network is rented no cloud computer")
 
 // The sellers shown before MoreSellers: what one page holds in T67's large
 // layout.
@@ -122,7 +107,9 @@ type sidecarComputeLaunchState struct {
 	machines     []sidecarComputeMachine
 	// the listing did not answer, which is not the same as no seller
 	machinesFailed bool
-	clouds         []sidecarComputeCloudOffer
+	// none is rented to this network
+	noRoom bool
+	clouds []sidecarComputeCloudOffer
 	// the person asked for clouds, and no read has answered since; and none was
 	// read, for want of that
 	cloudsAsked bool
@@ -132,12 +119,12 @@ type sidecarComputeLaunchState struct {
 	search      string
 	sellerCount int
 
-	state           string
-	errorId         string
-	terms           *sidecarComputeLaunchTerms
-	restart         bool
-	disclosure      *sidecarComputeDisclosure
-	disclosureShown bool
+	state   string
+	errorId string
+	terms   *sidecarComputeLaunchTerms
+	restart bool
+	// the start waits for the page of the privacy tiers
+	needsTiers bool
 	// the sheet to come back to after a payment for the reserve, "" for none
 	returnSheet string
 }
@@ -176,8 +163,7 @@ func (self *sidecarComputeLaunchState) clearReview() {
 	self.errorId = SidecarComputeErrorNone
 	self.terms = nil
 	self.restart = false
-	self.disclosure = nil
-	self.disclosureShown = false
+	self.needsTiers = false
 }
 
 // The saved enclave to start again, nil for a new one. An indexer that is there
@@ -230,6 +216,19 @@ func (self *sidecarComputePlansState) launchMarket() *sidecarComputeEnclaveMarke
 	return market
 }
 
+// The privacy tier of a seller, "" where nothing says one.
+func (self *sidecarComputePlansState) launchTierId(provider string) string {
+	if self.catalog == nil {
+		return ""
+	}
+	return self.catalog.tierIds.of(sidecarModelTierFamilyEnclave, provider)
+}
+
+// Whether the privacy tier of a seller is off, so that no enclave of its is started.
+func (self *sidecarComputePlansState) launchTierOff(provider string) bool {
+	return self.catalog != nil && self.catalog.tierIds.isOff(sidecarModelTierFamilyEnclave, provider)
+}
+
 // The shape shown: the saved enclave's, the chosen one, or the first.
 func (self *sidecarComputePlansState) launchShape() string {
 	if restart := self.launch.restarting(); restart != nil {
@@ -266,7 +265,7 @@ func (self *sidecarComputePlansState) launchChoice() *sidecarComputeLaunchChoice
 		provider, name = restart.provider, restart.name
 	}
 	for _, offer := range self.launchMarket().offers(self.launchShape(), restart) {
-		if offer.cloud == nil && provider != "" && offer.seller.provider == provider {
+		if offer.cloud == nil && provider != "" && offer.seller.provider == provider && !self.launchTierOff(provider) {
 			return &sidecarComputeLaunchChoice{
 				name: name, role: self.launch.role, indexerShape: self.launch.indexerShape,
 				reserve: self.launch.reserve(), offer: offer, restart: restart,
@@ -301,17 +300,16 @@ func (self *sidecarComputePlansState) launchButton() sidecarComputeButton {
 	case SidecarComputeLaunchStarted:
 		return sidecarComputeButton{}
 	case SidecarComputeLaunchReview:
-		act := SidecarComputeActStart
-		if launch.disclosure != nil {
-			act = SidecarComputeActAcknowledge
-			if !launch.disclosureShown {
-				return off(act, SidecarComputeReasonDisclosure)
-			}
+		if launch.needsTiers {
+			return sidecarComputeButton{act: SidecarComputeActStart, state: SidecarComputeButtonBusy}
 		}
 		return sidecarComputeButton{
-			act: act, state: SidecarComputeButtonReady, nanoUsd: launch.terms.reserveNanoUsd,
+			act: SidecarComputeActStart, state: SidecarComputeButtonReady, nanoUsd: launch.terms.reserveNanoUsd,
 			offerId: sidecarDigestOf("terms", *launch.terms),
 		}
+	}
+	if launch.needsTiers {
+		return sidecarComputeButton{act: SidecarComputeActReview, state: SidecarComputeButtonBusy}
 	}
 	retry := sidecarComputeButton{act: SidecarComputeActRetry, state: SidecarComputeButtonReady}
 	if !launch.read.answered {
@@ -331,7 +329,7 @@ func (self *sidecarComputePlansState) launchButton() sidecarComputeButton {
 	case launch.machinesFailed:
 		return retry
 	case len(self.launchMarket().offers(self.launchShape(), launch.restarting())) == 0:
-		return off(SidecarComputeActReview, SidecarComputeReasonNoSellers)
+		return off(SidecarComputeActReview, self.launch.sellersReason())
 	}
 	return off(SidecarComputeActReview, SidecarComputeReasonChooseSeller)
 }
@@ -382,6 +380,7 @@ type sidecarComputeMarketAnswer struct {
 	indexerShape   string
 	machines       []sidecarComputeMachine
 	machinesFailed bool
+	noRoom         bool
 	clouds         []sidecarComputeCloudOffer
 	cloudsWait     bool
 }
@@ -412,7 +411,8 @@ func (self *SidecarComputePlansViewController) readMarket(ctx context.Context, r
 		shapes = slices.Compact(shapes)
 	}
 	machines, err := self.source.machines(ctx)
-	market.machines, market.machinesFailed = machines, err != nil
+	market.noRoom = errors.Is(err, errSidecarComputeNoRoom)
+	market.machines, market.machinesFailed = machines, err != nil && !market.noRoom
 	market.cloudsWait = !compare
 	if compare {
 		for _, shape := range shapes {
@@ -486,10 +486,19 @@ func (self *SidecarComputePlansViewController) readEnclaves(asked bool) {
 	})
 }
 
+// Why no seller has the shape.
+func (self *sidecarComputeLaunchState) sellersReason() string {
+	if self.noRoom {
+		return SidecarComputeReasonNoRoom
+	}
+	return SidecarComputeReasonNoSellers
+}
+
 func (self *sidecarComputeLaunchState) setMarket(market sidecarComputeMarketAnswer) {
 	self.indexerShape = market.indexerShape
 	self.machines = market.machines
 	self.machinesFailed = market.machinesFailed
+	self.noRoom = market.noRoom
 	self.clouds = market.clouds
 	self.cloudsWait = market.cloudsWait
 }
@@ -602,9 +611,8 @@ type sidecarComputeReviewAnswer struct {
 	catalog *sidecarComputeCatalog
 	market  *sidecarComputeMarketAnswer
 	// the month does not fit in the balance
-	short      bool
-	plan       *sidecarComputeLaunchPlan
-	disclosure *sidecarComputeDisclosure
+	short bool
+	plan  *sidecarComputeLaunchPlan
 }
 
 // Reads everything of the choice anew, then what the device would start. Any
@@ -651,6 +659,10 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 		if !stands {
 			return answer, changed
 		}
+		// the device plans nothing for an enclave before the page is accepted
+		if err := self.source.askModelTiers(ctx); err != nil {
+			return answer, err
+		}
 		plan, err := self.source.launchPlan(ctx, spec)
 		if err != nil {
 			return answer, err
@@ -659,10 +671,8 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 			return answer, changed
 		}
 		if plan.terms.needsDisclosure {
-			answer.disclosure, err = self.source.disclosure(ctx, plan.terms.provider, plan.terms.disclosureVersion)
-			if err != nil {
-				return answer, err
-			}
+			// a policy from before the page, which no screen asks for any more
+			return answer, &sidecarComputeActError{id: SidecarComputeErrorFailed, refused: true}
 		}
 		answer.plan = plan
 		return answer, nil
@@ -677,6 +687,8 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 				state.launch.setMarket(*answer.market)
 			}
 			switch {
+			case errors.Is(err, errSidecarModelTiersNeeded):
+				state.launch.needsTiers = true
 			case err != nil:
 				state.launch.errorId, _ = sidecarComputeActErrorOf(err)
 			case answer.short:
@@ -685,12 +697,12 @@ func (self *SidecarComputePlansViewController) reviewLaunch() {
 				state.launch.state = SidecarComputeLaunchReview
 				state.launch.terms = answer.plan.terms
 				state.launch.restart = answer.plan.restart
-				state.launch.disclosure = answer.disclosure
 			}
 		})
 		if answer.short {
 			self.readStore(false)
 		}
+		self.waitLaunchTiers()
 	})
 }
 
@@ -707,36 +719,6 @@ func (self *SidecarComputePlansViewController) payForReserve(state *sidecarCompu
 	self.resolve(state)
 }
 
-// The disclosure's text is on the screen. Only then can it be accepted.
-func (self *SidecarComputePlansViewController) DisclosureShown(id string, version int64) {
-	self.do(func() {
-		disclosure := self.current().launch.disclosure
-		if disclosure == nil || disclosure.id != id || disclosure.version != version || self.current().launch.disclosureShown {
-			return
-		}
-		self.markDisclosure(disclosure, false)
-	})
-}
-
-func (self *SidecarComputePlansViewController) markDisclosure(disclosure *sidecarComputeDisclosure, acknowledged bool) {
-	sidecarViewSend(self.sidecarView, &self.launchSends, func(ctx context.Context) (bool, error) {
-		return true, self.source.markDisclosure(ctx, disclosure, acknowledged)
-	}, func(_ bool, err error) {
-		self.change(func(state *sidecarComputePlansState) {
-			switch {
-			case state.launch.disclosure == nil || state.launch.state != SidecarComputeLaunchReview:
-			case err != nil:
-				state.launch.clearReview()
-				state.launch.errorId, _ = sidecarComputeActErrorOf(err)
-			case acknowledged:
-				state.launch.disclosure = nil
-			default:
-				state.launch.disclosureShown = true
-			}
-		})
-	})
-}
-
 // Sends the start once. When its answer is lost the enclaves say whether it is
 // there, and what they don't say stays unknown: nothing is started again.
 func (self *SidecarComputePlansViewController) startEnclave() {
@@ -750,11 +732,14 @@ func (self *SidecarComputePlansViewController) startEnclave() {
 		state.launch.errorId = SidecarComputeErrorNone
 	})
 	sidecarViewSend(self.sidecarView, &self.launchSends, func(ctx context.Context) (bool, error) {
+		if err := self.source.askModelTiers(ctx); err != nil {
+			return false, err
+		}
 		err := self.source.launch(ctx, plan)
 		if err == nil {
 			return true, nil
 		}
-		if _, refused := sidecarComputeActErrorOf(err); refused {
+		if _, refused := sidecarComputeActErrorOf(err); refused || errors.Is(err, errSidecarModelTiersNeeded) {
 			return false, err
 		}
 		enclaves, readErr := self.source.enclaves(ctx)
@@ -768,6 +753,10 @@ func (self *SidecarComputePlansViewController) startEnclave() {
 		}
 		return false, &sidecarComputeActError{id: SidecarComputeErrorUnanswered}
 	}, func(started bool, err error) {
+		if errors.Is(err, errSidecarModelTiersNeeded) {
+			self.needLaunchTiers(plan)
+			return
+		}
 		self.change(func(state *sidecarComputePlansState) {
 			if started {
 				state.launch.setDraft(sidecarComputeLaunchDraft{})
@@ -781,5 +770,53 @@ func (self *SidecarComputePlansViewController) startEnclave() {
 		if self.current().sheet != SidecarComputeSheetNone {
 			self.readEnclaves(false)
 		}
+	})
+}
+
+// The start was refused before anything of it, for want of the page of the privacy
+// tiers. The terms stay as they were shown, and exactly they are started once the
+// page is accepted.
+func (self *SidecarComputePlansViewController) needLaunchTiers(plan *sidecarComputeLaunchPlan) {
+	if self.current().launch.state != SidecarComputeLaunchStarting {
+		return
+	}
+	self.plan = plan
+	self.change(func(state *sidecarComputePlansState) {
+		state.launch.state = SidecarComputeLaunchReview
+		state.launch.needsTiers = true
+	})
+	self.waitLaunchTiers()
+}
+
+// Leaves a review or a start that waits for the page of the privacy tiers. What was
+// chosen stays, and the terms where they were shown.
+func (self *SidecarComputePlansViewController) CancelStart() {
+	self.do(func() {
+		self.launchTierWaits.drop()
+		self.change(func(state *sidecarComputePlansState) {
+			state.launch.needsTiers = false
+		})
+	})
+}
+
+// Goes on with what waits for the page: the review of a choice, which shows its
+// terms, or the start of the terms that were shown. Every change of what is chosen,
+// and closing the sheet, takes it back.
+func (self *SidecarComputePlansViewController) waitLaunchTiers() {
+	if !self.current().launch.needsTiers {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.launchTierWaits, self.source.waitModelTiers, func(accepted bool, err error) {
+		if !accepted || err != nil || !self.current().launch.needsTiers {
+			return
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			state.launch.needsTiers = false
+		})
+		if self.current().launch.state == SidecarComputeLaunchReview {
+			self.startEnclave()
+			return
+		}
+		self.reviewLaunch()
 	})
 }

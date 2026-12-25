@@ -110,6 +110,53 @@ func TestSidecarShellKeepsItsAnswerWithTheAccount(t *testing.T) {
 	connect.AssertEqual(t, bare.remembered(bare.signInId()), false)
 }
 
+// A desktop app keeps no sign-in to the account over a restart, only its device's client: the shell stays as it was for
+// that account, and the server is asked once the person signs in.
+func TestSidecarShellGoesByTheDevicesClient(t *testing.T) {
+	storageDir := t.TempDir()
+	started := func(networkId string) (*sidecarShellApiSource, *LocalState) {
+		api := newTestSidecarAvailabilityApi(t)
+		localState := newTestSealedLocalState(t, storageDir, nil, true)
+		if err := localState.SetByClientJwt(credentialTestClientJwt(t, networkId, "device")); err != nil {
+			t.Fatal(err)
+		}
+		api.setSignUpStore(localState)
+		api.restoreAuthorization(localState)
+		return &sidecarShellApiSource{api: api}, localState
+	}
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	source, localState := started(credentialTestNetworkId)
+	asked := 0
+	source.api.setHttpGetRaw(func(_ context.Context, _ string, byJwt string) ([]byte, error) {
+		asked += 1
+		connect.AssertEqual(t, byJwt, networkJwt)
+		return []byte(testSidecarAvailabilityOpen), nil
+	})
+	signInId := source.signInId()
+	if signInId == 0 {
+		t.Fatal("a device's client names no sign-in")
+	}
+	connect.AssertEqual(t, source.remembered(signInId), false)
+	if _, err := source.available(t.Context(), signInId); err == nil {
+		t.Fatal("the server was asked with a client")
+	}
+	connect.AssertEqual(t, asked, 0)
+
+	connect.AssertEqual(t, source.api.keepAccountSignIn(networkJwt, localState), AccountSignInKept)
+	connect.AssertEqual(t, source.signInId(), signInId)
+	available, err := source.available(t.Context(), signInId)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, available, true)
+	source.remember(signInId, available)
+
+	restarted, _ := started(credentialTestNetworkId)
+	connect.AssertEqual(t, restarted.remembered(restarted.signInId()), true)
+	restarted.api.SetByJwt("")
+	connect.AssertEqual(t, restarted.signInId(), int64(0))
+	other, _ := started(credentialTestOtherNetworkId)
+	connect.AssertEqual(t, other.remembered(other.signInId()), false)
+}
+
 // The one line of ur.io's page, in place of a local state.
 type testShellKeep struct {
 	stateLock sync.Mutex

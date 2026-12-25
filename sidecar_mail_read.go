@@ -116,8 +116,12 @@ type sidecarMailStatus struct {
 	// When this device's permission to receive ends, 0 where it has no end: until mail is turned off here, the device is
 	// removed or an admin takes it back.
 	ReceiveEndTimeMillis int64 `json:"receive_end_time_ms,omitempty"`
+	// While the receiver starts, when mail comes in: once its key is known everywhere. 0 where that isn't known.
+	ServeTimeMillis int64 `json:"serve_time_ms,omitempty"`
 	// Mail was turned off on this device, though the network has it.
 	OffHere bool `json:"off_here,omitempty"`
+	// An Owner or Admin turned mail off for the whole network.
+	TurnedOff bool `json:"turned_off,omitempty"`
 	// This device is not one to receive now, as a phone whose mail another device takes: ReceiverProblem is no fault then.
 	NotReceiver bool `json:"not_receiver,omitempty"`
 	// Whether a mail indexer stands for the network, and whether that could be told.
@@ -125,6 +129,8 @@ type sidecarMailStatus struct {
 	MailIndexerKnown bool `json:"mail_indexer_known"`
 	// §15.6's prompt while mail is on and no mail indexer stands.
 	Prompt string `json:"prompt,omitempty"`
+	// What the network's rules want before the person can have an address, nil for nothing (sidecar_mail_rules.go).
+	Rules *sidecar.MailRulesStatus `json:"-"`
 	// Where the trash of the device whose mail this is isn't emptied as promised, nil where it is.
 	Trash *sidecarMailTrashStatus `json:"trash,omitempty"`
 }
@@ -144,6 +150,9 @@ type sidecarMailTrashStatus struct {
 type sidecarMailReadBackend interface {
 	listMessages(ctx context.Context, request *sidecarMailListRequest) (*sidecar.MailInboxPage, error)
 	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
+	// what a list says of the message now, without reading it, and with withholdSignIn no more of sign-in mail than an
+	// agent is given
+	readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error)
 	readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error)
 	readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error)
 	// ErrMailSentPicturesOff where the device that has the mail loads none
@@ -243,6 +252,14 @@ func (self *sidecarMailCoreBackend) readMessage(ctx context.Context, ref sidecar
 }
 
 // See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.ReadMessageHead(ctx, ref, withholdSignIn)
+}
+
+// See sidecarMailReadBackend.
 func (self *sidecarMailCoreBackend) readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error) {
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
@@ -326,10 +343,13 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 		Enabled: status.Enabled, Receiving: status.Receiver.Running, Listening: status.Receiver.Listening, Serving: status.Receiver.Serving,
 		ReceiverProblem: sidecarMailReceiverProblem(&status.Receiver), ReceiverRefused: status.Receiver.Refused, OffHere: status.DisabledHere,
 		NotReceiver: status.Receiver.NotReceiver,
-		MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
+		MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt, Rules: status.Rules,
 	}
 	if status.Receiver.ApprovalId != nil {
 		bound.ReceiverApprovalId = status.Receiver.ApprovalId.String()
+	}
+	if serve := status.Receiver.ServeTime; !serve.IsZero() {
+		bound.ServeTimeMillis = serve.UnixMilli()
 	}
 	if end := status.Receiver.GrantEndTime; !end.IsZero() {
 		bound.ReceiveEndTimeMillis = end.UnixMilli()
@@ -337,6 +357,7 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 	if status.Network != nil {
 		bound.NetworkKnown = true
 		bound.StorageFull = status.Network.StorageFull
+		bound.TurnedOff = !status.Enabled && !status.Network.TurnedOffTime.IsZero()
 	}
 	if trash := status.Trash; trash != nil {
 		bound.Trash = &sidecarMailTrashStatus{Left: trash.Left, UnerasedCount: trash.UnerasedCount}
@@ -375,6 +396,13 @@ type sidecarControlMailListParams struct {
 type sidecarControlMailReadParams struct {
 	Network string `json:"network,omitempty"`
 	Id      string `json:"id"`
+}
+
+// mail.read's params for the head alone.
+type sidecarControlMailHeadParams struct {
+	sidecarControlMailReadParams
+	Head           bool `json:"head"`
+	WithholdSignIn bool `json:"withhold_sign_in,omitempty"`
 }
 
 type sidecarControlMailReadReply struct {
@@ -442,12 +470,15 @@ type sidecarControlMailStatusReply struct {
 	OffHere          bool        `json:"off_here,omitempty"`
 	NotReceiver      bool        `json:"not_receiver,omitempty"`
 	EndTimeMillis    int64       `json:"receive_end_time_ms,omitempty"`
+	ServeTimeMillis  int64       `json:"serve_time_ms,omitempty"`
+	TurnedOffMillis  int64       `json:"turned_off_time_ms,omitempty"`
 	Problem          string      `json:"problem,omitempty"`
 	MailIndexer      bool        `json:"mail_indexer"`
 	MailIndexerKnown bool        `json:"mail_indexer_known"`
 	Prompt           string      `json:"prompt,omitempty"`
 
-	Trash *sidecarMailTrashStatus `json:"trash,omitempty"`
+	Rules *sidecar.MailRulesStatus `json:"rules,omitempty"`
+	Trash *sidecarMailTrashStatus  `json:"trash,omitempty"`
 }
 
 // A null reply of a read: none.
@@ -483,6 +514,23 @@ func (self *sidecarMailRemoteBackend) readMessage(ctx context.Context, ref sidec
 		return nil, errSidecarMailReadEmpty
 	}
 	return reply.Message, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.read for the head alone, sent unconfirmed.
+func (self *sidecarMailRemoteBackend) readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error) {
+	reply := &sidecarControlMailReadReply{}
+	params := &sidecarControlMailHeadParams{
+		sidecarControlMailReadParams: sidecarControlMailReadParams{Network: self.network(), Id: ref.String()},
+		Head:                         true,
+		WithholdSignIn:               withholdSignIn,
+	}
+	if err := self.remote.call(ctx, sidecarControlMethodMailRead, params, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "read mail through its daemon")
+	}
+	if reply.Message == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return &reply.Message.MailInboxMessage, nil
 }
 
 // See sidecarMailReadBackend: the daemon's mail.read_sent, a plain read sent unconfirmed.
@@ -632,8 +680,8 @@ func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailS
 	status := &sidecarMailStatus{
 		Enabled: reply.Enabled, NetworkKnown: reply.NetworkKnown, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
 		ReceiverProblem: reply.Problem, ReceiverRefused: reply.Refused, OffHere: reply.OffHere, ReceiveEndTimeMillis: reply.EndTimeMillis,
-		NotReceiver: reply.NotReceiver,
-		MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt, Trash: reply.Trash,
+		NotReceiver: reply.NotReceiver, ServeTimeMillis: reply.ServeTimeMillis, TurnedOff: !reply.Enabled && reply.TurnedOffMillis != 0,
+		MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt, Rules: reply.Rules, Trash: reply.Trash,
 	}
 	if reply.ApprovalId != nil {
 		status.ReceiverApprovalId = reply.ApprovalId.String()

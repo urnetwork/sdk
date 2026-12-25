@@ -43,7 +43,7 @@ type testTeamPlanSource struct {
 // A personal network, with the plan for sale on ur.io and in a store.
 func newTestTeamPlanSource() *testTeamPlanSource {
 	return &testTeamPlanSource{now: &sidecarTeamBilling{
-		firstSeats: 3,
+		firstSeats: 3, seatStorageByteCount: 10_000_000_000,
 		web: []sidecarTeamWebOffer{
 			{term: SidecarTeamTermMonth, firstSeatCents: 1000, seatCents: 1000, transferTibCents: 300},
 			{term: SidecarTeamTermYear, firstSeatCents: 8000, seatCents: 8000},
@@ -228,6 +228,7 @@ func TestSidecarTeamPlanBuysOnTheWeb(t *testing.T) {
 		connect.AssertEqual(t, page.Terms.Get(0).NanoUsd, int64(10_000_000_000))
 		connect.AssertEqual(t, page.Terms.Get(1).NanoUsd, int64(80_000_000_000))
 		connect.AssertEqual(t, page.BuySeats, int64(3))
+		connect.AssertEqual(t, []int64{page.SeatStorageByteCount, page.StorageByteCount}, []int64{10_000_000_000, 30_000_000_000})
 		testTeamPlanIs(t, testTeamPlanNotes(page), "becomes_team 0", "transfer_billed 300")
 
 		// five seats by the year
@@ -237,6 +238,7 @@ func TestSidecarTeamPlanBuysOnTheWeb(t *testing.T) {
 		connect.AssertEqual(t, page.Button.Act, SidecarComputeActPlan)
 		connect.AssertEqual(t, page.Button.State, SidecarComputeButtonReady)
 		connect.AssertEqual(t, page.Button.NanoUsd, int64(240_000_000_000))
+		connect.AssertEqual(t, page.StorageByteCount, int64(50_000_000_000))
 		testTeamPlanIs(t, testTeamPlanNotes(page), "becomes_team 0", "transfer_stops 300")
 		testTeamPlanIs(t, source.made())
 
@@ -301,6 +303,92 @@ func TestSidecarTeamPlanIsComingSoon(t *testing.T) {
 		page := view.shown()
 		connect.AssertEqual(t, page.Button.Reason, SidecarComputeReasonBetaBuild)
 		connect.AssertEqual(t, page.Terms.Len(), 0)
+		view.Close()
+	})
+}
+
+// A network whose own devices hold its settings and files buys no Team, and the page
+// says why before it is one, in every app. Found after the press, nothing is made.
+func TestSidecarTeamPlanIsNotSoldToAnOwnStorage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPlanSource()
+		source.now = &sidecarTeamBilling{notForSale: "own_storage"}
+		for _, distribution := range []string{ClientDistributionLinux, ClientDistributionWeb, ClientDistributionPlay, ClientDistributionAppStore} {
+			view := openTestTeamPlanView(t, ownerCtx, source, distribution)
+			page := view.shown()
+			connect.AssertEqual(t, page.Button.Act, "")
+			connect.AssertEqual(t, page.Button.OfferId, "")
+			connect.AssertEqual(t, page.Button.Reason, SidecarComputeReasonOwnStorage)
+			connect.AssertEqual(t, page.Terms.Len(), 0)
+			connect.AssertEqual(t, page.Notes.Len(), 0)
+			view.Proceed("")
+			view.shown()
+			testTeamPlanIs(t, source.made())
+			view.Close()
+		}
+
+		source = newTestTeamPlanSource()
+		view := openTestTeamPlanView(t, ownerCtx, source, ClientDistributionWeb)
+		offerId := view.shown().Button.OfferId
+		source.set(func(billing *sidecarTeamBilling) {
+			billing.web, billing.store, billing.notForSale = nil, nil, "own_storage"
+		})
+		view.Proceed(offerId)
+		page := view.shown()
+		connect.AssertEqual(t, page.Purchase.ErrorId, SidecarComputeErrorOwnStorage)
+		connect.AssertEqual(t, page.Purchase.MoneyMoved, SidecarComputeMoneyNo)
+		testTeamPlanIs(t, source.made())
+		view.Close()
+	})
+}
+
+// Where the storage can be moved, the page shows what a Team costs and its button leads
+// to the move, which takes no money. Once the log is with URnetwork the plan is bought
+// as ever, and what isn't for sale moves nobody's storage.
+func TestSidecarTeamPlanMovesTheStorageFirst(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPlanSource()
+		source.set(func(billing *sidecarTeamBilling) {
+			billing.notForSale, billing.move = "own_storage", true
+		})
+		view := openTestTeamPlanView(t, ownerCtx, source, ClientDistributionWeb)
+		page := view.shown()
+		connect.AssertEqual(t, page.Button.Act, SidecarTeamActMove)
+		connect.AssertEqual(t, page.Button.Reason, SidecarComputeReasonOwnStorage)
+		connect.AssertEqual(t, page.Button.OfferId, "")
+		connect.AssertEqual(t, page.Terms.Len(), 2)
+		view.Proceed("")
+		view.shown()
+		view.take(SidecarTeamHandoffOpenMove)
+		testTeamPlanIs(t, source.made())
+
+		source.set(func(billing *sidecarTeamBilling) {
+			billing.notForSale, billing.move = "", false
+		})
+		view.Refresh()
+		page = view.shown()
+		connect.AssertEqual(t, page.Button.Act, SidecarComputeActPlan)
+		view.Proceed(page.Button.OfferId)
+		view.shown()
+		testTeamPlanIs(t, source.made(), "create", "checkout month 3")
+		view.Close()
+
+		// a guest adds a way to sign in first, as before any Team
+		source = newTestTeamPlanSource()
+		source.set(func(billing *sidecarTeamBilling) {
+			billing.notForSale, billing.move = "own_storage", true
+		})
+		view = openTestTeamPlanView(t, ownerCtx, source, ClientDistributionWeb)
+		view.SetGuest(SidecarComputeGuestYes)
+		connect.AssertEqual(t, view.shown().Button.Act, SidecarComputeActSignIn)
+		view.Close()
+
+		// the store doesn't have the plan yet
+		view = openTestTeamPlanView(t, ownerCtx, source, ClientDistributionAppStore)
+		view.answerStore(nil)
+		page = view.shown()
+		connect.AssertEqual(t, page.Button.Act, "")
+		connect.AssertEqual(t, page.Button.Reason, SidecarTeamReasonComingSoon)
 		view.Close()
 	})
 }
@@ -416,7 +504,7 @@ func TestSidecarTeamPlanAddsASeat(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestTeamPlanSource()
 		source.set(testTeamPlanOn("stripe", sidecarTeamPlanSeats{
-			paid: 3, used: 3, waiting: 1, next: 3, least: 3, most: 1000,
+			paid: 3, used: 3, waiting: 1, next: 3, least: 3, most: 1000, storageByteCount: 30_000_000_000,
 			members: []sidecarTeamWaitingMember{{memberId: testTeamNetworkId, email: "new@team-test.example", waitMillis: 7}},
 		}))
 		source.quoteNow = &sidecarTeamSeatQuote{FromSeats: 3, FromNextSeats: 3, Seats: 4, AmountNow: 512, Currency: "usd", ProrationTime: 9, Term: SidecarTeamTermMonth}
@@ -436,6 +524,7 @@ func TestSidecarTeamPlanAddsASeat(t *testing.T) {
 		testTeamPlanIs(t, source.made(), "quote 4")
 		connect.AssertEqual(t, page.Change.StateId, SidecarTeamStepConfirm)
 		connect.AssertEqual(t, page.Change.AmountNow, int64(512))
+		connect.AssertEqual(t, []int64{page.Seats.StorageByteCount, page.Change.StorageByteCount}, []int64{30_000_000_000, 40_000_000_000})
 		view.ConfirmSeats("another")
 		view.shown()
 		testTeamPlanIs(t, source.made())
@@ -515,6 +604,34 @@ func TestSidecarTeamPlanBuysFurtherSeatsBesideAStore(t *testing.T) {
 		source.set(testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 5, used: 5, next: 5, least: 5, most: 1000}))
 		connect.AssertEqual(t, view.shown().Purchase.StateId, SidecarComputePurchaseDone)
 	})
+}
+
+// A store's payment that the service refused for good stays told as one that took
+// money, on a network whose plan is on by another payment. One that only waited goes
+// through with the read that shows the plan.
+func TestSidecarTeamPlanKeepsARefusedPaymentWhileThePlanIsOn(t *testing.T) {
+	refusals := map[string]string{
+		PurchaseReportStatusWrongNetwork: SidecarComputeErrorPaidOtherNetwork,
+		PurchaseReportStatusInvalid:      SidecarComputeErrorPaidNotAccepted,
+	}
+	for status, errorId := range refusals {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTeamPlanSource()
+			source.set(testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 3, used: 1, next: 3, least: 3, most: 1000}))
+			source.status = status
+			view := openTestTeamPlanView(t, ownerCtx, source, ClientDistributionWeb)
+			defer view.Close()
+			view.shown()
+			view.ReportPurchase(nil, "apple", "a-proof", testTeamPlanMonthProduct, "{}")
+			for range 2 {
+				purchase := view.shown().Purchase
+				connect.AssertEqual(t, purchase.StateId, SidecarComputePurchaseFailed)
+				connect.AssertEqual(t, purchase.MoneyMoved, SidecarComputeMoneyYes)
+				connect.AssertEqual(t, purchase.ErrorId, errorId)
+				view.Refresh()
+			}
+		})
+	}
 }
 
 // A role that has no billing sees none, a page's new sign-in is gone with the page,

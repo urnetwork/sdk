@@ -167,6 +167,86 @@ func TestSidecarAppHostSignsOutWithNoSidecarOpen(t *testing.T) {
 	})
 }
 
+// The sign-in ends while a sign-out still waits for its Sidecar to open: the page hears so, and the next sign-in isn't
+// signed out by it.
+func TestSidecarAppHostAnswersASignOutWhoseSignInEnded(t *testing.T) {
+	again := newTestAppDevice()
+	again.clientId = testAppOtherClientId
+	for _, test := range []struct {
+		next Device
+		code string
+	}{
+		{next: nil, code: SidecarSignOutNotEnrolled},
+		{next: again, code: SidecarSignOutNotOpen},
+	} {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			host.SetForeground(true)
+			results := host.signsOut(true, false)
+			connect.AssertEqual(t, host.openCount(), 1)
+			connect.AssertEqual(t, len(results), 0)
+			host.SetDevice(test.next)
+			connect.AssertEqual(t, (<-results).Code, test.code)
+			host.requireSignOutOnFile()
+			connect.AssertEqual(t, host.GetSnapshot().SignedOut, false)
+		})
+	}
+}
+
+// A sign-out that waits while an earlier build's state is asked whose it is goes on in the place this turns out to be.
+func TestSidecarAppHostSignsOutInThePersonsOwnPlace(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetDevice(nil)
+		host.platform.keepShared(t, testAppMemberId, testAppClientId)
+		host.SetDevice(host.device)
+		first := host.front("online", "")
+		host.SetDevice(newTestAppOtherMembersDevice())
+		results := host.signsOut(true, false)
+		connect.AssertEqual(t, host.platform.claims(), 0)
+		connect.AssertEqual(t, len(results), 0)
+		first.finishClose()
+		connect.AssertEqual(t, host.platform.claims(), 1)
+		connect.AssertEqual(t, host.lastOpen().instance, testAppOtherMembersInstance)
+		role := host.opened("offline", "")
+		role.answersSignOut(t, &SidecarResult{Ok: true})
+		connect.AssertEqual(t, (<-results).Ok, true)
+		host.requireSignOutOnFile(sidecarAppSignOutRecord{
+			NetworkId: testAppNetworkId, ClientId: testAppOtherClientId, Done: true, instance: testAppOtherMembersInstance,
+		})
+	})
+}
+
+// An enrollment that was cut off names nobody until it is done. Where none is under way nobody can be asked, and the page
+// hears so; where one is, the sign-out waits for it.
+func TestSidecarAppHostAnswersASignOutOfACutOffEnrollment(t *testing.T) {
+	cutOff := sidecarAppCore{stateId: "unenrolled", enrolled: true}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		results := host.signsOut(true, false)
+		role := host.openedWith(cutOff)
+		connect.AssertEqual(t, (<-results).Code, SidecarSignOutNotOpen)
+		host.requireSignOutOnFile()
+		// the refusal changed nothing: it is set up to its end now
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		connect.AssertEqual(t, host.GetSnapshot().SignedOut, false)
+	})
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		role := host.openedWith(cutOff)
+		source := &sidecarAppSignOutSource{host: host.SidecarAppHost}
+		if owner, err := source.opened(); owner != nil || err != nil {
+			t.Fatalf("while it is set up: %v, %v", owner, err)
+		}
+		results := host.signsOut(true, false)
+		host.platform.settledSet(func() {})
+		connect.AssertEqual(t, len(results), 0)
+		role.enrolls[0](&SidecarResult{Code: "refused", Message: "synthetic"}, nil)
+		connect.AssertEqual(t, (<-results).Code, SidecarSignOutNotOpen)
+		if owner, err := source.opened(); owner != nil || !errors.Is(err, errSidecarSignOutNotOpen) {
+			t.Fatalf("after its refusal: %v, %v", owner, err)
+		}
+	})
+}
+
 // A keychain that stays locked refuses it, and doesn't let the page wait for good.
 func TestSidecarAppHostSignsOutOnlyUnlocked(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {

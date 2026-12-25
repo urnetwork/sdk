@@ -51,6 +51,10 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		Switching:       state.Switching,
 		SwitchingWaits:  state.SwitchingWaits,
 		FinishingWrites: state.FinishingWrites,
+		HostedBytes:     state.HostedBytes,
+		IncludedBytes:   state.IncludedBytes,
+		CanMoveToHosted: state.CanMoveToHosted,
+		MoveVersion:     state.MoveVersion,
 	}
 	return storage.boundStatus()
 }
@@ -144,6 +148,21 @@ const sidecarApprovalPendingPrefix = "approval_pending:"
 // changes nothing.
 const SidecarErrorOtherMember = "other_member"
 
+// The id of a refused enrollment: the network is a Team that isn't paid for yet, and this would be its first device.
+// Nothing is set up, and trying again once the Team plan is bought works.
+const SidecarErrorTeamUnpaid = sidecar.SidecarApiCodeTeamUnpaid
+
+// The id of an enrollment refused because a URnetwork app or browser extension on this computer keeps the account's
+// sign-in where other programs read it. The message says which, and to update it. Trying again then works.
+const SidecarErrorHostStore = sidecar.SidecarHostCredentialStoreRefused
+
+// Whether err is that refusal, from the core in this process or over the daemon.
+func sidecarHostStoreRefused(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, sidecar.ErrSidecarHostCredentialStore) ||
+		errors.As(err, &refusal) && refusal.Reason == sidecar.SidecarHostCredentialStoreRefused
+}
+
 // A call's result from what the core answered: value on success; approval_pending:<id> when the core's gate
 // (Sidecar.Authorize) holds the action for a person, so no wrapper adds a second check; a refusal's code where it
 // has one. A pending action is not Ok: it has not happened.
@@ -164,6 +183,12 @@ func sidecarResultOf(value string, err error) *SidecarResult {
 	}
 	if errors.Is(err, sidecar.ErrSidecarOtherMember) {
 		return &SidecarResult{Code: SidecarErrorOtherMember, Message: err.Error()}
+	}
+	if sidecar.SidecarTeamUnpaid(err) || errors.Is(err, errSidecarRemotePairTeamUnpaid) {
+		return &SidecarResult{Code: SidecarErrorTeamUnpaid, Message: err.Error()}
+	}
+	if sidecarHostStoreRefused(err) {
+		return &SidecarResult{Code: SidecarErrorHostStore, Message: err.Error()}
 	}
 	var mintRefusal *sidecarChildMintRefusal
 	if errors.As(err, &mintRefusal) {

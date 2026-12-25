@@ -144,7 +144,7 @@ func TestSidecarModelOnAnOwnKey(t *testing.T) {
 	row = state.row(testModelPicker("files", entry), entry, time.Now())
 	connect.AssertEqual(t, []any{row.InputNanoUsdPerMillion, row.OutputNanoUsdPerMillion, row.Fix}, []any{int64(-1), int64(-1), SidecarModelFixKey})
 	// a rule of the team or the person is not the key's to mend
-	worker.RefusedBy = sidecar.ComputeModelRuleTeeOnly
+	worker.RefusedBy = sidecar.ComputeModelRuleTier
 	connect.AssertEqual(t, state.row(testModelPicker("files", entry), entry, time.Now()).Fix, "")
 	connect.AssertEqual(t, []bool{sidecarModelExitListed("workkey", SidecarModelExitEnclave), sidecarModelExitListed("workkey", SidecarModelExitDevice), sidecarModelExitListed("chutes", SidecarModelExitEnclave)},
 		[]bool{false, true, true})
@@ -263,7 +263,8 @@ func TestSidecarModelSessionRules(t *testing.T) {
 		{settings: &sidecar.InferModelsSettings{Allow: []string{"*"}}, state: SidecarModelSessionIdle},
 		{settings: &sidecar.InferModelsSettings{Allow: []string{"claude"}}, state: SidecarModelSessionNotAllowed},
 		{settings: &sidecar.InferModelsSettings{Allow: []string{}}, state: SidecarModelSessionNotAllowed},
-		{settings: &sidecar.InferModelsSettings{TeeOnly: true}, state: SidecarModelSessionTeeOnly},
+		{settings: &sidecar.InferModelsSettings{Tiers: []sidecar.ModelTier{sidecar.ModelTierEnterprise}}, state: SidecarModelSessionTierOff},
+		{settings: &sidecar.InferModelsSettings{NetworkTiers: []sidecar.ModelTier{sidecar.ModelTierLight}}, state: SidecarModelSessionTeamTierOff},
 		{settings: &sidecar.InferModelsSettings{McpReadRule: sidecar.ComputeModelRuleFloor}, state: SidecarModelSessionTeamTeeOnly},
 		{settings: &sidecar.InferModelsSettings{Unreadable: true}, state: SidecarModelSessionNotAllowed},
 		{state: SidecarModelSessionUnavailable},
@@ -279,7 +280,7 @@ func TestSidecarModelSessionRules(t *testing.T) {
 	connect.AssertEqual(t, sidecarModelShown(closed, ""), true)
 	connect.AssertEqual(t, sidecarModelSessionState(closed, &sidecar.InferModelsSettings{}, now), SidecarModelSessionClosed)
 	// a rule hides a session, closed or not, whether or not it is named
-	for _, rule := range []string{"tee_only", "floor", "provider", "allow", "unknown", ""} {
+	for _, rule := range []string{"tier", "floor", "provider", "allow", "unknown", ""} {
 		for _, isClosed := range []bool{false, true} {
 			refused := testModelSession(t, func(row *sidecar.InferPickerRow) {
 				row.Worker.Unavailable, row.Worker.RefusedBy, row.Disabled = "model_refused", sidecar.ComputeModelRule(rule), "Unavailable"
@@ -326,7 +327,7 @@ func testQwen() *sidecar.InferModelsEntry {
 	})
 }
 
-func TestSidecarModelAllowAndTeeOnly(t *testing.T) {
+func TestSidecarModelAllowAndTheTee(t *testing.T) {
 	kimi, qwen := testModelEntry("openrouter-kimi-k3", "direct", "none"), testQwen()
 	connect.AssertEqual(t, sidecarModelAllowed(kimi, nil), true)
 	connect.AssertEqual(t, sidecarModelAllowed(kimi, []string{}), false)

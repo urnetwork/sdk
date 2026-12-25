@@ -17,7 +17,7 @@ type sidecarAttachedOwnerCalls struct {
 }
 
 func newSidecarAttachedSource(owner *Sidecar) sidecarAttachedSource {
-	return &sidecarAttachedRunsSource{sidecarAttachedCalls: &sidecarAttachedOwnerCalls{owner: owner}}
+	return &sidecarAttachedRunsSource{sidecarAttachedCalls: &sidecarAttachedOwnerCalls{owner: owner}, sidecarModelTiersOwner: &sidecarModelTiersOwner{owner: owner}}
 }
 
 type sidecarAttachedChanged func()
@@ -45,9 +45,4 @@ func (self *sidecarAttachedOwnerCalls) call(ctx context.Context, method string, 
 // See sidecarAttachedCalls.
 func (self *sidecarAttachedOwnerCalls) isLocal() bool {
 	return self.owner.HarnessRuns().args.local != nil
-}
-
-// See sidecarAttachedCalls.
-func (self *sidecarAttachedOwnerCalls) disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error) {
-	return readSidecarDisclosureText(ctx, self.owner, id)
 }

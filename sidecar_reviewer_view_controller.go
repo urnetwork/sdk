@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Whose reviewer a page sets. At most one of agent, program and isDraft.
@@ -68,6 +70,9 @@ type SidecarReviewerTerms struct {
 	CheckNanoUsd int64 `json:"check_nano_usd"`
 	// the reviewer's privacy label, "" where it is the worker's
 	Label string `json:"label"`
+	// the reviewer's privacy tier, a SidecarModelTier* value, "" for "auto" and
+	// where nothing says one
+	TierId string `json:"tier_id"`
 
 	quote string
 }
@@ -347,6 +352,9 @@ func (self *SidecarReviewerViewController) readQuote(ctx context.Context, model 
 		return nil, errSidecarReview
 	}
 	terms := &SidecarReviewerTerms{Choice: choice, Summary: summary, CheckNanoUsd: check, quote: quote}
+	if tier, isText := object.text("tier"); isText && choice.On && choice.Model != SidecarReviewerAuto {
+		terms.TierId = sidecarModelTierIdOf(sidecar.ModelTier(tier))
+	}
 	review := &sidecarHeldReview[SidecarReviewerTerms]{shown: terms}
 	if object.has("disclosure") && !object.null("disclosure") {
 		disclosure := object.object("disclosure")

@@ -37,6 +37,9 @@ const (
 	SidecarTeamErrorChanged = "changed"
 	// sign in again
 	SidecarTeamErrorSignedOut = "signed_out"
+	// nothing was done, and the person is still signed in: this act takes a recent
+	// sign-in, after which the same press works
+	SidecarTeamErrorSignInAgain = "sign_in_again"
 	// the app is signed in to another network than this device's sidecar
 	SidecarTeamErrorWrongNetwork = "wrong_network"
 	// the plan's seats or limits do not allow it
@@ -69,6 +72,16 @@ type sidecarTeamError struct {
 	message string
 	// how long to wait, for SidecarTeamErrorLimited
 	retryAfterMillis int64
+	// a SidecarPresenceKey* value, for SidecarTeamErrorPresence
+	presenceId string
+}
+
+// Why the person's unlock did not work, "" for another refusal.
+func (self *sidecarTeamError) presence() string {
+	if self == nil {
+		return ""
+	}
+	return self.presenceId
 }
 
 func (self *sidecarTeamError) Error() string {
@@ -114,6 +127,9 @@ func sidecarTeamStatusError(status *connect.HttpStatusError) (refusal *sidecarTe
 		// the role gate's own words or the route's: either way the person stays
 		// signed in
 		refusal.code = SidecarTeamErrorRole
+		if sidecarTeamAsksSignIn(status) {
+			refusal.code, refusal.message = SidecarTeamErrorSignInAgain, ""
+		}
 	case http.StatusServiceUnavailable:
 		refusal.code = SidecarTeamErrorUnavailable
 	case http.StatusBadRequest:
@@ -431,7 +447,22 @@ type sidecarTeamOverviewSource interface {
 	setOwnKeys(ctx context.Context, allowed bool) error
 	// Tells that the rules changed, until the answer closes.
 	listenOwnKeys(changed func()) Sub
+	// How many changes of the admins wait for the person's signature on this device.
+	waitingChanges(ctx context.Context) (int64, error)
 	// Deletes target. The server checks the role, the name and the membership
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error
+}
+
+// The server takes a recent sign-in for the route, and the credential is a limited one: nothing was done, the person
+// stays signed in, and the same request goes once they signed in again (owner decision 1356).
+const sidecarTeamCodeSignInAgain = "sign_in_again"
+
+// Whether a refusal asks for a recent sign-in in the place of the limited one that was sent. Its code alone says so; its
+// sentence may change.
+func sidecarTeamAsksSignIn(status *connect.HttpStatusError) bool {
+	refusal := struct {
+		Code string `json:"code"`
+	}{}
+	return status.StatusCode == http.StatusForbidden && json.Unmarshal(status.Body, &refusal) == nil && refusal.Code == sidecarTeamCodeSignInAgain
 }

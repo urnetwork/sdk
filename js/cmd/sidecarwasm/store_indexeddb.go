@@ -490,6 +490,7 @@ type pageHost struct {
 	instance  *sidecar.SidecarInstance
 	networkId *sidecar.Id
 	keyStore  sidecar.SidecarKeyStore
+	pageHostInputs
 }
 
 // The instance's store for this network, sealed by the core over IndexedDB.

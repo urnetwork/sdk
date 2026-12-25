@@ -91,6 +91,8 @@ type SidecarPersonalPlanRow struct {
 	Name string `json:"name"`
 	// The company whose page signs the person in.
 	Company string `json:"company"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 	// SidecarPersonalPlan*
 	State string `json:"state"`
 	// "" when the company gave no name.
@@ -256,7 +258,7 @@ func (self *sidecarPlanMachine) matches(words []string) bool {
 
 func (self *sidecarPersonalPlan) row() *SidecarPersonalPlanRow {
 	row := &SidecarPersonalPlanRow{
-		Key: self.plan, State: self.state, Account: self.account, ResetMillis: self.resetMillis, WaitAtLimit: self.waitAtLimit,
+		Key: self.plan, TierId: self.tierId, State: self.state, Account: self.account, ResetMillis: self.resetMillis, WaitAtLimit: self.waitAtLimit,
 		CanConnect:    self.takes(SidecarPersonalPlanConnect),
 		CanReplace:    self.takes(SidecarPersonalPlanReplace),
 		CanDisconnect: self.takes(SidecarPersonalPlanDisconnect),

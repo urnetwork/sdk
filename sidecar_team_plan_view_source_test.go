@@ -25,9 +25,9 @@ func TestSidecarTeamPlanReachesItsRoutes(t *testing.T) {
 	connect.AssertEqual(t, source.networkId(), credentialTestNetworkId)
 
 	server.set("GET /network/team-billing", 0, `{"team":true,"subscriptions":[{"market":"apple","term":"month","seats":3,"next_seats":3,"renews":true,"period_end_time":"2026-12-24T00:00:00Z"}],`+
-		`"seats":{"paid":3,"used":3,"waiting":1,"next":3,"least":3,"most":1000,"waiting_members":[{"member_id":"`+teamTestMemberId+`","email":"new@team-test.example","wait_time":"2026-12-24T00:00:00Z"}]},`+
+		`"seats":{"paid":3,"used":3,"waiting":1,"next":3,"least":3,"most":1000,"storage_byte_count":30000000000,"waiting_members":[{"member_id":"`+teamTestMemberId+`","email":"new@team-test.example","wait_time":"2026-12-24T00:00:00Z"}]},`+
 		`"offer":{"first_seats":3,"web":[{"term":"month","first_seats_usd":10,"seat_usd":10.10,"transfer_overage_usd_per_tib":3},{"term":"week","first_seats_usd":1,"seat_usd":1},{"term":"year","first_seats_usd":80}],`+
-		`"store_products":[{"product_id":"team.test","term":"month","seats":3}]},"pro":[{"market":"google","credit_usd":2.5},{"market":"stripe"}]}`)
+		`"store_products":[{"product_id":"team.test","term":"month","seats":3}]},"pro":[{"market":"google","credit_usd":2.5},{"market":"stripe"}],"seat_storage_byte_count":10000000000}`)
 	billing, err := source.billing(ctx)
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, billing.team, true)
@@ -38,6 +38,20 @@ func TestSidecarTeamPlanReachesItsRoutes(t *testing.T) {
 	connect.AssertEqual(t, billing.web, []sidecarTeamWebOffer{{term: SidecarTeamTermMonth, firstSeatCents: 1000, seatCents: 1010, transferTibCents: 300}})
 	connect.AssertEqual(t, billing.store, []sidecarTeamStoreOffer{{term: SidecarTeamTermMonth, productId: "team.test", seats: 3}})
 	connect.AssertEqual(t, billing.pros, []sidecarTeamPlanPro{{market: "google", creditKnown: true, creditCents: 250}, {market: "stripe"}})
+	connect.AssertEqual(t, billing.notForSale, "")
+	connect.AssertEqual(t, []int64{billing.seats.storageByteCount, billing.storageByteCount(4)}, []int64{30_000_000_000, 40_000_000_000})
+	// a Team from before the seats keeps its own amount, whatever its seats
+	billing.seats.fixed = true
+	connect.AssertEqual(t, billing.storageByteCount(4), int64(0))
+	server.set("GET /network/team-billing", 0, `{"team":false,"subscriptions":[],"payment_due":false,"not_for_sale":"own_storage"}`)
+	billing, err = source.billing(ctx)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, billing.notForSale, SidecarComputeReasonOwnStorage)
+	connect.AssertEqual(t, billing.move, false)
+	server.set("GET /network/team-billing", 0, `{"team":false,"not_for_sale":"own_storage","move":true}`)
+	billing, err = source.billing(ctx)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, billing.move, true)
 	server.set("GET /network/team-billing", 0, `{}`)
 	if billing, err := source.billing(ctx); err == nil || billing != nil {
 		t.Fatal("took an answer that is not the route's")

@@ -60,8 +60,11 @@ type sidecarBackend interface {
 	close()
 }
 
-// The pair reply's refusal of another member's child.
-const sidecarControlPairRefusedOtherMember = "other_member"
+// The pair reply's refusals: another member's child, and the first device of a Team that isn't paid for yet.
+const (
+	sidecarControlPairRefusedOtherMember = "other_member"
+	sidecarControlPairRefusedTeamUnpaid  = "team_unpaid"
+)
 
 // The control methods the remote backend calls, as their owners named them.
 const (
@@ -183,7 +186,7 @@ type sidecarControlPairReply struct {
 
 // pair's reply where the daemon took no child: "" where it did.
 type sidecarControlPairRefusal struct {
-	// sidecarControlPairRefusedOtherMember
+	// sidecarControlPairRefused*
 	Refused string `json:"refused"`
 }
 
@@ -394,6 +397,8 @@ type sidecarControlError struct {
 	Reason string
 	// the device the reason is about, by its id, "" for none
 	HolderId string
+	// the disclosure that is to be accepted first, for the reason that asks for one
+	DisclosureId string
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.
@@ -412,6 +417,8 @@ var (
 	errSidecarRemotePairReply = errors.New("the daemon answered the pairing with no binding")
 	// The daemon's sidecar of the network is another member's, so no pairing of this person's takes.
 	errSidecarRemotePairOtherMember = errors.New("the daemon's sidecar of this network is another member's")
+	// The network is a Team that isn't paid for yet: the same pairing works once it is.
+	errSidecarRemotePairTeamUnpaid = errors.New("this team isn't paid for yet")
 	// The daemon accepted the child's binding; the SDK has not observed that identity yet.
 	errSidecarRemotePairNotReady   = errors.New("the daemon paired but did not publish its sidecar identity")
 	errSidecarRemotePairSuperseded = errors.New("the daemon's pairing was superseded before its identity became visible")
@@ -1100,6 +1107,9 @@ func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*s
 		func() error {
 			if answer.Refused == sidecarControlPairRefusedOtherMember {
 				return errSidecarRemotePairOtherMember
+			}
+			if answer.Refused == sidecarControlPairRefusedTeamUnpaid {
+				return errSidecarRemotePairTeamUnpaid
 			}
 			if reply.NetworkId == nil || reply.Generation <= 0 {
 				return errSidecarRemotePairReply

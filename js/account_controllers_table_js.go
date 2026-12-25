@@ -13,6 +13,12 @@ func (self accountControllerListener) ComputePlansChanged() { self() }
 
 func (self accountControllerListener) ComputeViewChanged() { self() }
 
+func (self accountControllerListener) ConnectedAppsViewChanged() { self() }
+
+func (self accountControllerListener) NetworkMailChanged() { self() }
+
+func (self accountControllerListener) SupportFormChanged() { self() }
+
 func (self accountControllerListener) TeamAddChanged() { self() }
 
 func (self accountControllerListener) TeamAuditChanged() { self() }
@@ -170,6 +176,128 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetSuggestion(args.text("suggestion"))
 					case "takeHandoff":
 						return controller.TakeHandoff(args.integer("handoff_id")), nil
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"connectedApps": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"closeChange":   {{"id", accountControllerArgInteger}},
+			"closeSite":     nil,
+			"confirmChange": {{"id", accountControllerArgInteger}},
+			"loadEarlier":   nil,
+			"loadMore":      nil,
+			"openChange":    {{"act_id", accountControllerArgText}},
+			"openSite":      {{"key", accountControllerArgText}},
+			"refresh":       nil,
+			"setAtStart":    {{"at_start", accountControllerArgBool}},
+			"setQuery":      {{"query", accountControllerArgText}},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarConnectedAppsViewController()
+
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
+					case "closeSite":
+						controller.CloseSite()
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
+					case "loadEarlier":
+						controller.LoadEarlier()
+					case "loadMore":
+						controller.LoadMore()
+					case "openChange":
+						controller.OpenChange(args.text("act_id"))
+					case "openSite":
+						controller.OpenSite(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setAtStart":
+						controller.SetAtStart(args.bool("at_start"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"networkMail": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"turnOff": nil,
+			"turnOn":  nil,
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarNetworkMailViewController()
+
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "turnOff":
+						controller.TurnOff()
+					case "turnOn":
+						controller.TurnOn()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"supportForm": {
+		params: accountControllerParams{{"app_version", accountControllerArgText}},
+		actions: map[string]accountControllerParams{
+			"restore":    {{"saved_json", accountControllerArgText}},
+			"save":       nil,
+			"send":       nil,
+			"setDraft":   {{"text", accountControllerArgText}},
+			"setOffline": {{"offline", accountControllerArgBool}},
+			"setReason":  {{"help_reason_id", accountControllerArgText}},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarSupportFormViewController(args.text("app_version"))
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "restore":
+						controller.Restore(args.text("saved_json"))
+					case "save":
+						return controller.Save(), nil
+					case "send":
+						controller.Send()
+					case "setDraft":
+						controller.SetDraft(args.text("text"))
+					case "setOffline":
+						controller.SetOffline(args.bool("offline"))
+					case "setReason":
+						controller.SetReason(args.text("help_reason_id"))
 					}
 					return nil, nil
 				},

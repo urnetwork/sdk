@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 type testMoveSource struct {
@@ -22,11 +23,17 @@ type testMoveSource struct {
 	changed   func()
 	value     *sidecarMovesReading
 	err       error
-	acts      []string
-	result    *SidecarResult
-	actErr    error
+	// what a refresh meets
+	refreshErr error
+	acts       []string
+	result     *SidecarResult
+	actErr     error
 	// what the act leaves
 	then func()
+	// what a look finds
+	offer     *SidecarMigration
+	lookErr   error
+	lookCount int
 }
 
 func (self *testMoveSource) set(change func()) {
@@ -55,7 +62,12 @@ func (self *testMoveSource) reading() (reading *sidecarMovesReading, err error) 
 }
 
 func (self *testMoveSource) refresh(ctx context.Context) error {
-	return sidecarViewWait(ctx, time.Second)
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.refreshErr
 }
 
 func (self *testMoveSource) act(ctx context.Context, act string) (result *SidecarResult, err error) {
@@ -86,6 +98,40 @@ func (self *testMoveSource) pause(ctx context.Context, migration *SidecarMigrati
 
 func (self *testMoveSource) resume(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
 	return self.act(ctx, "resume")
+}
+
+func (self *testMoveSource) look(ctx context.Context) (look *SidecarMigration, err error) {
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return nil, err
+	}
+	self.set(func() {
+		self.lookCount += 1
+		look, err = self.offer, self.lookErr
+	})
+	return
+}
+
+func (self *testMoveSource) useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "mobile data")
+}
+
+func (self *testMoveSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "go on without "+migration.DriverName)
+}
+
+func (self *testMoveSource) answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error) {
+	if remove {
+		return self.act(ctx, "remove "+migration.WaitsForName)
+	}
+	return self.act(ctx, "keep "+migration.WaitsForName)
+}
+
+func (self *testMoveSource) approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "approve second")
+}
+
+func (self *testMoveSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "pause "+migration.WaitsForName)
 }
 
 // A move of sam-phone's island to nas, with what change makes of it.
@@ -328,16 +374,30 @@ func TestSidecarStorageMoveClashes(t *testing.T) {
 		connect.AssertEqual(t, len(page.source.acts), 1)
 
 		// a device that may not answer is told of it and not asked
-		elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver = false })
 		for _, phone := range []bool{false, true} {
+			elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver, migration.DriverPhone = false, phone })
 			page.source.set(func() {
-				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}, phone: phone}
+				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}}
 			})
 			page.Refresh()
 			snapshot := page.settled()
 			connect.AssertEqual(t, snapshot.Clash == nil, true)
 			connect.AssertEqual(t, []any{snapshot.Move.StepId, snapshot.Move.OpenClashCount}, []any{SidecarStorageMoveStepClash, int64(1)})
 		}
+	}, migration)
+}
+
+// A refresh that is refused, since this device may not read the moves any more,
+// takes what was held out of the page.
+func TestSidecarStorageMoveRefusedRefreshHidesWhatWasHeld(t *testing.T) {
+	migration := testMigration("running", nil)
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		connect.AssertEqual(t, page.app.read().Move != nil, true)
+		page.source.set(func() { page.source.refreshErr = &sidecarReadError{state: SidecarReadNotAllowed} })
+		page.Refresh()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Move == nil, true)
+		connect.AssertEqual(t, snapshot.Read.State, SidecarReadNotAllowed)
 	}, migration)
 }
 
@@ -388,17 +448,6 @@ func TestSidecarStorageMoveElsewhere(t *testing.T) {
 		page.settled()
 		connect.AssertEqual(t, len(page.source.acts), 0)
 
-		// a phone's own store waits: the page says so, and offers nothing
-		page.source.set(func() {
-			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{pending}, phone: true}
-		})
-		page.Refresh()
-		move = page.settled().Move
-		connect.AssertEqual(t, move.NotHereId, SidecarStorageMoveNotHerePhone)
-		connect.AssertEqual(t, move.CanStart || move.CanPause || move.CanResume, false)
-		page.StartMove(move.PlanVersion, "")
-		page.settled()
-		connect.AssertEqual(t, len(page.source.acts), 0)
 	}, held)
 }
 
@@ -456,4 +505,61 @@ func TestSidecarStorageMoveViewPerf(t *testing.T) {
 		connect.AssertEqual(t, later.Move.MovedByteCount, int64(10))
 		connect.AssertEqual(t, later.Move.PlanVersion, snapshot.Move.PlanVersion)
 	}, migration)
+}
+
+// The second device's storage goes nowhere before the person's own yes on it, which
+// names what they lose by it: with another name in its trash it is another yes.
+func TestSidecarStorageMoveAsksOnTheSecondDevice(t *testing.T) {
+	asked := testMigration("running", func(migration *SidecarMigration) {
+		migration.Reason, migration.PartId, migration.InApp = sidecarMigrationUpgrade, sidecarMigrationPartAsk, true
+		migration.ByteCount, migration.trashNames, migration.reconnectNames = 30, []string{"old notes"}, []string{"codex"}
+		migration.Repos.Add(testMoveRepo("notes", "inventoried", 30))
+	})
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		move := page.app.read().Move
+		connect.AssertEqual(t, []any{move.StepId, move.CanStart, move.CanPause, move.KeepOpen, move.ByteCount}, []any{SidecarStorageMoveStepAsk, true, false, true, int64(30)})
+		connect.AssertEqual(t, []any{move.TrashNames.getAll(), move.ReconnectNames.getAll()}, []any{[]string{"old notes"}, []string{"codex"}})
+		connect.AssertEqual(t, len(page.rows.rows), 0)
+
+		page.source.set(func() {
+			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{testMigrationLater(asked, func(migration *SidecarMigration) {
+				migration.trashNames = []string{"old notes", "a book"}
+			})}}
+		})
+		page.StartMove(move.PlanVersion, "")
+		shown := page.settled().Move
+		connect.AssertEqual(t, len(page.source.acts), 0)
+		connect.AssertEqual(t, shown.PlanVersion, move.PlanVersion+1)
+		page.StartMove(shown.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"approve second"})
+	}, asked)
+}
+
+// Whoever closed the prompt for their unlock knows that nothing was done. A computer
+// that can't show one says so.
+func TestSidecarStorageNoticeOfAnUnlock(t *testing.T) {
+	for code, noticeId := range map[string]string{
+		sidecar.StorageRefusalNoUnlock: SidecarStorageNoticeNoUnlock, sidecar.StorageRefusalNotUnlocked: SidecarStorageNoticeNone,
+		sidecar.StorageRefusalRefused: SidecarStorageNoticeRefused,
+	} {
+		notice, text := sidecarStorageNoticeOf(&SidecarResult{Code: code, Message: "synthetic"}, nil)
+		connect.AssertEqual(t, notice, noticeId)
+		connect.AssertEqual(t, text != "", noticeId == SidecarStorageNoticeRefused)
+	}
+}
+
+// A move's stage, its plan and the step before the files, as ur's answer has them.
+func TestSidecarStorageMoveOfAnAnswer(t *testing.T) {
+	for _, c := range []struct{ stage, logStep, stepId string }{
+		{"ask", "", SidecarStorageMoveStepAsk},
+		{"log", "account", SidecarStorageMoveStepAccount},
+		{"pay", "account", SidecarStorageMoveStepAccount},
+		{"pay", "unpaid", SidecarStorageMoveStepUnpaid},
+		{"files", "", SidecarStorageMoveStepMoving},
+	} {
+		wire := &sidecarControlStorageMigration{MigrationId: NewId(), Reason: sidecarMigrationUpgrade, State: "running", Stage: c.stage, LogStep: c.logStep, Plan: SidecarStorageMovePlanPro}
+		migration := wire.bound()
+		connect.AssertEqual(t, []any{sidecarMoveStepOf(migration), migration.planId}, []any{c.stepId, SidecarStorageMovePlanPro})
+	}
 }

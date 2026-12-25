@@ -8,9 +8,9 @@
       "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
     ],
     "left_out": {
+      "cancelStart": "an enclave is started by a device the network approved",
       "chooseEnclave": "an enclave is started by a device the network approved",
       "chooseSeller": "an enclave is started by a device the network approved",
-      "disclosureShown": "an enclave's terms are shown by a device the network approved",
       "moreSellers": "an enclave is started by a device the network approved",
       "openEnclave": "an enclave is started by a device the network approved",
       "reportPurchase": "a browser has no store",
@@ -21,6 +21,17 @@
       "storeProduct": "a browser has no store",
       "storeSubscription": "a browser has no store"
     }
+  },
+  "networkMail": {
+    "unversioned": ["turnOff", "turnOn"]
+  },
+  "connectedApps": {
+    "unversioned": [
+      "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"
+    ]
+  },
+  "supportForm": {
+    "unversioned": ["restore", "save", "send", "setDraft", "setOffline", "setReason"]
   },
   "team": {
     "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "stayHere", "switchNetwork"],
@@ -65,9 +76,17 @@
   "teamPeople": {
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
     "left_out": {
+      "cancelRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "chooseRole": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "confirmRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "openRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "cancelRemoval": "a removal is signed by a device the network approved",
+      "cancelRoleChange": "a change of a role is signed by a device the network approved",
+      "chooseRole": "a change of a role is signed by a device the network approved",
       "confirmRemoval": "a removal is signed by a device the network approved",
-      "openRemoval": "a removal is signed by a device the network approved"
+      "confirmRoleChange": "a change of a role is signed by a device the network approved",
+      "openRemoval": "a removal is signed by a device the network approved",
+      "openRoleChange": "a change of a role is signed by a device the network approved"
     }
   },
   "teamSignIn": {

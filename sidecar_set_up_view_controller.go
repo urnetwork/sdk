@@ -81,7 +81,10 @@ const (
 	SidecarSetUpErrorOffline  = "offline"
 	// a new sign-in is needed
 	SidecarSetUpErrorSignIn = "sign_in"
-	SidecarSetUpErrorFailed = "failed"
+	// a URnetwork app or browser extension on this computer keeps the account's sign-in where other programs read it: the
+	// person updates it, and then this works
+	SidecarSetUpErrorHostStore = "host_store"
+	SidecarSetUpErrorFailed    = "failed"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -203,9 +206,15 @@ func newSidecarSetUpViewController(ctx context.Context, source sidecarSetUpSourc
 			*state = sidecarSetUpState{step: SidecarSetUpReading}
 		},
 		start: func() {
-			switch self.current().step {
+			switch state := self.current(); state.step {
 			case SidecarSetUpReading:
 				self.read()
+			case SidecarSetUpIntro:
+				if state.failure == SidecarSetUpErrorSignIn {
+					// the person may have signed in again meanwhile
+					self.change(func(state *sidecarSetUpState) { state.step, state.failure = SidecarSetUpReading, "" })
+					self.read()
+				}
 			case SidecarSetUpOtherFirst:
 				self.readName()
 			case SidecarSetUpDone:
@@ -240,7 +249,7 @@ func (self *SidecarSetUpViewController) SetOffline(offline bool) {
 func (self *SidecarSetUpViewController) read() {
 	if self.source.start() == SidecarNetworkStartAsked {
 		self.change(func(state *sidecarSetUpState) { state.step, state.code = SidecarSetUpWorking, SidecarSetUpCodeNone })
-		self.run(func(ctx context.Context) error { return nil }, nil)
+		self.run(func(ctx context.Context, words *sidecarTeamSecret) error { return nil }, nil)
 		return
 	}
 	self.askAgainIn = 0
@@ -403,7 +412,7 @@ func (self *SidecarSetUpViewController) begin(words *sidecarTeamSecret, codeOnly
 	self.change(func(state *sidecarSetUpState) {
 		state.step, state.words, state.failure = SidecarSetUpWorking, words, ""
 	})
-	self.run(func(ctx context.Context) error {
+	self.run(func(ctx context.Context, words *sidecarTeamSecret) error {
 		if codeOnly {
 			return nil
 		}
@@ -426,10 +435,13 @@ type sidecarSetUpEnd struct {
 	codeRefusal error
 }
 
-// The one pass: begin, then the wait for the log, then the code. It goes on while the page is hidden.
-func (self *SidecarSetUpViewController) run(begin func(ctx context.Context) error, words *sidecarTeamSecret) {
+// The one pass: begin, then the wait for the log, then the code. It goes on while the page is hidden, and once it closed,
+// where nothing of the page hears its end: the words it needs are its own, and go with it.
+func (self *SidecarSetUpViewController) run(begin func(ctx context.Context, words *sidecarTeamSecret) error, words *sidecarTeamSecret) {
+	own := newSidecarTeamSecret([]byte(words.text()))
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarSetUpEnd, error) {
-		if err := begin(ctx); err != nil && !errors.Is(err, sidecar.ErrSidecarBindingPending) && !errors.Is(err, sidecar.ErrSidecarNetworkStarted) {
+		defer own.clear()
+		if err := begin(ctx, own); err != nil && !errors.Is(err, sidecar.ErrSidecarBindingPending) && !errors.Is(err, sidecar.ErrSidecarNetworkStarted) {
 			return &sidecarSetUpEnd{refusal: err}, nil
 		}
 		started, err := self.source.awaitStarted(ctx)
@@ -440,13 +452,15 @@ func (self *SidecarSetUpViewController) run(begin func(ctx context.Context) erro
 			return nil, err
 		}
 		end := &sidecarSetUpEnd{started: started, code: SidecarSetUpCodeNone}
-		if text := words.text(); text != "" && !started.other {
+		// a code is bound for the member who wrote it down alone
+		if text := own.text(); text != "" && !started.other && self.checkMember() {
 			end.code, end.codeRefusal = self.source.bindCode(ctx, text)
 		}
 		return end, nil
 	}, func(end *sidecarSetUpEnd, err error) {
 		if end == nil {
-			// the page's Sidecar closed
+			// the page's Sidecar closed, or another member is signed in and nothing was begun
+			own.clear()
 			words.clear()
 			return
 		}
@@ -532,12 +546,7 @@ func (self *SidecarSetUpViewController) followCode() {
 
 // Ends the page, with the words it holds.
 func (self *SidecarSetUpViewController) Close() {
-	self.do(func() {
-		if state := self.current(); state.step != SidecarSetUpWorking {
-			// a pass under way still needs them, and clears them
-			state.words.clear()
-		}
-	})
+	self.do(func() { self.current().words.clear() })
 	self.sidecarView.Close()
 }
 
@@ -589,6 +598,8 @@ func sidecarSetUpFailureOf(err error) string {
 		return failure.id
 	case errors.Is(err, sidecar.ErrSidecarActPresence):
 		return SidecarSetUpErrorPresence
+	case sidecarHostStoreRefused(err):
+		return SidecarSetUpErrorHostStore
 	case errors.Is(err, sidecar.ErrSidecarEnrollNotAdminRefused), errors.Is(err, sidecar.ErrSidecarOtherMember), errors.Is(err, sidecar.ErrSidecarNetworkStartStore):
 		return SidecarSetUpErrorFailed
 	}
@@ -708,32 +719,69 @@ func (self *sidecarSetUpCoreSource) await(ctx context.Context, ok func(core side
 	}
 }
 
+// As await, and goes on over a core that doesn't answer, as while ur begins again: the network's start was asked for, and
+// what the wait is for comes all the same. It ends without it only with ctx, or with the page's own Sidecar.
+func (self *sidecarSetUpCoreSource) awaitThrough(ctx context.Context, ok func(core sidecarSetUpCore) bool) error {
+	for {
+		err := self.await(ctx, ok)
+		if err == nil || ctx.Err() != nil || sidecarSetUpClosed(err) {
+			return err
+		}
+		if err := sidecarViewWait(ctx, self.pollInterval); err != nil {
+			return err
+		}
+	}
+}
+
+// Whether the page's own Sidecar closed, which answers nothing any more.
+func sidecarSetUpClosed(err error) bool {
+	return errors.Is(err, sidecar.ErrSidecarClosed) || errors.Is(err, errSidecarRemoteClosed)
+}
+
+// How long one look waits for where this device would start the network. The page then says that it waits, and looks again.
+const sidecarSetUpStoreWait = 30 * time.Second
+
 func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpOpening, error) {
 	core, err := self.core(ctx)
 	if err != nil {
 		return nil, err
 	}
-	opening := &sidecarSetUpOpening{}
-	if key, known := core.recoveryKey(); known {
-		opening.code = SidecarSetUpCodeNone
-		if key != nil {
-			opening.code = SidecarSetUpCodeOn
+	opening := &sidecarSetUpOpening{code: sidecarSetUpCodeOf(core)}
+	if opening.code == "" {
+		if opening.may, err = self.mayStart(ctx); err != nil || !opening.may {
+			return opening, err
 		}
-	} else if opening.may, err = self.mayStart(ctx); err != nil || !opening.may {
-		return opening, err
 	}
-	// a new enrollment learns its plan a moment later, and its own store opens after that
+	// a new enrollment learns its plan a moment later, and its own store opens after that. In a network that stands nothing
+	// starts, also where its log comes only now
+	ctx, cancel := context.WithTimeout(ctx, sidecarSetUpStoreWait)
+	defer cancel()
 	err = self.await(ctx, func(core sidecarSetUpCore) bool {
+		if opening.code == "" {
+			opening.code = sidecarSetUpCodeOf(core)
+		}
 		mode, open := core.startStore()
 		opening.ownStore = mode == sidecar.StorageModeIsland
-		return mode != "" && (open || !opening.ownStore)
+		return mode != "" && (open || !opening.ownStore || opening.code != "")
 	})
 	return opening, err
 }
 
+// Whether a code counts in the network this device stands in, "" while it stands in none.
+func sidecarSetUpCodeOf(core sidecarSetUpCore) string {
+	key, known := core.recoveryKey()
+	switch {
+	case !known:
+		return ""
+	case key == nil:
+		return SidecarSetUpCodeNone
+	}
+	return SidecarSetUpCodeOn
+}
+
 func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error) {
 	started, refused := &sidecarSetUpStarted{}, false
-	err := self.await(ctx, func(core sidecarSetUpCore) bool {
+	err := self.awaitThrough(ctx, func(core sidecarSetUpCore) bool {
 		sidecarId, other := core.starter()
 		if sidecarId == "" {
 			refused = core.startRefused()
@@ -774,6 +822,10 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 	begun := time.Now()
 	for {
 		core, err := self.core(ctx)
+		if err != nil && !sidecarSetUpClosed(err) && self.bindsLater(ctx, begun) {
+			// ur begins again
+			continue
+		}
 		if err != nil {
 			return SidecarSetUpCodeOff, nil
 		}
@@ -789,7 +841,7 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 		case rotation != nil && (err == nil || errors.Is(err, sidecar.ErrSidecarActPending)):
 			return self.awaitCodeFor(ctx, words, 10*time.Second), nil
 		case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrSidecarActNoAuthority):
-			if waitErr := sidecarViewWait(ctx, self.pollInterval); waitErr != nil || sidecarSetUpBindWait <= time.Since(begun) {
+			if !self.bindsLater(ctx, begun) {
 				return SidecarSetUpCodeOff, nil
 			}
 			continue
@@ -803,6 +855,11 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 		}
 		return SidecarSetUpCodeOff, nil
 	}
+}
+
+// Waits for the next try of a binding that begun counts from, false once it was tried for long enough.
+func (self *sidecarSetUpCoreSource) bindsLater(ctx context.Context, begun time.Time) bool {
+	return sidecarViewWait(ctx, self.pollInterval) == nil && time.Since(begun) < sidecarSetUpBindWait
 }
 
 // What the log says of the code of words within wait: on, or unknown.
@@ -820,7 +877,7 @@ func (self *sidecarSetUpCoreSource) awaitCode(ctx context.Context, words string)
 	if err != nil {
 		return "", err
 	}
-	return SidecarSetUpCodeOn, self.await(ctx, func(core sidecarSetUpCore) bool {
+	return SidecarSetUpCodeOn, self.awaitThrough(ctx, func(core sidecarSetUpCore) bool {
 		current, _ := core.recoveryKey()
 		return bytes.Equal(current, keySha256)
 	})

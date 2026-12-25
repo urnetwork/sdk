@@ -53,7 +53,7 @@ func TestSidecarBotRunsBindings(t *testing.T) {
 		"SidecarAttachedRunsViewController": {
 			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "GetSnapshotSince", "Retry", "LoadOlder",
 			"LoadNewer", "SetAtNewest", "Search", "OpenRun", "CloseRun", "Answer", "Steer", "SwitchTo", "StopRun",
-			"Send", "CancelSend", "SearchSessions", "ChooseSession", "Understand", "Resend", "RetryDisclosure",
+			"Send", "CancelSend", "SearchSessions", "ChooseSession", "Resend",
 		},
 		"SidecarAgentInstructionsViewController": {
 			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "GetSnapshotSince", "Retry", "SetDraft", "RestoreDraft",

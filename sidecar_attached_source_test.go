@@ -69,12 +69,11 @@ func TestSidecarAttachedSourceSends(t *testing.T) {
 		*offer.notice != (sidecarAttachedNotice{id: "harness:codex", version: 2, revision: 1, locale: "en", text: "Read these terms."}) {
 		t.Fatalf("%+v %+v", *offer, *offer.notice)
 	}
-	start := &sidecarAttachedStart{offerId: offer.id, task: "Send \"quoted\"\ntext", whenBusy: SidecarAttachedQueue, understood: offer.notice}
+	start := &sidecarAttachedStart{offerId: offer.id, task: "Send \"quoted\"\ntext", whenBusy: SidecarAttachedQueue}
 	if runId, err := source.start(t.Context(), start); err != nil || runId != "run" {
 		t.Fatal(runId, err)
 	}
 	// the one offer was not taken, and another is not
-	start.understood = nil
 	if runId, err := source.start(t.Context(), start); runId != "" || !errors.Is(err, errSidecarAttachedChanged) {
 		t.Fatal(runId, err)
 	}
@@ -85,7 +84,7 @@ func TestSidecarAttachedSourceSends(t *testing.T) {
 	}
 	for method, requests := range map[string][]string{
 		"runs.start": {
-			`{"offer":"id","task":"Send \"quoted\"\ntext","when_busy":"queue","disclosure":{"id":"harness:codex","version":2}}`,
+			`{"offer":"id","task":"Send \"quoted\"\ntext","when_busy":"queue"}`,
 			`{"offer":"id","task":"Send \"quoted\"\ntext","when_busy":"queue"}`,
 		},
 		"runs.answer": {`{"run":"` + runId + `","prompt":"` + promptId + `","allow":false}`},
@@ -106,7 +105,7 @@ func TestSidecarAttachedSourceSends(t *testing.T) {
 }
 
 func TestSidecarAttachedSourceSaysWhyAWriteWasNotTaken(t *testing.T) {
-	refused := &sidecar.ComputeModelRefusedError{Rule: sidecar.ComputeModelRuleTeeOnly, Reason: "TEE only is on"}
+	refused := &sidecar.ComputeModelRefusedError{Rule: sidecar.ComputeModelRuleTier, Reason: "Not private is off"}
 	for name, test := range map[string]struct {
 		err     error
 		isLocal bool
@@ -116,7 +115,7 @@ func TestSidecarAttachedSourceSaysWhyAWriteWasNotTaken(t *testing.T) {
 		"stale":     {errors.New("stale"), true, SidecarAttachedFailedChanged, ""},
 		"daemon's":  {&sidecarControlError{Code: -32000, Message: "disclosure_required"}, false, SidecarAttachedFailedChanged, ""},
 		"withdrawn": {errors.New("withdrawal_pending"), true, SidecarAttachedFailedUnsure, ""},
-		"policy":    {refused, true, SidecarAttachedFailedOther, "tee_only"},
+		"policy":    {refused, true, SidecarAttachedFailedOther, "tier"},
 		"timeout":   {&sidecarControlError{Code: sidecarControlCodeTimeout, Message: "timeout"}, false, SidecarAttachedFailedUnsure, ""},
 		"not sent":  {errSidecarRemoteNotSent, false, SidecarAttachedFailedOffline, ""},
 		"cut off":   {errSidecarRemoteOffline, false, SidecarAttachedFailedUnsure, ""},

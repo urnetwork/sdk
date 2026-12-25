@@ -194,8 +194,8 @@ func (self *SidecarMail) createBurner(ctx context.Context, site string) *Sidecar
 }
 
 // Burns the burner at address, or named by its label (§15.9): receivers answer 550 5.1.1 for its label from then on,
-// the label is never reissued, and its vault entry reads burned. Local to the network's devices: DNS and the server
-// change only when a replying burner's selector retires.
+// the label is never reissued, and its vault entry reads burned. DNS then refuses the label's mail for good, so it
+// bounces with every device off; a device that is offline has that published once it is back.
 func (self *SidecarMail) Burn(address string, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {

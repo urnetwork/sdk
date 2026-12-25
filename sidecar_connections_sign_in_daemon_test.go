@@ -276,7 +276,6 @@ func TestSidecarConnectionsSignInEndsOverADaemon(t *testing.T) {
 		{name: "replaced", reply: refusalOf(sidecar.DaemonConnectionCodeReplaced), want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorReplaced}},
 		{name: "another member's", reply: refusalOf(sidecar.DaemonConnectionCodeOtherMember), want: sidecarConnectionEnd{refusalId: SidecarErrorOtherMember}},
 		{name: "a disclosure", reply: disclosure, want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorDisclosure, disclosureId: "connect:google"}},
-		{name: "an older ur", err: &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}, want: sidecarConnectionEnd{refusalId: SidecarErrorUnsupported}},
 		{name: "an older ur's params", err: errors.New(`json: unknown field "expected_member_id"`), want: sidecarConnectionEnd{refusalId: SidecarErrorUnsupported}},
 		{name: "a refused call", err: errors.New("a person confirms this"), want: sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeRefused}},
 	} {
@@ -285,6 +284,11 @@ func TestSidecarConnectionsSignInEndsOverADaemon(t *testing.T) {
 		if err != nil || *ended != c.want {
 			t.Fatalf("%s ended %+v %v", c.name, ended, err)
 		}
+	}
+	older, _ := newTestDaemonPair(t, newTestEnrolledSidecar(t).Core(), nil)
+	older.SetPageOpener(&testPageOpener{})
+	if ended, err := (&sidecarConnectionsCoreSource{owner: older, memberId: source.memberId}).signIn(t.Context(), ask); err != nil || ended.refusalId != SidecarErrorUnsupported {
+		t.Fatalf("an older ur ended %+v %v", ended, err)
 	}
 
 	// Cancel ends the session the daemon's sign-in lives on
