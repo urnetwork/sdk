@@ -26,6 +26,9 @@ type testApprovalsBackend struct {
 	of      sidecarApprovalsReader
 	err     error
 	midRead func()
+	// what comes once a read has been answered whole
+	afterRead func()
+	answered  bool
 	// the previews each read asked for
 	previews []bool
 	// what a revocation answers, nil for a refusal
@@ -41,7 +44,14 @@ func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
 func (self *testApprovalsBackend) reader() sidecarApprovalsReader {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.of
+	of := self.of
+	if self.afterRead != nil && self.answered {
+		// this look is the read's last, and finds nothing yet
+		self.afterRead()
+		self.afterRead = nil
+	}
+	self.answered = false
+	return of
 }
 
 func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
@@ -54,6 +64,7 @@ func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]
 	if self.midRead != nil {
 		defer self.midRead()
 	}
+	self.answered = true
 	items := []*SidecarApprovalItem{}
 	for _, item := range self.items {
 		if slices.Contains(self.unread, item.source) {

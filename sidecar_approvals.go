@@ -662,7 +662,7 @@ func (self *SidecarApprovals) readPending() *SidecarApprovalList {
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
 	defer cancel()
-	items, err := self.readItems(ctx)
+	items, _, err := self.readItems(ctx)
 	if err != nil {
 		return nil
 	}
@@ -686,20 +686,24 @@ func (self *SidecarApprovals) GetPendingUnread() bool {
 
 // One read for a list: the backend's items, and for each source it could not read those of its last whole read that
 // this Sidecar has not decided since. An app paired with another network meanwhile, or as another device, lists nothing
-// of the one before, and a read that the pairing cut in two, whose items may be of either, is made again.
-func (self *SidecarApprovals) readItems(ctx context.Context) ([]*SidecarApprovalItem, error) {
+// of the one before, and a read that the pairing cut in two, whose items may be of either, is made again. Answers whose
+// items they are as well, since a pairing may come as they are handed on.
+func (self *SidecarApprovals) readItems(ctx context.Context) ([]*SidecarApprovalItem, sidecarApprovalsReader, error) {
 	reader := self.backend.reader()
 	items, unread, err := self.backend.pending(ctx, true)
-	if now := self.backend.reader(); err == nil && reader.movedTo(now) {
+	now := self.backend.reader()
+	if err == nil && reader.movedTo(now) {
 		reader = now
 		items, unread, err = self.backend.pending(ctx, true)
-		if err == nil && reader.movedTo(self.backend.reader()) {
+		if now = self.backend.reader(); err == nil && reader.movedTo(now) {
 			err = errSidecarApprovalsUnavailable
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, reader, err
 	}
+	// a device whose identity became known as it read
+	reader = reader.with(now)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.lastReader.movedTo(reader) {
@@ -729,7 +733,7 @@ func (self *SidecarApprovals) readItems(ctx context.Context) ([]*SidecarApproval
 	}
 	// the list's order: the authority items, then requests, then access requests
 	slices.SortStableFunc(items, func(a *SidecarApprovalItem, b *SidecarApprovalItem) int { return int(a.source) - int(b.source) })
-	return items, nil
+	return items, reader, nil
 }
 
 // Calls listener with GetPending's list whenever it may have changed (the file's listen row), on a Go thread, until
@@ -806,16 +810,15 @@ func (self *SidecarApprovals) watchPending() {
 		if len(listeners) == 0 {
 			continue
 		}
-		items := func() []*SidecarApprovalItem {
+		items, reader := func() ([]*SidecarApprovalItem, sidecarApprovalsReader) {
 			ctx, cancel := context.WithTimeout(readCtx, self.settings.ReadTimeout)
 			defer cancel()
-			items, err := self.readItems(ctx)
+			items, reader, err := self.readItems(ctx)
 			if err != nil {
-				return nil
+				return nil, self.backend.reader()
 			}
-			return items
+			return items, reader
 		}()
-		reader := self.backend.reader()
 		if items == nil && heard && heardReader.movedTo(reader) {
 			// nothing is known of this network yet, and what the listeners show is not its own
 			items = []*SidecarApprovalItem{}
