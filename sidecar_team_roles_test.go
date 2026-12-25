@@ -11,6 +11,7 @@ import (
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 )
 
 // The Team screen's role change and approval over ur daemon: the plan and the open changes are unconfirmed reads, the
@@ -171,5 +172,33 @@ func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 				t.Errorf("%s lacks %s", declaration, field)
 			}
 		}
+	}
+}
+
+// A core on this device, a phone's, names what a cosigner's signature may take along, as ur daemon's reply does: the
+// shared inboxes whose keys may go, and the repos that may lose what was moved into them.
+func TestSidecarTeamLocalProposalNamesWhatItMayTakeAlong(t *testing.T) {
+	inboxes := []*sidecar.InboxKeys{
+		{RepoId: sidecar.NewId(), Inbox: protocol.RepoInbox_REPO_INBOX_ADMIN, Keys: sidecar.InboxKeysWaiting},
+		{RepoId: sidecar.NewId(), Keys: sidecar.InboxKeysNobody, Moved: true, Name: "synthetic repo"},
+	}
+	bound := sidecarTeamProposalOf(&sidecar.MemberProposal{
+		ProposalId: []byte{0xab}, MaySign: true, Effect: "synthetic-effect", Inboxes: inboxes,
+	})
+	connect.AssertEqual(t, bound.ProposalId, "ab")
+	connect.AssertEqual(t, bound.MaySign, true)
+	connect.AssertEqual(t, bound.Effect, "synthetic-effect")
+	if len(bound.Inboxes) != len(inboxes) {
+		t.Fatalf("%d of the %d rows", len(bound.Inboxes), len(inboxes))
+	}
+	for i, kind := range []string{"admin", "moved"} {
+		row := bound.Inboxes[i]
+		connect.AssertEqual(t, row.RepoId.String(), inboxes[i].RepoId.String())
+		connect.AssertEqual(t, row.Inbox, kind)
+		connect.AssertEqual(t, row.Keys, inboxes[i].Keys)
+		connect.AssertEqual(t, row.Notice, inboxes[i].Notice())
+	}
+	if none := sidecarTeamProposalOf(&sidecar.MemberProposal{}); len(none.Inboxes) != 0 {
+		t.Errorf("a proposal that takes nothing along names %d rows", len(none.Inboxes))
 	}
 }
