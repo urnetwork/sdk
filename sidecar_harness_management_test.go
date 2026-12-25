@@ -317,7 +317,7 @@ func TestSidecarHarnessManagementQuestions(t *testing.T) {
 // A dialog of a managed agent outlives the link it came over: an answer that was not sent leaves it open, and the one
 // that reaches the host is the only one. It ends with its view.
 func TestSidecarHarnessManagementDialogOutlivesItsLink(t *testing.T) {
-	for _, away := range []error{sidecar.ErrHarnessRemoteReconnecting, &sidecar.DaemonRpcError{Code: 1, Message: sidecar.ErrHarnessRemoteReconnecting.Error()}} {
+	for _, away := range []error{sidecar.ErrHarnessRemoteReconnecting, &sidecarControlError{Code: 1, Message: sidecar.ErrHarnessRemoteReconnecting.Error()}} {
 		backend := &testManagedHarness{row: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String(), polled: make(chan struct{}, 1)}
 		view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
 		view.settings.WorkEventInterval = time.Millisecond
