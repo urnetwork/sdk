@@ -10386,6 +10386,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   peer_confirmed?: boolean
  *   filing_pending?: boolean
  *   not_filed?: boolean
+ *   not_filed_by_peer?: boolean
  *   receiver?: boolean
  *   unpaired_by_peer?: boolean
  *   hand_off_pending?: boolean
