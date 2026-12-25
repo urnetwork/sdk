@@ -137,6 +137,30 @@ func TestAStorageRestoreOverTheAppsOwnServices(t *testing.T) {
 }
 
 // What an act was refused with, and what one that ran ended with, is the page's own id for it.
+// Where a restored storage stands once this device is let in, as the core says it here and over the app's own services.
+func TestAStorageRestoreSaysWhatIsLeft(t *testing.T) {
+	for _, c := range []struct {
+		admitted, needsNewCode bool
+		want                   string
+	}{
+		{admitted: true, want: SidecarStorageRestoreAdmitted},
+		{admitted: true, needsNewCode: true, want: SidecarStorageRestoreNewCode},
+		{want: SidecarStorageRestoreUnfiled},
+	} {
+		t.Run(c.want, func(t *testing.T) {
+			here := sidecarStorageRestoreStateOf(sidecar.StorageRestoreAloneLocked,
+				&sidecar.StorageAloneStatus{Locked: true, Admitted: c.admitted, NeedsNewCode: c.needsNewCode})
+			ur := newTestRestoreUr(t, &sidecar.DaemonStorageRestoreStatus{
+				Phase: sidecar.StorageRestoreAloneLocked, Admitted: c.admitted, NeedsNewCode: c.needsNewCode,
+			})
+			there, err := ur.source.reading(t.Context())
+			if err != nil || here != c.want || there.stateId != c.want {
+				t.Errorf("%q here and %+v over the services, %v", here, there, err)
+			}
+		})
+	}
+}
+
 func TestAStorageRestoreOverTheAppsOwnServicesThatFails(t *testing.T) {
 	ready := &sidecar.DaemonStorageRestoreStatus{Phase: sidecar.StorageRestoreAloneReady}
 	ctx := t.Context()

@@ -51,6 +51,10 @@ const (
 	SidecarStorageRestoreWaiting = "waiting"
 	// this device is let in, and the words open what was restored
 	SidecarStorageRestoreAdmitted = "admitted"
+	// every other device is removed, and the export held an open request to let one in with the 12 words. They no longer
+	// help: a new recovery code, made as on its own page (SidecarApprovals.CreateRecoveryCode), closes it and ends the
+	// restore
+	SidecarStorageRestoreNewCode = "new_code"
 )
 
 // What is being done (SidecarStorageRestoreSnapshot.ActId).
@@ -186,7 +190,8 @@ type sidecarStorageRestoreReading struct {
 // Whether a restore has begun here and isn't over.
 func (self *sidecarStorageRestoreReading) begun() bool {
 	switch self.stateId {
-	case SidecarStorageRestoreStopped, SidecarStorageRestoreUnfiled, SidecarStorageRestoreLapsed, SidecarStorageRestoreWaiting, SidecarStorageRestoreAdmitted:
+	case SidecarStorageRestoreStopped, SidecarStorageRestoreUnfiled, SidecarStorageRestoreLapsed, SidecarStorageRestoreWaiting,
+		SidecarStorageRestoreAdmitted, SidecarStorageRestoreNewCode:
 		return true
 	}
 	return self.actId == SidecarStorageRestoreActRestore

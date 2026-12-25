@@ -60,7 +60,7 @@ const (
 const (
 	// it runs, or the wait after it does: nothing to do now
 	SidecarWaitingRestore = "restore"
-	// the person has something to do: it stopped, or the recovery code's words go on from here
+	// the person has something to do: it stopped, the recovery code's words go on from here, or a new code is what is left
 	SidecarWaitingRestoreWords = "restore_words"
 )
 
