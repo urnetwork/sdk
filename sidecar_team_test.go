@@ -486,8 +486,8 @@ func TestSidecarTeamStateReadsEachPartWithTheNetworkCredential(t *testing.T) {
 	}
 	requests := server.seen()
 	connect.AssertEqual(t, teamTestRoutes(requests), []string{
-		"GET /network/auth-keys", "GET /network/clients", "GET /network/dns", "GET /network/members",
-		"GET /network/oauth-clients", "GET /network/usage",
+		"GET /network/auth-keys", "GET /network/clients", "GET /network/dns", "GET /network/member-invite-joins",
+		"GET /network/members", "GET /network/oauth-clients", "GET /network/usage",
 	})
 	for _, request := range requests {
 		if request.byJwt != networkJwt {

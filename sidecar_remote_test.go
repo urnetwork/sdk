@@ -664,8 +664,9 @@ func TestPairKeepsSidecarId(t *testing.T) {
 		}
 	}
 	for _, request := range daemon.seen() {
-		if request.UrConfirmed {
-			t.Fatalf("%s went confirmed: a pairing is no person's act", request.Method)
+		// the person signed in to the app that pairs (owner decision 1171)
+		if request.UrConfirmed != (request.Method == sidecarControlMethodPair) {
+			t.Fatalf("%s went confirmed: %t", request.Method, request.UrConfirmed)
 		}
 	}
 }

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // A view controller follows a value of the device: it listens for the changes,

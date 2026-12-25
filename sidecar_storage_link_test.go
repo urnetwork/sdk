@@ -44,9 +44,11 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 		types      bool
 		// the web app's page, where the screens' controllers read the Worker
 		page bool
+		// a phone, which holds what a desktop's daemon does otherwise
+		phone bool
 	}{
-		{os: "android", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true},
-		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios"}, controller: true, types: true},
+		{os: "android", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true, phone: true},
+		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios"}, controller: true, types: true, phone: true},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos"}, controller: true, types: true},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios", "ios_extension"}},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos", "ios_extension"}},
@@ -67,11 +69,25 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			}
 			want := leg.controller
 			switch {
-			case name == "sidecar_storage_types.go":
+			case slices.Contains([]string{
+				"sidecar_storage_types.go", "sidecar_storage_left.go", "sidecar_storage_notice.go",
+				"sidecar_storage_move_served.go", "sidecar_storage_move_view_controller.go",
+			}, name):
 				want = leg.types
+			case name == "sidecar_storage_left_none.go" || name == "sidecar_storage_move_page_js.go":
+				// the web app's own thread, which asks the Worker
+				want = leg.types && !leg.controller && !leg.page
+			case name == "sidecar_storage_repositories_source_none.go":
+				// a core without git, which none of these builds is
+				want = false
+			case name == "sidecar_storage_engines_phone.go":
+				want = leg.phone
 			case strings.HasSuffix(name, "_js.go"):
 				want = leg.page
-			case name == "sidecar_storage_rules.go" || strings.HasSuffix(name, "_view_controller.go"):
+			case slices.Contains([]string{
+				"sidecar_storage_rules.go", "sidecar_storage_left_core.go", "sidecar_storage_repositories.go",
+				"sidecar_storage_repositories_source.go", "sidecar_storage_restore_view_source.go",
+			}, name) || strings.HasSuffix(name, "_view_controller.go"):
 				want = leg.controller || leg.page
 			}
 			if included != want {
