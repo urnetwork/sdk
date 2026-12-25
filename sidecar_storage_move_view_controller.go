@@ -1277,7 +1277,11 @@ func (self *SidecarStorageMoveViewController) refresh(asked bool) {
 		return true, self.source.refresh(ctx)
 	}, func(refreshed bool, err error) {
 		if err != nil {
-			self.change(func(state *sidecarStorageMoveViewState) { state.read.fail(err, self.answeredAt) })
+			hidden := false
+			self.change(func(state *sidecarStorageMoveViewState) { hidden = state.read.fail(err, self.answeredAt) })
+			if hidden {
+				self.forgetState()
+			}
 			return
 		}
 		self.take()

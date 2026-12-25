@@ -53,6 +53,8 @@ func (self pageControllerListener) GoAppsChanged() { self() }
 
 func (self pageControllerListener) HarnessesChanged() { self() }
 
+func (self pageControllerListener) HumanInputChanged() { self() }
+
 func (self pageControllerListener) LeftOpenChanged() { self() }
 
 func (self pageControllerListener) MailBlockedChanged() { self() }
@@ -1398,6 +1400,39 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Search(args.text("filter"), args.text("text"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"humanInput": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"dismissEnded": nil,
+		},
+		frame: map[string]pageControllerParams{
+			"decline": {{"request_version", pageControllerArgInteger}},
+			"enter":   {{"request_version", pageControllerArgInteger}, {"inputs_json", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenHumanInputViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "decline":
+						return nil, controller.Decline(args.integer("request_version"))
+					case "dismissEnded":
+						controller.DismissEnded()
+					case "enter":
+						return controller.Enter(args.integer("request_version"), args.text("inputs_json")), nil
 					}
 					return nil, nil
 				},

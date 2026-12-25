@@ -111,8 +111,9 @@ type SidecarModelTiersViewController struct {
 	sends sidecarViewSends
 	// changes that are out
 	sendCount int
-	// the acceptance waits for the changes before it
-	acceptNext bool
+	// the texts whose acceptance waits for the changes before it, by their
+	// TextVersion, 0 for none
+	acceptNext int64
 	opens      sidecarViewSends
 	// the core was told that the page is open, since it was
 	told      bool
@@ -346,6 +347,10 @@ func (self *SidecarModelTiersViewController) SetTier(tierId string, on bool) {
 						// it is so until the page is read again
 						state.page = sidecarModelTiersWith(state.page, state.changing)
 					}
+					if err == nil && state.errorAct == SidecarModelTiersActSet {
+						// the last change says every switch, one that wasn't saved before too
+						state.clearError()
+					}
 					state.changing = nil
 				}
 			})
@@ -393,7 +398,7 @@ func (self *SidecarModelTiersViewController) Accept(textVersion int64) {
 			state.accepting = true
 		})
 		if 0 < self.sendCount {
-			self.acceptNext = true
+			self.acceptNext = textVersion
 			return
 		}
 		self.accept()
@@ -401,22 +406,21 @@ func (self *SidecarModelTiersViewController) Accept(textVersion int64) {
 }
 
 // Goes on with an acceptance that waited for the switches. One that was not saved
-// ends it: the page shows what is on, and the person says it again.
+// ends it, and so do texts that changed meanwhile: the page shows what is on and
+// what it says now, and the person says it again.
 func (self *SidecarModelTiersViewController) acceptAfter(err error) {
-	if !self.acceptNext {
+	if self.acceptNext == 0 || err == nil && 0 < self.sendCount {
 		return
 	}
-	if err != nil {
-		self.acceptNext = false
+	isShown := self.acceptNext == self.current().textVersion
+	self.acceptNext = 0
+	if err != nil || !isShown {
 		self.change(func(state *sidecarModelTiersState) {
 			state.accepting = false
 		})
 		return
 	}
-	if self.sendCount == 0 {
-		self.acceptNext = false
-		self.accept()
-	}
+	self.accept()
 }
 
 func (self *SidecarModelTiersViewController) accept() {

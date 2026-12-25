@@ -6,6 +6,7 @@ require (
 	github.com/urnetwork/connect v0.0.0
 	github.com/urnetwork/sdk v0.0.0
 	github.com/urnetwork/sidecar v0.0.0
+	github.com/urnetwork/sidecar/smtpproof v0.0.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261123192653-4dc4fb521066
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -128,6 +129,7 @@ require (
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/image v0.48.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
@@ -159,6 +161,8 @@ replace gvisor.dev/gvisor => ../../gvisor
 replace github.com/urnetwork/operator-core => ../../operator-core
 
 replace github.com/urnetwork/sidecar => ../../sidecar
+
+replace github.com/urnetwork/sidecar/smtpproof => ../../sidecar/smtpproof
 
 // sidecar's go-smtp fork and mox subset, which a dependency's replaces cannot carry here
 // (sidecar/third_party/*/URNETWORK.md).

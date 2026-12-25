@@ -36,6 +36,9 @@ type sidecarPageCore struct {
 	// the page's own way to the network's API, nil for none, set before a controller
 	// opens
 	network SidecarPageNetwork
+	// what the Worker's agents ask the person to type in private, nil where they are
+	// asked nothing here, set before a controller opens
+	inputs *SidecarPageInputs
 	// the Worker's remote control, nil where it has none, and this Sidecar's views by
 	// it (sidecar_harness_page.go)
 	harnesses    sidecar.HarnessPageRemote

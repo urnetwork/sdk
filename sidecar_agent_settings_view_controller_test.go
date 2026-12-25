@@ -290,6 +290,19 @@ func TestSidecarAgentSettingsSaveAChoiceAsItIsMade(t *testing.T) {
 		sidecarViewSettle()
 		connect.AssertEqual(t, []any{vc.GetSnapshot().DefaultMinutes, vc.GetSnapshot().UndoSetting}, []any{int64(90), ""})
 
+		// a page that was hidden meanwhile still ends it
+		vc.SetDefaultMinutes(95)
+		time.Sleep(3 * time.Second)
+		vc.Stop()
+		time.Sleep(time.Second)
+		vc.Start()
+		time.Sleep(time.Second)
+		connect.AssertEqual(t, vc.GetSnapshot().UndoSetting, SidecarAgentSettingDeadline)
+		sidecarViewSettle()
+		connect.AssertEqual(t, vc.GetSnapshot().UndoSetting, "")
+		vc.SetDefaultMinutes(90)
+		sidecarViewSettle()
+
 		// what is no choice, or is the one that stands, is not sent
 		for _, minutes := range []int64{0, -1, 90, sidecarAgentDeadlineMinutesMax + 1} {
 			vc.SetDefaultMinutes(minutes)
@@ -302,13 +315,13 @@ func TestSidecarAgentSettingsSaveAChoiceAsItIsMade(t *testing.T) {
 		vc.SetDigest(true, 0, 0, 60)
 		vc.SetDigest(false, 3, 4, 5)
 		sidecarViewSettle()
-		connect.AssertEqual(t, len(source.written()), 7)
+		connect.AssertEqual(t, len(source.written()), 9)
 
 		vc.SetDigest(true, 6, 23, 59)
 		sidecarViewSettle()
 		vc.SetDigest(false, 6, 23, 59)
 		sidecarViewSettle()
-		connect.AssertEqual(t, source.written()[7:], []string{"digest {true 6 23 59}", "digest {false 0 0 0}"})
+		connect.AssertEqual(t, source.written()[9:], []string{"digest {true 6 23 59}", "digest {false 0 0 0}"})
 	})
 }
 
