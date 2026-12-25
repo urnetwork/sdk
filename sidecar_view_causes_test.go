@@ -86,6 +86,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarTeamRulesError":               sidecarTeamRulesError,
 		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
 		"sidecarTuningError":                  sidecarTuningError,
+		"sidecarTuningThereError":             func(err error) error { return sidecarTuningThereError(err, func() string { return "" }) },
 		"sidecarViewFailureOf":                func(err error) error { return sidecarViewFailureOf(local.ctx, err) },
 	}
 	const server = "the server failed, and no store of the person's"
