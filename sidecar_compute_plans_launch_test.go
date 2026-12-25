@@ -600,7 +600,8 @@ func TestSidecarComputeNoRoomForANetworkWithItsOwnLog(t *testing.T) {
 		source := testComputeEnclaveSource()
 		source.machinesErr = errSidecarComputeNoRoom
 		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
-		holder.openTask()
+		holder.vc.OpenEnclave(SidecarComputeSheetTask)
+		holder.vc.SetEnclaveName("studio")
 		sidecarViewSettle()
 		snapshot := holder.vc.GetSnapshot()
 		if snapshot.Launch == nil || snapshot.Sellers.Len() != 0 || snapshot.Launch.SellersReason != SidecarComputeReasonNoRoom ||

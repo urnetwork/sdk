@@ -2811,7 +2811,7 @@ func TestSidecarAppHostRunsTheSdksSidecar(t *testing.T) {
 		settings := phone.sidecarSettings(instance, kindId)
 		// the core's part alone, with no component's listener
 		settings.Components = NewStringList()
-		owner, err := newSidecarLocal(context.Background(), world.space, world.keyStore, nil, settings, &sidecarLocalOptions{
+		owner, err := newTestSidecarLocal(context.Background(), world.space, world.keyStore, nil, settings, &sidecarLocalOptions{
 			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 		})
 		if err != nil {

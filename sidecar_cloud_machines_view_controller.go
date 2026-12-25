@@ -288,6 +288,11 @@ func (self *SidecarCloudMachinesViewController) CloseMachine() {
 	})
 }
 
+// Whether a refusal goes away once this device has a key of its own again.
+func sidecarCloudAsksSignIn(errorId string) bool {
+	return errorId == SidecarCloudErrorSignIn || errorId == SidecarCloudErrorAccessRemoved
+}
+
 // How long a machine that is starting or stopping is left before it is read
 // again.
 const sidecarCloudMachineWait = 5 * time.Second
@@ -306,9 +311,10 @@ func (self *SidecarCloudMachinesViewController) readMachine(asked bool, wait tim
 	}, func(machine *SidecarCloudMachine, err error) {
 		now := time.Now()
 		self.change(func(state *sidecarCloudMachinesViewState) {
-			state.needsSignIn = false
+			// what is known of a machine can be read without the key that an act was refused for
+			state.needsSignIn = sidecarCloudAsksSignIn(state.noticeErrorId)
 			if refusal, ok := err.(*sidecarCloudRefusal); ok {
-				state.needsSignIn = refusal.id == SidecarCloudErrorSignIn || refusal.id == SidecarCloudErrorAccessRemoved
+				state.needsSignIn = state.needsSignIn || sidecarCloudAsksSignIn(refusal.id)
 			}
 			if err != nil {
 				state.machineRead.fail(sidecarCloudReadErr(err), time.Time{})
@@ -464,7 +470,7 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 				state.needsTiers = true
 			case refused:
 				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, refusal.id, sidecarShownText(refusal.text)
-				state.needsSignIn = state.needsSignIn || refusal.id == SidecarCloudErrorSignIn || refusal.id == SidecarCloudErrorAccessRemoved
+				state.needsSignIn = state.needsSignIn || sidecarCloudAsksSignIn(refusal.id)
 				if actId == SidecarCloudMachineActDelete {
 					state.deleteShutOut = refusal.id == SidecarCloudErrorAccessRemoved
 				}

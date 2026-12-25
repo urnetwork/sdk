@@ -55,7 +55,7 @@ func (self *testSidecarWorld) open(t *testing.T) *Sidecar {
 func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, options *sidecarLocalOptions) *Sidecar {
 	t.Helper()
 	settings.StateDir = self.stateDir
-	local, err := newSidecarLocal(context.Background(), self.space, self.keyStore, nil, settings, options)
+	local, err := newTestSidecarLocal(context.Background(), self.space, self.keyStore, nil, settings, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +63,21 @@ func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, 
 		self.close(t, local)
 	})
 	return local
+}
+
+// What the tests' cores read their callers' processes from; nil takes the system's (sidecar_process_top_test.go).
+var testSidecarProcesses sidecar.ProcessTable
+
+// newSidecarLocal with the test's own processes, unless the test gives it others.
+func newTestSidecarLocal(ctx context.Context, space *NetworkSpace, keyStore SidecarKeyStore, signer SidecarPresenceSigner, settings *SidecarSettings, options *sidecarLocalOptions) (*Sidecar, error) {
+	own := *options
+	own.adjustCoreSettings = func(settings *sidecar.SidecarSettings) {
+		settings.Ingest.Processes = testSidecarProcesses
+		if options.adjustCoreSettings != nil {
+			options.adjustCoreSettings(settings)
+		}
+	}
+	return newSidecarLocal(ctx, space, keyStore, signer, settings, &own)
 }
 
 // Closes local and waits for it.

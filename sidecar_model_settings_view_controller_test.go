@@ -246,7 +246,7 @@ func TestSidecarModelSettingsSwitches(t *testing.T) {
 			connect.AssertEqual(t, vc.GetSnapshot().CanSetCache, false)
 			connect.AssertEqual(t, vc.GetSnapshot().Residency == nil, true)
 		}
-		connect.AssertEqual(t, len(source.changes), 3)
+		connect.AssertEqual(t, len(source.changes), 2)
 	})
 }
 

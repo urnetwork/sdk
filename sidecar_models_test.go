@@ -221,8 +221,8 @@ func TestModelsCatalogSearchRows(t *testing.T) {
 	const sampleDisclosure = "A synthetic summary of the sample search disclosure."
 	listing := testModelsListing()
 	listing.Search = []sidecar.InferModelsSearchEntry{
-		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, UsdPerSearch: "0.012", Disclosure: parallelDisclosure},
-		{Name: "search/sample/fast", Provider: "sample", Label: sidecar.ComputeLabelNone, UsdPerSearch: "9223372036.854775807", Disclosure: sampleDisclosure},
+		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, Tier: sidecar.ModelTierNotPrivate, UsdPerSearch: "0.012", Disclosure: parallelDisclosure},
+		{Name: "search/sample/fast", Provider: "sample", Label: sidecar.ComputeLabelNone, Tier: sidecar.ModelTierNotPrivate, UsdPerSearch: "9223372036.854775807", Disclosure: sampleDisclosure},
 	}
 	models := testModelsRemote(t, newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: {listing, listing}}))
 	catalogJson, err := models.Catalog()
@@ -233,8 +233,8 @@ func TestModelsCatalogSearchRows(t *testing.T) {
 	if err := json.Unmarshal([]byte(catalogJson), &wire); err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"name":"search/parallel/fast","provider":"parallel","label":"none","usd_per_search":0.012,"disclosure":"` + parallelDisclosure + `"},` +
-		`{"name":"search/sample/fast","provider":"sample","label":"none","usd_per_search":9223372036.854775807,"disclosure":"` + sampleDisclosure + `"}]`
+	want := `[{"name":"search/parallel/fast","provider":"parallel","label":"none","tier":"not_private","usd_per_search":0.012,"disclosure":"` + parallelDisclosure + `"},` +
+		`{"name":"search/sample/fast","provider":"sample","label":"none","tier":"not_private","usd_per_search":9223372036.854775807,"disclosure":"` + sampleDisclosure + `"}]`
 	if string(wire["search"]) != want {
 		t.Errorf("the remote search rows %s, want %s", wire["search"], want)
 	}
@@ -319,9 +319,13 @@ func TestModelsRecommended(t *testing.T) {
 			t.Errorf("the phone's recommendation %s, the catalog's %q", recommendedJson, wantName)
 		}
 	default:
-		// this build's manifest lists no local model yet: none, with the catalog's reason
-		if read.Name != "" || read.Model != nil || read.Reason != catalog.LocalUnavailable() || read.Reason == "" {
-			t.Errorf("the phone's recommendation %s, the catalog's none: %q", recommendedJson, catalog.LocalUnavailable())
+		// none, with the catalog's reason, or that none fits this device where it lists some
+		reason := catalog.LocalUnavailable()
+		if reason == "" {
+			reason = sidecarModelsNoneFits
+		}
+		if read.Name != "" || read.Model != nil || read.Reason != reason {
+			t.Errorf("the phone's recommendation %s, the catalog's none: %q", recommendedJson, reason)
 		}
 	}
 

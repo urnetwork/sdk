@@ -783,8 +783,9 @@ func TestSidecarTeamRulesOfAThousandRules(t *testing.T) {
 		if snapshot := view.GetSnapshotSince(version); snapshot.Rows.Len() != 1 || snapshot.Draft.EditCount != 1 {
 			t.Errorf("a removal sends %d rows", snapshot.Rows.Len())
 		}
-		version = view.GetSnapshot().Version
 		view.AddRule(SidecarTeamAccessRuleGrant)
+		sidecarViewSettle()
+		version = view.GetSnapshot().Version
 		view.SetRuleChoices(SidecarTeamRuleFieldFrom, "person-4")
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshotSince(version); snapshot.Rows.Len() != 0 || snapshot.Editor.Choices.Len() != sidecarTeamAccessChoiceCount || !snapshot.Editor.MoreChoices {
