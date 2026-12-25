@@ -1540,6 +1540,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_FROM "does_recover_from"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_MINE "does_recover_mine"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_OWNER "does_recover_owner"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_SAME_CODE "does_recover_same_code"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_SIGNED "does_recover_signed"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_REPLACE_COMMITS "does_replace_commits"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULE "does_schedule"
@@ -4300,9 +4301,13 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_REASON_ON_WEB "on_web"
 #define URNET_SIDECAR_TEAM_REASON_PAYMENT_DUE "payment_due"
 #define URNET_SIDECAR_TEAM_REASON_UNREAD "unread"
+#define URNET_SIDECAR_TEAM_RECORD_BRIDGE "bridge/block"
 #define URNET_SIDECAR_TEAM_RECORD_CERTIFICATE "certificate"
 #define URNET_SIDECAR_TEAM_RECORD_MAIL_SIGNING "mail_signing"
 #define URNET_SIDECAR_TEAM_RECORD_OWNERSHIP "ownership"
+#define URNET_SIDECAR_TEAM_RECORD_POLICY "policy.hujson"
+#define URNET_SIDECAR_TEAM_RECORD_SERVICES "service_settings"
+#define URNET_SIDECAR_TEAM_RECORD_VERSIONS "versioning_rules"
 #define URNET_SIDECAR_TEAM_RIGHT_BILLING "billing"
 #define URNET_SIDECAR_TEAM_RIGHT_DEVICES "devices"
 #define URNET_SIDECAR_TEAM_RIGHT_KEYS "keys"
@@ -4355,6 +4360,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_RULES_EFFECT_ROUTE "route"
 #define URNET_SIDECAR_TEAM_RULES_EFFECT_TAG "tag"
 #define URNET_SIDECAR_TEAM_RULES_ERROR_DEVICE "not_config_writer"
+#define URNET_SIDECAR_TEAM_RULES_ERROR_TESTS "tests_fail"
 #define URNET_SIDECAR_TEAM_RULES_MARK_ADDED "added"
 #define URNET_SIDECAR_TEAM_RULES_MARK_CHANGED "changed"
 #define URNET_SIDECAR_TEAM_RULES_MARK_CONFLICT "conflict"
@@ -4374,6 +4380,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_RULES_STEP_READING "reading"
 #define URNET_SIDECAR_TEAM_RULES_STEP_SAME "same"
 #define URNET_SIDECAR_TEAM_RULES_STEP_SAVING "saving"
+#define URNET_SIDECAR_TEAM_RULES_UNLOCK_OFF "computer_unlock_off"
+#define URNET_SIDECAR_TEAM_RULES_UNLOCK_ON "computer_unlock_on"
 #define URNET_SIDECAR_TEAM_RULES_WARN_ADMINS "admins_lose"
 #define URNET_SIDECAR_TEAM_RULES_WARN_APPROVER "nobody_approves"
 #define URNET_SIDECAR_TEAM_RULES_WARN_EVERYONE "everyone"
@@ -4442,6 +4450,9 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_SYNC_TURN_OFF "turn_off"
 #define URNET_SIDECAR_TEAM_TERM_MONTH "month"
 #define URNET_SIDECAR_TEAM_TERM_YEAR "year"
+#define URNET_SIDECAR_TEAM_UNLOCK_OFF "off"
+#define URNET_SIDECAR_TEAM_UNLOCK_ON "on"
+#define URNET_SIDECAR_TEAM_UNLOCK_SOME "some"
 #define URNET_SIDECAR_TEAM_WAITING_ADMITTED "admitted"
 #define URNET_SIDECAR_TEAM_WAITING_GONE "gone"
 #define URNET_SIDECAR_TEAM_WAITING_NO_NUMBER "no_number"
@@ -4672,6 +4683,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_WAITING_CODE_OTHER_NETWORK "other_network"
 #define URNET_SIDECAR_WAITING_CODE_REMOVED "removed"
 #define URNET_SIDECAR_WAITING_CODE_SENT "sent"
+#define URNET_SIDECAR_WAITING_CODE_SIGNATURE "signature"
 #define URNET_SIDECAR_WAITING_CODE_STOPPED "stopped"
 #define URNET_SIDECAR_WAITING_CODE_TRYING "trying"
 #define URNET_SIDECAR_WAITING_DEVICES_MAX 50
@@ -10823,6 +10835,7 @@ void urnet_sidecar_team_rules_view_controller_load_older(uint64_t self);
 void urnet_sidecar_team_rules_view_controller_move_rule(uint64_t self, const char* key, const char* after_key);
 void urnet_sidecar_team_rules_view_controller_move_rule_down(uint64_t self, const char* key);
 void urnet_sidecar_team_rules_view_controller_move_rule_up(uint64_t self, const char* key);
+void urnet_sidecar_team_rules_view_controller_open_computer_unlock(uint64_t self, bool on);
 void urnet_sidecar_team_rules_view_controller_open_own_sessions(uint64_t self, bool on);
 void urnet_sidecar_team_rules_view_controller_open_sign(uint64_t self, const char* key);
 void urnet_sidecar_team_rules_view_controller_refresh(uint64_t self);
@@ -16247,6 +16260,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   refusal_id?: string
  *   stop_by?: string
  *   alone?: boolean
+ *   deny_asks_signature?: boolean
  *   activates_after_millis?: number
  *   claimed_device_name?: string
  *   claimed_member_email?: string
@@ -19664,7 +19678,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   domain: SidecarMailDomainRow | null
  *   can_fix: boolean
  *   can_change: boolean
- *   in_app: boolean
  *   record_list: SidecarListWindow | null
  *   records: SidecarMailDnsRecordList | null
  *   can_search: boolean
@@ -24807,6 +24820,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   total_count: number
  */
 
+/* SidecarTeamComputerUnlock (json):
+ *   state_id: string
+ *   edit_reason_id: string
+ *   rule_count: number
+ */
+
 /* SidecarTeamDeletion (json):
  *   id: number
  *   state_id: string
@@ -25377,6 +25396,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   added: StringList | null
  *   removed: StringList | null
  *   left_out: SidecarTeamLeftOutList | null
+ *   pending: SidecarTeamLeftOutList | null
  *   error_id: string
  *   presence_id: string
  *   items: SidecarTeamRulesChangeItemList | null
@@ -25458,6 +25478,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   has_policy: boolean
  *   edit_reason_id: string
  *   own_sessions: SidecarTeamOwnSessions | null
+ *   computer_unlock: SidecarTeamComputerUnlock | null
  *   change: SidecarTeamRulesChange | null
  *   draft: SidecarTeamRulesDraftState | null
  *   editor: SidecarTeamRuleEditor | null

@@ -4672,6 +4672,7 @@ public interface Raw extends Library {
   void urnet_sidecar_team_rules_view_controller_move_rule(long a0, String a1, String a2);
   void urnet_sidecar_team_rules_view_controller_move_rule_down(long a0, String a1);
   void urnet_sidecar_team_rules_view_controller_move_rule_up(long a0, String a1);
+  void urnet_sidecar_team_rules_view_controller_open_computer_unlock(long a0, byte a1);
   void urnet_sidecar_team_rules_view_controller_open_own_sessions(long a0, byte a1);
   void urnet_sidecar_team_rules_view_controller_open_sign(long a0, String a1);
   void urnet_sidecar_team_rules_view_controller_refresh(long a0);

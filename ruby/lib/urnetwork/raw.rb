@@ -4671,6 +4671,7 @@ module URnetwork
       attach_function :urnet_sidecar_team_rules_view_controller_move_rule, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_rules_view_controller_move_rule_down, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_rules_view_controller_move_rule_up, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_rules_view_controller_open_computer_unlock, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_rules_view_controller_open_own_sessions, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_rules_view_controller_open_sign, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_rules_view_controller_refresh, [:uint64], :void, blocking: true

@@ -1599,6 +1599,7 @@ inline constexpr const char* SidecarApprovalNoteDoesRecoverCosign = "does_recove
 inline constexpr const char* SidecarApprovalNoteDoesRecoverFrom = "does_recover_from";
 inline constexpr const char* SidecarApprovalNoteDoesRecoverMine = "does_recover_mine";
 inline constexpr const char* SidecarApprovalNoteDoesRecoverOwner = "does_recover_owner";
+inline constexpr const char* SidecarApprovalNoteDoesRecoverSameCode = "does_recover_same_code";
 inline constexpr const char* SidecarApprovalNoteDoesRecoverSigned = "does_recover_signed";
 inline constexpr const char* SidecarApprovalNoteDoesReplaceCommits = "does_replace_commits";
 inline constexpr const char* SidecarApprovalNoteDoesSchedule = "does_schedule";
@@ -4337,9 +4338,13 @@ inline constexpr const char* SidecarTeamReasonOn = "on";
 inline constexpr const char* SidecarTeamReasonOnWeb = "on_web";
 inline constexpr const char* SidecarTeamReasonPaymentDue = "payment_due";
 inline constexpr const char* SidecarTeamReasonUnread = "unread";
+inline constexpr const char* SidecarTeamRecordBridge = "bridge/block";
 inline constexpr const char* SidecarTeamRecordCertificate = "certificate";
 inline constexpr const char* SidecarTeamRecordMailSigning = "mail_signing";
 inline constexpr const char* SidecarTeamRecordOwnership = "ownership";
+inline constexpr const char* SidecarTeamRecordPolicy = "policy.hujson";
+inline constexpr const char* SidecarTeamRecordServices = "service_settings";
+inline constexpr const char* SidecarTeamRecordVersions = "versioning_rules";
 inline constexpr const char* SidecarTeamRightBilling = "billing";
 inline constexpr const char* SidecarTeamRightDevices = "devices";
 inline constexpr const char* SidecarTeamRightKeys = "keys";
@@ -4430,6 +4435,7 @@ inline constexpr const char* SidecarTeamRulesEffectResource = "resource";
 inline constexpr const char* SidecarTeamRulesEffectRoute = "route";
 inline constexpr const char* SidecarTeamRulesEffectTag = "tag";
 inline constexpr const char* SidecarTeamRulesErrorDevice = "not_config_writer";
+inline constexpr const char* SidecarTeamRulesErrorTests = "tests_fail";
 inline constexpr const char* SidecarTeamRulesMarkAdded = "added";
 inline constexpr const char* SidecarTeamRulesMarkChanged = "changed";
 inline constexpr const char* SidecarTeamRulesMarkConflict = "conflict";
@@ -4449,6 +4455,8 @@ inline constexpr const char* SidecarTeamRulesStepFailed = "failed";
 inline constexpr const char* SidecarTeamRulesStepReading = "reading";
 inline constexpr const char* SidecarTeamRulesStepSame = "same";
 inline constexpr const char* SidecarTeamRulesStepSaving = "saving";
+inline constexpr const char* SidecarTeamRulesUnlockOff = "computer_unlock_off";
+inline constexpr const char* SidecarTeamRulesUnlockOn = "computer_unlock_on";
 inline constexpr const char* SidecarTeamRulesWarnAdmins = "admins_lose";
 inline constexpr const char* SidecarTeamRulesWarnApprover = "nobody_approves";
 inline constexpr const char* SidecarTeamRulesWarnEveryone = "everyone";
@@ -4479,6 +4487,9 @@ inline constexpr const char* SidecarTeamSyncNewToken = "new_token";
 inline constexpr const char* SidecarTeamSyncTurnOff = "turn_off";
 inline constexpr const char* SidecarTeamTermMonth = "month";
 inline constexpr const char* SidecarTeamTermYear = "year";
+inline constexpr const char* SidecarTeamUnlockOff = "off";
+inline constexpr const char* SidecarTeamUnlockOn = "on";
+inline constexpr const char* SidecarTeamUnlockSome = "some";
 inline constexpr const char* SidecarTeamWaitingAdmitted = "admitted";
 inline constexpr const char* SidecarTeamWaitingGone = "gone";
 inline constexpr const char* SidecarTeamWaitingNoNumber = "no_number";
@@ -4709,6 +4720,7 @@ inline constexpr const char* SidecarWaitingCodeExpired = "expired";
 inline constexpr const char* SidecarWaitingCodeOtherNetwork = "other_network";
 inline constexpr const char* SidecarWaitingCodeRemoved = "removed";
 inline constexpr const char* SidecarWaitingCodeSent = "sent";
+inline constexpr const char* SidecarWaitingCodeSignature = "signature";
 inline constexpr const char* SidecarWaitingCodeStopped = "stopped";
 inline constexpr const char* SidecarWaitingCodeTrying = "trying";
 inline constexpr const char* SidecarWaitingDeviceApproved = "approved";
@@ -6359,6 +6371,7 @@ struct SidecarTeamChangeSign;
 struct SidecarTeamChargesChange;
 struct SidecarTeamCharges;
 struct SidecarTeamChecking;
+struct SidecarTeamComputerUnlock;
 struct SidecarTeamDeletion;
 struct SidecarTeamDomainAct;
 struct SidecarTeamDomainForm;
@@ -11600,6 +11613,7 @@ struct SidecarApprovalItem {
 	std::optional<std::string> refusal_id;
 	std::optional<std::string> stop_by;
 	std::optional<bool> alone;
+	std::optional<bool> deny_asks_signature;
 	std::optional<int64_t> activates_after_millis;
 	std::optional<std::string> claimed_device_name;
 	std::optional<std::string> claimed_member_email;
@@ -14761,7 +14775,6 @@ struct SidecarMailDomainPage {
 	std::optional<SidecarMailDomainRow> domain;
 	bool can_fix{};
 	bool can_change{};
-	bool in_app{};
 	std::optional<SidecarListWindow> record_list;
 	std::optional<SidecarMailDnsRecordList> records;
 	bool can_search{};
@@ -19061,6 +19074,12 @@ struct SidecarTeamChecking {
 	int64_t total_count{};
 };
 
+struct SidecarTeamComputerUnlock {
+	std::string state_id{};
+	std::string edit_reason_id{};
+	int64_t rule_count{};
+};
+
 struct SidecarTeamDeletion {
 	int64_t id{};
 	std::string state_id{};
@@ -19203,6 +19222,7 @@ struct SidecarTeamRulesChange {
 	std::optional<StringList> added;
 	std::optional<StringList> removed;
 	std::optional<SidecarTeamLeftOutList> left_out;
+	std::optional<SidecarTeamLeftOutList> pending;
 	std::string error_id{};
 	std::string presence_id{};
 	std::optional<SidecarTeamRulesChangeItemList> items;
@@ -19624,6 +19644,7 @@ struct SidecarTeamRulesSnapshot {
 	bool has_policy{};
 	std::string edit_reason_id{};
 	std::optional<SidecarTeamOwnSessions> own_sessions;
+	std::optional<SidecarTeamComputerUnlock> computer_unlock;
 	std::optional<SidecarTeamRulesChange> change;
 	std::optional<SidecarTeamRulesDraftState> draft;
 	std::optional<SidecarTeamRuleEditor> editor;
@@ -23687,6 +23708,8 @@ void to_json(nlohmann::json& j, const SidecarTeamCharges& v);
 void from_json(const nlohmann::json& j, SidecarTeamCharges& v);
 void to_json(nlohmann::json& j, const SidecarTeamChecking& v);
 void from_json(const nlohmann::json& j, SidecarTeamChecking& v);
+void to_json(nlohmann::json& j, const SidecarTeamComputerUnlock& v);
+void from_json(const nlohmann::json& j, SidecarTeamComputerUnlock& v);
 void to_json(nlohmann::json& j, const SidecarTeamDeletion& v);
 void from_json(const nlohmann::json& j, SidecarTeamDeletion& v);
 void to_json(nlohmann::json& j, const SidecarTeamDomainAct& v);
@@ -45084,6 +45107,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarApprovalItem& 
 	if (v.alone) {
 		j["alone"] = *v.alone;
 	}
+	if (v.deny_asks_signature) {
+		j["deny_asks_signature"] = *v.deny_asks_signature;
+	}
 	if (v.activates_after_millis) {
 		j["activates_after_millis"] = *v.activates_after_millis;
 	}
@@ -45249,6 +45275,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarApprovalItem
 		bool tmp{};
 		it->get_to(tmp);
 		v.alone = std::move(tmp);
+	}
+	if (auto it = j.find("deny_asks_signature"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.deny_asks_signature = std::move(tmp);
 	}
 	if (auto it = j.find("activates_after_millis"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};
@@ -59402,7 +59433,6 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailDomainPage
 	}
 	j["can_fix"] = v.can_fix;
 	j["can_change"] = v.can_change;
-	j["in_app"] = v.in_app;
 	if (v.record_list) {
 		j["record_list"] = *v.record_list;
 	}
@@ -59441,9 +59471,6 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailDomainPa
 	}
 	if (auto it = j.find("can_change"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_change);
-	}
-	if (auto it = j.find("in_app"); it != j.end() && !it->is_null()) {
-		it->get_to(v.in_app);
 	}
 	if (auto it = j.find("record_list"); it != j.end() && !it->is_null()) {
 		SidecarListWindow tmp{};
@@ -78708,6 +78735,27 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamChecking
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamComputerUnlock& v) {
+	j = nlohmann::json::object();
+	j["state_id"] = v.state_id;
+	j["edit_reason_id"] = v.edit_reason_id;
+	j["rule_count"] = v.rule_count;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamComputerUnlock& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("state_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state_id);
+	}
+	if (auto it = j.find("edit_reason_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.edit_reason_id);
+	}
+	if (auto it = j.find("rule_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.rule_count);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamDeletion& v) {
 	j = nlohmann::json::object();
 	j["id"] = v.id;
@@ -79277,6 +79325,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamRulesChang
 	if (v.left_out) {
 		j["left_out"] = *v.left_out;
 	}
+	if (v.pending) {
+		j["pending"] = *v.pending;
+	}
 	j["error_id"] = v.error_id;
 	j["presence_id"] = v.presence_id;
 	if (v.items) {
@@ -79336,6 +79387,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamRulesCha
 		SidecarTeamLeftOutList tmp{};
 		it->get_to(tmp);
 		v.left_out = std::move(tmp);
+	}
+	if (auto it = j.find("pending"); it != j.end() && !it->is_null()) {
+		SidecarTeamLeftOutList tmp{};
+		it->get_to(tmp);
+		v.pending = std::move(tmp);
 	}
 	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.error_id);
@@ -81157,6 +81213,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamRulesSnaps
 	if (v.own_sessions) {
 		j["own_sessions"] = *v.own_sessions;
 	}
+	if (v.computer_unlock) {
+		j["computer_unlock"] = *v.computer_unlock;
+	}
 	if (v.change) {
 		j["change"] = *v.change;
 	}
@@ -81221,6 +81280,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamRulesSna
 		SidecarTeamOwnSessions tmp{};
 		it->get_to(tmp);
 		v.own_sessions = std::move(tmp);
+	}
+	if (auto it = j.find("computer_unlock"); it != j.end() && !it->is_null()) {
+		SidecarTeamComputerUnlock tmp{};
+		it->get_to(tmp);
+		v.computer_unlock = std::move(tmp);
 	}
 	if (auto it = j.find("change"); it != j.end() && !it->is_null()) {
 		SidecarTeamRulesChange tmp{};
@@ -96216,6 +96280,7 @@ public:
 	void moveRule(const std::string& key, const std::string& after_key) const;
 	void moveRuleDown(const std::string& key) const;
 	void moveRuleUp(const std::string& key) const;
+	void openComputerUnlock(bool on) const;
 	void openOwnSessions(bool on) const;
 	void openSign(const std::string& key) const;
 	void refresh() const;
@@ -132692,6 +132757,9 @@ URNETWORK_SDK_INLINE void SidecarTeamRulesViewController::moveRuleDown(const std
 }
 URNETWORK_SDK_INLINE void SidecarTeamRulesViewController::moveRuleUp(const std::string& key) const {
 	urnet_sidecar_team_rules_view_controller_move_rule_up(handle(), key.c_str());
+}
+URNETWORK_SDK_INLINE void SidecarTeamRulesViewController::openComputerUnlock(bool on) const {
+	urnet_sidecar_team_rules_view_controller_open_computer_unlock(handle(), on);
 }
 URNETWORK_SDK_INLINE void SidecarTeamRulesViewController::openOwnSessions(bool on) const {
 	urnet_sidecar_team_rules_view_controller_open_own_sessions(handle(), on);

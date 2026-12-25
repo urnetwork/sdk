@@ -66947,6 +66947,16 @@ func urnet_sidecar_team_rules_view_controller_move_rule_up(self C.uint64_t, key 
 	self_.MoveRuleUp(goString(key))
 }
 
+//export urnet_sidecar_team_rules_view_controller_open_computer_unlock
+func urnet_sidecar_team_rules_view_controller_open_computer_unlock(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_team_rules_view_controller_open_computer_unlock")
+	self_, ok := resolveHandle[*sdk.SidecarTeamRulesViewController](uint64(self), "urnet_sidecar_team_rules_view_controller_open_computer_unlock")
+	if !ok {
+		return
+	}
+	self_.OpenComputerUnlock(bool(on))
+}
+
 //export urnet_sidecar_team_rules_view_controller_open_own_sessions
 func urnet_sidecar_team_rules_view_controller_open_own_sessions(self C.uint64_t, on C.bool) {
 	defer cgoGuard("urnet_sidecar_team_rules_view_controller_open_own_sessions")
