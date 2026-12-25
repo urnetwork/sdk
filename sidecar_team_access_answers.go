@@ -8,6 +8,7 @@ package sdk
 // source of a device does (sidecar_team_access_source.go).
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -245,6 +246,22 @@ func sidecarTeamRulesError(err error) error {
 		return &sidecarTeamError{code: SidecarTeamRulesNoPolicy}
 	}
 	return sidecarTeamAccessError(err)
+}
+
+// What a refused save of the rules says. One that a daemon or a time limit left without an answer may have been made; one
+// that no daemon was there to take was not.
+func sidecarTeamRulesSaveError(err error) error {
+	said := sidecarTeamRulesError(err)
+	var refusal *sidecarTeamError
+	if said == nil || errors.As(said, &refusal) || errors.Is(err, errSidecarRemoteNotSent) {
+		return said
+	}
+	for _, unanswered := range []error{context.Canceled, context.DeadlineExceeded, errSidecarRemoteOffline, errSidecarRemoteClosed} {
+		if sidecarTeamAccessIs(err, unanswered) {
+			return &sidecarTeamError{code: SidecarTeamErrorUnknown}
+		}
+	}
+	return said
 }
 
 // What a failure of the core's says.
