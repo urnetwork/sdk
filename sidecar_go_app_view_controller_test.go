@@ -597,6 +597,31 @@ func TestGoAppACardReadAgainNeverRunsByItself(t *testing.T) {
 	})
 }
 
+// A card that is read again while the person does something else ends nothing of that,
+// and stays closed once its run went through.
+func TestGoAppACardReadAgainLeavesWhatIsBeingDone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		app, source := openTestGoApp(t, ownerCtx, nil)
+		defer app.vc.Close()
+		source.change(func(source *testGoAppsSource) { source.heldReview = &sidecarGoAppReview{digest: "r1"} })
+		app.vc.Run()
+		app.settle()
+		app.vc.Stop()
+		app.settle()
+		source.change(func(source *testGoAppsSource) { source.delay, source.actDelay = 5*time.Second, 20*time.Second })
+		app.vc.Start()
+		time.Sleep(time.Second)
+		app.vc.ConfirmRun("r1")
+		// the page and the card have been read again by now, and the run still goes on
+		time.Sleep(12 * time.Second)
+		connect.AssertEqual(t, SidecarGoAppDoRun, app.read().MakingId)
+		snapshot := app.settle()
+		connect.AssertEqual(t, "", snapshot.MakingId)
+		connect.AssertEqual(t, true, snapshot.Review == nil)
+		connect.AssertEqual(t, "run r1 []", source.asked())
+	})
+}
+
 func TestGoAppAQuestionIsAnsweredAsItWasShown(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		app, source := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {

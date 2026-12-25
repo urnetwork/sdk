@@ -406,6 +406,8 @@ func (self *sidecarBridgeDevice) row() *SidecarBridgeDeviceRow {
 		SubnetCount:    int64(len(self.Subnets)),
 		LanDeviceCount: int64(len(self.LanDevices)),
 		OffersNothing:  self.offersNothing(),
+		Holds:          &SidecarBridgeHoldList{},
+		GoApps:         NewStringList(),
 	}
 	row.StatusId, row.WaitingId = self.status()
 	if self.closed() {

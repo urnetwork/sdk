@@ -384,6 +384,10 @@ func (self *sidecarAppLocal) setForwardingDevice(device Device) {
 }
 
 func (self *sidecarAppLocal) serve(services sidecarAppServices) {
+	if services.goAppsHidden {
+		services.goAppEngines = nil
+	}
+	self.owner.goAppsHidden.Store(services.goAppsHidden)
 	served := self.served
 	self.served = services
 	if services.connectHost != served.connectHost {
@@ -427,6 +431,10 @@ func (self *sidecarAppLocal) losesEnclave() bool {
 func (self *sidecarAppLocal) stopsMail() bool {
 	local, _ := self.owner.backends()
 	return local != nil && local.EndingStopsMail()
+}
+
+func (self *sidecarAppLocal) setMetered(metered bool) {
+	self.owner.setMetered(metered)
 }
 
 func (self *sidecarAppLocal) setForeground(on bool) {

@@ -377,10 +377,16 @@ func sidecarMailCodeOf(err error) string {
 		return ""
 	case errors.Is(err, sidecar.ErrMailBlockFull):
 		return "MAIL_BLOCK_FULL"
-	case errors.Is(err, sidecar.ErrMailBlockChoice):
+	case errors.Is(err, sidecar.ErrMailBlockChoice), errors.Is(err, sidecar.ErrMailListRuleInvalid):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailTurnedOff):
 		return sidecarMailCodeTurnedOff
+	case errors.Is(err, sidecar.ErrMailListRuleChanged):
+		return sidecarMailCodeRuleChanged
+	case errors.Is(err, sidecar.ErrMailListRuleNotHere):
+		return sidecarMailCodeRuleNotHere
+	case errors.Is(err, sidecar.ErrMailListRuleBusy):
+		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMemberTeamScopeBusy):
 		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
@@ -484,6 +490,10 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigRotated, sidecarMailCodeTaken},
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
+		{sidecar.ErrMailListRuleInvalid, sidecarMailCodeInvalid},
+		{sidecar.ErrMailListRuleChanged, sidecarMailCodeRuleChanged},
+		{sidecar.ErrMailListRuleNotHere, sidecarMailCodeRuleNotHere},
+		{sidecar.ErrMailListRuleBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendNotWaiting, sidecarMailCodeNotWaiting},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},

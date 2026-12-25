@@ -335,6 +335,7 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
+	goAppsHidden bool
 	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
@@ -363,6 +364,7 @@ type sidecarAppRole interface {
 	setForeground(on bool)
 	// frees the memory of the AI models on this device that no run uses now
 	freeModels()
+	setMetered(metered bool)
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -524,6 +526,8 @@ type sidecarAppSignInAsk struct {
 	account *sidecarAppAccount
 	asked   bool
 	actId   string
+	// the server could not be asked: the next try of the person asks again
+	failed bool
 }
 
 // A paused Sidecar's leave to run for one window: end once the core gave it.
@@ -567,6 +571,8 @@ type SidecarAppHost struct {
 	// the phone has no network, and how often one came back
 	offline     bool
 	returnCount int
+	// whether the connection costs by the byte, nil until the app says so
+	metered *bool
 	// each window's end, by its kind
 	windows  map[string]time.Time
 	services sidecarAppServices
@@ -825,6 +831,20 @@ func (self *SidecarAppHost) SetOffline(offline bool) {
 	})
 }
 
+// Whether what this phone or computer is connected over costs by the byte, as the OS says it: true for mobile data, a
+// hotspot or a Low Data Mode connection. The app reports it at its start and at each change. A move of the storage to
+// our servers then waits, or asks (SidecarStorageMoveViewController.UseMobileData); on a phone that never reports it, it
+// waits too.
+func (self *SidecarAppHost) SetMetered(metered bool) {
+	self.update(func() {
+		self.metered = &metered
+		if session := self.session; session != nil {
+			role := session.role
+			self.step(func() { role.setMetered(metered) })
+		}
+	})
+}
+
 // The person touched the app: counts as a use of the open Sidecar's keychain, and opens one that the core closed because
 // nobody used it for a while. An app calls it for each touch and key press, on any thread; most of them cost a lock.
 func (self *SidecarAppHost) Used() {
@@ -890,6 +910,9 @@ func (self *SidecarAppHost) Retry() {
 func (self *SidecarAppHost) retryWithLock() {
 	self.retryErasesWithLock()
 	self.retrySignOutsWithLock()
+	if ask := self.signInAsk; ask != nil && ask.failed {
+		self.signInAsk = &sidecarAppSignInAsk{account: ask.account, actId: ask.actId}
+	}
 	session := self.session
 	if session == nil {
 		return
@@ -996,6 +1019,14 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// Shows nothing of Go apps in this app, also of those on the person's other devices: the pages of Go apps, their logs and
+// what the compiler keeps read as unavailable, none can be made, FileEditorView.CanBuildGoApp stays false, and an engine that
+// SetGoAppEngineHost gives is not used. For a build that comes without them, which calls it once, as it starts: a page that
+// is open keeps what it opened with. A request to publish still comes to the approvals, as from any other device.
+func (self *SidecarAppHost) SetGoAppsHidden(hidden bool) {
+	self.serve(func(services *sidecarAppServices) { services.goAppsHidden = hidden })
 }
 
 // The engine that runs the person's local models in the app (NewSidecarLocalEngine), nil for none. Set as the app starts,
@@ -1319,6 +1350,10 @@ func (self *SidecarAppHost) openedWithLock(session *sidecarAppSession, role side
 // Hands the Sidecar over to what it was opened for.
 func (self *SidecarAppHost) showWithLock(session *sidecarAppSession) {
 	session.shown = true
+	if metered := self.metered; metered != nil {
+		role := session.role
+		self.step(func() { role.setMetered(*metered) })
+	}
 	if session.kindId != sidecarAppSessionApp {
 		if until, ok := self.windows[session.kindId]; ok && session.kindId == SidecarAppWindowFill {
 			// it opened paused, and runs for the fill alone
@@ -1614,6 +1649,7 @@ func (self *SidecarAppHost) askSignInWithLock() {
 			self.update(func() {
 				switch {
 				case err != nil:
+					ask.failed = true
 				case guest:
 					ask.actId = SidecarAppHostActAddSignIn
 				default:

@@ -54,7 +54,7 @@ func (self *sidecarMailOwnerSource) checkSend(ctx context.Context, draft *sideca
 			checks = append(checks, &sidecarDeskSendCheck{
 				domain: strings.ToLower(domain.Domain), data: domain.Mode == SidecarSendModeData, byteCount: domain.ByteCount,
 				capByteCount: domain.CapByteCount, prediction: domain.Prediction,
-				delay: time.Duration(domain.ExpectedDelayMillis) * time.Millisecond,
+				delay: time.Duration(domain.ExpectedDelayMillis) * time.Millisecond, uploadByteCount: domain.UploadByteCount,
 			})
 		}
 		return checks, nil
@@ -119,6 +119,7 @@ func sidecarDeskOutcomesOf(result *sidecar.SmtpSendResult) []*sidecarDeskOutcome
 		outcomes = append(outcomes, &sidecarDeskOutcome{
 			domain: strings.ToLower(domain.Domain), outcome: domain.Outcome, byteCount: domain.ByteCount, capByteCount: domain.CapByteCount,
 			retryAtMillis: domain.RetryAtMillis, replyCode: int(domain.ReplyCode), readable: domain.TlsLabel != "",
+			uploadByteCount: domain.UploadByteCount,
 		})
 	}
 	return outcomes

@@ -22,7 +22,12 @@ type testMailTools struct {
 	approvals   sidecarAutoApprovalSettings
 	approvalErr error
 
+	// the rules that are on
+	rulesOn  int
+	rulesErr error
+
 	countReads    int
+	rulesReads    int
 	calendarReads []string
 	approvalReads int
 	changed       func()
@@ -49,6 +54,13 @@ func (self *testMailTools) countBlockBatch(ctx context.Context) (int, error) {
 	defer self.lock.Unlock()
 	self.countReads += 1
 	return self.count, self.countErr
+}
+
+func (self *testMailTools) countMailRules(ctx context.Context) (int, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.rulesReads += 1
+	return self.rulesOn, self.rulesErr
 }
 
 func (self *testMailTools) readCalendars(ctx context.Context, memberId string) ([]*sidecarDeskCalendar, error) {
@@ -160,6 +172,40 @@ func TestMailToolsCheckAChangedBook(t *testing.T) {
 		time.Sleep(10 * time.Second)
 		if snapshot := view.GetSnapshot(); snapshot.Target != SidecarMailToolsUnavailable {
 			t.Fatalf("no longer in the group it is %+v", snapshot)
+		}
+		view.Close()
+	})
+}
+
+// Rules are an inbox's of the person's own, counted again as the page Rules closes. A daemon from before them has none.
+func TestMailToolsCountRules(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailTools()
+		view := source.start(ctx)
+		if snapshot := view.GetSnapshot(); snapshot.CanRule || testMailHeld(source, &source.rulesReads) != 0 {
+			t.Fatalf("with no inbox chosen it is %+v", snapshot)
+		}
+		view.Show(testMailFamily, testMailGroup)
+		time.Sleep(time.Second)
+		if snapshot := view.GetSnapshot(); snapshot.CanRule || testMailHeld(source, &source.rulesReads) != 0 {
+			t.Fatalf("a group's are %+v", snapshot)
+		}
+		view.Show(testMailSam, "")
+		time.Sleep(time.Second)
+		if snapshot := view.GetSnapshot(); !snapshot.CanRule || snapshot.RulesOnCount != 0 {
+			t.Fatalf("with none on it is %+v", snapshot)
+		}
+		source.do(func() { source.rulesOn = 1 })
+		view.CountRules()
+		time.Sleep(time.Second)
+		if snapshot := view.GetSnapshot(); snapshot.RulesOnCount != 1 || testMailHeld(source, &source.rulesReads) != 2 {
+			t.Fatalf("with one on it is %+v", snapshot)
+		}
+		source.do(func() { source.rulesErr = &sidecarReadError{state: SidecarReadUnavailable} })
+		view.CountRules()
+		time.Sleep(time.Second)
+		if snapshot := view.GetSnapshot(); snapshot.CanRule || !snapshot.CanClean {
+			t.Fatalf("with no rules there it is %+v", snapshot)
 		}
 		view.Close()
 	})

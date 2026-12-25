@@ -229,6 +229,48 @@ func TestSidecarTeamRulesDraftMeetsAnothersSave(t *testing.T) {
 	})
 }
 
+// Somebody else saves a rule above those that the draft changes. Nothing of them is a
+// conflict, and each can still be changed again and taken back.
+func TestSidecarTeamRulesDraftFollowsRulesThatMoved(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.EditRule("rule-admin")
+		view.SetRuleNote("mine")
+		view.KeepRule()
+		view.RemoveRule("rule-db")
+		sidecarViewSettle()
+		source.save(func(policy *sidecarTeamAccess) {
+			rules := []*sidecarTeamAccessRule{{id: "rule-new", kind: SidecarTeamAccessRuleGrant, number: 1, text: "{ theirs }", from: []string{"autogroup:admin"}, to: []string{"tag:db"}, allow: []string{"dial"}}}
+			for _, rule := range policy.rules {
+				moved := *rule
+				if moved.kind == SidecarTeamAccessRuleGrant {
+					moved.number += 1
+				}
+				rules = append(rules, &moved)
+			}
+			policy.rules = rules
+		})
+		sidecarViewSettle()
+		if marks, want := view.marks(), []string{"rule-new ", "rule-own ", "rule-admin changed", "rule-db removed", "rule-ask "}; !slices.Equal(marks, want) {
+			t.Fatalf("the rows are %q, want %q", marks, want)
+		}
+		view.EditRule("rule-admin")
+		view.SetRuleNote("mine again")
+		view.KeepRule()
+		sidecarViewSettle()
+		if edits := view.current().draft.edits; len(edits) != 2 || edits[1].fields.note != "mine again" {
+			t.Errorf("a rule that is changed twice has %d edits with the removal", len(edits))
+		}
+		view.UndoRule("rule-admin")
+		view.UndoRule("rule-db")
+		sidecarViewSettle()
+		if draft := view.GetSnapshot().Draft; draft.EditCount != 0 || view.current().draft != nil {
+			t.Errorf("taken back: %+v, %q", draft, view.marks())
+		}
+	})
+}
+
 // A group's people and the rules are one draft, which another page shows at once and
 // a page that opens later takes up; only people of the Team are added.
 func TestSidecarTeamGroupSharesTheDraft(t *testing.T) {
@@ -275,7 +317,56 @@ func TestSidecarTeamGroupSharesTheDraft(t *testing.T) {
 		if snapshot := kept.GetSnapshot(); snapshot.EditReasonId != SidecarTeamRuleProblemDirectory || snapshot.Draft.EditCount != 0 || snapshot.Rows.Len() != 3 {
 			t.Errorf("a provider's group: %q, %+v", snapshot.EditReasonId, snapshot.Draft)
 		}
+		// the draft of the rules stands on its page too, and is thrown away there
+		rules.RemoveRule("rule-db")
+		sidecarViewSettle()
+		if count := kept.GetSnapshot().Draft.EditCount; count != 1 {
+			t.Errorf("a provider's group counts %d edits", count)
+		}
+		kept.DiscardDraft()
+		sidecarViewSettle()
+		if own, other := kept.GetSnapshot().Draft.EditCount, rules.GetSnapshot().Draft.EditCount; own != 0 || other != 0 {
+			t.Errorf("thrown away on a provider's group, the pages count %d and %d edits", own, other)
+		}
 	})
+}
+
+// A save takes what it saved out of the draft, also where its page closed before the
+// save ended, and leaves what the person changed on another page meanwhile.
+func TestSidecarTeamRulesSaveLeavesWhatCameAfter(t *testing.T) {
+	for _, closes := range []bool{false, true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTeamRulesSource()
+			rules := openTestTeamRulesView(t, ownerCtx, source)
+			group := openTestTeamGroupView(t, ownerCtx, source, "group:ops")
+			rules.RemoveRule("rule-db")
+			rules.Review()
+			sidecarViewSettle()
+			hold := make(chan struct{})
+			source.set(func(source *testTeamSource) { source.hold = hold })
+			rules.ConfirmChange(rules.GetSnapshot().Change.Id)
+			sidecarViewSettle()
+			group.AddPerson("ivy@fleet.example")
+			if closes {
+				rules.Close()
+			}
+			sidecarViewSettle()
+			close(hold)
+			sidecarViewSettle()
+			if !slices.Equal(source.saved, []string{"rules"}) {
+				t.Fatalf("saved %q", source.saved)
+			}
+			edits := group.current().draft
+			if edits.empty() || len(edits.edits) != 1 || edits.edits[0].act != sidecarTeamRulesEditPersonAdd {
+				t.Errorf("closed %t: the draft after the save is %+v", closes, group.GetSnapshot().Draft)
+			}
+			if !closes {
+				if snapshot := rules.GetSnapshot(); snapshot.Change.StateId != SidecarTeamRulesStepDone || snapshot.Draft.EditCount != 1 {
+					t.Errorf("the page that saved shows %+v, %+v", snapshot.Change, snapshot.Draft)
+				}
+			}
+		})
+	}
 }
 
 // A policy that can't be saved as it would be says why, and each repair is an edit
@@ -386,6 +477,25 @@ func TestSidecarTeamRulesForgetsARoleThatIsGone(t *testing.T) {
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.Role != nil || len(view.shown()) != 4 {
 			t.Errorf("without the group: %+v, %q", snapshot.Role, view.shown())
+		}
+	})
+}
+
+// The rules of one of the Team's own roles have those that the draft adds for its group
+// among them.
+func TestSidecarTeamRulesOfAnOwnRoleShowTheDraft(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamOwnRolesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.SetRole(sidecarTeamOwnRoleKey(testTeamOwnRoleId))
+		view.AddRule(SidecarTeamAccessRuleGrant)
+		view.AddRulePart(SidecarTeamRuleFieldFrom, "group:ops")
+		view.AddRulePart(SidecarTeamRuleFieldTo, "tag:db")
+		view.SetRuleWay("dial", true)
+		view.KeepRule()
+		sidecarViewSettle()
+		if marks := view.marks(); !slices.Equal(marks, []string{"draft:1 added"}) || view.GetSnapshot().Draft.EditCount != 1 {
+			t.Errorf("of the role it shows %q", marks)
 		}
 	})
 }

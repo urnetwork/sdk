@@ -2,125 +2,64 @@
 
 package sdk
 
-// sidecar_mail_rules.go -- mail in a network that is older than mail's rules
-// (sidecar DESIGN.md §15.8, DESIGN-COMPUTE.md §16.6; owner decision 1241): no
-// rule gives anybody an address there, so Burner's home says that, and who
-// changes it, in the place of Create your address and of turning mail on. An
-// Owner or Admin turns the rules on, once for the network.
+// sidecar_mail_rules.go -- the person's rule of Burner in the core (DESIGN.md
+// §15.9.2, mail.rule) for both application backends: in this process, or through
+// this computer's daemon, which takes it from the person's app alone.
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/urnetwork/sidecar"
 )
 
-// What stands between the person and an address (SidecarMailRules.StateId).
-// Keep these untyped so gomobile exports them on every app platform.
+// The codes of a rule's refusals. An app is told a SidecarMailRuleError* value.
 const (
-	// the person is an Owner or Admin: TurnOnMailRules
-	SidecarMailRulesTurnOn = "turn_on"
-	// an Owner or Admin has to turn them on
-	SidecarMailRulesAskAdmin = "ask_admin"
-	// URnetwork's servers can't take the rules yet
-	SidecarMailRulesWait = "wait"
-	// they are on, and the network's own policy gives the person no address: an
-	// Owner or Admin adds mail to it
-	SidecarMailRulesPolicy = "policy"
+	// the rule, or a list of what was shown, is not as it was
+	sidecarMailCodeRuleChanged = "MAIL_RULE_CHANGED"
+	// no model of this device's own can answer
+	sidecarMailCodeRuleNotHere = "MAIL_RULE_NOT_HERE"
 )
 
-// Why the last TurnOnMailRules did nothing (SidecarMailRules.ErrorId).
-const (
-	SidecarMailRulesErrorNone    = ""
-	SidecarMailRulesErrorOffline = "offline"
-	SidecarMailRulesErrorFailed  = "failed"
-)
-
-type SidecarMailRules struct {
-	// a SidecarMailRules* value
-	StateId string `json:"state_id"`
-	// the person is an Owner or Admin
-	IsAdmin bool `json:"is_admin"`
-	// The button is offered. Not while TurningOn, nor offline
-	CanTurnOn bool `json:"can_turn_on"`
-	TurningOn bool `json:"turning_on"`
-	// how many of the network's devices stop until they are updated, once the rules
-	// are on, and whether there may be more
-	PausingCount int  `json:"pausing_count"`
-	PausingMore  bool `json:"pausing_more"`
-	// a SidecarMailRulesError* value
-	ErrorId string `json:"error_id"`
+type sidecarMailRuleBackend interface {
+	ruleRequest(ctx context.Context, request *sidecar.MailListRuleRequest) (*sidecar.MailListRuleResult, error)
 }
 
-type sidecarDeskRules struct {
-	on           bool
-	isAdmin      bool
-	mayTurnOn    bool
-	wait         bool
-	pausingCount int
-	pausingMore  bool
-}
-
-func sidecarDeskRulesOf(status *sidecar.MailRulesStatus) *sidecarDeskRules {
-	if status == nil {
-		return nil
-	}
-	return &sidecarDeskRules{
-		on: status.On, isAdmin: status.Admin, mayTurnOn: status.MayTurnOn, wait: status.ServicesLack,
-		pausingCount: len(status.PausingSidecarIds), pausingMore: status.PausingMore,
-	}
-}
-
-func (self *sidecarDeskRules) snapshot(turningOn bool, errorId string) *SidecarMailRules {
-	rules := &SidecarMailRules{IsAdmin: self.isAdmin, TurningOn: turningOn, ErrorId: errorId}
-	switch {
-	case self.on:
-		rules.StateId = SidecarMailRulesPolicy
-	case self.wait:
-		rules.StateId = SidecarMailRulesWait
-	case self.isAdmin:
-		rules.StateId = SidecarMailRulesTurnOn
-		rules.CanTurnOn = self.mayTurnOn && !turningOn
-		rules.PausingCount, rules.PausingMore = self.pausingCount, self.pausingMore
-	default:
-		rules.StateId = SidecarMailRulesAskAdmin
-	}
-	return rules
-}
-
-func sidecarMailRulesErrorOf(err error) string {
-	switch {
-	case err == nil:
-		return SidecarMailRulesErrorNone
-	case sidecarIsOffline(err):
-		return SidecarMailRulesErrorOffline
-	}
-	return SidecarMailRulesErrorFailed
-}
-
-// A backend that turns mail's rules on: both of this sdk's do.
-type sidecarMailRulesBackend interface {
-	turnOnMailRules(ctx context.Context) error
-}
-
-var _ sidecarMailRulesBackend = (*sidecarMailCoreBackend)(nil)
-
-// See sidecarMailRulesBackend.
-func (self *sidecarMailCoreBackend) turnOnMailRules(ctx context.Context) error {
+// See sidecarMailRuleBackend.
+func (self *sidecarMailCoreBackend) ruleRequest(ctx context.Context, request *sidecar.MailListRuleRequest) (*sidecar.MailListRuleResult, error) {
 	if self.client == nil {
-		return fmt.Errorf("%w: no core mail", sidecar.ErrMailUnbound)
+		return nil, sidecar.ErrMailUnbound
 	}
-	return self.client.TurnOnRules(ctx)
+	return self.client.ListRuleRequest(ctx, request)
 }
 
-// See sidecarBurnerHomeSource: the person's act in the app, once.
-func (self *sidecarMailOwnerSource) turnOnMailRules(ctx context.Context) error {
-	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (bool, error) {
-		backend, ok := mail.backend.(sidecarMailRulesBackend)
-		if !ok {
-			return false, errSidecarMailUnavailable
-		}
-		return true, backend.turnOnMailRules(ctx)
-	})
-	return err
+// See sidecarMailRuleBackend. The daemon asks a model for as long as it takes, so
+// that is on a session of its own: the app's other calls go on.
+func (self *sidecarMailRemoteBackend) ruleRequest(ctx context.Context, request *sidecar.MailListRuleRequest) (*sidecar.MailListRuleResult, error) {
+	request.Network = self.network()
+	call := self.remote.call
+	if request.Action == "preview_next" {
+		session := newSidecarRemoteSession(self.remote)
+		defer session.close()
+		call = session.call
+	}
+	var reply *sidecar.MailListRuleResult
+	if err := call(ctx, "mail.rule", request, true, &reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "the mail's rules through its daemon")
+	}
+	return reply, nil
+}
+
+func (self *SidecarMail) ruleRequest(ctx context.Context, request *sidecar.MailListRuleRequest) (*sidecar.MailListRuleResult, error) {
+	if err := self.callErr(); err != nil {
+		return nil, err
+	}
+	backend, ok := self.backend.(sidecarMailRuleBackend)
+	if !ok {
+		return nil, errSidecarMailUnavailable
+	}
+	reply, err := backend.ruleRequest(ctx, request)
+	if err == nil && reply == nil {
+		err = errSidecarMailReadEmpty
+	}
+	return reply, err
 }

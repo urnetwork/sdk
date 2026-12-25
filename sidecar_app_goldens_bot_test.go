@@ -672,14 +672,16 @@ func TestAppModelsGoldens(t *testing.T) {
 	listing.Entries[1].HarnessStrength = sidecar.HarnessStrengthWeak
 	listing.Entries[1].Measured = true
 	listing.Entries[1].MeasuredOn = "2026-12-14"
+	listing.Entries[1].Tier = sidecar.ModelTierLight
 	listing.Search = []sidecar.InferModelsSearchEntry{
-		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, UsdPerSearch: "0.012",
+		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, Tier: sidecar.ModelTierNotPrivate, UsdPerSearch: "0.012",
 			Disclosure: "A synthetic summary of the parallel search disclosure."},
 	}
 	none := testModelsListing()
 	none.Recommended = ""
 	settings := &sidecar.InferModelsSettings{
 		Default: "chutes-qwen3.8-27b-tee-high", Allow: []string{"chutes-*", "local-*"}, TeeOnly: true, SignInMail: "withhold",
+		Tiers:   []sidecar.ModelTier{sidecar.ModelTierEnterprise, sidecar.ModelTierLight},
 		Harness: map[string]map[string]string{"pi": {"fast": "local-gemma-4-e2b-off", "smart": "chutes-qwen3.8-27b-tee-high"}},
 		Agents:  map[string]string{"planner": "chutes-qwen3.8-27b-tee-high"},
 	}
@@ -688,6 +690,7 @@ func TestAppModelsGoldens(t *testing.T) {
 		member.HarnessStrength = listing.Entries[i].HarnessStrength
 		member.Measured = listing.Entries[i].Measured
 		member.MeasuredOn = listing.Entries[i].MeasuredOn
+		member.Tier = listing.Entries[i].Tier
 	}
 	forFiles.Entries[1].Unavailable = "Unavailable under the current team policy"
 	var err error

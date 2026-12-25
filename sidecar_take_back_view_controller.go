@@ -286,20 +286,26 @@ func (self *SidecarTakeBackViewController) takeBack(secret *sidecarTakeBackSecre
 				if result != nil && result.Code != "" {
 					state.errorId = result.Code
 				}
-				switch state.errorId {
-				case SidecarCodeTakeBackShared, SidecarCodeTakeBackMachines, SidecarCodeTakeBackAdmitted, SidecarCodeTakeBackUnchecked:
-					if state.kept != nil {
-						// it came in between the look and the act: the page says that in place of its fields
-						kept := *state.kept
-						kept.refusalId = state.errorId
-						state.kept, state.errorId = &kept, ""
-					}
+				if state.kept != nil && sidecarTakeBackStands(state.errorId) {
+					// it came in between the look and the act: the page says that in place of its fields
+					kept := *state.kept
+					kept.refusalId = state.errorId
+					state.kept = &kept
 				}
 			})
 			// a wrong one may have been the last try for now, and what is kept may be gone
 			self.reader.ask(false)
 		})
 	})
+}
+
+// Whether code says what stands in the way whatever opens the old device (SidecarTakeBackSnapshot.RefusalId).
+func sidecarTakeBackStands(code string) bool {
+	switch code {
+	case SidecarCodeTakeBackShared, SidecarCodeTakeBackMachines, SidecarCodeTakeBackAdmitted, SidecarCodeTakeBackUnchecked:
+		return true
+	}
+	return false
 }
 
 // The snapshot now. The page has no list, so it is always whole.
@@ -317,6 +323,10 @@ func (self *SidecarTakeBackViewController) GetSnapshot() *SidecarTakeBackSnapsho
 	if kept := state.kept; len(kept.of(state.chosenId)) != 0 {
 		// the last one that left its place did so for the one in place
 		snapshot.StartedAtMillis, snapshot.StaysSince, snapshot.RefusalId = kept.devices[0].atMillis, kept.staysSince, kept.refusalId
+		if snapshot.RefusalId != "" && sidecarTakeBackStands(snapshot.ErrorId) {
+			// said once, by what stands there now. Where the look sees nothing in the way, the press still says why
+			snapshot.ErrorId = ""
+		}
 		nothingId := sidecar.Id{}
 		snapshot.HasPassField, snapshot.HasCodeField, nothingId = state.fields()
 		snapshot.NeedsNothing = nothingId != sidecar.Id{}

@@ -90,7 +90,7 @@ func TestSidecarTeamRemoteAccessMethods(t *testing.T) {
 	// a daemon from before them has no page to show
 	daemon.replies = map[string]any{}
 	_, err = core.teamAccess(context.Background())
-	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewNotBuilt {
+	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewUpdateRequired {
 		t.Errorf("an older daemon: %v is %q", err, refusal.code)
 	}
 }
@@ -172,7 +172,17 @@ type testTeamAccessCore struct {
 	plan   *sidecarControlTeamSessionsPlanReply
 	// what a plan of edits answers
 	rulesPlan *sidecar.AclPolicyEditPlan
-	err       error
+	// what a plan of turning own roles on answers
+	rolesOnPlan *sidecar.SidecarRolesOnPlan
+	err         error
+}
+
+func (self *testTeamAccessCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	return self.rolesOnPlan, self.err
+}
+
+func (self *testTeamAccessCore) turnRolesOn(ctx context.Context, digest string) error {
+	return self.err
 }
 
 func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
@@ -279,4 +289,59 @@ func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
 	connect.AssertEqual(t,
 		[]string{SidecarTeamOwnSessionsOn, SidecarTeamOwnSessionsSome, SidecarTeamOwnSessionsOff, SidecarTeamOwnSessionsEnclavesOff},
 		[]string{sidecar.AclAttachOn, sidecar.AclAttachSome, sidecar.AclAttachOff, sidecar.AclAttachEnclavesOff})
+}
+
+// A Team of more people than the server lists at once is read to its last page, once each: the pages name everybody that
+// a rule or a role can be given to. A page that can't be read leaves those after it unnamed, and the rest stands.
+func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	person := func(memberId string, name string) string {
+		return `{"member_id":"` + memberId + `","email":"` + name + `@team-test.example","role":"member"}`
+	}
+	page := func(more string, people ...string) string {
+		return `{"members":[` + strings.Join(people, ",") + `],"more":` + more + `}`
+	}
+	ids := []string{}
+	for i := range byte(4) {
+		ids = append(ids, connect.Id{0xf0 + i}.String())
+	}
+	server.set("GET /network/members", 0, page("true", person(teamTestMemberId, "sam"), person(ids[0], "one")))
+	server.set("GET /network/members?after="+ids[0], 0, page("true", person(ids[1], "two"), person(ids[2], "three")))
+	server.set("GET /network/members?after="+ids[2], 0, page("false", person(ids[3], "four")))
+	core := &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	core.access = &sidecar.TeamAccess{HasDocument: true}
+	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
+	teamTestRead(t, team)
+	server.take()
+
+	named := func(when string, reads int, names ...string) {
+		t.Helper()
+		access, err := source.access(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, name := range names {
+			want := ""
+			if name != "" {
+				want = name + "@team-test.example"
+			}
+			if access.emails[ids[i]] != want {
+				t.Errorf("%s: person %d is %q, want %q", when, i, access.emails[ids[i]], want)
+			}
+		}
+		asked := []string{}
+		for _, request := range server.take() {
+			if request.path == "/network/members" {
+				asked = append(asked, request.rawQuery)
+			}
+		}
+		if len(asked) != reads {
+			t.Errorf("%s: read the pages %q, want %d", when, asked, reads)
+		}
+	}
+	named("every page", 2, "one", "two", "three", "four")
+	server.set("GET /network/members?after="+ids[2], http.StatusInternalServerError, "")
+	named("without the last page", 2, "one", "two", "three", "")
 }

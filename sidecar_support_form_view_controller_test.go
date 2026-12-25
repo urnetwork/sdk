@@ -118,7 +118,7 @@ var testSupportFormApp = sidecarSupportFormPlatform(runtime.GOOS) + " 2026.12.3"
 // Whoever reads the message sees which of our apps it came from: the feedback has no field for it.
 func TestSidecarSupportFormNamesTheApp(t *testing.T) {
 	for goos, want := range map[string]string{
-		"ios": "ios", "darwin": "macos", "android": "android", "windows": "windows", "linux": "linux", "freebsd": "unknown", "": "unknown",
+		"ios": "ios", "darwin": "macos", "android": "android", "windows": "windows", "linux": "linux", "js": "web", "freebsd": "unknown", "": "unknown",
 	} {
 		connect.AssertEqual(t, sidecarSupportFormPlatform(goos), want)
 	}

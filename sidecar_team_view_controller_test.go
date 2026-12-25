@@ -79,6 +79,11 @@ type testTeamSource struct {
 	setOwnKeysErr error
 	rulesChanged  func()
 
+	// the changes that wait for the person's signature
+	changesNow   int64
+	changesReads int
+	changesErr   error
+
 	ownsErr     error
 	deleteErr   error
 	networksErr error
@@ -323,6 +328,13 @@ func (self *testTeamSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow
 		return &sidecarTeamOwnKeysNow{absent: true}, nil
 	}
 	return now, nil
+}
+
+func (self *testTeamSource) waitingChanges(ctx context.Context) (int64, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.changesReads += 1
+	return self.changesNow, self.changesErr
 }
 
 func (self *testTeamSource) setOwnKeys(ctx context.Context, allowed bool) error {
@@ -661,6 +673,30 @@ func TestSidecarTeamViewTellsTheCheckOfTheLog(t *testing.T) {
 		source.stateLock.Unlock()
 		if snapshot := tell(nil); snapshot.Checking != nil || snapshot.AddReasonId != "" {
 			t.Fatalf("after: %+v, %q", snapshot.Checking, snapshot.AddReasonId)
+		}
+	})
+}
+
+// A check that ended while the page was hidden is not on the page that comes back.
+func TestSidecarTeamViewForgetsACheckThatEndedWhileItWasHidden(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		source.stateLock.Lock()
+		told := slices.Collect(maps.Values(source.checks))
+		source.stateLock.Unlock()
+		told[0](&SidecarTeamChecking{DoneCount: 640, TotalCount: 10000})
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Checking == nil {
+			t.Fatal("the check is not told")
+		}
+		view.Stop()
+		sidecarViewSettle()
+		// the source tells nothing of a check that no longer runs
+		view.Start()
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Checking != nil {
+			t.Errorf("the page still checks: %+v", snapshot.Checking)
 		}
 	})
 }

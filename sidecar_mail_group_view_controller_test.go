@@ -610,3 +610,34 @@ func TestMailPeopleBySize(t *testing.T) {
 		})
 	}
 }
+
+// Those to choose from get fewer as they are added: what clears the search stays.
+func TestMailPeopleKeepTheirSearch(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		team := newTestMailTeam()
+		team.team.names = map[string]string{}
+		people := []*sidecarDeskPerson{{memberId: "01", me: true}}
+		count := defaultSidecarMailGroupSettings().People.MediumCount
+		for i := range count {
+			id := fmt.Sprintf("p%05d", i)
+			people = append(people, &sidecarDeskPerson{memberId: id})
+			team.team.names[id] = fmt.Sprintf("Person %05d", i)
+		}
+		team.book.people = people
+		team.setMembers("01")
+		group := openTestMailGroup(ctx, team)
+		group.OpenAddPeople()
+		group.SearchPeople("person 00011")
+		group.ChoosePerson("p00011", true)
+		group.AddChosen()
+		sidecarViewSettle()
+		if snapshot := group.GetSnapshot(); snapshot.People.Count != count-1 || snapshot.PeopleRows.Len() != 0 || !snapshot.People.CanSearch {
+			t.Fatalf("with one added they are %+v", snapshot.People)
+		}
+		group.SearchPeople("")
+		sidecarViewSettle()
+		if snapshot := group.GetSnapshot(); snapshot.PeopleRows.Len() != count-1 || snapshot.People.CanSearch {
+			t.Fatalf("all of them are %d rows, %+v", snapshot.PeopleRows.Len(), snapshot.People)
+		}
+	})
+}
