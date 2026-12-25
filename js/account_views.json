@@ -8,6 +8,7 @@
       "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
     ],
     "left_out": {
+      "cancelStart": "an enclave is started by a device the network approved",
       "chooseEnclave": "an enclave is started by a device the network approved",
       "chooseSeller": "an enclave is started by a device the network approved",
       "disclosureShown": "an enclave's terms are shown by a device the network approved",
