@@ -42,6 +42,9 @@ const (
 	SidecarTeamNotTeam = "not_team"
 	// another action of the same kind is running
 	SidecarTeamNotBusy = "busy"
+	// it needs a device of the network, which signs it, keeps its secret or
+	// verified what it reads, and a browser is none: an app does it
+	SidecarTeamNotHere = "not_here"
 )
 
 // What a person can do with a team.
@@ -63,6 +66,11 @@ const (
 	sidecarTeamActManageSignIn
 	sidecarTeamActManageDomains
 	sidecarTeamActReadAudit
+	// what this device took from a shortened log
+	sidecarTeamActReadDecided
+	// the roles and the access rules, which this device holds
+	sidecarTeamActReadRules
+	sidecarTeamActEditRules
 	sidecarTeamActManageWebhooks
 	sidecarTeamActBuySeats
 	sidecarTeamActDelete
@@ -79,16 +87,28 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 	case sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActManageKeys,
 		sidecarTeamActReadSettings:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin
-	case sidecarTeamActTagKeys:
+	case sidecarTeamActTagKeys, sidecarTeamActEditRules:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleNetworkAdmin
 	case sidecarTeamActApproveDevices:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleItAdmin
-	case sidecarTeamActReadAudit:
+	case sidecarTeamActReadAudit, sidecarTeamActReadRules:
 		return sidecarTeamRoleKnown(role) && role != SidecarTeamRoleMember
 	case sidecarTeamActBuySeats:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleBillingAdmin
-	case sidecarTeamActManageSignIn, sidecarTeamActManageDomains, sidecarTeamActManageWebhooks, sidecarTeamActDelete:
+	case sidecarTeamActManageSignIn, sidecarTeamActManageDomains, sidecarTeamActManageWebhooks, sidecarTeamActReadDecided,
+		sidecarTeamActDelete:
 		return role == SidecarTeamRoleOwner
+	}
+	return false
+}
+
+// Whether only a device of the network can do the act: it signs, it keeps the
+// secret that lets an invited person in, or it reads the log it verified.
+func sidecarTeamActNeedsDevice(act sidecarTeamAct) bool {
+	switch act {
+	case sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices, sidecarTeamActReadRules, sidecarTeamActEditRules,
+		sidecarTeamActTagKeys, sidecarTeamActReadDecided:
+		return true
 	}
 	return false
 }
@@ -113,7 +133,9 @@ type sidecarTeamStanding struct {
 	// this device reads a verified config, so an unsigned role is one it has
 	// not verified yet
 	readsConfig bool
-	offline     bool
+	// this is a browser that signs nothing for the network
+	signsNothing bool
+	offline      bool
 }
 
 // The person's role as it may be told: one of the seven, and on a device that
@@ -126,11 +148,14 @@ func (self *sidecarTeamStanding) shownRole() string {
 }
 
 // Whether the person sees that the act exists, on a device with a connection or
-// without: a role that has not got it is not shown it.
+// without: a role that has not got it is not shown it. A browser says of an
+// invite that an app makes it, beside the ways to add that it has.
 func (self *sidecarTeamStanding) sees(act sidecarTeamAct) bool {
 	switch self.not(act) {
 	case "", SidecarTeamNotOffline:
 		return true
+	case SidecarTeamNotHere:
+		return act == sidecarTeamActInvite
 	}
 	return false
 }
@@ -149,6 +174,8 @@ func (self *sidecarTeamStanding) not(act sidecarTeamAct) string {
 		return SidecarTeamNotUnsigned
 	case !sidecarTeamRoleHas(self.role, act):
 		return SidecarTeamNotRole
+	case self.signsNothing && sidecarTeamActNeedsDevice(act):
+		return SidecarTeamNotHere
 	case self.offline:
 		return SidecarTeamNotOffline
 	}

@@ -56,6 +56,12 @@ type sidecarMailRefusal struct {
 	approvalId string
 	// no answer came, so it may have been done
 	unknown bool
+	// the error it was made of, for what errors.Is and errors.As find; nil for none
+	cause error
+}
+
+func (self *sidecarMailRefusal) Unwrap() error {
+	return self.cause
 }
 
 func (self *sidecarMailRefusal) Error() string {
@@ -65,17 +71,32 @@ func (self *sidecarMailRefusal) Error() string {
 	return self.code
 }
 
-// The code of why a read or a write failed, "" for none known.
+// The code of why a read or a write failed, "" for none known. That the logins or their
+// store can't be used now comes first (sidecarVaultWaiting), except where it may have been
+// done.
 func sidecarMailErrorIdOf(err error) string {
 	var refusal *sidecarMailRefusal
 	var readError *sidecarReadError
-	switch {
-	case errors.As(err, &refusal):
+	refused := errors.As(err, &refusal)
+	switch reason := sidecarVaultWaiting(err); {
+	case refused && refusal.unknown:
+		return refusal.code
+	case reason != "":
+		return reason
+	case refused:
 		return refusal.code
 	case errors.As(err, &readError):
 		return readError.id
 	}
 	return ""
+}
+
+// sidecarMailErrorIdOf for a message: it was refused, whatever the policy names.
+func sidecarMailSendErrorIdOf(err error) string {
+	if errorId := sidecarMailErrorIdOf(err); errorId != SidecarMailErrorNotAllowed {
+		return errorId
+	}
+	return sidecarMailErrorRefused
 }
 
 // The MAIL_ codes the controllers themselves act on (sidecar_mail.go).
@@ -84,8 +105,16 @@ const (
 	sidecarMailErrorNoMailbox  = "MAIL_NO_MAILBOX"
 	sidecarMailErrorInvalid    = "MAIL_INVALID"
 	sidecarMailErrorRefused    = "MAIL_REFUSED"
+	sidecarMailErrorBusy       = "MAIL_BUSY"
 	sidecarMailErrorOnReceiver = "MAIL_ON_RECEIVER"
 )
+
+// The network's policy doesn't let this device have the address.
+const SidecarMailErrorNotAllowed = "MAIL_NOT_ALLOWED"
+
+// Another of the network's devices began to turn mail on and never finished
+// (SidecarMailRecordsSnapshot.Unfinished).
+const SidecarMailErrorBegunElsewhere = "MAIL_BEGUN_ELSEWHERE"
 
 // This device was not given the network's logins (VaultErrorId).
 const SidecarMailErrorNotConsented = "MAIL_NOT_CONSENTED"

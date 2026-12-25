@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,19 +82,19 @@ func sidecarSupportReadError(err error) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &refusal):
-		return &sidecarReadError{id: string(refusal.Refusal)}
+		return &sidecarReadError{id: string(refusal.Refusal), cause: err}
 	case errors.Is(err, sidecar.ErrDisclosureChanged):
 		return &sidecarReadError{id: sidecarDisclosureChangedId}
 	case errors.As(err, &remote):
 		// the daemon says a refusal as the core does: its id, then why
 		if id, _, _ := strings.Cut(remote.Message, ":"); sidecarSupportIdPattern.MatchString(id) {
-			return &sidecarReadError{id: id}
+			return &sidecarReadError{id: id, cause: err}
 		}
 	}
 	return err
 }
 
-var sidecarSupportIdPattern = regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
+var sidecarSupportIdPattern = &lazyRegexp{expression: `^[a-z]+(_[a-z]+)*$`}
 
 func (self *sidecarSupportCoreSource) readingNow() *SidecarSupport {
 	self.stateLock.Lock()

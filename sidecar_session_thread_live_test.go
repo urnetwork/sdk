@@ -6,10 +6,13 @@ package sdk
 // events are those of the core's fixtures (testdata/harness), as its json is.
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // A thread's live end, told the events as they come.
@@ -185,18 +188,48 @@ func TestSidecarThreadLinesOfARun(t *testing.T) {
 		`{"type":"agent_exited","child":"c","name":"reviewer"}`,
 		`{"type":"plan_cut","cut":{"step":"Update docs","why":"no time left"}}`,
 		`{"type":"plan_limit","plan":"Pro","resetAtMs":1700000000000,"wait":true}`,
+		`{"type":"provider_once","provider":"engy/deepseek-r2","model":"deepseek-r2"}`,
+		`{"type":"provider_once","withheld":true}`,
 		`{"type":"agent_settled","aborted":true}`,
 	)
 	checkSidecarTestLines(t, "the thread", sidecarThreadLinesOf(live), []string{
-		"line compacted", "line retrying", "line spawned reviewer", "line exited reviewer", "line plan_cut Update docs", "line plan_limit Pro", "line aborted",
+		"line compacted", "line retrying", "line spawned reviewer", "line exited reviewer", "line plan_cut Update docs", "line plan_limit Pro", "line provider_once engy/deepseek-r2", "line aborted",
 	})
 	rows := live.view().rows
 	if rows[0].Line.First != 79000 || rows[0].Line.Second != 12000 || rows[1].Line.First != 2 || rows[1].Line.Second != 3 ||
 		rows[4].Line.Detail != "no time left" || rows[5].Line.First != 1700000000000 || rows[5].Line.Second != 1 {
 		t.Error("a line has other numbers than its event")
 	}
+	// the core names the step by its id: the plan has its title
+	cut := foldSidecarThread(sidecarTestWork(sidecarTestThreadRunId, 1, 1, sidecarTestStep("s1", "doing"), sidecarTestStep("s2", "todo")),
+		`{"type":"plan_cut","cut":{"step":"s2","why":"no time left"}}`, `{"type":"plan_cut","cut":{"step":"s9","why":"no time left"}}`)
+	cuts := []string{}
+	for _, row := range sidecarThreadRowsOf(cut, SidecarThreadLine) {
+		cuts = append(cuts, row.Line.Text)
+	}
+	checkSidecarTestLines(t, "a cut step", cuts, []string{"Step s2", "s9"})
 	failed := foldSidecarThread(`{"type":"agent_settled","aborted":false,"errorMessage":"budget spent"}`)
 	checkSidecarTestLines(t, "a failed run", sidecarThreadLinesOf(failed), []string{"line failed budget spent"})
+	causes := []string{}
+	for _, text := range []string{
+		(&sidecar.InferError{Code: sidecar.InferErrorPlanLimit, Model: "acme/large", Message: "resets at noon"}).Error(),
+		(&sidecar.InferError{Code: sidecar.InferErrorCapacity, Message: "busy"}).Error(),
+		"inference of_a_later_core: busy", "the page said: inference plan_limit: pay here", "budget spent",
+	} {
+		for _, kind := range []string{"agent_settled", "compaction_end"} {
+			event, err := json.Marshal(map[string]any{"type": kind, "aborted": false, "errorMessage": text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range sidecarThreadRowsOf(foldSidecarThread(string(event)), SidecarThreadLine) {
+				causes = append(causes, row.Line.What+" "+row.Line.FailedId)
+			}
+		}
+	}
+	checkSidecarTestLines(t, "why it failed", causes, []string{
+		"failed plan_limit", "compact_failed plan_limit", "failed capacity", "compact_failed capacity",
+		"failed ", "compact_failed ", "failed ", "compact_failed ", "failed ", "compact_failed ",
+	})
 	retried := foldSidecarThread(`{"type":"auto_retry_start","attempt":1,"maxAttempts":3}`, `{"type":"auto_retry_end","success":true,"attempt":1}`)
 	checkSidecarTestLines(t, "a retry that worked", sidecarThreadLinesOf(retried), nil)
 }
@@ -214,10 +247,28 @@ func TestSidecarThreadModelAdviceIsShownOnce(t *testing.T) {
 
 func TestSidecarThreadResultKeepsProblemsAndLongWaits(t *testing.T) {
 	live := foldSidecarThread(`{"type":"agent_end","leftOpen":[{"kind":"question","title":"Pick one"},{"kind":"problem","title":"Try again"}],"longWaits":[
-		{"on":"brief","duration_ms":119999},{"on":"approval","call":"push","duration_ms":240000},{"on":"provider","duration_ms":120000},{"on":"","duration_ms":360000}]}`)
+		{"on":"brief","duration_ms":119999},{"cause":"approval","on":"approval","call":"push","duration_ms":240000},{"on":"provider","duration_ms":120000},{"on":"","duration_ms":360000}]}`)
 	checkSidecarTestLines(t, "the thread", sidecarThreadLinesOf(live), []string{"line problem Try again", "line waited approval", "line waited provider"})
-	if rows := live.view().rows; rows[1].Line.Detail != "push" || rows[1].Line.First != 240000 {
+	if rows := live.view().rows; rows[1].Line.Detail != "push" || rows[1].Line.First != 240000 || rows[1].Line.WaitCause != "approval" || rows[2].Line.WaitCause != "" {
 		t.Errorf("the wait is %+v", *rows[1].Line)
+	}
+}
+
+// Notes that a run couldn't store are a line, beside its result too, and a reason
+// this version doesn't know is the general one.
+func TestSidecarThreadSaysWhichNotesArentStored(t *testing.T) {
+	live := foldSidecarThread(
+		`{"type":"agent_end","check":"none","notesNotStored":{"id":"memory_not_read","count":2}}`,
+		`{"type":"agent_end","check":"none","checkDetail":"no check","notesNotStored":{"id":"a_later_reason","count":1}}`,
+		`{"type":"agent_end","check":"none","notesNotStored":{"id":"memory_not_read","count":0}}`,
+		`{"type":"agent_end","check":"none"}`)
+	checkSidecarTestLines(t, "the thread", sidecarThreadLinesOf(live), []string{"line notes_not_stored", "result none", "line notes_not_stored"})
+	rows := live.view().rows
+	if line := rows[0].Line; line.Detail != SidecarThreadNotesNotRead || line.First != 2 {
+		t.Errorf("not read to its end: %+v", *line)
+	}
+	if line := rows[2].Line; line.Detail != SidecarThreadNotesUnavailable || line.First != 1 {
+		t.Errorf("a reason of a later version: %+v", *line)
 	}
 }
 
@@ -371,6 +422,32 @@ func TestSidecarThreadDeliveryReviewShowsItsWordsAlone(t *testing.T) {
 	}
 }
 
+// A run on another device asks here too: the field says what a second try may cost, and the message says it no second
+// time. A question that isn't the harness's own can't claim it.
+func TestSidecarThreadQuestionSaysWhatMayHaveBeenCharged(t *testing.T) {
+	for _, test := range []struct {
+		beside string
+		says   bool
+	}{
+		{`"purpose":"model_failure","facts":{"maybe_charged":true}`, true},
+		{`"purpose":"model_failure","facts":{"code":"capacity"}`, false},
+		{`"purpose":"model_failure"`, false},
+		{`"purpose":"another","facts":{"maybe_charged":true}`, false},
+		{`"facts":{"maybe_charged":true}`, false},
+	} {
+		facts := foldSidecarThreadOn(foldSidecarThread(), `{"type":"ui_request","id":"u1","method":"select","title":"Remote model failure","message":"`+
+			sidecar.HarnessUiMaybeChargedText+`","options":["retry"],`+test.beside+`}`).facts
+		request := facts.waiting[0].Request
+		if request.MaybeCharged != test.says || (request.Message == "") != test.says || request.Options.Len() != 1 {
+			t.Errorf("%s: the dialog is %+v", test.beside, *request)
+		}
+		if own := strings.Contains(test.beside, `"model_failure"`); own != (request.Purpose == SidecarRunPurposeModelFailure) || !own && request.Purpose != "" ||
+			own != (request.Choices.Len() == 1 && request.Choices.Get(0) == SidecarRunChoiceRetry) {
+			t.Errorf("%s: it is %q with %d choices", test.beside, request.Purpose, request.Choices.Len())
+		}
+	}
+}
+
 func TestSidecarThreadEndedAgentClosesWhatWaited(t *testing.T) {
 	live := foldSidecarThread(
 		`{"type":"agent_start"}`,
@@ -455,6 +532,55 @@ func TestSidecarThreadParkedCallsShowWhatBecameOfThem(t *testing.T) {
 		"approval":"00000000-0000-0000-0000-000000000000","waiting_on":"an answer"}}`)
 	if tool().State != SidecarThreadToolParked || tool().ApprovalId != "" || tool().ParkedOn != "an answer" || tool().ParkedOutcome != "" {
 		t.Errorf("the call that waits for an answer is %+v", *tool())
+	}
+}
+
+// What a call waits for is told by the core's ids, and by nothing its words say.
+func TestSidecarThreadParkedCallsSayWhatTheyNeed(t *testing.T) {
+	for _, test := range []struct{ parked, needs, needsOf string }{
+		{`"need":"private_input","waiting_on":"your private input"`, SidecarThreadNeedsPrivateInput, ""},
+		{`"need":"approval"`, SidecarThreadNeedsApproval, ""},
+		{`"need":"file","need_of":"notes\u202e.md"`, SidecarThreadNeedsFile, `notes\u{202E}.md`},
+		{`"need":"disclosure","need_of":"inference:none"`, SidecarThreadNeedsDisclosure, "inference:none"},
+		{`"need":"connection"`, SidecarThreadNeedsConnection, ""},
+		{`"need":"confirmation"`, SidecarThreadNeedsConfirmation, ""},
+		// an earlier release tells none, a later one what this one has no words for
+		{`"waiting_on":"your private input"`, "", ""},
+		{`"need":"a dance","need_of":"x"`, "", ""},
+	} {
+		live := foldSidecarThread(`{"type":"tool_execution_start","toolCallId":"c1","toolName":"write","args":{}}`,
+			`{"type":"call_parked","parked":{"parked":"x","run":"r","call":"c1","tool":"write",`+test.parked+`}}`)
+		tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool
+		if tool.State != SidecarThreadToolParked || tool.Needs != test.needs || tool.NeedsOf != test.needsOf {
+			t.Errorf("%s waits as %q for %q of %q", test.parked, tool.State, tool.Needs, tool.NeedsOf)
+		}
+		// once it is decided it waits for nothing
+		foldSidecarThreadOn(live, `{"type":"call_resumed","parked":{"parked":"x","run":"r","call":"c1","tool":"write",`+test.parked+`,"outcome":"denied"}}`)
+		if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.State != SidecarThreadToolFailed || tool.Needs != "" || tool.NeedsOf != "" {
+			t.Errorf("%s is decided as %q, for %q of %q", test.parked, tool.State, tool.Needs, tool.NeedsOf)
+		}
+	}
+}
+
+// A call that asked for something private where it can't be asked says so, at once or after its dialog.
+func TestSidecarThreadPrivateInputThatCantBeAskedHere(t *testing.T) {
+	start := `{"type":"tool_execution_start","toolCallId":"c1","toolName":"write","args":{}}`
+	refused := foldSidecarThread(start, `{"type":"tool_execution_end","toolCallId":"c1","toolName":"write","isError":true,
+		"result":{"content":[{"type":"text","text":"words of the core"}],"details":{"need":"private_input_not_here"}}}`)
+	parked := foldSidecarThread(start, `{"type":"call_parked","parked":{"parked":"x","run":"r","call":"c1","tool":"write","need":"private_input"}}`,
+		`{"type":"call_resumed","parked":{"parked":"x","run":"r","call":"c1","tool":"write","need":"private_input_not_here","outcome":"refused"}}`)
+	for _, live := range []*sidecarThreadLive{refused, parked} {
+		if tool := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool; tool.State != SidecarThreadToolFailed || tool.Needs != SidecarThreadNeedsPrivateInputNotHere {
+			t.Errorf("the refused call is %+v", *tool)
+		}
+	}
+	// a parked call's first result keeps what it waited for then, and a tool's own details say nothing of it
+	for _, need := range []string{SidecarThreadNeedsPrivateInput, SidecarThreadNeedsPrivateInputNotHere} {
+		over := foldSidecarThread(start, `{"type":"tool_execution_end","toolCallId":"c1","toolName":"write","isError":false,
+			"result":{"content":[{"type":"text","text":"{}"}],"details":{"need":"`+need+`"}}}`)
+		if tool := sidecarThreadRowsOf(over, SidecarThreadTool)[0].Tool; tool.Needs != "" {
+			t.Errorf("the call that was answered needs %q", tool.Needs)
+		}
 	}
 }
 

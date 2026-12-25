@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -175,7 +175,7 @@ type SidecarModelProvidersSnapshot struct {
 	// The answer that is reviewed, nil for none.
 	Review *SidecarModelProviderReview `json:"review"`
 	// Why the last answer was not taken, "" for none, and the provider it was
-	// for.
+	// for. On ur.io also SidecarSaveNoKey or SidecarSaveNotConfirmed.
 	ErrorProvider string `json:"error_provider"`
 	ErrorId       string `json:"error_id"`
 

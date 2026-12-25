@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail's send capability (§18.5's Send capability, D-SDK-31, owner decision 125, §14.5, FS-123; SDK-M9-01):
 // CheckSend runs as the person composes, and GetSendResult and the mail_send event follow the send, from the outbox
@@ -88,6 +88,8 @@ const (
 	// TL4 without the person's allowance for the domain, or below the MX host's pin (§14.4).
 	SidecarSendOutcomeTlsRefused = "tls_refused"
 	SidecarSendOutcomeFailed     = "failed"
+	// A person took it back while it waited: never sent.
+	SidecarSendOutcomeCancelled = "cancelled"
 	// A kind this sdk does not know, which claims nothing: neither delivery nor failure.
 	SidecarSendOutcomeUnknown = "unknown"
 )
@@ -348,6 +350,8 @@ func sidecarSendOutcomeOf(kind sidecar.SmtpOutcomeKind) string {
 		return SidecarSendOutcomeTlsRefused
 	case sidecar.SmtpOutcomeFailed:
 		return SidecarSendOutcomeFailed
+	case sidecar.SmtpOutcomeCancelled:
+		return SidecarSendOutcomeCancelled
 	}
 	return SidecarSendOutcomeUnknown
 }
@@ -416,6 +420,8 @@ func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 		return fmt.Sprintf("Didn't send to %s: its mail server can't be authenticated, so an active URnetwork edge could read the message.", domain.Domain)
 	case SidecarSendOutcomeFailed:
 		return fmt.Sprintf("Couldn't send to %s.", domain.Domain)
+	case SidecarSendOutcomeCancelled:
+		return "Canceled. It wasn't sent."
 	}
 	return ""
 }
@@ -533,7 +539,7 @@ func (self *sidecarMailCoreBackend) sendResult(ctx context.Context, sendId sidec
 // app, so no run and no agent (§16.6's spend step 1).
 func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
 	args := &sidecar.MailSendArgs{
-		From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, DraftId: draft.filesId(), Files: draft.files,
+		From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
 	}
 	if draft.To != nil {
 		args.To = draft.To.getAll()
@@ -561,15 +567,16 @@ const (
 // mail.check_send's and mail.send's params, as the daemon reads them strictly (sidecar.DaemonMailDraftParams): the
 // draft's fields, its body as the text, and the pairing's network.
 type sidecarControlMailDraftParams struct {
-	Network    string   `json:"network,omitempty"`
-	From       string   `json:"from"`
-	To         []string `json:"to,omitempty"`
-	Cc         []string `json:"cc,omitempty"`
-	Bcc        []string `json:"bcc,omitempty"`
-	Subject    string   `json:"subject,omitempty"`
-	Text       string   `json:"text,omitempty"`
-	InReplyTo  string   `json:"in_reply_to,omitempty"`
-	References []string `json:"references,omitempty"`
+	Network      string   `json:"network,omitempty"`
+	From         string   `json:"from"`
+	To           []string `json:"to,omitempty"`
+	Cc           []string `json:"cc,omitempty"`
+	Bcc          []string `json:"bcc,omitempty"`
+	Subject      string   `json:"subject,omitempty"`
+	Text         string   `json:"text,omitempty"`
+	InReplyTo    string   `json:"in_reply_to,omitempty"`
+	References   []string `json:"references,omitempty"`
+	ReplySubject string   `json:"reply_subject,omitempty"`
 
 	DraftId *sidecar.Id              `json:"draft_id,omitempty"`
 	Files   []*sidecar.MailDraftFile `json:"files,omitempty"`
@@ -577,7 +584,7 @@ type sidecarControlMailDraftParams struct {
 
 // The params of draft on network.
 func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarControlMailDraftParams {
-	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo}
+	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
 	if draftId := draft.filesId(); 0 < len(draft.files) {
 		params.DraftId, params.Files = &draftId, draft.files
 	}

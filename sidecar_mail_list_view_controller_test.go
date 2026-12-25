@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -133,6 +134,26 @@ func testMailRequestText(requests []sidecarDeskMailRequest) string {
 		texts = append(texts, fmt.Sprintf("%s %d", text, request.limit))
 	}
 	return strings.Join(texts, ", ")
+}
+
+// A source without the mail tools, as ur.io's page, offers none for any inbox.
+func TestMailListOffersNoToolsItHasNot(t *testing.T) {
+	for _, noTools := range []bool{false, true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			box := newTestMailbox(4)
+			box.book.noTools = noTools
+			list := newTestMailList(t, ownerCtx, box)
+			defer list.Close()
+			for _, address := range []string{testMailSam, testMailFamily} {
+				if now := list.act(list.Start, func() { list.ShowInbox(address) }); now.Address != address || now.CanManage && noTools {
+					t.Errorf("without tools %t, %s is %+v", noTools, address, now)
+				}
+			}
+			if now := list.act(func() { list.ShowInbox(testMailSam) }); now.CanManage == noTools {
+				t.Errorf("without tools %t, its own inbox offers them: %t", noTools, now.CanManage)
+			}
+		})
+	}
 }
 
 func TestMailListAsksForWhatItShows(t *testing.T) {
@@ -976,4 +997,78 @@ func TestMailReceiverIsDatedOnce(t *testing.T) {
 			t.Errorf("beside %+v: %+v", c.read, receiver)
 		}
 	}
+}
+
+// What Trash was asked shows in no list opened meanwhile, though the desk was not heard yet and nothing was read.
+func TestMailListTellsATrashInNoOtherFolder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		box := newTestMailbox(3)
+		box.trash = &sidecarDeskTrash{left: SidecarMailTrashClock, sinceMillis: 1_800_000_000_000}
+		box.delay, box.statusDelay = time.Hour, 5*time.Minute
+		list := newTestMailList(t, ctx, box)
+		defer list.Close()
+		list.ShowInbox(testMailSam)
+		list.ShowFolder(SidecarMailFolderTrash)
+		list.act(list.Start)
+		if reads := testMailHeld(box, &box.trashReads); reads != 0 {
+			t.Fatalf("the trash answered %d times at once", reads)
+		}
+		list.act(func() { list.ShowFolder(SidecarMailFolderArchive) })
+		time.Sleep(10 * time.Minute)
+		if snapshot := list.act(); snapshot.Folder != SidecarMailFolderArchive || snapshot.Trash != nil {
+			t.Fatalf("%s says %+v of the trash", snapshot.Folder, snapshot.Trash)
+		}
+		// what was asked in Trash has answered, too late, and here nothing asks again as the mail changes
+		asked := testMailHeld(box, &box.trashReads)
+		box.tell(false)
+		time.Sleep(10 * time.Minute)
+		if snapshot := list.act(); asked == 0 || snapshot.Trash != nil || testMailHeld(box, &box.trashReads) != asked {
+			t.Fatalf("%s says %+v of the trash, asked %d times and then %d", snapshot.Folder, snapshot.Trash, asked, testMailHeld(box, &box.trashReads))
+		}
+	})
+}
+
+// Trash says why its device does not empty it, since when and how many messages are left, and whose device it is. No
+// other folder says it or asks for it, a failed read leaves what it said, and once the trash is emptied it is over.
+func TestMailListTellsATrashThatIsNotEmptied(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		box := newTestMailbox(3)
+		box.trash = &sidecarDeskTrash{left: SidecarMailTrashClock, sinceMillis: 1_800_000_000_000, unerasedCount: 2}
+		list := newTestMailList(t, ctx, box)
+		defer list.Close()
+		if snapshot := list.act(list.Start, func() { list.ShowInbox(testMailSam) }); snapshot.Trash != nil || testMailHeld(box, &box.trashReads) != 0 {
+			t.Fatalf("the Inbox says %+v of the trash, after %d reads", snapshot.Trash, testMailHeld(box, &box.trashReads))
+		}
+		want := SidecarMailTrash{State: SidecarMailTrashClock, SinceMillis: 1_800_000_000_000, UnerasedCount: 2}
+		snapshot := list.act(func() { list.ShowFolder(SidecarMailFolderTrash) })
+		if snapshot.Trash == nil || *snapshot.Trash != want {
+			t.Fatalf("Trash says %+v", snapshot.Trash)
+		}
+		box.do(func() { box.mailErr = errors.New("offline") })
+		if snapshot = list.act(list.Refresh); snapshot.Trash == nil || *snapshot.Trash != want {
+			t.Fatalf("after a read that failed, Trash says %+v", snapshot.Trash)
+		}
+		box.do(func() {
+			box.mailErr = nil
+			book := *box.book
+			book.place = &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "Desk"}
+			box.book = &book
+		})
+		box.tell(true)
+		want.Elsewhere, want.DeviceName = true, "Desk"
+		if snapshot = list.act(list.Refresh); snapshot.Trash == nil || *snapshot.Trash != want {
+			t.Fatalf("on another device's mail, Trash says %+v", snapshot.Trash)
+		}
+		if snapshot = list.act(func() { list.ShowFolder(SidecarMailFolderArchive) }); snapshot.Trash != nil {
+			t.Fatalf("Archive says %+v of the trash", snapshot.Trash)
+		}
+		box.do(func() { box.trash = nil })
+		if snapshot = list.act(func() { list.ShowFolder(SidecarMailFolderTrash) }); snapshot.Trash != nil {
+			t.Fatalf("an emptied Trash says %+v", snapshot.Trash)
+		}
+	})
 }

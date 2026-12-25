@@ -1,4 +1,4 @@
-//go:build !ios_extension && (sidecar_http || js)
+//go:build !ios_extension && (sidecar_http || (js && sidecar_page))
 
 package sdk
 
@@ -43,6 +43,14 @@ func (self *sidecarTeamNoSource) listenWaiting(waiting func(count int64)) Sub {
 	return newSub(func() {})
 }
 
+func (self *sidecarTeamNoSource) listenChecking(changed func(checking *SidecarTeamChecking)) Sub {
+	return newSub(func() {})
+}
+
+func (self *sidecarTeamNoSource) decided(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
 	return nil, false, errSidecarTeamNotBuilt()
 }
@@ -67,6 +75,18 @@ func (self *sidecarTeamNoSource) setCharges(ctx context.Context, memberId string
 	return false, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) setOwnKeys(ctx context.Context, allowed bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) listenOwnKeys(changed func()) Sub {
+	return newSub(func() {})
+}
+
 func (self *sidecarTeamNoSource) people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
@@ -75,7 +95,7 @@ func (self *sidecarTeamNoSource) planRemoval(ctx context.Context, memberId strin
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 
@@ -95,7 +115,31 @@ func (self *sidecarTeamNoSource) approve(ctx context.Context, id string) error {
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) bills(ctx context.Context) (*sidecarTeamBills, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) access(ctx context.Context) (*sidecarTeamAccess, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) check(ctx context.Context, question *sidecarTeamAccessQuestion) (*sidecarTeamAccessAnswer, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) add(ctx context.Context, asked *sidecarTeamAsked) (*sidecarTeamMade, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 

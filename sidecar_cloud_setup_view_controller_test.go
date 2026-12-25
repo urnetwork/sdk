@@ -24,6 +24,10 @@ type testCloudSource struct {
 	answer    sidecarCloudSetupReading
 	err       error
 	noBrowser bool
+	// an app over a daemon: its browser signs in to Google alone
+	googleOnly bool
+	// whether the browser opened, nil for an app whose session captures the answer
+	pageOpens func() bool
 	projects  []*SidecarCloudProject
 	compared  []*SidecarCloudRegion
 	held      []*SidecarCloudMachine
@@ -58,13 +62,39 @@ func (self *testCloudSource) reading(ctx context.Context) (reading *sidecarCloud
 	return
 }
 
-func (self *testCloudSource) signsIn() (signsIn bool) {
-	self.set(func() { signsIn = !self.noBrowser })
+func (self *testCloudSource) signInCloudIds() (cloudIds []string) {
+	self.set(func() {
+		if !self.noBrowser {
+			cloudIds = []string{SidecarCloudAmazon, SidecarCloudGoogle}
+		}
+		if self.googleOnly {
+			cloudIds = []string{SidecarCloudGoogle}
+		}
+	})
 	return
 }
 
-func (self *testCloudSource) signIn(ctx context.Context) (*sidecarCloudSignIn, error) {
+func (self *testCloudSource) leaveSignIn(signInId string) {
+	self.call("leave %s", signInId)
+}
+
+// Hands on the page that is set, as a desktop app's browser has it, and counts the
+// openings after the first.
+func (self *testCloudSource) showPage(paged func(open func() bool, opened bool)) {
+	var opens func() bool
+	self.set(func() { opens = self.pageOpens })
+	if opens == nil {
+		return
+	}
+	paged(func() bool {
+		self.call("open page")
+		return true
+	}, opens())
+}
+
+func (self *testCloudSource) signIn(ctx context.Context, paged func(open func() bool, opened bool)) (*sidecarCloudSignIn, error) {
 	self.call("sign in")
+	self.showPage(paged)
 	select {
 	case <-ctx.Done():
 		self.call("left")
@@ -155,8 +185,18 @@ func (self *testCloudSource) machine(ctx context.Context, key string) (machine *
 	return
 }
 
-func (self *testCloudSource) signInTo(ctx context.Context, key string) error {
-	return self.call("sign in to %s", key)
+func (self *testCloudSource) signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error {
+	err := self.call("sign in to %s", key)
+	if self.showPage(paged); err != nil || self.pageOpens == nil {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		self.call("left")
+		return ctx.Err()
+	case err := <-self.person:
+		return err
+	}
 }
 
 func (self *testCloudSource) start(ctx context.Context, key string) error {
@@ -173,6 +213,10 @@ func (self *testCloudSource) resize(ctx context.Context, key string, sizeId stri
 
 func (self *testCloudSource) delete(ctx context.Context, key string, withStore bool) error {
 	return self.call("delete %s %t", key, withStore)
+}
+
+func (self *testCloudSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
+	return self.call("deleteRemoved %s %t", key, withStore)
 }
 
 // The calls that begin with one of names.
@@ -298,6 +342,74 @@ func TestSidecarCloudSetupLeavesTheSignIn(t *testing.T) {
 		page.Close()
 		sidecarViewSettle()
 		connect.AssertEqual(t, len(page.source.called("left")), 2)
+	})
+}
+
+// In a desktop app the page waits in the person's own browser, and opens again. What
+// a sign-in answered goes with the page, and with the person who left it.
+func TestSidecarCloudSetupSignInInTheBrowser(t *testing.T) {
+	testCloudSetupPageShown(t, SidecarCloudForAny, "", func(t *testing.T, page *testCloudSetupPage) {
+		page.source.set(func() {
+			page.source.googleOnly = true
+			page.source.pageOpens = func() bool { return false }
+		})
+		page.Refresh()
+		page.settled()
+		page.ChooseCloud(SidecarCloudGoogle)
+		page.OpenSignInPageAgain()
+		page.SignIn()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.CanSignIn, true)
+		connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNotOpened)
+		page.OpenSignInPageAgain()
+		connect.AssertEqual(t, page.settled().SignInPageId, SidecarSignInPageOpened)
+		connect.AssertEqual(t, len(page.source.called("open page")), 1)
+		page.source.person <- nil
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.ProjectsIn, true)
+		connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNone)
+		page.OpenSignInPageAgain()
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("open page")), 1)
+
+		// Cancel with the projects shown drops them, and so does another sign-in
+		page.CancelSignIn()
+		connect.AssertEqual(t, page.settled().ProjectsIn, false)
+		connect.AssertEqual(t, page.source.called("leave"), []string{"leave s1"})
+		for _, refusalId := range []string{SidecarCloudErrorReplaced, SidecarCloudErrorOtherMember} {
+			page.SignIn()
+			page.settled()
+			page.source.person <- &sidecarCloudRefusal{id: refusalId}
+			snapshot = page.settled()
+			connect.AssertEqual(t, snapshot.NoticeErrorId, refusalId)
+			connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNone)
+		}
+		page.SignIn()
+		page.settled()
+		page.source.person <- nil
+		page.settled()
+		page.SignIn()
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("leave")), 2)
+		page.source.person <- nil
+		connect.AssertEqual(t, page.settled().ProjectsIn, true)
+		page.Close()
+		sidecarViewSettle()
+		connect.AssertEqual(t, 3 <= len(page.source.called("leave")), true)
+	})
+}
+
+// Amazon's console makes the machine and answers by a link: an app that cannot take
+// it makes nothing there.
+func TestSidecarCloudSetupMakesNothingAtAmazonWithoutItsAnswer(t *testing.T) {
+	testCloudSetupPageShown(t, SidecarCloudForStore, "", func(t *testing.T, page *testCloudSetupPage) {
+		page.source.set(func() { page.source.googleOnly = true })
+		page.Refresh()
+		page.Create(testCloudPlace(page).Price.Version)
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorNoBrowser)
+		connect.AssertEqual(t, snapshot.Machine == nil, true)
+		connect.AssertEqual(t, len(page.source.called("create")), 0)
 	})
 }
 
@@ -570,6 +682,7 @@ func testCloudMachinesPageShown(t *testing.T, test func(t *testing.T, page *test
 					{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexer, RegionId: "us-east-2", SizeId: "cpu-2", DiskByteCount: 20 << 30, StateId: SidecarCloudMachineRunning, HoldsStore: true},
 					{Key: "m2", CloudId: SidecarCloudGoogle, KindId: SidecarCloudKindAgentsEnclave, RegionId: "us-central1", SizeId: "cpu-4", DiskByteCount: 10 << 30, StateId: SidecarCloudMachineStopped},
 				},
+				person: make(chan error),
 			},
 			member: &testShownMember{},
 		}
@@ -685,6 +798,128 @@ func TestSidecarCloudMachineDelete(t *testing.T) {
 	})
 }
 
+// Where the cloud lets this device in no more, the person can say that they
+// deleted the machine there: only after a delete was refused for that, and only
+// for that machine.
+func TestSidecarCloudMachineDeletedInTheConsole(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		page.Open("m2")
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, false)
+		page.DeleteRemoved("m2", false)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("deleteRemoved")), 0)
+
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorSignIn} })
+		page.Delete("m2", false)
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, false)
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorAccessRemoved} })
+		page.Delete("m2", false)
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, true)
+		page.CloseMachine()
+		page.Open("m2")
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, false)
+
+		page.Delete("m2", false)
+		page.settled()
+		page.source.set(func() {
+			page.source.actErr = nil
+			page.source.held = page.source.held[:1]
+		})
+		page.DeleteRemoved("m1", false)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("deleteRemoved")), 0)
+		page.DeleteRemoved("m2", false)
+		snapshot := page.settled()
+		connect.AssertEqual(t, page.source.called("deleteRemoved"), []string{"deleteRemoved m2 false"})
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeDeleted)
+		connect.AssertEqual(t, snapshot.CanDeleteRemoved, false)
+		connect.AssertEqual(t, snapshot.Machines.Len(), 1)
+	})
+}
+
+type testCloudUnfinishedSource struct {
+	stateLock sync.Mutex
+	machines  []*SidecarCloudMachine
+	err       error
+}
+
+func (self *testCloudUnfinishedSource) set(machines []*SidecarCloudMachine, err error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.machines, self.err = machines, err
+}
+
+func (self *testCloudUnfinishedSource) unfinished(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.machines, self.err
+}
+
+// The line elsewhere stands from the first read on, through a read that failed,
+// until the enclave is gone, and never for a member who left.
+func TestSidecarCloudUnfinishedLine(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source, member := &testCloudUnfinishedSource{}, &testShownMember{}
+		source.set([]*SidecarCloudMachine{{Key: "m2", CloudId: SidecarCloudGoogle, IsUnfinished: true}}, nil)
+		page := newSidecarCloudUnfinishedViewController(ownerCtx, member, source, defaultSidecarViewSettings())
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 0)
+		page.Start()
+		sidecarViewSettle()
+		snapshot := page.GetSnapshot()
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		connect.AssertEqual(t, snapshot.Machines.Get(0).CloudId, SidecarCloudGoogle)
+		source.set(nil, errors.New("offline"))
+		page.Refresh()
+		sidecarViewSettle()
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 1)
+		source.set(nil, nil)
+		page.Refresh()
+		sidecarViewSettle()
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 0)
+	})
+}
+
+// An enclave whose making was cut off stands first and is counted. It stays while
+// the clouds can't be read and while its delete is refused, with the reason, and
+// goes once the delete went through.
+func TestSidecarCloudMachineUnfinished(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 0)
+		page.source.set(func() {
+			machine := *page.source.held[1]
+			machine.StateId, machine.IsUnfinished = SidecarCloudMachineFailed, true
+			page.source.held[1] = &machine
+		})
+		page.Refresh()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		connect.AssertEqual(t, snapshot.Machines.Get(0).Key, "m2")
+		connect.AssertEqual(t, snapshot.Machines.Get(1).Key, "m1")
+		page.source.set(func() { page.source.err = errors.New("offline") })
+		page.Refresh()
+		connect.AssertEqual(t, page.settled().UnfinishedCount, 1)
+		page.source.set(func() { page.source.err = nil })
+		page.Open("m2")
+		page.settled()
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorSignIn} })
+		page.Delete("m2", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeRefused)
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorSignIn)
+		connect.AssertEqual(t, snapshot.NeedsSignIn, true)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		page.source.set(func() {
+			page.source.actErr = nil
+			page.source.held = page.source.held[:1]
+		})
+		page.Delete("m2", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeDeleted)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 0)
+		connect.AssertEqual(t, snapshot.Machines.Len(), 1)
+	})
+}
+
 // A device without a key of its own signs in for one.
 func TestSidecarCloudMachineSignInHere(t *testing.T) {
 	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
@@ -716,6 +951,48 @@ func TestSidecarCloudMachineSignInHere(t *testing.T) {
 		snapshot = page.settled()
 		connect.AssertEqual(t, snapshot.Machines.Len(), 0)
 		connect.AssertEqual(t, len(page.source.called("delete")), 0)
+	})
+}
+
+// A machine at Google is signed in to in the person's own browser, which opens again
+// and is left. One at Amazon has no such sign-in in an app over a daemon.
+func TestSidecarCloudMachineSignInInTheBrowser(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		page.source.set(func() {
+			page.source.googleOnly = true
+			page.source.pageOpens = func() bool { return true }
+			page.source.held = []*SidecarCloudMachine{
+				{Key: "g1", CloudId: SidecarCloudGoogle, StateId: SidecarCloudMachineRunning},
+				{Key: "a1", CloudId: SidecarCloudAmazon, StateId: SidecarCloudMachineRunning},
+			}
+		})
+		page.Refresh()
+		page.Open("a1")
+		connect.AssertEqual(t, page.settled().CanSignIn, false)
+		page.SignInHere("a1")
+		connect.AssertEqual(t, page.settled().NoticeErrorId, SidecarCloudErrorNoBrowser)
+		connect.AssertEqual(t, len(page.source.called("sign")), 0)
+
+		page.Open("g1")
+		connect.AssertEqual(t, page.settled().CanSignIn, true)
+		page.SignInHere("g1")
+		connect.AssertEqual(t, page.settled().SignInPageId, SidecarSignInPageOpened)
+		page.OpenSignInPageAgain()
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("open page")), 1)
+		page.CancelSignIn()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.ActId, "")
+		connect.AssertEqual(t, snapshot.NoticeId, "")
+		connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNone)
+		connect.AssertEqual(t, len(page.source.called("left")), 1)
+
+		page.SignInHere("g1")
+		page.settled()
+		page.source.person <- nil
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeSignedIn)
+		connect.AssertEqual(t, snapshot.SignInPageId, SidecarSignInPageNone)
 	})
 }
 

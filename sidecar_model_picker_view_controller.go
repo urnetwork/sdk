@@ -46,6 +46,7 @@ const (
 
 // Why an act was not done (SidecarModelPickerSnapshot.ErrorId).
 const (
+	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
 	SidecarModelErrorFailed  = "failed"
 	SidecarModelErrorOffline = "offline"
 	// the row is not what was shown: it shows what it is now
@@ -524,7 +525,7 @@ func sidecarModelMatches(entry *sidecar.InferPickerRow, query string) bool {
 	said := []string{entry.Name, entry.Id}
 	for _, member := range []*sidecar.InferModelsEntry{entry.Worker, entry.Mentor} {
 		if member != nil {
-			said = append(said, member.Alias, member.Provider, sidecarModelProviderName(member.Provider), sidecarModelShownName(member, ""))
+			said = append(said, member.Alias, member.Provider, sidecarModelProviderNameOf(member.Provider), sidecarModelShownName(member, ""))
 		}
 	}
 	text := strings.ToLower(strings.Join(said, "\n"))
@@ -943,7 +944,12 @@ func (self *SidecarModelPickerViewController) setRemoving(name string, on bool) 
 
 // What an act's error says. A rule refuses before anything changed.
 func sidecarModelErrorOf(err error) string {
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return reason
+	}
 	switch {
+	case sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case sidecarIsOffline(err):
 		return SidecarModelErrorOffline
 	case errors.Is(err, sidecar.ErrInferPickRequired), errors.Is(err, sidecar.ErrModelsKeyInvalid), errors.Is(err, sidecar.ErrComputeModelRefused),

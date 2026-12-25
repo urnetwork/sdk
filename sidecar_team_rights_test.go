@@ -19,15 +19,16 @@ func TestSidecarTeamRightsByRole(t *testing.T) {
 	admin := []sidecarTeamAct{
 		sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices,
 		sidecarTeamActOwnKeys, sidecarTeamActManageKeys, sidecarTeamActTagKeys, sidecarTeamActReadSettings, sidecarTeamActReadAudit,
+		sidecarTeamActReadRules, sidecarTeamActEditRules,
 	}
 	offered := map[string][]sidecarTeamAct{
 		SidecarTeamRoleOwner: append(slices.Clone(admin), sidecarTeamActManageSignIn, sidecarTeamActManageDomains,
-			sidecarTeamActManageWebhooks, sidecarTeamActBuySeats, sidecarTeamActDelete),
+			sidecarTeamActManageWebhooks, sidecarTeamActReadDecided, sidecarTeamActBuySeats, sidecarTeamActDelete),
 		SidecarTeamRoleAdmin:        admin,
-		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActReadAudit},
-		SidecarTeamRoleItAdmin:      {sidecarTeamActApproveDevices, sidecarTeamActOwnKeys, sidecarTeamActReadAudit},
-		SidecarTeamRoleBillingAdmin: {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActBuySeats},
-		SidecarTeamRoleAuditor:      {sidecarTeamActOwnKeys, sidecarTeamActReadAudit},
+		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules, sidecarTeamActEditRules},
+		SidecarTeamRoleItAdmin:      {sidecarTeamActApproveDevices, sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules},
+		SidecarTeamRoleBillingAdmin: {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules, sidecarTeamActBuySeats},
+		SidecarTeamRoleAuditor:      {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules},
 		SidecarTeamRoleMember:       {sidecarTeamActOwnKeys},
 	}
 	for _, role := range testSidecarTeamRoles {
@@ -52,6 +53,9 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 		change(&standing)
 		return &standing
 	}
+	browser := func(role string) *sidecarTeamStanding {
+		return &sidecarTeamStanding{member: true, role: role, signsNothing: true}
+	}
 	for _, test := range []struct {
 		name     string
 		standing *sidecarTeamStanding
@@ -68,6 +72,14 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 		{"a daemon's app", with(func(s *sidecarTeamStanding) { s.roleSigned, s.readsConfig = false, false }), sidecarTeamActInvite, "", true},
 		{"a daemon's app deletes no team", with(func(s *sidecarTeamStanding) { s.roleSigned, s.readsConfig = false, false }),
 			sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
+		{"a browser signs no removal", browser(SidecarTeamRoleOwner), sidecarTeamActRemovePeople, SidecarTeamNotHere, false},
+		{"a browser admits no device", browser(SidecarTeamRoleItAdmin), sidecarTeamActApproveDevices, SidecarTeamNotHere, false},
+		{"a browser says the role first", browser(SidecarTeamRoleMember), sidecarTeamActRemovePeople, SidecarTeamNotRole, false},
+		{"a browser invites nobody, whom it could not let in, and says so", browser(SidecarTeamRoleAdmin), sidecarTeamActInvite, SidecarTeamNotHere, true},
+		{"a browser reads no rules", browser(SidecarTeamRoleOwner), sidecarTeamActReadRules, SidecarTeamNotHere, false},
+		{"a browser makes keys", browser(SidecarTeamRoleMember), sidecarTeamActOwnKeys, "", true},
+		{"a browser reads who bills", browser(SidecarTeamRoleBillingAdmin), sidecarTeamActBuySeats, "", true},
+		{"a browser deletes no team", browser(SidecarTeamRoleOwner), sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
 	} {
 		if not, sees := test.standing.not(test.act), test.standing.sees(test.act); not != test.not || sees != test.sees {
 			t.Errorf("%s: %q, sees %t; want %q, %t", test.name, not, sees, test.not, test.sees)

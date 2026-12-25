@@ -76,8 +76,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -85,6 +83,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // What an app's approvals calls are held to.
@@ -92,6 +91,9 @@ type sidecarApprovalsSettings struct {
 	// The bound of one call that answers through a callback: 2 min, a person's presence check and the act's posts
 	// included.
 	CallTimeout time.Duration
+	// How much longer a call may take in which ur daemon asks the person to unlock the computer: 2 min, as long as it
+	// lets its prompt stand.
+	UnlockTimeout time.Duration
 	// The bound of GetPending and GetDevices, which answer on the caller's thread: 10 s.
 	ReadTimeout time.Duration
 	// How often the pending list is read again while a listener is added, for a change no event announces, such as a
@@ -111,6 +113,7 @@ type sidecarApprovalsSettings struct {
 func defaultSidecarApprovalsSettings() *sidecarApprovalsSettings {
 	return &sidecarApprovalsSettings{
 		CallTimeout:              2 * time.Minute,
+		UnlockTimeout:            2 * time.Minute,
 		ReadTimeout:              10 * time.Second,
 		PendingRefreshInterval:   60 * time.Second,
 		DecidedMaxCount:          1024,
@@ -119,38 +122,6 @@ func defaultSidecarApprovalsSettings() *sidecarApprovalsSettings {
 		OtherDeviceRemoteWatchInterval: 2 * time.Second,
 	}
 }
-
-// The prefix of a result's Value while other AdminSet devices' cosigns are due (§18.5), before the proposal's id in
-// hex, as `ur approve <proposal_id>` takes it. A format value: apps read it.
-const sidecarAuthorityPendingPrefix = "authority_pending:"
-
-// The event kinds after which the pending list may have changed (§5.4's kinds).
-var sidecarApprovalEventKinds = []string{
-	string(sidecar.SidecarEventState),
-	string(sidecar.SidecarEventApprovalPending),
-	string(sidecar.SidecarEventAdmissionAlarm),
-	string(sidecar.SidecarEventRecoveryRebind),
-	string(sidecar.SidecarEventRecoveryWindow),
-	string(sidecar.SidecarEventRecoveryUnseen),
-	string(sidecar.SidecarEventAdmissionsNearCap),
-	string(sidecar.SidecarEventAccessRequest),
-	string(sidecar.SidecarEventAccessDecided),
-}
-
-var (
-	// The Sidecar closed, or the call's context ended, before an answer.
-	errSidecarApprovalsUnavailable = errors.New("approvals are unavailable: the sidecar closed or the call was cancelled")
-	// The call named no item, device, plan or reason it takes.
-	errSidecarApprovalsArgument = errors.New("the call names nothing it can act on")
-	// This Sidecar decided the item, or is deciding it.
-	errSidecarApprovalDecided = errors.New("this item was decided here already")
-	// No item of that id waits for this device.
-	errSidecarApprovalUnknown = errors.New("no such item waits for this device's decision")
-	// The item does not offer that decision to this device now.
-	errSidecarApprovalDecision = errors.New("the item does not take that decision from this device")
-	// A selection of events outside a calendar write, one naming none, or one past its events (§23.9).
-	errSidecarApprovalEvents = errors.New("a selection names at least one event of a calendar write, by its index")
-)
 
 // One item that waits for this device's decision (§18.5's GetPending), each decided once with Decide. A field is set
 // only for the kinds its comment names. json in the C ABI and js.
@@ -193,6 +164,19 @@ type SidecarApprovalItem struct {
 	// or where this device's does not count, which Decisions say.
 	SignatureCount   int32 `json:"signature_count,omitempty"`
 	SignaturesNeeded int32 `json:"signatures_needed,omitempty"`
+	// admission of an invited person's first device: the invite this device made, whom approving also lets in; nil for
+	// any other device, and where this one holds no invite that the device proved.
+	Invite *SidecarApprovalInvite `json:"invite,omitempty"`
+	// admission: why this device offers no approval of it, one of the SidecarAdmission reasons (sidecar_admission_reasons.go)
+	// or one a later core adds; empty where Decisions alone say it.
+	RefusalId string `json:"refusal_id,omitempty"`
+	// admission and admission_alarm: what the request says of the device, which no one has checked and no decision is
+	// about: the name it gave itself, and whose device it is said to be, by their address or as this device's own
+	// member. An app shows them as the request's own words, beside the number that the person compares. Each is empty
+	// where nothing is known.
+	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
+	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
+	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
 	// request: the action's kind as record.proto names it, such as dns_set or mail_send.
 	Action string `json:"action,omitempty"`
 	// request: a multi-use template, each use's action matching its fields.
@@ -225,155 +209,18 @@ type SidecarApprovalItem struct {
 	source sidecarApprovalSource
 }
 
-// A change's values before it, on its card.
-type SidecarCalendarApprovalBefore struct {
-	Title      string      `json:"title,omitempty"`
-	Start      string      `json:"start,omitempty"`
-	End        string      `json:"end,omitempty"`
-	TimeZone   string      `json:"zone,omitempty"`
-	AllDay     bool        `json:"all_day,omitempty"`
-	Recurrence string      `json:"recurrence,omitempty"`
-	Location   string      `json:"location,omitempty"`
-	Reminders  *StringList `json:"reminders"`
-	Attendees  *StringList `json:"attendees"`
-	// Whole, its lines joined by line feeds, each line escaped.
-	Description string `json:"description,omitempty"`
-}
-
-// One event of a calendar write as its card shows it (§23.9): every string escaped by the core as untrusted text, an
-// address's domain in punycode, the description whole.
-type SidecarCalendarApprovalCard struct {
-	// Its index in the call as made, which DecideEvents names.
-	Index int64 `json:"index"`
-	// The switch's starting state: on.
-	On bool `json:"on"`
-	// add, change or remove.
-	Operation  string `json:"operation"`
-	Uid        string `json:"uid"`
-	Occurrence string `json:"occurrence,omitempty"`
-	// The revision a change or removal expects.
-	Expected   string      `json:"expected,omitempty"`
-	Title      string      `json:"title"`
-	Start      string      `json:"start,omitempty"`
-	End        string      `json:"end,omitempty"`
-	TimeZone   string      `json:"zone,omitempty"`
-	AllDay     bool        `json:"all_day,omitempty"`
-	Recurrence string      `json:"recurrence,omitempty"`
-	Location   string      `json:"location,omitempty"`
-	Reminders  *StringList `json:"reminders"`
-	Attendees  *StringList `json:"attendees"`
-	// What the provider will mail, and to whom.
-	Mails *StringList `json:"mails"`
-	// Whole, its lines joined by line feeds, each line escaped.
-	Description string                         `json:"description,omitempty"`
-	Before      *SidecarCalendarApprovalBefore `json:"before,omitempty"`
-	// The message the agent says the event came from: its claim.
-	Source string `json:"source,omitempty"`
-	// That message's sender, subject and snippet as this device read them; empty where it read none.
-	SourceSender  string `json:"source_sender,omitempty"`
-	SourceSubject string `json:"source_subject,omitempty"`
-	SourceSnippet string `json:"source_snippet,omitempty"`
-	// What the person should notice of the event, and the English sentence of each.
-	Warnings *SidecarApprovalNoteList `json:"warnings"`
-	Flags    *StringList              `json:"flags"`
-}
-
-// A calendar write's cards, in index order.
-type SidecarCalendarApprovalCardList struct {
-	exportedList[*SidecarCalendarApprovalCard]
-}
-
-// An empty list.
-func NewSidecarCalendarApprovalCardList() *SidecarCalendarApprovalCardList {
-	return &SidecarCalendarApprovalCardList{
-		exportedList: *newExportedList[*SidecarCalendarApprovalCard](),
-	}
-}
-
-// A calendar write's request as the app shows it (§23.9): the calendar by its link's label, provider host and name,
-// the account this device read from its own copy of the link, who will see the events, and one card per event.
-type SidecarCalendarApprovalCards struct {
-	Label   string `json:"label"`
-	Host    string `json:"host"`
-	Name    string `json:"name"`
-	Account string `json:"account,omitempty"`
-	// Who will see the events: the sharing or publishing the provider reports, else that anyone who can see the
-	// calendar will.
-	Audience string `json:"audience"`
-	// SidecarApprovalWordCalendarViewers where Audience is that sentence of ours; empty where it is the provider's.
-	AudienceWordId string `json:"audience_word_id,omitempty"`
-	// Why this device signs nothing, the link gone or pointing at another calendar; empty where it checked. With it
-	// set the item offers deny alone.
-	Changed string                           `json:"changed,omitempty"`
-	Events  *SidecarCalendarApprovalCardList `json:"events"`
-	// What the person should notice of the calendar, and the English sentence of each.
-	Warnings *SidecarApprovalNoteList `json:"warnings"`
-	Flags    *StringList              `json:"flags"`
-}
-
-// The core's cards as the app binds them; nil for none.
-func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendarApprovalCards {
-	if cards == nil {
-		return nil
-	}
-	bound := &SidecarCalendarApprovalCards{
-		Label:          cards.Label,
-		Host:           cards.Host,
-		Name:           cards.Name,
-		Account:        cards.Account,
-		Audience:       cards.Audience,
-		AudienceWordId: cards.AudienceWord,
-		Changed:        cards.Changed,
-		Events:         NewSidecarCalendarApprovalCardList(),
-		Warnings:       sidecarApprovalNotesOf(cards.Warnings, cards.Flags),
-		Flags:          sidecarStringListOf(cards.Flags),
-	}
-	for _, card := range cards.Events {
-		if card == nil {
-			continue
-		}
-		boundCard := &SidecarCalendarApprovalCard{
-			Index:         int64(card.Index),
-			On:            card.On,
-			Operation:     card.Operation,
-			Uid:           card.Uid,
-			Occurrence:    card.Occurrence,
-			Expected:      card.Expected,
-			Title:         card.Title,
-			Start:         card.Start,
-			End:           card.End,
-			TimeZone:      card.Zone,
-			AllDay:        card.AllDay,
-			Recurrence:    card.Recurrence,
-			Location:      card.Location,
-			Reminders:     sidecarStringListOf(card.Reminders),
-			Attendees:     sidecarStringListOf(card.Attendees),
-			Mails:         sidecarStringListOf(card.Mails),
-			Description:   strings.Join(card.Description, "\n"),
-			Source:        card.Source,
-			SourceSender:  card.SourceSender,
-			SourceSubject: card.SourceSubject,
-			SourceSnippet: card.SourceSnippet,
-			Warnings:      sidecarApprovalNotesOf(card.Warnings, card.Flags),
-			Flags:         sidecarStringListOf(card.Flags),
-		}
-		if before := card.Before; before != nil {
-			boundCard.Before = &SidecarCalendarApprovalBefore{
-				Title:       before.Title,
-				Start:       before.Start,
-				End:         before.End,
-				TimeZone:    before.Zone,
-				AllDay:      before.AllDay,
-				Recurrence:  before.Recurrence,
-				Location:    before.Location,
-				Reminders:   sidecarStringListOf(before.Reminders),
-				Attendees:   sidecarStringListOf(before.Attendees),
-				Description: strings.Join(before.Description, "\n"),
-			}
-		}
-		bound.Events.Add(boundCard)
-	}
-	return bound
+// What approving an invited person's first device also does, as this device kept its own invite: never the server's word.
+type SidecarApprovalInvite struct {
+	InviteId *Id `json:"invite_id"`
+	// The address as the inviting person typed it.
+	Email string `json:"email"`
+	// The role the invite names, and the one approving gives, which differ for an admin role: that is given afterwards.
+	Role         string `json:"role"`
+	AdmitRole    string `json:"admit_role"`
+	MadeMillis   int64  `json:"made_millis"`
+	ExpireMillis int64  `json:"expire_millis"`
+	// The person is in the network already: approving lets the device in and changes no role.
+	MemberStands bool `json:"member_stands,omitempty"`
 }
 
 // Where an item comes from, inside a backend.
@@ -391,6 +238,16 @@ const (
 // Items, in the order GetPending lists them: the core's authority items, then requests, then access requests.
 type SidecarApprovalList struct {
 	exportedList[*SidecarApprovalItem]
+	// see sidecarApprovalsPending
+	requestsErr error
+}
+
+// What pending answered.
+type sidecarApprovalsPending struct {
+	items []*SidecarApprovalItem
+	// why the agents' requests couldn't be read, nil where they were or where this Sidecar has none to read. The items
+	// are the rest then, so none of them is not "nothing waits".
+	requestsErr error
 }
 
 // An empty list.
@@ -451,22 +308,12 @@ func newSidecarDecisionList(decisions []string) *StringList {
 	return list
 }
 
-// What a revocation did, as a result names it.
-type sidecarRevokeOutcome struct {
-	// The SidecarRevoke's position; 0 while a proposal pends or a post's answer is lost.
-	position uint64
-	// §7.9's proposal_id while k > 1 pends.
-	proposalId []byte
-	// The statements are signed and kept, and a post's answer was lost: they go again with the same bytes.
-	pending bool
-}
-
 // What SidecarApprovals asks of its backend: the core (sidecarApprovalsCoreBackend), ur daemon's control methods
 // (sidecarApprovalsRemoteBackend), or a test's.
 type sidecarApprovalsBackend interface {
 	// The items waiting for this device's decision. preview shows each cleanup's list as well, which this device then
 	// keeps as the one a revoke signs; Decide's own read never does, so it signs what the person was shown.
-	pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error)
+	pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error)
 	// Decides item, which pending answered: the result's Value, empty for none. selected, nil for none, is a calendar
 	// write's events left on, which only an approval of one carries.
 	decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error)
@@ -547,9 +394,9 @@ func (self *Sidecar) GetApprovals() *SidecarApprovals {
 		if backend == nil {
 			switch {
 			case local != nil:
-				backend = &sidecarApprovalsCoreBackend{local: local}
+				backend = &sidecarApprovalsCoreBackend{local: local, deviceNames: self.deviceNames}
 			case remote != nil:
-				backend = &sidecarApprovalsRemoteBackend{remote: remote}
+				backend = &sidecarApprovalsRemoteBackend{remote: remote, member: self.signedInMember, deviceNames: self.deviceNames}
 			default:
 				return nil
 			}
@@ -596,9 +443,14 @@ func (self *SidecarApprovals) callErr() error {
 // Runs call on a goroutine of its own within CallTimeout and answers callback once with what it answers, or with
 // call's panic as the error.
 func sidecarApprovalsAnswer[T any](self *SidecarApprovals, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
+	sidecarApprovalsAnswerWithin(self, self.settings.CallTimeout, call, callback)
+}
+
+// sidecarApprovalsAnswer within timeout, for a call in which the person is asked something on the way.
+func sidecarApprovalsAnswerWithin[T any](self *SidecarApprovals, timeout time.Duration, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+			ctx, cancel := context.WithTimeout(self.ctx, timeout)
 			defer cancel()
 			return call(ctx), nil
 		})
@@ -628,13 +480,14 @@ func (self *SidecarApprovals) readPending() *SidecarApprovalList {
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
 	defer cancel()
-	items, err := self.backend.pending(ctx, true)
+	pending, err := self.backend.pending(ctx, true)
 	if err != nil {
 		return nil
 	}
-	self.bindDeliveries(items)
+	self.bindDeliveries(pending.items)
 	list := NewSidecarApprovalList()
-	for _, item := range items {
+	list.requestsErr = pending.requestsErr
+	for _, item := range pending.items {
 		list.Add(item)
 	}
 	return list
@@ -703,16 +556,16 @@ func (self *SidecarApprovals) watchPending() {
 		if len(listeners) == 0 {
 			continue
 		}
-		items := func() []*SidecarApprovalItem {
+		pending := func() *sidecarApprovalsPending {
 			ctx, cancel := context.WithTimeout(sidecarQuiet(self.ctx), self.settings.ReadTimeout)
 			defer cancel()
-			items, err := self.backend.pending(ctx, true)
+			pending, err := self.backend.pending(ctx, true)
 			if err != nil {
 				return nil
 			}
-			return items
+			return pending
 		}()
-		if items == nil {
+		if pending == nil {
 			// nothing could be read: the listeners keep the list they have
 			continue
 		}
@@ -722,7 +575,8 @@ func (self *SidecarApprovals) watchPending() {
 			}
 			// each listener its own list, so one that edits it changes nothing another sees
 			list := NewSidecarApprovalList()
-			for _, item := range items {
+			list.requestsErr = pending.requestsErr
+			for _, item := range pending.items {
 				copied := *item
 				list.Add(&copied)
 			}
@@ -778,7 +632,8 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 func (self *SidecarApprovals) DecideRequest(approvalId *Id, requestSha256 string, decision string, events *Int64List, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events))
+			value, err := self.decideRequestWithCtx(ctx, approvalId, requestSha256, decision, events)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -814,7 +669,8 @@ func (self *SidecarApprovals) decideRequestWithCtx(ctx context.Context, approval
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
-			return sidecarApprovalsResultOf(self.decideWithCtx(ctx, approvalId, decision, selected, shown))
+			value, err := self.decideWithCtx(ctx, approvalId, decision, selected, shown)
+			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
@@ -836,7 +692,7 @@ func (self *SidecarApprovals) OpenDeviceAdmission(sidecarId *Id, memberId *Id, c
 		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
 			approvalId, err := self.openAdmission(ctx, device, member)
 			if err != nil {
-				return sidecarApprovalsResultOf("", err)
+				return sidecarApprovalsResultIn(ctx, "", err)
 			}
 			return sidecarApprovalsResultOf(approvalId.String(), nil)
 		}, connect.ApiCallback[*SidecarResult](callback))
@@ -967,158 +823,8 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, key
 		return sidecarApprovalsResultOf("", err)
 	}
 	outcome, err := self.backend.revoke(ctx, planId, keyIds, self.signer)
-	value := ""
-	if outcome != nil {
-		switch {
-		case 0 < len(outcome.proposalId):
-			value = sidecarAuthorityPendingPrefix + hex.EncodeToString(outcome.proposalId)
-		case outcome.position != 0:
-			value = strconv.FormatUint(outcome.position, 10)
-		}
-		if err == nil && outcome.pending {
-			err = sidecar.ErrSidecarActPending
-		}
-	}
 	self.wakeListeners()
-	return sidecarApprovalsResultOf(value, err)
-}
-
-// The code a refusal carries (the SidecarCode values), "" for none.
-func sidecarApprovalsCodeOf(err error) string {
-	var revokeErr *sidecar.DeviceRevokeError
-	var refusal *sidecarControlError
-	var deviceRefusal *sidecarDeviceRefusalError
-	switch {
-	case err == nil:
-		return ""
-	case errors.As(err, &deviceRefusal):
-		return deviceRefusal.code
-	case errors.As(err, &revokeErr):
-		return revokeErr.Code
-	case errors.Is(err, errSidecarApprovalsUnavailable), errors.Is(err, sidecar.ErrSidecarClosed),
-		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
-		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
-		errors.Is(err, sidecar.ErrSidecarActNoAuthority), errors.Is(err, sidecar.ErrSidecarNoIdentity):
-		return SidecarCodeUnavailable
-	case errors.Is(err, sidecar.ErrSidecarDevicesPrecondition):
-		return SidecarCodeFailedPrecondition
-	case errors.Is(err, errSidecarApprovalsArgument), errors.Is(err, sidecar.ErrSidecarRevokeReason),
-		errors.Is(err, sidecar.ErrSidecarRevokeKey), errors.Is(err, errSidecarApprovalEvents),
-		errors.Is(err, sidecar.ErrApprovalSelected):
-		return SidecarCodeInvalidArgument
-	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner),
-		errors.Is(err, errSidecarPresenceRefused), errors.Is(err, errSidecarPresenceEvidence):
-		return SidecarCodeRevokeCancelled
-	case errors.Is(err, sidecar.ErrSidecarActRefused):
-		return SidecarCodeRevokeRefused
-	case errors.Is(err, errSidecarApprovalDecided):
-		return SidecarCodeApprovalDecided
-	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, sidecar.ErrSidecarApprovalUnknown),
-		errors.Is(err, sidecar.ErrDirectoryRequestDecided), errors.Is(err, sidecar.ErrSidecarRevokeProposalUnknown):
-		return SidecarCodeApprovalUnknown
-	case errors.Is(err, sidecar.ErrApprovalNotShown):
-		return SidecarCodeApprovalChanged
-	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
-		errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrApprovalOwnRequest),
-		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly):
-		return SidecarCodeApprovalNotEligible
-	case errors.Is(err, sidecar.ErrSidecarApprovalAuthority):
-		return SidecarCodeApprovalAuthority
-	case errors.As(err, &refusal):
-		return sidecarApprovalsRemoteCodeOf(refusal)
-	}
-	return SidecarCodeApprovalRefused
-}
-
-// The code of a daemon's refusal, which carries its handler's text and the daemon's own codes: FAILED_PRECONDITION by
-// code or by the core's text, a REVOKE_ code or the core's approval errors by their text, else refused.
-func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
-	message := refusal.Message
-	if refusal.Code == sidecarControlCodeFailedPrecondition || strings.HasPrefix(message, SidecarCodeFailedPrecondition) {
-		return SidecarCodeFailedPrecondition
-	}
-	for _, code := range sidecarRevokeCodes {
-		if strings.Contains(message, code) {
-			return code
-		}
-	}
-	texts := []struct {
-		err  error
-		code string
-	}{
-		{sidecar.ErrSidecarApprovalUnknown, SidecarCodeApprovalUnknown},
-		{sidecar.ErrApprovalNotShown, SidecarCodeApprovalChanged},
-		{sidecar.ErrSidecarApprovalDecision, SidecarCodeApprovalNotEligible},
-		{sidecar.ErrSidecarApprovalNotEligible, SidecarCodeApprovalNotEligible},
-		{sidecar.ErrSidecarApprovalAuthority, SidecarCodeApprovalAuthority},
-		{sidecar.ErrSidecarActPresence, SidecarCodeRevokeCancelled},
-		{sidecar.ErrSidecarActRefused, SidecarCodeRevokeRefused},
-		{sidecar.ErrSidecarActNoAuthority, SidecarCodeUnavailable},
-	}
-	for _, text := range texts {
-		if strings.Contains(message, text.err.Error()) {
-			return text.code
-		}
-	}
-	return SidecarCodeApprovalRefused
-}
-
-// §5.6's REVOKE_ codes, as a daemon's text may name one.
-var sidecarRevokeCodes = []string{
-	SidecarCodeRevokeSelf,
-	SidecarCodeRevokeNotOwn,
-	SidecarCodeRevokeNotCapable,
-	SidecarCodeRevokeCancelled,
-	SidecarCodeRevokeSince,
-	SidecarCodeRevokeParksSelf,
-	SidecarCodeRevokeStale,
-	SidecarCodeRevokeRefused,
-}
-
-// The daemon's FAILED_PRECONDITION, §5.8's network-scoped call with no network to act on.
-const sidecarControlCodeFailedPrecondition = -32004
-
-// A result for a call that answered value or err: Ok on success, and on statements signed and kept whose post goes
-// again (ErrSidecarActPending), which is a decision made; else a refusal with its code. approval_pending:<id> is
-// sidecarResultOf's.
-func sidecarApprovalsResultOf(value string, err error) *SidecarResult {
-	if errors.Is(err, sidecar.ErrSidecarActPending) {
-		return &SidecarResult{Ok: true, Value: value, Message: "signed; its post goes again until it lands"}
-	}
-	result := sidecarResultOf(value, err)
-	if err != nil && !strings.HasPrefix(result.Value, sidecarApprovalPendingPrefix) {
-		result.Value = ""
-		result.Code = sidecarApprovalsCodeOf(err)
-		result.presenceId = sidecarPresenceIdOf(err)
-	}
-	return result
-}
-
-// A plan carrying a refusal.
-func sidecarRevokeRefusalOf(err error) *SidecarRevokePlan {
-	plan := &SidecarRevokePlan{Code: sidecarApprovalsCodeOf(err), Message: err.Error()}
-	var revokeErr *sidecar.DeviceRevokeError
-	var deviceRefusal *sidecarDeviceRefusalError
-	switch {
-	case errors.As(err, &deviceRefusal):
-		plan.ParksSelfPosition = int64(deviceRefusal.position)
-	case errors.As(err, &revokeErr):
-		plan.ParksSelfPosition = int64(revokeErr.Position)
-	}
-	if plan.Code != SidecarCodeRevokeParksSelf {
-		plan.ParksSelfPosition = 0
-	}
-	return plan
-}
-
-// §5.6's refusal as a daemon's reply carried it.
-type sidecarDeviceRefusalError struct {
-	code     string
-	position uint64
-}
-
-func (self *sidecarDeviceRefusalError) Error() string {
-	return self.code
+	return sidecarRevokeResultOf(ctx, outcome, err)
 }
 
 // The error of a daemon's refusal, nil for none.
@@ -1133,6 +839,8 @@ func sidecarDeviceRefusalErrOf(refusal *sidecarControlDeviceRefusal) error {
 // each asked for at each call, since the core's record and directory come after the Sidecar opens.
 type sidecarApprovalsCoreBackend struct {
 	local *sidecar.Sidecar
+	// what holds the devices' names, nil for none
+	deviceNames *sidecarDeviceNameStore
 }
 
 // The core's kind for an app's: the cleanup is §18.5's admissions_near_cap.
@@ -1146,11 +854,16 @@ func sidecarApprovalKindOfCore(kind string) string {
 // See sidecarApprovalsBackend: the core's authority items first, then its requests where the record is bound, then
 // the access requests this device decides where the network has a directory. The core's own refusal of the authority
 // items is the answer; a record or a directory that is not there, or that cannot be read now, lists nothing of its
-// kind, so the authority items still reach the person.
-func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error) {
+// kind, so the authority items still reach the person, and requestsErr says what the record's read met.
+func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error) {
 	coreItems, err := self.local.PendingApprovals()
 	if err != nil {
 		return nil, err
+	}
+	claims := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}
+	if preview {
+		// what is only shown isn't waited for by a decision
+		claims = self.local.AdmissionClaims(ctx, coreItems)
 	}
 	items := []*SidecarApprovalItem{}
 	for _, coreItem := range coreItems {
@@ -1168,6 +881,18 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
+			RefusalId:        sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(coreItem.Refusal)),
+
+			ClaimedDeviceName:  claims[coreItem.ApprovalId].DeviceName,
+			ClaimedMemberEmail: claims[coreItem.ApprovalId].MemberEmail,
+			ClaimedMemberMine:  claims[coreItem.ApprovalId].MemberMine,
+		}
+		if invite := coreItem.Invite; invite != nil {
+			item.Invite = &SidecarApprovalInvite{
+				InviteId: newId([16]byte(invite.InviteId)), Email: invite.Email, Role: sidecarMailRoleWord(invite.Role),
+				AdmitRole: sidecarMailRoleWord(invite.AdmitRole), MadeMillis: sidecarMillisOf(invite.MadeAt),
+				ExpireMillis: sidecarMillisOf(invite.ExpireAt), MemberStands: invite.MemberStands,
+			}
 		}
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
@@ -1178,11 +903,15 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 		}
 		items = append(items, item)
 	}
+	var requestsErr error
 	if approver, err := self.local.ApprovalApprover(); err == nil {
-		if requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx); err == nil {
-			for _, request := range requests {
-				items = append(items, sidecarRequestItemOf(request))
-			}
+		requests, err := approver.ForHost(sidecar.ApprovalHostAppLocal).Pending(ctx)
+		// a device that reads no approval log is asked nothing
+		if !errors.Is(err, sidecar.ErrRecordNotReader) {
+			requestsErr = err
+		}
+		for _, request := range requests {
+			items = append(items, sidecarRequestItemOf(request))
 		}
 	}
 	directory := &sidecarDirectoryCoreBackend{local: self.local}
@@ -1195,7 +924,7 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			}
 		}
 	}
-	return items, nil
+	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
 
 // The item of one of §16.11's access requests this device decides now, approve or deny; nil for one it does not
@@ -1322,25 +1051,15 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsCoreBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
+	return self.deviceNames.reading(self.memberDevices)
+}
+
+func (self *sidecarApprovalsCoreBackend) memberDevices() ([]*SidecarDevice, error) {
 	memberDevices, err := self.local.Devices()
 	if err != nil {
 		return nil, err
 	}
-	devices := []*SidecarDevice{}
-	for _, memberDevice := range memberDevices {
-		devices = append(devices, &SidecarDevice{
-			SidecarId:        newId([16]byte(memberDevice.SidecarId)),
-			Name:             memberDevice.Name,
-			This:             memberDevice.This,
-			ReadOnly:         memberDevice.ReadOnly,
-			Ephemeral:        memberDevice.Ephemeral,
-			CanApprove:       memberDevice.CanApprove,
-			State:            memberDevice.State,
-			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
-			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
-		})
-	}
-	return devices, nil
+	return sidecarDevicesOf(memberDevices), nil
 }
 
 // See sidecarApprovalsBackend.
@@ -1349,41 +1068,14 @@ func (self *sidecarApprovalsCoreBackend) previewRevoke(ctx context.Context, side
 	if err != nil {
 		return nil, err
 	}
-	bound := &SidecarRevokePlan{
-		PlanId:      newId([16]byte(plan.PlanId)),
-		SidecarId:   newId([16]byte(plan.SidecarId)),
-		Name:        plan.Name,
-		Reason:      plan.Reason,
-		SinceN:      int64(plan.SinceN),
-		SinceMillis: sidecarMillisOf(plan.SinceTime),
-		Items:       NewSidecarRevokeItemList(),
-		Signatures:  int32(plan.Signatures),
-		Presence:    plan.Presence,
-	}
-	for _, item := range plan.Items {
-		bound.Items.Add(&SidecarRevokeItem{
-			Effect:   item.Effect,
-			Kind:     item.Kind,
-			Name:     item.Name,
-			Id:       sidecarBytesOf(item.Id),
-			Position: int64(item.Position),
-		})
-	}
-	return bound, nil
+	return sidecarRevokePlanOf(plan), nil
 }
 
 // See sidecarApprovalsBackend: the core signs, as the person's confirmation, under the app's presence check.
 func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
 	revocation, err := self.local.RevokeDevicePlan(ctx, planId, revokeKeyIds, sidecar.SidecarActConfirmed,
 		sidecarActCheckOf(signer, SidecarPresenceActRevokeDevice, ""))
-	if revocation == nil {
-		return nil, err
-	}
-	outcome := &sidecarRevokeOutcome{proposalId: sidecarBytesOf(revocation.ProposalId), pending: revocation.Pending}
-	if revocation.Entry != nil {
-		outcome.position = revocation.Entry.GetVersion()
-	}
-	return outcome, err
+	return sidecarRevokeOutcomeOf(revocation), err
 }
 
 // See sidecarApprovalsBackend.
@@ -1422,8 +1114,25 @@ type sidecarControlApprovalItem struct {
 	SafetyNumber string   `json:"safety_number,omitempty"`
 	Decisions    []string `json:"decisions"`
 
-	SignatureCount   int `json:"signature_count,omitempty"`
-	SignaturesNeeded int `json:"signatures_needed,omitempty"`
+	SignatureCount   int                   `json:"signature_count,omitempty"`
+	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
+	Invite           *sidecarControlInvite `json:"invite,omitempty"`
+	RefusalId        string                `json:"refusal_id,omitempty"`
+
+	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
+	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
+	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
+}
+
+// approvals.list's invite, as the daemon's members methods name one (sidecar/daemon_member_invites.go).
+type sidecarControlInvite struct {
+	InviteId     *Id    `json:"invite_id"`
+	Email        string `json:"email"`
+	Role         int32  `json:"role"`
+	AdmitRole    int32  `json:"admit_role"`
+	MadeAtMs     int64  `json:"made_at_ms"`
+	ExpireAtMs   int64  `json:"expire_at_ms"`
+	MemberStands bool   `json:"member_stands,omitempty"`
 }
 
 // approvals.open's params.
@@ -1558,6 +1267,7 @@ type sidecarControlDevice struct {
 	Ephemeral    bool   `json:"ephemeral,omitempty"`
 	CanApprove   bool   `json:"can_approve,omitempty"`
 	State        string `json:"state"`
+	RevokeReason string `json:"revoke_reason,omitempty"`
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
 }
@@ -1625,6 +1335,10 @@ type sidecarControlDevicesRevokeReply struct {
 // a revocation, the person's act in the app's UI, go confirmed (D-CORE-13).
 type sidecarApprovalsRemoteBackend struct {
 	remote sidecarBackend
+	// The person the app is signed in as, zero for nobody.
+	member func() sidecar.Id
+	// what holds the devices' names, nil for none
+	deviceNames *sidecarDeviceNameStore
 }
 
 // The network the pairing bound, as a devices method's network argument.
@@ -1637,7 +1351,7 @@ func (self *sidecarApprovalsRemoteBackend) network() string {
 
 // See sidecarApprovalsBackend: approvals.list, each cleanup's list where preview asks for it, and
 // approvals.app.requests.
-func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error) {
+func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error) {
 	reply := &sidecarControlApprovalsReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodApprovalsList, nil, false, reply); err != nil {
 		return nil, err
@@ -1660,6 +1374,18 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
+			RefusalId:        sidecarAdmissionReasonOf(replyItem.RefusalId),
+
+			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
+			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,
+			ClaimedMemberMine:  replyItem.ClaimedMemberMine,
+		}
+		if invite := replyItem.Invite; invite != nil && invite.InviteId != nil {
+			item.Invite = &SidecarApprovalInvite{
+				InviteId: invite.InviteId, Email: invite.Email, Role: sidecarMailRoleWord(bridge.MemberRole(invite.Role)),
+				AdmitRole: sidecarMailRoleWord(bridge.MemberRole(invite.AdmitRole)), MadeMillis: invite.MadeAtMs,
+				ExpireMillis: invite.ExpireAtMs, MemberStands: invite.MemberStands,
+			}
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}
@@ -1670,14 +1396,18 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		items = append(items, item)
 	}
+	var requestsErr error
 	requests := &sidecarControlRequestsReply{}
 	params := &sidecarControlRequestsParams{Network: self.network()}
 	if err := self.remote.call(ctx, sidecarControlMethodApprovalsAppRequests, params, false, requests); err != nil {
 		var refusal *sidecarControlError
 		// a daemon with no record, or from before the app methods, serves no requests: it lists the authority items
-		// alone
+		// alone. One whose record waits for its vault says so, and may hold requests
 		if !errors.As(err, &refusal) {
 			return nil, err
+		}
+		if sidecarVaultWaiting(err) != "" {
+			requestsErr = err
 		}
 	}
 	for _, request := range requests.Items {
@@ -1716,7 +1446,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		items = append(items, item)
 	}
-	return items, nil
+	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
 
 // A cleanup list as approvals.cleanup_list answered it.
@@ -1793,11 +1523,13 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
-	reply := &sidecarControlDevicesListReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
-		return nil, err
-	}
-	return sidecarDevicesOfControl(reply.Devices), nil
+	return self.deviceNames.reading(func() ([]*SidecarDevice, error) {
+		reply := &sidecarControlDevicesListReply{}
+		if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
+			return nil, err
+		}
+		return sidecarDevicesOfControl(reply.Devices), nil
+	})
 }
 
 // A daemon's devices, those it named.
@@ -1815,6 +1547,7 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			Ephemeral:        device.Ephemeral,
 			CanApprove:       device.CanApprove,
 			State:            device.State,
+			RevokeReason:     device.RevokeReason,
 			AdmittedMillis:   device.AdmittedAtMs,
 			LastChangeMillis: device.LastChangeMs,
 		})

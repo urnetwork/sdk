@@ -253,7 +253,7 @@ func TestSidecarApprovalsViewOutcomes(t *testing.T) {
 		// the person can try again
 		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomePresence}, outcomeId: SidecarApprovalsOutcomePresence, stays: true},
 		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeNotHere}, outcomeId: SidecarApprovalsOutcomeNotHere, stays: true},
-		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, text: "why"}, outcomeId: SidecarApprovalsOutcomeRefused, stays: true},
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, support: "why"}, outcomeId: SidecarApprovalsOutcomeRefused, stays: true},
 		// a lost answer is not asked again
 		{err: errors.New("the answer was lost"), outcomeId: SidecarApprovalsOutcomeUnknown},
 	} {
@@ -264,7 +264,8 @@ func TestSidecarApprovalsViewOutcomes(t *testing.T) {
 				page.Decide(page.settled().Detail.Version, "deny")
 				snapshot := page.settled()
 				connect.AssertEqual(t, snapshot.OutcomeId, test.outcomeId)
-				connect.AssertEqual(t, snapshot.OutcomeText, test.answer.text)
+				connect.AssertEqual(t, snapshot.OutcomeText, "")
+				connect.AssertEqual(t, snapshot.OutcomeSupportText, test.answer.support)
 				connect.AssertEqual(t, snapshot.Detail != nil, test.stays)
 				connect.AssertEqual(t, snapshot.DecidingId, "")
 				connect.AssertEqual(t, len(page.source.decided), 1)
@@ -307,6 +308,40 @@ func TestSidecarApprovalsViewCalendarEvents(t *testing.T) {
 		page.Decide(page.settled().Detail.Version, "approve")
 		page.settled()
 		connect.AssertEqual(t, page.source.selected[1] == nil, true)
+	})
+}
+
+// A name that a waiting device gave itself may come after its number was
+// compared: it is shown, and what was compared stays so. A number that changed
+// closes the item.
+func TestSidecarApprovalsViewShowsANameThatCameLater(t *testing.T) {
+	card := testApprovalCard("a", 0, 1, 0)
+	card.detail.KindId = SidecarApprovalKindAdmission
+	card.detail.SafetyNumber = "12345 67890"
+	testApprovalsShown(t, []*sidecarApprovalCard{card}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		page.SetCompared(page.settled().Detail.Version, true)
+		compared := page.settled().Detail
+		connect.AssertEqual(t, compared.Compared, true)
+		connect.AssertEqual(t, compared.ClaimedDeviceName, "")
+
+		named := *card
+		named.detail.ClaimedDeviceName = "Studio Mac"
+		page.source.say(func() { page.source.cards = []*sidecarApprovalCard{&named} })
+		detail := page.settled().Detail
+		if detail == nil {
+			t.Fatal("the item closed")
+		}
+		connect.AssertEqual(t, detail.ClaimedDeviceName, "Studio Mac")
+		connect.AssertEqual(t, detail.Compared, true)
+		connect.AssertEqual(t, detail.Version, compared.Version)
+
+		other := named
+		other.detail.SafetyNumber = "67890 12345"
+		page.source.say(func() { page.source.cards = []*sidecarApprovalCard{&other} })
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Detail == nil, true)
+		connect.AssertEqual(t, snapshot.ClosedId, SidecarApprovalsClosedChanged)
 	})
 }
 

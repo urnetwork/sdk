@@ -65,6 +65,9 @@ type sidecarLocalOptions struct {
 	searchNow func() time.Time
 	// When a reopen has found the previous owner and is about to wait, if set.
 	stateDirWaiting func()
+	// The storage engines a phone's class holds its island with. Nil: the build's, which only a phone's links
+	// (sidecar_storage_engines.go), so a test on another system names them here.
+	storageEngines func(settings *sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines
 }
 
 // The factory of name: a test's in place of the registry's.
@@ -96,10 +99,15 @@ type Sidecar struct {
 	presenceSigner SidecarPresenceSigner
 	// the app's, which says who is signed in; nil on the remote backend
 	networkSpace *NetworkSpace
-	events       *sidecarEventDispatch
+	// A remote Sidecar's sign-in, whose networkSpace is nil (signedInMember).
+	memberOf func() sidecar.Id
+	events   *sidecarEventDispatch
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
+	// An app's host: calls each for every storage that other people left on this device, and says whether one more couldn't
+	// be read (SidecarAppHost.LeftStorage). Set before anything else has this Sidecar; nil without such a host.
+	leftByOthers func(ctx context.Context, each func(byteCount int64, lastUsedAtMillis int64)) (partial bool, err error)
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class
@@ -169,6 +177,8 @@ type Sidecar struct {
 	approvals         *SidecarApprovals
 	approvalsSettings *sidecarApprovalsSettings
 	approvalsBackend  sidecarApprovalsBackend
+	// nil for a Sidecar that no constructor made
+	deviceNames *sidecarDeviceNameStore
 	// the search wrapper (sidecar_search.go), made at the first GetSearch; its tunables, nil for the defaults; a test's
 	// backend in place of this Sidecar's own, nil otherwise; and the host's search state (sidecar_search_host.go), which
 	// SetForeground and RunBackgroundSync report to, nil on the remote backend
@@ -189,6 +199,9 @@ type Sidecar struct {
 	listeners     *SidecarListeners
 	autoApprovals *SidecarAutoApprovals
 	redactions    *SidecarRedactions
+
+	// the tunings this app runs itself (sidecar_tuning_here.go), made with the first page that shows them
+	tunings *sidecarTuningHere
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses    *SidecarRemoteHarnesses
@@ -218,6 +231,8 @@ type Sidecar struct {
 	connectHost          SidecarConnectHost
 	localInferenceHost   SidecarLocalInferenceHost
 	safetyClassifierHost SidecarSafetyClassifierHost
+	// what opens a sign-in's page in a desktop app (sidecar_page_opener.go); nil until set
+	pageOpener SidecarPageOpener
 }
 
 // A Sidecar on the local backend: the instance under settings' StateDir, the app's keyStore wrapping U, networkSpace's
@@ -274,6 +289,7 @@ func newSidecarLocal(
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
+	applySidecarStorageEngines(hostClass, coreSettings, options.storageEngines)
 
 	closeDone := make(chan struct{})
 	var stateDirOwner *sidecarStateDirOwner
@@ -332,6 +348,7 @@ func newSidecarLocal(
 	if signer, ok := presenceSigner.(sidecarBoundSigner); ok {
 		signer.bind(cancelCtx, local)
 	}
+	installSidecarMacFolders(local, hostClass)
 	searchHost.core = local
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
@@ -372,6 +389,8 @@ func newSidecarLocal(
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
 	}
+	self.deviceNames = newSidecarDeviceNameStore(self)
+	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	ready := false
 	defer func() {
@@ -473,6 +492,7 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	// exported components use only sockets, mail or forwarding.
 	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
+		hostSidecarMacSchedules(local, self.hostClass)
 	}
 	names := func() []string {
 		self.stateLock.Lock()
@@ -647,6 +667,7 @@ func (self *Sidecar) Close() {
 		var storage *SidecarStorage
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
+		var tunings *sidecarTuningHere
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -665,6 +686,7 @@ func (self *Sidecar) Close() {
 			storage = self.storage
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
+			tunings = self.tunings
 			return false
 		}()
 		if alreadyClosed {
@@ -729,9 +751,13 @@ func (self *Sidecar) Close() {
 			close(self.closeDone)
 			return
 		}
+		// a tuning stops before what it runs on, so it says that the app ended it
+		tunings.cancel()
 		local.Close()
 		go func() {
 			defer self.finishClose()
+			// what a tuning paid for is written down while the core still can
+			tunings.close()
 			// the instance outlives the run loop, which seals its last writes through it
 			local.CloseAndWait(context.Background())
 			self.cancel()
@@ -777,6 +803,8 @@ type sidecarComputeArgs struct {
 	ctx     context.Context
 	local   *sidecar.Sidecar
 	remote  sidecarBackend
+	// The app's presence key for an act this device signs, nil for none.
+	presence sidecar.SidecarPresenceCheck
 	// The most recent app-wide report, when a new local Harness joins after that report.
 	foreground *bool
 	// The local app's events context retires Work before core teardown.
@@ -788,7 +816,7 @@ type sidecarComputeArgs struct {
 // This Sidecar's args, read under stateLock.
 func (self *Sidecar) computeArgs() *sidecarComputeArgs {
 	local, remote := self.backends()
-	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog}
+	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog, presence: sidecarPresenceCheckOf(self.presenceSigner)}
 }
 
 // What a compute wrapper implements, in its area's file, to end what it holds at the Sidecar's Close.

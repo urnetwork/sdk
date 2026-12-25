@@ -90,6 +90,10 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 		return view
 	}
 	view.State = "waiting"
+	// a browser that only reads for its person starts nothing
+	if self.memberDevice && !self.ephemeral {
+		view.NetworkStart = string(self.local.NetworkStart())
+	}
 	if identity := self.local.Identity(); identity != nil {
 		view.SidecarId = identity.SidecarId.String()
 		if number, err := self.local.SafetyNumber(); err == nil {

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The instructions as a test says them, counting what is asked. Safe for concurrent use.
@@ -165,6 +167,15 @@ func TestSidecarAgentInstructionsKeepTheDraft(t *testing.T) {
 		if snapshot = screen.wrote(`vault "mine" "more"`); snapshot.FailedReason != SidecarAgentInstructionsOffline || snapshot.Instructions.Draft != "more" ||
 			snapshot.Read.State != SidecarReadContent || snapshot.Read.Stale != SidecarStaleOffline {
 			t.Fatalf("offline it is %q %+v", snapshot.FailedReason, *snapshot.Read)
+		}
+		for err, reason := range map[error]string{errSidecarPresenceNoSigner: SidecarSaveNoKey, context.Canceled: SidecarSaveNotConfirmed} {
+			screen.source.set(func(source *testAgentInstructionsSource) {
+				source.writeErr, source.readErr = fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, err), nil
+			})
+			screen.Save(snapshot.Instructions.Revision)
+			if snapshot = screen.wrote(`vault "mine" "more"`); snapshot.FailedReason != reason || snapshot.Instructions.Draft != "more" {
+				t.Fatalf("without the key it is %q %+v", snapshot.FailedReason, *snapshot.Instructions)
+			}
 		}
 		screen.DiscardDraft()
 		if snapshot = screen.wrote(); snapshot.Instructions.HasDraft || snapshot.Instructions.Draft != "mine" || snapshot.FailedReason != "" {

@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // There is a disclosure for each service that shows what it was given, a handful. More are not asked for.
@@ -53,11 +55,24 @@ const (
 	SidecarRunPurposePlanLimit = "plan_limit"
 	// a paid model after that. Each option has its price
 	SidecarRunPurposePaidModel = "paid_model"
+	// the person's own provider key that Model is on can't be used, for Code and Reason: it reached a limit, or it
+	// doesn't work any more. "retry" goes on once the limit is raised or the key is replaced, on ProviderKey's page
+	SidecarRunPurposeProviderKey = "provider_key"
 	// the plan of a run that shows it first, and how it is to change
 	SidecarRunPurposePlanReview = "plan_review"
 	SidecarRunPurposePlanSteer  = "plan_steer"
 	// what the run made did not pass its review, which Review holds (T70)
 	SidecarRunPurposeDeliveryReview = "delivery_review"
+)
+
+// Why a provider key stopped a run (SidecarRunRequest.ProviderKeyStop).
+const (
+	// the monthly limit that the person set on it is used up
+	SidecarRunKeyStopLimit = "limit"
+	// its limit or its credit at the provider is
+	SidecarRunKeyStopProviderLimit = "provider_limit"
+	// the provider refused it
+	SidecarRunKeyStopRefused = "refused"
 )
 
 // What an option of a request with a purpose does (SidecarRunRequestOption.Choice).
@@ -81,7 +96,8 @@ const (
 	SidecarRunChoiceSendAnyway = "send_anyway"
 )
 
-// Why an answer was not taken (SidecarRunRequest.FailedReason).
+// Why an answer was not taken (SidecarRunRequest.FailedReason), beside SidecarSaveNoKey and
+// SidecarSaveNotConfirmed.
 const (
 	SidecarRunRequestFailed  = "failed"
 	SidecarRunRequestOffline = "offline"
@@ -91,13 +107,16 @@ const (
 
 // One option of a select.
 type SidecarRunRequestOption struct {
-	// what Choose takes, and the words to show where Choice is ""
+	// what Choose takes. Never shown: see Label
 	Option string `json:"option"`
+	// the words to show where Choice is ""
+	Label string `json:"label"`
 	// a SidecarRunChoice* value
 	Choice string `json:"choice"`
-	// of a paid model, for a million tokens of each kind. HasPrice says there is one, a price of nothing included
+	// of a paid model with its shown name, for a million tokens of each kind. HasPrice says there is one, a price of nothing included
 	HasPrice                     bool   `json:"has_price"`
 	Model                        string `json:"model"`
+	ModelName                    string `json:"model_name"`
 	InputNanoUsdPerMillion       int64  `json:"input_nano_usd_per_million"`
 	CachedInputNanoUsdPerMillion int64  `json:"cached_input_nano_usd_per_million"`
 	OutputNanoUsdPerMillion      int64  `json:"output_nano_usd_per_million"`
@@ -132,12 +151,23 @@ type SidecarRunRequest struct {
 
 	// of a purpose, those it has: the model and the provider, why a call failed, and who can add credit where the
 	// person cannot
-	Model    string `json:"model"`
-	Provider string `json:"provider"`
-	Code     string `json:"code"`
-	Reason   string `json:"reason"`
-	Buyer    string `json:"buyer"`
-	// the plan at its limit, and when that ends, 0 where the company did not say
+	Model     string `json:"model"`
+	ModelName string `json:"model_name"`
+	Provider  string `json:"provider"`
+	Code      string `json:"code"`
+	Reason    string `json:"reason"`
+	Buyer     string `json:"buyer"`
+	// the failed call may have been charged, and trying again may cost a second time: say so beside the answers
+	MaybeCharged bool `json:"maybe_charged"`
+	// the provider key that Model is on, as SidecarProviderKeysViewController's OpenKey takes it
+	ProviderKey string `json:"provider_key"`
+	// whose key it is, as a name: the company's, or the person's own for an address
+	ProviderKeyName string `json:"provider_key_name"`
+	// why it can't be used, "" for no question of a key
+	ProviderKeyStop string `json:"provider_key_stop"`
+	// what the key's provider said: its words, shown as such and never kept
+	ProviderText string `json:"provider_text"`
+	// the plan at its limit, and when that ends, 0 where the company did not say. A key's limit ends then too
 	Plan        string `json:"plan"`
 	ResetMillis int64  `json:"reset_millis"`
 	// the person can say to always wait for this plan, and whether they do
@@ -214,13 +244,37 @@ type sidecarRunRequestAsked struct {
 	code         string
 	reason       string
 	buyer        string
+	maybeCharged bool
+	providerKey  string
 	plan         string
 	resetMillis  int64
 	planRevision int64
 	review       *SidecarDeliveryReview
+	// exported, since a printed value hides a provider's words in no other field
+	ProviderText sidecar.ProviderWords
 
 	disclosureId      string
 	disclosureVersion int64
+}
+
+func (self *sidecarRunRequestAsked) providerKeyName() string {
+	if self.providerKey == "" {
+		return ""
+	}
+	return sidecarModelProviderNameOf(self.providerKey)
+}
+
+func (self *sidecarRunRequestAsked) providerKeyStop() string {
+	switch {
+	case self.purpose != SidecarRunPurposeProviderKey:
+		return ""
+	case self.code != string(sidecar.InferErrorKeyLimit):
+		return SidecarRunKeyStopRefused
+	case self.reason == sidecar.InferKeyLimitReasonProvider:
+		return SidecarRunKeyStopProviderLimit
+	default:
+		return SidecarRunKeyStopLimit
+	}
 }
 
 // The person's answer: exactly one of the four.
@@ -426,10 +480,13 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		Placeholder:  request.placeholder,
 		Text:         entry.text,
 		Model:        request.model,
+		ModelName:    sidecarModelShownName(nil, request.model),
 		Provider:     request.provider,
 		Code:         request.code,
 		Reason:       request.reason,
 		Buyer:        request.buyer,
+		MaybeCharged: request.maybeCharged,
+		ProviderText: sidecarShownText(request.ProviderText.Shown()),
 		Plan:         request.plan,
 		ResetMillis:  request.resetMillis,
 		PlanRevision: request.planRevision,
@@ -439,6 +496,8 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		Sending:      entry.sending,
 		FailedReason: entry.failedReason,
 	}
+	shown.ProviderKey, shown.ProviderKeyName, shown.ProviderKeyStop = request.providerKey, sidecarShownText(request.providerKeyName()), request.providerKeyStop()
+
 	shown.Options.addAll(request.options...)
 	switch request.kind {
 	case SidecarRunRequestConnect:
@@ -630,6 +689,9 @@ func (self *SidecarRunRequestsViewController) send(key string, write func(ctx co
 				entry.disclosureRead = sidecarRead{}
 			case sidecarIsOffline(err):
 				entry.failedReason = SidecarRunRequestOffline
+			case sidecarSaveKeyReason(err) != "":
+				// a disclosure accepted here, which nothing was saved of
+				entry.failedReason = sidecarSaveKeyReason(err)
 			default:
 				entry.failedReason = SidecarRunRequestFailed
 			}

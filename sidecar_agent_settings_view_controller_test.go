@@ -258,7 +258,7 @@ func TestSidecarAgentSettingsSaveAChoiceAsItIsMade(t *testing.T) {
 		time.Sleep(time.Millisecond)
 		// shown at once, before it is kept
 		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, []any{snapshot.WhenBusy, snapshot.Hedge, snapshot.UndoSetting, len(source.written())}, []any{"queue", "off", SidecarAgentSettingHedge, 0})
+		connect.AssertEqual(t, []any{snapshot.WhenBusy, snapshot.Hedge, snapshot.UndoSetting, snapshot.IsSaving, len(source.written())}, []any{"queue", "off", SidecarAgentSettingHedge, true, 0})
 		time.Sleep(3 * time.Second)
 		// each on what was before it, with the other choice kept
 		connect.AssertEqual(t, source.written(), []string{"vault {auto auto} {auto queue}", "vault {auto queue} {off queue}"})
@@ -280,6 +280,16 @@ func TestSidecarAgentSettingsSaveAChoiceAsItIsMade(t *testing.T) {
 		connect.AssertEqual(t, vc.GetSnapshot().UndoSetting, "")
 		vc.Undo()
 
+		// one that took longer than that to save can still be put back once it is
+		source.update(func() { source.writeDelay = 30 * time.Second })
+		vc.SetDefaultMinutes(100)
+		time.Sleep(31 * time.Second)
+		connect.AssertEqual(t, []any{vc.GetSnapshot().IsSaving, vc.GetSnapshot().UndoSetting}, []any{false, SidecarAgentSettingDeadline})
+		source.update(func() { source.writeDelay = time.Second })
+		vc.Undo()
+		sidecarViewSettle()
+		connect.AssertEqual(t, []any{vc.GetSnapshot().DefaultMinutes, vc.GetSnapshot().UndoSetting}, []any{int64(90), ""})
+
 		// what is no choice, or is the one that stands, is not sent
 		for _, minutes := range []int64{0, -1, 90, sidecarAgentDeadlineMinutesMax + 1} {
 			vc.SetDefaultMinutes(minutes)
@@ -292,13 +302,13 @@ func TestSidecarAgentSettingsSaveAChoiceAsItIsMade(t *testing.T) {
 		vc.SetDigest(true, 0, 0, 60)
 		vc.SetDigest(false, 3, 4, 5)
 		sidecarViewSettle()
-		connect.AssertEqual(t, len(source.written()), 5)
+		connect.AssertEqual(t, len(source.written()), 7)
 
 		vc.SetDigest(true, 6, 23, 59)
 		sidecarViewSettle()
 		vc.SetDigest(false, 6, 23, 59)
 		sidecarViewSettle()
-		connect.AssertEqual(t, source.written()[5:], []string{"digest {true 6 23 59}", "digest {false 0 0 0}"})
+		connect.AssertEqual(t, source.written()[7:], []string{"digest {true 6 23 59}", "digest {false 0 0 0}"})
 	})
 }
 
@@ -359,6 +369,22 @@ func TestSidecarAgentSettingsRefuseWhatMoved(t *testing.T) {
 		sidecarViewSettle()
 		snapshot = vc.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.DigestOn, snapshot.ErrorSetting, snapshot.ErrorId}, []any{false, SidecarAgentSettingDigest, SidecarAgentErrorOffline})
+	})
+}
+
+// A default that the browser's key didn't confirm goes back, and there is nothing to put back.
+func TestSidecarAgentSettingsWithoutTheKey(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAgentSettingsSource()
+		vc, _ := openTestAgentSettings(ownerCtx, t, source)
+		for err, reason := range map[error]string{errSidecarPresenceNoSigner: SidecarSaveNoKey, context.Canceled: SidecarSaveNotConfirmed} {
+			source.update(func() { source.writeErr = fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, err) })
+			vc.SetDefaultMinutes(120)
+			sidecarViewSettle()
+			snapshot := vc.GetSnapshot()
+			connect.AssertEqual(t, []any{snapshot.DefaultMinutes, snapshot.ErrorSetting, snapshot.ErrorId, snapshot.UndoSetting},
+				[]any{int64(60), SidecarAgentSettingDeadline, reason, ""})
+		}
 	})
 }
 

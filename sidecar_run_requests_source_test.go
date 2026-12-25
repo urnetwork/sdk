@@ -3,8 +3,11 @@
 package sdk
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -19,7 +22,7 @@ func TestSidecarRunRequestOfTheCore(t *testing.T) {
 	}
 	asked := sidecarRunRequestAskedOf(request)
 	if asked == nil || asked.kind != SidecarRunRequestSelect || asked.purpose != SidecarRunPurposePlanLimit || asked.plan != "claude-max" ||
-		asked.resetMillis != 1000 || asked.message != "Pick one" || len(asked.options) != 3 || asked.options[0].Choice != SidecarRunChoiceWaitForReset ||
+		asked.resetMillis != 1000 || asked.message != `Pick\u{202E} one` || len(asked.options) != 3 || asked.options[0].Choice != SidecarRunChoiceWaitForReset ||
 		asked.options[1].Choice != SidecarRunChoiceLocalModel || asked.options[2].Choice != SidecarRunChoicePaidModel || asked.options[2].HasPrice {
 		t.Fatalf("it is %+v", asked)
 	}
@@ -32,29 +35,115 @@ func TestSidecarRunRequestOfTheCore(t *testing.T) {
 	}
 }
 
+// A stopped key is told by the page it is changed on, and what its provider said is the screen's alone.
+func TestSidecarRunRequestOfAProviderKey(t *testing.T) {
+	request := &sidecar.HarnessUiRequest{
+		Id: "1", Method: sidecar.HarnessUiSelect, Title: "Provider key", Message: "It reached a limit",
+		Options: []string{sidecar.HarnessFailureRetry, sidecar.HarnessFailureLocal, sidecar.PlanLimitPaid},
+		Purpose: sidecar.HarnessUiPurposeProviderKey,
+		Facts: &sidecar.HarnessUiFacts{
+			Model: "workkey-maker-model", Code: sidecar.InferErrorKeyLimit, Reason: sidecar.InferKeyLimitReasonProvider, ResetAtMs: 7, ProviderText: testProviderKeyWords,
+		},
+	}
+	asked := sidecarRunRequestAskedOf(request)
+	if asked == nil || strings.Contains(fmt.Sprintf("%v %+v", *asked, *asked), testProviderKeyWords) {
+		t.Fatalf("it is %+v", asked)
+	}
+	shown := (&sidecarRunRequestsState{}).shown(&sidecarRunRequestEntry{request: asked})
+	connect.AssertEqual(t, []any{shown.Purpose, shown.Untrusted, shown.ProviderKey, shown.ProviderText, shown.Code, shown.Reason, shown.ResetMillis},
+		[]any{SidecarRunPurposeProviderKey, false, "workkey", testProviderKeyWords, "key_limit", "provider", int64(7)})
+	choices := []string{}
+	for _, option := range shown.Options.getAll() {
+		choices = append(choices, option.Choice)
+	}
+	connect.AssertEqual(t, choices, []string{SidecarRunChoiceRetry, SidecarRunChoiceLocalModel, SidecarRunChoicePaidModel})
+	connect.AssertEqual(t, []string{shown.ProviderKeyName, shown.ProviderKeyStop}, []string{"work", SidecarRunKeyStopProviderLimit})
+	for _, test := range []struct {
+		code   sidecar.InferErrorCode
+		reason string
+		model  string
+		want   []string
+	}{
+		{sidecar.InferErrorKeyLimit, sidecar.InferKeyLimitReasonLimit, "anthropickey-model", []string{"Anthropic", SidecarRunKeyStopLimit}},
+		{sidecar.InferErrorKeyRefused, "", "anthropickey-model", []string{"Anthropic", SidecarRunKeyStopRefused}},
+	} {
+		request.Facts.Code, request.Facts.Reason, request.Facts.Model = test.code, test.reason, test.model
+		asked := sidecarRunRequestAskedOf(request)
+		connect.AssertEqual(t, []string{asked.providerKeyName(), asked.providerKeyStop()}, test.want)
+	}
+
+	// a model on no key leads to no page, and another question says nothing of a provider
+	request.Facts.Model = "claude"
+	connect.AssertEqual(t, sidecarRunRequestAskedOf(request).providerKey, "")
+	request.Facts.Model, request.Purpose = "workkey-maker-model", sidecar.HarnessUiPurposeModelFailure
+	asked = sidecarRunRequestAskedOf(request)
+	connect.AssertEqual(t, []any{asked.providerKey, asked.providerKeyName(), asked.providerKeyStop(), asked.ProviderText.Shown()}, []any{"", "", "", ""})
+}
+
+// A failed call that may have been charged says so on the harness's own questions, and on nobody else's.
+func TestSidecarRunRequestSaysWhatMayHaveBeenCharged(t *testing.T) {
+	for purpose, says := range map[sidecar.HarnessUiPurpose]bool{
+		sidecar.HarnessUiPurposeModelFailure: true, sidecar.HarnessUiPurposeProviderKey: true, "": false, "another": false,
+	} {
+		for _, charged := range []bool{true, false} {
+			asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
+				Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{sidecar.HarnessFailureRetry}, Purpose: purpose,
+				Message: "It went away. " + sidecar.HarnessUiMaybeChargedText,
+				Facts:   &sidecar.HarnessUiFacts{Model: "claude", Code: sidecar.InferErrorCapacity, MaybeCharged: charged},
+			})
+			shown := (&sidecarRunRequestsState{}).shown(&sidecarRunRequestEntry{request: asked})
+			connect.AssertEqual(t, shown.MaybeCharged, charged && says)
+			// the field says it, so the message doesn't say it a second time in English
+			connect.AssertEqual(t, strings.Contains(shown.Message, sidecar.HarnessUiMaybeChargedText), !shown.MaybeCharged)
+			connect.AssertEqual(t, strings.HasPrefix(shown.Message, "It went away."), true)
+		}
+	}
+}
+
 func TestSidecarRunRequestPricesAreTheOptions(t *testing.T) {
 	asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
 		Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{"a", "b"}, Purpose: sidecar.HarnessUiPurposePaidModel,
 		Facts: &sidecar.HarnessUiFacts{Prices: []sidecar.HarnessUiPrice{
-			{Option: "b", Model: "engy-b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3},
+			{Option: "b", Model: "chutes-qwen3.8-27b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3},
 			{Option: "c", Model: "engy-c", InputNanoUsdPerMillion: 9},
 		}},
 	})
-	want := SidecarRunRequestOption{Option: "b", HasPrice: true, Model: "engy-b", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3}
+	want := SidecarRunRequestOption{Option: "b", Label: "b", HasPrice: true, Model: "chutes-qwen3.8-27b", ModelName: "Qwen3.8 27B", InputNanoUsdPerMillion: 1, CachedInputNanoUsdPerMillion: 2, OutputNanoUsdPerMillion: 3}
 	if asked == nil || len(asked.options) != 2 || asked.options[0].HasPrice || *asked.options[1] != want {
 		t.Fatalf("it is %+v", asked)
 	}
 }
 
-// A request that a view would show as something else than it answers is not one to answer.
+// T22 and every request of a tool: its words have what a screen would not show written out and what a language spells
+// with kept. An answer is sent as it was offered, whatever is shown for it.
+func TestSidecarRunRequestWordsAreSafe(t *testing.T) {
+	const persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+	asked := sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{
+		Id: "1", Method: sidecar.HarnessUiDisclosure, Title: "Read\u200b this\n" + persian, Message: "One\ntwo\u202e " + persian,
+	})
+	if asked == nil || asked.title != `Read\u{200B} this `+persian || asked.message != "One\ntwo\\u{202E} "+persian {
+		t.Fatalf("a disclosure is %+v", asked)
+	}
+	options := []string{"yes\u202e", "yes", "yes\nno", persian}
+	asked = sidecarRunRequestAskedOf(&sidecar.HarnessUiRequest{Id: "1", Method: sidecar.HarnessUiSelect, Options: options})
+	if asked == nil || len(asked.options) != len(options) {
+		t.Fatalf("the options are %+v", asked)
+	}
+	for i, label := range []string{`yes\u{202E}`, "yes", `yes\u{000A}no`, persian} {
+		if option := asked.options[i]; option.Label != label || option.Option != options[i] {
+			t.Errorf("%+q is shown as %+q and sent as %+q", options[i], option.Label, option.Option)
+		}
+	}
+}
+
+// A request that a view could not show is not one to answer.
 func TestSidecarRunRequestThatNoViewCanAnswer(t *testing.T) {
 	for name, request := range map[string]*sidecar.HarnessUiRequest{
-		"none":             nil,
-		"no id":            {Method: sidecar.HarnessUiConfirm},
-		"another kind":     {Id: "1", Method: "draw"},
-		"a turned option":  {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{"yes\u202e"}},
-		"an empty option":  {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{""}},
-		"a two-line label": {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{"yes\nno"}},
+		"none":            nil,
+		"no id":           {Method: sidecar.HarnessUiConfirm},
+		"another kind":    {Id: "1", Method: "draw"},
+		"an empty option": {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{""}},
+		"a blank option":  {Id: "1", Method: sidecar.HarnessUiSelect, Options: []string{" \n"}},
 	} {
 		if asked := sidecarRunRequestAskedOf(request); asked != nil {
 			t.Fatalf("%s is %+v", name, *asked)

@@ -294,6 +294,37 @@ func (self *FileEditorViewController) Show(words, agent string, exact bool) {
 	}
 }
 
+// Opens a file at one of its lines, from 1, from a place that names both: an
+// error of a build. It opens only when the path names one file that has no draft;
+// otherwise the card is shown as it is now, for the person to choose, and what
+// they choose opens at that line.
+func (self *FileEditorViewController) ShowLine(path string, agent string, line int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.ready() || self.editor.Revision != nil || path == "" {
+		return
+	}
+	target := fileViewSelect(path, agent, true)
+	self.editor = fileViewEditor{fileViewState: fileViewState{Selection: &target}, textRevision: self.editor.textRevision, line: line}
+	data, _ := json.Marshal(target)
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		raw, err := source.Card(string(data))
+		cards := newFileViewCards([]byte(raw))
+		if err != nil || cards == nil {
+			return fileViewFailed(FileEditorActFind, err)
+		}
+		if cards.cards.Len() == 1 {
+			if card := cards.cards.Get(0); card.Key == target.Path && card.DraftIds.Len() == 0 {
+				return fileViewOpen(source, target, "")
+			}
+		}
+		return func(editor *fileViewEditor) {
+			editor.Cards = json.RawMessage(raw)
+			editor.cards = cards
+		}
+	}})
+}
+
 // Opens the person's draft of a file, from a place that names both. It opens only
 // when the path still names one file with that one draft; otherwise the card is
 // shown as it is now, for the person to choose.
@@ -441,8 +472,12 @@ func fileViewOpen(source fileViewAccess, target fileViewSelection, old string) f
 		_ = source.Leave(old)
 	}
 	return func(editor *fileViewEditor) {
+		cursor := editor.Cursor
+		if 0 < editor.line {
+			cursor = fileCursor(file.Text[:fileLineStart(file.Text, editor.line)])
+		}
 		*editor = fileViewEditor{
-			fileViewState: fileViewState{Selection: &target, Revision: file, Cursor: editor.Cursor, Waiter: file.Waiter, Dirty: file.State == "draft" || file.State == "waiting"},
+			fileViewState: fileViewState{Selection: &target, Revision: file, Cursor: cursor, Waiter: file.Waiter, Dirty: file.State == "draft" || file.State == "waiting"},
 			textRevision:  editor.textRevision,
 		}
 		editor.reset(file.Text)

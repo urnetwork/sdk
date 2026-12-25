@@ -2,35 +2,100 @@
 
 package sdk
 
-// sidecar_other_devices_view_source_js.go -- sdk.wasm links no core: the page's
-// own host reads the devices and signs.
+// sidecar_other_devices_view_source_js.go -- Other devices in ur.io's page
+// Worker, on the core beside it.
 
 import (
 	"context"
+	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
-// Opens Other devices.
-func (self *Sidecar) OpenOtherDevicesViewController(api *Api) *SidecarOtherDevicesViewController {
-	return newSidecarOtherDevicesViewController(self.ctx, nil, sidecarOtherDevicesNoSource{}, defaultSidecarViewSettings(), defaultSidecarListSettings())
+type sidecarOtherDevicesPageSettings struct {
+	// one read of the devices, or one plan
+	ReadTimeout time.Duration
+	// a revocation, with the person's passkey and the posts
+	RevokeTimeout time.Duration
 }
 
-type sidecarOtherDevicesNoSource struct{}
-
-func (self sidecarOtherDevicesNoSource) follow(ctx context.Context, changed func()) {
+func defaultSidecarOtherDevicesPageSettings() *sidecarOtherDevicesPageSettings {
+	return &sidecarOtherDevicesPageSettings{
+		ReadTimeout:   10 * time.Second,
+		RevokeTimeout: 2 * time.Minute,
+	}
 }
 
-func (self sidecarOtherDevicesNoSource) devices(ctx context.Context) ([]*SidecarDevice, error) {
-	return nil, errSidecarViewUnavailable
+type sidecarOtherDevicesPageSource struct {
+	owner *Sidecar
+	// the person's own passkey, for as long as the page shows this
+	check    sidecar.SidecarPresenceCheck
+	settings *sidecarOtherDevicesPageSettings
 }
 
-func (self sidecarOtherDevicesNoSource) preview(ctx context.Context, device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
-	return nil
+// Opens Other devices for the member that the page's Worker is enrolled as, with the
+// check that a revocation takes. The Worker ends the controller with the enrollment.
+func (self *Sidecar) OpenOtherDevicesViewController(check sidecar.SidecarPresenceCheck) *SidecarOtherDevicesViewController {
+	return newSidecarOtherDevicesViewController(
+		self.ctx,
+		nil,
+		&sidecarOtherDevicesPageSource{owner: self, check: check, settings: defaultSidecarOtherDevicesPageSettings()},
+		defaultSidecarViewSettings(),
+		defaultSidecarListSettings(),
+	)
 }
 
-func (self sidecarOtherDevicesNoSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) *SidecarResult {
-	return nil
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesPageSource) follow(ctx context.Context, changed func()) {
+	context.AfterFunc(ctx, self.owner.AddEventListener(sidecarOtherDevicesHears(changed)).Close)
 }
 
-func (self sidecarOtherDevicesNoSource) hasPresence() bool {
-	return false
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesPageSource) devices(ctx context.Context) ([]*SidecarDevice, error) {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return nil, errSidecarViewUnavailable
+	}
+	memberDevices, err := core.Devices()
+	if err != nil {
+		return nil, err
+	}
+	return sidecarDevicesOf(memberDevices), nil
+}
+
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesPageSource) preview(ctx context.Context, device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return sidecarRevokeRefusalOf(errSidecarApprovalsUnavailable)
+	}
+	ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
+	defer cancel()
+	heldAt := time.Time{}
+	if ask.heldAtMillis != 0 {
+		heldAt = time.UnixMilli(ask.heldAtMillis)
+	}
+	plan, err := core.PreviewDeviceRevoke(ctx, sidecar.Id(device.SidecarId.id), ask.reason, heldAt, uint64(ask.sinceN))
+	if err != nil {
+		return sidecarRevokeRefusalOf(err)
+	}
+	return sidecarRevokePlanOf(plan)
+}
+
+// See sidecarOtherDevicesViewSource. The controller asks only once the person
+// has confirmed the plan on the page.
+func (self *sidecarOtherDevicesPageSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) *SidecarResult {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable)
+	}
+	ctx, cancel := context.WithTimeout(ctx, self.settings.RevokeTimeout)
+	defer cancel()
+	revocation, err := core.RevokeDevicePlan(ctx, sidecar.Id(plan.PlanId.id), keyIds, sidecar.SidecarActConfirmed, self.check)
+	return sidecarRevokeResultOf(ctx, sidecarRevokeOutcomeOf(revocation), err)
+}
+
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesPageSource) hasPresence() bool {
+	return self.owner.pagePresenceHeld()
 }

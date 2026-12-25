@@ -1,14 +1,13 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
-// sidecar_left_open_source.go -- what is left open, from the threads of this device's harness or of its daemon
-// (SidecarThreads).
+// sidecar_left_open_source.go -- what is left open, from the core's review of the member's threads.
+// sidecar_left_open_source_opened.go and sidecar_left_open_source_page.go reach it.
 
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -17,81 +16,84 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// The harness that has the threads. An error of a read says where the reads stand.
+type sidecarLeftOpenThreads interface {
+	// calls changed, on any goroutine, once at first and whenever the review is another one: nil for one that could not
+	// be read
+	watch(changed func(review *sidecar.ThreadReview)) Sub
+	review(ctx context.Context) (*sidecar.ThreadReview, error)
+	// as sidecarLeftOpenSource has it
+	keptCount(ctx context.Context) (int, error)
+	watchNoneHeld(told func(none bool)) Sub
+	// the member's devices' names by their ids, those that can be read
+	deviceNames(ctx context.Context) map[string]string
+	// the names of the agents that are open here by their ids
+	agentNames(ctx context.Context) map[string]string
+	acknowledge(ctx context.Context, notice string) error
+	preview(ctx context.Context, choice *sidecar.ThreadChoice) (*sidecar.ThreadPreview, error)
+	// as the person: they confirmed it on the screen. errSidecarLeftOpenChanged and errSidecarLeftOpenUnsure as
+	// sidecarLeftOpenSource has them
+	apply(ctx context.Context, choice *sidecar.ThreadChoice, digest string) error
+}
+
 // See sidecarLeftOpenSource.
 type sidecarLeftOpenThreadsSource struct {
-	owner *Sidecar
+	threads sidecarLeftOpenThreads
 
 	stateLock sync.Mutex
 	// the review the threads told of last, until it is taken: a change is not read twice
-	told string
+	told *sidecar.ThreadReview
 }
 
 // What is left open for the member signed in to api. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenLeftOpenViewController(api *Api) *SidecarLeftOpenViewController {
-	return newSidecarLeftOpenViewController(self.ctx, &sidecarLeftOpenThreadsSource{owner: self}, newSidecarViewMember(self, api), defaultSidecarLeftOpenSettings())
+	return newSidecarLeftOpenViewController(self.ctx, &sidecarLeftOpenThreadsSource{threads: newSidecarLeftOpenThreads(self)},
+		newSidecarViewMember(self, api), defaultSidecarLeftOpenSettings())
 }
 
-type sidecarLeftOpenHears struct {
-	source  *sidecarLeftOpenThreadsSource
-	changed func()
-}
-
-// See SidecarThreadsListener. An empty review is one that could not be read: the next read says why.
-func (self *sidecarLeftOpenHears) OnChange(reviewJson string) {
-	self.source.tell(reviewJson)
-	self.changed()
-}
-
-func (self *sidecarLeftOpenThreadsSource) tell(reviewJson string) {
+func (self *sidecarLeftOpenThreadsSource) tell(review *sidecar.ThreadReview) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.told = reviewJson
+	self.told = review
 }
 
-func (self *sidecarLeftOpenThreadsSource) takeTold() string {
+func (self *sidecarLeftOpenThreadsSource) takeTold() *sidecar.ThreadReview {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	told := self.told
-	self.told = ""
+	self.told = nil
 	return told
 }
 
-// See sidecarLeftOpenSource.
+// See sidecarLeftOpenSource. After a review that could not be read, the next read says why.
 func (self *sidecarLeftOpenThreadsSource) watch(changed func()) Sub {
 	self.takeTold()
-	threads := self.owner.Threads()
-	if threads == nil {
-		// there is nothing to wait for: the read says so
+	return self.threads.watch(func(review *sidecar.ThreadReview) {
+		self.tell(review)
 		changed()
-		return newSub(func() {})
-	}
-	return threads.AddListener(&sidecarLeftOpenHears{source: self, changed: changed})
+	})
 }
 
 // See sidecarLeftOpenSource.
 func (self *sidecarLeftOpenThreadsSource) read(ctx context.Context) (*sidecarLeftOpenAnswer, error) {
-	reviewJson := self.takeTold()
-	if reviewJson == "" {
-		threads := self.owner.Threads()
-		if threads == nil {
-			return nil, &sidecarReadError{state: SidecarReadUnavailable}
-		}
+	review := self.takeTold()
+	if review == nil {
 		var err error
-		if reviewJson, err = threads.List(); err != nil {
+		if review, err = self.threads.review(ctx); err != nil {
 			return nil, sidecarLeftOpenReadError(err)
 		}
 	}
-	review := &sidecar.ThreadReview{}
-	if err := json.Unmarshal([]byte(reviewJson), review); err != nil {
-		return nil, err
-	}
-	names := &sidecarLeftOpenNames{devices: sidecarDeviceNames(ctx, self.owner), agents: map[string]string{}}
-	if harness := self.owner.botHarness(); harness != nil {
-		for _, agent := range harness.agentStates() {
-			names.agents[agent.Agent] = sidecarSessionLine(agent.Name)
-		}
-	}
-	return sidecarLeftOpenAnswerOf(review, names), nil
+	return sidecarLeftOpenAnswerOf(review, &sidecarLeftOpenNames{devices: self.threads.deviceNames(ctx), agents: self.threads.agentNames(ctx)}), nil
+}
+
+// See sidecarLeftOpenSource.
+func (self *sidecarLeftOpenThreadsSource) keptCount(ctx context.Context) (int, error) {
+	return self.threads.keptCount(ctx)
+}
+
+// See sidecarLeftOpenSource.
+func (self *sidecarLeftOpenThreadsSource) watchNoneHeld(told func(none bool)) Sub {
+	return self.threads.watchNoneHeld(told)
 }
 
 func sidecarLeftOpenReadError(err error) error {
@@ -179,6 +181,7 @@ func sidecarLeftOpenItemOf(entry *sidecar.ThreadReviewRow, names *sidecarLeftOpe
 			Amber:              entry.Amber,
 			ClosedMillis:       entry.ClosedMillis,
 			ClosedBy:           entry.Evidence,
+			DropUnconfirmed:    entry.Unconfirmed,
 			RestoreUntilMillis: entry.RestoreUntilMillis,
 			Repository:         sidecarSessionLine(entry.Repository),
 			Branch:             sidecarSessionLine(entry.Branch),
@@ -232,9 +235,14 @@ func sidecarLeftOpenItemOf(entry *sidecar.ThreadReviewRow, names *sidecarLeftOpe
 	}
 	row.CanRestore = row.State == SidecarLeftOpenStateDropped && 0 < row.RestoreUntilMillis
 	if item.isOpen() {
-		// a pull request is decided on its host
-		row.CanFinish = row.What != "pull_request"
-		row.CanDrop = entry.Question == nil
+		switch row.What {
+		case "pull_request", "change", "parked_call", "job_result", "later_list", "checkpoint":
+			// decided on its host, with jj, or by its own request, or kept in its run's record
+		default:
+			row.CanFinish = true
+		}
+		// the core drops no child's branch
+		row.CanDrop = entry.Question == nil && row.What != "child_branch"
 		row.CanRecommend = row.Kind == SidecarLeftOpenQuestion && (entry.Default != "" || entry.Question != nil && !slices.ContainsFunc(entry.Question.Questions, func(question sidecar.HarnessQuestion) bool {
 			return question.Recommended == nil || *question.Recommended < 0 || len(question.Options) <= *question.Recommended
 		}))
@@ -244,14 +252,10 @@ func sidecarLeftOpenItemOf(entry *sidecar.ThreadReviewRow, names *sidecarLeftOpe
 
 // See sidecarLeftOpenSource.
 func (self *sidecarLeftOpenThreadsSource) acknowledge(ctx context.Context, notice string) error {
-	threads := self.owner.Threads()
-	if threads == nil {
-		return errSidecarThreadsUnavailable
-	}
-	return threads.Acknowledge(notice)
+	return self.threads.acknowledge(ctx, notice)
 }
 
-func sidecarLeftOpenChoiceJson(choice *sidecarLeftOpenChoice) (string, error) {
+func sidecarLeftOpenChoiceOf(choice *sidecarLeftOpenChoice) *sidecar.ThreadChoice {
 	request := &sidecar.ThreadChoice{
 		Verb:        choice.verb,
 		Id:          choice.itemKey,
@@ -272,30 +276,16 @@ func sidecarLeftOpenChoiceJson(choice *sidecarLeftOpenChoice) (string, error) {
 		}
 		request.Answers = append(request.Answers, given)
 	}
-	encoded, err := json.Marshal(request)
-	return string(encoded), err
+	return request
 }
 
 // See sidecarLeftOpenSource.
 func (self *sidecarLeftOpenThreadsSource) preview(ctx context.Context, choice *sidecarLeftOpenChoice) (*sidecarLeftOpenPreview, error) {
-	threads := self.owner.Threads()
-	if threads == nil {
-		return nil, &sidecarReadError{state: SidecarReadUnavailable}
-	}
-	choiceJson, err := sidecarLeftOpenChoiceJson(choice)
-	if err != nil {
-		return nil, err
-	}
-	previewJson, err := threads.Preview(choiceJson)
+	preview, err := self.threads.preview(ctx, sidecarLeftOpenChoiceOf(choice))
 	if err != nil {
 		return nil, sidecarLeftOpenReadError(err)
 	}
-	preview := &sidecar.ThreadPreview{}
-	if err := json.Unmarshal([]byte(previewJson), preview); err != nil {
-		return nil, err
-	}
-	names := &sidecarLeftOpenNames{devices: sidecarDeviceNames(ctx, self.owner)}
-	return sidecarLeftOpenPreviewOf(preview, names)
+	return sidecarLeftOpenPreviewOf(preview, &sidecarLeftOpenNames{devices: self.threads.deviceNames(ctx)})
 }
 
 // The preview cannot be shown whole by this build, so it cannot be confirmed here.
@@ -501,33 +491,10 @@ func (self *sidecarLeftOpenEffects) addAnswers(question *sidecar.HarnessQuestion
 
 // See sidecarLeftOpenSource.
 func (self *sidecarLeftOpenThreadsSource) apply(ctx context.Context, choice *sidecarLeftOpenChoice, digest string) error {
-	threads := self.owner.Threads()
-	if threads == nil {
-		return errSidecarThreadsUnavailable
-	}
-	choiceJson, err := sidecarLeftOpenChoiceJson(choice)
-	if err != nil {
-		return err
-	}
-	switch choice.verb {
-	case SidecarLeftOpenFinish:
-		err = threads.Finish(choiceJson, digest)
-	case SidecarLeftOpenDrop:
-		err = threads.Drop(choiceJson, digest)
-	case SidecarLeftOpenRestore:
-		err = threads.Restore(choiceJson, digest)
-	default:
-		return errSidecarThreadsRequest
-	}
-	var refusal *sidecarControlError
-	switch {
-	case err == nil || errors.As(err, &refusal) || errors.Is(err, errSidecarRemoteNotSent):
-		return err
-	case errors.Is(err, sidecar.ErrThreadReviewChanged), errors.Is(err, sidecar.ErrThreadNotFound), errors.Is(err, sidecar.ErrHarnessQuestionAnswer):
-		return errSidecarLeftOpenChanged
-	case threads.local != nil || errors.Is(err, errSidecarThreadsRequest) || errors.Is(err, errSidecarThreadsUnavailable):
-		// the core here answers what it did
-		return err
-	}
-	return errors.Join(errSidecarLeftOpenUnsure, err)
+	return self.threads.apply(ctx, sidecarLeftOpenChoiceOf(choice), digest)
+}
+
+// Whether the core said that what the person saw is another one now.
+func sidecarLeftOpenIsChanged(err error) bool {
+	return errors.Is(err, sidecar.ErrThreadReviewChanged) || errors.Is(err, sidecar.ErrThreadNotFound) || errors.Is(err, sidecar.ErrHarnessQuestionAnswer)
 }

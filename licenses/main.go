@@ -448,8 +448,8 @@ func collectGo() ([]*entry, error) {
 			if slices.Contains(extra.SkipGoModules, path) {
 				continue
 			}
-			// the sdk's own build modules (cgo, js) are the sdk
-			if strings.HasPrefix(path, "github.com/urnetwork/sdk/") {
+			// the sdk's own build modules (cgo, js) are the sdk, and the sidecar's own (smtpproof) are the sidecar, under its license
+			if strings.HasPrefix(path, "github.com/urnetwork/sdk/") || strings.HasPrefix(path, sidecarModuleName+"/") {
 				continue
 			}
 			// the first build that links a module gives its version and

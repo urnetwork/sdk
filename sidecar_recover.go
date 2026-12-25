@@ -21,9 +21,12 @@ const (
 )
 
 const (
-	SidecarCodeRecoveryLocalOnly       = "RECOVERY_LOCAL_ONLY"
-	SidecarCodeRecoveryWords           = "RECOVERY_CODE_WORDS"
-	SidecarCodeRecoveryChecksum        = "RECOVERY_CODE_CHECKSUM"
+	// Not answered any more: ur daemon does each of these for its app.
+	SidecarCodeRecoveryLocalOnly = "RECOVERY_LOCAL_ONLY"
+	SidecarCodeRecoveryWords     = "RECOVERY_CODE_WORDS"
+	SidecarCodeRecoveryChecksum  = "RECOVERY_CODE_CHECKSUM"
+	// Five wrong codes or passes in ten minutes: none is tried until the oldest is ten minutes old, not the right one either.
+	SidecarCodeRecoveryTooMany         = "RECOVERY_TOO_MANY"
 	SidecarCodeRecoveryCodeNotCurrent  = "RECOVERY_CODE_NOT_CURRENT"
 	SidecarCodeRecoveryOtherAttempt    = "RECOVERY_OTHER_ATTEMPT"
 	SidecarCodeRecoveryAlreadyAdmitted = "RECOVERY_ALREADY_ADMITTED"
@@ -35,7 +38,7 @@ const (
 
 const sidecarRecoveryCallTimeout = 30 * time.Second
 
-// SidecarRecoveryResult describes one local recovery call, never the code or
+// SidecarRecoveryResult describes one recovery call, never the code or
 // the key it derives. Admitted means the admission landed but its recovery
 // anchor has not passed. Only Anchored reports an established anchor.
 type SidecarRecoveryResult struct {
@@ -44,7 +47,9 @@ type SidecarRecoveryResult struct {
 	Ok bool `json:"ok"`
 	// Phase is one of SidecarRecoveryPhase* or empty for a preflight refusal.
 	Phase string `json:"phase,omitempty"`
-	// Code is a fixed SidecarCodeRecovery* outcome, not server or parser text.
+	// Code is a fixed SidecarCodeRecovery* outcome, SidecarErrorOtherMember or
+	// SidecarErrorUnsupported, not server or parser text, or a SidecarVault* or
+	// SidecarStorage* value while nothing could be begun for that.
 	Code string `json:"code,omitempty"`
 
 	MemberId             *Id    `json:"member_id,omitempty"`
@@ -59,12 +64,15 @@ type SidecarRecoveryResult struct {
 // nil, including on refusal. No raw error text crosses this binding.
 type SidecarRecoveryResultCallback connect.ApiCallback[*SidecarRecoveryResult]
 
-// RecoverWithCode is this native app's attended Recover submission. The local
+// RecoverWithCode is this native app's attended Recover submission. The
 // profile must already have signed in and enrolled its own child. Call only
 // when the person submits this profile's recovery form. Never bridge the input
-// to a daemon, Worker, log or saved form. The caller owns the input slice and
-// may clear it as soon as this returns. The SDK parses before starting any
-// recovery work and does not retain the words across the asynchronous call.
+// to a Worker, log or saved form. The caller owns the input slice and may clear
+// it as soon as this returns. The SDK parses before starting any recovery work
+// and does not retain the words across the asynchronous call. An app of ur
+// daemon sends them to it once, on a session of this call's own, after the
+// daemon has named the signed-in person as its sidecar's
+// (sidecar_recovery_daemon.go).
 // The person enters them again after admission because the SDK stores neither
 // the code nor its keys. A nil callback starts nothing.
 func (self *Sidecar) RecoverWithCode(words []byte, callback SidecarRecoveryResultCallback) {
@@ -76,15 +84,7 @@ func (self *Sidecar) RecoverWithCode(words []byte, callback SidecarRecoveryResul
 		return
 	}
 	local, remote, closed := self.recoveryBackends()
-	if closed || self.ctx == nil || self.ctx.Err() != nil {
-		go deliverSidecarRecoveryResult(callback, &SidecarRecoveryResult{Code: SidecarCodeRecoveryNotReady})
-		return
-	}
-	if remote {
-		go deliverSidecarRecoveryResult(callback, &SidecarRecoveryResult{Code: SidecarCodeRecoveryLocalOnly})
-		return
-	}
-	if local == nil {
+	if closed || self.ctx == nil || self.ctx.Err() != nil || local == nil && remote == nil {
 		go deliverSidecarRecoveryResult(callback, &SidecarRecoveryResult{Code: SidecarCodeRecoveryNotReady})
 		return
 	}
@@ -93,6 +93,16 @@ func (self *Sidecar) RecoverWithCode(words []byte, callback SidecarRecoveryResul
 	code, err := sidecar.ParseRecoveryCode(string(words))
 	if err != nil {
 		go deliverSidecarRecoveryResult(callback, sidecarAppRecoveryResult(nil, err))
+		return
+	}
+	if remote != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(self.ctx, sidecarRecoveryCallTimeout)
+			defer cancel()
+			deliverSidecarRecoveryResult(callback, runSidecarAppRecovery(ctx, code, func(ctx context.Context, code *sidecar.RecoveryCode) (*sidecar.SidecarRecovery, error) {
+				return sidecarRecoverOverDaemon(ctx, remote, self.signedInMember, code)
+			}))
+		}()
 		return
 	}
 	expected := local.Identity()
@@ -107,7 +117,7 @@ func (self *Sidecar) RecoverWithCode(words []byte, callback SidecarRecoveryResul
 		defer cancel()
 		result := runSidecarAppRecovery(ctx, code, func(ctx context.Context, code *sidecar.RecoveryCode) (*sidecar.SidecarRecovery, error) {
 			current, remote, closed := self.recoveryBackends()
-			if closed || current != local || remote || !sameSidecarRecoveryProfile(expected, local.Identity()) {
+			if closed || current != local || remote != nil || !sameSidecarRecoveryProfile(expected, local.Identity()) {
 				return nil, sidecar.ErrSidecarNoIdentity
 			}
 			// The core, not this adapter, binds the signed-in member, judges
@@ -120,10 +130,10 @@ func (self *Sidecar) RecoverWithCode(words []byte, callback SidecarRecoveryResul
 
 // Close marks the handle closed before it drains listeners and cancels its
 // context. Both snapshots must see that earlier transition.
-func (self *Sidecar) recoveryBackends() (local *sidecar.Sidecar, remote, closed bool) {
+func (self *Sidecar) recoveryBackends() (local *sidecar.Sidecar, remote sidecarBackend, closed bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.local, self.remote != nil, self.closed
+	return self.local, self.remote, self.closed
 }
 
 func sameSidecarRecoveryProfile(expected, current *sidecar.SidecarIdentity) bool {
@@ -144,7 +154,14 @@ func runSidecarAppRecovery(ctx context.Context, code *sidecar.RecoveryCode, run 
 		return sidecarAppRecoveryResult(nil, err)
 	}
 	recovery, err := run(ctx, code)
-	return sidecarAppRecoveryResult(recovery, err)
+	result = sidecarAppRecoveryResult(recovery, err)
+	if recovery == nil && (result.Code == SidecarCodeRecoveryNotReady || result.Code == SidecarCodeRecoveryRetry) {
+		// nothing was begun, and it was refused for nothing of the code's
+		if reason := sidecarVaultWaitingIn(ctx, err); reason != "" {
+			result.Code = reason
+		}
+	}
+	return result
 }
 
 func deliverSidecarRecoveryResult(callback SidecarRecoveryResultCallback, result *SidecarRecoveryResult) {
@@ -197,10 +214,16 @@ func sidecarAppRecoveryCode(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, sidecar.ErrSidecarOtherMember):
+		return SidecarErrorOtherMember
+	case errors.Is(err, errSidecarRemoteNoMethod):
+		return SidecarErrorUnsupported
 	case errors.Is(err, sidecar.ErrRecoveryCodeWords):
 		return SidecarCodeRecoveryWords
 	case errors.Is(err, sidecar.ErrRecoveryCodeChecksum):
 		return SidecarCodeRecoveryChecksum
+	case errors.Is(err, sidecar.ErrSidecarPassLimited):
+		return SidecarCodeRecoveryTooMany
 	case errors.Is(err, sidecar.ErrSidecarRecoveryUnbound):
 		// No binding and another binding intentionally look alike.
 		return SidecarCodeRecoveryCodeNotCurrent
@@ -212,7 +235,7 @@ func sidecarAppRecoveryCode(err error) string {
 		errors.Is(err, sidecar.ErrSidecarRecoveryUnavailable):
 		return SidecarCodeRecoveryNotReady
 	case errors.Is(err, sidecar.ErrSidecarRecoveryRefused), errors.Is(err, sidecar.ErrSidecarActRefused),
-		errors.Is(err, sidecar.ErrSidecarActMode):
+		errors.Is(err, sidecar.ErrSidecarActMode), errors.Is(err, sidecar.ErrDaemonMethodPersonOnly):
 		return SidecarCodeRecoveryRefused
 	case errors.Is(err, sidecar.ErrSidecarRecoveryStopped):
 		return SidecarCodeRecoveryStopped

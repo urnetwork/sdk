@@ -40,11 +40,13 @@ type tunnelLocalRoutesCopy struct {
 
 // The quoted strings inside the block that `start` opens, up to the first
 // `end` after it: a Kotlin listOf, a Go or Swift string slice, a C++ string
-// table.
+// table. The expressions are built when a copy is read: the table below holds
+// these for the whole process, and what they take would count as the sdk's own
+// in the tests of its memory at start.
 func tunnelLocalRoutesQuotedBlock(start string, end string) func(string) ([]string, error) {
-	pattern := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(start) + `(.*?)` + regexp.QuoteMeta(end))
-	quoted := regexp.MustCompile(`"([^"\\]*)"`)
 	return func(source string) ([]string, error) {
+		pattern := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(start) + `(.*?)` + regexp.QuoteMeta(end))
+		quoted := regexp.MustCompile(`"([^"\\]*)"`)
 		block := pattern.FindStringSubmatch(source)
 		if block == nil {
 			return nil, errors.New("no `" + start + "` block")
@@ -60,9 +62,9 @@ func tunnelLocalRoutesQuotedBlock(start string, end string) func(string) ([]stri
 // The rows of a C++ table of host-order IPv4 prefixes, `{0x0A000000u, 8}`, as
 // prefix text.
 func tunnelLocalRoutesV4Table(start string) func(string) ([]string, error) {
-	pattern := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(start) + `(.*?)\n\};`)
-	row := regexp.MustCompile(`\{0x([0-9A-Fa-f]{8})u,\s*(\d+)\}`)
 	return func(source string) ([]string, error) {
+		pattern := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(start) + `(.*?)\n\};`)
+		row := regexp.MustCompile(`\{0x([0-9A-Fa-f]{8})u,\s*(\d+)\}`)
 		block := pattern.FindStringSubmatch(source)
 		if block == nil {
 			return nil, errors.New("no `" + start + "` table")
@@ -87,8 +89,6 @@ func tunnelLocalRoutesV4Table(start string) func(string) ([]string, error) {
 // The rows of a C++ table of IPv6 prefixes as two host-order 64-bit halves,
 // `{0xFE80'0000'0000'0000ull, 0, 10}`, as prefix text.
 func tunnelLocalRoutesV6Table(start string) func(string) ([]string, error) {
-	pattern := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(start) + `(.*?)\n\};`)
-	row := regexp.MustCompile(`\{(0x[0-9A-Fa-f']+ull|0),\s*(0x[0-9A-Fa-f']+ull|0),\s*(\d+)\}`)
 	half := func(text string) ([]byte, error) {
 		digits := strings.TrimSuffix(strings.TrimPrefix(strings.ReplaceAll(text, "'", ""), "0x"), "ull")
 		if 16 < len(digits) {
@@ -97,6 +97,8 @@ func tunnelLocalRoutesV6Table(start string) func(string) ([]string, error) {
 		return hex.DecodeString(strings.Repeat("0", 16-len(digits)) + digits)
 	}
 	return func(source string) ([]string, error) {
+		pattern := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(start) + `(.*?)\n\};`)
+		row := regexp.MustCompile(`\{(0x[0-9A-Fa-f']+ull|0),\s*(0x[0-9A-Fa-f']+ull|0),\s*(\d+)\}`)
 		block := pattern.FindStringSubmatch(source)
 		if block == nil {
 			return nil, errors.New("no `" + start + "` table")

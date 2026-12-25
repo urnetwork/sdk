@@ -95,7 +95,7 @@ func testMailApprovalDraft() *SidecarDraft {
 	draft.To.Add("to@outside.example")
 	draft.Cc.Add("copy@outside.example")
 	draft.Bcc.Add("blind@outside.example")
-	draft.InReplyTo, draft.References = "2@outside.example", NewStringList()
+	draft.InReplyTo, draft.References, draft.ReplySubject = "2@outside.example", NewStringList(), "the plan"
 	draft.References.Add("1@outside.example")
 	draft.key = newSidecarMailSendKey()
 	draft.files = []*sidecar.MailDraftFile{{Id: sidecar.NewId(), Name: "plan.pdf", Type: "application/pdf", ByteCount: 4, Sha256: []byte("hash")}}

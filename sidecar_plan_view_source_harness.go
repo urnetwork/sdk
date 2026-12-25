@@ -3,12 +3,14 @@
 package sdk
 
 // sidecar_plan_view_source_harness.go -- the plan of a run of this device's own
-// Harness: the app's, the daemon's, or the one in ur.io's page Worker.
+// Harness: the app's, the daemon's, or the one in ur.io's page Worker. A run that is
+// not in it can be one of an open thread's session (sidecar_plan_view_source_link.go).
 
 import (
 	"context"
 	"errors"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -18,10 +20,12 @@ type sidecarHarnessPlanSource struct {
 	owner   *Sidecar
 	agentId string
 	runId   string
+	// an open thread's link told the run's plan
+	linked atomic.Bool
 }
 
-// Opens the plan of a run that the bot's harness holds, for the member signed in to
-// api.
+// Opens the plan of a run that the bot's harness holds, or that an open thread has a link
+// to, for the member signed in to api.
 func (self *Sidecar) OpenRunPlanViewController(api *Api, agentId string, runId string) *SidecarPlanViewController {
 	source := &sidecarHarnessPlanSource{
 		sidecarViewMember: newSidecarViewMember(self, api),
@@ -46,16 +50,25 @@ func (self *sidecarHarnessPlanSource) work() (*SidecarHarnessWork, error) {
 	return work, err
 }
 
+// Whether the Harness here was asked and does not have the run, or there is none to ask.
+func (self *sidecarHarnessPlanSource) isNotHere(err error) bool {
+	var readError *sidecarReadError
+	return errors.As(err, &readError) && readError.state == SidecarReadUnavailable && readError.id != SidecarErrorUnsupported
+}
+
 type sidecarHarnessPlanFollower struct {
-	told func(encoded []byte)
+	told func(encoded []byte, err error)
 }
 
 func (self *sidecarHarnessPlanFollower) OnWorkState(stateJson string) {
-	self.told([]byte(stateJson))
+	self.told([]byte(stateJson), nil)
 }
 
-func (self *sidecarHarnessPlanSource) follow(told func(encoded []byte)) (Sub, error) {
+func (self *sidecarHarnessPlanSource) follow(told func(encoded []byte, err error)) (Sub, error) {
 	work, err := self.work()
+	if self.isNotHere(err) {
+		return self.followLink(told)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +79,9 @@ func (self *sidecarHarnessPlanSource) follow(told func(encoded []byte)) (Sub, er
 // read and after it: another goal can have a step of the same id.
 func (self *sidecarHarnessPlanSource) items(ctx context.Context, goalRevision int64, query []byte) ([]byte, error) {
 	work, err := self.work()
+	if self.isNotHere(err) && self.linked.Load() {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable, id: sidecarPlanItemsElsewhere}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +105,9 @@ func (self *sidecarHarnessPlanSource) hasGoal(work *SidecarHarnessWork, goalRevi
 
 func (self *sidecarHarnessPlanSource) earlierGoals(ctx context.Context, before int64) ([]byte, error) {
 	work, err := self.work()
+	if self.isNotHere(err) && self.linked.Load() {
+		return []byte(`{"goals":[]}`), nil
+	}
 	if err != nil {
 		return nil, err
 	}

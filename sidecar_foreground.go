@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -30,16 +29,6 @@ func (self *sdkSidecarLifecycleHost) TokenSource() sidecar.SidecarTokenSource {
 		return nil
 	}
 	return self.sdkSidecarHost.TokenSource()
-}
-
-// Takes the native call's grant before its worker starts. The worker uses its normal Mail call timeout.
-func sidecarMailFillAnswer[T any](mail *SidecarMail, call func(context.Context) T, callback connect.ApiCallback[T]) {
-	if backend, ok := mail.backend.(*sidecarMailCoreBackend); ok && backend.client != nil {
-		withFill := backend.client.CaptureForegroundFillRead()
-		sidecarMailAnswer(mail, func(ctx context.Context) T { return call(withFill(ctx)) }, callback)
-		return
-	}
-	sidecarMailAnswer(mail, call, callback)
 }
 
 // Reports the app's foreground. On a phone, leaving starts its picker grace and then pauses the role at an item
@@ -70,6 +59,7 @@ func (self *Sidecar) SetForeground(on bool) {
 		if self.foregroundHarness != nil {
 			self.foregroundHarness.setForeground(on, true)
 		}
+		self.openTunings().setForeground(on)
 		if !on {
 			local.SetForeground(false)
 		}

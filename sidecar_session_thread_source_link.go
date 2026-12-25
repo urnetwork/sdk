@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -51,6 +52,8 @@ func (self *Sidecar) OpenHarnessThreadViewController(api *Api, harnessId string,
 		harnessId: harnessId,
 		eventWait: settings.EventWait,
 		callerOf:  func() (*sidecarHarnessCaller, error) { return self.harnessCaller(member) },
+
+		filesElsewhere: sidecarSessionsFilesElsewhereOf(self),
 	}
 	return openSidecarLinkThread(self.ctx, source, agentId, runId, settings, defaultSidecarThreadListSettings(), member)
 }
@@ -61,6 +64,7 @@ func openSidecarLinkThread(
 ) *SidecarSessionThreadViewController {
 	controller := newSidecarSessionThreadViewController(ownerCtx, source, agentId, runId, settings, defaultSidecarViewSettings(), listSettings, member)
 	source.recordCame = controller.recordCame
+	source.opening = make(chan struct{}, 1)
 	context.AfterFunc(controller.ctx, source.close)
 	return controller
 }
@@ -78,8 +82,12 @@ type sidecarLinkThreadSource struct {
 	eventWait time.Duration
 	// what the links are opened by
 	callerOf func() (*sidecarHarnessCaller, error)
+	// whether this app reaches the files of its ur alone, nil for no
+	filesElsewhere func() bool
 	// the record has more than when a page was read from it
 	recordCame func()
+	// one opening at a time: of two at once each would open a link, and one be left
+	opening chan struct{}
 
 	stateLock sync.Mutex
 	closed    bool
@@ -93,6 +101,11 @@ type sidecarLinkThreadSource struct {
 	stopKeep func() bool
 	// reads the vault again, until the thread is hidden or what it waits for is here
 	stopWaiting context.CancelFunc
+}
+
+// See SidecarThreadSnapshot.FilesElsewhere.
+func (self *sidecarLinkThreadSource) areFilesElsewhere() bool {
+	return self.filesElsewhere != nil && strings.HasPrefix(self.harnessId, SidecarHarnessDevice+":") && self.filesElsewhere()
 }
 
 // Ends the link and forgets the session's text, for a thread that closed or whose
@@ -163,8 +176,15 @@ func (self *sidecarLinkThreadSource) open(ctx context.Context, agentId string, r
 	return start, sync.OnceFunc(self.release), nil
 }
 
-// The link that the thread has, or a new one.
+// The link that the thread has, or a new one. An opening that comes while another is
+// under way has the link of that one.
 func (self *sidecarLinkThreadSource) linkTo(ctx context.Context, caller *sidecarHarnessCaller, agentId string, runId string) (link *sidecarHarnessThreadLink, isNew bool, err error) {
+	select {
+	case self.opening <- struct{}{}:
+	case <-ctx.Done():
+		return nil, false, ctx.Err()
+	}
+	defer func() { <-self.opening }()
 	held, log := func() (*sidecarHarnessThreadLink, *sidecar.HarnessLinkLog) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -446,4 +466,39 @@ func (self *sidecarLinkThreadSource) page(ctx context.Context, request *sidecarT
 
 func (self *sidecarLinkThreadSource) part(ctx context.Context, request *sidecarThreadPartRequest) (*sidecarThreadPart, error) {
 	return self.record.part(ctx, request)
+}
+
+// By the thread's own link, and by no other view of the agent.
+func (self *sidecarLinkThreadSource) tell(mode string, text string) error {
+	link := self.openLink()
+	if link == nil {
+		return errSidecarThreadLinkLost
+	}
+	known, err := link.caller.tell(link.agentId, mode, text)
+	if !known {
+		return errSidecarHarnessAgent
+	}
+	return err
+}
+
+func (self *sidecarLinkThreadSource) respond(response *sidecar.HarnessUiResponse) error {
+	link := self.openLink()
+	if link == nil {
+		return errSidecarThreadLinkLost
+	}
+	known, err := link.caller.respond(response)
+	if !known {
+		return errSidecarHarnessRequest
+	}
+	return err
+}
+
+// The link while it has not ended.
+func (self *sidecarLinkThreadSource) openLink() *sidecarHarnessThreadLink {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed || self.link == nil || self.link.ended() != nil {
+		return nil
+	}
+	return self.link
 }

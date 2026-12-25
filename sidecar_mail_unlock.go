@@ -29,6 +29,11 @@ const (
 	// another network on this computer has, whose name nobody can read any more:
 	// SidecarMail.LostNetwork has its id, for the details
 	SidecarUnlockKeysLostOther = "UNLOCK_KEYS_LOST_OTHER"
+	// what is approved takes this computer's approval key, and that isn't there:
+	// a security key that isn't plugged in, or that can't check the person
+	SidecarUnlockNoKey = "UNLOCK_NO_KEY"
+	// that key takes no more tries until it is unlocked itself, which no wait does
+	SidecarUnlockKeyLocked = "UNLOCK_KEY_LOCKED"
 
 	// this computer cannot ask
 	SidecarUnlockNoDisplay    = "UNLOCK_NO_DISPLAY"
@@ -59,7 +64,7 @@ func SidecarUnlockKindOf(errorId string) string {
 	case SidecarUnlockDeclined, SidecarUnlockEnded, SidecarUnlockTimedOut:
 		return SidecarUnlockKindQuiet
 	case SidecarUnlockOtherAsked, SidecarUnlockStillOpen, SidecarUnlockTooMany, SidecarUnlockChanged,
-		SidecarUnlockKeysLost, SidecarUnlockKeysLostOther:
+		SidecarUnlockKeysLost, SidecarUnlockKeysLostOther, SidecarUnlockNoKey, SidecarUnlockKeyLocked:
 		return SidecarUnlockKindSay
 	case SidecarUnlockNoDisplay, SidecarUnlockNoAgent, SidecarUnlockNotSetUp, SidecarUnlockNotInstalled,
 		SidecarUnlockNeverAsks, SidecarUnlockUnsupported, SidecarUnlockFailed:

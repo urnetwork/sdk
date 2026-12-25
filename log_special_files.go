@@ -35,7 +35,6 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -99,7 +98,7 @@ func (self logSpecialFile) carriedByteCount(byteCount int64) int64 {
 // the redacted export does not mask. connect.ScrubLogIdsFunc finds the
 // addresses a mail server delivers to; this finds the rest, such as a local
 // part that ends with a dot.
-var logEmailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
+var logEmailPattern = &lazyRegexp{expression: `[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`}
 
 // Literals no masked line may carry: each network space's EnvSecret, which
 // rides as a path segment of the space's derived service urls (ServiceUrl),

@@ -30,12 +30,11 @@
 // that does not answer, a store that cannot be read. Nothing here logs a path, a name or an id (I-13).
 //
 // Incomplete: the local backend's migration acts (sidecar_storage_migrations.go) and a store indexer's removal
-// (SetStoreIndexer with neither id) answer UNAVAILABLE and STORAGE_REFUSED, and a phone holds no island of its own
-// until its host hands the core storage engines, which this sdk does not link yet (the core's StorageEngines seam). The
-// core's storage component still asks api for the limits at each generation on this sdk's hosts too (QD-1887), so an
-// app knows its tier as a daemon does: its history, restricted sessions and grace notices follow it, and on Community
-// with no store indexer its own island, which it cannot open yet, is the store in use. D-SDK-36's browser islands are
-// a note only (M13a), and the js leg has no Storage() yet.
+// (SetStoreIndexer with neither id) answer UNAVAILABLE and STORAGE_REFUSED. A phone's build links the storage engines and
+// holds its own island (sidecar_storage_engines.go). The core's storage component asks api for the limits at each
+// generation on this sdk's other hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
+// restricted sessions and grace notices follow it. D-SDK-36's browser islands are a note only (M13a), and the js leg
+// has no Storage() yet.
 
 package sdk
 
@@ -161,6 +160,8 @@ type sidecarStorageUnavailable struct {
 	Message string `json:"message,omitempty"`
 	// Its daemon did not answer.
 	offline bool
+	// what Code and Message were made of, which is in no JSON
+	cause error
 }
 
 // Whether that is the part's answer rather than a failed read: a hosted or a network store refuses to list pairings,
@@ -507,7 +508,7 @@ func sidecarStorageClashMigrations(migrations []*SidecarMigration) map[[16]byte]
 
 // err as the part's unavailable row: a refusal's code and words, else a fault's words, cut.
 func (self *SidecarStorage) unavailableOf(part string, err error) *sidecarStorageUnavailable {
-	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error()), offline: sidecarIsOffline(err)}
+	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error()), offline: sidecarIsOffline(err), cause: err}
 	var refusal *sidecarStorageRefusal
 	if errors.As(err, &refusal) {
 		row.Code, row.Message = refusal.code, self.cut(refusal.message)

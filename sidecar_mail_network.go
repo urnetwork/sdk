@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // B21 distinguishes the network's mail records from a device's receiver.
 // Opening settings can never turn on mail or assign the app as a receiver.
@@ -13,7 +13,26 @@ import (
 
 // Read and enable bind to the same selected network as the other mail calls.
 type sidecarNetworkMailBackend interface {
-	networkMail(ctx context.Context, enable bool) (string, error)
+	networkMail(ctx context.Context) (*sidecarNetworkMail, error)
+	// Turns mail on. over is the id of what another device left unfinished, where the person said to start again in its
+	// place, "" for nothing: SidecarMailErrorBegunElsewhere where there is something.
+	enableNetworkMail(ctx context.Context, over string) error
+}
+
+type sidecarNetworkMail struct {
+	// SidecarNetworkMailOn, Off or Unknown
+	state string
+	// nil for nothing
+	unfinished *sidecarDeskMailUnfinished
+}
+
+// What another device began of turning mail on and never finished.
+type sidecarDeskMailUnfinished struct {
+	id string
+	// its name, "" for not known
+	device string
+	// this device may start again in its place
+	mayReplace bool
 }
 
 // Unknown is never a prompt to create another mailbox.
@@ -27,61 +46,95 @@ func sidecarNetworkMailState(enabled, known bool) string {
 	return "unknown"
 }
 
-// The core enforces the Community storage and receiver preconditions during enable.
-func (self *sidecarMailCoreBackend) networkMail(ctx context.Context, enable bool) (string, error) {
+// See sidecarNetworkMailBackend.
+func (self *sidecarMailCoreBackend) networkMail(ctx context.Context) (*sidecarNetworkMail, error) {
 	if self.client == nil {
-		return "", sidecar.ErrMailUnbound
-	}
-	if enable {
-		result, err := self.client.Enable(ctx)
-		if err != nil {
-			return "", err
-		}
-		if result == nil || result.EnabledTime.UnixMilli() <= 0 {
-			return "", errSidecarMailReadEmpty
-		}
-		return "on", nil
+		return nil, sidecar.ErrMailUnbound
 	}
 	status, err := self.client.Status(ctx)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if status == nil {
-		return "", errSidecarMailReadEmpty
+		return nil, errSidecarMailReadEmpty
 	}
-	return sidecarNetworkMailState(status.Enabled, status.Network != nil), nil
+	mail := &sidecarNetworkMail{state: sidecarNetworkMailState(status.Enabled, status.Network != nil)}
+	if unfinished := status.Unfinished; unfinished != nil {
+		mail.unfinished = &sidecarDeskMailUnfinished{id: unfinished.RepoId.String(), device: unfinished.Device, mayReplace: unfinished.MayReplace}
+	}
+	return mail, nil
+}
+
+// The core enforces the Community storage and receiver preconditions during enable.
+func (self *sidecarMailCoreBackend) enableNetworkMail(ctx context.Context, over string) error {
+	if self.client == nil {
+		return sidecar.ErrMailUnbound
+	}
+	enable := self.client.Enable
+	if over != "" {
+		repoId, err := sidecar.ParseId(over)
+		if err != nil {
+			return sidecar.ErrMailNotUnfinished
+		}
+		enable = func(ctx context.Context) (*sidecar.MailEnabled, error) {
+			return self.client.EnableOver(ctx, repoId, sidecar.SidecarActConfirmed)
+		}
+	}
+	result, err := enable(ctx)
+	if err != nil {
+		return err
+	}
+	if result == nil || result.EnabledTime.UnixMilli() <= 0 {
+		return errSidecarMailReadEmpty
+	}
+	return nil
 }
 
 // Use the daemon's existing mail.status and mail.enable. A malformed or absent reply never confirms a change.
-func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context, enable bool) (string, error) {
-	params := &sidecarControlMailParams{Network: self.network()}
-	if enable {
-		var result *struct {
-			EnabledTimeMillis int64 `json:"enabled_time_ms"`
-		}
-		if err := self.remote.call(ctx, "mail.enable", params, true, &result); err != nil {
-			return "", sidecarMailRemoteErr(err, "enable mail through its daemon")
-		}
-		if result == nil || result.EnabledTimeMillis <= 0 {
-			return "", errSidecarMailReadEmpty
-		}
-		return "on", nil
-	}
+func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context) (*sidecarNetworkMail, error) {
 	var status *struct {
 		Enabled      *bool `json:"enabled"`
 		NetworkKnown *bool `json:"network_known"`
+		Unfinished   *struct {
+			RepoId     string `json:"repo_id"`
+			Device     string `json:"device"`
+			MayReplace bool   `json:"may_replace"`
+		} `json:"unfinished"`
 	}
+	params := &sidecarControlMailParams{Network: self.network()}
 	if err := self.remote.call(ctx, "mail.status", params, false, &status); err != nil {
-		return "", sidecarMailRemoteErr(err, "read mail status through its daemon")
+		return nil, sidecarMailRemoteErr(err, "read mail status through its daemon")
 	}
 	if status == nil || status.Enabled == nil || status.NetworkKnown == nil {
-		return "", errSidecarMailReadEmpty
+		return nil, errSidecarMailReadEmpty
 	}
-	return sidecarNetworkMailState(*status.Enabled, *status.NetworkKnown), nil
+	mail := &sidecarNetworkMail{state: sidecarNetworkMailState(*status.Enabled, *status.NetworkKnown)}
+	if unfinished := status.Unfinished; unfinished != nil && unfinished.RepoId != "" {
+		mail.unfinished = &sidecarDeskMailUnfinished{id: unfinished.RepoId, device: unfinished.Device, mayReplace: unfinished.MayReplace}
+	}
+	return mail, nil
+}
+
+// See sidecarNetworkMailBackend.
+func (self *sidecarMailRemoteBackend) enableNetworkMail(ctx context.Context, over string) error {
+	params := &struct {
+		sidecarControlMailParams
+		Over string `json:"over,omitempty"`
+	}{sidecarControlMailParams: sidecarControlMailParams{Network: self.network()}, Over: over}
+	var result *struct {
+		EnabledTimeMillis int64 `json:"enabled_time_ms"`
+	}
+	if err := self.remote.call(ctx, "mail.enable", params, true, &result); err != nil {
+		return sidecarMailRemoteErr(err, "enable mail through its daemon")
+	}
+	if result == nil || result.EnabledTimeMillis <= 0 {
+		return errSidecarMailReadEmpty
+	}
+	return nil
 }
 
 // Never infer network status from the presence of a local listener.
-func (self *SidecarMail) networkMail(enable bool, callback SidecarResultCallback) {
+func (self *SidecarMail) networkMail(callback SidecarResultCallback, ask func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error)) {
 	sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {
 		if err := self.callErr(); err != nil {
 			return sidecarMailResultOf("", err)
@@ -90,17 +143,31 @@ func (self *SidecarMail) networkMail(enable bool, callback SidecarResultCallback
 		if !ok {
 			return sidecarMailResultOf("", errSidecarMailUnavailable)
 		}
-		value, err := backend.networkMail(ctx, enable)
-		return sidecarMailResultOf(value, err)
+		return sidecarMailResultOf(ask(ctx, backend))
 	}, connect.ApiCallback[*SidecarResult](callback))
 }
 
 // Return on, off or unknown in Value. This read cannot enable mail.
 func (self *SidecarMail) GetNetworkMailState(callback SidecarResultCallback) {
-	trace(func() { self.networkMail(false, callback) })
+	trace(func() {
+		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+			mail, err := backend.networkMail(ctx)
+			if err != nil {
+				return "", err
+			}
+			return mail.state, nil
+		})
+	})
 }
 
 // Explicitly enable network mail after the owner confirms the change.
 func (self *SidecarMail) EnableNetworkMail(callback SidecarResultCallback) {
-	trace(func() { self.networkMail(true, callback) })
+	trace(func() {
+		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+			if err := backend.enableNetworkMail(ctx, ""); err != nil {
+				return "", err
+			}
+			return SidecarNetworkMailOn, nil
+		})
+	})
 }

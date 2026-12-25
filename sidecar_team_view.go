@@ -46,6 +46,12 @@ const (
 	SidecarTeamErrorUnavailable = "unavailable"
 	// denied at the server, and the signature that ends it is owed
 	SidecarTeamErrorSignatureOwed = "signature_owed"
+	// this device can let nobody into the Team, so nobody is invited from it: it
+	// waits to be let in itself, or its person's role does not have it
+	SidecarTeamErrorNotInviter = "not_inviter"
+	// this device could not keep the invite it made, so there is no link to give:
+	// invite the person again
+	SidecarTeamErrorInviteNotKept = "invite_not_kept"
 )
 
 // The route's own id for a read whose sign-in, config or enrollment moved while it
@@ -201,6 +207,7 @@ const (
 	sidecarTeamViewOauthClients = "oauth_clients"
 	sidecarTeamViewDns          = "dns"
 	sidecarTeamViewSettings     = "team_settings"
+	sidecarTeamViewJoins        = "joins"
 )
 
 // The Team as last read. Immutable once a source gave it.
@@ -402,6 +409,9 @@ type sidecarTeamOverviewSource interface {
 	// Tells the devices that wait for an approval, when it changes, until the
 	// answer closes. Nothing is told while it is not known.
 	listenWaiting(waiting func(count int64)) Sub
+	// Tells how far the check of the network's log is, nil once it is through,
+	// when it changes, until the answer closes. Nothing is told where none runs.
+	listenChecking(changed func(checking *SidecarTeamChecking)) Sub
 	// The person's networks, and whether there are more than these.
 	networks(ctx context.Context) ([]sidecarTeamMembership, bool, error)
 	// The sign-in for another of the person's networks, once.
@@ -414,6 +424,13 @@ type sidecarTeamOverviewSource interface {
 	charges(ctx context.Context, memberId string) (*sidecarTeamChargesNow, error)
 	// Has it pay or not, once, and the value that is so after.
 	setCharges(ctx context.Context, memberId string, allowed bool) (bool, error)
+	// Whether the Team's rules let its members use provider keys of their own
+	// (sidecar_team_own_keys.go).
+	ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow, error)
+	// Has them let it or not, once.
+	setOwnKeys(ctx context.Context, allowed bool) error
+	// Tells that the rules changed, until the answer closes.
+	listenOwnKeys(changed func()) Sub
 	// Deletes target. The server checks the role, the name and the membership
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error

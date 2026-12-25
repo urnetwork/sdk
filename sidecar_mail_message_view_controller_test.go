@@ -418,6 +418,7 @@ func TestMailMessageOffersOnlyWhatIsThePersons(t *testing.T) {
 			box.book.people = append(box.book.people, &sidecarDeskPerson{memberId: "02", me: true})
 		}, false, false},
 		{"no book", func(box *testMailbox) { box.bookErr = errors.New("no") }, false, false},
+		{"a source that cannot block, as ur.io's page", func(box *testMailbox) { box.book.noTools = true }, false, true},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			box := newTestMailbox(3)
@@ -505,6 +506,28 @@ func TestMailMessageUnsubscribes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A page that is behind asks the list of the message it shows, and of no other.
+func TestMailMessageUnsubscribesFromTheOneNamed(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(3)
+		box.messageOf = func(mail *sidecarDeskMail) *sidecarDeskMessage {
+			return &sidecarDeskMessage{mail: mail, listMail: true, text: "Sale", replyFrom: mail.address}
+		}
+		message := newTestMailMessage(t, ownerCtx, box)
+		defer message.Close()
+		before := message.act(message.show(2), message.Start).Id
+		shown := message.act(message.show(1)).Id
+		message.act(func() { message.UnsubscribeFrom(before) }, func() { message.UnsubscribeFrom("") })
+		if asked := testMailHeld(box, &box.unsubscribes); before == shown || len(asked) != 0 {
+			t.Errorf("with %s on the page, a press on %s asked %v", shown, before, asked)
+		}
+		message.act(func() { message.UnsubscribeFrom(shown) })
+		if asked := testMailHeld(box, &box.unsubscribes); !slices.Equal(asked, []int{testMailNumber(shown)}) {
+			t.Errorf("a press on %s asked %v", shown, asked)
+		}
+	})
 }
 
 // The sender's text is made safe to show, and only the fields a person can read

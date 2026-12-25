@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -53,7 +54,7 @@ func newTestTeamPeopleSource(personCount int) *testTeamPeopleSource {
 			}
 		},
 		gone:    map[int]bool{},
-		plan:    &sidecarTeamRemovalPlan{role: SidecarTeamRoleMember, signatureCount: 1, deviceIds: []string{"a", "b"}, repoIds: []string{"c"}},
+		plan:    &sidecarTeamRemovalPlan{planId: "shown", role: SidecarTeamRoleMember, signatureCount: 1, deviceIds: []string{"a", "b"}, repoIds: []string{"c"}},
 		outcome: &sidecarTeamRemovalOutcome{signature: SidecarTeamSignatureDone, endedDeviceCount: 2, endedKeyCount: 1},
 	}
 }
@@ -96,12 +97,15 @@ func (self *testTeamPeopleSource) planRemoval(ctx context.Context, memberId stri
 	return self.plan, self.planErr
 }
 
-func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	if err := self.held(ctx); err != nil {
 		return nil, err
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if planId != self.plan.planId {
+		return nil, fmt.Errorf("the plan %q was sent, and %q shown", planId, self.plan.planId)
+	}
 	self.removed = append(self.removed, memberId)
 	return self.outcome, self.removeErr
 }
@@ -200,6 +204,30 @@ func TestSidecarTeamPeoplePageIsChecked(t *testing.T) {
 	for _, after := range []string{first, second} {
 		if (&sidecarTeamPeoplePage{people: []sidecarTeamPerson{{memberId: first}}}).check(first, after) == nil {
 			t.Errorf("a page that begins at or before %s was taken", after)
+		}
+	}
+}
+
+// A person who waits for a seat waits for no admin: the server marks both as pending, and a
+// row says one of the two.
+func TestSidecarTeamPersonWaitsForASeat(t *testing.T) {
+	for _, test := range []struct {
+		wire           string
+		pending        bool
+		waitingForSeat bool
+	}{
+		{wire: `"role":"member"`},
+		{wire: `"role":"member","pending":true`, pending: true},
+		{wire: `"role":"member","pending":true,"waiting_for_seat":true`, waitingForSeat: true},
+	} {
+		member := &sidecarTeamServerMember{}
+		if err := json.Unmarshal([]byte(`{"member_id":"`+testTeamPersonId(7)+`",`+test.wire+`}`), member); err != nil {
+			t.Fatal(err)
+		}
+		person := sidecarTeamPersonOf(sidecarTeamMemberOf(member, nil, nil))
+		row := sidecarTeamPersonRowOf(&person)
+		if row.Key != testTeamPersonId(7) || row.Pending != test.pending || row.WaitingForSeat != test.waitingForSeat {
+			t.Errorf("%s: pending %t, waits for a seat %t", test.wire, row.Pending, row.WaitingForSeat)
 		}
 	}
 }

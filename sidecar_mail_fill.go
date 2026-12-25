@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's Android provider (AN-8, QD-1705). Each call runs inside its OS-requested foreground grant. Only the
 // in-process backend is eligible. A paired device delegates through the core's consented receiver, never the

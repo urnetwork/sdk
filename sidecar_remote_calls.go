@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -131,6 +132,33 @@ func (self *sidecarRemoteSession) open(ctx context.Context) error {
 	}
 	self.channel = channel
 	return nil
+}
+
+// A session that hands on what the daemon says before it answers.
+type sidecarNotifiedChannel interface {
+	callNotified(ctx context.Context, method string, params any, confirmed bool, result any, notified func(method string, params json.RawMessage)) error
+}
+
+// A call that a person's act in the daemon's care keeps open, with each notice before its answer. Only on a session of
+// its own, so a host with one has no such call: errSidecarRemoteNoMethod. An error of errSidecarRemoteNotSent says that
+// nothing was asked. The end of ctx closes the session, and what waits in the daemon ends with it.
+func (self *sidecarRemoteSession) callNotified(ctx context.Context, method string, params any, confirmed bool, result any, notified func(method string, params json.RawMessage)) error {
+	if _, ok := self.remote.(sidecarRemoteDialer); !ok {
+		return errSidecarRemoteNoMethod
+	}
+	if err := self.open(ctx); err != nil {
+		return errors.Join(errSidecarRemoteNotSent, err)
+	}
+	channel, ok := self.channel.(sidecarNotifiedChannel)
+	if !ok {
+		return errSidecarRemoteNoMethod
+	}
+	err := sidecarRemoteError(channel.callNotified(ctx, method, params, confirmed, result, notified))
+	if err != nil && !sidecarRemoteRefused(err) {
+		self.close()
+		return errors.Join(errSidecarRemoteOffline, err)
+	}
+	return err
 }
 
 func (self *sidecarRemoteSession) close() {

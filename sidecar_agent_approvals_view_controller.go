@@ -47,13 +47,22 @@ type SidecarAgentApproval struct {
 	Tainted bool `json:"tainted"`
 	// what is asked, as the decision signs it
 	Detail *SidecarApprovalDetail `json:"detail"`
+	// The member's other devices that can answer it, by name, the one added last first: to be named where this device
+	// may not decide it, never as one that is on now. At most three, or two and AnswerDevicesMore: or another of the
+	// person's devices. Empty where none is known, and then no device is named
+	AnswerDevices     *StringList `json:"answer_devices"`
+	AnswerDevicesMore bool        `json:"answer_devices_more"`
 	// a run's result that did not pass review, "" for none: it is read and decided on its own page
 	ReviewRunId string `json:"review_run_id"`
 	// the decision that is on its way, a SidecarDecision* value, "" for none
 	DecidingId string `json:"deciding_id"`
-	// what came of the last one, a SidecarApprovalsOutcome* value, and the core's own line for one refused
+	// what came of the last one, a SidecarApprovalsOutcome* value, whose words say it all: OutcomeText is always empty
 	OutcomeId   string `json:"outcome_id"`
 	OutcomeText string `json:"outcome_text"`
+	// one refused: the core's own line in English, for support
+	OutcomeSupportText string `json:"outcome_support_text"`
+	// see SidecarApprovalsSnapshot
+	OutcomeReasonId string `json:"outcome_reason_id"`
 	// see SidecarApprovalsSnapshot
 	OutcomePresenceId string `json:"outcome_presence_id"`
 }
@@ -104,7 +113,8 @@ func (self *sidecarAgentApprovalCard) key() string {
 // Whether both show a person the same.
 func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool {
 	return self.agentId == other.agentId && self.runId == other.runId && self.reviewRunId == other.reviewRunId &&
-		self.tainted == other.tainted && reflect.DeepEqual(&self.detail, &other.detail)
+		self.tainted == other.tainted && self.answerDevices.equal(other.answerDevices) &&
+		reflect.DeepEqual(&self.detail, &other.detail)
 }
 
 // Where the requests are. Safe for concurrent use.
@@ -119,12 +129,13 @@ type sidecarAgentApprovalsSource interface {
 
 // A request and where its decision stands. Immutable: a change is another value.
 type sidecarAgentApprovalEntry struct {
-	card        *sidecarAgentApprovalCard
-	version     int64
-	decidingId  string
-	outcomeId   string
-	outcomeText string
-	presenceId  string
+	card           *sidecarAgentApprovalCard
+	version        int64
+	decidingId     string
+	outcomeId      string
+	outcomeSupport string
+	reasonId       string
+	presenceId     string
 }
 
 type sidecarAgentApprovalsState struct {
@@ -247,23 +258,29 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 		detail.Events.Add(&shown)
 	}
 	detail.OnCount = int64(detail.Events.Len())
+	detail.Instead = nil
+	if !detail.CanApprove {
+		detail.Instead = self.card.detail.Instead.copied()
+	}
 	isFree := self.decidingId == "" && self.card.reviewRunId == ""
 	detail.CanApprove = detail.CanApprove && isFree
 	detail.CanDeny = detail.CanDeny && isFree
 	detail.CanRevoke = false
 	return &SidecarAgentApproval{
-		Key:         self.card.key(),
-		Version:     self.version,
-		AgentId:     self.card.agentId,
-		RunId:       self.card.runId,
-		Tainted:     self.card.tainted,
-		Detail:      &detail,
-		ReviewRunId: self.card.reviewRunId,
-		DecidingId:  self.decidingId,
-		OutcomeId:   self.outcomeId,
-		OutcomeText: self.outcomeText,
-
-		OutcomePresenceId: self.presenceId,
+		Key:                self.card.key(),
+		Version:            self.version,
+		AgentId:            self.card.agentId,
+		RunId:              self.card.runId,
+		Tainted:            self.card.tainted,
+		Detail:             &detail,
+		AnswerDevices:      self.card.answerDevices.list(),
+		AnswerDevicesMore:  self.card.answerDevices.more,
+		ReviewRunId:        self.card.reviewRunId,
+		DecidingId:         self.decidingId,
+		OutcomeId:          self.outcomeId,
+		OutcomeSupportText: self.outcomeSupport,
+		OutcomeReasonId:    self.reasonId,
+		OutcomePresenceId:  self.presenceId,
 	}
 }
 
@@ -298,7 +315,8 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 		self.set(key, func(entry *sidecarAgentApprovalEntry) {
 			entry.decidingId = decision
 			entry.outcomeId = SidecarApprovalsOutcomeNone
-			entry.outcomeText = ""
+			entry.outcomeSupport = ""
+			entry.reasonId = ""
 			entry.presenceId = ""
 		})
 		card := entry.card
@@ -319,7 +337,8 @@ func (self *SidecarAgentApprovalsViewController) Decide(key string, version int6
 			}
 			self.set(key, func(entry *sidecarAgentApprovalEntry) {
 				entry.outcomeId = answer.outcomeId
-				entry.outcomeText = answer.text
+				entry.outcomeSupport = answer.support
+				entry.reasonId = answer.reasonId
 				entry.presenceId = answer.presenceId
 				if answer.outcomeId != SidecarApprovalsOutcomeUnknown {
 					entry.decidingId = ""

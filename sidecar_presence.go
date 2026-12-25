@@ -37,15 +37,6 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-var (
-	// The app has no presence signer, so another device approves: an act the log covers is not signed here.
-	errSidecarPresenceNoSigner = errors.New("this app holds no presence key, so another device approves")
-	// The person refused the presence check, or the key failed: SignWithPresence answered "".
-	errSidecarPresenceRefused = errors.New("the presence check was refused")
-	// SignWithPresence answered something that is no base64 of an encoded WebAuthnEvidence naming a key.
-	errSidecarPresenceEvidence = errors.New("the presence key's answer is no WebAuthnEvidence")
-)
-
 // Why a presence check of the person's did not pass, or stands (SidecarApprovalsSnapshot.OutcomePresenceId and its like).
 // Keep these untyped so gomobile exports them on every app platform.
 const (
@@ -102,23 +93,6 @@ type sidecarActSigner interface {
 type sidecarStandingSigner interface {
 	// a SidecarPresenceKey* value, and the key it would ask for when that is SidecarPresenceKeyOk
 	standing() (statusId string, keyId []byte)
-}
-
-// An error that says why the person's check did not pass.
-type sidecarPresenceFailure interface {
-	error
-	// a SidecarPresenceKey* value
-	presenceId() string
-}
-
-// Why the check that ended in err did not pass, a SidecarPresenceKey* value; "" for an error of another kind, and where
-// the app's signer does not say.
-func sidecarPresenceIdOf(err error) string {
-	var failure sidecarPresenceFailure
-	if errors.As(err, &failure) {
-		return failure.presenceId()
-	}
-	return ""
 }
 
 // A signer that needs the core it signs for, given once as the Sidecar opens.
@@ -210,6 +184,11 @@ type sidecarControlPresenceFinishParams struct {
 // The daemon answered the first call with neither an act nor a refusal.
 var errSidecarPresenceBeginReply = errors.New("the daemon's first call of the act named no act")
 
+// What calls a daemon: the app's one session (sidecarBackend) or one of a wrapper's own (sidecarRemoteSession).
+type sidecarRemoteCaller interface {
+	call(ctx context.Context, method string, params any, confirmed bool, result any) error
+}
+
 // §5.8's two calls (the file's comment): beginMethod with beginParams, confirmed, then, once signer signed the
 // countersigned bytes the daemon answered, finishMethod with the evidence, confirmed, decoding its answer into result.
 // §5.6's refusal of the first call is answered in refusal, with nothing sent after it. A refusal of the presence check,
@@ -217,7 +196,7 @@ var errSidecarPresenceBeginReply = errors.New("the daemon's first call of the ac
 // errSidecarPresenceNoSigner, nothing signed.
 func sidecarRemotePresenceAct(
 	ctx context.Context,
-	remote sidecarBackend,
+	remote sidecarRemoteCaller,
 	network string,
 	beginMethod string,
 	beginParams any,
@@ -225,24 +204,41 @@ func sidecarRemotePresenceAct(
 	signer SidecarPresenceSigner,
 	result any,
 ) (refusal *sidecarControlDeviceRefusal, err error) {
+	finish, refusal, err := sidecarRemotePresenceBegin(ctx, remote, network, beginMethod, beginParams, signer)
+	if finish == nil {
+		return refusal, err
+	}
+	return nil, remote.call(ctx, finishMethod, finish, true, result)
+}
+
+// The first of the two calls and the signer's answer to it: what the second one sends, or nil with the refusal or the
+// error that ended the act with nothing signed.
+func sidecarRemotePresenceBegin(
+	ctx context.Context,
+	remote sidecarRemoteCaller,
+	network string,
+	beginMethod string,
+	beginParams any,
+	signer SidecarPresenceSigner,
+) (*sidecarControlPresenceFinishParams, *sidecarControlDeviceRefusal, error) {
 	begin := &sidecarControlPresenceBeginReply{}
 	if err := remote.call(ctx, beginMethod, beginParams, true, begin); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if begin.Refusal != nil {
-		return begin.Refusal, nil
+		return nil, begin.Refusal, nil
 	}
 	if begin.ActId == nil {
-		return nil, errSidecarPresenceBeginReply
+		return nil, nil, errSidecarPresenceBeginReply
 	}
 	finish := &sidecarControlPresenceFinishParams{Network: network, ActId: begin.ActId}
 	if 0 < len(begin.Countersigned) {
 		evidence, err := sidecarSignWithPresence(signer, begin.Countersigned)
 		if err != nil {
 			// the daemon signs nothing: the act it built lapses unsent
-			return nil, err
+			return nil, nil, err
 		}
 		finish.Evidence = evidence
 	}
-	return nil, remote.call(ctx, finishMethod, finish, true, result)
+	return finish, nil, nil
 }

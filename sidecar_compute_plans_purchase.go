@@ -21,9 +21,12 @@ package sdk
 //     two answers: it is on, or it is paid and being added. A read that fails
 //     afterwards changes neither.
 //   - A failure says which it was, so the next press can work.
+//   - While its page or its invoice is open, a payment is all the sheet tells of:
+//     the service may not have heard yet of one that was just made. Another choice
+//     is a press of its own (ChooseAnother), which reads first and then says that
+//     a page that was left still takes money.
 
 import (
-	"context"
 	"errors"
 	"net/url"
 	"slices"
@@ -64,94 +67,6 @@ const (
 	SidecarComputeMoneyUnknown = "unknown"
 )
 
-// Why a payment, a request or a launch did not go through (ErrorId). An app has
-// one line of words for each, and SidecarComputeErrorFailed's for one it does
-// not know.
-const (
-	SidecarComputeErrorNone = ""
-	// the price, the plan or the period is not what was shown. The sheet has the
-	// new one, and the next press takes it
-	SidecarComputeErrorOfferChanged = "offer_changed"
-	SidecarComputeErrorOffline      = "offline"
-	// the service answered with nothing usable
-	SidecarComputeErrorFailed = "failed"
-	SidecarComputeErrorBusy   = "rate_limited"
-	// the answer to a change that may have charged was lost. The plan shown is
-	// the one read after it
-	SidecarComputeErrorUnanswered = "unanswered"
-
-	SidecarComputeErrorMayNotBuy   = "may_not_buy"
-	SidecarComputeErrorSalesClosed = "sales_closed"
-	SidecarComputeErrorOtherStore  = "other_store"
-	SidecarComputeErrorCurrentPlan = "current_plan"
-	// the network may hold no more credits, or buy no more today
-	SidecarComputeErrorBalanceCap = "balance_cap"
-	SidecarComputeErrorDailyLimit = "daily_limit"
-	// a guest network, which nothing can sign back in to. It is asked to
-	// (SidecarComputePurchaseSignIn), so this is for a request alone
-	SidecarComputeErrorGuest = "guest_sign_in_required"
-	// whether the network is a guest's could not be read
-	SidecarComputeErrorGuestUnknown = "guest_unknown"
-
-	// no browser opened. The page's address is there to copy
-	SidecarComputeErrorNoBrowser = "no_browser"
-
-	// the store did not answer, or refused to open the purchase
-	SidecarComputeErrorStore = "store_failed"
-	// the store has no such plan for this account
-	SidecarComputeErrorStoreMissing = "store_missing"
-	// the store is still finishing an earlier purchase
-	SidecarComputeErrorStorePending = "store_purchase_pending"
-	// the store's account pays for another network's plan
-	SidecarComputeErrorStoreOtherNetwork = "store_other_network"
-	// the plan in force was bought with another account of the store
-	SidecarComputeErrorStoreOtherAccount = "store_other_account"
-	// the store's account pays for two plans of this network, and one must end
-	// in the store first
-	SidecarComputeErrorStoreTwoPlans = "store_two_plans"
-
-	// after a charge: the purchase belongs to another network, which gets it
-	SidecarComputeErrorPaidOtherNetwork = "paid_other_network"
-	// after a charge: the store's proof was not accepted. Support can look it up
-	SidecarComputeErrorPaidNotAccepted = "paid_not_accepted"
-
-	// T67: the enclave's terms are not the ones chosen
-	SidecarComputeErrorTermsChanged = "terms_changed"
-)
-
-// A refusal's code as the sdk or the server names it, as the id an app has
-// words for.
-func sidecarComputeErrorIdOf(code string) string {
-	switch code {
-	case "manage_in_store", "store_tier":
-		// a daemon or a service of before the rule that a payment is taken here
-		return SidecarComputeErrorOtherStore
-	case "monthly_on":
-		return SidecarComputeErrorCurrentPlan
-	case "may_not_buy", "role_required", "credential_refused":
-		return SidecarComputeErrorMayNotBuy
-	case SidecarComputeErrorSalesClosed, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
-		SidecarComputeErrorBusy, SidecarComputeErrorGuest:
-		return code
-	}
-	return SidecarComputeErrorFailed
-}
-
-// Why a source of the plan sheets could not do what was asked. A source
-// returns it for what a sheet tells apart; any other error is a failure whose
-// request may have arrived.
-type sidecarComputeActError struct {
-	// a SidecarComputeError* value
-	id string
-	// the request was refused, or never left, so nothing was done
-	refused bool
-	// past a limit (SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit):
-	// the most that can be bought now, or how long until something can. 0 when
-	// it was not said
-	maxNanoUsd  int64
-	retryMillis int64
-}
-
 // The most dollars that can be bought now after err refused an amount past a
 // limit, and how long until something can; 0 for either that was not said.
 func sidecarComputeLimitOf(err error) (credits int64, retryMillis int64) {
@@ -164,31 +79,6 @@ func sidecarComputeLimitOf(err error) (credits int64, retryMillis int64) {
 		return max(actError.maxNanoUsd, 0) / sidecarComputeNanoUsd, max(actError.retryMillis, 0)
 	}
 	return 0, 0
-}
-
-func (self *sidecarComputeActError) Error() string {
-	return "compute: " + self.id
-}
-
-// What an error of a source tells: its id, and whether nothing was done.
-func sidecarComputeActErrorOf(err error) (id string, refused bool) {
-	var actError *sidecarComputeActError
-	if errors.As(err, &actError) {
-		return actError.id, actError.refused
-	}
-	var readError *sidecarReadError
-	if errors.As(err, &readError) {
-		switch {
-		case readError.offline:
-			return SidecarComputeErrorOffline, false
-		case readError.id != "":
-			return readError.id, false
-		}
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return SidecarComputeErrorOffline, false
-	}
-	return SidecarComputeErrorFailed, false
 }
 
 // A payment as the sheet tells it. Compared by value.
@@ -239,6 +129,19 @@ func (self *sidecarComputePurchase) holdsSheet() bool {
 	return self.running()
 }
 
+// Whether it was made, may have been, or can still be, and has not gone through.
+func (self *sidecarComputePurchase) open() bool {
+	return self.state != SidecarComputePurchaseDone && (self.waits() || self.money == SidecarComputeMoneyUnknown)
+}
+
+// The sheet that sells what it is for.
+func (self *sidecarComputePurchase) sheet() string {
+	if self.credits != 0 {
+		return SidecarComputeSheetCredits
+	}
+	return SidecarComputeSheetPlans
+}
+
 // Whether the money is known to have moved, after which nothing may say the
 // payment failed.
 func (self *sidecarComputePurchase) paid() bool {
@@ -281,7 +184,7 @@ func (self *sidecarComputePurchase) canPayAgain() bool {
 
 // A payment that the sheets went on from and that may still be heard of: one that
 // was said to be not paid, one the person paid again, and one whose page or
-// invoice was left for another choice. Never changed once set.
+// invoice was left for another choice (ChooseAnother). Never changed once set.
 type sidecarComputeEarlier struct {
 	plan      string
 	credits   int64
@@ -299,6 +202,91 @@ type sidecarComputeEarlier struct {
 // Whether its checkout page can still be paid.
 func (self *sidecarComputeEarlier) pageOpen(now time.Time) bool {
 	return self.page && (self.expiresMillis <= 0 || now.UnixMilli() < self.expiresMillis)
+}
+
+// Whether the payment is still looked for: it was made, or may have been, or its
+// page or its invoice is open. No one can tell a page that was just paid from one
+// that was not until the service says so. An invoice that ran out is not looked
+// for on the sheet, which has a new one to offer.
+func (self *sidecarComputePlansState) looksForPayment() bool {
+	if self.purchase.state == SidecarComputePurchaseInvoice {
+		return !self.expired
+	}
+	return self.purchase.waits()
+}
+
+// Whether its page or its invoice can be left for another choice (ChooseAnother).
+// Whether one that ran out was paid is read first.
+func (self *sidecarComputePlansState) canChooseAnother() bool {
+	switch self.purchase.state {
+	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice:
+		return !self.expired
+	}
+	return false
+}
+
+// Goes on to the choices from a page or an invoice that may still be paid. Called
+// in a change.
+func (self *sidecarComputePlansState) chooseAnother() {
+	sheet := self.purchase.sheet()
+	self.leavePurchase()
+	self.sheet = sheet
+	self.findLeftPage()
+}
+
+// Finds whether a page that was left can still be paid, for the sheet that opens
+// or was read. Called in a change.
+func (self *sidecarComputePlansState) findLeftPage() {
+	now := time.Now()
+	self.pageLeft = slices.ContainsFunc(self.earlier, func(earlier sidecarComputeEarlier) bool { return earlier.pageOpen(now) })
+}
+
+// Whether the open sheet sells plans or credits.
+func (self *sidecarComputePlansState) sells() bool {
+	switch self.sheet {
+	case SidecarComputeSheetPlans, SidecarComputeSheetUpgrade, SidecarComputeSheetCredits:
+		return true
+	}
+	return false
+}
+
+// Whether the open sheet tells of the payment and of nothing to choose or buy
+// beside it: while it is looked for, and once it went through. Somebody who has
+// just paid is not asked to choose again.
+func (self *sidecarComputePlansState) paymentOnly() bool {
+	return self.sells() && (self.looksForPayment() || self.purchase.state == SidecarComputePurchaseDone)
+}
+
+// Whether the plan, the amount and the method stay as they are for now.
+func (self *sidecarComputePlansState) choiceHeld() bool {
+	return self.purchase.running() || self.looksForPayment() || self.paymentOnly()
+}
+
+// Has the sheet that opens tell of the payment that is still looked for, as the
+// person chose it, whatever opened the sheet. Whether there is one. Called in a
+// change.
+func (self *sidecarComputePlansState) openPayment() bool {
+	if self.purchase.state == SidecarComputePurchaseInvoice && self.expired {
+		self.leavePurchase()
+	}
+	self.findLeftPage()
+	if !self.looksForPayment() {
+		return false
+	}
+	purchase := &self.purchase
+	self.sheet = purchase.sheet()
+	if purchase.credits != 0 {
+		if purchase.method != "" {
+			self.method = purchase.method
+		}
+		self.setCredits(purchase.credits)
+	}
+	self.chosen = purchase.plan
+	// it isn't what a refusal asked for, so closing it silences no later one
+	self.prompted = false
+	self.raiseCap = false
+	self.storage = nil
+	return true
 }
 
 // Keeps looking for the payment, when anything can still be heard of it.

@@ -14,6 +14,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -59,13 +60,29 @@ type sidecarDaemonChannel struct {
 
 // See sidecarControlChannel. The daemon's refusal crosses as a *sidecarControlError.
 func (self *sidecarDaemonChannel) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	return self.callNotified(ctx, method, params, confirmed, result, nil)
+}
+
+// See sidecarNotifiedChannel. A nil notified drops what comes before the answer.
+func (self *sidecarDaemonChannel) callNotified(ctx context.Context, method string, params any, confirmed bool, result any, notified func(method string, params json.RawMessage)) error {
 	if isSidecarQuiet(ctx) {
 		ctx = sidecar.WithDaemonQuiet(ctx)
 	}
-	err := self.client.Call(ctx, method, params, confirmed, result)
+	err := self.client.CallNotified(ctx, method, params, confirmed, result, notified)
 	var refusal *sidecar.DaemonRpcError
 	if errors.As(err, &refusal) {
-		return &sidecarControlError{Code: refusal.Code, Message: refusal.Message}
+		return newSidecarControlError(refusal)
+	}
+	return err
+}
+
+func newSidecarControlError(refusal *sidecar.DaemonRpcError) *sidecarControlError {
+	err := &sidecarControlError{Code: refusal.Code, Message: refusal.Message}
+	if refusal.Data != nil {
+		err.Reason = refusal.Data.Reason
+		if refusal.Data.HolderId != nil {
+			err.HolderId = refusal.Data.HolderId.String()
+		}
 	}
 	return err
 }

@@ -25,6 +25,7 @@ package sdk
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -202,6 +203,8 @@ type sidecarMailMessageSettings struct {
 	// own copy of a picture can be larger than what came.
 	WebPictureAtOnceCount   int
 	WebPicturesMaxByteCount int
+	// the app is a page in a browser, which has no exit
+	InBrowser bool
 	// marks a file as one that came from outside
 	MarkFile func(path string) error
 }
@@ -215,6 +218,7 @@ func defaultSidecarMailMessageSettings() *sidecarMailMessageSettings {
 
 		WebPictureAtOnceCount:   sidecar.DefaultMailSentWebSettings().AtOnceMaxCount,
 		WebPicturesMaxByteCount: 32 * 1024 * 1024,
+		InBrowser:               runtime.GOOS == "js",
 		MarkFile:                sidecar.MarkFileFromInternet,
 	}
 }
@@ -337,7 +341,7 @@ func (self *SidecarMailMessageViewController) GetSnapshotSince(version int64) *S
 	snapshot := now.snapshot(self.settings)
 	snapshot.Version = nowVersion
 	_, canLoad := self.source.(sidecarMailWebPictureSource)
-	snapshot.WebPictures = now.shownWebPictures(canLoad)
+	snapshot.WebPictures = now.shownWebPictures(canLoad, self.settings.InBrowser)
 	var heldFiles *sidecarWindow[SidecarMailFile]
 	if held != nil {
 		heldFiles = &held.files
@@ -463,11 +467,23 @@ func (self *SidecarMailMessageViewController) Change(change string) {
 // Asks the list that sent the message to stop: the person's tap, and with it
 // their confirmation.
 func (self *SidecarMailMessageViewController) Unsubscribe() {
+	self.do(self.unsubscribe)
+}
+
+// Unsubscribe for a page that may be behind: nothing where another message shows
+// than the one with id.
+func (self *SidecarMailMessageViewController) UnsubscribeFrom(id string) {
 	self.do(func() {
-		if state := self.current(); state.unsubscribeOf().CanSend {
-			self.desk.unsubscribe(state.id)
+		if self.current().id == id {
+			self.unsubscribe()
 		}
 	})
+}
+
+func (self *SidecarMailMessageViewController) unsubscribe() {
+	if state := self.current(); state.unsubscribeOf().CanSend {
+		self.desk.unsubscribe(state.id)
+	}
 }
 
 // Undo, on the notice with number.
@@ -916,7 +932,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 		CodeText:       sidecarMailCodeText(mail.code),
 		ReplyFrom:      self.message.replyFrom,
 		ReplyBlocked:   self.replyBlocked(),
-		CanBlockSender: self.receivedByMe(),
+		CanBlockSender: self.receivedByMe() && !self.book.noTools,
 	}
 	if message.Category != "" {
 		message.CategoryName = message.Category

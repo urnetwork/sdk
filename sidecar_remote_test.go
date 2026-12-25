@@ -39,6 +39,7 @@ type testRemoteDaemonRequest struct {
 	Id          json.RawMessage `json:"id"`
 	Params      json.RawMessage `json:"params"`
 	UrConfirmed bool            `json:"ur_confirmed"`
+	UrQuiet     bool            `json:"ur_quiet"`
 	// the line as it arrived
 	line []byte
 }
@@ -61,8 +62,14 @@ type testRemoteDaemon struct {
 	pairedJwts []string
 	// answers a request in place of the daemon's own, when it returns true
 	answer func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool)
+	// runs before a request's answer, with its session and without the lock: it may send notifications, and wait
+	beforeAnswer func(request testRemoteDaemonRequest, conn net.Conn)
 	// extra fields every status reply carries
 	statusExtra map[string]any
+	// the old devices of the network that a start over kept
+	keptDevices []sidecar.DaemonKeptDevice
+	// and why none of them can come back
+	takeBackState string
 	// whose sidecar its enrollment says it is, "" as an older daemon says
 	memberId string
 	// enrolled with no generation yet, as one that starts over
@@ -179,6 +186,9 @@ func (self *testRemoteDaemon) serve(conn net.Conn) {
 		if err := json.Unmarshal(line, &request); err != nil {
 			return
 		}
+		if self.beforeAnswer != nil {
+			self.beforeAnswer(request, conn)
+		}
 		result, refusal := self.handle(request)
 		response := map[string]any{"jsonrpc": "2.0", "id": request.Id}
 		if refusal != nil {
@@ -216,6 +226,9 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 				"state":      self.state,
 				"reason":     self.reason,
 				"generation": self.generation,
+				// absent from an older daemon's, null here for none
+				"kept_devices":    self.keptDevices,
+				"take_back_state": self.takeBackState,
 			}},
 		}
 		for name, value := range self.statusExtra {
@@ -223,6 +236,10 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 		}
 		return reply, nil
 	case sidecar.DaemonMethodPair:
+		if !request.UrConfirmed {
+			// a Confirm method: a caller that sends no yes of the person's pairs nothing (owner decision 1171)
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "this call needs a person's confirmation"}
+		}
 		params := &sidecar.DaemonPairParams{}
 		if json.Unmarshal(request.Params, params) != nil || params.ChildJwt == "" {
 			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "pair takes the child's token"}
@@ -1401,6 +1418,8 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodForwardingWitness: sidecar.DaemonMethodForwardingWitness,
 		sidecarControlMethodEvents:            sidecar.DaemonMethodEvents,
 		sidecarControlEventKindState:          string(sidecar.SidecarEventState),
+		sidecarControlEventKindNetworkStart:   string(sidecar.SidecarEventNetworkStart),
+		sidecarControlEventKindOnlyDevice:     string(sidecar.SidecarEventOnlyDevice),
 		sidecarRemoteStateLocked:              string(sidecar.SidecarStateLocked),
 		sidecarRemoteStateUnenrolled:          string(sidecar.SidecarStateUnenrolled),
 		sidecarRemoteStateOffline:             string(sidecar.SidecarStateOffline),
@@ -1444,7 +1463,7 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		{"witness params", &sidecarControlNetworkParams{Network: "a-network"}, &sidecar.DaemonForwardingWitnessParams{}, &sidecarControlNetworkParams{}},
 		{"events params", &sidecarControlEventsParams{After: "a-cursor", WaitMs: 20000}, &sidecar.DaemonEventsParams{}, &sidecarControlEventsParams{}},
 		{"events reply", &sidecarControlEventsReply{Events: []*sidecarControlEvent{testFullControlEvent(t)}, Cursor: "a-cursor", Gap: true}, &sidecar.DaemonEventsReply{}, &sidecarControlEventsReply{}},
-		{"witness reply", &sidecarControlForwardingWitnessReply{Pin: []byte{4}, Witnessed: true, Fork: true, SetupDue: "due"}, &sidecar.DaemonForwardingWitnessReply{}, &sidecarControlForwardingWitnessReply{}},
+		{"witness reply", &sidecarControlForwardingWitnessReply{Pin: []byte{4}, Witnessed: true, Fork: true, Refused: []byte{5}, SetupDue: "due"}, &sidecar.DaemonForwardingWitnessReply{}, &sidecarControlForwardingWitnessReply{}},
 	}
 	for _, crossing := range crossings {
 		first, err := json.Marshal(crossing.own)
@@ -1601,6 +1620,17 @@ func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.networkId = teamTestSidecarId(t, credentialTestNetworkId)
 	daemon.set("online", "", 1)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodMembersInviter:
+			inviter := teamTestInviter()
+			return &sidecarControlMembersInviterReply{GenesisSha256: inviter.GenesisSha256, PinVersion: inviter.Pin.GetVersion(),
+				PinChain: inviter.Pin.GetChain(), SidecarId: inviter.SidecarId, IdentityPublicKey: inviter.IdentityPublicKey}, nil, true
+		case sidecarControlMethodMembersInviteKeep:
+			return nil, nil, true
+		}
+		return nil, nil, false
+	}
 	daemon.start()
 	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
 	core := func() sidecarTeamCore {
@@ -1614,7 +1644,7 @@ func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
 	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 	team.SetApi(api)
 	requestCount := 0
-	actions := teamMemberTestActions()
+	actions := teamMemberTestActions(t)
 	setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
 		t.Error("the reopened team reached transport before learning its network")
 		return []byte("{}"), nil

@@ -173,7 +173,7 @@ func (self *sidecarEvsDropGate) check(repoId sidecar.Id, act sidecarEvsDropAct) 
 	}
 	state, err := self.state()
 	if err != nil || state == nil {
-		return refuse(errSidecarEvsDropNoState.Error())
+		return sidecarFixedError(refuse(errSidecarEvsDropNoState.Error()), err)
 	}
 	if decision := state.MayDrop(identity.SidecarId, repoId, self.now()); !decision.Allowed {
 		return refuse(fmt.Sprintf("only a repo admin drops history, and in an owner-bound repo only its owner's consented devices that are not read only (%s)", decision.Reason))
@@ -233,8 +233,8 @@ type SidecarDropPreview struct {
 	// The versions the drop lists, in all.
 	VersionCount int64 `json:"version_count,omitempty"`
 	// What evs's dry run reported: bytes only the listed versions name, which the drop frees; bytes a kept version
-	// shares, which stay; the listed versions' inline records, kept until a compaction; candidates in packs; and
-	// candidates too young to delete yet, which a later round deletes.
+	// shares, which stay; the listed versions' inline records, small files the drop leaves in storage, sealed and never
+	// served; candidates in packs, which stay too; and candidates too young to delete yet, which a later round deletes.
 	FreedBytes  int64 `json:"freed_bytes,omitempty"`
 	SharedBytes int64 `json:"shared_bytes,omitempty"`
 	InlineBytes int64 `json:"inline_bytes,omitempty"`

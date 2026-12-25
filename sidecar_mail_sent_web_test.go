@@ -156,7 +156,39 @@ func TestMailWebPicturesThatDoNotCome(t *testing.T) {
 	})
 }
 
-// A source that loads none, as a browser's page is, offers none.
+// A browser's page has no exit and says so at once, with nothing to tap that could not work. Paired with the device
+// that has the mail, it has them loaded there.
+func TestMailWebPicturesInABrowser(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for want, place := range map[string]*sidecarDeskPlace{
+			SidecarMailWebPicturesBrowser: {mode: sidecarDeskPlaceStore},
+			SidecarMailWebPicturesLoaded:  {mode: sidecarDeskPlacePaired, receiver: "Home Mac", receiverOnline: true},
+		} {
+			box := newTestMailbox(3)
+			box.sentOf = func(id string) (*sidecar.MailSentMessage, error) { return testMailWebMessage(1), nil }
+			box.book.place = place
+			settings := defaultSidecarMailMessageSettings()
+			if settings.InBrowser {
+				t.Error("this is no browser")
+			}
+			settings.InBrowser = true
+			message := newSidecarMailMessageViewController(ownerCtx, box, newSidecarMailDesk(ownerCtx, box, defaultSidecarMailDeskSettings()), settings)
+			message.ShowMessage(testMailId(2))
+			message.Start()
+			sidecarViewSettle()
+			first := message.GetSnapshot().WebPictures
+			message.LoadPictures()
+			sidecarViewSettle()
+			loads := len(testMailHeld(box, &box.pictureLoads))
+			if now := message.GetSnapshot().WebPictures; now != want || (first == want) != (loads == 0) {
+				t.Errorf("a %s page says %q, and then %q after %d loads", place.mode, first, now, loads)
+			}
+			message.Close()
+		}
+	})
+}
+
+// A source that loads none offers none.
 func TestMailWebPicturesNeedASourceForThem(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		box := newTestMailbox(3)

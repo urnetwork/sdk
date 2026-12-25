@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's address book (DESIGN-UI.md's Burner screens B1, B2, B6, B8, B9 and B15 to B17; DESIGN.md §15.6, §15.7,
 // §15.8, §15.9, §18.5; UI-HANDOFF.md section 5.4's sdk-mail-wiring): the view controller those screens bind, made once
@@ -310,6 +310,8 @@ type sidecarMailBookUnavailable struct {
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
+	// what Code and Message were made of, which is in no JSON
+	err error
 }
 
 // One vault entry for Entry and PutEntry, with its password and notes where the app holds the vault itself. ur daemon
@@ -496,7 +498,8 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	}
 	state := emptyState()
 	unavailable := func(part string, err error) {
-		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error()})
+		err = sidecarMailPartError(ctx, err)
+		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 
 	place, err := sidecarMailPlaceOf(ctx, backend)

@@ -55,6 +55,8 @@ type sidecarRemoteOptions struct {
 	// A tray opening selects only this network and starts its events after
 	// checking enrollment. It never falls back to the daemon's first network.
 	menuNetworkId *Id
+	// The person the app is signed in as, asked at each call that names them. Nil names nobody.
+	memberOf func() sidecar.Id
 	// Nil: the instance's control socket (sidecarDaemonControlDial).
 	dial sidecarControlDial
 	// Nil: defaultSidecarRemoteSettings.
@@ -147,7 +149,10 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		components:         map[string]sidecar.SidecarComponent{},
 		componentFactoryOf: noFactory,
 		disclosures:        disclosures,
+		memberOf:           options.memberOf,
 	}
+	self.deviceNames = newSidecarDeviceNameStore(self)
+	self.ctx = withSidecarStorageFailure(cancelCtx, nil, self.deviceNames.nameOf)
 	if options.menuNetworkId != nil {
 		backend.networkId = options.menuNetworkId
 		return self, nil
@@ -264,6 +269,9 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			Migration:       storage.Migration,
 			Paired:          storage.Paired,
 			PairingPending:  storage.PairingPending,
+			Switching:       storage.Switching,
+			SwitchingWaits:  storage.SwitchingWaits,
+			FinishingWrites: storage.FinishingWrites,
 		}
 	}
 	return core
@@ -435,6 +443,8 @@ type sidecarForwardingWitness struct {
 	Pin       *bridge.AuthPin
 	Witnessed bool
 	Fork      bool
+	// The base the daemon's sidecar refused, nil for any other fork.
+	Refused *bridge.AuthPin
 	// Why a setup is due, a sidecar.ForwardingSetupReason's text; empty when none is.
 	SetupDue string
 }
@@ -453,5 +463,9 @@ func (self *Sidecar) relayForwardingWitness(ctx context.Context) (*sidecarForwar
 	if err := proto.Unmarshal(reply.Pin, pin); err != nil {
 		return nil, errors.New("the daemon's witnessed pin does not read")
 	}
-	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, SetupDue: reply.SetupDue}, nil
+	refused, err := forwardingRefusedPin(reply.Refused)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, Refused: refused, SetupDue: reply.SetupDue}, nil
 }

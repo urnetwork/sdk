@@ -1,9 +1,10 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_model_providers_source.go -- the providers' page over the compute
-// client, in process or through the daemon (sidecar_compute_providers.go).
+// client: in process or through the daemon (sidecar_compute_providers.go), and on
+// ur.io in the page's core (sidecar_model_providers_source_page.go).
 
 import (
 	"context"
@@ -15,11 +16,19 @@ import (
 // Bound to the network the Sidecar was enrolled in when the page opened.
 type sidecarModelProvidersCoreSource struct {
 	*sidecarNetworkMember
-	compute *SidecarCompute
+	calls sidecarModelProvidersCalls
+}
+
+// What the source calls. An error is the core's or the daemon's own.
+type sidecarModelProvidersCalls interface {
+	overrunsView(ctx context.Context, cursor string) (*sidecar.ComputeOverrunsView, error)
+	answerOverrun(ctx context.Context, decision sidecar.ComputeProviderDecision) error
+	// Calls changed when what a provider charged may have changed.
+	listenProviders(changed func()) Sub
 }
 
 func newSidecarModelProvidersSource(owner *Sidecar, api *Api) sidecarModelProvidersSource {
-	return &sidecarModelProvidersCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), compute: owner.Compute()}
+	return &sidecarModelProvidersCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), calls: newSidecarModelProvidersCalls(owner)}
 }
 
 func (self *sidecarModelProvidersCoreSource) providers(ctx context.Context) (*sidecarModelProviders, error) {
@@ -39,14 +48,13 @@ func (self *sidecarModelProvidersCoreSource) overruns(ctx context.Context, curso
 }
 
 func (self *sidecarModelProvidersCoreSource) view(ctx context.Context, cursor string) (*sidecar.ComputeOverrunsView, error) {
-	word, err := self.compute.overruns(ctx, cursor)
+	view, err := self.calls.overrunsView(ctx, cursor)
 	if errors.Is(err, sidecar.ErrComputeProviderChoice) {
 		// a tagged, delegated or suspended device reads none of it
 		return nil, &sidecarReadError{state: SidecarReadNotAllowed}
 	}
-	view := &sidecar.ComputeOverrunsView{}
-	if err := sidecarComputeReadJson(word, err, view); err != nil {
-		return nil, err
+	if err != nil {
+		return nil, sidecarComputePlansReadError(err)
 	}
 	return view, nil
 }
@@ -129,18 +137,22 @@ func sidecarComputePlainNameOf(name *sidecar.ComputeDisplayName) string {
 }
 
 func (self *sidecarModelProvidersCoreSource) answer(ctx context.Context, answer sidecarModelProviderAnswer) error {
-	err := self.compute.answerOverrun(ctx, sidecar.ComputeProviderDecision{
+	err := self.calls.answerOverrun(ctx, sidecar.ComputeProviderDecision{
 		Provider: answer.provider, Answer: answer.answer, Revision: answer.revision, PolicyRevision: answer.policyRevision,
 	})
 	if errors.Is(err, sidecar.ErrComputeProviderChoice) {
 		return &sidecarComputeActError{id: SidecarModelProviderErrorChanged, refused: true}
 	}
+	// ur.io's page asks for the browser's own key before a stop or a resume, and nothing was sent without it
+	if reason := sidecarSaveKeyReason(err); reason != "" {
+		return &sidecarComputeActError{id: reason, refused: true}
+	}
 	return sidecarComputePlansActError(err, true)
 }
 
 func (self *sidecarModelProvidersCoreSource) listen(changed func(), overrun func(provider string)) Sub {
-	listening := &sidecarModelProvidersListening{source: self, changed: changed, overrun: overrun}
-	computeSub := self.compute.AddListener(listening)
+	listening := &sidecarModelProvidersListening{source: self, overrun: overrun}
+	computeSub := self.calls.listenProviders(changed)
 	eventSub := self.owner.AddEventListener(listening)
 	return newSub(func() {
 		computeSub.Close()
@@ -150,12 +162,7 @@ func (self *sidecarModelProvidersCoreSource) listen(changed func(), overrun func
 
 type sidecarModelProvidersListening struct {
 	source  *sidecarModelProvidersCoreSource
-	changed func()
 	overrun func(provider string)
-}
-
-func (self *sidecarModelProvidersListening) OnComputeChanged() {
-	self.changed()
 }
 
 func (self *sidecarModelProvidersListening) SidecarEventReceived(event *SidecarEvent) {

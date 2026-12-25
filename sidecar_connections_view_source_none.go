@@ -1,9 +1,9 @@
-//go:build !ios_extension && ((sidecar_http && !js) || (js && sidecar_page))
+//go:build !ios_extension && sidecar_http && !js
 
 package sdk
 
-// sidecar_connections_view_source_none.go -- a build whose core keeps no
-// connections: a page connects no service (DESIGN-COMPUTE.md §25.5).
+// sidecar_connections_view_source_none.go -- a build with no core of its own
+// keeps no connections.
 
 import (
 	"context"

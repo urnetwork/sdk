@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's inbox (DESIGN-UI.md's Burner screens B1, B3, B4, B12, B14 and B20; DESIGN.md §15.7, §15.9, §18.5; R-MAIL-13,
 // R-MAIL-16; UI-HANDOFF.md section 5.4's sdk-mail-read): the view controller the mail screens bind, made once per
@@ -229,7 +229,11 @@ func (self *SidecarMailInbox) read(ctx context.Context) *sidecarMailInboxState {
 	if err != nil {
 		return sidecarMailInboxStateOf(nil, err)
 	}
-	return sidecarMailInboxStateOf(backend.unread(ctx))
+	unread, err := backend.unread(ctx)
+	if err != nil {
+		err = sidecarMailPartError(ctx, err)
+	}
+	return sidecarMailInboxStateOf(unread, err)
 }
 
 // Renders the same counts and refusal details for a state read and a wake.
@@ -238,7 +242,7 @@ func sidecarMailInboxStateOf(unread *sidecar.MailInboxUnread, err error) *sideca
 		Addresses: []*sidecar.MailInboxUnreadAddress{}, Burners: []*sidecar.MailInboxUnreadBurner{},
 	}}
 	unavailable := func(err error) {
-		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error()})
+		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 	if err != nil {
 		unavailable(err)

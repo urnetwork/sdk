@@ -19,12 +19,17 @@ import (
 )
 
 // Whether two reads of an item show a person the same. The cleanup's list is
-// left out: the core keeps the one it showed, and signs no other.
+// left out: the core keeps the one it showed, and signs no other. So is what the
+// request says of its device, which nobody has checked: an approval rests on the
+// number that was compared, and a name that came later changes none of it.
 func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalItem) bool {
 	a, b := *shown, *now
 	a.Cleanup, b.Cleanup = nil, nil
 	// a delivery's proof is compared by itself (matches)
 	a.delivery, b.delivery = nil, nil
+	for _, item := range []*SidecarApprovalItem{&a, &b} {
+		item.ClaimedDeviceName, item.ClaimedMemberEmail, item.ClaimedMemberMine = "", "", false
+	}
 	return reflect.DeepEqual(&a, &b)
 }
 
@@ -43,13 +48,14 @@ func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApp
 		card.issued = nil
 		delivery = &card
 	}
-	return sidecarApprovalsResultOf(self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
+	value, err := self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
 		if !sidecarApprovalSameShown(shown, item) {
 			// what was shown waits no more
 			return errSidecarApprovalUnknown
 		}
 		return nil
-	}))
+	})
+	return sidecarApprovalsResultIn(ctx, value, err)
 }
 
 // Decides the one pending item of id that check takes; delivery is the card a
@@ -105,12 +111,12 @@ func (self *SidecarApprovals) decideItem(
 
 // The one item of id that waits now. Two of an id are never a choice.
 func (self *SidecarApprovals) pendingItem(ctx context.Context, id sidecar.Id) (*SidecarApprovalItem, error) {
-	items, err := self.backend.pending(ctx, false)
+	pending, err := self.backend.pending(ctx, false)
 	if err != nil {
 		return nil, err
 	}
 	var item *SidecarApprovalItem
-	for _, each := range items {
+	for _, each := range pending.items {
 		if each.ApprovalId != nil && sidecar.Id(each.ApprovalId.id) == id {
 			if item != nil {
 				return nil, errSidecarApprovalUnknown
