@@ -368,6 +368,9 @@ type SidecarModelPickerSnapshot struct {
 	OwnName  string `json:"own_name"`
 	// a SidecarModelLocalNone* value, "" where this device has a model of its own
 	LocalNoneId string `json:"local_none_id"`
+	// nil for a person who has a model. Where it is there, the page shows it in place
+	// of the empty list
+	NoModel *SidecarNoModel `json:"no_model"`
 	// none while a search is on
 	Recommended *SidecarModelRowList `json:"recommended"`
 	List        *SidecarListWindow   `json:"list"`
@@ -441,7 +444,7 @@ func (self *sidecarModelPickerState) snapshot(version int64, held *sidecarModelP
 	}
 	snapshot.CanConnectGoogle = self.scope.use == SidecarModelUsePersonal && self.showAll
 	snapshot.Baseline = sidecarShownText(list.picker.Baseline)
-	snapshot.LocalNoneId = string(list.picker.LocalNone)
+	snapshot.LocalNoneId, snapshot.NoModel = string(list.picker.LocalNone), list.noModel
 	snapshot.PickKey = self.pick(list.picker)
 	if entry := list.picker.Entry(snapshot.PickKey); entry != nil {
 		snapshot.PickName = sidecarModelRowName(entry)

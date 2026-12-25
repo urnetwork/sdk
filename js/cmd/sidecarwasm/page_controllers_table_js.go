@@ -195,8 +195,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"agentApprovals": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"retry":    nil,
-			"setAgent": {{"agent_id", pageControllerArgText}},
+			"retry":          nil,
+			"setAgent":       {{"agent_id", pageControllerArgText}},
+			"stopAskingAway": {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
@@ -214,6 +215,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Retry()
 					case "setAgent":
 						controller.SetAgent(args.text("agent_id"))
+					case "stopAskingAway":
+						controller.StopAskingAway(args.text("key"), args.integer("version"))
 					}
 					return nil, nil
 				},
@@ -851,6 +854,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setBurnedOpen":        {{"open", pageControllerArgBool}},
 			"setNewInboxSettings":  {{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}},
 			"setProfileName":       {{"name", pageControllerArgText}},
+			"turnOnMailRules":      nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBurnerHomeViewController(nil)
@@ -898,6 +902,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetNewInboxSettings(args.text("display_name"), args.bool("in_all_inboxes"))
 					case "setProfileName":
 						controller.SetProfileName(args.text("name"))
+					case "turnOnMailRules":
+						controller.TurnOnMailRules()
 					}
 					return nil, nil
 				},
@@ -1010,6 +1016,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"search":     {{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}},
 			"show":       {{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}},
 			"showLine":   {{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}},
+			"type":       {{"words", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenFileEditorViewController(nil)
@@ -1047,6 +1054,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Show(args.text("words"), args.text("agent"), args.bool("exact"))
 					case "showLine":
 						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
+					case "type":
+						controller.Type(args.text("words"))
 					}
 					return nil, nil
 				},
@@ -1501,11 +1510,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"burn":                 {{"label", pageControllerArgText}},
 			"closeAddressRotation": nil,
+			"closeEnd":             nil,
 			"dismissTask":          nil,
+			"endLogin":             {{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 			"hideUses":             nil,
 			"loadMoreLogins":       nil,
 			"openAddressRotation":  nil,
+			"putBack":              {{"entry_id", pageControllerArgText}},
 			"refresh":              nil,
+			"reviewEnd":            {{"entry_id", pageControllerArgText}},
 			"rotateAddress":        {{"label", pageControllerArgText}},
 			"searchLogins":         {{"query", pageControllerArgText}},
 			"setPaused":            {{"paused", pageControllerArgBool}},
@@ -1530,16 +1543,24 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Burn(args.text("label"))
 					case "closeAddressRotation":
 						controller.CloseAddressRotation()
+					case "closeEnd":
+						controller.CloseEnd()
 					case "dismissTask":
 						controller.DismissTask()
+					case "endLogin":
+						controller.EndLogin(args.text("entry_id"), args.integer("version"))
 					case "hideUses":
 						controller.HideUses()
 					case "loadMoreLogins":
 						controller.LoadMoreLogins()
 					case "openAddressRotation":
 						controller.OpenAddressRotation()
+					case "putBack":
+						controller.PutBack(args.text("entry_id"))
 					case "refresh":
 						controller.Refresh()
+					case "reviewEnd":
+						controller.ReviewEnd(args.text("entry_id"))
 					case "rotateAddress":
 						controller.RotateAddress(args.text("label"))
 					case "searchLogins":

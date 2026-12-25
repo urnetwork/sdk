@@ -66,8 +66,12 @@
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
     "left_out": {
       "cancelRemoval": "a removal is signed by a device the network approved",
+      "cancelRoleChange": "a change of a role is signed by a device the network approved",
+      "chooseRole": "a change of a role is signed by a device the network approved",
       "confirmRemoval": "a removal is signed by a device the network approved",
-      "openRemoval": "a removal is signed by a device the network approved"
+      "confirmRoleChange": "a change of a role is signed by a device the network approved",
+      "openRemoval": "a removal is signed by a device the network approved",
+      "openRoleChange": "a change of a role is signed by a device the network approved"
     }
   },
   "teamSignIn": {

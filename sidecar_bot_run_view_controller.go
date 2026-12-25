@@ -189,6 +189,9 @@ type SidecarBotRunModel struct {
 	// a SidecarBotHold* value, and the model on this device that can be used instead, "" for none
 	HoldReason string `json:"hold_reason"`
 	LocalModel string `json:"local_model"`
+	// a private model that URnetwork sells: after Stop it may still finish its answer, and the person pays for all it
+	// writes. The app says so beside Stop (bot_run_stop_charged)
+	StopCharged bool `json:"stop_charged"`
 }
 
 // What the next session starts with.
@@ -272,7 +275,10 @@ type SidecarBotRunSnapshot struct {
 	Session *SidecarBotRunSession `json:"session"`
 	// nil while it is not known
 	Model *SidecarBotRunModel `json:"model"`
-	Next  *SidecarBotRunNext  `json:"next"`
+	// for a person who has no model, and no session yet: shown where the composer
+	// would name its model, with the ways to one. Nil for everybody else
+	NoModel *SidecarNoModel    `json:"no_model"`
+	Next    *SidecarBotRunNext `json:"next"`
 
 	// the member's agents that are there, and whether one waits for the person
 	HasAgentCount bool  `json:"has_agent_count"`
@@ -356,6 +362,8 @@ type sidecarBotRunModels struct {
 	teamFloor  bool
 	teeOnly    bool
 	unreadable bool
+	// nil for a person who has a model
+	noModel *SidecarNoModel
 }
 
 func (self *sidecarBotRunModels) entry(name string) *sidecarBotRunModelEntry {
@@ -644,6 +652,7 @@ func (self *SidecarBotRunViewController) GetSnapshot() *SidecarBotRunSnapshot {
 		Read:               state.read.snapshot(),
 		Session:            state.shownSession(self.settings),
 		Model:              state.shownModel(),
+		NoModel:            state.shownNoModel(),
 		Next:               &next,
 		HasBalance:         state.balance != nil,
 		Draft:              self.heldDraft(),
@@ -788,11 +797,20 @@ func (self *sidecarBotRunState) shownModel() *SidecarBotRunModel {
 	}
 	if entry != nil {
 		shown.Seen = entry.seen
+		shown.StopCharged = entry.listed != nil && entry.listed.Kind == sidecar.InferCatalogKindTee
 	}
 	if shown.HoldReason != SidecarBotHoldNone && self.modelsCurrent {
 		shown.LocalModel = self.models.localOffer()
 	}
 	return shown
+}
+
+// A session keeps its own model, and says itself why it can't run on it.
+func (self *sidecarBotRunState) shownNoModel() *SidecarNoModel {
+	if self.session != nil || self.models == nil {
+		return nil
+	}
+	return self.models.noModel
 }
 
 func (self *sidecarBotRunState) shownCompact() *SidecarBotRunCompact {

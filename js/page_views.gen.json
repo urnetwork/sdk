@@ -150,6 +150,18 @@
             "kind": "text"
           }
         ]
+      },
+      "stopAskingAway": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
       }
     },
     "fields": [
@@ -313,6 +325,8 @@
       "approvals.outcome_reason_id",
       "approvals.outcome_presence_id",
       "approvals.outcome_unlock_id",
+      "approvals.stop_asking_id",
+      "approvals.stop_asking_error_id",
       "waiting_count",
       "decidable_count"
     ]
@@ -1934,6 +1948,15 @@
       "model.seen",
       "model.hold_reason",
       "model.local_model",
+      "model.stop_charged",
+      "no_model",
+      "no_model.why_id",
+      "no_model.ways",
+      "no_model.ways.way_id",
+      "no_model.ways.model",
+      "no_model.ways.model_name",
+      "no_model.ways.byte_count",
+      "no_model.ways.started",
       "next",
       "next.task_id",
       "next.model",
@@ -2170,6 +2193,15 @@
       "device_rows.subnet_count",
       "device_rows.lan_device_count",
       "device_rows.offers_nothing",
+      "device_rows.holds",
+      "device_rows.holds.kind_id",
+      "device_rows.holds.text",
+      "device_rows.holds_more_count",
+      "device_rows.go_apps",
+      "device_rows.go_apps_more_count",
+      "device_rows.enclave_state_id",
+      "device_rows.tier_id",
+      "device_rows.tier_off",
       "endpoints_open",
       "endpoints_device_id",
       "filter_id",
@@ -2232,6 +2264,15 @@
       "device.subnet_count",
       "device.lan_device_count",
       "device.offers_nothing",
+      "device.holds",
+      "device.holds.kind_id",
+      "device.holds.text",
+      "device.holds_more_count",
+      "device.go_apps",
+      "device.go_apps_more_count",
+      "device.enclave_state_id",
+      "device.tier_id",
+      "device.tier_off",
       "local",
       "local.device_id",
       "local.hidden",
@@ -2243,6 +2284,51 @@
       "local.ports.hidden",
       "local.ports.label",
       "local.ports.description",
+      "harnesses",
+      "harnesses.key",
+      "harnesses.version",
+      "harnesses.name",
+      "harnesses.text",
+      "harnesses.status_id",
+      "harnesses.agent_count",
+      "harnesses.tier_id",
+      "harnesses.open_id",
+      "harnesses.harness_key",
+      "harnesses.agent_id",
+      "harnesses.run_id",
+      "harnesses.attached_run_id",
+      "enclave",
+      "enclave.id",
+      "enclave.version",
+      "enclave.name",
+      "enclave.state_id",
+      "enclave.machine",
+      "enclave.seller_name",
+      "enclave.provider_id",
+      "enclave.tier_id",
+      "enclave.tier_off",
+      "enclave.holder_id",
+      "enclave.hour_nano_usd",
+      "enclave.can_stop",
+      "enclave.stop_step_id",
+      "enclave.error_id",
+      "new_enclave",
+      "new_enclave.version",
+      "new_enclave.one_tap",
+      "new_enclave.name",
+      "new_enclave.machine",
+      "new_enclave.seller_name",
+      "new_enclave.provider_id",
+      "new_enclave.tier_id",
+      "new_enclave.holder_id",
+      "new_enclave.hour_nano_usd",
+      "new_enclave.month_nano_usd",
+      "new_enclave.needs_tiers",
+      "new_enclave.state_id",
+      "new_enclave.why_form_id",
+      "new_enclave.open_form",
+      "new_enclave.made_key",
+      "new_enclave.error_id",
       "entry",
       "entry.key",
       "entry.version",
@@ -2454,6 +2540,9 @@
             "kind": "text"
           }
         ]
+      },
+      "turnOnMailRules": {
+        "params": []
       }
     },
     "fields": [
@@ -2478,6 +2567,14 @@
       "indexer",
       "indexer_ask",
       "storage_full",
+      "rules",
+      "rules.state_id",
+      "rules.is_admin",
+      "rules.can_turn_on",
+      "rules.turning_on",
+      "rules.pausing_count",
+      "rules.pausing_more",
+      "rules.error_id",
       "create",
       "create.text",
       "create.fill_number",
@@ -2654,6 +2751,7 @@
       "logins.has_code",
       "logins.has_passkey",
       "logins.can_rotate",
+      "logins.can_end",
       "logins.updated_millis",
       "logins.page_key",
       "add_login_key",
@@ -3053,6 +3151,14 @@
             "kind": "integer"
           }
         ]
+      },
+      "type": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -3071,21 +3177,58 @@
       "view.cards.preview",
       "view.cards.why",
       "view.cards.read_only",
+      "view.cards.why_kind_id",
+      "view.cards.why_from",
+      "view.cards.why_words",
+      "view.cards.why_millis",
+      "view.cards.why_message_id",
+      "view.cards.why_marks",
+      "view.cards.changed_by_id",
       "view.cards.writer",
+      "view.cards.writer_device",
       "view.cards.changed_at_millis",
+      "view.cards.changed_now",
       "view.cards.byte_count",
       "view.cards.draft_ids",
       "view.more_count",
       "view.coverage",
+      "view.deleted_cards",
+      "view.deleted_cards.key",
+      "view.deleted_cards.name",
+      "view.deleted_cards.path",
+      "view.deleted_cards.location",
+      "view.deleted_cards.preview",
+      "view.deleted_cards.why",
+      "view.deleted_cards.read_only",
+      "view.deleted_cards.why_kind_id",
+      "view.deleted_cards.why_from",
+      "view.deleted_cards.why_words",
+      "view.deleted_cards.why_millis",
+      "view.deleted_cards.why_message_id",
+      "view.deleted_cards.why_marks",
+      "view.deleted_cards.changed_by_id",
+      "view.deleted_cards.writer",
+      "view.deleted_cards.writer_device",
+      "view.deleted_cards.changed_at_millis",
+      "view.deleted_cards.changed_now",
+      "view.deleted_cards.byte_count",
+      "view.deleted_cards.draft_ids",
+      "view.deleted_count",
+      "view.reading",
       "view.file",
       "view.file.path",
       "view.file.read_only",
       "view.file.state",
+      "view.file.changed_by_id",
       "view.file.writer",
+      "view.file.writer_device",
       "view.file.changed_at_millis",
+      "view.file.changed_now",
       "view.file.edit_byte_count",
       "view.conflict",
+      "view.conflict.changed_by_id",
       "view.conflict.writer",
+      "view.conflict.writer_device",
       "view.conflict.changed_at_millis",
       "view.conflict.changes",
       "view.conflict.changes.kind",
@@ -3933,6 +4076,10 @@
       "rows.tool.search.nano_usd",
       "rows.tool.search.disclosure_id",
       "rows.tool.search.disclosure_version",
+      "rows.tool.mail",
+      "rows.tool.mail.address",
+      "rows.tool.mail.sender",
+      "rows.tool.mail.subject",
       "rows.tool.job_id",
       "rows.tool.job_reason",
       "rows.tool.job_error",
@@ -4144,6 +4291,10 @@
       "waiting.tool.search.nano_usd",
       "waiting.tool.search.disclosure_id",
       "waiting.tool.search.disclosure_version",
+      "waiting.tool.mail",
+      "waiting.tool.mail.address",
+      "waiting.tool.mail.sender",
+      "waiting.tool.mail.subject",
       "waiting.tool.job_id",
       "waiting.tool.job_reason",
       "waiting.tool.job_error",
@@ -5092,8 +5243,23 @@
       "closeAddressRotation": {
         "params": []
       },
+      "closeEnd": {
+        "params": []
+      },
       "dismissTask": {
         "params": []
+      },
+      "endLogin": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
       },
       "hideUses": {
         "params": []
@@ -5104,8 +5270,24 @@
       "openAddressRotation": {
         "params": []
       },
+      "putBack": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
+      },
       "refresh": {
         "params": []
+      },
+      "reviewEnd": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
       },
       "rotateAddress": {
         "params": [
@@ -5220,6 +5402,7 @@
       "logins.has_code",
       "logins.has_passkey",
       "logins.can_rotate",
+      "logins.can_end",
       "logins.updated_millis",
       "logins.page_key",
       "login_count",
@@ -5303,6 +5486,42 @@
       "password_rotation.task.state",
       "password_rotation.task.approval_id",
       "password_rotation.task.error_id",
+      "end",
+      "end.entry_id",
+      "end.version",
+      "end.read",
+      "end.read.state",
+      "end.read.stale",
+      "end.read.can_retry",
+      "end.read.refreshing",
+      "end.read.updated_at_millis",
+      "end.read.error_id",
+      "end.read.error_device_name",
+      "end.site",
+      "end.site_url",
+      "end.address",
+      "end.kept_for",
+      "end.list_count",
+      "end.can_end",
+      "end.unsubscribe",
+      "end.burn",
+      "end.delete",
+      "end.unsubscribe_reason_id",
+      "end.task",
+      "end.task.state",
+      "end.task.approval_id",
+      "end.task.error_id",
+      "trash",
+      "trash.key",
+      "trash.version",
+      "trash.name",
+      "trash.address",
+      "trash.ends_millis",
+      "trash.can_put_back",
+      "trash_task",
+      "trash_task.state",
+      "trash_task.approval_id",
+      "trash_task.error_id",
       "used_entry_id",
       "used_read",
       "used_read.state",
@@ -7874,6 +8093,14 @@
       "pick_name",
       "own_name",
       "local_none_id",
+      "no_model",
+      "no_model.why_id",
+      "no_model.ways",
+      "no_model.ways.way_id",
+      "no_model.ways.model",
+      "no_model.ways.model_name",
+      "no_model.ways.byte_count",
+      "no_model.ways.started",
       "recommended",
       "recommended.key",
       "recommended.version",
@@ -13042,6 +13269,10 @@
       "rows.tool.search.nano_usd",
       "rows.tool.search.disclosure_id",
       "rows.tool.search.disclosure_version",
+      "rows.tool.mail",
+      "rows.tool.mail.address",
+      "rows.tool.mail.sender",
+      "rows.tool.mail.subject",
       "rows.tool.job_id",
       "rows.tool.job_reason",
       "rows.tool.job_error",
@@ -13253,6 +13484,10 @@
       "waiting.tool.search.nano_usd",
       "waiting.tool.search.disclosure_id",
       "waiting.tool.search.disclosure_version",
+      "waiting.tool.mail",
+      "waiting.tool.mail.address",
+      "waiting.tool.mail.sender",
+      "waiting.tool.mail.subject",
       "waiting.tool.job_id",
       "waiting.tool.job_reason",
       "waiting.tool.job_error",

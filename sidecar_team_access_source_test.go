@@ -172,7 +172,17 @@ type testTeamAccessCore struct {
 	plan   *sidecarControlTeamSessionsPlanReply
 	// what a plan of edits answers
 	rulesPlan *sidecar.AclPolicyEditPlan
-	err       error
+	// what a plan of turning own roles on answers
+	rolesOnPlan *sidecar.SidecarRolesOnPlan
+	err         error
+}
+
+func (self *testTeamAccessCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	return self.rolesOnPlan, self.err
+}
+
+func (self *testTeamAccessCore) turnRolesOn(ctx context.Context, digest string) error {
+	return self.err
 }
 
 func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {

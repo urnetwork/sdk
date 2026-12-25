@@ -41,6 +41,9 @@ type SidecarTeamGroupPersonRow struct {
 	// SidecarTeamRulesMarkAdded or SidecarTeamRulesMarkRemoved where the draft does so,
 	// else ""
 	MarkId string `json:"mark_id"`
+	// SidecarTeamAddressUnconfirmed where the server's list of the Team doesn't say that
+	// the address is this person's, else ""
+	AddressId string `json:"address_id"`
 }
 
 type SidecarTeamGroupPersonRowList struct {
@@ -114,7 +117,8 @@ type SidecarTeamGroupViewController struct {
 }
 
 // The people of the group with roleKey, a role's row's Key, in the Team of the
-// person signed in to api. Close it with the screen.
+// person signed in to api. An own role's Key opens its people, also of one that is only
+// in the draft. Close it with the screen.
 func (self *Sidecar) OpenTeamGroupViewController(api *Api, roleKey string) *SidecarTeamGroupViewController {
 	source := newSidecarTeamViewSource(self, api)
 	return newSidecarTeamGroupViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api), &self.teamRulesDrafts, roleKey)
@@ -158,15 +162,10 @@ func (self *SidecarTeamGroupViewController) AddListener(listener SidecarTeamGrou
 	return self.listen(listener.TeamGroupChanged)
 }
 
-// The group in the policy, nil for none.
-func (self *SidecarTeamGroupViewController) group(state *sidecarTeamGroupState) *sidecarTeamAccessRole {
-	if state.book == nil {
-		return nil
-	}
-	if role := state.book.roles[self.key]; role != nil && role.kind == SidecarTeamAccessGroup {
-		return role
-	}
-	return nil
+// The group in the policy or in the draft, nil for none, and its key among the draft's
+// edits.
+func (self *SidecarTeamGroupViewController) group(state *sidecarTeamGroupState) (*sidecarTeamAccessRole, string) {
+	return state.laid.group(self.key)
 }
 
 func (self *SidecarTeamGroupViewController) editReason(state *sidecarTeamGroupState) string {
@@ -174,7 +173,7 @@ func (self *SidecarTeamGroupViewController) editReason(state *sidecarTeamGroupSt
 	if reason != "" {
 		return reason
 	}
-	switch group := self.group(state); {
+	switch group, _ := self.group(state); {
 	case group == nil:
 		return SidecarTeamRuleProblemGroup
 	case group.directory:
@@ -188,7 +187,7 @@ func (self *SidecarTeamGroupViewController) show(state *sidecarTeamGroupState) {
 	state.laid = state.laid.of(state.book, state.draft)
 	rows, matchCount := []*SidecarTeamGroupPersonRow{}, 0
 	state.choices, state.moreChoices = &SidecarTeamRulePartList{}, false
-	if group := self.group(state); group != nil {
+	if group, key := self.group(state); group != nil {
 		query, inGroup := sidecarTeamAccessQuery(state.query), map[string]bool{}
 		add := func(row *SidecarTeamGroupPersonRow) {
 			inGroup[row.Key] = true
@@ -203,12 +202,12 @@ func (self *SidecarTeamGroupViewController) show(state *sidecarTeamGroupState) {
 			email := state.book.personEmail(person)
 			row := state.book.groupPerson(email, person.memberId)
 			row.Gone = !person.inTeam
-			if edit := state.draft.personEdit(self.key, email); edit != nil && edit.act == sidecarTeamRulesEditPersonRemove {
+			if edit := state.draft.personEdit(key, email); edit != nil && edit.act == sidecarTeamRulesEditPersonRemove {
 				row.MarkId = SidecarTeamRulesMarkRemoved
 			}
 			add(row)
 		}
-		for _, edit := range state.draft.people(self.key) {
+		for _, edit := range state.draft.people(key) {
 			if edit.act == sidecarTeamRulesEditPersonAdd && !inGroup[strings.ToLower(edit.email)] {
 				row := state.book.groupPerson(edit.email, edit.memberId)
 				row.MarkId = SidecarTeamRulesMarkAdded
@@ -241,9 +240,14 @@ func (self *sidecarTeamAccessBook) personEmail(person *sidecarTeamAccessPerson) 
 }
 
 func (self *sidecarTeamAccessBook) groupPerson(email string, memberId string) *SidecarTeamGroupPersonRow {
-	return &SidecarTeamGroupPersonRow{
+	row := &SidecarTeamGroupPersonRow{
 		Key: strings.ToLower(email), Email: sidecarViewLine(email), MemberId: memberId, Me: memberId != "" && memberId == self.memberId,
 	}
+	if memberId != "" && len(self.sidecarTeamAccess.emails) != 0 {
+		// a list that wasn't read says nothing against anybody
+		row.AddressId = self.addressId(memberId, email)
+	}
+	return row
 }
 
 // The draft's edits of the people of group.
@@ -264,14 +268,15 @@ func (self *SidecarTeamGroupViewController) set(change func(state *sidecarTeamGr
 }
 
 // Changes the draft, for who may change the group and while nothing is being saved.
-func (self *SidecarTeamGroupViewController) edit(change func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole)) {
+func (self *SidecarTeamGroupViewController) edit(change func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole, key string)) {
 	self.do(func() {
 		if self.changes.saving() || self.editReason(self.current()) != "" {
 			return
 		}
 		sidecarViewSet(self.sidecarView, func(state *sidecarTeamGroupState) {
 			state.problem = nil
-			change(state, self.group(state))
+			group, key := self.group(state)
+			change(state, group, key)
 			self.show(state)
 		})
 	})
@@ -316,42 +321,53 @@ func (self *SidecarTeamGroupViewController) SetChoices(query string) {
 }
 
 // Puts a person of the Team into the group, by their address. Another address is
-// Problem, and changes nothing.
+// Problem, and changes nothing; so is one that the server's list doesn't have as this
+// person's.
 func (self *SidecarTeamGroupViewController) AddPerson(email string) {
-	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole) {
+	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole, groupKey string) {
 		key := strings.ToLower(strings.TrimSpace(email))
 		held, address := state.book.personOf(group, key)
 		memberId := state.book.memberIds[key]
-		if held == nil && memberId == "" {
-			state.problem = &SidecarTeamRuleProblem{FieldId: SidecarTeamRuleFieldEmail, ReasonId: SidecarTeamRuleProblemPerson, Value: sidecarViewLine(email)}
+		reason := ""
+		switch {
+		case held != nil:
+			// one whom the draft took out
+		case memberId == "":
+			reason = SidecarTeamRuleProblemPerson
+		case state.book.groupPerson(key, memberId).AddressId != "":
+			reason = SidecarTeamErrorAddressUnconfirmed
+		}
+		if reason != "" {
+			state.problem = &SidecarTeamRuleProblem{FieldId: SidecarTeamRuleFieldEmail, ReasonId: reason, Value: sidecarViewLine(email)}
 			return
 		}
-		// one who is in it already is one whom the draft took out
 		state.choiceQuery = ""
-		self.changes.redraft(state, state.draft.person(self.key, address, memberId, true, held != nil))
+		self.changes.redraft(state, state.draft.person(groupKey, address, memberId, true, held != nil))
 	})
 }
 
 // Takes a row's person out of the group.
 func (self *SidecarTeamGroupViewController) RemovePerson(key string) {
-	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole) {
+	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole, groupKey string) {
 		held, address := state.book.personOf(group, key)
-		self.changes.redraft(state, state.draft.person(self.key, address, "", false, held != nil))
+		self.changes.redraft(state, state.draft.person(groupKey, address, "", false, held != nil))
 	})
 }
 
 // Takes back what the draft does with a row's person.
 func (self *SidecarTeamGroupViewController) UndoPerson(key string) {
-	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole) {
+	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole, groupKey string) {
 		held, address := state.book.personOf(group, key)
-		self.changes.redraft(state, state.draft.person(self.key, address, "", held != nil, held != nil))
+		self.changes.redraft(state, state.draft.person(groupKey, address, "", held != nil, held != nil))
 	})
 }
 
 // Forgets what the person changed in the policy and has not saved, here and on the
 // rules' page.
 func (self *SidecarTeamGroupViewController) DiscardDraft() {
-	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole) { self.changes.redraft(state, nil) })
+	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole, groupKey string) {
+		self.changes.redraft(state, nil)
+	})
 }
 
 // Works out what the draft changes, and shows it to be confirmed.
@@ -418,8 +434,11 @@ func (self *SidecarTeamGroupViewController) GetSnapshotSince(version int64) *Sid
 		MoreChoices:  state.moreChoices,
 		Problem:      state.problem,
 	}
-	if group := self.group(state); group != nil {
+	if group, _ := self.group(state); group != nil {
 		snapshot.Role = group.choice()
+		if entry := state.laid.role(self.key); entry != nil {
+			snapshot.Role = &SidecarTeamAccessChoice{Key: self.key, KindId: SidecarTeamAccessOwn, Name: sidecarViewLine(entry.fields.name)}
+		}
 	}
 	if snapshot.Choices == nil {
 		snapshot.Choices = &SidecarTeamRulePartList{}

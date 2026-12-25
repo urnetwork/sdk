@@ -42,6 +42,105 @@ const (
 	SidecarStorageMoveStepPaused   = "paused"
 	SidecarStorageMoveStepFailed   = "failed"
 	SidecarStorageMoveStepDone     = "done"
+
+	// A move to a Team's storage, before its files move. What would move to our
+	// servers, before the person said yes: nothing is recorded or moved yet, and
+	// BlockedId says why it can't
+	SidecarStorageMoveStepOffer = "offer"
+	// the network's log and settings move
+	SidecarStorageMoveStepAccount = "account"
+	// they are with our servers, and the files stay where they are until the Team is
+	// paid
+	SidecarStorageMoveStepUnpaid = "unpaid"
+	// the device that does the moving hasn't been heard from for long, and
+	// GoOnWithout goes on without it
+	SidecarStorageMoveStepLost = "lost"
+)
+
+// Why what is offered can't be done here now (SidecarStorageMove.BlockedId).
+const (
+	SidecarStorageMoveBlockedNone = ""
+	// the storage is on BlockedName, which alone can move it
+	SidecarStorageMoveBlockedDevice = "device"
+	// only an Owner may
+	SidecarStorageMoveBlockedOwner = "owner"
+	// BlockedName runs a version that can't follow the move
+	SidecarStorageMoveBlockedUpdate = "update"
+	// BlockedName isn't let into the network, not even paired
+	SidecarStorageMoveBlockedLetIn = "let_in"
+	// BlockedName has to allow this device a part of the storage first
+	SidecarStorageMoveBlockedRepoAdmin = "repo_admin"
+	// this device has no space for what the move keeps here meanwhile, NeedByteCount
+	SidecarStorageMoveBlockedRoom = "room"
+	// another move isn't finished
+	SidecarStorageMoveBlockedBusy       = "busy"
+	SidecarStorageMoveBlockedConnection = "connection"
+	SidecarStorageMoveBlockedServer     = "server"
+	// our servers can't take this storage over, now or later
+	SidecarStorageMoveBlockedRefused = "refused"
+)
+
+// What a move that runs waits for (SidecarStorageMove.WaitsForId). It goes on by
+// itself once that is there.
+const (
+	SidecarStorageMoveWaitsForNone = ""
+	// the device that does the moving is away. Of another device's move only this,
+	// room, server, credit, payment and approval are said
+	SidecarStorageMoveWaitsForDevice     = "device"
+	SidecarStorageMoveWaitsForConnection = "connection"
+	// a connection that costs nothing by the byte, or the person's yes to this one
+	// (UseMobileData)
+	SidecarStorageMoveWaitsForUnmetered = "unmetered"
+	// room on the device that does the moving
+	SidecarStorageMoveWaitsForRoom   = "room"
+	SidecarStorageMoveWaitsForServer = "server"
+	// the person's credit, which NeedNanoUsd is missing of
+	SidecarStorageMoveWaitsForCredit = "credit"
+	// the plan that keeps the files, which ended while they moved
+	SidecarStorageMoveWaitsForPayment = "payment"
+	// another admin
+	SidecarStorageMoveWaitsForApproval = "approval"
+	// the end of the sessions that run on this device, which changes over then
+	SidecarStorageMoveWaitsForSession = "session"
+	// the person's answer about WaitsForName, which was removed on this device and still
+	// stands in the network's list (AnswerRemovedDevice)
+	SidecarStorageMoveWaitsForRemovedDevice = "removed_device"
+)
+
+// What is done while the files move (SidecarStorageMove.PhaseId): the last two come
+// only on the person's second device.
+const (
+	SidecarStorageMovePhaseNone = ""
+	// the first device's storage isn't there yet
+	SidecarStorageMovePhaseWait = "wait"
+	// repo after repo: everything works where it is
+	SidecarStorageMovePhaseFiles = "files"
+	// this device changes over, which takes about a minute: what is written waits
+	SidecarStorageMovePhaseSwitch = "switch"
+	// its sessions, agents and mail are brought together with what is there
+	SidecarStorageMovePhaseTogether = "together"
+)
+
+// The plan that the storage is offered a place in (SidecarStorageMove.PlanId).
+const (
+	SidecarStorageMovePlanNone = ""
+	// LookForTeam: the settings first, then the payment, then the files
+	SidecarStorageMovePlanTeam = "team"
+	// LookForPro: Pro is paid, so nothing is paid here and the files follow at once
+	SidecarStorageMovePlanPro = "pro"
+)
+
+// Where a device's part of the move is (SidecarStorageMoveDeviceRow.StateId).
+const (
+	// it holds no storage of its own: it only gets full access (LetsIn)
+	SidecarStorageMoveDeviceNone = "none"
+	// what is on it follows by itself, once URnetwork is open there (WaitsForId device)
+	// or the plan is paid
+	SidecarStorageMoveDeviceWaiting = "waiting"
+	SidecarStorageMoveDeviceMoving  = "moving"
+	SidecarStorageMoveDevicePaused  = "paused"
+	SidecarStorageMoveDeviceFailed  = "failed"
+	SidecarStorageMoveDeviceMoved   = "moved"
 )
 
 // Where a repo of a move is (SidecarStorageMoveRepoRow.StateId).
@@ -66,6 +165,11 @@ const (
 	SidecarStorageMoveActAnswer = "answer"
 	SidecarStorageMoveActPause  = "pause"
 	SidecarStorageMoveActResume = "resume"
+	// UseMobileData, GoOnWithout
+	SidecarStorageMoveActMobileData  = "mobile_data"
+	SidecarStorageMoveActGoOnWithout = "go_on_without"
+	// AnswerRemovedDevice
+	SidecarStorageMoveActRemovedDevice = "removed_device"
 )
 
 // Why a move can't be run from here (SidecarStorageMove.NotHereId).
@@ -73,9 +177,6 @@ const (
 	SidecarStorageMoveNotHereNone = ""
 	// another device drives it, or ur daemon does
 	SidecarStorageMoveNotHereDevice = "device"
-	// this is a phone, whose store no device moves yet: a phone lists its own
-	// store's moves alone, and a computer sees none of them
-	SidecarStorageMoveNotHerePhone = "phone"
 )
 
 // The key of the plan's hosted storage among the places a store can move to.
@@ -119,6 +220,39 @@ type SidecarStorageMoveRowList struct {
 func NewSidecarStorageMoveRowList() *SidecarStorageMoveRowList {
 	return &SidecarStorageMoveRowList{
 		exportedList: *newExportedList[*SidecarStorageMoveRow](),
+	}
+}
+
+// One device's part of a move to a plan's storage: each device that holds a storage
+// brings it in itself, and the person agrees once. Immutable.
+type SidecarStorageMoveDeviceRow struct {
+	Key string `json:"key"`
+	// "" for this one
+	Name       string `json:"name"`
+	ThisDevice bool   `json:"this_device"`
+	Phone      bool   `json:"phone"`
+	// a SidecarStorageMoveDevice* value, and what it waits for, a
+	// SidecarStorageMoveWaitsFor* value
+	StateId    string `json:"state_id"`
+	WaitsForId string `json:"waits_for_id"`
+	// what it holds, 0 for not known, and what of it has moved
+	ByteCount      int64 `json:"byte_count"`
+	MovedByteCount int64 `json:"moved_byte_count"`
+	// when our servers last heard from it, 0 for not known and for this device
+	HeardAtMillis int64 `json:"heard_at_millis"`
+	// at offer: the person's yes gives this paired device full access, and when it was
+	// paired, 0 for not known
+	LetsIn         bool  `json:"lets_in"`
+	PairedAtMillis int64 `json:"paired_at_millis"`
+}
+
+type SidecarStorageMoveDeviceRowList struct {
+	exportedList[*SidecarStorageMoveDeviceRow]
+}
+
+func NewSidecarStorageMoveDeviceRowList() *SidecarStorageMoveDeviceRowList {
+	return &SidecarStorageMoveDeviceRowList{
+		exportedList: *newExportedList[*SidecarStorageMoveDeviceRow](),
 	}
 }
 
@@ -181,6 +315,49 @@ type SidecarStorageMove struct {
 	// why it stopped, in the core's words
 	ErrorId   string `json:"error_id"`
 	ErrorText string `json:"error_text"`
+
+	// why what is offered can't be done, a SidecarStorageMoveBlocked* value, and the
+	// device it is about, "" for none
+	BlockedId   string `json:"blocked_id"`
+	BlockedName string `json:"blocked_name"`
+	// the space that is missing here (room), 0 for not known
+	NeedByteCount int64 `json:"need_byte_count"`
+	// at offer: the plan it is for, a SidecarStorageMovePlan* value, and that another
+	// admin has to approve it too
+	PlanId      string `json:"plan_id"`
+	NeedsSecond bool   `json:"needs_second"`
+	// each device that brings a storage in, this one first where it has a part, and at
+	// offer each that gets full access. Empty for every other kind of move
+	Devices *SidecarStorageMoveDeviceRowList `json:"devices"`
+	// "" while the person or time can help it; else Contact Support is offered, and
+	// this is the reason for its text: refused, server or failed
+	SupportId string `json:"support_id"`
+	// what it waits for, a SidecarStorageMoveWaitsFor* value
+	WaitsForId string `json:"waits_for_id"`
+	// the device that it asks about (removed_device)
+	WaitsForName string `json:"waits_for_name"`
+	// step moving: a SidecarStorageMovePhase* value
+	PhaseId string `json:"phase_id"`
+	// what stays on the device because it couldn't be read or compared, 0 for nothing
+	KeptByteCount int64 `json:"kept_byte_count"`
+	KeptCount     int64 `json:"kept_count"`
+	// UseMobileData lets it go on
+	CanUseMobileData bool `json:"can_use_mobile_data"`
+	// this app does the moving, so it goes on only while the app is open
+	KeepOpen bool `json:"keep_open"`
+	// the device that does the moving is a phone, whose app has to be open
+	DoneByPhone bool `json:"done_by_phone"`
+	// when our servers last heard from the device that does the moving, 0 for not
+	// known and for this device
+	HeardAtMillis int64 `json:"heard_at_millis"`
+	// what the plan keeps without credit, 0 for not known, and what the storage above
+	// it costs a month out of the credit, 0 for nothing or not known
+	IncludedByteCount int64 `json:"included_byte_count"`
+	MonthNanoUsd      int64 `json:"month_nano_usd"`
+	// the credit that is missing
+	NeedNanoUsd int64 `json:"need_nano_usd"`
+	// lost: changes to the network could be missing too, and not files alone
+	LostChanges bool `json:"lost_changes"`
 }
 
 // A repo that meets one of the destination's, for the person to choose.
@@ -280,8 +457,6 @@ type sidecarMovesReading struct {
 	// the network store's holder, which drives what this device does not hold
 	holderName      string
 	holderReachable bool
-	// this device is a phone
-	phone bool
 }
 
 func (self *sidecarMovesReading) migration(key string) *SidecarMigration {
@@ -307,9 +482,21 @@ type sidecarStorageMoveViewSource interface {
 	answer(ctx context.Context, clash *SidecarMigrationClash, choiceId string) (*SidecarResult, error)
 	pause(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	resume(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
+	// what would move to a plan's storage, or why it can't: a move at offer, which
+	// nothing records, or nil when nothing of the storage is outside it
+	look(ctx context.Context) (*SidecarMigration, error)
+	useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
+	goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
+	answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error)
 }
 
+// The key of what is offered, before it is a move of an id.
+const sidecarMoveOfferKey = "offer"
+
 func sidecarMoveKeyOf(migration *SidecarMigration) string {
+	if migration != nil && migration.PartId == sidecarMigrationPartOffer {
+		return sidecarMoveOfferKey
+	}
 	if migration == nil || migration.MigrationId == nil {
 		return ""
 	}
@@ -321,6 +508,7 @@ func sidecarMoveKeyOf(migration *SidecarMigration) string {
 type sidecarMoveReading struct {
 	migration *SidecarMigration
 	move      SidecarStorageMove
+	devices   []*SidecarStorageMoveDeviceRow
 	places    []*SidecarStorageMovePlace
 	rows      []*SidecarStorageMoveRepoRow
 	// the first clash that waits, nil for none, and it as it is shown
@@ -404,11 +592,25 @@ func sidecarMoveStepOf(migration *SidecarMigration) string {
 		waits = waits || clash.Open && !clash.Review
 		settings = settings || clash.Review
 	}
+	switch {
+	case migration.PartId == sidecarMigrationPartOffer:
+		return SidecarStorageMoveStepOffer
+	case migration.Lost:
+		return SidecarStorageMoveStepLost
+	}
 	switch migration.State {
 	case "done":
 		return SidecarStorageMoveStepDone
 	case "failed":
 		return SidecarStorageMoveStepFailed
+	}
+	switch migration.PartId {
+	case sidecarMigrationPartAccount:
+		return SidecarStorageMoveStepAccount
+	case sidecarMigrationPartUnpaid:
+		return SidecarStorageMoveStepUnpaid
+	}
+	switch migration.State {
 	case "running":
 		return SidecarStorageMoveStepMoving
 	}
@@ -470,11 +672,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 		},
 	}
 	move := &now.move
-	switch {
-	case !move.NotHere:
-	case reading.phone:
-		move.NotHereId = SidecarStorageMoveNotHerePhone
-	default:
+	if move.NotHere {
 		move.NotHereId = SidecarStorageMoveNotHereDevice
 	}
 	if migration.Choices != nil {
@@ -496,6 +694,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 		move.DoneByName = reading.holderName
 		move.Waits = !reading.holderReachable
 	}
+	now.setTeam()
 
 	repoClashes := map[string]*SidecarMigrationClash{}
 	repos := map[string]*SidecarMigrationRepo{}
@@ -553,6 +752,15 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	}
 	if len(now.rows) == 0 {
 		move.ByteCount = migration.ByteCount
+		if 0 < migration.RepoCount {
+			// a device that isn't this one says how much, and not what
+			move.RepoCount, move.MovedRepoCount, move.MovedByteCount = migration.RepoCount, migration.MovedRepoCount, migration.MovedByteCount
+		}
+	}
+	switch move.StepId {
+	case SidecarStorageMoveStepOffer, SidecarStorageMoveStepAccount, SidecarStorageMoveStepUnpaid:
+		// no file moves yet, so no list of them stands under it
+		now.rows = nil
 	}
 	left := move.ByteCount - move.MovedByteCount
 	move.NoRoom = 0 <= move.RoomByteCount && move.StepId != SidecarStorageMoveStepDone && move.RoomByteCount < left
@@ -562,12 +770,76 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 
 	// a device that is away answers nothing
 	drives := migration.Driver && !move.Waits
-	move.CanStart = drives && (move.StepId == SidecarStorageMoveStepNew || move.StepId == SidecarStorageMoveStepReview && !move.NoRoom)
+	move.CanStart = drives && (move.StepId == SidecarStorageMoveStepNew || move.StepId == SidecarStorageMoveStepReview && !move.NoRoom ||
+		move.StepId == SidecarStorageMoveStepOffer && move.BlockedId == SidecarStorageMoveBlockedNone)
 	move.CanPause = drives && move.StepId == SidecarStorageMoveStepMoving
 	move.CanResume = drives && (move.StepId == SidecarStorageMoveStepPaused || move.StepId == SidecarStorageMoveStepFailed)
 	now.setClash(repos, int64(len(clashes)))
 	now.setPlan()
 	return now
+}
+
+// What a move to a Team's storage says beside the rest: what it waits for, what it
+// costs, and who does it.
+func (self *sidecarMoveReading) setTeam() {
+	migration, move := self.migration, &self.move
+	move.PlanId = migration.planId
+	move.BlockedId = migration.Blocked
+	move.BlockedName = sidecarShownName(migration.BlockedName)
+	move.WaitsForId = migration.WaitsFor
+	move.WaitsForName = sidecarShownName(migration.WaitsForName)
+	move.PhaseId = migration.Phase
+	move.KeptByteCount, move.KeptCount = migration.KeptByteCount, migration.KeptCount
+	move.KeepOpen = migration.InApp && migration.Driver && !migration.HeldElsewhere
+	move.HeardAtMillis = migration.HeardMillis
+	move.IncludedByteCount = migration.IncludedByteCount
+	move.MonthNanoUsd = migration.MonthNanoUsd
+	move.NeedByteCount = migration.NeedByteCount
+	move.NeedsSecond = migration.NeedsSecond
+	for _, device := range migration.devices {
+		row := &SidecarStorageMoveDeviceRow{
+			Name: sidecarShownName(device.Name), ThisDevice: device.This, Phone: device.Phone, StateId: device.State, WaitsForId: device.WaitsFor,
+			ByteCount: device.ByteCount, MovedByteCount: device.MovedByteCount, HeardAtMillis: device.HeardAtMs,
+			LetsIn: device.LetIn, PairedAtMillis: device.PairedMillis,
+		}
+		if device.This {
+			row.Key, row.Name = "this", ""
+		} else if device.ClientId != nil {
+			row.Key = device.ClientId.String()
+		}
+		self.devices = append(self.devices, row)
+	}
+	move.NeedNanoUsd = migration.NeedNanoUsd
+	move.LostChanges = migration.LostChanges
+	if migration.DriverName != "" {
+		move.DoneByName = sidecarShownName(migration.DriverName)
+		move.DoneByPhone = migration.DriverPhone
+	}
+	if move.NotHere || migration.HeldElsewhere {
+		// "you are offline" and "waits for Wi-Fi" would speak of the device that shows
+		// it, and not of the one that moves
+		switch move.WaitsForId {
+		case SidecarStorageMoveWaitsForNone, SidecarStorageMoveWaitsForRoom, SidecarStorageMoveWaitsForServer, SidecarStorageMoveWaitsForCredit,
+			SidecarStorageMoveWaitsForPayment, SidecarStorageMoveWaitsForApproval:
+		default:
+			move.WaitsForId, move.WaitsForName = SidecarStorageMoveWaitsForDevice, ""
+		}
+	}
+	if move.Waits {
+		move.WaitsForId = SidecarStorageMoveWaitsForDevice
+	}
+	move.Waits = move.WaitsForId == SidecarStorageMoveWaitsForDevice
+	move.CanUseMobileData = !move.NotHere && move.WaitsForId == SidecarStorageMoveWaitsForUnmetered
+	if migration.Reason == sidecarMigrationUpgrade {
+		switch {
+		case move.BlockedId == SidecarStorageMoveBlockedRefused:
+			move.SupportId = SidecarStorageMoveBlockedRefused
+		case move.StepId == SidecarStorageMoveStepFailed:
+			move.SupportId = SidecarStorageMoveStepFailed
+		case move.WaitsForId == SidecarStorageMoveWaitsForServer:
+			move.SupportId = SidecarStorageMoveWaitsForServer
+		}
+	}
 }
 
 // Shows the clash that waits, where this device may answer it.
@@ -624,6 +896,32 @@ func (self *sidecarMoveReading) setPlan() {
 		add(place.Name)
 	}
 	count(self.move.RoomByteCount)
+	if self.move.StepId == SidecarStorageMoveStepOffer || self.move.StepId == SidecarStorageMoveStepLost {
+		// what the person reads there has its sizes, its price and its times in it
+		count(self.move.ByteCount)
+		count(self.move.IncludedByteCount)
+		count(self.move.MonthNanoUsd)
+		add(self.move.PlanId)
+		if self.move.NeedsSecond {
+			add("second")
+		}
+		for _, device := range self.devices {
+			// a yes gives exactly these devices what the page says
+			add(device.Key)
+			add(device.Name)
+			add(device.StateId)
+			if device.LetsIn {
+				add("lets in")
+				count(device.PairedAtMillis)
+			}
+		}
+		count(self.move.HeardAtMillis)
+		add(self.move.BlockedId)
+		add(self.move.DoneByName)
+		if self.move.LostChanges {
+			add("changes")
+		}
+	}
 	for _, row := range self.rows {
 		add(row.Key)
 		count(row.ByteCount)
@@ -661,6 +959,7 @@ type sidecarStorageMoveViewState struct {
 	// the move that is shown, "" for none: it stays the one shown while it stands
 	shownKey    string
 	move        SidecarStorageMove
+	devices     []*SidecarStorageMoveDeviceRow
 	places      []*SidecarStorageMovePlace
 	plan        [sha256.Size]byte
 	planVersion int64
@@ -687,6 +986,13 @@ type SidecarStorageMoveViewController struct {
 	refreshes  sidecarViewAsks
 	acts       sidecarViewSends
 	answeredAt time.Time
+	// LookForTeam, LookForPro: the plan that what would move is asked for, "" for none,
+	// and what came of it. It ends once the move is recorded
+	looksForId string
+	looks      sidecarViewAsks
+	looked     bool
+	look       *SidecarMigration
+	lookErr    error
 }
 
 func newSidecarStorageMoveViewController(
@@ -712,7 +1018,7 @@ func newSidecarStorageMoveViewController(
 				state.moves = nil
 				state.shownKey = ""
 				state.move = SidecarStorageMove{}
-				state.places = nil
+				state.devices, state.places = nil, nil
 				state.clash = sidecarMoveClash{}
 				state.window = sidecarWindow[SidecarStorageMoveRepoRow]{}
 			}
@@ -743,7 +1049,78 @@ func (self *SidecarStorageMoveViewController) start() {
 	go self.source.follow(ctx, func() {
 		self.told.do(self.do, self.take)
 	})
+	if self.looksForId != "" {
+		self.lookNow(true)
+	}
 	self.take()
+}
+
+// The purchase of a Team opened the page: what would move to its storage is asked,
+// and shown as a move at offer. It can be called before Start, and a second call
+// changes nothing.
+func (self *SidecarStorageMoveViewController) LookForTeam() {
+	self.lookFor(SidecarStorageMovePlanTeam)
+}
+
+// As LookForTeam, for a person on Pro who opened it from the storage's page.
+func (self *SidecarStorageMoveViewController) LookForPro() {
+	self.lookFor(SidecarStorageMovePlanPro)
+}
+
+func (self *SidecarStorageMoveViewController) lookFor(planId string) {
+	self.do(func() {
+		if self.looksForId != "" {
+			return
+		}
+		self.looksForId = planId
+		if !self.stopped {
+			self.lookNow(true)
+		}
+	})
+}
+
+func (self *SidecarStorageMoveViewController) lookNow(asked bool) {
+	self.change(func(state *sidecarStorageMoveViewState) { state.read.begin(asked) })
+	sidecarViewAsk(self.sidecarView, &self.looks, self.source.look, func(look *SidecarMigration, err error) {
+		if look != nil {
+			look.planId = self.looksForId
+		}
+		self.looked, self.look, self.lookErr = true, look, err
+		self.take()
+	})
+}
+
+// The moves as last read, with what is offered for a plan among them; nil when they
+// were not read yet.
+func (self *SidecarStorageMoveViewController) reading() (*sidecarMovesReading, error) {
+	reading, err := self.source.reading()
+	if self.looksForId == "" {
+		return reading, err
+	}
+	if reading != nil {
+		for _, migration := range reading.migrations {
+			if migration.Reason == sidecarMigrationUpgrade && migration.State != "done" {
+				// it was started, here or before
+				self.looksForId, self.look = "", nil
+				return reading, err
+			}
+		}
+	}
+	switch {
+	case !self.looked:
+		return nil, nil
+	case self.look == nil:
+		if self.lookErr != nil {
+			return nil, self.lookErr
+		}
+		return reading, err
+	}
+	offered := &sidecarMovesReading{}
+	if reading != nil {
+		*offered = *reading
+	}
+	offered.migrations = append(slices.Clone(offered.migrations), self.look)
+	return offered, self.lookErr
 }
 
 func sidecarStorageMoveReadOf(state *sidecarStorageMoveViewState) *sidecarRead {
@@ -757,11 +1134,15 @@ func sidecarMoveShownOf(reading *sidecarMovesReading, shownKey string) *SidecarM
 		return migration
 	}
 	stepIds := []string{
+		SidecarStorageMoveStepLost,
+		SidecarStorageMoveStepAccount,
 		SidecarStorageMoveStepMoving,
 		SidecarStorageMoveStepClash,
 		SidecarStorageMoveStepReview,
 		SidecarStorageMoveStepPaused,
 		SidecarStorageMoveStepFailed,
+		SidecarStorageMoveStepUnpaid,
+		SidecarStorageMoveStepOffer,
 		SidecarStorageMoveStepNew,
 		SidecarStorageMoveStepSettings,
 		SidecarStorageMoveStepDone,
@@ -781,7 +1162,7 @@ func sidecarMoveShownOf(reading *sidecarMovesReading, shownKey string) *SidecarM
 
 // Shows the moves as they were last read.
 func (self *SidecarStorageMoveViewController) take() {
-	reading, err := self.source.reading()
+	reading, err := self.reading()
 	if reading == nil && err == nil {
 		// not read yet
 		return
@@ -830,10 +1211,10 @@ func (self *SidecarStorageMoveViewController) take() {
 // another version when it is another.
 func (self *sidecarStorageMoveViewState) show(now *sidecarMoveReading) {
 	if now == nil {
-		self.shownKey, self.move, self.places, self.clash = "", SidecarStorageMove{}, nil, sidecarMoveClash{}
+		self.shownKey, self.move, self.devices, self.places, self.clash = "", SidecarStorageMove{}, nil, nil, sidecarMoveClash{}
 		return
 	}
-	self.shownKey, self.move, self.places = now.move.Key, now.move, now.places
+	self.shownKey, self.move, self.devices, self.places = now.move.Key, now.move, now.devices, now.places
 	if self.plan != now.plan {
 		self.plan = now.plan
 		self.planVersion += 1
@@ -852,7 +1233,7 @@ func (self *sidecarMoveClash) asksAs(other *sidecarMoveClash) bool {
 // Shows the move of key, which stays shown while it stands.
 func (self *SidecarStorageMoveViewController) Choose(key string) {
 	self.do(func() {
-		reading, err := self.source.reading()
+		reading, err := self.reading()
 		if err != nil || reading == nil || reading.migration(key) == nil || self.current().shownKey == key {
 			return
 		}
@@ -871,6 +1252,9 @@ func (self *SidecarStorageMoveViewController) Refresh() {
 }
 
 func (self *SidecarStorageMoveViewController) refresh(asked bool) {
+	if self.looksForId != "" {
+		self.lookNow(asked)
+	}
 	self.change(func(state *sidecarStorageMoveViewState) { state.read.begin(asked) })
 	sidecarViewAsk(self.sidecarView, &self.refreshes, func(ctx context.Context) (bool, error) {
 		return true, self.source.refresh(ctx)
@@ -898,7 +1282,7 @@ func (self *SidecarStorageMoveViewController) moveNow() *sidecarMoveReading {
 	if state.actId != "" || state.shownKey == "" {
 		return nil
 	}
-	if reading, err := self.source.reading(); err == nil && reading != nil {
+	if reading, err := self.reading(); err == nil && reading != nil {
 		if migration := reading.migration(state.shownKey); migration != nil {
 			return newSidecarMoveReading(reading, migration)
 		}
@@ -977,6 +1361,55 @@ func (self *SidecarStorageMoveViewController) Resume(key string) {
 	})
 }
 
+// Lets the move of key go on over a connection that costs by the byte.
+func (self *SidecarStorageMoveViewController) UseMobileData(key string) {
+	self.do(func() {
+		if now := self.moveNow(); now != nil && now.move.Key == key && now.move.CanUseMobileData {
+			self.act(SidecarStorageMoveActMobileData, func(ctx context.Context) (*SidecarResult, error) {
+				return self.source.useMobileData(ctx, now.migration)
+			})
+		}
+	})
+}
+
+// Goes on without the device that did the moving, as the person read it at
+// planVersion. That device leaves the network, and what was on it alone is gone.
+func (self *SidecarStorageMoveViewController) GoOnWithout(planVersion int64) {
+	self.do(func() {
+		now := self.moveNow()
+		if now == nil {
+			return
+		}
+		if state := self.current(); state.planVersion != planVersion || state.plan != now.plan ||
+			now.move.StepId != SidecarStorageMoveStepLost || now.move.BlockedId != SidecarStorageMoveBlockedNone {
+			self.take()
+			return
+		}
+		self.act(SidecarStorageMoveActGoOnWithout, func(ctx context.Context) (*SidecarResult, error) {
+			return self.source.goOnWithout(ctx, now.migration)
+		})
+	})
+}
+
+// Answers what the move of key asks about WaitsForName: remove takes that device out
+// of the network too, else it stays in it. The move goes on after either.
+func (self *SidecarStorageMoveViewController) AnswerRemovedDevice(key string, remove bool) {
+	self.do(func() {
+		now := self.moveNow()
+		if now == nil || now.move.Key != key {
+			return
+		}
+		if shown := self.current().move; now.move.NotHere || now.move.WaitsForId != SidecarStorageMoveWaitsForRemovedDevice || shown.WaitsForName != now.move.WaitsForName {
+			// it asks about another device than the one that was shown
+			self.take()
+			return
+		}
+		self.act(SidecarStorageMoveActRemovedDevice, func(ctx context.Context) (*SidecarResult, error) {
+			return self.source.answerRemovedDevice(ctx, now.migration, remove)
+		})
+	})
+}
+
 func (self *SidecarStorageMoveViewController) act(actId string, act func(ctx context.Context) (*SidecarResult, error)) {
 	self.change(func(state *sidecarStorageMoveViewState) {
 		state.actId = actId
@@ -1034,6 +1467,8 @@ func (self *SidecarStorageMoveViewController) GetSnapshotSince(version int64) *S
 		move.PlanVersion = state.planVersion
 		move.Places = NewSidecarStorageMovePlaceList()
 		move.Places.addAll(state.places...)
+		move.Devices = NewSidecarStorageMoveDeviceRowList()
+		move.Devices.addAll(state.devices...)
 		snapshot.Move = &move
 	}
 	if len(state.clash.choiceIds) != 0 {
