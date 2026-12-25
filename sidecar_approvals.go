@@ -532,6 +532,21 @@ func (self sidecarApprovalsReader) with(next sidecarApprovalsReader) sidecarAppr
 	return next
 }
 
+// Whose approvals the daemon lists for this app: the network the pairing bound, or the one it follows before any, as when
+// ur paired the daemon, and its device there.
+func (self *sidecarRemoteBackend) approvalsReader() sidecarApprovalsReader {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	reader := sidecarApprovalsReader{}
+	if networkId := self.followedWithLock(); networkId != nil {
+		reader.network = networkId.String()
+	}
+	if self.status.sidecarId != nil {
+		reader.sidecarId = self.status.sidecarId.String()
+	}
+	return reader
+}
+
 // SidecarApprovals on backend until ctx ends or close.
 func newSidecarApprovals(ctx context.Context, backend sidecarApprovalsBackend, settings *sidecarApprovalsSettings, signer SidecarPresenceSigner) *SidecarApprovals {
 	cancelCtx, cancel := context.WithCancel(ctx)

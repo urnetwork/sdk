@@ -21,6 +21,7 @@ const names = [
   "TestReopenedWorkerFindsItsOwnNetwork",
   "TestPageServiceUrlsWholeOrTable",
   "TestPublishedCallsAnswerThroughPromises",
+  "TestPageCallThatPanicsIsRejected",
   "TestOperationYieldsToTheEventLoop",
   "TestConsoleOperationsBeforeOpenAndUnenrolled",
   "TestConsoleViewsAnswerOnThisLeg",

@@ -183,20 +183,28 @@ func TestPendingListenerDropsAnotherNetworksList(t *testing.T) {
 	backend.stateLock.Unlock()
 	listener.next(t, 1)
 
-	// a pairing as a list is handed on leaves that list the network's it was read of
+	// a pairing as a list is handed on leaves that list the network's it was read of. The wake after it waits for the
+	// pairing: the Sidecar's own events wake the reader too, so a list heard alone may be of a read before it
+	paired := make(chan struct{})
 	backend.stateLock.Lock()
 	backend.afterRead = func() {
 		backend.of, backend.err = sidecarApprovalsReader{network: NewId().String()}, sidecar.ErrSidecarActNoAuthority
+		close(paired)
 	}
 	backend.stateLock.Unlock()
 	approvals.wakeListeners()
+	select {
+	case <-paired:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the reader never read again")
+	}
 	listener.next(t, 1)
 	approvals.wakeListeners()
 	listener.next(t, 0)
 
 	// and a device whose identity became known as it read is told from the one that logs in after it
-	first := backend.of.network
 	backend.stateLock.Lock()
+	first := backend.of.network
 	backend.err = nil
 	backend.midRead = func() {
 		backend.of.sidecarId, backend.midRead = NewId().String(), nil
