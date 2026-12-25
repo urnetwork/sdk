@@ -75,7 +75,7 @@ func (self *SidecarEnclaves) launchWithKey(ctx context.Context, network string, 
 }
 
 // Stands by until the launch names the command, runs it if it is command to the byte, and answers the key. A key not
-// made is answered too, so the launch need not wait for it.
+// made, by a panic too, is answered as well, so the launch need not wait for it.
 func (self *SidecarEnclaves) answerKey(ctx context.Context, team *SidecarTeam, network string, review *sidecar.EnclaveLaunchReview, command *sidecar.AdminCommand) error {
 	wanted, err := self.standForKey(ctx, network, review.EnclaveId)
 	if err != nil {
@@ -85,7 +85,7 @@ func (self *SidecarEnclaves) answerKey(ctx context.Context, team *SidecarTeam, n
 		}
 		return err
 	}
-	key, keyErr := func() (string, error) {
+	key, keyErr := traceWithReturnError(func() (string, error) {
 		if wanted.Method != http.MethodPost || wanted.Method != command.Method || wanted.Path != command.Path || !bytes.Equal(wanted.Body, command.Body) {
 			return "", errors.New("the launch asked for another command than the indexer's key, and it was not run")
 		}
@@ -106,7 +106,7 @@ func (self *SidecarEnclaves) answerKey(ctx context.Context, team *SidecarTeam, n
 			return "", errSidecarEnclaveKeySignIn
 		}
 		return answer.AuthKey, nil
-	}()
+	})
 	if err := self.giveKey(ctx, network, review.EnclaveId, key); keyErr == nil {
 		return err
 	}
