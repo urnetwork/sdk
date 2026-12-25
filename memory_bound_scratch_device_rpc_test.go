@@ -557,7 +557,36 @@ func scratchDeviceRpcMeasure(count int, run func()) (byteCount float64, objectCo
 // session: the bytes the tunnel allocates for one call stay under the call's
 // ceiling. A call starts no goroutine: the tunnel
 // has as many rpc goroutines after the calls as before.
-func TestMemoryBoundScratchDeviceRpcStatusCallsIos(t *testing.T) {
+//
+// Each call has a test and a fresh process of its own: a process gets five
+// minutes, and on a busy machine the reads of the allocation profile around
+// all six calls took longer.
+func TestMemoryBoundScratchDeviceRpcGetTunnelStartedCallIos(t *testing.T) {
+	scratchDeviceRequireRpcCallCeiling(t, "GetTunnelStarted", 151)
+}
+
+func TestMemoryBoundScratchDeviceRpcGetContractStatusCallIos(t *testing.T) {
+	scratchDeviceRequireRpcCallCeiling(t, "GetContractStatus", 169)
+}
+
+func TestMemoryBoundScratchDeviceRpcGetWindowStatusCallIos(t *testing.T) {
+	scratchDeviceRequireRpcCallCeiling(t, "GetWindowStatus", 905)
+}
+
+func TestMemoryBoundScratchDeviceRpcGetClientLimitStatusCallIos(t *testing.T) {
+	scratchDeviceRequireRpcCallCeiling(t, "GetClientLimitStatus", 224)
+}
+
+func TestMemoryBoundScratchDeviceRpcGetDnsResolverStatusCallIos(t *testing.T) {
+	scratchDeviceRequireRpcCallCeiling(t, "GetDnsResolverStatus", 240)
+}
+
+func TestMemoryBoundScratchDeviceRpcSyncCallIos(t *testing.T) {
+	scratchDeviceRequireRpcCallCeiling(t, "Sync", 17756)
+}
+
+func scratchDeviceRequireRpcCallCeiling(t *testing.T, method string, measuredByteCount float64) {
+	t.Helper()
 	scratchDeviceSkipCeilingUnderRace(t)
 	if scratchDeviceInFreshProcess(t) {
 		return
@@ -565,36 +594,19 @@ func TestMemoryBoundScratchDeviceRpcStatusCallsIos(t *testing.T) {
 	_, app := scratchDeviceRpcTunnel(t)
 	const warmCount = 20
 	const count = 200
-	methods := []struct {
-		name              string
-		measuredByteCount float64
-	}{
-		{name: "GetTunnelStarted", measuredByteCount: 151},
-		{name: "GetContractStatus", measuredByteCount: 169},
-		{name: "GetWindowStatus", measuredByteCount: 905},
-		{name: "GetClientLimitStatus", measuredByteCount: 224},
-		{name: "GetDnsResolverStatus", measuredByteCount: 240},
-		{name: "Sync", measuredByteCount: 17756},
+	app.do(fmt.Sprintf("calls %s %d", method, warmCount), "^called 0 errors$")
+	goroutinesBefore := scratchDeviceRpcGoroutines()
+	byteCount, objectCount, sites, poolArrayByteCount := scratchDeviceRpcMeasure(count, func() {
+		app.do(fmt.Sprintf("calls %s %d", method, count), "^called 0 errors$")
+	})
+	goroutinesAfter := scratchDeviceRpcGoroutines()
+	t.Logf("%s: %.1f bytes and %.1f objects a call (%d bytes of pool arrays left out); goroutines %d before, %d after; top call sites:\n%s",
+		method, byteCount, objectCount, poolArrayByteCount, goroutinesBefore, goroutinesAfter,
+		scratchDeviceTopCallSites(sites, 20))
+	judgeScratchDeviceCeiling(t, "a call of "+method+" in the tunnel", byteCount, measuredByteCount)
+	if goroutinesBefore < goroutinesAfter {
+		t.Errorf("%s left %d rpc goroutines", method, goroutinesAfter-goroutinesBefore)
 	}
-	allSites := []*scratchDeviceAllocSite{}
-	for _, c := range methods {
-		method := c.name
-		app.do(fmt.Sprintf("calls %s %d", method, warmCount), "^called 0 errors$")
-		goroutinesBefore := scratchDeviceRpcGoroutines()
-		byteCount, objectCount, sites, poolArrayByteCount := scratchDeviceRpcMeasure(count, func() {
-			app.do(fmt.Sprintf("calls %s %d", method, count), "^called 0 errors$")
-		})
-		goroutinesAfter := scratchDeviceRpcGoroutines()
-		allSites = append(allSites, sites...)
-		t.Logf("%s: %.1f bytes and %.1f objects a call (%d bytes of pool arrays left out); goroutines %d before, %d after; top call sites:\n%s",
-			method, byteCount, objectCount, poolArrayByteCount, goroutinesBefore, goroutinesAfter,
-			scratchDeviceTopCallSites(sites, 8))
-		judgeScratchDeviceCeiling(t, "a call of "+method+" in the tunnel", byteCount, c.measuredByteCount)
-		if goroutinesBefore < goroutinesAfter {
-			t.Errorf("%s left %d rpc goroutines", method, goroutinesAfter-goroutinesBefore)
-		}
-	}
-	t.Logf("all calls, top call sites:\n%s", scratchDeviceTopCallSites(allSites, 20))
 }
 
 // A burst from the app: 32 status calls at once (the session's receive queue
