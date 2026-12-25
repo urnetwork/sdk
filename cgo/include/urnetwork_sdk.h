@@ -10730,6 +10730,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   import_export_millis?: number
  *   import_kept_count?: number
  *   import_unkept_count?: number
+ *   not_open?: string
  *   holder_reachable?: boolean
  *   migration_pending?: boolean
  *   migration_byte_count?: number
