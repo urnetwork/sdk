@@ -17,18 +17,24 @@ export function frame(number, content = "") {
 
 export const control = (kind, number, value) => frame(0, numbers(kind, number, value));
 
+// The frames in `bytes`, each with its bytes.
+export function* bytesOfFrames(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let at = 0; at < bytes.byteLength; ) {
+    const start = at + 8;
+    const end = start + view.getUint32(at + 4, true);
+    yield { number: view.getUint32(at, true), bytes: bytes.subarray(start, end) };
+    at = end;
+  }
+}
+
 // The frames in `bytes`: [number, its text], and [0, kind, number, value] for a control frame.
 export function framesIn(bytes) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const frames = [];
-  for (let at = 0; at < bytes.byteLength; ) {
-    const number = view.getUint32(at, true);
-    const byteCount = view.getUint32(at + 4, true);
-    at += 8;
-    frames.push(number === 0
-      ? [0, ...[0, 4, 8].map((offset) => view.getUint32(at + offset, true))]
-      : [number, new TextDecoder().decode(bytes.subarray(at, at + byteCount))]);
-    at += byteCount;
-  }
-  return frames;
+  return [...bytesOfFrames(bytes)].map(({ number, bytes: content }) => {
+    if (number !== 0) {
+      return [number, new TextDecoder().decode(content)];
+    }
+    const view = new DataView(content.buffer, content.byteOffset, content.byteLength);
+    return [0, ...[0, 4, 8].map((offset) => view.getUint32(offset, true))];
+  });
 }
