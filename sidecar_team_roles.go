@@ -178,21 +178,29 @@ func (self *sidecarTeamLocalCore) memberProposals(ctx context.Context) ([]*sidec
 	}
 	proposals := []*sidecarTeamProposal{}
 	for _, proposal := range open {
-		bound := &sidecarTeamProposal{
-			ProposalId: hex.EncodeToString(proposal.ProposalId), Moves: []*sidecarTeamRoleMove{},
-			AdminCount: proposal.AdminCount, AdminThreshold: proposal.AdminThreshold,
-			SignedBy: sidecarTeamIdsOf(proposal.SignedBy), Signatures: proposal.Signatures, Windowed: proposal.Windowed,
-			ProposedAt: proposal.ProposedAt, NotAfterMs: proposal.NotAfter.UnixMilli(),
-			MaySign: proposal.MaySign, Presence: proposal.Presence, Effect: proposal.Effect,
-		}
-		for _, move := range proposal.Moves {
-			bound.Moves = append(bound.Moves, &sidecarTeamRoleMove{
-				MemberId: newId([16]byte(move.MemberId)), Role: sidecarTeamRoleWord(move.Role), NewRole: sidecarTeamRoleWord(move.NewRole),
-			})
-		}
-		proposals = append(proposals, bound)
+		proposals = append(proposals, sidecarTeamProposalOf(proposal))
 	}
 	return proposals, nil
+}
+
+// The bound form of proposal, as the daemon's reply has it.
+func sidecarTeamProposalOf(proposal *sidecar.MemberProposal) *sidecarTeamProposal {
+	bound := &sidecarTeamProposal{
+		ProposalId: hex.EncodeToString(proposal.ProposalId), Moves: []*sidecarTeamRoleMove{},
+		AdminCount: proposal.AdminCount, AdminThreshold: proposal.AdminThreshold,
+		SignedBy: sidecarTeamIdsOf(proposal.SignedBy), Signatures: proposal.Signatures, Windowed: proposal.Windowed,
+		ProposedAt: proposal.ProposedAt, NotAfterMs: proposal.NotAfter.UnixMilli(),
+		MaySign: proposal.MaySign, Presence: proposal.Presence, Effect: proposal.Effect,
+	}
+	for _, move := range proposal.Moves {
+		bound.Moves = append(bound.Moves, &sidecarTeamRoleMove{
+			MemberId: newId([16]byte(move.MemberId)), Role: sidecarTeamRoleWord(move.Role), NewRole: sidecarTeamRoleWord(move.NewRole),
+		})
+	}
+	for _, inbox := range proposal.Inboxes {
+		bound.Inboxes = append(bound.Inboxes, sidecarTeamRevokeInboxOf(inbox))
+	}
+	return bound
 }
 
 // See sidecarTeamRoleCore.
