@@ -575,7 +575,10 @@ func (self *providerScratchReturns) drainSynAcks() {
 
 // Establishes each of admitted flows whose SYN-ACK is announced, once each:
 // a SYN-ACK the nat sends again for a flow already established is skipped.
-func (self *providerScratchReturns) establishAnnounced(t *testing.T, send providerScratchSend, flows map[int]*providerScratchTcpFlow, admitted int) {
+// Every SYN-ACK can be there before the first is read, and their ACKs then
+// follow each other at once, so fence, of the nat send reaches, runs after
+// every providerScratchFenceEvery of them.
+func (self *providerScratchReturns) establishAnnounced(t *testing.T, send providerScratchSend, fence func(t *testing.T), flows map[int]*providerScratchTcpFlow, admitted int) {
 	t.Helper()
 	established := make(map[int]bool, admitted)
 	for len(established) < admitted {
@@ -586,6 +589,9 @@ func (self *providerScratchReturns) establishAnnounced(t *testing.T, send provid
 		}
 		established[port] = true
 		providerScratchTcpEstablish(t, send, self, flow)
+		if len(established)%providerScratchFenceEvery == 0 {
+			fence(t)
+		}
 	}
 }
 
@@ -1038,7 +1044,23 @@ func (self *providerScratchProvider) fence(t *testing.T) {
 		self.fenceSource = self.addSource(t)
 	}
 	self.receive(self.fenceSource, providerScratchFencePacket())
+	self.checkNoneLost(t)
 	providerScratchAwaitFence(t, self.returns)
+}
+
+// Fails if a packet of the test, a fence's included, found the exit nat's
+// queue full. receive tells no loss, a flow whose ACK is lost goes unnoticed,
+// and a lost fence would only time out. The provider counts every packet its
+// exit nat refused (connect ProviderCongestionDrops.IngressNatPacketCount),
+// also one the nat's memory ledger had no room for, which a test that offers
+// more than the ledger admits expects; the nat counts those itself.
+func (self *providerScratchProvider) checkNoneLost(t *testing.T) {
+	t.Helper()
+	refused := self.provider.CongestionDropStats().IngressNatPacketCount
+	ledgerRefused := int64(self.exitNat.FlowStats().PacketLedgerRefusalCount)
+	if ledgerRefused < refused {
+		t.Fatalf("the exit nat's full queue dropped %d of the test's packets; a test sends at most %d between fences", refused-ledgerRefused, providerScratchFenceEvery)
+	}
 }
 
 const providerScratchFenceEvery = 8
