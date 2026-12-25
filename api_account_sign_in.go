@@ -120,6 +120,64 @@ func (self *Api) installAccountSignIn(byJwt string, localState *LocalState) stri
 	return AccountSignInKept
 }
 
+// Attaches the stored sign-in to the API's calls while no device of this space runs: at the app's start, and after a
+// device closed, which leaves the API without a credential (Api.closeDeviceOwner). The network credential goes where the
+// store has one, else the device's client, beside which the sign-in that the API holds for the same person stays, so a
+// device that starts again asks for none. Nothing changes where the store has neither.
+func (self *NetworkSpace) RestoreApiAuthorization() {
+	if self.asyncLocalState != nil {
+		self.api.restoreAuthorization(self.asyncLocalState.localState)
+	}
+}
+
+func (self *Api) restoreAuthorization(localState *LocalState) {
+	if !self.installStoredAuthorization(localState) {
+		return
+	}
+	if self.tokenManager != nil {
+		self.tokenManager.TokenChanged()
+	}
+	self.networkRenewer.credentialChanged()
+	self.networkSessionsChanged(&NetworkSessionsRevision{})
+}
+
+// Reports whether the store had a credential.
+func (self *Api) installStoredAuthorization(localState *LocalState) bool {
+	self.authMutationLock.Lock()
+	defer self.authMutationLock.Unlock()
+	localState.authStateLock.Lock()
+	defer localState.authStateLock.Unlock()
+	state, err := localState.loadAuthStateLocked()
+	if err != nil {
+		return false
+	}
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	byJwt := state.ByJwt
+	// a sign-in that the server refused isn't taken up again
+	stored := byJwt != "" && byJwt != self.networkByJwtRejected
+	if !stored {
+		byJwt = state.ByClientJwt
+	}
+	if byJwt == "" {
+		return false
+	}
+	self.deviceAuthGeneration += 1
+	self.setByJwtWithLock(byJwt)
+	self.deviceAuthOwner = nil
+	self.rejectedByJwt = ""
+	if stored {
+		self.setLoginNetworkByJwtWithLock(byJwt)
+		self.newLoginWithLock(byJwt)
+	} else if self.networkByJwt != "" && accountSignInFor(self.networkByJwt, byJwt) != AccountSignInKept {
+		self.networkByJwt = ""
+		self.networkByJwtStore = nil
+		self.networkByJwtSessionOnly = false
+		self.networkCredentialChangedWithLock()
+	}
+	return true
+}
+
 // Whether byJwt is a sign-in of the person whose device holds deviceByJwt. Both are read unverified: the server judges
 // each call by the credential itself, and this only keeps two accounts from being mixed in one app.
 func accountSignInFor(byJwt string, deviceByJwt string) string {
