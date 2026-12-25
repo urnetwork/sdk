@@ -794,6 +794,21 @@ func (self *NetworkSpace) valuesCopy() NetworkSpaceValues {
 	return values
 }
 
+// Ends the saves of this space for the one that replaces it, built from the
+// values at `valuesRevision`: a save made from this space's values from now on
+// is made again on the replacement (applyInPlaceValues). Returns false when a
+// save wrote the values since `valuesRevision`, which the replacement would
+// lose.
+func (self *NetworkSpace) endValues(valuesRevision uint64) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.valuesRevision != valuesRevision {
+		return false
+	}
+	self.valuesRevision += 1
+	return true
+}
+
 // The copy with the revision it was taken at, which a save made from it is
 // written against (applyInPlaceValues).
 func (self *NetworkSpace) valuesCopyAndRevision() (NetworkSpaceValues, uint64) {
@@ -2953,7 +2968,8 @@ func networkSpaceValuesEqual(a *NetworkSpaceValues, b *NetworkSpaceValues) bool 
 // A change confined to the in-place values is applied to the running space;
 // any other change builds a new space generation, which replaces the one the
 // manager holds. An in-place change that overlaps another one runs callback
-// again over the values the other wrote, so neither loses its own.
+// again over the values the other wrote, so neither loses its own. So does a
+// change whose new space was built while the values were saved over.
 func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callback func(values *NetworkSpaceValues)) *NetworkSpace {
 	var existingNetworkSpace *NetworkSpace
 	var previousValues NetworkSpaceValues
@@ -2986,8 +3002,8 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 				closed = true
 				return
 			}
-			// replaced since it was read: the values are written over the
-			// replacement below, as any update is
+			// replaced since it was read: the change is made again over the
+			// replacement, at the install below
 			if self.networkSpaces[*key] != existingNetworkSpace {
 				return
 			}
@@ -3047,12 +3063,18 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 	copyNetworkSpace.setNetworkSpaceManager(self)
 	activeSet := false
 	installed := false
+	savedOver := false
 	var previousNetworkSpace *NetworkSpace
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 
 		if self.closed {
+			return
+		}
+		if self.networkSpaces[*key] != existingNetworkSpace ||
+			existingNetworkSpace != nil && !existingNetworkSpace.endValues(valuesRevision) {
+			savedOver = true
 			return
 		}
 		if networkSpace, ok := self.networkSpaces[*key]; ok {
@@ -3078,6 +3100,16 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 			self.restoreControlIpFamilyPolicyOnce(copyNetworkSpace)
 		}
 	}()
+	if savedOver {
+		// the new space misses what was saved while it was built. A reset
+		// saved then is applied to it too before it closes, for the reason
+		// above, and the change is made again over what was saved.
+		if networkSpace := self.GetNetworkSpace(key); networkSpace != nil {
+			copyNetworkSpace.applyExtenderResetForRebuild(networkSpace.GetExtenderResetId())
+		}
+		copyNetworkSpace.close()
+		return self.updateNetworkSpace(key, callback)
+	}
 	if !installed {
 		copyNetworkSpace.close()
 		return nil
