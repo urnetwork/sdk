@@ -144,6 +144,31 @@ func sidecarPageAgentApprovalCardOf(request *sidecar.SidecarRequestItem, names m
 	return card
 }
 
+// See sidecarAgentApprovalsStopsAsking.
+func (self *sidecarAgentApprovalsPageSource) stopAskingAway(ctx context.Context, card *sidecarAgentApprovalCard) error {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return errSidecarThreadUnavailable
+	}
+	if card.detail.DeviceId == core.Identity().SidecarId.String() {
+		// a run of this browser's own
+		approvalId, err := sidecar.ParseId(card.detail.ApprovalId)
+		if err != nil {
+			return err
+		}
+		harness, err := core.Harness()
+		if err != nil {
+			return err
+		}
+		return harness.StopAskingAwayShown(ctx, approvalId)
+	}
+	caller, err := self.owner.harnessCaller(newSidecarViewMember(self.owner, nil))
+	if err != nil {
+		return err
+	}
+	return caller.stopAskingAway(ctx, card)
+}
+
 // See sidecarAgentApprovalsSource.
 func (self *sidecarAgentApprovalsPageSource) decide(ctx context.Context, card *sidecarAgentApprovalCard, decision string) (sidecarApprovalAnswer, error) {
 	return sidecarApprovalAnswer{}, &sidecarReadError{state: SidecarReadUnavailable}

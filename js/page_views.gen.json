@@ -150,6 +150,18 @@
             "kind": "text"
           }
         ]
+      },
+      "stopAskingAway": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
       }
     },
     "fields": [
@@ -313,6 +325,8 @@
       "approvals.outcome_reason_id",
       "approvals.outcome_presence_id",
       "approvals.outcome_unlock_id",
+      "approvals.stop_asking_id",
+      "approvals.stop_asking_error_id",
       "waiting_count",
       "decidable_count"
     ]

@@ -23,7 +23,7 @@
       "stopTurn"
     ],
     "left_out": {
-      "stopAskingAway": "only a run of this browser's own agents can be told so",
+      "stopAskingAway": "a request's own card says it (agentApprovals): this thread shows none",
       "abort": "stopTurn says in the snapshot what became of it",
       "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
