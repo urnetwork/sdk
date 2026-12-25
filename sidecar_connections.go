@@ -1,7 +1,8 @@
 //go:build !ios_extension && !js
 
-// The member's connected services for the apps (DESIGN-COMPUTE §15.3, §25). The local core verifies the device's
-// admission and consent before it reads the member's connection metadata.
+// The member's connected services for the apps (DESIGN-COMPUTE §15.3, §25). The core verifies the device's admission and
+// consent before it reads the member's connection metadata: in process, or in the desktop's daemon the app is on, which
+// answers the same shapes (sidecar_connections_remote.go).
 
 package sdk
 
@@ -24,9 +25,13 @@ func newSidecarConnections(args *sidecarComputeArgs, owner *Sidecar) *SidecarCon
 	return &SidecarConnections{args: args, owner: owner}
 }
 
-// The member's connections as a JSON array, read through the owning local Sidecar while it stays open.
+// The member's connections as a JSON array, read through the owning Sidecar while it stays open.
 func (self *SidecarConnections) List() (string, error) {
 	return traceWithReturnError(func() (string, error) {
+		if remote := self.remote(); remote != nil {
+			return readRemoteSidecarConnections[sidecar.ConnectionStatus](self.ctx(), remote, sidecar.DaemonMethodConnectionsLs,
+				&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)})
+		}
 		if self.args == nil || self.args.local == nil {
 			return "", ErrSidecarComputeNotBuilt
 		}
@@ -34,9 +39,13 @@ func (self *SidecarConnections) List() (string, error) {
 	})
 }
 
-// The service names and feature consent words available to the member's local device, as a JSON array.
+// The service names and feature consent words available to the member's device, as a JSON array.
 func (self *SidecarConnections) Services() (string, error) {
 	return traceWithReturnError(func() (string, error) {
+		if remote := self.remote(); remote != nil {
+			return readRemoteSidecarConnections[*sidecar.ServiceListedService](self.ctx(), remote, sidecar.DaemonMethodConnectionsServices,
+				&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)})
+		}
 		if self.args == nil || self.args.local == nil {
 			return "", ErrSidecarComputeNotBuilt
 		}
