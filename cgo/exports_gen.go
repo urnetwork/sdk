@@ -41360,16 +41360,6 @@ func urnet_sidecar_attached_runs_view_controller_retry(self C.uint64_t) {
 	self_.Retry()
 }
 
-//export urnet_sidecar_attached_runs_view_controller_retry_disclosure
-func urnet_sidecar_attached_runs_view_controller_retry_disclosure(self C.uint64_t) {
-	defer cgoGuard("urnet_sidecar_attached_runs_view_controller_retry_disclosure")
-	self_, ok := resolveHandle[*sdk.SidecarAttachedRunsViewController](uint64(self), "urnet_sidecar_attached_runs_view_controller_retry_disclosure")
-	if !ok {
-		return
-	}
-	self_.RetryDisclosure()
-}
-
 //export urnet_sidecar_attached_runs_view_controller_search
 func urnet_sidecar_attached_runs_view_controller_search(self C.uint64_t, filter *C.char, words *C.char) {
 	defer cgoGuard("urnet_sidecar_attached_runs_view_controller_search")
@@ -41458,16 +41448,6 @@ func urnet_sidecar_attached_runs_view_controller_switch_to(self C.uint64_t, runI
 		return
 	}
 	self_.SwitchTo(goString(runId), goString(whenBusy))
-}
-
-//export urnet_sidecar_attached_runs_view_controller_understand
-func urnet_sidecar_attached_runs_view_controller_understand(self C.uint64_t, version C.int64_t) {
-	defer cgoGuard("urnet_sidecar_attached_runs_view_controller_understand")
-	self_, ok := resolveHandle[*sdk.SidecarAttachedRunsViewController](uint64(self), "urnet_sidecar_attached_runs_view_controller_understand")
-	if !ok {
-		return
-	}
-	self_.Understand(int64(version))
 }
 
 //export urnet_sidecar_auto_approval_settings_review_get_settings_json
@@ -44202,16 +44182,6 @@ func urnet_sidecar_compute_plans_view_controller_close(self C.uint64_t) {
 		return
 	}
 	self_.Close()
-}
-
-//export urnet_sidecar_compute_plans_view_controller_disclosure_shown
-func urnet_sidecar_compute_plans_view_controller_disclosure_shown(self C.uint64_t, id *C.char, version C.int64_t) {
-	defer cgoGuard("urnet_sidecar_compute_plans_view_controller_disclosure_shown")
-	self_, ok := resolveHandle[*sdk.SidecarComputePlansViewController](uint64(self), "urnet_sidecar_compute_plans_view_controller_disclosure_shown")
-	if !ok {
-		return
-	}
-	self_.DisclosureShown(goString(id), int64(version))
 }
 
 //export urnet_sidecar_compute_plans_view_controller_dismiss
@@ -54512,16 +54482,6 @@ func urnet_sidecar_model_picker_view_controller_set_task(self C.uint64_t, task *
 	self_.SetTask(goString(task))
 }
 
-//export urnet_sidecar_model_picker_view_controller_set_tee_only
-func urnet_sidecar_model_picker_view_controller_set_tee_only(self C.uint64_t, teeOnly C.bool) {
-	defer cgoGuard("urnet_sidecar_model_picker_view_controller_set_tee_only")
-	self_, ok := resolveHandle[*sdk.SidecarModelPickerViewController](uint64(self), "urnet_sidecar_model_picker_view_controller_set_tee_only")
-	if !ok {
-		return
-	}
-	self_.SetTeeOnly(bool(teeOnly))
-}
-
 //export urnet_sidecar_model_picker_view_controller_start
 func urnet_sidecar_model_picker_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_model_picker_view_controller_start")
@@ -54998,16 +54958,6 @@ func urnet_sidecar_model_settings_view_controller_set_residency_rule(self C.uint
 		return
 	}
 	self_.SetResidencyRule(goString(rule))
-}
-
-//export urnet_sidecar_model_settings_view_controller_set_tee_only
-func urnet_sidecar_model_settings_view_controller_set_tee_only(self C.uint64_t, teeOnly C.bool) {
-	defer cgoGuard("urnet_sidecar_model_settings_view_controller_set_tee_only")
-	self_, ok := resolveHandle[*sdk.SidecarModelSettingsViewController](uint64(self), "urnet_sidecar_model_settings_view_controller_set_tee_only")
-	if !ok {
-		return
-	}
-	self_.SetTeeOnly(bool(teeOnly))
 }
 
 //export urnet_sidecar_model_settings_view_controller_start

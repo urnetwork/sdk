@@ -557,24 +557,22 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"attachedRuns": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"answer":          {{"run_id", pageControllerArgText}, {"prompt_id", pageControllerArgText}, {"allow", pageControllerArgBool}},
-			"cancelSend":      nil,
-			"chooseSession":   {{"version", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"closeRun":        nil,
-			"loadNewer":       nil,
-			"loadOlder":       nil,
-			"openRun":         {{"run_id", pageControllerArgText}},
-			"resend":          {{"version", pageControllerArgInteger}},
-			"retry":           nil,
-			"retryDisclosure": nil,
-			"search":          {{"filter", pageControllerArgText}, {"words", pageControllerArgText}},
-			"searchSessions":  {{"words", pageControllerArgText}},
-			"send":            {{"offer_id", pageControllerArgText}, {"model", pageControllerArgText}, {"effort", pageControllerArgText}, {"when_busy", pageControllerArgText}, {"task", pageControllerArgText}},
-			"setAtNewest":     {{"at_newest", pageControllerArgBool}},
-			"steer":           {{"run_id", pageControllerArgText}, {"text", pageControllerArgText}},
-			"stopRun":         {{"run_id", pageControllerArgText}},
-			"switchTo":        {{"run_id", pageControllerArgText}, {"when_busy", pageControllerArgText}},
-			"understand":      {{"version", pageControllerArgInteger}},
+			"answer":         {{"run_id", pageControllerArgText}, {"prompt_id", pageControllerArgText}, {"allow", pageControllerArgBool}},
+			"cancelSend":     nil,
+			"chooseSession":  {{"version", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"closeRun":       nil,
+			"loadNewer":      nil,
+			"loadOlder":      nil,
+			"openRun":        {{"run_id", pageControllerArgText}},
+			"resend":         {{"version", pageControllerArgInteger}},
+			"retry":          nil,
+			"search":         {{"filter", pageControllerArgText}, {"words", pageControllerArgText}},
+			"searchSessions": {{"words", pageControllerArgText}},
+			"send":           {{"offer_id", pageControllerArgText}, {"model", pageControllerArgText}, {"effort", pageControllerArgText}, {"when_busy", pageControllerArgText}, {"task", pageControllerArgText}},
+			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
+			"steer":          {{"run_id", pageControllerArgText}, {"text", pageControllerArgText}},
+			"stopRun":        {{"run_id", pageControllerArgText}},
+			"switchTo":       {{"run_id", pageControllerArgText}, {"when_busy", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAttachedRunsViewController(nil)
@@ -606,8 +604,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Resend(args.integer("version"))
 					case "retry":
 						controller.Retry()
-					case "retryDisclosure":
-						controller.RetryDisclosure()
 					case "search":
 						controller.Search(args.text("filter"), args.text("words"))
 					case "searchSessions":
@@ -622,8 +618,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.StopRun(args.text("run_id"))
 					case "switchTo":
 						controller.SwitchTo(args.text("run_id"), args.text("when_busy"))
-					case "understand":
-						controller.Understand(args.integer("version"))
 					}
 					return nil, nil
 				},
@@ -2485,7 +2479,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setQuery":         {{"query", pageControllerArgText}},
 			"setShowAll":       {{"show_all", pageControllerArgBool}},
 			"setTask":          {{"task", pageControllerArgText}},
-			"setTeeOnly":       {{"tee_only", pageControllerArgBool}},
 			"toggleDetail":     {{"key", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -2526,8 +2519,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetShowAll(args.bool("show_all"))
 					case "setTask":
 						controller.SetTask(args.text("task"))
-					case "setTeeOnly":
-						controller.SetTeeOnly(args.bool("tee_only"))
 					case "toggleDetail":
 						controller.ToggleDetail(args.text("key"))
 					}
@@ -2612,7 +2603,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDefault":        {{"name", pageControllerArgText}, {"effort", pageControllerArgText}},
 			"setResidencyPlace": {{"place", pageControllerArgText}, {"on", pageControllerArgBool}},
 			"setResidencyRule":  {{"rule", pageControllerArgText}},
-			"setTeeOnly":        {{"tee_only", pageControllerArgBool}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelSettingsViewController(nil)
@@ -2668,8 +2658,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetResidencyPlace(args.text("place"), args.bool("on"))
 					case "setResidencyRule":
 						controller.SetResidencyRule(args.text("rule"))
-					case "setTeeOnly":
-						controller.SetTeeOnly(args.bool("tee_only"))
 					}
 					return nil, nil
 				},
