@@ -120,7 +120,7 @@ func TestPlansGrokNoticeRequired(t *testing.T) {
 	}
 }
 
-// A listener that reads the three choices, and counts ordinary updates.
+// A listener that reads a limit's choices, and counts ordinary updates.
 type testPlanChanges struct {
 	changes int
 	limits  []string
@@ -135,7 +135,9 @@ func (self *testPlanChanges) PlanLimit(raw string) { self.limits = append(self.l
 // A repeated list cannot duplicate a limit event or select a paid model.
 func TestPlansLimitChoices(t *testing.T) {
 	views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42}}}
-	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecar.DaemonMethodPlanWait: {struct{}{}}})
+	daemon := newTestModelsDaemon(map[string][]any{
+		sidecar.DaemonMethodPlanList: {views}, sidecar.DaemonMethodPlanWait: {struct{}{}}, sidecarControlMethodModelsList: {testModelsListing()},
+	})
 	plans := (&Sidecar{remote: daemon}).Plans()
 	t.Cleanup(plans.close)
 	changes := &testPlanChanges{}
@@ -154,6 +156,42 @@ func TestPlansLimitChoices(t *testing.T) {
 	}
 	if err := plans.SetLimitWait("grok", true); err != nil || changes.changes != 1 || len(daemon.taken("models.set")) != 0 {
 		t.Fatalf("wait %v, %v", err, changes)
+	}
+}
+
+// A choice the device can't carry out isn't offered (DESIGN-COMPUTE 30.9): no local model where it runs none, no paid one
+// where none is priced and available, and to wait alone where its models can't be read.
+func TestPlansLimitOffersOnlyWhatTheDeviceHas(t *testing.T) {
+	remoteOnly, localOnly, neither := testModelsListing(), testModelsListing(), testModelsListing()
+	remoteOnly.Recommended = ""
+	localOnly.Entries[1].Unavailable = "model_refused"
+	neither.Recommended, neither.Entries[1].Remote = "", nil
+	for _, test := range []struct {
+		name   string
+		models any
+		want   []string
+	}{
+		{name: "no local model", models: remoteOnly, want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitPaid}},
+		{name: "no paid model", models: localOnly, want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitLocal}},
+		{name: "neither", models: neither, want: []string{sidecar.PlanLimitWait}},
+		{name: "no list of models", models: errors.New("the daemon has no list of models"), want: []string{sidecar.PlanLimitWait}},
+	} {
+		views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42}}}
+		daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecarControlMethodModelsList: {test.models}})
+		plans := (&Sidecar{remote: daemon}).Plans()
+		t.Cleanup(plans.close)
+		changes := &testPlanChanges{}
+		subscription := plans.AddListener(changes)
+		if _, err := plans.List(); err != nil {
+			t.Fatal(err)
+		}
+		subscription.Close()
+		event := struct {
+			Choices []string `json:"choices"`
+		}{}
+		if len(changes.limits) != 1 || json.Unmarshal([]byte(changes.limits[0]), &event) != nil || !slices.Equal(event.Choices, test.want) {
+			t.Errorf("%s: the limit offers %q, want %q", test.name, changes.limits, test.want)
+		}
 	}
 }
 
