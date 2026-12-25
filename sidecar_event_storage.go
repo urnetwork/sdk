@@ -38,8 +38,8 @@ type SidecarStorageStatus struct {
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
-	// Changes made for a store that left this device, which its own cannot take in: they stay on it, and ExportLeft
-	// writes them out.
+	// Changes made for a store that left this device, which the storage it uses now does not hold: they stay on the
+	// device, and ExportLeft writes them out.
 	LeftCount int32 `json:"left_count,omitempty"`
 	// A repo whose branches come over from a store that left this device, by the name it has here, which its other
 	// changes wait for, and how that goes: "moving" at the first try, else why the last one ended, "slow", "disk_full" or

@@ -282,10 +282,10 @@ func TestNetworkMenuDesktopRestoredDevice(t *testing.T) {
 // Both backends carry that a pairing waits for its admission to land, and that it never did.
 func TestSidecarPairingCarriesItsFiling(t *testing.T) {
 	for _, filed := range []bool{false, true} {
-		local := sidecarStoragePairingOfCore(&sidecar.IslandPairing{PairingId: sidecar.NewId(), PeerId: sidecar.NewId(), FilingPending: !filed, NotFiled: filed})
-		remote := (&sidecarControlStoragePairing{PairingId: NewId(), PeerId: NewId(), FilingPending: !filed, NotFiled: filed}).bound()
+		local := sidecarStoragePairingOfCore(&sidecar.IslandPairing{PairingId: sidecar.NewId(), PeerId: sidecar.NewId(), FilingPending: !filed, NotFiled: filed, NotFiledByPeer: filed})
+		remote := (&sidecarControlStoragePairing{PairingId: NewId(), PeerId: NewId(), FilingPending: !filed, NotFiled: filed, NotFiledByPeer: filed}).bound()
 		for _, pairing := range []*SidecarPairing{local, remote} {
-			if pairing.FilingPending == filed || pairing.NotFiled != filed {
+			if pairing.FilingPending == filed || pairing.NotFiled != filed || pairing.NotFiledByPeer != filed {
 				t.Fatalf("filed %t: %+v", filed, pairing)
 			}
 		}
