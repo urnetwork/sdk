@@ -802,16 +802,9 @@ func sidecarCallApart(ctx context.Context, remote sidecarBackend, method string,
 	if !ok {
 		return remote.call(ctx, method, params, confirmed, result)
 	}
-	ended := func(err error) error {
-		if own, ok := remote.(*sidecarRemoteBackend); ok && own.ctx.Err() != nil {
-			// the daemon may answer still: nothing is said of it
-			return errSidecarRemoteClosed
-		}
-		return errors.Join(errSidecarRemoteOffline, err)
-	}
 	channel, err := dialer.dialOwn(ctx)
 	if err != nil {
-		return ended(err)
+		return sidecarSessionEndedErr(remote, err)
 	}
 	defer channel.close()
 	err = channel.call(ctx, method, params, confirmed, result)
@@ -819,7 +812,16 @@ func sidecarCallApart(ctx context.Context, remote sidecarBackend, method string,
 	if err == nil || errors.As(err, &refusal) {
 		return err
 	}
-	return ended(err)
+	return sidecarSessionEndedErr(remote, err)
+}
+
+// What a call answers whose own control session did not open or ended before the answer, with err, no refusal of the
+// daemon's: offline, or closed once the app's own Close ended it, since the daemon may answer still.
+func sidecarSessionEndedErr(remote sidecarBackend, err error) error {
+	if own, ok := remote.(*sidecarRemoteBackend); ok && own.ctx.Err() != nil {
+		return errSidecarRemoteClosed
+	}
+	return errors.Join(errSidecarRemoteOffline, err)
 }
 
 // One call within timeout, dialing a session when none is open. A session that fails is dropped and the backend reads
