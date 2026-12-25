@@ -573,6 +573,12 @@
         "reason_id": ""
       },
       {
+        "id": "lasting_approvals",
+        "group_id": "approvals",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
         "id": "model_providers",
         "group_id": "approvals",
         "enabled": true,
@@ -592,6 +598,12 @@
       },
       {
         "id": "other_devices",
+        "group_id": "devices",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "recovery_code",
         "group_id": "devices",
         "enabled": true,
         "reason_id": ""

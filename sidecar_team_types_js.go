@@ -10,6 +10,9 @@ import (
 
 type sidecarTeamId = connect.Id
 
+// No browser is such a device (sidecar_team_joins_js.go).
+type sidecarTeamInviter struct{}
+
 type sidecarTeamDns struct {
 	CustomDomains []sidecarTeamCustomDomain `json:"custom_domains,omitempty"`
 }

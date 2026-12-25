@@ -25,12 +25,14 @@ var pageViewFields = map[string][]string{
 	"app_runs_stop":   {"view_id", "run", "confirmed"},
 	"app_runs_answer": {"view_id", "run", "prompt", "decision", "confirmed"},
 	"app_storage":     nil,
-	"app_sessions":    {"query"},
-	"app_inboxes":     nil,
-	"app_messages":    {"folder", "address", "category", "cursor"},
-	"app_search":      {"query"},
-	"app_read":        {"message"},
-	"app_compose":     {"from", "to", "subject", "text", "confirmed"},
+	// what other people left in this browser
+	"app_storage_left": nil,
+	"app_sessions":     {"query"},
+	"app_inboxes":      nil,
+	"app_messages":     {"folder", "address", "category", "cursor"},
+	"app_search":       {"query"},
+	"app_read":         {"message"},
+	"app_compose":      {"from", "to", "subject", "text", "confirmed"},
 }
 
 // A refusal tells the frame nothing about a missing component or a changed member.
@@ -63,6 +65,7 @@ type pageViews struct {
 	runs     *pageAttachedRuns
 	member   func(write bool) (sidecar.Id, error)
 	storage  func() *sidecar.SidecarStorageState
+	left     func() (*pageLeftStorages, error)
 	mail     func() (pageViewMail, error)
 	sessions func(context.Context, sidecar.Id, string) (*pageSessionList, error)
 }
@@ -89,6 +92,10 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 			return own.MemberId, nil
 		},
 		storage: network.local.StorageStatus,
+		left: func() (*pageLeftStorages, error) {
+			instance := sidecar.SidecarInstanceForMember(network.networkId, network.memberId)
+			return newOpfsFs(instance, defaultOpfsSettings()).LeftStorages()
+		},
 		mail: func() (pageViewMail, error) {
 			return network.local.StartMail()
 		},
@@ -282,6 +289,12 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 			"queued": status.Queued, "reachable": status.HolderReachable, "local": status.HolderThis,
 			"full": status.Full, "clearable": status.Clearable, "backup": status.Backup, "migration": status.Migration,
 			"migrations": status.Migrations, "migration_bytes": status.MigrationBytes}, nil
+	case "app_storage_left":
+		left, err := self.left()
+		if err != nil {
+			return nil, errPageView
+		}
+		return left, nil
 	case "app_sessions":
 		query := strings.TrimSpace(args["query"])
 		if _, explicit := args["query"]; explicit && query == "" {

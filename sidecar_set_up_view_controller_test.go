@@ -45,6 +45,8 @@ type testSetUpSource struct {
 	// what the log says later of a code that was unknown
 	later string
 	bound string
+	// the code the start was told of
+	startWords string
 }
 
 func (self *testSetUpSource) set(change func()) {
@@ -74,8 +76,9 @@ func (self *testSetUpSource) opening(ctx context.Context) (opening *sidecarSetUp
 	return
 }
 
-func (self *testSetUpSource) startNetwork(ctx context.Context) error {
+func (self *testSetUpSource) startNetwork(ctx context.Context, words string) error {
 	self.call("start")
+	self.set(func() { self.startWords = words })
 	return self.startErr
 }
 
@@ -310,8 +313,8 @@ func TestSidecarSetUpLaterThenACode(t *testing.T) {
 	})
 }
 
-// On the free plan nothing brings the store back, so no words are shown, and "Set up" is the act itself. A code can be
-// made afterwards: it opens the store if this device loses its keys.
+// On the free plan "Set up" shows no words and is the act itself. A code brings such a store back only with an export of
+// it, so it is offered afterwards where the host takes one, and elsewhere only on its own page later.
 func TestSidecarSetUpOfItsOwnStoreShowsNoWords(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := &testSetUpSource{may: true, ownStore: true, startErr: errors.New("no route"), code: SidecarSetUpCodeOn}
@@ -331,15 +334,36 @@ func TestSidecarSetUpOfItsOwnStoreShowsNoWords(t *testing.T) {
 		connect.AssertEqual(t, view.shown(), "done none")
 		connect.AssertEqual(t, view.GetSnapshot().OwnStore, true)
 		connect.AssertEqual(t, source.called(), "start")
+		connect.AssertEqual(t, view.GetSnapshot().CanCreateCode, false)
 		view.CreateCode()
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, source.called(), "")
+		view.Close()
+
+		source = &testSetUpSource{may: true, ownStore: true, code: SidecarSetUpCodeOn, started: &sidecarSetUpStarted{starterId: "a-sidecar", ownStore: true, restores: true}}
+		view = openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, view.GetSnapshot().CanCreateCode, true)
+		view.CreateCode()
+		connect.AssertEqual(t, view.shown(), "words")
 		view.WroteDown()
 		connect.AssertEqual(t, view.shown(), "done on")
-		connect.AssertEqual(t, source.called(), "words bind")
+		connect.AssertEqual(t, source.called(), "start words bind")
+		view.Close()
+
+		source = &testSetUpSource{standing: SidecarSetUpCodeNone, ownStore: true}
+		view = openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "words")
+		view.Later()
+		connect.AssertEqual(t, view.shown(), "done none")
+		connect.AssertEqual(t, view.GetSnapshot().CanCreateCode, true)
 		view.Close()
 	})
 }
 
-// A device that is set up opens at the words of a code, or at the one that counts. On a new one NotConfirmed says nothing
+// A device that is set up and has no code opens at the words of one. On a new one NotConfirmed says nothing
 // before the words.
 func TestSidecarSetUpOfADeviceThatStands(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -352,19 +376,49 @@ func TestSidecarSetUpOfADeviceThatStands(t *testing.T) {
 		connect.AssertEqual(t, source.called(), "words bind")
 		view.Close()
 
-		source = &testSetUpSource{standing: SidecarSetUpCodeOn}
-		view = openTestSetUpView(t, ownerCtx, source)
-		connect.AssertEqual(t, view.shown(), "done on")
-		view.CreateCode()
-		connect.AssertEqual(t, view.shown(), "done on")
-		connect.AssertEqual(t, source.called(), "")
-		view.Close()
-
 		source = &testSetUpSource{may: true}
 		view = openTestSetUpView(t, ownerCtx, source)
 		view.shown()
 		view.NotConfirmed()
 		connect.AssertEqual(t, view.shown(), "intro")
+		view.Close()
+	})
+}
+
+// The code that counts goes on counting until a new one does, and the page says so while the new one's words are shown.
+func TestSidecarSetUpReplacesACodeOnceTheNewOneCounts(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{standing: SidecarSetUpCodeOn, started: &sidecarSetUpStarted{starterId: "a-sidecar"}, code: SidecarSetUpCodeOff}
+		view := openTestSetUpView(t, ownerCtx, source)
+		require := func(shown string, replaces bool, canCreateCode bool) {
+			t.Helper()
+			connect.AssertEqual(t, view.shown(), shown)
+			connect.AssertEqual(t, view.GetSnapshot().Replaces, replaces)
+			connect.AssertEqual(t, view.GetSnapshot().CanCreateCode, canCreateCode)
+		}
+		require("done on", false, true)
+		connect.AssertEqual(t, view.GetSnapshot().CodeOnly, true)
+		view.CreateCode()
+		require("words", true, false)
+		view.Later()
+		require("done on", false, true)
+		view.CreateCode()
+		view.WroteDown()
+		require("done off", true, true)
+		source.set(func() { source.code = SidecarSetUpCodeApproval })
+		view.CreateCode()
+		view.WroteDown()
+		require("done approval", true, false)
+		view.Close()
+
+		source.set(func() { source.code = SidecarSetUpCodeUnknown })
+		view = openTestSetUpView(t, ownerCtx, source)
+		require("done on", false, true)
+		view.CreateCode()
+		view.WroteDown()
+		require("done unknown", true, false)
+		source.set(func() { source.later = SidecarSetUpCodeOn })
+		require("done on", false, false)
 		view.Close()
 	})
 }

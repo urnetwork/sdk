@@ -14,7 +14,12 @@ import (
 
 // The set-up page of the network that api's person is signed in to. Close it with the page.
 func (self *Sidecar) OpenSetUpViewController(api *Api) *SidecarSetUpViewController {
-	return newSidecarSetUpViewController(self.ctx, newSidecarSetUpCoreSource(self, &sidecarSetUpAppHost{owner: self, api: api}), newSidecarAccountRowsMember(api))
+	host := &sidecarSetUpAppHost{owner: self, api: api}
+	var source sidecarSetUpSource = newSidecarSetUpCoreSource(self, host)
+	if _, remote := self.backends(); remote != nil {
+		source = newSidecarSetUpDaemonSource(self, host, remote)
+	}
+	return newSidecarSetUpViewController(self.ctx, source, newSidecarAccountRowsMember(api))
 }
 
 type sidecarSetUpAppHost struct {
@@ -27,7 +32,7 @@ func (self *sidecarSetUpAppHost) mayStart(ctx context.Context) (bool, error) {
 	return may, sidecarSetUpAppFailure(err)
 }
 
-func (self *sidecarSetUpAppHost) startNetwork(ctx context.Context) error {
+func (self *sidecarSetUpAppHost) startNetwork(ctx context.Context, keySha256 []byte) error {
 	return sidecarSetUpAppFailure(self.owner.startNetwork(ctx, self.api))
 }
 
@@ -50,6 +55,12 @@ func (self *sidecarSetUpAppHost) starterName(ctx context.Context, sidecarId stri
 
 func (self *sidecarSetUpAppHost) presenceCheck() sidecar.SidecarPresenceCheck {
 	return sidecarPresenceCheckOf(self.owner.presenceSigner)
+}
+
+// Where the core is in this process, OpenStorageRestoreViewController's page takes an export back.
+func (self *sidecarSetUpAppHost) restoresExport() bool {
+	core, _ := self.owner.backends()
+	return core != nil && core.StorageRestoreAloneRun() != nil
 }
 
 func sidecarSetUpAppFailure(err error) error {

@@ -73,6 +73,12 @@ func TestSidecarTakesAStartOverBack(t *testing.T) {
 		local.TakeBackStartOverWithCode(testSidecarRecoveryInput(t, false), callback)
 	}), SidecarCodeRecoveryUnlockNoCopy)
 	requireRefused(byPass(local, "another pass"), SidecarCodeTakeBackWrongPass)
+	// its keys were lost, so naming it isn't enough
+	for sidecarId, code := range map[string]string{
+		oldSidecarId: SidecarCodeTakeBackNeedsSecret, sidecar.NewId().String(): SidecarCodeTakeBackNothingKept, "no id": SidecarCodeTakeBackNothingKept,
+	} {
+		requireRefused(world.takeBack(t, func(callback SidecarResultCallback) { local.TakeBackStartOverTo(sidecarId, callback) }), code)
+	}
 	world.signIn(t, sidecar.NewId().String())
 	requireRefused(byPass(local, pass), SidecarErrorOtherMember)
 	world.signIn(t, credentialTestUserId)
@@ -141,6 +147,8 @@ func TestSidecarTakeBackCodes(t *testing.T) {
 		{sidecar.ErrSidecarStartOverAdmitted, SidecarCodeTakeBackAdmitted},
 		{sidecar.ErrSidecarRevoked, SidecarCodeTakeBackAdmitted},
 		{sidecar.ErrSidecarStartOverUnchecked, SidecarCodeTakeBackUnchecked},
+		{sidecar.ErrSidecarStartOverShared, SidecarCodeTakeBackShared},
+		{sidecar.ErrSidecarStartOverNeedsSecret, SidecarCodeTakeBackNeedsSecret},
 		{sidecar.ErrSidecarStartOverMachines, SidecarCodeTakeBackMachines},
 		{sidecar.ErrSidecarStartOverRevoked, SidecarCodeTakeBackRevoked},
 		{sidecar.ErrSidecarPassRefused, SidecarCodeTakeBackWrongPass},

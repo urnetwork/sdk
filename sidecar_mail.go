@@ -112,6 +112,8 @@ const (
 	// The Sidecar closed, the call's context ended, no daemon answered, or this host's core or daemon has no such
 	// call yet.
 	sidecarMailCodeUnavailable = "MAIL_UNAVAILABLE"
+	// The daemon was busy before it started anything: nothing was sent or made, and the same again may work.
+	sidecarMailCodeBusy = "MAIL_BUSY"
 	// The core or the daemon refused the call, or the local backend's SetReceiverEnabled (owner decision 197).
 	sidecarMailCodeRefused = "MAIL_REFUSED"
 	// The call names nothing it can act on: no draft, site, address, entry or message, a message id, folder or cursor
@@ -124,6 +126,8 @@ const (
 	// The address is another's already, a burner's use made and burned its burner since, or a category's address was
 	// rotated already, so only its current one rotates (§15.9's Rotation).
 	sidecarMailCodeTaken = "MAIL_TAKEN"
+	// A send that no longer waits is not taken back: it went, it ended, or a computer is sending it.
+	sidecarMailCodeNotWaiting = "MAIL_NOT_WAITING"
 	// The selected group no longer stands at the address.
 	sidecarMailCodeGroupChanged = "group_changed"
 	// a file of the message is not on this device as it was attached
@@ -373,6 +377,8 @@ func sidecarMailCodeOf(err error) string {
 		return "MAIL_BLOCK_FULL"
 	case errors.Is(err, sidecar.ErrMailBlockChoice):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMemberTeamScopeBusy):
+		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
 	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
@@ -400,6 +406,8 @@ func sidecarMailCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrMailConfigAddressTaken), errors.Is(err, sidecar.ErrMailConfigBurned),
 		errors.Is(err, sidecar.ErrMailConfigRotated):
 		return sidecarMailCodeTaken
+	case errors.Is(err, sidecar.ErrMailSendNotWaiting):
+		return sidecarMailCodeNotWaiting
 	case errors.Is(err, sidecar.ErrMailClientInvalid), errors.Is(err, sidecar.ErrMailVaultEntryInvalid),
 		errors.Is(err, sidecar.ErrMailVaultEntryAbsent), errors.Is(err, sidecar.ErrMailVaultEntryDeleted),
 		errors.Is(err, sidecar.ErrMailSendInvalid), errors.Is(err, sidecar.ErrMailSendUnknown),
@@ -409,6 +417,13 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
 		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMailConfigNoGrant):
+		return SidecarMailErrorNotAllowed
+	case errors.Is(err, sidecar.ErrMailBegunElsewhere):
+		// ahead of ErrMailConfigUnseated, which it comes with
+		return SidecarMailErrorBegunElsewhere
+	case errors.Is(err, sidecar.ErrMailNotUnfinished):
+		return SidecarMailErrorRecordsChanged
 	case errors.Is(err, sidecar.ErrMailConfigNotSynced), errors.Is(err, sidecar.ErrMailConfigUnseated),
 		errors.Is(err, sidecar.ErrMailConfigNoZone), errors.Is(err, sidecar.ErrMailConfigNoGate),
 		errors.Is(err, sidecar.ErrMailReposNoState):
@@ -442,9 +457,14 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
 		{sidecar.ErrMailRemoteSendFiles, sidecarMailCodeFiles},
+		{sidecar.ErrMemberTeamScopeBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
+		{sidecar.ErrMailConfigNoGrant, SidecarMailErrorNotAllowed},
+		// ahead of ErrMailConfigUnseated, which it comes with
+		{sidecar.ErrMailBegunElsewhere, SidecarMailErrorBegunElsewhere},
+		{sidecar.ErrMailNotUnfinished, SidecarMailErrorRecordsChanged},
 		{sidecar.ErrMailConfigNotSynced, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigUnseated, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigNoZone, sidecarMailCodeUnavailable},
@@ -460,6 +480,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
+		{sidecar.ErrMailSendNotWaiting, sidecarMailCodeNotWaiting},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailClientInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailVaultEntryInvalid, sidecarMailCodeInvalid},

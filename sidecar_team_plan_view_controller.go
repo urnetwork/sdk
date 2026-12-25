@@ -11,7 +11,8 @@ package sdk
 //     device, and a page has none.
 //   - A price comes from the service, for ur.io's checkout, or from the store the
 //     app was installed from. Where neither names one, nothing is for sale: the
-//     page says "Coming soon", with no price and no button (Button.Reason).
+//     page says "Coming soon", or why this network alone can't buy it, with no price
+//     and no button (Button.Reason).
 //   - What the person should know before they pay comes as Notes: that the network
 //     becomes the team for good, that transfer stops at the pool or what more of it
 //     costs, and what becomes of a UR Pro that runs.
@@ -41,7 +42,17 @@ import (
 // (SidecarComputeButton.Act), beside SidecarComputeActPlan for the plan.
 const SidecarTeamActSeats = "buy_seats"
 
-// Why nothing can be bought, or no seat changed, beside SidecarComputeReason*.
+// Moves the settings of a network whose own devices hold them to URnetwork, which a
+// Team needs before it is paid (SidecarComputeButton.Act, with the reason
+// SidecarComputeReasonOwnStorage). It takes no money. The app opens the storage's move
+// page for SidecarTeamHandoffOpenMove, and calls Refresh when the person comes back.
+const SidecarTeamActMove = "move_storage"
+const SidecarTeamHandoffOpenMove = "open_move"
+
+// Why nothing can be bought, or no seat changed, beside SidecarComputeReason*. Of
+// those, SidecarComputeReasonOwnStorage stands in the place of "Coming soon" for a
+// network whose own devices hold its settings and files, with SidecarTeamActMove as
+// the button where they can be moved.
 // Keep these untyped so gomobile exports them on every app platform.
 const (
 	// not for sale here yet: "Coming soon", with no price and no button
@@ -121,7 +132,7 @@ type SidecarTeamPlanTerm struct {
 	// the store's own words for its price, "" where no store sells it here. Shown as
 	// they are, with no other price beside them
 	StorePrice string `json:"store_price"`
-	// ur.io's prices before tax, 0 where a store sells it: the first seats together,
+	// ur.io's prices, as they are charged, 0 where a store sells it: the first seats together,
 	// each further one, and the seats chosen with SetSeats
 	FirstSeatsNanoUsd int64 `json:"first_seats_nano_usd"`
 	SeatNanoUsd       int64 `json:"seat_nano_usd"`
@@ -236,7 +247,7 @@ type SidecarTeamSeatChange struct {
 	// the next period on
 	QuoteId   string `json:"quote_id"`
 	FromSeats int64  `json:"from_seats"`
-	// charged at once, tax included, in the currency's smallest unit. 0 for a seat
+	// charged at once, in all, in the currency's smallest unit. 0 for a seat
 	// removed, which stays until the period ends, and for one paid for already
 	AmountNow   int64  `json:"amount_now"`
 	Currency    string `json:"currency"`
@@ -614,7 +625,7 @@ func (self *sidecarTeamPlanSeats) needed() int64 {
 	return self.used + self.waiting
 }
 
-// What seats in all cost a term on ur.io, before tax.
+// What seats in all cost a term on ur.io.
 func (self *sidecarTeamPlanState) webNanoUsd(offer *sidecarTeamWebOffer, seats int64) int64 {
 	first, further := offer.firstSeatCents, max(0, seats-self.billing.firstSeats)
 	if self.billing.sellsFurther() {
@@ -661,6 +672,8 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 		return none(SidecarTeamReasonOn)
 	case billing.on() && self.build.store():
 		return none(SidecarTeamReasonOnWeb)
+	case billing.notForSale == SidecarComputeReasonOwnStorage && !billing.move:
+		return none(SidecarComputeReasonOwnStorage)
 	case self.build.market == "":
 		return none(SidecarComputeReasonNotSoldHere)
 	case self.build.beta && self.build.store():
@@ -693,6 +706,10 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 		}
 		button.nanoUsd = self.webNanoUsd(offer, seats)
 		button.offerId = fmt.Sprintf("%s|%d|%d|%d|%s", offer.term, seats, button.nanoUsd, offer.transferTibCents, billing.offerNote())
+	}
+	if billing.notForSale == SidecarComputeReasonOwnStorage {
+		// what it costs is known, and nothing is paid before the move
+		button = sidecarComputeButton{act: SidecarTeamActMove, state: SidecarComputeButtonReady, reason: SidecarComputeReasonOwnStorage}
 	}
 	switch self.guest {
 	case SidecarComputeGuestNo:
@@ -778,6 +795,8 @@ func (self *SidecarTeamPlanViewController) Proceed(offerId string) {
 			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: state.purchase.url})
 		case SidecarComputeActSignIn:
 			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffAddSignIn})
+		case SidecarTeamActMove:
+			self.handOff(sidecarComputeHandoff{kind: SidecarTeamHandoffOpenMove})
 		case SidecarComputeActPlan, SidecarTeamActSeats:
 			if button.offerId != offerId {
 				if offerId != "" {
@@ -841,7 +860,10 @@ func (self *SidecarTeamPlanViewController) buy(offerId string) {
 		}
 		fresh := *state
 		fresh.billing = bought.billing
-		if fresh.button().offerId != offerId {
+		switch button := fresh.button(); {
+		case button.reason == SidecarComputeReasonOwnStorage:
+			return bought, &sidecarTeamError{code: SidecarComputeErrorOwnStorage}
+		case button.offerId != offerId:
 			return bought, errSidecarTeamOfferMoved
 		}
 		if !bought.billing.team {
@@ -1202,7 +1224,10 @@ func (self *sidecarTeamPlanState) addReason() string {
 	case billing.paymentDue:
 		return SidecarTeamReasonPaymentDue
 	case billing.sellsFurther():
-		if self.button().offerId == "" {
+		switch button := self.button(); {
+		case button.reason == SidecarComputeReasonOwnStorage:
+			return button.reason
+		case button.offerId == "":
 			return SidecarTeamReasonComingSoon
 		}
 		return SidecarTeamReasonCheckout

@@ -18,7 +18,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -356,7 +355,7 @@ func sidecarSupportSender(message *sidecarSupportMessage) (senderId string, agen
 	return SidecarSupportSenderAgent, message.from
 }
 
-var sidecarSupportReleasePattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$`)
+var sidecarSupportReleasePattern = &lazyRegexp{expression: `^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$`}
 
 // An item's status, and the version it is fixed in where that is a release's
 // number: a server's date and anything else say fixed alone.

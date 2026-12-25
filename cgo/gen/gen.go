@@ -253,12 +253,23 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeamAuditViewController":      true,
 	"SidecarTeamJoinViewController":       true,
 	"SidecarTeamPlanViewController":       true,
+	"SidecarTeamAskViewController":        true,
+	"SidecarTeamRolesViewController":      true,
+	"SidecarTeamRulesViewController":      true,
+	"SidecarTeamBillingViewController":    true,
 	"SidecarSetUpViewController":          true,
 	"SidecarWaitingDevicesViewController": true,
 	"SidecarWaitingViewController":        true,
+	"SidecarLostKeysViewController":       true,
+	"SidecarTakeBackViewController":       true,
 	"SidecarBridgeViewController":         true,
 	"SidecarBridgeSignInViewController":   true,
 	"SidecarConnectedAppsViewController":  true,
+	"SidecarDeletedNetworkViewController": true,
+	"SidecarSignOutViewController":        true,
+	"SidecarKeptStorageViewController":    true,
+	// Settings, Approvals: what a person approved that lasts
+	"SidecarStandingApprovalsViewController": true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
@@ -276,9 +287,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarMentorViewController":          true,
 	"SidecarDeliveriesViewController":      true,
 	// Go apps: the group on the Programs page, one Go app and its log.
-	"SidecarGoAppsViewController":   true,
-	"SidecarGoAppViewController":    true,
-	"SidecarGoAppLogViewController": true,
+	"SidecarGoAppsViewController":     true,
+	"SidecarGoAppViewController":      true,
+	"SidecarGoAppLogViewController":   true,
+	"SidecarGoCompilerViewController": true,
 	// The Bot's run and all around it: its sessions, harnesses, deadline, questions, requests and approvals, the agents,
 	// the runs in open harnesses and what the Bot left open.
 	"SidecarSessionsViewController":          true,
@@ -368,21 +380,26 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetup": true,
 	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
 	// its reads and its listeners.
-	"SidecarApprovalsViewController":      true,
-	"SidecarAutoApprovalsViewController":  true,
-	"SidecarCloudMachinesViewController":  true,
-	"SidecarCloudSetupViewController":     true,
-	"SidecarConnectionsViewController":    true,
-	"SidecarDisclosuresViewController":    true,
-	"SidecarGitViewController":            true,
-	"SidecarKeptViewController":           true,
-	"SidecarOtherDevicesViewController":   true,
-	"SidecarShellViewController":          true,
-	"SidecarStorageMoveViewController":    true,
-	"SidecarStoragePairingViewController": true,
-	"SidecarStorageViewController":        true,
-	"SidecarSupportFormViewController":    true,
-	"SidecarSupportViewController":        true,
+	"SidecarApprovalsViewController":       true,
+	"SidecarAutoApprovalsViewController":   true,
+	"SidecarCloudMachinesViewController":   true,
+	"SidecarCloudSetupViewController":      true,
+	"SidecarCloudUnfinishedViewController": true,
+	"SidecarConnectionsViewController":     true,
+	"SidecarDisclosuresViewController":     true,
+	"SidecarGitViewController":             true,
+	"SidecarKeptViewController":            true,
+	"SidecarOtherDevicesViewController":    true,
+	"SidecarPresenceKeyViewController":     true,
+	"SidecarShellViewController":           true,
+	"SidecarStorageMoveViewController":     true,
+	"SidecarStoragePairingViewController":  true,
+	"SidecarStorageViewController":         true,
+	"SidecarSupportFormViewController":     true,
+	"SidecarSupportViewController":         true,
+	"SidecarUpdateViewController":          true,
+	// the Linux app's system service (linux_service_view_controller.go)
+	"LinuxServiceViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
@@ -428,22 +445,21 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
-	// the phone apps' host of their own Sidecar (sidecar_app_host.go): a
-	// desktop app's runs in ur daemon
+	// the phone apps' and the Mac apps' host of their own Sidecar
+	// (sidecar_app_host.go): a Windows or Linux app's runs in ur's daemon, in
+	// its own process (sidecar_in_app.go)
 	"SidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostListener":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
-	// a phone's own presence key in its security chip (sidecar_presence_key.go) and its page: on a desktop the daemon
-	// asks, with the computer's own authenticator
-	"SidecarPresenceKeyHost":           "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyAnswer":         "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyViewController": "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyViewListener":   "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeySnapshot":       "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyRow":            "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyRowList":        "a phone's own presence key (gomobile only)",
+	"SidecarLeftStorage":          "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageList":      "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageCallback":  "what other people left on a phone (gomobile only)",
+	// a phone's own presence key in its security chip (sidecar_presence_key.go): on a desktop the daemon asks, with the
+	// computer's own authenticator, and the key's page is over the daemon's
+	"SidecarPresenceKeyHost":   "a phone's own presence key (gomobile only)",
+	"SidecarPresenceKeyAnswer": "a phone's own presence key (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -513,10 +529,9 @@ var skipFuncPatterns = []*regexp.Regexp{
 }
 
 var skipMethods = map[string]string{
-	"SidecarFiles.AttachEditorWithHost":     "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
-	"Sidecar.SetFileHost":                   "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
-	"Sidecar.OpenPresenceKeyViewController": "a phone's own presence key (gomobile only)",
-	"SidecarDaemon.SetStarter":              "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
+	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"SidecarDaemon.SetStarter":          "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
 	// A JSON copy cannot carry the SDK's private comparison evidence.
 	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item; use urnet_sidecar_approvals_review_delivery",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
@@ -723,7 +738,29 @@ func loadWithConfig(config packages.Config) (*gen, error) {
 			g.deviceType = named
 		}
 	}
+	g.controllersAreHandles()
 	return g, nil
+}
+
+// Every exported struct named …ViewController with exported methods is a handle, also one that behavioralTypes doesn't
+// name: as data it would be an empty record in the C interface, and a page that no app can open.
+func (g *gen) controllersAreHandles() {
+	for _, name := range g.scope.Names() {
+		object, ok := g.scope.Lookup(name).(*types.TypeName)
+		if !ok || !object.Exported() || !strings.HasSuffix(name, "ViewController") {
+			continue
+		}
+		if _, ok := object.Type().Underlying().(*types.Struct); !ok {
+			continue
+		}
+		methods := types.NewMethodSet(types.NewPointer(object.Type()))
+		for i := range methods.Len() {
+			if methods.At(i).Obj().Exported() {
+				behavioralTypes[name] = true
+				break
+			}
+		}
+	}
 }
 
 // One importer preserves canonical type identity across the export graph.

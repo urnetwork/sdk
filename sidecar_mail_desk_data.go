@@ -73,8 +73,10 @@ type sidecarDeskBook struct {
 	// each part that could not be read, with the refusal's code
 	unavailable map[string]string
 	// the source has neither the mail tools and settings nor the blocking of
-	// senders, as ur.io's page
+	// senders
 	noTools bool
+	// this build changes no custom domain's mail, and the app does
+	domainsInApp bool
 	// why no login's password, notes or code shows here at all, "" where they do
 	// (SidecarMailCategorySnapshot.SecretsBlocked)
 	secretsBlocked string
@@ -199,8 +201,26 @@ type sidecarDeskStatus struct {
 	serving   bool
 	// it cannot receive, or serve what it receives
 	receiverProblem bool
+	// the approval by which a person lets this device receive, "" for none that
+	// waits, and that a person said no
+	receiverApprovalId string
+	receiverRefused    bool
+	// when the permission to receive ends, 0 where it has no end, and that mail was
+	// turned off on this device
+	receiveEndMillis int64
+	offHere          bool
 	// a SidecarMailIndexer* value
 	indexer string
+	// where the trash isn't emptied as promised, nil where it is
+	trash *sidecarDeskTrash
+}
+
+// Why messages in Trash that are past their 30 days still stand, "" for none, since when, and how many deleted ones
+// could not be erased completely.
+type sidecarDeskTrash struct {
+	left          string
+	sinceMillis   int64
+	unerasedCount int
 }
 
 // One message as a list and its screen hold it.

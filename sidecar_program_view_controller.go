@@ -505,7 +505,7 @@ func (self *SidecarProgramViewController) ask(asked bool) {
 			return nil, &sidecarReadError{}
 		}
 		if page.Times != nil {
-			page.Times.OnThisDevice = page.Times.runner != "" && page.Times.runner == self.source.deviceId()
+			page.Times.setDevice(self.source.deviceId())
 		}
 		return page, nil
 	}, func(page *SidecarProgramPage, err error) {

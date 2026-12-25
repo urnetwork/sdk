@@ -237,8 +237,9 @@ func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, caus
 		return networkCredentialEndStamp{}, false
 	}
 	// this app's own sign-out ends the whole sign-in, also when the rejection
-	// of another request comes before the revoke's answer
-	signOut = signOut || self.selfRevokedWithLock(target.byJwt)
+	// of another request comes before the revoke's answer, and so does the end of
+	// the network itself
+	signOut = signOut || self.selfRevokedWithLock(target.byJwt) || self.networkEndedWithLock(target.byJwt, cause)
 	logout := signOut || self.byJwt == target.byJwt || self.byJwt == "" || sameTaggedSession(self.byJwt, target.byJwt)
 	deviceOwned := self.deviceAuthOwner != nil
 	// a rejection that keeps this device signed in is kept with the store, so
@@ -304,6 +305,7 @@ func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, caus
 		self.rejectedByJwt = self.byJwt
 		self.authLogoutCause = cause
 		self.setByJwtWithLock("")
+		self.endClientSignInWithLock()
 		self.deviceAuthGeneration++
 		self.authLogoutGeneration = self.deviceAuthGeneration
 		logoutGeneration = self.authLogoutGeneration

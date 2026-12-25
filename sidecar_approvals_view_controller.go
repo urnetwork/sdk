@@ -45,6 +45,8 @@ const (
 	SidecarApprovalsOutcomeChanged = "changed"
 	// this device has no key to approve with, or the person did not confirm
 	SidecarApprovalsOutcomePresence = "presence"
+	// this computer was not unlocked for it, and nothing was decided: OutcomeUnlockId says why
+	SidecarApprovalsOutcomeUnlock = "unlock"
 	// another device or person decides it
 	SidecarApprovalsOutcomeNotHere = "not_here"
 	// it was not recorded, for a reason the person can do nothing about
@@ -169,8 +171,6 @@ type SidecarApprovalWorker struct {
 	DeviceId         string `json:"device_id"`
 	MemberId         string `json:"member_id"`
 	AdmittedAtMillis int64  `json:"admitted_at_millis"`
-	// 0 for none seen
-	ChangedAtMillis int64 `json:"changed_at_millis"`
 	// how many admins must sign its removal
 	SignatureCount int64 `json:"signature_count"`
 }
@@ -301,6 +301,14 @@ type SidecarApprovalDetail struct {
 	Workers  *SidecarApprovalWorkerList `json:"workers"`
 	// a revocation asks for the person's fingerprint or key
 	AsksPresence bool `json:"asks_presence"`
+	// what this computer's own agent asks: Approve has the system ask for the computer's unlock, and nothing asks before
+	// it. The prompt shows UnlockCode too, so an app shows it beside Approve, for the person to compare
+	AsksUnlock bool   `json:"asks_unlock"`
+	UnlockCode string `json:"unlock_code"`
+	// with AsksUnlock: the system asks for this computer's approval key too, and that key approves the request, not the
+	// unlock. Meanings says so, and why. On a Mac the key's prompt is the only one; on Windows and Linux it follows the
+	// unlock's
+	AsksKey bool `json:"asks_key"`
 	// a device is let in only once the person says they compared the number
 	AsksCompare bool `json:"asks_compare"`
 	Compared    bool `json:"compared"`
@@ -339,6 +347,9 @@ type SidecarApprovalsSnapshot struct {
 	// why the person's check did not pass, for SidecarApprovalsOutcomePresence: a SidecarPresenceKey* value, "" where
 	// the app's signer does not say
 	OutcomePresenceId string `json:"outcome_presence_id"`
+	// why the computer was not unlocked, for SidecarApprovalsOutcomeUnlock: a SidecarUnlock* value. One the person closed is
+	// SidecarUnlockKindQuiet (SidecarUnlockKindOf) and says nothing
+	OutcomeUnlockId string `json:"outcome_unlock_id"`
 }
 
 // One item as the source gives it. Immutable.
@@ -375,6 +386,8 @@ type sidecarApprovalAnswer struct {
 	reasonId string
 	// a SidecarPresenceKey* value, "" for none
 	presenceId string
+	// a SidecarUnlock* value, "" for none
+	unlockId string
 }
 
 // Where the controller reads and decides. Safe for concurrent use.
@@ -446,6 +459,7 @@ type sidecarApprovalsViewState struct {
 	outcomeSupport    string
 	outcomeReasonId   string
 	outcomePresenceId string
+	outcomeUnlockId   string
 }
 
 // Without what the request says of its device, which no decision is about.
@@ -571,6 +585,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 			state.outcomeSupport = ""
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
+			state.outcomeUnlockId = ""
 			card := state.cards[key]
 			if card == nil {
 				// it left as the person touched it
@@ -653,6 +668,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 			state.outcomeSupport = ""
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
+			state.outcomeUnlockId = ""
 		})
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
 			return self.source.decide(ctx, card, decision, eventIndexes)
@@ -666,6 +682,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 				state.outcomeSupport = answer.support
 				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
+				state.outcomeUnlockId = answer.unlockId
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
 					// there is nothing left to decide here, or it must be read again first
@@ -688,6 +705,7 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 			state.outcomeSupport = ""
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
+			state.outcomeUnlockId = ""
 			state.closedId = SidecarApprovalsClosedNone
 		})
 	})
@@ -773,6 +791,7 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		OutcomeSupportText: state.outcomeSupport,
 		OutcomeReasonId:    state.outcomeReasonId,
 		OutcomePresenceId:  state.outcomePresenceId,
+		OutcomeUnlockId:    state.outcomeUnlockId,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

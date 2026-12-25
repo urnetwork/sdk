@@ -46,3 +46,8 @@ func (self sidecarShellNoOwner) sync(ctx context.Context) (SidecarShellSync, boo
 func (self sidecarShellNoOwner) warning() string {
 	return SidecarShellWarningNone
 }
+
+// See sidecarShellOwner: the core is in the page's Worker, which answers it (sidecar_update.go).
+func (self sidecarShellNoOwner) updateRequired(ctx context.Context) (bool, error) {
+	return false, nil
+}

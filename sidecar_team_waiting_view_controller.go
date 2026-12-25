@@ -17,6 +17,10 @@ package sdk
 //     shown.
 //   - An admission this person may not approve is shown with why. Who may is the
 //     core's to say, and every verifier's.
+//   - The first device of a person who was invited is let in only by the device
+//     that made the invite, whose own check proves the request, and approving it
+//     lets the person into the Team too (D-UI-83). Whom, and as what, is as this
+//     device kept the invite. A device the server alone names has no approval.
 
 import (
 	"cmp"
@@ -60,6 +64,8 @@ const (
 	SidecarTeamApprovedColleague = "colleague"
 	// signed here, and it waits for another admin
 	SidecarTeamApprovedSigned = "signed"
+	// an invited person, in the Team now, and their first device
+	SidecarTeamApprovedInvited = "invited"
 )
 
 // The digits of a safety number, and of each group of it as it is shown.
@@ -114,6 +120,17 @@ type sidecarTeamAdmission struct {
 	// this device's signature counts, and has not been given
 	approvable bool
 	signed     bool
+	// the invite of this device that let the person ask, "" for none: the address
+	// as it was typed, its end, the role it names, the role approving gives, and
+	// whether the person is in the Team already
+	inviteId           string
+	inviteEmail        string
+	inviteExpireMillis int64
+	inviteRole         string
+	inviteGives        string
+	inviteStands       bool
+	// a SidecarAdmission* value, "" for none
+	refusal string
 }
 
 // An admission is paged as a list's row is, and shown as another
@@ -153,8 +170,22 @@ type SidecarTeamWaitingRow struct {
 	SignatureCount   int64 `json:"signature_count"`
 	SignaturesNeeded int64 `json:"signatures_needed"`
 
-	// "" where the person may approve it, else a SidecarTeamWaiting* value or
-	// SidecarTeamNotOffline
+	// the first device of a person this device invited, which proved it. The
+	// request says: "This also lets <InvitedEmail> into the Team as <GivesRoleId>",
+	// unless they are in it
+	Invited bool `json:"invited"`
+	// the address as the inviting person typed it; shown as it is
+	InvitedEmail string `json:"invited_email"`
+	// SidecarTeamRole* values: the role of the invite, and the one that approving
+	// gives, member for an admin role, which is given afterwards
+	InvitedRoleId string `json:"invited_role_id"`
+	GivesRoleId   string `json:"gives_role_id"`
+	InTeam        bool   `json:"in_team"`
+	// when the invite ends
+	InviteExpireMillis int64 `json:"invite_expire_millis"`
+
+	// "" where the person may approve it, else a SidecarTeamWaiting* value, a
+	// SidecarAdmission* one or SidecarTeamNotOffline
 	ReasonId string `json:"reason_id"`
 }
 
@@ -205,6 +236,10 @@ type SidecarTeamWaitingSnapshot struct {
 	ApprovedId string `json:"approved_id"`
 	// why a device cannot be refused, for the line that says so
 	RefuseReasonId string `json:"refuse_reason_id"`
+	// why the requests of invited people could not be read, "" where they were, or
+	// where this person invites nobody: what waits may be missing some
+	InvitedErrorId      string `json:"invited_error_id"`
+	InvitedErrorMessage string `json:"invited_error_message"`
 }
 
 // The waiting list's source.
@@ -290,6 +325,8 @@ func (self *sidecarTeamAdmission) reason(offline bool) string {
 	switch {
 	case self.signed:
 		return SidecarTeamWaitingSigned
+	case self.refusal != "":
+		return self.refusal
 	case !self.approvable:
 		return SidecarTeamWaitingOther
 	case !sidecarSafetyNumberValid(self.safetyNumber):
@@ -310,7 +347,15 @@ func (self *sidecarTeamAdmission) row(offline bool) *SidecarTeamWaitingRow {
 		RaisedMillis:     self.raisedMillis,
 		SignatureCount:   self.signatureCount,
 		SignaturesNeeded: self.signaturesNeeded,
-		ReasonId:         self.reason(offline),
+
+		Invited:            self.inviteId != "",
+		InvitedEmail:       self.inviteEmail,
+		InvitedRoleId:      self.inviteRole,
+		GivesRoleId:        self.inviteGives,
+		InTeam:             self.inviteStands,
+		InviteExpireMillis: self.inviteExpireMillis,
+
+		ReasonId: self.reason(offline),
 	}
 }
 
@@ -325,11 +370,13 @@ func (self *sidecarTeamAdmission) reads() string {
 	return SidecarTeamDeviceReadsMailAndPasswords
 }
 
-// Whether what the person compared is the same in later: the number, the device
-// and whose it is said to be.
+// Whether what the person compared is the same in later: the number, the device,
+// whose it is said to be, and whom approving it lets in, as what.
 func (self *sidecarTeamAdmission) comparesAs(later *sidecarTeamAdmission) bool {
 	return self.safetyNumber == later.safetyNumber && self.sidecarId == later.sidecarId &&
-		self.memberId == later.memberId && self.memberEmail == later.memberEmail && self.mine == later.mine
+		self.memberId == later.memberId && self.memberEmail == later.memberEmail && self.mine == later.mine &&
+		self.inviteId == later.inviteId && self.inviteEmail == later.inviteEmail &&
+		self.inviteRole == later.inviteRole && self.inviteGives == later.inviteGives && self.inviteStands == later.inviteStands
 }
 
 // See sidecarListSource.
@@ -749,6 +796,8 @@ func (self *SidecarTeamWaitingViewController) approved(sent *sidecarTeamWaitingR
 		approvedId = SidecarTeamApprovedSigned
 	case sent.admission.mine:
 		approvedId = SidecarTeamApprovedOwn
+	case sent.admission.inviteId != "":
+		approvedId = SidecarTeamApprovedInvited
 	}
 	self.change(func(state *sidecarTeamWaitingState) {
 		state.request, state.approvedId = nil, approvedId
@@ -798,6 +847,9 @@ func (self *SidecarTeamWaitingViewController) GetSnapshotSince(version int64) *S
 	}
 	if state.opening != nil {
 		snapshot.Opening = sidecarTeamReadState(&state.openRead)
+	}
+	if state.facts != nil {
+		snapshot.InvitedErrorId, snapshot.InvitedErrorMessage = state.facts.unread[sidecarTeamViewJoins].snapshot()
 	}
 	return snapshot
 }

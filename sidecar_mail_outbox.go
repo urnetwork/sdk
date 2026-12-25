@@ -41,6 +41,9 @@ const (
 	SidecarMailOutboxMaybeSent = "maybe_sent"
 	// it went, and at least one domain did not take it
 	SidecarMailOutboxProblem = "problem"
+	// it went, and at least one domain never said whether it took it: it may have
+	// arrived, and only the person sends it again
+	SidecarMailOutboxUnconfirmed = "unconfirmed"
 	// a person must approve it: nothing was sent, and Send is pressed again after
 	SidecarMailOutboxWaiting = "waiting"
 	// the approval sends it
@@ -48,13 +51,16 @@ const (
 	SidecarMailOutboxDraft      = "draft"
 	SidecarMailOutboxSending    = "sending"
 	SidecarMailOutboxOnWay      = "on_way"
-	SidecarMailOutboxSent       = "sent"
+	// the person took it back while it waited, from at least one domain
+	SidecarMailOutboxCancelled = "cancelled"
+	SidecarMailOutboxSent      = "sent"
 )
 
 // The states, the one a person most needs to see first.
 var sidecarMailOutboxStates = []string{
-	SidecarMailOutboxNotSent, SidecarMailOutboxMaybeSent, SidecarMailOutboxProblem, SidecarMailOutboxWaiting, SidecarMailOutboxOnApproval,
-	SidecarMailOutboxDraft, SidecarMailOutboxSending, SidecarMailOutboxOnWay, SidecarMailOutboxSent,
+	SidecarMailOutboxNotSent, SidecarMailOutboxMaybeSent, SidecarMailOutboxProblem, SidecarMailOutboxUnconfirmed, SidecarMailOutboxWaiting,
+	SidecarMailOutboxOnApproval, SidecarMailOutboxDraft, SidecarMailOutboxSending, SidecarMailOutboxOnWay, SidecarMailOutboxCancelled,
+	SidecarMailOutboxSent,
 }
 
 // What became of a message at one domain outside the network
@@ -67,8 +73,29 @@ const (
 	SidecarMailOutcomeRefused    = "refused"
 	SidecarMailOutcomeTlsRefused = "tls_refused"
 	SidecarMailOutcomeFailed     = "failed"
+	SidecarMailOutcomeCancelled  = "cancelled"
+	// the domain's mail server got the whole mail and its answer never came: it may
+	// have arrived or not, and nothing sends it again by itself
+	SidecarMailOutcomeUnconfirmed = "unconfirmed"
+	// What an app draws of a queued one (SidecarMailSentDomain.Outcome), by who sends
+	// it: queued where a computer of the member's does, here where this app does
+	// while it is open, needs_computer where nothing can, and unknown where that is
+	// not known
+	SidecarMailOutcomeQueuedHere          = "queued_here"
+	SidecarMailOutcomeQueuedNeedsComputer = "queued_needs_computer"
+	SidecarMailOutcomeQueuedUnknown       = "queued_unknown"
 	// neither delivery nor failure
 	SidecarMailOutcomeUnknown = "unknown"
+)
+
+// Who sends the member's mail outside the network (sidecar.MailOutsideSender): this
+// app, while it is open, a computer of theirs, this one's ur too, or nothing they
+// have. Unknown is no word that nothing does.
+const (
+	sidecarMailSenderUnknown  = ""
+	sidecarMailSenderHere     = "here"
+	sidecarMailSenderComputer = "computer"
+	sidecarMailSenderNone     = "none"
 )
 
 // GetSendResult at one domain.
@@ -90,14 +117,51 @@ type sidecarDeskOutcome struct {
 // Whether it can still change.
 func (self *sidecarDeskOutcome) open() bool {
 	switch self.outcome {
-	case SidecarMailOutcomeSent, SidecarMailOutcomeTooLarge, SidecarMailOutcomeRefused, SidecarMailOutcomeTlsRefused, SidecarMailOutcomeFailed:
+	case SidecarMailOutcomeSent, SidecarMailOutcomeTooLarge, SidecarMailOutcomeRefused, SidecarMailOutcomeTlsRefused, SidecarMailOutcomeFailed,
+		SidecarMailOutcomeCancelled, SidecarMailOutcomeUnconfirmed:
 		return false
 	}
 	return true
 }
 
+// Whether it surely did not arrive.
 func (self *sidecarDeskOutcome) problem() bool {
-	return !self.open() && self.outcome != SidecarMailOutcomeSent
+	return !self.open() && self.outcome != SidecarMailOutcomeSent && self.outcome != SidecarMailOutcomeCancelled && !self.unconfirmed()
+}
+
+func (self *sidecarDeskOutcome) unconfirmed() bool {
+	return self.outcome == SidecarMailOutcomeUnconfirmed
+}
+
+// The SidecarMailOutcome* value an app draws, where sender sends what waits.
+func (self *sidecarDeskOutcome) shown(sender string) string {
+	if self.outcome != SidecarMailOutcomeQueued {
+		return self.outcome
+	}
+	switch sender {
+	case sidecarMailSenderHere:
+		return SidecarMailOutcomeQueuedHere
+	case sidecarMailSenderComputer:
+		return SidecarMailOutcomeQueued
+	case sidecarMailSenderNone:
+		return SidecarMailOutcomeQueuedNeedsComputer
+	}
+	return SidecarMailOutcomeQueuedUnknown
+}
+
+// Whether no computer has it, as far as this device knows: the core tells when it
+// is taken back (sidecarMailOutboxSource.cancelSend).
+func (self *sidecarDeskOutcome) waits() bool {
+	return self.outcome == SidecarMailOutcomeQueued || self.outcome == SidecarMailOutcomeDeferred
+}
+
+// A send whose mail outside the network has not ended. Never logged.
+type sidecarDeskWaiting struct {
+	sendId string
+	from   string
+	// outside the network
+	recipients []string
+	subject    string
 }
 
 // Where a message goes from and how it is followed. Each call ends when its ctx
@@ -111,6 +175,12 @@ type sidecarMailOutboxSource interface {
 	// recipients' order. One the core knows nothing of is a refusal of
 	// MAIL_INVALID.
 	readOutcomes(ctx context.Context, sendId string) ([]*sidecarDeskOutcome, error)
+	// The member's sends with mail outside the network that has not ended, the
+	// newest first, also from before the app was opened and from their other devices.
+	readWaiting(ctx context.Context) ([]*sidecarDeskWaiting, error)
+	// Takes back what of a send still waits, and what became of it at each domain
+	// then. A refusal of MAIL_NOT_WAITING took nothing back.
+	cancelSend(ctx context.Context, sendId string) ([]*sidecarDeskOutcome, error)
 	// Tells, on any goroutine, of each send whose outcome changed.
 	listenSends(changed func(sendId string)) Sub
 }
@@ -160,6 +230,11 @@ type sidecarMailSend struct {
 	errorId string
 	// an earlier try may have sent it
 	maybeSent bool
+	// it was written from one whose answer was lost (againForm), so it could arrive
+	// twice. Kept as maybeSent beyond the app's close
+	again bool
+	// found among what waits: only whom it goes to and its subject are known here
+	headOnly bool
 	// the domains outside the network, as the core last checked this very
 	// message; nil where it did not
 	outside []string
@@ -169,6 +244,11 @@ type sidecarMailSend struct {
 	outcomes        *sidecarMailOutcomes
 	outcomesFailed  bool
 	outcomesErrorId string
+
+	// the person takes back what of it waits, and why that failed, "" for no
+	// failure
+	cancelling    bool
+	cancelErrorId string
 }
 
 // Whether what became of it can still change.
@@ -182,6 +262,47 @@ func (self *sidecarMailSend) following() bool {
 	return slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).open)
 }
 
+// Whether the person can take it back: it went to the outbox, and nothing of it is
+// known to be on its way beyond that.
+func (self *sidecarMailSend) canCancel() bool {
+	if self.stage != SidecarMailOutboxSent || self.sendId == "" || self.outcomes == nil || self.cancelling {
+		return false
+	}
+	return slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).waits) &&
+		!slices.ContainsFunc(self.outcomes.domains, func(outcome *sidecarDeskOutcome) bool { return outcome.open() && !outcome.waits() })
+}
+
+// What the person sends to those a domain never answered for: the same message, to
+// them alone, nil where there is none such. The device let its files go when it went,
+// so each is attached again, or taken off, before it goes.
+func (self *sidecarMailSend) againForm() *sidecarMailForm {
+	if self == nil || self.stage != SidecarMailOutboxSent || self.headOnly || self.outcomes == nil {
+		return nil
+	}
+	unconfirmed := map[string]bool{}
+	for _, outcome := range self.outcomes.domains {
+		if outcome.unconfirmed() {
+			unconfirmed[strings.ToLower(outcome.domain)] = true
+		}
+	}
+	only := func(recipients sidecarMailRecipients) sidecarMailRecipients {
+		return sidecarMailRecipients{entered: slices.DeleteFunc(slices.Clone(recipients.all()), func(address string) bool {
+			return !unconfirmed[sidecarMailAddressDomain(address)]
+		})}
+	}
+	form := *self.form
+	form.to, form.cc, form.bcc = only(form.to), only(form.cc), only(form.bcc)
+	if len(form.recipients()) == 0 {
+		return nil
+	}
+	form.missing = nil
+	for _, file := range form.files {
+		form.missing = append(form.missing, file.Name)
+	}
+	form.files = nil
+	return &form
+}
+
 // A SidecarMailOutbox* value.
 func (self *sidecarMailSend) state() string {
 	switch self.stage {
@@ -193,8 +314,12 @@ func (self *sidecarMailSend) state() string {
 		switch {
 		case self.outcomes != nil && slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).problem):
 			return SidecarMailOutboxProblem
+		case self.outcomes != nil && slices.ContainsFunc(self.outcomes.domains, (*sidecarDeskOutcome).unconfirmed):
+			return SidecarMailOutboxUnconfirmed
 		case self.following():
 			return SidecarMailOutboxOnWay
+		case slices.ContainsFunc(self.outcomes.domains, func(outcome *sidecarDeskOutcome) bool { return outcome.outcome == SidecarMailOutcomeCancelled }):
+			return SidecarMailOutboxCancelled
 		}
 	}
 	return self.stage
@@ -295,6 +420,11 @@ type sidecarMailOutbox struct {
 	source   sidecarMailOutboxSource
 	attempts map[string]*sidecarMailAttempt
 	reads    map[string]*sidecarMailOutcomeAsks
+	cancels  sidecarViewSends
+	waiting  sidecarViewAsks
+	// the sends whose line the person dropped, which waiting mail does not bring
+	// back, by their ids in lower case
+	droppedSends map[string]bool
 	// it listens to the source, or would with one
 	started bool
 
@@ -314,13 +444,14 @@ type sidecarMailOutbox struct {
 // An Outbox until ownerCtx ends, or member is no longer signed in.
 func newSidecarMailOutbox(ownerCtx context.Context, member sidecarViewMember, settings *sidecarMailOutboxSettings) *sidecarMailOutbox {
 	self := &sidecarMailOutbox{
-		settings:  settings,
-		attempts:  map[string]*sidecarMailAttempt{},
-		reads:     map[string]*sidecarMailOutcomeAsks{},
-		keptSends: map[string]*sidecarMailSend{},
-		keeping:   map[string]int{},
-		dropped:   map[string]bool{},
-		filed:     map[string]bool{},
+		settings:     settings,
+		attempts:     map[string]*sidecarMailAttempt{},
+		reads:        map[string]*sidecarMailOutcomeAsks{},
+		keptSends:    map[string]*sidecarMailSend{},
+		keeping:      map[string]int{},
+		dropped:      map[string]bool{},
+		filed:        map[string]bool{},
+		droppedSends: map[string]bool{},
 	}
 	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarMailOutboxState{}, sidecarViewHooks[sidecarMailOutboxState]{
 		member: member,
@@ -410,6 +541,37 @@ func (self *sidecarMailOutbox) start() {
 			self.readOutcomes(send.key)
 		}
 	}
+	self.readWaiting()
+}
+
+// Finds what waits from before the app was opened: with no computer of the
+// member's it waits for days, and they can still take it back. One that fails is
+// read again when the Outbox is next followed.
+func (self *sidecarMailOutbox) readWaiting() {
+	sidecarViewAsk(self.sidecarView, &self.waiting, self.source.readWaiting, func(waiting []*sidecarDeskWaiting, err error) {
+		if err != nil {
+			return
+		}
+		keys := []string{}
+		self.change(func(state *sidecarMailOutboxState) {
+			sends := slices.Clone(state.sends)
+			for _, send := range waiting {
+				if self.droppedSends[strings.ToLower(send.sendId)] || slices.ContainsFunc(sends, func(held *sidecarMailSend) bool { return strings.EqualFold(held.sendId, send.sendId) }) {
+					continue
+				}
+				// older than what was written here
+				sends = append(sends, &sidecarMailSend{
+					key: newSidecarMailSendKey(), kind: SidecarMailComposeNew, stage: SidecarMailOutboxSent, sendId: send.sendId, headOnly: true,
+					form: &sidecarMailForm{from: send.from, to: sidecarMailRecipients{entered: send.recipients}, subject: send.subject},
+				})
+				keys = append(keys, sends[len(sends)-1].key)
+			}
+			state.sends = sends
+		})
+		for _, key := range keys {
+			self.readOutcomes(key)
+		}
+	})
 }
 
 // The member changed: what waits for an approval of theirs goes no more.
@@ -424,6 +586,7 @@ func (self *sidecarMailOutbox) leave() {
 	clear(self.keptSends)
 	clear(self.keeping)
 	clear(self.dropped)
+	clear(self.droppedSends)
 	clear(self.filed)
 }
 
@@ -566,6 +729,7 @@ func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDra
 		next.stage = SidecarMailOutboxSending
 		if held != nil {
 			next.maybeSent = held.maybeSent
+			next.again = held.again
 			if next.outside == nil && held.form.sends(send.form) {
 				// the very same message was checked before
 				next.outside = held.outside
@@ -649,15 +813,24 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 		next.stage = SidecarMailOutboxSent
 		next.sendId = sendId
 		next.maybeSent = false
+		next.again = false
 	case errors.As(err, &refusal) && refusal.approvalId != "":
 		next.stage = SidecarMailOutboxWaiting
 	default:
 		next.stage = SidecarMailOutboxNotSent
-		next.errorId = sidecarMailErrorIdOf(err)
+		next.errorId = sidecarMailSendErrorIdOf(err)
 		next.maybeSent = held.maybeSent || sidecarMailMayHaveSent(err)
+		// where this very try may have gone, that is what the person looks for first
+		next.again = held.again && !sidecarMailMayHaveSent(err)
 	}
 	self.put(&next)
 	if err == nil {
+		// it may have been found among what waits before its own answer came
+		self.change(func(state *sidecarMailOutboxState) {
+			state.sends = slices.DeleteFunc(slices.Clone(state.sends), func(send *sidecarMailSend) bool {
+				return send.key != key && send.sendId != "" && strings.EqualFold(send.sendId, sendId)
+			})
+		})
 		self.readOutcomes(key)
 	}
 }
@@ -672,7 +845,7 @@ func sidecarMailMayHaveSent(err error) bool {
 		return true
 	}
 	switch refusal.code {
-	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented, SidecarMailErrorFiles,
+	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented, SidecarMailErrorFiles, sidecarMailErrorBusy,
 		// this device is not paired with the one that has the mail
 		sidecarMailErrorOnReceiver:
 		return false
@@ -704,6 +877,7 @@ func (self *sidecarMailOutbox) save(send *sidecarMailSend) {
 				return
 			}
 			next.maybeSent = held.maybeSent
+			next.again = held.again
 		}
 		self.put(&next)
 	})
@@ -776,7 +950,49 @@ func (self *sidecarMailOutbox) discard(key string) {
 			return
 		}
 		self.withdraw(held, func() {
+			if held.sendId != "" {
+				self.droppedSends[strings.ToLower(held.sendId)] = true
+			}
 			self.drop(key)
+		})
+	})
+}
+
+// The person takes back a message that waits for a computer to send it. What the
+// network's own people received stays with them.
+func (self *sidecarMailOutbox) cancel(key string) {
+	self.do(func() {
+		held := self.current().find(key)
+		if held == nil || !held.canCancel() || self.source == nil || !self.checkMember() {
+			return
+		}
+		source, sendId := self.source, held.sendId
+		next := *held
+		next.cancelling = true
+		next.cancelErrorId = ""
+		self.put(&next)
+		sidecarViewSend(self.sidecarView, &self.cancels, func(ctx context.Context) ([]*sidecarDeskOutcome, error) {
+			return source.cancelSend(ctx, sendId)
+		}, func(domains []*sidecarDeskOutcome, err error) {
+			held := self.current().find(key)
+			if held == nil {
+				return
+			}
+			next := *held
+			next.cancelling = false
+			if err == nil {
+				next.outcomes = &sidecarMailOutcomes{domains: domains}
+				next.outcomesFailed = false
+				next.outcomesErrorId = ""
+			} else {
+				next.cancelErrorId = sidecarMailErrorIdOf(err)
+				if next.cancelErrorId == "" {
+					next.cancelErrorId = sidecarMailErrorRefused
+				}
+			}
+			self.put(&next)
+			// also where a computer was sooner: what became of it since
+			self.readOutcomes(key)
 		})
 	})
 }
@@ -842,6 +1058,10 @@ func (self *sidecarMailOutbox) readOutcomes(key string) {
 		switch {
 		case err == nil:
 			next.outcomes = &sidecarMailOutcomes{inside: len(domains) == 0, domains: domains}
+			if slices.ContainsFunc(domains, func(outcome *sidecarDeskOutcome) bool { return outcome.outcome == SidecarMailOutcomeCancelled }) {
+				// taken back, though the cancel's answer may have been lost
+				next.cancelErrorId = ""
+			}
 		case sidecarMailErrorIdOf(err) == sidecarMailErrorInvalid && len(held.outside) == 0:
 			// the core knows no such send: none of it left the network, unless the
 			// check named a domain outside it
@@ -882,6 +1102,11 @@ type SidecarMailOutboxRow struct {
 	Subject        string      `json:"subject"`
 	// it can be thrown away, or its line dropped
 	CanRemove bool `json:"can_remove"`
+	// It waits for a computer to send it, and can be taken back: Cancel. Why the
+	// last try failed, "" for no failure; MAIL_NOT_WAITING where a computer has it
+	CanCancel     bool   `json:"can_cancel"`
+	Cancelling    bool   `json:"cancelling"`
+	CancelErrorId string `json:"cancel_error_id"`
 }
 
 func (self *SidecarMailOutboxRow) rowKey() string {
@@ -978,6 +1203,11 @@ func (self *SidecarMailOutboxViewController) Remove(key string) {
 	self.outbox.discard(key)
 }
 
+// Takes back a message by its key while it waits for a computer to send it.
+func (self *SidecarMailOutboxViewController) Cancel(key string) {
+	self.outbox.cancel(key)
+}
+
 func (self *SidecarMailOutboxViewController) followOutbox() {
 	if !self.checkMember() {
 		return
@@ -995,7 +1225,9 @@ func (self *SidecarMailOutboxViewController) followOutbox() {
 		recipients := send.form.recipients()
 		row := &SidecarMailOutboxRow{
 			Key: send.key, State: state, Kind: send.kind, Recipients: NewStringList(), RecipientCount: len(recipients), Subject: send.form.subject,
-			CanRemove: send.stage != SidecarMailOutboxSending && !send.withdrawing,
+			// a message that can still be taken back is taken back, never only dropped from the list
+			CanRemove: send.stage != SidecarMailOutboxSending && !send.withdrawing && !send.canCancel() && !send.cancelling,
+			CanCancel: send.canCancel(), Cancelling: send.cancelling, CancelErrorId: send.cancelErrorId,
 		}
 		row.Recipients.addAll(recipients[:min(len(recipients), self.settings.RecipientCount)]...)
 		rows = append(rows, row)

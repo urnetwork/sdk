@@ -1,0 +1,2318 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cPGHpXaPY6METHBwEj8s13V8CFsoSxQJLV20amXFN7w=' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Go apps</title>
+</head>
+<body>
+<script type="text/plain" id="worker">"use strict";
+const modules = {};
+modules.wasi = (() => {
+// The WASI host of Go apps in a web engine (sidecar DESIGN-COMPUTE.md section 58, CO-193 and CO-194): the part of
+// wasi_snapshot_preview1 that Go's wasip1 port calls, over files in memory. The phones' hidden web view and ur.io's
+// frame run the same file, and so does Node in the tests.
+//
+// A program sees its own memory, the files it was given and what it writes, a clock, random bytes, its arguments, and
+// two outputs. There is no other file, no network and no environment but what the caller names. Nothing here waits: the
+// one call that does, poll_oneoff on a clock, spins, since a web engine lends a Worker no way to sleep. Go apps never
+// reach it, their timers are the bridge's (bridge.mjs); ordinary wasip1 programs that call time.Sleep do.
+//
+// One host serves one instance and is used from one thread.
+
+const Errno = {
+  success: 0,
+  tooBig: 1,
+  badFile: 8,
+  exists: 20,
+  fault: 21,
+  tooLargeFile: 22,
+  invalid: 28,
+  isDirectory: 31,
+  nameTooLong: 37,
+  noEntry: 44,
+  noSpace: 51,
+  notDirectory: 54,
+  notEmpty: 55,
+  notSupported: 58,
+  notPermitted: 63,
+  seekPipe: 70,
+  notCapable: 76,
+};
+
+const FILE_TYPE_CHARACTER = 2;
+const FILE_TYPE_DIRECTORY = 3;
+const FILE_TYPE_REGULAR = 4;
+
+const OPEN_CREATE = 1;
+const OPEN_DIRECTORY = 2;
+const OPEN_EXCLUSIVE = 4;
+const OPEN_TRUNCATE = 8;
+
+const FD_APPEND = 1;
+
+const RIGHT_FD_READ = 1n << 1n;
+const RIGHT_FD_WRITE = 1n << 6n;
+const ALL_RIGHTS = (1n << 32n) - 1n;
+
+const TIME_ACCESS = 1;
+const TIME_ACCESS_NOW = 2;
+const TIME_MODIFY = 4;
+const TIME_MODIFY_NOW = 8;
+
+const RANDOM_CHUNK_BYTE_COUNT = 65536;
+const MAX_NAME_BYTE_COUNT = 255;
+const MAX_PATH_BYTE_COUNT = 4096;
+const MAX_OPEN_FILE_COUNT = 1024;
+const MIN_FILE_CAPACITY = 4096;
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+// Ends the program: thrown through the module's frames by proc_exit, and caught by whoever called it.
+class ProgramExit extends Error {
+  constructor(code) {
+    super(`exit ${code}`);
+    this.name = "ProgramExit";
+    this.code = code;
+  }
+}
+
+// A refusal of one call, turned into its errno at the edge.
+class WasiError extends Error {
+  constructor(errno) {
+    super(`errno ${errno}`);
+    this.errno = errno;
+  }
+}
+
+// The files of one program. Their bytes together never pass `maxByteCount`, and there are at most `maxEntryCount`
+// of them, since they live in the engine's memory and not in the program's own.
+class MemoryFiles {
+  constructor({ maxByteCount = 256 * 1024 * 1024, maxEntryCount = 65536 } = {}) {
+    this.maxByteCount = maxByteCount;
+    this.maxEntryCount = maxEntryCount;
+    this.byteCount = 0;
+    this.entryCount = 0;
+    this.nextInode = 1n;
+    this.root = this.newDirectory();
+  }
+
+  newDirectory() {
+    return { inode: this.nextInode++, entries: new Map(), modified: currentTime() };
+  }
+
+  newFile(bytes = new Uint8Array(0)) {
+    this.reserve(bytes.byteLength);
+    return { inode: this.nextInode++, bytes, size: bytes.byteLength, modified: currentTime(), openCount: 0, removed: false, given: false };
+  }
+
+  // Counts bytes that a file takes or, when negative, gives back.
+  reserve(byteCount) {
+    if (0 < byteCount && this.maxByteCount < this.byteCount + byteCount) {
+      throw new WasiError(Errno.noSpace);
+    }
+    this.byteCount += byteCount;
+  }
+
+  // Puts bytes at an absolute path and makes the directories above it. The caller keeps them: the program's first write
+  // to the file copies them.
+  write(path, bytes) {
+    const names = splitPath(path);
+    const name = names.pop();
+    if (name === undefined) {
+      throw new Error(`no file name in ${path}`);
+    }
+    let directory = this.root;
+    for (const parent of names) {
+      let next = directory.entries.get(parent);
+      if (!next) {
+        next = this.newDirectory();
+        this.add(directory, parent, next);
+      }
+      if (!next.entries) {
+        throw new Error(`${parent} in ${path} is a file`);
+      }
+      directory = next;
+    }
+    if (directory.entries.has(name)) {
+      throw new Error(`${path} is there already`);
+    }
+    const file = this.newFile(bytes);
+    file.given = true;
+    this.add(directory, name, file);
+  }
+
+  makeDirectory(path) {
+    let directory = this.root;
+    for (const name of splitPath(path)) {
+      let next = directory.entries.get(name);
+      if (!next) {
+        next = this.newDirectory();
+        this.add(directory, name, next);
+      }
+      directory = next;
+    }
+  }
+
+  // The bytes of the file at an absolute path, or null where there is none. A view, not a copy.
+  read(path) {
+    let node = this.root;
+    for (const name of splitPath(path)) {
+      node = node.entries?.get(name);
+      if (!node) {
+        return null;
+      }
+    }
+    return node.entries ? null : node.bytes.subarray(0, node.size);
+  }
+
+  add(directory, name, node) {
+    if (this.maxEntryCount <= this.entryCount) {
+      throw new WasiError(Errno.noSpace);
+    }
+    this.entryCount += 1;
+    directory.entries.set(name, node);
+    directory.modified = currentTime();
+  }
+
+  // Takes the name out of the directory. A file that is still open keeps its bytes, and they count, until it is closed.
+  remove(directory, name) {
+    const node = directory.entries.get(name);
+    directory.entries.delete(name);
+    directory.modified = currentTime();
+    this.entryCount -= 1;
+    if (!node.entries) {
+      node.removed = true;
+      this.release(node);
+    }
+  }
+
+  // Gives back what a file took, once it has no name and nobody has it open.
+  release(file) {
+    if (file.removed && file.openCount === 0) {
+      this.reserve(-file.bytes.byteLength);
+      file.bytes = new Uint8Array(0);
+      file.size = 0;
+    }
+  }
+
+  // Sets the file's length; new bytes are zero.
+  resize(file, size) {
+    if (file.bytes.byteLength < size) {
+      const capacity = Math.max(size, MIN_FILE_CAPACITY, Math.min(file.bytes.byteLength * 2, file.bytes.byteLength + 16 * 1024 * 1024));
+      this.grow(file, this.maxByteCount < this.byteCount + capacity - file.bytes.byteLength ? size : capacity);
+    } else if (size < file.size) {
+      this.own(file);
+      file.bytes.fill(0, size, file.size);
+    }
+    file.size = size;
+    file.modified = currentTime();
+  }
+
+  grow(file, capacity) {
+    if (this.maxByteCount < capacity) {
+      throw new WasiError(Errno.noSpace);
+    }
+    this.reserve(capacity - file.bytes.byteLength);
+    const bytes = new Uint8Array(capacity);
+    bytes.set(file.bytes.subarray(0, file.size));
+    file.bytes = bytes;
+    file.given = false;
+  }
+
+  // Makes the bytes the program's own before it changes them.
+  own(file) {
+    if (file.given) {
+      file.bytes = file.bytes.slice();
+      file.given = false;
+    }
+  }
+}
+
+function currentTime() {
+  return BigInt(Date.now()) * 1000000n;
+}
+
+function splitPath(path) {
+  return path.split("/").filter((name) => name !== "" && name !== ".");
+}
+
+class WasiHost {
+  // `output(stream, bytes)` gets a copy of what the program writes to 1 or 2.
+  constructor({ args = [], environment = [], files = new MemoryFiles(), output = () => {} } = {}) {
+    this.args = args.map((value) => textEncoder.encode(`${value}\0`));
+    this.environment = environment.map((value) => textEncoder.encode(`${value}\0`));
+    this.files = files;
+    this.output = output;
+    this.memory = null;
+    this.buffer = null;
+    this.descriptors = new Map([
+      [0, { stream: 0, flags: 0, rights: RIGHT_FD_READ }],
+      [1, { stream: 1, flags: 0, rights: RIGHT_FD_WRITE }],
+      [2, { stream: 2, flags: 0, rights: RIGHT_FD_WRITE }],
+      [3, { node: files.root, preopen: "/", flags: 0, rights: ALL_RIGHTS }],
+    ]);
+  }
+
+  // The memory the module exports: set once it is instantiated and before anything of it is called.
+  attach(memory) {
+    this.memory = memory;
+  }
+
+  // Growing the memory detaches its old buffer, so both views follow it.
+  refresh() {
+    if (this.buffer !== this.memory.buffer) {
+      this.buffer = this.memory.buffer;
+      this.data = new DataView(this.buffer);
+      this.bytes = new Uint8Array(this.buffer);
+    }
+  }
+
+  // The bytes at a pointer of the module. A range outside of its memory is refused here, once for every call.
+  range(pointer, byteCount) {
+    const start = pointer >>> 0;
+    const end = start + (byteCount >>> 0);
+    if (this.bytes.byteLength < end) {
+      throw new WasiError(Errno.fault);
+    }
+    return this.bytes.subarray(start, end);
+  }
+
+  setUint32(pointer, value) {
+    this.data.setUint32(pointer >>> 0, value, true);
+  }
+
+  setUint64(pointer, value) {
+    this.data.setBigUint64(pointer >>> 0, value, true);
+  }
+
+  // The import module, by name. Every function answers an errno; a pointer outside of the memory is EFAULT.
+  imports() {
+    const functions = {};
+    for (const name of WASI_FUNCTION_NAMES) {
+      const method = this[name].bind(this);
+      functions[name] = (...values) => {
+        this.refresh();
+        try {
+          return method(...values) ?? Errno.success;
+        } catch (error) {
+          if (error instanceof WasiError) {
+            return error.errno;
+          }
+          if (error instanceof RangeError) {
+            return Errno.fault;
+          }
+          throw error;
+        }
+      };
+    }
+    return functions;
+  }
+
+  descriptor(fd) {
+    const descriptor = this.descriptors.get(fd >>> 0);
+    if (!descriptor) {
+      throw new WasiError(Errno.badFile);
+    }
+    return descriptor;
+  }
+
+  // An open file, not a stream or a directory.
+  openFile(fd, right) {
+    const descriptor = this.descriptor(fd);
+    if (descriptor.stream !== undefined) {
+      throw new WasiError(Errno.seekPipe);
+    }
+    if (descriptor.node.entries) {
+      throw new WasiError(Errno.isDirectory);
+    }
+    if (right !== undefined && (descriptor.rights & right) === 0n) {
+      throw new WasiError(Errno.badFile);
+    }
+    return descriptor;
+  }
+
+  openDirectory(fd) {
+    const descriptor = this.descriptor(fd);
+    if (!descriptor.node?.entries) {
+      throw new WasiError(Errno.notDirectory);
+    }
+    return descriptor;
+  }
+
+  // The place a path names below an open directory: the directory it is in, its last name and what is there now. A
+  // path that climbs out of the directory it starts from is refused, as WASI asks. The directory itself has no name.
+  locate(fd, pathPointer, pathByteCount) {
+    const start = this.openDirectory(fd);
+    if (MAX_PATH_BYTE_COUNT < pathByteCount >>> 0) {
+      throw new WasiError(Errno.nameTooLong);
+    }
+    const path = textDecoder.decode(this.range(pathPointer, pathByteCount));
+    const names = path.split("/").filter((name) => name !== "" && name !== ".");
+    if (path === "" || path.includes("\0")) {
+      throw new WasiError(path === "" ? Errno.noEntry : Errno.invalid);
+    }
+    const above = [];
+    let directory = null;
+    let name = null;
+    let node = start.node;
+    for (const next of names) {
+      if (!node) {
+        throw new WasiError(Errno.noEntry);
+      }
+      if (!node.entries) {
+        throw new WasiError(Errno.notDirectory);
+      }
+      if (next === "..") {
+        if (above.length === 0) {
+          throw new WasiError(Errno.notCapable);
+        }
+        node = above.pop();
+        directory = null;
+        name = null;
+        continue;
+      }
+      if (MAX_NAME_BYTE_COUNT < next.length) {
+        throw new WasiError(Errno.nameTooLong);
+      }
+      above.push(node);
+      directory = node;
+      name = next;
+      node = node.entries.get(next);
+    }
+    if (node && !node.entries && path.endsWith("/")) {
+      throw new WasiError(Errno.notDirectory);
+    }
+    return { directory, name, node };
+  }
+
+  // What a path names; it has to be there.
+  existing(fd, pathPointer, pathByteCount) {
+    const place = this.locate(fd, pathPointer, pathByteCount);
+    if (!place.node) {
+      throw new WasiError(Errno.noEntry);
+    }
+    return place;
+  }
+
+  writeList(list, countPointer, sizePointer) {
+    this.setUint32(countPointer, list.length);
+    this.setUint32(sizePointer, list.reduce((sum, value) => sum + value.byteLength, 0));
+  }
+
+  writeValues(list, pointersPointer, bufferPointer) {
+    let at = bufferPointer >>> 0;
+    list.forEach((value, index) => {
+      this.setUint32((pointersPointer >>> 0) + index * 4, at);
+      this.range(at, value.byteLength).set(value);
+      at += value.byteLength;
+    });
+  }
+
+  args_sizes_get(countPointer, sizePointer) {
+    this.writeList(this.args, countPointer, sizePointer);
+  }
+
+  args_get(pointersPointer, bufferPointer) {
+    this.writeValues(this.args, pointersPointer, bufferPointer);
+  }
+
+  environ_sizes_get(countPointer, sizePointer) {
+    this.writeList(this.environment, countPointer, sizePointer);
+  }
+
+  environ_get(pointersPointer, bufferPointer) {
+    this.writeValues(this.environment, pointersPointer, bufferPointer);
+  }
+
+  clock_time_get(clockId, precision, timePointer) {
+    if (clockId === 0) {
+      this.setUint64(timePointer, currentTime());
+    } else if (clockId === 1) {
+      this.setUint64(timePointer, monotonicTime());
+    } else {
+      return Errno.invalid;
+    }
+  }
+
+  random_get(pointer, byteCount) {
+    const bytes = this.range(pointer, byteCount);
+    for (let at = 0; at < bytes.byteLength; at += RANDOM_CHUNK_BYTE_COUNT) {
+      crypto.getRandomValues(bytes.subarray(at, at + RANDOM_CHUNK_BYTE_COUNT));
+    }
+  }
+
+  proc_exit(code) {
+    throw new ProgramExit(code >>> 0);
+  }
+
+  sched_yield() {}
+
+  // Ready files answer at once. With clocks alone, this spins until the first is due: see the head of the file.
+  poll_oneoff(subscriptionsPointer, eventsPointer, count, eventCountPointer) {
+    if (count === 0) {
+      return Errno.invalid;
+    }
+    const start = monotonicTime();
+    const clocks = [];
+    const ready = [];
+    for (let index = 0; index < count; index += 1) {
+      const at = (subscriptionsPointer >>> 0) + index * 48;
+      const userData = this.data.getBigUint64(at, true);
+      const kind = this.data.getUint8(at + 8);
+      if (kind === 0) {
+        const clockId = this.data.getUint32(at + 16, true);
+        const timeout = this.data.getBigUint64(at + 24, true);
+        const absolute = (this.data.getUint16(at + 40, true) & 1) !== 0;
+        const now = clockId === 0 ? currentTime() : start;
+        const wait = absolute ? (now < timeout ? timeout - now : 0n) : timeout;
+        clocks.push({ userData, kind, errno: Errno.success, due: start + wait });
+      } else {
+        const known = this.descriptors.has(this.data.getUint32(at + 16, true));
+        ready.push({ userData, kind, errno: known ? Errno.success : Errno.badFile });
+      }
+    }
+    let events = ready;
+    if (ready.length === 0) {
+      const due = clocks.reduce((first, clock) => (clock.due < first ? clock.due : first), clocks[0].due);
+      while (monotonicTime() < due);
+      events = clocks.filter((clock) => clock.due <= due);
+    } else {
+      events = ready.concat(clocks.filter((clock) => clock.due <= start));
+    }
+    events.forEach((event, index) => {
+      const at = (eventsPointer >>> 0) + index * 32;
+      this.range(at, 32).fill(0);
+      this.setUint64(at, event.userData);
+      this.data.setUint16(at + 8, event.errno, true);
+      this.data.setUint8(at + 10, event.kind);
+    });
+    this.setUint32(eventCountPointer, events.length);
+  }
+
+  fd_close(fd) {
+    const { node } = this.descriptor(fd);
+    this.descriptors.delete(fd >>> 0);
+    if (node && !node.entries) {
+      node.openCount -= 1;
+      this.files.release(node);
+    }
+  }
+
+  fd_sync(fd) {
+    this.descriptor(fd);
+  }
+
+  fd_fdstat_get(fd, pointer) {
+    const descriptor = this.descriptor(fd);
+    this.range(pointer, 24).fill(0);
+    this.data.setUint8(pointer >>> 0, fileType(descriptor));
+    this.data.setUint16((pointer >>> 0) + 2, descriptor.flags, true);
+    this.setUint64((pointer >>> 0) + 8, descriptor.rights);
+    this.setUint64((pointer >>> 0) + 16, descriptor.rights);
+  }
+
+  fd_fdstat_set_flags(fd, flags) {
+    this.descriptor(fd).flags = flags;
+  }
+
+  // Rights can only be given up.
+  fd_fdstat_set_rights(fd, rights) {
+    const descriptor = this.descriptor(fd);
+    if ((BigInt.asUintN(64, rights) & ~descriptor.rights) !== 0n) {
+      return Errno.notCapable;
+    }
+    descriptor.rights = BigInt.asUintN(64, rights);
+  }
+
+  fd_prestat_get(fd, pointer) {
+    const descriptor = this.descriptor(fd);
+    if (descriptor.preopen === undefined) {
+      return Errno.badFile;
+    }
+    this.setUint32(pointer, 0);
+    this.setUint32((pointer >>> 0) + 4, textEncoder.encode(descriptor.preopen).byteLength);
+  }
+
+  fd_prestat_dir_name(fd, pointer, byteCount) {
+    const descriptor = this.descriptor(fd);
+    if (descriptor.preopen === undefined) {
+      return Errno.badFile;
+    }
+    const name = textEncoder.encode(descriptor.preopen);
+    if (byteCount >>> 0 < name.byteLength) {
+      return Errno.nameTooLong;
+    }
+    this.range(pointer, name.byteLength).set(name);
+  }
+
+  writeStat(pointer, node, type) {
+    const at = pointer >>> 0;
+    this.range(at, 64).fill(0);
+    if (node) {
+      this.setUint64(at + 8, node.inode);
+      this.setUint64(at + 32, BigInt(node.entries ? 0 : node.size));
+      this.setUint64(at + 40, node.modified);
+      this.setUint64(at + 48, node.modified);
+      this.setUint64(at + 56, node.modified);
+    }
+    this.data.setUint8(at + 16, type);
+    this.setUint64(at + 24, 1n);
+  }
+
+  fd_filestat_get(fd, pointer) {
+    const descriptor = this.descriptor(fd);
+    this.writeStat(pointer, descriptor.node, fileType(descriptor));
+  }
+
+  path_filestat_get(fd, lookup, pathPointer, pathByteCount, pointer) {
+    const { node } = this.existing(fd, pathPointer, pathByteCount);
+    this.writeStat(pointer, node, node.entries ? FILE_TYPE_DIRECTORY : FILE_TYPE_REGULAR);
+  }
+
+  path_filestat_set_times(fd, lookup, pathPointer, pathByteCount, accessed, modified, flags) {
+    const { node } = this.existing(fd, pathPointer, pathByteCount);
+    if ((flags & (TIME_MODIFY | TIME_MODIFY_NOW)) === (TIME_MODIFY | TIME_MODIFY_NOW) ||
+        (flags & (TIME_ACCESS | TIME_ACCESS_NOW)) === (TIME_ACCESS | TIME_ACCESS_NOW)) {
+      return Errno.invalid;
+    }
+    if (flags & TIME_MODIFY) {
+      node.modified = BigInt.asUintN(64, modified);
+    } else if (flags & TIME_MODIFY_NOW) {
+      node.modified = currentTime();
+    }
+  }
+
+  fd_filestat_set_size(fd, size) {
+    const descriptor = this.openFile(fd, RIGHT_FD_WRITE);
+    if (size < 0n || BigInt(this.files.maxByteCount) < size) {
+      return size < 0n ? Errno.invalid : Errno.tooLargeFile;
+    }
+    this.files.resize(descriptor.node, Number(size));
+  }
+
+  // The buffers of a call, as views of the module's memory.
+  buffers(vectorsPointer, vectorCount) {
+    const views = [];
+    for (let index = 0; index < vectorCount >>> 0; index += 1) {
+      const at = (vectorsPointer >>> 0) + index * 8;
+      views.push(this.range(this.data.getUint32(at, true), this.data.getUint32(at + 4, true)));
+    }
+    return views;
+  }
+
+  // Copies the file's bytes from `position` on into the buffers, and answers how many.
+  readFile(file, position, views) {
+    let at = position;
+    for (const view of views) {
+      if (file.size <= at) {
+        break;
+      }
+      const part = file.bytes.subarray(at, Math.min(at + view.byteLength, file.size));
+      view.set(part);
+      at += part.byteLength;
+    }
+    return at - position;
+  }
+
+  writeFile(file, position, views) {
+    const byteCount = views.reduce((sum, view) => sum + view.byteLength, 0);
+    if (byteCount === 0) {
+      return 0;
+    }
+    if (this.files.maxByteCount < position + byteCount) {
+      throw new WasiError(Errno.noSpace);
+    }
+    if (file.size < position + byteCount) {
+      this.files.resize(file, position + byteCount);
+    }
+    this.files.own(file);
+    file.modified = currentTime();
+    let at = position;
+    for (const view of views) {
+      file.bytes.set(view, at);
+      at += view.byteLength;
+    }
+    return byteCount;
+  }
+
+  fd_read(fd, vectorsPointer, vectorCount, countPointer) {
+    // nothing is ever typed into a Go app: its input is at its end
+    if (this.descriptor(fd).stream === 0) {
+      this.setUint32(countPointer, 0);
+      return Errno.success;
+    }
+    const descriptor = this.openFile(fd, RIGHT_FD_READ);
+    const byteCount = this.readFile(descriptor.node, descriptor.position, this.buffers(vectorsPointer, vectorCount));
+    descriptor.position += byteCount;
+    this.setUint32(countPointer, byteCount);
+  }
+
+  fd_pread(fd, vectorsPointer, vectorCount, offset, countPointer) {
+    const descriptor = this.openFile(fd, RIGHT_FD_READ);
+    this.setUint32(countPointer, this.readFile(descriptor.node, positionOf(offset), this.buffers(vectorsPointer, vectorCount)));
+  }
+
+  fd_write(fd, vectorsPointer, vectorCount, countPointer) {
+    const stream = this.descriptor(fd).stream;
+    const views = this.buffers(vectorsPointer, vectorCount);
+    if (stream !== undefined) {
+      if (stream === 0) {
+        return Errno.badFile;
+      }
+      let byteCount = 0;
+      for (const view of views) {
+        if (0 < view.byteLength) {
+          this.output(stream, view.slice());
+          byteCount += view.byteLength;
+        }
+      }
+      this.setUint32(countPointer, byteCount);
+      return Errno.success;
+    }
+    const descriptor = this.openFile(fd, RIGHT_FD_WRITE);
+    if (descriptor.flags & FD_APPEND) {
+      descriptor.position = descriptor.node.size;
+    }
+    const byteCount = this.writeFile(descriptor.node, descriptor.position, views);
+    descriptor.position += byteCount;
+    this.setUint32(countPointer, byteCount);
+  }
+
+  fd_pwrite(fd, vectorsPointer, vectorCount, offset, countPointer) {
+    const descriptor = this.openFile(fd, RIGHT_FD_WRITE);
+    this.setUint32(countPointer, this.writeFile(descriptor.node, positionOf(offset), this.buffers(vectorsPointer, vectorCount)));
+  }
+
+  fd_seek(fd, offset, whence, positionPointer) {
+    if (this.descriptor(fd).node?.entries) {
+      // Go rewinds a directory this way, and reads on by fd_readdir's own cookie
+      if (offset === 0n && whence === 0) {
+        this.setUint64(positionPointer, 0n);
+        return Errno.success;
+      }
+      return Errno.isDirectory;
+    }
+    const descriptor = this.openFile(fd);
+    const from = [0, descriptor.position, descriptor.node.size][whence];
+    if (from === undefined) {
+      return Errno.invalid;
+    }
+    descriptor.position = positionOf(BigInt(from) + offset);
+    this.setUint64(positionPointer, BigInt(descriptor.position));
+  }
+
+  // The names of a directory, from the cookie on. The last one may be cut off where the buffer ends: the caller then
+  // asks again from its cookie. The list is the one the directory had when it was read from its start.
+  fd_readdir(fd, bufferPointer, bufferByteCount, cookie, usedPointer) {
+    const descriptor = this.openDirectory(fd);
+    if (cookie === 0n || !descriptor.listing) {
+      descriptor.listing = [[".", descriptor.node], ["..", descriptor.node], ...descriptor.node.entries];
+    }
+    const buffer = this.range(bufferPointer, bufferByteCount);
+    let used = 0;
+    for (let index = Number(BigInt.asUintN(64, cookie)); index < descriptor.listing.length && used < buffer.byteLength; index += 1) {
+      const [name, node] = descriptor.listing[index];
+      const nameBytes = textEncoder.encode(name);
+      const entry = new Uint8Array(24 + nameBytes.byteLength);
+      const entryData = new DataView(entry.buffer);
+      entryData.setBigUint64(0, BigInt(index + 1), true);
+      entryData.setBigUint64(8, node.inode, true);
+      entryData.setUint32(16, nameBytes.byteLength, true);
+      entryData.setUint8(20, node.entries ? FILE_TYPE_DIRECTORY : FILE_TYPE_REGULAR);
+      entry.set(nameBytes, 24);
+      const part = entry.subarray(0, buffer.byteLength - used);
+      buffer.set(part, used);
+      used += part.byteLength;
+    }
+    this.setUint32(usedPointer, used);
+  }
+
+  path_open(fd, lookup, pathPointer, pathByteCount, openFlags, rights, inheritedRights, flags, fdPointer) {
+    if (MAX_OPEN_FILE_COUNT <= this.descriptors.size) {
+      return Errno.noSpace;
+    }
+    const place = this.locate(fd, pathPointer, pathByteCount);
+    let node = place.node;
+    if (!node) {
+      if ((openFlags & OPEN_CREATE) === 0 || place.name === null) {
+        return Errno.noEntry;
+      }
+      if (openFlags & OPEN_DIRECTORY) {
+        return Errno.invalid;
+      }
+      node = this.files.newFile();
+      this.files.add(place.directory, place.name, node);
+    } else if ((openFlags & (OPEN_CREATE | OPEN_EXCLUSIVE)) === (OPEN_CREATE | OPEN_EXCLUSIVE)) {
+      return Errno.exists;
+    }
+    if ((openFlags & OPEN_DIRECTORY) !== 0 && !node.entries) {
+      return Errno.notDirectory;
+    }
+    const wanted = BigInt.asUintN(64, rights);
+    if (node.entries && (wanted & RIGHT_FD_WRITE) !== 0n) {
+      return Errno.isDirectory;
+    }
+    if ((openFlags & OPEN_TRUNCATE) !== 0 && !node.entries) {
+      if ((wanted & RIGHT_FD_WRITE) === 0n) {
+        return Errno.invalid;
+      }
+      this.files.resize(node, 0);
+    }
+    let opened = 4;
+    while (this.descriptors.has(opened)) {
+      opened += 1;
+    }
+    if (!node.entries) {
+      node.openCount += 1;
+    }
+    this.descriptors.set(opened, { node, position: 0, flags, rights: wanted });
+    this.setUint32(fdPointer, opened);
+  }
+
+  path_create_directory(fd, pathPointer, pathByteCount) {
+    const place = this.locate(fd, pathPointer, pathByteCount);
+    if (place.node) {
+      return Errno.exists;
+    }
+    this.files.add(place.directory, place.name, this.files.newDirectory());
+  }
+
+  path_remove_directory(fd, pathPointer, pathByteCount) {
+    const place = this.existing(fd, pathPointer, pathByteCount);
+    if (!place.node.entries) {
+      return Errno.notDirectory;
+    }
+    if (place.name === null) {
+      return Errno.notPermitted;
+    }
+    if (0 < place.node.entries.size) {
+      return Errno.notEmpty;
+    }
+    this.files.remove(place.directory, place.name);
+  }
+
+  path_unlink_file(fd, pathPointer, pathByteCount) {
+    const place = this.existing(fd, pathPointer, pathByteCount);
+    if (place.node.entries) {
+      return Errno.isDirectory;
+    }
+    this.files.remove(place.directory, place.name);
+  }
+
+  path_rename(fd, pathPointer, pathByteCount, newFd, newPathPointer, newPathByteCount) {
+    const from = this.existing(fd, pathPointer, pathByteCount);
+    const to = this.locate(newFd, newPathPointer, newPathByteCount);
+    if (from.name === null || to.name === null) {
+      return Errno.notPermitted;
+    }
+    if (from.node === to.node) {
+      return Errno.success;
+    }
+    if (from.node.entries && holdsDirectory(from.node, to.directory)) {
+      return Errno.invalid;
+    }
+    if (to.node) {
+      if (Boolean(from.node.entries) !== Boolean(to.node.entries)) {
+        return to.node.entries ? Errno.isDirectory : Errno.notDirectory;
+      }
+      if (to.node.entries && 0 < to.node.entries.size) {
+        return Errno.notEmpty;
+      }
+      this.files.remove(to.directory, to.name);
+    }
+    from.directory.entries.delete(from.name);
+    from.directory.modified = currentTime();
+    to.directory.entries.set(to.name, from.node);
+    to.directory.modified = currentTime();
+  }
+
+  // Links aren't kept: every name is a file or a directory of its own.
+  path_readlink(fd, pathPointer, pathByteCount) {
+    this.existing(fd, pathPointer, pathByteCount);
+    return Errno.invalid;
+  }
+
+  path_link() {
+    return Errno.notSupported;
+  }
+
+  path_symlink() {
+    return Errno.notSupported;
+  }
+
+  sock_accept() {
+    return Errno.notSupported;
+  }
+
+  sock_shutdown() {
+    return Errno.notSupported;
+  }
+}
+
+// Everything of wasi_snapshot_preview1 that a file may import. Another name of it is a file for a newer host.
+const WASI_FUNCTION_NAMES = Object.getOwnPropertyNames(WasiHost.prototype).filter((name) => name.includes("_"));
+
+function fileType(descriptor) {
+  if (descriptor.stream !== undefined) {
+    return FILE_TYPE_CHARACTER;
+  }
+  return descriptor.node.entries ? FILE_TYPE_DIRECTORY : FILE_TYPE_REGULAR;
+}
+
+function monotonicTime() {
+  return BigInt(Math.round(performance.now() * 1000)) * 1000n;
+}
+
+function positionOf(offset) {
+  if (offset < 0n || BigInt(Number.MAX_SAFE_INTEGER) < offset) {
+    throw new WasiError(Errno.invalid);
+  }
+  return Number(offset);
+}
+
+// Whether `directory` is `parent` or lies somewhere below it.
+function holdsDirectory(parent, directory) {
+  if (parent === directory) {
+    return true;
+  }
+  for (const node of parent.entries.values()) {
+    if (node.entries && holdsDirectory(node, directory)) {
+      return true;
+    }
+  }
+  return false;
+}
+return { Errno, ProgramExit, MemoryFiles, WasiHost, WASI_FUNCTION_NAMES };
+})();
+modules.module = (() => {
+// Reads a Go app's file before the engine does (sidecar DESIGN-COMPUTE.md section 58): which areas its import list
+// names, and a ceiling on its memory, which a file leaves open and only the memory section can hold down.
+
+const SECTION_MEMORY = 5;
+const PAGE_BYTE_COUNT = 65536;
+const LIMIT_HAS_MAXIMUM = 1;
+
+// A file that isn't what a host can run. `code` is for the app, which has the words.
+class ModuleError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = "ModuleError";
+    this.code = code;
+  }
+}
+
+class Reader {
+  constructor(bytes) {
+    this.bytes = bytes;
+    this.at = 0;
+  }
+
+  byte() {
+    if (this.bytes.byteLength <= this.at) {
+      throw new ModuleError("invalid_file", "the file ends early");
+    }
+    return this.bytes[this.at++];
+  }
+
+  // An unsigned LEB128 number of at most 32 bits.
+  number() {
+    let value = 0;
+    for (let shift = 0; shift < 35; shift += 7) {
+      const byte = this.byte();
+      value += (byte & 0x7f) * 2 ** shift;
+      if ((byte & 0x80) === 0) {
+        return value;
+      }
+    }
+    throw new ModuleError("invalid_file", "a number is too long");
+  }
+}
+
+function encodeNumber(value) {
+  const bytes = [];
+  let rest = value;
+  do {
+    const byte = rest % 128;
+    rest = Math.floor(rest / 128);
+    bytes.push(rest === 0 ? byte : byte | 0x80);
+  } while (rest !== 0);
+  return bytes;
+}
+
+// Where the memory section lies and what it becomes under the ceiling, or null when `bytes` ends before it does.
+function limitedMemorySection(bytes, maxByteCount) {
+  const maxPageCount = Math.floor(maxByteCount / PAGE_BYTE_COUNT);
+  if (bytes.byteLength < 8) {
+    return null;
+  }
+  if (bytes[0] !== 0 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+    throw new ModuleError("invalid_file", "not a wasm file");
+  }
+  const reader = new Reader(bytes);
+  reader.at = 8;
+  // a section's head is at most six bytes
+  while (reader.at + 6 <= bytes.byteLength) {
+    const start = reader.at;
+    const id = reader.byte();
+    const byteCount = reader.number();
+    const end = reader.at + byteCount;
+    if (id !== SECTION_MEMORY) {
+      reader.at = end;
+      continue;
+    }
+    if (bytes.byteLength < end) {
+      return null;
+    }
+    const count = reader.number();
+    const flags = reader.byte();
+    const minPageCount = reader.number();
+    if (count !== 1 || (flags & ~LIMIT_HAS_MAXIMUM) !== 0) {
+      throw new ModuleError("unsupported_file", "the file's memory is of a kind that isn't offered");
+    }
+    if (maxPageCount < minPageCount) {
+      throw new ModuleError("over_memory", "the file asks for more memory at its start than it may have");
+    }
+    const ownMaximum = flags & LIMIT_HAS_MAXIMUM ? reader.number() : maxPageCount;
+    const body = [1, LIMIT_HAS_MAXIMUM, ...encodeNumber(minPageCount), ...encodeNumber(Math.min(ownMaximum, maxPageCount))];
+    return { start, end, section: Uint8Array.from([SECTION_MEMORY, ...encodeNumber(body.length), ...body]) };
+  }
+  return null;
+}
+
+// Joins parts into one array of bytes.
+function joinBytes(parts) {
+  const joined = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    joined.set(part, at);
+    at += part.byteLength;
+  }
+  return joined;
+}
+
+// The file with its memory held to `maxByteCount`, whatever maximum it names itself. Only the memory section changes; the
+// permissions and the record go by the hash of the file as it was. A file has one memory of its own and imports none.
+function limitMemory(bytes, maxByteCount) {
+  const place = limitedMemorySection(bytes, maxByteCount);
+  if (!place) {
+    throw new ModuleError("invalid_file", "the file has no memory");
+  }
+  return joinBytes([bytes.subarray(0, place.start), place.section, bytes.subarray(place.end)]);
+}
+
+// The same for a file that is still arriving, so that the engine can compile it meanwhile.
+function limitMemoryStream(maxByteCount) {
+  let head = new Uint8Array(0);
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (!head) {
+        controller.enqueue(chunk);
+        return;
+      }
+      head = joinBytes([head, chunk]);
+      const place = limitedMemorySection(head, maxByteCount);
+      if (place) {
+        controller.enqueue(head.subarray(0, place.start));
+        controller.enqueue(place.section);
+        controller.enqueue(head.subarray(place.end));
+        head = null;
+      }
+    },
+    flush() {
+      if (head) {
+        throw new ModuleError("invalid_file", "the file has no memory");
+      }
+    },
+  });
+}
+
+// Checks a compiled file's imports against what this host gives: WASI's names, the bridge's own, and the areas its caller
+// offers, as a map of module name to a set of names. Answers the areas the file names, sorted.
+function checkImports(module, given) {
+  const areas = new Set();
+  for (const { module: moduleName, name, kind } of WebAssembly.Module.imports(module)) {
+    if (kind !== "function") {
+      throw new ModuleError("unsupported_file", `the file imports a ${kind}, ${moduleName} ${name}`);
+    }
+    if (!given.get(moduleName)?.has(name)) {
+      throw new ModuleError("unknown_import", `this app has no ${moduleName} ${name}`);
+    }
+    if (moduleName.startsWith("ur.") && moduleName !== "ur.rt" && moduleName !== "ur.pipe") {
+      areas.add(moduleName);
+    }
+  }
+  return [...areas].sort();
+}
+return { ModuleError, Reader, encodeNumber, joinBytes, limitMemory, limitMemoryStream, checkImports };
+})();
+modules.loops = (() => {
+// Lets WebKit end a Go app that never looks up (sidecar DESIGN-COMPUTE.md section 58, WASM-11). WebKit answers a Worker's
+// `terminate()` at once, but the program in it runs on until it next calls JavaScript, which an endless loop never does
+// (seen in WebKitGTK 2.52.6; Chromium ends it at once). The iPhone's and the Mac's app closes the web view, whose process
+// ends with it. On ur.io the engine shares the page's process, so there a file is changed before it is compiled: each of its
+// loops counts down, and calls WASI's sched_yield, which is JavaScript, once in LOOPS_PER_CALL times.
+
+const { Reader, encodeNumber, joinBytes } = modules.module;
+
+const SECTION = { type: 1, import: 2, function: 3, global: 6, code: 10 };
+const LOOPS_PER_CALL = 65536;
+const LOOP = 0x03;
+
+// How many LEB128 numbers follow an instruction; the others are read by instructionEnd. Go's compiler writes no vectors and
+// no atomics, so they have no place here.
+const NUMBER_COUNTS = new Uint8Array(256).fill(255);
+const counts = (count, first, last = first) => NUMBER_COUNTS.fill(count, first, last + 1);
+counts(0, 0x00, 0x01); // unreachable, nop
+counts(1, 0x02, 0x04); // block, loop, if: their type
+counts(0, 0x05);
+counts(0, 0x0b);
+counts(1, 0x0c, 0x0d); // br, br_if
+counts(0, 0x0f);
+counts(1, 0x10); // call
+counts(2, 0x11); // call_indirect
+counts(0, 0x1a, 0x1b); // drop, select
+counts(1, 0x20, 0x26); // locals, globals, tables
+counts(2, 0x28, 0x3e); // loads and stores
+counts(1, 0x3f, 0x42); // memory.size, memory.grow, i32.const, i64.const
+counts(0, 0x45, 0xc4); // arithmetic
+counts(1, 0xd0); // ref.null
+counts(0, 0xd1);
+counts(1, 0xd2); // ref.func
+const PREFIXED_NUMBER_COUNTS = [0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 1, 1];
+
+class UnknownInstruction extends Error {}
+
+function skipNumbers(reader, count) {
+  for (let left = count; 0 < left; left -= 1) {
+    while ((reader.byte() & 0x80) !== 0);
+  }
+}
+
+// Goes past what follows `opcode`.
+function skipImmediates(reader, opcode) {
+  const count = NUMBER_COUNTS[opcode];
+  if (count !== 255) {
+    skipNumbers(reader, count);
+  } else if (opcode === 0x0e) {
+    skipNumbers(reader, reader.number() + 1); // br_table
+  } else if (opcode === 0x1c) {
+    skipNumbers(reader, reader.number()); // select with its types
+  } else if (opcode === 0x43 || opcode === 0x44) {
+    reader.at += opcode === 0x43 ? 4 : 8; // f32.const, f64.const
+  } else if (opcode === 0xfc) {
+    const prefixed = PREFIXED_NUMBER_COUNTS[reader.number()];
+    if (prefixed === undefined) {
+      throw new UnknownInstruction();
+    }
+    skipNumbers(reader, prefixed);
+  } else {
+    throw new UnknownInstruction();
+  }
+}
+
+function readSections(bytes) {
+  const sections = [];
+  const reader = new Reader(bytes);
+  reader.at = 8;
+  while (reader.at < bytes.byteLength) {
+    const start = reader.at;
+    const id = reader.byte();
+    const byteCount = reader.number();
+    sections.push({ id, start, at: reader.at, end: reader.at + byteCount });
+    reader.at += byteCount;
+  }
+  return sections;
+}
+
+const encodeSection = (id, parts) => [
+  Uint8Array.from([id, ...encodeNumber(parts.reduce((sum, part) => sum + part.byteLength, 0))]),
+  ...parts,
+];
+
+// The function index of WASI's sched_yield and how many functions are imported, or null where a file has no such import or
+// imports anything else, which the engine refuses by itself.
+function findYield(bytes, { at }) {
+  const reader = new Reader(bytes);
+  reader.at = at;
+  const text = () => {
+    const byteCount = reader.number();
+    reader.at += byteCount;
+    return new TextDecoder().decode(bytes.subarray(reader.at - byteCount, reader.at));
+  };
+  const importCount = reader.number();
+  let index = null;
+  for (let count = 0; count < importCount; count += 1) {
+    const module = text();
+    const name = text();
+    if (reader.byte() !== 0) {
+      return null;
+    }
+    reader.number();
+    if (module === "wasi_snapshot_preview1" && name === "sched_yield") {
+      index = count;
+    }
+  }
+  return index === null ? null : { index, importCount };
+}
+
+// The file with every loop looking up now and then, or `bytes` as they are where they hold what this doesn't know.
+function yieldInLoops(bytes) {
+  const sections = readSections(bytes);
+  const place = (id) => sections.find((section) => section.id === id);
+  if (Object.values(SECTION).some((id) => !place(id))) {
+    return bytes;
+  }
+  const yields = findYield(bytes, place(SECTION.import));
+  if (!yields) {
+    return bytes;
+  }
+  // a type, a function and a global more, each behind its list's last, so that no index in the file changes
+  const listCount = (id) => {
+    const reader = new Reader(bytes);
+    reader.at = place(id).at;
+    return { count: reader.number(), at: reader.at };
+  };
+  const append = (id, item) => {
+    const { count, at } = listCount(id);
+    return encodeSection(id, [Uint8Array.from(encodeNumber(count + 1)), bytes.subarray(at, place(id).end), Uint8Array.from(item)]);
+  };
+  const type = encodeNumber(listCount(SECTION.type).count);
+  const lookUp = encodeNumber(yields.importCount + listCount(SECTION.function).count);
+  const left = encodeNumber(listCount(SECTION.global).count);
+  const loopsPerCall = [0x41, ...encodeNumber(LOOPS_PER_CALL)]; // i32.const, and the number's sign bit is clear
+  const check = Uint8Array.from([
+    0x23, ...left, 0x41, 1, 0x6b, 0x24, ...left, // left -= 1
+    0x23, ...left, 0x45, 0x04, 0x40, 0x10, ...lookUp, 0x0b, // if left == 0 { lookUp() }
+  ]);
+  const lookUpBody = [0, ...loopsPerCall, 0x24, ...left, 0x10, ...encodeNumber(yields.index), 0x1a, 0x0b];
+
+  const code = () => {
+    const parts = [];
+    const reader = new Reader(bytes);
+    reader.at = place(SECTION.code).at;
+    const functionCount = reader.number();
+    parts.push(Uint8Array.from(encodeNumber(functionCount + 1)));
+    for (let count = 0; count < functionCount; count += 1) {
+      const byteCount = reader.number();
+      const end = reader.at + byteCount;
+      let from = reader.at;
+      const body = [];
+      skipNumbers(reader, reader.number() * 2); // the kinds of locals, each with its count
+      while (reader.at < end) {
+        const opcode = reader.byte();
+        skipImmediates(reader, opcode);
+        if (opcode === LOOP) {
+          body.push(bytes.subarray(from, reader.at), check);
+          from = reader.at;
+        }
+      }
+      body.push(bytes.subarray(from, end));
+      parts.push(Uint8Array.from(encodeNumber(byteCount + (body.length >> 1) * check.byteLength)), ...body);
+    }
+    parts.push(Uint8Array.from([...encodeNumber(lookUpBody.length), ...lookUpBody]));
+    return encodeSection(SECTION.code, parts);
+  };
+  const changes = new Map([
+    [SECTION.type, () => append(SECTION.type, [0x60, 0, 0])],
+    [SECTION.function, () => append(SECTION.function, type)],
+    [SECTION.global, () => append(SECTION.global, [0x7f, 1, ...loopsPerCall, 0x0b])],
+    [SECTION.code, code],
+  ]);
+  try {
+    return joinBytes([bytes.subarray(0, 8), ...sections.flatMap(({ id, start, end }) => changes.get(id)?.() ?? [bytes.subarray(start, end)])]);
+  } catch (error) {
+    if (error instanceof UnknownInstruction) {
+      return bytes;
+    }
+    throw error;
+  }
+}
+return { yieldInLoops };
+})();
+modules.pipe = (() => {
+// A Go app's end of the pipe to the device and the sidecar that its app made for it (sidecar DESIGN-COMPUTE.md section 58):
+// streams, in frames of [stream u32, byteCount u32, bytes], little endian. What the frames say is for the two ends, the
+// package ur in the file and the core in the app, and both have the frames from sidecar's ur/wire. This holds the file to
+// the pipe's own rules, before a message leaves the Worker: a file that writes in an endless loop would fill the app's
+// memory before anybody outside had read a frame.
+//
+//   byteCount 0   ends the writer's side of its stream
+//   the file's    streams are odd, and begin with its import `ur.<area> open(stream)`
+//   the app's     are even, and begin with a control frame. Each side's numbers only go up
+//   stream 0      is for control, 12 bytes a frame: [1, stream, n] gives the other side n more bytes to write; [2, stream,
+//                 code] ends a stream at once; [3, stream, parent], from the app alone, begins one, a visitor under the
+//                 listener's. What still comes for a stream that is over is dropped
+//
+// Each direction of a stream begins with STREAM_BYTE_COUNT. Who has used it up waits until the reader gives some back, which
+// in the file is the goroutine that writes: `write` itself returns at once, so a slow reader holds up its own stream alone.
+
+const { joinBytes } = modules.module;
+
+const STREAM_BYTE_COUNT = 64 * 1024;
+
+const HEAD_BYTE_COUNT = 8;
+const MAX_FRAME_BYTE_COUNT = 64 * 1024;
+const CONTROL_BYTE_COUNT = 12;
+const CONTROL_GIVE = 1;
+const CONTROL_END = 2;
+const CONTROL_BEGIN = 3;
+
+// Frames gather until the file waits, or there are this many bytes of them: a message costs far more than its bytes.
+const SEND_BYTE_COUNT = 64 * 1024;
+
+// The file broke a rule: it is broken or hostile, and it ends.
+class PipeError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PipeError";
+  }
+}
+
+// The frames in `bytes`: each lies from start to end, and its bytes from at.
+function* framesOf(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let start = 0;
+  while (start < bytes.byteLength) {
+    const at = start + HEAD_BYTE_COUNT;
+    const byteCount = at <= bytes.byteLength ? view.getUint32(start + 4, true) : 0;
+    const end = at + byteCount;
+    if (bytes.byteLength < end || MAX_FRAME_BYTE_COUNT < byteCount) {
+      throw new PipeError("a frame is cut off, or too long");
+    }
+    const number = view.getUint32(start, true);
+    if (number !== 0) {
+      yield { number, byteCount, start, end };
+    } else if (byteCount === CONTROL_BYTE_COUNT) {
+      const [kind, about, value] = [0, 4, 8].map((offset) => view.getUint32(at + offset, true));
+      yield { number, byteCount, start, end, kind, about, value };
+    } else {
+      throw new PipeError("a control frame of another length");
+    }
+    start = end;
+  }
+}
+
+const isFiles = (number) => number % 2 === 1;
+
+class Pipe {
+  // `opened(area, stream)` and `send(frames)` pass on what the file does, in its order. `send` may keep the bytes. The app
+  // refuses a stream long before `maxStreamCount` is reached, but a file that never waits doesn't hear of it.
+  constructor({ opened, send, maxStreamCount = 4096 }) {
+    this.opened = opened;
+    this.sendFrames = send;
+    this.maxStreamCount = maxStreamCount;
+    // by number: what the file may still write, what it was sent and hasn't given back, and which sides have ended
+    this.streams = new Map();
+    this.fileStreamCount = 0;
+    this.lastFileNumber = 0;
+    this.lastAppNumber = 0;
+    // since the file last waited
+    this.openCount = 0;
+    this.parts = [];
+    this.byteCount = 0;
+  }
+
+  // How many streams are open: what a file that waits may be waiting for.
+  get streamCount() {
+    return this.streams.size;
+  }
+
+  add(number) {
+    this.streams.set(number, { allowance: STREAM_BYTE_COUNT, heldByteCount: 0, fileEnded: false, appEnded: false });
+    this.fileStreamCount += isFiles(number) ? 1 : 0;
+  }
+
+  remove(number) {
+    if (this.streams.delete(number)) {
+      this.fileStreamCount -= isFiles(number) ? 1 : 0;
+    }
+  }
+
+  removeEnded(number, { fileEnded, appEnded }) {
+    if (fileEnded && appEnded) {
+      this.remove(number);
+    }
+  }
+
+  // The stream that the file names, or null for one that is over.
+  streamOf(number) {
+    const stream = this.streams.get(number);
+    if (!stream && (isFiles(number) ? this.lastFileNumber : this.lastAppNumber) < number) {
+      throw new PipeError(`stream ${number} was never open`);
+    }
+    return stream ?? null;
+  }
+
+  // The file opens a stream to an area.
+  open(area, number) {
+    if (!isFiles(number) || number <= this.lastFileNumber) {
+      throw new PipeError(`stream ${number} isn't a new one of the file's`);
+    }
+    this.openCount += 1;
+    if (this.maxStreamCount <= this.fileStreamCount || this.maxStreamCount < this.openCount) {
+      throw new PipeError("the file opened too many streams");
+    }
+    this.lastFileNumber = number;
+    this.add(number);
+    this.flush();
+    this.opened(area, number);
+  }
+
+  // Takes the frames that the file wrote. The bytes are the file's memory, so they are copied.
+  write(bytes) {
+    let from = 0;
+    const keep = (to) => {
+      if (from < to) {
+        this.parts.push(bytes.slice(from, to));
+        this.byteCount += to - from;
+      }
+    };
+    for (const frame of framesOf(bytes)) {
+      if (!this.passes(frame)) {
+        keep(frame.start);
+        from = frame.end;
+      }
+    }
+    keep(bytes.byteLength);
+    if (SEND_BYTE_COUNT <= this.byteCount) {
+      this.flush();
+    }
+  }
+
+  // Whether a frame of the file's goes on to the app. Each that does is paid for: by the stream's allowance, by bytes that
+  // the file was sent, or by a stream that is over with it.
+  passes({ number, byteCount, kind, about, value }) {
+    if (number === 0) {
+      const stream = this.streamOf(about);
+      if (kind === CONTROL_END) {
+        this.remove(about);
+      } else if (kind !== CONTROL_GIVE || value === 0) {
+        throw new PipeError("not a control frame of a file's");
+      } else if (stream !== null) {
+        if (stream.heldByteCount < value) {
+          throw new PipeError(`the file gave back more of stream ${about} than it was sent`);
+        }
+        stream.heldByteCount -= value;
+      }
+      return stream !== null;
+    }
+    const stream = this.streamOf(number);
+    if (stream === null) {
+      return false;
+    }
+    if (stream.fileEnded || stream.allowance < byteCount) {
+      throw new PipeError(`the file wrote more on stream ${number} than it may`);
+    }
+    stream.allowance -= byteCount;
+    if (byteCount === 0) {
+      stream.fileEnded = true;
+      this.removeEnded(number, stream);
+    }
+    return true;
+  }
+
+  // Notes what the app sends, on its way to the file. What it says of a stream that the file ended meanwhile changes nothing.
+  receive(bytes) {
+    for (const { number, byteCount, kind, about, value } of framesOf(bytes)) {
+      if (number === 0 && kind === CONTROL_BEGIN) {
+        this.lastAppNumber = about;
+        this.add(about);
+      } else if (number === 0 && kind === CONTROL_END) {
+        this.remove(about);
+      } else if (number === 0) {
+        const stream = this.streams.get(about);
+        if (stream) {
+          stream.allowance += value;
+        }
+      } else {
+        const stream = this.streams.get(number);
+        if (stream) {
+          stream.heldByteCount += byteCount;
+          stream.appEnded ||= byteCount === 0;
+          this.removeEnded(number, stream);
+        }
+      }
+    }
+  }
+
+  // Sends what has gathered.
+  flush() {
+    if (this.byteCount === 0) {
+      return;
+    }
+    const frames = this.parts.length === 1 ? this.parts[0] : joinBytes(this.parts);
+    this.parts = [];
+    this.byteCount = 0;
+    this.sendFrames(frames);
+  }
+
+  // The file has come to wait.
+  idle() {
+    this.openCount = 0;
+    this.flush();
+  }
+}
+return { STREAM_BYTE_COUNT, PipeError, Pipe };
+})();
+modules.bridge = (() => {
+// The bridge of a Go app in a web engine, in its event form (sidecar DESIGN-COMPUTE.md section 58, CO-196): whatever the
+// file asks for goes out and returns at once, and what comes back comes by calling the file's own export. Between calls the
+// file has the engine to itself for as long as it runs, so no engine needs shared memory, threads or a call that blocks.
+//
+// What every file exports: ur_start() and ur_wake(). What it imports: ur.rt idle(due), which the runtime calls as the last
+// thing before one of the exports returns.
+//
+// A Go app reaches its own device and sidecar by the pipe (pipe.mjs). It imports ur.pipe write(pointer, byteCount), for
+// whole frames, ur.pipe read(pointer, byteCount), which answers how much it copied, and an open(stream) for each area that
+// it uses. It exports ur_data(byteCount), which is called with frames that wait, and reads all of them before it returns.
+//
+// The driver of ur.io's builds, a program of ours, makes calls instead. Its area's functions all have one form, (id,
+// pointer, byteCount), the request's bytes, and an answer comes by its export ur_done(id, code, byteCount), which copies it
+// with ur.rt take(id, pointer, byteCount). An answer waits for that only until its ur_done returns: every goroutine has run
+// by then, the one that asked too, and a host that kept more could be filled.
+//
+// One bridge serves one instance and is used from one thread. It never calls the file from inside one of the file's calls.
+
+const { Pipe } = modules.pipe;
+const { ProgramExit } = modules.wasi;
+
+// setTimeout's own limit; a later timer is looked at again then.
+const MAX_TIMER_MILLIS = 2 ** 31 - 1;
+const NANOS_PER_MILLI = 1000000n;
+
+// How an answer says that the host itself refused, where the app never saw the call. The app's own codes are positive.
+const BridgeCode = {
+  success: 0,
+  overLimit: -1,
+};
+
+class Bridge {
+  // `areas` is a map of an import module's name to a set of its functions' names, for calls, and `send(call)` hands a call
+  // on, with a copy of its bytes. `pipeAreas` are the import modules that open a stream; `opened(area, stream)` and
+  // `sendFrames(frames)` hand on what the file does with the pipe. `idled()` is called each time the file has come to wait,
+  // and `ended(result)` once, when it has ended by itself.
+  constructor({
+    areas = new Map(),
+    send = () => {},
+    pipeAreas = [],
+    opened = () => {},
+    sendFrames = () => {},
+    ended,
+    idled = () => {},
+    maxOpenCallCount = 4096,
+    maxOpenByteCount = 32 * 1024 * 1024,
+  }) {
+    this.areas = areas;
+    this.send = send;
+    this.pipeAreas = pipeAreas;
+    this.pipe = new Pipe({ opened, send: sendFrames });
+    // the frames that wait for the file
+    this.arrived = new Uint8Array(0);
+    this.ended = ended;
+    this.idled = idled;
+    this.maxOpenCallCount = maxOpenCallCount;
+    this.maxOpenByteCount = maxOpenByteCount;
+    this.openCalls = new Map();
+    this.openByteCount = 0;
+    this.taking = null;
+    this.refused = [];
+    this.refusing = null;
+    this.due = -1n;
+    this.timer = null;
+    this.running = false;
+    this.done = false;
+    this.exports = null;
+  }
+
+  attach(exports) {
+    this.exports = exports;
+  }
+
+  // The import modules, by name.
+  imports() {
+    const modules = {
+      "ur.rt": {
+        idle: (due) => {
+          this.due = due;
+        },
+        take: (id, pointer, byteCount) => this.take(id >>> 0, pointer >>> 0, byteCount >>> 0),
+      },
+    };
+    for (const [area, names] of this.areas) {
+      modules[area] = {};
+      for (const name of names) {
+        modules[area][name] = (id, pointer, byteCount) => this.call(area, name, id >>> 0, pointer >>> 0, byteCount >>> 0);
+      }
+    }
+    if (0 < this.pipeAreas.length) {
+      modules["ur.pipe"] = {
+        write: (pointer, byteCount) => this.pipe.write(this.memoryAt(pointer >>> 0, byteCount >>> 0)),
+        read: (pointer, byteCount) => this.read(pointer >>> 0, byteCount >>> 0),
+      };
+      for (const area of this.pipeAreas) {
+        modules[area] = { open: (stream) => this.pipe.open(area, stream >>> 0) };
+      }
+    }
+    return modules;
+  }
+
+  // A part of the file's memory, good until the file runs on.
+  memoryAt(pointer, byteCount) {
+    const { buffer } = this.exports.memory;
+    if (buffer.byteLength < pointer + byteCount) {
+      throw new BridgeError("a place lies outside of the file's memory");
+    }
+    return new Uint8Array(buffer, pointer, byteCount);
+  }
+
+  // Copies the next of what waits in the pipe into the file's memory.
+  read(pointer, byteCount) {
+    const part = this.arrived.subarray(0, byteCount);
+    this.memoryAt(pointer, part.byteLength).set(part);
+    this.arrived = this.arrived.subarray(part.byteLength);
+    return part.byteLength;
+  }
+
+  // A file that breaks these rules is broken or hostile, and an errno it could overlook would hide that: it ends.
+  call(area, name, id, pointer, byteCount) {
+    if (id === 0 || this.openCalls.has(id)) {
+      throw new BridgeError(`call ${id} is not a new one`);
+    }
+    if (this.exports.memory.buffer.byteLength < pointer + byteCount) {
+      throw new BridgeError("a request lies outside of the file's memory");
+    }
+    if (this.maxOpenCallCount <= this.openCalls.size || this.maxOpenByteCount < this.openByteCount + byteCount) {
+      if (this.maxOpenCallCount <= this.refused.length) {
+        throw new BridgeError("the file went on calling without ever waiting for an answer");
+      }
+      this.openCalls.set(id, 0);
+      this.refused.push(id);
+      return;
+    }
+    this.openCalls.set(id, byteCount);
+    this.openByteCount += byteCount;
+    this.send({ area, name, id, bytes: new Uint8Array(this.exports.memory.buffer, pointer, byteCount).slice() });
+  }
+
+  take(id, pointer, byteCount) {
+    if (this.taking?.id !== id) {
+      return 0;
+    }
+    const { bytes } = this.taking;
+    this.taking = null;
+    const memory = new Uint8Array(this.exports.memory.buffer);
+    if (memory.byteLength < pointer + byteCount) {
+      throw new BridgeError("an answer's place lies outside of the file's memory");
+    }
+    const part = bytes.subarray(0, byteCount);
+    memory.set(part, pointer);
+    return part.byteLength;
+  }
+
+  // Starts the file's main.
+  start() {
+    this.enter(() => {
+      this.exports._initialize?.();
+      this.exports.ur_start();
+    });
+  }
+
+  // Hands the file the answer to one of its calls. An answer to a call that isn't open is dropped: the app may answer
+  // a call twice, or after a refusal.
+  answer(id, code, bytes) {
+    if (this.done || !this.openCalls.has(id)) {
+      return;
+    }
+    this.openByteCount -= this.openCalls.get(id);
+    this.openCalls.delete(id);
+    this.taking = { id, bytes };
+    this.enter(() => this.exports.ur_done(id, code, bytes.byteLength));
+    this.taking = null;
+  }
+
+  // Hands the file frames from the app.
+  receive(frames) {
+    if (this.done) {
+      return;
+    }
+    this.pipe.receive(frames);
+    this.arrived = frames;
+    this.enter(() => {
+      this.exports.ur_data(frames.byteLength);
+      if (0 < this.arrived.byteLength) {
+        throw new BridgeError("the file left bytes in the pipe");
+      }
+    });
+  }
+
+  // Lets the file run until all of its goroutines wait, then sees what it waits for.
+  enter(run) {
+    if (this.done) {
+      return;
+    }
+    if (this.running) {
+      throw new Error("the file is running");
+    }
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.due = -1n;
+    this.running = true;
+    try {
+      run();
+    } catch (error) {
+      this.finish(error instanceof ProgramExit ? { reason: "exited", code: error.code } : failure(error));
+      return;
+    } finally {
+      this.running = false;
+    }
+    this.idled();
+    this.pipe.idle();
+    if (0 < this.refused.length && this.refusing === null) {
+      this.refuse();
+    }
+    if (0n <= this.due) {
+      const millis = Number((this.due + NANOS_PER_MILLI - 1n) / NANOS_PER_MILLI);
+      this.timer = setTimeout(() => this.enter(() => this.exports.ur_wake()), Math.min(millis, MAX_TIMER_MILLIS));
+    } else if (this.openCalls.size === 0 && this.pipe.streamCount === 0) {
+      this.finish({ reason: "deadlock" });
+    }
+  }
+
+  // On a turn of its own, one refusal at a time, so that answers get in between.
+  refuse() {
+    this.refusing = setTimeout(() => {
+      this.refusing = null;
+      this.answer(this.refused.shift(), BridgeCode.overLimit, new Uint8Array(0));
+    }, 0);
+  }
+
+  // What the file wrote before its end still goes out.
+  finish(result) {
+    this.stop();
+    this.pipe.flush();
+    this.ended(result);
+  }
+
+  // No call into the file after this one.
+  stop() {
+    this.done = true;
+    clearTimeout(this.timer);
+    clearTimeout(this.refusing);
+  }
+}
+
+class BridgeError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "BridgeError";
+  }
+}
+
+// How a program ended that didn't say so itself: a trap, memory it couldn't have, or a broken rule of the bridge.
+function failure(error) {
+  return { reason: "failed", message: String(error?.message ?? error) };
+}
+return { BridgeCode, Bridge, BridgeError, failure };
+})();
+modules.message = (() => {
+// One message between an app and its web engine: a JSON head and bytes, in one buffer, the same on every app (sidecar
+// DESIGN-COMPUTE.md section 58; the messages are listed in worker.mjs).
+//
+//   4 bytes  the head's length, little endian
+//   head     JSON, UTF-8; `type` names the message
+//   bytes    the rest
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function encodeMessage(head, bytes = new Uint8Array(0)) {
+  const headBytes = textEncoder.encode(JSON.stringify(head));
+  const message = new Uint8Array(4 + headBytes.byteLength + bytes.byteLength);
+  new DataView(message.buffer).setUint32(0, headBytes.byteLength, true);
+  message.set(headBytes, 4);
+  message.set(bytes, 4 + headBytes.byteLength);
+  return message.buffer;
+}
+
+function decodeMessage(buffer) {
+  const headByteCount = new DataView(buffer).getUint32(0, true);
+  const head = JSON.parse(textDecoder.decode(new Uint8Array(buffer, 4, headByteCount)));
+  return { head, bytes: new Uint8Array(buffer, 4 + headByteCount) };
+}
+return { encodeMessage, decodeMessage };
+})();
+modules.worker = (() => {
+// The Worker of a web engine: it runs the toolchain's programs and Go apps for the app, by messages (message.mjs), and does
+// nothing by itself (sidecar DESIGN-COMPUTE.md section 58, CO-193 and CO-194). The page that owns it only passes messages on
+// and ends it (page.mjs), so whatever runs here can always be stopped.
+//
+// From the app:
+//   tool    {run, module, args, environment, files, outputs, maxMemoryByteCount, maxFileByteCount} + bytes
+//           Runs a program of the toolchain once, in an instance of its own. `module` is a file of the toolchain. Each of
+//           `files` is {path, name}, a file of the toolchain, or {path, byteCount}, the next of the message's bytes.
+//   read    {run, name}: answers a file of the toolchain, unpacked, as the bytes of `ended`. For its manifest, which the
+//           driver in the core reads
+//   file    {name, last} + bytes: the next part of the toolchain's file that was asked for; or {name, missing: true}
+//   start   {run, args, pipeAreas, maxMemoryByteCount, maxFileByteCount} + bytes: runs a Go app's file. `pipeAreas` are the
+//           import modules that it may open a stream to. With {module, areas} and no bytes it runs a file of the toolchain in
+//           the same way: on ur.io the builds' driver is one, since nothing that builds may be in the page Worker. It makes
+//           calls, and `areas` is a list of [import module, its functions' names]
+//   pipe    {run} + frames (pipe.mjs), once the file has opened a stream
+//   answer  {run, id, code} + bytes: the answer to a call. What comes after its run is dropped, as it is of the pipe
+// To the app:
+//   want    {name, plain}: the toolchain's file is needed, as it lies in the app, compressed with gzip, or unpacked where
+//           `plain` is true, since this engine can't (iOS before 16.4). An engine opened for a Go app is never given one.
+//   started {run, areas}: the areas that the file's own import list names, before its first instruction
+//   output  {run, stream, droppedByteCount} + bytes
+//   open    {run, area, stream}: the file opened a stream; in one order with `pipe`
+//   pipe    {run} + frames
+//   call    {run, area, name, id} + bytes
+//   ended   {run, reason, code, message, outputs, stats} + bytes: `reason` is exited, failed, refused or deadlock; the page
+//           adds stopped (page.mjs). Each of `outputs` is {path, byteCount}, in the order of the bytes, or {path, missing: true}
+//
+// One program runs at a time. A tool leaves its compiled module and the files it was given here, for the next one.
+
+const { Bridge, failure } = modules.bridge;
+const { yieldInLoops } = modules.loops;
+const { decodeMessage, encodeMessage } = modules.message;
+const { ModuleError, checkImports, joinBytes, limitMemory, limitMemoryStream } = modules.module;
+const { MemoryFiles, ProgramExit, WASI_FUNCTION_NAMES, WasiHost } = modules.wasi;
+
+const WASI_MODULE = "wasi_snapshot_preview1";
+const DEFAULT_MEMORY_BYTE_COUNT = 512 * 1024 * 1024;
+const DEFAULT_FILE_BYTE_COUNT = 256 * 1024 * 1024;
+
+const OUTPUT_PART_BYTE_COUNT = 64 * 1024;
+const OUTPUT_WAIT_MILLIS = 100;
+const OUTPUT_BURST_BYTE_COUNT = 4 * 1024 * 1024;
+const OUTPUT_BYTES_PER_MILLI = 1024;
+
+// What a program prints, gathered into larger messages, and held to a rate: a program that prints without end would fill the
+// app's memory, since nothing the app says reaches it before it waits.
+class Output {
+  constructor(send) {
+    this.send = send;
+    this.parts = [];
+    this.byteCount = 0;
+    this.stream = 0;
+    this.droppedByteCount = 0;
+    this.sentTime = performance.now();
+    this.allowance = OUTPUT_BURST_BYTE_COUNT;
+    this.allowanceTime = this.sentTime;
+  }
+
+  write(stream, bytes) {
+    const now = performance.now();
+    this.allowance = Math.min(OUTPUT_BURST_BYTE_COUNT, this.allowance + (now - this.allowanceTime) * OUTPUT_BYTES_PER_MILLI);
+    this.allowanceTime = now;
+    if (stream !== this.stream) {
+      this.flush();
+      this.stream = stream;
+    }
+    if (this.allowance < bytes.byteLength) {
+      this.droppedByteCount += bytes.byteLength;
+    } else {
+      this.allowance -= bytes.byteLength;
+      this.parts.push(bytes);
+      this.byteCount += bytes.byteLength;
+    }
+    if (OUTPUT_PART_BYTE_COUNT <= this.byteCount || OUTPUT_WAIT_MILLIS <= now - this.sentTime) {
+      this.flush();
+    }
+  }
+
+  flush() {
+    this.sentTime = performance.now();
+    if (this.byteCount === 0 && this.droppedByteCount === 0) {
+      return;
+    }
+    const bytes = joinBytes(this.parts);
+    const { droppedByteCount } = this;
+    this.parts = [];
+    this.byteCount = 0;
+    this.droppedByteCount = 0;
+    this.send(this.stream, bytes, droppedByteCount);
+  }
+}
+
+class EngineWorker {
+  // `send(buffer)` passes one encoded message to the app and may take the buffer over. `endsLate` is set where the web
+  // engine ends a Worker only when its program calls JavaScript (loops.mjs).
+  constructor(send, { endsLate = false } = {}) {
+    this.sendBuffer = send;
+    this.endsLate = endsLate;
+    this.arriving = new Map();
+    // why a file that was asked for didn't come, by name
+    this.missing = new Map();
+    this.files = new Map();
+    this.modules = new Map();
+    this.bridge = null;
+    this.runId = null;
+  }
+
+  send(head, bytes) {
+    this.sendBuffer(encodeMessage(head, bytes));
+  }
+
+  receive(buffer) {
+    const { head, bytes } = decodeMessage(buffer);
+    switch (head.type) {
+      case "tool":
+        return this.run(head, () => this.runTool(head, bytes));
+      case "start":
+        return this.run(head, () => this.runApp(head, bytes));
+      case "read":
+        return this.run(head, async () => ({ head: { reason: "exited", code: 0 }, bytes: await this.file(head.name) }));
+      case "file":
+        return this.receiveFile(head, bytes);
+      case "pipe":
+        return head.run === this.runId ? this.bridge?.receive(bytes) : undefined;
+      case "answer":
+        return head.run === this.runId ? this.bridge?.answer(head.id, head.code, bytes) : undefined;
+      default:
+        throw new Error(`no message ${head.type}`);
+    }
+  }
+
+  // One run at a time; `start` answers its end, or rejects with why it never ran.
+  async run(head, start) {
+    if (this.runId !== null) {
+      this.send({ type: "ended", run: head.run, reason: "refused", code: "busy" });
+      return;
+    }
+    this.runId = head.run;
+    let end;
+    try {
+      end = await start();
+    } catch (error) {
+      end = { head: error instanceof ModuleError ? { reason: "refused", code: error.code, message: error.message } : failure(error) };
+    }
+    this.runId = null;
+    this.bridge = null;
+    this.send({ type: "ended", run: head.run, ...end.head }, end.bytes);
+  }
+
+  // A toolchain's file as a stream of its own bytes, unpacked here where the engine can.
+  want(name) {
+    this.missing.delete(name);
+    const plain = typeof DecompressionStream === "undefined";
+    const stream = new ReadableStream({
+      start: (controller) => {
+        this.arriving.set(name, controller);
+        this.send({ type: "want", name, plain });
+      },
+      // it wasn't gzip, or not wasm: what still comes of it is dropped
+      cancel: () => {
+        this.arriving.delete(name);
+      },
+    });
+    return plain ? stream : stream.pipeThrough(new DecompressionStream("gzip"));
+  }
+
+  receiveFile({ name, last, missing }, bytes) {
+    const controller = this.arriving.get(name);
+    if (!controller) {
+      return;
+    }
+    if (missing) {
+      this.arriving.delete(name);
+      this.missing.set(name, new ModuleError("no_file", `the toolchain has no ${name}`));
+      controller.error(this.missing.get(name));
+      return;
+    }
+    controller.enqueue(bytes);
+    if (last) {
+      this.arriving.delete(name);
+      controller.close();
+    }
+  }
+
+  // A toolchain's file, unpacked. The bytes are shared by every program that is given it.
+  file(name) {
+    return this.kept(this.files, name, async () => new Uint8Array(await new Response(this.want(name)).arrayBuffer()));
+  }
+
+  // A toolchain's program, compiled while it arrives.
+  module(name, maxMemoryByteCount) {
+    return this.kept(this.modules, `${name} ${maxMemoryByteCount}`, () => {
+      const stream = this.want(name).pipeThrough(limitMemoryStream(maxMemoryByteCount));
+      return WebAssembly.compileStreaming(new Response(stream, { headers: { "Content-Type": "application/wasm" } })).catch((error) => {
+        // Chromium's own error says nothing of the stream's
+        throw this.missing.get(name) ?? error;
+      });
+    });
+  }
+
+  // One load for each name; a load that failed is tried again the next time.
+  kept(loads, name, load) {
+    let promise = loads.get(name);
+    if (!promise) {
+      promise = load();
+      loads.set(name, promise);
+      promise.catch(() => loads.delete(name));
+    }
+    return promise;
+  }
+
+  async runTool(head, bytes) {
+    const startTime = performance.now();
+    const maxMemoryByteCount = head.maxMemoryByteCount ?? DEFAULT_MEMORY_BYTE_COUNT;
+    const files = new MemoryFiles({ maxByteCount: head.maxFileByteCount ?? DEFAULT_FILE_BYTE_COUNT });
+    files.makeDirectory("/tmp");
+    let at = 0;
+    const given = (head.files ?? []).map(async ({ path, name, byteCount }) => {
+      if (name !== undefined) {
+        return [path, await this.file(name)];
+      }
+      const part = bytes.slice(at, at + byteCount);
+      at += byteCount;
+      return [path, part];
+    });
+    const [module, ...paths] = await Promise.all([this.module(head.module, maxMemoryByteCount), ...given]);
+    for (const [path, part] of paths) {
+      files.write(path, part);
+    }
+    for (const path of head.outputs ?? []) {
+      files.makeDirectory(path.slice(0, path.lastIndexOf("/")));
+    }
+    checkImports(module, new Map([[WASI_MODULE, new Set(WASI_FUNCTION_NAMES)]]));
+    const loadedTime = performance.now();
+
+    const output = this.output(head.run);
+    const host = new WasiHost({
+      args: head.args,
+      environment: head.environment ?? [],
+      files,
+      output: (stream, part) => output.write(stream, part),
+    });
+    const instance = await WebAssembly.instantiate(module, { [WASI_MODULE]: host.imports() });
+    host.attach(instance.exports.memory);
+    let end = { reason: "exited", code: 0 };
+    try {
+      instance.exports._start();
+    } catch (error) {
+      end = error instanceof ProgramExit ? { reason: "exited", code: error.code } : failure(error);
+    }
+    output.flush();
+    const outputs = (head.outputs ?? []).map((path) => [path, files.read(path)]);
+    return {
+      head: {
+        ...end,
+        outputs: outputs.map(([path, part]) => (part ? { path, byteCount: part.byteLength } : { path, missing: true })),
+        stats: {
+          loadMillis: Math.round(loadedTime - startTime),
+          runMillis: Math.round(performance.now() - loadedTime),
+          memoryByteCount: instance.exports.memory.buffer.byteLength,
+          fileByteCount: files.byteCount,
+        },
+      },
+      bytes: joinBytes(outputs.flatMap(([, part]) => (part ? [part] : []))),
+    };
+  }
+
+  // Ends when the app does. A file without ur_start is an ordinary wasip1 program and runs to its end at once.
+  async runApp(head, bytes) {
+    const startTime = performance.now();
+    const maxMemoryByteCount = head.maxMemoryByteCount ?? DEFAULT_MEMORY_BYTE_COUNT;
+    const compile = () => {
+      const file = limitMemory(bytes, maxMemoryByteCount);
+      return WebAssembly.compile(this.endsLate ? yieldInLoops(file) : file);
+    };
+    const module = await (head.module ? this.module(head.module, maxMemoryByteCount) : compile());
+    const areas = new Map((head.areas ?? []).map(([area, names]) => [area, new Set(names)]));
+    const pipeAreas = head.pipeAreas ?? [];
+    const used = checkImports(
+      module,
+      new Map([
+        [WASI_MODULE, new Set(WASI_FUNCTION_NAMES)],
+        ["ur.rt", new Set(["idle", "take"])],
+        ...(0 < pipeAreas.length ? [["ur.pipe", new Set(["read", "write"])]] : []),
+        ...pipeAreas.map((area) => [area, new Set(["open"])]),
+        ...areas,
+      ]),
+    );
+    const output = this.output(head.run);
+    const files = new MemoryFiles({ maxByteCount: head.maxFileByteCount ?? DEFAULT_FILE_BYTE_COUNT });
+    files.makeDirectory("/tmp");
+    const host = new WasiHost({ args: head.args, files, output: (stream, part) => output.write(stream, part) });
+
+    let finish;
+    const finished = new Promise((resolve) => {
+      finish = resolve;
+    });
+    // what was printed before is seen before what the file does now
+    const say = (message, content) => {
+      output.flush();
+      this.send({ run: head.run, ...message }, content);
+    };
+    const bridge = new Bridge({
+      areas,
+      send: ({ area, name, id, bytes: request }) => say({ type: "call", area, name, id }, request),
+      pipeAreas,
+      opened: (area, stream) => say({ type: "open", area, stream }),
+      sendFrames: (frames) => say({ type: "pipe" }, frames),
+      ended: finish,
+      idled: () => output.flush(),
+    });
+    const instance = await WebAssembly.instantiate(module, { [WASI_MODULE]: host.imports(), ...bridge.imports() });
+    host.attach(instance.exports.memory);
+    bridge.attach(instance.exports);
+    const loadMillis = Math.round(performance.now() - startTime);
+    this.send({ type: "started", run: head.run, areas: used });
+    if (instance.exports.ur_start) {
+      this.bridge = bridge;
+      bridge.start();
+    } else {
+      bridge.enter(() => {
+        instance.exports._start();
+        throw new ProgramExit(0);
+      });
+    }
+    const end = await finished;
+    output.flush();
+    return {
+      head: {
+        ...end,
+        stats: {
+          loadMillis,
+          runMillis: Math.round(performance.now() - startTime) - loadMillis,
+          memoryByteCount: instance.exports.memory.buffer.byteLength,
+          fileByteCount: files.byteCount,
+        },
+      },
+    };
+  }
+
+  output(run) {
+    return new Output((stream, bytes, droppedByteCount) => this.send({ type: "output", run, stream, droppedByteCount }, bytes));
+  }
+}
+return { EngineWorker };
+})();
+
+const engine = new modules.worker.EngineWorker((buffer) => self.postMessage(buffer, [buffer]), { endsLate: self.name === "endsLate" });
+self.onmessage = ({ data }) => engine.receive(data);
+</script>
+<script>"use strict";
+const modules = {};
+modules.message = (() => {
+// One message between an app and its web engine: a JSON head and bytes, in one buffer, the same on every app (sidecar
+// DESIGN-COMPUTE.md section 58; the messages are listed in worker.mjs).
+//
+//   4 bytes  the head's length, little endian
+//   head     JSON, UTF-8; `type` names the message
+//   bytes    the rest
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function encodeMessage(head, bytes = new Uint8Array(0)) {
+  const headBytes = textEncoder.encode(JSON.stringify(head));
+  const message = new Uint8Array(4 + headBytes.byteLength + bytes.byteLength);
+  new DataView(message.buffer).setUint32(0, headBytes.byteLength, true);
+  message.set(headBytes, 4);
+  message.set(bytes, 4 + headBytes.byteLength);
+  return message.buffer;
+}
+
+function decodeMessage(buffer) {
+  const headByteCount = new DataView(buffer).getUint32(0, true);
+  const head = JSON.parse(textDecoder.decode(new Uint8Array(buffer, 4, headByteCount)));
+  return { head, bytes: new Uint8Array(buffer, 4 + headByteCount) };
+}
+return { encodeMessage, decodeMessage };
+})();
+modules.page = (() => {
+// The page of a web engine: it owns the Worker, passes messages between it and the app, and ends it (sidecar
+// DESIGN-COMPUTE.md section 58). It runs nothing of a Go app itself, so its thread is always free: an app that never yields
+// holds the Worker alone, and `stop` ends that within the engine's own time for it. WebKit answers for a program that it lets
+// run on: the iPhone's and the Mac's app closes the web view after a stop, and on ur.io loops.mjs sees to it.
+//
+// The page speaks for itself in these messages:
+//   ready   {version, toolsByteCount} to the app, once: the version of these messages, and on ur.io what is still to be
+//           downloaded of the toolchain
+//   load    {run} from the app: downloads all of that, for a page of ur.io's. The app hears loaded {run, doneByteCount,
+//           byteCount} as it goes on, then ended. Everywhere else the toolchain is in the app, and it ends at once
+//   stop    from the app: ends whatever runs, and the Worker with everything it holds. Answered by ended {run, reason:
+//           "stopped"}, also when nothing ran. The next program gets a new Worker.
+//
+// On ur.io the page around the frame has the toolchain's files, and speaks over a port for them alone: `want` and `file`
+// (worker.mjs), load {run}, loaded {run, doneByteCount, byteCount, last, failed}, and `stop`, which ends a download.
+
+const { decodeMessage, encodeMessage } = modules.message;
+
+const MESSAGE_VERSION = 2;
+
+class EnginePage {
+  // `createWorker()` starts a Worker; `send(buffer)` passes one message to the app, and `sendFiles(buffer)` one to who has
+  // the toolchain's files, where that isn't the app.
+  constructor({ createWorker, send, sendFiles = null, toolsByteCount = 0 }) {
+    this.createWorker = createWorker;
+    this.send = send;
+    this.sendFiles = sendFiles;
+    this.toolsByteCount = toolsByteCount;
+    this.worker = null;
+    this.run = null;
+  }
+
+  start() {
+    this.send(encodeMessage({ type: "ready", version: MESSAGE_VERSION, toolsByteCount: this.toolsByteCount }));
+  }
+
+  receive(buffer) {
+    const { head } = decodeMessage(buffer);
+    if (head.type === "stop") {
+      this.sendFiles?.(buffer);
+      this.end({ reason: "stopped" });
+      return;
+    }
+    if (head.type === "load") {
+      if (!this.sendFiles) {
+        this.send(encodeMessage({ type: "ended", run: head.run, reason: "exited", code: 0 }));
+      } else if (this.run !== null) {
+        this.send(encodeMessage({ type: "ended", run: head.run, reason: "refused", code: "busy" }));
+      } else {
+        this.run = head.run;
+        this.sendFiles(buffer);
+      }
+      return;
+    }
+    if (head.type === "loaded") {
+      this.loaded(head);
+      return;
+    }
+    if (head.type === "tool" || head.type === "start" || head.type === "read") {
+      this.run ??= head.run;
+      if (!this.worker) {
+        this.open();
+      }
+    }
+    if (!this.worker) {
+      // for a program that was stopped meanwhile
+      return;
+    }
+    this.worker.postMessage(buffer, [buffer]);
+  }
+
+  // A download may still say something after it was stopped.
+  loaded({ run, doneByteCount, byteCount, last, failed }) {
+    if (run !== this.run) {
+      return;
+    }
+    this.send(encodeMessage({ type: "loaded", run, doneByteCount, byteCount }));
+    if (last || failed) {
+      this.run = null;
+      this.send(encodeMessage({ type: "ended", run, ...(failed ? { reason: "refused", code: "no_file" } : { reason: "exited", code: 0 }) }));
+    }
+  }
+
+  open() {
+    const worker = this.createWorker();
+    this.worker = worker;
+    worker.onmessage = ({ data }) => {
+      // a Worker that was ended may have left messages on their way
+      if (worker !== this.worker) {
+        return;
+      }
+      const { head } = decodeMessage(data);
+      if (head.type === "ended" && head.run === this.run) {
+        this.run = null;
+      }
+      (head.type === "want" && this.sendFiles ? this.sendFiles : this.send)(data);
+    };
+    worker.onerror = (event) => {
+      event.preventDefault?.();
+      if (worker === this.worker) {
+        this.end({ reason: "failed", message: event.message ?? "the engine failed" });
+      }
+    };
+  }
+
+  end(result) {
+    this.worker?.terminate();
+    this.worker = null;
+    const { run } = this;
+    this.run = null;
+    this.send(encodeMessage({ type: "ended", run, ...result }));
+  }
+}
+
+function encodeBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.toBase64) {
+    return bytes.toBase64();
+  }
+  const parts = [];
+  for (let at = 0; at < bytes.byteLength; at += 0x6000) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(at, at + 0x6000))));
+  }
+  return parts.join("");
+}
+
+function decodeBase64(text) {
+  if (Uint8Array.fromBase64) {
+    return Uint8Array.fromBase64(text).buffer;
+  }
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let at = 0; at < binary.length; at += 1) {
+    bytes[at] = binary.charCodeAt(at);
+  }
+  return bytes.buffer;
+}
+
+// Joins the page to the app that holds it. Each app has one way to speak with its web view, and the first message is always
+// the page's `ready`:
+//   Android  window.urEngine, a listener that the web view adds. Base64 until the app sends a buffer, which it does where
+//            its web view knows them
+//   iOS      window.webkit.messageHandlers.urEngine out, window.urEngineReceive(base64) in
+//   ur.io    {type: "urEngine", toolsByteCount} from the page around this frame, once, with two MessagePorts: the first leads
+//            to the page Worker, past the page itself, and the second to the page, for the toolchain's files alone. Only
+//            where this frame belongs to no origin
+function connect(window, createWorker) {
+  const open = (send, more) => new EnginePage({ createWorker, send, ...more });
+  const android = window.urEngine;
+  const apple = window.webkit?.messageHandlers?.urEngine;
+  if (android) {
+    let binary = false;
+    const page = open((buffer) => android.postMessage(binary ? buffer : encodeBase64(buffer)));
+    android.onmessage = ({ data }) => {
+      binary = typeof data !== "string";
+      page.receive(binary ? data : decodeBase64(data));
+    };
+    page.start();
+  } else if (apple) {
+    const page = open((buffer) => apple.postMessage(encodeBase64(buffer)));
+    window.urEngineReceive = (text) => page.receive(decodeBase64(text));
+    page.start();
+  } else {
+    const join = (event) => {
+      if (window.origin !== "null" || event.source !== window.parent || event.data?.type !== "urEngine" || event.ports.length !== 2) {
+        return;
+      }
+      window.removeEventListener("message", join);
+      const [port, files] = event.ports;
+      // every browser on an iPhone is WebKit too, and says the same
+      const endsLate = window.navigator?.vendor === "Apple Computer, Inc.";
+      const page = open((buffer) => port.postMessage(buffer, [buffer]), {
+        createWorker: () => createWorker(endsLate ? "endsLate" : ""),
+        sendFiles: (buffer) => files.postMessage(buffer),
+        toolsByteCount: event.data.toolsByteCount,
+      });
+      port.onmessage = ({ data }) => page.receive(data);
+      files.onmessage = ({ data }) => page.receive(data);
+      page.start();
+    };
+    window.addEventListener("message", join);
+  }
+}
+return { MESSAGE_VERSION, EnginePage, connect };
+})();
+
+const workerUrl = URL.createObjectURL(new Blob([document.getElementById("worker").textContent], { type: "text/javascript" }));
+modules.page.connect(window, (name = "") => new Worker(workerUrl, { name }));
+</script>
+</body>
+</html>

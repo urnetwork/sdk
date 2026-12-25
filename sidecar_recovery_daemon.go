@@ -44,7 +44,7 @@ var sidecarRecoveryDaemonErrs = []error{
 	sidecar.ErrRecoveryBindingGated, sidecar.ErrRecoveryBindingNotReady, sidecar.ErrRecoveryBindingNotEligible, sidecar.ErrRecoveryKeys,
 	sidecar.ErrRecoveryCodeWords, sidecar.ErrRecoveryCodeChecksum,
 	sidecar.ErrSidecarRecoveryUnbound, sidecar.ErrSidecarRecoveryOtherCode, sidecar.ErrSidecarRecoveryAdmitted, sidecar.ErrSidecarRecoveryUnavailable,
-	sidecar.ErrSidecarRecoveryRefused, sidecar.ErrSidecarRecoveryStopped, sidecar.ErrSidecarPassLimited,
+	sidecar.ErrSidecarRecoveryRefused, sidecar.ErrSidecarRecoveryStopped, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarPassLimited,
 	sidecar.ErrSidecarNoIdentity, sidecar.ErrSidecarActNoAuthority, sidecar.ErrSidecarActPresence, sidecar.ErrSidecarActRefused, sidecar.ErrSidecarActMode,
 	sidecar.ErrDaemonMethodPersonOnly,
 }
@@ -84,13 +84,16 @@ func (self *SidecarApprovals) newRecoveryCode(ctx context.Context) (*sidecar.Rec
 		return nil, err
 	}
 	defer code.Erase()
-	rotation, err := self.bindRecoveryCode(ctx, code)
-	if rotation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
+	// before the binding, which erases the code: words that can't be read would leave the person with a code in effect
+	// that nobody knows
+	words, err := code.Words()
+	if err != nil {
 		return nil, err
 	}
-	words, wordsErr := code.Words()
-	if wordsErr != nil {
-		return nil, wordsErr
+	rotation, err := self.bindRecoveryCode(ctx, code)
+	if rotation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
+		clear(words)
+		return nil, err
 	}
 	rotation.Words = words
 	return rotation, err
@@ -159,6 +162,11 @@ func (self *sidecarApprovalsRemoteBackend) bindRecoveryCode(ctx context.Context,
 	}
 	session := newSidecarRemoteSession(self.remote)
 	defer session.close()
+	return sidecarBindRecoveryCodeOn(ctx, session, scope, code, signer)
+}
+
+// The binding of code on session, which stays open: an unlock that the person gave in it for this code stands for it.
+func sidecarBindRecoveryCodeOn(ctx context.Context, session *sidecarRemoteSession, scope *sidecar.DaemonRecoveryScope, code *sidecar.RecoveryCode, signer SidecarPresenceSigner) (*sidecar.RecoveryRotation, error) {
 	anchor := &sidecar.DaemonRecoveryAnchorReply{}
 	if err := session.call(ctx, sidecar.DaemonMethodRecoveryAnchor, scope, false, anchor); err != nil {
 		return nil, sidecarRecoveryDaemonErr(err)

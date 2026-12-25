@@ -7,9 +7,11 @@ package sdk
 // sign-in, under the names that sdk.wasm opens a controller by. A role is the
 // server's word, which says what is offered; the server decides what is done.
 //
-// What a member device signs is not here. A removal and the approval of a
-// waiting device are refused before anything is sent, as is the deletion of the
-// Team, which the role that the config signs is asked for.
+// What a member device signs or keeps is not here. A removal, an invite and the
+// approval of a waiting device are refused before anything is sent, as is the
+// deletion of the Team, which the role that the config signs is asked for. The
+// roles and the access rules are read from the log that a member device
+// verified, so their rows are left out.
 
 import (
 	"context"
@@ -46,6 +48,11 @@ func (self *Api) OpenSidecarTeamDomainsViewController() *SidecarTeamDomainsViewC
 // Opens Team > Audit log.
 func (self *Api) OpenSidecarTeamAuditViewController() *SidecarTeamAuditViewController {
 	return newSidecarTeamAuditViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self), defaultSidecarTeamAuditSettings())
+}
+
+// Opens Team > Billing.
+func (self *Api) OpenSidecarTeamBillingViewController() *SidecarTeamBillingViewController {
+	return newSidecarTeamBillingViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
 }
 
 func errSidecarTeamNotBuilt() error {
@@ -203,6 +210,86 @@ func (self *sidecarTeamCoreSource) owns(ctx context.Context, target sidecarTeamT
 // See sidecarTeamOverviewSource. How many devices wait is not known here.
 func (self *sidecarTeamCoreSource) listenWaiting(waiting func(count int64)) Sub {
 	return newSub(func() {})
+}
+
+// See sidecarTeamOverviewSource: no log is checked here.
+func (self *sidecarTeamCoreSource) listenChecking(changed func(checking *SidecarTeamChecking)) Sub {
+	return newSub(func() {})
+}
+
+// See sidecarTeamAuditSource: nor does this page stand on a shortened one.
+func (self *sidecarTeamCoreSource) decided(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamAccessSource. The roles and the access rules are what a member
+// device verified, and never the server's word.
+func (self *sidecarTeamCoreSource) access(ctx context.Context) (*sidecarTeamAccess, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamAccessSource.
+func (self *sidecarTeamCoreSource) check(ctx context.Context, question *sidecarTeamAccessQuestion) (*sidecarTeamAccessAnswer, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) ruleWords(kind string, fieldId string) []string {
+	return nil
+}
+
+func (self *sidecarTeamCoreSource) rulePart(kind string, fieldId string, text string) (string, *SidecarTeamRuleProblem) {
+	return "", &SidecarTeamRuleProblem{FieldId: fieldId, ReasonId: SidecarTeamRuleProblemOther}
+}
+
+func (self *sidecarTeamCoreSource) checkRule(kind string, fields *sidecarTeamRuleFields) *SidecarTeamRuleProblem {
+	return &SidecarTeamRuleProblem{ReasonId: SidecarTeamRuleProblemOther}
+}
+
+// See sidecarTeamAddSource: a key's roles are the policy's tags.
+func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+// See sidecar_team_access_source.go: a key made here is for the person's own
+// devices.
+func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sidecarTeamKeyRole) ([]string, error) {
+	if chosen != nil {
+		return nil, errSidecarTeamNotBuilt()
+	}
+	return nil, nil
+}
+
+// See sidecarTeamAskSource: a browser asks for no device.
+func (self *sidecarTeamCoreSource) wholeInvite(invite string) bool {
+	return false
+}
+
+// See sidecarTeamAskSource.
+func (self *sidecarTeamCoreSource) askDevice(ctx context.Context) (*sidecarTeamAskDevice, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamAskSource.
+func (self *sidecarTeamCoreSource) ask(ctx context.Context, invite string) error {
+	return errSidecarTeamNotBuilt()
 }
 
 // See sidecarTeamOverviewSource. A browser that is no device of the network reads no rules and signs none.

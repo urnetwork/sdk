@@ -74,6 +74,16 @@ func sidecarPresenceIdOf(err error) string {
 	return ""
 }
 
+// The computer was not unlocked for an approval, so nothing was signed.
+type sidecarApprovalUnlockError struct {
+	// a SidecarUnlock* value
+	id string
+}
+
+func (self *sidecarApprovalUnlockError) Error() string {
+	return "nothing was approved: the computer was not unlocked for it: " + self.id
+}
+
 // What a revocation did, as a result names it.
 type sidecarRevokeOutcome struct {
 	// The SidecarRevoke's position; 0 while a proposal pends or a post's answer is lost.
@@ -89,9 +99,12 @@ func sidecarApprovalsCodeOf(err error) string {
 	var revokeErr *sidecar.DeviceRevokeError
 	var refusal *sidecarControlError
 	var deviceRefusal *sidecarDeviceRefusalError
+	var unlock *sidecarApprovalUnlockError
 	switch {
 	case err == nil:
 		return ""
+	case errors.As(err, &unlock):
+		return unlock.id
 	case errors.As(err, &deviceRefusal):
 		return deviceRefusal.code
 	case errors.As(err, &revokeErr):
@@ -120,6 +133,8 @@ func sidecarApprovalsCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrApprovalNotShown), errors.Is(err, sidecar.ErrApprovalUnshown),
 		errors.Is(err, sidecar.ErrApprovalDetailSealed), errors.Is(err, sidecar.ErrApprovalListenName):
 		return SidecarCodeApprovalChanged
+	case sidecar.SidecarAdmissionRefusalId(err) != "":
+		return sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(err))
 	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
 		errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrApprovalOwnRequest),
 		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly):
@@ -143,6 +158,9 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		if strings.Contains(message, code) {
 			return code
 		}
+	}
+	if reason := sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalIdOfText(message)); reason != "" {
+		return reason
 	}
 	texts := []struct {
 		err  error

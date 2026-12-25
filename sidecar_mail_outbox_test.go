@@ -32,6 +32,16 @@ type testMailPost struct {
 	// how long a withdrawal takes, as where a daemon holds the approval
 	withdrawDelay time.Duration
 
+	// what a cancel answers, held until the test closes cancelHeld, nil for at once
+	cancelled  []*sidecarDeskOutcome
+	cancelErr  error
+	cancelHeld chan struct{}
+	cancels    []string
+	// what waits from before
+	waits []*sidecarDeskWaiting
+	// nobody of the member's sends outside the network
+	sender string
+
 	checks     []*sidecarDeskDraft
 	checked    []*sidecarDeskSendCheck
 	checkErr   error
@@ -100,6 +110,39 @@ func (self *testMailPost) readOutcomes(ctx context.Context, sendId string) ([]*s
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	return self.outcomes[sendId], self.outcomesErr
+}
+
+func (self *testMailPost) cancelSend(ctx context.Context, sendId string) ([]*sidecarDeskOutcome, error) {
+	var held chan struct{}
+	self.do(func() {
+		self.cancels = append(self.cancels, sendId)
+		held = self.cancelHeld
+	})
+	if held != nil {
+		select {
+		case <-held:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	if self.cancelErr == nil {
+		self.outcomes[sendId] = self.cancelled
+	}
+	return self.cancelled, self.cancelErr
+}
+
+func (self *testMailPost) readWaiting(ctx context.Context) ([]*sidecarDeskWaiting, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return self.waits, nil
+}
+
+func (self *testMailPost) outsideSender(ctx context.Context) (string, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return self.sender, nil
 }
 
 func (self *testMailPost) checkSend(ctx context.Context, draft *sidecarDeskDraft) ([]*sidecarDeskSendCheck, error) {
@@ -452,7 +495,7 @@ func TestMailOutboxSaysNotSentOnlyWhereSure(t *testing.T) {
 	}{
 		{&sidecarMailRefusal{code: SidecarMailErrorNoMail}, false}, {&sidecarMailRefusal{code: "MAIL_INVALID"}, false},
 		{&sidecarMailRefusal{code: "MAIL_NO_MAILBOX"}, false}, {&sidecarMailRefusal{code: "MAIL_NOT_CONSENTED"}, false},
-		{&sidecarMailRefusal{code: "MAIL_ON_RECEIVER"}, false},
+		{&sidecarMailRefusal{code: "MAIL_ON_RECEIVER"}, false}, {&sidecarMailRefusal{code: "MAIL_BUSY"}, false},
 		// a call that ended early, one the gate could not tell the end of, and an
 		// error of no code
 		{&sidecarMailRefusal{code: "MAIL_UNAVAILABLE"}, true}, {&sidecarMailRefusal{code: "MAIL_REFUSED"}, true},
@@ -696,6 +739,41 @@ func (self testMailOutboxListener) MailOutboxChanged() {
 	self()
 }
 
+// What waits from before the app was opened is found once, and taken back. A
+// message sent here is not listed twice.
+func TestMailOutboxFindsWhatWaitsFromBefore(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		post := newTestMailPost()
+		post.waits = []*sidecarDeskWaiting{{sendId: "before", from: testMailSam, recipients: []string{"a@plain.example"}, subject: "s"}}
+		post.outcomes["before"] = testMailOutcome(SidecarMailOutcomeQueued)
+		outbox := newSidecarMailOutbox(ctx, post, defaultSidecarMailOutboxSettings())
+		outbox.attach(post)
+		for range 2 {
+			sub := outbox.follow(func() {})
+			sidecarViewSettle()
+			sub.Close()
+			sidecarViewSettle()
+		}
+		sends := outbox.current().sends
+		if len(sends) != 1 || sends[0].state() != SidecarMailOutboxOnWay || !sends[0].canCancel() || !slices.Equal(sends[0].form.recipients(), []string{"a@plain.example"}) {
+			t.Fatalf("it holds %+v", sends)
+		}
+		post.do(func() { post.cancelled = testMailOutcome(SidecarMailOutcomeCancelled) })
+		outbox.cancel(sends[0].key)
+		sidecarViewSettle()
+		if send := outbox.current().sends[0]; send.state() != SidecarMailOutboxCancelled || !slices.Equal(post.cancels, []string{"before"}) {
+			t.Errorf("taken back it is %+v, asked %v", send, post.cancels)
+		}
+		// its line dropped, it stays away
+		outbox.discard(sends[0].key)
+		sub := outbox.follow(func() {})
+		sidecarViewSettle()
+		if sub.Close(); len(outbox.current().sends) != 0 {
+			t.Errorf("a line that was dropped came back: %+v", outbox.current().sends)
+		}
+	})
+}
+
 func TestMailOutboxStatesAreInTheirOrder(t *testing.T) {
 	for i, state := range sidecarMailOutboxStates {
 		if slices.Index(sidecarMailOutboxStates, state) != i {
@@ -712,6 +790,13 @@ func TestMailOutboxStatesAreInTheirOrder(t *testing.T) {
 		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{inside: true}}, SidecarMailOutboxSent},
 		// neither delivery nor failure
 		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: testMailOutcome("new")}}, SidecarMailOutboxOnWay},
+		// what the person took back is no problem, and is not called sent
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeCancelled)}}, SidecarMailOutboxCancelled},
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeCancelled), testMailOutcome(SidecarMailOutcomeRefused)...)}}, SidecarMailOutboxProblem},
+		// it may have arrived: no failure, and nothing is on its way
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeUnconfirmed)}}, SidecarMailOutboxUnconfirmed},
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeUnconfirmed), testMailOutcome(SidecarMailOutcomeQueued)...)}}, SidecarMailOutboxUnconfirmed},
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeUnconfirmed), testMailOutcome(SidecarMailOutcomeRefused)...)}}, SidecarMailOutboxProblem},
 	} {
 		if state := vector.send.state(); state != vector.state {
 			t.Errorf("%+v is %s", vector.send, state)

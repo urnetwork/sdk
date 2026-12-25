@@ -1,0 +1,282 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+// The access pages' reads of a member device (sidecar_team_access_source.go): the
+// core's values as the pages have them, over a daemon as in place, and its words.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The core's read and check by the daemon's methods, unconfirmed since they change nothing.
+func TestSidecarTeamRemoteAccessMethods(t *testing.T) {
+	memberId, deviceId, ruleId := sidecar.Id{1}, sidecar.Id{2}, sidecar.Id{3}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodTeamAccess: &sidecar.TeamAccess{
+			N: 41, TimeMs: 1_700_000_000_000, HasDocument: true, SignaturesNeeded: 2, Admins: 3,
+			Roles: []*sidecar.TeamAccessRole{{Key: "group:design", Kind: sidecar.TeamAccessRoleGroup, Name: "design",
+				People: []*sidecar.TeamAccessPerson{{MemberId: &memberId, Member: true, InForce: true}}, DeviceIds: []sidecar.Id{}, Reach: []int{1, 7}}},
+			Rules: []*sidecar.TeamAccessRule{
+				{RuleId: ruleId, Kind: sidecar.TeamAccessRuleGrant, Src: []string{"group:design"}, Dst: []string{"*"}, Allow: []string{"dial"}},
+				{RuleId: ruleId, Kind: sidecar.TeamAccessRuleGrant, Index: 1, Src: []string{"group:design"}, Dst: []string{"*"}, Allow: []string{"dial"}},
+			},
+			Devices:   []*sidecar.TeamAccessDevice{{SidecarId: deviceId, MemberId: &memberId, Name: "a laptop"}},
+			Addresses: &sidecar.TeamAccessAddresses{Block: "100.80.0.0/16", Services: "100.80.0.0/24", HostCount: 9, Taken: 1},
+			Proposals: []*sidecar.TeamAccessProposal{{ProposalId: "ab", Change: sidecar.TeamAccessChangeRoles, Shown: true, Needed: 2,
+				Signers: []*sidecar.TeamAccessSigner{{MemberId: &memberId, SidecarId: &deviceId}},
+				Roles:   []*sidecar.TeamAccessRoleChange{{MemberId: memberId, Before: "member", After: "admin"}}}},
+		},
+		sidecarControlMethodTeamAccessCheck: &sidecar.TeamAccessAnswer{Answer: "perhaps", Reason: "of a newer daemon", Rule: &sidecar.TeamAccessRule{RuleId: ruleId}},
+	}}
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	read, err := core.teamAccess(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	access := sidecarTeamAccessOf(read)
+	member, device, rule := connect.Id(memberId).String(), connect.Id(deviceId).String(), connect.Id(ruleId).String()
+	if access.stateNumber != 41 || !access.hasDocument || access.signaturesNeeded != 2 || access.adminCount != 3 || access.addresses.DeviceLimit != 9 {
+		t.Errorf("read %+v", access)
+	}
+	// one rule written twice is two rows, and a role names the ones it has
+	if len(access.rules) != 2 || access.rules[0].id != rule || access.rules[1].id == rule || access.rules[1].number != 2 || !slices.Equal(access.roles[0].reach, []int{1}) {
+		t.Errorf("rules %+v, reach %v", access.rules, access.roles[0].reach)
+	}
+	if person := access.roles[0].people[0]; person.memberId != member || !person.inTeam || access.devices[0].id != device || access.devices[0].memberId != member {
+		t.Errorf("person %+v, device %+v", person, access.devices[0])
+	}
+	if proposal := access.proposals[0]; proposal.memberId != "" || proposal.signers[0].deviceId != device || proposal.roles[0].memberId != member || proposal.roles[0].after != SidecarTeamRoleAdmin {
+		t.Errorf("proposal %+v", proposal)
+	}
+
+	question := &sidecar.TeamAccessQuestion{SidecarId: &deviceId, Host: sidecar.Id{9}, Protocol: SidecarTeamAccessUdp, Port: 53}
+	if _, err := core.checkTeamAccess(context.Background(), question); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 2)
+	params := &sidecar.DaemonTeamAccessCheckParams{}
+	for i, each := range []struct {
+		method string
+		params any
+	}{
+		{method: sidecar.DaemonMethodTeamAccess, params: &sidecar.DaemonTeamAccessParams{}},
+		{method: sidecar.DaemonMethodTeamAccessCheck, params: params},
+	} {
+		decoder := json.NewDecoder(bytes.NewReader(calls[i].params))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(each.params); err != nil || calls[i].method != each.method || calls[i].confirmed {
+			t.Errorf("call %d is %s, confirmed %t: %v", i, calls[i].method, calls[i].confirmed, err)
+		}
+	}
+	if params.Network != "the paired network" || params.Question.Host != question.Host || *params.Question.SidecarId != deviceId || params.Question.Port != 53 {
+		t.Errorf("asked %+v on %q", params.Question, params.Network)
+	}
+
+	// a daemon from before them has no page to show
+	daemon.replies = map[string]any{}
+	_, err = core.teamAccess(context.Background())
+	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewNotBuilt {
+		t.Errorf("an older daemon: %v is %q", err, refusal.code)
+	}
+}
+
+// A word the core never says is no answer: unknown, and never allowed.
+func TestSidecarTeamAccessTakesNoUnknownAnswer(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	core := &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
+	question := &sidecarTeamAccessQuestion{role: "group:design", hostId: connect.Id{2}.String(), protocol: SidecarTeamAccessTcp, port: 22}
+	for word, want := range map[string]string{
+		sidecar.TeamAccessAllowed: SidecarTeamAccessAllowed, sidecar.TeamAccessDenied: SidecarTeamAccessDenied,
+		sidecar.TeamAccessUnknown: SidecarTeamAccessUnknown, "perhaps": SidecarTeamAccessUnknown, "": SidecarTeamAccessUnknown,
+	} {
+		core.answer = &sidecar.TeamAccessAnswer{Answer: word}
+		answer, err := source.check(context.Background(), question)
+		if err != nil || answer.answer != want {
+			t.Errorf("%q is %+v, %v", word, answer, err)
+		}
+	}
+	for err, want := range map[error]string{
+		sidecar.ErrTeamAccessNotHeld: SidecarTeamAccessNotHeld, sidecar.ErrTeamAccessUpgrade: SidecarTeamAccessUpgrade,
+		sidecar.ErrTeamAccessForked: SidecarTeamAccessForked, errors.New("closed"): SidecarTeamErrorFailed,
+	} {
+		core.err = err
+		_, refused := source.access(context.Background())
+		remote := sidecarTeamAccessError(&sidecarControlError{Message: "team.access: " + err.Error()})
+		if code := sidecarTeamErrorOf(refused).code; code != want || want != SidecarTeamErrorFailed && sidecarTeamErrorOf(remote).code != want {
+			t.Errorf("%v is %q here and %q from a daemon, want %q", err, code, sidecarTeamErrorOf(remote).code, want)
+		}
+	}
+}
+
+// A key's tag is the one that was shown: another behind the same name makes no key,
+// and nothing goes out.
+func TestSidecarTeamKeyTagIsTheOneShown(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	core := &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
+	tag := func(tagId string) *sidecar.TeamAccess {
+		return &sidecar.TeamAccess{Roles: []*sidecar.TeamAccessRole{
+			{Key: "group:db", Kind: sidecar.TeamAccessRoleGroup, Name: "db"},
+			{Key: "tag:db", Kind: sidecar.TeamAccessRoleTag, Name: "db", TagId: tagId},
+			{Key: "tag:old", Kind: sidecar.TeamAccessRoleTag, Name: "old", TagId: "not an id"},
+		}}
+	}
+	core.access = tag(teamTestTagId)
+	roles, err := source.keyRoles(context.Background())
+	if err != nil || len(roles) != 1 || roles[0].tagId != teamTestTagId {
+		t.Fatalf("the roles are %+v, %v", roles, err)
+	}
+	if tagIds, err := source.keyTagIds(context.Background(), roles[0]); err != nil || !slices.Equal(tagIds, []string{teamTestTagId}) {
+		t.Errorf("the key's tags are %q, %v", tagIds, err)
+	}
+	if tagIds, err := source.keyTagIds(context.Background(), nil); err != nil || tagIds != nil {
+		t.Errorf("a key of the person's own has %q, %v", tagIds, err)
+	}
+	server.take()
+	core.access = tag("ffeeddccbbaa99887766554433221100")
+	made, err := source.add(context.Background(), &sidecarTeamAsked{way: SidecarTeamWayAuthKey, uses: 1, expireSeconds: 3600, keyRole: roles[0]})
+	if made != nil || sidecarTeamErrorOf(err).code != SidecarTeamErrorChanged {
+		t.Errorf("made %+v, %v", made, err)
+	}
+	for _, request := range server.take() {
+		if request.method == http.MethodPost {
+			t.Errorf("sent %s", request.path)
+		}
+	}
+}
+
+type testTeamAccessCore struct {
+	*testTeamCore
+	access *sidecar.TeamAccess
+	answer *sidecar.TeamAccessAnswer
+	plan   *sidecarControlTeamSessionsPlanReply
+	// what a plan of edits answers
+	rulesPlan *sidecar.AclPolicyEditPlan
+	err       error
+}
+
+func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
+	return self.plan, self.err
+}
+
+func (self *testTeamAccessCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	return self.err
+}
+
+func (self *testTeamAccessCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
+	return self.rulesPlan, self.err
+}
+
+func (self *testTeamAccessCore) saveRules(ctx context.Context, editing *sidecar.AclPolicyEditing, digest string) error {
+	return self.err
+}
+
+func (self *testTeamAccessCore) teamAccess(ctx context.Context) (*sidecar.TeamAccess, error) {
+	return self.access, self.err
+}
+
+func (self *testTeamAccessCore) checkTeamAccess(ctx context.Context, question *sidecar.TeamAccessQuestion) (*sidecar.TeamAccessAnswer, error) {
+	return self.answer, self.err
+}
+
+// The daemon's methods and the core's words are the ones the pages know.
+func TestSidecarTeamAccessWordsMatchTheCore(t *testing.T) {
+	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_team_access.go"))
+	for own, name := range map[string]string{
+		sidecarControlMethodTeamAccess:       "DaemonMethodTeamAccess",
+		sidecarControlMethodTeamAccessCheck:  "DaemonMethodTeamAccessCheck",
+		sidecarControlMethodTeamSessionsPlan: "DaemonMethodTeamSessionsPlan",
+		sidecarControlMethodTeamSessionsSave: "DaemonMethodTeamSessionsSave",
+	} {
+		if !strings.Contains(root[name], strconv.Quote(own)) {
+			t.Errorf("%s is not %q: %s", name, own, root[name])
+		}
+	}
+	connect.AssertEqual(t,
+		[]string{
+			SidecarTeamAccessBuiltIn, SidecarTeamAccessGroup, SidecarTeamAccessTag, SidecarTeamAccessDeviceSuspended, SidecarTeamAccessDeviceParked,
+			SidecarTeamAccessDeviceExpired, SidecarTeamAccessRuleGrant, SidecarTeamAccessRuleRequest,
+			SidecarTeamAccessNotHeld, SidecarTeamAccessUpgrade, SidecarTeamAccessForked,
+			SidecarTeamAccessReasonRule, SidecarTeamAccessReasonNoRule, SidecarTeamAccessReasonOwnDevices, SidecarTeamAccessReasonShared, SidecarTeamAccessReasonSealed,
+			SidecarTeamAccessReasonUnadmitted, SidecarTeamAccessReasonRevoked, SidecarTeamAccessReasonExpired, SidecarTeamAccessReasonParked, SidecarTeamAccessReasonSuspended,
+			SidecarTeamChangeRoles, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove, SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke,
+			SidecarTeamChangeSuspend, SidecarTeamChangeUnsuspend, SidecarTeamChangeOther,
+		},
+		[]string{
+			sidecar.TeamAccessRoleBuiltIn, sidecar.TeamAccessRoleGroup, sidecar.TeamAccessRoleTag, sidecar.TeamAccessDeviceSuspended, sidecar.TeamAccessDeviceParked,
+			sidecar.TeamAccessDeviceExpired, sidecar.TeamAccessRuleGrant, sidecar.TeamAccessRuleRequest,
+			sidecar.TeamAccessReasonNotHeld, sidecar.TeamAccessReasonUpgrade, sidecar.TeamAccessReasonForked,
+			sidecar.TeamAccessReasonRule, sidecar.TeamAccessReasonNoRule, sidecar.TeamAccessReasonOwnDevices, sidecar.TeamAccessReasonShared, sidecar.TeamAccessReasonSealed,
+			sidecar.AclReasonUnadmitted.String(), sidecar.AclReasonRevoked.String(), sidecar.AclReasonExpired.String(), sidecar.AclReasonParked.String(), sidecar.AclReasonSuspended.String(),
+			sidecar.TeamAccessChangeRoles, sidecar.TeamAccessChangeMemberAdmit, sidecar.TeamAccessChangeMemberRemove, sidecar.TeamAccessChangeDeviceAdmit, sidecar.TeamAccessChangeDeviceRevoke,
+			sidecar.TeamAccessChangeSuspend, sidecar.TeamAccessChangeUnsuspend, sidecar.TeamAccessChangeOther,
+		})
+}
+
+// The switch for people's own Bot sessions by the daemon's methods: its plan is a
+// read, its save the person's confirmed act that names the plan, and each refusal of
+// the core's is one the page has words for.
+func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
+	signerId, memberId := sidecar.Id{4}, sidecar.Id{5}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodTeamSessionsPlan: &sidecar.DaemonTeamSessionsPlanReply{From: SidecarTeamOwnSessionsOff, To: SidecarTeamOwnSessionsOn,
+			Added: []string{"a rule"}, Digest: "ab", LeftOut: []*sidecar.ConfigLeftOutRecord{{Record: "service_settings", SignerId: signerId, MemberId: &memberId}}},
+		sidecarControlMethodTeamSessionsSave: &sidecar.DaemonTeamSessionsSaveReply{N: 7},
+	}}
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	plan, err := core.planOwnSessions(context.Background(), true)
+	if err != nil || plan.Digest != "ab" || len(plan.Added) != 1 || plan.LeftOut[0].SignerId != signerId {
+		t.Fatalf("the plan is %+v, %v", plan, err)
+	}
+	if err := core.saveOwnSessions(context.Background(), true, "ab"); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 2)
+	planParams, saveParams := &sidecar.DaemonTeamSessionsPlanParams{}, &sidecar.DaemonTeamSessionsSaveParams{}
+	for i, params := range []any{planParams, saveParams} {
+		decoder := json.NewDecoder(bytes.NewReader(calls[i].params))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(params); err != nil || calls[i].confirmed != (i == 1) {
+			t.Errorf("call %d, confirmed %t: %v", i, calls[i].confirmed, err)
+		}
+	}
+	if !planParams.On || !saveParams.On || saveParams.Digest != "ab" || saveParams.Network != "the paired network" {
+		t.Errorf("asked %+v and %+v", planParams, saveParams)
+	}
+
+	for err, want := range map[error]string{
+		sidecar.ErrAclPolicyRole: SidecarTeamErrorRole, sidecar.ErrConfigWriterNotWriter: SidecarTeamRulesErrorDevice,
+		sidecar.ErrAclSaveUnconfirmed: SidecarTeamErrorChanged, sidecar.ErrAclSaveStale: SidecarTeamErrorChanged,
+		sidecar.ErrAclAttachEnclavesOff: SidecarTeamOwnSessionsEnclavesOff, sidecar.ErrAclAttachNoDocument: SidecarTeamRulesNoPolicy,
+	} {
+		for where, refused := range map[string]error{"here": err, "by a daemon": &sidecarControlError{Message: err.Error()}} {
+			if code := sidecarTeamErrorOf(sidecarTeamRulesError(refused)).code; code != want {
+				t.Errorf("%v %s is %q, want %q", err, where, code, want)
+			}
+		}
+	}
+	connect.AssertEqual(t,
+		[]string{SidecarTeamOwnSessionsOn, SidecarTeamOwnSessionsSome, SidecarTeamOwnSessionsOff, SidecarTeamOwnSessionsEnclavesOff},
+		[]string{sidecar.AclAttachOn, sidecar.AclAttachSome, sidecar.AclAttachOff, sidecar.AclAttachEnclavesOff})
+}

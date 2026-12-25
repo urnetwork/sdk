@@ -24,6 +24,15 @@ const (
 // The day's budget is not an amount (SidecarGoAppSnapshot.ErrorId).
 const SidecarGoAppErrorAmount = "amount"
 
+// Why nothing can be built on this device (SidecarGoAppBuild.CannotBuildId).
+const (
+	// the browser, or the phone's web view, is too old to build a Go app or to run
+	// one: a newer one can, and so can the app on another device
+	SidecarGoAppCannotBuildEngine = "engine_old"
+	// this app or site came without the compiler. What another device built runs
+	SidecarGoAppCannotBuildTools = "no_tools"
+)
+
 // Where it runs, or last ran.
 type SidecarGoAppRun struct {
 	DeviceId string `json:"device_id"`
@@ -43,6 +52,9 @@ type SidecarGoAppRun struct {
 	// it asks whether it is still needed: Keep or Stop
 	Idle    bool `json:"idle"`
 	CanStop bool `json:"can_stop"`
+	// it runs slowly there, since that device's ur interprets Go apps and doesn't
+	// compile them: one line says so
+	Slow bool `json:"slow"`
 }
 
 type SidecarGoAppRunList struct {
@@ -170,8 +182,19 @@ type SidecarGoAppBuild struct {
 	// modules. A TotalCount of 0 is not known
 	DoneCount  int64 `json:"done_count"`
 	TotalCount int64 `json:"total_count"`
-	// the first build here downloads so much before it starts, 0 for nothing
+	// PhaseId is SidecarGoAppPhasePrepare and nobody is building: Build and Run
+	// stay as they are, a build waits for the rest, and CancelBuild ends it
+	Preparing bool `json:"preparing"`
+	// the first build here downloads so much before it starts, 0 for nothing or
+	// for a size that is not known yet, and until it is known CanBuild is false
 	ToolsByteCount int64 `json:"tools_byte_count"`
+	// the person asked for a build, and it waits for their yes to that download:
+	// AllowTools with the size that was shown, or DismissTools
+	AsksTools bool `json:"asks_tools"`
+	// a SidecarGoAppCannotBuild* value, and CanBuild is false: a sentence stands
+	// where Build would. "" while this device can build, or it is not known whether
+	// it can
+	CannotBuildId string `json:"cannot_build_id"`
 
 	// the last one ended at faults of the source: Faults has them
 	Faulty bool `json:"faulty"`
@@ -475,8 +498,8 @@ type SidecarGoAppSnapshot struct {
 	Stopping         bool   `json:"stopping"`
 	StartingDeviceId string `json:"starting_device_id"`
 	// what was not done, until the next action or DismissError: why, a
-	// SidecarGoAppError* value or SidecarStaleOffline, and the core's words,
-	// untrusted
+	// SidecarGoAppError* value or SidecarStaleOffline, on ur.io also
+	// SidecarSaveNoKey or SidecarSaveNotConfirmed, and the core's words, untrusted
 	FailedId  string `json:"failed_id"`
 	ErrorId   string `json:"error_id"`
 	ErrorText string `json:"error_text"`

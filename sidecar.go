@@ -65,6 +65,9 @@ type sidecarLocalOptions struct {
 	searchNow func() time.Time
 	// When a reopen has found the previous owner and is about to wait, if set.
 	stateDirWaiting func()
+	// The storage engines a phone's class holds its island with. Nil: the build's, which only a phone's links
+	// (sidecar_storage_engines.go), so a test on another system names them here.
+	storageEngines func(settings *sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines
 }
 
 // The factory of name: a test's in place of the registry's.
@@ -102,6 +105,9 @@ type Sidecar struct {
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
+	// An app's host: calls each for every storage that other people left on this device, and says whether one more couldn't
+	// be read (SidecarAppHost.LeftStorage). Set before anything else has this Sidecar; nil without such a host.
+	leftByOthers func(ctx context.Context, each func(byteCount int64, lastUsedAtMillis int64)) (partial bool, err error)
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class
@@ -166,6 +172,8 @@ type Sidecar struct {
 	mailDeskSource *sidecarMailOwnerSource
 	// forwarding's setup for the app's VPN component (sidecar_forward_setup.go), made at the first use
 	forwarding *sidecarForwarding
+	// what each member changed in the Team's access policy and has not saved (sidecar_team_rules_draft.go)
+	teamRulesDrafts sidecarTeamRulesDrafts
 	// the approvals and device revocation wrapper (sidecar_approvals.go), made at the first GetApprovals; its
 	// tunables, nil for the defaults; and a test's backend in place of this Sidecar's own, nil otherwise
 	approvals         *SidecarApprovals
@@ -283,6 +291,7 @@ func newSidecarLocal(
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
+	applySidecarStorageEngines(hostClass, coreSettings, options.storageEngines)
 
 	closeDone := make(chan struct{})
 	var stateDirOwner *sidecarStateDirOwner
@@ -341,6 +350,7 @@ func newSidecarLocal(
 	if signer, ok := presenceSigner.(sidecarBoundSigner); ok {
 		signer.bind(cancelCtx, local)
 	}
+	installSidecarMacFolders(local, hostClass)
 	searchHost.core = local
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
@@ -391,6 +401,7 @@ func newSidecarLocal(
 		}
 	}()
 	self.removeEventCallback = local.AddEventCallback(self.events.offer)
+	self.serveTunings(local)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
@@ -484,6 +495,7 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	// exported components use only sockets, mail or forwarding.
 	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
+		hostSidecarMacSchedules(local, self.hostClass)
 	}
 	names := func() []string {
 		self.stateLock.Lock()

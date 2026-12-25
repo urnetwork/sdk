@@ -21,6 +21,18 @@ func testDeliveryItem() *SidecarApprovalItem {
 	return item
 }
 
+// None waits only where the requests were read whole and none is held.
+func TestNoDeliveryIsHeldOnlyWhereAllWasRead(t *testing.T) {
+	pending := NewSidecarApprovalList()
+	connect.AssertEqual(t, sidecarNoDeliveryHeld(nil), false)
+	connect.AssertEqual(t, sidecarNoDeliveryHeld(pending), true)
+	pending.requestsErr = errSidecarViewLeft
+	connect.AssertEqual(t, sidecarNoDeliveryHeld(pending), false)
+	pending.requestsErr = nil
+	pending.Add(testDeliveryItem())
+	connect.AssertEqual(t, sidecarNoDeliveryHeld(pending), false)
+}
+
 // A rendered request may hold ids of its own. Only the checked run opens T10, and
 // only a request this device may answer is offered.
 func TestDeliveriesAreTheRequestsThatMayBeAnswered(t *testing.T) {

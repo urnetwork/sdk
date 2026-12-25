@@ -3,15 +3,15 @@
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "previewText": "nothing is selected on the page of all secrets",
+      "confirmPreview": "nothing is selected on the page of all secrets"
     }
   },
   "runPrivacy": {
     "unversioned": ["refresh", "setSearch", "setSection"],
     "left_out": {
       "erase": "a run's card has no saved secret",
-      "preview": "takes the text itself as bytes",
-      "confirmPreview": "nothing is selected on a page"
+      "preview": "takes the text itself as bytes: a page asks previewText"
     }
   },
   "memory": {
@@ -19,17 +19,20 @@
   },
   "harnessThread": {
     "unversioned": [
-      "abort", "closeOutput", "followUp", "goToNewest", "loadNewer", "loadOlder", "prompt", "readOutput", "refresh",
-      "respondUi", "setAtNewest", "steer"
+      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest",
+      "stopTurn"
     ],
     "left_out": {
-      "answerDialog": "respondUi answers the call itself",
-      "say": "prompt, steer and followUp answer the call themselves",
-      "stopTurn": "abort answers the call itself"
+      "stopAskingAway": "only a run of this browser's own agents can be told so",
+      "abort": "stopTurn says in the snapshot what became of it",
+      "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "respondUi": "answerDialog says in the snapshot what became of it",
+      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived"
     }
   },
   "sessionThread": {
-    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest"],
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest", "stopAskingAway"],
     "left_out": {
       "abort": "this browser's agents are told by the harness operations",
       "answerDialog": "this browser's agents are told by the harness operations",
@@ -57,6 +60,7 @@
   "connections": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
     "left_out": {
+      "openSignInPageAgain": "a page runs no sign-in to a service",
       "setAppLinkHeld": "a page runs no sign-in to a service",
       "chooseService": "a page runs no sign-in to a service",
       "closeService": "a page runs no sign-in to a service",
@@ -72,10 +76,10 @@
   "bridge": {
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
-      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule"
+      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
+      "addRule"
     ],
     "left_out": {
-      "addRule": "a rule is added in an app",
       "openDisclosure": "a browser tells the network nothing of itself",
       "acknowledgeDisclosure": "a browser tells the network nothing of itself",
       "setDeviceHidden": "a browser tells the network nothing of itself",
@@ -104,6 +108,9 @@
       "confirmSave": "the sign-in is changed on the device that publishes the name"
     }
   },
+  "mailReceiving": {
+    "unversioned": ["ask", "refresh", "stopReceiving"]
+  },
   "runPlan": {
     "unversioned": [
       "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
@@ -131,7 +138,7 @@
   "botRun": {
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
-      "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
+      "goOn", "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
       "closeCompact", "compact", "firstPassTold"
     ],
     "left_out": {
@@ -174,6 +181,9 @@
   "runDeadline": {
     "unversioned": ["retry", "setAgent"]
   },
+  "standingApprovals": {
+    "unversioned": ["refresh", "setFilter", "setQuery", "loadMore", "loadMoreEnded", "select", "askTakeBack", "cancelReview", "dismissNotice"]
+  },
   "harnesses": {
     "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
     "left_out": {
@@ -196,6 +206,10 @@
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
+  },
+  "update": {
+    "unversioned": ["refresh"],
+    "before_admission": "a page that is too old can't see that this browser was admitted"
   },
   "leftOpen": {
     "unversioned": [
@@ -309,12 +323,27 @@
       "getCapEffect": "a browser's cap is the core's own",
       "saveCap": "a browser's cap is the core's own",
       "setBackupOn": "a phone's backup of the store it holds",
-      "startExport": "a browser has no folder to export into",
-      "resumeExport": "a browser has no folder to export into"
+      "startExport": "the page asks its Worker for an export part by part (storage_export)",
+      "resumeExport": "an export of a browser's starts again"
     }
   },
+  "storageRestore": {
+    "unversioned": [
+      "cancel",
+      "check",
+      "giveUp",
+      "goOn",
+      "refresh",
+      "restore"
+    ],
+    "frame": {
+      "goOn": "the recovery words are typed in the frame's own field",
+      "restore": "the recovery words are typed in the frame's own field"
+    },
+    "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
+  },
   "otherDevices": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -329,6 +358,16 @@
       "wroteDown": "it starts the network, which only a person's tap in the frame does"
     },
     "before_admission": "it starts the network that admits this browser"
+  },
+  "waiting": {
+    "unversioned": ["enterWords", "lookAgain", "setOffline"],
+    "left_out": {
+      "enterCode": "takes the recovery code as bytes; the frame's enterWords is the page's"
+    },
+    "frame": {
+      "enterWords": "the recovery words are the person's alone"
+    },
+    "before_admission": "it shows how this browser is let in"
   },
   "support": {
     "unversioned": [
@@ -413,13 +452,14 @@
       "searchFiles",
       "showAsText",
       "showMessage",
-      "undo"
+      "undo",
+      "unsubscribeFrom"
     ],
     "left_out": {
       "dropFile": "a page's files come through file_take, not into a folder",
       "readFile": "a page's files come through file_take, not into a folder",
       "readPicture": "its answer does not cross yet",
-      "unsubscribe": "a browser cannot ask a list's own server"
+      "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
     "lists": {
       "file_list": "files"
@@ -537,6 +577,7 @@
   },
   "mailCompose": {
     "unversioned": [
+      "cancelSend",
       "checkAgain",
       "continue",
       "discard",
@@ -549,6 +590,7 @@
       "reply",
       "retryOutcomes",
       "send",
+      "sendAgain",
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
@@ -567,6 +609,7 @@
   },
   "mailOutbox": {
     "unversioned": [
+      "cancel",
       "remove"
     ]
   },
@@ -580,6 +623,78 @@
       "setInAllInboxes",
       "showInbox"
     ]
+  },
+  "mailRecords": {
+    "unversioned": [
+      "applyFix",
+      "checkNow",
+      "closeFix",
+      "dismissTask",
+      "loadMoreDomains",
+      "loadMoreRecords",
+      "openFix",
+      "refresh",
+      "replaceKey",
+      "searchDomains",
+      "searchRecords",
+      "showDomain",
+      "skipKey",
+      "startAgain",
+      "turnOffHere",
+      "turnOnHere",
+      "turnOnMail"
+    ],
+    "left_out": {
+      "addDelivery": "a custom domain's mail is changed in the app",
+      "allowHost": "a custom domain's mail is changed in the app",
+      "closeCopy": "a custom domain's mail is changed in the app",
+      "closeStep": "a custom domain's mail is changed in the app",
+      "copyStep": "a custom domain's mail is changed in the app",
+      "manageDomain": "a custom domain's mail is changed in the app",
+      "openStep": "a custom domain's mail is changed in the app",
+      "openedProvider": "a custom domain's mail is changed in the app",
+      "protectDomain": "a custom domain's mail is changed in the app",
+      "setUpDomain": "a custom domain's mail is changed in the app",
+      "stopManaging": "a custom domain's mail is changed in the app"
+    },
+    "lists": {"domain_list": "domains", "page.record_list": "page.records"}
+  },
+  "mailTools": {
+    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "lists": {"list": "inboxes"}
+  },
+  "mailCleanup": {
+    "unversioned": [
+      "back",
+      "blockSender",
+      "choose",
+      "editCard",
+      "finish",
+      "more",
+      "refresh",
+      "showChange",
+      "showCleanup",
+      "showSender"
+    ]
+  },
+  "mailBlocked": {
+    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+  },
+  "mailIndexer": {
+    "unversioned": [
+      "allowSearch",
+      "closeReview",
+      "confirm",
+      "refresh",
+      "reviewDelete",
+      "reviewKeeper",
+      "reviewMailbox",
+      "reviewStop",
+      "setReserve"
+    ],
+    "left_out": {
+      "setUpStore": "the computer is asked over the devices' own pairing, which a browser has none of"
+    }
   },
   "agentSettings": {
     "unversioned": [
@@ -613,9 +728,25 @@
     "lists": {"window": "overruns"}
   },
   "personalPlans": {
-    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode"],
+    "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
       "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
+    }
+  },
+  "tuning": {
+    "unversioned": ["refresh", "loadOlder", "setQuery", "setDevice"]
+  },
+  "modelTuning": {
+    "opener": "OpenModelTuningViewControllerOn",
+    "unversioned": ["refresh", "clearFailed", "goBack", "openStart", "closeStart", "begin", "stopTuning", "goOn", "use"],
+    "left_out": {
+      "forget": "a tuning is removed on the computer that ran it",
+      "openSend": "a result is sent from the computer that found it",
+      "closeSend": "a result is sent from the computer that found it",
+      "setWithName": "a result is sent from the computer that found it",
+      "setSendText": "a result is sent from the computer that found it",
+      "send": "a result is sent from the computer that found it",
+      "sendAnyway": "a result is sent from the computer that found it"
     }
   },
   "modelSettings": {
@@ -627,5 +758,37 @@
     "lists": {
       "allow.list": "allow.rows"
     }
+  },
+  "goApps": {
+    "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
+  },
+  "fileEditor": {
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine"],
+    "left_out": {
+      "edit": "the page gives each change as a range",
+      "exportTo": "a page writes to no folder",
+      "getText": "the snapshot has it",
+      "getView": "the snapshot has it",
+      "namedFiles": "the thread's own",
+      "showDraft": "no page of ur.io lists drafts"
+    }
+  },
+  "goApp": {
+    "unversioned": [
+      "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
+      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
+      "withdraw"
+    ],
+    "left_out": {
+      "openPlaces": "a page keeps nothing running on another device (T77)",
+      "pickPlace": "a page keeps nothing running on another device (T77)",
+      "runOn": "a page keeps nothing running on another device (T77)"
+    },
+    "lists": {
+      "faults.list": "faults.rows"
+    }
+  },
+  "goAppLog": {
+    "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
   }
 }

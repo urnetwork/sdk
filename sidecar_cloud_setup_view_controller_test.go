@@ -215,6 +215,10 @@ func (self *testCloudSource) delete(ctx context.Context, key string, withStore b
 	return self.call("delete %s %t", key, withStore)
 }
 
+func (self *testCloudSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
+	return self.call("deleteRemoved %s %t", key, withStore)
+}
+
 // The calls that begin with one of names.
 func (self *testCloudSource) called(names ...string) (calls []string) {
 	calls = []string{}
@@ -350,6 +354,7 @@ func TestSidecarCloudSetupSignInInTheBrowser(t *testing.T) {
 			page.source.pageOpens = func() bool { return false }
 		})
 		page.Refresh()
+		page.settled()
 		page.ChooseCloud(SidecarCloudGoogle)
 		page.OpenSignInPageAgain()
 		page.SignIn()
@@ -677,6 +682,7 @@ func testCloudMachinesPageShown(t *testing.T, test func(t *testing.T, page *test
 					{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexer, RegionId: "us-east-2", SizeId: "cpu-2", DiskByteCount: 20 << 30, StateId: SidecarCloudMachineRunning, HoldsStore: true},
 					{Key: "m2", CloudId: SidecarCloudGoogle, KindId: SidecarCloudKindAgentsEnclave, RegionId: "us-central1", SizeId: "cpu-4", DiskByteCount: 10 << 30, StateId: SidecarCloudMachineStopped},
 				},
+				person: make(chan error),
 			},
 			member: &testShownMember{},
 		}
@@ -788,6 +794,128 @@ func TestSidecarCloudMachineDelete(t *testing.T) {
 		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeDeleted)
 		connect.AssertEqual(t, snapshot.Machine == nil, true)
 		connect.AssertEqual(t, snapshot.MachineKey, "")
+		connect.AssertEqual(t, snapshot.Machines.Len(), 1)
+	})
+}
+
+// Where the cloud lets this device in no more, the person can say that they
+// deleted the machine there: only after a delete was refused for that, and only
+// for that machine.
+func TestSidecarCloudMachineDeletedInTheConsole(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		page.Open("m2")
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, false)
+		page.DeleteRemoved("m2", false)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("deleteRemoved")), 0)
+
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorSignIn} })
+		page.Delete("m2", false)
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, false)
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorAccessRemoved} })
+		page.Delete("m2", false)
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, true)
+		page.CloseMachine()
+		page.Open("m2")
+		connect.AssertEqual(t, page.settled().CanDeleteRemoved, false)
+
+		page.Delete("m2", false)
+		page.settled()
+		page.source.set(func() {
+			page.source.actErr = nil
+			page.source.held = page.source.held[:1]
+		})
+		page.DeleteRemoved("m1", false)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("deleteRemoved")), 0)
+		page.DeleteRemoved("m2", false)
+		snapshot := page.settled()
+		connect.AssertEqual(t, page.source.called("deleteRemoved"), []string{"deleteRemoved m2 false"})
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeDeleted)
+		connect.AssertEqual(t, snapshot.CanDeleteRemoved, false)
+		connect.AssertEqual(t, snapshot.Machines.Len(), 1)
+	})
+}
+
+type testCloudUnfinishedSource struct {
+	stateLock sync.Mutex
+	machines  []*SidecarCloudMachine
+	err       error
+}
+
+func (self *testCloudUnfinishedSource) set(machines []*SidecarCloudMachine, err error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.machines, self.err = machines, err
+}
+
+func (self *testCloudUnfinishedSource) unfinished(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.machines, self.err
+}
+
+// The line elsewhere stands from the first read on, through a read that failed,
+// until the enclave is gone, and never for a member who left.
+func TestSidecarCloudUnfinishedLine(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source, member := &testCloudUnfinishedSource{}, &testShownMember{}
+		source.set([]*SidecarCloudMachine{{Key: "m2", CloudId: SidecarCloudGoogle, IsUnfinished: true}}, nil)
+		page := newSidecarCloudUnfinishedViewController(ownerCtx, member, source, defaultSidecarViewSettings())
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 0)
+		page.Start()
+		sidecarViewSettle()
+		snapshot := page.GetSnapshot()
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		connect.AssertEqual(t, snapshot.Machines.Get(0).CloudId, SidecarCloudGoogle)
+		source.set(nil, errors.New("offline"))
+		page.Refresh()
+		sidecarViewSettle()
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 1)
+		source.set(nil, nil)
+		page.Refresh()
+		sidecarViewSettle()
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 0)
+	})
+}
+
+// An enclave whose making was cut off stands first and is counted. It stays while
+// the clouds can't be read and while its delete is refused, with the reason, and
+// goes once the delete went through.
+func TestSidecarCloudMachineUnfinished(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		connect.AssertEqual(t, page.GetSnapshot().UnfinishedCount, 0)
+		page.source.set(func() {
+			machine := *page.source.held[1]
+			machine.StateId, machine.IsUnfinished = SidecarCloudMachineFailed, true
+			page.source.held[1] = &machine
+		})
+		page.Refresh()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		connect.AssertEqual(t, snapshot.Machines.Get(0).Key, "m2")
+		connect.AssertEqual(t, snapshot.Machines.Get(1).Key, "m1")
+		page.source.set(func() { page.source.err = errors.New("offline") })
+		page.Refresh()
+		connect.AssertEqual(t, page.settled().UnfinishedCount, 1)
+		page.source.set(func() { page.source.err = nil })
+		page.Open("m2")
+		page.settled()
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorSignIn} })
+		page.Delete("m2", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeRefused)
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorSignIn)
+		connect.AssertEqual(t, snapshot.NeedsSignIn, true)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		page.source.set(func() {
+			page.source.actErr = nil
+			page.source.held = page.source.held[:1]
+		})
+		page.Delete("m2", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeDeleted)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 0)
 		connect.AssertEqual(t, snapshot.Machines.Len(), 1)
 	})
 }

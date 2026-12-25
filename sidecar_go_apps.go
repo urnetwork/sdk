@@ -42,6 +42,9 @@ const (
 // Where a build is (SidecarGoAppBuild.PhaseId).
 const (
 	SidecarGoAppPhaseNone = ""
+	// the app makes its own compiler ready, once after an update of the app: of a
+	// build, or before anybody asked for one (SidecarGoAppBuild.Preparing)
+	SidecarGoAppPhasePrepare = "prepare"
 	// ur.io's first build brings the compiler and the library, by bytes
 	SidecarGoAppPhaseTools = "tools"
 	// the modules, by count
@@ -216,6 +219,8 @@ type sidecarGoAppRun struct {
 	idle bool
 	// it ends when this app closes, as on a phone and in a browser
 	endsWithApp bool
+	// that device interprets it and doesn't compile it, and that made it slow
+	slow bool
 }
 
 // A name that a Go app publishes.
@@ -303,8 +308,12 @@ type sidecarGoAppBuild struct {
 	phaseId    string
 	doneCount  int64
 	totalCount int64
-	// what the first build here brings before it starts, 0 for nothing
+	// what the first build here brings before it starts, 0 for nothing, and below
+	// 0 while that is not known
 	toolsByteCount int64
+	// why nothing can be built here, a SidecarGoAppCannotBuild* value, "" while it
+	// can or that is not known
+	cannotBuildId string
 	// the last one ended at the source's faults, in the order they are read, and
 	// these are all of them
 	faults []*sidecarGoAppFault
@@ -424,7 +433,17 @@ type sidecarGoAppsSource interface {
 	// builds the source, and with addModules first adds the module of each package
 	// that no module of its go.mod has
 	build(ctx context.Context, key string, addModules bool) error
+	// ends a build, and what prepare began
 	cancelBuild(ctx context.Context, key string) error
+	// Makes the app's own compiler ready before a build asks for it, since the
+	// person opened this Go app's page. Its build then says how far that is. Where
+	// nothing has to be made ready, nothing happens
+	prepare(ctx context.Context, key string) error
+	// how many bytes of this device's disk the ready compiler takes, the same for
+	// every network of this app, and what frees them. That is refused with
+	// SidecarGoAppErrorNotAllowed while something is built
+	compilerKept(ctx context.Context) (int64, error)
+	removeCompilerKept(ctx context.Context) error
 	review(ctx context.Context, key string) (*sidecarGoAppReview, error)
 	// runs the file of the review here, keeping the permissions of these keys
 	run(ctx context.Context, key string, digest string, permissionKeys []string) error

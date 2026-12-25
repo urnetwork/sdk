@@ -16,6 +16,10 @@ func (self *sidecarKeptHarnessSource) folders(ctx context.Context) (*sidecarKept
 	return nil, errSidecarViewUnavailable
 }
 
+func (self *sidecarKeptHarnessSource) count(ctx context.Context) (int, error) {
+	return 0, errSidecarViewUnavailable
+}
+
 func (self *sidecarKeptHarnessSource) deleteFolder(ctx context.Context, key string) (*sidecarKeptEnd, error) {
 	return &sidecarKeptEnd{refusalId: SidecarGitRefusedUnavailable}, nil
 }
