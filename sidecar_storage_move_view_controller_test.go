@@ -610,6 +610,48 @@ func TestSidecarStorageMoveNamesWhatItLeaves(t *testing.T) {
 	}, lost)
 }
 
+// While nobody can say what can't be kept, the page names the computers that have to be on
+// first. The next press asks that anew and gives up nothing, whatever was named before.
+func TestSidecarStorageMoveNamesTheComputersToTurnOn(t *testing.T) {
+	lost := testMigration("running", func(migration *SidecarMigration) {
+		migration.Reason, migration.Lost, migration.DriverName = sidecarMigrationUpgrade, true, "laptop"
+	})
+	brokenId := NewId()
+	names := func(left *sidecarStorageLeftRepos) *SidecarResult {
+		return &SidecarResult{Code: "STORAGE_REFUSED", left: left}
+	}
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		move := page.app.read().Move
+		connect.AssertEqual(t, []any{move.Left.Len(), move.TurnOn.Len()}, []any{0, 0})
+		page.source.set(func() { page.source.result = names(&sidecarStorageLeftRepos{repoIds: []*Id{brokenId}}) })
+		page.GoOnWithout(move.PlanVersion)
+		first := page.settled().Move
+		connect.AssertEqual(t, []any{first.Left.Len(), first.TurnOn.Len()}, []any{1, 0})
+
+		page.source.set(func() {
+			page.source.result = names(&sidecarStorageLeftRepos{turnOn: []*SidecarStorageMoveTurnOnRow{
+				newSidecarStorageMoveTurnOnRow("a", " nas\n", false, 7), newSidecarStorageMoveTurnOnRow("b", "", true, 0),
+			}})
+		})
+		page.GoOnWithout(first.PlanVersion)
+		snapshot := page.settled()
+		shown := snapshot.Move
+		connect.AssertEqual(t, []any{snapshot.NoticeId, snapshot.ActId, shown.Left.Len(), shown.TurnOn.Len()}, []any{SidecarStorageNoticeNone, "", 0, 2})
+		connect.AssertEqual(t, *shown.TurnOn.Get(0), SidecarStorageMoveTurnOnRow{Key: "a", Name: "nas", HeardAtMillis: 7})
+		connect.AssertEqual(t, *shown.TurnOn.Get(1), SidecarStorageMoveTurnOnRow{Key: "b", Phone: true})
+		connect.AssertEqual(t, first.PlanVersion < shown.PlanVersion, true)
+
+		page.source.set(func() { page.source.result = &SidecarResult{Ok: true} })
+		page.GoOnWithout(shown.PlanVersion)
+		synctest.Wait()
+		connect.AssertEqual(t, page.app.read().Move.TurnOn.Len(), 0)
+		page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{
+			"go on without laptop", "go on without laptop leave " + brokenId.String(), "go on without laptop",
+		})
+	}, lost)
+}
+
 // The page names the repo whose changes wait while the move does, and before the yes
 // each one that arrives whole. Of another device's move it names none.
 func TestSidecarStorageMoveNamesWhatWaits(t *testing.T) {

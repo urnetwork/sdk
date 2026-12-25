@@ -120,7 +120,7 @@ const (
 type sidecarStorageRefusal struct {
 	code    string
 	message string
-	// goOnWithout's alone
+	// goOnWithout's alone, which its result carries on
 	left *sidecarStorageLeftRepos
 }
 
@@ -703,7 +703,7 @@ func (self *SidecarStorage) resultOf(value string, err error) (*SidecarResult, e
 	}
 	var refusal *sidecarStorageRefusal
 	if errors.As(err, &refusal) {
-		return &SidecarResult{Ok: false, Code: refusal.code, Message: self.cut(refusal.message)}, nil
+		return &SidecarResult{Ok: false, Code: refusal.code, Message: self.cut(refusal.message), left: refusal.left}, nil
 	}
 	var controlErr *sidecarControlError
 	if errors.As(err, &controlErr) {

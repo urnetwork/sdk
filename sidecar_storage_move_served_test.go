@@ -241,6 +241,30 @@ func TestABrowserGoesOnWithoutALostDevice(t *testing.T) {
 	}
 }
 
+// What the core refuses to go on for reaches the page: what can't be kept, or the computers
+// that have to be on before that can be said.
+func TestABrowserIsToldWhatStandsAgainstGoingOn(t *testing.T) {
+	repoId, nasId, phoneId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	source := newSidecarStorageMoveServedSource(nil)
+	refused := func(err error) *sidecarStorageLeftRepos {
+		t.Helper()
+		source.without = func(ctx context.Context, migrationId sidecar.Id, leave ...sidecar.Id) error { return err }
+		result, err := source.goOnWithout(context.Background(), testServedOffer(), nil)
+		if err != nil || result == nil || result.Ok || result.left == nil {
+			t.Fatalf("%+v %v", result, err)
+		}
+		return result.left
+	}
+	left := refused(&sidecar.StorageMoveLeftError{KeylessIds: []sidecar.Id{repoId}})
+	connect.AssertEqual(t, []any{len(left.repoIds), len(left.keylessIds), len(left.turnOn)}, []any{0, 1, 0})
+	left = refused(&sidecar.StorageMoveHoldersError{RepoIds: []sidecar.Id{repoId}, Devices: []*sidecar.StorageServedDevice{
+		{SidecarId: nasId, DeviceName: "nas", HeardAtMs: 7}, {SidecarId: phoneId, Phone: true},
+	}})
+	connect.AssertEqual(t, []any{len(left.all()), len(left.turnOn)}, []any{0, 2})
+	connect.AssertEqual(t, *left.turnOn[0], SidecarStorageMoveTurnOnRow{Key: nasId.String(), Name: "nas", HeardAtMillis: 7})
+	connect.AssertEqual(t, *left.turnOn[1], SidecarStorageMoveTurnOnRow{Key: phoneId.String(), Phone: true})
+}
+
 func testServedOffer() *SidecarMigration {
 	migration := newSidecarMigrationOffer()
 	migration.MigrationId = NewId()

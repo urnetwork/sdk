@@ -88,7 +88,7 @@ type SidecarResult struct {
 
 	// why the person's check did not pass, for the screens' controllers: a SidecarPresenceKey* value, "" for none
 	presenceId string
-	// what can't be kept, beside the refusal to go on without the device of a move
+	// what can't be kept, or has to be on first, beside the refusal to go on without the device of a move
 	left *sidecarStorageLeftRepos
 }
 

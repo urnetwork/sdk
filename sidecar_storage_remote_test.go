@@ -292,6 +292,35 @@ func TestSidecarStorageRemoteCarriesWhatThePersonRead(t *testing.T) {
 	connect.AssertEqual(t, params.Leave, []sidecar.Id{brokenId, keylessId})
 }
 
+// The daemon's names reach the page's result: what can't be kept, or the computers that have
+// to be on before that can be said, and then nothing to give up.
+func TestSidecarStorageRemoteResultNamesWhatStandsAgainstGoingOn(t *testing.T) {
+	storage, daemon := openTestStorageRemote(t)
+	repoId, nasId, phoneId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	refusal := &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "not yet"}
+	daemon.on(sidecar.DaemonMethodStorageGoOnWithout,
+		&sidecar.DaemonStorageMigrateReply{Refusal: refusal, Left: []*sidecar.DaemonStorageLeft{{RepoId: repoId}}},
+		&sidecar.DaemonStorageMigrateReply{Refusal: refusal, TurnOn: []*sidecar.DaemonStorageTurnOn{
+			{SidecarId: nasId, Name: "nas", HeardAtMs: 7}, {SidecarId: phoneId, Phone: true},
+		}})
+	refused := func() *sidecarStorageLeftRepos {
+		t.Helper()
+		callback := newTestEvsCallback[*SidecarResult]()
+		storage.Migrations().goOnWithout(NewId(), nil, callback)
+		result, err := callback.await(t)
+		if err != nil || result == nil || result.Ok || result.left == nil {
+			t.Fatalf("%+v %v", result, err)
+		}
+		return result.left
+	}
+	left := refused()
+	connect.AssertEqual(t, []any{len(left.all()), len(left.turnOn)}, []any{1, 0})
+	left = refused()
+	connect.AssertEqual(t, []any{len(left.all()), len(left.turnOn)}, []any{0, 2})
+	connect.AssertEqual(t, *left.turnOn[0], SidecarStorageMoveTurnOnRow{Key: nasId.String(), Name: "nas", HeardAtMillis: 7})
+	connect.AssertEqual(t, *left.turnOn[1], SidecarStorageMoveTurnOnRow{Key: phoneId.String(), Phone: true})
+}
+
 func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 	storage, daemon := openTestStorageRemote(t)
 	migrationId, repoId, clashId, driverId, destinationId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
