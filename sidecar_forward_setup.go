@@ -171,8 +171,9 @@ type sidecarForwardingWitnessWake struct {
 	wake chan struct{}
 
 	stateLock sync.Mutex
-	// the devices the island was paired with at the last storage event
-	pairedCount int32
+	// the devices the island was paired with at the last storage event, and whether a pairing waited then
+	pairedCount    int32
+	pairingPending bool
 }
 
 func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEvent) {
@@ -185,18 +186,17 @@ func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEve
 	}
 }
 
-// Whether event says that the number of devices the island is paired with is another than at the last one.
+// Whether event says that the island is paired with other devices than at the last one: their number is another, or a
+// pairing that waited then waits no more, which may have put a new device in the place of one that left.
 func (self *sidecarForwardingWitnessWake) pairedMoved(event *SidecarEvent) bool {
 	if event.Kind != string(sidecar.SidecarEventStorage) || event.Storage == nil {
 		return false
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.pairedCount == event.Storage.PairedCount {
-		return false
-	}
-	self.pairedCount = event.Storage.PairedCount
-	return true
+	moved := self.pairedCount != event.Storage.PairedCount || self.pairingPending && !event.Storage.PairingPending
+	self.pairedCount, self.pairingPending = event.Storage.PairedCount, event.Storage.PairingPending
+	return moved
 }
 
 // Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
