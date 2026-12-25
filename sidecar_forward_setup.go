@@ -28,12 +28,12 @@
 //	          that has just taken its keys lacks the pages, so they too go after RetryInterval. A failure is logged,
 //	          naming no key
 //	community on a Community network, at each witness and before it, the core's pages from its store to the component
-//	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
-//	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
-//	          gkm's statements and the paired devices' signed answers, so a narrowing reaches the component at the role's next
-//	          run. Pro and Team hand nothing; a run the component did not take whole leaves the rest to the next, the
-//	          component keeping its last state; a fork found hands nothing. On the remote backend the store is the
-//	          daemon's, whose pages the app relays (sidecar_forward_community_remote.go)
+//	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), or
+//	          the daemon's on the remote backend (sidecar_remote_forward_community.go), where the device answers it:
+//	          what the component lacks of the log, its bases' rows and heads, gkm's statements and the paired devices'
+//	          signed answers, so a narrowing reaches the component at the role's next run. Pro and Team hand nothing;
+//	          a run the component did not take whole leaves the rest to the next, the component keeping its last state;
+//	          a fork found hands nothing
 //
 // The core's setup refuses where its host installed no setup sources (ErrForwardingSetupUnavailable), which an app
 // host's core does not yet compose (its config follower, gkm and statement poster, as for evs): the run reports it and
@@ -143,7 +143,7 @@ type sidecarForwarding struct {
 	communityUndone bool
 	// what was logged last of pages that did not go whole, so a cause is said once, "" after a whole run
 	communityCause string
-	// a wait for the daemon's changes is under way (sidecar_forward_community_remote.go)
+	// a wait for the daemon's changes is under way (sidecar_remote_forward_changes.go)
 	communityFollowed bool
 	// wakes the witness loop at once: a head_alarm the core raised, or a move the core tells of
 	wake chan struct{}
@@ -481,7 +481,8 @@ func (self *Sidecar) startForwardingSetup() {
 	}
 	forwarding.settingUp = true
 	go func() {
-		err := self.runForwardingSetup(false)
+		// a panic is a setup that failed: the app goes on, and the setup goes again
+		err := traceWithError(func() error { return self.runForwardingSetup(false) })
 		// another signer's revocation waits for the person, and a device that hosts no component for another one, not for a repeat
 		failed := err != nil && !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) && !errors.Is(err, errDeviceBridgeOff)
 		forwarding.stateLock.Lock()
@@ -617,8 +618,8 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	return true
 }
 
-// One run of the Community hand-off (the file's community row): the pages of the core, or of the daemon where core is nil,
-// to device's component for networkId, where both answer it. Answers the run's result, nil where none ran or it failed before
+// One run of the Community hand-off (the file's community row): the core's pages to device's component for networkId,
+// where the core and the device both answer it. Answers the run's result, nil where none ran or it failed before
 // the component answered.
 func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarForwardingSetupCore, device deviceForwardingChannel, networkId sidecar.Id) *sidecar.ForwardingCommunityHandResult {
 	forwarding := self.forwardingState()
@@ -639,16 +640,13 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 		forwarding.communityCause = cause
 	}
 	communityCore, coreHands := core.(sidecarForwardingCommunityCore)
-	channel, deviceTakes := device.(deviceForwardingCommunityChannel)
-	if core == nil && deviceTakes {
-		// the daemon's store, through its control method
-		result, err := self.relayForwardingCommunity(ctx, channel, networkId)
-		if result != nil && result.Standing != nil && result.Standing.Community {
-			self.followForwardingCommunity(ctx)
+	if core == nil {
+		// the daemon's Sidecar reads the pages from its store, and the app carries them
+		if backend, err := self.remoteForwarding(); err == nil {
+			communityCore, coreHands = &sidecarRemoteForwardingCommunity{backend: backend}, true
 		}
-		keep(err)
-		return result
 	}
+	channel, deviceTakes := device.(deviceForwardingCommunityChannel)
 	if !coreHands || !deviceTakes {
 		keep(nil)
 		return nil
@@ -662,6 +660,9 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	})
 	// a part not handed waits for the next run (result.Incomplete), the component keeping its last state meanwhile
 	keep(err)
+	if core == nil && result != nil && result.Standing != nil && result.Standing.Community {
+		self.followForwardingCommunity(ctx)
+	}
 	return result
 }
 

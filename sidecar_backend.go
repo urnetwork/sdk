@@ -68,7 +68,9 @@ const (
 	sidecarControlMethodEnrollment        = "sidecar.enrollment"
 	sidecarControlMethodForwardingSetup   = "bridge.forwarding.setup"
 	sidecarControlMethodForwardingWitness = "bridge.forwarding.witness"
-	sidecarControlMethodEvents            = "events"
+	// A Community network's pages for the app's VPN component (sidecar_remote_forward_community.go).
+	sidecarControlMethodForwardingCommunity = "bridge.forwarding.community"
+	sidecarControlMethodEvents              = "events"
 )
 
 // The kind of the event that carries a state (§5.4's state kind).

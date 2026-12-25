@@ -14,6 +14,7 @@ const names = [
   "TestIndexedDbKilledWriteLeavesTheOldRecord",
   "TestIndexedDbQuotaIsFailed",
   "TestIndexedDbAppendSyncsWhole",
+  "TestIndexedDbFileOfPieces",
   "TestKeychainOpensAndReopens",
   "TestEvictedStoreStartsFresh",
   "TestBlockedStorageDoesNotEndTheWorker",

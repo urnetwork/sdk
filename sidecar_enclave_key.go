@@ -54,7 +54,8 @@ func (self *SidecarEnclaves) launchWithKey(ctx context.Context, network string, 
 	standCtx, cancel := context.WithCancel(ctx)
 	answered := make(chan error, 1)
 	go func() {
-		answered <- self.answerKey(standCtx, team, network, review, command)
+		// always answered, a panic too, since the launch waits for it below
+		answered <- traceWithError(func() error { return self.answerKey(standCtx, team, network, review, command) })
 	}()
 	launchErr := func() error {
 		if self.args.local != nil {
