@@ -188,6 +188,9 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /network/auth-keys":        apiRouteAccessNetwork,
 	"POST /network/auth-keys":       apiRouteAccessNetwork,
 	"POST /network/auth-key-revoke": apiRouteAccessNetwork,
+	// names an auth key in bytes only the network's devices read, which a
+	// device or ur.io sends with the network credential
+	"POST /network/auth-key-name": apiRouteAccessNetwork,
 	// ur.io's consent page reads and answers ur-cli's device grant with the
 	// person's sign-in, as it does the two routes above (§7.8)
 	"POST /oauth/device_consent": apiRouteAccessNetwork,
@@ -257,6 +260,10 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/dns/alias-release":      apiRouteAccessNetwork,
 	"POST /network/dns/custom-host-add":    apiRouteAccessNetwork,
 	"POST /network/dns/custom-host-remove": apiRouteAccessNetwork,
+
+	// the owner's or a Team admin's act that turns the mail on again after
+	// POST /mail/disable (§15.15)
+	"POST /mail/enable-again": apiRouteAccessNetwork,
 
 	// a Team admin's direct MX (§15.4, §15.15), an outward action, while
 	// POST /mail/enable and GET /mail/status take a device's client token

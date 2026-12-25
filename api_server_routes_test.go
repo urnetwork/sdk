@@ -138,12 +138,10 @@ func unroutedSdkApiUrls(urls []*sdkApiUrl, routes map[string]*regexp.Regexp) []*
 // The 16 urls it held until 2026-12-21 are routed by server main, and
 // production serves them (owner 2026-12-21). They were the Top 200 claim's
 // routes, the payout wallet disconnect, the account email change, and the
-// Microsoft, X and sign-in methods routes.
-var sdkApiUrlsPlannedOnServer = map[string]bool{
-	// the change of a monthly card plan to yearly (plan_change_api.go)
-	"/subscription/stripe/plan-change/preview": true,
-	"/subscription/stripe/plan-change":         true,
-}
+// Microsoft, X and sign-in methods routes. The two of the change of a monthly
+// card plan to yearly (plan_change_api.go) went once the pinned server routed
+// them.
+var sdkApiUrlsPlannedOnServer = map[string]bool{}
 
 // splitPlannedSdkApiUrls separates the unrouted urls that are planned on the
 // server from the ones to report.
