@@ -7,8 +7,10 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/urnetwork/connect"
@@ -105,6 +107,24 @@ func (self *NetworkDeleteResult) endedNetwork(byJwt string, confirmation *teamDe
 	return networkId, true
 }
 
+// The refusal of a sign-in that is too old for a deletion, in the form of the
+// server's other refusals: the apps show those words under their own line, and
+// nothing of a call that failed. Nil for any other error. ur.io reads the
+// refusal itself and asks for the sign-in, so its calls keep the error.
+func deletionAsksSignIn(err error) *NetworkDeleteResult {
+	var status *connect.HttpStatusError
+	if runtime.GOOS == "js" || !errors.As(err, &status) || !sidecarTeamAsksSignIn(status) {
+		return nil
+	}
+	refusal := struct {
+		Error string `json:"error"`
+	}{}
+	if json.Unmarshal(status.Body, &refusal) != nil {
+		return nil
+	}
+	return &NetworkDeleteResult{Error: &ApiError{Code: sidecarTeamCodeSignInAgain, Message: refusal.Error}}
+}
+
 // A nil confirmation selects only the legacy self-account endpoint.
 func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *teamDeletionConfirmation, callback NetworkDeleteCallback) {
 	runAsyncApiRequest[*NetworkDeleteResult](callback, func(callback connect.ApiCallback[*NetworkDeleteResult]) {
@@ -130,6 +150,9 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 			target.byJwt,
 			&NetworkDeleteResult{},
 			connect.NewApiCallback(func(result *NetworkDeleteResult, err error) {
+				if refused := deletionAsksSignIn(err); refused != nil && confirmation == nil {
+					result, err = refused, nil
+				}
 				// A successful answer or named Team refusal belongs only to
 				// the login that submitted it. A new login must not act on it.
 				if err == nil && !self.networkTargetCurrent(target) {

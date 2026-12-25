@@ -68,6 +68,8 @@ func TestApiErrorKindForEachFailure(t *testing.T) {
 		{name: "a key reused", err: keyReused, kind: ApiErrorKindFailed},
 		{name: "the session limit", err: sessionLimit, kind: ApiErrorKindFailed},
 		{name: "a refused credential", err: &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "401 Unauthorized"}, kind: ApiErrorKindFailed},
+		{name: "an act that asks for a recent sign-in", err: fmt.Errorf("synthetic call: %w", testingIdempotencyRefusal(http.StatusForbidden, "sign_in_again", 0)), kind: ApiErrorKindNotSent},
+		{name: "a role that does not permit the act", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(RolePermissionRefusedMessage)}, kind: ApiErrorKindFailed},
 		{name: "a server error", err: &connect.HttpStatusError{StatusCode: http.StatusInternalServerError, Status: "500 Internal Server Error"}, kind: ApiErrorKindFailed},
 		{name: "a call without a key timed out", err: timedOut, kind: ApiErrorKindFailed},
 		{name: "a plain failure", err: errors.New("synthetic"), kind: ApiErrorKindFailed},
