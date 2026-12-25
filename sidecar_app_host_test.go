@@ -216,6 +216,10 @@ func (self *testAppRole) losesEnclave() (making bool) {
 	return making
 }
 
+func (self *testAppRole) setMetered(metered bool) {
+	self.say(fmt.Sprintf("metered %t", metered))
+}
+
 func (self *testAppRole) setForeground(on bool) {
 	self.call(map[bool]string{true: "front", false: "back"}[on])
 }
