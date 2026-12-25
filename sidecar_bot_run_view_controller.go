@@ -94,6 +94,8 @@ const (
 	SidecarBotFailedNoVault = "no_vault"
 	// the session is short enough: there was nothing to cut
 	SidecarBotFailedNothingToCompact = "nothing_to_compact"
+	// the person has picked no model, and this device has none of its own to start with: the way on is the model picker
+	SidecarBotFailedPickModel = "pick_model"
 )
 
 // What is said above the composer (SidecarBotRunNotice.Id).
@@ -1183,6 +1185,8 @@ func sidecarBotFailedIdOf(err error) string {
 		return SidecarBotFailedNotReady
 	case errors.Is(err, sidecar.ErrHarnessNothingToCompact):
 		return SidecarBotFailedNothingToCompact
+	case errors.Is(err, sidecar.ErrInferPickRequired):
+		return SidecarBotFailedPickModel
 	}
 	return ""
 }
