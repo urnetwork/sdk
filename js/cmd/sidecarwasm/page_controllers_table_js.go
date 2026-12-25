@@ -5013,8 +5013,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
 			"setEvery":      {{"every", pageControllerArgText}},
 			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setLibrary":    {{"library", pageControllerArgText}},
 			"setRepository": {{"repository", pageControllerArgText}},
 			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTeach":      {{"on", pageControllerArgBool}},
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
@@ -5056,10 +5058,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetEvery(args.text("every"))
 					case "setHours":
 						controller.SetHours(int(args.integer("hours")))
+					case "setLibrary":
+						controller.SetLibrary(args.text("library"))
 					case "setRepository":
 						controller.SetRepository(args.text("repository"))
 					case "setReviewer":
 						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTeach":
+						controller.SetTeach(args.bool("on"))
 					case "setTime":
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":
@@ -5151,8 +5157,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
 			"setEvery":      {{"every", pageControllerArgText}},
 			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setLibrary":    {{"library", pageControllerArgText}},
 			"setRepository": {{"repository", pageControllerArgText}},
 			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTeach":      {{"on", pageControllerArgBool}},
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
@@ -5194,10 +5202,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetEvery(args.text("every"))
 					case "setHours":
 						controller.SetHours(int(args.integer("hours")))
+					case "setLibrary":
+						controller.SetLibrary(args.text("library"))
 					case "setRepository":
 						controller.SetRepository(args.text("repository"))
 					case "setReviewer":
 						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTeach":
+						controller.SetTeach(args.bool("on"))
 					case "setTime":
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":
@@ -5223,8 +5235,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
 			"setEvery":      {{"every", pageControllerArgText}},
 			"setHours":      {{"hours", pageControllerArgInteger}},
+			"setLibrary":    {{"library", pageControllerArgText}},
 			"setRepository": {{"repository", pageControllerArgText}},
 			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
+			"setTeach":      {{"on", pageControllerArgBool}},
 			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
 			"setZone":       {{"zone", pageControllerArgText}},
 		},
@@ -5264,10 +5278,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetEvery(args.text("every"))
 					case "setHours":
 						controller.SetHours(int(args.integer("hours")))
+					case "setLibrary":
+						controller.SetLibrary(args.text("library"))
 					case "setRepository":
 						controller.SetRepository(args.text("repository"))
 					case "setReviewer":
 						controller.SetReviewer(args.integer("review_version"), args.text("model"), args.text("quote"))
+					case "setTeach":
+						controller.SetTeach(args.bool("on"))
 					case "setTime":
 						controller.SetTime(int(args.integer("hour")), int(args.integer("minute")))
 					case "setZone":

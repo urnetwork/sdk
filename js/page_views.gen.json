@@ -18610,6 +18610,18 @@
       "report",
       "report.path",
       "report.sha256",
+      "report.skill",
+      "report.always_read",
+      "report.library",
+      "report.teach_state_id",
+      "report.drafted_from",
+      "report.skill_lines",
+      "report.skill_lines.kind",
+      "report.skill_lines.text",
+      "report.skill_lines.count",
+      "report.addition",
+      "report.addition.name",
+      "report.addition.ci",
       "report.effect",
       "report.effect.verdict",
       "report.effect.gain",
@@ -18620,6 +18632,7 @@
       "report.effect.wording_spread",
       "report.effect.margin",
       "report.effect.minimum_points",
+      "report.effect.clearer_description",
       "report.scores",
       "report.scores.text",
       "report.scores.pass",
@@ -18627,6 +18640,13 @@
       "report.scores.has_per_pass",
       "report.scores.nano_usd_per_pass",
       "report.scores.minutes_per_pass",
+      "report.scores.openings",
+      "report.scores.openings.opened_count",
+      "report.scores.openings.known_count",
+      "report.scores.openings.not_known_count",
+      "report.scores.openings.rare",
+      "report.scores.openings.has_gain",
+      "report.scores.openings.gain_points",
       "report.model",
       "report.cli",
       "report.tasks",
@@ -18636,6 +18656,7 @@
       "report.removal.name",
       "report.removal.ci",
       "report.drafts",
+      "report.drafts.kind_id",
       "report.drafts.for_agents",
       "report.drafts.model",
       "report.drafts.effect",
@@ -18648,6 +18669,7 @@
       "report.drafts.effect.wording_spread",
       "report.drafts.effect.margin",
       "report.drafts.effect.minimum_points",
+      "report.drafts.effect.clearer_description",
       "report.drafts.before",
       "report.drafts.before.text",
       "report.drafts.before.pass",
@@ -18655,6 +18677,13 @@
       "report.drafts.before.has_per_pass",
       "report.drafts.before.nano_usd_per_pass",
       "report.drafts.before.minutes_per_pass",
+      "report.drafts.before.openings",
+      "report.drafts.before.openings.opened_count",
+      "report.drafts.before.openings.known_count",
+      "report.drafts.before.openings.not_known_count",
+      "report.drafts.before.openings.rare",
+      "report.drafts.before.openings.has_gain",
+      "report.drafts.before.openings.gain_points",
       "report.drafts.after",
       "report.drafts.after.text",
       "report.drafts.after.pass",
@@ -18662,6 +18691,13 @@
       "report.drafts.after.has_per_pass",
       "report.drafts.after.nano_usd_per_pass",
       "report.drafts.after.minutes_per_pass",
+      "report.drafts.after.openings",
+      "report.drafts.after.openings.opened_count",
+      "report.drafts.after.openings.known_count",
+      "report.drafts.after.openings.not_known_count",
+      "report.drafts.after.openings.rare",
+      "report.drafts.after.openings.has_gain",
+      "report.drafts.after.openings.gain_points",
       "report.drafts.lines",
       "report.drafts.lines.kind",
       "report.drafts.lines.text",
@@ -18671,6 +18707,7 @@
       "report.drafts.pull",
       "report.drafts.pull.name",
       "report.drafts.pull.ci",
+      "report.dropped_draft_count",
       "sending_key",
       "problem"
     ]
@@ -18779,6 +18816,14 @@
           }
         ]
       },
+      "setLibrary": {
+        "params": [
+          {
+            "name": "library",
+            "kind": "text"
+          }
+        ]
+      },
       "setRepository": {
         "params": [
           {
@@ -18800,6 +18845,14 @@
           {
             "name": "quote",
             "kind": "text"
+          }
+        ]
+      },
+      "setTeach": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
           }
         ]
       },
@@ -18885,6 +18938,7 @@
       "templates.when.problems",
       "templates.task",
       "templates.can_draft",
+      "templates.can_teach",
       "templates.sha256",
       "install_state",
       "form",
@@ -18939,6 +18993,7 @@
       "form.template.when.problems",
       "form.template.task",
       "form.template.can_draft",
+      "form.template.can_teach",
       "form.template.sha256",
       "form.change",
       "form.program_id",
@@ -18987,6 +19042,9 @@
       "form.when.reach_unread",
       "form.when.problems",
       "form.draft_model",
+      "form.teach",
+      "form.library",
+      "form.needs_draft_model",
       "form.whole",
       "form.when_problem",
       "review",
@@ -19073,6 +19131,7 @@
       "plan.template.when.problems",
       "plan.template.task",
       "plan.template.can_draft",
+      "plan.template.can_teach",
       "plan.template.sha256",
       "plan.repository",
       "plan.base",
@@ -19162,6 +19221,18 @@
       "plan.draft_model",
       "plan.draft_label",
       "plan.draft_nano_usd",
+      "plan.teach",
+      "plan.teach.library",
+      "plan.teach.skill_paths",
+      "plan.teach.mined_count",
+      "plan.teach.own_count",
+      "plan.teach.drafted_from_count",
+      "plan.teach.measured_on_count",
+      "plan.teach.needed_count",
+      "plan.teach.run_count",
+      "plan.teach.cost_nano_usd",
+      "plan.teach.asks_over_nano_usd",
+      "plan.teach.own_tasks_path",
       "plan.run_budget_nano_usd",
       "plan.month_budget_nano_usd",
       "plan.sha256",
@@ -19250,6 +19321,18 @@
       "report",
       "report.path",
       "report.sha256",
+      "report.skill",
+      "report.always_read",
+      "report.library",
+      "report.teach_state_id",
+      "report.drafted_from",
+      "report.skill_lines",
+      "report.skill_lines.kind",
+      "report.skill_lines.text",
+      "report.skill_lines.count",
+      "report.addition",
+      "report.addition.name",
+      "report.addition.ci",
       "report.effect",
       "report.effect.verdict",
       "report.effect.gain",
@@ -19260,6 +19343,7 @@
       "report.effect.wording_spread",
       "report.effect.margin",
       "report.effect.minimum_points",
+      "report.effect.clearer_description",
       "report.scores",
       "report.scores.text",
       "report.scores.pass",
@@ -19267,6 +19351,13 @@
       "report.scores.has_per_pass",
       "report.scores.nano_usd_per_pass",
       "report.scores.minutes_per_pass",
+      "report.scores.openings",
+      "report.scores.openings.opened_count",
+      "report.scores.openings.known_count",
+      "report.scores.openings.not_known_count",
+      "report.scores.openings.rare",
+      "report.scores.openings.has_gain",
+      "report.scores.openings.gain_points",
       "report.model",
       "report.cli",
       "report.tasks",
@@ -19276,6 +19367,7 @@
       "report.removal.name",
       "report.removal.ci",
       "report.drafts",
+      "report.drafts.kind_id",
       "report.drafts.for_agents",
       "report.drafts.model",
       "report.drafts.effect",
@@ -19288,6 +19380,7 @@
       "report.drafts.effect.wording_spread",
       "report.drafts.effect.margin",
       "report.drafts.effect.minimum_points",
+      "report.drafts.effect.clearer_description",
       "report.drafts.before",
       "report.drafts.before.text",
       "report.drafts.before.pass",
@@ -19295,6 +19388,13 @@
       "report.drafts.before.has_per_pass",
       "report.drafts.before.nano_usd_per_pass",
       "report.drafts.before.minutes_per_pass",
+      "report.drafts.before.openings",
+      "report.drafts.before.openings.opened_count",
+      "report.drafts.before.openings.known_count",
+      "report.drafts.before.openings.not_known_count",
+      "report.drafts.before.openings.rare",
+      "report.drafts.before.openings.has_gain",
+      "report.drafts.before.openings.gain_points",
       "report.drafts.after",
       "report.drafts.after.text",
       "report.drafts.after.pass",
@@ -19302,6 +19402,13 @@
       "report.drafts.after.has_per_pass",
       "report.drafts.after.nano_usd_per_pass",
       "report.drafts.after.minutes_per_pass",
+      "report.drafts.after.openings",
+      "report.drafts.after.openings.opened_count",
+      "report.drafts.after.openings.known_count",
+      "report.drafts.after.openings.not_known_count",
+      "report.drafts.after.openings.rare",
+      "report.drafts.after.openings.has_gain",
+      "report.drafts.after.openings.gain_points",
       "report.drafts.lines",
       "report.drafts.lines.kind",
       "report.drafts.lines.text",
@@ -19311,6 +19418,7 @@
       "report.drafts.pull",
       "report.drafts.pull.name",
       "report.drafts.pull.ci",
+      "report.dropped_draft_count",
       "sending_key",
       "problem"
     ]
@@ -19523,6 +19631,14 @@
           }
         ]
       },
+      "setLibrary": {
+        "params": [
+          {
+            "name": "library",
+            "kind": "text"
+          }
+        ]
+      },
       "setRepository": {
         "params": [
           {
@@ -19544,6 +19660,14 @@
           {
             "name": "quote",
             "kind": "text"
+          }
+        ]
+      },
+      "setTeach": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
           }
         ]
       },
@@ -19629,6 +19753,7 @@
       "templates.when.problems",
       "templates.task",
       "templates.can_draft",
+      "templates.can_teach",
       "templates.sha256",
       "install_state",
       "form",
@@ -19683,6 +19808,7 @@
       "form.template.when.problems",
       "form.template.task",
       "form.template.can_draft",
+      "form.template.can_teach",
       "form.template.sha256",
       "form.change",
       "form.program_id",
@@ -19731,6 +19857,9 @@
       "form.when.reach_unread",
       "form.when.problems",
       "form.draft_model",
+      "form.teach",
+      "form.library",
+      "form.needs_draft_model",
       "form.whole",
       "form.when_problem",
       "review",
@@ -19817,6 +19946,7 @@
       "plan.template.when.problems",
       "plan.template.task",
       "plan.template.can_draft",
+      "plan.template.can_teach",
       "plan.template.sha256",
       "plan.repository",
       "plan.base",
@@ -19906,6 +20036,18 @@
       "plan.draft_model",
       "plan.draft_label",
       "plan.draft_nano_usd",
+      "plan.teach",
+      "plan.teach.library",
+      "plan.teach.skill_paths",
+      "plan.teach.mined_count",
+      "plan.teach.own_count",
+      "plan.teach.drafted_from_count",
+      "plan.teach.measured_on_count",
+      "plan.teach.needed_count",
+      "plan.teach.run_count",
+      "plan.teach.cost_nano_usd",
+      "plan.teach.asks_over_nano_usd",
+      "plan.teach.own_tasks_path",
       "plan.run_budget_nano_usd",
       "plan.month_budget_nano_usd",
       "plan.sha256",
@@ -20029,6 +20171,14 @@
           }
         ]
       },
+      "setLibrary": {
+        "params": [
+          {
+            "name": "library",
+            "kind": "text"
+          }
+        ]
+      },
       "setRepository": {
         "params": [
           {
@@ -20050,6 +20200,14 @@
           {
             "name": "quote",
             "kind": "text"
+          }
+        ]
+      },
+      "setTeach": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
           }
         ]
       },
@@ -20135,6 +20293,7 @@
       "templates.when.problems",
       "templates.task",
       "templates.can_draft",
+      "templates.can_teach",
       "templates.sha256",
       "install_state",
       "form",
@@ -20189,6 +20348,7 @@
       "form.template.when.problems",
       "form.template.task",
       "form.template.can_draft",
+      "form.template.can_teach",
       "form.template.sha256",
       "form.change",
       "form.program_id",
@@ -20237,6 +20397,9 @@
       "form.when.reach_unread",
       "form.when.problems",
       "form.draft_model",
+      "form.teach",
+      "form.library",
+      "form.needs_draft_model",
       "form.whole",
       "form.when_problem",
       "review",
@@ -20323,6 +20486,7 @@
       "plan.template.when.problems",
       "plan.template.task",
       "plan.template.can_draft",
+      "plan.template.can_teach",
       "plan.template.sha256",
       "plan.repository",
       "plan.base",
@@ -20412,6 +20576,18 @@
       "plan.draft_model",
       "plan.draft_label",
       "plan.draft_nano_usd",
+      "plan.teach",
+      "plan.teach.library",
+      "plan.teach.skill_paths",
+      "plan.teach.mined_count",
+      "plan.teach.own_count",
+      "plan.teach.drafted_from_count",
+      "plan.teach.measured_on_count",
+      "plan.teach.needed_count",
+      "plan.teach.run_count",
+      "plan.teach.cost_nano_usd",
+      "plan.teach.asks_over_nano_usd",
+      "plan.teach.own_tasks_path",
       "plan.run_budget_nano_usd",
       "plan.month_budget_nano_usd",
       "plan.sha256",
