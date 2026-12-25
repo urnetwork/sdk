@@ -391,6 +391,16 @@
     },
     "before_admission": "it shows how this browser is let in"
   },
+  "humanInput": {
+    "unversioned": ["dismissEnded"],
+    "left_out": {
+      "submit": "takes what was typed as bytes; the frame's enter is the page's"
+    },
+    "frame": {
+      "decline": "the sheet that shows the request has the button that refuses it",
+      "enter": "what the person types for an agent is theirs alone"
+    }
+  },
   "deletedNetwork": {
     "unversioned": ["erase", "dismiss"],
     "after_deletion": "it erases what this browser keeps of a network that is gone"

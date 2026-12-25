@@ -3301,6 +3301,7 @@
       "view.can_save",
       "view.can_discard",
       "view.can_export",
+      "view.can_build_go_app",
       "view.can_search",
       "view.can_advance",
       "text",
@@ -4641,6 +4642,66 @@
       "key.network_id",
       "key.device_id",
       "key.fingerprint"
+    ]
+  },
+  "humanInput": {
+    "params": [],
+    "actions": {
+      "dismissEnded": {
+        "params": []
+      }
+    },
+    "frame": {
+      "decline": {
+        "params": [
+          {
+            "name": "request_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "enter": {
+        "params": [
+          {
+            "name": "request_version",
+            "kind": "integer"
+          },
+          {
+            "name": "inputs_json",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "request_id",
+      "request_version",
+      "pending_count",
+      "answer",
+      "can_submit",
+      "agent",
+      "task",
+      "tool",
+      "call",
+      "call_char_count",
+      "hidden_count",
+      "tainted",
+      "destination",
+      "destination_flag",
+      "provider",
+      "label",
+      "egress",
+      "not_after_ms",
+      "fields",
+      "fields.label",
+      "fields.kind",
+      "fields.saved",
+      "fields.can_use_for_run",
+      "fields.can_save",
+      "ended_reason",
+      "ended_presence_id"
     ]
   },
   "leftOpen": {
@@ -12467,6 +12528,7 @@
       "keys.key",
       "keys.provider",
       "keys.name",
+      "keys.tier_id",
       "keys.address",
       "keys.state",
       "keys.notices",
@@ -12498,6 +12560,7 @@
       "page.row.key",
       "page.row.provider",
       "page.row.name",
+      "page.row.tier_id",
       "page.row.address",
       "page.row.state",
       "page.row.notices",
@@ -15986,6 +16049,9 @@
       "moving",
       "moving.state_id",
       "moving.holder_name",
+      "hosted_byte_count",
+      "included_byte_count",
+      "can_move_to_hosted",
       "full_holder_name",
       "backup",
       "backup.on",
