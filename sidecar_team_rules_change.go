@@ -343,6 +343,7 @@ type sidecarTeamRulesWriter interface {
 	ruleWords(kind string, fieldId string) []string
 	rulePart(kind string, fieldId string, text string) (string, *SidecarTeamRuleProblem)
 	checkRule(kind string, fields *sidecarTeamRuleFields) *SidecarTeamRuleProblem
+	sidecarTeamSigner
 }
 
 // A change in a page's state. Immutable.

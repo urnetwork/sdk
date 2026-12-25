@@ -280,6 +280,7 @@ type sidecarTeamAccess struct {
 	// how many of the admins a change of theirs takes
 	signaturesNeeded int64
 	adminCount       int64
+	oneOwner         bool
 	// a SidecarTeamOwnSessions* value
 	ownSessions string
 
@@ -376,6 +377,22 @@ type sidecarTeamAccessProposal struct {
 	roles          []*sidecarTeamAccessRoleChange
 	neededBefore   int64
 	neededAfter    int64
+	// the signature of this device is the last it takes
+	completes bool
+	// it makes or removes an Owner, and no Owner has signed, this device's signature
+	// counted
+	needsOwner bool
+	// a later set of the admins waits
+	superseded bool
+	// every admin would have to sign from then on
+	locking bool
+	// names at its signature what this says it does, "" from an older daemon
+	digest string
+	// of an own role's rights
+	ownRoleId    string
+	rightsBefore []string
+	rightsAfter  []string
+	rightsMoved  []*sidecarTeamRightsMoved
 }
 
 type sidecarTeamAccessSigner struct {

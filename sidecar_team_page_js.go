@@ -280,6 +280,27 @@ func (self *sidecarTeamCoreSource) checkRule(kind string, fields *sidecarTeamRul
 	return &SidecarTeamRuleProblem{ReasonId: SidecarTeamRuleProblemOther}
 }
 
+// A member device signs a role and another admin's change.
+func (self *sidecarTeamCoreSource) planRole(ctx context.Context, asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) oneOwner(ctx context.Context) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sidecarTeamAccessProposal, addresses map[string]string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {
+	return 0, errSidecarTeamNotBuilt()
+}
+
 // See sidecarTeamAddSource: a key's roles are the policy's tags.
 func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
 	return nil, errSidecarTeamNotBuilt()

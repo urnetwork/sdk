@@ -1,0 +1,240 @@
+//go:build !ios_extension
+
+package sdk
+
+// sidecar_team_sign.go -- the person's signature on another admin's change, on the
+// access rules' page (DESIGN-UI.md's TM7; DESIGN §7.9), and how many wait for it on
+// the Team page.
+//
+//   - A person signs what they read. The signature names the row as it was when they
+//     opened the question: a change that does something else by then is not signed
+//     (SidecarTeamErrorChanged).
+//   - The people of a change are named by the server's addresses, which the core holds
+//     to the config's, as for a change of a role (sidecar_team_role_change.go).
+//   - A device's admission or removal is signed on the approvals page, which shows its
+//     code and what follows from it.
+
+import (
+	"context"
+	"slices"
+)
+
+// The signature on a waiting change while it is open.
+type SidecarTeamChangeSign struct {
+	// this opening's own, which ConfirmSign and CancelSign name
+	Id int64 `json:"id"`
+	// the change's, one of Waiting
+	Key string `json:"key"`
+	// SidecarTeamStepConfirm, SidecarTeamStepSending, SidecarTeamStepDone or
+	// SidecarTeamStepFailed
+	StateId string `json:"state_id"`
+	// the change is in force once the person signs
+	Completes bool `json:"completes"`
+	// a SidecarTeamSignature* value
+	SignatureId string `json:"signature_id"`
+	ErrorId     string `json:"error_id"`
+	// for the log, never for the page
+	ErrorMessage string `json:"error_message"`
+	// as SidecarTeamRoleChange has it
+	PresenceId string `json:"presence_id"`
+}
+
+// The signature on a waiting change. Safe for concurrent use.
+type sidecarTeamSigner interface {
+	// signs proposal as it was read, with the addresses its people were shown by, by
+	// their member ids
+	signChange(ctx context.Context, proposal *sidecarTeamAccessProposal, addresses map[string]string) (*sidecarTeamSigned, error)
+}
+
+// A signature in the state. Immutable.
+type sidecarTeamSignState struct {
+	id        int64
+	proposal  *sidecarTeamAccessProposal
+	addresses map[string]string
+	step      string
+	signed    *sidecarTeamSigned
+	err       *sidecarTeamError
+}
+
+// Why the person can't sign the change on its page, "" where they can. signs is
+// whether their role signs such changes.
+func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
+	switch {
+	case !self.shown, self.change == SidecarTeamChangeRoleRights && len(self.rightsMoved) == 0 && len(self.rightsBefore) == len(self.rightsAfter):
+		// rights that no row says are signed by nobody
+		return SidecarTeamChangeNotShown
+	case self.signed:
+		return SidecarTeamChangeSigned
+	case signs && self.superseded:
+		return SidecarTeamChangeSuperseded
+	case signs && self.locking:
+		return SidecarTeamChangeAllAdmins
+	case !self.maySign:
+		return SidecarTeamChangeNotCounted
+	}
+	switch self.change {
+	case SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke:
+		return SidecarTeamChangeOnApprovals
+	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove:
+		if self.digest != "" {
+			return ""
+		}
+	}
+	return SidecarViewNotBuilt
+}
+
+// The member ids of the people the change is about.
+func (self *sidecarTeamAccessProposal) memberIds() []string {
+	memberIds := []string{}
+	if self.memberId != "" {
+		memberIds = append(memberIds, self.memberId)
+	}
+	for _, role := range self.roles {
+		memberIds = append(memberIds, role.memberId)
+	}
+	for _, moved := range self.rightsMoved {
+		memberIds = append(memberIds, moved.memberId)
+	}
+	return memberIds
+}
+
+func (self *sidecarTeamRulesState) signsChanges() bool {
+	return self.facts != nil && self.facts.standing.sees(sidecarTeamActRemovePeople)
+}
+
+// The person or device a waiting change is about, by the server's address where it
+// has one: whoever edits the rules writes the config's.
+func (self *sidecarTeamAccessBook) signedFor(memberId string, deviceId string) *SidecarTeamAccessSubject {
+	subject := self.subject(memberId, deviceId)
+	if email := self.sidecarTeamAccess.emails[subject.MemberId]; email != "" {
+		subject.Email = sidecarViewLine(email)
+	}
+	return subject
+}
+
+func (self *sidecarTeamAccessBook) devicesOf(memberId string) *SidecarTeamAccessSubjectList {
+	list := &SidecarTeamAccessSubjectList{}
+	for _, device := range self.sidecarTeamAccess.devices {
+		if device.memberId == memberId {
+			list.Add(self.signedFor(memberId, device.id))
+		}
+	}
+	return list
+}
+
+func (self *SidecarTeamRulesViewController) setSign(sign *sidecarTeamSignState) {
+	self.change(func(state *sidecarTeamRulesState) {
+		state.sign = sign
+	})
+}
+
+// Asks the person to sign the waiting change of key, as its row says it now. A
+// question that is open already is asked anew.
+func (self *SidecarTeamRulesViewController) OpenSign(key string) {
+	self.do(func() {
+		state := self.current()
+		if state.book == nil || state.sign != nil && state.sign.step == SidecarTeamStepSending {
+			return
+		}
+		i := slices.IndexFunc(state.book.proposals, func(proposal *sidecarTeamAccessProposal) bool { return proposal.id == key })
+		if i < 0 || state.book.proposals[i].notSignable(state.signsChanges()) != "" {
+			return
+		}
+		self.nextSignId += 1
+		sign := &sidecarTeamSignState{id: self.nextSignId, proposal: state.book.proposals[i], addresses: map[string]string{}, step: SidecarTeamStepConfirm}
+		for _, memberId := range sign.proposal.memberIds() {
+			sign.addresses[memberId] = state.book.sidecarTeamAccess.emails[memberId]
+		}
+		self.setSign(sign)
+	})
+}
+
+// Signs the change of the question id, once. It asks for the person's unlock where the
+// Team's log needs it.
+func (self *SidecarTeamRulesViewController) ConfirmSign(id int64) {
+	self.do(func() {
+		sign := self.current().sign
+		if sign == nil || sign.id != id || sign.step != SidecarTeamStepConfirm {
+			return
+		}
+		sending := *sign
+		sending.step = SidecarTeamStepSending
+		self.setSign(&sending)
+		sidecarViewSend(self.sidecarView, &self.signSends, func(ctx context.Context) (*sidecarTeamSigned, error) {
+			return self.writer.signChange(ctx, sending.proposal, sending.addresses)
+		}, func(signed *sidecarTeamSigned, err error) {
+			if held := self.current().sign; held == nil || held.id != id {
+				// the person signed out meanwhile
+				return
+			}
+			next := sending
+			next.step, next.signed = SidecarTeamStepDone, signed
+			if err != nil {
+				next.step, next.signed, next.err = SidecarTeamStepFailed, nil, sidecarTeamErrorOf(err)
+			}
+			self.setSign(&next)
+			// the list says what waits now, whatever became of the signature
+			self.reading.refresh(self.current().facts)
+		})
+	})
+}
+
+// Closes the question of id, and its outcome. It does nothing while the signature is
+// being sent.
+func (self *SidecarTeamRulesViewController) CancelSign(id int64) {
+	self.do(func() {
+		if sign := self.current().sign; sign != nil && sign.id == id {
+			self.dropSign()
+		}
+	})
+}
+
+func (self *SidecarTeamRulesViewController) dropSign() {
+	if sign := self.current().sign; sign != nil && sign.step != SidecarTeamStepSending {
+		self.setSign(nil)
+	}
+}
+
+func (self *sidecarTeamSignState) snapshot() *SidecarTeamChangeSign {
+	if self == nil {
+		return nil
+	}
+	snapshot := &SidecarTeamChangeSign{
+		Id: self.id, Key: self.proposal.id, StateId: self.step, Completes: self.proposal.completes, SignatureId: SidecarTeamSignatureNone,
+		PresenceId: self.err.presence(),
+	}
+	if self.signed != nil {
+		snapshot.SignatureId = self.signed.signature
+	}
+	snapshot.ErrorId, snapshot.ErrorMessage = self.err.snapshot()
+	return snapshot
+}
+
+func (self *SidecarTeamViewController) newChangesReader() *sidecarReader[sidecarTeamViewState, int64] {
+	return &sidecarReader[sidecarTeamViewState, int64]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarTeamViewState) *sidecarRead { return &state.changesRead },
+		read: func(ctx context.Context) (int64, error) {
+			count, err := self.source.waitingChanges(ctx)
+			if err != nil {
+				// the count stays: the access rules' page says why they can't be read
+				return 0, &sidecarReadError{offline: self.offline(), id: sidecarTeamErrorOf(err).code}
+			}
+			return count, nil
+		},
+		set: func(state *sidecarTeamViewState, count int64) bool {
+			state.changesCount = count
+			return count == 0
+		},
+	}
+}
+
+// Counts the changes that wait for the person's signature, for one who signs any: a
+// Team that moved may have moved its config.
+func (self *SidecarTeamViewController) readChanges() {
+	sidecarViewPaced(self.sidecarView, &self.changesPace, func() {
+		if facts := self.current().facts; facts != nil && facts.refused == nil && facts.standing.sees(sidecarTeamActRemovePeople) {
+			self.changesReader.ask(false)
+		}
+	})
+}
