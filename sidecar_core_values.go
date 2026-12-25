@@ -51,6 +51,10 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		Switching:       state.Switching,
 		SwitchingWaits:  state.SwitchingWaits,
 		FinishingWrites: state.FinishingWrites,
+		HostedBytes:     state.HostedBytes,
+		IncludedBytes:   state.IncludedBytes,
+		CanMoveToHosted: state.CanMoveToHosted,
+		MoveVersion:     state.MoveVersion,
 	}
 	return storage.boundStatus()
 }

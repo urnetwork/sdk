@@ -126,7 +126,8 @@ type SidecarMigration struct {
 
 	// each device that brings a storage in, this one first where it has a part
 	devices []*sidecarMigrationDevice
-	// an offer's plan, a SidecarStorageMovePlan* value
+	// the plan that it is offered for, and once it is under way the plan that the network
+	// has, a SidecarStorageMovePlan* value
 	planId string
 	// what can't be restored from this device's trash after its change-over, and what is connected again then
 	trashNames     []string
@@ -156,7 +157,17 @@ const (
 	sidecarMigrationPartOffer   = "offer"
 	sidecarMigrationPartAccount = "account"
 	sidecarMigrationPartUnpaid  = "unpaid"
+	// the second device waits for the person's own yes on it (owner decision 1357)
+	sidecarMigrationPartAsk = "ask"
 )
+
+// The part that a stage of the core's and the step before the files name.
+func sidecarMigrationPartOf(stage string, logStep string) string {
+	if stage == sidecarMigrationPartAsk {
+		return sidecarMigrationPartAsk
+	}
+	return logStep
+}
 
 // The migrations, oldest first.
 type SidecarMigrationList struct {
