@@ -182,9 +182,9 @@ type sidecarTeamOwnRolePlanAnswer struct {
 	Plan *sidecar.TeamRolePlanAnswer `json:"plan,omitempty"`
 }
 
-// The members of emails, from the server's member list: those of the first pages that hold them all. A person with no
-// membership yet is a refusal that names them, and so is one on none of the pages read of a list that goes on, who may
-// well be a member.
+// The members of emails, from the server's member list, read on once it holds them all: a later page may hold a second
+// member of one of the emails, and neither is then this device's to choose. A person with no membership yet is a refusal
+// that names them, and so is one on none of the pages read of a list that goes on, who may well be a member.
 func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (map[string]sidecar.Id, *sidecarTeamRefusal) {
 	members := map[string]sidecar.Id{}
 	missing := func() []string {
@@ -219,12 +219,15 @@ func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (m
 			}
 			members[email] = memberId
 		}
-		if len(missing()) == 0 {
-			return members, nil
-		}
 		if !page.More || len(page.Members) == 0 {
+			if len(missing()) == 0 {
+				return members, nil
+			}
 			return nil, sidecarTeamRequestRefusal("the team has no member " + strings.Join(missing(), ", ") + ": invite them first")
 		}
+	}
+	if len(missing()) == 0 {
+		return members, nil
 	}
 	return nil, sidecarTeamRequestRefusal(fmt.Sprintf("the first %d pages of the team's member list, the most a role's change reads, do not hold %s",
 		self.settings.OwnRoleMemberPageCount, strings.Join(missing(), ", ")))
