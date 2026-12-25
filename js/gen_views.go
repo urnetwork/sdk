@@ -29,6 +29,7 @@
 //     list of texts.
 //
 // "before_admission" opens a controller in a browser that is enrolled and not admitted, for what it needs to get there.
+// "after_deletion" opens one only in a browser whose network the server said is deleted, where nothing else opens.
 //
 // Run it with make generate_views, and make check_views to compare.
 
@@ -115,6 +116,8 @@ type pageView struct {
 	Frame map[string]string `json:"frame,omitempty"`
 	// why it can't wait for the admission, "" where it does
 	BeforeAdmission string `json:"before_admission,omitempty"`
+	// why it is for a network that was deleted, "" for any other
+	AfterDeletion string `json:"after_deletion,omitempty"`
 	// the rows of a window whose name does not say them: "inbox_list" to "inboxes"
 	Lists map[string]string `json:"lists,omitempty"`
 }
@@ -154,6 +157,7 @@ type viewController struct {
 	since bool
 	// it opens on the enrollment alone
 	beforeAdmission bool
+	afterDeletion   bool
 }
 
 // The sdk's declarations on the page Worker's leg.
@@ -332,9 +336,9 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		return nil, fmt.Errorf("%s: *sdk.%s has no %s on the leg of %s", name, leg.owner, opener, leg.goPath)
 	}
 	controller := &viewController{opener: opener, Params: []*viewParam{}, Actions: map[string]*viewAction{},
-		Frame: map[string]*viewAction{}, beforeAdmission: view.BeforeAdmission != ""}
-	if leg != pageLeg && (0 < len(view.Frame) || controller.beforeAdmission) {
-		fail("frame and before_admission are the page Worker's")
+		Frame: map[string]*viewAction{}, beforeAdmission: view.BeforeAdmission != "", afterDeletion: view.AfterDeletion != ""}
+	if leg != pageLeg && (0 < len(view.Frame) || controller.beforeAdmission || controller.afterDeletion) {
+		fail("frame, before_admission and after_deletion are the page Worker's")
 	}
 	params, err := paramsOf(open.Type.Params)
 	if err != nil {
@@ -615,6 +619,9 @@ type %sListener func()
 		opens := ""
 		if controller.beforeAdmission {
 			opens = "beforeAdmission: true,\n"
+		}
+		if controller.afterDeletion {
+			opens += "afterDeletion: true,\n"
 		}
 		// one that names what it is of may be asked for nothing
 		declined := ""

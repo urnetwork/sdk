@@ -39,6 +39,8 @@ func (self pageControllerListener) BurnerHomeChanged() { self() }
 
 func (self pageControllerListener) ConnectionsViewChanged() { self() }
 
+func (self pageControllerListener) DeletedNetworkChanged() { self() }
+
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
 func (self pageControllerListener) GitViewChanged() { self() }
@@ -115,9 +117,13 @@ func (self pageControllerListener) ProgramChanged() { self() }
 
 func (self pageControllerListener) ProgramImportChanged() { self() }
 
+func (self pageControllerListener) ProgramNoticesChanged() { self() }
+
 func (self pageControllerListener) ProgramScheduleChanged() { self() }
 
 func (self pageControllerListener) ProgramsChanged() { self() }
+
+func (self pageControllerListener) ProviderKeysViewChanged() { self() }
 
 func (self pageControllerListener) ReviewerChanged() { self() }
 
@@ -959,6 +965,37 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadOlder()
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"deletedNetwork": {
+		params: pageControllerParams{{"kind_id", pageControllerArgText}, {"network_name", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"dismiss": {{"key", pageControllerArgText}},
+			"erase":   {{"key", pageControllerArgText}},
+		},
+		afterDeletion: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenDeletedNetworkViewController(args.text("kind_id"), args.text("network_name"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismiss":
+						controller.Dismiss(args.text("key"))
+					case "erase":
+						controller.Erase(args.text("key"))
 					}
 					return nil, nil
 				},
@@ -3058,6 +3095,31 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"programNotices": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"told": {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProgramNoticesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "told":
+						controller.Told(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"programPlan": {
 		params: pageControllerParams{{"program_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: map[string]pageControllerParams{
@@ -3374,6 +3436,88 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetSearch(args.text("search"))
 					case "stopProgram":
 						controller.StopProgram(args.text("program_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"providerKeys": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"addModel":       {{"id", pageControllerArgText}},
+			"answerChoices":  {{"slug", pageControllerArgText}, {"revision", pageControllerArgText}, {"keep", pageControllerArgBool}},
+			"cancel":         nil,
+			"checkAgain":     {{"slug", pageControllerArgText}},
+			"choose":         {{"slug", pageControllerArgText}},
+			"clearError":     nil,
+			"keepKey":        {{"slug", pageControllerArgText}, {"revision", pageControllerArgText}},
+			"moreModels":     nil,
+			"openKey":        {{"slug", pageControllerArgText}},
+			"proceed":        {{"revision", pageControllerArgText}},
+			"readTerms":      {{"slug", pageControllerArgText}},
+			"refresh":        nil,
+			"remove":         {{"slug", pageControllerArgText}},
+			"setLimit":       {{"amount", pageControllerArgText}},
+			"setModel":       {{"id", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setModelPrice":  {{"id", pageControllerArgText}, {"input", pageControllerArgText}, {"output", pageControllerArgText}},
+			"setModelQuery":  {{"query", pageControllerArgText}},
+			"setModelWindow": {{"id", pageControllerArgText}, {"token_count", pageControllerArgInteger}},
+			"setNoLimit":     nil,
+			"tryAgain":       nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProviderKeysViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addModel":
+						controller.AddModel(args.text("id"))
+					case "answerChoices":
+						controller.AnswerChoices(args.text("slug"), args.text("revision"), args.bool("keep"))
+					case "cancel":
+						controller.Cancel()
+					case "checkAgain":
+						controller.CheckAgain(args.text("slug"))
+					case "choose":
+						controller.Choose(args.text("slug"))
+					case "clearError":
+						controller.ClearError()
+					case "keepKey":
+						controller.KeepKey(args.text("slug"), args.text("revision"))
+					case "moreModels":
+						controller.MoreModels()
+					case "openKey":
+						controller.OpenKey(args.text("slug"))
+					case "proceed":
+						controller.Proceed(args.text("revision"))
+					case "readTerms":
+						controller.ReadTerms(args.text("slug"))
+					case "refresh":
+						controller.Refresh()
+					case "remove":
+						controller.Remove(args.text("slug"))
+					case "setLimit":
+						controller.SetLimit(args.text("amount"))
+					case "setModel":
+						controller.SetModel(args.text("id"), args.bool("on"))
+					case "setModelPrice":
+						controller.SetModelPrice(args.text("id"), args.text("input"), args.text("output"))
+					case "setModelQuery":
+						controller.SetModelQuery(args.text("query"))
+					case "setModelWindow":
+						controller.SetModelWindow(args.text("id"), args.integer("token_count"))
+					case "setNoLimit":
+						controller.SetNoLimit()
+					case "tryAgain":
+						controller.TryAgain()
 					}
 					return nil, nil
 				},
