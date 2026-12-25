@@ -2116,6 +2116,7 @@ inline constexpr const char* SidecarComputeErrorNone = "";
 inline constexpr const char* SidecarComputeErrorOfferChanged = "offer_changed";
 inline constexpr const char* SidecarComputeErrorOffline = "offline";
 inline constexpr const char* SidecarComputeErrorOtherStore = "other_store";
+inline constexpr const char* SidecarComputeErrorOwnStorage = "own_storage";
 inline constexpr const char* SidecarComputeErrorPaidNotAccepted = "paid_not_accepted";
 inline constexpr const char* SidecarComputeErrorPaidOtherNetwork = "paid_other_network";
 inline constexpr const char* SidecarComputeErrorSalesClosed = "sales_closed";
@@ -2190,6 +2191,7 @@ inline constexpr const char* SidecarComputeReasonNoPrice = "no_price";
 inline constexpr const char* SidecarComputeReasonNoSellers = "no_sellers";
 inline constexpr const char* SidecarComputeReasonNone = "";
 inline constexpr const char* SidecarComputeReasonNotSoldHere = "not_sold_here";
+inline constexpr const char* SidecarComputeReasonOwnStorage = "own_storage";
 inline constexpr const char* SidecarComputeReasonSalesClosed = "sales_closed";
 inline constexpr const char* SidecarComputeReasonSent = "sent";
 inline constexpr const char* SidecarComputeReasonSmallerPlan = "smaller_plan";
@@ -4008,6 +4010,7 @@ inline constexpr const char* SidecarTeamAccountMember = "member";
 inline constexpr const char* SidecarTeamAccountPersonal = "personal";
 inline constexpr const char* SidecarTeamAccountStanding = "standing";
 inline constexpr const char* SidecarTeamAccountUnknown = "unknown";
+inline constexpr const char* SidecarTeamActMove = "move_storage";
 inline constexpr const char* SidecarTeamActSeats = "buy_seats";
 inline constexpr const char* SidecarTeamApprovedColleague = "colleague";
 inline constexpr const char* SidecarTeamApprovedInvited = "invited";
@@ -4126,6 +4129,7 @@ inline constexpr const char* SidecarTeamErrorUpgrade = "upgrade";
 inline constexpr const char* SidecarTeamErrorWrongNetwork = "wrong_network";
 inline constexpr const char* SidecarTeamFieldEmpty = "empty";
 inline constexpr const char* SidecarTeamFieldInvalid = "invalid";
+inline constexpr const char* SidecarTeamHandoffOpenMove = "open_move";
 inline constexpr const char* SidecarTeamJoinNoAddress = "no_address";
 inline constexpr const char* SidecarTeamManagesAccessRules = "access_rules";
 inline constexpr const char* SidecarTeamManagesAuditLog = "audit_log";
@@ -130582,6 +130586,7 @@ int64_t purchaseReportBackoffMillis(int64_t attempt);
 std::string purchaseReportErrorCode(const std::optional<VerifyStorePurchaseResult>& result);
 std::string purchaseReportStoreId(const std::optional<VerifyStorePurchaseResult>& result, const std::string& reported_id);
 bool quitLosesEnclave();
+bool quitStopsMail();
 std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 std::optional<RedeemedBalanceCodeList> redeemedBalanceCodesOf(const std::optional<GetNetworkRedeemedBalanceCodesResult>& list_result);
 std::optional<StringList> reengageReasons();
@@ -133253,6 +133258,10 @@ URNETWORK_SDK_INLINE std::string purchaseReportStoreId(const std::optional<Verif
 }
 URNETWORK_SDK_INLINE bool quitLosesEnclave() {
 	bool r = urnet_quit_loses_enclave();
+	return r;
+}
+URNETWORK_SDK_INLINE bool quitStopsMail() {
+	bool r = urnet_quit_stops_mail();
 	return r;
 }
 URNETWORK_SDK_INLINE std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {

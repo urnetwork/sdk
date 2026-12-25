@@ -82,7 +82,11 @@ const (
 	// an identity provider keeps the group, and a role of the Team's is made of it
 	SidecarTeamRuleProblemDirectory = "directory_group"
 	SidecarTeamRuleProblemRole      = "role_names_group"
-	SidecarTeamRuleProblemOther     = "other"
+	// of an own role: no role can have the name or another has it, and it still gives
+	// rights, which are taken first
+	SidecarTeamRuleProblemName       = "name"
+	SidecarTeamRuleProblemRoleRights = "role_has_rights"
+	SidecarTeamRuleProblemOther      = "other"
 )
 
 // Something that the policy doesn't take.

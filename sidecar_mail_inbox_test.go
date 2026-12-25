@@ -18,15 +18,17 @@ import (
 // raises.
 type testMailReadBackend struct {
 	*testMailBackend
-	readLock   sync.Mutex
-	page       *sidecar.MailInboxPage
-	message    *sidecar.MailInboxRead
-	counts     *sidecar.MailInboxUnread
-	statusOf   *sidecarMailStatus
-	readErr    error
-	flagErr    error
-	requests   []*sidecarMailListRequest
-	reads      []sidecar.MailMessageRef
+	readLock sync.Mutex
+	page     *sidecar.MailInboxPage
+	message  *sidecar.MailInboxRead
+	counts   *sidecar.MailInboxUnread
+	statusOf *sidecarMailStatus
+	readErr  error
+	flagErr  error
+	requests []*sidecarMailListRequest
+	reads    []sidecar.MailMessageRef
+	// each head read, and whether as withheld
+	heads      []bool
 	flagRefs   [][]sidecar.MailMessageRef
 	flagged    []*sidecar.MailInboxFlags
 	unreadRead int
@@ -94,6 +96,16 @@ func (self *testMailReadBackend) readMessage(ctx context.Context, ref sidecar.Ma
 	defer self.readLock.Unlock()
 	self.reads = append(self.reads, ref)
 	return self.message, self.readErr
+}
+
+func (self *testMailReadBackend) readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error) {
+	self.readLock.Lock()
+	defer self.readLock.Unlock()
+	self.heads = append(self.heads, withholdSignIn)
+	if self.readErr != nil || self.message == nil {
+		return nil, self.readErr
+	}
+	return &self.message.MailInboxMessage, nil
 }
 
 func (self *testMailReadBackend) unread(ctx context.Context) (*sidecar.MailInboxUnread, error) {

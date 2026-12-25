@@ -6638,6 +6638,7 @@ export interface SidecarThreadToolView {
   can_read_output: boolean;
   diff: SidecarThreadDiff | null;
   search: SidecarThreadSearch | null;
+  mail: SidecarThreadMail | null;
   job_id: string;
   job_reason: string;
   job_error: string;
@@ -6660,6 +6661,12 @@ export interface SidecarThreadDiffLine {
   added: boolean;
   removed: boolean;
   text: string;
+}
+
+export interface SidecarThreadMail {
+  address: string;
+  sender: string;
+  subject: string;
 }
 
 export interface SidecarThreadSearch {

@@ -9874,6 +9874,8 @@ def bind(lib):
     lib.urnet_purchase_report_store_id.restype = c_void_p
     lib.urnet_quit_loses_enclave.argtypes = []
     lib.urnet_quit_loses_enclave.restype = c_bool
+    lib.urnet_quit_stops_mail.argtypes = []
+    lib.urnet_quit_stops_mail.restype = c_bool
     lib.urnet_record_tunnel_recovery_stage.argtypes = [c_char_p, c_char_p, c_bool, c_bool, c_bool, c_int64, c_int64]
     lib.urnet_record_tunnel_recovery_stage.restype = c_void_p
     lib.urnet_redeemed_balance_codes_of.argtypes = [c_char_p]

@@ -4720,6 +4720,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_purchase_report_error_code(String a0);
     Pointer urnet_purchase_report_store_id(String a0, String a1);
     byte urnet_quit_loses_enclave();
+    byte urnet_quit_stops_mail();
     Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
     Pointer urnet_redeemed_balance_codes_of(String a0);
     Pointer urnet_reengage_reasons();
@@ -9538,6 +9539,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_purchase_report_error_code(String a0) { return part15.urnet_purchase_report_error_code(a0); }
   public Pointer urnet_purchase_report_store_id(String a0, String a1) { return part15.urnet_purchase_report_store_id(a0, a1); }
   public byte urnet_quit_loses_enclave() { return part15.urnet_quit_loses_enclave(); }
+  public byte urnet_quit_stops_mail() { return part15.urnet_quit_stops_mail(); }
   public Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6) { return part15.urnet_record_tunnel_recovery_stage(a0, a1, a2, a3, a4, a5, a6); }
   public Pointer urnet_redeemed_balance_codes_of(String a0) { return part15.urnet_redeemed_balance_codes_of(a0); }
   public Pointer urnet_reengage_reasons() { return part15.urnet_reengage_reasons(); }

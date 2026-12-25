@@ -190,7 +190,9 @@ type SidecarThreadRow struct {
 	node  sidecarThreadNodeRef
 	// a tool call's result, whose text ReadOutput reads
 	output sidecarThreadNodeRef
-	text   sidecarText
+	// the message a mail_read read
+	mail sidecarThreadMailRef
+	text sidecarText
 }
 
 func (self *SidecarThreadRow) rowKey() string {
@@ -280,6 +282,10 @@ type SidecarThreadToolView struct {
 	Diff *SidecarThreadDiff `json:"diff"`
 	// what a web search found; nil for none
 	Search *SidecarThreadSearch `json:"search"`
+	// the message that mail_read read; nil for another call, one that failed, and
+	// one whose message can't be shown. With it the app leaves Summary out, which
+	// is the message's id
+	Mail *SidecarThreadMail `json:"mail"`
 	// a job in the background: why it runs there, how it ended or what failed,
 	// and how long it waited
 	JobId        string `json:"job_id"`
@@ -322,6 +328,17 @@ func NewSidecarThreadDiffLineList() *SidecarThreadDiffLineList {
 	return &SidecarThreadDiffLineList{
 		exportedList: *newExportedList[*SidecarThreadDiffLine](),
 	}
+}
+
+// A message that an agent read, as the mail tool gave it and never as the agent
+// tells of it (sidecar_session_thread_mail.go).
+type SidecarThreadMail struct {
+	// the address it came to, "dana@acme.ur.io": the app writes ur://mail/ before it
+	Address string `json:"address"`
+	// the sender's name, or their address where the message gives none
+	Sender string `json:"sender"`
+	// "" for none
+	Subject string `json:"subject"`
 }
 
 // What a web search was asked and found (T12). It is never kept, so a thread

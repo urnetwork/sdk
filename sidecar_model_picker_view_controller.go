@@ -108,6 +108,8 @@ type sidecarModelList struct {
 	search []sidecar.InferModelsSearchEntry
 	// where its tags come from
 	sources []*SidecarModelTagSource
+	// nil for a person who has a model
+	noModel *SidecarNoModel
 }
 
 // The row a pick waits for the person's yes to.
@@ -286,22 +288,22 @@ func (self *SidecarModelPickerViewController) readList(task string, asked bool) 
 			return nil, err
 		}
 		picker := scope.picker(listing.Picker)
-		return &sidecarModelList{picker: picker, search: listing.Search, sources: sidecarModelSourcesOf(picker)}, nil
+		return &sidecarModelList{picker: picker, search: listing.Search, sources: sidecarModelSourcesOf(picker), noModel: sidecarNoModelOf(listing)}, nil
 	}, func(read *sidecarModelList, err error) {
 		if err != nil {
 			set(func(list *sidecarModelList) {
 				if list.read.fail(err, reads.answeredAt) {
-					list.picker, list.search, list.sources = nil, nil, nil
+					list.picker, list.search, list.sources, list.noModel = nil, nil, nil, nil
 				}
 			})
 		} else {
 			reads.answeredAt = time.Now()
 			held := self.current().lists[task]
-			same := held != nil && reflect.DeepEqual(held.picker, read.picker) && reflect.DeepEqual(held.search, read.search)
+			same := held != nil && reflect.DeepEqual(held.picker, read.picker) && reflect.DeepEqual(held.search, read.search) && reflect.DeepEqual(held.noModel, read.noModel)
 			set(func(list *sidecarModelList) {
 				list.read.answer(len(read.picker.Rows) == 0)
 				if !same {
-					list.picker, list.search, list.sources = read.picker, read.search, read.sources
+					list.picker, list.search, list.sources, list.noModel = read.picker, read.search, read.sources, read.noModel
 					list.read.updatedAtMillis = reads.answeredAt.UnixMilli()
 				}
 			})

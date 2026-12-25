@@ -2079,6 +2079,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_COMPUTE_ERROR_OFFER_CHANGED "offer_changed"
 #define URNET_SIDECAR_COMPUTE_ERROR_OFFLINE "offline"
 #define URNET_SIDECAR_COMPUTE_ERROR_OTHER_STORE "other_store"
+#define URNET_SIDECAR_COMPUTE_ERROR_OWN_STORAGE "own_storage"
 #define URNET_SIDECAR_COMPUTE_ERROR_PAID_NOT_ACCEPTED "paid_not_accepted"
 #define URNET_SIDECAR_COMPUTE_ERROR_PAID_OTHER_NETWORK "paid_other_network"
 #define URNET_SIDECAR_COMPUTE_ERROR_SALES_CLOSED "sales_closed"
@@ -2153,6 +2154,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_COMPUTE_REASON_NO_PLAN "no_plan"
 #define URNET_SIDECAR_COMPUTE_REASON_NO_PRICE "no_price"
 #define URNET_SIDECAR_COMPUTE_REASON_NO_SELLERS "no_sellers"
+#define URNET_SIDECAR_COMPUTE_REASON_OWN_STORAGE "own_storage"
 #define URNET_SIDECAR_COMPUTE_REASON_SALES_CLOSED "sales_closed"
 #define URNET_SIDECAR_COMPUTE_REASON_SENT "sent"
 #define URNET_SIDECAR_COMPUTE_REASON_SMALLER_PLAN "smaller_plan"
@@ -3971,6 +3973,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_ACCOUNT_PERSONAL "personal"
 #define URNET_SIDECAR_TEAM_ACCOUNT_STANDING "standing"
 #define URNET_SIDECAR_TEAM_ACCOUNT_UNKNOWN "unknown"
+#define URNET_SIDECAR_TEAM_ACT_MOVE "move_storage"
 #define URNET_SIDECAR_TEAM_ACT_SEATS "buy_seats"
 #define URNET_SIDECAR_TEAM_APPROVED_COLLEAGUE "colleague"
 #define URNET_SIDECAR_TEAM_APPROVED_INVITED "invited"
@@ -4089,6 +4092,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_ERROR_WRONG_NETWORK "wrong_network"
 #define URNET_SIDECAR_TEAM_FIELD_EMPTY "empty"
 #define URNET_SIDECAR_TEAM_FIELD_INVALID "invalid"
+#define URNET_SIDECAR_TEAM_HANDOFF_OPEN_MOVE "open_move"
 #define URNET_SIDECAR_TEAM_JOIN_NO_ADDRESS "no_address"
 #define URNET_SIDECAR_TEAM_MANAGES_ACCESS_RULES "access_rules"
 #define URNET_SIDECAR_TEAM_MANAGES_AUDIT_LOG "audit_log"
@@ -11214,6 +11218,7 @@ int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
 char* urnet_purchase_report_store_id(const char* result_json, const char* reported_id);
 bool urnet_quit_loses_enclave(void);
+bool urnet_quit_stops_mail(void);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 char* urnet_redeemed_balance_codes_of(const char* list_result_json);
 char* urnet_reengage_reasons(void);

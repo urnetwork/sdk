@@ -41,6 +41,9 @@ const (
 	SidecarStorageNoticeRefused = "refused"
 	// it may have been done: what is shown once read again says
 	SidecarStorageNoticeCheck = "check"
+	// nothing was done: it asks for the person's unlock, and no window of this computer
+	// can ask for its password (as SidecarSetUpErrorNoUnlock)
+	SidecarStorageNoticeNoUnlock = "no_unlock"
 )
 
 // How an export goes (SidecarStorageExport.StateId).
@@ -357,6 +360,8 @@ func (self *SidecarStorageViewController) act(actId string, act func(ctx context
 // What to say of an act by its answer: nothing of one that was done.
 func sidecarStorageNoticeOf(result *SidecarResult, err error) (noticeId string, text string) {
 	switch {
+	case err == nil && result != nil && result.Code == SidecarStorageNoticeNoUnlock:
+		return SidecarStorageNoticeNoUnlock, ""
 	case err != nil || result == nil || result.Code == SidecarCodeUnavailable:
 		return SidecarStorageNoticeCheck, ""
 	case result.Ok:

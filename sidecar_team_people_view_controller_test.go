@@ -35,6 +35,13 @@ type testTeamPeopleSource struct {
 	removed   []string
 	outcome   *sidecarTeamRemovalOutcome
 	removeErr error
+
+	// a change of a role (sidecar_team_role_change_test.go)
+	rolePlanOf  func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error)
+	roleSigned  []string
+	roleDid     *sidecarTeamSigned
+	roleErr     error
+	singleOwner bool
 }
 
 func testTeamPersonId(i int) string {
@@ -56,6 +63,10 @@ func newTestTeamPeopleSource(personCount int) *testTeamPeopleSource {
 		gone:    map[int]bool{},
 		plan:    &sidecarTeamRemovalPlan{planId: "shown", role: SidecarTeamRoleMember, signatureCount: 1, deviceIds: []string{"a", "b"}, repoIds: []string{"c"}},
 		outcome: &sidecarTeamRemovalOutcome{signature: SidecarTeamSignatureDone, endedDeviceCount: 2, endedKeyCount: 1},
+		rolePlanOf: func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
+			return &sidecarTeamRolePlan{digest: asked.memberId + " " + asked.address + " " + asked.role, from: SidecarTeamRoleMember, signaturesNeeded: 1}, nil
+		},
+		roleDid: &sidecarTeamSigned{signature: SidecarTeamSignatureDone},
 	}
 }
 
