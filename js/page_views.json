@@ -844,8 +844,8 @@
   "teamRules": {
     "unversioned": [
       "addRule", "addRulePart", "cancelSign", "check", "closeChange", "closeRule", "confirmChange", "confirmSign", "discardDraft", "dropDeparted",
-      "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openOwnSessions", "openSign",
-      "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
+      "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openComputerUnlock",
+      "openOwnSessions", "openSign", "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
       "setPort", "setProtocol", "setQuery", "setRole", "setRuleApproverCount", "setRuleChoices", "setRuleExpires", "setRuleMaxDuration", "setRuleName",
       "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
     ]
