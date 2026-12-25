@@ -3001,6 +3001,7 @@ inline constexpr const char* SidecarMailSecretsInApp = "in_app";
 inline constexpr const char* SidecarMailSendLineMaybeLarge = "maybe_large";
 inline constexpr const char* SidecarMailSendLineSlow = "slow";
 inline constexpr const char* SidecarMailSendLineTooLarge = "too_large";
+inline constexpr const char* SidecarMailSendLineUpload = "upload";
 inline constexpr const char* SidecarMailSizeByte = "byte";
 inline constexpr const char* SidecarMailSizeGigabyte = "gigabyte";
 inline constexpr const char* SidecarMailSizeKilobyte = "kilobyte";
@@ -9201,6 +9202,7 @@ struct FileEditorView {
 	bool can_save{};
 	bool can_discard{};
 	bool can_export{};
+	bool can_build_go_app{};
 	bool can_search{};
 	bool can_advance{};
 };
@@ -11881,6 +11883,7 @@ struct SidecarBotRunModel {
 	std::string name{};
 	std::string short_name{};
 	std::string seen{};
+	std::string tier_id{};
 	std::string hold_reason{};
 	std::string local_model{};
 	bool stop_charged{};
@@ -13799,36 +13802,36 @@ struct SidecarHistory {
 };
 
 struct SidecarHumanInputField {
-	std::string Label{};
-	std::string Kind{};
-	bool Saved{};
-	bool CanUseForRun{};
-	bool CanSave{};
+	std::string label{};
+	std::string kind{};
+	bool saved{};
+	bool can_use_for_run{};
+	bool can_save{};
 };
 
 struct SidecarHumanInputSnapshot {
-	int64_t Version{};
-	std::string RequestId{};
-	int64_t RequestVersion{};
-	int64_t PendingCount{};
-	std::string Answer{};
-	bool CanSubmit{};
-	std::string Agent{};
-	std::string Task{};
-	std::string Tool{};
-	std::string Call{};
-	int64_t CallCharCount{};
-	int64_t HiddenCount{};
-	bool Tainted{};
-	std::string Destination{};
-	std::string DestinationFlag{};
-	std::string Provider{};
-	std::string Label{};
-	std::string Egress{};
-	int64_t NotAfterMs{};
-	std::optional<SidecarHumanInputFieldList> Fields;
-	std::string EndedReason{};
-	std::string EndedPresenceId{};
+	int64_t version{};
+	std::string request_id{};
+	int64_t request_version{};
+	int64_t pending_count{};
+	std::string answer{};
+	bool can_submit{};
+	std::string agent{};
+	std::string task{};
+	std::string tool{};
+	std::string call{};
+	int64_t call_char_count{};
+	int64_t hidden_count{};
+	bool tainted{};
+	std::string destination{};
+	std::string destination_flag{};
+	std::string provider{};
+	std::string label{};
+	std::string egress{};
+	int64_t not_after_ms{};
+	std::optional<SidecarHumanInputFieldList> fields;
+	std::string ended_reason{};
+	std::string ended_presence_id{};
 };
 
 struct SidecarIndexer {
@@ -17570,6 +17573,7 @@ struct SidecarSendDomain {
 	std::optional<int64_t> cap_byte_count;
 	std::optional<std::string> prediction;
 	std::optional<int64_t> expected_delay_millis;
+	std::optional<int64_t> upload_byte_count;
 	std::optional<std::string> outcome;
 	std::optional<int64_t> retry_after_millis;
 	std::optional<int64_t> retry_at_millis;
@@ -33981,6 +33985,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const FileEditorView& v) {
 	j["can_save"] = v.can_save;
 	j["can_discard"] = v.can_discard;
 	j["can_export"] = v.can_export;
+	j["can_build_go_app"] = v.can_build_go_app;
 	j["can_search"] = v.can_search;
 	j["can_advance"] = v.can_advance;
 }
@@ -34081,6 +34086,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, FileEditorView& v) 
 	}
 	if (auto it = j.find("can_export"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_export);
+	}
+	if (auto it = j.find("can_build_go_app"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_build_go_app);
 	}
 	if (auto it = j.find("can_search"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_search);
@@ -46498,6 +46506,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarBotRunModel& v
 	j["name"] = v.name;
 	j["short_name"] = v.short_name;
 	j["seen"] = v.seen;
+	j["tier_id"] = v.tier_id;
 	j["hold_reason"] = v.hold_reason;
 	j["local_model"] = v.local_model;
 	j["stop_charged"] = v.stop_charged;
@@ -46514,6 +46523,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarBotRunModel&
 	}
 	if (auto it = j.find("seen"); it != j.end() && !it->is_null()) {
 		it->get_to(v.seen);
+	}
+	if (auto it = j.find("tier_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.tier_id);
 	}
 	if (auto it = j.find("hold_reason"); it != j.end() && !it->is_null()) {
 		it->get_to(v.hold_reason);
@@ -55307,131 +55319,131 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarHistory& v) 
 
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarHumanInputField& v) {
 	j = nlohmann::json::object();
-	j["Label"] = v.Label;
-	j["Kind"] = v.Kind;
-	j["Saved"] = v.Saved;
-	j["CanUseForRun"] = v.CanUseForRun;
-	j["CanSave"] = v.CanSave;
+	j["label"] = v.label;
+	j["kind"] = v.kind;
+	j["saved"] = v.saved;
+	j["can_use_for_run"] = v.can_use_for_run;
+	j["can_save"] = v.can_save;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarHumanInputField& v) {
 	if (!j.is_object()) {
 		return;
 	}
-	if (auto it = j.find("Label"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Label);
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
 	}
-	if (auto it = j.find("Kind"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Kind);
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
 	}
-	if (auto it = j.find("Saved"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Saved);
+	if (auto it = j.find("saved"); it != j.end() && !it->is_null()) {
+		it->get_to(v.saved);
 	}
-	if (auto it = j.find("CanUseForRun"); it != j.end() && !it->is_null()) {
-		it->get_to(v.CanUseForRun);
+	if (auto it = j.find("can_use_for_run"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_use_for_run);
 	}
-	if (auto it = j.find("CanSave"); it != j.end() && !it->is_null()) {
-		it->get_to(v.CanSave);
+	if (auto it = j.find("can_save"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_save);
 	}
 }
 
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarHumanInputSnapshot& v) {
 	j = nlohmann::json::object();
-	j["Version"] = v.Version;
-	j["RequestId"] = v.RequestId;
-	j["RequestVersion"] = v.RequestVersion;
-	j["PendingCount"] = v.PendingCount;
-	j["Answer"] = v.Answer;
-	j["CanSubmit"] = v.CanSubmit;
-	j["Agent"] = v.Agent;
-	j["Task"] = v.Task;
-	j["Tool"] = v.Tool;
-	j["Call"] = v.Call;
-	j["CallCharCount"] = v.CallCharCount;
-	j["HiddenCount"] = v.HiddenCount;
-	j["Tainted"] = v.Tainted;
-	j["Destination"] = v.Destination;
-	j["DestinationFlag"] = v.DestinationFlag;
-	j["Provider"] = v.Provider;
-	j["Label"] = v.Label;
-	j["Egress"] = v.Egress;
-	j["NotAfterMs"] = v.NotAfterMs;
-	if (v.Fields) {
-		j["Fields"] = *v.Fields;
+	j["version"] = v.version;
+	j["request_id"] = v.request_id;
+	j["request_version"] = v.request_version;
+	j["pending_count"] = v.pending_count;
+	j["answer"] = v.answer;
+	j["can_submit"] = v.can_submit;
+	j["agent"] = v.agent;
+	j["task"] = v.task;
+	j["tool"] = v.tool;
+	j["call"] = v.call;
+	j["call_char_count"] = v.call_char_count;
+	j["hidden_count"] = v.hidden_count;
+	j["tainted"] = v.tainted;
+	j["destination"] = v.destination;
+	j["destination_flag"] = v.destination_flag;
+	j["provider"] = v.provider;
+	j["label"] = v.label;
+	j["egress"] = v.egress;
+	j["not_after_ms"] = v.not_after_ms;
+	if (v.fields) {
+		j["fields"] = *v.fields;
 	}
-	j["EndedReason"] = v.EndedReason;
-	j["EndedPresenceId"] = v.EndedPresenceId;
+	j["ended_reason"] = v.ended_reason;
+	j["ended_presence_id"] = v.ended_presence_id;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarHumanInputSnapshot& v) {
 	if (!j.is_object()) {
 		return;
 	}
-	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Version);
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
 	}
-	if (auto it = j.find("RequestId"); it != j.end() && !it->is_null()) {
-		it->get_to(v.RequestId);
+	if (auto it = j.find("request_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.request_id);
 	}
-	if (auto it = j.find("RequestVersion"); it != j.end() && !it->is_null()) {
-		it->get_to(v.RequestVersion);
+	if (auto it = j.find("request_version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.request_version);
 	}
-	if (auto it = j.find("PendingCount"); it != j.end() && !it->is_null()) {
-		it->get_to(v.PendingCount);
+	if (auto it = j.find("pending_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.pending_count);
 	}
-	if (auto it = j.find("Answer"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Answer);
+	if (auto it = j.find("answer"); it != j.end() && !it->is_null()) {
+		it->get_to(v.answer);
 	}
-	if (auto it = j.find("CanSubmit"); it != j.end() && !it->is_null()) {
-		it->get_to(v.CanSubmit);
+	if (auto it = j.find("can_submit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_submit);
 	}
-	if (auto it = j.find("Agent"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Agent);
+	if (auto it = j.find("agent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.agent);
 	}
-	if (auto it = j.find("Task"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Task);
+	if (auto it = j.find("task"); it != j.end() && !it->is_null()) {
+		it->get_to(v.task);
 	}
-	if (auto it = j.find("Tool"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Tool);
+	if (auto it = j.find("tool"); it != j.end() && !it->is_null()) {
+		it->get_to(v.tool);
 	}
-	if (auto it = j.find("Call"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Call);
+	if (auto it = j.find("call"); it != j.end() && !it->is_null()) {
+		it->get_to(v.call);
 	}
-	if (auto it = j.find("CallCharCount"); it != j.end() && !it->is_null()) {
-		it->get_to(v.CallCharCount);
+	if (auto it = j.find("call_char_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.call_char_count);
 	}
-	if (auto it = j.find("HiddenCount"); it != j.end() && !it->is_null()) {
-		it->get_to(v.HiddenCount);
+	if (auto it = j.find("hidden_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.hidden_count);
 	}
-	if (auto it = j.find("Tainted"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Tainted);
+	if (auto it = j.find("tainted"); it != j.end() && !it->is_null()) {
+		it->get_to(v.tainted);
 	}
-	if (auto it = j.find("Destination"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Destination);
+	if (auto it = j.find("destination"); it != j.end() && !it->is_null()) {
+		it->get_to(v.destination);
 	}
-	if (auto it = j.find("DestinationFlag"); it != j.end() && !it->is_null()) {
-		it->get_to(v.DestinationFlag);
+	if (auto it = j.find("destination_flag"); it != j.end() && !it->is_null()) {
+		it->get_to(v.destination_flag);
 	}
-	if (auto it = j.find("Provider"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Provider);
+	if (auto it = j.find("provider"); it != j.end() && !it->is_null()) {
+		it->get_to(v.provider);
 	}
-	if (auto it = j.find("Label"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Label);
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
 	}
-	if (auto it = j.find("Egress"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Egress);
+	if (auto it = j.find("egress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.egress);
 	}
-	if (auto it = j.find("NotAfterMs"); it != j.end() && !it->is_null()) {
-		it->get_to(v.NotAfterMs);
+	if (auto it = j.find("not_after_ms"); it != j.end() && !it->is_null()) {
+		it->get_to(v.not_after_ms);
 	}
-	if (auto it = j.find("Fields"); it != j.end() && !it->is_null()) {
+	if (auto it = j.find("fields"); it != j.end() && !it->is_null()) {
 		SidecarHumanInputFieldList tmp{};
 		it->get_to(tmp);
-		v.Fields = std::move(tmp);
+		v.fields = std::move(tmp);
 	}
-	if (auto it = j.find("EndedReason"); it != j.end() && !it->is_null()) {
-		it->get_to(v.EndedReason);
+	if (auto it = j.find("ended_reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ended_reason);
 	}
-	if (auto it = j.find("EndedPresenceId"); it != j.end() && !it->is_null()) {
-		it->get_to(v.EndedPresenceId);
+	if (auto it = j.find("ended_presence_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ended_presence_id);
 	}
 }
 
@@ -72196,6 +72208,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarSendDomain& v)
 	if (v.expected_delay_millis) {
 		j["expected_delay_millis"] = *v.expected_delay_millis;
 	}
+	if (v.upload_byte_count) {
+		j["upload_byte_count"] = *v.upload_byte_count;
+	}
 	if (v.outcome) {
 		j["outcome"] = *v.outcome;
 	}
@@ -72250,6 +72265,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarSendDomain& 
 		int64_t tmp{};
 		it->get_to(tmp);
 		v.expected_delay_millis = std::move(tmp);
+	}
+	if (auto it = j.find("upload_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.upload_byte_count = std::move(tmp);
 	}
 	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
