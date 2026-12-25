@@ -518,6 +518,27 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 	if notes := testApprovalNoteLines(admitted.detail.Meanings); admitted.row.DeviceName != "dana laptop" || admitted.row.AtMillis != 7 || len(notes) != 1 || !strings.HasPrefix(notes[0], SidecarApprovalNoteDoesAdmitDevice+"|") {
 		t.Errorf("a waiting device: %+v, %q", admitted.row, notes)
 	}
+	// a recovery says what becomes of it and who can stop it, also where this device can't
+	for _, each := range []struct {
+		stopBy    string
+		alone     bool
+		decisions []string
+		noteId    string
+	}{
+		{stopBy: "owner", alone: true, decisions: []string{SidecarDecisionApprove}, noteId: SidecarApprovalNoteDoesRecoverOwner},
+		{stopBy: "owner", alone: true, decisions: []string{SidecarDecisionApprove, SidecarDecisionDeny}, noteId: SidecarApprovalNoteDoesRecoverOwner},
+		{stopBy: "admin", decisions: []string{SidecarDecisionApprove}, noteId: SidecarApprovalNoteDoesRecoverSigned},
+		// an older core
+		{decisions: []string{SidecarDecisionApprove, SidecarDecisionDeny}},
+	} {
+		recovery := &SidecarApprovalItem{ApprovalId: newId([16]byte(sidecar.NewId())), Kind: SidecarApprovalKindRecoveryWindow, SidecarId: newId([16]byte(waiting)),
+			StopBy: each.stopBy, Alone: each.alone, Decisions: newSidecarDecisionList(each.decisions)}
+		card := sidecarApprovalCardOf(recovery, nil)
+		notes := testApprovalNoteLines(card.detail.Meanings)
+		if len(notes) != min(1, len(each.noteId)) || len(notes) == 1 && !strings.HasPrefix(notes[0], each.noteId+"|") || card.detail.CanDeny != slices.Contains(each.decisions, SidecarDecisionDeny) {
+			t.Errorf("a recovery that %q stops: %q, deny %t", each.stopBy, notes, card.detail.CanDeny)
+		}
+	}
 	calendar := testApprovalRequest("change it")
 	calendar.Calendar = &SidecarCalendarApprovalCards{Events: NewSidecarCalendarApprovalCardList()}
 	calendar.Calendar.Events.Add(&SidecarCalendarApprovalCard{Title: "Dinner"})

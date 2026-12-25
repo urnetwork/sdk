@@ -210,6 +210,10 @@ type SidecarTeamAccessChange struct {
 	EndsMillis int64 `json:"ends_millis"`
 	// signed with a recovery key, so it waits for its time however many sign
 	RecoveryWait bool `json:"recovery_wait"`
+	// with RecoveryWait: an Owner's recovery, which takes no other signature, and which
+	// only an Owner or another device of that person can stop. False: an Owner or an
+	// admin can
+	RecoveryOwner bool `json:"recovery_owner"`
 	// why the person can't sign it here, "" where they can
 	ReasonId string `json:"reason_id"`
 	// the person's signature is the last one it takes
@@ -618,7 +622,11 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 	change := &SidecarTeamAccessChange{
 		Key: proposal.id, ChangeId: proposal.change, RoleId: proposal.role, Tags: sidecarTeamAccessTexts(proposal.tags), Compromised: proposal.compromised,
 		Roles: &SidecarTeamAccessRoleChangeList{}, Signers: &SidecarTeamAccessSubjectList{}, SignedCount: proposal.counted, NeededCount: proposal.needed,
-		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window, ReasonId: proposal.notSignable(signs), Completes: proposal.completes, NeedsOwner: proposal.needsOwner,
+		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window, RecoveryOwner: proposal.window && proposal.alone && proposal.stopBy == "owner", ReasonId: proposal.notSignable(signs), Completes: proposal.completes, NeedsOwner: proposal.needsOwner,
+	}
+	if change.RecoveryOwner {
+		// the code alone is enough
+		change.NeededCount = change.SignedCount
 	}
 	if proposal.memberId != "" || proposal.deviceId != "" {
 		change.Subject = self.signedFor(proposal.memberId, proposal.deviceId)

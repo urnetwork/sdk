@@ -161,8 +161,11 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	if len(item.ProposalId) != 0 {
 		detail.addField(SidecarApprovalFieldProposal, hex.EncodeToString(item.ProposalId))
 	}
-	if item.Kind == SidecarApprovalKindAdmission {
+	switch item.Kind {
+	case SidecarApprovalKindAdmission:
 		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalAdmissionMeaning()}, nil)
+	case SidecarApprovalKindRecoveryWindow:
+		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalRecoveryMeaning(item.StopBy, item.Alone)}, nil)
 	}
 	switch item.Kind {
 	case SidecarApprovalKindAdmission, SidecarApprovalKindAdmissionAlarm:
