@@ -588,11 +588,11 @@ func TestSidecarBotRunAnAttachedSessionIsNoModel(t *testing.T) {
 			models := testBotRunModels()
 			models.picks = map[string]string{"chat": "harness/claude/opus"}
 			models.entries[2].ready = false
-			models.teeOnly = true
+			models.tierOff = true
 			source.modelList = models
 		})
 		screen.ChooseLocalModel("qwen-4b")
-		if snapshot = screen.asked("models"); snapshot.Model.HoldReason != SidecarBotHoldTeeOnly || snapshot.Model.LocalModel != "" {
+		if snapshot = screen.asked("models"); snapshot.Model.HoldReason != SidecarBotHoldTierOff || snapshot.Model.LocalModel != "" {
 			t.Fatalf("it is %+v", *snapshot.Model)
 		}
 		screen.source.set(func(source *testBotRunSource) {

@@ -10,7 +10,6 @@ package sdk
 import (
 	"context"
 	"encoding/binary"
-	"errors"
 	"slices"
 	"time"
 
@@ -33,50 +32,6 @@ type sidecarTeamRoleCore interface {
 	// the rights and holders of an own role, each whole
 	planRoleRights(ctx context.Context, asked *sidecarTeamCoreRights) (*sidecar.SidecarRightsPlan, error)
 	signRoleRights(ctx context.Context, asked *sidecarTeamCoreRights, digest string) (*sidecarControlTeamRoleReply, error)
-}
-
-// A sidecarTeamRightsAsked as the core takes it, with the address that was shown for
-// each person it is about, empty for one who has none.
-type sidecarTeamCoreRights struct {
-	roleId    sidecar.Id
-	rights    []string
-	memberIds []sidecar.Id
-	addresses map[sidecar.Id]string
-}
-
-func newSidecarTeamCoreRights(asked *sidecarTeamRightsAsked) (*sidecarTeamCoreRights, error) {
-	roleId, err := connect.ParseId(asked.roleId)
-	if err != nil {
-		return nil, err
-	}
-	made := &sidecarTeamCoreRights{roleId: sidecar.Id(roleId), rights: asked.rights, memberIds: []sidecar.Id{}, addresses: map[sidecar.Id]string{}}
-	for _, memberId := range asked.memberIds {
-		id, err := connect.ParseId(memberId)
-		if err != nil {
-			return nil, err
-		}
-		made.memberIds = append(made.memberIds, sidecar.Id(id))
-	}
-	for memberId, address := range asked.addresses {
-		id, err := connect.ParseId(memberId)
-		if err != nil {
-			return nil, err
-		}
-		made.addresses[sidecar.Id(id)] = address
-	}
-	return made, nil
-}
-
-func (self *sidecarTeamCoreRights) memberRights() (sidecar.MemberRights, error) {
-	rights := sidecar.MemberRights(0)
-	for _, name := range self.rights {
-		right, err := sidecar.ParseMemberRight(name)
-		if err != nil {
-			return 0, err
-		}
-		rights |= right
-	}
-	return rights, nil
 }
 
 func (self *sidecarTeamLocalCore) planRole(ctx context.Context, memberId sidecar.Id, role string, address string) (*sidecar.SidecarRolePlan, error) {
@@ -250,24 +205,11 @@ func (self *sidecarTeamCoreSource) planRole(ctx context.Context, asked sidecarTe
 	if err != nil {
 		return nil, sidecarTeamRoleError(err)
 	}
-	if len(read.Roles) != 1 || read.Roles[0] == nil || read.Roles[0].MemberId != memberId || read.Roles[0].After != asked.role {
-		// the page has no words for it, and nobody signs what they could not read
-		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
-	}
-	plan := &sidecarTeamRolePlan{
-		digest: read.Digest, from: read.Roles[0].Before, signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner,
-		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "",
-	}
 	policy, err := core.teamAccess(ctx)
 	if err != nil {
 		return nil, sidecarTeamRoleError(err)
 	}
-	for _, device := range policy.Devices {
-		if device != nil && device.MemberId != nil && *device.MemberId == memberId {
-			plan.devices = append(plan.devices, sidecarTeamRoleDevice{id: sidecarTeamAccessIdOf(&device.SidecarId), name: device.Name})
-		}
-	}
-	return plan, nil
+	return sidecarTeamRolePlanOf(read, memberId, asked.role, policy)
 }
 
 // See sidecarTeamRoleSource.
@@ -286,18 +228,7 @@ func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecar
 	if err != nil {
 		return nil, sidecarTeamSignError(err)
 	}
-	return reply.signed(), nil
-}
-
-// What the first signature on a change did.
-func (self *sidecarControlTeamRoleReply) signed() *sidecarTeamSigned {
-	switch {
-	case self.Pending:
-		return &sidecarTeamSigned{signature: SidecarTeamSignaturePending}
-	case self.ProposalId != "":
-		return &sidecarTeamSigned{signature: SidecarTeamSignatureProposed, endsMillis: time.Now().UnixMilli() + sidecarTeamRoleChangeLifetimeMillis}
-	}
-	return &sidecarTeamSigned{signature: SidecarTeamSignatureDone}
+	return sidecarTeamRoleSignedOf(reply.Pending, reply.ProposalId), nil
 }
 
 // See sidecarTeamRightsWriter.
@@ -335,7 +266,7 @@ func (self *sidecarTeamCoreSource) signRights(ctx context.Context, asked *sideca
 	if err != nil {
 		return nil, sidecarTeamSignError(err)
 	}
-	return reply.signed(), nil
+	return sidecarTeamRoleSignedOf(reply.Pending, reply.ProposalId), nil
 }
 
 // See sidecarTeamSigner.
@@ -344,13 +275,9 @@ func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sid
 	if err != nil {
 		return nil, err
 	}
-	named := map[sidecar.Id]string{}
-	for _, memberId := range proposal.memberIds() {
-		id, err := connect.ParseId(memberId)
-		if err != nil {
-			return nil, err
-		}
-		named[sidecar.Id(id)] = addresses[memberId]
+	named, err := sidecarTeamAddressesOf(proposal, addresses)
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamSignTimeout)
 	defer cancel()
@@ -358,13 +285,7 @@ func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sid
 	if err != nil {
 		return nil, sidecarTeamSignError(err)
 	}
-	switch {
-	case reply.Pending:
-		return &sidecarTeamSigned{signature: SidecarTeamSignaturePending}, nil
-	case proposal.completes:
-		return &sidecarTeamSigned{signature: SidecarTeamSignatureDone}, nil
-	}
-	return &sidecarTeamSigned{signature: SidecarTeamSignatureProposed, endsMillis: proposal.notAfterMillis}, nil
+	return sidecarTeamChangeSignedOf(reply.Pending, proposal), nil
 }
 
 // See sidecarTeamOverviewSource.
@@ -377,13 +298,7 @@ func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, e
 	if err != nil {
 		return 0, sidecarTeamAccessError(err)
 	}
-	count := int64(0)
-	for _, proposal := range sidecarTeamAccessOf(read).proposals {
-		if proposal.notSignable(true) == "" {
-			count += 1
-		}
-	}
-	return count, nil
+	return sidecarTeamWaitingChangesOf(read), nil
 }
 
 // See sidecarTeamRoleSource.
@@ -436,58 +351,4 @@ func (self *sidecarTeamCoreSource) addressOf(ctx context.Context, memberId strin
 		return ""
 	}
 	return page.people[i].email
-}
-
-// What a refused signature says. One that a daemon or a time limit left without an
-// answer may have been made.
-func sidecarTeamSignError(err error) error {
-	for _, unanswered := range []error{context.Canceled, context.DeadlineExceeded, errSidecarRemoteOffline, errSidecarRemoteClosed} {
-		if errors.Is(err, unanswered) {
-			return &sidecarTeamError{code: SidecarTeamErrorUnknown}
-		}
-	}
-	return sidecarTeamRoleError(err)
-}
-
-// What the core says of a change that it does not plan or sign, by the page's own ids.
-var sidecarTeamRoleErrors = []struct {
-	err  error
-	code string
-}{
-	{err: sidecar.ErrSidecarAddressDiffers, code: SidecarTeamErrorAddressUnconfirmed},
-	{err: sidecar.ErrSidecarAddressUnsaid, code: SidecarTeamErrorAddressUnconfirmed},
-	// in a Team where nothing waits for an Owner's signature, an Owner makes the change
-	{err: sidecar.ErrSidecarRoleOwner, code: SidecarTeamErrorRole},
-	{err: sidecar.ErrSidecarRightsOff, code: SidecarTeamErrorChanged},
-	{err: sidecar.ErrSidecarRightsNotHeld, code: SidecarTeamErrorTooFewAdmins},
-	{err: sidecar.ErrSidecarRightsNoDevice, code: SidecarTeamErrorNoDevice},
-	{err: sidecar.ErrSidecarRoleLastOwner, code: SidecarTeamErrorLastOwner},
-	{err: sidecar.ErrSidecarRoleStep, code: SidecarTeamErrorMemberFirst},
-	{err: sidecar.ErrSidecarRoleNoDevice, code: SidecarTeamErrorNoDevice},
-	{err: sidecar.ErrSidecarRoleSigners, code: SidecarTeamErrorTooFewAdmins},
-	{err: sidecar.ErrSidecarRoleMember, code: SidecarTeamRoleNotAdmitted},
-	{err: sidecar.ErrSidecarRoleSuperseded, code: SidecarTeamChangeSuperseded},
-	{err: sidecar.ErrSidecarRoleThreshold, code: SidecarTeamChangeAllAdmins},
-	{err: sidecar.ErrSidecarApprovalAuthority, code: SidecarTeamErrorRole},
-	// it does something else now, somebody did it already, or it ended
-	{err: sidecar.ErrSidecarApprovalChanged, code: SidecarTeamErrorChanged},
-	{err: sidecar.ErrSidecarRoleSame, code: SidecarTeamErrorChanged},
-	{err: sidecar.ErrSidecarTeamProposalUnknown, code: SidecarTeamErrorChanged},
-}
-
-// What a refused change of a role, or signature on one, says.
-func sidecarTeamRoleError(err error) error {
-	if err == nil {
-		return nil
-	}
-	presenceId := sidecarPresenceIdOf(err)
-	if presenceId != "" || sidecarApprovalsCodeOf(err) == SidecarCodeRevokeCancelled {
-		return &sidecarTeamError{code: SidecarTeamErrorPresence, presenceId: presenceId}
-	}
-	for _, each := range sidecarTeamRoleErrors {
-		if sidecarTeamAccessIs(err, each.err) {
-			return &sidecarTeamError{code: each.code}
-		}
-	}
-	return sidecarTeamAccessError(err)
 }

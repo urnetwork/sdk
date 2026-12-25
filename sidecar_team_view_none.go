@@ -3,9 +3,10 @@
 package sdk
 
 // sidecar_team_view_none.go -- the Team screens' sources where no sidecar and no
-// Team route is linked, as in a page: every read answers not_built, so the
-// screens draw what the design has for a surface that is not there.
-// TODO a page's own source, once it is decided what a browser may reach.
+// Team route is linked: every read answers not_built, so the screens draw what
+// the design has for a surface that is not there. ur.io's page Worker reads the
+// roles and the access rules, and nothing else of a Team
+// (sidecar_team_access_source_page.go).
 
 import (
 	"context"
@@ -16,16 +17,6 @@ type sidecarTeamNoSource struct{}
 
 func errSidecarTeamNotBuilt() error {
 	return &sidecarTeamError{code: SidecarViewNotBuilt}
-}
-
-// The person's sign-in is not the reason that nothing is shown, so the view
-// asks after none.
-func newSidecarViewPersonMember(owner *Sidecar, api *Api) sidecarViewMember {
-	return nil
-}
-
-func newSidecarTeamViewSource(owner *Sidecar, api *Api) *sidecarTeamNoSource {
-	return &sidecarTeamNoSource{}
 }
 
 func (self *sidecarTeamNoSource) listen(changed func()) Sub {

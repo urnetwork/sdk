@@ -138,6 +138,32 @@ func TestSidecarTakeBackSaysWhatStandsInTheWay(t *testing.T) {
 	})
 }
 
+// The act asks the network first and the look doesn't, so the look that follows a refused press can see nothing in the way.
+// The page still says why the press changed nothing, and the next one is allowed.
+func TestSidecarTakeBackSaysWhyWhereTheLookSeesNothing(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testTakeBackSource{
+			read:   &sidecarTakeBackRead{devices: []sidecarTakeBackDevice{{id: sidecar.NewId(), atMillis: 1000, passOpens: true}}},
+			result: &SidecarResult{Code: SidecarCodeTakeBackUnchecked},
+		}
+		view := openTestTakeBackView(ownerCtx, source)
+		view.TakeBackWithPass([]byte("a pass"))
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		connect.AssertEqual(t, snapshot.StateId, SidecarTakeBackChoose)
+		connect.AssertEqual(t, []string{snapshot.RefusalId, snapshot.ErrorId}, []string{"", SidecarCodeTakeBackUnchecked})
+		connect.AssertEqual(t, snapshot.CanTakeBack, true)
+
+		// something else stands there now, which is said alone
+		source.set(func() { source.read.refusalId = SidecarCodeTakeBackMachines })
+		view.Refresh()
+		sidecarViewSettle()
+		snapshot = view.GetSnapshot()
+		connect.AssertEqual(t, []string{snapshot.RefusalId, snapshot.ErrorId}, []string{SidecarCodeTakeBackMachines, ""})
+		view.Close()
+	})
+}
+
 // A device that was set aside opens by the button alone. The row of an older one leads to that one, with its own fields.
 func TestSidecarTakeBackIsForTheChosenDevice(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

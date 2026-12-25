@@ -52,7 +52,7 @@ const pageControllerOpenMaxCount = 16
 // A page's longest value is a draft, which the loader bounds to less.
 const pageControllerRequestMaxByteCount = 2 * 1024 * 1024
 
-var pageControllerOperations = []string{"view_open", "view_act", "view_read", "view_show", "view_close", "view_frame"}
+var pageControllerOperations = []string{"view_open", "view_act", "view_read", "view_show", "view_close", "view_frame", pageNetworkAnswerOperation}
 
 var (
 	errPageControllerArgs   = errors.New("the controller takes other arguments")
@@ -146,6 +146,8 @@ type pageControllerOpener struct {
 	frame map[string]pageControllerParams
 	// it opens in a browser that is enrolled and not admitted
 	beforeAdmission bool
+	// it opens in a browser whose network was deleted, and in no other
+	afterDeletion bool
 	// ctx ends as the page closes the view, before the controller does
 	open func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
 }
@@ -220,9 +222,13 @@ type pageControllers struct {
 	post     func(change []byte)
 
 	stateLock sync.Mutex
-	// the enrolled full member's views, and those of a browser that is enrolled, whether or not it is admitted
-	admitted, enrolled *pageControllerScope
-	views              map[string]*pageControllerView
+	// the enrolled full member's views, those of a browser that is enrolled, whether or not it is admitted, and those of
+	// one whose network was deleted
+	admitted, enrolled, deleted *pageControllerScope
+	views                       map[string]*pageControllerView
+
+	// what the page asks the network's API for with its own sign-in
+	networkAsks *pageNetworkAsks
 }
 
 func startPageControllers(network *pageNetwork) (pageComponent, error) {
@@ -233,17 +239,22 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		approvals: func() (pageControllerApprovals, error) { return network.pageApprovals() },
 		post:      postPageController,
 	}
+	inputs := startPageInputs(network, presence)
 	// one for the core, which every owner of a scope shares
 	goAppEngines := sync.Once{}
-	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, func(ctx context.Context) *sdk.Sidecar {
+	var controllers *pageControllers
+	controllers = newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, network.deletedMember, func(ctx context.Context) *sdk.Sidecar {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
+		owner.SetPageNetwork(controllers.networkAsks)
+		owner.SetPageInputs(inputs)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
 		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
-	}, postPageController), nil
+	}, postPageController)
+	return controllers, nil
 }
 
 func newPageControllers(
@@ -251,6 +262,7 @@ func newPageControllers(
 	openers map[string]*pageControllerOpener,
 	admitted func(ctx context.Context) (pageRunIdentity, bool),
 	enrolled func(ctx context.Context) (pageRunIdentity, bool),
+	deleted func(ctx context.Context) (pageRunIdentity, bool),
 	newOwner func(ctx context.Context) *sdk.Sidecar,
 	post func(change []byte),
 ) *pageControllers {
@@ -261,9 +273,12 @@ func newPageControllers(
 		openers:  openers,
 		admitted: &pageControllerScope{current: func() (pageRunIdentity, bool) { return admitted(cancelCtx) }},
 		enrolled: &pageControllerScope{current: func() (pageRunIdentity, bool) { return enrolled(cancelCtx) }},
+		deleted:  &pageControllerScope{current: func() (pageRunIdentity, bool) { return deleted(cancelCtx) }},
 		newOwner: newOwner,
 		post:     post,
 		views:    map[string]*pageControllerView{},
+
+		networkAsks: newPageNetworkAsks(post),
 	}
 }
 
@@ -287,6 +302,7 @@ func (self *pageControllers) SignedOut() {
 func (self *pageControllers) endAll() {
 	self.end(self.admitted)
 	self.end(self.enrolled)
+	self.end(self.deleted)
 }
 
 // Ends every view of scope.
@@ -341,10 +357,13 @@ func (self *pageControllers) ownerOf(scope *pageControllerScope, identity pageRu
 	return scope.owner, true
 }
 
-// Whose view request is about: the admitted member's, but for what opens before the admission.
+// Whose view request is about: the admitted member's, but for what opens before the admission or after a deletion.
 func (self *pageControllers) scopeOf(request *pageControllerRequest) *pageControllerScope {
 	if request.Operation == "view_open" {
-		if opener := self.openers[request.Controller]; opener != nil && opener.beforeAdmission {
+		switch opener := self.openers[request.Controller]; {
+		case opener != nil && opener.afterDeletion:
+			return self.deleted
+		case opener != nil && opener.beforeAdmission:
 			return self.enrolled
 		}
 	} else if view := self.view(request.View); view != nil {
@@ -367,6 +386,10 @@ type pageControllerRequest struct {
 	Action     string                     `json:"action"`
 	Args       map[string]json.RawMessage `json:"args"`
 	Shown      *bool                      `json:"shown"`
+	// network_answer's (page_network_asks_js.go)
+	Ask    string  `json:"ask"`
+	Status *int    `json:"status"`
+	Answer *string `json:"answer"`
 }
 
 // What the page gets of a view. A snapshot is what its screen draws.
@@ -415,8 +438,17 @@ func (self *pageControllers) answer(request *pageControllerRequest) (*pageContro
 	if !ok {
 		return nil, errPageView
 	}
-	if request.Operation == "view_open" {
+	switch request.Operation {
+	case "view_open":
 		return self.open(scope, identity, request)
+	case pageNetworkAnswerOperation:
+		if request.Status == nil || request.Answer == nil {
+			return nil, errPageControllerArgs
+		}
+		if !self.networkAsks.answer(request.Ask, *request.Status, []byte(*request.Answer)) {
+			return nil, errPageControllerAbsent
+		}
+		return &pageControllerAnswer{}, nil
 	}
 	view := self.view(request.View)
 	if view == nil {

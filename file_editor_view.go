@@ -13,6 +13,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"path"
 	"slices"
 	"strings"
 )
@@ -192,6 +193,9 @@ type FileEditorView struct {
 	CanDiscard bool `json:"can_discard"`
 	// share a copy, or save one
 	CanExport bool `json:"can_export"`
+	// the open file is source of a Go app, a Go file or a go.mod, whose page can build it. False in an app that shows no Go
+	// apps
+	CanBuildGoApp bool `json:"can_build_go_app"`
 	// look again with other words, and go to the next match
 	CanSearch  bool `json:"can_search"`
 	CanAdvance bool `json:"can_advance"`
@@ -212,7 +216,20 @@ func (self *FileEditorViewController) GetView() *FileEditorView {
 	if self.closed || !self.started || self.ctx.Err() != nil {
 		return &FileEditorView{Version: self.version, Closed: true, Coverage: NewStringList(), TextRevision: self.editor.textRevision}
 	}
-	return self.editor.view(self.version)
+	view := self.editor.view(self.version)
+	if file := self.editor.Revision; file != nil {
+		hides, ok := self.source.(fileViewGoApps)
+		view.CanBuildGoApp = fileViewIsGoSource(file.Path) && !(ok && hides.hidesGoApps())
+	}
+	return view
+}
+
+// Files of an app that may show no Go apps.
+type fileViewGoApps interface{ hidesGoApps() bool }
+
+func fileViewIsGoSource(filePath string) bool {
+	name := path.Base(filePath)
+	return name == "go.mod" || path.Ext(name) == ".go" && name != ".go"
 }
 
 func (self *FileEditorViewController) GetText() *FileEditorText {
