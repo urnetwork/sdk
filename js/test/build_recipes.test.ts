@@ -116,6 +116,26 @@ test("a build_sidecar_page_wasm that fails leaves no earlier program", () => {
   assert.deepEqual(wasmFiles(dir), []);
 });
 
+// The programs that ur.io loads beside the page's: the target, the file's name, and what go builds.
+const otherPrograms = [
+  ["build_sidecar_store_wasm", "sidecar-store", "-tags sidecar_page,sidecar_store", "./cmd/sidecarstorewasm"],
+  ["build_sidecar_proof_wasm", "sidecar-proof", "-tags smtpproof_part", "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker"],
+];
+
+test("each program that ur.io loads beside the page's is packed into a file of its own", () => {
+  for (const [target, name, tags, main] of otherPrograms) {
+    const dir = fixture("succeeds", { "wasm/sidecar_page.wasm": "the page's\n" });
+    const result = make(dir, target, { WARP_VERSION: "2026.1.2-3" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(wasmFiles(dir), [`${name}.unpacked.wasm`, `${name}.wasm`, "sidecar_page.wasm"]);
+    assert.equal(readFileSync(join(dir, `wasm/${name}.wasm`), "utf8"), "packed wasm\n");
+    // a release gives the path of a module its version
+    assert.equal(readFileSync(join(dir, "run.args"), "utf8").replace(/\/v\d+\//, "/"),
+      `${tags} -trimpath -ldflags -s -w -X github.com/urnetwork/sidecar.Version=2026.1.2-3 ${main}\n`);
+    assert.notEqual(make(fixture("fails", {}), target).status, 0, `${target} succeeded although its build failed`);
+  }
+});
+
 test("build_wasm owns cgo only for its wasm compile", () => {
   for (const inherited of ["1", "0", ""]) {
     const dir = fixture("succeeds", earlierBuild);
