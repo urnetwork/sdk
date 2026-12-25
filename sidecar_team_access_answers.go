@@ -409,7 +409,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			continue
 		}
 		made := &sidecarTeamAccessProposal{
-			id: proposal.ProposalId, change: proposal.Change, shown: proposal.Shown, notAfterMillis: proposal.NotAfterMs, window: proposal.Window, stopBy: proposal.StopBy, alone: proposal.Alone,
+			id: proposal.ProposalId, change: proposal.Change, shown: proposal.Shown && sidecarTeamChangeHasWords(proposal.Change), notAfterMillis: proposal.NotAfterMs, window: proposal.Window, stopBy: proposal.StopBy, alone: proposal.Alone,
 			counted: int64(proposal.Counted), needed: int64(proposal.Needed), signed: proposal.Signed, maySign: proposal.MaySign,
 			memberId: sidecarTeamAccessIdOf(proposal.MemberId), deviceId: sidecarTeamAccessIdOf(proposal.SidecarId), role: proposal.Role,
 			tags: proposal.Tags, compromised: proposal.Compromised, neededBefore: int64(proposal.NeededBefore), neededAfter: int64(proposal.NeededAfter),
@@ -433,6 +433,17 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		access.proposals = append(access.proposals, made)
 	}
 	return access
+}
+
+// Whether the apps have words for what a waiting change does. One without is SidecarTeamChangeOther and signed on no
+// page: a person's recovery code (`ur admin changes`), and what a newer daemon says.
+func sidecarTeamChangeHasWords(change string) bool {
+	switch change {
+	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove,
+		SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke, SidecarTeamChangeSuspend, SidecarTeamChangeUnsuspend:
+		return true
+	}
+	return false
 }
 
 // The key by which the core's question names a role of the page's key.
