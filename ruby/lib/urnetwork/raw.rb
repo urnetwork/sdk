@@ -2286,6 +2286,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_standing_approvals_view_controller, [:uint64, :uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_open_storage_move_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_storage_pairing_view_controller, [:uint64, :uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_storage_restore_view_controller, [:uint64, :uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_open_storage_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_support_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_take_back_view_controller, [:uint64, :uint64], :uint64, blocking: true

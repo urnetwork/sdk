@@ -3844,11 +3844,13 @@ inline constexpr const char* SidecarStorageRepositoryClosed = "none";
 inline constexpr const char* SidecarStorageRepositoryReads = "read";
 inline constexpr const char* SidecarStorageRepositoryWrites = "write";
 inline constexpr const char* SidecarStorageRestoreActCheck = "check";
+inline constexpr const char* SidecarStorageRestoreActGiveUp = "give_up";
 inline constexpr const char* SidecarStorageRestoreActGoOn = "go_on";
 inline constexpr const char* SidecarStorageRestoreActNone = "";
 inline constexpr const char* SidecarStorageRestoreActRestore = "restore";
 inline constexpr const char* SidecarStorageRestoreAdmitted = "admitted";
 inline constexpr const char* SidecarStorageRestoreErrorFiles = "files";
+inline constexpr const char* SidecarStorageRestoreErrorFolder = "folder";
 inline constexpr const char* SidecarStorageRestoreErrorInUse = "in_use";
 inline constexpr const char* SidecarStorageRestoreErrorIndexer = "indexer";
 inline constexpr const char* SidecarStorageRestoreErrorKnown = "known";
@@ -3856,6 +3858,7 @@ inline constexpr const char* SidecarStorageRestoreErrorMembers = "members";
 inline constexpr const char* SidecarStorageRestoreErrorNoRoom = "no_room";
 inline constexpr const char* SidecarStorageRestoreErrorNoWords = "no_words";
 inline constexpr const char* SidecarStorageRestoreErrorNone = "";
+inline constexpr const char* SidecarStorageRestoreErrorOtherExport = "other_export";
 inline constexpr const char* SidecarStorageRestoreErrorRetry = "retry";
 inline constexpr const char* SidecarStorageRestoreErrorWordsOther = "words_other";
 inline constexpr const char* SidecarStorageRestoreErrorWordsReplaced = "words_replaced";
@@ -4450,6 +4453,8 @@ inline constexpr const char* SidecarWaitingLetIn = "let_in";
 inline constexpr const char* SidecarWaitingNoFirstDevice = "no_first_device";
 inline constexpr const char* SidecarWaitingReading = "reading";
 inline constexpr const char* SidecarWaitingRemoved = "removed";
+inline constexpr const char* SidecarWaitingRestore = "restore";
+inline constexpr const char* SidecarWaitingRestoreWords = "restore_words";
 inline constexpr const char* SidecarWaitingToBeLetIn = "waiting";
 inline constexpr const char* SidecarWakeClassEvs = "evs";
 inline constexpr const char* SidecarWakeClassSupport = "support";
@@ -5999,6 +6004,7 @@ struct SidecarStoragePart;
 struct SidecarStorageRepository;
 struct SidecarStorageRepositoryAnswer;
 struct SidecarStorageRepositories;
+struct SidecarStorageRestoreViewController;
 struct SidecarStorageSync;
 struct SidecarStorageSnapshot;
 struct SidecarSupportAgents;
@@ -17627,6 +17633,9 @@ struct SidecarStorageRepositories {
 	std::optional<SidecarStorageRepositoryAnswer> answer;
 };
 
+struct SidecarStorageRestoreViewController {
+};
+
 struct SidecarStorageSync {
 	std::string state_id{};
 	std::string holder_name{};
@@ -22342,6 +22351,8 @@ void to_json(nlohmann::json& j, const SidecarStorageRepositoryAnswer& v);
 void from_json(const nlohmann::json& j, SidecarStorageRepositoryAnswer& v);
 void to_json(nlohmann::json& j, const SidecarStorageRepositories& v);
 void from_json(const nlohmann::json& j, SidecarStorageRepositories& v);
+void to_json(nlohmann::json& j, const SidecarStorageRestoreViewController& v);
+void from_json(const nlohmann::json& j, SidecarStorageRestoreViewController& v);
 void to_json(nlohmann::json& j, const SidecarStorageSync& v);
 void from_json(const nlohmann::json& j, SidecarStorageSync& v);
 void to_json(nlohmann::json& j, const SidecarStorageSnapshot& v);
@@ -72711,6 +72722,15 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageRepos
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageRestoreViewController& v) {
+	j = nlohmann::json::object();
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageRestoreViewController& v) {
+	if (!j.is_object()) {
+		return;
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageSync& v) {
 	j = nlohmann::json::object();
 	j["state_id"] = v.state_id;
@@ -87836,6 +87856,7 @@ public:
 	std::optional<SidecarStandingApprovalsViewController> openStandingApprovalsViewController(const Api& api) const;
 	SidecarStorageMoveViewController openStorageMoveViewController(const Api& api) const;
 	SidecarStoragePairingViewController openStoragePairingViewController(const Api& api) const;
+	std::optional<SidecarStorageRestoreViewController> openStorageRestoreViewController(const Api& api) const;
 	SidecarStorageViewController openStorageViewController(const Api& api) const;
 	SidecarSupportViewController openSupportViewController(const Api& api) const;
 	SidecarTakeBackViewController openTakeBackViewController(const Api& api) const;
@@ -115722,6 +115743,14 @@ URNETWORK_SDK_INLINE SidecarStorageMoveViewController Sidecar::openStorageMoveVi
 URNETWORK_SDK_INLINE SidecarStoragePairingViewController Sidecar::openStoragePairingViewController(const Api& api) const {
 	SidecarStoragePairingViewController r(urnet_sidecar_open_storage_pairing_view_controller(handle(), api.handle()));
 	return r;
+}
+URNETWORK_SDK_INLINE std::optional<SidecarStorageRestoreViewController> Sidecar::openStorageRestoreViewController(const Api& api) const {
+	char* r_c = urnet_sidecar_open_storage_restore_view_controller(handle(), api.handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarStorageRestoreViewController>(r_s->c_str());
 }
 URNETWORK_SDK_INLINE SidecarStorageViewController Sidecar::openStorageViewController(const Api& api) const {
 	SidecarStorageViewController r(urnet_sidecar_open_storage_view_controller(handle(), api.handle()));

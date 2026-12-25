@@ -3811,7 +3811,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"storageRestore": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"cancel":  nil,
 			"check":   {{"file", pageControllerArgText}},
+			"giveUp":  nil,
 			"refresh": nil,
 		},
 		frame: map[string]pageControllerParams{
@@ -3831,8 +3833,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "cancel":
+						controller.Cancel()
 					case "check":
 						controller.Check(args.text("file"))
+					case "giveUp":
+						controller.GiveUp()
 					case "goOn":
 						return controller.GoOn(args.text("words")), nil
 					case "refresh":

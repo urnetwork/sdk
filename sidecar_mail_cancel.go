@@ -2,11 +2,12 @@
 
 package sdk
 
-// sidecar_mail_cancel.go -- mail to other people's addresses while it waits: a
-// phone or a browser only queues it, and a computer of the member's that runs ur
-// sends it. The screen a message is written on says so first where there is no
-// such computer, and the person can take back what still waits (DESIGN-UI.md B12;
-// the core's MailClient.OutsideSender and CancelSend).
+// sidecar_mail_cancel.go -- mail to other people's addresses while it waits: an
+// app that can prove its mail sends it while it is open, and one that can't only
+// queues it for a computer of the member's that runs ur. The screen a message is
+// written on says so first where there is no such computer, and the person can take
+// back what still waits (DESIGN-UI.md B12; the core's MailClient.OutsideSender and
+// CancelSend).
 
 import (
 	"context"
