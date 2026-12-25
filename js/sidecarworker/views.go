@@ -32,7 +32,8 @@ const (
 	CodeInvalid = "invalid"
 	// No such operation.
 	CodeUnknownOperation = "unknown_operation"
-	// Not on this Worker, or not reachable now: enroll and admission_status, a service that refused for now, a read
+	// Not on this Worker, or not reachable now: enroll and admission_status, a service that refused for now or whose
+	// answer was lost (sidecar.StoreUnanswered), a read
 	// whose head another of the Worker's reads raised the pin past each time it was read (ErrEvsReadStale), and an
 	// operation while no answer has named the browser's TLS group (tls_group.go).
 	CodeUnavailable = "unavailable"
@@ -223,6 +224,9 @@ func codeOf(err error) string {
 		case http.StatusRequestEntityTooLarge:
 			return CodeTooLarge
 		}
+	}
+	if sidecar.StoreUnanswered(err) {
+		return CodeUnavailable
 	}
 	return CodeFailed
 }
