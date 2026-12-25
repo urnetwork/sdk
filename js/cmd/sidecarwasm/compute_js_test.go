@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -95,6 +96,52 @@ func TestPagePartsFailClosed(t *testing.T) {
 	if err := configurePageComponents([]*pageComponentRegistration{refusingConfigure}, sidecar.DefaultSidecarSettings(), false); err == nil {
 		t.Fatal("a part that does not configure let the open go on")
 	}
+}
+
+// A part that panics as it starts reads unavailable, like one that refuses, and one that panics as it closes ends alone:
+// the parts beside it start and close, on a network and on a quick burner.
+func TestPagePartsOutliveAPanic(t *testing.T) {
+	closed := 0
+	starts := func(part pageComponent) func(network *pageNetwork) (pageComponent, error) {
+		return func(network *pageNetwork) (pageComponent, error) {
+			if part == nil {
+				panic(errors.New("a synthetic panic"))
+			}
+			return part, nil
+		}
+	}
+	registrations := []*pageComponentRegistration{}
+	for _, row := range []struct {
+		name string
+		part pageComponent
+	}{{name: "before", part: &testPagePart{closed: &closed}}, {name: "panics"}, {name: "after", part: &testPagePart{closed: &closed}}, {name: "closes badly", part: &testPanickingPagePart{}}} {
+		registrations = append(registrations, &pageComponentRegistration{name: row.name, start: starts(row.part), startBurner: starts(row.part)})
+	}
+	want := []string{pageComponentStateRunning, pageComponentStateUnavailable, pageComponentStateRunning, pageComponentStateRunning}
+	for what, start := range map[string]func(registrations []*pageComponentRegistration, network *pageNetwork) []*pageComponentEntry{
+		"network": startPageComponents, "burner": startPageBurnerComponents,
+	} {
+		closed = 0
+		entries := start(registrations, &pageNetwork{})
+		states := []string{}
+		for _, view := range pageComponentViews(entries) {
+			states = append(states, view.State)
+		}
+		if !slices.Equal(states, want) {
+			t.Fatalf("on a %s the parts are %v", what, states)
+		}
+		closePageComponents(entries)
+		if closed != 2 {
+			t.Fatalf("on a %s closing closed %d parts of the two beside the one that panics", what, closed)
+		}
+	}
+}
+
+// A part that panics as it closes.
+type testPanickingPagePart struct{}
+
+func (self *testPanickingPagePart) Close() {
+	panic(errors.New("a synthetic panic"))
 }
 
 // A part that counts its close.
