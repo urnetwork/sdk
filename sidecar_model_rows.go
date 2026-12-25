@@ -330,7 +330,6 @@ const (
 	SidecarModelSessionTierOff     = "tier_off"
 	// a rule of the team or of the person keeps the work out of it
 	SidecarModelSessionTeamTeeOnly    = "team_tee_only"
-	SidecarModelSessionTeeOnly        = "tee_only"
 	SidecarModelSessionTeamNotAllowed = "team_not_allowed"
 	SidecarModelSessionNotAllowed     = "not_allowed"
 )

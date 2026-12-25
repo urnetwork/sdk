@@ -258,7 +258,6 @@ type SidecarModelSettingsSnapshot struct {
 	// that opens their page
 	TiersOffCount int `json:"tiers_off_count"`
 
-	TeeOnly bool `json:"tee_only"`
 	// the team keeps its work to models in a TEE or on a device
 	TeamTeeOnly bool `json:"team_tee_only"`
 
@@ -332,7 +331,7 @@ func (self *sidecarModelSettingsState) snapshot(version int64, held *sidecarMode
 	snapshot.CanChange = !rules.Unreadable
 	snapshot.Unreadable, snapshot.UnreadableReason = rules.Unreadable, sidecarShownText(rules.Reason)
 	snapshot.TiersOffCount = len(sidecarModelTiersOffOf(rules))
-	snapshot.TeeOnly, snapshot.TeamTeeOnly = rules.TeeOnly, rules.McpReadRule == sidecar.ComputeModelRuleFloor
+	snapshot.TeamTeeOnly = rules.McpReadRule == sidecar.ComputeModelRuleFloor
 	if sidecarModelCacheOpen(rules) {
 		snapshot.CanSetCache, snapshot.CacheLonger, snapshot.CacheLine = true, rules.CacheLonger, sidecarShownText(rules.CacheLongerLine)
 	}

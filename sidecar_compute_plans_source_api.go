@@ -520,14 +520,6 @@ func (self sidecarComputeNoDevice) launch(ctx context.Context, plan *sidecarComp
 	return errSidecarComputeNoDevice
 }
 
-func (self sidecarComputeNoDevice) disclosure(ctx context.Context, provider string, version int64) (*sidecarComputeDisclosure, error) {
-	return nil, errSidecarComputeNoDevice
-}
-
-func (self sidecarComputeNoDevice) markDisclosure(ctx context.Context, disclosure *sidecarComputeDisclosure, acknowledged bool) error {
-	return errSidecarComputeNoDevice
-}
-
 // Nothing is started here, so nothing waits for the page.
 func (self sidecarComputeNoDevice) askModelTiers(ctx context.Context) error {
 	return nil
