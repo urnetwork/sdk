@@ -644,6 +644,65 @@
       "handoffs.proof_id"
     ]
   },
+  "supportForm": {
+    "params": [
+      {
+        "name": "app_version",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "restore": {
+        "params": [
+          {
+            "name": "saved_json",
+            "kind": "text"
+          }
+        ]
+      },
+      "save": {
+        "params": [],
+        "answers": true
+      },
+      "send": {
+        "params": []
+      },
+      "setDraft": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setOffline": {
+        "params": [
+          {
+            "name": "offline",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setReason": {
+        "params": [
+          {
+            "name": "help_reason_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "error_id",
+      "offline",
+      "can_send",
+      "attached",
+      "draft",
+      "draft_version"
+    ]
+  },
   "team": {
     "params": [],
     "actions": {

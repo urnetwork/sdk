@@ -13,6 +13,8 @@ func (self accountControllerListener) ComputePlansChanged() { self() }
 
 func (self accountControllerListener) ComputeViewChanged() { self() }
 
+func (self accountControllerListener) SupportFormChanged() { self() }
+
 func (self accountControllerListener) TeamAddChanged() { self() }
 
 func (self accountControllerListener) TeamAuditChanged() { self() }
@@ -170,6 +172,48 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetSuggestion(args.text("suggestion"))
 					case "takeHandoff":
 						return controller.TakeHandoff(args.integer("handoff_id")), nil
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"supportForm": {
+		params: accountControllerParams{{"app_version", accountControllerArgText}},
+		actions: map[string]accountControllerParams{
+			"restore":    {{"saved_json", accountControllerArgText}},
+			"save":       nil,
+			"send":       nil,
+			"setDraft":   {{"text", accountControllerArgText}},
+			"setOffline": {{"offline", accountControllerArgBool}},
+			"setReason":  {{"help_reason_id", accountControllerArgText}},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarSupportFormViewController(args.text("app_version"))
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "restore":
+						controller.Restore(args.text("saved_json"))
+					case "save":
+						return controller.Save(), nil
+					case "send":
+						controller.Send()
+					case "setDraft":
+						controller.SetDraft(args.text("text"))
+					case "setOffline":
+						controller.SetOffline(args.bool("offline"))
+					case "setReason":
+						controller.SetReason(args.text("help_reason_id"))
 					}
 					return nil, nil
 				},

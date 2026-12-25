@@ -1191,44 +1191,6 @@ func (self *sidecarSupportItemPage) holds(message *sidecarSupportOutgoing) bool 
 	return false
 }
 
-// What Save keeps of a message not sent yet, here and in the form without a Sidecar, which keeps what it doesn't show.
-type sidecarSupportSaved struct {
-	Version int    `json:"v"`
-	OwnerId string `json:"owner_id"`
-	// who wrote it (sidecarSupportViewSource.personId), "" in one an earlier build saved
-	PersonId string               `json:"person_id,omitempty"`
-	Text     string               `json:"text"`
-	Entry    string               `json:"entry"`
-	Files    []SidecarSupportFile `json:"files"`
-	Checked  bool                 `json:"files_checked"`
-	// it was on its way, since then
-	SentAtMillis int64 `json:"sent_at_millis"`
-}
-
-const sidecarSupportSavedVersion = 1
-
-func (self *sidecarSupportSaved) encode() string {
-	if self.OwnerId == "" && self.PersonId == "" || self.Text == "" && self.Entry == "" && len(self.Files) == 0 {
-		return ""
-	}
-	saved := *self
-	saved.Version = sidecarSupportSavedVersion
-	encoded, err := json.Marshal(&saved)
-	if err != nil {
-		return ""
-	}
-	return string(encoded)
-}
-
-// What encode wrote, nil for anything else.
-func parseSidecarSupportSaved(savedJson string) *sidecarSupportSaved {
-	saved := &sidecarSupportSaved{}
-	if json.Unmarshal([]byte(savedJson), saved) != nil || saved.Version != sidecarSupportSavedVersion {
-		return nil
-	}
-	return saved
-}
-
 // The draft and what is attached, for Restore of the next controller, "" for
 // none. It is the person's own words: keep it only with the app's saved state.
 func (self *SidecarSupportViewController) Save() string {

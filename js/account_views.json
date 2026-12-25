@@ -22,6 +22,9 @@
       "storeSubscription": "a browser has no store"
     }
   },
+  "supportForm": {
+    "unversioned": ["restore", "save", "send", "setDraft", "setOffline", "setReason"]
+  },
   "team": {
     "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "stayHere", "switchNetwork"],
     "left_out": {
