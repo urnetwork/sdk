@@ -134,7 +134,7 @@ func TestMailInboxSaveAttachmentRemoteCallsTheDaemon(t *testing.T) {
 		if err := json.Unmarshal(request.Params, &params); err != nil {
 			t.Fatal(err)
 		}
-		if !request.Confirmed || params["id"] != message.Id || params["index"] != float64(1) || params["directory"] != "/synthetic" {
+		if !request.UrConfirmed || params["id"] != message.Id || params["index"] != float64(1) || params["directory"] != "/synthetic" {
 			t.Errorf("the daemon was asked %+v with %v", request, params)
 		}
 	}
