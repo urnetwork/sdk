@@ -312,8 +312,17 @@ func TestSidecarAttachedRunsInTheirOrder(t *testing.T) {
 			t.Fatal("words", testAttachedKeys(screen.rows.rows))
 		}
 		screen.Search("", "nothing")
-		if snapshot = screen.settled(); !snapshot.NoMatch || snapshot.RunCount != 5 {
-			t.Fatal("no match", snapshot.NoMatch, snapshot.RunCount)
+		// a list too short for a search keeps what clears one
+		if snapshot = screen.settled(); !snapshot.NoMatch || snapshot.RunCount != 5 || !snapshot.CanSearch {
+			t.Fatal("no match", snapshot.NoMatch, snapshot.RunCount, snapshot.CanSearch)
+		}
+		screen.Search(SidecarAttachedFilterEnded, "")
+		if snapshot = screen.settled(); !snapshot.CanSearch {
+			t.Fatal("a filter has nothing that shows the others again")
+		}
+		screen.Search("", "")
+		if snapshot = screen.settled(); snapshot.CanSearch || len(screen.rows.rows) != 5 {
+			t.Fatal("all of them", snapshot.CanSearch, len(screen.rows.rows))
 		}
 	})
 }
@@ -599,6 +608,15 @@ func TestSidecarAttachedSendChooses(t *testing.T) {
 		})
 		source.changed()
 		if send = screen.settled().Send; send.Step != SidecarAttachedSendChoose || send.SessionCount != 1 {
+			t.Fatalf("%+v", send)
+		}
+		// few sessions keep what clears a search
+		screen.SearchSessions("nothing")
+		if send = screen.settled().Send; send.Sessions.Len() != 0 || !send.CanSearch {
+			t.Fatalf("%+v", send)
+		}
+		screen.SearchSessions("")
+		if send = screen.settled().Send; send.Sessions.Len() != 1 || send.CanSearch {
 			t.Fatalf("%+v", send)
 		}
 	})
