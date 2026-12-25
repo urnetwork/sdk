@@ -52,7 +52,7 @@ const pageControllerOpenMaxCount = 16
 // A page's longest value is a draft, which the loader bounds to less.
 const pageControllerRequestMaxByteCount = 2 * 1024 * 1024
 
-var pageControllerOperations = []string{"view_open", "view_act", "view_read", "view_show", "view_close", "view_frame"}
+var pageControllerOperations = []string{"view_open", "view_act", "view_read", "view_show", "view_close", "view_frame", pageNetworkAnswerOperation}
 
 var (
 	errPageControllerArgs   = errors.New("the controller takes other arguments")
@@ -226,6 +226,9 @@ type pageControllers struct {
 	// one whose network was deleted
 	admitted, enrolled, deleted *pageControllerScope
 	views                       map[string]*pageControllerView
+
+	// what the page asks the network's API for with its own sign-in
+	networkAsks *pageNetworkAsks
 }
 
 func startPageControllers(network *pageNetwork) (pageComponent, error) {
@@ -238,15 +241,18 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 	}
 	// one for the core, which every owner of a scope shares
 	goAppEngines := sync.Once{}
-	return newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, network.deletedMember, func(ctx context.Context) *sdk.Sidecar {
+	var controllers *pageControllers
+	controllers = newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, network.deletedMember, func(ctx context.Context) *sdk.Sidecar {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
+		owner.SetPageNetwork(controllers.networkAsks)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
 		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
-	}, postPageController), nil
+	}, postPageController)
+	return controllers, nil
 }
 
 func newPageControllers(
@@ -269,6 +275,8 @@ func newPageControllers(
 		newOwner: newOwner,
 		post:     post,
 		views:    map[string]*pageControllerView{},
+
+		networkAsks: newPageNetworkAsks(post),
 	}
 }
 
@@ -376,6 +384,10 @@ type pageControllerRequest struct {
 	Action     string                     `json:"action"`
 	Args       map[string]json.RawMessage `json:"args"`
 	Shown      *bool                      `json:"shown"`
+	// network_answer's (page_network_asks_js.go)
+	Ask    string  `json:"ask"`
+	Status *int    `json:"status"`
+	Answer *string `json:"answer"`
 }
 
 // What the page gets of a view. A snapshot is what its screen draws.
@@ -424,8 +436,17 @@ func (self *pageControllers) answer(request *pageControllerRequest) (*pageContro
 	if !ok {
 		return nil, errPageView
 	}
-	if request.Operation == "view_open" {
+	switch request.Operation {
+	case "view_open":
 		return self.open(scope, identity, request)
+	case pageNetworkAnswerOperation:
+		if request.Status == nil || request.Answer == nil {
+			return nil, errPageControllerArgs
+		}
+		if !self.networkAsks.answer(request.Ask, *request.Status, []byte(*request.Answer)) {
+			return nil, errPageControllerAbsent
+		}
+		return &pageControllerAnswer{}, nil
 	}
 	view := self.view(request.View)
 	if view == nil {
