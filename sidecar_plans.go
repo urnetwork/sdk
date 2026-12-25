@@ -122,6 +122,18 @@ func (self *SidecarPlans) listWithRead(read func(context.Context) ([]*sidecar.Pl
 	return raw, nil
 }
 
+// What this device can go on with at a limit, by its own list of models: to wait alone where that can't be read.
+func (self *SidecarPlans) limitChoices() []string {
+	models := newSidecarModels(self.args)
+	defer models.close()
+	defer context.AfterFunc(self.ctx, models.close)()
+	listing, _, err := models.listing()
+	if err != nil {
+		return []string{sidecar.PlanLimitWait}
+	}
+	return listing.PlanLimitChoices()
+}
+
 // A new reset, once. Reentrant listeners may read the newly listed state.
 func (self *SidecarPlans) observeLimits(views []*sidecar.PlanView) {
 	fresh := []*sidecar.PlanLimit{}
@@ -138,11 +150,16 @@ func (self *SidecarPlans) observeLimits(views []*sidecar.PlanView) {
 	}
 	self.limits = next
 	self.stateLock.Unlock()
+	if len(fresh) == 0 {
+		return
+	}
+	// a choice this device can't carry out isn't offered (DESIGN-COMPUTE 30.9)
+	choices := self.limitChoices()
 	for _, limit := range fresh {
 		event := struct {
 			*sidecar.PlanLimit
 			Choices []string `json:"choices"`
-		}{PlanLimit: limit, Choices: []string{sidecar.PlanLimitWait, sidecar.PlanLimitLocal, sidecar.PlanLimitPaid}}
+		}{PlanLimit: limit, Choices: choices}
 		raw, _ := json.Marshal(event)
 		for _, listener := range self.listeners.Get() {
 			connect.HandleError(func() { listener.PlanLimit(string(raw)) })

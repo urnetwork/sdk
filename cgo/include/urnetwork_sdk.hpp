@@ -7119,6 +7119,9 @@ struct SidecarPrivacySnapshot {
 	bool RescanPending{};
 	bool TeamDeliveryPending{};
 	std::string Unreached{};
+	std::optional<SidecarPrivacyCaveatList> Caveats;
+	int64_t ExportCount{};
+	bool NeverLeft{};
 	int64_t Questions{};
 	std::string Run{};
 	std::optional<SidecarPrivacyRowList> Entries;
@@ -32310,6 +32313,11 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacySnapshot& v) {
 	j["RescanPending"] = v.RescanPending;
 	j["TeamDeliveryPending"] = v.TeamDeliveryPending;
 	j["Unreached"] = v.Unreached;
+	if (v.Caveats) {
+		j["Caveats"] = *v.Caveats;
+	}
+	j["ExportCount"] = v.ExportCount;
+	j["NeverLeft"] = v.NeverLeft;
 	j["Questions"] = v.Questions;
 	j["Run"] = v.Run;
 	if (v.Entries) {
@@ -32360,6 +32368,17 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v) {
 	}
 	if (auto it = j.find("Unreached"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Unreached);
+	}
+	if (auto it = j.find("Caveats"); it != j.end() && !it->is_null()) {
+		SidecarPrivacyCaveatList tmp{};
+		it->get_to(tmp);
+		v.Caveats = std::move(tmp);
+	}
+	if (auto it = j.find("ExportCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ExportCount);
+	}
+	if (auto it = j.find("NeverLeft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NeverLeft);
 	}
 	if (auto it = j.find("Questions"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Questions);
@@ -41771,7 +41790,6 @@ public:
 	std::string badges() const;
 	SidecarCalendar calendar() const;
 	void checkClock() const;
-	std::string clockSkew() const;
 	void close() const;
 	void closeWithCallback(SidecarResultCallback callback) const;
 	SidecarCloudSetup cloudSetup() const;
@@ -41779,6 +41797,7 @@ public:
 	void confirmForwardingSetup(const std::string& network_id, SidecarResultCallback callback) const;
 	SidecarConnectedApps connectedApps() const;
 	SidecarConnections connections() const;
+	std::string deviceClock() const;
 	std::string disclosures() const;
 	std::string enclaveBash(const std::string& enclave, const std::string& command) const;
 	SidecarEnclaves enclaves() const;
@@ -63387,14 +63406,6 @@ inline SidecarCalendar Sidecar::calendar() const {
 inline void Sidecar::checkClock() const {
 	urnet_sidecar_check_clock(handle());
 }
-inline std::string Sidecar::clockSkew() const {
-	char* err_c = nullptr;
-	char* r_c = urnet_sidecar_clock_skew(handle(), &err_c);
-	if (err_c) {
-		detail::throwError(err_c);
-	}
-	return detail::takeString(r_c);
-}
 inline void Sidecar::close() const {
 	urnet_sidecar_close(handle());
 }
@@ -63421,6 +63432,14 @@ inline SidecarConnectedApps Sidecar::connectedApps() const {
 inline SidecarConnections Sidecar::connections() const {
 	SidecarConnections r(urnet_sidecar_connections(handle()));
 	return r;
+}
+inline std::string Sidecar::deviceClock() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_device_clock(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string Sidecar::disclosures() const {
 	char* err_c = nullptr;

@@ -179,7 +179,7 @@ func (self *SidecarPairings) Confirm(pairingId *Id, matches bool, callback Sidec
 		storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a pairing is named"})
 		return
 	}
-	storage.run1(storage.faultOf(callback), func(ctx context.Context) error {
+	storage.runSigned(storage.faultOf(callback), func(ctx context.Context) error {
 		peerId, err := self.peerOf(ctx, pairingId)
 		value := ""
 		if err == nil {
@@ -203,7 +203,7 @@ func (self *SidecarPairings) Unpair(peerId *Id, callback SidecarResultCallback) 
 		storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a peer is named"})
 		return
 	}
-	storage.run1(storage.faultOf(callback), func(ctx context.Context) error {
+	storage.runSigned(storage.faultOf(callback), func(ctx context.Context) error {
 		storage.answer(callback, "", storage.backend.unpair(ctx, peerId, storage.signer))
 		storage.Refresh()
 		return nil

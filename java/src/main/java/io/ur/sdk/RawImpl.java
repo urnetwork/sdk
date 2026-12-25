@@ -1633,7 +1633,6 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_badges(long a0, PointerByReference a1);
     long urnet_sidecar_calendar(long a0);
     void urnet_sidecar_check_clock(long a0);
-    Pointer urnet_sidecar_clock_skew(long a0, PointerByReference a1);
     void urnet_sidecar_close(long a0);
     void urnet_sidecar_close_with_callback(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2);
     long urnet_sidecar_cloud_setup(long a0);
@@ -1641,6 +1640,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     long urnet_sidecar_connected_apps(long a0);
     long urnet_sidecar_connections(long a0);
+    Pointer urnet_sidecar_device_clock(long a0, PointerByReference a1);
     Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
     Pointer urnet_sidecar_enclave_bash(long a0, String a1, String a2, PointerByReference a3);
     long urnet_sidecar_enclaves(long a0);
@@ -2429,6 +2429,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0);
     Pointer urnet_x_sign_in_attempt_get_state(long a0);
     Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_account_points_load_after_read(String a0, byte a1);
     Pointer urnet_account_points_payment_sums_of(String a0, String a1);
     Pointer urnet_account_points_sums_of(String a0);
@@ -2731,6 +2733,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_parse_play_install_referrer(String a0);
     Pointer urnet_parse_vless_link(String a0);
     byte urnet_password_long_enough(String a0);
+  }
+  public interface Part9 extends Library {
     Pointer urnet_pay_sheet_disclosure_for(String a0);
     byte urnet_payment_method_allows_plan(String a0, String a1);
     Pointer urnet_payment_methods(String a0, String a1);
@@ -4486,7 +4490,6 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_badges(long a0, PointerByReference a1) { return part5.urnet_sidecar_badges(a0, a1); }
   public long urnet_sidecar_calendar(long a0) { return part5.urnet_sidecar_calendar(a0); }
   public void urnet_sidecar_check_clock(long a0) { part5.urnet_sidecar_check_clock(a0); }
-  public Pointer urnet_sidecar_clock_skew(long a0, PointerByReference a1) { return part5.urnet_sidecar_clock_skew(a0, a1); }
   public void urnet_sidecar_close(long a0) { part5.urnet_sidecar_close(a0); }
   public void urnet_sidecar_close_with_callback(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part5.urnet_sidecar_close_with_callback(a0, a1, a2); }
   public long urnet_sidecar_cloud_setup(long a0) { return part5.urnet_sidecar_cloud_setup(a0); }
@@ -4494,6 +4497,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part5.urnet_sidecar_confirm_forwarding_setup(a0, a1, a2, a3); }
   public long urnet_sidecar_connected_apps(long a0) { return part5.urnet_sidecar_connected_apps(a0); }
   public long urnet_sidecar_connections(long a0) { return part5.urnet_sidecar_connections(a0); }
+  public Pointer urnet_sidecar_device_clock(long a0, PointerByReference a1) { return part5.urnet_sidecar_device_clock(a0, a1); }
   public Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1) { return part5.urnet_sidecar_disclosures(a0, a1); }
   public Pointer urnet_sidecar_enclave_bash(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_enclave_bash(a0, a1, a2, a3); }
   public long urnet_sidecar_enclaves(long a0) { return part5.urnet_sidecar_enclaves(a0); }
@@ -5273,9 +5277,9 @@ public final class RawImpl implements Raw {
   public Pointer urnet_x_sign_in_attempt_encode(long a0) { return part7.urnet_x_sign_in_attempt_encode(a0); }
   public Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2) { return part7.urnet_x_sign_in_attempt_finish(a0, a1, a2); }
   public Pointer urnet_x_sign_in_attempt_get_nonce(long a0) { return part7.urnet_x_sign_in_attempt_get_nonce(a0); }
-  public Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0) { return part8.urnet_x_sign_in_attempt_get_return_scheme(a0); }
-  public Pointer urnet_x_sign_in_attempt_get_state(long a0) { return part8.urnet_x_sign_in_attempt_get_state(a0); }
-  public Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1) { return part8.urnet_x_sign_in_attempt_start_url(a0, a1); }
+  public Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0) { return part7.urnet_x_sign_in_attempt_get_return_scheme(a0); }
+  public Pointer urnet_x_sign_in_attempt_get_state(long a0) { return part7.urnet_x_sign_in_attempt_get_state(a0); }
+  public Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1) { return part7.urnet_x_sign_in_attempt_start_url(a0, a1); }
   public Pointer urnet_account_points_load_after_read(String a0, byte a1) { return part8.urnet_account_points_load_after_read(a0, a1); }
   public Pointer urnet_account_points_payment_sums_of(String a0, String a1) { return part8.urnet_account_points_payment_sums_of(a0, a1); }
   public Pointer urnet_account_points_sums_of(String a0) { return part8.urnet_account_points_sums_of(a0); }
@@ -5573,9 +5577,9 @@ public final class RawImpl implements Raw {
   public Pointer urnet_parse_client_events_json(String a0, PointerByReference a1) { return part8.urnet_parse_client_events_json(a0, a1); }
   public Pointer urnet_parse_hotspot_proxy_devices_link(String a0) { return part8.urnet_parse_hotspot_proxy_devices_link(a0); }
   public Pointer urnet_parse_id(String a0, PointerByReference a1) { return part8.urnet_parse_id(a0, a1); }
-  public Pointer urnet_parse_play_install_referrer(String a0) { return part9.urnet_parse_play_install_referrer(a0); }
-  public Pointer urnet_parse_vless_link(String a0) { return part9.urnet_parse_vless_link(a0); }
-  public byte urnet_password_long_enough(String a0) { return part9.urnet_password_long_enough(a0); }
+  public Pointer urnet_parse_play_install_referrer(String a0) { return part8.urnet_parse_play_install_referrer(a0); }
+  public Pointer urnet_parse_vless_link(String a0) { return part8.urnet_parse_vless_link(a0); }
+  public byte urnet_password_long_enough(String a0) { return part8.urnet_password_long_enough(a0); }
   public Pointer urnet_pay_sheet_disclosure_for(String a0) { return part9.urnet_pay_sheet_disclosure_for(a0); }
   public byte urnet_payment_method_allows_plan(String a0, String a1) { return part9.urnet_payment_method_allows_plan(a0, a1); }
   public Pointer urnet_payment_methods(String a0, String a1) { return part9.urnet_payment_methods(a0, a1); }

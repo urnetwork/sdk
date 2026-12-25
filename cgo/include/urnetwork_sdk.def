@@ -1996,7 +1996,6 @@ EXPORTS
 	urnet_sidecar_calendar_set_default
 	urnet_sidecar_calendar_set_link
 	urnet_sidecar_check_clock
-	urnet_sidecar_clock_skew
 	urnet_sidecar_close
 	urnet_sidecar_close_with_callback
 	urnet_sidecar_cloud_setup
@@ -2070,6 +2069,7 @@ EXPORTS
 	urnet_sidecar_connections_services_with_disclosures
 	urnet_sidecar_connections_to_replace
 	urnet_sidecar_connections_use_here
+	urnet_sidecar_device_clock
 	urnet_sidecar_directory_announce_repo
 	urnet_sidecar_directory_get
 	urnet_sidecar_directory_get_repo_id

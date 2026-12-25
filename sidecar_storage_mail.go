@@ -86,7 +86,7 @@ func (self *SidecarStorage) SetMailStoreReceiver(expected *Id, callback SidecarR
 		return
 	}
 	target := sidecar.Id(expected.id)
-	self.run1(self.faultOf(callback), func(ctx context.Context) error {
+	self.runSigned(self.faultOf(callback), func(ctx context.Context) error {
 		backend, ok := self.backend.(sidecarStorageMailSetup)
 		if !ok || ctx.Err() != nil || !backend.mailStoreOwner() {
 			self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: "store setup unavailable"})

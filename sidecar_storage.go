@@ -58,6 +58,9 @@ import (
 type sidecarStorageSettings struct {
 	// The bound of one act or one read of one part: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
+	// ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The least time from one read's end to the next, so a burst of storage events reads once: 1 s. Non-positive
 	// reads again at once.
 	RefreshMinInterval time.Duration
@@ -72,6 +75,7 @@ type sidecarStorageSettings struct {
 func defaultSidecarStorageSettings() *sidecarStorageSettings {
 	return &sidecarStorageSettings{
 		CallTimeout:         30 * time.Second,
+		PresenceTimeout:     2 * time.Minute,
 		RefreshMinInterval:  1 * time.Second,
 		ExportPollInterval:  1 * time.Second,
 		MessageMaxByteCount: 512,
@@ -651,8 +655,17 @@ func (self *SidecarStorage) Pairings() *SidecarPairings {
 // Runs call within CallTimeout, away from the caller. call answers the app's callback itself and returns nil. One that
 // panics has answered nothing, so fault answers with the panic: an app that waits for an answer always gets one.
 func (self *SidecarStorage) run1(fault func(err error), call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout, fault, call)
+}
+
+// run1 for an act that may stop for the person's presence check, whose time is beside the call's.
+func (self *SidecarStorage) runSigned(fault func(err error), call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout+self.settings.PresenceTimeout, fault, call)
+}
+
+func (self *SidecarStorage) runWithin(timeout time.Duration, fault func(err error), call func(ctx context.Context) error) {
 	go func() {
-		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		ctx, cancel := context.WithTimeout(self.ctx, timeout)
 		defer cancel()
 		if err := traceWithError(func() error { return call(ctx) }); err != nil {
 			trace(func() {
@@ -841,7 +854,7 @@ func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callba
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
 		return
 	}
-	self.run1(self.faultOf(callback), func(ctx context.Context) error {
+	self.runSigned(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setStoreIndexer(ctx, sidecarId, enclaveId, self.signer)
 		if err == nil {
 			self.applyStatus(status)

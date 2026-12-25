@@ -31767,21 +31767,6 @@ func urnet_sidecar_check_clock(self C.uint64_t) {
 	self_.CheckClock()
 }
 
-//export urnet_sidecar_clock_skew
-func urnet_sidecar_clock_skew(self C.uint64_t, outError **C.char) *C.char {
-	defer cgoGuard("urnet_sidecar_clock_skew")
-	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_clock_skew")
-	if !ok {
-		return nil
-	}
-	r0, err := self_.ClockSkew()
-	if err != nil {
-		setErrorOut(outError, err)
-		return nil
-	}
-	return cString(string(r0))
-}
-
 //export urnet_sidecar_close
 func urnet_sidecar_close(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_close")
@@ -31874,6 +31859,21 @@ func urnet_sidecar_connections(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_device_clock
+func urnet_sidecar_device_clock(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_device_clock")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_device_clock")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.DeviceClock()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_disclosures
