@@ -21,22 +21,20 @@ type sidecarShellKeep interface {
 	setSidecarAvailable(account string, available bool) error
 }
 
-// Whose shell it is: the account's sign-in, by the generation of the network credential, which each sign-in and sign-out
-// moves and a renewal keeps. A device that works by its client alone (api_account_sign_in.go) is signed in to the same
-// account: its shell goes by the yes that was kept, since the server answers the account's sign-in alone. Signed out
-// there is none, whatever the generation.
+// Whose shell it is, by the generation of the sign-in, which each sign-in and sign-out moves and a renewal keeps. Where
+// a device's client says who is signed in (api_client_sign_in.go), the account's sign-in comes and goes beside it: the
+// shell goes by the yes that was kept, and the server, which answers the account's sign-in alone, is asked while there is
+// one. Signed out there is none, whatever the generation.
 func (self *sidecarShellApiSource) signIn() (byJwt string, signInId int64) {
-	self.api.mutex.Lock()
-	defer self.api.mutex.Unlock()
-	generation := int64(self.api.networkByJwtGeneration)
-	if self.api.networkByJwt != "" {
-		return self.api.networkByJwt, generation
+	signedIn := self.api.signedIn()
+	switch {
+	case signedIn.byJwt == "":
+		return "", 0
+	case signedIn.byClient:
+		// below zero, so it is never the account's of the same generation
+		return signedIn.byJwt, -int64(signedIn.generation)
 	}
-	if credentialNamesClient(self.api.byJwt) {
-		// below zero, so it is never the account's sign-in of the same generation
-		return self.api.byJwt, -1 - generation
-	}
-	return "", 0
+	return signedIn.byJwt, int64(signedIn.generation)
 }
 
 // See sidecarShellSource.
@@ -48,7 +46,7 @@ func (self *sidecarShellApiSource) signInId() int64 {
 // See sidecarShellSource. The read is bound to the captured sign-in from here to its answer.
 func (self *sidecarShellApiSource) available(ctx context.Context, signInId int64) (bool, error) {
 	target := self.api.captureNetworkTarget()
-	if target.byJwt == "" || int64(target.generation) != signInId {
+	if target.byJwt == "" || self.signInId() != signInId {
 		return false, fmt.Errorf("%w: GET %s", ErrNetworkCredentialRequired, sidecarAvailabilityPath)
 	}
 	result, err := self.api.sidecarAvailabilityFor(ctx, target)

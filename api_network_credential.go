@@ -404,6 +404,7 @@ func sameNetworkOrUnknown(a string, b string) bool {
 // No LocalState backs the login until a device starts from one, so renewal
 // waits for that. Callers hold authMutationLock and mutex.
 func (self *Api) setLoginNetworkByJwtWithLock(byJwt string) {
+	self.endClientSignInWithLock()
 	if isNetworkCredential(byJwt) {
 		self.networkByJwt = byJwt
 	} else {
@@ -431,6 +432,7 @@ func (self *Api) setLoginNetworkByJwtWithLock(byJwt string) {
 // the kept credential or its backing changed. Callers hold authMutationLock,
 // the LocalState auth lock and mutex.
 func (self *Api) keepNetworkByJwtForDeviceWithLock(prepared *deviceAuthStartup, deviceByJwt string) bool {
+	self.keepClientSignInWithLock(prepared.localState, deviceByJwt)
 	networkByJwt := self.networkByJwt
 	networkByJwtStore := self.networkByJwtStore
 	networkByJwtSessionOnly := self.networkByJwtSessionOnly

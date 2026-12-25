@@ -4,7 +4,6 @@ package sdk
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"math"
 	"time"
@@ -217,8 +216,7 @@ func (self *SidecarOtherDeviceReader) signInEnded() bool {
 		}
 	}
 	if api.mutex.TryLock() {
-		ended := api.networkByJwtGeneration != signIn.networkEpoch || api.deviceAuthGeneration != signIn.deviceEpoch ||
-			api.networkByJwtStore != signIn.store || sha256.Sum256([]byte(api.networkByJwt)) != signIn.credentialHash ||
+		ended := !signIn.signedInWithApiLock() || api.deviceAuthGeneration != signIn.deviceEpoch ||
 			!self.transportCurrentWithLock()
 		api.mutex.Unlock()
 		if ended {
