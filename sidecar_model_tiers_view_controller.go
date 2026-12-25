@@ -347,6 +347,10 @@ func (self *SidecarModelTiersViewController) SetTier(tierId string, on bool) {
 						// it is so until the page is read again
 						state.page = sidecarModelTiersWith(state.page, state.changing)
 					}
+					if err == nil && state.errorAct == SidecarModelTiersActSet {
+						// the last change says every switch, one that wasn't saved before too
+						state.clearError()
+					}
 					state.changing = nil
 				}
 			})
