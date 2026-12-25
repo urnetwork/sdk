@@ -17,6 +17,8 @@ func TestRemovedMembersStayRemoved(t *testing.T) {
 		{value: &DeviceLocal{}, methods: []string{"SetTransferDiagLaneRule", "TransferDiagLaneRule"}},
 		// a provider's extra send permission, which nothing turned on
 		{value: &DeviceLocalSettings{}, fields: []string{"ProviderSendBorrowByteCount"}},
+		// a provider that provides nothing always runs one carrier
+		{value: &DeviceLocalSettings{}, fields: []string{"ProviderFamilyTransportsWhileNotProviding"}},
 	} {
 		pointerType := reflect.TypeOf(removed.value)
 		for _, name := range removed.fields {
