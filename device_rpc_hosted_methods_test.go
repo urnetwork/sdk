@@ -31,6 +31,7 @@ var testingHostedRpcRefusedMethodNames = []string{
 	"GetControlIpFamilyStatus",
 	"GetProbeResults",
 	"GetSnClientKey",
+	"GetStats",
 	"MigrateExit",
 	"ProbeAllExits",
 	"ProbeSuiteRunning",
@@ -511,6 +512,9 @@ func TestHostedDeviceRemoteAnswersRefusedCalls(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.ProbeSuiteRunning(), false)
 	connect.AssertEqual(t, deviceRemote.GetProbeResults().Len(), 0)
 	connect.AssertEqual(t, deviceRemote.GetSnClientKey(), "")
+	if stats := deviceRemote.GetStats(); stats != nil {
+		t.Errorf("GetStats = %v, want none", stats)
+	}
 	connect.AssertEqual(t, deviceRemote.GetControlIpFamilyStatus(), GetControlIpFamilyStatus())
 	connect.AssertNotEqual(t, deviceRemote.DiagnosticManifestJson(), "")
 	if _, err := deviceRemote.SignSnFleetBinding("{}"); !errors.Is(err, errSignSnFleetHosted) {
