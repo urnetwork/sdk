@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -155,7 +156,9 @@ func TestSidecarTeamRemoteChangeSign(t *testing.T) {
 		sidecarControlMethodTeamChangesSignFinish: &sidecar.DaemonTeamRoleReply{Position: 12},
 	}}
 	core := &testTeamRoleCore{remote: &sidecarTeamRemoteCore{remote: daemon}}
-	source, _ := newTestTeamRoleSource(t, core)
+	source, server := newTestTeamRoleSource(t, core)
+	// the Team was not read yet, so each address is asked for by its person's id
+	server.set("GET /network/members", 0, `{"members":[{"member_id":"`+teamTestOtherMemberId+`","user_id":"`+teamTestOtherUserId+`","email":"priya@team-test.example","role":"member"}]}`)
 	core.access = &sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{
 		{ProposalId: "ab", Change: sidecar.TeamAccessChangeRoles, Shown: true, Needed: 2, Counted: 1, MaySign: true, Completes: true, Digest: "what it says", Roles: []*sidecar.TeamAccessRoleChange{
 			{MemberId: memberId, Before: SidecarTeamRoleMember, After: SidecarTeamRoleAdmin}, {MemberId: goneId, Before: SidecarTeamRoleAdmin, After: SidecarTeamRoleMember},
@@ -169,6 +172,11 @@ func TestSidecarTeamRemoteChangeSign(t *testing.T) {
 	access, err := source.access(t.Context())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(server.seen(), func(request teamSeenRequest) bool {
+		return request.path == "/network/members" && strings.Contains(request.rawQuery, teamTestMemberId)
+	}) {
+		t.Errorf("asked %+v, and not from the id before the person's", server.seen())
 	}
 	proposal := access.proposals[0]
 	signed, err := source.signChange(t.Context(), proposal, access.emails)
@@ -362,7 +370,7 @@ func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 		sidecarControlMethodTeamChangesSignBegin:  "DaemonMethodTeamChangesSignBegin",
 		sidecarControlMethodTeamChangesSignFinish: "DaemonMethodTeamChangesSignFinish",
 	} {
-		if !bytes.Contains([]byte(root[name]), []byte(strconv.Quote(own))) {
+		if !strings.Contains(root[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, root[name])
 		}
 	}
