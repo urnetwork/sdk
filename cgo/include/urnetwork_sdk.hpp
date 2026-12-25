@@ -4141,6 +4141,7 @@ inline constexpr const char* SidecarStorageRestoreErrorRetry = "retry";
 inline constexpr const char* SidecarStorageRestoreErrorWordsOther = "words_other";
 inline constexpr const char* SidecarStorageRestoreErrorWordsReplaced = "words_replaced";
 inline constexpr const char* SidecarStorageRestoreLapsed = "lapsed";
+inline constexpr const char* SidecarStorageRestoreNewCode = "new_code";
 inline constexpr const char* SidecarStorageRestoreNone = "none";
 inline constexpr const char* SidecarStorageRestoreReady = "ready";
 inline constexpr const char* SidecarStorageRestoreStopped = "stopped";
@@ -4311,6 +4312,8 @@ inline constexpr const char* SidecarTeamAuditDomainDropped = "domain_dropped";
 inline constexpr const char* SidecarTeamAuditDomainRemoved = "domain_removed";
 inline constexpr const char* SidecarTeamAuditDomainVerified = "domain_verified";
 inline constexpr const char* SidecarTeamAuditGroupChanged = "group_changed";
+inline constexpr const char* SidecarTeamAuditMailOff = "mail_off";
+inline constexpr const char* SidecarTeamAuditMailOn = "mail_on";
 inline constexpr const char* SidecarTeamAuditMailRecordsAsked = "mail_records_asked";
 inline constexpr const char* SidecarTeamAuditMailRecordsChanged = "mail_records_changed";
 inline constexpr const char* SidecarTeamAuditMailRecordsFault = "mail_records_fault";
@@ -4367,6 +4370,7 @@ inline constexpr const char* SidecarTeamChangeNotShown = "not_shown";
 inline constexpr const char* SidecarTeamChangeOnApprovals = "on_approvals";
 inline constexpr const char* SidecarTeamChangeOther = "other";
 inline constexpr const char* SidecarTeamChangeOwnerFirst = "owner_first";
+inline constexpr const char* SidecarTeamChangeRecoveryCode = "recovery_code";
 inline constexpr const char* SidecarTeamChangeRoleRights = "role_rights";
 inline constexpr const char* SidecarTeamChangeRoles = "roles";
 inline constexpr const char* SidecarTeamChangeSigned = "signed";
@@ -8730,6 +8734,8 @@ struct CreateAccountWalletResult {
 
 struct CreateApiKeyArgs {
 	std::string name{};
+	std::optional<StringList> scopes;
+	std::optional<int64_t> duration_seconds;
 	std::optional<AgentKeyPolicyArgs> agent;
 };
 
@@ -8737,6 +8743,8 @@ struct CreateApiKeyResult {
 	std::optional<std::string> id;
 	std::optional<std::string> api_key;
 	std::optional<std::string> name;
+	std::optional<StringList> scopes;
+	std::optional<std::string> expire_time;
 	std::optional<AgentKeyPolicy> agent;
 	std::optional<ApiError> error;
 };
@@ -9021,6 +9029,8 @@ struct DeviceLocalMemoryUsage {
 	int64_t FlowLedgerBudgetByteCount{};
 	int64_t FlowLedgerCountedByteCount{};
 	int64_t DialLedgerResponseBodyOverflowByteCount{};
+	int64_t NatFlowBudgetByteCount{};
+	int64_t NatFlowUsedByteCount{};
 	int64_t TransferRootReservedByteCount{};
 	int64_t TransferRootReleasedByteCount{};
 	int64_t ClientTransferBudgetByteCount{};
@@ -10269,6 +10279,9 @@ struct PublicAccountApiKey {
 	std::optional<std::string> id;
 	std::string name{};
 	std::optional<std::string> create_time;
+	std::optional<StringList> scopes;
+	std::optional<std::string> expire_time;
+	std::optional<std::string> creator;
 	std::optional<AgentKeyPolicy> agent;
 };
 
@@ -13869,6 +13882,7 @@ struct SidecarErasure {
 	std::string state{};
 	std::optional<int64_t> objects_left;
 	std::optional<int64_t> bytes_left;
+	std::optional<int64_t> unreached_millis;
 	std::optional<int64_t> next_try_millis;
 	std::optional<int64_t> finish_millis;
 };
@@ -19308,6 +19322,7 @@ struct SidecarTeamAccessChange {
 	std::string role_id{};
 	std::optional<StringList> tags;
 	bool compromised{};
+	bool replaces{};
 	std::optional<SidecarTeamAccessRoleChangeList> roles;
 	int64_t needed_before{};
 	int64_t needed_after{};
@@ -31609,6 +31624,12 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, CreateAccountWallet
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const CreateApiKeyArgs& v) {
 	j = nlohmann::json::object();
 	j["name"] = v.name;
+	if (v.scopes) {
+		j["scopes"] = *v.scopes;
+	}
+	if (v.duration_seconds) {
+		j["duration_seconds"] = *v.duration_seconds;
+	}
 	if (v.agent) {
 		j["agent"] = *v.agent;
 	}
@@ -31619,6 +31640,16 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, CreateApiKeyArgs& v
 	}
 	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
 		it->get_to(v.name);
+	}
+	if (auto it = j.find("scopes"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.scopes = std::move(tmp);
+	}
+	if (auto it = j.find("duration_seconds"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.duration_seconds = std::move(tmp);
 	}
 	if (auto it = j.find("agent"); it != j.end() && !it->is_null()) {
 		AgentKeyPolicyArgs tmp{};
@@ -31637,6 +31668,12 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const CreateApiKeyResult& v
 	}
 	if (v.name) {
 		j["name"] = *v.name;
+	}
+	if (v.scopes) {
+		j["scopes"] = *v.scopes;
+	}
+	if (v.expire_time) {
+		j["expire_time"] = *v.expire_time;
 	}
 	if (v.agent) {
 		j["agent"] = *v.agent;
@@ -31663,6 +31700,16 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, CreateApiKeyResult&
 		std::string tmp{};
 		it->get_to(tmp);
 		v.name = std::move(tmp);
+	}
+	if (auto it = j.find("scopes"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.scopes = std::move(tmp);
+	}
+	if (auto it = j.find("expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.expire_time = std::move(tmp);
 	}
 	if (auto it = j.find("agent"); it != j.end() && !it->is_null()) {
 		AgentKeyPolicy tmp{};
@@ -32905,6 +32952,8 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const DeviceLocalMemoryUsag
 	j["FlowLedgerBudgetByteCount"] = v.FlowLedgerBudgetByteCount;
 	j["FlowLedgerCountedByteCount"] = v.FlowLedgerCountedByteCount;
 	j["DialLedgerResponseBodyOverflowByteCount"] = v.DialLedgerResponseBodyOverflowByteCount;
+	j["NatFlowBudgetByteCount"] = v.NatFlowBudgetByteCount;
+	j["NatFlowUsedByteCount"] = v.NatFlowUsedByteCount;
 	j["TransferRootReservedByteCount"] = v.TransferRootReservedByteCount;
 	j["TransferRootReleasedByteCount"] = v.TransferRootReleasedByteCount;
 	j["ClientTransferBudgetByteCount"] = v.ClientTransferBudgetByteCount;
@@ -33080,6 +33129,12 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, DeviceLocalMemoryUs
 	}
 	if (auto it = j.find("DialLedgerResponseBodyOverflowByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DialLedgerResponseBodyOverflowByteCount);
+	}
+	if (auto it = j.find("NatFlowBudgetByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NatFlowBudgetByteCount);
+	}
+	if (auto it = j.find("NatFlowUsedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NatFlowUsedByteCount);
 	}
 	if (auto it = j.find("TransferRootReservedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TransferRootReservedByteCount);
@@ -38438,6 +38493,15 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const PublicAccountApiKey& 
 	if (v.create_time) {
 		j["create_time"] = *v.create_time;
 	}
+	if (v.scopes) {
+		j["scopes"] = *v.scopes;
+	}
+	if (v.expire_time) {
+		j["expire_time"] = *v.expire_time;
+	}
+	if (v.creator) {
+		j["creator"] = *v.creator;
+	}
 	if (v.agent) {
 		j["agent"] = *v.agent;
 	}
@@ -38458,6 +38522,21 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, PublicAccountApiKey
 		std::string tmp{};
 		it->get_to(tmp);
 		v.create_time = std::move(tmp);
+	}
+	if (auto it = j.find("scopes"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.scopes = std::move(tmp);
+	}
+	if (auto it = j.find("expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.expire_time = std::move(tmp);
+	}
+	if (auto it = j.find("creator"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.creator = std::move(tmp);
 	}
 	if (auto it = j.find("agent"); it != j.end() && !it->is_null()) {
 		AgentKeyPolicy tmp{};
@@ -54927,6 +55006,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarErasure& v) {
 	if (v.bytes_left) {
 		j["bytes_left"] = *v.bytes_left;
 	}
+	if (v.unreached_millis) {
+		j["unreached_millis"] = *v.unreached_millis;
+	}
 	if (v.next_try_millis) {
 		j["next_try_millis"] = *v.next_try_millis;
 	}
@@ -54955,6 +55037,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarErasure& v) 
 		int64_t tmp{};
 		it->get_to(tmp);
 		v.bytes_left = std::move(tmp);
+	}
+	if (auto it = j.find("unreached_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.unreached_millis = std::move(tmp);
 	}
 	if (auto it = j.find("next_try_millis"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};
@@ -79404,6 +79491,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamAccessChan
 		j["tags"] = *v.tags;
 	}
 	j["compromised"] = v.compromised;
+	j["replaces"] = v.replaces;
 	if (v.roles) {
 		j["roles"] = *v.roles;
 	}
@@ -79456,6 +79544,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamAccessCh
 	}
 	if (auto it = j.find("compromised"); it != j.end() && !it->is_null()) {
 		it->get_to(v.compromised);
+	}
+	if (auto it = j.find("replaces"); it != j.end() && !it->is_null()) {
+		it->get_to(v.replaces);
 	}
 	if (auto it = j.find("roles"); it != j.end() && !it->is_null()) {
 		SidecarTeamAccessRoleChangeList tmp{};

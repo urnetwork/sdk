@@ -4091,6 +4091,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_WORDS_OTHER "words_other"
 #define URNET_SIDECAR_STORAGE_RESTORE_ERROR_WORDS_REPLACED "words_replaced"
 #define URNET_SIDECAR_STORAGE_RESTORE_LAPSED "lapsed"
+#define URNET_SIDECAR_STORAGE_RESTORE_NEW_CODE "new_code"
 #define URNET_SIDECAR_STORAGE_RESTORE_NONE "none"
 #define URNET_SIDECAR_STORAGE_RESTORE_READY "ready"
 #define URNET_SIDECAR_STORAGE_RESTORE_STOPPED "stopped"
@@ -4261,6 +4262,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_AUDIT_DOMAIN_REMOVED "domain_removed"
 #define URNET_SIDECAR_TEAM_AUDIT_DOMAIN_VERIFIED "domain_verified"
 #define URNET_SIDECAR_TEAM_AUDIT_GROUP_CHANGED "group_changed"
+#define URNET_SIDECAR_TEAM_AUDIT_MAIL_OFF "mail_off"
+#define URNET_SIDECAR_TEAM_AUDIT_MAIL_ON "mail_on"
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_RECORDS_ASKED "mail_records_asked"
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_RECORDS_CHANGED "mail_records_changed"
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_RECORDS_FAULT "mail_records_fault"
@@ -4317,6 +4320,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_CHANGE_ON_APPROVALS "on_approvals"
 #define URNET_SIDECAR_TEAM_CHANGE_OTHER "other"
 #define URNET_SIDECAR_TEAM_CHANGE_OWNER_FIRST "owner_first"
+#define URNET_SIDECAR_TEAM_CHANGE_RECOVERY_CODE "recovery_code"
 #define URNET_SIDECAR_TEAM_CHANGE_ROLES "roles"
 #define URNET_SIDECAR_TEAM_CHANGE_ROLE_RIGHTS "role_rights"
 #define URNET_SIDECAR_TEAM_CHANGE_SIGNED "signed"
@@ -13367,6 +13371,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* CreateApiKeyArgs (json):
  *   name: string
+ *   scopes?: StringList | null
+ *   duration_seconds?: number
  *   agent?: AgentKeyPolicyArgs | null
  */
 
@@ -13374,6 +13380,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   id?: string (uuid) | null
  *   api_key?: string
  *   name?: string
+ *   scopes?: StringList | null
+ *   expire_time?: string (rfc3339) | null
  *   agent?: AgentKeyPolicy | null
  *   error?: ApiError | null
  */
@@ -13678,6 +13686,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   FlowLedgerBudgetByteCount: number
  *   FlowLedgerCountedByteCount: number
  *   DialLedgerResponseBodyOverflowByteCount: number
+ *   NatFlowBudgetByteCount: number
+ *   NatFlowUsedByteCount: number
  *   TransferRootReservedByteCount: number
  *   TransferRootReleasedByteCount: number
  *   ClientTransferBudgetByteCount: number
@@ -16083,6 +16093,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   id: string (uuid) | null
  *   name: string
  *   create_time: string (rfc3339) | null
+ *   scopes?: StringList | null
+ *   expire_time?: string (rfc3339) | null
+ *   creator?: string (uuid) | null
  *   agent?: AgentKeyPolicy | null
  */
 
@@ -18974,6 +18987,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   state: string
  *   objects_left?: number
  *   bytes_left?: number
+ *   unreached_millis?: number
  *   next_try_millis?: number
  *   finish_millis?: number
  */
@@ -25170,6 +25184,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   role_id: string
  *   tags: StringList | null
  *   compromised: boolean
+ *   replaces: boolean
  *   roles: SidecarTeamAccessRoleChangeList | null
  *   needed_before: number
  *   needed_after: number

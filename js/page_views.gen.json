@@ -18837,6 +18837,7 @@
       "waiting.role_id",
       "waiting.tags",
       "waiting.compromised",
+      "waiting.replaces",
       "waiting.roles",
       "waiting.roles.person",
       "waiting.roles.person.member_id",

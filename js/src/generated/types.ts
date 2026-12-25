@@ -935,6 +935,8 @@ export interface RemoveNetworkClientResult {
 
 export interface CreateApiKeyArgs {
   name: string;
+  scopes?: string[] | null;
+  duration_seconds?: number;
   agent?: AgentKeyPolicyArgs | null;
 }
 
@@ -942,6 +944,8 @@ export interface CreateApiKeyResult {
   id?: string | null;
   api_key?: string;
   name?: string;
+  scopes?: string[] | null;
+  expire_time?: string | null;
   agent?: AgentKeyPolicy | null;
   error?: ApiError | null;
 }
@@ -950,6 +954,9 @@ export interface PublicAccountApiKey {
   id: string | null;
   name: string;
   create_time: string | null;
+  scopes?: string[] | null;
+  expire_time?: string | null;
+  creator?: string | null;
   agent?: AgentKeyPolicy | null;
 }
 
@@ -1455,6 +1462,7 @@ export interface SidecarErasure {
   state: string;
   objects_left?: number;
   bytes_left?: number;
+  unreached_millis?: number;
   next_try_millis?: number;
   finish_millis?: number;
 }
