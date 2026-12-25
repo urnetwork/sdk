@@ -325,6 +325,19 @@ func TestSidecarPresenceKeyLife(t *testing.T) {
 	}
 }
 
+// A publish on another device is named to the person as the approval of one is.
+func TestSidecarPresenceKeyNamesAPublish(t *testing.T) {
+	world := newTestPresenceKeyWorld(t)
+	world.add(t)
+	world.standsAt(t, SidecarPresenceKeyOk)
+	if _, err := sidecarGoAppsCheckOf(world.local)([]byte("the bytes of one publish")); err != nil {
+		t.Fatal(err)
+	}
+	if asks := world.host.asked(); !slices.Equal(asks, []string{"add_key", "approve publish"}) {
+		t.Errorf("the person was asked for %q", asks)
+	}
+}
+
 // Each way a check ends without a signature reaches the screen as its own reason, and never as a signature.
 func TestSidecarPresenceKeyRefusals(t *testing.T) {
 	world := newTestPresenceKeyWorld(t)
