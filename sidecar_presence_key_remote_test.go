@@ -119,7 +119,7 @@ func TestSidecarPresenceKeyRemoteChanges(t *testing.T) {
 	}
 
 	message := func(text string) *sidecar.DaemonRpcError {
-		return &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcInternalError, Message: text}
+		return &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: text}
 	}
 	for name, each := range map[string]struct {
 		reply   any

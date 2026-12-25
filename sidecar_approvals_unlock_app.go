@@ -22,10 +22,10 @@ import (
 // The app's one asker. The core's desk holds one prompt at a time, how many there were
 // lately and how often the person turned one down, over every Sidecar that the app
 // opens after another.
-var sidecarAppUnlock = &sidecarAppPersonUnlock{}
+var sidecarAppUnlockAsker = &sidecarAppPersonUnlock{}
 
 var sidecarAppUnlockDesk = sync.OnceValue(func() *sidecar.PersonUnlockDesk {
-	return sidecar.NewPersonUnlockDesk(sidecarAppUnlock, nil, nil)
+	return sidecar.NewPersonUnlockDesk(sidecarAppUnlockAsker, nil, nil)
 })
 
 type sidecarAppPersonUnlock struct {
@@ -80,7 +80,7 @@ type sidecarAppKey struct {
 }
 
 func (self *sidecarAppKey) AssertWords(ctx context.Context, keyId []byte, message []byte, words string) (*bridge.WebAuthnEvidence, error) {
-	host := sidecarAppUnlock.current()
+	host := sidecarAppUnlockAsker.current()
 	if host == nil {
 		return nil, &sidecar.PersonUnlockRefusal{Reason: sidecar.PersonUnlockUnsupported}
 	}

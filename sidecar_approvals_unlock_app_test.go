@@ -27,8 +27,8 @@ import (
 // Has the app's system prompts be host for the test.
 func setTestAppUnlock(t *testing.T, host SidecarPersonUnlock) {
 	t.Helper()
-	sidecarAppUnlock.set(host)
-	t.Cleanup(func() { sidecarAppUnlock.set(nil) })
+	sidecarAppUnlockAsker.set(host)
+	t.Cleanup(func() { sidecarAppUnlockAsker.set(nil) })
 }
 
 // The prompt shows the core's words with the request's code, an unlock is one, and each other end has the reason that the
@@ -43,7 +43,7 @@ func TestSidecarAppUnlockReasons(t *testing.T) {
 		return refusal.Reason
 	}
 	setTestAppUnlock(t, nil)
-	if err := sidecarAppUnlock.Unlock(t.Context(), prompt); reasonOf(err) != sidecar.PersonUnlockUnsupported {
+	if err := sidecarAppUnlockAsker.Unlock(t.Context(), prompt); reasonOf(err) != sidecar.PersonUnlockUnsupported {
 		t.Errorf("an app that sets no prompts: %v", err)
 	}
 	for name, each := range map[string]struct {
@@ -59,9 +59,9 @@ func TestSidecarAppUnlockReasons(t *testing.T) {
 		"the key is not one": {say: func(answer *SidecarPersonUnlockAnswer) { answer.NotSigned(SidecarPresenceKeyLost) }, want: sidecar.PersonUnlockFailed},
 	} {
 		host := newTestPersonUnlock()
-		sidecarAppUnlock.set(host)
+		sidecarAppUnlockAsker.set(host)
 		result := make(chan error, 1)
-		go func() { result <- sidecarAppUnlock.Unlock(t.Context(), prompt) }()
+		go func() { result <- sidecarAppUnlockAsker.Unlock(t.Context(), prompt) }()
 		testSecretWait(t, "the prompt", host.asks)
 		if host.words != prompt.Words() || !strings.Contains(host.words, "K7Q2") || !strings.Contains(host.words, "someone@example.com") {
 			t.Errorf("%s: the prompt says %q", name, host.words)
@@ -75,9 +75,9 @@ func TestSidecarAppUnlockReasons(t *testing.T) {
 	// a page that closes takes the prompt off the screen, and what it still says counts for nothing
 	ctx, cancel := context.WithCancel(t.Context())
 	host := newTestPersonUnlock()
-	sidecarAppUnlock.set(host)
+	sidecarAppUnlockAsker.set(host)
 	result := make(chan error, 1)
-	go func() { result <- sidecarAppUnlock.Unlock(ctx, prompt) }()
+	go func() { result <- sidecarAppUnlockAsker.Unlock(ctx, prompt) }()
 	testSecretWait(t, "the prompt", host.asks)
 	cancel()
 	testSecretWait(t, "its end", host.cancels)
