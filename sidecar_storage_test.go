@@ -683,6 +683,7 @@ func TestSidecarStorageReadsAgainAfterAnActThatPanics(t *testing.T) {
 	storage := newTestStorage(t, backend, nil)
 	listener := newTestStorageListener()
 	storage.AddListener(listener)
+	storage.Refresh()
 	listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && state.Status.Holder == "phone" })
 	backend.setErr("unpair", testStoragePanic{})
 	// what the act did before it panicked
