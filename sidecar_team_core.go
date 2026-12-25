@@ -109,10 +109,12 @@ type sidecarTeamRevokePlan struct {
 	KeepsNote string `json:"keeps_note"`
 }
 
-// One shared inbox a removal may lose the keys of (sidecar.InboxKeys), as the daemon's plan names it too.
+// One shared inbox or the Team's record, which a removal may lose the keys of (sidecar.InboxKeys), as the daemon's plan
+// names it too.
 type sidecarTeamRevokeInbox struct {
 	RepoId *Id `json:"repo_id"`
-	// group or admin, or moved: no inbox, a repo that would lose what the leaving devices moved into it
+	// group or admin; record, the Team's record; or moved: no inbox, a repo that would lose what the leaving devices moved
+	// into it
 	Inbox string `json:"inbox"`
 	// waiting, nobody or others; in a sign-out unhanded too, and of a moved repo unread
 	Keys string `json:"keys"`

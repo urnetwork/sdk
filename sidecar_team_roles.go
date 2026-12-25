@@ -8,17 +8,20 @@
 //	                          auditor and member: what the change does, from the verified log, for the app to show before
 //	                          the person confirms: the role as it is and as it will be, whether it changes the admin set,
 //	                          how many admins sign, how many Owners and Admins it leaves, and in plan.inboxes the admin
-//	                          inbox where its keys may go with the role, with a notice for the person. Refused in words for the
-//	                          person where no signature here could make it: their own role, the last Owner's, a change to
-//	                          the admin set by no Owner, or another such change still waiting
+//	                          inbox and the Team's record where their keys may go with the role, with a notice for the
+//	                          person. Refused in words for the person where no signature here could make it: their own
+//	                          role, the last Owner's, a change to the admin set by no Owner, or another such change still
+//	                          waiting
 //	ChangeRole(json)          the same request, the person having confirmed the plan: signs the AdminSet or MemberAdmit
 //	                          under the app's presence check where the log covers it. change.proposal_id says it waits
-//	                          for the other admins, and change.waits for whom and until when, in words. Refused as inbox_keys, with the plan, while the admin inbox would lose
-//	                          its keys with the role, unless lose_inboxes says the person read that and goes on
+//	                          for the other admins, and change.waits for whom and until when, in words. Refused as
+//	                          inbox_keys, with the plan, while the admin inbox or the Team's record would lose its keys
+//	                          with the role, unless lose_inboxes says the person read that and goes on
 //	MemberProposals()         the open changes to the team's people, a role's or a removal's, for each admin's app: whose
 //	                          role goes from what to what (no new_role for a removal), who signed, how many it takes, when
 //	                          it expires, may_sign, whether this device's person may sign it, and inboxes, the shared
-//	                          inboxes whose keys it may take along as this device sees them, each with a notice
+//	                          inboxes and the Team's record whose keys it may take along as this device sees them, each
+//	                          with a notice
 //	ApproveMemberProposal(json)
 //	                          {"proposal_id", "effect"}, both as MemberProposals answered them, the person having
 //	                          confirmed it: this device's signature of exactly that. Refused where the change would do
