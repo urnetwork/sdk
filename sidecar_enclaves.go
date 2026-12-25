@@ -118,7 +118,12 @@ func (self *SidecarEnclaves) List() (string, error) {
 
 func (self *SidecarEnclaves) summaries(ctx context.Context) ([]*sidecar.EnclaveSummary, error) {
 	if self.args.local != nil {
-		return self.args.local.EnclaveSummaries(ctx, "", "")
+		cards, err := self.args.local.EnclaveSummaries(ctx, "", "")
+		if err == nil {
+			// The daemon's pass does this on a computer. The list is right without it, and the next one tries again.
+			_ = self.args.local.FinishEnclaveStarts(ctx, cards)
+		}
+		return cards, err
 	}
 	result := &sidecarEnclaveList{}
 	err := self.args.remote.call(ctx, "enclave.list", &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}, false, result)
