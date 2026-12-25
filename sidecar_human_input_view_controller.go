@@ -52,7 +52,10 @@ type SidecarHumanInputSnapshot struct {
 	Label       string
 	Egress      string
 	NotAfterMs  int64
-	Fields      *SidecarHumanInputFieldList
+	// The person's presence did not verify on their last Submit: nothing was sent, and this is the same request again
+	// (DESIGN-COMPUTE §37.15). The dialog says so.
+	Unverified bool
+	Fields     *SidecarHumanInputFieldList
 }
 
 // The app re-reads the snapshot on a change.
@@ -204,7 +207,12 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	pending := &sidecarInputPrompt{ctx: ctx, request: *request, ready: make(chan struct{})}
 	pending.request.Fields = slices.Clone(request.Fields)
 	self.stateLock.Lock()
-	self.queue = append(self.queue, pending)
+	if request.Unverified {
+		// the one the person was just answering
+		self.queue = slices.Insert(self.queue, 0, pending)
+	} else {
+		self.queue = append(self.queue, pending)
+	}
 	self.version++
 	self.stateLock.Unlock()
 	self.notify()
@@ -356,6 +364,7 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	view.Call = request.Call
 	view.Tainted = request.Tainted
 	view.NotAfterMs = request.NotAfterMs
+	view.Unverified = request.Unverified
 	view.Destination = request.Destination.Origin
 	view.Provider = request.Destination.Provider
 	view.Label = request.Destination.Label
