@@ -444,11 +444,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
 	clientSettings.ReceiveBufferSettings.PackQueueBudget =
-		mobilePackQueueBudgetForPlatform(
-			memoryTargetByteCount,
-			clientShareByteCount,
-			lowMemoryProfile,
-		)
+		packQueueBudgetForTarget(memoryTargetByteCount, clientShareByteCount)
 	// p2p peer connections admit against a DEDICATED budget (see
 	// deviceLocalWebRtcBudget) with a phone-sized SCTP buffer, not the shared
 	// receive queue that active transfer starves. Only on a memory-targeted
