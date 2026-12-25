@@ -175,6 +175,10 @@ type SidecarApprovalItem struct {
 	// admission: the first device of a person this device invited to the Team. Approving it also signs the person in at
 	// this role, member, billing_admin or auditor (sidecar §7.5), which the screen says before it asks; empty otherwise.
 	JoinsAs string `json:"joins_as,omitempty"`
+	// recovery_unseen: this device refuses that recovery, which a veto was signed against, and follows the network no
+	// further until the recovery is reversed, as revoking the recovered device as compromised does, which the screen says
+	// beside that answer. False for a recovery that took effect here.
+	RecoveryRefused bool `json:"recovery_refused,omitempty"`
 	// request: the action's kind as record.proto names it, such as dns_set or mail_send.
 	Action string `json:"action,omitempty"`
 	// request: a multi-use template, each use's action matching its fields.
@@ -1278,6 +1282,24 @@ func (self *sidecarApprovalsCoreBackend) reader() sidecarApprovalsReader {
 	return sidecarApprovalsReader{}
 }
 
+// An authority item of the core's list, but a cleanup's list, which is read on its own.
+func sidecarApprovalItemOfCore(coreItem *sidecar.SidecarApprovalItem) *SidecarApprovalItem {
+	return &SidecarApprovalItem{
+		ApprovalId:      newId([16]byte(coreItem.ApprovalId)),
+		Kind:            sidecarApprovalKindOfCore(coreItem.Kind),
+		SidecarId:       sidecarIdOf(coreItem.SidecarId),
+		MemberId:        sidecarIdOf(coreItem.MemberId),
+		ProposalId:      sidecarBytesOf(coreItem.ProposalId),
+		Position:        int64(coreItem.Position),
+		RaisedMillis:    sidecarMillisOf(coreItem.RaisedAt),
+		SafetyNumber:    coreItem.SafetyNumber,
+		JoinsAs:         coreItem.JoinsAs,
+		RecoveryRefused: coreItem.Refused,
+		Decisions:       newSidecarDecisionList(coreItem.Decisions),
+		source:          sidecarApprovalSourceAuthority,
+	}
+}
+
 // See sidecarApprovalsBackend: the core's authority items first, then its requests where the record is bound, then
 // the access requests this device decides where the network has a directory. The core's own refusal of the authority
 // items is the answer; a record or a directory that is not there lists nothing of its kind, and one that cannot be read
@@ -1290,19 +1312,7 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	unread := []sidecarApprovalSource{}
 	items := []*SidecarApprovalItem{}
 	for _, coreItem := range coreItems {
-		item := &SidecarApprovalItem{
-			ApprovalId:   newId([16]byte(coreItem.ApprovalId)),
-			Kind:         sidecarApprovalKindOfCore(coreItem.Kind),
-			SidecarId:    sidecarIdOf(coreItem.SidecarId),
-			MemberId:     sidecarIdOf(coreItem.MemberId),
-			ProposalId:   sidecarBytesOf(coreItem.ProposalId),
-			Position:     int64(coreItem.Position),
-			RaisedMillis: sidecarMillisOf(coreItem.RaisedAt),
-			SafetyNumber: coreItem.SafetyNumber,
-			JoinsAs:      coreItem.JoinsAs,
-			Decisions:    newSidecarDecisionList(coreItem.Decisions),
-			source:       sidecarApprovalSourceAuthority,
-		}
+		item := sidecarApprovalItemOfCore(coreItem)
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
 			// item without one, and its revoke refuses until it is shown
@@ -1552,6 +1562,7 @@ type sidecarControlApprovalItem struct {
 	Position     uint64   `json:"position,omitempty"`
 	SafetyNumber string   `json:"safety_number,omitempty"`
 	JoinsAs      string   `json:"joins_as,omitempty"`
+	Refused      bool     `json:"refused,omitempty"`
 	Decisions    []string `json:"decisions"`
 }
 
@@ -1779,15 +1790,16 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			continue
 		}
 		item := &SidecarApprovalItem{
-			ApprovalId:   sidecarControlIdOf(replyItem.ApprovalId),
-			Kind:         sidecarApprovalKindOfCore(replyItem.Kind),
-			SidecarId:    sidecarControlIdOf(replyItem.SidecarId),
-			MemberId:     sidecarControlIdOf(replyItem.MemberId),
-			Position:     int64(replyItem.Position),
-			SafetyNumber: replyItem.SafetyNumber,
-			JoinsAs:      replyItem.JoinsAs,
-			Decisions:    newSidecarDecisionList(replyItem.Decisions),
-			source:       sidecarApprovalSourceAuthority,
+			ApprovalId:      sidecarControlIdOf(replyItem.ApprovalId),
+			Kind:            sidecarApprovalKindOfCore(replyItem.Kind),
+			SidecarId:       sidecarControlIdOf(replyItem.SidecarId),
+			MemberId:        sidecarControlIdOf(replyItem.MemberId),
+			Position:        int64(replyItem.Position),
+			SafetyNumber:    replyItem.SafetyNumber,
+			JoinsAs:         replyItem.JoinsAs,
+			RecoveryRefused: replyItem.Refused,
+			Decisions:       newSidecarDecisionList(replyItem.Decisions),
+			source:          sidecarApprovalSourceAuthority,
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}
