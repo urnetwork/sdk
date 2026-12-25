@@ -4067,6 +4067,8 @@ def bind(lib):
     lib.urnet_sidecar_open_storage_move_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_storage_pairing_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_storage_pairing_view_controller.restype = c_uint64
+    lib.urnet_sidecar_open_storage_restore_view_controller.argtypes = [c_uint64, c_uint64]
+    lib.urnet_sidecar_open_storage_restore_view_controller.restype = c_void_p
     lib.urnet_sidecar_open_storage_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_open_storage_view_controller.restype = c_uint64
     lib.urnet_sidecar_open_support_view_controller.argtypes = [c_uint64, c_uint64]
