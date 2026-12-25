@@ -50,6 +50,9 @@ func TestNoPhoneOrPageBuildLinksAWasmRuntime(t *testing.T) {
 	}
 }
 
+// The rules of the network's log and access for a Go app's key, which each reader of the log judges alike.
+var testingGoAppRuleFiles = []string{"sidecar/acl_go_app.go", "sidecar/config_go_app.go"}
+
 // The files and embedded files that a leg compiles of this module and the sidecar module, one a line.
 func testingGoAppFilesOf(t *testing.T, leg messagingBoundaryLeg) []string {
 	t.Helper()
@@ -81,7 +84,9 @@ func TestTheIosExtensionCompilesNothingOfGoApps(t *testing.T) {
 		case strings.Contains(leg.tags, "ios_extension"):
 			extensionLegCount += 1
 			for _, file := range testingGoAppFilesOf(t, leg) {
-				t.Errorf("%s compiles %s", leg.name, file)
+				if !slices.Contains(testingGoAppRuleFiles, file) {
+					t.Errorf("%s compiles %s", leg.name, file)
+				}
 			}
 		case slices.Contains(leg.environment, "GOOS=js"):
 			for _, file := range testingGoAppFilesOf(t, leg) {

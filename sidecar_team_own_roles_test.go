@@ -399,6 +399,7 @@ func TestSidecarTeamFirstRoleTurnsThemOn(t *testing.T) {
 		}
 
 		source.save(func(policy *sidecarTeamAccess) { policy.ownRolesOn = true })
+		sidecarViewSettle()
 		rights.signErr = &sidecarTeamError{code: SidecarTeamErrorPresence, presenceId: "canceled"}
 		view.OpenRole(sidecarTeamOwnRoleKey(testTeamOwnRoleId))
 		view.SetRight(SidecarTeamRightPolicy, true)

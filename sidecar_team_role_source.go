@@ -98,19 +98,28 @@ type sidecarControlTeamRoleParams struct {
 
 // Of all methods of a role's rights; the change's have a digest.
 type sidecarControlTeamRightsParams struct {
-	Network   string                `json:"network,omitempty"`
-	RoleId    sidecar.Id            `json:"role_id"`
-	Rights    []string              `json:"rights"`
-	MemberIds []sidecar.Id          `json:"member_ids"`
-	Addresses map[sidecar.Id]string `json:"addresses,omitempty"`
-	Digest    string                `json:"digest,omitempty"`
+	Network   string            `json:"network,omitempty"`
+	RoleId    sidecar.Id        `json:"role_id"`
+	Rights    []string          `json:"rights"`
+	MemberIds []sidecar.Id      `json:"member_ids"`
+	Addresses map[string]string `json:"addresses,omitempty"`
+	Digest    string            `json:"digest,omitempty"`
 }
 
 type sidecarControlTeamChangeSignParams struct {
-	Network    string                `json:"network,omitempty"`
-	ProposalId string                `json:"proposal_id"`
-	Addresses  map[sidecar.Id]string `json:"addresses,omitempty"`
-	Digest     string                `json:"digest"`
+	Network    string            `json:"network,omitempty"`
+	ProposalId string            `json:"proposal_id"`
+	Addresses  map[string]string `json:"addresses,omitempty"`
+	Digest     string            `json:"digest"`
+}
+
+// Addresses by member id as JSON names them (sidecar.DaemonTeamAddresses): an Id by itself is no name there.
+func sidecarControlTeamAddressesOf(addresses map[sidecar.Id]string) map[string]string {
+	texts := make(map[string]string, len(addresses))
+	for memberId, address := range addresses {
+		texts[memberId.String()] = address
+	}
+	return texts
 }
 
 // What a signature did (sidecar.DaemonTeamRoleReply, which a phone's core has not).
@@ -136,13 +145,14 @@ func (self *sidecarTeamRemoteCore) signRole(ctx context.Context, memberId sideca
 }
 
 func (self *sidecarTeamRemoteCore) signTeamChange(ctx context.Context, proposalId string, change string, addresses map[sidecar.Id]string, digest string) (*sidecarControlTeamRoleReply, error) {
-	params := &sidecarControlTeamChangeSignParams{Network: self.network(), ProposalId: proposalId, Addresses: addresses, Digest: digest}
+	params := &sidecarControlTeamChangeSignParams{Network: self.network(), ProposalId: proposalId, Addresses: sidecarControlTeamAddressesOf(addresses), Digest: digest}
 	return self.presenceAct(ctx, params.Network, sidecarControlMethodTeamChangesSignBegin, params, sidecarControlMethodTeamChangesSignFinish)
 }
 
 func (self *sidecarTeamRemoteCore) rightsParams(asked *sidecarTeamCoreRights, digest string) *sidecarControlTeamRightsParams {
 	return &sidecarControlTeamRightsParams{
-		Network: self.network(), RoleId: asked.roleId, Rights: asked.rights, MemberIds: asked.memberIds, Addresses: asked.addresses, Digest: digest,
+		Network: self.network(), RoleId: asked.roleId, Rights: asked.rights, MemberIds: asked.memberIds,
+		Addresses: sidecarControlTeamAddressesOf(asked.addresses), Digest: digest,
 	}
 }
 

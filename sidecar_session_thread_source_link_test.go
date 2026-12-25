@@ -420,6 +420,7 @@ func TestSidecarLinkThreadTellsTheAgent(t *testing.T) {
 			app.Say(SidecarThreadSayPrompt, " ")
 			told("no text", SidecarThreadTold{})
 			app.Say(SidecarThreadSayPrompt, "go on")
+			synctest.Wait()
 			if told := app.GetSnapshot().Told; !told.Sending && told.SentCount == 0 {
 				t.Errorf("%s: as it is sent: %+v", harnessId, *told)
 			}

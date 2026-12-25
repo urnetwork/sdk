@@ -446,6 +446,7 @@ func TestSidecarStorageRestoreOfferedLeavesTheExportAlone(t *testing.T) {
 			t.Fatalf("offered: %+v", now)
 		}
 		page.Stop()
+		page.settled()
 		page.Close()
 		sidecarViewSettle()
 		if page.source.closes != 1 || page.source.letGoes != 0 {

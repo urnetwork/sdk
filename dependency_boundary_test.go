@@ -129,6 +129,9 @@ var messagingBoundaryLegs = []messagingBoundaryLeg{
 	{name: "egress linux/amd64", moduleDirectory: "egress", environment: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk/egress"},
 }
 
+// The legs whose library holds ur's daemon (cgo/in_app_daemon.go).
+var sidecarDaemonLegNames = []string{"cgo linux/amd64", "cgo windows/amd64"}
+
 // The file holding the gomobile binds the gomobile rows answer to, from the repository root.
 const messagingBoundaryMakefilePath = "build/Makefile"
 

@@ -159,6 +159,7 @@ var sidecarTeamAuditWords = map[string]string{
 	"config.member_revoke":      SidecarTeamAuditPersonAccessEnded,
 	"config.sidecar_revoke":     SidecarTeamAuditDeviceAccessEnded,
 	"config.admin_set":          SidecarTeamAuditRolesChanged,
+	"config.role_rights":        SidecarTeamAuditRolesChanged,
 	"config.sponsor_set":        SidecarTeamAuditDeviceOwnerChanged,
 	"config.delegation":         SidecarTeamAuditPreapprovalAdded,
 	"config.authority_proposal": SidecarTeamAuditChangeProposed,

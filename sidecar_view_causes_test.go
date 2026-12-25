@@ -79,6 +79,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarSetUpAppFailure":              sidecarSetUpAppFailure,
 		"sidecarSignOutError":                 sidecarSignOutError,
 		"sidecarStorageLocalErr":              sidecarStorageLocalErr,
+		"sidecarStorageLocalErrLeft":          sidecarStorageLocalErrLeft,
 		"sidecarStoragePairingErr":            sidecarStoragePairingErr,
 		"sidecarSupportReadError":             sidecarSupportReadError,
 		"sidecarTeamAccessError":              sidecarTeamAccessError,

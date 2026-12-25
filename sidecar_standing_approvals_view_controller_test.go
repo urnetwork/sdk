@@ -438,7 +438,8 @@ func TestSidecarStandingApprovalsAtEverySize(t *testing.T) {
 			screen.SetQuery("NAME 8 laptop")
 			sidecarViewSettle()
 			snapshot = screen.app.read()
-			if snapshot.FilterId != SidecarStandingGroupRepositories || snapshot.ApprovalCount != int64(check.count) || snapshot.MatchCount != int64(snapshot.Approvals.Len()) || snapshot.MatchCount == 0 {
+			if snapshot.FilterId != SidecarStandingGroupRepositories || snapshot.ApprovalCount != int64(check.count) || snapshot.MatchCount == 0 ||
+				snapshot.MoreApprovals != (int64(snapshot.Approvals.Len()) < snapshot.MatchCount) || snapshot.MatchCount < int64(snapshot.Approvals.Len()) {
 				t.Fatalf("%d: with a filter it is %+v", check.count, snapshot)
 			}
 			for _, approval := range snapshot.Approvals.getAll() {

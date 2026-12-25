@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -52,9 +53,10 @@ func TestSidecarAgentApprovalsStopAsking(t *testing.T) {
 		}
 		controller := newSidecarAgentApprovalsViewController(ownerCtx, source, &testSessionsMember{}, defaultSidecarAgentApprovalsSettings())
 		controller.Start()
-		shows := func(calls string, a string, errorId string, others string) *SidecarAgentApproval {
+		// what the page has now, and once everything on its way has ended
+		now := func(calls string, a string, errorId string, others string) *SidecarAgentApproval {
 			t.Helper()
-			sidecarViewSettle()
+			synctest.Wait()
 			if asked := source.take(); asked != calls {
 				t.Fatalf("the source was asked %q, not %q", asked, calls)
 			}
@@ -73,6 +75,11 @@ func TestSidecarAgentApprovalsStopAsking(t *testing.T) {
 			}
 			return approvals[0]
 		}
+		shows := func(calls string, a string, errorId string, others string) *SidecarAgentApproval {
+			t.Helper()
+			sidecarViewSettle()
+			return now(calls, a, errorId, others)
+		}
 		offered := SidecarThreadStopAskingOffered
 		shown := shows("read", offered, "", offered)
 		controller.StopAskingAway("a", shown.Version+100)
@@ -82,7 +89,7 @@ func TestSidecarAgentApprovalsStopAsking(t *testing.T) {
 
 		source.stopErr = &sidecarReadError{id: SidecarThreadLinkNotAnswering, cause: errors.New("no route")}
 		controller.StopAskingAway("a", shown.Version)
-		shown = shows("stop a", SidecarThreadStopAskingAsking, "", offered)
+		shown = now("stop a", SidecarThreadStopAskingAsking, "", offered)
 		controller.StopAskingAway("a", shown.Version)
 		time.Sleep(2 * time.Second)
 		shown = shows("", SidecarThreadStopAskingFailed, SidecarThreadLinkNotAnswering, offered)
