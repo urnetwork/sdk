@@ -28,9 +28,6 @@ import (
 // The clock's version.
 const sidecarDeviceClockVersion = 1
 
-// ur daemon's status method, as ur names it (sidecar/cli/cmd_daemon.go), which the sdk cannot import.
-const sidecarControlMethodStatus = "status"
-
 // status' reply, as far as the clock goes: named only while it is wrong.
 type sidecarControlClockReply struct {
 	ClockSkew *sidecar.DeviceClockSkew `json:"clock_skew"`
