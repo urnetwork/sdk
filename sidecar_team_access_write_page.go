@@ -3,7 +3,7 @@
 package sdk
 
 // sidecar_team_access_write_page.go -- what an admin changes on ur.io about who may do what in a Team: a person's role,
-// another admin's change that waits for a signature, and the access rules (owner decision 1316).
+// another admin's change that waits for a signature, the access rules, and the Team's own roles (owner decision 1316).
 //
 //   - Every change is planned by the core at the state that it verified, shown, and signed by that plan's digest: one
 //     that does something else by then signs nothing.
@@ -214,6 +214,32 @@ func (self *sidecarTeamAccessPageSource) signChange(ctx context.Context, proposa
 		return nil, sidecarTeamPageError(err, sidecarTeamSignError)
 	}
 	return sidecarTeamChangeSignedOf(result.Pending, proposal), nil
+}
+
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamAccessPageSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
+	core, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPagePlanTimeout)
+	defer cancel()
+	read, err := core.PlanTeamRolesOn(ctx)
+	if err != nil {
+		return nil, sidecarTeamRolesOnError(err)
+	}
+	return sidecarTeamRolesOnPlanOf(read)
+}
+
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamAccessPageSource) turnRolesOn(ctx context.Context, digest string) error {
+	core, err := self.core()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
+	defer cancel()
+	return sidecarTeamPageError(core.TurnTeamRolesOn(ctx, digest, sidecar.SidecarActConfirmed), sidecarTeamRolesOnError)
 }
 
 // See sidecarTeamRoleSource.
