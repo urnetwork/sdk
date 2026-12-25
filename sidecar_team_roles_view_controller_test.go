@@ -29,12 +29,25 @@ type testTeamAccessSource struct {
 	// the digests of the plans that were saved, and what a save answers
 	saved   []string
 	saveErr error
+	// the edits that were planned, and what a plan answers, nil for one to confirm
+	planned     []*testTeamRulesPlanned
+	rulesPlanOf func(edits []*sidecarTeamRulesEdit) (*sidecarTeamRulesPlan, error)
+	// what the pages over this source share
+	drafts sidecarTeamRulesDrafts
 
 	// what was signed of the changes that wait (sidecar_team_sign_test.go)
 	signed  []string
 	signDid *sidecarTeamSigned
 	signErr error
 }
+
+type testTeamRulesPlanned struct {
+	edits   []*sidecarTeamRulesEdit
+	members map[string]string
+}
+
+// The core's own word for what a rule takes, which asks nobody.
+var testTeamRuleWriter = &sidecarTeamCoreSource{}
 
 func (self *testTeamAccessSource) planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
 	if err := self.held(ctx); err != nil {
@@ -53,6 +66,35 @@ func (self *testTeamAccessSource) saveOwnSessions(ctx context.Context, on bool, 
 		self.saved = append(self.saved, digest)
 	}
 	return self.saveErr
+}
+
+func (self *testTeamAccessSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
+	if err := self.held(ctx); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.planned = append(self.planned, &testTeamRulesPlanned{edits: edits, members: members})
+	if self.rulesPlanOf == nil {
+		return &sidecarTeamRulesPlan{digest: "rules"}, nil
+	}
+	return self.rulesPlanOf(edits)
+}
+
+func (self *testTeamAccessSource) saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error {
+	return self.saveOwnSessions(ctx, false, digest)
+}
+
+func (self *testTeamAccessSource) ruleWords(kind string, fieldId string) []string {
+	return testTeamRuleWriter.ruleWords(kind, fieldId)
+}
+
+func (self *testTeamAccessSource) rulePart(kind string, fieldId string, text string) (string, *SidecarTeamRuleProblem) {
+	return testTeamRuleWriter.rulePart(kind, fieldId, text)
+}
+
+func (self *testTeamAccessSource) checkRule(kind string, fields *sidecarTeamRuleFields) *SidecarTeamRuleProblem {
+	return testTeamRuleWriter.checkRule(kind, fields)
 }
 
 func (self *testTeamAccessSource) access(ctx context.Context) (*sidecarTeamAccess, error) {

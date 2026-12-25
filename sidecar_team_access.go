@@ -154,6 +154,22 @@ type SidecarTeamAccessRuleRow struct {
 	Approvers         *StringList `json:"approvers"`
 	ApproverCount     int64       `json:"approver_count"`
 	MaxDurationMillis int64       `json:"max_duration_millis"`
+
+	// what the person's draft does with it (sidecar_team_rules_draft.go): a
+	// SidecarTeamRulesMark* value, "" for nothing. A changed rule is as it will be
+	MarkId string `json:"mark_id"`
+	// of a conflict, which says what the person wanted: SidecarTeamRulesMarkChanged or
+	// SidecarTeamRulesMarkRemoved
+	WantedId string `json:"wanted_id"`
+	// it can stand elsewhere among the rules of its kind, which changes nobody's
+	// access: not while a search or a role leaves rules out
+	CanMove     bool `json:"can_move"`
+	CanMoveUp   bool `json:"can_move_up"`
+	CanMoveDown bool `json:"can_move_down"`
+	// what the policy says of it beside all this: the comment above it, and the names
+	// of its other keys
+	Comment  string      `json:"comment"`
+	KeptKeys *StringList `json:"kept_keys"`
 }
 
 type SidecarTeamAccessRuleRowList struct {
@@ -257,6 +273,13 @@ type sidecarTeamAccess struct {
 	oneOwner         bool
 	// a SidecarTeamOwnSessions* value
 	ownSessions string
+
+	// how many tests the policy has, its parts that no page draws, and who saved it,
+	// "" where that is not known
+	testCount     int64
+	keptKeys      []string
+	savedMemberId string
+	savedDeviceId string
 }
 
 type sidecarTeamAccessRole struct {
@@ -294,6 +317,12 @@ type sidecarTeamAccessRule struct {
 	approvers     []string
 	approverCount int64
 	maxMillis     int64
+
+	// its exact text in the policy, by which an edit names it, "" where an older
+	// daemon doesn't say
+	text     string
+	comment  string
+	keptKeys []string
 }
 
 type sidecarTeamAccessDevice struct {
@@ -393,18 +422,29 @@ type sidecarTeamAccessBook struct {
 	roles    map[string]*sidecarTeamAccessRole
 	// each member's devices
 	deviceCounts map[string]int64
+	// the Team's people whose address is known, by address, and each one's member
+	people    []*sidecarTeamAccessPerson
+	memberIds map[string]string
 }
 
 func newSidecarTeamAccessBook(access *sidecarTeamAccess, facts *sidecarTeamFacts) *sidecarTeamAccessBook {
 	book := &sidecarTeamAccessBook{
 		sidecarTeamAccess: access, devices: map[string]*sidecarTeamAccessDevice{}, emails: map[string]string{},
 		rules: map[string]*sidecarTeamAccessRule{}, roles: map[string]*sidecarTeamAccessRole{}, deviceCounts: map[string]int64{},
+		memberIds: map[string]string{},
 	}
 	if facts != nil {
 		book.memberId = facts.memberId
 	}
+	inTeam := func(memberId string, email string) {
+		if key := strings.ToLower(email); key != "" && memberId != "" && book.memberIds[key] == "" {
+			book.memberIds[key] = memberId
+			book.people = append(book.people, &sidecarTeamAccessPerson{memberId: memberId, email: email, inTeam: true})
+		}
+	}
 	for memberId, email := range access.emails {
 		book.emails[memberId] = email
+		inTeam(memberId, email)
 	}
 	for _, device := range access.devices {
 		book.devices[device.id] = device
@@ -421,8 +461,14 @@ func newSidecarTeamAccessBook(access *sidecarTeamAccess, facts *sidecarTeamFacts
 			if person.memberId != "" && person.email != "" {
 				book.emails[person.memberId] = person.email
 			}
+			if person.inTeam {
+				inTeam(person.memberId, person.email)
+			}
 		}
 	}
+	slices.SortFunc(book.people, func(a *sidecarTeamAccessPerson, b *sidecarTeamAccessPerson) int {
+		return strings.Compare(a.email, b.email)
+	})
 	return book
 }
 
@@ -454,6 +500,7 @@ func (self *sidecarTeamAccessRule) row() *SidecarTeamAccessRuleRow {
 		From: sidecarTeamAccessTexts(self.from), To: sidecarTeamAccessTexts(self.to), Allow: sidecarTeamAccessTexts(self.allow),
 		Ports: sidecarTeamAccessTexts(self.ports), Via: sidecarTeamAccessTexts(self.via), ExpiresMillis: self.expiresMillis, Expired: self.expired,
 		Approvers: sidecarTeamAccessTexts(self.approvers), ApproverCount: self.approverCount, MaxDurationMillis: self.maxMillis,
+		Comment: sidecarShownText(self.comment), KeptKeys: sidecarTeamAccessTexts(self.keptKeys),
 	}
 }
 

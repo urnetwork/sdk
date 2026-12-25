@@ -17,7 +17,7 @@ func (self *sidecarDaemonChannel) planSignin(ctx context.Context, method string,
 	defer cancel()
 	shown, decided := false, false
 	var hostErr error
-	err := self.client.CallNotified(ctx, method, args, true, &struct{}{}, func(name string, data json.RawMessage) {
+	err := self.callNotified(ctx, method, args, true, &struct{}{}, func(name string, data json.RawMessage) {
 		if name != sidecar.DaemonNotifyPlanSignin {
 			return
 		}

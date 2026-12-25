@@ -28,7 +28,7 @@ type testTeamRulesView struct {
 func openTestTeamRulesView(t *testing.T, ownerCtx context.Context, source *testTeamAccessSource) *testTeamRulesView {
 	t.Helper()
 	self := &testTeamRulesView{rules: &sidecarTestHolder[SidecarTeamAccessRuleRow]{}}
-	self.SidecarTeamRulesViewController = newSidecarTeamRulesViewController(ownerCtx, source, source, &testTeamMember{})
+	self.SidecarTeamRulesViewController = newSidecarTeamRulesViewController(ownerCtx, source, source, &testTeamMember{}, &source.drafts)
 	self.app = &sidecarTestApp[SidecarTeamRulesSnapshot]{
 		t:         t,
 		since:     self.GetSnapshotSince,

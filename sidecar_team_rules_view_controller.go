@@ -14,8 +14,10 @@ package sdk
 //     same question is asked again.
 //   - A change that this app can't show in words is listed without them, and nobody
 //     signs what they could not read.
-//   - A change of the rules is shown before it is saved
-//     (sidecar_team_rules_change.go).
+//   - Who may change the rules does so in a draft (sidecar_team_rules_draft.go), a
+//     rule at a time (sidecar_team_rules_editor.go). The list shows the rules as
+//     they will be, each with what the draft does to it. The draft is shown as one
+//     change before it is saved (sidecar_team_rules_change.go).
 
 import (
 	"context"
@@ -217,12 +219,24 @@ type SidecarTeamRulesSnapshot struct {
 	// the Team's policy is one that somebody wrote, else the rules are the ones
 	// every Team has
 	HasPolicy bool `json:"has_policy"`
-	// why the person can't change a rule here, "" where they can
+	// why the person can't change a rule here, "" where they can: also offline, since
+	// a draft asks nobody. With SidecarTeamRulesNoPolicy the Team first takes a policy
+	// of its own (StartPolicy)
 	EditReasonId string `json:"edit_reason_id"`
 	// the switch for people's own Bot sessions, and the change of the rules that is
 	// shown, nil for none
 	OwnSessions *SidecarTeamOwnSessions `json:"own_sessions"`
 	Change      *SidecarTeamRulesChange `json:"change"`
+	// what the person changed in the policy and has not saved, and the rule that is
+	// open, nil for none
+	Draft  *SidecarTeamRulesDraftState `json:"draft"`
+	Editor *SidecarTeamRuleEditor      `json:"editor"`
+	// who saved the policy, nil where that is not known
+	SavedBy *SidecarTeamAccessSubject `json:"saved_by"`
+	// the policy's parts that this page can't show, by their key, and how many tests it
+	// has. A change leaves them as they are
+	KeptKeys  *StringList `json:"kept_keys"`
+	TestCount int64       `json:"test_count"`
 
 	Check *SidecarTeamAccessCheck `json:"check"`
 
@@ -277,8 +291,98 @@ type sidecarTeamRulesState struct {
 	// the check as it is shown
 	shownCheck *SidecarTeamAccessCheck
 
+	draft  *sidecarTeamRulesDraft
+	editor *sidecarTeamRuleEditorState
 	change *sidecarTeamRulesChangeState
 	sign   *sidecarTeamSignState
+	laid   sidecarTeamRulesLaid
+}
+
+// The rules with a draft in them, and of which policy and draft. Immutable.
+type sidecarTeamRulesLaid struct {
+	book          *sidecarTeamAccessBook
+	draft         *sidecarTeamRulesDraft
+	entries       []*sidecarTeamRuleEntry
+	byKey         map[string]*sidecarTeamRuleEntry
+	conflictCount int
+	editCount     int64
+}
+
+// The rules of book with draft in them; as they are where neither moved.
+func (self *sidecarTeamRulesLaid) of(book *sidecarTeamAccessBook, draft *sidecarTeamRulesDraft) sidecarTeamRulesLaid {
+	if self.book == book && self.draft == draft {
+		return *self
+	}
+	laid := sidecarTeamRulesLaid{book: book, draft: draft, byKey: map[string]*sidecarTeamRuleEntry{}}
+	if book != nil {
+		laid.entries, laid.conflictCount = draft.lay(book.sidecarTeamAccess.rules)
+	}
+	for _, entry := range laid.entries {
+		laid.byKey[entry.key()] = entry
+	}
+	laid.editCount = draft.count(laid.entries)
+	return laid
+}
+
+func (self *sidecarTeamRulesState) entry(key string) *sidecarTeamRuleEntry {
+	return self.laid.byKey[key]
+}
+
+// The rule above or below entry among those of its kind that stand, nil for none.
+func (self *sidecarTeamRulesState) beside(entry *sidecarTeamRuleEntry, down bool) *sidecarTeamRuleEntry {
+	var last *sidecarTeamRuleEntry
+	passed := false
+	for _, each := range self.laid.entries {
+		switch {
+		case each.kind != entry.kind:
+		case each == entry:
+			if !down {
+				return last
+			}
+			passed = true
+		case !each.stands():
+		case passed:
+			return each
+		default:
+			last = each
+		}
+	}
+	return nil
+}
+
+// Why the person can't change the policy here, "" where they can. A draft needs no
+// connection.
+func sidecarTeamRulesEditReason(facts *sidecarTeamFacts, book *sidecarTeamAccessBook) string {
+	if facts == nil {
+		return SidecarTeamNotUnread
+	}
+	if reason := facts.standing.not(sidecarTeamActEditRules); reason != "" && reason != SidecarTeamNotOffline {
+		return reason
+	}
+	switch {
+	case book == nil:
+		return SidecarTeamNotUnread
+	case !book.hasDocument:
+		return SidecarTeamRulesNoPolicy
+	case len(book.sidecarTeamAccess.rules) != 0 && book.sidecarTeamAccess.rules[0].text == "":
+		// an older daemon doesn't say how the policy writes them
+		return SidecarViewNotBuilt
+	}
+	return ""
+}
+
+// The draft as a page shows it.
+func sidecarTeamRulesDraftState(facts *sidecarTeamFacts, book *sidecarTeamAccessBook, laid *sidecarTeamRulesLaid) *SidecarTeamRulesDraftState {
+	shown := &SidecarTeamRulesDraftState{EditCount: laid.editCount, ConflictCount: int64(laid.conflictCount)}
+	shown.ReviewReasonId = sidecarTeamRulesEditReason(facts, book)
+	switch {
+	case shown.ReviewReasonId != "":
+	case facts.standing.offline:
+		shown.ReviewReasonId = SidecarTeamNotOffline
+	case 0 < shown.ConflictCount:
+		shown.ReviewReasonId = SidecarTeamRulesMarkConflict
+	}
+	return shown
 }
 
 // The controller. Safe for concurrent use.
@@ -291,9 +395,8 @@ type SidecarTeamRulesViewController struct {
 	reading      *sidecarTeamAccessReading[sidecarTeamRulesState]
 	rowKeeper    sidecarRowKeeper[SidecarTeamAccessRuleRow]
 	checkAsks    sidecarViewAsks
-	changeAsks   sidecarViewAsks
-	changeSends  sidecarViewSends
-	nextChangeId int64
+	changes      *sidecarTeamRulesChanger[sidecarTeamRulesState]
+	nextEditorId int64
 	signSends    sidecarViewSends
 	nextSignId   int64
 }
@@ -302,27 +405,41 @@ type SidecarTeamRulesViewController struct {
 // screen.
 func (self *Sidecar) OpenTeamRulesViewController(api *Api) *SidecarTeamRulesViewController {
 	source := newSidecarTeamViewSource(self, api)
-	return newSidecarTeamRulesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api))
+	return newSidecarTeamRulesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api), &self.teamRulesDrafts)
 }
 
-func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAccessSource, writer sidecarTeamRulesWriter, member sidecarViewMember) *SidecarTeamRulesViewController {
+func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAccessSource, writer sidecarTeamRulesWriter, member sidecarViewMember,
+	drafts *sidecarTeamRulesDrafts,
+) *SidecarTeamRulesViewController {
 	self := &SidecarTeamRulesViewController{source: source, writer: writer}
 	opened := sidecarTeamRulesState{limit: sidecarTeamAccessPageRowCount, check: sidecarTeamAccessCheckState{protocol: SidecarTeamAccessTcp, step: SidecarTeamAccessCheckEdit}}
 	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), opened, sidecarViewHooks[sidecarTeamRulesState]{
 		member: member,
 		left: func(state *sidecarTeamRulesState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
-			state.change, state.sign = nil, nil
+			state.sign = nil
 		},
-		start: func() { self.reading.start() },
+		start: func() {
+			self.reading.start()
+			self.changes.start()
+		},
 		stop: func() {
 			if self.current().check.step == SidecarTeamAccessCheckChecking {
 				self.editCheck(func(check *sidecarTeamAccessCheckState) {})
 			}
-			self.stopChange()
+			self.changes.stop()
 			self.dropSign()
 		},
 	})
+	self.changes = &sidecarTeamRulesChanger[sidecarTeamRulesState]{
+		view: self.sidecarView, writer: writer, drafts: drafts,
+		changeOf: func(state *sidecarTeamRulesState) **sidecarTeamRulesChangeState { return &state.change },
+		draftOf:  func(state *sidecarTeamRulesState) **sidecarTeamRulesDraft { return &state.draft },
+		bookOf:   func(state *sidecarTeamRulesState) *sidecarTeamAccessBook { return state.book },
+		factsOf:  func(state *sidecarTeamRulesState) *sidecarTeamFacts { return state.facts },
+		show:     self.show,
+		refresh:  func() { self.reading.refresh(self.current().facts) },
+	}
 	self.reading = newSidecarTeamAccessReading(self.sidecarView, source,
 		func(state *sidecarTeamRulesState) *sidecarRead { return &state.read },
 		func(state *sidecarTeamRulesState) *sidecarRead { return &state.teamRead },
@@ -399,24 +516,49 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 		Askers: &SidecarTeamAccessChoiceList{}, Hosts: &SidecarTeamAccessChoiceList{},
 	}
 	state.shownCheck = check
+	state.laid = state.laid.of(state.book, state.draft)
 	if book := state.book; book != nil {
 		query := sidecarTeamAccessQuery(state.query)
-		add := func(rule *sidecarTeamAccessRule) {
-			texts := slices.Concat([]string{rule.name, rule.note}, rule.from, rule.to, rule.allow, rule.ports, rule.via, rule.approvers)
-			if !sidecarTeamAccessFinds(query, texts...) {
-				return
+		var reach map[*sidecarTeamAccessRule]bool
+		if role := book.roles[state.roleKey]; role != nil {
+			reach = map[*sidecarTeamAccessRule]bool{}
+			for _, i := range role.reach {
+				reach[book.sidecarTeamAccess.rules[i]] = true
 			}
-			if matchCount += 1; matchCount <= state.limit {
-				rows = append(rows, rule.row())
+		} else {
+			// the policy has the role no more, so its rules are none to choose by
+			state.roleKey = ""
+		}
+		whole := query == "" && reach == nil
+		firsts, lasts := map[string]*sidecarTeamRuleEntry{}, map[string]*sidecarTeamRuleEntry{}
+		if whole && sidecarTeamRulesEditReason(state.facts, book) == "" {
+			for _, entry := range state.laid.entries {
+				if entry.stands() {
+					if firsts[entry.kind] == nil {
+						firsts[entry.kind] = entry
+					}
+					lasts[entry.kind] = entry
+				}
 			}
 		}
-		if state.roleKey == "" {
-			for _, rule := range book.sidecarTeamAccess.rules {
-				add(rule)
+		for _, entry := range state.laid.entries {
+			if reach != nil && !(entry.rule != nil && reach[entry.rule]) && !slices.Contains(entry.now().from, state.roleKey) {
+				continue
 			}
-		} else if role := book.roles[state.roleKey]; role != nil {
-			for _, i := range role.reach {
-				add(book.sidecarTeamAccess.rules[i])
+			if !whole {
+				fields := entry.now()
+				texts := slices.Concat([]string{fields.name, fields.note}, fields.from, fields.to, fields.allow, fields.ports, fields.via, fields.approvers)
+				if !sidecarTeamAccessFinds(query, texts...) {
+					continue
+				}
+			}
+			if matchCount += 1; matchCount <= state.limit {
+				row := entry.row()
+				if last := lasts[entry.kind]; last != nil && entry.stands() {
+					row.CanMoveUp, row.CanMoveDown = entry != firsts[entry.kind], entry != last
+					row.CanMove = row.CanMoveUp || row.CanMoveDown
+				}
+				rows = append(rows, row)
 			}
 		}
 		for _, proposal := range book.proposals {
@@ -444,6 +586,7 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 		}
 	}
 	state.rows = self.rowKeeper.keep(&state.rows, rows, matchCount)
+	self.showEditor(state)
 }
 
 // A waiting change as the page shows it, for a person whose role signs such changes,
@@ -573,6 +716,140 @@ func (self *SidecarTeamRulesViewController) SetPort(port int64) {
 	})
 }
 
+// Changes the draft or the open rule, for who may change the policy and while
+// nothing of it is being saved.
+func (self *SidecarTeamRulesViewController) edit(change func(state *sidecarTeamRulesState)) {
+	self.do(func() {
+		if state := self.current(); self.changes.saving() || sidecarTeamRulesEditReason(state.facts, state.book) != "" {
+			return
+		}
+		sidecarViewSet(self.sidecarView, func(state *sidecarTeamRulesState) {
+			change(state)
+			self.show(state)
+		})
+	})
+}
+
+// Changes what the draft does with the row with key.
+func (self *SidecarTeamRulesViewController) draftRow(key string, change func(state *sidecarTeamRulesState, entry *sidecarTeamRuleEntry) *sidecarTeamRulesDraft) {
+	self.edit(func(state *sidecarTeamRulesState) {
+		if entry := state.entry(key); entry != nil {
+			if draft := change(state, entry); draft != state.draft {
+				self.changes.redraft(state, draft)
+			}
+		}
+	})
+}
+
+// Takes a row's rule out of the policy, in the draft.
+func (self *SidecarTeamRulesViewController) RemoveRule(key string) {
+	self.draftRow(key, func(state *sidecarTeamRulesState, entry *sidecarTeamRuleEntry) *sidecarTeamRulesDraft {
+		if !entry.stands() {
+			return state.draft
+		}
+		return state.draft.remove(entry)
+	})
+}
+
+// Takes back whatever the draft does with a row's rule.
+func (self *SidecarTeamRulesViewController) UndoRule(key string) {
+	self.draftRow(key, func(state *sidecarTeamRulesState, entry *sidecarTeamRuleEntry) *sidecarTeamRulesDraft {
+		if entry.mark == "" {
+			return state.draft
+		}
+		return state.draft.undo(entry)
+	})
+}
+
+// Has a conflict's rule, as the person wrote it, as a rule of its own at the end of
+// the list. The rule that somebody else changed stays as they have it.
+func (self *SidecarTeamRulesViewController) KeepConflict(key string) {
+	self.draftRow(key, func(state *sidecarTeamRulesState, entry *sidecarTeamRuleEntry) *sidecarTeamRulesDraft {
+		if entry.mark != SidecarTeamRulesMarkConflict || entry.edit.act == sidecarTeamRulesEditRemove {
+			return state.draft
+		}
+		return state.draft.keep(entry)
+	})
+}
+
+// Puts a row's rule right below the one with afterKey, "" for the first place among
+// the rules of its kind. Where a rule stands changes nobody's access.
+func (self *SidecarTeamRulesViewController) MoveRule(key string, afterKey string) {
+	self.draftRow(key, func(state *sidecarTeamRulesState, entry *sidecarTeamRuleEntry) *sidecarTeamRulesDraft {
+		var after *sidecarTeamRuleEntry
+		if afterKey != "" {
+			if after = state.entry(afterKey); after == nil || after == entry || after.kind != entry.kind || !after.stands() {
+				return state.draft
+			}
+		}
+		return state.moved(entry, after)
+	})
+}
+
+// The draft with entry below after, nil for the first place.
+func (self *sidecarTeamRulesState) moved(entry *sidecarTeamRuleEntry, after *sidecarTeamRuleEntry) *sidecarTeamRulesDraft {
+	if !entry.stands() {
+		return self.draft
+	}
+	var at *sidecarTeamRuleAt
+	if after != nil {
+		named := after.at()
+		at = &named
+	}
+	return self.draft.move(entry, at, self.book.sidecarTeamAccess.rules)
+}
+
+func (self *SidecarTeamRulesViewController) MoveRuleUp(key string) {
+	self.draftRow(key, func(state *sidecarTeamRulesState, entry *sidecarTeamRuleEntry) *sidecarTeamRulesDraft {
+		above := state.beside(entry, false)
+		if above == nil {
+			return state.draft
+		}
+		return state.moved(entry, state.beside(above, false))
+	})
+}
+
+func (self *SidecarTeamRulesViewController) MoveRuleDown(key string) {
+	self.draftRow(key, func(state *sidecarTeamRulesState, entry *sidecarTeamRuleEntry) *sidecarTeamRulesDraft {
+		below := state.beside(entry, true)
+		if below == nil {
+			return state.draft
+		}
+		return state.moved(entry, below)
+	})
+}
+
+// Forgets what the person changed in the policy and has not saved, on this page and
+// in groups.
+func (self *SidecarTeamRulesViewController) DiscardDraft() {
+	self.edit(func(state *sidecarTeamRulesState) {
+		state.editor = nil
+		self.changes.redraft(state, nil)
+	})
+}
+
+// Works out what the draft changes, and shows it to be confirmed.
+func (self *SidecarTeamRulesViewController) Review() {
+	self.do(func() {
+		state := self.current()
+		if sidecarTeamRulesDraftState(state.facts, state.book, &state.laid).ReviewReasonId == "" {
+			self.changes.review()
+		}
+	})
+}
+
+// Works out what it changes that a Team without a policy of its own takes the one
+// that a new Team starts with, and shows it to be confirmed.
+func (self *SidecarTeamRulesViewController) StartPolicy() {
+	self.do(func() {
+		state := self.current()
+		if self.changes.saving() || state.facts == nil || state.facts.standing.offline || sidecarTeamRulesEditReason(state.facts, state.book) != SidecarTeamRulesNoPolicy {
+			return
+		}
+		self.changes.openEdits(SidecarTeamRulesStart, nil, []*sidecarTeamRulesEdit{{act: sidecarTeamRulesEditStart}}, nil)
+	})
+}
+
 // Finds roles and devices to choose from.
 func (self *SidecarTeamRulesViewController) SetAskerQuery(query string) {
 	self.set(func(state *sidecarTeamRulesState) { state.askerQuery = query })
@@ -591,8 +868,10 @@ func (self *SidecarTeamRulesViewController) Check() {
 	})
 }
 
-// A policy was read: an answer by the one before is asked for again.
+// A policy was read: the draft is laid over it, and an answer by the one before is
+// asked for again.
 func (self *SidecarTeamRulesViewController) policyRead() {
+	self.changes.takeUp()
 	if step := self.current().check.step; step == SidecarTeamAccessCheckDone || step == SidecarTeamAccessCheckFailed {
 		self.ask()
 	}
@@ -648,15 +927,22 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 	snapshot := &SidecarTeamRulesSnapshot{
 		Version:      nowVersion,
 		Read:         sidecarTeamAccessReadState(&state.read, &state.teamRead, state.facts),
-		EditReasonId: SidecarTeamNotUnread,
+		EditReasonId: sidecarTeamRulesEditReason(state.facts, state.book),
 		Check:        state.shownCheck,
 		Query:        state.query,
 		List:         sidecarListWindowOf(&state.rows, heldRows, rows.Add),
 		Rows:         rows,
 		Waiting:      state.waiting,
 		OwnSessions:  state.ownSessions(),
-		Change:       state.shownChange(),
 		Sign:         state.sign.snapshot(),
+		Draft:        sidecarTeamRulesDraftState(state.facts, state.book, &state.laid),
+		KeptKeys:     NewStringList(),
+	}
+	if state.change != nil {
+		snapshot.Change = state.change.shown
+	}
+	if state.editor != nil {
+		snapshot.Editor = state.editor.shown
 	}
 	if snapshot.Check == nil {
 		snapshot.Check = &SidecarTeamAccessCheck{ProtocolId: state.check.protocol, StateId: state.check.step, Askers: &SidecarTeamAccessChoiceList{}, Hosts: &SidecarTeamAccessChoiceList{}}
@@ -664,14 +950,13 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 	if snapshot.Waiting == nil {
 		snapshot.Waiting = &SidecarTeamAccessChangeList{}
 	}
-	if facts := state.facts; facts != nil {
-		if snapshot.EditReasonId = facts.standing.not(sidecarTeamActEditRules); snapshot.EditReasonId == "" {
-			snapshot.EditReasonId = SidecarViewNotBuilt
-		}
-	}
 	if book := state.book; book != nil {
 		snapshot.AsOfMillis, snapshot.HasPolicy = book.timeMillis, book.hasDocument
 		snapshot.NeededCount, snapshot.AdminCount, snapshot.OneOwner = book.signaturesNeeded, book.adminCount, book.oneOwner
+		snapshot.KeptKeys, snapshot.TestCount = sidecarTeamAccessTexts(book.keptKeys), book.testCount
+		if book.savedMemberId != "" || book.savedDeviceId != "" {
+			snapshot.SavedBy = book.subject(book.savedMemberId, book.savedDeviceId)
+		}
 		if role := book.roles[state.roleKey]; role != nil {
 			snapshot.Role = role.choice()
 		}
