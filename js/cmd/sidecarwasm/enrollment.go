@@ -74,6 +74,14 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 	})
 }
 
+// Whether the server told this browser's core that its network was deleted.
+func (self *pageNetwork) isDeleted() bool {
+	if self.local.Status().Reason == sidecar.SidecarReasonNetworkDeleted {
+		self.deleted.Store(true)
+	}
+	return self.deleted.Load()
+}
+
 func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 	status := self.local.Status()
 	view := &sidecarworker.AdmissionView{State: "unenrolled"}
@@ -83,6 +91,9 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 		view.RequestedMode = sidecar.BrowserAdmissionPage
 	}
 	switch {
+	case self.memberDevice && self.isDeleted():
+		view.State = "deleted"
+		return view
 	case status.State == sidecar.SidecarStateRevoked, status.State == sidecar.SidecarStateLocked:
 		view.State = string(status.State)
 		return view

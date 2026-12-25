@@ -218,6 +218,13 @@ type sidecarStorageBackend interface {
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	// What would move to a plan's hosted storage or why it can't, at sidecarMigrationPartOffer; nil where nothing of the
+	// network's storage is outside it.
+	lookForTeam(ctx context.Context) (*SidecarMigration, error)
+	useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error)
+	pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	pairings(ctx context.Context) (*sidecarStoragePairings, error)
 	openPairing(ctx context.Context) (*sidecarStoragePairings, error)
 	startPairing(ctx context.Context, peerId *Id) (*SidecarPairing, error)
