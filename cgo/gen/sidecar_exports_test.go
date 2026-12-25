@@ -84,6 +84,8 @@ var sidecarAppHostMethods = []string{
 	"Sidecar.SetConnectHost",
 	"Sidecar.SetLocalInferenceHost",
 	"Sidecar.SetSafetyClassifierHost",
+	// the app's web engines for Go apps (DESIGN-COMPUTE §58.4)
+	"Sidecar.SetGoAppEngineHost",
 }
 
 var sidecarAppHostTypes = []string{
@@ -92,6 +94,9 @@ var sidecarAppHostTypes = []string{
 	"SidecarLocalInferenceHost",
 	"SidecarLocalInferenceListener",
 	"SidecarSafetyClassifierHost",
+	"GoAppEngineHost",
+	"GoAppEngine",
+	"GoAppEngineListener",
 }
 
 // Storage()'s host seams (§18.7's storage hosts), a phone's: each setter skipped by name with its reason, and each
