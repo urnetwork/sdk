@@ -190,6 +190,9 @@ type sidecarAgentApproval struct {
 	destination string
 	practice    string
 	standing    bool
+	// the approval that standing came from and when, "" and 0 for none on record. Another yes is another approval
+	approvalId string
+	allowedMs  int64
 }
 
 func (self sidecarAgentApproval) key() string {

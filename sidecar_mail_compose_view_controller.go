@@ -163,7 +163,7 @@ func NewSidecarMailSentDomainList() *SidecarMailSentDomainList {
 
 // A message that went out, and what became of it. Never logged.
 type SidecarMailSent struct {
-	// a SidecarMailOutbox* value: problem, on_way, cancelled or sent
+	// a SidecarMailOutbox* value: problem, unconfirmed, on_way, cancelled or sent
 	State      string      `json:"state"`
 	From       string      `json:"from"`
 	Recipients *StringList `json:"recipients"`
@@ -184,6 +184,9 @@ type SidecarMailSent struct {
 	CanCancel     bool   `json:"can_cancel"`
 	Cancelling    bool   `json:"cancelling"`
 	CancelErrorId string `json:"cancel_error_id"`
+	// A domain never said whether it took it, and the person can write to its
+	// recipients once more: SendAgain
+	CanSendAgain bool `json:"can_send_again"`
 	// Discard takes its line out of the Outbox. Not while it can be taken back,
 	// which is done on that line
 	CanRemove bool `json:"can_remove"`
@@ -254,7 +257,10 @@ type SidecarMailComposeSnapshot struct {
 	Refused bool   `json:"refused"`
 	ErrorId string `json:"error_id"`
 	// an earlier Send may have sent it all the same
-	MaybeSent  bool `json:"maybe_sent"`
+	MaybeSent bool `json:"maybe_sent"`
+	// SendAgain filled it in, and it surely was not sent since: it could arrive twice,
+	// which the person reads in place of MaybeSent's words
+	Again      bool `json:"again"`
 	CanSend    bool `json:"can_send"`
 	CanEdit    bool `json:"can_edit"`
 	CanDiscard bool `json:"can_discard"`
@@ -418,8 +424,10 @@ type SidecarMailComposeViewController struct {
 	// the message it answers or sends on, "" for none
 	about       string
 	leavesFiles bool
-	textFull    bool
-	discarded   bool
+	// it is written from one whose answer was lost
+	again     bool
+	textFull  bool
+	discarded bool
 
 	// the message as the Outbox holds it, nil for none
 	send *sidecarMailSend
@@ -511,7 +519,8 @@ func (self *SidecarMailComposeViewController) GetSnapshotSince(version int64) *S
 	fieldOf := func(field int) *SidecarMailField {
 		fill := now.fills[field]
 		switch {
-		case held == nil:
+		case held == nil || held.shown.State != SidecarMailComposeStateForm:
+			// the app has no text of a screen that was no form
 			return &SidecarMailField{Text: fields[field].text, Given: true, Number: fields[field].number}
 		case held.fills[field].count != fill.count:
 			return &SidecarMailField{Text: fill.text, Given: true, Number: fill.number}
@@ -753,6 +762,35 @@ func (self *SidecarMailComposeViewController) CancelSend() {
 	})
 }
 
+// Writes a message anew to the recipients at the domains that never said whether
+// they took it (SidecarMailSent.CanSendAgain): the screen is a form then, filled in
+// with what went, and nothing goes until the person presses Send. The first one
+// stays in the Outbox as it is.
+func (self *SidecarMailComposeViewController) SendAgain() {
+	self.act(func() {
+		form := self.send.againForm()
+		if form == nil {
+			return
+		}
+		sent := self.send
+		// a message of its own: the core sends one key once
+		self.target = &sidecarMailComposeTarget{}
+		self.key = newSidecarMailSendKey()
+		self.send = nil
+		self.kind, self.about, self.leavesFiles = sent.kind, sent.about, sent.leavesFiles
+		self.again = true
+		self.textFull = false
+		self.attachErrorId, self.attachErrorName = "", ""
+		self.startNumber += 1
+		// all of it is the person's own words
+		self.begin = &sidecarMailForm{}
+		self.form = form
+		self.fillFrom()
+		self.askCheck(0)
+		self.askKeep()
+	})
+}
+
 // Queues an action, after which the screen is worked out once.
 func (self *SidecarMailComposeViewController) act(action func()) {
 	self.do(func() {
@@ -844,7 +882,7 @@ func (self *SidecarMailComposeViewController) kept() *sidecarMailSend {
 	for _, attaching := range self.attaching {
 		form.missing = append(slices.Clip(form.missing), attaching.name)
 	}
-	return &sidecarMailSend{key: self.key, kind: self.kind, form: form, about: self.about, leavesFiles: self.leavesFiles}
+	return &sidecarMailSend{key: self.key, kind: self.kind, form: form, about: self.about, leavesFiles: self.leavesFiles, maybeSent: self.again, again: self.again}
 }
 
 func (self *SidecarMailComposeViewController) followDesk() {
@@ -1273,7 +1311,12 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 			snapshot.Refused = true
 			snapshot.ErrorId = self.send.errorId
 		}
-		snapshot.MaybeSent = self.send.maybeSent && !snapshot.Sending
+	}
+	if !snapshot.Sending {
+		snapshot.Again, snapshot.MaybeSent = self.again, self.again
+		if self.send != nil {
+			snapshot.Again, snapshot.MaybeSent = self.send.again, self.send.maybeSent
+		}
 	}
 	snapshot.Locked = self.locked()
 	if !snapshot.Locked {
@@ -1297,7 +1340,8 @@ func (self *sidecarMailSend) sentOf(sender string) *SidecarMailSent {
 		State: self.state(), From: self.form.from, Recipients: NewStringList(), Subject: self.form.subject,
 		Domains: NewSidecarMailSentDomainList(), Inside: NewStringList(),
 		CanCancel: self.canCancel(), Cancelling: self.cancelling, CancelErrorId: self.cancelErrorId,
-		CanRemove: !self.canCancel() && !self.cancelling,
+		CanSendAgain: self.againForm() != nil,
+		CanRemove:    !self.canCancel() && !self.cancelling,
 	}
 	sent.Recipients.addAll(recipients...)
 	if self.outcomes == nil {
