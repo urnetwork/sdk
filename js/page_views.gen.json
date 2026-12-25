@@ -1821,6 +1821,14 @@
           }
         ]
       },
+      "goOn": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
+      },
       "openCompact": {
         "params": []
       },
@@ -1904,6 +1912,7 @@
       "session.name",
       "session.state",
       "session.running",
+      "session.cut_off",
       "session.tainted",
       "session.task_id",
       "session.strength_id",
@@ -1934,6 +1943,7 @@
       "can_send",
       "can_queue",
       "can_stop",
+      "can_go_on",
       "sending_mode",
       "notice",
       "notice.id",
@@ -3257,6 +3267,8 @@
       "rows.request.closed",
       "rows.request.timeout_millis",
       "rows.request.is_delivery_review",
+      "rows.request.purpose",
+      "rows.request.choices",
       "rows.request.maybe_charged",
       "rows.plan",
       "rows.plan.goal",
@@ -3466,6 +3478,8 @@
       "waiting.request.closed",
       "waiting.request.timeout_millis",
       "waiting.request.is_delivery_review",
+      "waiting.request.purpose",
+      "waiting.request.choices",
       "waiting.request.maybe_charged",
       "waiting.plan",
       "waiting.plan.goal",
@@ -4748,6 +4762,9 @@
       "send": {
         "params": []
       },
+      "sendAgain": {
+        "params": []
+      },
       "setFrom": {
         "params": [
           {
@@ -4909,6 +4926,7 @@
       "refused",
       "error_id",
       "maybe_sent",
+      "again",
       "can_send",
       "can_edit",
       "can_discard",
@@ -4963,6 +4981,7 @@
       "sent.can_cancel",
       "sent.cancelling",
       "sent.cancel_error_id",
+      "sent.can_send_again",
       "sent.can_remove"
     ]
   },
@@ -8922,6 +8941,10 @@
       "page.times.not_starting",
       "page.times.skipped",
       "page.times.skipped_at_millis",
+      "page.times.failed",
+      "page.times.failed_at_millis",
+      "page.times.interrupted",
+      "page.times.paused_for",
       "page.times.month_saving_nano_usd",
       "page.links",
       "page.links.key",
@@ -12187,6 +12210,8 @@
       "rows.request.closed",
       "rows.request.timeout_millis",
       "rows.request.is_delivery_review",
+      "rows.request.purpose",
+      "rows.request.choices",
       "rows.request.maybe_charged",
       "rows.plan",
       "rows.plan.goal",
@@ -12396,6 +12421,8 @@
       "waiting.request.closed",
       "waiting.request.timeout_millis",
       "waiting.request.is_delivery_review",
+      "waiting.request.purpose",
+      "waiting.request.choices",
       "waiting.request.maybe_charged",
       "waiting.plan",
       "waiting.plan.goal",
@@ -12626,6 +12653,7 @@
       "rows.here",
       "rows.agent_id",
       "rows.in_use_here",
+      "rows.cut_off",
       "rows.current",
       "rows.context_tokens",
       "rows.context_window",
@@ -13966,6 +13994,7 @@
       "where.grace_id",
       "where.grace_ends_at_millis",
       "where_not_known",
+      "joined_after_start_over",
       "part",
       "part.id",
       "part.used_byte_count",
