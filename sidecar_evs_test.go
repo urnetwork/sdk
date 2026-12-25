@@ -618,6 +618,56 @@ func TestSidecarEvsChangeListenerFiresOncePerCommit(t *testing.T) {
 	}
 }
 
+// A panic while evs follows the member replica ends neither the app nor the following: a listener added before it hears a
+// gap and then the commits of the store the device joined as it came, its lease moved with it.
+func TestSidecarEvsFollowsAJoinAfterAPanic(t *testing.T) {
+	first, second := newTestSidecarEvsBackend(), newTestSidecarEvsBackend()
+	joining := &testSidecarEvsJoin{testSidecarEvsBackend: first, replica: first, changed: make(chan struct{})}
+	settings := defaultSidecarEvsSettings()
+	settings.FollowRetryTimeout = time.Millisecond
+	evs := newTestSidecarEvs(t, joining, settings)
+	panics := atomic.Bool{}
+	evs.watchReplica = func() (any, <-chan struct{}) {
+		if panics.CompareAndSwap(true, false) {
+			panic(errors.New("a synthetic panic"))
+		}
+		return joining.watch()
+	}
+	settled := make(chan bool, 4)
+	evs.leaseSettled = func(repoId sidecar.Id, kept bool) {
+		settled <- kept
+	}
+	awaitLease := func() {
+		t.Helper()
+		select {
+		case kept := <-settled:
+			if !kept {
+				t.Fatal("the repo's lease was not kept")
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the repo was never leased")
+		}
+	}
+	repoId := testEvsRepoId(12)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	defer evs.AddRepoChangeListener(repoId, listener).Close()
+	awaitLease()
+
+	panics.Store(true)
+	joining.move(second, second)
+	awaitLease()
+	if change := listener.next(t); !change.Gap || change.RefId != nil {
+		t.Fatalf("the join's gap %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "joined.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("after the join %+v", change)
+	}
+	if panics.Load() {
+		t.Fatal("the replica was never watched as the panic was due")
+	}
+}
+
 // A panic while evs follows the member replica ends the following alone: the app runs on, and a listener hears its repo.
 func TestSidecarEvsOutlivesAPanicInItsReplica(t *testing.T) {
 	backend := newTestSidecarEvsBackend()

@@ -141,6 +141,34 @@ func TestSidecarTeamOwnRolesAreTheDaemonsAnswers(t *testing.T) {
 	}
 }
 
+// A role's person who is on none of the member pages read, of a list that goes on, may well be a member: the refusal
+// names them and does not say that they are none, and no more pages are read than the settings allow.
+func TestSidecarTeamOwnRoleLookupTellsAnUnreadListFromNoMember(t *testing.T) {
+	daemon := &testOwnRolesDaemon{needs: []string{"lena@team-test.example"}, testAuthFeaturesDaemon: testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{},
+	}}}
+	server := newTeamTestServer()
+	server.set("GET /network/members", 0, `{"members":[{"member_id":"`+teamTestMemberId+`","email":"sam@team-test.example","role":"admin"}],"more":true}`)
+	team, _, _ := newTestTeamWithApi(t, server, &sidecarTeamRemoteCore{remote: daemon}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	team.settings.OwnRoleMemberPageCount = 2
+	server.take()
+	answer := teamTestAnswerOf(t)(team.PlanOwnRole(`{"name":"contractors","add_people":["lena@team-test.example"]}`))
+	message, _ := answer["message"].(string)
+	if answer["ok"] == true || answer["code"] != sidecarTeamCodeRequest || !strings.Contains(message, "lena@team-test.example") {
+		t.Errorf("a person further down the list: %v", answer)
+	}
+	if strings.Contains(message, "no member") || strings.Contains(message, "invite") {
+		t.Errorf("the refusal says that a person nobody looked up is no member: %s", message)
+	}
+	pageCount := 0
+	for _, request := range server.seen() {
+		if request.path == "/network/members" {
+			pageCount += 1
+		}
+	}
+	connect.AssertEqual(t, pageCount, 2)
+}
+
 // A change reads the same through JSON as the plan of it, and one that is none is refused before anything is asked.
 func TestSidecarTeamOwnRoleRequest(t *testing.T) {
 	request := &sidecar.TeamRoleRequest{}
