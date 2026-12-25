@@ -29,6 +29,11 @@ type testTeamAccessSource struct {
 	// the digests of the plans that were saved, and what a save answers
 	saved   []string
 	saveErr error
+
+	// what was signed of the changes that wait (sidecar_team_sign_test.go)
+	signed  []string
+	signDid *sidecarTeamSigned
+	signErr error
 }
 
 func (self *testTeamAccessSource) planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
@@ -114,7 +119,7 @@ func newTestTeamAccessSource() *testTeamAccessSource {
 				{id: "device-db", sponsorId: "member-ben", name: "catalog", tags: []string{"tag:db"}, address: "100.80.1.3"},
 			},
 			proposals: []*sidecarTeamAccessProposal{
-				{id: "proposal-1", change: SidecarTeamChangeMemberRemove, shown: true, notAfterMillis: 1_700_000_500_000, counted: 1, needed: 2, maySign: true, memberId: "member-ben",
+				{id: "proposal-1", change: SidecarTeamChangeMemberRemove, shown: true, notAfterMillis: 1_700_000_500_000, counted: 1, needed: 2, maySign: true, memberId: "member-ben", digest: "removes ben",
 					signers: []*sidecarTeamAccessSigner{{memberId: testTeamMemberId, deviceId: "device-ana"}}},
 			},
 		},
