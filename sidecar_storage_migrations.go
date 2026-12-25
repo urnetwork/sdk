@@ -43,7 +43,7 @@ type SidecarMigrations struct {
 // The bar's and the wizard's migrations (storage.migrations). Its answer also takes the state's place.
 func (self *SidecarMigrations) List(callback SidecarMigrationListCallback) {
 	storage := self.storage
-	storage.run1(func(ctx context.Context) error {
+	storage.run1(sidecarStorageReadFaultOf[SidecarMigrationList](storage, callback), func(ctx context.Context) error {
 		migrations, err := storage.backend.migrations(ctx)
 		if err == nil {
 			storage.update(func(state *sidecarStorageState) {
@@ -70,7 +70,7 @@ func (self *SidecarMigrations) List(callback SidecarMigrationListCallback) {
 // Answers an act's callback with the migration's state, and reads the state's migrations again.
 func (self *SidecarMigrations) act(callback SidecarResultCallback, act func(ctx context.Context) (*SidecarMigration, error)) {
 	storage := self.storage
-	storage.run1(func(ctx context.Context) error {
+	storage.run1(storage.faultOf(callback), func(ctx context.Context) error {
 		migration, err := act(ctx)
 		value := ""
 		if err == nil && migration != nil {
