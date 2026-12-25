@@ -109,7 +109,7 @@ test("engine.html lets nothing connect and holds no address", () => {
 for (const kind of ["android", "apple"]) {
   test(`an endless loop is stopped within a second and the engine runs on (${kind})`, async () => {
     const page = openPage(kind);
-    assert.equal((await page.next("ready")).version, 1);
+    assert.equal((await page.next("ready")).version, 2);
     page.send({ type: "start", run: 1, args: [] }, endless);
     await page.next("started");
     await new Promise((resolve) => { setTimeout(resolve, 200); });
@@ -123,6 +123,9 @@ for (const kind of ["android", "apple"]) {
     assert.deepEqual([(await page.next("ended")).reason, page.workers.length], ["exited", 2]);
     page.send({ type: "stop" });
     assert.deepEqual([(await page.next("ended")).run], [null]);
+    // what the app still sends to the stopped one opens nothing
+    page.send({ type: "pipe", run: 2 }, new Uint8Array(8));
+    assert.equal(page.workers.length, 2);
     await page.close();
   });
 }
