@@ -501,6 +501,12 @@ func (self *sidecarAppSession) mayRun() bool {
 	return self.shown || self.core != nil && self.core.stateId == SidecarAppHostUnenrolled
 }
 
+// Whether its enrollment was cut off before it named anybody, and none is under way that would. A sign-out then has nobody
+// to ask.
+func (self *sidecarAppSession) isCutOff() bool {
+	return !self.shown && self.core != nil && self.core.stateId == SidecarAppHostUnenrolled && !self.enrolling && !self.using
+}
+
 // What was refused is asked again, and the page says that it is. One that is under way is not doubled.
 func (self *sidecarAppSession) enrollAnew() {
 	self.endEnrollWait()
