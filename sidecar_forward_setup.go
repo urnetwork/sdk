@@ -152,10 +152,11 @@ type sidecarForwarding struct {
 	communityCause string
 	// a wait for the daemon's changes is under way (sidecar_remote_forward_changes.go)
 	communityFollowed bool
-	// while another signer's revocation waits for the person: when its alarm goes again, and the wait before that; zero
-	// for none raised
-	revokedAlarmAt   time.Time
-	revokedAlarmWait time.Duration
+	// while another signer's revocation waits for the person: the network it is of, when its alarm goes again, and the
+	// wait before that; zero for none raised
+	revokedAlarmNetworkId sidecar.Id
+	revokedAlarmAt        time.Time
+	revokedAlarmWait      time.Duration
 	// the clock the alarm's waits are read on; time.Now, or a test's
 	now func() time.Time
 	// wakes the witness loop at once: a head_alarm the core raised, or a move the core tells of
