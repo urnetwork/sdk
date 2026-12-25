@@ -237,7 +237,9 @@ func TestSidecarSetUpOverUrReadsTheRow(t *testing.T) {
 		want sidecarSetUpOpening
 	}{
 		{map[string]any{"recovery_key_hash": "none"}, sidecarSetUpOpening{code: SidecarSetUpCodeNone}},
-		{map[string]any{"recovery_key_hash": strings.Repeat("ab", 32)}, sidecarSetUpOpening{code: SidecarSetUpCodeOn}},
+		{map[string]any{"recovery_key_hash": strings.Repeat("ab", 32)}, sidecarSetUpOpening{code: SidecarSetUpCodeOn, counts: true}},
+		{map[string]any{"recovery_key_hash": strings.Repeat("ab", 32), "recovery_key_waiting": strings.Repeat("cd", 32)}, sidecarSetUpOpening{code: SidecarSetUpCodeApproval, counts: true}},
+		{map[string]any{"recovery_key_hash": "none", "recovery_key_waiting": strings.Repeat("cd", 32)}, sidecarSetUpOpening{code: SidecarSetUpCodeApproval}},
 		{map[string]any{"recovery_key_hash": "", "network_start_store": "own"}, sidecarSetUpOpening{may: true, ownStore: true}},
 	} {
 		ur.set(check.row)

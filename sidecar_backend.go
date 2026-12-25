@@ -141,6 +141,8 @@ type sidecarControlNetworkStatus struct {
 	NetworkStarter *Id `json:"network_starter,omitempty"`
 	// The hash of the recovery code that counts now, in hex, none, or "" while that is not known.
 	RecoveryKeyHash string `json:"recovery_key_hash,omitempty"`
+	// The hash of a newer one that others still have to sign, in hex, "" for none and from an older daemon.
+	RecoveryKeyWaiting string `json:"recovery_key_waiting,omitempty"`
 	// Where the first record would go: hosted, own, or "" while that is not known.
 	NetworkStartStore string `json:"network_start_store,omitempty"`
 	// What is lost with this computer alone: access, store, or "" for nothing known.

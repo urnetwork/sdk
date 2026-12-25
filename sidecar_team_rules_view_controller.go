@@ -78,6 +78,9 @@ const (
 	SidecarTeamChangeDeviceRevoke = "device_revoke"
 	SidecarTeamChangeSuspend      = "suspend"
 	SidecarTeamChangeUnsuspend    = "unsuspend"
+	// Subject's recovery code: the first that counts, or with Replaces another in its
+	// place. Whoever has it can let in that person's next device
+	SidecarTeamChangeRecoveryCode = "recovery_code"
 	// one this app has no words for
 	SidecarTeamChangeOther = "other"
 )
@@ -188,8 +191,11 @@ type SidecarTeamAccessChange struct {
 	// a new person's role, and a new device's tags
 	RoleId string      `json:"role_id"`
 	Tags   *StringList `json:"tags"`
-	// the device is lost or stolen, so what it signed is held back too
+	// the device is lost or stolen, so what it signed is held back too; of a recovery
+	// code: somebody else may have the old one
 	Compromised bool `json:"compromised"`
+	// of a recovery code: the person has another that counts, which this one ends
+	Replaces bool `json:"replaces"`
 	// of the admins' roles, with how many of them a change takes before and
 	// after, 0 where that stays
 	Roles        *SidecarTeamAccessRoleChangeList `json:"roles"`
@@ -632,7 +638,7 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 	owners := proposal.window && proposal.stopBy == "owner"
 	overtaken := owners && !proposal.alone
 	change := &SidecarTeamAccessChange{
-		Key: proposal.id, ChangeId: proposal.change, RoleId: proposal.role, Tags: sidecarTeamAccessTexts(proposal.tags), Compromised: proposal.compromised,
+		Key: proposal.id, ChangeId: proposal.change, RoleId: proposal.role, Tags: sidecarTeamAccessTexts(proposal.tags), Compromised: proposal.compromised, Replaces: proposal.replaces,
 		Roles: &SidecarTeamAccessRoleChangeList{}, Signers: &SidecarTeamAccessSubjectList{}, SignedCount: proposal.counted, NeededCount: proposal.needed,
 		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window && !overtaken, RecoveryOwner: owners && proposal.alone, ReasonId: proposal.notSignable(signs), Completes: proposal.completes && !overtaken, NeedsOwner: proposal.needsOwner,
 	}

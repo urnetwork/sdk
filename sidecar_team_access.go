@@ -377,6 +377,7 @@ type sidecarTeamAccessProposal struct {
 	role           string
 	tags           []string
 	compromised    bool
+	replaces       bool
 	roles          []*sidecarTeamAccessRoleChange
 	neededBefore   int64
 	neededAfter    int64

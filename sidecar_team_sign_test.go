@@ -147,6 +147,7 @@ func TestSidecarTeamChangeIsSignable(t *testing.T) {
 		{proposal: &waits},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.change = SidecarTeamChangeMemberRemove })},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.change = SidecarTeamChangeMemberAdmit })},
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.change = SidecarTeamChangeRecoveryCode })},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.shown = false }), admin: SidecarTeamChangeNotShown, other: SidecarTeamChangeNotShown},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.signed, proposal.maySign = true, false }),
 			admin: SidecarTeamChangeSigned, other: SidecarTeamChangeSigned},
