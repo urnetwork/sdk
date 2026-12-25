@@ -1535,6 +1535,10 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH "does_push"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH_AGAIN "does_push_again"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RAISE_BUDGET "does_raise_budget"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_ASK "does_recover_ask"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_COSIGN "does_recover_cosign"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_FROM "does_recover_from"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_MINE "does_recover_mine"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_OWNER "does_recover_owner"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_SIGNED "does_recover_signed"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_REPLACE_COMMITS "does_replace_commits"
@@ -1743,6 +1747,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APP_HOST_SESSION_ENDED "session_ended"
 #define URNET_SIDECAR_APP_HOST_SET_UP "set_up"
 #define URNET_SIDECAR_APP_HOST_STARTING "starting"
+#define URNET_SIDECAR_APP_HOST_TEAM_UNPAID "team_unpaid"
 #define URNET_SIDECAR_APP_HOST_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_APP_HOST_UNENROLLED "unenrolled"
 #define URNET_SIDECAR_APP_HOST_UNKNOWN_STATE "unknown_state"
@@ -1775,7 +1780,6 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_ATTACHED_QUEUE "queue"
 #define URNET_SIDECAR_ATTACHED_QUEUED "queued"
 #define URNET_SIDECAR_ATTACHED_SEND_CHOOSE "choose"
-#define URNET_SIDECAR_ATTACHED_SEND_DISCLOSURE "disclosure"
 #define URNET_SIDECAR_ATTACHED_SEND_FAILED "failed"
 #define URNET_SIDECAR_ATTACHED_SEND_NONE ""
 #define URNET_SIDECAR_ATTACHED_SEND_NO_SESSION "no_session"
@@ -2083,7 +2087,6 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_COMPUTE_ACTION_FAILED "failed"
 #define URNET_SIDECAR_COMPUTE_ACTION_NONE ""
 #define URNET_SIDECAR_COMPUTE_ACTION_SENDING "sending"
-#define URNET_SIDECAR_COMPUTE_ACT_ACKNOWLEDGE "acknowledge"
 #define URNET_SIDECAR_COMPUTE_ACT_CHECK "check"
 #define URNET_SIDECAR_COMPUTE_ACT_CREDITS "buy_credits"
 #define URNET_SIDECAR_COMPUTE_ACT_NONE ""
@@ -2180,7 +2183,6 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_COMPUTE_REASON_BETA_BUILD "beta_build"
 #define URNET_SIDECAR_COMPUTE_REASON_CHOOSE_SELLER "choose_seller"
 #define URNET_SIDECAR_COMPUTE_REASON_CURRENT_PLAN "current_plan"
-#define URNET_SIDECAR_COMPUTE_REASON_DISCLOSURE "disclosure"
 #define URNET_SIDECAR_COMPUTE_REASON_LOADING "loading"
 #define URNET_SIDECAR_COMPUTE_REASON_MAY_NOT_BUY "may_not_buy"
 #define URNET_SIDECAR_COMPUTE_REASON_NAME_NEEDED "name_needed"
@@ -2189,6 +2191,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_COMPUTE_REASON_NO_CREDITS "no_credits"
 #define URNET_SIDECAR_COMPUTE_REASON_NO_PLAN "no_plan"
 #define URNET_SIDECAR_COMPUTE_REASON_NO_PRICE "no_price"
+#define URNET_SIDECAR_COMPUTE_REASON_NO_ROOM "no_room"
 #define URNET_SIDECAR_COMPUTE_REASON_NO_SELLERS "no_sellers"
 #define URNET_SIDECAR_COMPUTE_REASON_OWN_STORAGE "own_storage"
 #define URNET_SIDECAR_COMPUTE_REASON_SALES_CLOSED "sales_closed"
@@ -2293,6 +2296,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_DAEMON_ERROR_PAIR_LIMIT "pair_limit"
 #define URNET_SIDECAR_DAEMON_ERROR_PAIR_NO_ANSWER "no_answer"
 #define URNET_SIDECAR_DAEMON_ERROR_PAIR_REFUSED "pair_refused"
+#define URNET_SIDECAR_DAEMON_ERROR_PAIR_TEAM_UNPAID "team_unpaid"
 #define URNET_SIDECAR_DAEMON_ERROR_PAIR_UNREADY "pair_unready"
 #define URNET_SIDECAR_DAEMON_ERROR_RESTART_FAILED "restart_failed"
 #define URNET_SIDECAR_DAEMON_ERROR_STILL_LOCKED "still_locked"
@@ -2390,6 +2394,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_ERROR_NO_ANSWER "no_answer"
 #define URNET_SIDECAR_ERROR_OTHER_MEMBER "other_member"
 #define URNET_SIDECAR_ERROR_SERVER_UNTRUSTED "server_untrusted"
+#define URNET_SIDECAR_ERROR_TEAM_UNPAID "team_unpaid"
 #define URNET_SIDECAR_ERROR_UNSUPPORTED "unsupported"
 #define URNET_SIDECAR_FEED_KIND_LAUNCH "launch"
 #define URNET_SIDECAR_FEED_KIND_STATUS "status"
@@ -3038,7 +3043,6 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_MODEL_ACT_RESET "reset"
 #define URNET_SIDECAR_MODEL_ACT_RESIDENCY "residency"
 #define URNET_SIDECAR_MODEL_ACT_SELLER "seller"
-#define URNET_SIDECAR_MODEL_ACT_TEE_ONLY "tee_only"
 #define URNET_SIDECAR_MODEL_CACHE_AUTO "auto"
 #define URNET_SIDECAR_MODEL_CACHE_OFF "off"
 #define URNET_SIDECAR_MODEL_ERROR_CHANGED "changed"
@@ -3096,7 +3100,6 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_MODEL_SESSION_TEAM_NOT_ALLOWED "team_not_allowed"
 #define URNET_SIDECAR_MODEL_SESSION_TEAM_TEE_ONLY "team_tee_only"
 #define URNET_SIDECAR_MODEL_SESSION_TEAM_TIER_OFF "team_tier_off"
-#define URNET_SIDECAR_MODEL_SESSION_TEE_ONLY "tee_only"
 #define URNET_SIDECAR_MODEL_SESSION_TIER_OFF "tier_off"
 #define URNET_SIDECAR_MODEL_SESSION_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_MODEL_TAG_DISABLED "disabled"
@@ -3927,6 +3930,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_MOVE_REPO_SKIPPED "skipped"
 #define URNET_SIDECAR_STORAGE_MOVE_REPO_WAITING "waiting"
 #define URNET_SIDECAR_STORAGE_MOVE_STEP_ACCOUNT "account"
+#define URNET_SIDECAR_STORAGE_MOVE_STEP_ASK "ask"
 #define URNET_SIDECAR_STORAGE_MOVE_STEP_CLASH "clash"
 #define URNET_SIDECAR_STORAGE_MOVE_STEP_DONE "done"
 #define URNET_SIDECAR_STORAGE_MOVE_STEP_FAILED "failed"
@@ -4239,6 +4243,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_ERROR_ROLE "role"
 #define URNET_SIDECAR_TEAM_ERROR_SIGNATURE_OWED "signature_owed"
 #define URNET_SIDECAR_TEAM_ERROR_SIGNED_OUT "signed_out"
+#define URNET_SIDECAR_TEAM_ERROR_SIGN_IN_AGAIN "sign_in_again"
 #define URNET_SIDECAR_TEAM_ERROR_TOO_FEW_ADMINS "too_few_admins"
 #define URNET_SIDECAR_TEAM_ERROR_UNAVAILABLE "unavailable"
 #define URNET_SIDECAR_TEAM_ERROR_UNKNOWN "ambiguous"
@@ -8216,7 +8221,6 @@ void urnet_sidecar_attached_runs_view_controller_load_older(uint64_t self);
 void urnet_sidecar_attached_runs_view_controller_open_run(uint64_t self, const char* run_id);
 void urnet_sidecar_attached_runs_view_controller_resend(uint64_t self, int64_t version);
 void urnet_sidecar_attached_runs_view_controller_retry(uint64_t self);
-void urnet_sidecar_attached_runs_view_controller_retry_disclosure(uint64_t self);
 void urnet_sidecar_attached_runs_view_controller_search(uint64_t self, const char* filter, const char* words);
 void urnet_sidecar_attached_runs_view_controller_search_sessions(uint64_t self, const char* words);
 void urnet_sidecar_attached_runs_view_controller_send(uint64_t self, const char* offer_id, const char* model, const char* effort, const char* when_busy, const char* task);
@@ -8226,7 +8230,6 @@ void urnet_sidecar_attached_runs_view_controller_steer(uint64_t self, const char
 void urnet_sidecar_attached_runs_view_controller_stop(uint64_t self);
 void urnet_sidecar_attached_runs_view_controller_stop_run(uint64_t self, const char* run_id);
 void urnet_sidecar_attached_runs_view_controller_switch_to(uint64_t self, const char* run_id, const char* when_busy);
-void urnet_sidecar_attached_runs_view_controller_understand(uint64_t self, int64_t version);
 
 /* ----- SidecarAutoApprovalSettingsReview ----- */
 
@@ -8503,7 +8506,6 @@ void urnet_sidecar_compute_plans_view_controller_choose_another(uint64_t self, i
 void urnet_sidecar_compute_plans_view_controller_choose_enclave(uint64_t self, const char* enclave_id);
 void urnet_sidecar_compute_plans_view_controller_choose_seller(uint64_t self, const char* provider);
 void urnet_sidecar_compute_plans_view_controller_close(uint64_t self);
-void urnet_sidecar_compute_plans_view_controller_disclosure_shown(uint64_t self, const char* id, int64_t version);
 void urnet_sidecar_compute_plans_view_controller_dismiss(uint64_t self);
 char* urnet_sidecar_compute_plans_view_controller_get_snapshot(uint64_t self);
 char* urnet_sidecar_compute_plans_view_controller_get_snapshot_since(uint64_t self, int64_t held_version);
@@ -9530,7 +9532,6 @@ void urnet_sidecar_model_picker_view_controller_set_any_seller(uint64_t self, co
 void urnet_sidecar_model_picker_view_controller_set_query(uint64_t self, const char* query);
 void urnet_sidecar_model_picker_view_controller_set_show_all(uint64_t self, bool show_all);
 void urnet_sidecar_model_picker_view_controller_set_task(uint64_t self, const char* task);
-void urnet_sidecar_model_picker_view_controller_set_tee_only(uint64_t self, bool tee_only);
 void urnet_sidecar_model_picker_view_controller_start(uint64_t self);
 void urnet_sidecar_model_picker_view_controller_stop(uint64_t self);
 void urnet_sidecar_model_picker_view_controller_toggle_detail(uint64_t self, const char* key);
@@ -9582,7 +9583,6 @@ void urnet_sidecar_model_settings_view_controller_set_cache_longer(uint64_t self
 void urnet_sidecar_model_settings_view_controller_set_default(uint64_t self, const char* name, const char* effort);
 void urnet_sidecar_model_settings_view_controller_set_residency_place(uint64_t self, const char* place, bool on);
 void urnet_sidecar_model_settings_view_controller_set_residency_rule(uint64_t self, const char* rule);
-void urnet_sidecar_model_settings_view_controller_set_tee_only(uint64_t self, bool tee_only);
 void urnet_sidecar_model_settings_view_controller_start(uint64_t self);
 void urnet_sidecar_model_settings_view_controller_stop(uint64_t self);
 
@@ -16247,6 +16247,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   refusal_id?: string
  *   stop_by?: string
  *   alone?: boolean
+ *   activates_after_millis?: number
  *   claimed_device_name?: string
  *   claimed_member_email?: string
  *   claimed_member_mine?: boolean
@@ -16435,8 +16436,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   harnesses: StringList | null
  *   session: SidecarAttachedSession | null
  *   needs_tiers: boolean
- *   disclosure: SidecarDisclosureText | null
- *   disclosure_read: SidecarReadState | null
  *   failed_reason: string
  *   failed_code: string
  *   can_resend: boolean
@@ -17434,17 +17433,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarComputeChargeRow | null[]
  */
 
-/* SidecarComputeDisclosure (json):
- *   id: string
- *   version: number
- *   label: string
- *   asks: string
- *   summary: string
- *   exposed_lines: StringList | null
- *   private_lines: StringList | null
- *   shown: boolean
- */
-
 /* SidecarComputeEnclaveRow (json):
  *   enclave_id: string
  *   name: string
@@ -17506,10 +17494,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   layout: string
  *   search: string
  *   seller_count: number
+ *   sellers_reason: string
  *   clouds_wait: boolean
  *   terms: SidecarComputeLaunchTerms | null
  *   needs_tiers: boolean
- *   disclosure: SidecarComputeDisclosure | null
  */
 
 /* SidecarComputeLaunchTerms (json):
@@ -21059,8 +21047,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   sources: SidecarModelTagSourceList | null
  *   can_connect_google: boolean
  *   settings_read: SidecarReadState | null
- *   tee_only: boolean
- *   can_set_tee_only: boolean
  *   team_tee_only: boolean
  *   settings_unreadable: boolean
  *   confirm: SidecarModelReview | null
@@ -21279,7 +21265,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   picks: SidecarModelPickRowList | null
  *   default_model: SidecarModelDefault | null
  *   tiers_off_count: number
- *   tee_only: boolean
  *   team_tee_only: boolean
  *   can_set_cache: boolean
  *   cache_longer: string
@@ -24247,6 +24232,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   switching?: boolean
  *   switching_waits?: boolean
  *   finishing_writes?: boolean
+ *   hosted_byte_count?: number
+ *   included_byte_count?: number
+ *   can_move_to_hosted?: boolean
+ *   move_version?: number
  */
 
 /* SidecarStorageSync (json):
