@@ -655,6 +655,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarThreadToolView{},
 		sdk.SidecarThreadDiff{},
 		sdk.SidecarThreadDiffLine{},
+		sdk.SidecarThreadMail{},
 		sdk.SidecarThreadSearch{},
 		sdk.SidecarThreadSearchResult{},
 		sdk.SidecarThreadStatusView{},

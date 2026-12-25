@@ -170,6 +170,8 @@ type sidecarThreadChanges struct {
 
 type sidecarThreadLive struct {
 	settings *sidecarThreadSettings
+	// of the events' calls and the record's
+	mails *sidecarThreadMails
 
 	stateLock sync.Mutex
 	runId     string
@@ -231,7 +233,7 @@ type sidecarThreadLive struct {
 }
 
 func newSidecarThreadLive(settings *sidecarThreadSettings) *sidecarThreadLive {
-	self := &sidecarThreadLive{settings: settings, changedRows: map[string]*SidecarThreadRow{}}
+	self := &sidecarThreadLive{settings: settings, mails: newSidecarThreadMails(), changedRows: map[string]*SidecarThreadRow{}}
 	self.forgetWithLock()
 	return self
 }
@@ -1010,6 +1012,7 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 			text := sidecarThreadTextOf(result.Content)
 			sidecarThreadSetOutput(row, row.Tool, text)
 			sidecarThreadSetDetails(row.Tool, result.Details)
+			self.mails.setMail(row, event.ToolName, event.CommandTool, result.Details)
 		}
 		self.calls[callId].applyTo(row, row.Tool)
 	}
