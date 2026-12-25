@@ -188,7 +188,7 @@ func TestSidecarTeamRoleChangeRefusals(t *testing.T) {
 		}
 		source.setPeople(func(source *testTeamPeopleSource) { source.rolePlanOf = planOf })
 		for i, refusal := range []*sidecarTeamError{
-			{code: SidecarTeamErrorPresence, presenceId: SidecarPresenceKeyRefused}, {code: SidecarTeamErrorChanged}, {code: SidecarTeamErrorUnknown},
+			{code: SidecarTeamErrorPresence, presenceId: "refused"}, {code: SidecarTeamErrorChanged}, {code: SidecarTeamErrorUnknown},
 		} {
 			source.setPeople(func(source *testTeamPeopleSource) { source.roleErr = refusal })
 			if asks := view.chooseRole(change.Id, SidecarTeamRoleItAdmin); asks.StateId != SidecarTeamStepConfirm || asks.ErrorId != "" || asks.PresenceId != "" {

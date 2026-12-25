@@ -110,7 +110,7 @@ func TestSidecarTeamSignRefusals(t *testing.T) {
 		view := openTestTeamRulesView(t, ownerCtx, source)
 		for i, refusal := range []*sidecarTeamError{
 			{code: SidecarTeamErrorChanged}, {code: SidecarTeamChangeSuperseded}, {code: SidecarTeamChangeAllAdmins}, {code: SidecarTeamErrorAddressUnconfirmed},
-			{code: SidecarTeamErrorRole}, {code: SidecarTeamErrorPresence, presenceId: SidecarPresenceKeyNone}, {code: SidecarTeamErrorUnknown},
+			{code: SidecarTeamErrorRole}, {code: SidecarTeamErrorPresence, presenceId: "none"}, {code: SidecarTeamErrorUnknown},
 		} {
 			source.set(func(*testTeamSource) { source.signErr = refusal })
 			view.OpenSign("proposal-1")
