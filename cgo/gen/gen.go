@@ -268,6 +268,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarDeletedNetworkViewController": true,
 	"SidecarSignOutViewController":        true,
 	"SidecarKeptStorageViewController":    true,
+	// Settings, Approvals: what a person approved that lasts
+	"SidecarStandingApprovalsViewController": true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
