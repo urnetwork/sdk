@@ -297,6 +297,27 @@ func (self *sdkSource) method(receiver string, name string) *ast.FuncDecl {
 	return nil
 }
 
+// A controller's exported methods, those of the parts it embeds among them (sidecarTeamRulesFoot): its own name goes before a
+// part's.
+func (self *sdkSource) methodsOf(typed string) []*ast.FuncDecl {
+	methods := slices.Clone(self.methods[typed])
+	declared := self.structs[typed]
+	if declared == nil {
+		return methods
+	}
+	for _, field := range declared.Fields.List {
+		if len(field.Names) != 0 {
+			continue
+		}
+		for _, method := range self.methodsOf(typeName(field.Type)) {
+			if !slices.ContainsFunc(methods, func(own *ast.FuncDecl) bool { return own.Name.Name == method.Name.Name }) {
+				methods = append(methods, method)
+			}
+		}
+	}
+	return methods
+}
+
 func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*viewController, error) {
 	failures := []error{}
 	fail := func(format string, args ...any) {
@@ -365,7 +386,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		}
 	}
 	listed := map[string]bool{}
-	for _, method := range self.methods[typed] {
+	for _, method := range self.methodsOf(typed) {
 		if slices.Contains(lifecycleMethods, method.Name.Name) {
 			if slices.Contains([]string{"Start", "Stop", "Close"}, method.Name.Name) && method.Type.Params.NumFields() != 0 {
 				fail("%s hides the controller's own: give the action another name", method.Name.Name)

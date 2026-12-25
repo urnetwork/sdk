@@ -120,8 +120,9 @@ func (self *SidecarTeamDeletionViewController) set(next sidecarTeamDeletionState
 func (self *SidecarTeamDeletionViewController) SetName(id int64, name string) {
 	self.do(func() {
 		if state := self.current(); state.id == id && state.step == SidecarTeamStepConfirm {
-			state.typed = name
-			self.set(state)
+			next := *state
+			next.typed = name
+			self.set(next)
 		}
 	})
 }
@@ -142,7 +143,7 @@ func (self *sidecarTeamDeletionState) canConfirm() bool {
 // Has the browser's key confirm the question id, once the name typed is exactly the Team's.
 func (self *SidecarTeamDeletionViewController) Confirm(id int64) {
 	self.do(func() {
-		sending := self.current()
+		sending := *self.current()
 		if sending.id != id || !sending.canConfirm() {
 			return
 		}
