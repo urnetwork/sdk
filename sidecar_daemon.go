@@ -182,7 +182,8 @@ type SidecarDaemonSnapshot struct {
 	NetworkStart string `json:"network_start"`
 	// With a Sidecar: this computer isn't in the network yet, which is Sidecar.OpenWaitingViewController's page in place of
 	// Burner, Bot and Storage, and who can let it in, one of SidecarWaitingBy's or SidecarWaitingRemoved, "" while that
-	// isn't known.
+	// isn't known. In the app's own services also while a restore from an export has begun here and isn't over:
+	// SidecarWaitingRestore or SidecarWaitingRestoreWords, whose page is OpenStorageRestoreViewController's.
 	Waiting   bool   `json:"waiting"`
 	WaitingBy string `json:"waiting_by"`
 	// With a Sidecar: ur hasn't read the network's log yet, as offline, so it can't tell either.
@@ -323,6 +324,8 @@ type sidecarDaemonAttached struct {
 	// The events long-poll has answered, or a look since found no daemon: before that a session that does not is not a
 	// lost one. Under the SidecarDaemon's stateLock.
 	carried bool
+	// where a restore from an export stands, nil for a daemon that isn't the app's own, where the app restores none
+	restore *sidecarAppRestoreWatch
 }
 
 // Whose pairing was refused as another member's, and the daemon's enrollment it was refused for: once that is gone, as
@@ -1412,6 +1415,11 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 		case look.attached != nil:
 			self.attached = look.attached
 			taken = true
+			if self.host.isInApp() {
+				owner := look.attached.owner
+				self.attached.restore = newSidecarAppRestoreWatchOf(
+					owner.ctx, newSidecarStorageRestoreDaemonSource(owner, look.attached.backend, self.host.isInApp), self.lookNow)
+			}
 			snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateReady, "", ""
 			snapshot.Generation++
 		case look.pending, look.again:
@@ -1429,6 +1437,9 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 		case look.attached != nil:
 			snapshot.NetworkStart, snapshot.LogUnread = look.networkStart, look.logUnread
 			snapshot.Waiting, snapshot.WaitingBy = look.waiting, look.waitingBy
+			if waitId := self.attached.restore.waitId(); waitId != "" {
+				snapshot.Waiting, snapshot.WaitingBy = true, waitId
+			}
 		}
 		snapshot.HelpReasonId = self.helpReasonWithLock(identity, snapshot)
 		return true
@@ -1474,6 +1485,10 @@ func (self *SidecarDaemon) follow(attached *sidecarDaemonAttached) {
 	}
 	attached.owner.AddEventListener(&sidecarDaemonWatch{state: self.stateTold, networkStart: self.lookNow})
 	attached.owner.followRemote(attached.backend)
+	if attached.restore != nil {
+		// it ends with the owner
+		attached.restore.start()
+	}
 }
 
 // Looks at a state in which the daemon no longer serves this sign-in, and at every one until the network is started.

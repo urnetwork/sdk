@@ -27,7 +27,7 @@ func (self *sidecarMailOwnerSource) readMailAdmin(ctx context.Context) (bool, er
 	if !book.changesMail() {
 		return false, nil
 	}
-	if self.api == nil || sidecarTeamCredentialOf(self.api.networkCredential()).memberId != nil {
+	if self.api == nil || sidecarTeamCredentialOf(self.api.signedIn().byJwt).memberId != nil {
 		return true, nil
 	}
 	for _, person := range book.people {

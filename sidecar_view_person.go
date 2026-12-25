@@ -12,7 +12,7 @@ package sdk
 func newSidecarViewPersonMember(owner *Sidecar, api *Api) sidecarViewMember {
 	person := sidecarViewPerson{}
 	if api != nil {
-		person, _ = sidecarViewPersonOf(api.networkCredential())
+		person, _ = api.signedIn().person()
 	}
 	return newSidecarViewSignedIn(api, func() (sidecarViewEnrollment, bool) {
 		if enrollment, ok := sidecarViewEnrollmentOf(owner); ok && enrollment.networkId == person.networkId {
