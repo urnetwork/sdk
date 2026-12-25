@@ -39,6 +39,7 @@ const (
 	agentKeyTestKeyId      = "0193d6c0-0000-7000-8000-000000000001"
 	agentKeyTestOtherKeyId = "0193d6c0-0000-7000-8000-000000000003"
 	agentKeyTestLocationId = "0193d6c1-0000-7000-8000-000000000002"
+	agentKeyTestCreatorId  = "0193d6c2-0000-7000-8000-000000000004"
 	// a synthetic agent key, which the api sends as the network credential
 	agentKeyTestApiKey = "urn_synthetic-agent-key"
 )
@@ -77,17 +78,28 @@ const (
 		"id": "` + agentKeyTestKeyId + `",
 		"api_key": "urn_synthetic-new-key",
 		"name": "synthetic agent",
+		"scopes": ["all"],
+		"expire_time": "2027-12-20T08:00:00Z",
 		"agent": ` + agentKeyTestPolicyJson + `
 	}`
 	agentKeyTestCreateRefusalJson = `{"error": {"message": "payment_cap_usd must be more than $0 and at most $100, x402's largest payment."}}`
 	agentKeyTestListJson          = `{
 		"api_keys": [
-			{"id": "` + agentKeyTestKeyId + `", "name": "synthetic agent", "create_time": "2026-12-20T08:00:00Z", "agent": ` + agentKeyTestPolicyJson + `},
+			{"id": "` + agentKeyTestKeyId + `", "name": "synthetic agent", "create_time": "2026-12-20T08:00:00Z", "scopes": ["all"], "expire_time": "2027-12-20T08:00:00Z", "creator": "` + agentKeyTestCreatorId + `", "agent": ` + agentKeyTestPolicyJson + `},
 			{"id": "` + agentKeyTestOtherKeyId + `", "name": "synthetic key", "create_time": "2026-12-19T08:00:00Z"}
 		]
 	}`
 	agentKeyTestListRefusalJson = `{"api_keys": null, "error": {"message": "Error getting account api keys"}}`
 )
+
+// 2027-12-20T08:00:00Z, when the answers' keys expire
+var agentKeyTestExpireUnixMilli = time.Date(2027, 12, 20, 8, 0, 0, 0, time.UTC).UnixMilli()
+
+func agentKeyTestScopes(scopes ...string) *StringList {
+	list := NewStringList()
+	list.addAll(scopes...)
+	return list
+}
 
 // A request as the test server read it.
 type agentKeyTestRequest struct {
@@ -330,7 +342,23 @@ func TestCreateApiKeyAgentPolicyRoundTrip(t *testing.T) {
 					result.Id == nil || result.Id.String() != agentKeyTestKeyId {
 					t.Errorf("%s: %+v", name, result)
 				}
+				if result.Scopes == nil || result.Scopes.Len() != 1 || result.Scopes.Get(0) != "all" ||
+					result.ExpireTime == nil || result.ExpireTime.UnixMilli() != agentKeyTestExpireUnixMilli {
+					t.Errorf("%s: scopes %+v, expiry %+v", name, result.Scopes, result.ExpireTime)
+				}
 				testAssertFullAgentKeyPolicy(t, name, result.Agent)
+			},
+		},
+		{
+			name:     "an api key with scopes and a lifetime",
+			args:     &CreateApiKeyArgs{Name: "synthetic key", Scopes: agentKeyTestScopes("all"), DurationSeconds: 3600},
+			wantBody: map[string]any{"name": "synthetic key", "scopes": []any{"all"}, "duration_seconds": float64(3600)},
+			answer:   `{"id": "` + agentKeyTestOtherKeyId + `", "api_key": "urn_synthetic-plain-key", "name": "synthetic key", "scopes": ["all"], "expire_time": "2027-12-20T08:00:00Z"}`,
+			check: func(t *testing.T, name string, result *CreateApiKeyResult) {
+				if result.Error != nil || result.ApiKey != "urn_synthetic-plain-key" || result.Agent != nil ||
+					result.Scopes == nil || result.Scopes.Len() != 1 || result.ExpireTime == nil {
+					t.Errorf("%s: %+v", name, result)
+				}
 			},
 		},
 		{
@@ -339,7 +367,8 @@ func TestCreateApiKeyAgentPolicyRoundTrip(t *testing.T) {
 			wantBody: map[string]any{"name": "synthetic key"},
 			answer:   `{"id": "` + agentKeyTestOtherKeyId + `", "api_key": "urn_synthetic-plain-key", "name": "synthetic key"}`,
 			check: func(t *testing.T, name string, result *CreateApiKeyResult) {
-				if result.Error != nil || result.ApiKey != "urn_synthetic-plain-key" || result.Agent != nil {
+				if result.Error != nil || result.ApiKey != "urn_synthetic-plain-key" || result.Agent != nil ||
+					result.Scopes != nil || result.ExpireTime != nil {
 					t.Errorf("%s: %+v", name, result)
 				}
 			},
@@ -389,8 +418,14 @@ func TestListApiKeysDecodesTheAgentPolicy(t *testing.T) {
 	if agentKey.Name != "synthetic agent" || agentKey.CreateTime == nil {
 		t.Errorf("agent key %+v", agentKey)
 	}
+	if agentKey.Scopes == nil || agentKey.Scopes.Len() != 1 || agentKey.Scopes.Get(0) != "all" ||
+		agentKey.ExpireTime == nil || agentKey.ExpireTime.UnixMilli() != agentKeyTestExpireUnixMilli ||
+		agentKey.Creator == nil || agentKey.Creator.String() != agentKeyTestCreatorId {
+		t.Errorf("agent key's scopes %+v, expiry %+v, creator %+v", agentKey.Scopes, agentKey.ExpireTime, agentKey.Creator)
+	}
 	testAssertFullAgentKeyPolicy(t, "ListApiKeys", agentKey.Agent)
-	if plainKey := result.ApiKeys.Get(1); plainKey.Name != "synthetic key" || plainKey.Agent != nil {
+	if plainKey := result.ApiKeys.Get(1); plainKey.Name != "synthetic key" || plainKey.Agent != nil ||
+		plainKey.Scopes != nil || plainKey.ExpireTime != nil || plainKey.Creator != nil {
 		t.Errorf("plain key %+v", plainKey)
 	}
 }
