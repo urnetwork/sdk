@@ -526,6 +526,8 @@ type sidecarAppSignInAsk struct {
 	account *sidecarAppAccount
 	asked   bool
 	actId   string
+	// the server could not be asked: the next try of the person asks again
+	failed bool
 }
 
 // A paused Sidecar's leave to run for one window: end once the core gave it.
@@ -908,6 +910,9 @@ func (self *SidecarAppHost) Retry() {
 func (self *SidecarAppHost) retryWithLock() {
 	self.retryErasesWithLock()
 	self.retrySignOutsWithLock()
+	if ask := self.signInAsk; ask != nil && ask.failed {
+		self.signInAsk = &sidecarAppSignInAsk{account: ask.account, actId: ask.actId}
+	}
 	session := self.session
 	if session == nil {
 		return
@@ -1644,6 +1649,7 @@ func (self *SidecarAppHost) askSignInWithLock() {
 			self.update(func() {
 				switch {
 				case err != nil:
+					ask.failed = true
 				case guest:
 					ask.actId = SidecarAppHostActAddSignIn
 				default:
