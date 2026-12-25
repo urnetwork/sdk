@@ -32,8 +32,15 @@ var updatePageLeg = flag.Bool("update-page-leg", false, "write !sidecar_page int
 
 // The files beside the sidecar's that the leg has.
 var sidecarPageLegBase = []string{
+	"api_recent_sign_in.go", // the Team's pages and mail's say when a new sign-in lifts a refusal
 	"exported_list.go",
 	"exported_time.go",
+	// the editor of a file, which the page shows (sidecar_file_editor_page_js.go)
+	"file_editor_buffer.go",
+	"file_editor_look.go",
+	"file_editor_view.go",
+	"file_editor_view_controller.go",
+	"file_editor_view_state.go",
 	"id.go",
 	"id_list.go",
 	"lazy_regexp.go",

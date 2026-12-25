@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 // Shared file screen decisions. The editor keeps unsaved bytes and
 // undo history in memory only. All native positions are UTF-16 offsets.
