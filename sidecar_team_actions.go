@@ -196,6 +196,9 @@ func sidecarTeamMemberRouteRefusal(err error) *sidecarTeamRefusal {
 	switch status.StatusCode {
 	case http.StatusForbidden:
 		refusal.Code, refusal.Message = sidecarTeamCodeRole, RolePermissionRefusedMessage
+		if sidecarTeamAsksSignIn(status) {
+			refusal.Code, refusal.Message = sidecarTeamCodeSignInAgain, "the team route takes a recent sign-in"
+		}
 	case http.StatusServiceUnavailable:
 		refusal.Code, refusal.Message = sidecarTeamCodeUnavailable, "the team route is unavailable"
 	case http.StatusBadRequest:
@@ -219,6 +222,15 @@ func sidecarTeamMemberRouteRefusal(err error) *sidecarTeamRefusal {
 		}
 	}
 	return refusal
+}
+
+// Whether a refusal asks for a recent sign-in in the place of the limited one that was sent. Its code alone says so; its
+// sentence may change.
+func sidecarTeamAsksSignIn(status *connect.HttpStatusError) bool {
+	refusal := struct {
+		Code string `json:"code"`
+	}{}
+	return status.StatusCode == http.StatusForbidden && json.Unmarshal(status.Body, &refusal) == nil && refusal.Code == sidecarTeamCodeSignInAgain
 }
 
 // A request's JSON body.
