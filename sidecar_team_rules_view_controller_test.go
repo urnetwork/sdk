@@ -181,6 +181,7 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 		roles.id, roles.change, roles.memberId = "proposal-5", SidecarTeamChangeRoles, ""
 		roles.roles = []*sidecarTeamAccessRoleChange{{memberId: "member-ben", before: SidecarTeamRoleMember, after: SidecarTeamRoleAdmin}}
 		roles.neededBefore, roles.neededAfter, roles.window, roles.needsOwner = 2, 3, true, true
+		roles.stopBy, older.window, older.stopBy, older.alone = "admin", true, "owner", true
 		source.policy.oneOwner = true
 		source.policy.proposals = append(source.policy.proposals, &signed, &notCounted, &unshown, &roles, &older)
 		view := openTestTeamRulesView(t, ownerCtx, source)
@@ -191,6 +192,16 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 		for i, reason := range []string{"", SidecarTeamChangeSigned, SidecarTeamChangeNotCounted, SidecarTeamChangeNotShown, "", SidecarViewUpdateRequired} {
 			if change := snapshot.Waiting.Get(i); change.ReasonId != reason {
 				t.Errorf("%s: %q, want %q", change.Key, change.ReasonId, reason)
+			}
+		}
+		// an Owner's recovery is stopped by an Owner or that person, and takes no other signature
+		for i, owners := range []bool{false, false, false, false, false, true} {
+			change := snapshot.Waiting.Get(i)
+			if change.RecoveryOwner != owners {
+				t.Errorf("%s: an Owner's recovery %t, want %t", change.Key, change.RecoveryOwner, owners)
+			}
+			if owners && change.NeededCount != change.SignedCount {
+				t.Errorf("%s: %d of %d have signed", change.Key, change.SignedCount, change.NeededCount)
 			}
 		}
 		removal := snapshot.Waiting.Get(0)

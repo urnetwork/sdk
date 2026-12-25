@@ -1,8 +1,9 @@
 package main
 
-// The names of a program's functions, shorter. A name goes only into a stack that is printed, so a page can do with less
-// of it: the package's own name in place of its whole path, and no type arguments, which the runtime never shows. Where
-// two functions would have the same name then, a number follows it, which leads to the whole name in the unpacked program:
+// The names of a program's functions, as numbers or shorter. A name goes only into a stack that is printed, so a page can do
+// without it: a number leads to it in the unpacked program (stack.go). A short name has the package's own name in place of its
+// whole path, and no type arguments, which the runtime never shows. Where two functions would have the same name then, a number
+// follows it, which leads to the whole name in the unpacked program:
 //
 //	github.com/urnetwork/connect.(*Client).Run.func1     connect.(*Client).Run.func1
 //	slices.SortFunc[go.shape.[]string,go.shape.string]   slices.SortFunc[...]#4f3a1

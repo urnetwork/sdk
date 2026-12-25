@@ -239,6 +239,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		approvals: func() (pageControllerApprovals, error) { return network.pageApprovals() },
 		post:      postPageController,
 	}
+	inputs := startPageInputs(network, presence)
 	// one for the core, which every owner of a scope shares
 	goAppEngines := sync.Once{}
 	var controllers *pageControllers
@@ -246,6 +247,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
 		owner.SetPageNetwork(controllers.networkAsks)
+		owner.SetPageInputs(inputs)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}

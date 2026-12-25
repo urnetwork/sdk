@@ -912,6 +912,47 @@ func TestSidecarAppHostOffersANewSignIn(t *testing.T) {
 	}
 }
 
+// A host that keeps running is never away, so a read that failed is made again as the person comes back or tries again.
+func TestSidecarAppHostThatKeepsRunningAsksForASignInAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		settings := DefaultSidecarAppHostSettings()
+		settings.KeepRunning = true
+		platform := newTestAppPlatform(t)
+		host := &testAppHost{SidecarAppHost: newSidecarAppHost(settings, platform), t: t, platform: platform}
+		host.setShell(&testAppShell{open: true})
+		host.SetDevice(newTestAppDevice())
+		host.SetUserUnlocked(true)
+		host.front("unenrolled", "session_ended")
+		connect.AssertEqual(t, host.state(), "unenrolled session_ended")
+		read := func(want int) (answer func(guest bool, err error)) {
+			t.Helper()
+			synctest.Wait()
+			count, answer := platform.guestRead()
+			connect.AssertEqual(t, count, want)
+			return answer
+		}
+		answer := read(1)
+		// one that is still out is not made twice
+		host.Retry()
+		read(1)
+		answer(false, errors.New("the server is away"))
+		host.CheckClock()
+		read(1)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, "")
+
+		host.SetForeground(false)
+		read(1)
+		host.SetForeground(true)
+		read(2)(false, errors.New("the server is away"))
+		host.Retry()
+		read(3)(false, nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignInActId, SidecarAppHostActSignInAgain)
+		host.Retry()
+		read(3)
+		host.end()
+	})
+}
+
 // The new sign-in is there, and its enrollment mends what the last one's end left.
 func TestSidecarAppHostOffersNoSignInAfterANewOne(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
@@ -2689,6 +2730,10 @@ func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 		host.SetConnectHost(nil)
 		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "fr"}) {
 			t.Fatalf("after a change it has %v", services)
+		}
+		host.SetGoAppsHidden(true)
+		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, goAppsHidden: true, localEngine: localEngine, locale: "fr"}) {
+			t.Fatalf("without Go apps it has %v", services)
 		}
 	})
 }

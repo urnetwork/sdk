@@ -69,8 +69,8 @@ type teamTestAnswer struct {
 	body   string
 }
 
-// An api server answering each team route from answers, by "METHOD path", 404 for a route it holds no answer for,
-// recording every request.
+// An api server answering each team route from answers, by "METHOD path?query" and else by "METHOD path", 404 for a
+// route it holds no answer for, recording every request.
 type teamTestServer struct {
 	stateLock sync.Mutex
 	requests  []teamSeenRequest
@@ -91,7 +91,10 @@ func (self *teamTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		byJwt:    strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "),
 		body:     string(body),
 	})
-	answer, ok := self.answers[r.Method+" "+r.URL.Path]
+	answer, ok := self.answers[r.Method+" "+r.URL.RequestURI()]
+	if !ok {
+		answer, ok = self.answers[r.Method+" "+r.URL.Path]
+	}
 	self.stateLock.Unlock()
 	if !ok {
 		http.Error(w, "no such route", http.StatusNotFound)

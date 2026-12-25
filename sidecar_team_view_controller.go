@@ -369,6 +369,10 @@ func (self *SidecarTeamViewController) start() {
 			})
 		})
 	}))
+	if self.current().checking != nil {
+		// it is told again where it still runs, and nothing is of one that ended meanwhile
+		self.change(func(state *sidecarTeamViewState) { state.checking = nil })
+	}
 	self.keep(self.source.listenChecking(func(checking *SidecarTeamChecking) {
 		self.do(func() {
 			self.change(func(state *sidecarTeamViewState) {

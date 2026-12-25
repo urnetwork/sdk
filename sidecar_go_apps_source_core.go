@@ -55,6 +55,9 @@ type sidecarGoAppsCoreSource struct {
 
 func newSidecarGoAppsSource(owner *Sidecar, api *Api) sidecarGoAppsSource {
 	member := newSidecarViewMember(owner, api)
+	if owner.hidesGoApps() {
+		return sidecarGoAppsNoSource{sidecarViewMember: member}
+	}
 	core, _ := owner.viewBackends()
 	if core == nil {
 		if daemon := newSidecarGoAppsDaemon(owner); daemon != nil {
