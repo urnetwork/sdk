@@ -2,76 +2,55 @@
 
 package sdk
 
-// sidecar_storage_move_view_source_js.go -- a page has no Storage() here to move
-// (DESIGN.md D-SDK-36).
+// sidecar_storage_move_view_source_js.go -- the move of the network's storage in ur.io's
+// page Worker, in a browser that is one of the network's devices. It moves nothing, and
+// can go on without a lost device, which it signs.
 
 import (
 	"context"
+	"errors"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Opens the move of the network's storage.
 func (self *Sidecar) OpenStorageMoveViewController(api *Api) *SidecarStorageMoveViewController {
-	return newSidecarStorageMoveViewController(self.ctx, nil, sidecarStorageMoveNoSource{}, defaultSidecarViewSettings(), defaultSidecarListSettings())
+	return newSidecarStorageMoveViewController(
+		self.ctx,
+		newSidecarViewMember(self, api),
+		newSidecarStorageMovePageSource(self),
+		defaultSidecarViewSettings(),
+		defaultSidecarListSettings(),
+	)
 }
 
-type sidecarStorageMoveNoSource struct {
-	sidecarStorageNoSource
+func newSidecarStorageMovePageSource(owner *Sidecar) *sidecarStorageMoveServedSource {
+	core, _ := owner.viewBackends()
+	if core == nil {
+		return newSidecarStorageMoveServedSource(func(ctx context.Context) (*sidecar.StorageServedMoves, error) {
+			return nil, errSidecarViewUnavailable
+		})
+	}
+	moves := core.StorageMoves()
+	source := newSidecarStorageMoveServedSource(moves.Served)
+	source.devices, source.planId = moves.ServedDevices, moves.Plan
+	source.holds = func() bool {
+		status := core.StorageStatus()
+		return status.Mode == string(sidecar.StorageModeIsland) && status.HolderThis
+	}
+	source.without = func(ctx context.Context, migrationId sidecar.Id) error {
+		return sidecarStorageMovePresenceError(moves.GoOnWithout(ctx, migrationId, sidecar.SidecarActConfirmed, owner.PagePresenceCheck(ctx)))
+	}
+	return source
 }
 
-func (self sidecarStorageMoveNoSource) reading() (*sidecarMovesReading, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) start(ctx context.Context, migration *SidecarMigration, placeKey string) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) answer(ctx context.Context, clash *SidecarMigrationClash, choiceId string) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) pause(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) resume(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) look(ctx context.Context) (*SidecarMigration, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-func (self sidecarStorageMoveNoSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
-}
-
-// What a page's sources of moving and pairing a store have in common.
-type sidecarStorageNoSource struct{}
-
-func (self sidecarStorageNoSource) follow(ctx context.Context, changed func()) {
-}
-
-func (self sidecarStorageNoSource) refresh(ctx context.Context) error {
-	return errSidecarViewUnavailable
-}
-
-func (self sidecarStorageNoSource) owns(ctx context.Context) (bool, error) {
-	return false, errSidecarViewUnavailable
+// The person closed the passkey's prompt, which they know: no notice says it again.
+func sidecarStorageMovePresenceError(err error) error {
+	switch {
+	case errors.Is(err, errSidecarPresenceRefused), sidecarPresenceIdOf(err) == SidecarPresenceKeyRefused:
+		return &sidecar.StorageRefusalError{Code: sidecarStorageCodeNotUnlocked, Message: "the passkey wasn't used"}
+	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner):
+		return &sidecar.StorageRefusalError{Code: sidecar.StorageRefusalRefused, Message: "this browser has no passkey that can sign it"}
+	}
+	return err
 }
