@@ -2137,6 +2137,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_compute_answer_overrun(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_compute_balance(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_buy_credits(long a0, long a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_compute_charge_mismatches(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_charges(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_checkout(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_compute_not_now(long a0, String a1, PointerByReference a2);

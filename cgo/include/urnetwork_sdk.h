@@ -4223,6 +4223,7 @@ uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute
 bool urnet_sidecar_compute_answer_overrun(uint64_t self, const char* provider, const char* answer, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_buy_credits(uint64_t self, int64_t usd, const char* method, char** out_error);
+char* urnet_sidecar_compute_charge_mismatches(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_checkout(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_compute_not_now(uint64_t self, const char* action, char** out_error);

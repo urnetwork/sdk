@@ -109,6 +109,7 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarCompute", "Reserve", "(enclave string, on bool) (string, error)", "tier-sdk-cli-upsell"},
 	{"SidecarCompute", "Request", "(action string) error", "tier-sdk-cli-upsell"},
 	{"SidecarCompute", "Upsell", "(action string) (string, error)", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "ChargeMismatches", "() (string, error)", "INFER-M12-06"},
 	{"SidecarCompute", "Charges", "(json string) (string, error)", "BAL-M12-19"},
 	// a url, as text
 	{"SidecarCompute", "Checkout", "(pack string) (string, error)", "BAL-M12-19"},
