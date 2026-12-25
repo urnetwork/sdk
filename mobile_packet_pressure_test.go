@@ -125,6 +125,41 @@ func TestMobilePacketPressureGateIsMobileOnly(t *testing.T) {
 	}
 }
 
+// The multi client learns how much the packet gate lets out at once, so that the
+// uploads are told windows that fit. A device without a gate has no such limit.
+func TestDeviceMultiClientTakesThePacketGatesSize(t *testing.T) {
+	for _, target := range []ByteCount{32 * 1024 * 1024, 0} {
+		fixture := testingAuthClientShapeSpace(t)
+		settings := DefaultDeviceLocalSettings()
+		if 0 < target {
+			settings = DefaultLowMemoryDeviceLocalSettings()
+			settings.MemoryTargetByteCount = target
+		}
+		settings.DisableLogging = true
+		settings.ProviderDiscovery = &heldH3PolicyDiscovery{}
+		device := newSettingsOwnershipDevice(t, fixture, settings, 0 < target)
+		if err := device.SetConnectLocationChecked(&ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}); err != nil {
+			t.Fatal(err)
+		}
+		device.stateLock.Lock()
+		multi, ok := device.remoteUserNatClient.(*connect.RemoteUserNatMultiClient)
+		gate := device.mobilePacketPressure
+		device.stateLock.Unlock()
+		if !ok {
+			t.Fatal("the device has no multi client")
+		}
+		want := ByteCount(0)
+		if 0 < target {
+			want = ByteCount(gate.maxOutstandingBytes)
+		} else if gate != nil {
+			t.Fatal("a device without a memory target has a packet gate")
+		}
+		if got := multi.EgressMaxOutstandingByteCount(); got != want {
+			t.Fatalf("with a memory target of %d the multi client lets out %d bytes at once, want %d", target, got, want)
+		}
+	}
+}
+
 func TestMobilePacketPressureH1ReserveCompactsAckOnlyRejectedSuffix(t *testing.T) {
 	packetValues := [][]byte{
 		{0},
