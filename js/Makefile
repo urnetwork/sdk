@@ -136,8 +136,9 @@ build_sidecar_page_wasm:
 
 # Build a program that ur.io loads beside sidecar_page.wasm once a page needs it (mmm's sidecar.ur.io/v1/loader.js), packed
 # the same way, with the file that it is packed from. cmd/packwasm takes an earlier build of both away first. The program
-# runs on build_sidecar_page_wasm's wasm_exec.js.
-#
+# runs on build_sidecar_page_wasm's wasm_exec.js. sidecar's size gate builds both into a folder of its own.
+PROGRAM_DIRECTORY ?= wasm
+
 # sidecar-store.wasm: a person's own storage in the browsers that hold one.
 build_sidecar_store_wasm: PROGRAM := sidecar-store
 build_sidecar_store_wasm: PROGRAM_TAGS := sidecar_page,sidecar_store
@@ -152,8 +153,8 @@ build_sidecar_proof_wasm: PROGRAM_MAIN := "github.com/urnetwork/sidecar/smtpproo
 build_sidecar_store_wasm build_sidecar_proof_wasm:
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
-	mkdir -p wasm; \
-	go run ./cmd/packwasm build -o wasm/$(PROGRAM).wasm -unpacked wasm/$(PROGRAM).unpacked.wasm -- \
+	mkdir -p "$(PROGRAM_DIRECTORY)"; \
+	go run ./cmd/packwasm build -o "$(PROGRAM_DIRECTORY)/$(PROGRAM).wasm" -unpacked "$(PROGRAM_DIRECTORY)/$(PROGRAM).unpacked.wasm" -- \
 		-tags $(PROGRAM_TAGS) -trimpath \
 		-ldflags "-s -w -X github.com/urnetwork/sidecar.Version=$${WARP_VERSION}" $(PROGRAM_MAIN)
 

@@ -84,6 +84,9 @@ const (
 	// the sidecar in this person's place is another member's of the network, which asking again won't mend
 	SidecarAppHostOtherSignIn   = "other_sign_in"
 	SidecarAppHostEnrollRefused = "enroll_refused"
+	// the network is a Team that isn't paid for yet, and this would be its first device. Retry works once the Team plan is
+	// bought, and coming back to the app asks again by itself
+	SidecarAppHostTeamUnpaid = SidecarErrorTeamUnpaid
 	// it isn't set up and the phone has no network: it goes on by itself once there is one
 	SidecarAppHostNoConnection = "no_connection"
 	// the phone has a network, and the server didn't answer the set-up: it is asked again by itself
@@ -1775,7 +1778,7 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 	signOut := self.signOutWithLock()
 	snapshot.SignedOut = signOut != nil && signOut.record.Done
 	switch snapshot.ReasonId {
-	case SidecarAppHostOpenFailed, SidecarAppHostEnrollRefused, SidecarAppHostKeyStoreFailed, SidecarAppHostNoConnection, SidecarAppHostNoAnswer:
+	case SidecarAppHostOpenFailed, SidecarAppHostEnrollRefused, SidecarAppHostTeamUnpaid, SidecarAppHostKeyStoreFailed, SidecarAppHostNoConnection, SidecarAppHostNoAnswer:
 		snapshot.CanRetry = true
 	}
 	if snapshot.StateId == SidecarAppHostLocked {
@@ -1870,6 +1873,9 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		if refusal := session.enrollRefusal; refusal != nil {
 			if refusal.code == SidecarAppHostNotPreview {
 				return SidecarAppHostUnavailable, SidecarAppHostNotPreview, refusal.message
+			}
+			if refusal.code == SidecarErrorTeamUnpaid {
+				return SidecarAppHostUnavailable, SidecarAppHostTeamUnpaid, refusal.message
 			}
 			switch {
 			case session.enrollUnanswered && self.offline:

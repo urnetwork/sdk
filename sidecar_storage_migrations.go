@@ -160,6 +160,13 @@ func (self *SidecarMigrations) answerRemovedDevice(migrationId *Id, remove bool,
 	})
 }
 
+// The person's yes, on their second device, to bring in what it stores.
+func (self *SidecarMigrations) approveSecond(migrationId *Id, callback SidecarResultCallback) {
+	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.storage.backend.approveSecond(ctx, migrationId)
+	})
+}
+
 // Ends the answer of the session that migrationId waits for.
 func (self *SidecarMigrations) pauseSession(migrationId *Id, callback SidecarResultCallback) {
 	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
@@ -397,6 +404,7 @@ type sidecarControlStorageMigration struct {
 	WaitsForCount     int64                     `json:"waits_for_count,omitempty"`
 	TrashNames        []string                  `json:"trash_names,omitempty"`
 	ReconnectNames    []string                  `json:"reconnect_names,omitempty"`
+	Plan              string                    `json:"plan,omitempty"`
 	Stage             string                    `json:"stage,omitempty"`
 	KeptByteCount     int64                     `json:"kept_byte_count,omitempty"`
 	KeptCount         int64                     `json:"kept_count,omitempty"`
@@ -540,7 +548,8 @@ func sidecarMigrationPhaseOf(stage string) string {
 
 // Fills what a move to a plan's hosted storage says beside the rest.
 func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigration) {
-	migration.PartId, migration.WaitsFor, migration.InApp = self.LogStep, self.WaitsFor, self.InApp
+	migration.PartId, migration.WaitsFor, migration.InApp = sidecarMigrationPartOf(self.Stage, self.LogStep), self.WaitsFor, self.InApp
+	migration.planId = self.Plan
 	migration.WaitsForName, migration.Phase = self.WaitsForName, sidecarMigrationPhaseOf(self.Stage)
 	migration.KeptByteCount, migration.KeptCount = self.KeptByteCount, self.KeptCount
 	migration.WaitsForCount, migration.trashNames, migration.reconnectNames = self.WaitsForCount, self.TrashNames, self.ReconnectNames
@@ -621,6 +630,11 @@ type sidecarControlStorageAnswerRemovedParams struct {
 func (self *sidecarStorageRemoteBackend) answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error) {
 	params := &sidecarControlStorageAnswerRemovedParams{Network: self.network(), Migration: migrationId.String(), Remove: remove}
 	return self.callMigrate(ctx, sidecarControlMethodStorageAnswerGone, params)
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) approveSecond(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.callMigrate(ctx, sidecarControlMethodStorageApproveSecond, &sidecarControlStorageMigrationParams{Network: self.network(), Migration: migrationId.String()})
 }
 
 // See sidecarStorageBackend.
