@@ -155,3 +155,38 @@ func TestSidecarMentorTermsHaveTheirTiers(t *testing.T) {
 		connect.AssertEqual(t, read.suggestion().TierId, SidecarModelTierNotPrivate)
 	})
 }
+
+// The composer's model has the pill that the list gives it, and one that the list
+// says none of has none.
+func TestSidecarBotRunModelHasItsTier(t *testing.T) {
+	models := testCoreModels(func(settings *sidecar.InferModelsSettings, listing *sidecar.InferModelsListing) {
+		for _, entry := range listing.Entries {
+			if entry != nil && entry.Name == "tinfoil-gpt-oss-high" {
+				entry.Tier = sidecar.ModelTierEnterprise
+			}
+		}
+	})
+	for name, tierId := range map[string]string{"tinfoil-gpt-oss-high": SidecarModelTierEnterprise, "qwen-4b": "", "trusted-high": "", "gone": ""} {
+		state := &sidecarBotRunState{models: models, modelsCurrent: true}
+		state.next.Model = name
+		if shown := state.shownModel(); shown == nil || shown.TierId != tierId {
+			t.Errorf("%s is shown as %+v", name, shown)
+		}
+	}
+}
+
+// A daemon from before the tiers passes over a change of them. That is a change that
+// failed, never one that shows as made.
+func TestSidecarModelTiersNeedTheDaemonsWord(t *testing.T) {
+	daemon := newTestModelsDaemon(nil)
+	tiers := []sidecar.ModelTier{sidecar.ModelTierLight, sidecar.ModelTierEnterprise}
+	change := &sidecar.InferModelsChange{Tiers: &tiers}
+	if err := sidecarSetModels(t.Context(), nil, daemon, change); err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, daemon.key.Tiers, tiers)
+	daemon.beforeTiers, daemon.key.Tiers = true, nil
+	if err := sidecarSetModels(t.Context(), nil, daemon, change); err == nil {
+		t.Fatal("a change that the daemon passed over was taken as made")
+	}
+}
