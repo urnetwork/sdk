@@ -317,6 +317,17 @@ func TestSidecarTeamGroupSharesTheDraft(t *testing.T) {
 		if snapshot := kept.GetSnapshot(); snapshot.EditReasonId != SidecarTeamRuleProblemDirectory || snapshot.Draft.EditCount != 0 || snapshot.Rows.Len() != 3 {
 			t.Errorf("a provider's group: %q, %+v", snapshot.EditReasonId, snapshot.Draft)
 		}
+		// the draft of the rules stands on its page too, and is thrown away there
+		rules.RemoveRule("rule-db")
+		sidecarViewSettle()
+		if count := kept.GetSnapshot().Draft.EditCount; count != 1 {
+			t.Errorf("a provider's group counts %d edits", count)
+		}
+		kept.DiscardDraft()
+		sidecarViewSettle()
+		if own, other := kept.GetSnapshot().Draft.EditCount, rules.GetSnapshot().Draft.EditCount; own != 0 || other != 0 {
+			t.Errorf("thrown away on a provider's group, the pages count %d and %d edits", own, other)
+		}
 	})
 }
 
