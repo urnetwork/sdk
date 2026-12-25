@@ -938,3 +938,46 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 		}
 	}
 }
+
+// A daemon that hosts several networks answers an approvals call that names one of them alone (the root's
+// daemon_approval_requests.go): every read of the app names the paired network's, so its page lists what waits there, a
+// cleanup's page Workers among it.
+func TestRemoteApprovalsNameThePairedNetwork(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	cleanupId, workerId, memberId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	answers := map[string]any{
+		sidecarControlMethodApprovalsList: map[string]any{"items": []map[string]any{
+			{"approval_id": cleanupId, "kind": "cleanup", "decisions": []string{"revoke", "deny"}},
+		}},
+		sidecarControlMethodApprovalsCleanupList: map[string]any{
+			"admission_count": 90, "admission_cap": 100,
+			"members": []map[string]any{{"member_id": memberId, "workers": []map[string]any{{"sidecar_id": workerId, "admitted_at": 7, "signatures": 1}}}},
+		},
+		sidecarControlMethodApprovalsAppRequests: map[string]any{"items": []map[string]any{}},
+	}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		answer, ok := answers[request.Method]
+		if !ok {
+			return nil, nil, false
+		}
+		params := &sidecarControlNetworkParams{}
+		if len(request.Params) != 0 {
+			json.Unmarshal(request.Params, params)
+		}
+		if params.Network != daemon.networkId.String() {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "several networks: name one of alpha, beta"}, true
+		}
+		return answer, nil, true
+	}
+	daemon.start()
+	remote, _ := openTestRemoteSidecarSigning(t, socketPath, newTestPresenceSigner(t))
+	pending := remote.GetApprovals().GetPending()
+	if pending == nil {
+		t.Fatal("the paired network's approvals did not read")
+	}
+	item := testApprovalItem(pending, newId([16]byte(cleanupId)))
+	if item == nil || item.Cleanup == nil || item.Cleanup.Workers.Len() != 1 || sidecar.Id(item.Cleanup.Workers.Get(0).SidecarId.id) != workerId {
+		t.Fatalf("the paired network's cleanup: %+v", item)
+	}
+}

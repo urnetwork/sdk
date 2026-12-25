@@ -1614,8 +1614,8 @@ func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId side
 
 // The control methods the remote backend calls, as their owners named them: cli's ur approve, the root's app request
 // methods (daemon_approvals_app.go) and its devices methods with CORE-M8-03's two calls of a revocation
-// (sidecar_presence.go). ur approve's methods take no network: the daemon decides on its only network's sidecar; the
-// app request methods take the pairing's.
+// (sidecar_presence.go). Each takes the pairing's network, for a daemon that hosts several, but the approvals.decide of
+// a daemon from before the two calls, which takes none and decides on its only network's sidecar.
 const (
 	sidecarControlMethodApprovalsList         = "approvals.list"
 	sidecarControlMethodApprovalsDecide       = "approvals.decide"
@@ -1657,8 +1657,9 @@ type sidecarControlApprovalsReply struct {
 	Items []*sidecarControlApprovalItem `json:"items"`
 }
 
-// approvals.decide's params, and approvals.cleanup_list's with no decision.
+// approvals.decide's params, which take no network, and approvals.cleanup_list's, with the pairing's and no decision.
 type sidecarControlDecideParams struct {
+	Network    string `json:"network,omitempty"`
 	ApprovalId *Id    `json:"approval_id"`
 	Decision   string `json:"decision,omitempty"`
 }
@@ -1868,8 +1869,9 @@ func (self *sidecarApprovalsRemoteBackend) network() string {
 // See sidecarApprovalsBackend: approvals.list, each cleanup's list where preview asks for it, and
 // approvals.app.requests.
 func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
+	network := self.network()
 	reply := &sidecarControlApprovalsReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodApprovalsList, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodApprovalsList, &sidecarControlNetworkParams{Network: network}, false, reply); err != nil {
 		return nil, nil, err
 	}
 	unread := []sidecarApprovalSource{}
@@ -1898,7 +1900,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}
-			params := &sidecarControlDecideParams{ApprovalId: replyItem.ApprovalId}
+			params := &sidecarControlDecideParams{Network: network, ApprovalId: replyItem.ApprovalId}
 			if err := self.remote.call(ctx, sidecarControlMethodApprovalsCleanupList, params, false, list); err == nil {
 				item.Cleanup = sidecarCleanupListOfControl(list)
 			}
@@ -1906,7 +1908,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		items = append(items, item)
 	}
 	requests := &sidecarControlRequestsReply{}
-	params := &sidecarControlRequestsParams{Network: self.network()}
+	params := &sidecarControlRequestsParams{Network: network}
 	if err := self.remote.call(ctx, sidecarControlMethodApprovalsAppRequests, params, false, requests); err != nil {
 		var refusal *sidecarControlError
 		// a daemon with no record, or from before the app methods, serves no requests: it lists the authority items

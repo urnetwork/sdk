@@ -902,7 +902,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	}
 	for declaration, fields := range map[string][]string{
 		"urDecideParams":             {`json:"approval_id"`, `json:"decision"`},
-		"urApprovalRevokePlanParams": {`json:"approval_id"`},
+		"urApprovalRevokePlanParams": {`json:"network,omitempty"`, `json:"approval_id"`},
 		"urCleanupListReply":         {`json:"admission_count"`, `json:"admission_cap"`, `json:"members"`, `json:"presence,omitempty"`},
 		"urCleanupMember":            {`json:"member_id"`, `json:"workers"`},
 		"urCleanupWorker":            {`json:"sidecar_id"`, `json:"admitted_at"`, `json:"admitted_time_ms,omitempty"`, `json:"last_change_ms,omitempty"`, `json:"signatures"`},
@@ -931,6 +931,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	}
 	for declaration, fields := range map[string][]string{
 		"DaemonApprovalItem":         {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"refused,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`},
+		"DaemonApprovalsParams":      {`json:"network,omitempty"`},
 		"DaemonApprovalsReply":       {`json:"items"`},
 		"DaemonDeviceRefusal":        {`json:"code"`, `json:"position,omitempty"`},
 		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`},
