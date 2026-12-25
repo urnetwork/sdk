@@ -251,6 +251,23 @@ func (self *sidecarTeamCoreSource) saveRules(ctx context.Context, edits []*sidec
 	return errSidecarTeamNotBuilt()
 }
 
+// A member device signs an own role's rights.
+func (self *sidecarTeamCoreSource) planRights(ctx context.Context, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) signRights(ctx context.Context, asked *sidecarTeamRightsAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) turnRolesOn(ctx context.Context, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamCoreSource) ruleWords(kind string, fieldId string) []string {
 	return nil
 }
@@ -261,6 +278,27 @@ func (self *sidecarTeamCoreSource) rulePart(kind string, fieldId string, text st
 
 func (self *sidecarTeamCoreSource) checkRule(kind string, fields *sidecarTeamRuleFields) *SidecarTeamRuleProblem {
 	return &SidecarTeamRuleProblem{ReasonId: SidecarTeamRuleProblemOther}
+}
+
+// A member device signs a role and another admin's change.
+func (self *sidecarTeamCoreSource) planRole(ctx context.Context, asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) oneOwner(ctx context.Context) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sidecarTeamAccessProposal, addresses map[string]string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {
+	return 0, errSidecarTeamNotBuilt()
 }
 
 // See sidecarTeamAddSource: a key's roles are the policy's tags.
