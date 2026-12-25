@@ -2012,7 +2012,6 @@ module URnetwork
       attach_function :urnet_sidecar_badges, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_check_clock, [:uint64], :void, blocking: true
-      attach_function :urnet_sidecar_clock_skew, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_close_with_callback, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup, [:uint64], :uint64, blocking: true
