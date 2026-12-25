@@ -27,6 +27,7 @@ func (self *sidecarStorageLocalBackend) moveOfCore(ctx context.Context, record *
 	migration.PartId, migration.InApp = sidecarMigrationPartOf(string(record.Stage), view.LogStep(record.Stage)), true
 	migration.planId = moves.Plan()
 	migration.WaitsFor, migration.WaitsForName = string(view.WaitsFor), view.WaitsForName
+	migration.closedName = view.ClosedName
 	migration.NeedNanoUsd, migration.Running = view.NeedNanoUsd, view.Active
 	migration.Phase = sidecarMigrationPhaseOf(string(record.Stage))
 	migration.KeptByteCount, migration.KeptCount = record.KeptByteCount, record.KeptCount

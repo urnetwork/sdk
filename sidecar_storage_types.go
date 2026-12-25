@@ -131,6 +131,7 @@ type SidecarMigration struct {
 	planId string
 	// what can't be restored from this device's trash after its change-over, and what is connected again then
 	trashNames     []string
+	closedName     string
 	reconnectNames []string
 }
 
@@ -199,6 +200,8 @@ type SidecarMigrationRepo struct {
 	// Its clash, nil for none.
 	ClashId *Id    `json:"clash_id,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Changes to it wait until all of it has arrived.
+	WholeArrival bool `json:"whole_arrival,omitempty"`
 }
 
 // A migration's repos.
