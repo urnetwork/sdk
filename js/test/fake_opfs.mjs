@@ -166,7 +166,11 @@ class FakeFileHandle extends FakeHandle {
 
   // The file as it is now, as a File is a snapshot of the one it was taken from.
   getFile() {
-    return answer(this.life, () => new File([this.node().bytes], this.name));
+    return answer(this.life, () => {
+      const node = this.node();
+      if (node.unreadable) throw new FakeDomException("NotReadableError");
+      return new File([node.bytes], this.name, {lastModified: node.writtenAt ?? 0});
+    });
   }
 
   createSyncAccessHandle() {
@@ -276,6 +280,10 @@ export function installFakeOpfs(scope) {
     },
     release: (path) => {
       disk.find(path.split("/")).handle = null;
+    },
+    // When the file was written last, and whether the browser can read it.
+    setFile: (path, writtenAt, unreadable) => {
+      Object.assign(disk.find(path.split("/")), {writtenAt, unreadable});
     },
     // The Worker ends once it changed count more things: every later call never answers. The promise resolves at the
     // first such call, with its name.

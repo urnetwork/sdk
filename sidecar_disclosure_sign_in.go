@@ -19,11 +19,12 @@ type sidecarDisclosureSignIn struct {
 	owner *Sidecar
 	local *sidecar.Sidecar
 	// the daemon's enrollment, where the owner has no Core of its own
-	daemon         *sidecarDaemonEnrollment
-	api            *Api
-	store          *LocalState
-	storeStamp     localNetworkCredentialStamp
-	networkEpoch   uint64
+	daemon     *sidecarDaemonEnrollment
+	api        *Api
+	store      *LocalState
+	storeStamp localNetworkCredentialStamp
+	// with no token
+	signedIn       apiSignedIn
 	deviceEpoch    uint64
 	credentialHash [sha256.Size]byte
 }
@@ -52,14 +53,16 @@ func captureSidecarDisclosureSignIn(owner *Sidecar, local *sidecar.Sidecar, api 
 	if !api.mutex.TryLock() {
 		return nil
 	}
-	byJwt := api.networkByJwt
+	signedIn := api.signedInWithLock()
 	signIn := &sidecarDisclosureSignIn{
-		owner: owner, local: local, daemon: daemon, api: api, store: api.networkByJwtStore,
-		networkEpoch: api.networkByJwtGeneration, deviceEpoch: api.deviceAuthGeneration,
-		credentialHash: sha256.Sum256([]byte(byJwt)),
+		owner: owner, local: local, daemon: daemon, api: api, store: signedIn.store,
+		signedIn: signedIn, deviceEpoch: api.deviceAuthGeneration,
+		credentialHash: sha256.Sum256([]byte(signedIn.byJwt)),
 	}
+	signIn.signedIn.byJwt = ""
 	api.mutex.Unlock()
-	if !sidecarDisclosureCredentialMatches(byJwt, expectedNetworkId, expectedMemberId) {
+	person, ok := signedIn.person()
+	if !ok || person.networkId != expectedNetworkId || person.memberId != expectedMemberId {
 		return nil
 	}
 	if store := signIn.store; store != nil {
@@ -68,7 +71,8 @@ func captureSidecarDisclosureSignIn(owner *Sidecar, local *sidecar.Sidecar, api 
 		}
 		defer store.authStateLock.Unlock()
 		stamp := store.networkCredentialStampWithLock()
-		if stamp.signedOut || !stamp.observation.known || stamp.observation.digest != signIn.credentialHash ||
+		// by the device's client, what the store has of the account's sign-in says nothing of who is signed in
+		if stamp.signedOut || !stamp.observation.known || !signedIn.byClient && stamp.observation.digest != signIn.credentialHash ||
 			!store.networkCredentialStampCurrentWithLock(stamp) {
 			return nil
 		}
@@ -84,26 +88,10 @@ func captureSidecarDisclosureSignIn(owner *Sidecar, local *sidecar.Sidecar, api 
 	return signIn
 }
 
-// Matches the app's network and member claims. A memberless personal sign-in names its owner as user_id.
-func sidecarDisclosureCredentialMatches(byJwt string, expectedNetworkId, expectedMemberId sidecar.Id) bool {
-	claims, ok := unverifiedCredentialClaims(byJwt)
-	if !ok || claims["client_id"] != nil {
-		return false
-	}
-	idOf := func(name string) sidecar.Id {
-		text, _ := claims[name].(string)
-		id, _ := sidecar.ParseId(text)
-		return id
-	}
-	networkId, userId := idOf("network_id"), idOf("user_id")
-	if networkId == (sidecar.Id{}) || networkId != expectedNetworkId || userId == (sidecar.Id{}) {
-		return false
-	}
-	memberId := userId
-	if claims["member_id"] != nil {
-		memberId = idOf("member_id")
-	}
-	return memberId != (sidecar.Id{}) && memberId == expectedMemberId
+// Whether the API holds the opening sign-in, under the same credential. Callers hold the API's mutex.
+func (self *sidecarDisclosureSignIn) signedInWithApiLock() bool {
+	now := self.api.signedInWithLock()
+	return now.is(self.signedIn) && sha256.Sum256([]byte(now.byJwt)) == self.credentialHash
 }
 
 // Rechecks the API and store installation without waiting on an overlapping sign-in change.
@@ -137,8 +125,7 @@ func (self *sidecarDisclosureSignIn) withCurrent(use func() error) error {
 		return errSidecarDisclosureSignInChanged
 	}
 	defer owner.stateLock.Unlock()
-	if api.networkByJwtGeneration != self.networkEpoch || api.deviceAuthGeneration != self.deviceEpoch ||
-		api.networkByJwtStore != self.store || sha256.Sum256([]byte(api.networkByJwt)) != self.credentialHash ||
+	if !self.signedInWithApiLock() || api.deviceAuthGeneration != self.deviceEpoch ||
 		api.ctx.Err() != nil || !self.sidecarCurrentWithLock() {
 		return errSidecarDisclosureSignInChanged
 	}

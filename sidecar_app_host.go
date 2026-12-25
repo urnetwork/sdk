@@ -346,9 +346,13 @@ type sidecarAppRole interface {
 	busy() bool
 	// is making an enclave that its end would lose
 	losesEnclave() bool
+	// is itself sending a mail that its end would stop until the next start
+	stopsMail() bool
 	// reads the network's log now
 	askLog()
 	setForeground(on bool)
+	// frees the memory of the AI models on this device that no run uses now
+	freeModels()
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -956,9 +960,13 @@ func (self *SidecarAppHost) CheckClock() {
 	})
 }
 
-// The phone is short of memory: a paused Sidecar closes now.
+// The device is short of memory: an AI model on it that no run uses is let go, and a paused Sidecar closes now. The next run
+// loads its model again. A Mac's app tells this too, and its Sidecar stays open.
 func (self *SidecarAppHost) LowMemory() {
 	self.update(func() {
+		if session := self.session; session != nil && session.role != nil {
+			self.step(session.role.freeModels)
+		}
 		if !self.foreground {
 			self.pauseEnded, self.memoryShort = true, true
 		}
@@ -1049,6 +1057,12 @@ func (self *SidecarAppHost) IsBusy() bool {
 // quits (owner decision 1260). Anything else goes on, or says that it stopped, at the next start.
 func (self *SidecarAppHost) QuitLosesEnclave() bool {
 	return self.askRole(sidecarAppRole.losesEnclave)
+}
+
+// Whether quitting the app now stops a mail that this computer itself is sending: it then waits until the app runs
+// again. A Mac app says so in the question before it quits (owner decision 1319).
+func (self *SidecarAppHost) QuitStopsMail() bool {
+	return self.askRole(sidecarAppRole.stopsMail)
 }
 
 // Asks the open Sidecar, with no lock held; false for none.
