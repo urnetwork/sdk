@@ -10,7 +10,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 0,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 0,
@@ -39,7 +40,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946684800000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 3,
@@ -135,7 +137,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946684800000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 6,
@@ -252,7 +255,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946684800000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 6,
@@ -392,7 +396,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946684800000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 6,
@@ -532,7 +537,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946685040000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 3,
@@ -609,7 +615,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946685040000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 3,
@@ -668,7 +675,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946685040000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 3,
@@ -727,7 +735,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946685040000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 3,
@@ -786,7 +795,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946685040000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 3,
@@ -875,7 +885,8 @@
         "can_retry": false,
         "refreshing": false,
         "updated_at_millis": 946685040000,
-        "error_id": ""
+        "error_id": "",
+        "error_device_name": ""
       },
       "list": {
         "count": 3,

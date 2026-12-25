@@ -467,7 +467,9 @@
       "queued_count": 0,
       "full_holder_name": "",
       "full_here": false
-    }
+    },
+    "warning_id": "",
+    "update_required": false
   },
   "shell_open": {
     "version": 3,
@@ -693,6 +695,12 @@
         "reason_id": ""
       },
       {
+        "id": "keep_running",
+        "group_id": "system",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
         "id": "survey",
         "group_id": "",
         "enabled": true,
@@ -719,6 +727,8 @@
       "queued_count": 0,
       "full_holder_name": "",
       "full_here": false
-    }
+    },
+    "warning_id": "",
+    "update_required": false
   }
 }
