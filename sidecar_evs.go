@@ -608,6 +608,9 @@ func sidecarEvsCodeOf(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case sidecar.EvsForkFound(err):
+		// no code, and the message says what was found: a read that a slow answer ended beside it is not just unavailable
+		return ""
 	case errors.Is(err, errSidecarEvsUnavailable), errors.Is(err, sidecar.ErrSidecarClosed),
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.Is(err, sidecar.ErrEvsFirstKeyWaits):
 		return sidecarEvsCodeUnavailable

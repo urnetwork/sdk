@@ -6354,6 +6354,7 @@ struct SidecarApprovalItem {
 	std::optional<int64_t> raised_millis;
 	std::optional<std::string> safety_number;
 	std::optional<std::string> joins_as;
+	std::optional<bool> recovery_refused;
 	std::optional<std::string> action;
 	std::optional<bool> template_;
 	std::optional<int64_t> uses;
@@ -6735,6 +6736,11 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> cache_cap_byte_count;
 	std::optional<int32_t> queued_count;
 	std::optional<int32_t> left_count;
+	std::optional<std::string> moving_repo;
+	std::optional<std::string> moving_wait;
+	std::optional<int64_t> import_export_millis;
+	std::optional<int32_t> import_kept_count;
+	std::optional<int32_t> import_unkept_count;
 	std::optional<bool> holder_reachable;
 	std::optional<bool> migration_pending;
 	std::optional<int64_t> migration_byte_count;
@@ -7038,6 +7044,7 @@ struct SidecarPairing {
 	std::optional<bool> peer_confirmed;
 	std::optional<bool> filing_pending;
 	std::optional<bool> not_filed;
+	std::optional<bool> not_filed_by_peer;
 	std::optional<bool> receiver;
 	std::optional<bool> unpaired_by_peer;
 	std::optional<bool> hand_off_pending;
@@ -27796,6 +27803,9 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	if (v.joins_as) {
 		j["joins_as"] = *v.joins_as;
 	}
+	if (v.recovery_refused) {
+		j["recovery_refused"] = *v.recovery_refused;
+	}
 	if (v.action) {
 		j["action"] = *v.action;
 	}
@@ -27890,6 +27900,11 @@ inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.joins_as = std::move(tmp);
+	}
+	if (auto it = j.find("recovery_refused"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.recovery_refused = std::move(tmp);
 	}
 	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -29976,6 +29991,21 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.left_count) {
 		j["left_count"] = *v.left_count;
 	}
+	if (v.moving_repo) {
+		j["moving_repo"] = *v.moving_repo;
+	}
+	if (v.moving_wait) {
+		j["moving_wait"] = *v.moving_wait;
+	}
+	if (v.import_export_millis) {
+		j["import_export_millis"] = *v.import_export_millis;
+	}
+	if (v.import_kept_count) {
+		j["import_kept_count"] = *v.import_kept_count;
+	}
+	if (v.import_unkept_count) {
+		j["import_unkept_count"] = *v.import_unkept_count;
+	}
 	if (v.holder_reachable) {
 		j["holder_reachable"] = *v.holder_reachable;
 	}
@@ -30145,6 +30175,31 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.left_count = std::move(tmp);
+	}
+	if (auto it = j.find("moving_repo"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.moving_repo = std::move(tmp);
+	}
+	if (auto it = j.find("moving_wait"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.moving_wait = std::move(tmp);
+	}
+	if (auto it = j.find("import_export_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.import_export_millis = std::move(tmp);
+	}
+	if (auto it = j.find("import_kept_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.import_kept_count = std::move(tmp);
+	}
+	if (auto it = j.find("import_unkept_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.import_unkept_count = std::move(tmp);
 	}
 	if (auto it = j.find("holder_reachable"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -31885,6 +31940,9 @@ inline void to_json(nlohmann::json& j, const SidecarPairing& v) {
 	if (v.not_filed) {
 		j["not_filed"] = *v.not_filed;
 	}
+	if (v.not_filed_by_peer) {
+		j["not_filed_by_peer"] = *v.not_filed_by_peer;
+	}
 	if (v.receiver) {
 		j["receiver"] = *v.receiver;
 	}
@@ -31947,6 +32005,11 @@ inline void from_json(const nlohmann::json& j, SidecarPairing& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.not_filed = std::move(tmp);
+	}
+	if (auto it = j.find("not_filed_by_peer"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.not_filed_by_peer = std::move(tmp);
 	}
 	if (auto it = j.find("receiver"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -42544,11 +42607,13 @@ public:
 	std::string ownRoles() const;
 	std::string planChangeRole(const std::string& request_json) const;
 	std::string planOwnRole(const std::string& request_json) const;
+	std::string planRemoveIdp(const std::string& request_json) const;
 	std::string planRemoveMember(const std::string& request_json) const;
 	std::string quoteSeats(const std::string& request_json) const;
 	void refresh() const;
 	std::string removeAuditWebhook(const std::string& request_json) const;
 	std::string removeDomain(const std::string& request_json) const;
+	std::string removeIdp(const std::string& request_json) const;
 	std::string removeMember(const std::string& request_json) const;
 	std::string removeSeats(const std::string& request_json) const;
 	std::string revokeAuthKey(const std::string& request_json) const;
@@ -67957,6 +68022,14 @@ inline std::string SidecarTeam::planOwnRole(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::planRemoveIdp(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_plan_remove_idp(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::planRemoveMember(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_plan_remove_member(handle(), request_json.c_str(), &err_c);
@@ -67987,6 +68060,14 @@ inline std::string SidecarTeam::removeAuditWebhook(const std::string& request_js
 inline std::string SidecarTeam::removeDomain(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_remove_domain(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::removeIdp(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_remove_idp(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

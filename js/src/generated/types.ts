@@ -1415,6 +1415,11 @@ export interface SidecarStorageStatus {
   cache_cap_byte_count?: number;
   queued_count?: number;
   left_count?: number;
+  moving_repo?: string;
+  moving_wait?: string;
+  import_export_millis?: number;
+  import_kept_count?: number;
+  import_unkept_count?: number;
   holder_reachable?: boolean;
   migration_pending?: boolean;
   migration_byte_count?: number;
@@ -1730,6 +1735,7 @@ export interface SidecarPairing {
   peer_confirmed?: boolean;
   filing_pending?: boolean;
   not_filed?: boolean;
+  not_filed_by_peer?: boolean;
   receiver?: boolean;
   unpaired_by_peer?: boolean;
   hand_off_pending?: boolean;

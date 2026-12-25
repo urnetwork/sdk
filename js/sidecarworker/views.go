@@ -173,12 +173,18 @@ func errorReply(err error) *Reply {
 
 // err's code. Its text goes nowhere.
 func codeOf(err error) string {
+	// a store too slow for a request's own time ends it with a cancel that nobody asked for; what an error beside it says
+	// of a statement that did not check still comes first
+	unanswered := errors.Is(err, sidecar.ErrEvsReplyCut) || errors.Is(err, sidecar.ErrEvsReplyLate)
 	switch {
+	case sidecar.EvsForkFound(err):
+		// whatever ended the read beside it
+		return CodeUnverified
 	case errors.Is(err, ErrTlsGroupWeak):
 		return CodeUpdateBrowser
 	case errors.Is(err, ErrTlsGroupUnread):
 		return CodeUnavailable
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case !unanswered && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)):
 		return CodeCancelled
 	case errors.Is(err, errWorkerTooLarge):
 		return CodeTooLarge
@@ -196,13 +202,12 @@ func codeOf(err error) string {
 		return CodeNotFound
 	case errors.Is(err, sidecar.ErrEvsUnauthorized), errors.Is(err, sidecar.ErrRecordNotReader), errors.Is(err, sidecar.ErrDirectoryReadLost):
 		return CodeRefused
-	case errors.Is(err, sidecar.ErrEvsPinLower), errors.Is(err, sidecar.ErrEvsPinFork), errors.Is(err, sidecar.ErrEvsChainBroken),
-		errors.Is(err, sidecar.ErrEvsHeadForked), errors.Is(err, sidecar.ErrEvsStatementRefused), errors.Is(err, sidecar.ErrEvsEntryRefused),
+	case errors.Is(err, sidecar.ErrEvsStatementRefused), errors.Is(err, sidecar.ErrEvsEntryRefused),
 		errors.Is(err, sidecar.ErrEvsSealInvalid), errors.Is(err, sidecar.ErrEvsVersionRule), errors.Is(err, sidecar.ErrEvsReplyInvalid):
 		return CodeUnverified
 	case errors.Is(err, sidecar.ErrEvsFormatUnsupported):
 		return CodeUnsupported
-	case errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrEvsReplyCut), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
+	case unanswered, errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReceiptGate), errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, sidecar.ErrDirectoryCardsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReadStale):
 		return CodeUnavailable

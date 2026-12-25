@@ -25,6 +25,7 @@ package sdk
 //	POST /network/oauth-clients          teamOauthClientCreate
 //	POST /network/oauth-client-revoke    teamOauthClientRevoke
 //	POST /network/idp                    teamIdpCreate
+//	POST /network/idp-remove             teamIdpRemove
 //	POST /network/scim-token             teamScimToken
 //	POST /network/sso-required           teamSsoRequired
 //	GET  /network/scim-changes           teamScimChanges(after)
@@ -283,6 +284,11 @@ func (self *Api) teamOauthClientRevoke(ctx context.Context, requestBody []byte) 
 // POST /network/idp {issuer, client_id, client_auth, client_secret}: the team's OIDC IdP, the Owner's.
 func (self *Api) teamIdpCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp", self.apiUrl), requestBody)
+}
+
+// POST /network/idp-remove {idp_id, plan}: one of the team's OIDC IdPs taken away, or what that would do; the Owner's.
+func (self *Api) teamIdpRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp-remove", self.apiUrl), requestBody)
 }
 
 // POST /network/scim-token {remove}: a new SCIM bearer, or SCIM turned off; the Owner's.

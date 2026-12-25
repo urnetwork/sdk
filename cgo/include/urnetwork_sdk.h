@@ -4841,11 +4841,13 @@ char* urnet_sidecar_team_networks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_own_roles(uint64_t self, char** out_error);
 char* urnet_sidecar_team_plan_change_role(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_own_role(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_plan_remove_idp(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_quote_seats(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
 char* urnet_sidecar_team_remove_audit_webhook(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_remove_domain(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_remove_idp(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_remove_member(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_remove_seats(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_revoke_auth_key(uint64_t self, const char* request_json, char** out_error);
@@ -9615,6 +9617,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   raised_millis?: number
  *   safety_number?: string
  *   joins_as?: string
+ *   recovery_refused?: boolean
  *   action?: string
  *   template?: boolean
  *   uses?: number
@@ -10385,6 +10388,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   peer_confirmed?: boolean
  *   filing_pending?: boolean
  *   not_filed?: boolean
+ *   not_filed_by_peer?: boolean
  *   receiver?: boolean
  *   unpaired_by_peer?: boolean
  *   hand_off_pending?: boolean
@@ -10712,6 +10716,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cache_cap_byte_count?: number
  *   queued_count?: number
  *   left_count?: number
+ *   moving_repo?: string
+ *   moving_wait?: string
+ *   import_export_millis?: number
+ *   import_kept_count?: number
+ *   import_unkept_count?: number
  *   holder_reachable?: boolean
  *   migration_pending?: boolean
  *   migration_byte_count?: number

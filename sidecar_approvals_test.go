@@ -618,7 +618,7 @@ func TestEveryPendingKindMaps(t *testing.T) {
 			for kind, id := range ids {
 				item := map[string]any{
 					"approval_id": id, "kind": kind, "sidecar_id": workerId, "member_id": memberId, "position": 12,
-					"decisions": []string{"revoke", "deny"},
+					"refused": kind == "recovery_unseen", "decisions": []string{"revoke", "deny"},
 				}
 				if kind == "proposal" {
 					item["proposal_id"], item["outcome"], item["not_after_ms"], item["text"] = "9a9b", "waiting", 1700000002000, "It waits."
@@ -658,6 +658,10 @@ func TestEveryPendingKindMaps(t *testing.T) {
 			!item.Decisions.Contains(SidecarDecisionRevoke) {
 			t.Errorf("%s's item: %+v", kind, item)
 		}
+		// a device that refuses the recovery goes no further, which the screen has to say
+		if item.RecoveryRefused != (kind == "recovery_unseen") {
+			t.Errorf("%s says that this device refuses a recovery: %t", kind, item.RecoveryRefused)
+		}
 		if waits := item.Outcome == sidecar.SidecarProposalWaiting && item.ExpiresMillis == 1700000002000 && item.Text == "It waits." &&
 			slices.Equal(item.ProposalId, []byte{0x9a, 0x9b}); waits != (kind == "proposal") {
 			t.Errorf("%s's wait: %+v", kind, item)
@@ -693,6 +697,18 @@ func TestEveryPendingKindMaps(t *testing.T) {
 	}
 	if refusedCount != 1 {
 		t.Errorf("%d requests shown refused", refusedCount)
+	}
+
+	// the core's recovery, one this device refuses and one that took effect on it
+	for _, refused := range []bool{true, false} {
+		recovery := sidecarApprovalItemOfCore(&sidecar.SidecarApprovalItem{
+			ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarApprovalRecoveryUnseen, SidecarId: &workerId, MemberId: &memberId, Position: 9,
+			Refused: refused, Decisions: []string{sidecar.SidecarDecisionRevoke},
+		})
+		if recovery.Kind != SidecarApprovalKindRecoveryUnseen || recovery.RecoveryRefused != refused || recovery.Position != 9 ||
+			sidecar.Id(recovery.SidecarId.id) != workerId || !recovery.Decisions.Contains(SidecarDecisionRevoke) {
+			t.Errorf("a recovery refused %t: %+v", refused, recovery)
+		}
 	}
 
 	// the core's request, rendered and refused
@@ -914,7 +930,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"DaemonApprovalItem":         {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`},
+		"DaemonApprovalItem":         {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"refused,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`},
 		"DaemonApprovalsReply":       {`json:"items"`},
 		"DaemonDeviceRefusal":        {`json:"code"`, `json:"position,omitempty"`},
 		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`},

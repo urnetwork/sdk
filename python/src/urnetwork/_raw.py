@@ -4877,6 +4877,8 @@ def bind(lib):
     lib.urnet_sidecar_team_plan_change_role.restype = c_void_p
     lib.urnet_sidecar_team_plan_own_role.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_plan_own_role.restype = c_void_p
+    lib.urnet_sidecar_team_plan_remove_idp.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_plan_remove_idp.restype = c_void_p
     lib.urnet_sidecar_team_plan_remove_member.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_plan_remove_member.restype = c_void_p
     lib.urnet_sidecar_team_quote_seats.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -4887,6 +4889,8 @@ def bind(lib):
     lib.urnet_sidecar_team_remove_audit_webhook.restype = c_void_p
     lib.urnet_sidecar_team_remove_domain.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_remove_domain.restype = c_void_p
+    lib.urnet_sidecar_team_remove_idp.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_remove_idp.restype = c_void_p
     lib.urnet_sidecar_team_remove_member.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_remove_member.restype = c_void_p
     lib.urnet_sidecar_team_remove_seats.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

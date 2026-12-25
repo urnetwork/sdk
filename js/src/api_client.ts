@@ -478,6 +478,12 @@ export class URNetworkApiClientBase {
     const fetchImpl: FetchLike =
       this.config.fetch ?? ((input, init) => globalThis.fetch(input, init));
     const retry = this.config.retry;
+    // A request that carries a credential or a body reaches its own address alone, as the Go client's does: fetch hands
+    // a redirect's target on the same origin every header, and with a 307 or 308 any target the body. "manual", since
+    // some runtimes refuse "error": the redirect is then the answer, no 2xx.
+    const carries =
+      op.auth !== "none" || requestBody !== undefined || Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
+    const redirect: RequestRedirect = carries ? "manual" : "follow";
 
     try {
       let response: Response;
@@ -489,12 +495,12 @@ export class URNetworkApiClientBase {
             : new IdempotentOperation(this.config.idempotentOperationSettings ?? defaultIdempotentOperationSettings());
         // an operation that failed rejects as it is (apiErrorKindFor), and a
         // caller's abort with its reason
-        response = await operation.post(url, { method: op.method, headers, body: requestBody, signal }, fetchImpl, timeoutMs ?? 0);
+        response = await operation.post(url, { method: op.method, headers, body: requestBody, signal, redirect }, fetchImpl, timeoutMs ?? 0);
       } else {
         try {
           response = await fetchWithGetRetry(
             url,
-            { method: op.method, headers, body: requestBody, signal },
+            { method: op.method, headers, body: requestBody, signal, redirect },
             retry === false ? { retryCount: 0, fetchImpl } : { ...retry, fetchImpl },
           );
         } catch (error) {
@@ -529,11 +535,15 @@ export class URNetworkApiClientBase {
         } catch {
           // not json (a gateway html page, a text/plain 429)
         }
+        // a page's fetch hides the status of a redirect that it does not follow
+        const redirected = response.type === "opaqueredirect" || [301, 302, 303, 307, 308].includes(response.status);
         throw fail({
           kind: "http",
           message:
             serverMessage(parsed) ??
-            `${op.method} ${op.path} failed: HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`,
+            (redirected
+              ? `${op.method} ${op.path} was answered with a redirect, which is not followed: something other than the API answers at its address`
+              : `${op.method} ${op.path} failed: HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`),
           status: response.status,
           statusText: response.statusText,
           body: parsed,
