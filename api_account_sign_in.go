@@ -169,7 +169,9 @@ func (self *Api) installStoredAuthorization(localState *LocalState) bool {
 	if stored {
 		self.setLoginNetworkByJwtWithLock(byJwt)
 		self.newLoginWithLock(byJwt)
-	} else if self.networkByJwt != "" && accountSignInFor(self.networkByJwt, byJwt) != AccountSignInKept {
+	}
+	self.keepClientSignInWithLock(localState, state.ByClientJwt)
+	if !stored && self.networkByJwt != "" && accountSignInFor(self.networkByJwt, byJwt) != AccountSignInKept {
 		self.networkByJwt = ""
 		self.networkByJwtStore = nil
 		self.networkByJwtSessionOnly = false
