@@ -796,7 +796,7 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	signer := newTestPresenceSigner(t)
 	countersigned := []byte("the act's countersigned bytes")
 	ids := map[string]sidecar.Id{}
-	for _, name := range []string{"signed", "refused check", "begin refused", "finish refused", "no bytes", "pending", "older daemon"} {
+	for _, name := range []string{"signed", "refused check", "begin refused", "finish refused", "no bytes", "pending", "others sign too", "older daemon"} {
 		ids[name] = sidecar.NewId()
 	}
 	nameOf := func(raw json.RawMessage) string {
@@ -857,6 +857,8 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeRefused}}, nil, true
 			case "pending":
 				return map[string]any{"pending": true}, nil, true
+			case "others sign too":
+				return map[string]any{"proposal_ids": []string{"ab", "cd"}, "text": "2 page Workers wait."}, nil, true
 			}
 			if !signer.verifies(params.Evidence, countersigned) {
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeCancelled}}, nil, true
@@ -901,6 +903,9 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	if result := decide("pending"); !result.Ok || result.Message == "" {
 		t.Errorf("a post's answer lost: %+v", result)
 	}
+	if result := decide("others sign too"); !result.Ok || result.Value != sidecarAuthorityPendingPrefix+"ab,cd" || result.Message != "2 page Workers wait." {
+		t.Errorf("a decision others must sign too: %+v", result)
+	}
 	if result := decide("older daemon"); !result.Ok {
 		t.Errorf("an older daemon: %+v", result)
 	}
@@ -922,7 +927,7 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"signed", "finish refused", "no bytes", "pending"} {
+	for _, name := range []string{"signed", "finish refused", "no bytes", "pending", "others sign too"} {
 		if finishes[name] != 1 {
 			t.Errorf("%s: %d second calls", name, finishes[name])
 		}

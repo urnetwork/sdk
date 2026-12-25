@@ -223,6 +223,9 @@ type SidecarPairing struct {
 	// ended: that admission was refused or lapsed, so the devices never paired here: the app says so, and Start pairs
 	// again.
 	NotFiled bool `json:"not_filed,omitempty"`
+	// With NotFiled: the other device could not record the pairing, and is refused here meanwhile. Start pairs again, and
+	// Unpair ends this device's side.
+	NotFiledByPeer bool `json:"not_filed_by_peer,omitempty"`
 	// The peer is the network's mail receiver, whose mail this device reads through it (§15.4).
 	Receiver bool `json:"receiver,omitempty"`
 	// The peer unpaired this device; this island's own revocation waits for its person's Unpair.
