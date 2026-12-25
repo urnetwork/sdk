@@ -134,7 +134,7 @@ const (
 	SidecarTeamRecordVersions = "versioning_rules"
 	// the access rules, with all that belongs to them
 	SidecarTeamRecordPolicy = "policy.hujson"
-	// what Bridge does for the whole Team
+	// the addresses that the Team has on Bridge, and the shares it gave with them
 	SidecarTeamRecordBridge = "bridge/block"
 )
 
