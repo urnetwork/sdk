@@ -2637,11 +2637,13 @@ module URnetwork
       attach_function :urnet_sidecar_team_own_roles, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_change_role, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_own_role, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_plan_remove_idp, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_quote_seats, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_remove_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_remove_domain, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_remove_idp, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_remove_seats, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_revoke_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
