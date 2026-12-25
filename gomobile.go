@@ -416,6 +416,12 @@ type PublicAccountApiKey struct {
 	Id         *Id    `json:"id"`
 	Name       string `json:"name"`
 	CreateTime *Time  `json:"create_time"`
+	// what the key may do, when it expires and who made it, by user id. Nil
+	// for a key made before the server kept them, which has its creator's
+	// whole reach and never expires.
+	Scopes     *StringList `json:"scopes,omitempty"`
+	ExpireTime *Time       `json:"expire_time,omitempty"`
+	Creator    *Id         `json:"creator,omitempty"`
 	// an agent key's policy, its revoke included (api_agent_key.go); nil for
 	// a key without one
 	Agent *AgentKeyPolicy `json:"agent,omitempty"`

@@ -5273,8 +5273,14 @@ func (self *Api) RevokeProxyOpenVpnProfilesSync(args *RevokeProxyOpenVpnProfiles
 
 type CreateApiKeyArgs struct {
 	Name string `json:"name"`
+	// what the key may do, within its creator's reach. Nil or empty is all,
+	// the only scope the server grants so far; it refuses another.
+	Scopes *StringList `json:"scopes,omitempty"`
+	// the key's lifetime in seconds, at most 365 days. Zero asks for the
+	// longest, 365 days.
+	DurationSeconds int64 `json:"duration_seconds,omitempty"`
 	// creates an agent key with this policy (api_agent_key.go). Nil creates an
-	// API key as before, with no caps, live until it is deleted.
+	// API key as before, with no caps, live until it expires or is deleted.
 	Agent *AgentKeyPolicyArgs `json:"agent,omitempty"`
 }
 
@@ -5282,6 +5288,10 @@ type CreateApiKeyResult struct {
 	Id     *Id    `json:"id,omitempty"`
 	ApiKey string `json:"api_key,omitempty"`
 	Name   string `json:"name,omitempty"`
+	// nil from a server that stores neither, whose keys have the creator's
+	// whole reach and no expiry
+	Scopes     *StringList `json:"scopes,omitempty"`
+	ExpireTime *Time       `json:"expire_time,omitempty"`
 	// the new agent key's policy as the server keeps it; nil for an API key
 	// without one
 	Agent *AgentKeyPolicy `json:"agent,omitempty"`
