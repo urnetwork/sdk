@@ -713,6 +713,25 @@ func (self *sidecarSetUpCoreSource) await(ctx context.Context, ok func(core side
 	}
 }
 
+// As await, and goes on over a core that doesn't answer, as while ur begins again: the network's start was asked for, and
+// what the wait is for comes all the same. It ends without it only with ctx, or with the page's own Sidecar.
+func (self *sidecarSetUpCoreSource) awaitThrough(ctx context.Context, ok func(core sidecarSetUpCore) bool) error {
+	for {
+		err := self.await(ctx, ok)
+		if err == nil || ctx.Err() != nil || sidecarSetUpClosed(err) {
+			return err
+		}
+		if err := sidecarViewWait(ctx, self.pollInterval); err != nil {
+			return err
+		}
+	}
+}
+
+// Whether the page's own Sidecar closed, which answers nothing any more.
+func sidecarSetUpClosed(err error) bool {
+	return errors.Is(err, sidecar.ErrSidecarClosed) || errors.Is(err, errSidecarRemoteClosed)
+}
+
 func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpOpening, error) {
 	core, err := self.core(ctx)
 	if err != nil {
@@ -738,7 +757,7 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 
 func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error) {
 	started, refused := &sidecarSetUpStarted{}, false
-	err := self.await(ctx, func(core sidecarSetUpCore) bool {
+	err := self.awaitThrough(ctx, func(core sidecarSetUpCore) bool {
 		sidecarId, other := core.starter()
 		if sidecarId == "" {
 			refused = core.startRefused()
@@ -779,6 +798,10 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 	begun := time.Now()
 	for {
 		core, err := self.core(ctx)
+		if err != nil && !sidecarSetUpClosed(err) && self.bindsLater(ctx, begun) {
+			// ur begins again
+			continue
+		}
 		if err != nil {
 			return SidecarSetUpCodeOff, nil
 		}
@@ -794,7 +817,7 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 		case rotation != nil && (err == nil || errors.Is(err, sidecar.ErrSidecarActPending)):
 			return self.awaitCodeFor(ctx, words, 10*time.Second), nil
 		case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrSidecarActNoAuthority):
-			if waitErr := sidecarViewWait(ctx, self.pollInterval); waitErr != nil || sidecarSetUpBindWait <= time.Since(begun) {
+			if !self.bindsLater(ctx, begun) {
 				return SidecarSetUpCodeOff, nil
 			}
 			continue
@@ -808,6 +831,11 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 		}
 		return SidecarSetUpCodeOff, nil
 	}
+}
+
+// Waits for the next try of a binding that begun counts from, false once it was tried for long enough.
+func (self *sidecarSetUpCoreSource) bindsLater(ctx context.Context, begun time.Time) bool {
+	return sidecarViewWait(ctx, self.pollInterval) == nil && time.Since(begun) < sidecarSetUpBindWait
 }
 
 // What the log says of the code of words within wait: on, or unknown.
@@ -825,7 +853,7 @@ func (self *sidecarSetUpCoreSource) awaitCode(ctx context.Context, words string)
 	if err != nil {
 		return "", err
 	}
-	return SidecarSetUpCodeOn, self.await(ctx, func(core sidecarSetUpCore) bool {
+	return SidecarSetUpCodeOn, self.awaitThrough(ctx, func(core sidecarSetUpCore) bool {
 		current, _ := core.recoveryKey()
 		return bytes.Equal(current, keySha256)
 	})

@@ -556,3 +556,92 @@ func TestSidecarSetUpClearsTheWordsAsThePageGoes(t *testing.T) {
 		view.Close()
 	})
 }
+
+// A device's core that stands in for one over ur.
+type testSetUpCore struct {
+	starterId string
+	keySha256 []byte
+	// what a code that is bound is in the log as
+	binds []byte
+}
+
+func (self *testSetUpCore) recoveryKey() ([]byte, bool) {
+	return self.keySha256, true
+}
+
+func (self *testSetUpCore) startStore() (sidecar.StorageMode, bool) {
+	return sidecar.StorageModeHosted, true
+}
+
+func (self *testSetUpCore) starter() (string, bool) {
+	return self.starterId, false
+}
+
+func (self *testSetUpCore) startRefused() bool {
+	return false
+}
+
+func (self *testSetUpCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
+	self.keySha256 = self.binds
+	return &sidecar.RecoveryRotation{}, nil
+}
+
+func (self *testSetUpCore) askLog() {}
+
+type testSetUpHost struct {
+	sidecarSetUpHost
+}
+
+func (self *testSetUpHost) presenceCheck() sidecar.SidecarPresenceCheck {
+	return nil
+}
+
+func (self *testSetUpHost) restoresExport() bool {
+	return false
+}
+
+// A core that doesn't answer for a while, as ur does while it begins again, ends no wait of a start that was asked for:
+// the log and the code come all the same. The page's own Sidecar, once closed, ends each.
+func TestSidecarSetUpWaitsThroughACoreThatDoesNotAnswer(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		keySha256, err := sidecarSetUpKeySha256(testSetUpWords)
+		if err != nil {
+			t.Fatal(err)
+		}
+		core := &testSetUpCore{starterId: "a-sidecar", binds: keySha256}
+		failure, failureCount := errSidecarRemoteOffline, 0
+		source := &sidecarSetUpCoreSource{
+			sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second, bindTimeout: 2 * sidecarSetUpBindWait,
+			core: func(ctx context.Context) (sidecarSetUpCore, error) {
+				if 0 < failureCount {
+					failureCount -= 1
+					return nil, failure
+				}
+				return core, nil
+			},
+		}
+		failureCount = 5
+		if started, err := source.awaitStarted(ownerCtx); err != nil || started.starterId != "a-sidecar" {
+			t.Fatalf("started as %+v, %v", started, err)
+		}
+		failureCount = 5
+		if code, err := source.bindCode(ownerCtx, testSetUpWords); err != nil || code != SidecarSetUpCodeOn {
+			t.Fatalf("the code is %q, %v", code, err)
+		}
+		failureCount = 5
+		if code, err := source.awaitCode(ownerCtx, testSetUpWords); err != nil || code != SidecarSetUpCodeOn {
+			t.Fatalf("the log says %q of the code, %v", code, err)
+		}
+
+		// one that never answers: no code is called on
+		failureCount = 1 << 30
+		if code, err := source.bindCode(ownerCtx, testSetUpWords); err != nil || code != SidecarSetUpCodeOff {
+			t.Fatalf("the code is %q, %v", code, err)
+		}
+		failure = errSidecarRemoteClosed
+		begun := time.Now()
+		if _, err := source.awaitStarted(ownerCtx); !errors.Is(err, errSidecarRemoteClosed) || time.Since(begun) != 0 {
+			t.Fatalf("closed: %v after %s", err, time.Since(begun))
+		}
+	})
+}
