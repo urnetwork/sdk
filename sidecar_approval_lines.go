@@ -409,7 +409,7 @@ const (
 	// The program's schedule asks, whatever the act is.
 	SidecarApprovalNoteDoesScheduled = "does_scheduled"
 	// Mail: it is sent, an address is made, a list is left, and mail goes to a server that can't prove who it is.
-	SidecarApprovalNoteDoesSendMail       = "does_send_mail"
+	SidecarApprovalNoteDoesSendMail = "does_send_mail"
 	// Beside it: its recipients outside the network aren't asked about again (owner decision 280).
 	SidecarApprovalNoteDoesMailAgain      = "does_mail_again"
 	SidecarApprovalNoteDoesCreateAddress  = "does_create_address"
