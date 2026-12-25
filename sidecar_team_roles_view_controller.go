@@ -57,6 +57,9 @@ type SidecarTeamRolesSnapshot struct {
 	HolderQuery string                          `json:"holder_query"`
 	Holders     *SidecarListWindow              `json:"holders"`
 	HolderRows  *SidecarTeamAccessHolderRowList `json:"holder_rows"`
+
+	// as SidecarTeamRulesSnapshot.EditReasonId, for a group's people and own roles
+	EditReasonId string `json:"edit_reason_id"`
 }
 
 type sidecarTeamRolesState struct {
@@ -248,6 +251,8 @@ func (self *SidecarTeamRolesViewController) GetSnapshotSince(version int64) *Sid
 		HolderQuery: state.holderQuery,
 		Holders:     sidecarListWindowOf(&state.holders, heldHolders, holders.Add),
 		HolderRows:  holders,
+
+		EditReasonId: sidecarTeamRulesEditReason(state.facts, state.book),
 	}
 	if book := state.book; book != nil {
 		snapshot.AsOfMillis, snapshot.HasPolicy, snapshot.Addresses = book.timeMillis, book.hasDocument, book.addresses
