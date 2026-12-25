@@ -65,6 +65,10 @@
   "teamPeople": {
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
     "left_out": {
+      "cancelRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "chooseRole": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "confirmRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "openRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "cancelRemoval": "a removal is signed by a device the network approved",
       "confirmRemoval": "a removal is signed by a device the network approved",
       "openRemoval": "a removal is signed by a device the network approved"

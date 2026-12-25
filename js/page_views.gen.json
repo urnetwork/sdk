@@ -15525,11 +15525,914 @@
       "erasure.team_keeps_row"
     ]
   },
+  "teamDeletion": {
+    "params": [],
+    "actions": {
+      "cancel": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "open": {
+        "params": [
+          {
+            "name": "network_name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setName": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "id",
+      "state_id",
+      "network_id",
+      "network_name",
+      "member_id",
+      "can_confirm",
+      "error_id",
+      "error_message",
+      "presence_id"
+    ]
+  },
+  "teamGroup": {
+    "params": [
+      {
+        "name": "role_key",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "addPerson": {
+        "params": [
+          {
+            "name": "email",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "discardDraft": {
+        "params": []
+      },
+      "dropDeparted": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "removeCheck": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "removePerson": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "review": {
+        "params": []
+      },
+      "setChangeUnderstood": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "understood",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setChoices": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "undoPerson": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "role",
+      "role.key",
+      "role.kind_id",
+      "role.role_id",
+      "role.name",
+      "role.email",
+      "role.address",
+      "edit_reason_id",
+      "draft",
+      "draft.edit_count",
+      "draft.conflict_count",
+      "draft.review_reason_id",
+      "query",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.email",
+      "rows.member_id",
+      "rows.me",
+      "rows.gone",
+      "rows.mark_id",
+      "rows.address_id",
+      "choice_query",
+      "choices",
+      "choices.text",
+      "choices.kind_id",
+      "choices.name",
+      "choices.email",
+      "choices.gone",
+      "more_choices",
+      "problem",
+      "problem.row_key",
+      "problem.field_id",
+      "problem.reason_id",
+      "problem.value",
+      "change",
+      "change.id",
+      "change.change_id",
+      "change.state_id",
+      "change.added",
+      "change.removed",
+      "change.left_out",
+      "change.left_out.record_id",
+      "change.left_out.signer",
+      "change.left_out.signer.member_id",
+      "change.left_out.signer.email",
+      "change.left_out.signer.me",
+      "change.left_out.signer.device_id",
+      "change.left_out.signer.device_name",
+      "change.left_out.signer.recovery",
+      "change.error_id",
+      "change.presence_id",
+      "change.items",
+      "change.items.mark_id",
+      "change.items.kind_id",
+      "change.items.before",
+      "change.items.after",
+      "change.items.group",
+      "change.items.email",
+      "change.gains",
+      "change.gains.kind_id",
+      "change.gains.who",
+      "change.gains.who.member_id",
+      "change.gains.who.email",
+      "change.gains.who.me",
+      "change.gains.who.device_id",
+      "change.gains.who.device_name",
+      "change.gains.who.recovery",
+      "change.gains.who_count",
+      "change.gains.to",
+      "change.gains.to.member_id",
+      "change.gains.to.email",
+      "change.gains.to.me",
+      "change.gains.to.device_id",
+      "change.gains.to.device_name",
+      "change.gains.to.recovery",
+      "change.gains.to_count",
+      "change.gains.what",
+      "change.gains.what.text",
+      "change.gains.what.kind_id",
+      "change.gains.what.name",
+      "change.gains.what.email",
+      "change.gains.what.gone",
+      "change.gains.ways",
+      "change.gains.ports",
+      "change.loses",
+      "change.loses.kind_id",
+      "change.loses.who",
+      "change.loses.who.member_id",
+      "change.loses.who.email",
+      "change.loses.who.me",
+      "change.loses.who.device_id",
+      "change.loses.who.device_name",
+      "change.loses.who.recovery",
+      "change.loses.who_count",
+      "change.loses.to",
+      "change.loses.to.member_id",
+      "change.loses.to.email",
+      "change.loses.to.me",
+      "change.loses.to.device_id",
+      "change.loses.to.device_name",
+      "change.loses.to.recovery",
+      "change.loses.to_count",
+      "change.loses.what",
+      "change.loses.what.text",
+      "change.loses.what.kind_id",
+      "change.loses.what.name",
+      "change.loses.what.email",
+      "change.loses.what.gone",
+      "change.loses.ways",
+      "change.loses.ports",
+      "change.more_effect_count",
+      "change.warnings",
+      "change.warnings.warning_id",
+      "change.warnings.hard",
+      "change.warnings.subjects",
+      "change.warnings.subjects.member_id",
+      "change.warnings.subjects.email",
+      "change.warnings.subjects.me",
+      "change.warnings.subjects.device_id",
+      "change.warnings.subjects.device_name",
+      "change.warnings.subjects.recovery",
+      "change.warnings.subject_count",
+      "change.warnings.parts",
+      "change.warnings.parts.text",
+      "change.warnings.parts.kind_id",
+      "change.warnings.parts.name",
+      "change.warnings.parts.email",
+      "change.warnings.parts.gone",
+      "change.needs_understood",
+      "change.understood",
+      "change.can_confirm",
+      "change.people",
+      "change.people.email",
+      "change.people.member_id",
+      "change.people.role_id",
+      "change.people.device_count",
+      "change.repo_count",
+      "change.problems",
+      "change.problems.row_key",
+      "change.problems.field_id",
+      "change.problems.reason_id",
+      "change.problems.value",
+      "change.failed",
+      "change.failed.key",
+      "change.failed.asker",
+      "change.failed.asker.text",
+      "change.failed.asker.kind_id",
+      "change.failed.asker.name",
+      "change.failed.asker.email",
+      "change.failed.asker.gone",
+      "change.failed.check",
+      "change.failed.wants_allowed",
+      "change.failed.unknown",
+      "change.departed"
+    ]
+  },
+  "teamPeople": {
+    "params": [],
+    "actions": {
+      "cancelRoleChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "chooseRole": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "role_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "closePerson": {
+        "params": []
+      },
+      "confirmRoleChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openNamedPerson": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          },
+          {
+            "name": "email",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRoleChange": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.email",
+      "rows.role_id",
+      "rows.role_signed",
+      "rows.pending",
+      "rows.waiting_for_seat",
+      "rows.me",
+      "rows.reauth_deadline_millis",
+      "show_search",
+      "query",
+      "owed_member_ids",
+      "person",
+      "person.row",
+      "person.row.key",
+      "person.row.version",
+      "person.row.email",
+      "person.row.role_id",
+      "person.row.role_signed",
+      "person.row.pending",
+      "person.row.waiting_for_seat",
+      "person.row.me",
+      "person.row.reauth_deadline_millis",
+      "person.remove_reason_id",
+      "person.role_reason_id",
+      "removal",
+      "removal.id",
+      "removal.member_id",
+      "removal.email",
+      "removal.state_id",
+      "removal.role_id",
+      "removal.signatures_needed",
+      "removal.needs_owner",
+      "removal.device_count",
+      "removal.agent_count",
+      "removal.project_count",
+      "removal.signature_id",
+      "removal.ended_device_count",
+      "removal.ended_key_count",
+      "removal.key_still_admits",
+      "removal.error_id",
+      "removal.error_message",
+      "role_change",
+      "role_change.id",
+      "role_change.member_id",
+      "role_change.email",
+      "role_change.state_id",
+      "role_change.from_role_id",
+      "role_change.to_role_id",
+      "role_change.choices",
+      "role_change.devices",
+      "role_change.devices.member_id",
+      "role_change.devices.email",
+      "role_change.devices.me",
+      "role_change.devices.device_id",
+      "role_change.devices.device_name",
+      "role_change.devices.recovery",
+      "role_change.signatures_needed",
+      "role_change.needs_owner",
+      "role_change.needed_before",
+      "role_change.needed_after",
+      "role_change.replaces_waiting",
+      "role_change.ends_invites",
+      "role_change.signature_id",
+      "role_change.ends_millis",
+      "role_change.address_id",
+      "role_change.error_id",
+      "role_change.error_message",
+      "role_change.presence_id",
+      "one_owner"
+    ]
+  },
+  "teamRoleEdit": {
+    "params": [],
+    "actions": {
+      "cancelRightsChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "cancelTurnOn": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmRightsChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmTurnOn": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "discardDraft": {
+        "params": []
+      },
+      "dropDeparted": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "leaveRole": {
+        "params": []
+      },
+      "newRole": {
+        "params": []
+      },
+      "openRightsChange": {
+        "params": []
+      },
+      "openRole": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openTurnOn": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "removeCheck": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeRole": {
+        "params": []
+      },
+      "restoreRole": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setChangeUnderstood": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "understood",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setForDevices": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setForPeople": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setName": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRangeSize": {
+        "params": [
+          {
+            "name": "size",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRight": {
+        "params": [
+          {
+            "name": "right_id",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setRightHolder": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "error_id",
+      "edit_reason_id",
+      "role",
+      "role.key",
+      "role.name",
+      "role.for_people",
+      "role.for_devices",
+      "role.range_size",
+      "role.range_sizes",
+      "role.new_mark",
+      "role.mark_id",
+      "role.name_error_id",
+      "rights",
+      "rights.right_id",
+      "rights.on",
+      "rights.chosen",
+      "rights.reason_id",
+      "right_holders",
+      "right_holders.member_id",
+      "right_holders.email",
+      "right_holders.me",
+      "right_holders.in_role",
+      "right_holders.on",
+      "right_holders.chosen",
+      "right_holders.has_access_only",
+      "right_holders.reason_id",
+      "right_holders.address_id",
+      "rights_moved",
+      "rights_change",
+      "rights_change.id",
+      "rights_change.state_id",
+      "rights_change.rights_before",
+      "rights_change.rights_after",
+      "rights_change.people",
+      "rights_change.people.member_id",
+      "rights_change.people.email",
+      "rights_change.people.me",
+      "rights_change.people.gains",
+      "rights_change.people.loses",
+      "rights_change.people.address_id",
+      "rights_change.people.devices",
+      "rights_change.people.devices.member_id",
+      "rights_change.people.devices.email",
+      "rights_change.people.devices.me",
+      "rights_change.people.devices.device_id",
+      "rights_change.people.devices.device_name",
+      "rights_change.people.devices.recovery",
+      "rights_change.people.role_id",
+      "rights_change.signatures_needed",
+      "rights_change.needs_owner",
+      "rights_change.replaces_waiting",
+      "rights_change.signature_id",
+      "rights_change.ends_millis",
+      "rights_change.error_id",
+      "rights_change.error_message",
+      "rights_change.presence_id",
+      "turn_on",
+      "turn_on.id",
+      "turn_on.state_id",
+      "turn_on.error_id",
+      "turn_on.error_message",
+      "turn_on.presence_id",
+      "turn_on.devices",
+      "turn_on.devices.member_id",
+      "turn_on.devices.email",
+      "turn_on.devices.me",
+      "turn_on.devices.device_id",
+      "turn_on.devices.device_name",
+      "turn_on.devices.recovery",
+      "turn_on.device_count",
+      "turn_on.more_devices",
+      "draft",
+      "draft.edit_count",
+      "draft.conflict_count",
+      "draft.review_reason_id",
+      "change",
+      "change.id",
+      "change.change_id",
+      "change.state_id",
+      "change.added",
+      "change.removed",
+      "change.left_out",
+      "change.left_out.record_id",
+      "change.left_out.signer",
+      "change.left_out.signer.member_id",
+      "change.left_out.signer.email",
+      "change.left_out.signer.me",
+      "change.left_out.signer.device_id",
+      "change.left_out.signer.device_name",
+      "change.left_out.signer.recovery",
+      "change.error_id",
+      "change.presence_id",
+      "change.items",
+      "change.items.mark_id",
+      "change.items.kind_id",
+      "change.items.before",
+      "change.items.after",
+      "change.items.group",
+      "change.items.email",
+      "change.gains",
+      "change.gains.kind_id",
+      "change.gains.who",
+      "change.gains.who.member_id",
+      "change.gains.who.email",
+      "change.gains.who.me",
+      "change.gains.who.device_id",
+      "change.gains.who.device_name",
+      "change.gains.who.recovery",
+      "change.gains.who_count",
+      "change.gains.to",
+      "change.gains.to.member_id",
+      "change.gains.to.email",
+      "change.gains.to.me",
+      "change.gains.to.device_id",
+      "change.gains.to.device_name",
+      "change.gains.to.recovery",
+      "change.gains.to_count",
+      "change.gains.what",
+      "change.gains.what.text",
+      "change.gains.what.kind_id",
+      "change.gains.what.name",
+      "change.gains.what.email",
+      "change.gains.what.gone",
+      "change.gains.ways",
+      "change.gains.ports",
+      "change.loses",
+      "change.loses.kind_id",
+      "change.loses.who",
+      "change.loses.who.member_id",
+      "change.loses.who.email",
+      "change.loses.who.me",
+      "change.loses.who.device_id",
+      "change.loses.who.device_name",
+      "change.loses.who.recovery",
+      "change.loses.who_count",
+      "change.loses.to",
+      "change.loses.to.member_id",
+      "change.loses.to.email",
+      "change.loses.to.me",
+      "change.loses.to.device_id",
+      "change.loses.to.device_name",
+      "change.loses.to.recovery",
+      "change.loses.to_count",
+      "change.loses.what",
+      "change.loses.what.text",
+      "change.loses.what.kind_id",
+      "change.loses.what.name",
+      "change.loses.what.email",
+      "change.loses.what.gone",
+      "change.loses.ways",
+      "change.loses.ports",
+      "change.more_effect_count",
+      "change.warnings",
+      "change.warnings.warning_id",
+      "change.warnings.hard",
+      "change.warnings.subjects",
+      "change.warnings.subjects.member_id",
+      "change.warnings.subjects.email",
+      "change.warnings.subjects.me",
+      "change.warnings.subjects.device_id",
+      "change.warnings.subjects.device_name",
+      "change.warnings.subjects.recovery",
+      "change.warnings.subject_count",
+      "change.warnings.parts",
+      "change.warnings.parts.text",
+      "change.warnings.parts.kind_id",
+      "change.warnings.parts.name",
+      "change.warnings.parts.email",
+      "change.warnings.parts.gone",
+      "change.needs_understood",
+      "change.understood",
+      "change.can_confirm",
+      "change.people",
+      "change.people.email",
+      "change.people.member_id",
+      "change.people.role_id",
+      "change.people.device_count",
+      "change.repo_count",
+      "change.problems",
+      "change.problems.row_key",
+      "change.problems.field_id",
+      "change.problems.reason_id",
+      "change.problems.value",
+      "change.failed",
+      "change.failed.key",
+      "change.failed.asker",
+      "change.failed.asker.text",
+      "change.failed.asker.kind_id",
+      "change.failed.asker.name",
+      "change.failed.asker.email",
+      "change.failed.asker.gone",
+      "change.failed.check",
+      "change.failed.wants_allowed",
+      "change.failed.unknown",
+      "change.departed"
+    ]
+  },
   "teamRoles": {
     "params": [],
     "actions": {
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
       "closeRole": {
         "params": []
+      },
+      "confirmChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "discardDraft": {
+        "params": []
+      },
+      "dropDeparted": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
       },
       "loadOlder": {
         "params": []
@@ -15559,6 +16462,33 @@
       },
       "refresh": {
         "params": []
+      },
+      "removeCheck": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "review": {
+        "params": []
+      },
+      "setChangeUnderstood": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "understood",
+            "kind": "bool"
+          }
+        ]
       },
       "setHolderQuery": {
         "params": [
@@ -15618,6 +16548,10 @@
       "rows.device_count",
       "rows.rule_count",
       "rows.range_id",
+      "rows.range",
+      "rows.range_size",
+      "rows.range_taken",
+      "rows.mark_id",
       "role",
       "role.row",
       "role.row.key",
@@ -15630,6 +16564,10 @@
       "role.row.device_count",
       "role.row.rule_count",
       "role.row.range_id",
+      "role.row.range",
+      "role.row.range_size",
+      "role.row.range_taken",
+      "role.row.mark_id",
       "role.key",
       "role.manages",
       "role.owners",
@@ -15685,7 +16623,131 @@
       "holder_rows.address",
       "holder_rows.ephemeral",
       "holder_rows.state_id",
-      "edit_reason_id"
+      "edit_reason_id",
+      "draft",
+      "draft.edit_count",
+      "draft.conflict_count",
+      "draft.review_reason_id",
+      "change",
+      "change.id",
+      "change.change_id",
+      "change.state_id",
+      "change.added",
+      "change.removed",
+      "change.left_out",
+      "change.left_out.record_id",
+      "change.left_out.signer",
+      "change.left_out.signer.member_id",
+      "change.left_out.signer.email",
+      "change.left_out.signer.me",
+      "change.left_out.signer.device_id",
+      "change.left_out.signer.device_name",
+      "change.left_out.signer.recovery",
+      "change.error_id",
+      "change.presence_id",
+      "change.items",
+      "change.items.mark_id",
+      "change.items.kind_id",
+      "change.items.before",
+      "change.items.after",
+      "change.items.group",
+      "change.items.email",
+      "change.gains",
+      "change.gains.kind_id",
+      "change.gains.who",
+      "change.gains.who.member_id",
+      "change.gains.who.email",
+      "change.gains.who.me",
+      "change.gains.who.device_id",
+      "change.gains.who.device_name",
+      "change.gains.who.recovery",
+      "change.gains.who_count",
+      "change.gains.to",
+      "change.gains.to.member_id",
+      "change.gains.to.email",
+      "change.gains.to.me",
+      "change.gains.to.device_id",
+      "change.gains.to.device_name",
+      "change.gains.to.recovery",
+      "change.gains.to_count",
+      "change.gains.what",
+      "change.gains.what.text",
+      "change.gains.what.kind_id",
+      "change.gains.what.name",
+      "change.gains.what.email",
+      "change.gains.what.gone",
+      "change.gains.ways",
+      "change.gains.ports",
+      "change.loses",
+      "change.loses.kind_id",
+      "change.loses.who",
+      "change.loses.who.member_id",
+      "change.loses.who.email",
+      "change.loses.who.me",
+      "change.loses.who.device_id",
+      "change.loses.who.device_name",
+      "change.loses.who.recovery",
+      "change.loses.who_count",
+      "change.loses.to",
+      "change.loses.to.member_id",
+      "change.loses.to.email",
+      "change.loses.to.me",
+      "change.loses.to.device_id",
+      "change.loses.to.device_name",
+      "change.loses.to.recovery",
+      "change.loses.to_count",
+      "change.loses.what",
+      "change.loses.what.text",
+      "change.loses.what.kind_id",
+      "change.loses.what.name",
+      "change.loses.what.email",
+      "change.loses.what.gone",
+      "change.loses.ways",
+      "change.loses.ports",
+      "change.more_effect_count",
+      "change.warnings",
+      "change.warnings.warning_id",
+      "change.warnings.hard",
+      "change.warnings.subjects",
+      "change.warnings.subjects.member_id",
+      "change.warnings.subjects.email",
+      "change.warnings.subjects.me",
+      "change.warnings.subjects.device_id",
+      "change.warnings.subjects.device_name",
+      "change.warnings.subjects.recovery",
+      "change.warnings.subject_count",
+      "change.warnings.parts",
+      "change.warnings.parts.text",
+      "change.warnings.parts.kind_id",
+      "change.warnings.parts.name",
+      "change.warnings.parts.email",
+      "change.warnings.parts.gone",
+      "change.needs_understood",
+      "change.understood",
+      "change.can_confirm",
+      "change.people",
+      "change.people.email",
+      "change.people.member_id",
+      "change.people.role_id",
+      "change.people.device_count",
+      "change.repo_count",
+      "change.problems",
+      "change.problems.row_key",
+      "change.problems.field_id",
+      "change.problems.reason_id",
+      "change.problems.value",
+      "change.failed",
+      "change.failed.key",
+      "change.failed.asker",
+      "change.failed.asker.text",
+      "change.failed.asker.kind_id",
+      "change.failed.asker.name",
+      "change.failed.asker.email",
+      "change.failed.asker.gone",
+      "change.failed.check",
+      "change.failed.wants_allowed",
+      "change.failed.unknown",
+      "change.departed"
     ],
     "lists": {
       "holders": "holder_rows"
@@ -15694,11 +16756,124 @@
   "teamRules": {
     "params": [],
     "actions": {
+      "addRule": {
+        "params": [
+          {
+            "name": "kind_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "addRulePart": {
+        "params": [
+          {
+            "name": "field_id",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelSign": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
       "check": {
+        "params": []
+      },
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeRule": {
+        "params": []
+      },
+      "confirmChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmSign": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "discardDraft": {
+        "params": []
+      },
+      "dropDeparted": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "editRule": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "keepConflict": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "keepRule": {
         "params": []
       },
       "loadOlder": {
         "params": []
+      },
+      "moveRule": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "after_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "moveRuleDown": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "moveRuleUp": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "namePerson": {
         "params": [
@@ -15712,7 +16887,58 @@
           }
         ]
       },
+      "openOwnSessions": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "openSign": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "refresh": {
+        "params": []
+      },
+      "removeCheck": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeRule": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeRulePart": {
+        "params": [
+          {
+            "name": "field_id",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "review": {
         "params": []
       },
       "setAsker": {
@@ -15728,6 +16954,18 @@
           {
             "name": "query",
             "kind": "text"
+          }
+        ]
+      },
+      "setChangeUnderstood": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "understood",
+            "kind": "bool"
           }
         ]
       },
@@ -15778,6 +17016,81 @@
             "kind": "text"
           }
         ]
+      },
+      "setRuleApproverCount": {
+        "params": [
+          {
+            "name": "count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRuleChoices": {
+        "params": [
+          {
+            "name": "field_id",
+            "kind": "text"
+          },
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRuleExpires": {
+        "params": [
+          {
+            "name": "expires_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRuleMaxDuration": {
+        "params": [
+          {
+            "name": "duration_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setRuleName": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRuleNote": {
+        "params": [
+          {
+            "name": "note",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRuleWay": {
+        "params": [
+          {
+            "name": "way_id",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "startPolicy": {
+        "params": []
+      },
+      "undoRule": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -15812,6 +17125,7 @@
       "change.left_out.signer.device_name",
       "change.left_out.signer.recovery",
       "change.error_id",
+      "change.presence_id",
       "change.items",
       "change.items.mark_id",
       "change.items.kind_id",
@@ -16122,8 +17436,34 @@
       "waiting.roles.person.recovery",
       "waiting.roles.before_role_id",
       "waiting.roles.after_role_id",
+      "waiting.roles.devices",
+      "waiting.roles.devices.member_id",
+      "waiting.roles.devices.email",
+      "waiting.roles.devices.me",
+      "waiting.roles.devices.device_id",
+      "waiting.roles.devices.device_name",
+      "waiting.roles.devices.recovery",
+      "waiting.roles.address_id",
       "waiting.needed_before",
       "waiting.needed_after",
+      "waiting.role_name",
+      "waiting.rights_before",
+      "waiting.rights_after",
+      "waiting.people",
+      "waiting.people.member_id",
+      "waiting.people.email",
+      "waiting.people.me",
+      "waiting.people.gains",
+      "waiting.people.loses",
+      "waiting.people.address_id",
+      "waiting.people.devices",
+      "waiting.people.devices.member_id",
+      "waiting.people.devices.email",
+      "waiting.people.devices.me",
+      "waiting.people.devices.device_id",
+      "waiting.people.devices.device_name",
+      "waiting.people.devices.recovery",
+      "waiting.people.role_id",
       "waiting.signers",
       "waiting.signers.member_id",
       "waiting.signers.email",
@@ -16136,8 +17476,20 @@
       "waiting.ends_millis",
       "waiting.recovery_wait",
       "waiting.reason_id",
+      "waiting.completes",
+      "waiting.needs_owner",
       "needed_count",
-      "admin_count"
+      "admin_count",
+      "one_owner",
+      "sign",
+      "sign.id",
+      "sign.key",
+      "sign.state_id",
+      "sign.completes",
+      "sign.signature_id",
+      "sign.error_id",
+      "sign.error_message",
+      "sign.presence_id"
     ]
   },
   "templateChecks": {
