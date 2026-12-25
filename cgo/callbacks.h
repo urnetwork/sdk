@@ -816,6 +816,8 @@ typedef void (*urnet_sidecar_team_deleted_cb)(void* user_data, const char* netwo
 void urnet_invoke_sidecar_team_deleted(urnet_sidecar_team_deleted_cb cb, void* user_data, const char* network_id);
 typedef void (*urnet_sidecar_team_domains_view_cb)(void* user_data);
 void urnet_invoke_sidecar_team_domains_view(urnet_sidecar_team_domains_view_cb cb, void* user_data);
+typedef void (*urnet_sidecar_team_group_view_cb)(void* user_data);
+void urnet_invoke_sidecar_team_group_view(urnet_sidecar_team_group_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_team_join_view_cb)(void* user_data);
 void urnet_invoke_sidecar_team_join_view(urnet_sidecar_team_join_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_team_cb)(void* user_data);

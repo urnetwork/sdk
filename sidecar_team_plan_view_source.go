@@ -86,9 +86,13 @@ type sidecarTeamBilling struct {
 	seats         *sidecarTeamPlanSeats
 	paymentDue    bool
 	firstSeats    int64
-	web           []sidecarTeamWebOffer
-	store         []sidecarTeamStoreOffer
-	pros          []sidecarTeamPlanPro
+	// why nothing is sold to this network where others can buy it, "" for none
+	notForSale string
+	// with notForSale of the own storage: it can be moved to URnetwork, and is then sold
+	move  bool
+	web   []sidecarTeamWebOffer
+	store []sidecarTeamStoreOffer
+	pros  []sidecarTeamPlanPro
 }
 
 func (self *sidecarTeamBilling) webOffer(term string) *sidecarTeamWebOffer {
@@ -199,7 +203,9 @@ type sidecarTeamBillingAnswer struct {
 			WaitTime time.Time `json:"wait_time"`
 		} `json:"waiting_members"`
 	} `json:"seats"`
-	PaymentDue bool `json:"payment_due"`
+	PaymentDue bool   `json:"payment_due"`
+	NotForSale string `json:"not_for_sale"`
+	Move       bool   `json:"move"`
 	Offer      *struct {
 		FirstSeats int64 `json:"first_seats"`
 		Web        []*struct {
@@ -226,7 +232,7 @@ func (self *sidecarTeamBillingAnswer) billing() *sidecarTeamBilling {
 	if self.Team == nil {
 		return nil
 	}
-	billing := &sidecarTeamBilling{team: *self.Team, paymentDue: self.PaymentDue}
+	billing := &sidecarTeamBilling{team: *self.Team, paymentDue: self.PaymentDue, notForSale: self.NotForSale, move: self.Move}
 	for _, row := range self.Subscriptions {
 		if row != nil {
 			billing.subscriptions = append(billing.subscriptions, sidecarTeamSubscription{

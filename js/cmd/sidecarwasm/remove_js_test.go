@@ -24,6 +24,8 @@ type testSignOutSidecar struct {
 	// whose the storage in this browser is, nil for none, and what the last sign-out was told
 	storage *sidecar.SidecarLogoutStorage
 	args    *sidecar.SidecarLogoutArgs
+	// runs within the sign-out
+	during func()
 }
 
 func (self *testSignOutSidecar) LogoutStorage(ctx context.Context) (*sidecar.SidecarLogoutStorage, error) {
@@ -36,6 +38,9 @@ func (self *testSignOutSidecar) LogoutStorage(ctx context.Context) (*sidecar.Sid
 func (self *testSignOutSidecar) LogoutWith(ctx context.Context, args *sidecar.SidecarLogoutArgs) error {
 	self.count += 1
 	self.args = args
+	if self.during != nil {
+		self.during()
+	}
 	return self.err
 }
 

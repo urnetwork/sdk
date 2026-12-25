@@ -80,6 +80,14 @@ func QuitLosesEnclave() bool {
 	return daemon != nil && daemon.LosesEnclave()
 }
 
+// Whether quitting the app now stops a mail that this computer itself is sending: it then waits until the app runs
+// again. A desktop app says so in the question before it quits (owner decision 1319), as SidecarAppHost.QuitStopsMail
+// is on a Mac. False while the person's own ur daemon runs in the app's place, since that one goes on.
+func QuitStopsMail() bool {
+	daemon := sidecarInApp.running()
+	return daemon != nil && daemon.StopsMail()
+}
+
 // The app is about to end: takes on no new work, and brings what runs to a point it can go on from at the next start.
 // Returns at once, and nothing starts any more. CloseSidecarInApp does the same where the app didn't.
 func DrainSidecarInApp() {

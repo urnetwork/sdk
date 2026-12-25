@@ -42,6 +42,8 @@ func (self *testingInAppDaemon) Busy() bool { return false }
 
 func (self *testingInAppDaemon) LosesEnclave() bool { return true }
 
+func (self *testingInAppDaemon) StopsMail() bool { return true }
+
 func (self *testingInAppDaemon) Drain(ctx context.Context) { self.note("drain") }
 
 func (self *testingInAppDaemon) Close() {
@@ -158,8 +160,8 @@ func TestSidecarInAppStopEndsAStart(t *testing.T) {
 }
 
 // The question before Quit is the process's own daemon's, and none's where it runs none, as beside the person's own ur.
-func TestSidecarInAppQuitLosesEnclaveAsksTheOwnDaemon(t *testing.T) {
-	if QuitLosesEnclave() {
+func TestSidecarInAppQuitAsksTheOwnDaemon(t *testing.T) {
+	if QuitLosesEnclave() || QuitStopsMail() {
 		t.Fatal("nothing runs in this process")
 	}
 	daemon := &testingInAppDaemon{done: make(chan struct{})}
@@ -170,12 +172,12 @@ func TestSidecarInAppQuitLosesEnclaveAsksTheOwnDaemon(t *testing.T) {
 	}
 	set(daemon)
 	defer set(nil)
-	if !QuitLosesEnclave() {
-		t.Fatal("its own daemon would lose one")
+	if !QuitLosesEnclave() || !QuitStopsMail() {
+		t.Fatal("its own daemon would lose one, and a mail would wait")
 	}
 	daemon.Close()
 	<-daemon.Done()
-	if QuitLosesEnclave() {
+	if QuitLosesEnclave() || QuitStopsMail() {
 		t.Fatal("it has ended")
 	}
 }

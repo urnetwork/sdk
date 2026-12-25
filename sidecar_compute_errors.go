@@ -28,6 +28,8 @@ const (
 
 	SidecarComputeErrorMayNotBuy   = "may_not_buy"
 	SidecarComputeErrorSalesClosed = "sales_closed"
+	// as SidecarComputeReasonOwnStorage, found after the press
+	SidecarComputeErrorOwnStorage  = "own_storage"
 	SidecarComputeErrorOtherStore  = "other_store"
 	SidecarComputeErrorCurrentPlan = "current_plan"
 	// the network may hold no more credits, or buy no more today
@@ -76,7 +78,7 @@ func sidecarComputeErrorIdOf(code string) string {
 		return SidecarComputeErrorCurrentPlan
 	case "may_not_buy", "role_required", "credential_refused":
 		return SidecarComputeErrorMayNotBuy
-	case SidecarComputeErrorSalesClosed, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
+	case SidecarComputeErrorSalesClosed, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
 		SidecarComputeErrorBusy, SidecarComputeErrorGuest:
 		return code
 	}

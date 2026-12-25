@@ -47,7 +47,8 @@ func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalo
 		return nil, errSidecarComputeRequest
 	}
 	catalog := &sidecarComputeCatalog{
-		networkId: plans.NetworkId.String(), networkPlan: plans.NetworkPlan, salesOpen: plans.SalesOpen, mayBuy: plans.MayBuy, origin: plans,
+		networkId: plans.NetworkId.String(), networkPlan: plans.NetworkPlan, salesOpen: plans.SalesOpen, notForSale: plans.NotForSale, mayBuy: plans.MayBuy,
+		origin: plans,
 	}
 	if err := catalog.setPrices(plans.PriceList); err != nil {
 		return nil, err
