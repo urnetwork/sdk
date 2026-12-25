@@ -652,6 +652,11 @@ func sidecarEvsCodeOf(err error) string {
 
 // A refusal's message, for a person.
 func sidecarEvsMessageOf(err error) string {
+	if sidecar.EvsForkFound(err) {
+		// what was found, whatever ended the read beside it: the holder's name alone would say that a store that showed two
+		// histories is only away
+		return err.Error()
+	}
 	if errors.Is(err, sidecar.ErrEvsErased) {
 		return "this version was erased"
 	}
