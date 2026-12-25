@@ -15,6 +15,8 @@ func (self accountControllerListener) ComputeViewChanged() { self() }
 
 func (self accountControllerListener) ConnectedAppsViewChanged() { self() }
 
+func (self accountControllerListener) NetworkMailChanged() { self() }
+
 func (self accountControllerListener) SupportFormChanged() { self() }
 
 func (self accountControllerListener) TeamAddChanged() { self() }
@@ -226,6 +228,34 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetAtStart(args.bool("at_start"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"networkMail": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"turnOff": nil,
+			"turnOn":  nil,
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarNetworkMailViewController()
+
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "turnOff":
+						controller.TurnOff()
+					case "turnOn":
+						controller.TurnOn()
 					}
 					return nil, nil
 				},
