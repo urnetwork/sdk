@@ -235,9 +235,10 @@ func memoryBoundIosNatTcpPacket(sourceIp net.IP, sourcePort int, destinationIp n
 // from four remote sources. After every packet the nat ledger, and the
 // transfer root above it, are within their totals, and those totals within
 // the device's admission target. The ledger, not a flow cap, is what refuses
-// flows: it fills to within one flow and its opening packet while every cap
-// still has room, so what the nats hold is the same in every round however
-// many flows were opened. Idle flows are reaped with every claim they held.
+// flows: it fills to within one flow and its opening packet of the room new
+// flows leave for data while every cap still has room, so what the nats hold is
+// the same in every round however many flows were opened. Idle flows are reaped
+// with every claim they held.
 //
 // The nats are rebuilt in a synctest bubble from the device's own settings
 // with the device's constructor (providerLocalUserNatSettingsForProfile and
@@ -430,12 +431,18 @@ func testMemoryBoundIosDeviceEgressNats(t *testing.T, device *DeviceLocal, natFi
 				t.Fatalf("%s x%d: %d flows held at most %d open, want the ledger to refuse some", c.name, scale, flowCount, peakOpenCount)
 			}
 			// every flow of one protocol claims the same, and the ledger holds
-			// no room for one more, with its opening packet, while every cap
-			// has room
+			// no room for one more, with its opening packet, beside what new
+			// flows leave for data, while every cap has room; that much stays
+			// free
+			dataRoomByteCount := connect.NatFlowDataRoomByteCount()
 			flowClaim := (peakUsed - fixedByteCount) / ByteCount(openCountAtPeakUsed)
-			if flowClaim <= 0 || flowClaim+memoryBoundIosNatPacketClaimByteCount <= natTotal-peakUsed {
-				t.Fatalf("%s x%d: the nat ledger peaked at %d of %d with %d flows of %d each, want it filled to within one flow and its packet",
-					c.name, scale, peakUsed, natTotal, openCountAtPeakUsed, flowClaim)
+			if flowClaim <= 0 || flowClaim+memoryBoundIosNatPacketClaimByteCount+dataRoomByteCount <= natTotal-peakUsed {
+				t.Fatalf("%s x%d: the nat ledger peaked at %d of %d with %d flows of %d each, want it filled to within one flow and its packet beside the %d they leave for data",
+					c.name, scale, peakUsed, natTotal, openCountAtPeakUsed, flowClaim, dataRoomByteCount)
+			}
+			if natTotal-peakUsed < dataRoomByteCount {
+				t.Fatalf("%s x%d: %d flows leave the nat ledger %d of %d free, want the %d new flows leave for data",
+					c.name, scale, openCountAtPeakUsed, natTotal-peakUsed, natTotal, dataRoomByteCount)
 			}
 			if c.userLimit <= peakHostOpenCount || c.globalLimit <= peakOpenCount {
 				t.Fatalf("%s x%d: peak %d upstreams and %d for one source reached the caps %d and %d, want the ledger to bind first",

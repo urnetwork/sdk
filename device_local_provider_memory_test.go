@@ -19,9 +19,10 @@ import (
 // control and ordinary-ingress workspaces. The extra 32 KiB remains inside the
 // same NAT/root ceilings, including the tighter iOS sizing profile. A NAT's
 // fixed claim no longer holds a 16-KiB ACK/RST allowance: header-only packets
-// take no byte reservation (Connect natMemoryFixedBytes, 240 KiB).
+// take no byte reservation. Nor does it hold room for fragments: they are
+// counted while the NAT holds them (Connect natMemoryFixedBytes, 96 KiB).
 const (
-	providerMemoryTestNatByteCount      ByteCount = 240 * 1024
+	providerMemoryTestNatByteCount      ByteCount = 96 * 1024
 	providerMemoryTestProviderByteCount ByteCount = 576 * 1024
 	providerMemoryTestStatsByteCount    ByteCount = 1024
 )
@@ -245,7 +246,7 @@ func TestDeviceLocalProviderMemoryWorstSupportedOverlapProfiles(t *testing.T) {
 				providers = append(providers, provider)
 			}
 			const exactOverlap = 3*providerMemoryTestNatByteCount + 2*(providerMemoryTestProviderByteCount+providerMemoryTestStatsByteCount)
-			if exactOverlap != 1874*1024 {
+			if exactOverlap != 1442*1024 {
 				t.Fatal("old/new ordinary ingress workspaces are missing from overlap ledger")
 			}
 			if memory.nat.UsedByteCount() != exactOverlap || memory.root.UsedByteCount() != exactOverlap || memory.nat.Available() != memory.nat.TotalByteCount()-exactOverlap {
