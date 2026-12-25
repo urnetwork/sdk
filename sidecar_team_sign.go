@@ -80,9 +80,11 @@ func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 	case SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke:
 		return SidecarTeamChangeOnApprovals
 	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove:
-		if self.digest != "" {
-			return ""
+		if self.digest == "" {
+			// an older daemon says what it does and not what a signature names
+			return SidecarViewUpdateRequired
 		}
+		return ""
 	}
 	return SidecarViewNotBuilt
 }

@@ -1,11 +1,12 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
 // sidecar_support_form_view_controller.go -- Support while this device's Sidecar can't start, which is when somebody
 // needs help most: the same field and Send, over the app's old feedback call, which needs a sign-in and no Sidecar.
 //
-//   - When to show it, and why, is the host's word (SidecarAppHostSnapshot.HelpReasonId).
+//   - When to show it, and why, is the host's word (SidecarAppHostSnapshot.HelpReasonId), and in a browser the page's: it
+//     runs in sdk.wasm there, beside a page Worker that didn't start.
 //   - With the text goes Attached and nothing else: the reason's id, which app this is and its version, which the
 //     feedback itself has no field for. The page shows that line, as it goes out, above Send.
 //   - Nothing goes out without a press: a message sent later by itself might fail with nobody there to see it. Without a
@@ -237,6 +238,8 @@ func sidecarSupportFormPlatform(goos string) string {
 		return EventPlatformWindows
 	case "linux":
 		return EventPlatformLinux
+	case "js":
+		return EventPlatformWeb
 	}
 	return sidecarSupportFormUnknown
 }

@@ -100,6 +100,15 @@ func (self *pageNetwork) enrolledMember(ctx context.Context) (pageRunIdentity, b
 	return pageRunIdentity{network: identity.NetworkId, member: self.memberId, device: identity.SidecarId, generation: identity.Generation}, true
 }
 
+// Whose browser this is once the server told its core that the network was deleted, and until the Worker ends: the erase
+// takes the core's own word of it away. Nothing of the network is read by it.
+func (self *pageNetwork) deletedMember(ctx context.Context) (pageRunIdentity, bool) {
+	if ctx.Err() != nil || self.ephemeral || !self.memberDevice || self.Ready(ctx) != nil || !self.isDeleted() {
+		return pageRunIdentity{}, false
+	}
+	return pageRunIdentity{network: self.networkId, member: self.memberId}, true
+}
+
 // Closing the frame drops both one-use selections and cancels in-flight reads.
 func (self *pageAttachedRuns) close() {
 	self.cancel()

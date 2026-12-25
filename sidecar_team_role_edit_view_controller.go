@@ -282,6 +282,8 @@ func (self *SidecarTeamRoleEditViewController) LeaveRole() {
 }
 
 func (self *SidecarTeamRoleEditViewController) leaveRole() {
+	// what was asked of the page that is left, a new role among it
+	self.waiting = nil
 	self.dropRights()
 	sidecarViewSet(self.sidecarView, func(state *sidecarTeamRoleEditState) {
 		if entry := state.entry(); entry != nil && entry.role == nil && strings.TrimSpace(entry.fields.name) == "" && !self.changes.saving() {
