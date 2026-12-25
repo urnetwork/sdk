@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 // The runs and sessions as a test says them. Safe for concurrent use.

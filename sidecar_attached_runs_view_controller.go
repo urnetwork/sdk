@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Where a send is (SidecarAttachedSend.Step).
