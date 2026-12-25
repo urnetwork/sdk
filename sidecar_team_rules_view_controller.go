@@ -83,7 +83,7 @@ const (
 )
 
 // Why the person can't sign a waiting change (SidecarTeamAccessChange.ReasonId),
-// beside SidecarViewNotBuilt.
+// beside SidecarViewNotBuilt and SidecarViewUpdateRequired.
 const (
 	// they did, on this device
 	SidecarTeamChangeSigned = "signed"
@@ -388,7 +388,7 @@ func sidecarTeamRulesEditReason(facts *sidecarTeamFacts, book *sidecarTeamAccess
 		return SidecarTeamRulesNoPolicy
 	case len(book.sidecarTeamAccess.rules) != 0 && book.sidecarTeamAccess.rules[0].text == "":
 		// an older daemon doesn't say how the policy writes them
-		return SidecarViewNotBuilt
+		return SidecarViewUpdateRequired
 	}
 	return ""
 }

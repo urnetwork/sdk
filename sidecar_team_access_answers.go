@@ -201,7 +201,7 @@ func sidecarTeamAccessError(err error) error {
 	switch {
 	case remote && refusal.Code == sidecarControlCodeMethodNotFound:
 		// a daemon from before these pages
-		return &sidecarTeamError{code: SidecarViewNotBuilt}
+		return &sidecarTeamError{code: SidecarViewUpdateRequired}
 	case is(sidecar.ErrTeamAccessNotHeld), is(sidecar.ErrSidecarNoIdentity), is(sidecar.ErrSidecarStoreAbsent):
 		return &sidecarTeamError{code: SidecarTeamAccessNotHeld}
 	case is(sidecar.ErrTeamAccessUpgrade):

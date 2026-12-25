@@ -90,7 +90,7 @@ func TestSidecarTeamRemoteAccessMethods(t *testing.T) {
 	// a daemon from before them has no page to show
 	daemon.replies = map[string]any{}
 	_, err = core.teamAccess(context.Background())
-	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewNotBuilt {
+	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewUpdateRequired {
 		t.Errorf("an older daemon: %v is %q", err, refusal.code)
 	}
 }
