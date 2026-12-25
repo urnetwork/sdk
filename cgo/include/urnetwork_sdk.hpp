@@ -1050,6 +1050,7 @@ inline constexpr const char* SidecarApprovalKindAccessRequest = "access_request"
 inline constexpr const char* SidecarApprovalKindAdmission = "admission";
 inline constexpr const char* SidecarApprovalKindAdmissionAlarm = "admission_alarm";
 inline constexpr const char* SidecarApprovalKindAdmissionsNearCap = "admissions_near_cap";
+inline constexpr const char* SidecarApprovalKindProposal = "proposal";
 inline constexpr const char* SidecarApprovalKindRecoveryRebind = "recovery_rebind";
 inline constexpr const char* SidecarApprovalKindRecoveryUnseen = "recovery_unseen";
 inline constexpr const char* SidecarApprovalKindRecoveryWindow = "recovery_window";
@@ -6358,6 +6359,8 @@ struct SidecarApprovalItem {
 	std::optional<int64_t> uses;
 	std::optional<std::string> channel;
 	std::optional<std::string> text;
+	std::optional<std::string> outcome;
+	std::optional<int64_t> expires_millis;
 	std::optional<std::string> refused;
 	std::optional<bool> answer_unsent;
 	std::optional<SidecarAccessRequest> access_request;
@@ -27808,6 +27811,12 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	if (v.text) {
 		j["text"] = *v.text;
 	}
+	if (v.outcome) {
+		j["outcome"] = *v.outcome;
+	}
+	if (v.expires_millis) {
+		j["expires_millis"] = *v.expires_millis;
+	}
 	if (v.refused) {
 		j["refused"] = *v.refused;
 	}
@@ -27906,6 +27915,16 @@ inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.text = std::move(tmp);
+	}
+	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.outcome = std::move(tmp);
+	}
+	if (auto it = j.find("expires_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.expires_millis = std::move(tmp);
 	}
 	if (auto it = j.find("refused"); it != j.end() && !it->is_null()) {
 		std::string tmp{};

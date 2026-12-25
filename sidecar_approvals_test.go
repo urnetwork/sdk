@@ -571,6 +571,7 @@ func TestEveryPendingKindMaps(t *testing.T) {
 		SidecarApprovalKindRecoveryRebind: sidecar.SidecarApprovalRecoveryRebind,
 		SidecarApprovalKindRecoveryUnseen: sidecar.SidecarApprovalRecoveryUnseen,
 		SidecarApprovalKindRequest:        sidecar.SidecarApprovalRequest,
+		SidecarApprovalKindProposal:       sidecar.SidecarApprovalProposal,
 	} {
 		if own != core || sidecarApprovalKindOfCore(core) != own {
 			t.Errorf("the kind %q is the core's %q", own, core)
@@ -606,7 +607,7 @@ func TestEveryPendingKindMaps(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	ids := map[string]sidecar.Id{}
-	for _, kind := range []string{"admission", "admission_alarm", "recovery_window", "recovery_rebind", "recovery_unseen", "cleanup"} {
+	for _, kind := range []string{"admission", "admission_alarm", "recovery_window", "recovery_rebind", "recovery_unseen", "proposal", "cleanup"} {
 		ids[kind] = sidecar.NewId()
 	}
 	requestId, workerId, memberId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
@@ -615,10 +616,14 @@ func TestEveryPendingKindMaps(t *testing.T) {
 		case sidecarControlMethodApprovalsList:
 			items := []map[string]any{}
 			for kind, id := range ids {
-				items = append(items, map[string]any{
+				item := map[string]any{
 					"approval_id": id, "kind": kind, "sidecar_id": workerId, "member_id": memberId, "position": 12,
 					"decisions": []string{"revoke", "deny"},
-				})
+				}
+				if kind == "proposal" {
+					item["proposal_id"], item["outcome"], item["not_after_ms"], item["text"] = "9a9b", "waiting", 1700000002000, "It waits."
+				}
+				items = append(items, item)
 			}
 			return map[string]any{"items": items}, nil, true
 		case sidecarControlMethodApprovalsCleanupList:
@@ -652,6 +657,10 @@ func TestEveryPendingKindMaps(t *testing.T) {
 		if item.Kind != sidecarApprovalKindOfCore(kind) || item.Position != 12 || item.SidecarId == nil || sidecar.Id(item.SidecarId.id) != workerId ||
 			!item.Decisions.Contains(SidecarDecisionRevoke) {
 			t.Errorf("%s's item: %+v", kind, item)
+		}
+		if waits := item.Outcome == sidecar.SidecarProposalWaiting && item.ExpiresMillis == 1700000002000 && item.Text == "It waits." &&
+			slices.Equal(item.ProposalId, []byte{0x9a, 0x9b}); waits != (kind == "proposal") {
+			t.Errorf("%s's wait: %+v", kind, item)
 		}
 		if kind == "cleanup" {
 			cleanup := item.Cleanup

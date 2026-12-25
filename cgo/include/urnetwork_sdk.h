@@ -1012,6 +1012,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_APPROVAL_KIND_ADMISSION "admission"
 #define URNET_SIDECAR_APPROVAL_KIND_ADMISSIONS_NEAR_CAP "admissions_near_cap"
 #define URNET_SIDECAR_APPROVAL_KIND_ADMISSION_ALARM "admission_alarm"
+#define URNET_SIDECAR_APPROVAL_KIND_PROPOSAL "proposal"
 #define URNET_SIDECAR_APPROVAL_KIND_RECOVERY_REBIND "recovery_rebind"
 #define URNET_SIDECAR_APPROVAL_KIND_RECOVERY_UNSEEN "recovery_unseen"
 #define URNET_SIDECAR_APPROVAL_KIND_RECOVERY_WINDOW "recovery_window"
@@ -9619,6 +9620,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   uses?: number
  *   channel?: string
  *   text?: string
+ *   outcome?: string
+ *   expires_millis?: number
  *   refused?: string
  *   answer_unsent?: boolean
  *   access_request?: SidecarAccessRequest | null

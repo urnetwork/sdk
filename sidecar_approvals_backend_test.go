@@ -24,6 +24,8 @@ type testApprovalsBackend struct {
 	unread []sidecarApprovalSource
 	// the previews each read asked for
 	previews []bool
+	// what a revocation answers, nil for a refusal
+	revoked *sidecarRevokeOutcome
 }
 
 func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
@@ -69,6 +71,11 @@ func (self *testApprovalsBackend) previewRevoke(ctx context.Context, sidecarId s
 }
 
 func (self *testApprovalsBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.revoked != nil {
+		return self.revoked, nil
+	}
 	return nil, sidecar.ErrSidecarDevicesPrecondition
 }
 

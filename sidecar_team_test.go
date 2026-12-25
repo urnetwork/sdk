@@ -1872,6 +1872,35 @@ func TestSidecarTeamAnswersClosedOnceClosed(t *testing.T) {
 	sub.Close()
 }
 
+// A removal and a role change that wait for other admins say for whom and until when, from the daemon's approvals, and
+// go on without the words where those do not read.
+func TestSidecarTeamRemoteCoreTellsWhomAChangeWaitsFor(t *testing.T) {
+	memberId := teamTestSidecarId(t, teamTestOtherMemberId)
+	act := map[string]any{"proposal_id": "ab12"}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminMemberAct:  act,
+		sidecarControlMethodAdminMemberRole: act,
+		sidecarControlMethodApprovalsList: map[string]any{"items": []map[string]any{
+			{"approval_id": teamTestOwedMemberId, "kind": "proposal", "proposal_id": "cd34", "text": "another act", "decisions": []string{}},
+			{"approval_id": teamTestOtherMemberId, "kind": "proposal", "proposal_id": "ab12", "text": "It waits for ada@team.example.", "not_after_ms": 1700000002000, "decisions": []string{}},
+		}},
+	}}
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	removal, err := core.signMemberRevoke(t.Context(), memberId, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, err := core.changeMemberRole(t.Context(), memberId, bridge.MemberRole_MEMBER_ROLE_ADMIN, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []*sidecarTeamRevocation{removal, role} {
+		connect.AssertEqual(t, change.ProposalId, "ab12")
+		connect.AssertEqual(t, change.Waits, "It waits for ada@team.example.")
+		connect.AssertEqual(t, change.ExpiresMillis, int64(1700000002000))
+	}
+}
+
 // On the remote backend the plan is the daemon's admin.members.plan, unconfirmed, and the MemberRevoke its Confirm
 // method admin.members.act, sent confirmed, each naming the member alone.
 func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
