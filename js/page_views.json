@@ -281,20 +281,20 @@
   },
   "templates": {
     "unversioned": [
-      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
-      "setZone", "review", "closeFile", "back"
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
     ]
   },
   "templateUpdate": {
     "unversioned": [
-      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
-      "setZone", "review", "closeFile", "back"
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
     ]
   },
   "templateDrafts": {
     "unversioned": [
-      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
-      "setZone", "review", "closeFile", "back"
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
     ]
   },
   "skills": {
