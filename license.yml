@@ -3473,7 +3473,7 @@ entries:
     version: v1.6.5
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/cloudflare/circl
     spdx: BSD-3-Clause
     copyright: |-
@@ -3542,7 +3542,7 @@ entries:
     version: v0.0.0-20261112170022-46c5b53a1723
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/emersion/go-ical
     spdx: MIT
     copyright: Copyright (c) 2020 Simon Ser
@@ -3563,7 +3563,7 @@ entries:
     version: v0.18.2
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/emersion/go-message
     spdx: MIT
     copyright: Copyright (c) 2016 emersion
@@ -3572,7 +3572,7 @@ entries:
     version: v0.0.0-20241020182733-b788ff22d5a6
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/emersion/go-sasl
     spdx: MIT
     copyright: Copyright (c) 2016 emersion
@@ -3581,7 +3581,7 @@ entries:
     version: v0.25.1
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/emersion/go-smtp
     spdx: MIT
     copyright: |-
@@ -3594,7 +3594,7 @@ entries:
     version: v0.8.0
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/emersion/go-webdav
     spdx: MIT
     copyright: Copyright (c) 2020 Simon Ser
@@ -3632,7 +3632,7 @@ entries:
     version: v2.10.0
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/fxamacker/cbor
     spdx: MIT
     copyright: Copyright (c) 2019-present Faye Amacker
@@ -3668,7 +3668,7 @@ entries:
     version: v0.15.1-0.20261120002523-d591100d9985
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/google/go-sev-guest
     spdx: Apache-2.0
     text: 50e6751797c5
@@ -3676,7 +3676,7 @@ entries:
     version: v0.3.2-0.20261123220626-a4ee4f4ee52a
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/google/go-tdx-guest
     spdx: Apache-2.0
     text: 50e6751797c5
@@ -3684,7 +3684,7 @@ entries:
     version: v0.9.8
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/google/go-tpm
     spdx: Apache-2.0
     text: 50e6751797c5
@@ -3701,7 +3701,7 @@ entries:
     version: v1.1.2
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/google/logger
     spdx: Apache-2.0
     copyright: Copyright (c) 2026 BringYour, Inc.
@@ -3947,7 +3947,7 @@ entries:
     version: v0.0.0-20250221133712-6372d09eb978
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/mjl-/flate
     spdx: BSD-3-Clause
     copyright: Copyright 2009 The Go Authors.
@@ -3956,7 +3956,7 @@ entries:
     version: v0.0.17
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/mjl-/mox
     spdx: MIT AND MPL-2.0
     copyright: Copyright 2021 Mechiel Lukkien <mechiel@ueber.net>
@@ -4326,7 +4326,7 @@ entries:
     version: v1.8.2
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/teambition/rrule-go
     spdx: MIT
     copyright: Copyright (c) 2017-2023 Teambition
@@ -4375,7 +4375,7 @@ entries:
   - name: github.com/urnetwork/operator-core
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/urnetwork/operator-core
     spdx: MPL-2.0
     copyright: Copyright (c) 2026 BringYour, Inc.
@@ -4429,7 +4429,7 @@ entries:
     version: v1.3.0
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/veraison/go-cose
     spdx: MPL-2.0
     text: 1f256ecad192
@@ -4446,7 +4446,7 @@ entries:
     version: v0.8.4
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://github.com/x448/float16
     spdx: MIT
     copyright: Copyright (c) 2019 Montgomery Edwards⁴⁴⁸ and Faye Amacker
@@ -4487,7 +4487,7 @@ entries:
     version: v1.11.0
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://pkg.go.dev/go.uber.org/multierr
     spdx: MIT
     copyright: Copyright (c) 2017-2021 Uber Technologies, Inc.
@@ -4672,7 +4672,7 @@ entries:
     version: v3.0.1
     kind: software
     origin: go
-    apps: [android, apple, windows, linux, web, extension]
+    apps: [android, apple, windows, linux, web]
     url: https://pkg.go.dev/gopkg.in/yaml.v3
     spdx: Apache-2.0 AND MIT
     copyright: |-
