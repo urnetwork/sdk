@@ -48,7 +48,9 @@ func TestSidecarTeamOwnRolesAreTheDaemonsAnswers(t *testing.T) {
 	}
 	daemon := &testOwnRolesDaemon{needs: []string{"lena@team-test.example"}, testAuthFeaturesDaemon: testAuthFeaturesDaemon{replies: map[string]any{
 		sidecarControlMethodAdminRolesList: &sidecar.TeamRolesAnswer{Roles: []*sidecar.TeamRoleAnswer{role}},
-		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest, Role: role, RulesAdded: 1},
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest, Role: role, Rules: &sidecar.AclSavePreviewAnswer{
+			Resolutions: []*sidecar.AclSaveResolutionAnswer{{Kind: "user", Text: "lena@team-test.example", Id: teamTestOtherMemberId, Role: "member"}},
+		}},
 		sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 12},
 	}}}
 	server := newTeamTestServer()
@@ -71,6 +73,14 @@ func TestSidecarTeamOwnRolesAreTheDaemonsAnswers(t *testing.T) {
 	connect.AssertEqual(t, planned["ok"], true)
 	plan, _ := planned["plan"].(map[string]any)
 	connect.AssertEqual(t, plan["digest"], digest)
+	rules, _ := plan["rules"].(map[string]any)
+	resolutions, _ := rules["resolutions"].([]any)
+	if len(resolutions) != 1 {
+		t.Fatalf("the plan shows no member behind an email: %v", plan)
+	}
+	resolution, _ := resolutions[0].(map[string]any)
+	connect.AssertEqual(t, resolution["text"], "lena@team-test.example")
+	connect.AssertEqual(t, resolution["id"], teamTestOtherMemberId)
 	saved := answerOf(team.SaveOwnRole("{" + change + `,"digest":"` + digest + `"}`))
 	connect.AssertEqual(t, saved["ok"], true)
 	entry, _ := saved["saved"].(map[string]any)
