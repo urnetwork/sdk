@@ -2020,6 +2020,7 @@ public interface Raw extends Library {
   void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_connected_apps(long a0);
   long urnet_sidecar_connections(long a0);
+  Pointer urnet_sidecar_device_clock(long a0, PointerByReference a1);
   Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
   Pointer urnet_sidecar_enclave_bash(long a0, String a1, String a2, PointerByReference a3);
   long urnet_sidecar_enclaves(long a0);
