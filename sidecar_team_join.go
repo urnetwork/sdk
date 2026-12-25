@@ -225,6 +225,9 @@ type sidecarTeamAdmission struct {
 	// same on its item (SidecarApprovalItem.SafetyNumber).
 	Waiting      bool   `json:"waiting"`
 	SafetyNumber string `json:"safety_number,omitempty"`
+	// The log admits it by an Admin's word alone, and nothing of its person's own opens here before they approve it on
+	// another of their devices, where its item (admission_alarm) shows these 60 digits too. Empty once they have.
+	ApproveSafetyNumber string `json:"approve_safety_number,omitempty"`
 }
 
 // See sidecarTeamCore.
@@ -239,6 +242,13 @@ func (self *sidecarTeamLocalCore) deviceAdmission(ctx context.Context) (*sidecar
 			return nil, err
 		}
 		admission.Waiting, admission.SafetyNumber = true, number
+	}
+	if admission.Admitted && self.local.DeviceUnconsented() {
+		number, err := self.local.SafetyNumber()
+		if err != nil {
+			return nil, err
+		}
+		admission.ApproveSafetyNumber = number
 	}
 	return admission, nil
 }
@@ -282,7 +292,8 @@ type sidecarTeamAdmissionAnswer struct {
 }
 
 // Whether this device is in the team, and while it waits the safety number its person compares with what whoever lets
-// it in is shown. Signs and sends nothing.
+// it in is shown; for one an Admin let in, the number its person compares as they approve it on another of their
+// devices. Signs and sends nothing.
 func (self *SidecarTeam) DeviceAdmission() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		answer := &sidecarTeamAdmissionAnswer{}

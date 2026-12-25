@@ -178,6 +178,31 @@ func TestSidecarHarnessPreferencesSaveEnds(t *testing.T) {
 	}
 }
 
+// A save that the app's own Close ends, in the middle of its call or before it, says that the sidecar is closed, as the
+// shared session's calls do, and not that no daemon answers.
+func TestSidecarHarnessPreferencesSaveAcrossClose(t *testing.T) {
+	calls := 0
+	var remote *sidecarRemoteBackend
+	remote = newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+		return &tool1ControlProbe{invoke: func(context.Context, string, any, bool, any) error {
+			calls += 1
+			remote.close()
+			return errors.New("synthetic: the session ended")
+		}}, nil
+	}, defaultSidecarRemoteSettings(), nil, nil)
+	defer remote.close()
+	core := &Sidecar{ctx: t.Context(), remote: remote}
+	for _, when := range []string{"in the middle of the save", "before the save"} {
+		err := core.AutoApprovals().SetSettings(`{"mode":"ask"}`)
+		if !errors.Is(err, errSidecarRemoteClosed) || errors.Is(err, errSidecarRemoteOffline) {
+			t.Errorf("closed %s: %v", when, err)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("%d saves reached the daemon, one after the close", calls)
+	}
+}
+
 // The settings-only memory calls preserve the selected network, version
 // and personal confirmation, including a rebind during the read.
 func TestSidecarHarnessPreferencesMemory(t *testing.T) {
