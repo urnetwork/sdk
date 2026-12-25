@@ -11,6 +11,8 @@ import (
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // The Team screen's role change and approval over ur daemon: the plan and the open changes are unconfirmed reads, the
@@ -108,6 +110,30 @@ func TestSidecarTeamRolesAreTheDaemonsAnswers(t *testing.T) {
 	if message, _ := refused["message"].(string); refused["ok"] == true || !strings.Contains(message, sidecar.ErrMemberRoleSelf.Error()) {
 		t.Errorf("a refused change: %v", refused)
 	}
+}
+
+// A change another admin proposed, read in this app's own core, names each shared inbox whose keys it may take along, as
+// ur daemon's answer does: the person reads it before signing.
+func TestSidecarTeamProposalNamesTheInboxesItMayLose(t *testing.T) {
+	memberId, repoId := sidecar.NewId(), sidecar.NewId()
+	inbox := &sidecar.InboxKeys{RepoId: repoId, Inbox: protocol.RepoInbox_REPO_INBOX_ADMIN, Keys: sidecar.InboxKeysWaiting}
+	proposal := sidecarTeamProposalOf(&sidecar.MemberProposal{
+		ProposalId: []byte{1, 2}, Signatures: 2, Effect: "synthetic-effect", Inboxes: []*sidecar.InboxKeys{inbox},
+		Moves: []sidecar.MemberRoleMove{{MemberId: memberId, Role: bridge.MemberRole_MEMBER_ROLE_ADMIN}},
+	})
+	if len(proposal.Inboxes) != 1 {
+		t.Fatalf("the change names %d inboxes", len(proposal.Inboxes))
+	}
+	shown := proposal.Inboxes[0]
+	connect.AssertEqual(t, shown.RepoId.String(), repoId.String())
+	connect.AssertEqual(t, shown.Inbox, "admin")
+	connect.AssertEqual(t, shown.Keys, sidecar.InboxKeysWaiting)
+	connect.AssertEqual(t, shown.Notice, inbox.Notice())
+	connect.AssertEqual(t, shown.Holds, true)
+	connect.AssertEqual(t, len(proposal.Moves), 1)
+	connect.AssertEqual(t, proposal.Moves[0].Role, "admin")
+	connect.AssertEqual(t, proposal.Moves[0].NewRole, "")
+	connect.AssertEqual(t, proposal.ProposalId, "0102")
 }
 
 // A role that would lose the admin inbox's keys is refused with the plan and nothing is signed, unless the person read
