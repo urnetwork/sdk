@@ -42,6 +42,7 @@ func sidecarDeskMachinesOf(text string) ([]*sidecarDeskMachine, error) {
 		machine := &sidecarDeskMachine{
 			enclaveId: card.EnclaveId.String(), name: card.Name, state: card.State, unreachable: card.Unreachable, stopCause: card.StopCause,
 			shape: card.Shape, provider: card.Provider, label: card.Label, badge: card.Badge, disclosure: card.Disclosure, hourNanoUsd: card.HourNanoUsd,
+			tierId: sidecarModelTierIdOf(card.Tier), tierOff: card.TierOff,
 		}
 		if card.Keeper != nil {
 			machine.keeperId = card.Keeper.String()

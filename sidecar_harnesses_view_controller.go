@@ -122,6 +122,11 @@ type SidecarHarnessRow struct {
 	Name string `json:"name"`
 	// a SidecarHarness* status
 	Status string `json:"status"`
+	// of an enclave, a SidecarModelTier* value, "" for a device and where nothing
+	// says one
+	TierId string `json:"tier_id"`
+	// its tier is off, by the person or the network: it gets no new work
+	TierOff bool `json:"tier_off"`
 	// a SidecarHarnessDeniedBy* value where the network's setting is why it is denied, else ""
 	DeniedBy string                      `json:"denied_by"`
 	Agents   *SidecarHarnessAgentRowList `json:"agents"`

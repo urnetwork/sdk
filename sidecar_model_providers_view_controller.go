@@ -94,6 +94,7 @@ type sidecarModelProviders struct {
 type sidecarModelProvider struct {
 	provider string
 	name     string
+	tierId   string
 	// SidecarModelProvider*
 	state string
 	// someone has to answer

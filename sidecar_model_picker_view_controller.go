@@ -17,6 +17,7 @@ package sdk
 // reads nothing.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -106,6 +107,8 @@ type sidecarModelList struct {
 	read   sidecarRead
 	picker *sidecar.InferPicker
 	search []sidecar.InferModelsSearchEntry
+	// the privacy tiers that are off
+	tiersOffCount int
 	// where its tags come from
 	sources []*SidecarModelTagSource
 }
@@ -286,7 +289,7 @@ func (self *SidecarModelPickerViewController) readList(task string, asked bool) 
 			return nil, err
 		}
 		picker := scope.picker(listing.Picker)
-		return &sidecarModelList{picker: picker, search: listing.Search, sources: sidecarModelSourcesOf(picker)}, nil
+		return &sidecarModelList{picker: picker, search: listing.Search, tiersOffCount: len(listing.TiersOff), sources: sidecarModelSourcesOf(picker)}, nil
 	}, func(read *sidecarModelList, err error) {
 		if err != nil {
 			set(func(list *sidecarModelList) {
@@ -435,11 +438,19 @@ func (self *SidecarModelPickerViewController) show() {
 		for _, entry := range list.picker.Rows {
 			switch {
 			case sidecarModelSession(entry) && !sidecarModelOfferListed(entry, now), !sidecarModelMatches(entry, state.query):
+			case sidecarModelTierRefused(entry) && entry.Id != list.picker.Pick:
+				// the line of the tiers that are off stands for it
 			case state.showAll || state.shown(list.picker, entry):
 				entries = append(entries, entry)
 			default:
 				hiddenCount += 1
 			}
+		}
+		if slices.ContainsFunc(list.picker.Rows, func(row *sidecar.InferPickerRow) bool { return row.Tier.Valid() }) {
+			// by their privacy tier, and in each as they come: an older daemon says none
+			slices.SortStableFunc(entries, func(a *sidecar.InferPickerRow, b *sidecar.InferPickerRow) int {
+				return cmp.Compare(sidecarModelGroupRank(a), sidecarModelGroupRank(b))
+			})
 		}
 		if state.query == "" {
 			for _, id := range list.picker.Recommendations {

@@ -198,6 +198,7 @@ type sidecarPersonalPlans struct {
 
 type sidecarPersonalPlan struct {
 	plan        string
+	tierId      string
 	state       string
 	account     string
 	resetMillis int64
