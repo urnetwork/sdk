@@ -138,7 +138,7 @@ func (self *sidecarMailOwnerSource) readBlockHistory(ctx context.Context) (*side
 			}
 			history.entries = append(history.entries, &sidecarDeskBlockEntry{
 				card: sidecarDeskBlockCardOf(entry.Card), state: entry.State, failureId: entry.Failure, timeMillis: entry.Time,
-				unsubscribeUrl: entry.UnsubscribeUrl, subscribeUrl: entry.SubscribeUrl,
+				unsubscribeUrl: entry.UnsubscribeUrl, subscribeUrl: entry.SubscribeUrl, ruleId: entry.RuleId, kept: entry.Kept,
 			})
 		}
 		return history, nil

@@ -6,6 +6,10 @@ package sdk
 // every decision of the Block Wizard with what became of it, newest first, and
 // Unblock. Changing one is a cleanup of its own (ShowChange,
 // sidecar_mail_cleanup_view_controller.go).
+//
+// What the person's rule decided (sidecar_mail_rules_view_controller.go) is among
+// them. It blocks nobody, so there is no Unblock: Keep instead keeps the list from
+// the rule, or gives it back to it.
 
 import (
 	"context"
@@ -37,6 +41,8 @@ const (
 	SidecarMailBlockedFilterBlocked   = "blocked"
 	SidecarMailBlockedFilterKept      = "kept"
 	SidecarMailBlockedFilterUnblocked = "unblocked"
+	// those of a rule, whatever came of them
+	SidecarMailBlockedFilterRule = "rule"
 )
 
 // Called when the list changed. Read GetSnapshotSince; the call says nothing
@@ -65,7 +71,15 @@ type SidecarMailBlocked struct {
 	CanUnblock bool `json:"can_unblock"`
 	// the choice ShowChange is given, "" where it cannot be changed
 	ChangeTo string `json:"change_to"`
-	// what the last Unblock of it came to, nil for none
+	// the person's rule that decided it, a SidecarMailRule* id: "" for their own
+	RuleId string `json:"rule_id"`
+	// SubscribeUrl is there, to join the list again
+	CanSubscribe bool `json:"can_subscribe"`
+	// Keep works for it: with true where it is not Kept, and with false where it is
+	CanKeep bool `json:"can_keep"`
+	// the person keeps this list, and the rule leaves it alone
+	Kept bool `json:"kept"`
+	// what the last Unblock or Keep of it came to, nil for none
 	Task *SidecarMailTask `json:"task"`
 }
 
@@ -96,6 +110,7 @@ type SidecarMailBlockedSnapshot struct {
 	BlockedCount   int `json:"blocked_count"`
 	KeptCount      int `json:"kept_count"`
 	UnblockedCount int `json:"unblocked_count"`
+	RuleCount      int `json:"rule_count"`
 	// as many are blocked as can be: no more until one is unblocked. Oldest names
 	// the first to look at
 	Full     bool                    `json:"full"`
@@ -115,6 +130,8 @@ type SidecarMailBlockedSnapshot struct {
 type sidecarMailBlockedSource interface {
 	readBlockHistory(ctx context.Context) (*sidecarDeskBlockHistory, error)
 	unblock(ctx context.Context, key string) error
+	// Keeps a list of the rule's from it, or lets the rule decide on it anew.
+	keepRuleList(ctx context.Context, key string, keep bool) error
 }
 
 type sidecarMailBlockedSettings struct {
@@ -223,6 +240,7 @@ func (self *SidecarMailBlockedViewController) GetSnapshotSince(version int64) *S
 		BlockedCount:   now.counts[SidecarMailBlockedFilterBlocked],
 		KeptCount:      now.counts[SidecarMailBlockedFilterKept],
 		UnblockedCount: now.counts[SidecarMailBlockedFilterUnblocked],
+		RuleCount:      now.counts[SidecarMailBlockedFilterRule],
 		MaxCount:       self.settings.BlockedMaxCount,
 		Oldest:         NewSidecarMailBlockedList(),
 		Rows:           NewSidecarMailBlockedList(),
@@ -258,6 +276,11 @@ func (self *SidecarMailBlockedViewController) Search(query string) {
 	})
 }
 
+// SetFilter for a page that opens this one: Rules shows its own.
+func (self *SidecarMailBlockedViewController) Show(filter string) {
+	self.SetFilter(filter)
+}
+
 // Shows the decisions of one kind: a SidecarMailBlockedFilter* value.
 func (self *SidecarMailBlockedViewController) SetFilter(filter string) {
 	self.do(func() {
@@ -281,23 +304,40 @@ func (self *SidecarMailBlockedViewController) LoadMore() {
 // Lets a sender's mail in again: the person confirmed it.
 func (self *SidecarMailBlockedViewController) Unblock(key string) {
 	self.do(func() {
-		state := self.current()
-		if !state.canChange() || !slices.ContainsFunc(state.history.entries, func(entry *sidecarDeskBlockEntry) bool {
-			return entry.card.key == key && state.rowOf(entry).CanUnblock
-		}) {
+		self.changeOne(key, func(row *SidecarMailBlocked) bool { return row.CanUnblock }, func(ctx context.Context) error {
+			return self.source.unblock(ctx, key)
+		})
+	})
+}
+
+// Keeps a list that the rule decided on, which stops a request that has not left
+// yet too; with false the rule may decide on it again.
+func (self *SidecarMailBlockedViewController) Keep(key string, keep bool) {
+	self.do(func() {
+		self.changeOne(key, func(row *SidecarMailBlocked) bool { return row.CanKeep && row.Kept != keep }, func(ctx context.Context) error {
+			return self.source.keepRuleList(ctx, key, keep)
+		})
+	})
+}
+
+// Changes the decision of key where its row offers it.
+func (self *SidecarMailBlockedViewController) changeOne(key string, offers func(row *SidecarMailBlocked) bool, change func(ctx context.Context) error) {
+	state := self.current()
+	if !state.canChange() || !slices.ContainsFunc(state.history.entries, func(entry *sidecarDeskBlockEntry) bool {
+		return entry.card.key == key && offers(state.rowOf(entry))
+	}) {
+		return
+	}
+	self.setTask(key, sidecarMailTask{state: SidecarMailTaskRunning})
+	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
+		return true, change(ctx)
+	}, func(answered bool, err error) {
+		if errors.Is(err, errSidecarViewLeft) {
 			return
 		}
-		self.setTask(key, sidecarMailTask{state: SidecarMailTaskRunning})
-		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
-			return true, self.source.unblock(ctx, key)
-		}, func(answered bool, err error) {
-			if errors.Is(err, errSidecarViewLeft) {
-				return
-			}
-			self.setTask(key, sidecarMailTaskOf(err))
-			// what stands, whatever came of it
-			self.reader.ask(false)
-		})
+		self.setTask(key, sidecarMailTaskOf(err))
+		// what stands, whatever came of it
+		self.reader.ask(false)
 	})
 }
 
@@ -351,6 +391,9 @@ func (self *sidecarMailBlockedState) canChange() bool {
 }
 
 func (self *sidecarDeskBlockEntry) filter() string {
+	if self.ruleId != "" {
+		return SidecarMailBlockedFilterRule
+	}
 	switch self.state {
 	case SidecarMailBlockedKept:
 		return SidecarMailBlockedFilterKept
@@ -365,8 +408,9 @@ func (self *sidecarMailBlockedState) rowOf(entry *sidecarDeskBlockEntry) *Sideca
 	row := &SidecarMailBlocked{
 		Key: entry.card.key, Name: sidecarMailLine(entry.card.name), Kind: entry.card.kind, FailureId: entry.failureId,
 		TimeMillis: entry.timeMillis, UnsubscribeUrl: sidecarMailWebsite(entry.unsubscribeUrl),
-		SubscribeUrl: sidecarMailWebsite(entry.subscribeUrl),
+		SubscribeUrl: sidecarMailWebsite(entry.subscribeUrl), RuleId: entry.ruleId, Kept: entry.kept,
 	}
+	row.CanSubscribe = row.SubscribeUrl != ""
 	switch entry.state {
 	case SidecarMailBlockedKept, SidecarMailBlockedBlocked, SidecarMailBlockedUnblocked, SidecarMailBlockedUnsubscribed,
 		SidecarMailBlockedUnsubscribeSent, SidecarMailBlockedUnsubscribeFailed, SidecarMailBlockedPending, SidecarMailBlockedQueued,
@@ -384,6 +428,8 @@ func (self *sidecarMailBlockedState) rowOf(entry *sidecarDeskBlockEntry) *Sideca
 		case SidecarMailBlockedFilterBlocked:
 			row.CanUnblock = true
 			row.ChangeTo = SidecarMailCleanupKeep
+		case SidecarMailBlockedFilterRule:
+			row.CanKeep = true
 		}
 	}
 	return row
@@ -412,7 +458,7 @@ func (self *SidecarMailBlockedViewController) workOut(state *sidecarMailBlockedS
 		}
 	}
 	if self.settings.MediumCount <= len(entries) {
-		filters := []string{SidecarMailBlockedFilterBlocked, SidecarMailBlockedFilterKept, SidecarMailBlockedFilterUnblocked}
+		filters := []string{SidecarMailBlockedFilterBlocked, SidecarMailBlockedFilterKept, SidecarMailBlockedFilterUnblocked, SidecarMailBlockedFilterRule}
 		slices.SortStableFunc(matching, func(a *sidecarDeskBlockEntry, b *sidecarDeskBlockEntry) int {
 			return slices.Index(filters, a.filter()) - slices.Index(filters, b.filter())
 		})

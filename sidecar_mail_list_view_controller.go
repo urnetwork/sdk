@@ -134,6 +134,9 @@ type SidecarMailRow struct {
 	SpamPercent int    `json:"spam_percent"`
 	// Not spam is offered: the person did not say themselves that it is (B20)
 	CanNotSpam bool `json:"can_not_spam"`
+	// the person's rule that unsubscribed from its list with this very message, a
+	// SidecarMailRule* id, "" for none
+	UnsubscribedRuleId string `json:"unsubscribed_rule_id"`
 
 	mail *sidecarDeskMail
 }
@@ -842,8 +845,10 @@ func sidecarMailRowOf(mail *sidecarDeskMail, scope sidecarMailScope, book *sidec
 		Label:           sidecarMailLabelOf(mail.tlsLabel),
 		Code:            mail.code,
 		CodeText:        sidecarMailCodeText(mail.code),
-		SpamPercent:     -1,
-		mail:            mail,
+
+		UnsubscribedRuleId: mail.unsubscribedRuleId,
+		SpamPercent:        -1,
+		mail:               mail,
 	}
 	if row.Label != SidecarMailLabelOpportunistic {
 		// the exception stands out alone: the message itself says the others (B3)

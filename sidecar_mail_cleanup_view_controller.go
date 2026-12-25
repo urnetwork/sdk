@@ -174,6 +174,10 @@ type sidecarDeskBlockEntry struct {
 	timeMillis     int64
 	unsubscribeUrl string
 	subscribeUrl   string
+	// the person's rule that made it, which blocks nobody: "" for their own
+	ruleId string
+	// the person keeps the list from the rule
+	kept bool
 }
 
 type sidecarDeskBlockHistory struct {
