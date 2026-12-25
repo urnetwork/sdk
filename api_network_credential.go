@@ -470,8 +470,9 @@ func (self *Api) keepNetworkByJwtForDeviceWithLock(prepared *deviceAuthStartup, 
 	self.networkByJwtStore = nil
 	self.networkByJwtSessionOnly = false
 	if prepared.localState != nil && self.networkByJwt != "" && credentialNamesClient(deviceByJwt) {
-		if prepared.state.ByJwt == self.networkByJwt {
-			// also a session-only store's, until its account is known to have a sign-in method (settleStoredSignIn)
+		if prepared.state.ByJwt == self.networkByJwt && prepared.localState.keepsNetworkCredentialBesideDeviceWithLock() {
+			// also a session-only store's, until its account is known to have a sign-in method (settleStoredSignIn);
+			// a sign-in of now leaves such a store as the device's token goes in, and is renewed in memory
 			self.networkByJwtStore = prepared.localState
 		} else if prepared.localState.sessionOnlyNetworkCredential() {
 			self.networkByJwtSessionOnly = true

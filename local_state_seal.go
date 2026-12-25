@@ -338,10 +338,15 @@ func (self *LocalState) deleteAuthStateSealKeyLocked(keyId []byte) {
 // server said that the account has a sign-in method (endStoredNetworkCredential): a legacy guest network has none, and
 // could never sign in again. Caller holds authStateLock.
 func (self *LocalState) persistedAuthState(state persistedLocalAuthState) persistedLocalAuthState {
-	if self.authSettings.sessionOnlyNetworkCredential && state.ByClientJwt != "" && !self.signInMethodUnknown {
+	if state.ByClientJwt != "" && !self.keepsNetworkCredentialBesideDeviceWithLock() {
 		state.ByJwt = ""
 	}
 	return state
+}
+
+// Whether .auth_state holds a by_jwt beside a device client's token (persistedAuthState). Caller holds authStateLock.
+func (self *LocalState) keepsNetworkCredentialBesideDeviceWithLock() bool {
+	return !self.authSettings.sessionOnlyNetworkCredential || self.signInMethodUnknown
 }
 
 // Whether this local state keeps the network credential for the session only, which an Api that adopts it renews

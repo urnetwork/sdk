@@ -414,7 +414,10 @@ func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
 	server.set("GET /network/members", 0, page("true", person(teamTestMemberId, "sam"), person(ids[0], "one")))
 	server.set("GET /network/members?after="+ids[0], 0, page("true", person(ids[1], "two"), person(ids[2], "three")))
 	server.set("GET /network/members?after="+ids[2], 0, page("false", person(ids[3], "four")))
-	core := &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	core := &testTeamAccessCore{testTeamCore: &testTeamCore{
+		network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true, signedKnown: true,
+		roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"},
+	}}
 	core.access = &sidecar.TeamAccess{HasDocument: true}
 	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 	source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
