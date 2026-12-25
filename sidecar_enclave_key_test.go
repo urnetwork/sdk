@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -197,5 +198,39 @@ func TestSidecarEnclaveKeyRefusesOtherSignInsAndCommands(t *testing.T) {
 	test.answer = func() ([]byte, error) { return []byte(`{}`), nil }
 	if err := test.run(ctx, args); !errors.Is(err, errSidecarEnclaveKeySignIn) || test.key != "" {
 		t.Errorf("an answer with no key: %v", err)
+	}
+}
+
+// A daemon whose word on the wanted key panics.
+type testPanickingEnclaveKeyDaemon struct {
+	sidecarBackend
+	asked chan struct{}
+}
+
+func (self *testPanickingEnclaveKeyDaemon) network() string {
+	return "test-lab"
+}
+
+func (self *testPanickingEnclaveKeyDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	defer close(self.asked)
+	panic(errors.New("a synthetic panic"))
+}
+
+// A panic while the app stands by for the key is a key that could not be made: the launch ends with its own refusal and
+// that reason, and the app goes on.
+func TestSidecarEnclaveLaunchOutlivesAPanicInItsKey(t *testing.T) {
+	test := newTestEnclaveKeyLaunch(t)
+	daemon := &testPanickingEnclaveKeyDaemon{asked: make(chan struct{})}
+	args := &sidecarComputeArgs{remote: daemon, team: func() *SidecarTeam { return test.team }}
+	err := newSidecarEnclaves(args).launchWithKey(t.Context(), daemon.network(), test.review, func(ctx context.Context) error {
+		select {
+		case <-daemon.asked:
+		case <-time.After(testSidecarTimeout):
+			t.Error("nobody stood by for the key")
+		}
+		return sidecar.ErrEnclaveKeyUnanswered
+	})
+	if !errors.Is(err, sidecar.ErrEnclaveKeyUnanswered) || !strings.Contains(err.Error(), "a synthetic panic") || len(test.sent) != 0 {
+		t.Errorf("the launch answered %v after %q", err, test.sent)
 	}
 }
