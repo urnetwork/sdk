@@ -125,8 +125,9 @@ type SidecarPrivacySnapshot struct {
 	TeamDeliveryPending bool
 	// After an answer that redacted a value, the places no program reaches, to show with its result.
 	Unreached string
-	// With it, each place the value went that no redaction changes, and how many exports hold it. NeverLeft where the
-	// record says of every place that it never left the person's devices in the clear.
+	// With it, each place the value went that no redaction changes, once each. ExportCount is how many exports hold it and
+	// NeverLeft says that the record knows of no place outside the person's devices: both are of a value the person
+	// redacted themselves (ConfirmPreview), whose history was read, and 0 and false after an answer to a question.
 	Caveats     *SidecarPrivacyCaveatList
 	ExportCount int
 	NeverLeft   bool
@@ -370,12 +371,16 @@ func (self *SidecarPrivacyViewController) perform(version int64, work func(*Side
 	})
 }
 
-// Each provider caveat carries the label recorded when the text left.
+// Each provider caveat carries the label recorded when the text left. Several values of one answer may have gone to one
+// place, which is said once, as `ur redact` says it.
 func sidecarPrivacyCaveats(caveats []sidecar.RedactionCaveat) *SidecarPrivacyCaveatList {
 	result := &SidecarPrivacyCaveatList{}
 	for _, caveat := range caveats {
 		sent := caveat.Sent
-		result.Add(&SidecarPrivacyCaveat{Kind: sent.Kind, Provider: sent.Provider, Model: sent.Model, Label: sent.Label, AtMs: sent.AtMs, Possible: caveat.Possible, Rotate: caveat.Rotate})
+		row := SidecarPrivacyCaveat{Kind: sent.Kind, Provider: sent.Provider, Model: sent.Model, Label: sent.Label, AtMs: sent.AtMs, Possible: caveat.Possible, Rotate: caveat.Rotate}
+		if !slices.ContainsFunc(result.getAll(), func(other *SidecarPrivacyCaveat) bool { return *other == row }) {
+			result.Add(&row)
+		}
 	}
 	return result
 }
@@ -498,7 +503,12 @@ func (self *SidecarPrivacyViewController) SearchStores(version int64, index int)
 			if index >= len(state.records) || state.records[index].canRedact {
 				return sidecar.ErrRedactionAnswer
 			}
-			state.takeStores([]string{state.records[index].id}, nil)
+			id := state.records[index].id
+			if !slices.Contains(state.decided.EntryIds, id) {
+				// who was sent the newest value is not said beside the files of another one
+				state.decided = sidecar.RedactionDecided{EntryIds: []string{id}, Unreached: state.decided.Unreached}
+			}
+			state.takeStores([]string{id}, nil)
 		}
 		entryIds, err := json.Marshal(state.storeEntryIds)
 		if err != nil {
@@ -691,6 +701,9 @@ func (self *SidecarPrivacyViewController) ConfirmPreview(version int64, confirm 
 			}
 			state.answered, state.decided = decided.HistoryRewritePending, decided
 			state.takeStores(decided.EntryIds, decided.Stores)
+		} else {
+			// an earlier value's result would read as this one's
+			state.decided = sidecar.RedactionDecided{}
 		}
 		return self.read(operation, state)
 	})

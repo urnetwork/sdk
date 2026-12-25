@@ -320,7 +320,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					Migrations: 108, Migration: "running", Paired: 109, PairingPending: true,
 					Restored: "words", RestoredExport: at.Add(-time.Hour),
 					Refused: 113, RefusedRepo: "letters", RefusedPath: "report.md", RefusedCode: "REPO_DELETED",
-					MovingRepo: "notes", MovingWait: sidecar.StorageMovingDiskFull,
+					MovingRepo: "notes", MovingWait: sidecar.StorageMovingDiskFull, NotOpen: sidecar.StorageNotOpenDiskFull,
 					ImportExport: at.Add(-2 * time.Hour), ImportKept: 111, ImportUnkept: 112,
 				}))
 			case reflect.TypeFor[*sidecar.SidecarErasure]():

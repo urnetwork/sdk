@@ -86,6 +86,57 @@ func TestSidecarDialsAsItsNetworkSpace(t *testing.T) {
 	}
 }
 
+// DoH servers the person sets while the Sidecar opens are its own too: the settings its strategy is made from are taken
+// before it waits for its state directory and its key store, and the servers set since were the app's alone until the
+// next change.
+func TestSidecarTakesTheDohServersSetWhileItOpens(t *testing.T) {
+	world := newTestSpaceStrategyWorld(t)
+	space := world.space
+	world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			// the settings are taken by now, and the strategy is not made
+			if !space.applyControlDohValues(&NetworkSpaceValues{ControlDohUrlsIpv4: testControlDohUrlsIpv4}) {
+				t.Error("the DoH servers did not change")
+			}
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
+			return nil
+		},
+	})
+	followers := space.strategyFollowers.list()
+	if len(followers) != 1 {
+		t.Fatalf("%d strategies follow the space", len(followers))
+	}
+	if got := followers[0].DohSettings().DnsResolverSettings.RemoteDohUrlsIpv4; !slices.Contains(got, testControlDohUrlsIpv4[0]) {
+		t.Errorf("the Sidecar resolves by %v", got)
+	}
+}
+
+// A strategy that follows the space's ends with what the space's holds, also where a change comes between the read of a
+// setting and its put, as two changes at once do.
+func TestAFollowingStrategyTakesTheChangeThatCameBetween(t *testing.T) {
+	space := newTestSpaceStrategyWorld(t).space
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	strategy := connect.NewClientStrategy(ctx, space.derivedClientStrategySettings())
+	t.Cleanup(strategy.Close)
+	space.followClientStrategy(ctx, strategy)
+
+	after := netip.MustParseAddr("192.0.2.8")
+	puts := 0
+	space.putInForce(strategy, func(strategy *connect.ClientStrategy) {
+		puts += 1
+		custom := space.clientStrategy.CustomExtenders()
+		if puts == 1 {
+			space.setCustomExtenders(map[netip.Addr]string{after: "second"})
+		}
+		strategy.SetCustomExtenders(custom)
+	})
+	if custom := strategy.CustomExtenders(); puts != 2 || len(custom) != 1 || custom[after] != "second" {
+		t.Errorf("after %d puts the strategy holds %v", puts, custom)
+	}
+}
+
 // A core that a test gave a strategy of its own takes nothing of the space's.
 func TestSidecarWithItsOwnDialLeavesTheSpace(t *testing.T) {
 	world := newTestSpaceStrategyWorld(t)

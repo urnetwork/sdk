@@ -1651,6 +1651,8 @@ func TestSidecarTeamRemoveMemberIsHeldWhileItsPlanCannotBeRead(t *testing.T) {
 		connect.AssertEqual(t, answer["denied"], nil)
 		if message, _ := answer["message"].(string); !strings.Contains(message, held.planErr.Error()) {
 			t.Errorf("the refusal does not say why: %q", message)
+		} else if held.code == sidecarTeamCodeInboxKeys && !strings.Contains(message, "a repo what they moved into it") {
+			t.Errorf("the refusal leaves out what the member moved into a repo: %q", message)
 		}
 		connect.AssertEqual(t, calls, []string{"plan " + teamTestOtherMemberId})
 		connect.AssertEqual(t, routes, []string{})
@@ -2137,6 +2139,7 @@ func TestSidecarTeamSettingsDefaults(t *testing.T) {
 	settings := defaultSidecarTeamSettings()
 	for name, positive := range map[string]bool{
 		"CallTimeout": 0 < settings.CallTimeout, "ReadTimeout": 0 < settings.ReadTimeout,
+		"PresenceTimeout": 0 < settings.PresenceTimeout,
 		"RefreshInterval": 0 < settings.RefreshInterval, "RefreshMinInterval": 0 < settings.RefreshMinInterval,
 		"InviteDefaultExpireDays": 0 < settings.InviteDefaultExpireDays, "MessageMaxByteCount": 0 < settings.MessageMaxByteCount,
 		"UsageDayCount": 0 < settings.UsageDayCount, "AdminEventPageCount": 0 < settings.AdminEventPageCount,
