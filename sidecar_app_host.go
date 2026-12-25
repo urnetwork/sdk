@@ -335,6 +335,7 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
+	goAppsHidden bool
 	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
@@ -1013,6 +1014,14 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// Shows nothing of Go apps in this app, also of those on the person's other devices: the pages of Go apps, their logs and
+// what the compiler keeps read as unavailable, none can be made, FileEditorView.CanBuildGoApp stays false, and an engine that
+// SetGoAppEngineHost gives is not used. For a build that comes without them, which calls it once, as it starts: a page that
+// is open keeps what it opened with. A request to publish still comes to the approvals, as from any other device.
+func (self *SidecarAppHost) SetGoAppsHidden(hidden bool) {
+	self.serve(func(services *sidecarAppServices) { services.goAppsHidden = hidden })
 }
 
 // The engine that runs the person's local models in the app (NewSidecarLocalEngine), nil for none. Set as the app starts,
