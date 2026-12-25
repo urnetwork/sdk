@@ -2136,6 +2136,7 @@ module URnetwork
       attach_function :urnet_sidecar_compute_answer_overrun, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_balance, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_buy_credits, [:uint64, :int64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_charge_mismatches, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_charges, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_checkout, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_not_now, [:uint64, :string, :pointer], :bool, blocking: true
@@ -2393,6 +2394,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_inbox_list, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_read, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_report_spam, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_save_attachment, [:uint64, :string, :int64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_search, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_sends, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_set_spam_report_settings, [:uint64, :string, :pointer], :pointer, blocking: true

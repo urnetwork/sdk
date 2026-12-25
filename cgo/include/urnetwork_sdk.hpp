@@ -41941,6 +41941,7 @@ public:
 	void answerOverrun(const std::string& provider, const std::string& answer) const;
 	std::string balance() const;
 	std::string buyCredits(int64_t usd, const std::string& method) const;
+	std::string chargeMismatches() const;
 	std::string charges(const std::string& request_json) const;
 	std::string checkout(const std::string& request_json) const;
 	void notNow(const std::string& action) const;
@@ -42297,6 +42298,7 @@ public:
 	std::string list(const std::string& request_json) const;
 	std::string read(const std::string& message_id) const;
 	std::string reportSpam(const std::string& message_id, bool notice_seen) const;
+	std::string saveAttachment(const std::string& message_id, int64_t index, const std::string& directory) const;
 	std::string search(const std::string& request_json) const;
 	std::string sends(const std::string& request_json) const;
 	std::string setSpamReportSettings(const std::string& request_json) const;
@@ -64228,6 +64230,14 @@ inline std::string SidecarCompute::buyCredits(int64_t usd, const std::string& me
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarCompute::chargeMismatches() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_compute_charge_mismatches(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarCompute::charges(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_compute_charges(handle(), request_json.c_str(), &err_c);
@@ -66238,6 +66248,14 @@ inline std::string SidecarMailInbox::read(const std::string& message_id) const {
 inline std::string SidecarMailInbox::reportSpam(const std::string& message_id, bool notice_seen) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_report_spam(handle(), message_id.c_str(), notice_seen, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::saveAttachment(const std::string& message_id, int64_t index, const std::string& directory) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_save_attachment(handle(), message_id.c_str(), index, directory.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
