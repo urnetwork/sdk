@@ -98,7 +98,8 @@ type SidecarBridgeViewListener interface {
 
 // One device with what it offers. Its names are the device's own words.
 type SidecarBridgeDeviceRow struct {
-	// the device's sidecar id
+	// names it in an action. A device's sidecar id, or for an enclave of this
+	// person's its own, which it has before it has a device
 	Key         string `json:"key"`
 	Version     int64  `json:"version"`
 	Name        string `json:"name"`
@@ -122,6 +123,19 @@ type SidecarBridgeDeviceRow struct {
 	LanDeviceCount int64 `json:"lan_device_count"`
 	// it is known to offer nothing now
 	OffersNothing bool `json:"offers_nothing"`
+
+	// what is on it, the most used first, as many as a row shows, and how many
+	// more there are
+	Holds          *SidecarBridgeHoldList `json:"holds"`
+	HoldsMoreCount int                    `json:"holds_more_count"`
+	// the Go apps that run on it, in the same way: a line of their own
+	GoApps          *StringList `json:"go_apps"`
+	GoAppsMoreCount int         `json:"go_apps_more_count"`
+	// a SidecarBridgeEnclave* value, "" for no enclave of this person's
+	EnclaveStateId string `json:"enclave_state_id"`
+	// the enclave's privacy tier, "" for none, and whether that is off
+	TierId  string `json:"tier_id"`
+	TierOff bool   `json:"tier_off"`
 }
 
 func (self *SidecarBridgeDeviceRow) rowKey() string {
@@ -306,6 +320,12 @@ type SidecarBridgeSnapshot struct {
 	// it is this one
 	Device *SidecarBridgeDeviceRow `json:"device"`
 	Local  *SidecarBridgeLocal     `json:"local"`
+	// its harnesses, and the enclave that it is, null for none
+	Harnesses *SidecarBridgeHarnessList `json:"harnesses"`
+	Enclave   *SidecarBridgeEnclave     `json:"enclave"`
+
+	// null where this device can make none
+	NewEnclave *SidecarBridgeNewEnclave `json:"new_enclave"`
 
 	// the endpoint whose page is open. Null once it is not listed any more
 	Entry *SidecarBridgeEntryRow `json:"entry"`
@@ -1404,6 +1424,7 @@ func (self *SidecarBridgeViewController) GetSnapshotSince(version int64) *Sideca
 		FilterId:          state.scope.filter,
 		Filters:           &SidecarBridgeFilterList{},
 		EndpointsEmpty:    state.endpointsOpen && state.endpointsRead.answered && state.endpoints.empty(),
+		Harnesses:         &SidecarBridgeHarnessList{},
 		Endpoints:         sidecarListWindowOf(&state.endpoints, heldEndpoints, endpointRows.Add),
 		EndpointRows:      endpointRows,
 		DevicesSizeId:     SidecarSizeSmall,
