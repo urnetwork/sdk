@@ -2690,6 +2690,10 @@ func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "fr"}) {
 			t.Fatalf("after a change it has %v", services)
 		}
+		host.SetGoAppsHidden(true)
+		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, goAppsHidden: true, localEngine: localEngine, locale: "fr"}) {
+			t.Fatalf("without Go apps it has %v", services)
+		}
 	})
 }
 

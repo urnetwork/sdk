@@ -384,6 +384,10 @@ func (self *sidecarAppLocal) setForwardingDevice(device Device) {
 }
 
 func (self *sidecarAppLocal) serve(services sidecarAppServices) {
+	if services.goAppsHidden {
+		services.goAppEngines = nil
+	}
+	self.owner.goAppsHidden.Store(services.goAppsHidden)
 	served := self.served
 	self.served = services
 	if services.connectHost != served.connectHost {
