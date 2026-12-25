@@ -93,6 +93,8 @@ const (
 	SidecarTeamRulesEffectTag = "tag"
 	// approving what others ask for: What, by Ways
 	SidecarTeamRulesEffectApprove = "approve"
+	// approving what they ask for themselves, so that nobody else has to: What, by Ways
+	SidecarTeamRulesEffectApproveOwn = "approve_own"
 )
 
 // What to think of twice (SidecarTeamRulesWarning.WarningId).
