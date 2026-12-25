@@ -389,6 +389,11 @@ func (self *Sidecar) runForwardingSetup(confirmed bool) error {
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, forwarding.settings.SetupTimeout)
 	defer cancel()
+	if !confirmed {
+		// The witness loop's own setup, which nobody waits for: unsaid, a daemon would take it for a person's request, and
+		// redial a store's holder that is away every few seconds for as long as the setup goes again.
+		ctx = sidecar.WithoutHolderWait(ctx)
+	}
 	networkId, core, err := self.forwardingNetwork()
 	if err != nil {
 		return err
@@ -452,6 +457,11 @@ func (self *Sidecar) runRemoteForwardingSetup(ctx context.Context, device device
 	handOff, err := self.relayForwardingSetup(ctx, keys, confirmed)
 	if err != nil {
 		return err
+	}
+	if confirmed {
+		// the daemon records the person's answer with the setup it runs, so a revocation it finds from here on is another
+		// one, whether or not the component takes this hand-off now
+		self.forwardingState().clearRevokedAlarm()
 	}
 	return self.forwardingState().deliver(device, handOff)
 }
@@ -754,12 +764,7 @@ func (self *Sidecar) confirmForwardingSetup(networkId *Id) error {
 		// a revocation that the setup finds from here on is another one, which no witness may have come between to tell
 		self.forwardingState().clearRevokedAlarm()
 	}
-	err = self.runForwardingSetup(true)
-	if core == nil && err == nil {
-		// a daemon records the confirmation with the setup it runs
-		self.forwardingState().clearRevokedAlarm()
-	}
-	return err
+	return self.runForwardingSetup(true)
 }
 
 // Ends the witness loop: the Sidecar closed.
