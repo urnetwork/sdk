@@ -4223,6 +4223,7 @@ uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute
 bool urnet_sidecar_compute_answer_overrun(uint64_t self, const char* provider, const char* answer, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_buy_credits(uint64_t self, int64_t usd, const char* method, char** out_error);
+char* urnet_sidecar_compute_charge_mismatches(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_checkout(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_compute_not_now(uint64_t self, const char* action, char** out_error);
@@ -4534,6 +4535,7 @@ char* urnet_sidecar_mail_inbox_flag(uint64_t self, const char* request_json, cha
 char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
 char* urnet_sidecar_mail_inbox_report_spam(uint64_t self, const char* message_id, bool notice_seen, char** out_error);
+char* urnet_sidecar_mail_inbox_save_attachment(uint64_t self, const char* message_id, int64_t index, const char* directory, char** out_error);
 char* urnet_sidecar_mail_inbox_search(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_sends(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_set_spam_report_settings(uint64_t self, const char* request_json, char** out_error);
