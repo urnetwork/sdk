@@ -68,6 +68,14 @@ func (self *testTeamAccessSource) saveOwnSessions(ctx context.Context, on bool, 
 	return self.saveErr
 }
 
+func (self *testTeamAccessSource) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	return self.planOwnSessions(ctx, on)
+}
+
+func (self *testTeamAccessSource) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	return self.saveOwnSessions(ctx, on, digest)
+}
+
 func (self *testTeamAccessSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
 	if err := self.held(ctx); err != nil {
 		return nil, err

@@ -242,10 +242,11 @@ type SidecarTeamRulesSnapshot struct {
 	// a draft asks nobody. With SidecarTeamRulesNoPolicy the Team first takes a policy
 	// of its own (StartPolicy)
 	EditReasonId string `json:"edit_reason_id"`
-	// the switch for people's own Bot sessions, and the change of the rules that is
-	// shown, nil for none
-	OwnSessions *SidecarTeamOwnSessions `json:"own_sessions"`
-	Change      *SidecarTeamRulesChange `json:"change"`
+	// the switches for people's own Bot sessions and for approving with a computer's own
+	// unlock, and the change of the rules that is shown, nil for none
+	OwnSessions    *SidecarTeamOwnSessions    `json:"own_sessions"`
+	ComputerUnlock *SidecarTeamComputerUnlock `json:"computer_unlock"`
+	Change         *SidecarTeamRulesChange    `json:"change"`
 	// what the person changed in the policy and has not saved, and the rule that is
 	// open, nil for none
 	Draft  *SidecarTeamRulesDraftState `json:"draft"`
@@ -973,18 +974,19 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 	}
 	rows := &SidecarTeamAccessRuleRowList{}
 	snapshot := &SidecarTeamRulesSnapshot{
-		Version:      nowVersion,
-		Read:         sidecarTeamAccessReadState(&state.read, &state.teamRead, state.facts),
-		EditReasonId: sidecarTeamRulesEditReason(state.facts, state.book),
-		Check:        state.shownCheck,
-		Query:        state.query,
-		List:         sidecarListWindowOf(&state.rows, heldRows, rows.Add),
-		Rows:         rows,
-		Waiting:      state.waiting,
-		OwnSessions:  state.ownSessions(),
-		Draft:        sidecarTeamRulesDraftState(state.facts, state.book, &state.laid),
-		KeptKeys:     NewStringList(),
-		Sign:         state.sign.snapshot(),
+		Version:        nowVersion,
+		Read:           sidecarTeamAccessReadState(&state.read, &state.teamRead, state.facts),
+		EditReasonId:   sidecarTeamRulesEditReason(state.facts, state.book),
+		Check:          state.shownCheck,
+		Query:          state.query,
+		List:           sidecarListWindowOf(&state.rows, heldRows, rows.Add),
+		Rows:           rows,
+		Waiting:        state.waiting,
+		OwnSessions:    state.ownSessions(),
+		ComputerUnlock: state.computerUnlock(),
+		Draft:          sidecarTeamRulesDraftState(state.facts, state.book, &state.laid),
+		KeptKeys:       NewStringList(),
+		Sign:           state.sign.snapshot(),
 	}
 	if state.change != nil {
 		snapshot.Change = state.change.shown

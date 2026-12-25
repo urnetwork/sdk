@@ -27,6 +27,8 @@ func TestSidecarTeamAccessPageReadsWhatTheCoreHolds(t *testing.T) {
 	proposal := &sidecarTeamAccessProposal{id: "one"}
 	for act, run := range map[string]func() error{
 		"plan own sessions": func() error { _, err := source.planOwnSessions(t.Context(), true); return err },
+		"plan the unlock":   func() error { _, err := source.planComputerUnlock(t.Context(), true); return err },
+		"save the unlock":   func() error { return source.saveComputerUnlock(t.Context(), true, "") },
 		"plan rules":        func() error { _, err := source.planRules(t.Context(), nil, nil); return err },
 		"save rules":        func() error { return source.saveRules(t.Context(), nil, nil, "") },
 		"plan a role": func() error {

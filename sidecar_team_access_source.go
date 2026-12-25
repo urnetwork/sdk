@@ -25,6 +25,9 @@ type sidecarTeamAccessCore interface {
 	// that digest names, as the person confirmed it
 	planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error)
 	saveOwnSessions(ctx context.Context, on bool, digest string) error
+	// the same of the switch for approving with a computer's own unlock
+	planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error)
+	saveComputerUnlock(ctx context.Context, on bool, digest string) error
 	// a person's edits of the policy: what they change, and the save of the plan that
 	// digest names
 	planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error)
@@ -65,6 +68,19 @@ func (self *sidecarTeamLocalCore) saveOwnSessions(ctx context.Context, on bool, 
 	return err
 }
 
+func (self *sidecarTeamLocalCore) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	return sidecarTeamUnlockPlanOf(self.local.PlanApprovalUnlockSwitch(ctx, on))
+}
+
+func (self *sidecarTeamLocalCore) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	planned, err := hex.DecodeString(digest)
+	if err != nil || len(planned) != sha256.Size {
+		return sidecar.ErrAclSaveUnconfirmed
+	}
+	_, err = self.local.SaveApprovalUnlockSwitch(ctx, on, [sha256.Size]byte(planned), sidecar.SidecarActConfirmed)
+	return err
+}
+
 func (self *sidecarTeamLocalCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
 	return self.local.PlanAclPolicyEdits(ctx, editing)
 }
@@ -89,6 +105,8 @@ const (
 	sidecarControlMethodTeamAccessCheck  = "team.access.check"
 	sidecarControlMethodTeamSessionsPlan = "team.access.sessions.plan"
 	sidecarControlMethodTeamSessionsSave = "team.access.sessions.save"
+	sidecarControlMethodTeamUnlockPlan   = "approvals.unlock.policy"
+	sidecarControlMethodTeamUnlockSave   = "approvals.unlock.set"
 	sidecarControlMethodTeamRulesPlan    = "team.access.edit.plan"
 	sidecarControlMethodTeamRulesSave    = "team.access.edit.save"
 	sidecarControlMethodTeamRolesOnPlan  = "team.roles.on.plan"
@@ -130,6 +148,26 @@ type sidecarControlTeamSessionsSaveParams struct {
 	Digest  string `json:"digest"`
 }
 
+// Of both methods of the switch for a computer's own unlock; the save's has a digest.
+type sidecarControlTeamUnlockParams struct {
+	Network string `json:"network,omitempty"`
+	On      *bool  `json:"on,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+}
+
+// The daemon's reply (sidecar.DaemonApprovalsUnlockPolicyReply, which a phone's core has not), as far as a change needs it.
+type sidecarControlTeamUnlockReply struct {
+	Change *struct {
+		On          bool                           `json:"on"`
+		Digest      string                         `json:"digest"`
+		Unchanged   bool                           `json:"unchanged,omitempty"`
+		PreviewOnly bool                           `json:"preview_only,omitempty"`
+		FailedTests int                            `json:"failed_tests,omitempty"`
+		LeftOut     []*sidecar.ConfigLeftOutRecord `json:"left_out,omitempty"`
+		Pending     []*sidecar.ConfigLeftOutRecord `json:"pending,omitempty"`
+	} `json:"change,omitempty"`
+}
+
 type sidecarControlTeamAccessCheckParams struct {
 	Network  string                      `json:"network,omitempty"`
 	Question *sidecar.TeamAccessQuestion `json:"question"`
@@ -165,6 +203,29 @@ func (self *sidecarTeamRemoteCore) planOwnSessions(ctx context.Context, on bool)
 func (self *sidecarTeamRemoteCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
 	params := &sidecarControlTeamSessionsSaveParams{Network: self.network(), On: on, Digest: digest}
 	return self.remote.call(ctx, sidecarControlMethodTeamSessionsSave, params, true, &struct{}{})
+}
+
+func (self *sidecarTeamRemoteCore) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	reply := &sidecarControlTeamUnlockReply{}
+	params := &sidecarControlTeamUnlockParams{Network: self.network(), On: &on}
+	if err := self.remote.call(ctx, sidecarControlMethodTeamUnlockPlan, params, false, reply); err != nil {
+		return nil, err
+	}
+	change := reply.Change
+	if change == nil || change.On != on {
+		// no plan of what was asked, so there is nothing to confirm
+		return &sidecarTeamRulesPlan{}, nil
+	}
+	return &sidecarTeamRulesPlan{
+		digest: change.Digest, unchanged: change.Unchanged, previewOnly: change.PreviewOnly, failedTests: change.FailedTests,
+		leftOut: sidecarTeamLeftOutOf(change.LeftOut), pending: sidecarTeamLeftOutOf(change.Pending),
+	}, nil
+}
+
+// The Confirm method, sent confirmed.
+func (self *sidecarTeamRemoteCore) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	params := &sidecarControlTeamUnlockParams{Network: self.network(), On: &on, Digest: digest}
+	return self.remote.call(ctx, sidecarControlMethodTeamUnlockSave, params, true, &struct{}{})
 }
 
 func (self *sidecarTeamRemoteCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
@@ -302,6 +363,32 @@ func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool,
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
 	defer cancel()
 	return sidecarTeamRulesSaveError(core.saveOwnSessions(ctx, on, digest))
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	core, err := self.accessCore()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	plan, err := core.planComputerUnlock(ctx, on)
+	if err != nil {
+		return nil, sidecarTeamRulesError(err)
+	}
+	return plan, nil
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	core, err := self.accessCore()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	return sidecarTeamRulesSaveError(core.saveComputerUnlock(ctx, on, digest))
 }
 
 // See sidecarTeamRulesWriter.

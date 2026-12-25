@@ -89,6 +89,37 @@ func (self *sidecarTeamAccessPageSource) saveOwnSessions(ctx context.Context, on
 }
 
 // See sidecarTeamRulesWriter.
+func (self *sidecarTeamAccessPageSource) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	core, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPagePlanTimeout)
+	defer cancel()
+	plan, err := sidecarTeamUnlockPlanOf(core.PlanApprovalUnlockSwitch(ctx, on))
+	if err != nil {
+		return nil, sidecarTeamRulesError(err)
+	}
+	return plan, nil
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamAccessPageSource) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	core, err := self.core()
+	if err != nil {
+		return err
+	}
+	planned, err := hex.DecodeString(digest)
+	if err != nil || len(planned) != sha256.Size {
+		return sidecarTeamRulesError(sidecar.ErrAclSaveUnconfirmed)
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
+	defer cancel()
+	_, err = core.SaveApprovalUnlockSwitch(ctx, on, [sha256.Size]byte(planned), sidecar.SidecarActConfirmed)
+	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
+}
+
+// See sidecarTeamRulesWriter.
 func (self *sidecarTeamAccessPageSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
 	core, err := self.core()
 	if err != nil {

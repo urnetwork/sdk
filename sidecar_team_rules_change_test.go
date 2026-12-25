@@ -122,6 +122,79 @@ func TestSidecarTeamOwnSessionsRefusals(t *testing.T) {
 	})
 }
 
+// The switch for approving with a computer's own unlock: what is shown is what is saved. A save without an answer is
+// said to be made once the policy has it, and not before. A policy whose own test fails takes none.
+func TestSidecarTeamComputerUnlock(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestOwnSessionsSource()
+		source.policy.computerUnlock, source.policy.unlockRuleCount = SidecarTeamUnlockOn, 2
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		if shown := view.GetSnapshot().ComputerUnlock; shown.StateId != SidecarTeamUnlockOn || shown.EditReasonId != "" || shown.RuleCount != 2 {
+			t.Fatalf("the switch is %+v", shown)
+		}
+		confirm := func(on bool) *SidecarTeamRulesChange {
+			t.Helper()
+			view.OpenComputerUnlock(on)
+			sidecarViewSettle()
+			change := view.GetSnapshot().Change
+			if change == nil || change.StateId != SidecarTeamRulesStepConfirm {
+				t.Fatalf("the change is %+v", change)
+			}
+			view.ConfirmChange(change.Id)
+			sidecarViewSettle()
+			return view.GetSnapshot().Change
+		}
+
+		source.set(func(*testTeamSource) { source.saveErr = &sidecarTeamError{code: SidecarTeamErrorUnknown} })
+		if change := confirm(false); change.ChangeId != SidecarTeamRulesUnlockOff || change.StateId != SidecarTeamRulesStepFailed || change.ErrorId != SidecarTeamErrorUnknown {
+			t.Errorf("without an answer: %+v", change)
+		}
+		source.save(func(policy *sidecarTeamAccess) {
+			policy.computerUnlock, policy.unlockRuleCount = SidecarTeamUnlockOff, 0
+		})
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Change.StateId != SidecarTeamRulesStepDone || snapshot.Change.ErrorId != "" || snapshot.ComputerUnlock.StateId != SidecarTeamUnlockOff {
+			t.Errorf("the policy has it: %+v, the switch %+v", snapshot.Change, snapshot.ComputerUnlock)
+		}
+
+		source.set(func(*testTeamSource) { source.saveErr = nil })
+		if change := confirm(true); change.ChangeId != SidecarTeamRulesUnlockOn || change.StateId != SidecarTeamRulesStepDone || !slices.Equal(source.saved, []string{"plan-on"}) {
+			t.Errorf("turned on: %+v, saved %q", change, source.saved)
+		}
+
+		source.planOf = func(on bool) (*sidecarTeamRulesPlan, error) {
+			return &sidecarTeamRulesPlan{digest: "seen", failedTests: 1}, nil
+		}
+		view.OpenComputerUnlock(true)
+		sidecarViewSettle()
+		change := view.GetSnapshot().Change
+		view.ConfirmChange(change.Id)
+		sidecarViewSettle()
+		if change.StateId != SidecarTeamRulesStepFailed || change.ErrorId != SidecarTeamRulesErrorTests || change.CanConfirm || len(source.saved) != 1 {
+			t.Errorf("a test of the policy fails: %+v, saved %q", change, source.saved)
+		}
+
+		view.CloseChange(change.Id)
+		for _, each := range []struct {
+			change func(policy *sidecarTeamAccess)
+			reason string
+		}{
+			{change: func(policy *sidecarTeamAccess) { policy.computerUnlock = "" }, reason: SidecarViewUpdateRequired},
+			{change: func(policy *sidecarTeamAccess) {
+				policy.computerUnlock, policy.hasDocument = SidecarTeamUnlockOn, false
+			}, reason: SidecarTeamRulesNoPolicy},
+		} {
+			source.save(each.change)
+			sidecarViewSettle()
+			view.OpenComputerUnlock(false)
+			sidecarViewSettle()
+			if snapshot := view.GetSnapshot(); snapshot.ComputerUnlock.EditReasonId != each.reason || snapshot.Change != nil {
+				t.Errorf("with %q: %+v, the change %+v", each.reason, snapshot.ComputerUnlock, snapshot.Change)
+			}
+		}
+	})
+}
+
 // Who can't change a rule sees where the switch stands and why, and opens no change.
 func TestSidecarTeamOwnSessionsIsOffered(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
