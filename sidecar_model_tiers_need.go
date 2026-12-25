@@ -20,11 +20,26 @@ import (
 // the news of it: an acceptance on another device may come with none.
 const sidecarModelTiersWaitInterval = 5 * time.Second
 
-// Whether an act was refused because the page was not accepted yet.
+// Whether an act was refused because the page was not accepted yet, by the core in
+// this process or by its daemon.
 func sidecarNeedsModelTiers(err error) bool {
 	var required *sidecar.DisclosureRequiredError
-	return errors.Is(err, errSidecarModelTiersNeeded) || errors.As(err, &required) && required.Id == sidecar.ComputeDisclosureIdModelTiers
+	var refusal *sidecarControlError
+	return errors.Is(err, errSidecarModelTiersNeeded) ||
+		errors.As(err, &required) && required.Id == sidecar.ComputeDisclosureIdModelTiers ||
+		errors.As(err, &refusal) && refusal.Reason == sidecar.ComputeDisclosureCodeRequired && refusal.DisclosureId == sidecar.ComputeDisclosureIdModelTiers
 }
+
+// Whether an act was refused because its privacy tier is off, by the person or their
+// network.
+func sidecarModelTierOffRefused(err error) bool {
+	var refused *sidecar.ComputeModelRefusedError
+	var refusal *sidecarControlError
+	return errors.As(err, &refused) && sidecarModelTierRule(refused.Rule) || errors.As(err, &refusal) && refusal.Reason == sidecarControlReasonTierOff
+}
+
+// The daemon's reason for a use whose privacy tier is off, as the core names it.
+const sidecarControlReasonTierOff = "tier_off"
 
 // Whether the page is accepted for what this device's person does. A core that
 // can't say it has an error, and nothing goes on.

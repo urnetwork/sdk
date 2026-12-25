@@ -330,6 +330,9 @@ func sidecarAttachedReadError(err error) error {
 // Why a write was not taken. The core and the daemon refuse one with a word of their own; a daemon that went away in
 // the middle of it refused nothing.
 func sidecarAttachedWriteError(err error, isLocal bool) error {
+	if sidecarNeedsModelTiers(err) {
+		return err
+	}
 	switch err.Error() {
 	case "stale", "disclosure_required", "invalid_request":
 		return errSidecarAttachedChanged
@@ -337,8 +340,8 @@ func sidecarAttachedWriteError(err error, isLocal bool) error {
 		// the queued run was withdrawn, or will be, and nothing says that it was sent again
 		return errSidecarAttachedUnsure
 	}
-	if sidecarNeedsModelTiers(err) {
-		return err
+	if sidecarModelTierOffRefused(err) {
+		return &sidecarAttachedRefusal{code: string(sidecar.ComputeModelRuleTier)}
 	}
 	var refused *sidecar.ComputeModelRefusedError
 	if errors.As(err, &refused) {

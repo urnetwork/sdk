@@ -394,6 +394,8 @@ type sidecarControlError struct {
 	Reason string
 	// the device the reason is about, by its id, "" for none
 	HolderId string
+	// the disclosure that is to be accepted first, for the reason that asks for one
+	DisclosureId string
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.

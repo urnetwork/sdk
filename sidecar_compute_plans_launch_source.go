@@ -133,11 +133,10 @@ func (self *sidecarComputePlansCoreSource) launchPlan(ctx context.Context, spec 
 // The core's refusal of an enclave by its privacy tier: the page is to be accepted
 // first, or the tier is off. Nil for any other error.
 func sidecarComputeTierRefusal(err error) error {
-	var tierOff *sidecar.ComputeModelRefusedError
 	switch {
 	case sidecarNeedsModelTiers(err):
 		return errSidecarModelTiersNeeded
-	case errors.As(err, &tierOff) && sidecarModelTierRule(tierOff.Rule):
+	case sidecarModelTierOffRefused(err):
 		return &sidecarComputeActError{id: SidecarComputeErrorTierOff, refused: true}
 	}
 	return nil

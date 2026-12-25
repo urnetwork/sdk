@@ -79,7 +79,7 @@ func (self *sidecarDaemonChannel) callNotified(ctx context.Context, method strin
 func newSidecarControlError(refusal *sidecar.DaemonRpcError) *sidecarControlError {
 	err := &sidecarControlError{Code: refusal.Code, Message: refusal.Message}
 	if refusal.Data != nil {
-		err.Reason = refusal.Data.Reason
+		err.Reason, err.DisclosureId = refusal.Data.Reason, refusal.Data.Disclosure
 		if refusal.Data.HolderId != nil {
 			err.HolderId = refusal.Data.HolderId.String()
 		}

@@ -107,6 +107,24 @@ func TestSidecarModelTiersRefusal(t *testing.T) {
 	connect.AssertEqual(t, sidecarNeedsModelTiers(&sidecar.DisclosureRequiredError{Id: "plan:chatgpt", Version: 1}), false)
 	connect.AssertEqual(t, sidecarNeedsModelTiers(errors.New("models:tiers")), false)
 	connect.AssertEqual(t, sidecarNeedsModelTiers(nil), false)
+
+	// the same from a daemon, by its reason and never by its words
+	daemon := func(reason string, id string) error {
+		return &sidecarControlError{Code: -32002, Message: "disclosure_required: models:tiers", Reason: reason, DisclosureId: id}
+	}
+	connect.AssertEqual(t, sidecarNeedsModelTiers(daemon("disclosure_required", "models:tiers")), true)
+	connect.AssertEqual(t, sidecarNeedsModelTiers(daemon("disclosure_required", "plan:chatgpt")), false)
+	connect.AssertEqual(t, sidecarNeedsModelTiers(daemon("", "models:tiers")), false)
+}
+
+// A tier that is off is known by its rule here and by its reason from a daemon. No
+// other limit is taken for it.
+func TestSidecarModelTierOffRefusal(t *testing.T) {
+	connect.AssertEqual(t, sidecarModelTierOffRefused(&sidecar.ComputeModelRefusedError{Rule: sidecar.ComputeModelRuleTier}), true)
+	connect.AssertEqual(t, sidecarModelTierOffRefused(&sidecar.ComputeModelRefusedError{Rule: sidecar.ComputeModelRuleFloor}), false)
+	connect.AssertEqual(t, sidecarModelTierOffRefused(&sidecarControlError{Reason: "tier_off", Message: "your network turned it off"}), true)
+	connect.AssertEqual(t, sidecarModelTierOffRefused(&sidecarControlError{Message: "tier_off"}), false)
+	connect.AssertEqual(t, sidecarModelTierOffRefused(nil), false)
 }
 
 // A send waits with its text, is sent once after the page, and is taken back by

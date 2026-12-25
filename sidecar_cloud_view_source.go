@@ -74,11 +74,10 @@ func (self *sidecarCloudCoreSource) setup() (*SidecarCloudSetup, error) {
 // A refusal of the cloud's as the page has words for it; any other error as it
 // is.
 func sidecarCloudRefusalOf(err error) error {
-	var tierOff *sidecar.ComputeModelRefusedError
 	switch {
 	case sidecarNeedsModelTiers(err):
 		return errSidecarModelTiersNeeded
-	case errors.As(err, &tierOff) && sidecarModelTierRule(tierOff.Rule):
+	case sidecarModelTierOffRefused(err):
 		return &sidecarCloudRefusal{id: SidecarCloudErrorTierOff}
 	}
 	if code := sidecarCloudCodeOf(err); code != "" {
