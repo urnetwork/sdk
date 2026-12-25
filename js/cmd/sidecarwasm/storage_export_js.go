@@ -395,7 +395,7 @@ func (self *pageStorageExportRun) next(ctx context.Context) (*pageStorageExportV
 	}
 	select {
 	case part := <-self.parts:
-		file, err := self.staging.browserFile(part.name)
+		file, err := self.staging.BrowserFile(part.name)
 		if err != nil {
 			return nil, js.Null(), err
 		}

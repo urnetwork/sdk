@@ -18,7 +18,9 @@ type buildArgs struct {
 	unpackedPath string
 	// an overlay of the caller's, empty for none
 	overlayPath string
-	settings    *packSettings
+	// which init functions stay (inits.go), nil for all
+	inits    *keptInits
+	settings *packSettings
 	// what go build takes besides the output and the overlay: its flags and the package
 	goArgs []string
 }
@@ -50,11 +52,17 @@ func buildPage(args *buildArgs) (returnErr error) {
 	if unpackedPath, err = filepath.Abs(unpackedPath); err != nil {
 		return err
 	}
-	overlay, err := newSortOverlay(directory, args.overlayPath)
+	overlayPath, goArgs := args.overlayPath, args.goArgs
+	if args.inits != nil {
+		if overlayPath, goArgs, err = args.inits.overlay(directory, overlayPath, goArgs); err != nil {
+			return err
+		}
+	}
+	overlay, err := newSortOverlay(directory, overlayPath)
 	if err != nil {
 		return err
 	}
-	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", append([]string{"-o", unpackedPath}, withBuildTag(args.goArgs, pointTableTag)...)...)
+	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", append([]string{"-o", unpackedPath}, withBuildTag(goArgs, pointTableTag)...)...)
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
 	if err := build.Run(); err != nil {
 		return fmt.Errorf("go build: %w", err)

@@ -29,10 +29,12 @@ function fixture(compile: "fails" | "succeeds", files: Record<string, string>) {
   const build = compile === "fails"
     ? `echo "compile failed" >&2; exit 1`
     : `while [ $# -gt 0 ]; do if [ "$1" = -o ]; then printf 'fresh wasm\\n' > "$2"; exit 0; fi; shift; done; exit 2`;
-  // go run ./cmd/packwasm build -o <packed> -unpacked <unpacked> -- <go build's arguments>
-  const run = `[ "$2 $3 $4 $6 $8" = "./cmd/packwasm build -o -unpacked --" ] || exit 93; ` + (compile === "fails"
+  // go run ./cmd/packwasm build -o <packed> -unpacked <unpacked> [-inits <kept>] -- <go build's arguments>
+  const run = `[ "$2 $3 $4 $6" = "./cmd/packwasm build -o -unpacked" ] || exit 93; ` + (compile === "fails"
     ? `echo "compile failed" >&2; exit 1`
-    : `printf 'packed wasm\\n' > "$5"; printf 'unpacked wasm\\n' > "$7"; shift 8; printf '%s\\n' "$*" > run.args`);
+    : `printf 'packed wasm\\n' > "$5"; printf 'unpacked wasm\\n' > "$7"; shift 7; ` +
+      `if [ "$1" = -inits ]; then printf '%s\\n' "$2" > run.inits; shift 2; fi; ` +
+      `[ "$1" = -- ] || exit 93; shift; printf '%s\\n' "$*" > run.args`);
   mkdirSync(join(dir, "bin"));
   writeFileSync(join(dir, "bin/go"), `#!/bin/sh
 case "$1" in
@@ -116,14 +118,15 @@ test("a build_sidecar_page_wasm that fails leaves no earlier program", () => {
   assert.deepEqual(wasmFiles(dir), []);
 });
 
-// The programs that ur.io loads beside the page's: the target, the file's name, and what go builds.
+// The programs that ur.io loads beside the page's: the target, the file's name, what go builds, and the module of whose
+// init functions only some stay.
 const otherPrograms = [
-  ["build_sidecar_store_wasm", "sidecar-store", "-tags sidecar_page,sidecar_store", "./cmd/sidecarstorewasm"],
-  ["build_sidecar_proof_wasm", "sidecar-proof", "-tags smtpproof_part", "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker"],
+  ["build_sidecar_store_wasm", "sidecar-store", "-tags sidecar_page", "./cmd/sidecarstorewasm", "github.com/urnetwork/sidecar="],
+  ["build_sidecar_proof_wasm", "sidecar-proof", "-tags smtpproof_part", "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker", ""],
 ];
 
 test("each program that ur.io loads beside the page's is packed into a file of its own", () => {
-  for (const [target, name, tags, main] of otherPrograms) {
+  for (const [target, name, tags, main, inits] of otherPrograms) {
     const dir = fixture("succeeds", { "wasm/sidecar_page.wasm": "the page's\n" });
     const result = make(dir, target, { WARP_VERSION: "2026.1.2-3" });
     assert.equal(result.status, 0, result.stderr);
@@ -132,6 +135,8 @@ test("each program that ur.io loads beside the page's is packed into a file of i
     // a release gives the path of a module its version
     assert.equal(readFileSync(join(dir, "run.args"), "utf8").replace(/\/v\d+\//, "/"),
       `${tags} -trimpath -ldflags -s -w -X github.com/urnetwork/sidecar.Version=2026.1.2-3 ${main}\n`);
+    const kept = existsSync(join(dir, "run.inits")) ? readFileSync(join(dir, "run.inits"), "utf8") : "";
+    assert.equal(kept.slice(0, kept.indexOf("=") + 1), inits);
     assert.notEqual(make(fixture("fails", {}), target).status, 0, `${target} succeeded although its build failed`);
   }
 });

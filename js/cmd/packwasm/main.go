@@ -1,6 +1,6 @@
 // Makes a Go program for wasm smaller for the page that loads it. No code and no feature goes:
 //
-//	go run ./cmd/packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-keep-names] -- <go build's arguments>
+//	go run ./cmd/packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-inits <kept>] [-keep-names] -- <go build's arguments>
 //	go run ./cmd/packwasm pack [-keep-names] <in.wasm> <out.wasm>
 //	go run ./cmd/packwasm stack <unpacked.wasm> < error.txt
 //
@@ -8,7 +8,8 @@
 // the functions, their names (tables.go, names.go), a table's unread bytes, and a table of points that nothing reads
 // (point_table.go). A release keeps the unpacked file: stack finds the names and lines of an error of the packed program in
 // it (stack.go). With -keep-names a short name stays, which some 3 MB of ur.io's page Worker are, so that a build of one's
-// own names the functions in the browser's console by itself.
+// own names the functions in the browser's console by itself. -inits is for a program that needs little of a package which
+// registers much at its start (inits.go).
 //
 // The unread bytes: Go's linker gives the runtime a table that leads from an address of the program to the function there
 // (runtime.findfunctab; cmd/link/internal/ld/pcln.go). It has an entry of 20 bytes for every 4 KiB of addresses. On wasm
@@ -517,7 +518,7 @@ func packFile(inPath string, outPath string, settings *packSettings) error {
 func main() {
 	flags := flag.NewFlagSet("packwasm", flag.ExitOnError)
 	usage := func() {
-		fmt.Fprintln(os.Stderr, "usage: packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-keep-names] -- <go build's arguments>\n"+
+		fmt.Fprintln(os.Stderr, "usage: packwasm build -o <out.wasm> [-unpacked <file.wasm>] [-overlay <file.json>] [-inits <module>=<pattern>[,<pattern>]] [-keep-names] -- <go build's arguments>\n"+
 			"       packwasm pack [-keep-names] <in.wasm> <out.wasm>\n"+
 			"       packwasm stack <unpacked.wasm> < error.txt")
 		os.Exit(2)
@@ -534,6 +535,10 @@ func main() {
 		flags.StringVar(&args.outPath, "o", "", "the packed program")
 		flags.StringVar(&args.unpackedPath, "unpacked", "", "where to keep the program that it is packed from")
 		flags.StringVar(&args.overlayPath, "overlay", "", "another overlay for go build")
+		flags.Func("inits", "of a module's root, only the init functions of these files stay: <module>=<pattern>[,<pattern>]", func(value string) (err error) {
+			args.inits, err = parseKeptInits(value)
+			return err
+		})
 	}
 	flags.Parse(os.Args[2:])
 	if keepNames {

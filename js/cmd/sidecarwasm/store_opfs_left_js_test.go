@@ -38,7 +38,7 @@ func TestOpfsListsWhatOtherPeopleLeft(t *testing.T) {
 		}
 		backend.Close()
 	}
-	place := opfsStoreDirectoryName + "/" + others.instance
+	place := opfsStoreDirectoryName + "/" + others.Instance
 	files := control.Call("files", place)
 	byteCount, object := control.Call("usage").Int()-ownByteCount, ""
 	for i := range files.Length() {

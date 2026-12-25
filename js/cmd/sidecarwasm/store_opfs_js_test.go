@@ -111,7 +111,7 @@ func TestOpfsStoreOpensAgain(t *testing.T) {
 		}
 	}()
 	// another opener, as the next Worker is
-	cluster := testOpfsCluster(t, testOpfsBackend(t, newOpfsFs(storageFs.instance, defaultOpfsSettings())))
+	cluster := testOpfsCluster(t, testOpfsBackend(t, newOpfsFs(storageFs.Instance, defaultOpfsSettings())))
 	for key, want := range map[string]string{"head/a/b": "v1", "seg/long": long} {
 		if body, err := testOpfsObject(t.Context(), cluster, key); err != nil || body != want {
 			t.Errorf("%s holds %d bytes, %v, want %d", key, len(body), err, len(want))
@@ -166,7 +166,7 @@ func TestOpfsRemovesAStore(t *testing.T) {
 	write(mine, "network-2").Close()
 	open := write(mine, "network")
 	roots(mine, "network", "network-2")
-	mine.settings.HeldTimeout = 100 * time.Millisecond
+	mine.Settings.HeldTimeout = 100 * time.Millisecond
 	if err := mine.RemoveStorageRoot("network"); !errors.Is(err, sidecar.ErrStorageHeld) {
 		t.Fatalf("an open store: %v", err)
 	}
@@ -253,18 +253,18 @@ func TestOpfsDoesNotCallAFailureEmpty(t *testing.T) {
 func TestOpfsHeldByAnotherWorker(t *testing.T) {
 	control := testFakeOpfs(t)
 	storageFs := testOpfsFs(t)
-	storageFs.settings.HeldTimeout = 200 * time.Millisecond
+	storageFs.Settings.HeldTimeout = 200 * time.Millisecond
 	root, err := storageFs.OpenStorageRoot("network")
 	if err != nil {
 		t.Fatal(err)
 	}
 	storagefssuite.WriteFile(t, root, "lock", "")
-	path := "store/" + storageFs.instance + "/network/lock"
+	path := "store/" + storageFs.Instance + "/network/lock"
 	control.Call("hold", path)
 	if _, err := root.Lock("lock"); !errors.Is(err, sidecar.ErrStorageHeld) {
 		t.Fatalf("a store another Worker has: %v", err)
 	}
-	storageFs.settings.HeldTimeout = time.Minute
+	storageFs.Settings.HeldTimeout = time.Minute
 	time.AfterFunc(50*time.Millisecond, func() { control.Call("release", path) })
 	lock, err := root.Lock("lock")
 	if err != nil {
@@ -363,12 +363,12 @@ func TestOpfsClearsWhatAnEndedWorkerHadOpen(t *testing.T) {
 	if err := root.Remove("file"); err != nil {
 		t.Fatal(err)
 	}
-	directory := "store/" + storageFs.instance
+	directory := "store/" + storageFs.Instance
 	if left := control.Call("files", directory).Call("join", ",").String(); left != "network.open/1,network/lock" {
 		t.Fatalf("while a reader has it open: %s", left)
 	}
 	control.Call("restart")
-	root, err = newOpfsFs(storageFs.instance, defaultOpfsSettings()).OpenStorageRoot("network")
+	root, err = newOpfsFs(storageFs.Instance, defaultOpfsSettings()).OpenStorageRoot("network")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +436,7 @@ func TestOpfsWorkerEndsAnywhereInAWrite(t *testing.T) {
 			}
 			steps := control.Call("stepNames").String()
 			control.Call("restart")
-			next, err := sidecar.OpenStorageBackend(newOpfsFs(storageFs.instance, defaultOpfsSettings()), "network", nil, nil)
+			next, err := sidecar.OpenStorageBackend(newOpfsFs(storageFs.Instance, defaultOpfsSettings()), "network", nil, nil)
 			if err != nil {
 				t.Fatalf("%s after %s: the store does not open: %v", name, steps, err)
 			}
@@ -452,7 +452,7 @@ func TestOpfsWorkerEndsAnywhereInAWrite(t *testing.T) {
 			if err := next.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if left := control.Call("files", "store/"+storageFs.instance).Call("join", ",").String(); strings.Contains(left, ".open/") || strings.Contains(left, ".tmp/head") {
+			if left := control.Call("files", "store/"+storageFs.Instance).Call("join", ",").String(); strings.Contains(left, ".open/") || strings.Contains(left, ".tmp/head") {
 				t.Errorf("%s after %s: left behind %s", name, steps, left)
 			}
 		}
