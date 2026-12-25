@@ -1116,7 +1116,12 @@ func (self *SidecarEvs) follow() {
 		return
 	}
 	self.followOnce.Do(func() {
-		bound, _ := self.watchReplica()
+		// a first look that panics uses up the once all the same, so the following begins with no replica: it moves every
+		// listener to the one it finds, with a gap
+		var bound any
+		connect.HandleError(func() {
+			bound, _ = self.watchReplica()
+		})
 		go func() {
 			// a panic ends neither the app nor the following. Which listeners had moved by then is not known, so it starts
 			// again from the first replica: each listener moves to the one that runs by then, with a gap

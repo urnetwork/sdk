@@ -28,6 +28,8 @@ type testManagedHarness struct {
 	// what the managed agent still asks, and the answers it was sent
 	questions []*sidecar.HarnessQuestionRequest
 	answers   []*sidecar.HarnessQuestionResponse
+	// the host dropped events the view was never shown, said once
+	gap bool
 }
 
 // Bound by the paired daemon, not by launch input.
@@ -101,6 +103,9 @@ func (self *testManagedHarness) call(ctx context.Context, method string, params 
 			self.wrong = true
 			return sidecar.ErrHarnessRpcRefused
 		}
+		if p.Operation == "events" {
+			response.Gap, self.gap = self.gap, false
+		}
 	default:
 		self.wrong = true
 		return sidecar.ErrHarnessRpcRefused
@@ -167,6 +172,37 @@ func TestSidecarHarnessManagementLease(t *testing.T) {
 	defer backend.lock.Unlock()
 	if backend.wrong || backend.mutations != 1 || !slices.Equal(backend.commands, []string{"prompt", "steer", "follow_up", "abort", "prompt"}) {
 		t.Fatalf("commands=%v launched=%d fallback=%v", backend.commands, backend.mutations, backend.wrong)
+	}
+}
+
+// Where a host no longer keeps all that its agents did while the link was down, the app's header event says so, and the
+// view goes on.
+func TestSidecarHarnessManagementSaysAGap(t *testing.T) {
+	backend := &testManagedHarness{row: sidecar.HarnessManageAgent{Id: sidecar.NewId(), Run: sidecar.NewId()}, handle: sidecar.NewId().String(), gap: true}
+	view := newSidecarHarnessOver(&sidecarComputeArgs{ctx: t.Context(), remote: backend}, nil, &sidecarHarnessHost{}, nil)
+	statuses := make(chan *sidecar.HarnessEvent, 8)
+	generation := &sidecarHarnessListening{}
+	generation.batcher = sidecar.NewHarnessEventBatcher(view.settings, view.clock, func(event *sidecar.HarnessEvent) { statuses <- event })
+	view.stateLock.Lock()
+	view.listening = generation
+	view.stateLock.Unlock()
+	const target = "enclave:studio"
+	if err := errors.Join(view.Manage(target), view.Watch(target, `{"level":"status"}`)); err != nil {
+		t.Fatal(err)
+	}
+	defer view.Unmanage(target)
+	for _, want := range []bool{false, true} {
+		select {
+		case event := <-statuses:
+			state, gap := "", false
+			event.Decode("state", &state)
+			event.Decode("gap", &gap)
+			if event.Type != sidecar.HarnessEventAttachStatus || state != sidecar.HarnessAttachAttached || gap != want {
+				t.Fatalf("the app was shown %s %q with a gap %t, want attached with %t", event.Type, state, gap, want)
+			}
+		case <-t.Context().Done():
+			t.Fatal("the app was never told")
+		}
 	}
 }
 

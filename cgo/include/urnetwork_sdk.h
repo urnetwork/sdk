@@ -4223,6 +4223,7 @@ uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute
 bool urnet_sidecar_compute_answer_overrun(uint64_t self, const char* provider, const char* answer, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_buy_credits(uint64_t self, int64_t usd, const char* method, char** out_error);
+char* urnet_sidecar_compute_charge_mismatches(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_checkout(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_compute_not_now(uint64_t self, const char* action, char** out_error);
@@ -4534,6 +4535,7 @@ char* urnet_sidecar_mail_inbox_flag(uint64_t self, const char* request_json, cha
 char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
 char* urnet_sidecar_mail_inbox_report_spam(uint64_t self, const char* message_id, bool notice_seen, char** out_error);
+char* urnet_sidecar_mail_inbox_save_attachment(uint64_t self, const char* message_id, int64_t index, const char* directory, char** out_error);
 char* urnet_sidecar_mail_inbox_search(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_sends(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_inbox_set_spam_report_settings(uint64_t self, const char* request_json, char** out_error);
@@ -4842,8 +4844,10 @@ char* urnet_sidecar_team_networks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_own_roles(uint64_t self, char** out_error);
 char* urnet_sidecar_team_plan_change_role(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_own_role(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_plan_policy(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_idp(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_policy(uint64_t self, char** out_error);
 char* urnet_sidecar_team_quote_seats(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
 char* urnet_sidecar_team_remove_audit_webhook(uint64_t self, const char* request_json, char** out_error);
@@ -4854,6 +4858,7 @@ char* urnet_sidecar_team_remove_seats(uint64_t self, const char* request_json, c
 char* urnet_sidecar_team_revoke_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_revoke_oauth_client(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_save_own_role(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_save_policy(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_scim_changes(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_seats(uint64_t self, char** out_error);
 void urnet_sidecar_team_set_api(uint64_t self, uint64_t api);
@@ -10471,6 +10476,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   RescanPending: boolean
  *   TeamDeliveryPending: boolean
  *   Unreached: string
+ *   Caveats: SidecarPrivacyCaveatList | null
+ *   ExportCount: number
+ *   NeverLeft: boolean
  *   Questions: number
  *   Run: string
  *   Entries: SidecarPrivacyRowList | null
@@ -10727,6 +10735,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   import_export_millis?: number
  *   import_kept_count?: number
  *   import_unkept_count?: number
+ *   not_open?: string
  *   holder_reachable?: boolean
  *   migration_pending?: boolean
  *   migration_byte_count?: number

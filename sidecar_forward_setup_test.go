@@ -31,8 +31,10 @@ type testingSetupCore struct {
 	setUpErrs []error
 	// how many of the next setups panic, before any of setUpErrs
 	setUpPanicCount int
-	witnessPin      *bridge.AuthPin
-	fork            bool
+	// how many of the next witness reads panic
+	witnessPanicCount int
+	witnessPin        *bridge.AuthPin
+	fork              bool
 	// the zones the network's names answer under, and who is told when they move
 	nameZones          []string
 	nameZonesCallbacks connect.CallbackList[func()]
@@ -111,6 +113,10 @@ func (self *testingSetupCore) SetUpForwarding(ctx context.Context, networkId sid
 func (self *testingSetupCore) ForwardingWitness(networkId sidecar.Id) (*sidecar.ForwardingWitness, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if 0 < self.witnessPanicCount {
+		self.witnessPanicCount -= 1
+		panic(errors.New("a synthetic panic"))
+	}
 	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, SetupDue: self.due, NameZones: self.nameZones}, nil
 }
 
@@ -413,6 +419,32 @@ func TestSetupGoesAgainAfterAPanic(t *testing.T) {
 	}
 }
 
+// A witness that panics is one that did not go: the app goes on, and the component has it after a short wait, not at the
+// next interval.
+func TestWitnessGoesAgainAfterAPanic(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNotDue, witnessPin: &bridge.AuthPin{Version: 3},
+		witnessPanicCount: 2}
+	channel := &testingForwardingChannel{witnessed: make(chan struct{}, 1)}
+	local := testingCommunitySidecar(t, core, channel)
+	settings := local.forwardingState().settings
+	settings.WitnessInterval, settings.RetryInterval = time.Hour, time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.runForwardingWitness(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	select {
+	case <-channel.witnessed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the component never got the witness after two that panicked")
+	}
+}
+
 // After another signer's revocation the setup waits for the person: bridge_alarm forwarding_revoked is raised and no
 // setup runs, until ConfirmForwardingSetup records the confirmation and runs it.
 func TestForeignRevocationWaitsForConfirm(t *testing.T) {
@@ -470,7 +502,7 @@ func TestForwardingRevokedAlarmRepeatsAtDoublingWaits(t *testing.T) {
 	forwarding.now = func() time.Time { return now }
 	raisedAt := []time.Duration{}
 	for now.Before(start.Add(72 * time.Hour)) {
-		if forwarding.revokedAlarmDue() {
+		if forwarding.revokedAlarmDue(core.networkId) {
 			raisedAt = append(raisedAt, now.Sub(start))
 		}
 		now = now.Add(forwarding.settings.WitnessInterval)
@@ -490,9 +522,51 @@ func TestForwardingRevokedAlarmRepeatsAtDoublingWaits(t *testing.T) {
 	core.due = sidecar.ForwardingSetupNotDue
 	core.stateLock.Unlock()
 	local.sendForwardingWitness(t.Context())
-	if !forwarding.revokedAlarmDue() {
+	if !forwarding.revokedAlarmDue(core.networkId) {
 		t.Error("a later revocation waited out the earlier one's alarm")
 	}
+}
+
+// The alarm's waits are of one network's one revocation: an app that follows another network tells of the one there at
+// once, and so it does of a revocation that comes after the person's answer, though no witness came between the two.
+func TestForwardingRevokedAlarmWaitsForNoOtherRevocation(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupForeignRevocation}
+	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
+	local := testingSetupSidecar(t, core, channel)
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	local.forwardingState().now = func() time.Time { return now }
+	received := make(chan *SidecarEvent, 16)
+	local.AddEventListener(&testSidecarListener{events: received})
+	alarms := func(what string) {
+		t.Helper()
+		if err := local.runForwardingSetup(false); !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) {
+			t.Fatalf("%s: the setup answered %v", what, err)
+		}
+		timeout := time.After(testSidecarTimeout)
+		for {
+			select {
+			case event := <-received:
+				if event.BridgeAlarm == SidecarBridgeAlarmForwardingRevoked {
+					return
+				}
+			case <-timeout:
+				t.Fatalf("%s raised no alarm", what)
+			}
+		}
+	}
+	alarms("the first revocation")
+	core.networkId = sidecar.NewId()
+	alarms("a revocation in the network the app moved to")
+
+	confirm := newTestEvsCallback[*SidecarResult]()
+	local.ConfirmForwardingSetup(newId([16]byte(core.networkId)), confirm)
+	if result, err := confirm.await(t); err != nil || !result.Ok {
+		t.Fatalf("the confirmation answered %+v, %v", result, err)
+	}
+	core.stateLock.Lock()
+	core.due = sidecar.ForwardingSetupForeignRevocation
+	core.stateLock.Unlock()
+	alarms("a revocation after the person's answer")
 }
 
 // A hand-off the component cannot take while its process is down is kept, in memory alone, and handed at the next

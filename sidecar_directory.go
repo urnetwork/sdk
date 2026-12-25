@@ -115,6 +115,8 @@ var (
 	errSidecarDirectoryUnavailable = errors.New("the directory is unavailable: the sidecar closed or the call was cancelled")
 	// The network has no team directory now: it is personal, or its directory does not stand yet.
 	errSidecarDirectoryNone = errors.New("this network has no team directory")
+	// ur daemon is newer than this app and listed an item the app does not know: the rest of the listing stands.
+	errSidecarDirectoryNewerItem = errors.New("some items are not shown: ur on this computer is newer than this app; update the app to see them")
 	// §5.8 has no control method for the call (RECORD-M6-23): nothing was sent.
 	errSidecarDirectoryRemoteMethod = errors.New("the daemon's control mode has no method for this directory call yet: nothing was sent")
 )
@@ -360,6 +362,8 @@ type sidecarDirectoryViewPage struct {
 	items             []*sidecar.DirectoryItem
 	coverage          *sidecar.DirectoryCoverage
 	untrustedWithheld int
+	// why the page is not whole though its listing answered, for a person; empty when it is whole
+	message string
 }
 
 // One open view, as SidecarDirectory asks it: *sidecar.DirectoryView through sidecarDirectoryCoreView, the daemon's
@@ -765,7 +769,9 @@ func (self *sidecarDirectoryRemoteBackend) revokeRepo(ctx context.Context, repoI
 }
 
 // A remote-mode Sidecar's view: the daemon's copy, which the daemon syncs at each view (§16.11), so nothing is fetched
-// or metered here and every listing is whole. The daemon's listing takes no private markers.
+// or metered here and every listing is whole, but for an item this sdk cannot read. The two update apart from each
+// other, so a daemon may be the newer: a field this sdk does not know is passed over, and an item of a kind it does not
+// know leaves the page partial, saying so, beside every other item. The daemon's listing takes no private markers.
 type sidecarDirectoryRemoteView struct {
 	backend *sidecarDirectoryRemoteBackend
 }
@@ -804,12 +810,11 @@ func (self *sidecarDirectoryRemoteView) list(ctx context.Context, filter *sideca
 			continue
 		}
 		kind, ok := sidecarDirectoryKindOf(replyItem.Kind)
-		if !ok || kind == 0 {
-			return nil, fmt.Errorf("the daemon listed an item of kind %q", replyItem.Kind)
-		}
 		announcement := &protocol.Announcement{}
-		if err := protojson.Unmarshal(replyItem.Announcement, announcement); err != nil {
-			return nil, errors.New("the daemon listed an item this sdk cannot read")
+		if !ok || kind == 0 || (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(replyItem.Announcement, announcement) != nil {
+			page.coverage.Complete = false
+			page.message = errSidecarDirectoryNewerItem.Error()
+			continue
 		}
 		key := sidecar.DirectoryItemKey{Kind: kind, AnnouncementId: replyItem.AnnouncementId}
 		if kind != sidecar.DirectoryAnnouncementKindRepo {
@@ -1420,6 +1425,9 @@ func (self *SidecarDirectory) page(ctx context.Context, view *sidecarDirectoryOp
 		page.Coverage.Complete = false
 	}
 	page.UntrustedWithheld = int32(viewPage.untrustedWithheld)
+	if page.Message == "" {
+		page.Message = viewPage.message
+	}
 	for _, item := range viewPage.items {
 		announcement, err := sidecarAnnouncementOf(item)
 		if err != nil {

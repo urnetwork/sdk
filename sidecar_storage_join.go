@@ -85,7 +85,7 @@ func (self *sidecarStorageRemoteBackend) judgeStoreJoin(ctx context.Context, hol
 
 // Runs call on the backend's joins and answers its report as the result's Value.
 func (self *SidecarStorage) runStoreJoin(callback SidecarResultCallback, call func(ctx context.Context, joins sidecarStorageJoins) (*sidecar.StoreJoinReport, error)) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		joins, ok := self.backend.(sidecarStorageJoins)
 		if !ok {
 			self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: "this app joins no store"})

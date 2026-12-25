@@ -158,7 +158,7 @@ func (self *SidecarHarness) lookRemote(params *sidecarControlHarnessEventsParams
 	defer cancel()
 	channel, err := dialer.dialOwn(ctx)
 	if err != nil {
-		return errors.Join(errSidecarRemoteOffline, err)
+		return sidecarSessionEndedErr(remote, err)
 	}
 	defer channel.close()
 	err = channel.call(ctx, sidecarControlMethodHarnessEvents, params, true, reply)
@@ -166,7 +166,7 @@ func (self *SidecarHarness) lookRemote(params *sidecarControlHarnessEventsParams
 	if err == nil || errors.As(err, &refusal) {
 		return err
 	}
-	return errors.Join(errSidecarRemoteOffline, err)
+	return sidecarSessionEndedErr(remote, err)
 }
 
 // Submit the person's choices to their exact agent, run and question.

@@ -150,10 +150,13 @@ type sidecarForwarding struct {
 	communityUndone bool
 	// what was logged last of pages that did not go whole, so a cause is said once, "" after a whole run
 	communityCause string
-	// while another signer's revocation waits for the person: when its alarm goes again, and the wait before that; zero
-	// for none raised
-	revokedAlarmAt   time.Time
-	revokedAlarmWait time.Duration
+	// a wait for the daemon's changes is under way (sidecar_remote_forward_changes.go)
+	communityFollowed bool
+	// while another signer's revocation waits for the person: the network it is of, when its alarm goes again, and the
+	// wait before that; zero for none raised
+	revokedAlarmNetworkId sidecar.Id
+	revokedAlarmAt        time.Time
+	revokedAlarmWait      time.Duration
 	// the clock the alarm's waits are read on; time.Now, or a test's
 	now func() time.Time
 	// wakes the witness loop at once: a head_alarm the core raised, or a move the core tells of
@@ -184,8 +187,9 @@ type sidecarForwardingWitnessWake struct {
 	wake chan struct{}
 
 	stateLock sync.Mutex
-	// the devices the island was paired with at the last storage event
-	pairedCount int32
+	// the devices the island was paired with at the last storage event, and whether a pairing waited then
+	pairedCount    int32
+	pairingPending bool
 }
 
 func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEvent) {
@@ -198,18 +202,17 @@ func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEve
 	}
 }
 
-// Whether event says that the number of devices the island is paired with is another than at the last one.
+// Whether event says that the island is paired with other devices than at the last one: their number is another, or a
+// pairing that waited then waits no more, which may have put a new device in the place of one that left.
 func (self *sidecarForwardingWitnessWake) pairedMoved(event *SidecarEvent) bool {
 	if event.Kind != string(sidecar.SidecarEventStorage) || event.Storage == nil {
 		return false
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.pairedCount == event.Storage.PairedCount {
-		return false
-	}
-	self.pairedCount = event.Storage.PairedCount
-	return true
+	moved := self.pairedCount != event.Storage.PairedCount || self.pairingPending && !event.Storage.PairingPending
+	self.pairedCount, self.pairingPending = event.Storage.PairedCount, event.Storage.PairingPending
+	return moved
 }
 
 // Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
@@ -399,7 +402,7 @@ func (self *Sidecar) runForwardingSetup(confirmed bool) error {
 	}
 	switch {
 	case reason == sidecar.ForwardingSetupForeignRevocation && !confirmed:
-		self.raiseForwardingRevoked()
+		self.raiseForwardingRevoked(networkId)
 		return sidecar.ErrForwardingSetupNeedsConfirm
 	case reason == sidecar.ForwardingSetupNotDue && !confirmed && !forwardingDeviceNeedsHandOff(device, networkId):
 		return nil
@@ -411,7 +414,7 @@ func (self *Sidecar) runForwardingSetup(confirmed bool) error {
 	handOff, err := core.SetUpForwarding(ctx, networkId, keys)
 	if err != nil {
 		if errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) {
-			self.raiseForwardingRevoked()
+			self.raiseForwardingRevoked(networkId)
 		}
 		return err
 	}
@@ -437,7 +440,7 @@ func (self *Sidecar) runRemoteForwardingSetup(ctx context.Context, device device
 	}
 	switch {
 	case witness.SetupDue == string(sidecar.ForwardingSetupForeignRevocation) && !confirmed:
-		self.raiseForwardingRevoked()
+		self.raiseForwardingRevoked(networkId)
 		return sidecar.ErrForwardingSetupNeedsConfirm
 	case witness.SetupDue == "" && !confirmed && !forwardingDeviceNeedsHandOff(device, networkId):
 		return nil
@@ -477,12 +480,16 @@ func forwardingDeviceNeedsHandOff(device deviceForwardingChannel, networkId side
 	return false
 }
 
-// Whether the alarm of a revocation that waits for the person goes now: at the first run that finds it, then after each
-// wait of RevokedAlarmInterval doubling up to RevokedAlarmMaxInterval, since every witness finds it again.
-func (self *sidecarForwarding) revokedAlarmDue() bool {
+// Whether the alarm of a revocation in networkId that waits for the person goes now: at the first run that finds it, then
+// after each wait of RevokedAlarmInterval doubling up to RevokedAlarmMaxInterval, since every witness finds it again. The
+// waits are one network's: an app that follows another one now has told its person nothing of the revocation there.
+func (self *sidecarForwarding) revokedAlarmDue(networkId sidecar.Id) bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	now := self.now()
+	if self.revokedAlarmNetworkId != networkId {
+		self.revokedAlarmNetworkId, self.revokedAlarmWait = networkId, 0
+	}
 	if self.revokedAlarmWait != 0 && now.Before(self.revokedAlarmAt) {
 		return false
 	}
@@ -491,16 +498,17 @@ func (self *sidecarForwarding) revokedAlarmDue() bool {
 	return true
 }
 
-// Notes that no revocation waits for the person, so the next one's alarm goes at once.
+// Notes that no revocation waits for the person, or that they answered the one that did, so the next one's alarm goes at
+// once.
 func (self *sidecarForwarding) clearRevokedAlarm() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.revokedAlarmAt, self.revokedAlarmWait = time.Time{}, 0
+	self.revokedAlarmNetworkId, self.revokedAlarmAt, self.revokedAlarmWait = sidecar.Id{}, time.Time{}, 0
 }
 
-// Offers ConfirmForwardingSetup: bridge_alarm forwarding_revoked, when it is due (revokedAlarmDue).
-func (self *Sidecar) raiseForwardingRevoked() {
-	if !self.forwardingState().revokedAlarmDue() {
+// Offers ConfirmForwardingSetup for networkId: bridge_alarm forwarding_revoked, when it is due (revokedAlarmDue).
+func (self *Sidecar) raiseForwardingRevoked(networkId sidecar.Id) {
+	if !self.forwardingState().revokedAlarmDue(networkId) {
 		return
 	}
 	self.events.offerOwn(sidecar.SidecarEvent{
@@ -557,10 +565,14 @@ func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 	}
 	retry := time.Duration(0)
 	for {
-		self.sendForwardingWitness(ctx)
+		// a panic is a witness that did not go: the app goes on, and the witness goes again after a wait
+		err := trace(func() { self.sendForwardingWitness(ctx) })
+		if err != nil && ctx.Err() == nil {
+			connect.DefaultLogger().Warningf("[bridge]the VPN component was not sent the network's state: %v", err)
+		}
 		for waiting := true; waiting; {
 			wait := forwarding.settings.WitnessInterval
-			if forwarding.undone() {
+			if err != nil || forwarding.undone() {
 				retry = min(max(2*retry, forwarding.settings.RetryInterval), wait)
 				wait = retry
 			}
@@ -701,6 +713,9 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	})
 	// a part not handed waits for the next run (result.Incomplete), the component keeping its last state meanwhile
 	keep(err)
+	if core == nil && result != nil && result.Standing != nil && result.Standing.Community {
+		self.followForwardingCommunity(ctx)
+	}
 	return result
 }
 
@@ -736,8 +751,15 @@ func (self *Sidecar) confirmForwardingSetup(networkId *Id) error {
 		if err := core.ConfirmForwardingSetup(followed); err != nil {
 			return err
 		}
+		// a revocation that the setup finds from here on is another one, which no witness may have come between to tell
+		self.forwardingState().clearRevokedAlarm()
 	}
-	return self.runForwardingSetup(true)
+	err = self.runForwardingSetup(true)
+	if core == nil && err == nil {
+		// a daemon records the confirmation with the setup it runs
+		self.forwardingState().clearRevokedAlarm()
+	}
+	return err
 }
 
 // Ends the witness loop: the Sidecar closed.
