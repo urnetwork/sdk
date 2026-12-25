@@ -272,7 +272,10 @@ type SidecarBotRunSnapshot struct {
 	Session *SidecarBotRunSession `json:"session"`
 	// nil while it is not known
 	Model *SidecarBotRunModel `json:"model"`
-	Next  *SidecarBotRunNext  `json:"next"`
+	// for a person who has no model, and no session yet: shown where the composer
+	// would name its model, with the ways to one. Nil for everybody else
+	NoModel *SidecarNoModel    `json:"no_model"`
+	Next    *SidecarBotRunNext `json:"next"`
 
 	// the member's agents that are there, and whether one waits for the person
 	HasAgentCount bool  `json:"has_agent_count"`
@@ -356,6 +359,8 @@ type sidecarBotRunModels struct {
 	teamFloor  bool
 	teeOnly    bool
 	unreadable bool
+	// nil for a person who has a model
+	noModel *SidecarNoModel
 }
 
 func (self *sidecarBotRunModels) entry(name string) *sidecarBotRunModelEntry {
@@ -644,6 +649,7 @@ func (self *SidecarBotRunViewController) GetSnapshot() *SidecarBotRunSnapshot {
 		Read:               state.read.snapshot(),
 		Session:            state.shownSession(self.settings),
 		Model:              state.shownModel(),
+		NoModel:            state.shownNoModel(),
 		Next:               &next,
 		HasBalance:         state.balance != nil,
 		Draft:              self.heldDraft(),
@@ -793,6 +799,14 @@ func (self *sidecarBotRunState) shownModel() *SidecarBotRunModel {
 		shown.LocalModel = self.models.localOffer()
 	}
 	return shown
+}
+
+// A session keeps its own model, and says itself why it can't run on it.
+func (self *sidecarBotRunState) shownNoModel() *SidecarNoModel {
+	if self.session != nil || self.models == nil {
+		return nil
+	}
+	return self.models.noModel
 }
 
 func (self *sidecarBotRunState) shownCompact() *SidecarBotRunCompact {
