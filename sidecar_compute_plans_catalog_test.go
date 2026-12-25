@@ -26,11 +26,11 @@ func testComputeCatalog() *sidecarComputeCatalog {
 		networkId: testComputeNetworkId, networkPlan: "team", salesOpen: true, mayBuy: true,
 		plans: []sidecarComputePlan{
 			{plan: "community", name: "Community"},
-			{plan: "network_pro", name: "Pro", monthNanoUsd: 5_000_000_000},
+			{plan: "network_pro", name: "Pro", monthNanoUsd: 5_000_000_000, storageByteCount: 10_000_000_000},
 			testComputeTier("mini", "Compute Mini", 14_990_000_000, 5),
 			testComputeTier("pro", "Compute Pro", 29_990_000_000, 15),
 			testComputeTier("ultra", "Compute Ultra", 99_990_000_000, 70),
-			{plan: "team", name: "Team", monthNanoUsd: 10_000_000_000},
+			{plan: "team", name: "Team", monthNanoUsd: 10_000_000_000, storageByteCount: 10_000_000_000},
 		},
 		credits: &sidecarComputeCreditPrices{
 			stepNanoUsd: 5_000_000_000, cardMinNanoUsd: 5_000_000_000, cardMaxNanoUsd: 500_000_000_000,

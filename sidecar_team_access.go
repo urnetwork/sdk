@@ -382,6 +382,10 @@ type sidecarTeamAccessProposal struct {
 	// it makes or removes an Owner, and no Owner has signed, this device's signature
 	// counted
 	needsOwner bool
+	// of a recovery: who can stop it, as SidecarApprovalItem.StopBy, and whether no
+	// other signature is needed
+	stopBy string
+	alone  bool
 	// a later set of the admins waits
 	superseded bool
 	// every admin would have to sign from then on

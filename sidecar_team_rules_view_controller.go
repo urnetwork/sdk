@@ -83,7 +83,7 @@ const (
 )
 
 // Why the person can't sign a waiting change (SidecarTeamAccessChange.ReasonId),
-// beside SidecarViewNotBuilt.
+// beside SidecarViewNotBuilt and SidecarViewUpdateRequired.
 const (
 	// they did, on this device
 	SidecarTeamChangeSigned = "signed"
@@ -208,8 +208,14 @@ type SidecarTeamAccessChange struct {
 	NeededCount int64                         `json:"needed_count"`
 	// when it ends by itself
 	EndsMillis int64 `json:"ends_millis"`
-	// signed with a recovery key, so it waits for its time however many sign
+	// signed with a recovery key, so it waits for its time however many sign. False for
+	// an Owner's that a later one of theirs overtook: an admin can't stop it, and it
+	// doesn't take effect by itself
 	RecoveryWait bool `json:"recovery_wait"`
+	// with RecoveryWait: an Owner's recovery, which takes no other signature, and which
+	// only an Owner or another device of that person can stop. False: an Owner or an
+	// admin can
+	RecoveryOwner bool `json:"recovery_owner"`
 	// why the person can't sign it here, "" where they can
 	ReasonId string `json:"reason_id"`
 	// the person's signature is the last one it takes
@@ -388,7 +394,7 @@ func sidecarTeamRulesEditReason(facts *sidecarTeamFacts, book *sidecarTeamAccess
 		return SidecarTeamRulesNoPolicy
 	case len(book.sidecarTeamAccess.rules) != 0 && book.sidecarTeamAccess.rules[0].text == "":
 		// an older daemon doesn't say how the policy writes them
-		return SidecarViewNotBuilt
+		return SidecarViewUpdateRequired
 	}
 	return ""
 }
@@ -543,10 +549,17 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 	if book := state.book; book != nil {
 		query := sidecarTeamAccessQuery(state.query)
 		var reach map[*sidecarTeamAccessRule]bool
+		// how a rule of the draft names the role's holders
+		names := []string{state.roleKey}
 		if role := book.roles[state.roleKey]; role != nil {
 			reach = map[*sidecarTeamAccessRule]bool{}
 			for _, i := range role.reach {
 				reach[book.sidecarTeamAccess.rules[i]] = true
+			}
+			for _, own := range book.ownRoles {
+				if sidecarTeamOwnRoleKey(own.id) == state.roleKey {
+					names = append(names, own.group, own.tag)
+				}
 			}
 		} else {
 			// the policy has the role no more, so its rules are none to choose by
@@ -565,7 +578,7 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 			}
 		}
 		for _, entry := range state.laid.entries {
-			if reach != nil && !(entry.rule != nil && reach[entry.rule]) && !slices.Contains(entry.now().from, state.roleKey) {
+			if reach != nil && !(entry.rule != nil && reach[entry.rule]) && !slices.ContainsFunc(entry.now().from, func(from string) bool { return slices.Contains(names, from) }) {
 				continue
 			}
 			if !whole {
@@ -615,10 +628,16 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 // A waiting change as the page shows it, for a person whose role signs such changes,
 // or for one whose role doesn't.
 func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, signs bool) *SidecarTeamAccessChange {
+	owners := proposal.window && proposal.stopBy == "owner"
+	overtaken := owners && !proposal.alone
 	change := &SidecarTeamAccessChange{
 		Key: proposal.id, ChangeId: proposal.change, RoleId: proposal.role, Tags: sidecarTeamAccessTexts(proposal.tags), Compromised: proposal.compromised,
 		Roles: &SidecarTeamAccessRoleChangeList{}, Signers: &SidecarTeamAccessSubjectList{}, SignedCount: proposal.counted, NeededCount: proposal.needed,
-		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window, ReasonId: proposal.notSignable(signs), Completes: proposal.completes, NeedsOwner: proposal.needsOwner,
+		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window && !overtaken, RecoveryOwner: owners && proposal.alone, ReasonId: proposal.notSignable(signs), Completes: proposal.completes && !overtaken, NeedsOwner: proposal.needsOwner,
+	}
+	if change.RecoveryOwner {
+		// the code alone is enough
+		change.NeededCount = change.SignedCount
 	}
 	if proposal.memberId != "" || proposal.deviceId != "" {
 		change.Subject = self.signedFor(proposal.memberId, proposal.deviceId)

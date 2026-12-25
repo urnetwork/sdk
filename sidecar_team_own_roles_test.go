@@ -126,6 +126,23 @@ func TestSidecarTeamOwnRolesAreListedFirst(t *testing.T) {
 	})
 }
 
+// A new role that was asked for before the policy was read, on a page that the person
+// left again, begins nowhere.
+func TestSidecarTeamNewRoleIsDroppedWithItsPage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamOwnRolesSource()
+		view := newSidecarTeamRoleEditViewController(ownerCtx, source, source, &testTeamRightsWriter{}, &testTeamMember{}, &source.drafts)
+		view.NewRole()
+		view.LeaveRole()
+		sidecarViewSettle()
+		view.Start()
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Read.State != SidecarReadContent || snapshot.Role != nil || snapshot.Draft.EditCount != 0 {
+			t.Errorf("after the page was left: %+v, the draft %+v", snapshot.Role, snapshot.Draft)
+		}
+	})
+}
+
 // A new role with its people is one change with the rules': it is sent with the id that
 // was drawn for it, a group and a tag of its own, and its people in that group.
 func TestSidecarTeamNewRoleIsPartOfTheDraft(t *testing.T) {

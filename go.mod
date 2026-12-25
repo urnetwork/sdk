@@ -19,6 +19,7 @@ require (
 	github.com/urnetwork/proxy v0.0.0
 	github.com/urnetwork/quic-go v0.0.0
 	github.com/urnetwork/sidecar v0.0.0
+	github.com/urnetwork/sidecar/smtpproof v0.0.0
 	golang.org/x/crypto v0.60.0
 	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
@@ -168,6 +169,8 @@ tool golang.org/x/mobile/cmd/gobind
 replace github.com/urnetwork/operator-core => ../operator-core
 
 replace github.com/urnetwork/sidecar => ../sidecar
+
+replace github.com/urnetwork/sidecar/smtpproof => ../sidecar/smtpproof
 
 // sidecar's go-smtp fork and mox subset, which a dependency's replaces cannot carry here
 // (sidecar/third_party/*/URNETWORK.md).

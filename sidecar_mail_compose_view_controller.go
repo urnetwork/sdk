@@ -55,7 +55,9 @@ const (
 	SidecarMailSendLineTooLarge = "too_large"
 	// it depends on the mail server the domain has
 	SidecarMailSendLineMaybeLarge = "maybe_large"
-	// it takes about the time given
+	// the domain takes no mail in pieces, so this device uploads about Size for it
+	SidecarMailSendLineUpload = "upload"
+	// another device sends it, and that takes about the time given
 	SidecarMailSendLineSlow = "slow"
 )
 
@@ -108,7 +110,8 @@ type SidecarMailSendLine struct {
 	Kind string `json:"kind"`
 	// nil for slow
 	Size *SidecarMailSize `json:"size"`
-	Cap  *SidecarMailSize `json:"cap"`
+	// nil for slow and upload
+	Cap *SidecarMailSize `json:"cap"`
 	// slow: about this long, minutes in tens beside hours
 	DelayHourCount   int64 `json:"delay_hour_count"`
 	DelayMinuteCount int64 `json:"delay_minute_count"`
@@ -140,7 +143,8 @@ type SidecarMailSentDomain struct {
 	Recipients *StringList `json:"recipients"`
 	// a SidecarMailOutcome* value
 	Outcome string `json:"outcome"`
-	// too_large: nil where they are not known
+	// too_large: the message and the most the domain takes, nil where they are not
+	// known. queued_here: about what this app uploads to send it, in Size alone
 	Size *SidecarMailSize `json:"size"`
 	Cap  *SidecarMailSize `json:"cap"`
 	// deferred: when it is tried again, 0 for not known
@@ -310,6 +314,8 @@ type sidecarDeskSendCheck struct {
 	// a sidecarDeskPrediction* value
 	prediction string
 	delay      time.Duration
+	// about what this device uploads to send it, in whole MB, 0 for not known
+	uploadByteCount int64
 }
 
 // CheckSend's predictions, by the core's own words (sidecar_mail_send.go).
@@ -1174,6 +1180,11 @@ func sidecarMailSendLinesOf(checks []*sidecarDeskSendCheck, recipients []string)
 			line.Kind = SidecarMailSendLineTooLarge
 		case check.prediction == sidecarDeskPredictionUnknown && over:
 			line.Kind = SidecarMailSendLineMaybeLarge
+		case check.prediction == sidecarDeskPredictionOk && check.data && 0 < check.uploadByteCount:
+			line.Kind = SidecarMailSendLineUpload
+			line.Size = sidecarMailUploadOf(check.uploadByteCount)
+			lines.Add(line)
+			continue
 		case check.prediction == sidecarDeskPredictionOk && check.data && 0 < check.delay:
 			line.Kind = SidecarMailSendLineSlow
 			line.DelayHourCount, line.DelayMinuteCount = sidecarMailDelayOf(check.delay)
@@ -1364,6 +1375,9 @@ func (self *sidecarMailSend) sentOf(sender string) *SidecarMailSent {
 		if outcome.outcome == SidecarMailOutcomeTooLarge && 0 < outcome.capByteCount && outcome.capByteCount < outcome.byteCount {
 			domain.Size = sidecarMailSizeOf(outcome.byteCount, true)
 			domain.Cap = sidecarMailSizeOf(outcome.capByteCount, false)
+		}
+		if domain.Outcome == SidecarMailOutcomeQueuedHere && 0 < outcome.uploadByteCount {
+			domain.Size = sidecarMailUploadOf(outcome.uploadByteCount)
 		}
 		sent.Domains.Add(domain)
 		sent.KeepOpen = sent.KeepOpen || sender == sidecarMailSenderHere && outcome.waits()

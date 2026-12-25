@@ -406,6 +406,10 @@ const (
 const (
 	// A device that waits to join the network, which is no request of the record (ApprovalAdmissionMeaning).
 	SidecarApprovalNoteDoesAdmitDevice = "does_admit_device"
+	// A recovery that somebody started: an Owner's, whose code lets one device in by itself, and anybody else's, which
+	// takes the other signatures too. Each says who can stop it (sidecar.ApprovalRecoveryMeaning).
+	SidecarApprovalNoteDoesRecoverOwner  = "does_recover_owner"
+	SidecarApprovalNoteDoesRecoverSigned = "does_recover_signed"
 	// The program's schedule asks, whatever the act is.
 	SidecarApprovalNoteDoesScheduled = "does_scheduled"
 	// Mail: it is sent, an address is made, a list is left, and mail goes to a server that can't prove who it is.

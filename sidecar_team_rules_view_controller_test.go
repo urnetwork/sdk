@@ -78,7 +78,7 @@ func TestSidecarTeamRulesList(t *testing.T) {
 		}
 
 		for role, reason := range map[string]string{
-			SidecarTeamRoleOwner: SidecarViewNotBuilt, SidecarTeamRoleNetworkAdmin: SidecarViewNotBuilt, SidecarTeamRoleItAdmin: SidecarTeamNotRole,
+			SidecarTeamRoleOwner: SidecarViewUpdateRequired, SidecarTeamRoleNetworkAdmin: SidecarViewUpdateRequired, SidecarTeamRoleItAdmin: SidecarTeamNotRole,
 		} {
 			source.move(func(facts *sidecarTeamFacts) { facts.standing.role = role }, false)
 			sidecarViewSettle()
@@ -181,6 +181,7 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 		roles.id, roles.change, roles.memberId = "proposal-5", SidecarTeamChangeRoles, ""
 		roles.roles = []*sidecarTeamAccessRoleChange{{memberId: "member-ben", before: SidecarTeamRoleMember, after: SidecarTeamRoleAdmin}}
 		roles.neededBefore, roles.neededAfter, roles.window, roles.needsOwner = 2, 3, true, true
+		roles.stopBy, older.window, older.stopBy, older.alone = "admin", true, "owner", true
 		source.policy.oneOwner = true
 		source.policy.proposals = append(source.policy.proposals, &signed, &notCounted, &unshown, &roles, &older)
 		view := openTestTeamRulesView(t, ownerCtx, source)
@@ -188,10 +189,27 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 		if snapshot.NeededCount != 2 || snapshot.AdminCount != 3 || snapshot.Waiting.Len() != 6 || !snapshot.OneOwner {
 			t.Fatalf("%d of %d, %d wait", snapshot.NeededCount, snapshot.AdminCount, snapshot.Waiting.Len())
 		}
-		for i, reason := range []string{"", SidecarTeamChangeSigned, SidecarTeamChangeNotCounted, SidecarTeamChangeNotShown, "", SidecarViewNotBuilt} {
+		for i, reason := range []string{"", SidecarTeamChangeSigned, SidecarTeamChangeNotCounted, SidecarTeamChangeNotShown, "", SidecarViewUpdateRequired} {
 			if change := snapshot.Waiting.Get(i); change.ReasonId != reason {
 				t.Errorf("%s: %q, want %q", change.Key, change.ReasonId, reason)
 			}
+		}
+		// an Owner's recovery is stopped by an Owner or that person, and takes no other signature
+		for i, owners := range []bool{false, false, false, false, false, true} {
+			change := snapshot.Waiting.Get(i)
+			if change.RecoveryOwner != owners {
+				t.Errorf("%s: an Owner's recovery %t, want %t", change.Key, change.RecoveryOwner, owners)
+			}
+			if owners && change.NeededCount != change.SignedCount {
+				t.Errorf("%s: %d of %d have signed", change.Key, change.SignedCount, change.NeededCount)
+			}
+		}
+		// one of theirs that a later one overtook: neither an admin's to stop nor in effect
+		// by itself, so the page says neither
+		overtaken := *source.policy.proposals[0]
+		overtaken.window, overtaken.stopBy, overtaken.completes = true, "owner", true
+		if change := newSidecarTeamAccessBook(source.policy, nil).change(&overtaken, true); change.RecoveryWait || change.RecoveryOwner || change.Completes || change.NeededCount != 2 {
+			t.Errorf("an overtaken recovery is %+v", change)
 		}
 		removal := snapshot.Waiting.Get(0)
 		if signer := removal.Signers.Get(0); removal.Subject.Email != "ben@fleet.example" || !signer.Me || signer.DeviceName != "Ana's laptop" || removal.SignedCount != 1 || removal.NeededCount != 2 {

@@ -258,7 +258,11 @@ func (self *sidecarMailOwnerSource) readBook(ctx context.Context) (*sidecarDeskB
 				return nil, sidecarMailReadErrorOfCode(part.Code, part.err)
 			}
 		}
-		return sidecarDeskBookOf(state), nil
+		book := sidecarDeskBookOf(state)
+		if !book.misses(sidecarDeskPartVault) {
+			book.trash = self.readTrash(ctx, mail)
+		}
+		return book, nil
 	})
 }
 

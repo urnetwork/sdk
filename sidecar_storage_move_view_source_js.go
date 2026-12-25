@@ -38,6 +38,26 @@ func (self sidecarStorageMoveNoSource) resume(ctx context.Context, migration *Si
 	return nil, errSidecarViewUnavailable
 }
 
+func (self sidecarStorageMoveNoSource) look(ctx context.Context) (*SidecarMigration, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarStorageMoveNoSource) useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarStorageMoveNoSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarStorageMoveNoSource) answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarStorageMoveNoSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
 // What a page's sources of moving and pairing a store have in common.
 type sidecarStorageNoSource struct{}
 

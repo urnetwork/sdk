@@ -39,7 +39,12 @@ func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarC
 	if err != nil {
 		return nil, sidecarComputePlansReadError(err)
 	}
-	return sidecarComputeCatalogOf(plans)
+	catalog, err := sidecarComputeCatalogOf(plans)
+	if err != nil {
+		return nil, err
+	}
+	catalog.tierIds = self.modelTierIds(ctx)
+	return catalog, nil
 }
 
 func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalog, error) {
@@ -57,7 +62,7 @@ func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalo
 		if plan != nil {
 			catalog.plans = append(catalog.plans, sidecarComputePlan{
 				plan: plan.Plan, tier: plan.Tier, name: plan.Name, monthNanoUsd: plan.MonthNanoUsd, computeCredits: plan.ComputeCredits,
-				appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
+				storageByteCount: max(0, plan.StorageByteCount), appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
 			})
 		}
 	}

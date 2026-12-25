@@ -363,10 +363,17 @@ func (self *SidecarTeamGroupViewController) UndoPerson(key string) {
 }
 
 // Forgets what the person changed in the policy and has not saved, here and on the
-// rules' page.
+// rules' page. Also where nobody changes this group itself.
 func (self *SidecarTeamGroupViewController) DiscardDraft() {
-	self.edit(func(state *sidecarTeamGroupState, group *sidecarTeamAccessRole, groupKey string) {
-		self.changes.redraft(state, nil)
+	self.do(func() {
+		if self.changes.saving() {
+			return
+		}
+		sidecarViewSet(self.sidecarView, func(state *sidecarTeamGroupState) {
+			state.problem = nil
+			self.changes.redraft(state, nil)
+			self.show(state)
+		})
 	})
 }
 
