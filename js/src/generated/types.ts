@@ -1617,6 +1617,8 @@ export interface SidecarBurnerHomeSnapshot {
   receiver: SidecarMailReceiver | null;
   indexer: string;
   indexer_ask: string;
+  turned_off: boolean;
+  starts_at_millis: number;
   storage_full: boolean;
   rules: SidecarMailRules | null;
   create: SidecarAddressForm | null;
@@ -2502,11 +2504,15 @@ export interface SidecarMailRecordsSnapshot {
   read: SidecarReadState | null;
   mail_state: string;
   can_turn_on: boolean;
+  turned_off: boolean;
+  can_turn_off: boolean;
+  own_domains: string[] | null;
   unfinished: SidecarMailUnfinished | null;
   here_state: string;
   can_turn_off_here: boolean;
   can_turn_on_here: boolean;
   others: string;
+  starts_at_millis: number;
   indexer: string;
   receiver: SidecarMailReceiver | null;
   checking: boolean;

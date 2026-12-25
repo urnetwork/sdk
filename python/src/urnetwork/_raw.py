@@ -6499,6 +6499,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_records_view_controller_stop_managing.restype = None
     lib.urnet_sidecar_mail_records_view_controller_turn_off_here.argtypes = [c_uint64]
     lib.urnet_sidecar_mail_records_view_controller_turn_off_here.restype = None
+    lib.urnet_sidecar_mail_records_view_controller_turn_off_mail.argtypes = [c_uint64]
+    lib.urnet_sidecar_mail_records_view_controller_turn_off_mail.restype = None
     lib.urnet_sidecar_mail_records_view_controller_turn_on_here.argtypes = [c_uint64]
     lib.urnet_sidecar_mail_records_view_controller_turn_on_here.restype = None
     lib.urnet_sidecar_mail_records_view_controller_turn_on_mail.argtypes = [c_uint64]

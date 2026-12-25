@@ -17,11 +17,14 @@ import (
 
 // See sidecarBridgeSource.
 type sidecarBridgePageSource struct {
+	*sidecarBridgeHoldReads
 	owner *Sidecar
 }
 
 func newSidecarBridgeViewSource(owner *Sidecar, api *Api) *sidecarBridgePageSource {
-	return &sidecarBridgePageSource{owner: owner}
+	self := &sidecarBridgePageSource{owner: owner}
+	self.sidecarBridgeHoldReads = newSidecarBridgeHoldReads(owner, api, self.deviceId, false)
+	return self
 }
 
 // The core's lists, judged for this viewer with no host bound. That lasts until the
@@ -148,5 +151,30 @@ func (self *sidecarBridgePageSource) labelPort(ctx context.Context, proto string
 }
 
 func (self *sidecarBridgePageSource) confirmDevice(ctx context.Context) error {
+	return errSidecarViewNotBuilt()
+}
+
+// The page makes no enclave and stops none, so nothing of these is ever called.
+func (self *sidecarBridgePageSource) makesEnclaves(ctx context.Context) (bool, error) {
+	return false, nil
+}
+
+func (self *sidecarBridgePageSource) enclaveOffer(ctx context.Context) (*sidecarBridgeOffer, error) {
+	return nil, errSidecarViewNotBuilt()
+}
+
+func (self *sidecarBridgePageSource) makeEnclave(ctx context.Context, offer *sidecarBridgeOffer, filed func(enclaveId string)) (*sidecarBridgeMade, error) {
+	return nil, errSidecarViewNotBuilt()
+}
+
+func (self *sidecarBridgePageSource) waitEnclave(ctx context.Context, enclaveId string) (*sidecarBridgeMade, error) {
+	return nil, errSidecarViewNotBuilt()
+}
+
+func (self *sidecarBridgePageSource) takeBackEnclave(ctx context.Context, enclaveId string) error {
+	return errSidecarViewNotBuilt()
+}
+
+func (self *sidecarBridgePageSource) stopEnclave(ctx context.Context, enclaveId string, incarnation int64) error {
 	return errSidecarViewNotBuilt()
 }
