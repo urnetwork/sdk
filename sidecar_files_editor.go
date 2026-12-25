@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The app's editor talks to its own network. Selection and platform
 // pickers are UI acts and never originate in an agent's messages.
@@ -75,32 +75,6 @@ func (self *SidecarFiles) notify(id, state string) {
 			listener.OnFileEvent(string(data))
 		}
 	}
-}
-
-// Dispatch after a UI action through the same confirmed control channel
-// as other person-only operations.
-func (self *SidecarFiles) call(method string, args *sidecar.FileEditorCall) (*sidecar.FileEditorAnswer, error) {
-	owner := self.owner
-	local, remote := owner.backends()
-	if owner.ctx.Err() != nil || local == nil && remote == nil {
-		return nil, errors.New("file editor unavailable")
-	}
-	var answer *sidecar.FileEditorAnswer
-	var err error
-	if local != nil {
-		answer, err = local.FileEditorCall(owner.ctx, method, args)
-	} else {
-		args.Network = (&sidecarSearchRemoteBackend{remote: remote}).network()
-		answer = &sidecar.FileEditorAnswer{}
-		err = remote.call(owner.ctx, method, args, true, answer)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if owner.ctx.Err() != nil || answer == nil {
-		return nil, errors.New("file editor closed")
-	}
-	return answer, nil
 }
 
 // Only a path or words may select a card. A draft is reopened by Open.

@@ -127,6 +127,18 @@ type sidecarMailStatus struct {
 	Prompt string `json:"prompt,omitempty"`
 	// What the network's rules want before the person can have an address, nil for nothing (sidecar_mail_rules.go).
 	Rules *sidecar.MailRulesStatus `json:"-"`
+	// Where the trash of the device whose mail this is isn't emptied as promised, nil where it is.
+	Trash *sidecarMailTrashStatus `json:"trash,omitempty"`
+}
+
+// mail.status's part of the trash (sidecar.MailTrashStatus), as ur's daemon answers it too.
+type sidecarMailTrashStatus struct {
+	// A SidecarMailTrash* value, "" where every message due is erased but those of UnerasedCount.
+	Left string `json:"left,omitempty"`
+	// Since when, 0 where Left is "".
+	SinceTimeMillis int64 `json:"since_time_ms,omitempty"`
+	// The deleted messages that could not be erased whole.
+	UnerasedCount int `json:"unerased_count,omitempty"`
 }
 
 // What the inbox and MarkSeen ask of SidecarMail's backend: the core's MailClient (sidecarMailCoreBackend) or ur
@@ -328,6 +340,12 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 		bound.NetworkKnown = true
 		bound.StorageFull = status.Network.StorageFull
 	}
+	if trash := status.Trash; trash != nil {
+		bound.Trash = &sidecarMailTrashStatus{Left: trash.Left, UnerasedCount: trash.UnerasedCount}
+		if !trash.SinceTime.IsZero() {
+			bound.Trash.SinceTimeMillis = trash.SinceTime.UnixMilli()
+		}
+	}
 	return bound, nil
 }
 
@@ -432,6 +450,7 @@ type sidecarControlMailStatusReply struct {
 	Prompt           string      `json:"prompt,omitempty"`
 
 	Rules *sidecar.MailRulesStatus `json:"rules,omitempty"`
+	Trash *sidecarMailTrashStatus  `json:"trash,omitempty"`
 }
 
 // A null reply of a read: none.
@@ -617,7 +636,7 @@ func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailS
 		Enabled: reply.Enabled, NetworkKnown: reply.NetworkKnown, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
 		ReceiverProblem: reply.Problem, ReceiverRefused: reply.Refused, OffHere: reply.OffHere, ReceiveEndTimeMillis: reply.EndTimeMillis,
 		NotReceiver: reply.NotReceiver,
-		MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt, Rules: reply.Rules,
+		MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt, Rules: reply.Rules, Trash: reply.Trash,
 	}
 	if reply.ApprovalId != nil {
 		status.ReceiverApprovalId = reply.ApprovalId.String()

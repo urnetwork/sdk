@@ -45,9 +45,11 @@ const (
 	SidecarApprovalsOutcomeChanged = "changed"
 	// this device has no key to approve with, or the person did not confirm
 	SidecarApprovalsOutcomePresence = "presence"
+	// this computer was not unlocked for it, and nothing was decided: OutcomeUnlockId says why
+	SidecarApprovalsOutcomeUnlock = "unlock"
 	// another device or person decides it
 	SidecarApprovalsOutcomeNotHere = "not_here"
-	// OutcomeText says why
+	// it was not recorded, for a reason the person can do nothing about
 	SidecarApprovalsOutcomeRefused = "refused"
 	// no answer came: it may have been decided, and the list says
 	SidecarApprovalsOutcomeUnknown = "unknown"
@@ -169,8 +171,6 @@ type SidecarApprovalWorker struct {
 	DeviceId         string `json:"device_id"`
 	MemberId         string `json:"member_id"`
 	AdmittedAtMillis int64  `json:"admitted_at_millis"`
-	// 0 for none seen
-	ChangedAtMillis int64 `json:"changed_at_millis"`
 	// how many admins must sign its removal
 	SignatureCount int64 `json:"signature_count"`
 }
@@ -284,6 +284,9 @@ type SidecarApprovalDetail struct {
 	// why this device takes no approval of it, shown where Approve would be;
 	// empty for none
 	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// what the person can do here in place of approving it, as adding a repository
+	// themselves; nil where this device takes an approval, or nothing helps
+	Instead *SidecarApprovalNote `json:"instead"`
 	// what approving does, a sentence each, under the request's name; empty where
 	// the name says it
 	Meanings *SidecarApprovalNoteList  `json:"meanings"`
@@ -298,6 +301,14 @@ type SidecarApprovalDetail struct {
 	Workers  *SidecarApprovalWorkerList `json:"workers"`
 	// a revocation asks for the person's fingerprint or key
 	AsksPresence bool `json:"asks_presence"`
+	// what this computer's own agent asks: Approve has the system ask for the computer's unlock, and nothing asks before
+	// it. The prompt shows UnlockCode too, so an app shows it beside Approve, for the person to compare
+	AsksUnlock bool   `json:"asks_unlock"`
+	UnlockCode string `json:"unlock_code"`
+	// with AsksUnlock: the system asks for this computer's approval key too, and that key approves the request, not the
+	// unlock. Meanings says so, and why. On a Mac the key's prompt is the only one; on Windows and Linux it follows the
+	// unlock's
+	AsksKey bool `json:"asks_key"`
 	// a device is let in only once the person says they compared the number
 	AsksCompare bool `json:"asks_compare"`
 	Compared    bool `json:"compared"`
@@ -324,11 +335,21 @@ type SidecarApprovalsSnapshot struct {
 	// a SidecarApprovalsOutcome* value, of the last decision, until the next item
 	// opens
 	OutcomeId string `json:"outcome_id"`
-	// the core's own line, for one that was refused
+	// always empty: an app's words for OutcomeId say it all (owner decision 1161)
 	OutcomeText string `json:"outcome_text"`
+	// one that was refused: the core's own line in English, for support, never in
+	// place of the words
+	OutcomeSupportText string `json:"outcome_support_text"`
+	// one that was refused because the vault or the storage can't be used now: a
+	// SidecarVault* or SidecarStorage* value, whose words say what to wait for;
+	// "" for none
+	OutcomeReasonId string `json:"outcome_reason_id"`
 	// why the person's check did not pass, for SidecarApprovalsOutcomePresence: a SidecarPresenceKey* value, "" where
 	// the app's signer does not say
 	OutcomePresenceId string `json:"outcome_presence_id"`
+	// why the computer was not unlocked, for SidecarApprovalsOutcomeUnlock: a SidecarUnlock* value. One the person closed is
+	// SidecarUnlockKindQuiet (SidecarUnlockKindOf) and says nothing
+	OutcomeUnlockId string `json:"outcome_unlock_id"`
 }
 
 // One item as the source gives it. Immutable.
@@ -359,9 +380,14 @@ func sidecarApprovalRank(kind string) int {
 type sidecarApprovalAnswer struct {
 	// a SidecarApprovalsOutcome* value
 	outcomeId string
-	text      string
+	// the core's own line of one refused
+	support string
+	// a SidecarVault* or SidecarStorage* value of one refused, "" for none
+	reasonId string
 	// a SidecarPresenceKey* value, "" for none
 	presenceId string
+	// a SidecarUnlock* value, "" for none
+	unlockId string
 }
 
 // Where the controller reads and decides. Safe for concurrent use.
@@ -430,8 +456,10 @@ type sidecarApprovalsViewState struct {
 	closedId          string
 	decidingId        string
 	outcomeId         string
-	outcomeText       string
+	outcomeSupport    string
+	outcomeReasonId   string
 	outcomePresenceId string
+	outcomeUnlockId   string
 }
 
 // Without what the request says of its device, which no decision is about.
@@ -554,8 +582,10 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 		}
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeText = ""
+			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
+			state.outcomeUnlockId = ""
 			card := state.cards[key]
 			if card == nil {
 				// it left as the person touched it
@@ -635,8 +665,10 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.decidingId = decision
 			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeText = ""
+			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
+			state.outcomeUnlockId = ""
 		})
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
 			return self.source.decide(ctx, card, decision, eventIndexes)
@@ -647,8 +679,10 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 			self.change(func(state *sidecarApprovalsViewState) {
 				state.decidingId = ""
 				state.outcomeId = answer.outcomeId
-				state.outcomeText = answer.text
+				state.outcomeSupport = answer.support
+				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
+				state.outcomeUnlockId = answer.unlockId
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
 					// there is nothing left to decide here, or it must be read again first
@@ -668,8 +702,10 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 	self.do(func() {
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeText = ""
+			state.outcomeSupport = ""
+			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
+			state.outcomeUnlockId = ""
 			state.closedId = SidecarApprovalsClosedNone
 		})
 	})
@@ -718,6 +754,10 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 	}
 	detail.OnCount = int64(len(self.onIndexes))
 	detail.OffersApprove = detail.CanApprove
+	detail.Instead = nil
+	if !detail.OffersApprove {
+		detail.Instead = self.open.detail.Instead.copied()
+	}
 	detail.AsksCompare = detail.CanApprove && detail.SafetyNumber != ""
 	detail.Compared = self.compared && detail.AsksCompare
 	if detail.AsksCompare && !detail.Compared {
@@ -741,16 +781,17 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		heldWindow = &held.window
 	}
 	snapshot := &SidecarApprovalsSnapshot{
-		Version:     nowVersion,
-		Read:        state.read.snapshot(),
-		Rows:        NewSidecarApprovalRowList(),
-		Detail:      state.detail(),
-		ClosedId:    state.closedId,
-		DecidingId:  state.decidingId,
-		OutcomeId:   state.outcomeId,
-		OutcomeText: state.outcomeText,
-
-		OutcomePresenceId: state.outcomePresenceId,
+		Version:            nowVersion,
+		Read:               state.read.snapshot(),
+		Rows:               NewSidecarApprovalRowList(),
+		Detail:             state.detail(),
+		ClosedId:           state.closedId,
+		DecidingId:         state.decidingId,
+		OutcomeId:          state.outcomeId,
+		OutcomeSupportText: state.outcomeSupport,
+		OutcomeReasonId:    state.outcomeReasonId,
+		OutcomePresenceId:  state.outcomePresenceId,
+		OutcomeUnlockId:    state.outcomeUnlockId,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

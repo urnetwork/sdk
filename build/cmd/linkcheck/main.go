@@ -8,6 +8,12 @@
 // library (the binding's callback log, sdk/build/cmd/gobind), and every launch
 // panicked with "flag redefined: log_dir".
 //
+// It also fails when one links a wasm runtime (wazero). This builds the phones'
+// libraries, and wazero makes no machine code on iOS or Android: it falls back
+// to its interpreter without saying so, which took 36 s for work a web engine
+// did in 0.6 s. Go apps run in the phone's web engine (sidecar
+// DESIGN-COMPUTE.md section 58, CO-194).
+//
 // It reads each Go binary's build info (go version -m); a file without one is
 // not a Go binary and is skipped. Every directory must hold at least one Go
 // binary, so a check of the wrong place fails rather than passes.
@@ -52,7 +58,8 @@ func checkDirs(dirs []string) error {
 				return nil
 			}
 			count += 1
-			for _, problem := range modulesUnderTwoPaths(modulePaths(info)) {
+			paths := modulePaths(info)
+			for _, problem := range append(modulesUnderTwoPaths(paths), wasmRuntimes(paths)...) {
 				problems = append(problems, fmt.Sprintf("%s: %s", path, problem))
 			}
 			return nil
@@ -81,6 +88,20 @@ func modulePaths(info *buildinfo.BuildInfo) []string {
 		paths = append(paths, dep.Path)
 	}
 	return paths
+}
+
+// The module of the wasm runtime that desktops run Go apps with.
+const wazeroModulePath = "github.com/tetratelabs/wazero"
+
+// One line for each wasm runtime among the modules.
+func wasmRuntimes(paths []string) []string {
+	problems := []string{}
+	for _, path := range paths {
+		if pathWithoutMajorVersion(path) == wazeroModulePath {
+			problems = append(problems, fmt.Sprintf("%s is linked: it only interprets on a phone, where Go apps run in the web engine", path))
+		}
+	}
+	return problems
 }
 
 // One line for each module linked under more than one path.

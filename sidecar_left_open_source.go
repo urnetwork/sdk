@@ -22,6 +22,9 @@ type sidecarLeftOpenThreads interface {
 	// be read
 	watch(changed func(review *sidecar.ThreadReview)) Sub
 	review(ctx context.Context) (*sidecar.ThreadReview, error)
+	// as sidecarLeftOpenSource has it
+	keptCount(ctx context.Context) (int, error)
+	watchNoneHeld(told func(none bool)) Sub
 	// the member's devices' names by their ids, those that can be read
 	deviceNames(ctx context.Context) map[string]string
 	// the names of the agents that are open here by their ids
@@ -81,6 +84,16 @@ func (self *sidecarLeftOpenThreadsSource) read(ctx context.Context) (*sidecarLef
 		}
 	}
 	return sidecarLeftOpenAnswerOf(review, &sidecarLeftOpenNames{devices: self.threads.deviceNames(ctx), agents: self.threads.agentNames(ctx)}), nil
+}
+
+// See sidecarLeftOpenSource.
+func (self *sidecarLeftOpenThreadsSource) keptCount(ctx context.Context) (int, error) {
+	return self.threads.keptCount(ctx)
+}
+
+// See sidecarLeftOpenSource.
+func (self *sidecarLeftOpenThreadsSource) watchNoneHeld(told func(none bool)) Sub {
+	return self.threads.watchNoneHeld(told)
 }
 
 func sidecarLeftOpenReadError(err error) error {
@@ -168,6 +181,7 @@ func sidecarLeftOpenItemOf(entry *sidecar.ThreadReviewRow, names *sidecarLeftOpe
 			Amber:              entry.Amber,
 			ClosedMillis:       entry.ClosedMillis,
 			ClosedBy:           entry.Evidence,
+			DropUnconfirmed:    entry.Unconfirmed,
 			RestoreUntilMillis: entry.RestoreUntilMillis,
 			Repository:         sidecarSessionLine(entry.Repository),
 			Branch:             sidecarSessionLine(entry.Branch),
@@ -221,9 +235,14 @@ func sidecarLeftOpenItemOf(entry *sidecar.ThreadReviewRow, names *sidecarLeftOpe
 	}
 	row.CanRestore = row.State == SidecarLeftOpenStateDropped && 0 < row.RestoreUntilMillis
 	if item.isOpen() {
-		// a pull request is decided on its host, and an open jj change with jj, in its own repository
-		row.CanFinish = row.What != "pull_request" && row.What != "change"
-		row.CanDrop = entry.Question == nil
+		switch row.What {
+		case "pull_request", "change", "parked_call", "job_result", "later_list", "checkpoint":
+			// decided on its host, with jj, or by its own request, or kept in its run's record
+		default:
+			row.CanFinish = true
+		}
+		// the core drops no child's branch
+		row.CanDrop = entry.Question == nil && row.What != "child_branch"
 		row.CanRecommend = row.Kind == SidecarLeftOpenQuestion && (entry.Default != "" || entry.Question != nil && !slices.ContainsFunc(entry.Question.Questions, func(question sidecar.HarnessQuestion) bool {
 			return question.Recommended == nil || *question.Recommended < 0 || len(question.Options) <= *question.Recommended
 		}))

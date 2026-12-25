@@ -79,6 +79,26 @@ func (self *sidecarDaemonDesktop) reasonOf(err error) (string, string) {
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) unlockErrorOf(err error) string {
+	err = sidecarRemoteKnown(err, sidecar.ErrDaemonUnlockRefused, sidecar.ErrSidecarPassRefused, sidecar.ErrSidecarPassLimited,
+		sidecar.ErrSidecarStoreLocked)
+	var refusal *sidecarControlError
+	switch {
+	case errors.Is(err, sidecar.ErrDaemonUnlockRefused):
+		return SidecarDaemonErrorUnlockRefused
+	case errors.Is(err, sidecar.ErrSidecarPassLimited):
+		return SidecarDaemonErrorTooManyTries
+	case errors.Is(err, sidecar.ErrSidecarPassRefused):
+		return SidecarDaemonErrorWrongPass
+	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
+		return SidecarDaemonErrorStillLocked
+	case errors.As(err, &refusal):
+		return SidecarDaemonErrorFailed
+	}
+	return SidecarDaemonErrorDaemonLost
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) canStart() bool {
 	switch runtime.GOOS {
 	case "darwin":
@@ -89,6 +109,37 @@ func (self *sidecarDaemonDesktop) canStart() bool {
 		return err != nil
 	}
 	return true
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) hasInApp() bool {
+	return sidecar.HasInAppDaemon()
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) isInApp() bool {
+	return IsSidecarInApp()
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
+	return sidecarInApp.start(ctx, &sidecar.InAppDaemonArgs{
+		Instance:        instance,
+		Log:             sidecarInAppLog{},
+		UrPath:          urPath,
+		HelperDirectory: helperDirectory,
+		PromptWindow:    func() uint64 { return uint64(sidecarInAppPromptWindow.Load()) },
+	})
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) stopInApp(ctx context.Context) bool {
+	return sidecarInApp.stop(ctx)
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) keepsNetwork(instance string, networkId sidecar.Id) (bool, error) {
+	return sidecar.SidecarInstanceKeepsNetwork(instance, networkId)
 }
 
 // See sidecarDaemonHost.

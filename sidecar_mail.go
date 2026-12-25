@@ -112,6 +112,8 @@ const (
 	// The Sidecar closed, the call's context ended, no daemon answered, or this host's core or daemon has no such
 	// call yet.
 	sidecarMailCodeUnavailable = "MAIL_UNAVAILABLE"
+	// The daemon was busy before it started anything: nothing was sent or made, and the same again may work.
+	sidecarMailCodeBusy = "MAIL_BUSY"
 	// The core or the daemon refused the call, or the local backend's SetReceiverEnabled (owner decision 197).
 	sidecarMailCodeRefused = "MAIL_REFUSED"
 	// The call names nothing it can act on: no draft, site, address, entry or message, a message id, folder or cursor
@@ -214,6 +216,9 @@ type SidecarDraft struct {
 	// each without its brackets, so mail programs keep the thread together. "" and none for a new message.
 	InReplyTo  string      `json:"in_reply_to,omitempty"`
 	References *StringList `json:"references,omitempty"`
+	// The subject of the message it answers, on one line, for the person who is asked before it goes; "" where it isn't
+	// known, and for a new message. It is no part of the message.
+	ReplySubject string `json:"reply_subject,omitempty"`
 
 	// the draft its files were attached to, and they (sidecar_mail_attach.go)
 	key   string
@@ -344,7 +349,24 @@ func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) 
 	}()
 }
 
-// The code of err (the file's comment): "" for none.
+// Whether err leaves it open that what was asked for was done: it was asked, and no answer came.
+func sidecarMailMayBeDone(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
+		errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
+		errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout
+}
+
+// The error of a part that a view reads, with the reason where the person's storage is moving (sidecarViewCall): a part
+// that fails fails no read, which is what the view's own call would have told of.
+func sidecarMailPartError(ctx context.Context, err error) error {
+	_, told := sidecarViewCall(ctx, func(context.Context) (struct{}, error) { return struct{}{}, err })
+	return told
+}
+
+// The code of err (the file's comment): "" for none. That the logins or their storage can't be used now
+// (sidecarVaultWaiting) comes before a code that says no more than that it failed, except where it may have been done.
 func sidecarMailCodeOf(err error) string {
 	var notLanded *sidecarMailNotLandedError
 	var refusal *sidecarControlError
@@ -355,6 +377,8 @@ func sidecarMailCodeOf(err error) string {
 		return "MAIL_BLOCK_FULL"
 	case errors.Is(err, sidecar.ErrMailBlockChoice):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMemberTeamScopeBusy):
+		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
 	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
@@ -362,6 +386,8 @@ func sidecarMailCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
+	case !sidecarMailMayBeDone(err) && sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case errors.Is(err, sidecar.ErrEvsHolderOffline):
 		// the paired receiver is away: an act, or a read this device did not keep, never queued
 		return sidecarMailCodeHolderOffline
@@ -391,6 +417,13 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
 		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMailConfigNoGrant):
+		return SidecarMailErrorNotAllowed
+	case errors.Is(err, sidecar.ErrMailBegunElsewhere):
+		// ahead of ErrMailConfigUnseated, which it comes with
+		return SidecarMailErrorBegunElsewhere
+	case errors.Is(err, sidecar.ErrMailNotUnfinished):
+		return SidecarMailErrorRecordsChanged
 	case errors.Is(err, sidecar.ErrMailConfigNotSynced), errors.Is(err, sidecar.ErrMailConfigUnseated),
 		errors.Is(err, sidecar.ErrMailConfigNoZone), errors.Is(err, sidecar.ErrMailConfigNoGate),
 		errors.Is(err, sidecar.ErrMailReposNoState):
@@ -424,9 +457,14 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
 		{sidecar.ErrMailRemoteSendFiles, sidecarMailCodeFiles},
+		{sidecar.ErrMemberTeamScopeBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
+		{sidecar.ErrMailConfigNoGrant, SidecarMailErrorNotAllowed},
+		// ahead of ErrMailConfigUnseated, which it comes with
+		{sidecar.ErrMailBegunElsewhere, SidecarMailErrorBegunElsewhere},
+		{sidecar.ErrMailNotUnfinished, SidecarMailErrorRecordsChanged},
 		{sidecar.ErrMailConfigNotSynced, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigUnseated, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigNoZone, sidecarMailCodeUnavailable},

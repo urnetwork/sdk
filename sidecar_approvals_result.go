@@ -74,6 +74,16 @@ func sidecarPresenceIdOf(err error) string {
 	return ""
 }
 
+// The computer was not unlocked for an approval, so nothing was signed.
+type sidecarApprovalUnlockError struct {
+	// a SidecarUnlock* value
+	id string
+}
+
+func (self *sidecarApprovalUnlockError) Error() string {
+	return "nothing was approved: the computer was not unlocked for it: " + self.id
+}
+
 // What a revocation did, as a result names it.
 type sidecarRevokeOutcome struct {
 	// The SidecarRevoke's position; 0 while a proposal pends or a post's answer is lost.
@@ -89,9 +99,12 @@ func sidecarApprovalsCodeOf(err error) string {
 	var revokeErr *sidecar.DeviceRevokeError
 	var refusal *sidecarControlError
 	var deviceRefusal *sidecarDeviceRefusalError
+	var unlock *sidecarApprovalUnlockError
 	switch {
 	case err == nil:
 		return ""
+	case errors.As(err, &unlock):
+		return unlock.id
 	case errors.As(err, &deviceRefusal):
 		return deviceRefusal.code
 	case errors.As(err, &revokeErr):
@@ -117,8 +130,11 @@ func sidecarApprovalsCodeOf(err error) string {
 	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, sidecar.ErrSidecarApprovalUnknown),
 		errors.Is(err, sidecar.ErrDirectoryRequestDecided), errors.Is(err, sidecar.ErrSidecarRevokeProposalUnknown):
 		return SidecarCodeApprovalUnknown
-	case errors.Is(err, sidecar.ErrApprovalNotShown):
+	case errors.Is(err, sidecar.ErrApprovalNotShown), errors.Is(err, sidecar.ErrApprovalUnshown),
+		errors.Is(err, sidecar.ErrApprovalDetailSealed), errors.Is(err, sidecar.ErrApprovalListenName):
 		return SidecarCodeApprovalChanged
+	case sidecar.SidecarAdmissionRefusalId(err) != "":
+		return sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(err))
 	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
 		errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrApprovalOwnRequest),
 		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly):
@@ -143,12 +159,18 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 			return code
 		}
 	}
+	if reason := sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalIdOfText(message)); reason != "" {
+		return reason
+	}
 	texts := []struct {
 		err  error
 		code string
 	}{
 		{sidecar.ErrSidecarApprovalUnknown, SidecarCodeApprovalUnknown},
 		{sidecar.ErrApprovalNotShown, SidecarCodeApprovalChanged},
+		{sidecar.ErrApprovalUnshown, SidecarCodeApprovalChanged},
+		{sidecar.ErrApprovalDetailSealed, SidecarCodeApprovalChanged},
+		{sidecar.ErrApprovalListenName, SidecarCodeApprovalChanged},
 		{sidecar.ErrSidecarApprovalDecision, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalNotEligible, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalAuthority, SidecarCodeApprovalAuthority},
@@ -188,6 +210,19 @@ func sidecarApprovalsResultOf(value string, err error) *SidecarResult {
 		result.Value = ""
 		result.Code = sidecarApprovalsCodeOf(err)
 		result.presenceId = sidecarPresenceIdOf(err)
+	}
+	return result
+}
+
+// The same for a call whose ctx tells what a failure of the vault or the storage waits for: a SidecarVault* or
+// SidecarStorage* value as the code, where err's own code says no more than that it is unavailable or was refused. An
+// answer that was lost has none, since the decision may stand (sidecarVaultWaitingIn).
+func sidecarApprovalsResultIn(ctx context.Context, value string, err error) *SidecarResult {
+	result := sidecarApprovalsResultOf(value, err)
+	if result.Code == SidecarCodeUnavailable || result.Code == SidecarCodeApprovalRefused {
+		if reason := sidecarVaultWaitingIn(ctx, err); reason != "" {
+			result.Code = reason
+		}
 	}
 	return result
 }
@@ -256,8 +291,8 @@ func sidecarRevokeOutcomeOf(revocation *sidecar.DeviceRevocation) *sidecarRevoke
 	return outcome
 }
 
-// RevokeDevice's result of outcome, nil for a revocation that did nothing, and err.
-func sidecarRevokeResultOf(outcome *sidecarRevokeOutcome, err error) *SidecarResult {
+// RevokeDevice's result of outcome, nil for a revocation that did nothing, and err, for a call with ctx.
+func sidecarRevokeResultOf(ctx context.Context, outcome *sidecarRevokeOutcome, err error) *SidecarResult {
 	value := ""
 	if outcome != nil {
 		switch {
@@ -270,5 +305,5 @@ func sidecarRevokeResultOf(outcome *sidecarRevokeOutcome, err error) *SidecarRes
 			err = sidecar.ErrSidecarActPending
 		}
 	}
-	return sidecarApprovalsResultOf(value, err)
+	return sidecarApprovalsResultIn(ctx, value, err)
 }

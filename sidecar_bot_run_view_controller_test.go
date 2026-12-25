@@ -359,6 +359,46 @@ func TestSidecarBotRunSends(t *testing.T) {
 	})
 }
 
+// A session that the app's close cut off says so and goes on with a message of the person's, once. What the composer
+// holds stays, and a session that was not cut off takes no such message.
+func TestSidecarBotRunGoesOnAfterItWasCutOff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		cut := testBotRunAgent("a1", false)
+		cut.cutOff = true
+		screen := openTestBotRun(t, ownerCtx, func(source *testBotRunSource) {
+			source.agentList = []*sidecarBotRunAgent{cut, testBotRunAgent("a2", false)}
+		})
+		screen.now()
+		screen.SetAgent("a2")
+		if snapshot := screen.now(); snapshot.Session.CutOff || snapshot.CanGoOn {
+			t.Fatalf("a session that was not cut off is %+v", *snapshot.Session)
+		}
+		screen.GoOn("Go on")
+		screen.asked("")
+		screen.SetAgent("a1")
+		if snapshot := screen.now(); !snapshot.Session.CutOff || !snapshot.CanGoOn {
+			t.Fatalf("the cut session is %+v, can go on %t", *snapshot.Session, snapshot.CanGoOn)
+		}
+		screen.SetDraft("a draft")
+		screen.GoOn(" ")
+		screen.source.set(func(source *testBotRunSource) {
+			source.calls, source.delay = nil, time.Second
+			source.agentList = []*sidecarBotRunAgent{testBotRunAgent("a1", true)}
+		})
+		screen.GoOn(" Go on ")
+		// a second tap is not a second message
+		screen.GoOn("Go on")
+		time.Sleep(time.Second / 2)
+		if snapshot := screen.app.read(); snapshot.SendingMode != SidecarBotSendPrompt || snapshot.CanGoOn {
+			t.Fatalf("while it is sent: %q, can go on %t", snapshot.SendingMode, snapshot.CanGoOn)
+		}
+		snapshot := screen.asked(`prompt a1 "Go on", agents`)
+		if snapshot.Session.CutOff || snapshot.CanGoOn || !snapshot.Session.Running || snapshot.Draft != "a draft" {
+			t.Fatalf("once it goes on it is %+v, can go on %t, draft %q", *snapshot.Session, snapshot.CanGoOn, snapshot.Draft)
+		}
+	})
+}
+
 // A message that was refused stays in the composer with the reason. One whose answer was lost is said to be so, and is
 // not sent again by itself.
 func TestSidecarBotRunKeepsWhatWasNotTaken(t *testing.T) {
@@ -379,9 +419,10 @@ func TestSidecarBotRunKeepsWhatWasNotTaken(t *testing.T) {
 		}
 		// a cause that the apps have words for has an id: what the core says is for a log
 		for failedId, err := range map[string]error{
-			SidecarBotFailedNotReady: fmt.Errorf("%w: no config follower", sidecar.ErrHarnessConfigUnavailable),
-			SidecarBotFailedNoVault:  sidecar.ErrHarnessConfigNoVault,
-			"":                       errors.New("no credit"),
+			SidecarBotFailedNotReady:  fmt.Errorf("%w: no config follower", sidecar.ErrHarnessConfigUnavailable),
+			SidecarBotFailedNoVault:   sidecar.ErrHarnessConfigNoVault,
+			SidecarBotFailedPickModel: sidecar.ErrInferPickRequired,
+			"":                        errors.New("no credit"),
 		} {
 			screen.source.set(func(source *testBotRunSource) { source.errs["start"] = err })
 			screen.Send()

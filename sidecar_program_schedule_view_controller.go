@@ -19,7 +19,8 @@ type sidecarProgramScheduleSource interface {
 	// the program's page (sidecar.ProgramPage)
 	page(ctx context.Context) ([]byte, error)
 	// the devices of the member a schedule could run on
-	runners(ctx context.Context) ([]*SidecarProgramRunner, error)
+	// hosted says that the device in hand starts its own schedules
+	runners(ctx context.Context, hosted bool) ([]*SidecarProgramRunner, error)
 	// the core's review of the options, and the act on the review of token
 	review(ctx context.Context, options []byte) ([]byte, error)
 	act(ctx context.Context, token string) ([]byte, error)
@@ -163,7 +164,7 @@ func (self *SidecarProgramScheduleViewController) readPage(ctx context.Context) 
 			page.schedule = schedule
 		}
 	}
-	page.runners, err = self.source.runners(ctx)
+	page.runners, err = self.source.runners(ctx, object.flag("runs_schedules"))
 	return page, err
 }
 

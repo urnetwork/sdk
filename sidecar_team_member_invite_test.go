@@ -264,7 +264,7 @@ func startTestTeamInvite(team *SidecarTeam, api *Api, memberId string) <-chan te
 func testTeamInviteAnswer(t *testing.T, result string, err error, hidden ...string) sidecarTeamInviteAnswer {
 	t.Helper()
 	var answer sidecarTeamInviteAnswer
-	if err != nil || json.Unmarshal([]byte(result), &answer) != nil || !strings.Contains(result, `"fragment":false`) {
+	if err != nil || json.Unmarshal([]byte(result), &answer) != nil || !strings.Contains(result, `"fragment":`) || answer.Fragment != answer.Ok {
 		t.Fatal("the facade did not return its public invite shape")
 	}
 	for _, value := range hidden {
@@ -322,8 +322,12 @@ func TestSidecarTeamMemberInvitePublishesOneVerifiedReceipt(t *testing.T) {
 	awaitTestTeamInviteScope(t, ctx, owner)
 	data, err := owner.local.Team().InviteForMemberWithApi(wire.api, owner.memberId.String(), testTeamInviteRequest)
 	answer := testTeamInviteAnswer(t, data, err, wire.jwt, owner.wire.clientJwt)
-	if !answer.Ok || answer.InviteId == nil || answer.InviteId.String() != inviteId.String() || answer.Invite != bearer || answer.ExpireMillis <= 0 {
+	if !answer.Ok || answer.InviteId == nil || answer.InviteId.String() != inviteId.String() || !strings.HasPrefix(answer.Invite, bearer+"#") || answer.ExpireMillis <= 0 {
 		t.Fatalf("the verified Owner did not receive the one-time receipt, code %q", answer.Code)
+	}
+	kept, err := owner.local.Core().MemberInvites()
+	if err != nil || len(kept) != 1 || kept[0].InviteId != inviteId || kept[0].Email != testTeamInviteEmail || kept[0].Role != bridge.MemberRole_MEMBER_ROLE_MEMBER {
+		t.Fatalf("the device keeps %+v, %v", kept, err)
 	}
 	after, _ := team.State()
 	select {

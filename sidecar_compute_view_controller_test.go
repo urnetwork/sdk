@@ -289,6 +289,33 @@ func TestSidecarComputeViewFailedBalanceHidesNothingElse(t *testing.T) {
 	})
 }
 
+// That uploads are paused is only said where it was read, of files that are kept
+// and not paid for: never of a balance that could not be read, or of a network
+// that keeps nothing.
+func TestSidecarComputeViewSaysPausedOnlyWhereItWasRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			err     error
+			storage *sidecarComputeStorageReserve
+			paused  bool
+		}{
+			{err: &sidecarReadError{offline: true}},
+			{err: errors.New("503")},
+			{},
+			{storage: &sidecarComputeStorageReserve{}},
+			{storage: &sidecarComputeStorageReserve{byteCount: 1, funded: true}},
+			{storage: &sidecarComputeStorageReserve{byteCount: 1}, paused: true},
+		} {
+			source := newTestComputeViewSource()
+			source.accountErr = test.err
+			source.accountRead.storage = test.storage
+			vc, _ := openTestComputeView(ownerCtx, t, source)
+			connect.AssertEqual(t, vc.GetSnapshot().StoragePaused, test.paused)
+			vc.Close()
+		}
+	})
+}
+
 func TestSidecarComputeViewAlwaysHasAWayToPay(t *testing.T) {
 	for _, test := range []struct {
 		catalog      *sidecarComputeCatalog

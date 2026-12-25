@@ -24,6 +24,15 @@ func (self *Sidecar) planConnectHost() SidecarConnectHost {
 	return nil
 }
 
+// See sidecar_page_opener.go: a desktop app's, which signs in through a daemon. The page has no daemon.
+type SidecarPageOpener interface {
+	OpenPage(pageUrl string) bool
+}
+
+func (self *Sidecar) pageOpenerNow() SidecarPageOpener {
+	return nil
+}
+
 func (self *Sidecar) personalPlanDisclosures(ctx context.Context) (*sidecar.ComputeDisclosureList, error) {
 	core, _ := self.viewBackends()
 	if core == nil {

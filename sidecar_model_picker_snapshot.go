@@ -33,6 +33,8 @@ const (
 	SidecarModelFixPlans = "plans"
 	// a machine for a Google AI plan (T61)
 	SidecarModelFixGoogle = "google"
+	// the page of the provider key it is on, which Provider names
+	SidecarModelFixKey = "key"
 	// its file, which Download reads
 	SidecarModelFixDownload = "download"
 )
@@ -60,6 +62,19 @@ const (
 	SidecarModelFileRemoving    = "removing"
 )
 
+// Why this device has no model of its own to pick (SidecarModelPickerSnapshot.LocalNoneId), "" where it has one. The app
+// says it where those models would stand.
+const (
+	// the app has no engine for a device of this kind
+	SidecarModelLocalNoneUnsupported = "unsupported"
+	// the engine's program isn't where the app was installed: installing the app again puts it back
+	SidecarModelLocalNoneEngineMissing = "engine_missing"
+	// the system can't confine the engine, so none runs
+	SidecarModelLocalNoneSystem = "system"
+	// what the device can run didn't read; the next read may
+	SidecarModelLocalNoneUnread = "unread"
+)
+
 type SidecarModelTag struct {
 	// a SidecarModelTag* value
 	State string `json:"state"`
@@ -80,7 +95,9 @@ type SidecarModelLocal struct {
 	// -1 while the size is not known
 	Percent int `json:"percent"`
 	// why the last download ended: download_corrupt, download_unavailable,
-	// download_no_space, model_refused, canceled or pull_failed
+	// download_absent (the network's servers don't have the file yet),
+	// download_no_space, model_refused, canceled or pull_failed. A disk without
+	// the room says download_no_space before any download began
 	ErrorId            string `json:"error_id"`
 	MinMemoryByteCount int64  `json:"min_memory_byte_count"`
 	// the fastest rate the release measured, on RateDevice; 0 for none
@@ -148,7 +165,10 @@ type SidecarModelRow struct {
 	Local                   bool   `json:"local"`
 	Free                    bool   `json:"free"`
 	Own                     bool   `json:"own"`
-	LabelSigned             bool   `json:"label_signed"`
+	// on the person's own provider key, whose slug Provider is. No signed source
+	// vouches for it, and a price that is not known is -1
+	OwnKey      bool `json:"own_key"`
+	LabelSigned bool `json:"label_signed"`
 	// a recommended row's reason, and its place among all of them, 0 for none
 	WhyId   string      `json:"why_id"`
 	Why     string      `json:"why"`
@@ -346,6 +366,8 @@ type SidecarModelPickerSnapshot struct {
 	PickKey  string `json:"pick_key"`
 	PickName string `json:"pick_name"`
 	OwnName  string `json:"own_name"`
+	// a SidecarModelLocalNone* value, "" where this device has a model of its own
+	LocalNoneId string `json:"local_none_id"`
 	// none while a search is on
 	Recommended *SidecarModelRowList `json:"recommended"`
 	List        *SidecarListWindow   `json:"list"`
@@ -419,6 +441,7 @@ func (self *sidecarModelPickerState) snapshot(version int64, held *sidecarModelP
 	}
 	snapshot.CanConnectGoogle = self.scope.use == SidecarModelUsePersonal && self.showAll
 	snapshot.Baseline = sidecarShownText(list.picker.Baseline)
+	snapshot.LocalNoneId = string(list.picker.LocalNone)
 	snapshot.PickKey = self.pick(list.picker)
 	if entry := list.picker.Entry(snapshot.PickKey); entry != nil {
 		snapshot.PickName = sidecarModelRowName(entry)
@@ -519,7 +542,7 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 		return row
 	}
 	row.Worker, row.Holder = sidecarModelShownName(worker, ""), sidecarShownText(worker.HolderLine)
-	row.Provider, row.ProviderName, row.Label = worker.Provider, sidecarShownText(sidecarModelProviderName(worker.Provider)), string(worker.Label)
+	row.Provider, row.ProviderName, row.Label = worker.Provider, sidecarShownText(sidecarModelProviderNameOf(worker.Provider)), string(worker.Label)
 	if 1 < len(worker.Efforts) {
 		for _, effort := range worker.Efforts {
 			row.Efforts.Add(string(effort))
@@ -527,6 +550,12 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 	}
 	if worker.Remote != nil && worker.Signed {
 		row.InputNanoUsdPerMillion, row.OutputNanoUsdPerMillion = worker.Remote.InputNanoUsdPerMillion, worker.Remote.OutputNanoUsdPerMillion
+	}
+	if worker.Kind == sidecar.InferCatalogKindKey {
+		row.OwnKey = true
+		if worker.Key != nil && worker.Key.Price != nil {
+			row.InputNanoUsdPerMillion, row.OutputNanoUsdPerMillion = worker.Key.Price.InputNanoUsdPerMillion, worker.Key.Price.OutputNanoUsdPerMillion
+		}
 	}
 	if worker.Local != nil && entry.Mentor == nil {
 		row.OnDevice = self.onDevice(worker)
@@ -599,6 +628,8 @@ func sidecarModelFixOf(entry *sidecar.InferPickerRow, onDevice *SidecarModelLoca
 		return ""
 	case worker.RefusedBy == sidecar.ComputeModelRuleProviderStopped || worker.RefusedBy == sidecar.ComputeModelRuleProviderPaused:
 		return SidecarModelFixProviders
+	case worker.RefusedBy == "" && worker.Kind == sidecar.InferCatalogKindKey && worker.Unavailable != "":
+		return SidecarModelFixKey
 	case worker.RefusedBy != "" || worker.Kind != sidecar.InferCatalogKindPlan || worker.Unavailable == "":
 		return ""
 	case worker.Provider == "google":
@@ -659,6 +690,9 @@ func (self *sidecarModelPickerState) onDevice(worker *sidecar.InferModelsEntry) 
 		if pull.Error != nil && pull.Error.Code != "" {
 			local.ErrorId = pull.Error.Code
 		}
+	case worker.Local.NoSpace && local.State != SidecarModelFileWhole:
+		local.State = SidecarModelFileFailed
+		local.ErrorId = string(sidecar.InferDownloadErrorNoSpace)
 	}
 	return local
 }
@@ -685,7 +719,7 @@ func sidecarModelMembersOf(entry *sidecar.InferPickerRow) *SidecarModelMemberLis
 				fullName = sidecarShownText(member.Name)
 			}
 			members.Add(&SidecarModelMember{
-				Name: sidecarModelShownName(member, ""), FullName: fullName, Provider: member.Provider, ProviderName: sidecarShownText(sidecarModelProviderName(member.Provider)),
+				Name: sidecarModelShownName(member, ""), FullName: fullName, Provider: member.Provider, ProviderName: sidecarShownText(sidecarModelProviderNameOf(member.Provider)),
 				Label: string(member.Label), LabelSigned: member.Signed, Disclosure: sidecarShownText(member.DisclosureLine),
 				Harness: string(member.HarnessStrength), HarnessMeasured: member.Measured, HarnessMeasuredOn: sidecarShownText(member.MeasuredOn),
 			})
@@ -732,7 +766,7 @@ func (self *sidecarModelPickerState) combination(picker *sidecar.InferPicker, en
 	}
 	for _, other := range self.alternates(entry) {
 		combination.Alternates.Add(&SidecarModelAlternate{
-			Key: other.Id, Name: sidecarModelRowName(other), FullNames: sidecarModelRowFullNames(other), ProviderName: sidecarShownText(sidecarModelProviderName(other.Worker.Provider)),
+			Key: other.Id, Name: sidecarModelRowName(other), FullNames: sidecarModelRowFullNames(other), ProviderName: sidecarShownText(sidecarModelProviderNameOf(other.Worker.Provider)),
 			Price: sidecarShownText(other.Price), Disclosure: sidecarShownText(other.Worker.DisclosureLine), On: slices.Contains(named, other.Id),
 		})
 	}

@@ -60,14 +60,57 @@ const (
 // can.
 const (
 	SidecarRunnerFits = ""
-	// the device in hand, where the app itself is what runs, and not while it is
-	// away: a phone, a tablet or a browser. A computer whose `ur daemon` holds the
-	// sidecar fits
+	// the device in hand, where nothing starts schedules: a phone, a tablet or a
+	// browser, whose app does not run while it is away. A computer fits where its
+	// `ur daemon`, or the app itself, hosts them
 	SidecarRunnerThisDevice = "this_device"
-	SidecarRunnerNotLive    = "not_live"
-	SidecarRunnerReadOnly   = "read_only"
+	// the device in hand is a computer, whose app or `ur daemon` starts no schedules
+	// now
+	SidecarRunnerNotStarting = "not_starting"
+	SidecarRunnerNotLive     = "not_live"
+	SidecarRunnerReadOnly    = "read_only"
 	// it is gone after its work
 	SidecarRunnerTemporary = "temporary"
+)
+
+// Why a time that was due had no run (SidecarProgramTimes.Skipped).
+const (
+	// it couldn't start within the catch-up time: the device was off or asleep, or
+	// URnetwork wasn't open on it
+	SidecarScheduleSkippedLate = "late"
+	// an earlier run of the program was still going
+	SidecarScheduleSkippedBusy = "busy"
+	// the program had its most scheduled runs of a day
+	SidecarScheduleSkippedLimit = "limit"
+)
+
+// Why the last run failed, where the next one may not (SidecarProgramTimes.Failed).
+const (
+	// the model's provider, or what the device needed of the network, didn't answer
+	SidecarScheduleFailedProvider = "provider"
+	// the person's plan was at its limit
+	SidecarScheduleFailedPlanLimit = "plan_limit"
+	// their own spending limit left no room
+	SidecarScheduleFailedSpendLimit = "spend_limit"
+	// it asked, and nobody answered within the time it waits
+	SidecarScheduleFailedUnanswered = "unanswered"
+	// anything else: it ended before it was done
+	SidecarScheduleFailedUnfinished = "unfinished"
+)
+
+// What paused a schedule, which a person has to do something about
+// (SidecarProgramTimes.PausedFor).
+const (
+	// the program changed since they allowed it, isn't trusted any more or is gone
+	SidecarSchedulePausedApproval = "approval"
+	// its model can't be used: no access, or a key or a plan that is gone
+	SidecarSchedulePausedModel = "model"
+	// the schedule's own budget for a run or a month is used up
+	SidecarSchedulePausedBudget = "budget"
+	// there is no compute balance left
+	SidecarSchedulePausedBalance = "balance"
+	// it can't start as it is: an input, a tool or a profile
+	SidecarSchedulePausedProgram = "program"
 )
 
 const (
@@ -78,13 +121,13 @@ const (
 	sidecarSchedulePauseMinutes   = 1440
 )
 
-// The lengths of time a person picks from. One set elsewhere is offered beside
-// them, so a schedule that is changed keeps it.
+// The lengths of time a person picks from, each one the core takes. One set
+// elsewhere is offered beside them, so a schedule that is changed keeps it.
 var (
 	sidecarScheduleHourChoices    = []int64{1, 2, 3, 4, 6, 8, 12, 24}
 	sidecarScheduleDueChoices     = []int64{15, 30, 60, 120, 240, 480}
-	sidecarScheduleCatchUpChoices = []int64{0, 60, 360, 720, 1440, 4320}
-	sidecarSchedulePauseChoices   = []int64{60, 360, 1440, 4320, 10080}
+	sidecarScheduleCatchUpChoices = []int64{0, 60, 360, 720, 1440}
+	sidecarSchedulePauseChoices   = []int64{60, 360, 1440, 4320}
 )
 
 // The choices up to a most, and the value that is set.
@@ -390,13 +433,24 @@ type SidecarProgramRunner struct {
 	This bool `json:"this"`
 }
 
-// daemon says that a `ur daemon` holds the sidecar of the device in hand. Only a
-// daemon runs schedules (sidecar's program_schedule_host.go).
-func newSidecarProgramRunner(device *SidecarDevice, daemon bool) *SidecarProgramRunner {
+// Why the device in hand, which starts no schedules, doesn't: a phone, a tablet and
+// a browser never do, and a computer does where its app or its `ur daemon` could set
+// that up.
+func sidecarRunnerUnhosted(goos string) string {
+	switch goos {
+	case "android", "ios", "js":
+		return SidecarRunnerThisDevice
+	default:
+		return SidecarRunnerNotStarting
+	}
+}
+
+// unhosted is why the device in hand starts no schedules, "" where it does.
+func newSidecarProgramRunner(device *SidecarDevice, unhosted string) *SidecarProgramRunner {
 	runner := &SidecarProgramRunner{Key: device.SidecarId.IdStr, Name: sidecarShownText(device.Name), This: device.This}
 	switch {
-	case device.This && !daemon:
-		runner.Unfit = SidecarRunnerThisDevice
+	case device.This && unhosted != SidecarRunnerFits:
+		runner.Unfit = unhosted
 	case device.ReadOnly:
 		runner.Unfit = SidecarRunnerReadOnly
 	case device.Ephemeral:
@@ -445,7 +499,8 @@ type SidecarProgramScheduleForm struct {
 	Runner  string                    `json:"runner"`
 	Runners *SidecarProgramRunnerList `json:"runners"`
 	// the runner picked is the device in hand: a computer, which runs the schedule
-	// only while its daemon is up (SidecarDaemon's Background)
+	// only while its daemon, or the app that hosts it, is up (SidecarDaemon's
+	// Background)
 	OnThisDevice bool `json:"on_this_device"`
 	// how long a missed run is caught up for, and how long one waits for the
 	// person before it is given up

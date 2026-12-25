@@ -54,7 +54,9 @@ func (self testProgramFileExport) Export(ctx context.Context, reviewId string, o
 
 // A page's program files are only those its Worker holds, by the names it made.
 func TestSidecarProgramFilesOfAPage(t *testing.T) {
-	files, core := newTestPageFiles(), &testProgramFileCore{}
+	// room for the picked file and for the one that is written beside it
+	files := newSidecarPageFiles(&sidecarPageFilesSettings{FileMaxCount: 2, ByteMaxCount: 14})
+	core := &testProgramFileCore{}
 	page := &sidecarProgramPageFiles{ctx: t.Context(), core: core.args(), files: files.ofView()}
 	name := addTestPageFile(t, files, "picked")
 	for range 2 {

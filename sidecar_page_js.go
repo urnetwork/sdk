@@ -30,12 +30,15 @@ type sidecarPageCore struct {
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions
 	plans      *SidecarPlans
+	calendar   *SidecarCalendar
 	// the browser's own key, nil for none, set before a controller opens
 	presence SidecarPagePresence
 	// the Worker's remote control, nil where it has none, and this Sidecar's views by
 	// it (sidecar_harness_page.go)
 	harnesses    sidecar.HarnessPageRemote
 	harnessViews *sidecarManagedHarnesses
+	// the editor's listeners. No picker is a platform's here (sidecar_file_editor_page.go)
+	fileUi sidecarFileUi
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
 	sidecarPageMail
@@ -180,6 +183,8 @@ type sidecarComputeArgs struct {
 	ctx    context.Context
 	local  *sidecar.Sidecar
 	remote sidecarBackend
+	// the browser's own key for an act this device signs, nil for none
+	presence sidecar.SidecarPresenceCheck
 }
 
 // See sidecar.go's.
@@ -196,6 +201,13 @@ func (self *Sidecar) beginLocalWork() bool {
 	}
 	self.localWork.Add(1)
 	return true
+}
+
+// The person's calendars in the page's core. They end with the Sidecar's ctx.
+func (self *Sidecar) Calendar() *SidecarCalendar {
+	return sidecarComputeWrapperOf(self, &self.calendar, func(args *sidecarComputeArgs) *SidecarCalendar {
+		return newSidecarCalendar(args, self)
+	})
 }
 
 // The person's programs in the page's core. They end with the Sidecar's ctx.

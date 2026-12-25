@@ -28,6 +28,7 @@ func sidecarApprovalPageOf(page *sidecar.ApprovalPage, cards *sidecar.CalendarAc
 		SupportFields: NewSidecarApprovalFieldList(),
 		Worded:        page.Worded(cards),
 	}
+	bound.Instead = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{page.Instead}, nil).first()
 	for _, line := range page.Lines {
 		if line == nil {
 			continue

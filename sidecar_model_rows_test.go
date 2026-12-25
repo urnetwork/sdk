@@ -126,6 +126,30 @@ func TestSidecarModelTagSaysTheReasonFirst(t *testing.T) {
 // A choice of one model keeps the effort of its row and takes neither a pair, a
 // managed task nor the person's own pick. A program shows its own pick for its
 // own type alone.
+// A model on the person's own key has a group of its own and the price that is
+// known, and one that is stopped leads to its key.
+func TestSidecarModelOnAnOwnKey(t *testing.T) {
+	worker := testModelEntry("anthropickey-claude-opus-5-5-high", "key", "none", func(entry *sidecar.InferModelsEntry) {
+		entry.Provider, entry.Signed = "anthropickey", false
+		entry.Key = &sidecar.InferKeyModel{Provider: "anthropic", Name: "your Anthropic key", Reader: "Anthropic", Price: testProviderKeyPrice(4, 20)}
+	})
+	entry := testModelRow(worker, func(row *sidecar.InferPickerRow) { row.Group = "Your keys" })
+	state := &sidecarModelPickerState{}
+	row := state.row(testModelPicker("files", entry), entry, time.Now())
+	connect.AssertEqual(t, []any{row.Group, row.OwnKey, row.Provider, row.ProviderName, row.InputNanoUsdPerMillion, row.OutputNanoUsdPerMillion, row.LabelSigned, row.Fix},
+		[]any{SidecarModelGroupKeys, true, "anthropickey", "Anthropic", int64(4_000_000_000), int64(20_000_000_000), false, ""})
+
+	worker.Key.Price = nil
+	entry.Disabled, worker.Unavailable = "your Anthropic key was refused", "your Anthropic key was refused"
+	row = state.row(testModelPicker("files", entry), entry, time.Now())
+	connect.AssertEqual(t, []any{row.InputNanoUsdPerMillion, row.OutputNanoUsdPerMillion, row.Fix}, []any{int64(-1), int64(-1), SidecarModelFixKey})
+	// a rule of the team or the person is not the key's to mend
+	worker.RefusedBy = sidecar.ComputeModelRuleTeeOnly
+	connect.AssertEqual(t, state.row(testModelPicker("files", entry), entry, time.Now()).Fix, "")
+	connect.AssertEqual(t, []bool{sidecarModelExitListed("workkey", SidecarModelExitEnclave), sidecarModelExitListed("workkey", SidecarModelExitDevice), sidecarModelExitListed("chutes", SidecarModelExitEnclave)},
+		[]bool{false, true, true})
+}
+
 func TestSidecarModelScopes(t *testing.T) {
 	names := []string{"engy-worker-low", "engy-worker-high"}
 	worker := testModelEntry(names[1], "tee", "A1", func(entry *sidecar.InferModelsEntry) { entry.Names = names })

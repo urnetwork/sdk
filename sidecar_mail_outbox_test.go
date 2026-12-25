@@ -495,7 +495,7 @@ func TestMailOutboxSaysNotSentOnlyWhereSure(t *testing.T) {
 	}{
 		{&sidecarMailRefusal{code: SidecarMailErrorNoMail}, false}, {&sidecarMailRefusal{code: "MAIL_INVALID"}, false},
 		{&sidecarMailRefusal{code: "MAIL_NO_MAILBOX"}, false}, {&sidecarMailRefusal{code: "MAIL_NOT_CONSENTED"}, false},
-		{&sidecarMailRefusal{code: "MAIL_ON_RECEIVER"}, false},
+		{&sidecarMailRefusal{code: "MAIL_ON_RECEIVER"}, false}, {&sidecarMailRefusal{code: "MAIL_BUSY"}, false},
 		// a call that ended early, one the gate could not tell the end of, and an
 		// error of no code
 		{&sidecarMailRefusal{code: "MAIL_UNAVAILABLE"}, true}, {&sidecarMailRefusal{code: "MAIL_REFUSED"}, true},
@@ -793,6 +793,10 @@ func TestMailOutboxStatesAreInTheirOrder(t *testing.T) {
 		// what the person took back is no problem, and is not called sent
 		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeCancelled)}}, SidecarMailOutboxCancelled},
 		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeCancelled), testMailOutcome(SidecarMailOutcomeRefused)...)}}, SidecarMailOutboxProblem},
+		// it may have arrived: no failure, and nothing is on its way
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeUnconfirmed)}}, SidecarMailOutboxUnconfirmed},
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeUnconfirmed), testMailOutcome(SidecarMailOutcomeQueued)...)}}, SidecarMailOutboxUnconfirmed},
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeUnconfirmed), testMailOutcome(SidecarMailOutcomeRefused)...)}}, SidecarMailOutboxProblem},
 	} {
 		if state := vector.send.state(); state != vector.state {
 			t.Errorf("%+v is %s", vector.send, state)

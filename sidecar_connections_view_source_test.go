@@ -32,8 +32,10 @@ func TestSidecarConnectionsOverADaemon(t *testing.T) {
 			view.Label, view.Service, view.Account, view.State = "mail", "google", "sam@sdktest.example\n", sidecar.ConnectionStateActive
 			view.Features = []sidecar.ConnectionFeature{{Name: "gmail", On: true}}
 			return []*sidecar.ConnectionView{view, nil}, nil
+		case sidecar.DaemonMethodConnectionsServicesShown:
+			// an older one answers the services alone, with no disclosures' words
+			return nil, &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
 		case sidecar.DaemonMethodConnectionsServices:
-			// a daemon answers no disclosures' words
 			return []map[string]any{
 				{"id": "google", "name": "Google", "features": []map[string]string{{"name": "gmail", "words": "Read and send mail"}, {"name": "later", "words": ""}}},
 				{"id": "google", "name": "Google again", "features": []map[string]string{{"name": "gmail", "words": "Read"}}},
@@ -91,7 +93,7 @@ func TestSidecarConnectionsOverADaemon(t *testing.T) {
 	if _, err := source.plan(ctx, &SidecarConnectionRow{Key: linkId.String(), Label: "mail"}); err == nil {
 		t.Fatal("another connection's plan was shown")
 	}
-	// a daemon opens no browser here
+	// a phone's seam is not a desktop's: only the app's own launcher opens a page for ur
 	source.owner.SetConnectHost(&testCloudConnectHost{})
 	connect.AssertEqual(t, source.connects(), false)
 	ended, err = source.signIn(ctx, &sidecarSignInAsk{actId: SidecarConnectionActConnect, serviceId: "google", featureIds: []string{"gmail"}})

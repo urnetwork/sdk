@@ -144,6 +144,9 @@ type sidecarMailForm struct {
 	// mail programs that show a thread together
 	inReplyTo  string
 	references []string
+	// the subject of the message it answers, for whom the person's device asks
+	// before it goes
+	replySubject string
 	// the files that go with it, each kept beside the draft
 	files []*sidecar.MailDraftFile
 	// the names of those the person chose that were not copied when the screen or
@@ -193,8 +196,9 @@ type sidecarDeskDraft struct {
 	subject string
 	text    string
 	// as sidecarMailForm's
-	inReplyTo  string
-	references []string
+	inReplyTo    string
+	references   []string
+	replySubject string
 	// the Outbox's key, by which its files are found
 	key   string
 	files []*sidecar.MailDraftFile
@@ -203,7 +207,7 @@ type sidecarDeskDraft struct {
 func (self *sidecarDeskDraft) equal(other *sidecarDeskDraft) bool {
 	return self != nil && other != nil && self.from == other.from && self.subject == other.subject && self.text == other.text &&
 		slices.Equal(self.to, other.to) && slices.Equal(self.cc, other.cc) && slices.Equal(self.bcc, other.bcc) &&
-		self.inReplyTo == other.inReplyTo && slices.Equal(self.references, other.references) && sidecarMailFilesEqual(self.files, other.files)
+		self.inReplyTo == other.inReplyTo && self.replySubject == other.replySubject && slices.Equal(self.references, other.references) && sidecarMailFilesEqual(self.files, other.files)
 }
 
 // The message to ask for, nil while the form is not one that could be sent.
@@ -215,7 +219,7 @@ func (self *sidecarMailForm) draft(limits *sidecarMailComposeLimits) *sidecarDes
 	}
 	return &sidecarDeskDraft{
 		from: self.from, to: self.to.all(), cc: self.cc.all(), bcc: self.bcc.all(), subject: self.subject, text: self.text,
-		inReplyTo: self.inReplyTo, references: self.references, files: self.files,
+		inReplyTo: self.inReplyTo, references: self.references, replySubject: self.replySubject, files: self.files,
 	}
 }
 
@@ -465,7 +469,9 @@ func (self *sidecarMailComposeLimits) replyForm(message *sidecarDeskMessage, lin
 		subject: self.markedSubject("Re:", message.mail.subject),
 		text:    "\n\n" + line + "\n" + strings.Join(quoted, "\n"),
 	}
-	form.inReplyTo, form.references = self.thread(message)
+	if form.inReplyTo, form.references = self.thread(message); form.inReplyTo != "" {
+		form.replySubject = self.subject(sidecarMailLine(message.mail.subject))
+	}
 	return form
 }
 

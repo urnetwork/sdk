@@ -65,6 +65,9 @@ type Api struct {
 	// (NetworkSpaceValues.SessionOnlyNetworkCredential), so it is renewed in
 	// memory and never written back
 	networkByJwtSessionOnly bool
+	// the person this device's client names, in a space that keeps no sign-in
+	// to the account (api_client_sign_in.go)
+	clientSignIn apiClientSignIn
 	// changes whenever networkByJwt or its LocalState changes other than by a
 	// renewal of it
 	networkByJwtGeneration uint64
@@ -88,6 +91,8 @@ type Api struct {
 	// the session this API asked the server to revoke while carrying one of
 	// its credentials: that session's revocation is not another device's
 	selfRevokedSessionId *connect.Id
+	// the network whose deletion this API asked for and saw confirmed
+	selfDeletedNetworkId *connect.Id
 
 	httpPostRaw            connect.HttpPostRawFunction
 	httpPostRawGeneration  uint64 // POST binding epoch, guarded by mutex
@@ -374,6 +379,9 @@ func (self *Api) setRefreshedByJwt(previousByJwt string, byJwt string, expectedG
 		return false
 	}
 	self.setByJwtWithLock(byJwt)
+	if self.clientSignIn.byJwt == previousByJwt {
+		self.keepClientSignInWithLock(self.clientSignIn.store, byJwt)
+	}
 	self.rejectedByJwt = ""
 	self.deviceAuthGeneration += 1
 	self.mutex.Unlock()
@@ -403,6 +411,7 @@ func (self *Api) rejectByJwt(rejectedByJwt string, cause string, expectedGenerat
 		return false
 	}
 	self.setByJwtWithLock("")
+	self.endClientSignInWithLock()
 	self.networkByJwt = ""
 	self.networkByJwtStore = nil
 	self.networkByJwtSessionOnly = false

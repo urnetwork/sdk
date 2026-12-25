@@ -76,6 +76,12 @@ const (
 // The kind of the event that carries a state (§5.4's state kind).
 const sidecarControlEventKindState = "state"
 
+// The kinds that say only that a status row's network_start, or its only_device, is another one now.
+const (
+	sidecarControlEventKindNetworkStart = "network_start"
+	sidecarControlEventKindOnlyDevice   = "only_device"
+)
+
 // §18.5's states, as the daemon names them.
 const (
 	sidecarRemoteStateLocked     = "locked"
@@ -101,6 +107,14 @@ type sidecarControlStatus struct {
 	IdleLocked bool                          `json:"idle_locked"`
 	Networks   []sidecarControlNetworkStatus `json:"networks"`
 	NoSidecar  string                        `json:"no_sidecar,omitempty"`
+	// Which store holds the daemon's key.
+	KeyStore string `json:"key_store,omitempty"`
+	// What keeps the daemon from that store: unreached, closed, failed or unknown.
+	KeyStoreWait string `json:"key_store_wait,omitempty"`
+	// The key store was tried and could not open the keychain, and a pass is set, which would.
+	PassOpens bool `json:"pass_opens,omitempty"`
+	// How long no other pass is taken, after too many wrong ones.
+	PassRetryAfterMs int64 `json:"pass_retry_after_ms,omitempty"`
 	// The backend stamps the reply before releasing its control session.
 	sequence uint64
 }
@@ -114,6 +128,46 @@ type sidecarControlNetworkStatus struct {
 	Generation int64  `json:"generation"`
 	// locked by the idle time alone (sidecarRemoteIdle)
 	IdleLocked bool `json:"idle_locked"`
+	// the old devices a start over kept there (sidecar_start_over_back.go); none from an older daemon
+	KeptDevices []*sidecarControlKeptDevice `json:"kept_devices"`
+	// how far a new device's check of the network's log is, nil for none (sidecar_team_checking_source.go)
+	ConfigChecking *sidecarControlConfigChecking `json:"config_checking,omitempty"`
+	// Whether the network has been started, one of SidecarDaemonNetworkStart's, "" while the daemon has not read it.
+	NetworkStart string `json:"network_start,omitempty"`
+	// The sidecar_id of the device that started it, nil while that is not known.
+	NetworkStarter *Id `json:"network_starter,omitempty"`
+	// The hash of the recovery code that counts now, in hex, none, or "" while that is not known.
+	RecoveryKeyHash string `json:"recovery_key_hash,omitempty"`
+	// Where the first record would go: hosted, own, or "" while that is not known.
+	NetworkStartStore string `json:"network_start_store,omitempty"`
+	// What is lost with this computer alone: access, store, or "" for nothing known.
+	OnlyDevice string `json:"only_device,omitempty"`
+	// The server refused the first record this computer last asked for.
+	NetworkStartRefused bool `json:"network_start_refused,omitempty"`
+	// why none of them can come back now, "" where one can: the daemon's own word (sidecarDaemonTakeBackRefusal)
+	TakeBackState string `json:"take_back_state"`
+	// which storage it goes on in after a start over, a SidecarStorageStart* value or ""
+	StorageStart string `json:"storage_start,omitempty"`
+	// where it stands while it isn't in the network's log, and who can let it in (sidecar_waiting_view_source.go)
+	WaitState    string `json:"wait_state,omitempty"`
+	WaitBy       string `json:"wait_by,omitempty"`
+	WaitRecovers bool   `json:"wait_recovers,omitempty"`
+	LogUnread    bool   `json:"log_unread,omitempty"`
+}
+
+// One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.
+type sidecarControlKeptDevice struct {
+	SidecarId        *Id   `json:"sidecar_id"`
+	RetainedAtMillis int64 `json:"retained_at_ms"`
+	CodeOpens        bool  `json:"code_opens"`
+	PassOpens        bool  `json:"pass_opens"`
+	Opens            bool  `json:"opens"`
+	SetAside         bool  `json:"set_aside"`
+}
+
+type sidecarControlConfigChecking struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // pair's params: the child's token, which the app minted and gives up.
@@ -156,6 +210,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Pin       []byte `json:"pin"`
 	Witnessed bool   `json:"witnessed"`
 	Fork      bool   `json:"fork"`
+	// The bridge.AuthPin of the base the daemon's sidecar refused, encoded; absent for any other fork.
+	Refused []byte `json:"refused,omitempty"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
 }
@@ -744,14 +800,15 @@ func (self *sidecarRemoteBackend) followEvents() {
 // Takes a reply's events in order. Each of the followed network reaches eventReceived, a state one first moving the
 // backend's state, and one of an older generation of the same sidecar is dropped (D-SDK-14). One naming a network the
 // last status did not list reads status first, once a reply, so the network an enrollment or a pairing just added is
-// followed from its first event.
+// followed from its first event; one whose news is in status does too, so who hears it finds it in networkRow.
 func (self *sidecarRemoteBackend) applyEvents(events []*sidecarControlEvent) {
 	refreshed := false
 	for _, event := range events {
 		if event == nil {
 			continue
 		}
-		if !refreshed && !self.knowsNetwork(event.NetworkId) {
+		inStatus := event.Kind == sidecarControlEventKindNetworkStart || event.Kind == sidecarControlEventKindOnlyDevice
+		if !refreshed && (inStatus || !self.knowsNetwork(event.NetworkId)) {
 			// for the networks: the state stays the events', unless the read moves the network followed
 			refreshed = true
 			self.refresh(sidecarQuiet(self.ctx))
@@ -1212,6 +1269,23 @@ func (self *sidecarRemoteBackend) statusOf(reply *sidecarControlStatus, networkI
 	return rowStatus(&sidecarControlNetworkStatus{
 		State: reply.State, Reason: reply.Reason, Generation: reply.Generation, IdleLocked: reply.IdleLocked,
 	}), true
+}
+
+// The followed network's row in the last status, as the daemon sent it, but for a state an event moved since; false
+// where the last status named none.
+func (self *sidecarRemoteBackend) networkRow() (sidecarControlNetworkStatus, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	networkId := self.followedWithLock()
+	if self.acceptedStatus == nil || networkId == nil {
+		return sidecarControlNetworkStatus{}, false
+	}
+	for i := range self.acceptedStatus.Networks {
+		if row := &self.acceptedStatus.Networks[i]; sidecarControlSameId(row.NetworkId, networkId) {
+			return *row, true
+		}
+	}
+	return sidecarControlNetworkStatus{}, false
 }
 
 // Which pairing or state event was current when a status request started.

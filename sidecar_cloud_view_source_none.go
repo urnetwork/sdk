@@ -19,18 +19,26 @@ func (self *Sidecar) OpenCloudMachinesViewController(api *Api) *SidecarCloudMach
 	return newSidecarCloudMachinesViewController(self.ctx, nil, sidecarCloudNoSource{}, defaultSidecarViewSettings())
 }
 
+// Opens the line that an unfinished enclave is left in the person's own cloud.
+func (self *Sidecar) OpenCloudUnfinishedViewController(api *Api) *SidecarCloudUnfinishedViewController {
+	return newSidecarCloudUnfinishedViewController(self.ctx, nil, sidecarCloudNoSource{}, defaultSidecarViewSettings())
+}
+
 type sidecarCloudNoSource struct{}
 
 func (self sidecarCloudNoSource) reading(ctx context.Context) (*sidecarCloudSetupReading, error) {
 	return nil, errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) signsIn() bool {
-	return false
+func (self sidecarCloudNoSource) signInCloudIds() []string {
+	return nil
 }
 
-func (self sidecarCloudNoSource) signIn(ctx context.Context) (*sidecarCloudSignIn, error) {
+func (self sidecarCloudNoSource) signIn(ctx context.Context, paged func(open func() bool, opened bool)) (*sidecarCloudSignIn, error) {
 	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarCloudNoSource) leaveSignIn(signInId string) {
 }
 
 func (self sidecarCloudNoSource) pickProject(ctx context.Context, signInId string, projectId string) (string, error) {
@@ -69,7 +77,7 @@ func (self sidecarCloudNoSource) machine(ctx context.Context, key string) (*Side
 	return nil, errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) signInTo(ctx context.Context, key string) error {
+func (self sidecarCloudNoSource) signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error {
 	return errSidecarViewUnavailable
 }
 
@@ -87,4 +95,12 @@ func (self sidecarCloudNoSource) resize(ctx context.Context, key string, sizeId 
 
 func (self sidecarCloudNoSource) delete(ctx context.Context, key string, withStore bool) error {
 	return errSidecarViewUnavailable
+}
+
+func (self sidecarCloudNoSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
+	return errSidecarViewUnavailable
+}
+
+func (self sidecarCloudNoSource) unfinished(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	return nil, errSidecarViewUnavailable
 }

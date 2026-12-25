@@ -5,6 +5,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/urnetwork/sidecar"
@@ -21,6 +22,11 @@ func (self *Sidecar) GetEnrollment() string {
 
 // The enrollment, and whether it was read: one that was not says nothing of whose sidecar this is.
 func (self *Sidecar) readEnrollment() (sidecar.SidecarEnrollment, bool) {
+	return self.readEnrollmentIn(self.ctx)
+}
+
+// readEnrollment within ctx, whose quiet it keeps (sidecarQuiet).
+func (self *Sidecar) readEnrollmentIn(ctx context.Context) (sidecar.SidecarEnrollment, bool) {
 	empty := sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion}
 	read := false
 	enrollment, err := traceWithReturn(func() sidecar.SidecarEnrollment {
@@ -42,7 +48,7 @@ func (self *Sidecar) readEnrollment() (sidecar.SidecarEnrollment, bool) {
 		}
 		network, revision := backend.enrollmentSelection()
 		if network == "" {
-			if err := backend.refresh(self.ctx); err != nil {
+			if err := backend.refresh(ctx); err != nil {
 				return empty
 			}
 			network, revision = backend.enrollmentSelection()
@@ -52,7 +58,7 @@ func (self *Sidecar) readEnrollment() (sidecar.SidecarEnrollment, bool) {
 		}
 		params := &sidecarControlNetworkParams{Network: network}
 		var answer sidecar.SidecarEnrollment
-		if err := backend.call(self.ctx, sidecarControlMethodEnrollment, params, false, &answer); err != nil ||
+		if err := backend.call(ctx, sidecarControlMethodEnrollment, params, false, &answer); err != nil ||
 			answer.Version != sidecar.SidecarEnrollmentVersion || answer.Generation < 0 {
 			return empty
 		}

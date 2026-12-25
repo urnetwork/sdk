@@ -76,6 +76,9 @@ type SidecarTeamJoinSnapshot struct {
 	// once done: the role the invitation has, which the device that approves this
 	// one gives
 	RoleId string `json:"role_id"`
+	// once done: every seat of the Team is taken, and the person has access only when
+	// one is free or added
+	WaitingForSeat bool `json:"waiting_for_seat"`
 	// going to the Team, nil until it is asked for
 	Opening *SidecarTeamJoinOpening `json:"opening"`
 }
@@ -88,8 +91,9 @@ type sidecarTeamJoinSignIn struct {
 
 // The membership an invitation made.
 type sidecarTeamJoined struct {
-	networkId string
-	role      string
+	networkId      string
+	role           string
+	waitingForSeat bool
 }
 
 // Where the calls go. Safe for concurrent use.
@@ -274,6 +278,19 @@ func (self *SidecarTeamJoinViewController) OpenTeam() {
 	})
 }
 
+// The person stays in the network they are signed in to, as when they cancel what
+// signing out of it asks. The Team's sign-in is forgotten, and they can open it again.
+func (self *SidecarTeamJoinViewController) StayHere() {
+	self.do(func() {
+		if opening := self.current().opening; opening != nil {
+			if opening.byJwt != nil {
+				opening.byJwt.clear()
+			}
+			self.setOpening(nil)
+		}
+	})
+}
+
 func (self *SidecarTeamJoinViewController) setOpening(opening *sidecarTeamJoinOpening) {
 	self.change(func(state *sidecarTeamJoinState) {
 		state.opening = opening
@@ -304,7 +321,7 @@ func (self *SidecarTeamJoinViewController) GetSnapshot() *SidecarTeamJoinSnapsho
 		snapshot.RetryAfterSeconds = (state.err.retryAfterMillis + 999) / 1000
 	}
 	if state.joined != nil {
-		snapshot.RoleId = state.joined.role
+		snapshot.RoleId, snapshot.WaitingForSeat = state.joined.role, state.joined.waitingForSeat
 	}
 	if opening := state.opening; opening != nil {
 		snapshot.Opening = &SidecarTeamJoinOpening{StateId: opening.step, ByJwt: opening.byJwt.text()}

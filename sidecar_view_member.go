@@ -9,6 +9,8 @@ package sdk
 // What ends it, for good: a sign-out, another sign-in, a sign-in of the same person after a sign-out, a network
 // credential the server refused, an enrollment that was lost, revoked, locked or made again, another network on the
 // daemon, and a closed Api or Sidecar. A renewed credential, a device token refreshed and a lost connection do not.
+// Where this device's client says who is signed in (api_client_sign_in.go), nor does the account's sign-in, as it comes
+// or is refused.
 //
 // This binds the view to the app's sign-in. Which member the device belongs to is the core's to prove, with its signed
 // config, in the calls that name an expected member (SearchRunsForMember, MembersForMemberWithApi and their like).
@@ -32,8 +34,23 @@ type sidecarViewPerson struct {
 
 // The person of the network credential byJwt; false for one that names no network and user, or that names a client.
 func sidecarViewPersonOf(byJwt string) (sidecarViewPerson, bool) {
+	if credentialNamesClient(byJwt) {
+		return sidecarViewPerson{}, false
+	}
+	return sidecarViewPersonNamedBy(byJwt)
+}
+
+// The person signed in, by the account's sign-in or by this device's client.
+func (self apiSignedIn) person() (sidecarViewPerson, bool) {
+	if self.byClient {
+		return sidecarViewPersonNamedBy(self.byJwt)
+	}
+	return sidecarViewPersonOf(self.byJwt)
+}
+
+func sidecarViewPersonNamedBy(byJwt string) (sidecarViewPerson, bool) {
 	claims, ok := unverifiedCredentialClaims(byJwt)
-	if !ok || claims["client_id"] != nil {
+	if !ok {
 		return sidecarViewPerson{}, false
 	}
 	idOf := func(name string) sidecar.Id {
@@ -55,16 +72,14 @@ type sidecarViewSignedIn struct {
 	// the enrollment now; false while this device has none it can run
 	enrollmentNow func() (sidecarViewEnrollment, bool)
 
-	person       sidecarViewPerson
-	networkEpoch uint64
-	store        *LocalState
-	storeSignIn  uint64
+	person      sidecarViewPerson
+	storeSignIn uint64
 
-	stateLock  sync.Mutex
-	left       bool
+	stateLock sync.Mutex
+	left      bool
+	// with the credential whose person was compared last
+	signedIn   apiSignedIn
 	enrollment sidecarViewEnrollment
-	// the credential whose person was compared last: a renewal brings another
-	comparedByJwt string
 }
 
 // The member signed in to api on owner's device. One who is not signed in there now never is by this value: the app
@@ -73,6 +88,14 @@ func newSidecarViewMember(owner *Sidecar, api *Api) sidecarViewMember {
 	return newSidecarViewSignedIn(api, func() (sidecarViewEnrollment, bool) {
 		return sidecarViewEnrollmentOf(owner)
 	})
+}
+
+// Who member is, which an act over a daemon names: zero for nobody.
+func sidecarViewMemberId(member sidecarViewMember) sidecar.Id {
+	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
+		return signedIn.person.memberId
+	}
+	return sidecar.Id{}
 }
 
 func newSidecarViewSignedIn(api *Api, enrollmentNow func() (sidecarViewEnrollment, bool)) *sidecarViewSignedIn {
@@ -84,23 +107,17 @@ func newSidecarViewSignedIn(api *Api, enrollmentNow func() (sidecarViewEnrollmen
 		self.left = true
 		return self
 	}
-	byJwt := ""
-	func() {
-		api.mutex.Lock()
-		defer api.mutex.Unlock()
-		byJwt, self.networkEpoch, self.store = api.networkByJwt, api.networkByJwtGeneration, api.networkByJwtStore
-	}()
+	self.signedIn = api.signedIn()
 	// the store may have seen a sign-out that the Api has not yet
 	signedOut := false
-	if self.store != nil {
-		self.storeSignIn = self.store.signInMark.Load()
+	if store := self.signedIn.store; store != nil {
+		self.storeSignIn = store.signInMark.Load()
 		signedOut = isSignedOutMark(self.storeSignIn)
 	}
-	person, ok := sidecarViewPersonOf(byJwt)
+	person, ok := self.signedIn.person()
 	enrollment, enrolled := enrollmentNow()
 	self.person = person
 	self.enrollment = enrollment
-	self.comparedByJwt = byJwt
 	self.left = signedOut || !ok || !enrolled || person.networkId != enrollment.networkId
 	return self
 }
@@ -119,22 +136,16 @@ func (self *sidecarViewSignedIn) signedInWithLock() bool {
 	if self.api.ctx.Err() != nil {
 		return false
 	}
-	byJwt := ""
-	same := func() bool {
-		self.api.mutex.Lock()
-		defer self.api.mutex.Unlock()
-		byJwt = self.api.networkByJwt
-		return self.api.networkByJwtGeneration == self.networkEpoch && self.api.networkByJwtStore == self.store
-	}()
-	if !same || self.store != nil && (self.store.ctx.Err() != nil || self.store.signInMark.Load() != self.storeSignIn) {
+	now := self.api.signedIn()
+	if store := now.store; !now.is(self.signedIn) || store != nil && (store.ctx.Err() != nil || store.signInMark.Load() != self.storeSignIn) {
 		return false
 	}
-	if byJwt != self.comparedByJwt {
-		person, ok := sidecarViewPersonOf(byJwt)
-		if !ok || person != self.person {
+	// a renewal brings another credential
+	if now.byJwt != self.signedIn.byJwt {
+		if person, ok := now.person(); !ok || person != self.person {
 			return false
 		}
-		self.comparedByJwt = byJwt
+		self.signedIn = now
 	}
 	return true
 }

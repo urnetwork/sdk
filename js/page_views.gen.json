@@ -200,6 +200,16 @@
       "approvals.detail.reasons.values.text",
       "approvals.detail.reasons.values.number",
       "approvals.detail.reasons.text",
+      "approvals.detail.instead",
+      "approvals.detail.instead.id",
+      "approvals.detail.instead.event_number",
+      "approvals.detail.instead.field_id",
+      "approvals.detail.instead.values",
+      "approvals.detail.instead.values.id",
+      "approvals.detail.instead.values.kind_id",
+      "approvals.detail.instead.values.text",
+      "approvals.detail.instead.values.number",
+      "approvals.detail.instead.text",
       "approvals.detail.meanings",
       "approvals.detail.meanings.id",
       "approvals.detail.meanings.event_number",
@@ -282,9 +292,11 @@
       "approvals.detail.workers.device_id",
       "approvals.detail.workers.member_id",
       "approvals.detail.workers.admitted_at_millis",
-      "approvals.detail.workers.changed_at_millis",
       "approvals.detail.workers.signature_count",
       "approvals.detail.asks_presence",
+      "approvals.detail.asks_unlock",
+      "approvals.detail.unlock_code",
+      "approvals.detail.asks_key",
       "approvals.detail.asks_compare",
       "approvals.detail.compared",
       "approvals.detail.offers_approve",
@@ -297,7 +309,10 @@
       "approvals.deciding_id",
       "approvals.outcome_id",
       "approvals.outcome_text",
+      "approvals.outcome_support_text",
+      "approvals.outcome_reason_id",
       "approvals.outcome_presence_id",
+      "approvals.outcome_unlock_id",
       "waiting_count",
       "decidable_count"
     ]
@@ -1163,6 +1178,16 @@
       "detail.reasons.values.text",
       "detail.reasons.values.number",
       "detail.reasons.text",
+      "detail.instead",
+      "detail.instead.id",
+      "detail.instead.event_number",
+      "detail.instead.field_id",
+      "detail.instead.values",
+      "detail.instead.values.id",
+      "detail.instead.values.kind_id",
+      "detail.instead.values.text",
+      "detail.instead.values.number",
+      "detail.instead.text",
       "detail.meanings",
       "detail.meanings.id",
       "detail.meanings.event_number",
@@ -1245,9 +1270,11 @@
       "detail.workers.device_id",
       "detail.workers.member_id",
       "detail.workers.admitted_at_millis",
-      "detail.workers.changed_at_millis",
       "detail.workers.signature_count",
       "detail.asks_presence",
+      "detail.asks_unlock",
+      "detail.unlock_code",
+      "detail.asks_key",
       "detail.asks_compare",
       "detail.compared",
       "detail.offers_approve",
@@ -1258,7 +1285,10 @@
       "deciding_id",
       "outcome_id",
       "outcome_text",
-      "outcome_presence_id"
+      "outcome_support_text",
+      "outcome_reason_id",
+      "outcome_presence_id",
+      "outcome_unlock_id"
     ]
   },
   "attachedRuns": {
@@ -1437,6 +1467,7 @@
       "open.project",
       "open.harness",
       "open.model",
+      "open.model_name",
       "open.effort",
       "open.task",
       "open.sent_millis",
@@ -1491,6 +1522,7 @@
       "rows.project",
       "rows.harness",
       "rows.model",
+      "rows.model_name",
       "rows.effort",
       "rows.task",
       "rows.sent_millis",
@@ -1532,6 +1564,7 @@
       "run.project",
       "run.harness",
       "run.model",
+      "run.model_name",
       "run.effort",
       "run.task",
       "run.sent_millis",
@@ -1576,6 +1609,7 @@
       "send.sessions.session",
       "send.sessions.harness",
       "send.sessions.model",
+      "send.sessions.model_name",
       "send.sessions.effort",
       "send.sessions.permission",
       "send.sessions.busy",
@@ -1592,6 +1626,7 @@
       "send.session.session",
       "send.session.harness",
       "send.session.model",
+      "send.session.model_name",
       "send.session.effort",
       "send.session.permission",
       "send.session.busy",
@@ -1794,6 +1829,14 @@
           }
         ]
       },
+      "goOn": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
+      },
       "openCompact": {
         "params": []
       },
@@ -1877,6 +1920,7 @@
       "session.name",
       "session.state",
       "session.running",
+      "session.cut_off",
       "session.tainted",
       "session.task_id",
       "session.strength_id",
@@ -1907,6 +1951,7 @@
       "can_send",
       "can_queue",
       "can_stop",
+      "can_go_on",
       "sending_mode",
       "notice",
       "notice.id",
@@ -1946,6 +1991,14 @@
   "bridge": {
     "params": [],
     "actions": {
+      "addRule": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "closeEndpoints": {
         "params": []
       },
@@ -2283,6 +2336,7 @@
       "url",
       "expires_millis",
       "can_edit_rules",
+      "rules_reason_id",
       "fixed_id",
       "sign_in_on",
       "audience_id",
@@ -2300,6 +2354,7 @@
       "edited",
       "can_save",
       "edit_dropped",
+      "charges_pending",
       "save",
       "save.id",
       "save.state_id",
@@ -2736,6 +2791,7 @@
       "service.disclosure_id",
       "act_id",
       "act_key",
+      "sign_in_page_id",
       "disclosure_id",
       "ending",
       "ending.version",
@@ -2867,6 +2923,868 @@
       "notice_id"
     ]
   },
+  "fileEditor": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": [
+          {
+            "name": "discard",
+            "kind": "bool"
+          }
+        ]
+      },
+      "checkpoint": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "draft_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "copied": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          },
+          {
+            "name": "kind",
+            "kind": "text"
+          }
+        ]
+      },
+      "editRange": {
+        "params": [
+          {
+            "name": "text_revision",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          },
+          {
+            "name": "cursor",
+            "kind": "integer"
+          }
+        ]
+      },
+      "export": {
+        "params": [
+          {
+            "name": "share",
+            "kind": "bool"
+          }
+        ]
+      },
+      "find": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          },
+          {
+            "name": "advance",
+            "kind": "bool"
+          }
+        ]
+      },
+      "history": {
+        "params": [
+          {
+            "name": "forward",
+            "kind": "bool"
+          }
+        ]
+      },
+      "save": {
+        "params": [
+          {
+            "name": "choice",
+            "kind": "text"
+          }
+        ]
+      },
+      "search": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          },
+          {
+            "name": "names_only",
+            "kind": "bool"
+          }
+        ]
+      },
+      "show": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "exact",
+            "kind": "bool"
+          }
+        ]
+      },
+      "showLine": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "line",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "view",
+      "view.version",
+      "view.closed",
+      "view.path",
+      "view.words",
+      "view.names_only",
+      "view.cards",
+      "view.cards.key",
+      "view.cards.name",
+      "view.cards.path",
+      "view.cards.location",
+      "view.cards.preview",
+      "view.cards.why",
+      "view.cards.read_only",
+      "view.cards.writer",
+      "view.cards.changed_at_millis",
+      "view.cards.byte_count",
+      "view.cards.draft_ids",
+      "view.more_count",
+      "view.coverage",
+      "view.file",
+      "view.file.path",
+      "view.file.read_only",
+      "view.file.state",
+      "view.file.writer",
+      "view.file.changed_at_millis",
+      "view.file.edit_byte_count",
+      "view.conflict",
+      "view.conflict.writer",
+      "view.conflict.changed_at_millis",
+      "view.conflict.changes",
+      "view.conflict.changes.kind",
+      "view.conflict.changes.text",
+      "view.conflict.changes.count",
+      "view.text_revision",
+      "view.cursor",
+      "view.find",
+      "view.match_count",
+      "view.waiter",
+      "view.busy",
+      "view.failed",
+      "view.offline",
+      "view.dirty",
+      "view.editable",
+      "view.can_undo",
+      "view.can_redo",
+      "view.can_save",
+      "view.can_discard",
+      "view.can_export",
+      "view.can_search",
+      "view.can_advance",
+      "text",
+      "keep_text",
+      "copy",
+      "copy.file",
+      "copy.name",
+      "copy.share"
+    ]
+  },
+  "git": {
+    "params": [],
+    "actions": {
+      "cancelAsk": {
+        "params": []
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "off_id",
+      "can_change",
+      "person",
+      "person.name",
+      "person.email",
+      "suggested",
+      "suggested.name",
+      "suggested.email",
+      "address_id",
+      "ask_person_id",
+      "keys",
+      "keys.key",
+      "keys.name",
+      "keys.unread",
+      "keys.public_line",
+      "keys.fingerprint",
+      "keys.fingerprint.type_name",
+      "keys.fingerprint.text",
+      "keys.brought",
+      "keys.saved_at_millis",
+      "keys.here",
+      "keys.former_device_names",
+      "keys.repository_names",
+      "keys.host_names",
+      "hosts",
+      "hosts.name",
+      "hosts.known",
+      "hosts.keys_page_url",
+      "hosts.fingerprints",
+      "hosts.fingerprints.type_name",
+      "hosts.fingerprints.text",
+      "hosts.confirmed_at_millis",
+      "hosts.needs_own_connection",
+      "hosts.own_connection",
+      "hosts.repository_names",
+      "repositories",
+      "repositories.name",
+      "repositories.address",
+      "repositories.host_name",
+      "repositories.key_key",
+      "repositories.key_name",
+      "repositories.allowed_at_millis",
+      "repositories.blocked_id",
+      "unread_count",
+      "act_id",
+      "act_key",
+      "ask",
+      "ask.id",
+      "ask.host_name",
+      "ask.repository_name",
+      "ask.fingerprint",
+      "ask.fingerprint.type_name",
+      "ask.fingerprint.text",
+      "notice_id",
+      "notice_name",
+      "notice_host_name",
+      "refusal_id",
+      "notice_fingerprint",
+      "notice_fingerprint.type_name",
+      "notice_fingerprint.text",
+      "new_key",
+      "new_key.key",
+      "new_key.name",
+      "new_key.unread",
+      "new_key.public_line",
+      "new_key.fingerprint",
+      "new_key.fingerprint.type_name",
+      "new_key.fingerprint.text",
+      "new_key.brought",
+      "new_key.saved_at_millis",
+      "new_key.here",
+      "new_key.former_device_names",
+      "new_key.repository_names",
+      "new_key.host_names"
+    ]
+  },
+  "goApp": {
+    "params": [
+      {
+        "name": "key",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "addModules": {
+        "params": []
+      },
+      "allowTools": {
+        "params": [
+          {
+            "name": "byte_count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "answer": {
+        "params": [
+          {
+            "name": "question_key",
+            "kind": "text"
+          },
+          {
+            "name": "digest",
+            "kind": "text"
+          },
+          {
+            "name": "access_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "build": {
+        "params": []
+      },
+      "cancelBuild": {
+        "params": []
+      },
+      "cancelRun": {
+        "params": []
+      },
+      "confirmRun": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissError": {
+        "params": []
+      },
+      "dismissTools": {
+        "params": []
+      },
+      "findFaults": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "filtered",
+            "kind": "bool"
+          }
+        ]
+      },
+      "keepPermission": {
+        "params": [
+          {
+            "name": "permission_key",
+            "kind": "text"
+          },
+          {
+            "name": "kept",
+            "kind": "bool"
+          }
+        ]
+      },
+      "keepRunning": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadMoreFaults": {
+        "params": []
+      },
+      "openChange": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "open",
+            "kind": "bool"
+          }
+        ]
+      },
+      "publish": {
+        "params": [
+          {
+            "name": "question_key",
+            "kind": "text"
+          },
+          {
+            "name": "digest",
+            "kind": "text"
+          },
+          {
+            "name": "audience_id",
+            "kind": "text"
+          },
+          {
+            "name": "duration_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "run": {
+        "params": []
+      },
+      "setDayBudget": {
+        "params": [
+          {
+            "name": "usd",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPublish": {
+        "params": [
+          {
+            "name": "question_key",
+            "kind": "text"
+          },
+          {
+            "name": "digest",
+            "kind": "text"
+          },
+          {
+            "name": "audience_id",
+            "kind": "text"
+          },
+          {
+            "name": "duration_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "stopGoApp": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "withdraw": {
+        "params": [
+          {
+            "name": "permission_key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "key",
+      "name",
+      "folder",
+      "agent_name",
+      "state_id",
+      "since_millis",
+      "runs",
+      "runs.device_id",
+      "runs.device_name",
+      "runs.place_id",
+      "runs.this_device",
+      "runs.state_id",
+      "runs.since_millis",
+      "runs.seen_at_millis",
+      "runs.error_text",
+      "runs.idle",
+      "runs.can_stop",
+      "runs.slow",
+      "addresses",
+      "addresses.host",
+      "addresses.url",
+      "addresses.audience_id",
+      "addresses.strangers",
+      "addresses.expires_at_millis",
+      "goes_on_without",
+      "other_names",
+      "data_here",
+      "log_device_id",
+      "log_device_name",
+      "publish_refused",
+      "publisher_names",
+      "primary_id",
+      "build_primary_id",
+      "can_build",
+      "can_cancel_build",
+      "can_run",
+      "can_stop",
+      "can_run_on",
+      "build",
+      "build.phase_id",
+      "build.done_count",
+      "build.total_count",
+      "build.preparing",
+      "build.tools_byte_count",
+      "build.asks_tools",
+      "build.cannot_build_id",
+      "build.faulty",
+      "build.missing_imports",
+      "build.missing_modules",
+      "build.error_text",
+      "file",
+      "file.byte_count",
+      "file.go_version",
+      "file.built_at_millis",
+      "file.source_moved",
+      "file.has_hole",
+      "file.is_older_go",
+      "sources",
+      "sources.path",
+      "sources.address",
+      "sources.byte_count",
+      "source_count",
+      "no_source",
+      "faults",
+      "faults.count",
+      "faults.size",
+      "faults.groups",
+      "faults.groups.path",
+      "faults.groups.count",
+      "faults.can_search",
+      "faults.search",
+      "faults.path",
+      "faults.filtered",
+      "faults.found",
+      "faults.list",
+      "faults.list.count",
+      "faults.list.total_count",
+      "faults.list.has_older",
+      "faults.list.has_newer",
+      "faults.list.older",
+      "faults.list.newer",
+      "faults.list.reset",
+      "faults.list.edits",
+      "faults.list.edits.start",
+      "faults.list.edits.removed",
+      "faults.list.edits.added",
+      "faults.rows",
+      "faults.rows.key",
+      "faults.rows.version",
+      "faults.rows.path",
+      "faults.rows.address",
+      "faults.rows.line",
+      "faults.rows.column",
+      "faults.rows.message",
+      "faults.rows.missing_import",
+      "questions",
+      "questions.key",
+      "questions.digest",
+      "questions.kind_id",
+      "questions.device_name",
+      "questions.area",
+      "questions.area.id",
+      "questions.area.name",
+      "questions.thing",
+      "questions.access_ids",
+      "questions.can_answer",
+      "questions.approval_id",
+      "questions.host",
+      "questions.audience_ids",
+      "questions.audience_id",
+      "questions.durations_millis",
+      "questions.duration_millis",
+      "questions.strangers",
+      "questions.ends_with_app",
+      "questions.can_run_on",
+      "review",
+      "review.digest",
+      "review.areas",
+      "review.areas.id",
+      "review.areas.name",
+      "review.needs_budget",
+      "review.agent_name",
+      "review.rebuilt",
+      "review.changes",
+      "review.changes.path",
+      "review.changes.kind_id",
+      "review.changes.added_count",
+      "review.changes.removed_count",
+      "review.changes.lines",
+      "review.changes.lines.kind",
+      "review.changes.lines.text",
+      "review.changes.lines.count",
+      "review.permissions",
+      "review.permissions.key",
+      "review.permissions.area",
+      "review.permissions.area.id",
+      "review.permissions.area.name",
+      "review.permissions.thing",
+      "review.permissions.access_id",
+      "review.permissions.device_name",
+      "review.permissions.expires_at_millis",
+      "review.permissions.kept",
+      "places",
+      "places.read",
+      "places.read.state",
+      "places.read.stale",
+      "places.read.can_retry",
+      "places.read.refreshing",
+      "places.read.updated_at_millis",
+      "places.read.error_id",
+      "places.read.error_device_name",
+      "places.digest",
+      "places.places",
+      "places.places.device_id",
+      "places.places.device_name",
+      "places.places.place_id",
+      "places.places.online",
+      "places.places.running",
+      "places.places.can_pick",
+      "places.places.picked",
+      "places.hosts",
+      "places.can_run_on",
+      "places.data_here",
+      "places.can_move_data",
+      "permissions",
+      "permissions.key",
+      "permissions.area",
+      "permissions.area.id",
+      "permissions.area.name",
+      "permissions.thing",
+      "permissions.access_id",
+      "permissions.device_name",
+      "permissions.expires_at_millis",
+      "permissions.kept",
+      "withdraw_stops",
+      "spends",
+      "day_budget_nano_usd",
+      "day_budget_usd",
+      "spent_today_nano_usd",
+      "acts",
+      "acts.key",
+      "acts.at_millis",
+      "acts.area",
+      "acts.area.id",
+      "acts.area.name",
+      "acts.call",
+      "acts.thing",
+      "acts.outcome_id",
+      "has_more_acts",
+      "making_id",
+      "making_key",
+      "stopping",
+      "starting_device_id",
+      "failed_id",
+      "error_id",
+      "error_text"
+    ],
+    "lists": {
+      "faults.list": "faults.rows"
+    }
+  },
+  "goAppLog": {
+    "params": [
+      {
+        "name": "key",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openNewest": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDevice": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "device_id",
+      "tail_count",
+      "has_more",
+      "can_search",
+      "search",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.number",
+      "rows.at_millis",
+      "rows.stream_id",
+      "rows.text"
+    ]
+  },
+  "goApps": {
+    "params": [],
+    "actions": {
+      "dismissMake": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "makeGoApp": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "count",
+      "size",
+      "needs_you_count",
+      "groups",
+      "groups.id",
+      "groups.count",
+      "groups.urgent",
+      "can_search",
+      "search",
+      "found",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.group_id",
+      "rows.state_id",
+      "rows.since_millis",
+      "rows.seen_at_millis",
+      "rows.question_count",
+      "rows.idle",
+      "rows.building",
+      "rows.on_this_device",
+      "rows.device_names",
+      "rows.host",
+      "rows.more_host_count",
+      "rows.agent_name",
+      "rows.has_hole",
+      "can_make",
+      "make",
+      "make.name",
+      "make.making",
+      "make.error_id",
+      "make.error_text",
+      "make.key"
+    ]
+  },
   "harnessThread": {
     "params": [
       {
@@ -2883,19 +3801,20 @@
       }
     ],
     "actions": {
-      "abort": {
-        "params": []
-      },
-      "closeOutput": {
-        "params": []
-      },
-      "followUp": {
+      "answerDialog": {
         "params": [
           {
-            "name": "text",
+            "name": "request_id",
+            "kind": "text"
+          },
+          {
+            "name": "response_json",
             "kind": "text"
           }
         ]
+      },
+      "closeOutput": {
+        "params": []
       },
       "goToNewest": {
         "params": []
@@ -2905,14 +3824,6 @@
       },
       "loadOlder": {
         "params": []
-      },
-      "prompt": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
       },
       "readOutput": {
         "params": [
@@ -2929,14 +3840,14 @@
       "refresh": {
         "params": []
       },
-      "respondUi": {
+      "say": {
         "params": [
           {
-            "name": "request_id",
+            "name": "how",
             "kind": "text"
           },
           {
-            "name": "response_json",
+            "name": "text",
             "kind": "text"
           }
         ]
@@ -2949,13 +3860,8 @@
           }
         ]
       },
-      "steer": {
-        "params": [
-          {
-            "name": "text",
-            "kind": "text"
-          }
-        ]
+      "stopTurn": {
+        "params": []
       }
     },
     "fields": [
@@ -3143,6 +4049,9 @@
       "rows.request.closed",
       "rows.request.timeout_millis",
       "rows.request.is_delivery_review",
+      "rows.request.purpose",
+      "rows.request.choices",
+      "rows.request.maybe_charged",
       "rows.plan",
       "rows.plan.goal",
       "rows.plan.new_goal",
@@ -3351,6 +4260,9 @@
       "waiting.request.closed",
       "waiting.request.timeout_millis",
       "waiting.request.is_delivery_review",
+      "waiting.request.purpose",
+      "waiting.request.choices",
+      "waiting.request.maybe_charged",
       "waiting.plan",
       "waiting.plan.goal",
       "waiting.plan.new_goal",
@@ -3433,7 +4345,8 @@
       "output.text",
       "output.next_offset",
       "output.byte_count",
-      "output.gone"
+      "output.gone",
+      "stop_asking_id"
     ]
   },
   "harnesses": {
@@ -3807,6 +4720,9 @@
       "problem_count",
       "amber",
       "has_reminder",
+      "kept_id",
+      "kept_count",
+      "nothing_left",
       "waiting_count",
       "closed_count",
       "dropped_count",
@@ -3846,6 +4762,7 @@
       "rows.since_millis",
       "rows.closed_millis",
       "rows.closed_by",
+      "rows.drop_unconfirmed",
       "rows.restore_until_millis",
       "rows.repository",
       "rows.branch",
@@ -3882,6 +4799,7 @@
       "item.row.since_millis",
       "item.row.closed_millis",
       "item.row.closed_by",
+      "item.row.drop_unconfirmed",
       "item.row.restore_until_millis",
       "item.row.repository",
       "item.row.branch",
@@ -4041,6 +4959,106 @@
     "lists": {
       "review.list": "review.rows"
     }
+  },
+  "mailBlocked": {
+    "params": [],
+    "actions": {
+      "loadMore": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "search": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setFilter": {
+        "params": [
+          {
+            "name": "filter",
+            "kind": "text"
+          }
+        ]
+      },
+      "unblock": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "can_change",
+      "blocked_count",
+      "kept_count",
+      "unblocked_count",
+      "full",
+      "max_count",
+      "oldest",
+      "oldest.key",
+      "oldest.version",
+      "oldest.name",
+      "oldest.kind",
+      "oldest.state",
+      "oldest.failure_id",
+      "oldest.time_millis",
+      "oldest.unsubscribe_url",
+      "oldest.subscribe_url",
+      "oldest.can_unblock",
+      "oldest.change_to",
+      "oldest.task",
+      "oldest.task.state",
+      "oldest.task.approval_id",
+      "oldest.task.error_id",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.kind",
+      "rows.state",
+      "rows.failure_id",
+      "rows.time_millis",
+      "rows.unsubscribe_url",
+      "rows.subscribe_url",
+      "rows.can_unblock",
+      "rows.change_to",
+      "rows.task",
+      "rows.task.state",
+      "rows.task.approval_id",
+      "rows.task.error_id",
+      "grouped",
+      "can_search",
+      "query",
+      "filter"
+    ]
   },
   "mailCategory": {
     "params": [],
@@ -4329,6 +5347,127 @@
       "mail_list": "mail"
     }
   },
+  "mailCleanup": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "blockSender": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "choice",
+            "kind": "text"
+          }
+        ]
+      },
+      "editCard": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "finish": {
+        "params": [
+          {
+            "name": "review",
+            "kind": "text"
+          }
+        ]
+      },
+      "more": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "showChange": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "choice",
+            "kind": "text"
+          }
+        ]
+      },
+      "showCleanup": {
+        "params": [
+          {
+            "name": "spam",
+            "kind": "bool"
+          }
+        ]
+      },
+      "showSender": {
+        "params": [
+          {
+            "name": "message_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "page",
+      "index",
+      "cards",
+      "cards.key",
+      "cards.name",
+      "cards.kind",
+      "cards.verified",
+      "cards.message_count",
+      "cards.opened_count",
+      "cards.subjects",
+      "cards.reason_ids",
+      "cards.why_id",
+      "cards.choice",
+      "cards.primary",
+      "resumed",
+      "one_change",
+      "can_back",
+      "saving",
+      "failed_key",
+      "failed_error_id",
+      "changed",
+      "blocked_count",
+      "kept_count",
+      "later_count",
+      "unsubscribing_count",
+      "left_count",
+      "review",
+      "can_finish",
+      "task",
+      "task.state",
+      "task.approval_id",
+      "task.error_id"
+    ]
+  },
   "mailCompose": {
     "params": [],
     "actions": {
@@ -4403,6 +5542,9 @@
         "params": []
       },
       "send": {
+        "params": []
+      },
+      "sendAgain": {
         "params": []
       },
       "setFrom": {
@@ -4566,6 +5708,7 @@
       "refused",
       "error_id",
       "maybe_sent",
+      "again",
       "can_send",
       "can_edit",
       "can_discard",
@@ -4617,9 +5760,11 @@
       "sent.domains.readable",
       "sent.inside",
       "sent.inside_delivered",
+      "sent.keep_open",
       "sent.can_cancel",
       "sent.cancelling",
       "sent.cancel_error_id",
+      "sent.can_send_again",
       "sent.can_remove"
     ]
   },
@@ -4918,6 +6063,212 @@
       "task.error_id"
     ]
   },
+  "mailIndexer": {
+    "params": [],
+    "actions": {
+      "allowSearch": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          },
+          {
+            "name": "allow",
+            "kind": "bool"
+          }
+        ]
+      },
+      "closeReview": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "number",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "reviewDelete": {
+        "params": [
+          {
+            "name": "enclave_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "reviewKeeper": {
+        "params": [
+          {
+            "name": "enclave_id",
+            "kind": "text"
+          },
+          {
+            "name": "sidecar_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "reviewMailbox": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "reviewStop": {
+        "params": [
+          {
+            "name": "enclave_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setReserve": {
+        "params": [
+          {
+            "name": "enclave_id",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "indexer",
+      "ask",
+      "options_read",
+      "options_read.state",
+      "options_read.stale",
+      "options_read.can_retry",
+      "options_read.refreshing",
+      "options_read.updated_at_millis",
+      "options_read.error_id",
+      "options_read.error_device_name",
+      "options",
+      "options.id",
+      "store",
+      "store.read",
+      "store.read.state",
+      "store.read.stale",
+      "store.read.can_retry",
+      "store.read.refreshing",
+      "store.read.updated_at_millis",
+      "store.read.error_id",
+      "store.read.error_device_name",
+      "store.sidecar_id",
+      "store.name",
+      "store.free_bytes",
+      "store.task",
+      "store.task.state",
+      "store.task.approval_id",
+      "store.task.error_id",
+      "receiver",
+      "receiver_online",
+      "offline_since_millis",
+      "receiving",
+      "serving",
+      "receiver_problem",
+      "receiver_approval_id",
+      "receiver_refused",
+      "receive_end_millis",
+      "off_here",
+      "storage_full",
+      "domains",
+      "inbox_count",
+      "machine_read",
+      "machine_read.state",
+      "machine_read.stale",
+      "machine_read.can_retry",
+      "machine_read.refreshing",
+      "machine_read.updated_at_millis",
+      "machine_read.error_id",
+      "machine_read.error_device_name",
+      "machines",
+      "machines.enclave_id",
+      "machines.name",
+      "machines.state",
+      "machines.unreachable",
+      "machines.stop_cause",
+      "machines.shape",
+      "machines.provider",
+      "machines.label",
+      "machines.badge",
+      "machines.disclosure",
+      "machines.hour_nano_usd",
+      "machines.month_nano_usd",
+      "machines.keeper_id",
+      "machines.keeper_name",
+      "machines.reserved_until_millis",
+      "machines.reserve_renews",
+      "machines.reserve_known",
+      "machines.task",
+      "machines.task.state",
+      "machines.task.approval_id",
+      "machines.task.error_id",
+      "can_change",
+      "mailbox_task",
+      "mailbox_task.state",
+      "mailbox_task.approval_id",
+      "mailbox_task.error_id",
+      "search_read",
+      "search_read.state",
+      "search_read.stale",
+      "search_read.can_retry",
+      "search_read.refreshing",
+      "search_read.updated_at_millis",
+      "search_read.error_id",
+      "search_read.error_device_name",
+      "search",
+      "search.sidecar_id",
+      "search.name",
+      "search.state",
+      "search.own",
+      "search.member_id",
+      "search.member",
+      "search.allowed",
+      "search.task",
+      "search.task.state",
+      "search.task.approval_id",
+      "search.task.error_id",
+      "review",
+      "review.number",
+      "review.kind",
+      "review.enclave_id",
+      "review.name",
+      "review.provider",
+      "review.label",
+      "review.shape",
+      "review.on",
+      "review.keeper_id",
+      "review.terms",
+      "review.commitment_known",
+      "review.commitment_nano_usd",
+      "review.disclosure_version",
+      "review.can_confirm",
+      "review.error_id",
+      "review.task",
+      "review.task.state",
+      "review.task.approval_id",
+      "review.task.error_id"
+    ]
+  },
   "mailList": {
     "params": [],
     "actions": {
@@ -5123,7 +6474,13 @@
       "notice.undoes",
       "notice.can_undo",
       "notice.not_learned",
-      "notice.error_id"
+      "notice.error_id",
+      "trash",
+      "trash.state",
+      "trash.since_millis",
+      "trash.unerased_count",
+      "trash.elsewhere",
+      "trash.device_name"
     ]
   },
   "mailMessage": {
@@ -5183,6 +6540,14 @@
           {
             "name": "number",
             "kind": "integer"
+          }
+        ]
+      },
+      "unsubscribeFrom": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
           }
         ]
       }
@@ -5422,6 +6787,290 @@
       "error_id"
     ]
   },
+  "mailRecords": {
+    "params": [],
+    "actions": {
+      "applyFix": {
+        "params": [
+          {
+            "name": "fix_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "checkNow": {
+        "params": []
+      },
+      "closeFix": {
+        "params": []
+      },
+      "dismissTask": {
+        "params": []
+      },
+      "loadMoreDomains": {
+        "params": []
+      },
+      "loadMoreRecords": {
+        "params": []
+      },
+      "openFix": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "replaceKey": {
+        "params": [
+          {
+            "name": "fix_id",
+            "kind": "text"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "searchDomains": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "searchRecords": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "showDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
+      "skipKey": {
+        "params": [
+          {
+            "name": "fix_id",
+            "kind": "text"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "startAgain": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "turnOffHere": {
+        "params": []
+      },
+      "turnOnHere": {
+        "params": []
+      },
+      "turnOnMail": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "mail_state",
+      "can_turn_on",
+      "unfinished",
+      "unfinished.id",
+      "unfinished.device",
+      "unfinished.can_start_again",
+      "here_state",
+      "can_turn_off_here",
+      "can_turn_on_here",
+      "others",
+      "indexer",
+      "receiver",
+      "receiver.mode",
+      "receiver.name",
+      "receiver.client_id",
+      "receiver.online",
+      "receiver.offline_since_millis",
+      "receiver.can_pair",
+      "receiver.can_store_indexer",
+      "checking",
+      "can_check",
+      "domain_list",
+      "domain_list.count",
+      "domain_list.total_count",
+      "domain_list.has_older",
+      "domain_list.has_newer",
+      "domain_list.older",
+      "domain_list.newer",
+      "domain_list.reset",
+      "domain_list.edits",
+      "domain_list.edits.start",
+      "domain_list.edits.removed",
+      "domain_list.edits.added",
+      "domains",
+      "domains.key",
+      "domains.version",
+      "domains.kind",
+      "domains.prompt_id",
+      "domains.fix_count",
+      "domains.device",
+      "domains.checked_millis",
+      "need_count",
+      "grouped",
+      "can_search",
+      "domain_query",
+      "page",
+      "page.domain",
+      "page.domain.key",
+      "page.domain.version",
+      "page.domain.kind",
+      "page.domain.prompt_id",
+      "page.domain.fix_count",
+      "page.domain.device",
+      "page.domain.checked_millis",
+      "page.can_fix",
+      "page.can_change",
+      "page.in_app",
+      "page.record_list",
+      "page.record_list.count",
+      "page.record_list.total_count",
+      "page.record_list.has_older",
+      "page.record_list.has_newer",
+      "page.record_list.older",
+      "page.record_list.newer",
+      "page.record_list.reset",
+      "page.record_list.edits",
+      "page.record_list.edits.start",
+      "page.record_list.edits.removed",
+      "page.record_list.edits.added",
+      "page.records",
+      "page.records.key",
+      "page.records.version",
+      "page.records.purpose_id",
+      "page.records.state_id",
+      "page.records.owner",
+      "page.records.type",
+      "page.records.want",
+      "page.records.have",
+      "page.records.can_copy",
+      "page.can_search",
+      "page.query",
+      "page.events",
+      "page.events.purpose_id",
+      "page.events.owner",
+      "page.events.type",
+      "page.events.action_id",
+      "page.events.stage",
+      "page.events.time_millis",
+      "page.needs_set_up",
+      "page.can_add_delivery",
+      "page.host",
+      "page.host.state",
+      "page.host.review_id",
+      "page.host.host",
+      "page.host.owner",
+      "page.host.disclosure_id",
+      "page.policy",
+      "page.policy.managed",
+      "page.policy.leaving",
+      "page.policy.stage",
+      "page.policy.since_millis",
+      "page.policy.hold_id",
+      "page.policy.hold_count",
+      "page.policy.hold_network",
+      "page.step",
+      "page.step.loading",
+      "page.step.none",
+      "page.step.id",
+      "page.step.owner",
+      "page.step.current",
+      "page.step.next",
+      "page.step.record",
+      "page.can_stop_managing",
+      "fix",
+      "fix.read",
+      "fix.read.state",
+      "fix.read.stale",
+      "fix.read.can_retry",
+      "fix.read.refreshing",
+      "fix.read.updated_at_millis",
+      "fix.read.error_id",
+      "fix.read.error_device_name",
+      "fix.id",
+      "fix.step",
+      "fix.key",
+      "fix.key.key",
+      "fix.key.version",
+      "fix.key.purpose_id",
+      "fix.key.state_id",
+      "fix.key.owner",
+      "fix.key.type",
+      "fix.key.want",
+      "fix.key.have",
+      "fix.key.can_copy",
+      "fix.key_number",
+      "fix.key_count",
+      "fix.can_replace",
+      "fix.changes",
+      "fix.changes.key",
+      "fix.changes.version",
+      "fix.changes.purpose_id",
+      "fix.changes.state_id",
+      "fix.changes.owner",
+      "fix.changes.type",
+      "fix.changes.want",
+      "fix.changes.have",
+      "fix.changes.can_copy",
+      "fix.can_apply",
+      "copy",
+      "copy.act",
+      "copy.loading",
+      "copy.provider",
+      "copy.apply_url",
+      "copy.apply_host",
+      "copy.rows",
+      "copy.rows.key",
+      "copy.rows.version",
+      "copy.rows.purpose_id",
+      "copy.rows.state_id",
+      "copy.rows.owner",
+      "copy.rows.type",
+      "copy.rows.want",
+      "copy.rows.have",
+      "copy.rows.can_copy",
+      "act",
+      "act_key",
+      "task",
+      "task.state",
+      "task.approval_id",
+      "task.error_id"
+    ],
+    "lists": {
+      "domain_list": "domains",
+      "page.record_list": "page.records"
+    }
+  },
   "mailSearch": {
     "params": [],
     "actions": {
@@ -5595,6 +7244,104 @@
     "lists": {
       "list": "matches",
       "scope_list": "scopes"
+    }
+  },
+  "mailTools": {
+    "params": [],
+    "actions": {
+      "countCleanup": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "search": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "show": {
+        "params": [
+          {
+            "name": "address",
+            "kind": "text"
+          },
+          {
+            "name": "group_repo_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "inboxes",
+      "inboxes.key",
+      "inboxes.version",
+      "inboxes.name",
+      "inboxes.address",
+      "inboxes.group_repo_id",
+      "can_search",
+      "query",
+      "target",
+      "address",
+      "name",
+      "group_repo_id",
+      "can_clean",
+      "cleanup_read",
+      "cleanup_read.state",
+      "cleanup_read.stale",
+      "cleanup_read.can_retry",
+      "cleanup_read.refreshing",
+      "cleanup_read.updated_at_millis",
+      "cleanup_read.error_id",
+      "cleanup_read.error_device_name",
+      "cleanup_count",
+      "calendar_read",
+      "calendar_read.state",
+      "calendar_read.stale",
+      "calendar_read.can_retry",
+      "calendar_read.refreshing",
+      "calendar_read.updated_at_millis",
+      "calendar_read.error_id",
+      "calendar_read.error_device_name",
+      "calendars",
+      "calendars.repo_id",
+      "calendars.label",
+      "calendars.calendar",
+      "calendars.host",
+      "calendars.writable",
+      "calendars.default",
+      "events_mode_id"
+    ],
+    "lists": {
+      "list": "inboxes"
     }
   },
   "memory": {
@@ -5973,6 +7720,7 @@
       "pick_key",
       "pick_name",
       "own_name",
+      "local_none_id",
       "recommended",
       "recommended.key",
       "recommended.version",
@@ -5994,6 +7742,7 @@
       "recommended.local",
       "recommended.free",
       "recommended.own",
+      "recommended.own_key",
       "recommended.label_signed",
       "recommended.why_id",
       "recommended.why",
@@ -6071,6 +7820,7 @@
       "rows.local",
       "rows.free",
       "rows.own",
+      "rows.own_key",
       "rows.label_signed",
       "rows.why_id",
       "rows.why",
@@ -6180,6 +7930,7 @@
       "combination.row.local",
       "combination.row.free",
       "combination.row.own",
+      "combination.row.own_key",
       "combination.row.label_signed",
       "combination.row.why_id",
       "combination.row.why",
@@ -6705,6 +8456,7 @@
       "exits.provider",
       "exits.provider_name",
       "exits.plan",
+      "exits.own_key",
       "exits.tee",
       "exits.key",
       "exits.kind",
@@ -6723,6 +8475,7 @@
       "exits_page.now.provider",
       "exits_page.now.provider_name",
       "exits_page.now.plan",
+      "exits_page.now.own_key",
       "exits_page.now.tee",
       "exits_page.now.key",
       "exits_page.now.kind",
@@ -6764,6 +8517,196 @@
     "lists": {
       "allow.list": "allow.rows"
     }
+  },
+  "modelTuning": {
+    "params": [
+      {
+        "name": "device_key",
+        "kind": "text"
+      },
+      {
+        "name": "model",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "begin": {
+        "params": [
+          {
+            "name": "limit_text",
+            "kind": "text"
+          }
+        ]
+      },
+      "clearFailed": {
+        "params": []
+      },
+      "closeStart": {
+        "params": []
+      },
+      "goBack": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "goOn": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          },
+          {
+            "name": "limit_text",
+            "kind": "text"
+          }
+        ]
+      },
+      "openStart": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "stopTuning": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "use": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "device_key",
+      "device_name",
+      "unreachable",
+      "name",
+      "full_name",
+      "state",
+      "why_not_id",
+      "why_not",
+      "pays",
+      "plan_name",
+      "in_use",
+      "in_use.tuning_id",
+      "in_use.measured_day",
+      "in_use.settings",
+      "in_use.settings.name",
+      "in_use.settings.on",
+      "in_use.settings.effort",
+      "in_use.stale_id",
+      "tuning_id",
+      "progress",
+      "progress.runs",
+      "progress.likely_runs",
+      "progress.likely_seconds",
+      "progress.charged",
+      "progress.used",
+      "progress.limit",
+      "progress.likely_nano_usd",
+      "progress.most_nano_usd",
+      "pause_id",
+      "until_millis",
+      "can_go_on",
+      "needs_limit",
+      "go_on_limit",
+      "go_on_limit_text",
+      "pauses_away",
+      "result",
+      "result.tuning_id",
+      "result.verdict",
+      "result.nothing_found",
+      "result.careful_lost",
+      "result.settings",
+      "result.settings.name",
+      "result.settings.on",
+      "result.settings.effort",
+      "result.runs",
+      "result.solved",
+      "result.by_before",
+      "result.has_change",
+      "result.cost_percent",
+      "result.time_percent",
+      "result.careful",
+      "result.careful.runs",
+      "result.careful.solved",
+      "result.careful.by_before",
+      "result.careful_is_rough",
+      "result.can_use",
+      "result.can_send",
+      "result.sent_day",
+      "can_open_start",
+      "start",
+      "start.read",
+      "start.read.state",
+      "start.read.stale",
+      "start.read.can_retry",
+      "start.read.refreshing",
+      "start.read.updated_at_millis",
+      "start.read.error_id",
+      "start.read.error_device_name",
+      "start.charged",
+      "start.guess",
+      "start.likely_runs",
+      "start.most_runs",
+      "start.likely_nano_usd",
+      "start.most_nano_usd",
+      "start.likely_seconds",
+      "start.most_seconds",
+      "start.limit",
+      "start.limit_text",
+      "start.can_start",
+      "can_forget",
+      "busy_name",
+      "send",
+      "send.read",
+      "send.read.state",
+      "send.read.stale",
+      "send.read.can_retry",
+      "send.read.refreshing",
+      "send.read.updated_at_millis",
+      "send.read.error_id",
+      "send.read.error_device_name",
+      "send.tuning_id",
+      "send.file_name",
+      "send.file_text",
+      "send.digest",
+      "send.message",
+      "send.text",
+      "send.own_name",
+      "send.with_name",
+      "send.can_send",
+      "send.asks_secret",
+      "send.secret_class",
+      "send.asks_notice",
+      "send.refusal_id",
+      "send.refusal_detail",
+      "send.retry_at_millis",
+      "act",
+      "failed_act",
+      "failed_reason",
+      "failed_detail"
+    ]
   },
   "newCategory": {
     "params": [],
@@ -6990,6 +8933,14 @@
   "otherDevices": {
     "params": [],
     "actions": {
+      "answer": {
+        "params": [
+          {
+            "name": "reason_id",
+            "kind": "text"
+          }
+        ]
+      },
       "back": {
         "params": []
       },
@@ -7019,14 +8970,6 @@
       "preview": {
         "params": [
           {
-            "name": "reason_id",
-            "kind": "text"
-          },
-          {
-            "name": "held_at_millis",
-            "kind": "integer"
-          },
-          {
             "name": "since_n",
             "kind": "integer"
           }
@@ -7042,6 +8985,14 @@
         "params": [
           {
             "name": "revocation_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setHeldAt": {
+        "params": [
+          {
+            "name": "held_at_millis",
             "kind": "integer"
           }
         ]
@@ -7089,15 +9040,16 @@
       "rows.read_only",
       "rows.ephemeral",
       "rows.admitted_at_millis",
-      "rows.changed_at_millis",
       "rows.can_revoke",
       "revocation",
       "revocation.version",
       "revocation.device_key",
       "revocation.device_name",
       "revocation.step_id",
+      "revocation.removed",
       "revocation.reason_id",
       "revocation.held_at_millis",
+      "revocation.can_preview",
       "revocation.since_n",
       "revocation.since_at_millis",
       "revocation.list",
@@ -7133,6 +9085,7 @@
       "revocation.can_revoke",
       "revocation.refusal_id",
       "revocation.refusal_text",
+      "revocation.another_can_revoke",
       "outcome_id",
       "outcome_name"
     ],
@@ -7181,6 +9134,9 @@
         ]
       },
       "loadMoreMachines": {
+        "params": []
+      },
+      "openPageAgain": {
         "params": []
       },
       "proceed": {
@@ -7335,6 +9291,7 @@
       "step.expire_millis",
       "step.account",
       "step.new_account",
+      "step.sign_in_page_id",
       "error_act",
       "error_plan",
       "error_machine",
@@ -7473,7 +9430,22 @@
       "saved.caveats.label",
       "saved.caveats.at_ms",
       "saved.caveats.possible",
-      "saved.caveats.rotate"
+      "saved.caveats.rotate",
+      "preview",
+      "preview.place_count",
+      "preview.run_count",
+      "preview.export_count",
+      "preview.file_repositories",
+      "preview.complete",
+      "preview.caveats",
+      "preview.caveats.kind",
+      "preview.caveats.provider",
+      "preview.caveats.model",
+      "preview.caveats.label",
+      "preview.caveats.at_ms",
+      "preview.caveats.possible",
+      "preview.caveats.rotate",
+      "preview.note_id"
     ]
   },
   "program": {
@@ -7750,6 +9722,13 @@
       "page.times.next_run_at_millis",
       "page.times.paused",
       "page.times.on_this_device",
+      "page.times.not_starting",
+      "page.times.skipped",
+      "page.times.skipped_at_millis",
+      "page.times.failed",
+      "page.times.failed_at_millis",
+      "page.times.interrupted",
+      "page.times.paused_for",
       "page.times.month_saving_nano_usd",
       "page.links",
       "page.links.key",
@@ -10281,6 +12260,18 @@
       }
     ],
     "actions": {
+      "confirmPreview": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "confirm",
+            "kind": "bool"
+          }
+        ]
+      },
       "decide": {
         "params": [
           {
@@ -10298,6 +12289,18 @@
           {
             "name": "all",
             "kind": "bool"
+          }
+        ]
+      },
+      "previewText": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
           }
         ]
       },
@@ -10398,7 +12401,22 @@
       "saved.caveats.label",
       "saved.caveats.at_ms",
       "saved.caveats.possible",
-      "saved.caveats.rotate"
+      "saved.caveats.rotate",
+      "preview",
+      "preview.place_count",
+      "preview.run_count",
+      "preview.export_count",
+      "preview.file_repositories",
+      "preview.complete",
+      "preview.caveats",
+      "preview.caveats.kind",
+      "preview.caveats.provider",
+      "preview.caveats.model",
+      "preview.caveats.label",
+      "preview.caveats.at_ms",
+      "preview.caveats.possible",
+      "preview.caveats.rotate",
+      "preview.note_id"
     ]
   },
   "runQuestions": {
@@ -10662,6 +12680,11 @@
       "requests.code",
       "requests.reason",
       "requests.buyer",
+      "requests.maybe_charged",
+      "requests.provider_key",
+      "requests.provider_key_name",
+      "requests.provider_key_stop",
+      "requests.provider_text",
       "requests.plan",
       "requests.reset_millis",
       "requests.can_always_wait",
@@ -10781,6 +12804,9 @@
             "kind": "bool"
           }
         ]
+      },
+      "stopAskingAway": {
+        "params": []
       }
     },
     "fields": [
@@ -10968,6 +12994,9 @@
       "rows.request.closed",
       "rows.request.timeout_millis",
       "rows.request.is_delivery_review",
+      "rows.request.purpose",
+      "rows.request.choices",
+      "rows.request.maybe_charged",
       "rows.plan",
       "rows.plan.goal",
       "rows.plan.new_goal",
@@ -11176,6 +13205,9 @@
       "waiting.request.closed",
       "waiting.request.timeout_millis",
       "waiting.request.is_delivery_review",
+      "waiting.request.purpose",
+      "waiting.request.choices",
+      "waiting.request.maybe_charged",
       "waiting.plan",
       "waiting.plan.goal",
       "waiting.plan.new_goal",
@@ -11258,7 +13290,8 @@
       "output.text",
       "output.next_offset",
       "output.byte_count",
-      "output.gone"
+      "output.gone",
+      "stop_asking_id"
     ]
   },
   "sessions": {
@@ -11404,6 +13437,7 @@
       "rows.here",
       "rows.agent_id",
       "rows.in_use_here",
+      "rows.cut_off",
       "rows.current",
       "rows.context_tokens",
       "rows.context_window",
@@ -11529,6 +13563,8 @@
       "offline",
       "has_words",
       "code_only",
+      "replaces",
+      "can_create_code",
       "own_store",
       "starter_name",
       "starter_sidecar_id"
@@ -12695,6 +14731,255 @@
       "imports.can_raise"
     ]
   },
+  "standingApprovals": {
+    "params": [],
+    "actions": {
+      "askTakeBack": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelReview": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "loadMoreEnded": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "select": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setFilter": {
+        "params": [
+          {
+            "name": "group_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "approval_count",
+      "size_id",
+      "groups",
+      "groups.group_id",
+      "groups.count",
+      "filter_id",
+      "query",
+      "match_count",
+      "approvals",
+      "approvals.key",
+      "approvals.version",
+      "approvals.kind_id",
+      "approvals.group_id",
+      "approvals.name",
+      "approvals.host_name",
+      "approvals.action_id",
+      "approvals.program_id",
+      "approvals.device_id",
+      "approvals.device_name",
+      "approvals.target_device_id",
+      "approvals.target_device_name",
+      "approvals.network_id",
+      "approvals.agent_id",
+      "approvals.agent_name",
+      "approvals.run_id",
+      "approvals.tainted",
+      "approvals.approved_on_device_id",
+      "approvals.approved_on_device_name",
+      "approvals.approved_at_millis",
+      "approvals.approved_with_own_key",
+      "approvals.expires_at_millis",
+      "approvals.use_count",
+      "approvals.use_left_count",
+      "approvals.cloud_computers",
+      "approvals.can_take_back",
+      "approvals.blocked_id",
+      "approvals.ends_on_device_name",
+      "approvals.is_taking_back",
+      "approvals.outcome_id",
+      "more_approvals",
+      "unread_kind_ids",
+      "is_cut",
+      "ended",
+      "ended.key",
+      "ended.approval",
+      "ended.approval.key",
+      "ended.approval.version",
+      "ended.approval.kind_id",
+      "ended.approval.group_id",
+      "ended.approval.name",
+      "ended.approval.host_name",
+      "ended.approval.action_id",
+      "ended.approval.program_id",
+      "ended.approval.device_id",
+      "ended.approval.device_name",
+      "ended.approval.target_device_id",
+      "ended.approval.target_device_name",
+      "ended.approval.network_id",
+      "ended.approval.agent_id",
+      "ended.approval.agent_name",
+      "ended.approval.run_id",
+      "ended.approval.tainted",
+      "ended.approval.approved_on_device_id",
+      "ended.approval.approved_on_device_name",
+      "ended.approval.approved_at_millis",
+      "ended.approval.approved_with_own_key",
+      "ended.approval.expires_at_millis",
+      "ended.approval.use_count",
+      "ended.approval.use_left_count",
+      "ended.approval.cloud_computers",
+      "ended.approval.can_take_back",
+      "ended.approval.blocked_id",
+      "ended.approval.ends_on_device_name",
+      "ended.approval.is_taking_back",
+      "ended.approval.outcome_id",
+      "ended.ended_on_id",
+      "ended.ended_on_name",
+      "ended.ended_at_millis",
+      "ended_count",
+      "more_ended",
+      "selected",
+      "selected.key",
+      "selected.version",
+      "selected.kind_id",
+      "selected.group_id",
+      "selected.name",
+      "selected.host_name",
+      "selected.action_id",
+      "selected.program_id",
+      "selected.device_id",
+      "selected.device_name",
+      "selected.target_device_id",
+      "selected.target_device_name",
+      "selected.network_id",
+      "selected.agent_id",
+      "selected.agent_name",
+      "selected.run_id",
+      "selected.tainted",
+      "selected.approved_on_device_id",
+      "selected.approved_on_device_name",
+      "selected.approved_at_millis",
+      "selected.approved_with_own_key",
+      "selected.expires_at_millis",
+      "selected.use_count",
+      "selected.use_left_count",
+      "selected.cloud_computers",
+      "selected.can_take_back",
+      "selected.blocked_id",
+      "selected.ends_on_device_name",
+      "selected.is_taking_back",
+      "selected.outcome_id",
+      "selected_gone",
+      "review",
+      "review.revision",
+      "review.approval",
+      "review.approval.key",
+      "review.approval.version",
+      "review.approval.kind_id",
+      "review.approval.group_id",
+      "review.approval.name",
+      "review.approval.host_name",
+      "review.approval.action_id",
+      "review.approval.program_id",
+      "review.approval.device_id",
+      "review.approval.device_name",
+      "review.approval.target_device_id",
+      "review.approval.target_device_name",
+      "review.approval.network_id",
+      "review.approval.agent_id",
+      "review.approval.agent_name",
+      "review.approval.run_id",
+      "review.approval.tainted",
+      "review.approval.approved_on_device_id",
+      "review.approval.approved_on_device_name",
+      "review.approval.approved_at_millis",
+      "review.approval.approved_with_own_key",
+      "review.approval.expires_at_millis",
+      "review.approval.use_count",
+      "review.approval.use_left_count",
+      "review.approval.cloud_computers",
+      "review.approval.can_take_back",
+      "review.approval.blocked_id",
+      "review.approval.ends_on_device_name",
+      "review.approval.is_taking_back",
+      "review.approval.outcome_id",
+      "notice",
+      "notice.outcome_id",
+      "notice.approval",
+      "notice.approval.key",
+      "notice.approval.version",
+      "notice.approval.kind_id",
+      "notice.approval.group_id",
+      "notice.approval.name",
+      "notice.approval.host_name",
+      "notice.approval.action_id",
+      "notice.approval.program_id",
+      "notice.approval.device_id",
+      "notice.approval.device_name",
+      "notice.approval.target_device_id",
+      "notice.approval.target_device_name",
+      "notice.approval.network_id",
+      "notice.approval.agent_id",
+      "notice.approval.agent_name",
+      "notice.approval.run_id",
+      "notice.approval.tainted",
+      "notice.approval.approved_on_device_id",
+      "notice.approval.approved_on_device_name",
+      "notice.approval.approved_at_millis",
+      "notice.approval.approved_with_own_key",
+      "notice.approval.expires_at_millis",
+      "notice.approval.use_count",
+      "notice.approval.use_left_count",
+      "notice.approval.cloud_computers",
+      "notice.approval.can_take_back",
+      "notice.approval.blocked_id",
+      "notice.approval.ends_on_device_name",
+      "notice.approval.is_taking_back",
+      "notice.approval.outcome_id"
+    ]
+  },
   "storage": {
     "params": [],
     "actions": {
@@ -12742,6 +15027,7 @@
       "where.grace_id",
       "where.grace_ends_at_millis",
       "where_not_known",
+      "joined_after_start_over",
       "part",
       "part.id",
       "part.used_byte_count",
@@ -12753,6 +15039,9 @@
       "sync.state_id",
       "sync.holder_name",
       "sync.queued_count",
+      "moving",
+      "moving.state_id",
+      "moving.holder_name",
       "full_holder_name",
       "backup",
       "backup.on",
@@ -12814,6 +15103,89 @@
       "repositories.answer.repository.made_at_millis",
       "repositories.answer.repository.unfinished",
       "repositories.answer.repository.device_name"
+    ]
+  },
+  "storageRestore": {
+    "params": [],
+    "actions": {
+      "cancel": {
+        "params": []
+      },
+      "check": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          }
+        ]
+      },
+      "giveUp": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "frame": {
+      "goOn": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      },
+      "restore": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "state_id",
+      "offered",
+      "begun",
+      "export",
+      "export.time_millis",
+      "export.devices",
+      "export.devices.sidecar_id",
+      "export.devices.admitted_millis",
+      "export.devices.ephemeral",
+      "export.devices.tagged",
+      "export.member_count",
+      "export.has_code",
+      "export.byte_count",
+      "export.need_byte_count",
+      "export.free_byte_count",
+      "export.has_room",
+      "export.admits_at_millis",
+      "export.lapses_at_millis",
+      "admits_at_millis",
+      "lapses_at_millis",
+      "act_id",
+      "error_id",
+      "error_act_id",
+      "done_byte_count",
+      "total_byte_count",
+      "can_cancel",
+      "stopped_export_millis",
+      "stopped_byte_count",
+      "can_give_up",
+      "holds_folder"
     ]
   },
   "support": {
@@ -15075,6 +17447,151 @@
       "receipt.parked",
       "receipt.finding_count",
       "receipt.waits"
+    ]
+  },
+  "tuning": {
+    "params": [],
+    "actions": {
+      "loadOlder": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setDevice": {
+        "params": [
+          {
+            "name": "device_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "runs_here",
+      "devices",
+      "devices.key",
+      "devices.name",
+      "devices.status",
+      "devices.denied_by",
+      "devices_denied_by",
+      "device_key",
+      "device_name",
+      "unreachable",
+      "query",
+      "groups",
+      "groups.key",
+      "groups.group_id",
+      "groups.plan_name",
+      "groups.count",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.group_key",
+      "rows.group_id",
+      "rows.name",
+      "rows.full_name",
+      "rows.provider_name",
+      "rows.state",
+      "rows.pays",
+      "rows.plan_name",
+      "rows.pause_id",
+      "rows.until_millis",
+      "rows.runs",
+      "rows.likely_all",
+      "rows.why_not_id",
+      "rows.why_not",
+      "rows.in_use_day",
+      "rows.stale_id",
+      "no_match"
+    ]
+  },
+  "update": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "update_required"
+    ]
+  },
+  "waiting": {
+    "params": [],
+    "actions": {
+      "lookAgain": {
+        "params": []
+      },
+      "setOffline": {
+        "params": [
+          {
+            "name": "offline",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "frame": {
+      "enterWords": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "by_id",
+      "code_id",
+      "error_id",
+      "code_word_position",
+      "offline",
+      "safety_number",
+      "ur_command",
+      "has_old_device",
+      "can_enter_code",
+      "can_look_again",
+      "looking",
+      "code_wait_hours",
+      "code_needs_admin",
+      "codes_used",
+      "code_at_millis",
+      "code_until_millis"
     ]
   }
 }
