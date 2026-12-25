@@ -921,6 +921,10 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamIdpCreate(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamIdpRemove", "POST /network/idp-remove", "/network/idp-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpRemove(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamSsoRequired", "POST /network/sso-required", "/network/sso-required", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamSsoRequired(ctx, []byte(`{"required":true}`))
 			return err

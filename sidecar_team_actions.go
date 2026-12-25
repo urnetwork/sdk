@@ -74,6 +74,15 @@
 //	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
 //	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
 //	                          Owner's; the state names the IdP from here on in this session, never its secret
+//	PlanRemoveIdp(json)       {"idp_id"}: what RemoveIdp would do, for the person to read first, and nothing changes: the
+//	                          members whose access stays open with no deadline any more, among whom the Owner looks for
+//	                          anybody the IdP had ended, those who have to sign in through the team's next IdP by theirs,
+//	                          and those past theirs, who stay out; or the refusal's words, as while the team requires
+//	                          the IdP
+//	RemoveIdp(json)           {"idp_id"}: POST /network/idp-remove (TM8), the Owner's: the IdP goes with the sign-ins
+//	                          linked at it, and the team's domains lead to its next one. It answers as the plan does.
+//	                          Where no answer came it is ambiguous, for the IdP may be gone: the state, read again, lists
+//	                          those left, and AdminEvents names whose access stayed open
 //	SetScimToken(json)        {"remove"}: POST /network/scim-token (TM8), a new SCIM bearer shown once with the URL the
 //	                          IdP calls, or SCIM turned off; the Owner's
 //	SetSsoRequired(json)      {"required"}: POST /network/sso-required (TM8), whether the team refuses every sign-in but
@@ -1258,6 +1267,141 @@ func (self *SidecarTeam) AddIdp(requestJson string) (string, error) {
 		answer.IdpId = result.IdpId
 		self.learn(func(session *sidecarTeamSession) {
 			session.idp = &sidecarTeamIdp{IdpId: result.IdpId, Issuer: request.Issuer, ClientId: request.ClientId, ClientAuth: request.ClientAuth}
+		})
+		return self.answer(answer, nil)
+	})
+}
+
+// A member whose access an IdP's removal bears on.
+type sidecarTeamIdpRemoveMember struct {
+	MemberId *Id    `json:"member_id"`
+	Email    string `json:"email,omitempty"`
+	Role     string `json:"role"`
+	// "open", no deadline ends it any more; "bounded", it ends at the deadline unless the member signs in through the
+	// team's next IdP; "over", past it, the member stays out
+	Access string `json:"access"`
+	// the deadline before the removal, unix milliseconds
+	ReauthDeadlineMillis int64 `json:"reauth_deadline_millis"`
+}
+
+// PlanRemoveIdp's and RemoveIdp's answer.
+type sidecarTeamIdpRemoveAnswer struct {
+	sidecarTeamRefusal
+	// false for a plan
+	Removed bool `json:"removed"`
+	// The team's IdPs after the call, oldest first: its domains lead to the first.
+	Providers     []*sidecarTeamProvider `json:"providers"`
+	MoreProviders bool                   `json:"more_providers,omitempty"`
+	SsoRequired   bool                   `json:"sso_required"`
+	// The team's SCIM bearer goes with the IdP.
+	ScimRemoved bool `json:"scim_removed,omitempty"`
+	// Every member of each access, and the first of them by name, the open first.
+	OpenCount    int                           `json:"open_count"`
+	BoundedCount int                           `json:"bounded_count"`
+	OverCount    int                           `json:"over_count"`
+	Members      []*sidecarTeamIdpRemoveMember `json:"members"`
+	MoreMembers  bool                          `json:"more_members,omitempty"`
+}
+
+// What an IdP's removal would do (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) PlanRemoveIdp(requestJson string) (string, error) {
+	return self.removeIdp(requestJson, true)
+}
+
+// Takes one of the team's IdPs away (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) RemoveIdp(requestJson string) (string, error) {
+	return self.removeIdp(requestJson, false)
+}
+
+func (self *SidecarTeam) removeIdp(requestJson string, plan bool) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			IdpId *Id `json:"idp_id"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamIdpRemoveAnswer{Providers: []*sidecarTeamProvider{}, Members: []*sidecarTeamIdpRemoveMember{}}
+		if request.IdpId == nil {
+			// without one the route lists the IdPs and removes none
+			return self.answer(answer, sidecarTeamRequestRefusal("Say which provider to remove."))
+		}
+		body, err := sidecarTeamBody(&struct {
+			IdpId *Id  `json:"idp_id"`
+			Plan  bool `json:"plan,omitempty"`
+		}{IdpId: request.IdpId, Plan: plan})
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			Removed             bool                   `json:"removed"`
+			Providers           []*sidecarTeamProvider `json:"providers"`
+			More                bool                   `json:"more,omitempty"`
+			SsoRequired         bool                   `json:"sso_required"`
+			ScimRemoved         bool                   `json:"scim_removed,omitempty"`
+			FreedMemberCount    int                    `json:"freed_member_count,omitempty"`
+			UnlinkedMemberCount int                    `json:"unlinked_member_count,omitempty"`
+			LapsedMemberCount   int                    `json:"lapsed_member_count,omitempty"`
+			Members             []*struct {
+				MemberId       *Id        `json:"member_id"`
+				Email          string     `json:"email,omitempty"`
+				Role           string     `json:"role"`
+				Access         string     `json:"access"`
+				ReauthDeadline *time.Time `json:"reauth_deadline"`
+			} `json:"members,omitempty"`
+			MoreMembers bool                   `json:"more_members,omitempty"`
+			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		refused := false
+		refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			response, err := api.teamIdpRemove(ctx, body)
+			var status *connect.HttpStatusError
+			refused = errors.As(err, &status) && status.StatusCode < http.StatusInternalServerError
+			return response, err
+		}, result)
+		if refusal == nil && result.Error == nil && result.Removed == plan {
+			refusal = &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer does not say what it was asked for"}
+		}
+		if refusal != nil {
+			if !plan {
+				if refusal.Code == sidecarTeamCodeError && !refused {
+					refusal = &sidecarTeamRefusal{Code: sidecarTeamCodeAmbiguous, Message: "No answer came, so the provider may be removed already. Look at the team's providers, and in its log for whose access stays open."}
+				}
+				self.Refresh()
+			}
+			return self.answer(answer, refusal)
+		}
+		answer.Providers, answer.MoreProviders = append(answer.Providers, result.Providers...), result.More
+		answer.SsoRequired = result.SsoRequired
+		if result.Error != nil {
+			if !plan {
+				// another Owner may have removed it
+				self.Refresh()
+			}
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.Removed, answer.ScimRemoved = result.Removed, result.ScimRemoved
+		answer.OpenCount, answer.BoundedCount, answer.OverCount = result.FreedMemberCount, result.UnlinkedMemberCount, result.LapsedMemberCount
+		answer.MoreMembers = result.MoreMembers
+		for _, member := range result.Members {
+			answer.Members = append(answer.Members, &sidecarTeamIdpRemoveMember{
+				MemberId: member.MemberId, Email: member.Email, Role: member.Role, Access: member.Access, ReauthDeadlineMillis: sidecarTeamMillis(member.ReauthDeadline),
+			})
+		}
+		if plan {
+			// a plan changes nothing, so it tells no listener
+			answer.Ok = true
+			return sidecarTeamJson(answer)
+		}
+		self.learn(func(session *sidecarTeamSession) {
+			if session.idp != nil && session.idp.IdpId != nil && session.idp.IdpId.Cmp(request.IdpId) == 0 {
+				session.idp = nil
+			}
+			if result.ScimRemoved {
+				session.scim = &sidecarTeamScim{}
+			}
 		})
 		return self.answer(answer, nil)
 	})
