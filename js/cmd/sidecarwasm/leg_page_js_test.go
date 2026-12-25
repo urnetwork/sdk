@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -66,6 +67,9 @@ type testPageTlsGroupSent struct {
 	authorization string
 	proof         string
 	body          bool
+	// what the browser's fetch was told of redirects and of the page's cookies
+	redirect    string
+	credentials string
 }
 
 // The fake api of one test: each answer names its group, none where it is empty, and each request is recorded.
@@ -88,6 +92,8 @@ func installTestPageTlsGroupApi(t *testing.T, group string) *testPageTlsGroupApi
 			authorization: r.Header.Get("Authorization"),
 			proof:         r.Header.Get("DPoP"),
 			body:          r.Body != nil && r.Body != http.NoBody,
+			redirect:      r.Header.Get("js.fetch:redirect"),
+			credentials:   r.Header.Get("js.fetch:credentials"),
 		}
 		header := http.Header{"Content-Type": {"application/json"}}
 		func() {
@@ -591,6 +597,61 @@ func TestPageComputeBrokerIsBehindTheGate(t *testing.T) {
 	}
 	if gated := pageTlsGroupServiceUrls(table); gated[len(gated)-1] != list.ComputeUrl() {
 		t.Errorf("the gate does not read the table's broker: %v", gated)
+	}
+}
+
+// The key origin's policy lets a page connect to no host of the compute policy's but the key origin itself (§18.8), so the
+// page Worker fetches the policy and its tickets from its own origin, by the browser's fetch behind the gate, with no
+// token, no cookie and no redirect followed. A Worker with no https origin keeps the apps' path.
+func TestPageFetchesThePolicyFromItsOwnOrigin(t *testing.T) {
+	const origin = "https://sidecar.pagetest.example"
+	installTestPageWebSocket(t)
+	api := installTestPageTlsGroupApi(t, sidecarworker.TlsGroupRequired)
+	previous := js.Global().Get("location")
+	defer func() {
+		if previous.IsUndefined() {
+			js.Global().Delete("location")
+			return
+		}
+		js.Global().Set("location", previous)
+	}()
+	apps := sidecar.DefaultAttestSettings().FetchBaseUrls
+	for _, elsewhere := range []any{js.Undefined(), "https://text.example", map[string]any{}, map[string]any{"origin": "null"}, map[string]any{"origin": "http://127.0.0.1"}} {
+		js.Global().Set("location", elsewhere)
+		if fetched := newPageSettings().Attest.FetchBaseUrls; !slices.Equal(fetched, apps) {
+			t.Errorf("a Worker at %v fetches the policy from %v", elsewhere, fetched)
+		}
+	}
+
+	js.Global().Set("location", map[string]any{"origin": origin})
+	worker := testPageWorker(t)
+	testOpenNetwork(t, worker, sidecar.NewId())
+	gate, err := worker.current().local.ComputePolicyGate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(api.sentRequests())
+	// nothing serves a policy here, so the Worker asks for the days' tickets and the first version, and holds none
+	if _, err := gate.FetchCurrent(t.Context()); !errors.Is(err, sidecar.ErrComputePolicyNotCurrent) {
+		t.Fatalf("a policy nobody serves: %v", err)
+	}
+	asked := []string{}
+	for _, sent := range api.sentRequests()[before:] {
+		// the network's own requests to api go out beside these
+		if !strings.Contains(sent.url, "/compute/policy/") {
+			continue
+		}
+		if !strings.HasPrefix(sent.url, origin+"/compute/policy/v1/") {
+			t.Errorf("the Worker asked %s", sent.url)
+			continue
+		}
+		asked = append(asked, strings.TrimPrefix(sent.url, origin+"/compute/policy/v1/"))
+		if sent.method != http.MethodGet || sent.authorization != "" || sent.proof != "" || sent.body || sent.redirect != "error" || sent.credentials != "omit" {
+			t.Errorf("the Worker's request for the policy: %+v", sent)
+		}
+	}
+	if !slices.Contains(asked, sidecar.ComputePolicyFileName(1)) || !slices.ContainsFunc(asked, func(name string) bool { return strings.HasPrefix(name, "tickets/") }) {
+		t.Errorf("the Worker asked its origin for %v", asked)
 	}
 }
 
