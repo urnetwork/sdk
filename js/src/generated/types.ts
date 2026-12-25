@@ -1424,6 +1424,7 @@ export interface SidecarStorageStatus {
   import_export_millis?: number;
   import_kept_count?: number;
   import_unkept_count?: number;
+  not_open?: string;
   holder_reachable?: boolean;
   holder_unasked?: boolean;
   migration_pending?: boolean;
