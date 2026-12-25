@@ -1436,7 +1436,7 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		{"witness params", &sidecarControlNetworkParams{Network: "a-network"}, &sidecar.DaemonForwardingWitnessParams{}, &sidecarControlNetworkParams{}},
 		{"community params", &sidecarControlForwardingCommunityParams{Network: "a-network", Run: "a-run", Standing: &sidecarControlForwardingCommunityStanding{Community: true,
 			Hosted: true, Tip: []byte{5}, Heads: [][]byte{{6}}, Wanted: []byte{7}, NewestGeneration: 8, PageByteCount: 9}, Refusal: "why"}, &sidecar.DaemonForwardingCommunityParams{}, &sidecarControlForwardingCommunityParams{}},
-		{"community reply", &sidecarControlForwardingCommunityReply{Run: "a-run", Page: &sidecarControlForwardingCommunityPage{SignedGenesis: []byte{1}, Entries: [][]byte{{2}},
+		{"community reply", &sidecarControlForwardingCommunityReply{Run: "a-run", Page: &sidecarControlForwardingCommunityPage{GenesisSha256: []byte{8}, SignedGenesis: []byte{1}, Entries: [][]byte{{2}},
 			Rows: [][]byte{{3}}, Heads: [][]byte{{4}}, Gkm: [][]byte{{5}}, GkmGroup: []byte{6}, Paired: [][]byte{{7}}}, Incomplete: []string{"log"}, Cause: "why"}, &sidecar.DaemonForwardingCommunityReply{}, &sidecarControlForwardingCommunityReply{}},
 		{"changes params", &sidecarControlForwardingChangesParams{Network: "a-network", After: 3}, &sidecar.DaemonForwardingChangesParams{}, &sidecarControlForwardingChangesParams{}},
 		{"changes reply", &sidecarControlForwardingChangesReply{Change: 4}, &sidecar.DaemonForwardingChangesReply{}, &sidecarControlForwardingChangesReply{}},

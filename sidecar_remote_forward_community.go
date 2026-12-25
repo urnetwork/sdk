@@ -42,6 +42,7 @@ type sidecarControlForwardingCommunityStanding struct {
 
 // One page (sidecar.ForwarderCommunityPage).
 type sidecarControlForwardingCommunityPage struct {
+	GenesisSha256 []byte   `json:"genesis_sha256,omitempty"`
 	SignedGenesis []byte   `json:"signed_genesis,omitempty"`
 	Entries       [][]byte `json:"entries,omitempty"`
 	Rows          [][]byte `json:"rows,omitempty"`
@@ -110,6 +111,7 @@ func (self *sidecarRemoteForwardingCommunity) HandForwardingCommunity(ctx contex
 		}
 		params = &sidecarControlForwardingCommunityParams{Network: network, Run: reply.Run}
 		standing, err := hand(ctx, &sidecar.ForwarderCommunityPage{
+			GenesisSha256: reply.Page.GenesisSha256,
 			SignedGenesis: reply.Page.SignedGenesis,
 			Entries:       reply.Page.Entries,
 			Rows:          reply.Page.Rows,

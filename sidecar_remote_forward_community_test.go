@@ -97,7 +97,9 @@ func TestRemoteForwardingCommunityCarriesTheDaemonsPages(t *testing.T) {
 	}
 	daemon := &testForwardingCommunityDaemon{
 		pages: []*sidecar.DaemonForwardingCommunityPage{
-			{}, {SignedGenesis: []byte("genesis"), Entries: [][]byte{[]byte("entry")}, Rows: [][]byte{[]byte("rows")}}, {Paired: [][]byte{{}}},
+			{GenesisSha256: []byte("chain")},
+			{GenesisSha256: []byte("chain"), SignedGenesis: []byte("genesis"), Entries: [][]byte{[]byte("entry")}, Rows: [][]byte{[]byte("rows")}},
+			{GenesisSha256: []byte("chain"), Paired: [][]byte{{}}},
 		},
 		end: &sidecar.DaemonForwardingCommunityReply{Run: "run-1"},
 	}
@@ -117,6 +119,9 @@ func TestRemoteForwardingCommunityCarriesTheDaemonsPages(t *testing.T) {
 	for _, page := range channel.pages {
 		if page.NetworkId != connect.Id(networkId) {
 			t.Fatalf("a page named the network %s", page.NetworkId)
+		}
+		if string(page.GenesisSha256) != "chain" {
+			t.Fatalf("a page named the log %q", page.GenesisSha256)
 		}
 	}
 	log, paired := channel.pages[1], channel.pages[2]
