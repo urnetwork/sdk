@@ -58,6 +58,9 @@ import (
 type sidecarStorageSettings struct {
 	// The bound of one act or one read of one part: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
+	// ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The least time from one read's end to the next, so a burst of storage events reads once: 1 s. Non-positive
 	// reads again at once.
 	RefreshMinInterval time.Duration
@@ -72,6 +75,7 @@ type sidecarStorageSettings struct {
 func defaultSidecarStorageSettings() *sidecarStorageSettings {
 	return &sidecarStorageSettings{
 		CallTimeout:         30 * time.Second,
+		PresenceTimeout:     2 * time.Minute,
 		RefreshMinInterval:  1 * time.Second,
 		ExportPollInterval:  1 * time.Second,
 		MessageMaxByteCount: 512,
@@ -648,8 +652,17 @@ func (self *SidecarStorage) Pairings() *SidecarPairings {
 
 // Runs call within CallTimeout on a goroutine of its own and answers once.
 func (self *SidecarStorage) run1(call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout, call)
+}
+
+// run1 for an act that may stop for the person's presence check, whose time is beside the call's.
+func (self *SidecarStorage) runSigned(call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout+self.settings.PresenceTimeout, call)
+}
+
+func (self *SidecarStorage) runWithin(timeout time.Duration, call func(ctx context.Context) error) {
 	go func() {
-		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		ctx, cancel := context.WithTimeout(self.ctx, timeout)
 		defer cancel()
 		trace(func() {
 			_ = call(ctx)
@@ -818,7 +831,7 @@ func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callba
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.runSigned(func(ctx context.Context) error {
 		status, err := self.backend.setStoreIndexer(ctx, sidecarId, enclaveId, self.signer)
 		if err == nil {
 			self.applyStatus(status)
