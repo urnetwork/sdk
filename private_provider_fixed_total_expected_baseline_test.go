@@ -12,9 +12,8 @@ type privateProviderFixedTotalExpectedRow struct {
 }
 
 // Exact values include the original20MiB one-byte residue. Send is the
-// resend budget's whole three sevenths of the pair, parented or not (connect
-// SendBufferSettings.ResendQueueBudgetFraction, none by default); a parented
-// one follows the root's live limit from it.
+// resend budget's whole three sevenths of the pair, parented or not; a
+// parented one follows the root's live limit from it.
 func privateProviderFixedTotalExpected() (string, []privateProviderFixedTotalExpectedRow) {
 	return "baseline", []privateProviderFixedTotalExpectedRow{
 		{target: 20 * 1024 * 1024, send: 898779, receive: 1198372, wholeSend: 898779},

@@ -300,23 +300,18 @@ func deviceLocalSequenceBufferSize(clientShareByteCount ByteCount) int {
 // deviceLocalTransferBudgets creates the device's shared transfer queue
 // budget pair from the client share of the device memory target (3:4
 // send:receive with working floors), or the legacy process-budget scaled
-// sizes for a zero share. The resend budget keeps its whole part (send's
-// ResendQueueBudgetFraction, none by default), 2.57 MiB of a 6-MiB client
+// sizes for a zero share. The resend budget keeps its whole part, 2.57 MiB of a 6-MiB client
 // share (the iOS device at 32/32), and with a parent follows the transfer
 // root's live limit (deviceLocalResendBudgetWithParent): whole while memory
 // is free, in proportion as the memory brake's measured cap lowers the root.
 // Per-sequence queues borrow above their floor from these pools, so the
 // aggregate queue memory stays flat as the window grows.
-func deviceLocalTransferBudgets(send *connect.SendBufferSettings, clientShareByteCount ByteCount, parents ...*connect.TransferMemoryBudget) (resendQueueBudget *connect.TransferMemoryBudget, receiveQueueBudget *connect.TransferMemoryBudget) {
+func deviceLocalTransferBudgets(clientShareByteCount ByteCount, parents ...*connect.TransferMemoryBudget) (resendQueueBudget *connect.TransferMemoryBudget, receiveQueueBudget *connect.TransferMemoryBudget) {
 	resendQueueByteCount := connect.MemoryScaledByteCount(6*1024*1024, 1024*1024)
 	receiveQueueByteCount := connect.MemoryScaledByteCount(8*1024*1024, 1536*1024)
 	if 0 < clientShareByteCount {
 		resendQueueByteCount = max(byteCountFraction(clientShareByteCount, 3, 7), 1024*1024)
 		receiveQueueByteCount = max(byteCountFraction(clientShareByteCount, 4, 7), 1536*1024)
-	}
-	if send != nil {
-		parented := 0 < len(parents) && parents[0] != nil
-		resendQueueByteCount = send.ResendQueueBudgetByteCount(resendQueueByteCount, parented)
 	}
 	return deviceLocalResendBudgetWithParent(resendQueueByteCount, parents...),
 		deviceLocalTransferBudgetWithParent(receiveQueueByteCount, parents...)
@@ -440,7 +435,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	// from the final settings value at device construction (see
 	// newDeviceLocalWithOverrides), so a caller override of
 	// MemoryTargetByteCount after this constructor takes effect.
-	resendQueueBudget, receiveQueueBudget := deviceLocalTransferBudgets(clientSettings.SendBufferSettings, clientShareByteCount)
+	resendQueueBudget, receiveQueueBudget := deviceLocalTransferBudgets(clientShareByteCount)
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
 	clientSettings.ReceiveBufferSettings.PackQueueBudget =
@@ -6102,15 +6097,11 @@ func (self *DeviceLocal) applyProvideMemorySharesWithLock(provideActive bool) {
 	} else {
 		clientPairByteCount += providerShareByteCount
 	}
-	// a resend budget keeps its whole part (send's ResendQueueBudgetFraction,
-	// none by default), as at construction, and follows the root's live limit
-	// from it (deviceLocalTransferBudgets, configureDeviceLocalProviderMemory)
-	send := self.settings.ClientSettings.SendBufferSettings
-	if resendQueueBudget := send.ResendQueueBudget; resendQueueBudget != nil {
-		resendQueueBudget.SetTotalByteCount(send.ResendQueueBudgetByteCount(
-			max(byteCountFraction(clientPairByteCount, 3, 7), 1024*1024),
-			resendQueueBudget.Parent() != nil,
-		))
+	// a resend budget keeps its whole part, as at construction, and follows
+	// the root's live limit from it (deviceLocalTransferBudgets,
+	// configureDeviceLocalProviderMemory)
+	if resendQueueBudget := self.settings.ClientSettings.SendBufferSettings.ResendQueueBudget; resendQueueBudget != nil {
+		resendQueueBudget.SetTotalByteCount(max(byteCountFraction(clientPairByteCount, 3, 7), 1024*1024))
 	}
 	if receiveQueueBudget := self.settings.ClientSettings.ReceiveBufferSettings.ReceiveQueueBudget; receiveQueueBudget != nil {
 		mobile := mobileRuntime() || self.transferMemory != nil
@@ -6129,10 +6120,7 @@ func (self *DeviceLocal) applyProvideMemorySharesWithLock(provideActive bool) {
 		if resendQueueBudget, receiveQueueBudget := self.provider.transferBudgets(); resendQueueBudget != nil {
 			// the floors keep the idle provider client's control sequences
 			// working while its pool is reallocated
-			resendByteCount := send.ResendQueueBudgetByteCount(
-				max(byteCountFraction(providerPairByteCount, 3, 7), 256*1024),
-				resendQueueBudget.Parent() != nil,
-			)
+			resendByteCount := max(byteCountFraction(providerPairByteCount, 3, 7), 256*1024)
 			resendQueueBudget.SetTotalByteCount(resendByteCount)
 			receiveQueueBudget.SetTotalByteCount(max(byteCountFraction(providerPairByteCount, 4, 7), 384*1024))
 			if self.transferMemory != nil && self.transferMemory.providerHeadRecovery != nil {
