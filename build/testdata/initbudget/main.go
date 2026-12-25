@@ -5,8 +5,8 @@
 package main
 
 import (
-	_ "github.com/urnetwork/sdk"
-	_ "github.com/urnetwork/sdk/hotspot"
+	_ "github.com/urnetwork/sdk/v2026"
+	_ "github.com/urnetwork/sdk/v2026/hotspot"
 )
 
 func main() {}
