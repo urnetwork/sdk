@@ -954,7 +954,7 @@ func TestMailSetUpNeedsItsHostAllowed(t *testing.T) {
 		domains := newTestMailDomains(testMailShopRecords())
 		records := openTestMailRecords(ctx, domains, "Shop.Example.")
 		page := records.GetSnapshot().Page
-		if page == nil || !page.CanChange || page.CanFix || !page.NeedsSetUp || !page.CanAddDelivery || page.Host.State != SidecarMailHostReview || page.Host.DisclosureId != SidecarMailHostDisclosureWeak {
+		if page == nil || !page.CanChange || page.CanFix || page.NeedsSetUp || page.CanAddDelivery || page.Host.State != SidecarMailHostReview || page.Host.DisclosureId != SidecarMailHostDisclosureWeak {
 			t.Fatalf("the page is %+v", page)
 		}
 		// its own MX and policy can be copied, and nothing that needs the host
@@ -978,8 +978,8 @@ func TestMailSetUpNeedsItsHostAllowed(t *testing.T) {
 		records.AllowHost(page.Host.ReviewId)
 		sidecarViewSettle()
 		domains.checkWrites(t, "allow mta-sts.shop.example mta-sts.k7.net.example. c1")
-		if page := records.GetSnapshot().Page; page.Host.State != SidecarMailHostApproved || page.Host.ReviewId != "" || copies() != "yyyyy" {
-			t.Fatalf("the host is %+v, the rows %q", page.Host, copies())
+		if page := records.GetSnapshot().Page; page.Host.State != SidecarMailHostApproved || page.Host.ReviewId != "" || !page.NeedsSetUp || !page.CanAddDelivery || copies() != "yyyyy" {
+			t.Fatalf("the page is %+v, the host %+v, the rows %q", page, page.Host, copies())
 		}
 		records.SetUpDomain(testMailCustom, true)
 		sidecarViewSettle()

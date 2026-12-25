@@ -234,15 +234,17 @@ type SidecarMailDomainPage struct {
 	// the person may set up and change its mail
 	CanChange bool `json:"can_change"`
 
-	RecordList     *SidecarListWindow        `json:"record_list"`
-	Records        *SidecarMailDnsRecordList `json:"records"`
-	CanSearch      bool                      `json:"can_search"`
-	Query          string                    `json:"query"`
-	Events         *SidecarMailDnsEventList  `json:"events"`
-	NeedsSetUp     bool                      `json:"needs_set_up"`
-	CanAddDelivery bool                      `json:"can_add_delivery"`
-	Host           *SidecarMailHost          `json:"host"`
-	Policy         *SidecarMailPolicy        `json:"policy"`
+	RecordList *SidecarListWindow        `json:"record_list"`
+	Records    *SidecarMailDnsRecordList `json:"records"`
+	CanSearch  bool                      `json:"can_search"`
+	Query      string                    `json:"query"`
+	Events     *SidecarMailDnsEventList  `json:"events"`
+	// SetUpDomain and AddDelivery are offered. A domain that doesn't point its mail at
+	// URnetwork yet has neither before Host is allowed
+	NeedsSetUp     bool               `json:"needs_set_up"`
+	CanAddDelivery bool               `json:"can_add_delivery"`
+	Host           *SidecarMailHost   `json:"host"`
+	Policy         *SidecarMailPolicy `json:"policy"`
 	// the step up that is suggested, by itself once there is one; nil for none, and
 	// after CloseStep until the page is shown again
 	Step            *SidecarMailPolicyStep `json:"step"`
@@ -694,8 +696,10 @@ func (self *sidecarMailRecordsState) page(
 	if !canChange {
 		return page
 	}
-	page.NeedsSetUp = domain.needsDelegation()
-	page.CanAddDelivery = domain.canIncludeDelivery()
+	if needsSetUp := domain.needsDelegation(); !needsSetUp || self.host.ready() {
+		page.NeedsSetUp = needsSetUp
+		page.CanAddDelivery = domain.canIncludeDelivery()
+	}
 	page.CanStopManaging = page.Policy.Managed && self.canAct()
 	page.Host = &SidecarMailHost{State: SidecarMailHostLoading}
 	switch {
