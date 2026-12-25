@@ -29,7 +29,7 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 		MigrationPending: true, MigrationByteCount: 107, MigrationCount: 108, Migration: "running",
 		PairedCount: 109, PairingPending: true, LeftCount: 110,
 		Restored: "words", RestoredExportMillis: state.RestoredExport.UnixMilli(),
-		MovingRepo: "notes", MovingWait: "disk_full",
+		MovingRepo: "notes", MovingWait: "disk_full", NotOpen: "disk_full",
 		ImportExportMillis: state.ImportExport.UnixMilli(), ImportKeptCount: 111, ImportUnkeptCount: 112,
 	}
 	wire, err := json.Marshal(&sidecar.DaemonEvent{

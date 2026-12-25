@@ -259,6 +259,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			ImportExport:    timeOf(storage.ImportExportMs),
 			ImportKept:      storage.ImportKept,
 			ImportUnkept:    storage.ImportUnkept,
+			NotOpen:         storage.NotOpen,
 			HolderReachable: storage.HolderReachable,
 			MigrationBytes:  storage.MigrationBytes,
 			Migrations:      storage.Migrations,
