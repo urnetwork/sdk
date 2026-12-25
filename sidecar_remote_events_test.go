@@ -316,7 +316,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					Backup: true, BackupRecovery: true, StoreBytes: 100, CapBytes: 101,
 					DiskBytes: 102, FreeBytes: 103, Full: true, Format2: true,
 					Format2Purge: true, Format2Drop: true, CacheBytes: 104,
-					CacheCapBytes: 105, Queued: 106, Left: 110, HolderReachable: true, MigrationBytes: 107,
+					CacheCapBytes: 105, Queued: 106, Left: 110, HolderReachable: true, HolderUnasked: true, MigrationBytes: 107,
 					Migrations: 108, Migration: "running", Paired: 109, PairingPending: true,
 					Restored: "words", RestoredExport: at.Add(-time.Hour),
 					Refused: 113, RefusedRepo: "letters", RefusedPath: "report.md", RefusedCode: "REPO_DELETED",
