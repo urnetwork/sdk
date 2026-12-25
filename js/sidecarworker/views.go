@@ -67,12 +67,15 @@ const (
 	// An answer named another TLS group than X25519MLKEM768: the browser offers no ML-KEM key exchange, so this Worker
 	// signs, seals and opens nothing, and the page asks the person to update the browser (§18.8's tls row).
 	CodeUpdateBrowser = "update_browser"
+	// The network is a Team that nobody has paid for yet, so its first device can't be set up.
+	CodeTeamUnpaid = sidecar.SidecarApiCodeTeamUnpaid
 	// Anything else.
 	CodeFailed = "failed"
 )
 
 // Each code's message, the only text a refusal carries.
 var codeMessages = map[string]string{
+	CodeTeamUnpaid:       "this team isn't paid for yet",
 	CodeInvalid:          "the request is not one this Worker takes",
 	CodeUnknownOperation: "no such operation",
 	CodeUnavailable:      "not available now",
@@ -171,6 +174,8 @@ func codeOf(err error) string {
 		return CodeTooLarge
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return CodeNotEnrolled
+	case sidecar.SidecarTeamUnpaid(err):
+		return CodeTeamUnpaid
 	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
 		return CodeLocked
 	case errors.Is(err, sidecar.ErrDirectoryNone):

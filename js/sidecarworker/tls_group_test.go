@@ -699,3 +699,14 @@ func TestTlsGroupRefusalsKeepTheirCodeWrapped(t *testing.T) {
 		t.Errorf("a wrapped unread refusal answers %s", code)
 	}
 }
+
+// The first device of a Team that isn't paid for: the page says so, and no other refusal of the binding is that.
+func TestTeamUnpaidIsACodeOfItsOwn(t *testing.T) {
+	unpaid := fmt.Errorf("bind: %w", &sidecar.SidecarApiError{Status: http.StatusConflict, Code: sidecar.SidecarApiCodeTeamUnpaid})
+	if reply := errorReply(unpaid); reply.Ok || reply.Code != CodeTeamUnpaid {
+		t.Errorf("it answers %+v", reply)
+	}
+	if code := codeOf(&sidecar.SidecarApiError{Status: http.StatusConflict, Code: sidecar.SidecarApiCodeClientBound}); code != CodeFailed {
+		t.Errorf("another conflict answers %s", code)
+	}
+}
