@@ -266,6 +266,8 @@ type sidecarPortMessage struct {
 		Data    struct {
 			Reason   string `json:"reason"`
 			HolderId string `json:"holder_id"`
+			// the disclosure to accept first
+			DisclosureId string `json:"disclosure"`
 		} `json:"data"`
 	} `json:"error"`
 	Chunk *struct {
@@ -455,7 +457,7 @@ func (self *sidecarPortChannel) call(ctx context.Context, method string, params 
 		case message.Error != nil:
 			return &sidecarControlError{
 				Code: message.Error.Code, Message: message.Error.Message,
-				Reason: message.Error.Data.Reason, HolderId: message.Error.Data.HolderId,
+				Reason: message.Error.Data.Reason, HolderId: message.Error.Data.HolderId, DisclosureId: message.Error.Data.DisclosureId,
 			}
 		case result == nil:
 			return nil

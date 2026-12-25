@@ -698,6 +698,7 @@ type clientSessionListing struct {
 func (self *ClientSessionViewController) loadSessions(target networkRenewalTarget) (*clientSessionListing, int, error) {
 	listing := &clientSessionListing{}
 	seenSessionIds := map[string]bool{}
+	deviceSessionId := self.api.deviceSessionId(target)
 	cursor := ""
 	for page := 0; ; page++ {
 		result, err := self.api.networkSessionsPageFor(self.ctx, target, cursor)
@@ -717,6 +718,10 @@ func (self *ClientSessionViewController) loadSessions(target networkRenewalTarge
 					continue
 				}
 				seenSessionIds[sessionId] = true
+			}
+			if deviceSessionId != nil && info.SessionId != nil && info.SessionId.Cmp(deviceSessionId) == 0 {
+				// this computer's, which the current one stands for
+				continue
 			}
 			listing.sessions = append(listing.sessions, info)
 		}
@@ -901,6 +906,12 @@ func (self *ClientSessionViewController) revoke(sessionId *Id, bulk bool) {
 		}
 		if self.testingBeforeSubmit != nil {
 			self.testingBeforeSubmit()
+		}
+		if deviceSessionId := self.api.deviceSessionId(target); !bulk && deviceSessionId != nil && currentSession != nil && currentSession.Cmp(sessionId) == 0 {
+			// this computer's earlier session ends with it, and first, by the
+			// sign-in that ends below. One that fails to is in the list of the
+			// person's other devices
+			self.api.sessionOperationFor(self.ctx, "/network/revoke-session", &RevokeNetworkSessionArgs{OperationId: NewId(), SessionId: deviceSessionId}, target)
 		}
 		var result *SessionOperationResult
 		var err error

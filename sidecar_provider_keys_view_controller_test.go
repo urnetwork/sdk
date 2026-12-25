@@ -592,7 +592,7 @@ func TestSidecarProviderKeysLetGoOfTheKey(t *testing.T) {
 		connect.AssertEqual(t, string(held), testProviderKeyTyped)
 		vc.Stop()
 		// before Stop returns
-		connect.AssertEqual(t, bytes.Trim(held, "\x00"), []byte{})
+		connect.AssertEqual(t, len(bytes.Trim(held, "\x00")), 0)
 		connect.AssertEqual(t, vc.current().typed == nil, true)
 		vc.Start()
 		sidecarViewSettle()
@@ -651,8 +651,10 @@ func TestSidecarProviderKeysReplace(t *testing.T) {
 		source := newTestProviderKeysSource()
 		source.text.Covered, source.provider = true, make(chan struct{})
 		gone := testProviderKeyView("custom", "work")
-		gone.State, gone.Address, gone.Label, gone.Models = sidecar.ProviderKeyViewTypeAgain, "", "", nil
-		source.views = []*sidecar.ProviderKeyView{testProviderKeyView("anthropic", ""), gone}
+		gone.State, gone.Address, gone.Models = sidecar.ProviderKeyViewTypeAgain, "", nil
+		unread := testProviderKeyView("custom", "")
+		unread.Slug, unread.State, unread.Models = "customkey", sidecar.ProviderKeyViewTypeAgain, nil
+		source.views = []*sidecar.ProviderKeyView{testProviderKeyView("anthropic", ""), gone, unread}
 		vc, _ := openTestProviderKeys(ownerCtx, t, source)
 
 		// the models and the limit stay, and nothing is asked about them
@@ -683,6 +685,16 @@ func TestSidecarProviderKeysReplace(t *testing.T) {
 		testProviderKeyProceed(t, vc, SidecarProviderKeyStepChoices)
 		testProviderKeyStep(t, vc, "")
 		connect.AssertEqual(t, source.taken()[4:], []string{"check custom work https://models.example.net/v1", "connect custom work https://models.example.net/v1"})
+
+		// one whose name doesn't read asks for that too
+		vc.Replace("customkey")
+		sidecarViewSettle()
+		step = testProviderKeyStep(t, vc, SidecarProviderKeyStepAddress)
+		connect.AssertEqual(t, []any{step.Act, step.Name, step.Address}, []any{SidecarProviderKeyActConnect, "", ""})
+		vc.SubmitAddress("home", "https://models.example.org/v1")
+		sidecarViewSettle()
+		step = testProviderKeyStep(t, vc, SidecarProviderKeyStepTerms)
+		connect.AssertEqual(t, []any{step.Name, step.Host}, []any{"home", "models.example.org"})
 	})
 }
 

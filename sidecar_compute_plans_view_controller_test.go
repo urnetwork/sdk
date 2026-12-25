@@ -24,6 +24,7 @@ import (
 
 // A source whose answers a test sets, and which counts what is asked of it.
 type testComputePlansSource struct {
+	testModelTiersNeed
 	stateLock sync.Mutex
 	catalog   *sidecarComputeCatalog
 	tiersErr  error

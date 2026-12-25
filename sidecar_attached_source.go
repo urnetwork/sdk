@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -26,6 +27,7 @@ type sidecarAttachedCalls interface {
 // See sidecarAttachedSource.
 type sidecarAttachedRunsSource struct {
 	sidecarAttachedCalls
+	*sidecarModelTiersOwner
 }
 
 // The runs' answer has two of one id, or one with none.
@@ -88,7 +90,18 @@ func (self *sidecarAttachedRunsSource) runs(ctx context.Context) ([]*sidecarAtta
 	if err != nil {
 		return nil, sidecarAttachedReadError(err)
 	}
-	return sidecarAttachedRunsOf(runsJson)
+	runs, err := sidecarAttachedRunsOf(runsJson)
+	if err != nil || len(runs) == 0 {
+		return runs, err
+	}
+	tierIds := self.modelTierIds(ctx)
+	for _, run := range runs {
+		// "harness/<binary>/<model>"
+		if parts := strings.Split(run.model, "/"); 2 < len(parts) && parts[0] == "harness" {
+			run.tierId = tierIds.of(sidecarModelTierFamilyHarness, parts[1])
+		}
+	}
+	return runs, nil
 }
 
 func sidecarAttachedRunsOf(runsJson string) ([]*sidecarAttachedRunRead, error) {
@@ -161,7 +174,15 @@ func (self *sidecarAttachedRunsSource) offers(ctx context.Context) ([]*sidecarAt
 	if err != nil {
 		return nil, sidecarAttachedReadError(err)
 	}
-	return sidecarAttachedOffersOf(offersJson)
+	offers, err := sidecarAttachedOffersOf(offersJson)
+	if err != nil || len(offers) == 0 {
+		return offers, err
+	}
+	tierIds := self.modelTierIds(ctx)
+	for _, offer := range offers {
+		offer.tierId = tierIds.of(sidecarModelTierFamilyHarness, offer.binary)
+	}
+	return offers, nil
 }
 
 func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error) {
@@ -174,6 +195,7 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 			Locale       string `json:"locale"`
 			Text         string `json:"text"`
 			Acknowledged bool   `json:"acknowledged"`
+			OnPage       bool   `json:"on_page"`
 		} `json:"disclosure"`
 	}{}
 	if err := json.Unmarshal([]byte(offersJson), &choices); err != nil {
@@ -211,6 +233,7 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 				locale:       notice.Locale,
 				text:         notice.Text,
 				acknowledged: notice.Acknowledged,
+				onPage:       notice.OnPage,
 			}
 		}
 		offers = append(offers, offer)
@@ -307,12 +330,18 @@ func sidecarAttachedReadError(err error) error {
 // Why a write was not taken. The core and the daemon refuse one with a word of their own; a daemon that went away in
 // the middle of it refused nothing.
 func sidecarAttachedWriteError(err error, isLocal bool) error {
+	if sidecarNeedsModelTiers(err) {
+		return err
+	}
 	switch err.Error() {
 	case "stale", "disclosure_required", "invalid_request":
 		return errSidecarAttachedChanged
 	case "withdrawal_pending":
 		// the queued run was withdrawn, or will be, and nothing says that it was sent again
 		return errSidecarAttachedUnsure
+	}
+	if sidecarModelTierOffRefused(err) {
+		return &sidecarAttachedRefusal{code: string(sidecar.ComputeModelRuleTier)}
 	}
 	var refused *sidecar.ComputeModelRefusedError
 	if errors.As(err, &refused) {

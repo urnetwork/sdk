@@ -70,7 +70,7 @@ const (
 	SidecarApprovalNoteActDoneSimilar = "act_done_similar"
 	// device was offline when the session went on without it: there is no time. A
 	// run's card then offers "Stop asking in this session"
-	// (SidecarThreadSnapshot.StopAskingId)
+	// (SidecarThreadSnapshot.StopAskingId; on ur.io SidecarAgentApproval's)
 	SidecarApprovalNoteActOffline = "act_offline"
 )
 

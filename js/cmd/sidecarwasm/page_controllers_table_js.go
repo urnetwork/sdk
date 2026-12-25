@@ -77,6 +77,8 @@ func (self pageControllerListener) MailReceivingChanged() { self() }
 
 func (self pageControllerListener) MailRecordsChanged() { self() }
 
+func (self pageControllerListener) MailRulesChanged() { self() }
+
 func (self pageControllerListener) MailSearchChanged() { self() }
 
 func (self pageControllerListener) MailToolsChanged() { self() }
@@ -193,8 +195,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"agentApprovals": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"retry":    nil,
-			"setAgent": {{"agent_id", pageControllerArgText}},
+			"retry":          nil,
+			"setAgent":       {{"agent_id", pageControllerArgText}},
+			"stopAskingAway": {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
@@ -212,6 +215,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Retry()
 					case "setAgent":
 						controller.SetAgent(args.text("agent_id"))
+					case "stopAskingAway":
+						controller.StopAskingAway(args.text("key"), args.integer("version"))
 					}
 					return nil, nil
 				},
@@ -849,6 +854,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setBurnedOpen":        {{"open", pageControllerArgBool}},
 			"setNewInboxSettings":  {{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}},
 			"setProfileName":       {{"name", pageControllerArgText}},
+			"turnOnMailRules":      nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBurnerHomeViewController(nil)
@@ -896,6 +902,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetNewInboxSettings(args.text("display_name"), args.bool("in_all_inboxes"))
 					case "setProfileName":
 						controller.SetProfileName(args.text("name"))
+					case "turnOnMailRules":
+						controller.TurnOnMailRules()
 					}
 					return nil, nil
 				},
@@ -1008,6 +1016,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"search":     {{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}},
 			"show":       {{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}},
 			"showLine":   {{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}},
+			"type":       {{"words", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenFileEditorViewController(nil)
@@ -1045,6 +1054,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Show(args.text("words"), args.text("agent"), args.bool("exact"))
 					case "showLine":
 						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
+					case "type":
+						controller.Type(args.text("words"))
 					}
 					return nil, nil
 				},
@@ -1454,10 +1465,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailBlocked": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"keep":      {{"key", pageControllerArgText}, {"keep", pageControllerArgBool}},
 			"loadMore":  nil,
 			"refresh":   nil,
 			"search":    {{"query", pageControllerArgText}},
 			"setFilter": {{"filter", pageControllerArgText}},
+			"show":      {{"filter", pageControllerArgText}},
 			"unblock":   {{"key", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1472,6 +1485,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "keep":
+						controller.Keep(args.text("key"), args.bool("keep"))
 					case "loadMore":
 						controller.LoadMore()
 					case "refresh":
@@ -1480,6 +1495,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Search(args.text("query"))
 					case "setFilter":
 						controller.SetFilter(args.text("filter"))
+					case "show":
+						controller.Show(args.text("filter"))
 					case "unblock":
 						controller.Unblock(args.text("key"))
 					}
@@ -1493,11 +1510,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"burn":                 {{"label", pageControllerArgText}},
 			"closeAddressRotation": nil,
+			"closeEnd":             nil,
 			"dismissTask":          nil,
+			"endLogin":             {{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 			"hideUses":             nil,
 			"loadMoreLogins":       nil,
 			"openAddressRotation":  nil,
+			"putBack":              {{"entry_id", pageControllerArgText}},
 			"refresh":              nil,
+			"reviewEnd":            {{"entry_id", pageControllerArgText}},
 			"rotateAddress":        {{"label", pageControllerArgText}},
 			"searchLogins":         {{"query", pageControllerArgText}},
 			"setPaused":            {{"paused", pageControllerArgBool}},
@@ -1522,16 +1543,24 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Burn(args.text("label"))
 					case "closeAddressRotation":
 						controller.CloseAddressRotation()
+					case "closeEnd":
+						controller.CloseEnd()
 					case "dismissTask":
 						controller.DismissTask()
+					case "endLogin":
+						controller.EndLogin(args.text("entry_id"), args.integer("version"))
 					case "hideUses":
 						controller.HideUses()
 					case "loadMoreLogins":
 						controller.LoadMoreLogins()
 					case "openAddressRotation":
 						controller.OpenAddressRotation()
+					case "putBack":
+						controller.PutBack(args.text("entry_id"))
 					case "refresh":
 						controller.Refresh()
+					case "reviewEnd":
+						controller.ReviewEnd(args.text("entry_id"))
 					case "rotateAddress":
 						controller.RotateAddress(args.text("label"))
 					case "searchLogins":
@@ -2099,6 +2128,52 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"mailRules": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelPreview": nil,
+			"clearError":    nil,
+			"leave":         {{"key", pageControllerArgText}, {"leave", pageControllerArgBool}},
+			"loadMore":      nil,
+			"preview":       {{"rule_id", pageControllerArgText}},
+			"refresh":       nil,
+			"turnOff":       {{"rule_id", pageControllerArgText}},
+			"turnOn":        {{"rule_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailRulesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelPreview":
+						controller.CancelPreview()
+					case "clearError":
+						controller.ClearError()
+					case "leave":
+						controller.Leave(args.text("key"), args.bool("leave"))
+					case "loadMore":
+						controller.LoadMore()
+					case "preview":
+						controller.Preview(args.text("rule_id"))
+					case "refresh":
+						controller.Refresh()
+					case "turnOff":
+						controller.TurnOff(args.text("rule_id"))
+					case "turnOn":
+						controller.TurnOn(args.text("rule_id"), args.integer("version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"mailSearch": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -2152,6 +2227,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		params: nil,
 		actions: map[string]pageControllerParams{
 			"countCleanup": nil,
+			"countRules":   nil,
 			"loadMore":     nil,
 			"refresh":      nil,
 			"search":       {{"query", pageControllerArgText}},
@@ -2171,6 +2247,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "countCleanup":
 						controller.CountCleanup()
+					case "countRules":
+						controller.CountRules()
 					case "loadMore":
 						controller.LoadMore()
 					case "refresh":

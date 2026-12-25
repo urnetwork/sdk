@@ -64,6 +64,8 @@ const (
 	SidecarTeamAttentionWaiting = "waiting"
 	// people the server removed whose removal is not signed
 	SidecarTeamAttentionRemovals = "removals"
+	// other admins' changes to sign, which the access rules' page lists
+	SidecarTeamAttentionChanges = "changes"
 )
 
 // Where a deletion or a switch of networks is (StateId).
@@ -259,6 +261,8 @@ type sidecarTeamViewState struct {
 	deletion     *sidecarTeamDeletion
 	charges      sidecarTeamChargesState
 	ownKeys      sidecarTeamOwnKeysState
+	changesRead  sidecarRead
+	changesCount int64
 }
 
 // The controller. Safe for concurrent use.
@@ -271,6 +275,8 @@ type SidecarTeamViewController struct {
 	networkReader  *sidecarReader[sidecarTeamViewState, sidecarTeamNetworks]
 	chargesReader  *sidecarReader[sidecarTeamViewState, sidecarTeamChargesNow]
 	ownKeysReader  *sidecarReader[sidecarTeamViewState, sidecarTeamOwnKeysNow]
+	changesReader  *sidecarReader[sidecarTeamViewState, int64]
+	changesPace    sidecarViewPace
 	ownerAsks      sidecarViewAsks
 	switches       sidecarViewSends
 	deletions      sidecarViewSends
@@ -325,6 +331,7 @@ func newSidecarTeamViewController(ctx context.Context, source sidecarTeamOvervie
 	}
 	self.chargesReader = self.newChargesReader()
 	self.ownKeysReader = self.newOwnKeysReader()
+	self.changesReader = self.newChangesReader()
 	return self
 }
 
@@ -337,6 +344,7 @@ func forgetSidecarTeamView(state *sidecarTeamViewState) {
 		state.charges = sidecarTeamChargesState{}
 		state.checking = nil
 		state.ownKeys = sidecarTeamOwnKeysState{}
+		state.changesRead, state.changesCount = sidecarRead{}, 0
 	}
 	if state.networksRead.hidden != "" {
 		state.networks = sidecarTeamNetworks{}
@@ -578,6 +586,7 @@ func (self *SidecarTeamViewController) ConfirmDeletion(id int64, listener Sideca
 
 // A deletion ends when what it was opened for is not so any more.
 func (self *SidecarTeamViewController) factsMoved(facts *sidecarTeamFacts) {
+	self.readChanges()
 	if memberId := self.current().chargesMemberId(); memberId != self.chargesOf {
 		self.chargesOf = memberId
 		self.readCharges(false)
@@ -689,6 +698,9 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 	}
 	if 0 < len(facts.owedMemberIds) && standing.sees(sidecarTeamActRemovePeople) {
 		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionRemovals, Count: int64(len(facts.owedMemberIds))})
+	}
+	if 0 < self.changesCount && standing.sees(sidecarTeamActRemovePeople) {
+		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionChanges, Count: self.changesCount})
 	}
 
 	section := func(id string, rows ...*SidecarTeamRow) {

@@ -97,6 +97,9 @@ type SidecarMailLogin struct {
 	HasPasskey  bool   `json:"has_passkey"`
 	// its password can be rotated, while CanEditLogins
 	CanRotate bool `json:"can_rotate"`
+	// it can be ended (SidecarMailCategoryViewController.ReviewEnd): it is of a
+	// category, and this device can change it
+	CanEnd bool `json:"can_end"`
 	// it was last changed
 	UpdatedMillis int64 `json:"updated_millis"`
 	// what SidecarMailCategoryViewController.ShowCategory takes to open it alone,
@@ -130,7 +133,8 @@ type SidecarMailUnlock struct {
 	EntryId string `json:"entry_id"`
 	// the login's site, for the prompt
 	Name string `json:"name"`
-	// a SidecarMailSecret* value
+	// a SidecarMailSecret* value; for SidecarMailSecretEnd the prompt is for the
+	// end of the login
 	Secret string `json:"secret"`
 }
 
@@ -269,6 +273,12 @@ type SidecarMailCategorySnapshot struct {
 	// nil while none is open
 	AddressRotation  *SidecarMailAddressRotation  `json:"address_rotation"`
 	PasswordRotation *SidecarMailPasswordRotation `json:"password_rotation"`
+	End              *SidecarMailLoginEnd         `json:"end"`
+	// the logins that were ended here less than 30 days ago, the last one first:
+	// in a category its own, and among the logins with no category all there are
+	Trash *SidecarMailTrashedLoginList `json:"trash"`
+	// what the last PutBack came to
+	TrashTask *SidecarMailTask `json:"trash_task"`
 	// where one login's address got mail from, nil while not asked for
 	UsedEntryId string              `json:"used_entry_id"`
 	UsedRead    *SidecarReadState   `json:"used_read"`
@@ -1386,6 +1396,8 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 		Logins:      NewSidecarMailLoginList(),
 		LoginDays:   NewSidecarMailDayList(),
 		LoginQuery:  self.loginQuery,
+		Trash:       NewSidecarMailTrashedLoginList(),
+		TrashTask:   (&sidecarMailTask{}).snapshot(),
 		UsedEntryId: self.usedEntryId,
 		Mail:        NewSidecarMailRowList(),
 		MailRead:    self.mailRead.snapshot(),

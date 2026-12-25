@@ -7,14 +7,19 @@ package sdk
 // what it manages, as the network's signed policy has them
 // (sidecar_team_access.go).
 //
-//   - The list is the seven built-in roles, then the groups and tags of the
-//     policy. None has an address range yet, and the page says so.
+//   - The list is the roles that the Team made (sidecar_team_own_roles.go), the seven
+//     built-in ones, then the groups and tags of the policy that no role is made of.
+//     The person's draft is in it, by each row's mark.
 //   - A role's page counts its rules and shows the first few. All of them are the
 //     access rules page's, asked for with this role (SetRole).
-//   - It changes nothing.
+//   - A role is made and changed on a page of its own
+//     (sidecar_team_role_edit_view_controller.go). The draft is reviewed and saved from
+//     here too.
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -28,8 +33,8 @@ type SidecarTeamAccessRolePage struct {
 	// nil once the policy has the role no more
 	Row *SidecarTeamAccessRoleRow `json:"row"`
 	Key string                    `json:"key"`
-	// SidecarTeamManages* values, of a built-in role. A group or a tag manages
-	// nothing
+	// SidecarTeamManages* values, of a built-in role, and the SidecarTeamRight* values
+	// that the log signs for the Team's own. A group or a tag manages nothing
 	Manages *StringList `json:"manages"`
 	// who may give the tag to a device, as the policy writes them
 	Owners *StringList `json:"owners"`
@@ -60,6 +65,9 @@ type SidecarTeamRolesSnapshot struct {
 
 	// as SidecarTeamRulesSnapshot.EditReasonId, for a group's people and own roles
 	EditReasonId string `json:"edit_reason_id"`
+	// the whole policy's
+	Draft  *SidecarTeamRulesDraftState `json:"draft"`
+	Change *SidecarTeamRulesChange     `json:"change"`
 }
 
 type sidecarTeamRolesState struct {
@@ -78,11 +86,16 @@ type sidecarTeamRolesState struct {
 	holderQuery string
 	holderLimit int
 	holders     sidecarWindow[SidecarTeamAccessHolderRow]
+
+	draft  *sidecarTeamRulesDraft
+	change *sidecarTeamRulesChangeState
+	laid   sidecarTeamRulesLaid
 }
 
 // The controller. Safe for concurrent use.
 type SidecarTeamRolesViewController struct {
 	*sidecarView[sidecarTeamRolesState]
+	*sidecarTeamRulesFoot[sidecarTeamRolesState]
 
 	// the goroutine's own
 	reading      *sidecarTeamAccessReading[sidecarTeamRolesState]
@@ -92,10 +105,13 @@ type SidecarTeamRolesViewController struct {
 
 // The roles of the Team of the person signed in to api. Close it with the screen.
 func (self *Sidecar) OpenTeamRolesViewController(api *Api) *SidecarTeamRolesViewController {
-	return newSidecarTeamRolesViewController(self.ctx, newSidecarTeamViewSource(self, api), newSidecarViewPersonMember(self, api))
+	source := newSidecarTeamViewSource(self, api)
+	return newSidecarTeamRolesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api), &self.teamRulesDrafts)
 }
 
-func newSidecarTeamRolesViewController(ctx context.Context, source sidecarTeamAccessSource, member sidecarViewMember) *SidecarTeamRolesViewController {
+func newSidecarTeamRolesViewController(ctx context.Context, source sidecarTeamAccessSource, writer sidecarTeamRulesWriter, member sidecarViewMember,
+	drafts *sidecarTeamRulesDrafts,
+) *SidecarTeamRolesViewController {
 	self := &SidecarTeamRolesViewController{}
 	opened := sidecarTeamRolesState{limit: sidecarTeamAccessPageRowCount, holderLimit: sidecarTeamAccessPageRowCount}
 	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), opened, sidecarViewHooks[sidecarTeamRolesState]{
@@ -103,14 +119,30 @@ func newSidecarTeamRolesViewController(ctx context.Context, source sidecarTeamAc
 		left: func(state *sidecarTeamRolesState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
 		},
-		start: func() { self.reading.start() },
+		start: func() {
+			self.reading.start()
+			self.changes.start()
+		},
+		stop: func() { self.changes.stop() },
 	})
+	self.sidecarTeamRulesFoot = &sidecarTeamRulesFoot[sidecarTeamRolesState]{
+		laidOf: func(state *sidecarTeamRolesState) *sidecarTeamRulesLaid { return &state.laid },
+		changes: &sidecarTeamRulesChanger[sidecarTeamRolesState]{
+			view: self.sidecarView, writer: writer, drafts: drafts,
+			changeOf: func(state *sidecarTeamRolesState) **sidecarTeamRulesChangeState { return &state.change },
+			draftOf:  func(state *sidecarTeamRolesState) **sidecarTeamRulesDraft { return &state.draft },
+			bookOf:   func(state *sidecarTeamRolesState) *sidecarTeamAccessBook { return state.book },
+			factsOf:  func(state *sidecarTeamRolesState) *sidecarTeamFacts { return state.facts },
+			show:     self.show,
+			refresh:  func() { self.reading.refresh(self.current().facts) },
+		},
+	}
 	self.reading = newSidecarTeamAccessReading(self.sidecarView, source,
 		func(state *sidecarTeamRolesState) *sidecarRead { return &state.read },
 		func(state *sidecarTeamRolesState) *sidecarRead { return &state.teamRead },
 		func(state *sidecarTeamRolesState) **sidecarTeamFacts { return &state.facts },
 		func(state *sidecarTeamRolesState) **sidecarTeamAccessBook { return &state.book },
-		self.show, nil)
+		self.show, func() { self.changes.takeUp() })
 	return self
 }
 
@@ -127,20 +159,33 @@ func (self *SidecarTeamRolesViewController) show(state *sidecarTeamRolesState) {
 	rows, holders := []*SidecarTeamAccessRoleRow{}, []*SidecarTeamAccessHolderRow{}
 	matchCount, holderCount := 0, 0
 	state.role = nil
+	state.laid = state.laid.of(state.book, state.draft)
 	if book := state.book; book != nil {
 		query := sidecarTeamAccessQuery(state.query)
-		for _, role := range book.sidecarTeamAccess.roles {
-			if !sidecarTeamAccessFinds(query, role.name) {
+		all := state.laid.roleRows()
+		for _, row := range all {
+			if !sidecarTeamAccessFinds(query, row.Name, row.RoleId) {
 				continue
 			}
 			if matchCount += 1; matchCount <= state.limit {
-				rows = append(rows, role.row())
+				rows = append(rows, row)
 			}
 		}
 		if state.roleKey != "" {
 			state.role = &SidecarTeamAccessRolePage{Key: state.roleKey, Manages: NewStringList(), Owners: NewStringList(), Rules: &SidecarTeamAccessRuleRowList{}}
+			if i := slices.IndexFunc(all, func(row *SidecarTeamAccessRoleRow) bool { return row.Key == state.roleKey }); 0 <= i {
+				// a row of its own: the list's gets its version there
+				row := *all[i]
+				state.role.Row = &row
+			}
 			if role := book.roles[state.roleKey]; role != nil {
-				state.role.Row = role.row()
+				if state.role.Row == nil {
+					// a group or a tag that a role is made of, opened from a rule
+					state.role.Row = role.row()
+				}
+				if id, own := strings.CutPrefix(role.key, SidecarTeamAccessOwn+":"); own {
+					state.role.Manages = sidecarTeamAccessTexts(book.rightsOf(id).rights)
+				}
 				state.role.Owners = sidecarTeamAccessTexts(role.owners)
 				if role.kind == SidecarTeamAccessBuiltIn {
 					for _, manages := range sidecarTeamManages {
@@ -253,6 +298,10 @@ func (self *SidecarTeamRolesViewController) GetSnapshotSince(version int64) *Sid
 		HolderRows:  holders,
 
 		EditReasonId: sidecarTeamRulesEditReason(state.facts, state.book),
+		Draft:        sidecarTeamRulesDraftState(state.facts, state.book, &state.laid),
+	}
+	if state.change != nil {
+		snapshot.Change = state.change.shown
 	}
 	if book := state.book; book != nil {
 		snapshot.AsOfMillis, snapshot.HasPolicy, snapshot.Addresses = book.timeMillis, book.hasDocument, book.addresses

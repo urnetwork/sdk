@@ -9,8 +9,8 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"syscall/js"
 
@@ -46,39 +46,29 @@ func (self *opfsFs) stores() (js.Value, error) {
 	return above, nil
 }
 
+// Whether err says that this browser can hold no store at all, or not in this window, as in a private one of Firefox's.
+// Any other failure to reach its private files says nothing of what is in them.
+func opfsHoldsNone(err error) bool {
+	var refused *browserCallError
+	return errors.Is(err, sidecar.ErrStorageUnsupported) && (!errors.As(err, &refused) || refused.name == "SecurityError")
+}
+
 // The names of the stores that this browser holds for the instance, whole or not: none where it can hold none.
 func (self *opfsFs) StorageRoots() ([]string, error) {
 	stores, err := self.stores()
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, sidecar.ErrStorageUnsupported) {
+	if errors.Is(err, fs.ErrNotExist) || opfsHoldsNone(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	entries, err := callBrowser(stores, "entries")
-	if err != nil {
-		return nil, opfsError(err)
-	}
-	directory := &opfsDirectory{names: entries}
-	names := []string{}
-	for {
-		found, err := directory.Next(64)
-		if errors.Is(err, io.EOF) {
-			return names, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		for _, entry := range found {
-			if entry.Kind == sidecar.StorageFileDirectory && !strings.HasSuffix(entry.Name, opfsOpenSuffix) {
-				names = append(names, entry.Name)
-			}
-		}
-	}
+	names, _, err := opfsNames(stores)
+	return slices.DeleteFunc(names, func(name string) bool { return strings.HasSuffix(name, opfsOpenSuffix) }), err
 }
 
-// Removes the closed store in directory with all it holds, nil where there is none. ErrStorageHeld while something has
-// it open: the browser removes no file with an open handle, another Worker's neither.
+// Removes the closed store in directory with all it holds, nil where there is none. The browser removes no file with an
+// open handle, another Worker's neither, and takes those of a Worker that ended back a moment later: that is waited for,
+// and ErrStorageHeld is for a store that something still has open after it.
 func (self *opfsFs) RemoveStorageRoot(directory string) error {
 	if !isOpfsName(directory) || strings.HasSuffix(directory, opfsOpenSuffix) {
 		return fmt.Errorf("storage: %q names no store directory", directory)
@@ -91,7 +81,9 @@ func (self *opfsFs) RemoveStorageRoot(directory string) error {
 		return err
 	}
 	for _, name := range []string{directory + opfsOpenSuffix, directory} {
-		_, err := awaitBrowser(stores, "removeEntry", name, map[string]any{"recursive": true})
+		_, err := self.whileHeld(func() (js.Value, error) {
+			return awaitBrowser(stores, "removeEntry", name, map[string]any{"recursive": true})
+		})
 		if err = opfsError(err); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

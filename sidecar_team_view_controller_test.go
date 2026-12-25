@@ -79,6 +79,11 @@ type testTeamSource struct {
 	setOwnKeysErr error
 	rulesChanged  func()
 
+	// the changes that wait for the person's signature
+	changesNow   int64
+	changesReads int
+	changesErr   error
+
 	ownsErr     error
 	deleteErr   error
 	networksErr error
@@ -323,6 +328,13 @@ func (self *testTeamSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow
 		return &sidecarTeamOwnKeysNow{absent: true}, nil
 	}
 	return now, nil
+}
+
+func (self *testTeamSource) waitingChanges(ctx context.Context) (int64, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.changesReads += 1
+	return self.changesNow, self.changesErr
 }
 
 func (self *testTeamSource) setOwnKeys(ctx context.Context, allowed bool) error {

@@ -200,6 +200,8 @@ func TestSidecarComputeApiSubscribe(t *testing.T) {
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorFailed},
 		{name: "refused", plan: "mini", status: http.StatusConflict, answer: `{"code":"sales_closed"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorSalesClosed, refused: true},
+		{name: "its own devices hold its storage", plan: "mini", status: http.StatusConflict, answer: `{"code":"own_storage"}`,
+			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorOwnStorage, refused: true},
 		{name: "beside another store's", tiers: testComputeApiTiers(14_990_000_000, `,"period":{"tier":"mini","state":"active","market":"app_store","start_ms":10,"end_ms":25}`),
 			plan: "pro", errorId: SidecarComputeErrorOfferChanged, refused: true},
 		{name: "a lost answer", plan: "mini", status: http.StatusBadGateway, answer: `gateway`,

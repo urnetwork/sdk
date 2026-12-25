@@ -11,8 +11,10 @@
 // On the free plan the browser may hold the network's own storage, which nothing opens without those keys, so the two go
 // together or not at all (owner decision 1187). One that only this browser uses goes after the person's own yes to that.
 // Without it, and where others use the storage or it can't be read, the removal answers what is there and changes
-// nothing. From the yes on a mark stands in the database: a removal that ends in the middle is finished before the
-// next start opens anything, the storage first and the keys with the mark last.
+// nothing. Once the core has signed out, a mark stands in the database: a removal that ends in the middle is finished
+// before the next start opens anything, the storage first and the keys with the mark last. The core judges the storage
+// again as it signs out, so nothing it refuses is ever marked. A page that goes away before the mark leaves the sidecar
+// as the core has it: still here, or signed out by the core's own mark, which its next start finishes.
 //
 // worker.js calls it only as the holder of the person's Web Lock, and asks nothing of this Worker after it but, where
 // the database could not be deleted, to remove again.
@@ -172,7 +174,7 @@ func (self *pageWorker) remove(ctx context.Context, deleteStorage bool) (*pageRe
 }
 
 // Signs this browser out as the page's own sign_out does, with the person's word about the storage in it, and answers
-// whether the network still lists it. Refused, or an error, leaves everything as it was. Past that the mark stands.
+// whether the network still lists it. Refused, it leaves everything as it was. Past that the mark stands.
 func (self *pageNetwork) signOut(ctx context.Context, deleteStorage bool) (*pageRemovedView, error) {
 	enrolled := false
 	for _, record := range self.instance.Networks() {
@@ -183,16 +185,12 @@ func (self *pageNetwork) signOut(ctx context.Context, deleteStorage bool) (*page
 	}
 	signOutCtx, cancel := context.WithTimeout(ctx, removeSignOutTimeout)
 	defer cancel()
-	// asked before the mark, which a refusal by the sign-out itself takes back
 	held, err := pageLogoutStorage(signOutCtx, self.signsOut)
 	if err != nil {
 		return nil, err
 	}
 	if !pageMayRemove(held, deleteStorage) {
 		return &pageRemovedView{Storage: newPageRemoveStorageView(held)}, nil
-	}
-	if err := self.database.put(indexedDbKeysStore, pageRemovingKey, js.ValueOf(true)); err != nil {
-		return nil, err
 	}
 	isRefused := false
 	reply := self.worker.SignOut(signOutCtx, func(ctx context.Context) error {
@@ -210,10 +208,10 @@ func (self *pageNetwork) signOut(ctx context.Context, deleteStorage bool) (*page
 		return err
 	})
 	if !isRefused {
+		if err := self.database.put(indexedDbKeysStore, pageRemovingKey, js.ValueOf(true)); err != nil {
+			return nil, err
+		}
 		return &pageRemovedView{Listed: !reply.Ok && reply.Code != sidecarworker.CodeSignedOut}, nil
-	}
-	if err := self.database.delete(indexedDbKeysStore, pageRemovingKey); err != nil {
-		return nil, err
 	}
 	if held, err = pageLogoutStorage(signOutCtx, self.signsOut); err != nil {
 		return nil, err
