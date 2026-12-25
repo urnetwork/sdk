@@ -192,8 +192,10 @@ func (self *Api) captureNetworkTarget() networkRenewalTarget {
 
 // The session of this device's client where it isn't target's: after a restart
 // the app asks for a new sign-in for the account's pages, and the device goes on
-// by the client of the one before (api_account_sign_in.go). This computer has
-// both then. nil where they are one, and for another person's client.
+// by the client of the one before (api_account_sign_in.go), which another process
+// may hold as well, so it is not moved to the new one. This computer has both
+// then, and they are shown, kept and signed out as one. nil where they are one,
+// and for another person's client.
 func (self *Api) deviceSessionId(target networkRenewalTarget) *Id {
 	self.mutex.Lock()
 	byJwt := self.byJwt
@@ -202,7 +204,7 @@ func (self *Api) deviceSessionId(target networkRenewalTarget) *Id {
 		return nil
 	}
 	device, current := credentialSessionId(byJwt), credentialSessionId(target.byJwt)
-	if device == nil || current != nil && *current == *device {
+	if device == nil || current == nil || *current == *device {
 		return nil
 	}
 	return newId(*device)

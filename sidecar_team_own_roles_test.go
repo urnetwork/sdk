@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const testTeamOwnRoleId = "0191a0b0-0000-7000-8000-000000000001"
@@ -420,4 +422,67 @@ func TestSidecarTeamRoleOfAThousandPeople(t *testing.T) {
 			t.Errorf("a right that was set cost %d reads, %d versions and %d plans", source.readCount-reads, snapshot.Version-version, len(rights.planned))
 		}
 	})
+}
+
+// The core's roles, rights and waiting changes in the pages' own values, and a draft's
+// edits as the core takes them: a role goes whole and by its id, one that is taken out by
+// its id alone, and a question names it by the core's key.
+func TestSidecarTeamOwnRolesOfTheCore(t *testing.T) {
+	roleId, memberId := teamTestSidecarId(t, testTeamOwnRoleId), teamTestSidecarId(t, teamTestOtherMemberId)
+	access := sidecarTeamAccessOf(&sidecar.TeamAccess{
+		OwnRolesOn: true, MayGiveRights: []string{"read", "policy"}, RightsNotSignable: []string{"billing"},
+		OwnRoles: []*sidecar.AclOwnRole{
+			{Id: roleId, Name: "Night shift", Group: "group:ops", Tag: "tag:night", Range: "16.0/24", Directory: "group:ops@team-test.example"},
+			nil, {BuiltIn: "admin", Range: "24.0/24"},
+		},
+		RoleRights: []*sidecar.TeamAccessRoleRights{nil, {RoleId: roleId, Rights: []string{"read"}, MemberIds: []sidecar.Id{memberId}}},
+		// the core's own row of the role, which the page makes from its group and tag
+		Roles: []*sidecar.TeamAccessRole{{Key: "role:" + testTeamOwnRoleId, Kind: "own", Name: "Night shift"}},
+		Proposals: []*sidecar.TeamAccessProposal{{
+			ProposalId: "ab", Change: SidecarTeamChangeRoleRights, Shown: true, MaySign: true, Digest: "cd", RoleId: &roleId, RightsBefore: []string{"read"},
+			RightsAfter: []string{"read", "policy"}, People: []*sidecar.TeamAccessRightsChange{{MemberId: memberId, Gains: []string{"policy"}}, nil},
+		}, {ProposalId: "ef", Change: SidecarTeamChangeRoleRights, Shown: true, NoDevice: true}, {ProposalId: "gh", Change: SidecarTeamChangeRoles, Shown: true, OwnerFirst: true}},
+	})
+	want := sidecarTeamOwnRole{id: testTeamOwnRoleId, name: "Night shift", group: "group:ops", tag: "tag:night", addressRange: "16.0/24", directory: "group:ops@team-test.example"}
+	if len(access.ownRoles) != 2 || *access.ownRoles[0] != want || access.ownRoles[1].builtIn != SidecarTeamRoleAdmin || access.ownRoles[1].addressRange != "24.0/24" || len(access.roles) != 0 {
+		t.Errorf("the roles are %+v and %+v", access.ownRoles, access.roles)
+	}
+	if !access.ownRolesOn || len(access.rights) != 1 || access.rights[0].roleId != testTeamOwnRoleId || !slices.Equal(access.rights[0].memberIds, []string{teamTestOtherMemberId}) ||
+		!slices.Equal(access.mayGive, []string{"read", "policy"}) || !slices.Equal(access.notSignable, []string{"billing"}) {
+		t.Errorf("the rights are %+v, may give %q, not signable %q", access.rights, access.mayGive, access.notSignable)
+	}
+	waiting := access.proposals[0]
+	if waiting.ownRoleId != testTeamOwnRoleId || len(waiting.rightsMoved) != 1 || !slices.Equal(waiting.memberIds(), []string{teamTestOtherMemberId}) || waiting.notSignable(true) != "" {
+		t.Errorf("the waiting change is %+v, %q", waiting, waiting.notSignable(true))
+	}
+	if reason := access.proposals[2].notSignable(true); reason != SidecarTeamChangeOwnerFirst {
+		t.Errorf("a change that an Owner signs first: %q", reason)
+	}
+
+	own := want
+	editing, err := sidecarTeamRulesEditingOf([]*sidecarTeamRulesEdit{
+		{act: sidecarTeamRulesEditRoleAdd, own: &own}, {act: sidecarTeamRulesEditRoleSet, own: &own}, {act: sidecarTeamRulesEditRoleRemove, own: &own},
+		{act: sidecarTeamRulesEditPersonAdd, group: "group:ops", email: "priya@team-test.example"},
+	}, map[string]string{"priya@team-test.example": teamTestOtherMemberId})
+	if err != nil || len(editing.Edits) != 4 {
+		t.Fatalf("the edits are %+v, %v", editing, err)
+	}
+	for i, act := range []string{sidecar.AclPolicyEditRoleAdd, sidecar.AclPolicyEditRoleSet, sidecar.AclPolicyEditRoleRemove} {
+		edit := editing.Edits[i]
+		if edit.Act != act || edit.RoleId == nil || *edit.RoleId != roleId || (edit.Role == nil) != (act == sidecar.AclPolicyEditRoleRemove) {
+			t.Errorf("the edit %d is %+v", i, edit)
+		}
+		if edit.Role != nil && *edit.Role != (sidecar.AclOwnRole{Id: roleId, Name: "Night shift", Group: "group:ops", Tag: "tag:night", Range: "16.0/24", Directory: "group:ops@team-test.example"}) {
+			t.Errorf("the role of edit %d is %+v", i, edit.Role)
+		}
+	}
+	if edit := editing.Edits[3]; edit.Act != sidecar.AclPolicyEditPersonAdd || edit.RoleId != nil || edit.Role != nil {
+		t.Errorf("a person's edit is %+v", edit)
+	}
+	if _, err := sidecarTeamRulesEditingOf([]*sidecarTeamRulesEdit{{act: sidecarTeamRulesEditRoleAdd, own: &sidecarTeamOwnRole{id: "no id"}}}, nil); err == nil {
+		t.Error("a role without an id was sent")
+	}
+	if own, group := sidecarTeamCoreRoleKey(sidecarTeamOwnRoleKey(testTeamOwnRoleId)), sidecarTeamCoreRoleKey("group:ops"); own != "role:"+testTeamOwnRoleId || group != "group:ops" {
+		t.Errorf("the questions' keys are %q and %q", own, group)
+	}
 }

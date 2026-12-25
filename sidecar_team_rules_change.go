@@ -143,13 +143,13 @@ type SidecarTeamLeftOutList struct {
 type SidecarTeamRulesChangeItem struct {
 	// a SidecarTeamRulesMark* value
 	MarkId string `json:"mark_id"`
-	// SidecarTeamAccessRuleGrant or SidecarTeamAccessRuleRequest, "" for a group's
-	// person and for a test of the policy
+	// SidecarTeamAccessRuleGrant or SidecarTeamAccessRuleRequest, SidecarTeamAccessOwn
+	// for a role of the Team's own, "" for a group's person and for a test of the policy
 	KindId string `json:"kind_id"`
 	// the text in the policy with its comments, "" where there is none
 	Before string `json:"before"`
 	After  string `json:"after"`
-	// a group's name, or a tag's, and whose address
+	// a group's name, or a tag's, or an own role's, and whose address
 	Group string `json:"group"`
 	Email string `json:"email"`
 }
