@@ -535,11 +535,15 @@ export class URNetworkApiClientBase {
         } catch {
           // not json (a gateway html page, a text/plain 429)
         }
+        // a page's fetch hides the status of a redirect that it does not follow
+        const redirected = response.type === "opaqueredirect" || [301, 302, 303, 307, 308].includes(response.status);
         throw fail({
           kind: "http",
           message:
             serverMessage(parsed) ??
-            `${op.method} ${op.path} failed: HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`,
+            (redirected
+              ? `${op.method} ${op.path} was answered with a redirect, which is not followed: something other than the API answers at its address`
+              : `${op.method} ${op.path} failed: HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`),
           status: response.status,
           statusText: response.statusText,
           body: parsed,

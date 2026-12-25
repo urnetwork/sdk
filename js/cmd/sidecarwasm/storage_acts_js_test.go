@@ -234,6 +234,10 @@ func TestPageStorageTellsASlowStoreFromACancel(t *testing.T) {
 		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyCut, context.Canceled), code: sidecarworker.CodeUnavailable},
 		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyLate, context.Canceled), code: sidecarworker.CodeUnavailable},
 		{err: errors.Join(sidecar.ErrEvsReplyCut, sidecar.ErrStorageJoinMismatch), code: sidecar.StorageRefusalPairMismatch},
+		// a store that shows two histories is told as that, however it ends its answers
+		{err: fmt.Errorf("copy: %w", sidecar.ErrEvsPinFork), code: sidecarworker.CodeUnverified},
+		{err: errors.Join(sidecar.ErrEvsReplyCut, sidecar.ErrEvsHeadForked), code: sidecarworker.CodeUnverified},
+		{err: errors.Join(context.Canceled, sidecar.ErrEvsChainBroken), code: sidecarworker.CodeUnverified},
 	} {
 		if code := pageStorageCode(c.err); code != c.code {
 			t.Errorf("%v is told as %s, not %s", c.err, code, c.code)

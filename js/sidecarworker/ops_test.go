@@ -219,6 +219,8 @@ func TestErrorsAnswerTheirCodeAlone(t *testing.T) {
 		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyCut, context.Canceled), code: CodeUnavailable},
 		{err: fmt.Errorf("%w: %w", sidecar.ErrEvsReplyLate, context.Canceled), code: CodeUnavailable},
 		{err: errors.Join(fmt.Errorf("%w: %w", sidecar.ErrEvsReplyCut, context.Canceled), sidecar.ErrEvsPinFork), code: CodeUnverified},
+		{err: errors.Join(context.Canceled, sidecar.ErrEvsHeadForked), code: CodeUnverified},
+		{err: errors.Join(context.DeadlineExceeded, sidecar.ErrEvsPinLower), code: CodeUnverified},
 		{err: sidecar.ErrEvsFormatUnsupported, code: CodeUnsupported},
 		{err: sidecar.ErrGkmUnavailable, code: CodeUnavailable},
 		{err: sidecar.ErrEvsNoConfig, code: CodeUnavailable},
