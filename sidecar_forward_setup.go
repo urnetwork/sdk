@@ -389,6 +389,11 @@ func (self *Sidecar) runForwardingSetup(confirmed bool) error {
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, forwarding.settings.SetupTimeout)
 	defer cancel()
+	if !confirmed {
+		// The witness loop's own setup, which nobody waits for: unsaid, a daemon would take it for a person's request, and
+		// redial a store's holder that is away every few seconds for as long as the setup goes again.
+		ctx = sidecar.WithoutHolderWait(ctx)
+	}
 	networkId, core, err := self.forwardingNetwork()
 	if err != nil {
 		return err
