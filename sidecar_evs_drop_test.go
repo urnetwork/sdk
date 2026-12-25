@@ -941,6 +941,23 @@ func TestDropPreviewFigures(t *testing.T) {
 	}
 }
 
+// A finding that the store shows two histories is told with its own message and no code, as it is alone, also where the
+// store's slow answer or its cancel ended the read beside it.
+func TestSidecarEvsCodeHidesNoFork(t *testing.T) {
+	for _, err := range []error{
+		sidecar.ErrEvsPinFork,
+		errors.Join(context.Canceled, sidecar.ErrEvsPinFork),
+		errors.Join(context.DeadlineExceeded, sidecar.ErrEvsHeadForked),
+	} {
+		if code, message := sidecarEvsCodeOf(err), sidecarEvsMessageOf(err); code != "" || !strings.Contains(message, "evs: head") {
+			t.Errorf("%v is told as %q: %s", err, code, message)
+		}
+	}
+	if code := sidecarEvsCodeOf(context.Canceled); code != sidecarEvsCodeUnavailable {
+		t.Errorf("a cancel alone is told as %q", code)
+	}
+}
+
 // Each of the core's format 2 refusals answers its code, a drop's own before what it wraps: a stale drop on a 409 is
 // EVS_DROP_STALE; evs's own drop refusals keep their names.
 func TestSidecarEvsFormat2Codes(t *testing.T) {

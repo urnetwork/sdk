@@ -177,6 +177,9 @@ func codeOf(err error) string {
 	// of a statement that did not check still comes first
 	unanswered := errors.Is(err, sidecar.ErrEvsReplyCut) || errors.Is(err, sidecar.ErrEvsReplyLate)
 	switch {
+	case sidecar.EvsForkFound(err):
+		// whatever ended the read beside it
+		return CodeUnverified
 	case errors.Is(err, ErrTlsGroupWeak):
 		return CodeUpdateBrowser
 	case errors.Is(err, ErrTlsGroupUnread):
@@ -199,8 +202,7 @@ func codeOf(err error) string {
 		return CodeNotFound
 	case errors.Is(err, sidecar.ErrEvsUnauthorized), errors.Is(err, sidecar.ErrRecordNotReader), errors.Is(err, sidecar.ErrDirectoryReadLost):
 		return CodeRefused
-	case errors.Is(err, sidecar.ErrEvsPinLower), errors.Is(err, sidecar.ErrEvsPinFork), errors.Is(err, sidecar.ErrEvsChainBroken),
-		errors.Is(err, sidecar.ErrEvsHeadForked), errors.Is(err, sidecar.ErrEvsStatementRefused), errors.Is(err, sidecar.ErrEvsEntryRefused),
+	case errors.Is(err, sidecar.ErrEvsStatementRefused), errors.Is(err, sidecar.ErrEvsEntryRefused),
 		errors.Is(err, sidecar.ErrEvsSealInvalid), errors.Is(err, sidecar.ErrEvsVersionRule), errors.Is(err, sidecar.ErrEvsReplyInvalid):
 		return CodeUnverified
 	case errors.Is(err, sidecar.ErrEvsFormatUnsupported):
