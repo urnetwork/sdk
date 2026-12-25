@@ -92,10 +92,12 @@ func (self sidecarDeletedNetworkErase) stateId() string {
 // One network of which this device still keeps something.
 type sidecarDeletedNetwork struct {
 	// names it on this device; never shown
-	id     string
-	kindId string
-	name   string
-	erase  sidecarDeletedNetworkErase
+	id string
+	// the network's own id
+	networkId string
+	kindId    string
+	name      string
+	erase     sidecarDeletedNetworkErase
 }
 
 // The sessions whose work stands nowhere else, and those that couldn't be read.
@@ -129,6 +131,8 @@ type SidecarDeletedNetworkSnapshot struct {
 	KindId  string `json:"kind_id"`
 	// names the network for Erase and Dismiss
 	Key string `json:"key"`
+	// the network's id, by which an app finds what it keeps of it itself, to erase that with it; never shown
+	NetworkId string `json:"network_id"`
 	// as its sign-in named it, "" where this device doesn't know
 	NetworkName string `json:"network_name"`
 	// a SidecarDeletedNetworkUnsaved* value, and where it is known the sessions
@@ -183,7 +187,7 @@ func (self *SidecarDeletedNetworkViewController) AddListener(listener SidecarDel
 func (self *SidecarDeletedNetworkViewController) GetSnapshot() *SidecarDeletedNetworkSnapshot {
 	state, version, _ := self.since(0)
 	return &SidecarDeletedNetworkSnapshot{
-		Version: version, StateId: state.stateId, KindId: state.network.kindId, Key: state.network.id, NetworkName: state.network.name,
+		Version: version, StateId: state.stateId, KindId: state.network.kindId, Key: state.network.id, NetworkId: state.network.networkId, NetworkName: state.network.name,
 		UnsavedId: state.unsavedId, UnsavedSessionCount: state.unsaved.sessionCount, UnreadSessionCount: state.unsaved.unreadCount,
 		CanErase: state.canErase(),
 	}

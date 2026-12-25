@@ -4,7 +4,6 @@ package sdk
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -12,8 +11,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -54,33 +51,8 @@ func installTestPersonalDisclosurePolicy(t *testing.T, core *sidecar.Sidecar, id
 	if err != nil {
 		t.Fatal(err)
 	}
-	newSigner := func() ssh.Signer {
-		t.Helper()
-		_, key, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { clear(key) })
-		signer, err := ssh.NewSignerFromKey(key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return signer
-	}
-	release, policy := newSigner(), newSigner()
-	certificate := &ssh.Certificate{
-		Key: policy.PublicKey(), CertType: ssh.UserCert, KeyId: "synthetic policy signer",
-		ValidPrincipals: []string{sidecar.ComputePolicyNamespace},
-		ValidAfter:      uint64(now.Add(-time.Hour).Unix()), ValidBefore: uint64(now.Add(time.Hour).Unix()),
-	}
-	if err := certificate.SignCert(rand.Reader, release); err != nil {
-		t.Fatal(err)
-	}
-	signer, err := ssh.NewCertSigner(certificate, policy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signature, err := sidecar.ComputeSshsigSign(rand.Reader, signer, sidecar.ComputePolicyNamespace, build.Document)
+	release := newTestComputePolicyKeys(t)
+	signatures, err := release.Sign(rand.Reader, sidecar.ComputePolicyNamespace, now, build.Document)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +60,8 @@ func installTestPersonalDisclosurePolicy(t *testing.T, core *sidecar.Sidecar, id
 	if err != nil {
 		t.Fatal(err)
 	}
-	verifier := sidecar.NewComputePolicyVerifierForTest(sidecar.DefaultAttestSettings(), []ssh.PublicKey{release.PublicKey()}, false)
-	if _, err := policies.OfferWithVerifierForTest(build.Document, signature, verifier); err != nil {
+	verifier := sidecar.NewComputePolicyVerifierForTest(sidecar.DefaultAttestSettings(), release.Public(), false)
+	if _, err := policies.OfferWithVerifierForTest(build.Document, signatures[0], verifier); err != nil {
 		t.Fatal(err)
 	}
 }
