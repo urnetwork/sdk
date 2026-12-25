@@ -41056,6 +41056,21 @@ func urnet_sidecar_team_plan_own_role(self C.uint64_t, requestJson *C.char, outE
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_plan_policy
+func urnet_sidecar_team_plan_policy(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_plan_policy")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_plan_policy")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PlanPolicy(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_plan_remove_idp
 func urnet_sidecar_team_plan_remove_idp(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_plan_remove_idp")
@@ -41079,6 +41094,21 @@ func urnet_sidecar_team_plan_remove_member(self C.uint64_t, requestJson *C.char,
 		return nil
 	}
 	r0, err := self_.PlanRemoveMember(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_policy
+func urnet_sidecar_team_policy(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_policy")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_policy")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Policy()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -41224,6 +41254,21 @@ func urnet_sidecar_team_save_own_role(self C.uint64_t, requestJson *C.char, outE
 		return nil
 	}
 	r0, err := self_.SaveOwnRole(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_save_policy
+func urnet_sidecar_team_save_policy(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_save_policy")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_save_policy")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SavePolicy(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
