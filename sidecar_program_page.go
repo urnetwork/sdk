@@ -125,6 +125,16 @@ type SidecarProgramTimes struct {
 	// "" where it had one; and that time
 	Skipped         string `json:"skipped"`
 	SkippedAtMillis int64  `json:"skipped_at_millis"`
+	// why the last run failed, a SidecarScheduleFailed* value, "" where it didn't,
+	// and the time it was due. That time isn't tried again; the next one is
+	Failed         string `json:"failed"`
+	FailedAtMillis int64  `json:"failed_at_millis"`
+	// the last run ended with its app, before it was done
+	Interrupted bool `json:"interrupted"`
+	// what a person has to do something about before the schedule runs again, a
+	// SidecarSchedulePaused* value, "" where it isn't Paused, and where this version
+	// has no word for it. Then they save the schedule again, as it is (T18)
+	PausedFor string `json:"paused_for"`
 	// what waiting for a cheaper price saved this month, 0 for nothing known
 	MonthSavingNanoUsd int64 `json:"month_saving_nano_usd"`
 
@@ -492,12 +502,7 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	self.Times.NextRunAtMillis, _ = schedule.millis("next_run")
 	state, _ := schedule.text("state")
 	self.Times.on, self.Times.hosted = state != "off", object.flag("runs_schedules")
-	if skippedAtMillis, ok := schedule.millis("last_time"); ok && state == "active" {
-		self.Times.Skipped = sidecarScheduleSkipped(schedule)
-		if self.Times.Skipped != "" {
-			self.Times.SkippedAtMillis = skippedAtMillis
-		}
-	}
+	self.Times.setLast(schedule, state)
 
 	// Only the core that verified the schedule says what its waiting saved. One
 	// that differs from the program's own has another's amount
@@ -515,6 +520,62 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 		}
 	}
 	self.Times.MonthSavingNanoUsd = saving
+}
+
+// What came of the last time that was due.
+func (self *SidecarProgramTimes) setLast(schedule sidecarJsonObject, state string) {
+	reason, _ := schedule.text("last_reason")
+	if self.Paused {
+		self.PausedFor = sidecarSchedulePausedFor(reason)
+		return
+	}
+	dueAtMillis, ok := schedule.millis("last_time")
+	if !ok || state != "active" {
+		return
+	}
+	outcome, _ := schedule.text("last_outcome")
+	self.Interrupted = outcome == sidecar.ProgramScheduleInterrupted
+	if self.Skipped = sidecarScheduleSkipped(schedule); self.Skipped != "" {
+		self.SkippedAtMillis = dueAtMillis
+	}
+	if self.Failed = sidecarScheduleFailed(reason); self.Failed != "" {
+		self.FailedAtMillis = dueAtMillis
+	}
+}
+
+// "" for a run that didn't fail.
+func sidecarScheduleFailed(reason string) string {
+	switch reason {
+	case "", sidecar.ProgramScheduleReasonAborted:
+		return ""
+	case sidecar.ProgramScheduleReasonProvider:
+		return SidecarScheduleFailedProvider
+	case sidecar.ProgramScheduleReasonPlanLimit:
+		return SidecarScheduleFailedPlanLimit
+	case sidecar.ProgramScheduleReasonSpendLimit:
+		return SidecarScheduleFailedSpendLimit
+	case sidecar.ProgramScheduleReasonUnanswered:
+		return SidecarScheduleFailedUnanswered
+	}
+	// one that this version has no word for failed too
+	return SidecarScheduleFailedUnfinished
+}
+
+// "" for a reason this version doesn't know.
+func sidecarSchedulePausedFor(reason string) string {
+	switch reason {
+	case sidecar.ProgramScheduleReasonApproval:
+		return SidecarSchedulePausedApproval
+	case sidecar.ProgramScheduleReasonModel:
+		return SidecarSchedulePausedModel
+	case sidecar.ProgramScheduleReasonBudget:
+		return SidecarSchedulePausedBudget
+	case sidecar.ProgramScheduleReasonBalance:
+		return SidecarSchedulePausedBalance
+	case sidecar.ProgramScheduleReasonProgram:
+		return SidecarSchedulePausedProgram
+	}
+	return ""
 }
 
 // "" for a time that had its run, and for an outcome this version doesn't know.

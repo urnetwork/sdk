@@ -13,7 +13,7 @@ package sdk
 //     (linuxServiceSystem.look), again and again while something is missing, so the banner and the dialog go by themselves.
 //   - The dialog's steps: about (what is installed and why), downloading, password (the next window is the system's),
 //     installing, done. Each password comes right after a press, so the download is a press of its own. Where the app
-//     can't install (linux_service_install.go), the package or a command takes the place of the last three.
+//     can't install (sidecar_linux_service_install.go), the package or a command takes the place of the last three.
 //   - The act that opened the dialog isn't done afterwards: the person presses it again, as in the web app. They may have
 //     waited for minutes, and may not want it any more.
 //   - The app and the service must be of one release. An older service is updated to the app's release; for a newer one
@@ -250,7 +250,7 @@ func (self *LinuxServiceViewController) GetSnapshot() *LinuxServiceSnapshot {
 	action, reason := state.action(self.version, standing, plan)
 	snapshot := &LinuxServiceSnapshot{
 		Version: version, State: standing, Action: action, Reason: reason,
-		ConnectBanner: state.missing(standing, LinuxServiceNeedConnect), UnlockBanner: state.missing(standing, LinuxServiceNeedUnlock),
+		ConnectBanner: state.missing(standing, LinuxServiceNeedConnect, plan), UnlockBanner: state.missing(standing, LinuxServiceNeedUnlock, plan),
 		Open: state.open, Need: state.need, Step: state.step, Percent: state.percent, ErrorId: state.errorId, Command: state.command,
 		ByHand: plan.command,
 	}
@@ -279,7 +279,7 @@ func (self *LinuxServiceViewController) SetSession(session string, serviceVersio
 // before the first look it is true, and the act finds out.
 func (self *LinuxServiceViewController) Require(need string) bool {
 	state := self.current()
-	if !state.missing(state.standing(self.version), need) {
+	if !state.missing(state.standing(self.version), need, state.plan(self.version)) {
 		return true
 	}
 	self.Open(need)
@@ -381,7 +381,7 @@ func (self *LinuxServiceViewController) settle(before *linuxServiceState) {
 		// an install may start the service more than once: what it came to is known at its end
 		return
 	}
-	if !state.missing(standing, need) {
+	if !state.missing(standing, need, state.plan(self.version)) {
 		if state.step == LinuxServiceStepDownloading {
 			self.downloads.drop()
 		}
@@ -550,12 +550,13 @@ func (self *linuxServiceState) standing(appVersion string) string {
 }
 
 // Whether something that need needs is missing.
-func (self *linuxServiceState) missing(standing string, need string) bool {
+func (self *linuxServiceState) missing(standing string, need string, plan *linuxServicePlan) bool {
 	if standing == LinuxServiceStateUnknown {
 		return false
 	}
 	if need == LinuxServiceNeedUnlock {
-		return !self.look.prompt
+		// an older one may not know the act, and stands where it can't be updated from here
+		return !self.look.prompt || standing == LinuxServiceStateOlder && plan.reason == LinuxServiceReasonNone
 	}
 	return standing != LinuxServiceStateReady && standing != LinuxServiceStateNoPrompt
 }

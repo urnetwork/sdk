@@ -68,6 +68,8 @@ type testRemoteDaemon struct {
 	statusExtra map[string]any
 	// the old devices of the network that a start over kept
 	keptDevices []sidecar.DaemonKeptDevice
+	// and why none of them can come back
+	takeBackState string
 	// whose sidecar its enrollment says it is, "" as an older daemon says
 	memberId string
 	// enrolled with no generation yet, as one that starts over
@@ -225,7 +227,8 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 				"reason":     self.reason,
 				"generation": self.generation,
 				// absent from an older daemon's, null here for none
-				"kept_devices": self.keptDevices,
+				"kept_devices":    self.keptDevices,
+				"take_back_state": self.takeBackState,
 			}},
 		}
 		for name, value := range self.statusExtra {
@@ -1415,6 +1418,8 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodForwardingWitness: sidecar.DaemonMethodForwardingWitness,
 		sidecarControlMethodEvents:            sidecar.DaemonMethodEvents,
 		sidecarControlEventKindState:          string(sidecar.SidecarEventState),
+		sidecarControlEventKindNetworkStart:   string(sidecar.SidecarEventNetworkStart),
+		sidecarControlEventKindOnlyDevice:     string(sidecar.SidecarEventOnlyDevice),
 		sidecarRemoteStateLocked:              string(sidecar.SidecarStateLocked),
 		sidecarRemoteStateUnenrolled:          string(sidecar.SidecarStateUnenrolled),
 		sidecarRemoteStateOffline:             string(sidecar.SidecarStateOffline),

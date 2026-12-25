@@ -181,7 +181,10 @@ func (self *SidecarAppHost) followSignInWithLock(account *sidecarAppAccount) {
 		self.signInSub.Close()
 	}
 	self.signInAccount = account
-	self.signInSub = self.platform.followSignIn(account.device, func(cause string) { self.signInEnded(account, cause) })
+	self.signInSub = self.platform.followSignIn(account.device, func(cause string) {
+		self.leave(account)
+		self.signInEnded(account, cause)
+	})
 	// it may have ended before it was followed
 	self.signInEnded(account, self.platform.signInCause(account.device))
 }

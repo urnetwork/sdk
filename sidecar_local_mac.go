@@ -11,13 +11,14 @@ import (
 	"github.com/urnetwork/glog"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/macfolders"
 )
 
 // Before the core opens its state, since it watches the folders it knows as soon as it has. A folder whose stream can't be
 // opened is scanned again from time to time, and its row says so.
 func installSidecarMacFolders(local *sidecar.Sidecar, hostClass *sidecarHostClass) {
 	if !hostClass.foregroundOnly {
-		local.SetFileFolderWatch(nil, sidecar.MacFolderEvents)
+		local.SetFileFolderWatch(nil, macfolders.Events)
 	}
 }
 
