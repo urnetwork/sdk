@@ -16,6 +16,8 @@
 package sdk
 
 import (
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/urnetwork/connect"
@@ -48,45 +50,47 @@ func (self *SidecarAppHost) leave(account *sidecarAppAccount) {
 	self.leavingAccount = account
 }
 
-// The hosts of this process, which is a phone app's one. The Sessions page's controller has none to ask.
-var sidecarAppHosts = struct {
-	stateLock sync.Mutex
-	hosts     map[*SidecarAppHost]bool
-}{hosts: map[*SidecarAppHost]bool{}}
+// What in this process asks the person before the app signs them out: a phone's SidecarAppHost, or a desktop's
+// SidecarDaemon. Safe for concurrent use.
+type sidecarSignOutAsker interface {
+	isSignedIn(networkId connect.Id, memberId connect.Id) bool
+	MaySignOut() bool
+}
 
-func (self *SidecarAppHost) setRunning(running bool) {
-	sidecarAppHosts.stateLock.Lock()
-	defer sidecarAppHosts.stateLock.Unlock()
-	if running {
-		sidecarAppHosts.hosts[self] = true
+// The open ones, which is one in an app. The Sessions page's controller has none to ask.
+var sidecarSignOutAskers = struct {
+	stateLock sync.Mutex
+	open      map[sidecarSignOutAsker]bool
+}{open: map[sidecarSignOutAsker]bool{}}
+
+func setSidecarSignOutAsker(asker sidecarSignOutAsker, open bool) {
+	sidecarSignOutAskers.stateLock.Lock()
+	defer sidecarSignOutAskers.stateLock.Unlock()
+	if open {
+		sidecarSignOutAskers.open[asker] = true
 	} else {
-		delete(sidecarAppHosts.hosts, self)
+		delete(sidecarSignOutAskers.open, asker)
 	}
 }
 
-// Whether the person of byJwt is signed in on a phone here that asks them before they sign out.
+// Whether the person of byJwt is signed in here in an app that asks them before they sign out.
 func sidecarAsksBeforeSignOut(byJwt string) bool {
 	networkId, named := credentialNetworkId(byJwt)
 	memberId, ok := credentialMemberId(byJwt)
 	if !named || !ok {
 		return false
 	}
-	for _, host := range runningSidecarAppHosts() {
-		if host.isSignedIn(networkId, memberId) && !host.MaySignOut() {
+	askers := func() []sidecarSignOutAsker {
+		sidecarSignOutAskers.stateLock.Lock()
+		defer sidecarSignOutAskers.stateLock.Unlock()
+		return slices.Collect(maps.Keys(sidecarSignOutAskers.open))
+	}()
+	for _, asker := range askers {
+		if asker.isSignedIn(networkId, memberId) && !asker.MaySignOut() {
 			return true
 		}
 	}
 	return false
-}
-
-func runningSidecarAppHosts() []*SidecarAppHost {
-	sidecarAppHosts.stateLock.Lock()
-	defer sidecarAppHosts.stateLock.Unlock()
-	hosts := []*SidecarAppHost{}
-	for host := range sidecarAppHosts.hosts {
-		hosts = append(hosts, host)
-	}
-	return hosts
 }
 
 func (self *SidecarAppHost) isSignedIn(networkId connect.Id, memberId connect.Id) bool {

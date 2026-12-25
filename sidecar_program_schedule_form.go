@@ -84,6 +84,35 @@ const (
 	SidecarScheduleSkippedLimit = "limit"
 )
 
+// Why the last run failed, where the next one may not (SidecarProgramTimes.Failed).
+const (
+	// the model's provider, or what the device needed of the network, didn't answer
+	SidecarScheduleFailedProvider = "provider"
+	// the person's plan was at its limit
+	SidecarScheduleFailedPlanLimit = "plan_limit"
+	// their own spending limit left no room
+	SidecarScheduleFailedSpendLimit = "spend_limit"
+	// it asked, and nobody answered within the time it waits
+	SidecarScheduleFailedUnanswered = "unanswered"
+	// anything else: it ended before it was done
+	SidecarScheduleFailedUnfinished = "unfinished"
+)
+
+// What paused a schedule, which a person has to do something about
+// (SidecarProgramTimes.PausedFor).
+const (
+	// the program changed since they allowed it, isn't trusted any more or is gone
+	SidecarSchedulePausedApproval = "approval"
+	// its model can't be used: no access, or a key or a plan that is gone
+	SidecarSchedulePausedModel = "model"
+	// the schedule's own budget for a run or a month is used up
+	SidecarSchedulePausedBudget = "budget"
+	// there is no compute balance left
+	SidecarSchedulePausedBalance = "balance"
+	// it can't start as it is: an input, a tool or a profile
+	SidecarSchedulePausedProgram = "program"
+)
+
 const (
 	sidecarScheduleMaxHours = 24
 	// The daemon's own: a missed run is caught up for 6 hours, and one that waits

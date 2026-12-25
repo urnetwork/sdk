@@ -2,7 +2,7 @@
 
 package sdk
 
-// linux_service_install.go -- how the service gets onto a Linux computer: which package fits it, the download and its
+// sidecar_linux_service_install.go -- how the service gets onto a Linux computer: which package fits it, the download and its
 // check, and the one step that runs as root.
 //
 //	which    the package of the computer's own system (deb, rpm, Arch) of the app's release, and the install archive for

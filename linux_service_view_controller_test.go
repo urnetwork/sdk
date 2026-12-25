@@ -400,6 +400,16 @@ func TestLinuxServiceStanding(t *testing.T) {
 			session: LinuxServiceSessionMissing, state: LinuxServiceStateOlder, action: LinuxServiceActionUpdate, connect: true, unlock: true,
 			change: func(look *linuxServiceLook) { look.installed, look.serviceVersion = true, older },
 		},
+		// its password window is there, and may not know an act of this release
+		{
+			session: LinuxServiceSessionServiceOlder, state: LinuxServiceStateOlder, action: LinuxServiceActionUpdate, connect: true, unlock: true,
+			change: func(look *linuxServiceLook) { look.prompt = true },
+		},
+		// where no update can come from here, what it knows still works
+		{
+			session: LinuxServiceSessionServiceOlder, state: LinuxServiceStateOlder, reason: LinuxServiceReasonNoSystemd, connect: true,
+			change: func(look *linuxServiceLook) { look.prompt, look.systemd = true, false },
+		},
 		{session: LinuxServiceSessionRefused, state: LinuxServiceStateRefused, action: LinuxServiceActionUpdate, connect: true, unlock: true},
 		// of this release, it answers only its group: an update would change nothing
 		{
@@ -418,7 +428,8 @@ func TestLinuxServiceStanding(t *testing.T) {
 		state := &linuxServiceState{session: test.session, serviceVersion: test.version, look: &look}
 		standing := state.standing(testLinuxServiceVersion)
 		action, reason := state.action(testLinuxServiceVersion, standing, state.plan(testLinuxServiceVersion))
-		connect, unlock := state.missing(standing, LinuxServiceNeedConnect), state.missing(standing, LinuxServiceNeedUnlock)
+		plan := state.plan(testLinuxServiceVersion)
+		connect, unlock := state.missing(standing, LinuxServiceNeedConnect, plan), state.missing(standing, LinuxServiceNeedUnlock, plan)
 		if standing != test.state || action != test.action || reason != test.reason || connect != test.connect || unlock != test.unlock {
 			t.Errorf("%+v: %s %s %s %v %v", test, standing, action, reason, connect, unlock)
 		}

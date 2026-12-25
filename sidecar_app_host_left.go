@@ -13,6 +13,7 @@
 package sdk
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -68,6 +69,34 @@ func (self *SidecarAppHost) LeftStorage(callback SidecarLeftStorageCallback) {
 			return list, nil
 		}))
 	}()
+}
+
+// LeftStorage for the pages of a Sidecar this host opened (Sidecar.leftByOthers).
+func (self *SidecarAppHost) eachLeftStorage(ctx context.Context, each func(byteCount int64, lastUsedAtMillis int64)) (partial bool, err error) {
+	answered := make(chan func() (*SidecarLeftStorageList, error), 1)
+	self.LeftStorage(sidecarLeftStorageAnswer(func(storages *SidecarLeftStorageList, err error) {
+		answered <- func() (*SidecarLeftStorageList, error) { return storages, err }
+	}))
+	select {
+	case answer := <-answered:
+		storages, err := answer()
+		if err != nil {
+			return false, err
+		}
+		for _, storage := range storages.getAll() {
+			each(storage.ByteCount, storage.LastUsedAtMillis)
+		}
+		return storages.Partial, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+}
+
+type sidecarLeftStorageAnswer func(storages *SidecarLeftStorageList, err error)
+
+// See SidecarLeftStorageCallback.
+func (self sidecarLeftStorageAnswer) Result(storages *SidecarLeftStorageList, err error) {
+	self(storages, err)
 }
 
 func (self *sidecarAppPhone) leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error) {

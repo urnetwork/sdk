@@ -1,4 +1,4 @@
-# The one step of an install that runs as root (linux_service_install.go): <kind> <file> <sha256> <release code> <apt key>.
+# The one step of an install that runs as root (sidecar_linux_service_install.go): <kind> <file> <sha256> <release code> <apt key>.
 # Its output goes to the system's journal, as the unit urnetwork-install.
 set -eu
 kind=$1
@@ -61,6 +61,8 @@ archive)
 	;;
 *) exit 2 ;;
 esac
+# the helper of before stays for 20 seconds after it was last wanted, and may not know the act that is pressed next
+systemctl stop ur-unlock.service || :
 systemctl daemon-reload
 # a service that ran through an update may still be the old one
 systemctl enable "$unit"

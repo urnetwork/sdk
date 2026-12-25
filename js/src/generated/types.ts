@@ -2106,6 +2106,7 @@ export interface SidecarMailListSnapshot {
   paused: boolean;
   unreadable: boolean;
   notice: SidecarMailNotice | null;
+  trash: SidecarMailTrash | null;
 }
 
 export interface SidecarMailTextPart {
@@ -2381,6 +2382,7 @@ export interface SidecarMailDomainPage {
   domain: SidecarMailDomainRow | null;
   can_fix: boolean;
   can_change: boolean;
+  in_app: boolean;
   record_list: SidecarListWindow | null;
   records: SidecarMailDnsRecord[] | null;
   can_search: boolean;
@@ -3643,6 +3645,7 @@ export interface SidecarGoAppRun {
   error_text: string;
   idle: boolean;
   can_stop: boolean;
+  slow: boolean;
 }
 
 export interface SidecarGoAppAddress {
@@ -3687,6 +3690,7 @@ export interface SidecarGoAppBuild {
   phase_id: string;
   done_count: number;
   total_count: number;
+  preparing: boolean;
   tools_byte_count: number;
   asks_tools: boolean;
   cannot_build_id: string;
@@ -3839,6 +3843,16 @@ export interface SidecarGoAppSnapshot {
   stopping: boolean;
   starting_device_id: string;
   failed_id: string;
+  error_id: string;
+  error_text: string;
+}
+
+export interface SidecarGoCompilerSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  kept_byte_count: number;
+  can_remove: boolean;
+  removing: boolean;
   error_id: string;
   error_text: string;
 }
@@ -6692,6 +6706,7 @@ export interface SidecarThreadRequestView {
   closed: boolean;
   timeout_millis: number;
   is_delivery_review: boolean;
+  maybe_charged: boolean;
 }
 
 export interface SidecarThreadPlanView {
@@ -7256,6 +7271,7 @@ export interface SidecarRunRequest {
   code: string;
   reason: string;
   buyer: string;
+  maybe_charged: boolean;
   provider_key: string;
   provider_key_name: string;
   provider_key_stop: string;
@@ -7455,6 +7471,9 @@ export interface SidecarLeftOpenSnapshot {
   problem_count: number;
   amber: boolean;
   has_reminder: boolean;
+  kept_id: string;
+  kept_count: number;
+  nothing_left: boolean;
   waiting_count: number;
   closed_count: number;
   dropped_count: number;

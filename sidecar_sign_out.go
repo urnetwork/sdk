@@ -24,8 +24,9 @@ package sdk
 // this phone up again while the app still has the sign-in. It also goes on with what
 // an app's end cut short.
 //
-// ur daemon signs a computer out by itself (ur logout), so the calls here answer
-// SidecarSignOutNotHere for an app that is paired with it.
+// A computer signs out by its services' own call (sidecar_daemon_sign_out.go), and one
+// whose person runs ur by ur logout, so the calls here answer SidecarSignOutNotHere for
+// an app that is paired with a daemon.
 
 import (
 	"context"
@@ -60,6 +61,8 @@ const (
 	// this device started new and isn't let in again yet: it has nothing to leave with until then
 	SidecarSignOutStartOver = "sign_out_start_over"
 	SidecarSignOutFailed    = "sign_out_failed"
+	// the ur services on this computer don't answer, so nobody can say what is here
+	SidecarSignOutNoAnswer = "sign_out_no_answer"
 	// no such storage is kept here
 	SidecarKeptStorageAbsent = "kept_storage_absent"
 	// others use the old device's storage, so it stays
@@ -186,7 +189,11 @@ func newSidecarSignOutStorage(held *sidecar.SidecarLogoutStorage) *SidecarSignOu
 	return storage
 }
 
-var errSidecarSignOutNotHere = errors.New("ur daemon has this device's sidecar: ur logout signs it out")
+var (
+	errSidecarSignOutNotHere = errors.New("ur daemon has this device's sidecar: ur logout signs it out")
+	// SidecarSignOutNoAnswer: nothing is known, and nothing was changed that anybody could tell
+	errSidecarSignOutNoAnswer = errors.New("the ur services on this computer don't answer")
+)
 
 // The core of this Sidecar with its instance held open for one call, until done.
 func (self *Sidecar) signOutCore() (core *sidecar.Sidecar, done func(), err error) {
@@ -221,6 +228,8 @@ func newSidecarSignOutResult(err error) *SidecarResult {
 		code = SidecarSignOutNotEnrolled
 	case errors.Is(err, errSidecarSignOutNotHere):
 		code = SidecarSignOutNotHere
+	case errors.Is(err, errSidecarSignOutNoAnswer):
+		code = SidecarSignOutNoAnswer
 	case errors.Is(err, sidecar.ErrSidecarNoKeptStorage):
 		code = SidecarKeptStorageAbsent
 	case errors.Is(err, sidecar.ErrSidecarKeptStorageShared):
@@ -293,11 +302,12 @@ func (self *Sidecar) signOut(networkId string, deleteStorage bool, keepUnreadabl
 
 // Which storage this device goes on in after it started over: SidecarStorageStartOwn or
 // SidecarStorageStartJoined, and "" where it never did, goes on in the old one, or it
-// isn't certain, when the page says nothing. "" too for an app paired with ur daemon.
+// isn't certain, when the page says nothing. A daemon's is as of its last status.
 func (self *Sidecar) StorageStartId() string {
-	core, _ := self.viewBackends()
+	core, remote := self.viewBackends()
 	if core == nil {
-		return ""
+		row, _ := sidecarNetworkRowOf(remote)
+		return row.StorageStart
 	}
 	return string(core.StorageStart())
 }
