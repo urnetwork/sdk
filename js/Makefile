@@ -110,7 +110,7 @@ build_sidecar_wasm:
 # Build ur.io's page Worker's sidecar.wasm on the sidecar_page leg (sidecar §18.10, owner decision 794): the apps'
 # leg of the sidecar root with its compute families and the full connect client, the server engines' hosts left out,
 # stripped, with one sort for all types, then packed (cmd/packwasm leaves out what a page doesn't read, its functions'
-# lines among it), as sidecar's make size measures it against the size spike's gate (sidecar check/size_page_test.go).
+# names and lines among it), as sidecar's make size measures it against the size spike's gate (sidecar check/size_page_test.go).
 # What a release checks, sums and serves is the packed file; a Go that cmd/packwasm doesn't know stops the build before
 # there is one. A release keeps wasm/sidecar_page.unpacked.wasm too and serves it nowhere: go run ./cmd/packwasm stack
 # finds the names and lines of a page's error in it. It
