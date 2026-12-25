@@ -229,15 +229,22 @@ func (self *sidecarPresenceKeyProvider) Holds(keyId []byte) bool {
 // Asks the person, and answers the signature as the profile's evidence: no authenticator data and no client data, which
 // the verifiers refuse beside an ecdsa-p256-sha256 key.
 func (self *sidecarPresenceKeyProvider) Assert(ctx context.Context, keyId []byte, message []byte) (*bridge.WebAuthnEvidence, error) {
+	return self.assertBy(ctx, keyId, message, func() ([]byte, error) {
+		return self.keys.answer(func() *SidecarPresenceKeyAnswer {
+			return self.keys.host.SignWithPresenceKey(self.keys.name(keyId), self.act.id, self.act.subjectId, bytes.Clone(message))
+		})
+	})
+}
+
+// Assert, by a prompt of sign's.
+func (self *sidecarPresenceKeyProvider) assertBy(ctx context.Context, keyId []byte, message []byte, sign func() ([]byte, error)) (*bridge.WebAuthnEvidence, error) {
 	if self.ended(ctx) || len(keyId) != sidecarPresenceKeyIdByteCount || len(message) == 0 {
 		return nil, sidecar.ErrPresenceNoKey
 	}
 	if self.hold != nil {
 		defer self.hold(sidecarPresencePromptTimeout)()
 	}
-	signature, err := self.keys.answer(func() *SidecarPresenceKeyAnswer {
-		return self.keys.host.SignWithPresenceKey(self.keys.name(keyId), self.act.id, self.act.subjectId, bytes.Clone(message))
-	})
+	signature, err := sign()
 	if err != nil {
 		return nil, err
 	}
