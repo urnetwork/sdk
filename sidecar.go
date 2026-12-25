@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -400,7 +401,7 @@ func newSidecarLocal(
 			self.Close()
 		}
 	}()
-	self.removeEventCallback = local.AddEventCallback(self.events.offer)
+	self.removeEventCallback = local.AddEventCallback(self.events.offerCore)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
@@ -438,9 +439,16 @@ func newSidecarLocal(
 	// nothing and leaves the core Locked or Unenrolled(keystore_lost); the app calls Unlock("") once it can answer
 	local.Unlock(nil)
 	self.localWork.Add(3)
-	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
-	go self.addDeferredComponentsAtStore(local)
-	go self.followApprovalNotices(local)
+	// a panic in one ends that work alone, not the app
+	go connect.HandleError(func() {
+		self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
+	})
+	go connect.HandleError(func() {
+		self.addDeferredComponentsAtStore(local)
+	})
+	go connect.HandleError(func() {
+		self.followApprovalNotices(local)
+	})
 	ready = true
 	return self, nil
 }

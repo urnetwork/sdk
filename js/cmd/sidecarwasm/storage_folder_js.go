@@ -48,7 +48,8 @@ type pageStorageFolderSettings struct {
 	PartByteCount int64
 	// The most bytes one message or one read of a file carries: 1 MiB. Must be positive.
 	TransferByteCount int
-	// The names one answer of the page's list carries at most: 256. Must be positive.
+	// The names one answer of the page's list, or one read of the staging directory, carries at most: 256. Must be
+	// positive.
 	ListPageCount int
 	// The files an import takes, across every part: 1,048,576. Must be positive.
 	FileMaxCount int
@@ -335,15 +336,16 @@ func newPageTarParts(ctx context.Context, port *pagePort, staging *opfsRoot, set
 	return &pageTarParts{ctx: ctx, port: port, settings: settings, staging: staging}
 }
 
-// Removes every file of staging: what an export that ended, or was killed, left there.
-func clearPageStaging(staging *opfsRoot) error {
+// Removes every file of staging: what an export that ended, or was killed, left there. Its names are read count at a
+// time.
+func clearPageStaging(staging *opfsRoot, count int) error {
 	directory, err := staging.OpenDirectory(".")
 	if err != nil {
 		return err
 	}
 	names := []string{}
 	for {
-		entries, err := directory.Next(256)
+		entries, err := directory.Next(count)
 		for _, entry := range entries {
 			names = append(names, entry.Name)
 		}
@@ -475,7 +477,7 @@ func (self *pageTarParts) Close() {
 	}
 	self.spools = nil
 	self.err = errPageFolderEnded
-	clearPageStaging(self.staging)
+	clearPageStaging(self.staging, self.settings.ListPageCount)
 	self.staging.Close()
 }
 

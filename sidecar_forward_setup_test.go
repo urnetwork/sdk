@@ -28,9 +28,11 @@ type testingSetupCore struct {
 	confirmed int
 	setUpKeys []*bridge.ForwardingKeys
 	// what the next setups fail with, one each
-	setUpErrs  []error
-	witnessPin *bridge.AuthPin
-	fork       bool
+	setUpErrs []error
+	// how many of the next setups panic, before any of setUpErrs
+	setUpPanicCount int
+	witnessPin      *bridge.AuthPin
+	fork            bool
 	// the zones the network's names answer under, and who is told when they move
 	nameZones          []string
 	nameZonesCallbacks connect.CallbackList[func()]
@@ -90,6 +92,10 @@ func (self *testingSetupCore) SetUpForwarding(ctx context.Context, networkId sid
 	defer self.stateLock.Unlock()
 	if self.due == sidecar.ForwardingSetupForeignRevocation {
 		return nil, sidecar.ErrForwardingSetupNeedsConfirm
+	}
+	if 0 < self.setUpPanicCount {
+		self.setUpPanicCount -= 1
+		panic(errors.New("a synthetic panic"))
 	}
 	if 0 < len(self.setUpErrs) {
 		err := self.setUpErrs[0]
@@ -374,6 +380,39 @@ func TestSetupGoesAgainAfterAFailure(t *testing.T) {
 	}
 }
 
+// A setup that panics is one that failed: the app goes on, and the setup goes again until the component has its keys.
+func TestSetupGoesAgainAfterAPanic(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNoneLive, witnessPin: &bridge.AuthPin{Version: 3},
+		setUpPanicCount: 2}
+	device := &testingAttachedForwardingDevice{
+		testingForwardingChannel: &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}},
+		handed:                   make(chan struct{}, 1),
+	}
+	local := testingCommunitySidecar(t, core, device)
+	settings := local.forwardingState().settings
+	settings.WitnessInterval, settings.RetryInterval = time.Hour, time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.runForwardingWitness(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	select {
+	case <-device.handed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the component never got its keys after two setups that panicked")
+	}
+	core.stateLock.Lock()
+	defer core.stateLock.Unlock()
+	if core.setUpPanicCount != 0 || len(core.setUpKeys) != 1 {
+		t.Errorf("%d panics were left and %d setups ran", core.setUpPanicCount, len(core.setUpKeys))
+	}
+}
+
 // After another signer's revocation the setup waits for the person: bridge_alarm forwarding_revoked is raised and no
 // setup runs, until ConfirmForwardingSetup records the confirmation and runs it.
 func TestForeignRevocationWaitsForConfirm(t *testing.T) {
@@ -382,6 +421,8 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 	local := testingSetupSidecar(t, core, channel)
 	received := make(chan *SidecarEvent, 16)
 	local.AddEventListener(&testSidecarListener{events: received})
+	// an enrolled app has heard of its generation already, which the sdk's own alarm must not fall behind
+	local.events.offerCore(sidecar.SidecarEvent{Kind: "enrolled", Generation: 7})
 	if err := local.runForwardingSetup(false); !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) {
 		t.Errorf("a foreign revocation's setup answered %v", err)
 	}
@@ -394,7 +435,7 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 			if event.Kind != "bridge_alarm" {
 				continue
 			}
-			if event.BridgeAlarm != SidecarBridgeAlarmForwardingRevoked {
+			if event.BridgeAlarm != SidecarBridgeAlarmForwardingRevoked || event.Generation != 7 {
 				t.Errorf("event %+v", event)
 			}
 			alarmed = true
@@ -414,6 +455,43 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 	local.ConfirmForwardingSetup(NewId(), other)
 	if result, _ := other.await(t); result.Ok {
 		t.Error("a confirmation for another network was taken")
+	}
+}
+
+// The alarm of a revocation that waits goes at once and then at doubling waits up to a day, though every witness finds
+// the revocation again; one that ended and came back alarms at once.
+func TestForwardingRevokedAlarmRepeatsAtDoublingWaits(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupForeignRevocation, witnessPin: &bridge.AuthPin{Version: 3}}
+	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
+	local := testingSetupSidecar(t, core, channel)
+	forwarding := local.forwardingState()
+	start := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	now := start
+	forwarding.now = func() time.Time { return now }
+	raisedAt := []time.Duration{}
+	for now.Before(start.Add(72 * time.Hour)) {
+		if forwarding.revokedAlarmDue() {
+			raisedAt = append(raisedAt, now.Sub(start))
+		}
+		now = now.Add(forwarding.settings.WitnessInterval)
+	}
+	want := []time.Duration{0}
+	for at, wait := time.Duration(0), 10*time.Minute; ; wait = min(2*wait, 24*time.Hour) {
+		if at += wait; 72*time.Hour <= at {
+			break
+		}
+		want = append(want, at)
+	}
+	if !slices.Equal(raisedAt, want) {
+		t.Errorf("raised at %v, want %v", raisedAt, want)
+	}
+
+	core.stateLock.Lock()
+	core.due = sidecar.ForwardingSetupNotDue
+	core.stateLock.Unlock()
+	local.sendForwardingWitness(t.Context())
+	if !forwarding.revokedAlarmDue() {
+		t.Error("a later revocation waited out the earlier one's alarm")
 	}
 }
 
