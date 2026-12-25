@@ -11,9 +11,9 @@
 //	        log covers (D-TEAM-32); and a pre-approved auth key's Delegation the same way (PreApproveAuthKey)
 //	remote  ur daemon: the paired network; no verified config, so a member's role is the server's mirror there; the
 //	        plan by admin.members.plan, unconfirmed, and the MemberRevoke by the Confirm method admin.members.act sent
-//	        confirmed, as ur admin members remove calls them (sidecar/cli/cmd_admin.go). Those methods name no network:
-//	        the daemon resolves its own, and a member id is one join's, so another network's plan finds no member. The
-//	        auth keys' names are the daemon's to list and to file (sidecar/daemon_auth_key_names.go)
+//	        confirmed, as ur admin members remove calls them (sidecar/cli/cmd_admin.go). Each names the network this
+//	        Sidecar follows, since the daemon may host several, and a member id is one join's, so another network's plan
+//	        finds no member. The auth keys' names are the daemon's to list and to file (sidecar/daemon_auth_key_names.go)
 //
 // A role change, and the other admins' signature of one, go the same two ways (sidecar_team_roles.go).
 //
