@@ -217,6 +217,12 @@ type SidecarPairing struct {
 	// This island has signed its admission of the peer, and the peer said it has too.
 	Confirmed     bool `json:"confirmed,omitempty"`
 	PeerConfirmed bool `json:"peer_confirmed,omitempty"`
+	// confirming: both persons confirmed, and this island's admission of the peer has not landed yet, so the devices are
+	// not paired: the app says that it waits, and offers nothing.
+	FilingPending bool `json:"filing_pending,omitempty"`
+	// ended: that admission was refused or lapsed, so the devices never paired here: the app says so, and Start pairs
+	// again.
+	NotFiled bool `json:"not_filed,omitempty"`
 	// The peer is the network's mail receiver, whose mail this device reads through it (§15.4).
 	Receiver bool `json:"receiver,omitempty"`
 	// The peer unpaired this device; this island's own revocation waits for its person's Unpair.

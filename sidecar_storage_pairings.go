@@ -232,7 +232,7 @@ func sidecarStoragePairingOfCore(pairing *sidecar.IslandPairing) *SidecarPairing
 	return &SidecarPairing{
 		PairingId: sidecarIdOfValue(pairing.PairingId), PeerId: sidecarIdOfValue(pairing.PeerId), Peer: pairing.DeviceName,
 		State: pairing.State, Number: sidecarStoragePairingNumber(pairing.Number), Confirmed: pairing.Confirmed,
-		PeerConfirmed: pairing.PeerConfirmed, Receiver: pairing.Receiver, UnpairedByPeer: pairing.UnpairedByPeer,
+		PeerConfirmed: pairing.PeerConfirmed, FilingPending: pairing.FilingPending, NotFiled: pairing.NotFiled, Receiver: pairing.Receiver, UnpairedByPeer: pairing.UnpairedByPeer,
 		HandOffPending: pairing.HandOffPending, UnpairNeedsConfirmation: pairing.UnpairNeedsConfirmation,
 		SinceMillis: pairing.SinceMs,
 	}
@@ -352,6 +352,8 @@ type sidecarControlStoragePairing struct {
 	Number                  string `json:"number,omitempty"`
 	Confirmed               bool   `json:"confirmed,omitempty"`
 	PeerConfirmed           bool   `json:"peer_confirmed,omitempty"`
+	FilingPending           bool   `json:"filing_pending,omitempty"`
+	NotFiled                bool   `json:"not_filed,omitempty"`
 	Receiver                bool   `json:"receiver,omitempty"`
 	UnpairedByPeer          bool   `json:"unpaired_by_peer,omitempty"`
 	HandOffPending          bool   `json:"hand_off_pending,omitempty"`
@@ -367,7 +369,7 @@ func (self *sidecarControlStoragePairing) bound() *SidecarPairing {
 	return &SidecarPairing{
 		PairingId: self.PairingId, PeerId: self.PeerId, Peer: self.DeviceName, State: self.State,
 		Number: sidecarStoragePairingNumber(self.Number), Confirmed: self.Confirmed, PeerConfirmed: self.PeerConfirmed,
-		Receiver: self.Receiver, UnpairedByPeer: self.UnpairedByPeer, HandOffPending: self.HandOffPending,
+		FilingPending: self.FilingPending, NotFiled: self.NotFiled, Receiver: self.Receiver, UnpairedByPeer: self.UnpairedByPeer, HandOffPending: self.HandOffPending,
 		UnpairNeedsConfirmation: self.UnpairNeedsConfirmation, SinceMillis: self.SinceMs,
 	}
 }
@@ -550,6 +552,10 @@ func (self *sidecarStorageState) pairingControls(nowMillis int64) *sidecarStorag
 		case sidecar.IslandPairingPaired:
 			controls.Actions[id] = "unpair"
 		case sidecar.IslandPairingEnded:
+			if pair.NotFiled {
+				// takes the notice away
+				controls.Actions[id] = "unpair"
+			}
 			if !pair.HandOffPending && (pair.UnpairNeedsConfirmation || pair.UnpairedByPeer) {
 				controls.Actions[id] = "unpair"
 			}
