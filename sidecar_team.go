@@ -96,6 +96,8 @@ type sidecarTeamSettings struct {
 	UsageDayCount int
 	// The admin events a page asks for when the request names none: 100. The server bounds it.
 	AdminEventPageCount int
+	// The most pages of the member list a role's people are looked up in: 20.
+	OwnRoleMemberPageCount int
 	// An approved DNS host display name, in bytes.
 	MailDnsProviderNameMaxBytes int
 	// Five minutes to read the CAA disclosure. Nonpositive disables new approvals.
@@ -119,6 +121,7 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		MessageMaxByteCount:         512,
 		UsageDayCount:               1,
 		AdminEventPageCount:         100,
+		OwnRoleMemberPageCount:      20,
 		MailDnsProviderNameMaxBytes: 80,
 		MailPolicyReviewLifetime:    5 * time.Minute,
 		MailPolicyNameMaxBytes:      253,
