@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Hosted device: it keeps the location it was created with.

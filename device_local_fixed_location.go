@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // A hosted device whose host fixes its location
