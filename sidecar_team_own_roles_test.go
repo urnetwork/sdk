@@ -171,6 +171,34 @@ func TestSidecarTeamOwnRolePlanWithoutItsRulesIsRefused(t *testing.T) {
 	}
 }
 
+// The same of a change that names people, once their members were looked up in the server's list: a plan that counts the
+// rules alone shows nobody which member stands behind an email, so it is refused and nothing is saved.
+func TestSidecarTeamOwnRolePlanWithoutItsPeoplesMembersIsRefused(t *testing.T) {
+	digest := strings.Repeat("cd", 32)
+	daemon := &testOwnRolesDaemon{needs: []string{"lena@team-test.example"}, testAuthFeaturesDaemon: testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest, Role: &sidecar.TeamRoleAnswer{Name: "contractors", Range: "100.80.32.0/24"}},
+		sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 12},
+	}}}
+	server := newTeamTestServer()
+	server.set("GET /network/members", 0, `{"members":[{"member_id":"`+teamTestOtherMemberId+`","email":"lena@team-test.example","role":"member"}]}`)
+	team, _, _ := newTestTeamWithApi(t, server, &sidecarTeamRemoteCore{remote: daemon}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	answerOf := teamTestAnswerOf(t)
+	planned := answerOf(team.PlanOwnRole(`{"name":"contractors","add_people":["lena@team-test.example"]}`))
+	if message, _ := planned["message"].(string); planned["ok"] == true || planned["plan"] != nil || !strings.Contains(message, "update ur") {
+		t.Errorf("the plan answers %v", planned)
+	}
+	saved := answerOf(team.SaveOwnRole(`{"name":"contractors","add_people":["lena@team-test.example"],"digest":"` + digest + `"}`))
+	if message, _ := saved["message"].(string); saved["ok"] == true || !strings.Contains(message, "update ur") {
+		t.Errorf("the save answers %v", saved)
+	}
+	// each asked who the person is and then for the plan with their member, and neither went on to save
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 4)
+	for _, call := range calls {
+		connect.AssertEqual(t, call.method, sidecarControlMethodAdminRolesPlan)
+	}
+}
+
 // A role's person who is on none of the member pages read, of a list that goes on, may well be a member: the refusal
 // names them and does not say that they are none, and no more pages are read than the settings allow.
 func TestSidecarTeamOwnRoleLookupTellsAnUnreadListFromNoMember(t *testing.T) {
