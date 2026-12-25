@@ -752,5 +752,45 @@
     "lists": {
       "allow.list": "allow.rows"
     }
+  },
+  "teamRoles": {
+    "unversioned": ["closeRole", "loadOlder", "loadOlderHolders", "namePerson", "openRole", "refresh", "setHolderQuery", "setQuery"],
+    "lists": {"holders": "holder_rows"}
+  },
+  "teamRules": {
+    "unversioned": [
+      "check", "loadOlder", "namePerson", "refresh", "setAsker", "setAskerQuery", "setHost", "setHostQuery", "setPort",
+      "setProtocol", "setQuery", "setRole"
+    ],
+    "left_out": {
+      "addRule": "a browser reads the Team's access rules and changes none",
+      "addRulePart": "a browser reads the Team's access rules and changes none",
+      "closeChange": "a browser reads the Team's access rules and changes none",
+      "closeRule": "a browser reads the Team's access rules and changes none",
+      "confirmChange": "a browser reads the Team's access rules and changes none",
+      "discardDraft": "a browser reads the Team's access rules and changes none",
+      "dropDeparted": "a browser reads the Team's access rules and changes none",
+      "editRule": "a browser reads the Team's access rules and changes none",
+      "keepConflict": "a browser reads the Team's access rules and changes none",
+      "keepRule": "a browser reads the Team's access rules and changes none",
+      "moveRule": "a browser reads the Team's access rules and changes none",
+      "moveRuleDown": "a browser reads the Team's access rules and changes none",
+      "moveRuleUp": "a browser reads the Team's access rules and changes none",
+      "openOwnSessions": "a browser reads the Team's access rules and changes none",
+      "removeCheck": "a browser reads the Team's access rules and changes none",
+      "removeRule": "a browser reads the Team's access rules and changes none",
+      "removeRulePart": "a browser reads the Team's access rules and changes none",
+      "review": "a browser reads the Team's access rules and changes none",
+      "setChangeUnderstood": "a browser reads the Team's access rules and changes none",
+      "setRuleApproverCount": "a browser reads the Team's access rules and changes none",
+      "setRuleChoices": "a browser reads the Team's access rules and changes none",
+      "setRuleExpires": "a browser reads the Team's access rules and changes none",
+      "setRuleMaxDuration": "a browser reads the Team's access rules and changes none",
+      "setRuleName": "a browser reads the Team's access rules and changes none",
+      "setRuleNote": "a browser reads the Team's access rules and changes none",
+      "setRuleWay": "a browser reads the Team's access rules and changes none",
+      "startPolicy": "a browser reads the Team's access rules and changes none",
+      "undoRule": "a browser reads the Team's access rules and changes none"
+    }
   }
 }

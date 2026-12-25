@@ -127,11 +127,17 @@ func (self pageControllerListener) SkillImportChanged() { self() }
 
 func (self pageControllerListener) SkillsChanged() { self() }
 
+func (self pageControllerListener) StandingApprovalsChanged() { self() }
+
 func (self pageControllerListener) StorageRestoreViewChanged() { self() }
 
 func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
+
+func (self pageControllerListener) TeamRolesChanged() { self() }
+
+func (self pageControllerListener) TeamRulesChanged() { self() }
 
 func (self pageControllerListener) TemplateResultsChanged() { self() }
 
@@ -3720,6 +3726,58 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"standingApprovals": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"askTakeBack":   {{"key", pageControllerArgText}},
+			"cancelReview":  nil,
+			"confirm":       {{"revision", pageControllerArgText}},
+			"dismissNotice": nil,
+			"loadMore":      nil,
+			"loadMoreEnded": nil,
+			"refresh":       nil,
+			"select":        {{"key", pageControllerArgText}},
+			"setFilter":     {{"group_id", pageControllerArgText}},
+			"setQuery":      {{"query", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStandingApprovalsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askTakeBack":
+						controller.AskTakeBack(args.text("key"))
+					case "cancelReview":
+						controller.CancelReview()
+					case "confirm":
+						controller.Confirm(args.text("revision"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "loadMore":
+						controller.LoadMore()
+					case "loadMoreEnded":
+						controller.LoadMoreEnded()
+					case "refresh":
+						controller.Refresh()
+					case "select":
+						controller.Select(args.text("key"))
+					case "setFilter":
+						controller.SetFilter(args.text("group_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"storage": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -3891,6 +3949,110 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.ShowNewest()
 					case "showUnread":
 						controller.ShowUnread()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamRoles": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"closeRole":        nil,
+			"loadOlder":        nil,
+			"loadOlderHolders": nil,
+			"namePerson":       {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
+			"openRole":         {{"key", pageControllerArgText}},
+			"refresh":          nil,
+			"setHolderQuery":   {{"query", pageControllerArgText}},
+			"setQuery":         {{"query", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamRolesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeRole":
+						controller.CloseRole()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "loadOlderHolders":
+						controller.LoadOlderHolders()
+					case "namePerson":
+						controller.NamePerson(args.text("member_id"), args.text("email"))
+					case "openRole":
+						controller.OpenRole(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setHolderQuery":
+						controller.SetHolderQuery(args.text("query"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamRules": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"check":         nil,
+			"loadOlder":     nil,
+			"namePerson":    {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
+			"refresh":       nil,
+			"setAsker":      {{"key", pageControllerArgText}},
+			"setAskerQuery": {{"query", pageControllerArgText}},
+			"setHost":       {{"key", pageControllerArgText}},
+			"setHostQuery":  {{"query", pageControllerArgText}},
+			"setPort":       {{"port", pageControllerArgInteger}},
+			"setProtocol":   {{"protocol_id", pageControllerArgText}},
+			"setQuery":      {{"query", pageControllerArgText}},
+			"setRole":       {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamRulesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "check":
+						controller.Check()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "namePerson":
+						controller.NamePerson(args.text("member_id"), args.text("email"))
+					case "refresh":
+						controller.Refresh()
+					case "setAsker":
+						controller.SetAsker(args.text("key"))
+					case "setAskerQuery":
+						controller.SetAskerQuery(args.text("query"))
+					case "setHost":
+						controller.SetHost(args.text("key"))
+					case "setHostQuery":
+						controller.SetHostQuery(args.text("query"))
+					case "setPort":
+						controller.SetPort(args.integer("port"))
+					case "setProtocol":
+						controller.SetProtocol(args.text("protocol_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setRole":
+						controller.SetRole(args.text("key"))
 					}
 					return nil, nil
 				},

@@ -135,7 +135,9 @@ type sidecarTeamStanding struct {
 	readsConfig bool
 	// this is a browser that signs nothing for the network
 	signsNothing bool
-	offline      bool
+	// this browser is a device of the network that reads the policy, and signs nothing for it
+	readsAlone bool
+	offline    bool
 }
 
 // The person's role as it may be told: one of the seven, and on a device that
@@ -174,7 +176,7 @@ func (self *sidecarTeamStanding) not(act sidecarTeamAct) string {
 		return SidecarTeamNotUnsigned
 	case !sidecarTeamRoleHas(self.role, act):
 		return SidecarTeamNotRole
-	case self.signsNothing && sidecarTeamActNeedsDevice(act):
+	case self.signsNothing && sidecarTeamActNeedsDevice(act), self.readsAlone && act != sidecarTeamActReadRules:
 		return SidecarTeamNotHere
 	case self.offline:
 		return SidecarTeamNotOffline

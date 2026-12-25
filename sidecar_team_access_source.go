@@ -198,34 +198,15 @@ func (self *sidecarTeamCoreSource) check(ctx context.Context, question *sidecarT
 	if err != nil {
 		return nil, err
 	}
-	hostId, err := connect.ParseId(question.hostId)
+	asked, err := sidecarTeamAccessQuestionOf(question)
 	if err != nil {
 		return nil, err
-	}
-	asked := &sidecar.TeamAccessQuestion{Role: question.role, Host: sidecar.Id(hostId), Protocol: question.protocol, Port: int(question.port)}
-	if question.deviceId != "" {
-		deviceId, err := connect.ParseId(question.deviceId)
-		if err != nil {
-			return nil, err
-		}
-		sidecarId := sidecar.Id(deviceId)
-		asked.SidecarId = &sidecarId
 	}
 	read, err := core.checkTeamAccess(ctx, asked)
 	if err != nil {
 		return nil, sidecarTeamAccessError(err)
 	}
-	answer := &sidecarTeamAccessAnswer{answer: read.Answer, reason: read.Reason, host: read.Host, granted: read.GrantId != "", timeMillis: read.TimeMs}
-	if read.Rule != nil {
-		answer.ruleId = sidecarTeamAccessIdOf(&read.Rule.RuleId)
-	}
-	switch answer.answer {
-	case SidecarTeamAccessAllowed, SidecarTeamAccessDenied:
-	default:
-		// a word of a newer daemon's is no answer
-		answer.answer = SidecarTeamAccessUnknown
-	}
-	return answer, nil
+	return sidecarTeamAccessAnswerOf(read), nil
 }
 
 // See sidecarTeamRulesWriter.

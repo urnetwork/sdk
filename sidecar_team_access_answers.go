@@ -15,6 +15,39 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// The page's question as the core takes it.
+func sidecarTeamAccessQuestionOf(question *sidecarTeamAccessQuestion) (*sidecar.TeamAccessQuestion, error) {
+	hostId, err := connect.ParseId(question.hostId)
+	if err != nil {
+		return nil, err
+	}
+	asked := &sidecar.TeamAccessQuestion{Role: question.role, Host: sidecar.Id(hostId), Protocol: question.protocol, Port: int(question.port)}
+	if question.deviceId != "" {
+		deviceId, err := connect.ParseId(question.deviceId)
+		if err != nil {
+			return nil, err
+		}
+		sidecarId := sidecar.Id(deviceId)
+		asked.SidecarId = &sidecarId
+	}
+	return asked, nil
+}
+
+// The core's answer to a question.
+func sidecarTeamAccessAnswerOf(read *sidecar.TeamAccessAnswer) *sidecarTeamAccessAnswer {
+	answer := &sidecarTeamAccessAnswer{answer: read.Answer, reason: read.Reason, host: read.Host, granted: read.GrantId != "", timeMillis: read.TimeMs}
+	if read.Rule != nil {
+		answer.ruleId = sidecarTeamAccessIdOf(&read.Rule.RuleId)
+	}
+	switch answer.answer {
+	case SidecarTeamAccessAllowed, SidecarTeamAccessDenied:
+	default:
+		// a word of a newer daemon's is no answer
+		answer.answer = SidecarTeamAccessUnknown
+	}
+	return answer
+}
+
 func sidecarTeamLeftOutOf(records []*sidecar.ConfigLeftOutRecord) []sidecarTeamLeftOut {
 	leftOut := []sidecarTeamLeftOut{}
 	for _, record := range records {
