@@ -212,7 +212,9 @@ type ContractViewController struct {
 	// enable, kept current by the settings change listeners. read for the
 	// distribution's enabled flags
 	enabledTransportTypes         map[TransportType]bool
+	transportSettingsRead         openingRead
 	enabledProviderTransportTypes map[TransportType]bool
+	providerTransportSettingsRead openingRead
 
 	throughputListeners *connect.CallbackList[ThroughputListener]
 }
@@ -245,16 +247,17 @@ func newContractViewController(ctx context.Context, device Device) *ContractView
 
 	// the transport policy drives the distribution's enabled flags. the
 	// listeners deliver every change (and the device's truth again on each rpc
-	// sync); the seed read covers the time before the first change. offline
-	// the seed is the pending or last known policy
+	// sync); the seed read covers the time before the first change, and never
+	// replaces a change that lands during it. offline the seed is the pending
+	// or last known policy
 	vc.transportSettingsChangedSub = device.AddTransportSettingsChangeListener(
 		&transportSettingsForwarder{vc: vc},
 	)
 	vc.providerTransportSettingsChangedSub = device.AddProviderTransportSettingsChangeListener(
 		&providerTransportSettingsForwarder{vc: vc},
 	)
-	vc.transportSettingsChanged(device.GetTransportSettings(), false)
-	vc.transportSettingsChanged(device.GetProviderTransportSettings(), true)
+	vc.setTransportSettings(device.GetTransportSettings(), false, false)
+	vc.setTransportSettings(device.GetProviderTransportSettings(), true, false)
 
 	go connect.HandleError(vc.run, cancel)
 
@@ -711,7 +714,7 @@ type transportSettingsForwarder struct {
 }
 
 func (self *transportSettingsForwarder) TransportSettingsChanged(transportSettings *TransportSettings) {
-	self.vc.transportSettingsChanged(transportSettings, false)
+	self.vc.setTransportSettings(transportSettings, false, true)
 }
 
 // adapts the provider transport settings change listener
@@ -720,12 +723,13 @@ type providerTransportSettingsForwarder struct {
 }
 
 func (self *providerTransportSettingsForwarder) ProviderTransportSettingsChanged(transportSettings *TransportSettings) {
-	self.vc.transportSettingsChanged(transportSettings, true)
+	self.vc.setTransportSettings(transportSettings, true, true)
 }
 
 // caches the transport types a policy enables. a nil policy (a device with no
-// policy at all) enables nothing
-func (self *ContractViewController) transportSettingsChanged(transportSettings *TransportSettings, provider bool) {
+// policy at all) enables nothing. `heard` is a policy a listener heard, against
+// the opening read's
+func (self *ContractViewController) setTransportSettings(transportSettings *TransportSettings, provider bool, heard bool) {
 	enabled := map[TransportType]bool{}
 	if transportSettings != nil {
 		for _, transportType := range transportSettings.enabledTransportTypes() {
@@ -735,8 +739,10 @@ func (self *ContractViewController) transportSettingsChanged(transportSettings *
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if provider {
-		self.enabledProviderTransportTypes = enabled
-	} else {
+		if self.providerTransportSettingsRead.applies(heard) {
+			self.enabledProviderTransportTypes = enabled
+		}
+	} else if self.transportSettingsRead.applies(heard) {
 		self.enabledTransportTypes = enabled
 	}
 }
