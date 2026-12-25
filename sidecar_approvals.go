@@ -182,8 +182,8 @@ type SidecarApprovalItem struct {
 	StopBy string `json:"stop_by,omitempty"`
 	// recovery_window: it takes effect at the window's end with no other signature
 	Alone bool `json:"alone,omitempty"`
-	// recovery_window: denying here doesn't stop it, since the same code let this device in; it then takes the admins'
-	// signatures too
+	// recovery_window: denying here doesn't stop it, since a code of the same person's let this device in; it then takes
+	// the admins' signatures too
 	DenyAsksSignature bool `json:"deny_asks_signature,omitempty"`
 	// recovery_window, and the admission that a recovery key began: when the device gets in at the earliest, in unix
 	// milliseconds; 0 for none and from an older core
