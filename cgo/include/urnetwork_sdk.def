@@ -1996,6 +1996,7 @@ EXPORTS
 	urnet_sidecar_calendar_set_default
 	urnet_sidecar_calendar_set_link
 	urnet_sidecar_check_clock
+	urnet_sidecar_clock_skew
 	urnet_sidecar_close
 	urnet_sidecar_close_with_callback
 	urnet_sidecar_cloud_setup

@@ -31767,6 +31767,21 @@ func urnet_sidecar_check_clock(self C.uint64_t) {
 	self_.CheckClock()
 }
 
+//export urnet_sidecar_clock_skew
+func urnet_sidecar_clock_skew(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_clock_skew")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_clock_skew")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ClockSkew()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_close
 func urnet_sidecar_close(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_close")

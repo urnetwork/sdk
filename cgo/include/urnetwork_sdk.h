@@ -4081,6 +4081,7 @@ uint64_t urnet_sidecar_auto_approvals(uint64_t self);
 char* urnet_sidecar_badges(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_calendar(uint64_t self);
 void urnet_sidecar_check_clock(uint64_t self);
+char* urnet_sidecar_clock_skew(uint64_t self, char** out_error);
 void urnet_sidecar_close(uint64_t self);
 void urnet_sidecar_close_with_callback(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_cloud_setup(uint64_t self);

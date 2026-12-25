@@ -41757,6 +41757,7 @@ public:
 	std::string badges() const;
 	SidecarCalendar calendar() const;
 	void checkClock() const;
+	std::string clockSkew() const;
 	void close() const;
 	void closeWithCallback(SidecarResultCallback callback) const;
 	SidecarCloudSetup cloudSetup() const;
@@ -63371,6 +63372,14 @@ inline SidecarCalendar Sidecar::calendar() const {
 }
 inline void Sidecar::checkClock() const {
 	urnet_sidecar_check_clock(handle());
+}
+inline std::string Sidecar::clockSkew() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_clock_skew(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void Sidecar::close() const {
 	urnet_sidecar_close(handle());

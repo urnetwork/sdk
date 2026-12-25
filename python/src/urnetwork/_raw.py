@@ -3627,6 +3627,8 @@ def bind(lib):
     lib.urnet_sidecar_calendar.restype = c_uint64
     lib.urnet_sidecar_check_clock.argtypes = [c_uint64]
     lib.urnet_sidecar_check_clock.restype = None
+    lib.urnet_sidecar_clock_skew.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_clock_skew.restype = c_void_p
     lib.urnet_sidecar_close.argtypes = [c_uint64]
     lib.urnet_sidecar_close.restype = None
     lib.urnet_sidecar_close_with_callback.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]

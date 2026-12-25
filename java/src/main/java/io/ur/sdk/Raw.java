@@ -2013,6 +2013,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_badges(long a0, PointerByReference a1);
   long urnet_sidecar_calendar(long a0);
   void urnet_sidecar_check_clock(long a0);
+  Pointer urnet_sidecar_clock_skew(long a0, PointerByReference a1);
   void urnet_sidecar_close(long a0);
   void urnet_sidecar_close_with_callback(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   long urnet_sidecar_cloud_setup(long a0);
