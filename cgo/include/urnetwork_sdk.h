@@ -10165,6 +10165,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Label: string
  *   Egress: string
  *   NotAfterMs: number
+ *   Unverified: boolean
  *   Fields: SidecarHumanInputFieldList | null
  */
 
@@ -10716,6 +10717,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cache_cap_byte_count?: number
  *   queued_count?: number
  *   left_count?: number
+ *   refused_count?: number
+ *   refused_repo?: string
+ *   refused_path?: string
+ *   refused_code?: string
  *   moving_repo?: string
  *   moving_wait?: string
  *   import_export_millis?: number

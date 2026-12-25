@@ -29,6 +29,7 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 		MigrationPending: true, MigrationByteCount: 107, MigrationCount: 108, Migration: "running",
 		PairedCount: 109, PairingPending: true, LeftCount: 110,
 		Restored: "words", RestoredExportMillis: state.RestoredExport.UnixMilli(),
+		RefusedCount: 113, RefusedRepo: "letters", RefusedPath: "report.md", RefusedCode: "REPO_DELETED",
 		MovingRepo: "notes", MovingWait: "disk_full", NotOpen: "disk_full",
 		ImportExportMillis: state.ImportExport.UnixMilli(), ImportKeptCount: 111, ImportUnkeptCount: 112,
 	}

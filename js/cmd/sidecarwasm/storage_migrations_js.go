@@ -156,6 +156,9 @@ func (self *pageStorageMoves) act(ctx context.Context, args map[string]string) (
 // What the page is told of err.
 func pageStorageMoveCode(err error) string {
 	switch {
+	case sidecar.EvsForkFound(err):
+		// whatever ended the act beside it, the other store out of reach among them
+		return sidecarworker.CodeUnverified
 	case errors.Is(err, sidecar.ErrStorageMigrateParams):
 		return sidecarworker.CodeInvalid
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity), errors.Is(err, sidecar.ErrStorageStoreUnreachable):

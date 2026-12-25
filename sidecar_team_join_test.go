@@ -330,6 +330,17 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 	if shown["ok"] != true || shown["waiting"] != true || shown["admitted"] != false || shown["safety_number"] != number {
 		t.Errorf("the waiting device reads %v", shown)
 	}
+	// an Admin lets it in, and it waits for its own person's approval, by the same number
+	answer(func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecarControlMethodLoginAdmission {
+			return nil, nil, false
+		}
+		return map[string]any{"network_id": daemon.networkId.String(), "admitted": true, "approve_safety_number": number}, nil, true
+	})
+	shown = teamTestAnswerOf(t)(remote.Team().DeviceAdmission())
+	if shown["ok"] != true || shown["waiting"] != false || shown["admitted"] != true || shown["approve_safety_number"] != number || shown["safety_number"] != nil {
+		t.Errorf("the device an Admin let in reads %v", shown)
+	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
 		t.Errorf("a paired device's link is still kept: %d", status)
 	}
@@ -343,7 +354,8 @@ func TestSidecarTeamRemoteAdmissionMatchesUr(t *testing.T) {
 	}
 	for declaration, fields := range map[string][]string{
 		"urLoginAdmissionParams": {`json:"network_id,omitempty"`},
-		"urLoginAdmissionReply":  {`json:"admitted,omitempty"`, `json:"waiting,omitempty"`, `json:"safety_number,omitempty"`},
+		"urLoginAdmissionReply": {`json:"admitted,omitempty"`, `json:"waiting,omitempty"`, `json:"safety_number,omitempty"`,
+			`json:"approve_safety_number,omitempty"`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(cli[declaration], field) {
