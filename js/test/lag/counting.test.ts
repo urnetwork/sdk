@@ -731,27 +731,31 @@ for (const stallChance of [0, 0.03]) {
   });
 }
 
-test("a download interval is reported once it has settled: with a slow stream, a stream that never opens, held first groups, and past the window's end until it is final", { timeout: 30_000 }, async () => {
+test("a download interval is reported once it has settled: with a slow stream, a stream that never opens, held first groups, and past the window's end until it is final", { timeout: 30_000 }, async (t) => {
   // Streams 0 and 1 deliver a 16 KiB record about every 20 ms, stream 2 one
   // every 600 ms, and stream 3 never opens: it ends 300 ms in with nothing.
   // Each stream delivers past the 2 s window, live, from 100 ms after the
   // load starts. No record falls on an interval's end, where the clock's
-  // rounding would decide its interval.
+  // rounding would decide its interval. On the test's own clock, so the times
+  // are the client's, not this machine's.
   const hello = { intervalMs: 250, downloadMs: 2000, uploadMs: 250, maxStreams: 4 };
-  const start = performance.now() + 100;
-  const chunks: Chunk[] = [];
-  for (let t = 0; t < 3000; t += 20.3) {
-    chunks.push({ stream: 0, at: start + t, bytes: 16384 }, { stream: 1, at: start + t + 7.1, bytes: 16384 });
-  }
-  for (let t = 450.7; t < 3000; t += 600) {
-    chunks.push({ stream: 2, at: start + t, bytes: 16384 });
-  }
-  chunks.sort((a, b) => a.at - b.at);
-  const schedule: Schedule = { chunks, ends: [{ stream: 3, at: start + 300 }] };
-  const { result, events, extender, worker } = await runLoad(
-    { hello, uploaded: [{ bytes: 0, ms: 250, at: 0 }], loadResult: { uploadVerified: true, endReason: "complete" } },
-    schedule,
-  );
+  const { result, events, extender, worker, schedule, start } = await onOwnClock(t, async () => {
+    const start = performance.now() + 100;
+    const chunks: Chunk[] = [];
+    for (let t = 0; t < 3000; t += 20.3) {
+      chunks.push({ stream: 0, at: start + t, bytes: 16384 }, { stream: 1, at: start + t + 7.1, bytes: 16384 });
+    }
+    for (let t = 450.7; t < 3000; t += 600) {
+      chunks.push({ stream: 2, at: start + t, bytes: 16384 });
+    }
+    chunks.sort((a, b) => a.at - b.at);
+    const schedule: Schedule = { chunks, ends: [{ stream: 3, at: start + 300 }] };
+    const run = await runLoad(
+      { hello, uploaded: [{ bytes: 0, ms: 250, at: 0 }], loadResult: { uploadVerified: true, endReason: "complete" } },
+      schedule,
+    );
+    return { ...run, schedule, start };
+  });
   const download = result.download;
   assert.equal(download.streams, 3);
   assert.equal(download.intervalBytes.length, 8);
