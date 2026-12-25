@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 type testMoveSource struct {
@@ -123,6 +124,10 @@ func (self *testMoveSource) answerRemovedDevice(ctx context.Context, migration *
 		return self.act(ctx, "remove "+migration.WaitsForName)
 	}
 	return self.act(ctx, "keep "+migration.WaitsForName)
+}
+
+func (self *testMoveSource) approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "approve second")
 }
 
 func (self *testMoveSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
@@ -500,4 +505,61 @@ func TestSidecarStorageMoveViewPerf(t *testing.T) {
 		connect.AssertEqual(t, later.Move.MovedByteCount, int64(10))
 		connect.AssertEqual(t, later.Move.PlanVersion, snapshot.Move.PlanVersion)
 	}, migration)
+}
+
+// The second device's storage goes nowhere before the person's own yes on it, which
+// names what they lose by it: with another name in its trash it is another yes.
+func TestSidecarStorageMoveAsksOnTheSecondDevice(t *testing.T) {
+	asked := testMigration("running", func(migration *SidecarMigration) {
+		migration.Reason, migration.PartId, migration.InApp = sidecarMigrationUpgrade, sidecarMigrationPartAsk, true
+		migration.ByteCount, migration.trashNames, migration.reconnectNames = 30, []string{"old notes"}, []string{"codex"}
+		migration.Repos.Add(testMoveRepo("notes", "inventoried", 30))
+	})
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		move := page.app.read().Move
+		connect.AssertEqual(t, []any{move.StepId, move.CanStart, move.CanPause, move.KeepOpen, move.ByteCount}, []any{SidecarStorageMoveStepAsk, true, false, true, int64(30)})
+		connect.AssertEqual(t, []any{move.TrashNames.getAll(), move.ReconnectNames.getAll()}, []any{[]string{"old notes"}, []string{"codex"}})
+		connect.AssertEqual(t, len(page.rows.rows), 0)
+
+		page.source.set(func() {
+			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{testMigrationLater(asked, func(migration *SidecarMigration) {
+				migration.trashNames = []string{"old notes", "a book"}
+			})}}
+		})
+		page.StartMove(move.PlanVersion, "")
+		shown := page.settled().Move
+		connect.AssertEqual(t, len(page.source.acts), 0)
+		connect.AssertEqual(t, shown.PlanVersion, move.PlanVersion+1)
+		page.StartMove(shown.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"approve second"})
+	}, asked)
+}
+
+// Whoever closed the prompt for their unlock knows that nothing was done. A computer
+// that can't show one says so.
+func TestSidecarStorageNoticeOfAnUnlock(t *testing.T) {
+	for code, noticeId := range map[string]string{
+		sidecar.StorageRefusalNoUnlock: SidecarStorageNoticeNoUnlock, sidecar.StorageRefusalNotUnlocked: SidecarStorageNoticeNone,
+		sidecar.StorageRefusalRefused: SidecarStorageNoticeRefused,
+	} {
+		notice, text := sidecarStorageNoticeOf(&SidecarResult{Code: code, Message: "synthetic"}, nil)
+		connect.AssertEqual(t, notice, noticeId)
+		connect.AssertEqual(t, text != "", noticeId == SidecarStorageNoticeRefused)
+	}
+}
+
+// A move's stage, its plan and the step before the files, as ur's answer has them.
+func TestSidecarStorageMoveOfAnAnswer(t *testing.T) {
+	for _, c := range []struct{ stage, logStep, stepId string }{
+		{"ask", "", SidecarStorageMoveStepAsk},
+		{"log", "account", SidecarStorageMoveStepAccount},
+		{"pay", "account", SidecarStorageMoveStepAccount},
+		{"pay", "unpaid", SidecarStorageMoveStepUnpaid},
+		{"files", "", SidecarStorageMoveStepMoving},
+	} {
+		wire := &sidecarControlStorageMigration{MigrationId: NewId(), Reason: sidecarMigrationUpgrade, State: "running", Stage: c.stage, LogStep: c.logStep, Plan: SidecarStorageMovePlanPro}
+		migration := wire.bound()
+		connect.AssertEqual(t, []any{sidecarMoveStepOf(migration), migration.planId}, []any{c.stepId, SidecarStorageMovePlanPro})
+	}
 }
