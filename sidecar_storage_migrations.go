@@ -160,6 +160,13 @@ func (self *SidecarMigrations) answerRemovedDevice(migrationId *Id, remove bool,
 	})
 }
 
+// Ends the answer of the session that migrationId waits for.
+func (self *SidecarMigrations) pauseSession(migrationId *Id, callback SidecarResultCallback) {
+	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.storage.backend.pauseSession(ctx, migrationId)
+	})
+}
+
 // See sidecarStorageBackend: the core's own records.
 func (self *sidecarStorageLocalBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
 	engine := self.local.StorageMigrations()
@@ -387,6 +394,9 @@ type sidecarControlStorageMigration struct {
 	LogStep           string                    `json:"log_step,omitempty"`
 	WaitsFor          string                    `json:"waits_for,omitempty"`
 	WaitsForName      string                    `json:"waits_for_name,omitempty"`
+	WaitsForCount     int64                     `json:"waits_for_count,omitempty"`
+	TrashNames        []string                  `json:"trash_names,omitempty"`
+	ReconnectNames    []string                  `json:"reconnect_names,omitempty"`
 	Stage             string                    `json:"stage,omitempty"`
 	KeptByteCount     int64                     `json:"kept_byte_count,omitempty"`
 	KeptCount         int64                     `json:"kept_count,omitempty"`
@@ -533,6 +543,7 @@ func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigratio
 	migration.PartId, migration.WaitsFor, migration.InApp = self.LogStep, self.WaitsFor, self.InApp
 	migration.WaitsForName, migration.Phase = self.WaitsForName, sidecarMigrationPhaseOf(self.Stage)
 	migration.KeptByteCount, migration.KeptCount = self.KeptByteCount, self.KeptCount
+	migration.WaitsForCount, migration.trashNames, migration.reconnectNames = self.WaitsForCount, self.TrashNames, self.ReconnectNames
 	migration.IncludedByteCount, migration.MonthNanoUsd, migration.NeedNanoUsd = self.IncludedByteCount, self.MonthNanoUsd, self.NeedNanoUsd
 	migration.RepoCount, migration.MovedRepoCount = self.RepoCount, self.FinishedRepoCount
 	migration.HeardMillis, migration.Lost, migration.LostChanges = self.HeardAtMs, self.Lost, self.LostChanges
@@ -610,6 +621,12 @@ type sidecarControlStorageAnswerRemovedParams struct {
 func (self *sidecarStorageRemoteBackend) answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error) {
 	params := &sidecarControlStorageAnswerRemovedParams{Network: self.network(), Migration: migrationId.String(), Remove: remove}
 	return self.callMigrate(ctx, sidecarControlMethodStorageAnswerGone, params)
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	params := &sidecarControlStorageMigrationParams{Network: self.network(), Migration: migrationId.String()}
+	return self.callMigrate(ctx, sidecarControlMethodStoragePauseSession, params)
 }
 
 // See sidecarStorageBackend.
