@@ -850,6 +850,10 @@
       "setQuery": "the page lists the people by its own sign-in"
     }
   },
+  "teamAsk": {
+    "unversioned": ["ask", "refresh", "setInvite"],
+    "before_admission": "it asks for this browser to be let in"
+  },
   "teamDeletion": {
     "unversioned": ["cancel", "confirm", "open", "setName"]
   },

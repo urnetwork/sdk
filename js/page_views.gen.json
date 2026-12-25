@@ -16547,6 +16547,49 @@
       "erasure.team_keeps_row"
     ]
   },
+  "teamAsk": {
+    "params": [],
+    "actions": {
+      "ask": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setInvite": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "device_id",
+      "safety_number",
+      "has_invite",
+      "invite_error_id",
+      "can_ask",
+      "state_id",
+      "error_id",
+      "error_message"
+    ]
+  },
   "teamDeletion": {
     "params": [],
     "actions": {
@@ -18497,6 +18540,7 @@
       "waiting.needed_count",
       "waiting.ends_millis",
       "waiting.recovery_wait",
+      "waiting.recovery_owner",
       "waiting.reason_id",
       "waiting.completes",
       "waiting.needs_owner",

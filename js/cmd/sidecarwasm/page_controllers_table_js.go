@@ -155,6 +155,8 @@ func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
 
+func (self pageControllerListener) TeamAskChanged() { self() }
+
 func (self pageControllerListener) TeamDeletionChanged() { self() }
 
 func (self pageControllerListener) TeamGroupChanged() { self() }
@@ -4501,6 +4503,38 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.ShowNewest()
 					case "showUnread":
 						controller.ShowUnread()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamAsk": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"ask":       {{"text", pageControllerArgText}},
+			"refresh":   nil,
+			"setInvite": {{"text", pageControllerArgText}},
+		},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamAskViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "ask":
+						controller.Ask(args.text("text"))
+					case "refresh":
+						controller.Refresh()
+					case "setInvite":
+						controller.SetInvite(args.text("text"))
 					}
 					return nil, nil
 				},
