@@ -4952,6 +4952,18 @@
   "mailBlocked": {
     "params": [],
     "actions": {
+      "keep": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          }
+        ]
+      },
       "loadMore": {
         "params": []
       },
@@ -4967,6 +4979,14 @@
         ]
       },
       "setFilter": {
+        "params": [
+          {
+            "name": "filter",
+            "kind": "text"
+          }
+        ]
+      },
+      "show": {
         "params": [
           {
             "name": "filter",
@@ -4997,6 +5017,7 @@
       "blocked_count",
       "kept_count",
       "unblocked_count",
+      "rule_count",
       "full",
       "max_count",
       "oldest",
@@ -5011,6 +5032,10 @@
       "oldest.subscribe_url",
       "oldest.can_unblock",
       "oldest.change_to",
+      "oldest.rule_id",
+      "oldest.can_subscribe",
+      "oldest.can_keep",
+      "oldest.kept",
       "oldest.task",
       "oldest.task.state",
       "oldest.task.approval_id",
@@ -5039,6 +5064,10 @@
       "rows.subscribe_url",
       "rows.can_unblock",
       "rows.change_to",
+      "rows.rule_id",
+      "rows.can_subscribe",
+      "rows.can_keep",
+      "rows.kept",
       "rows.task",
       "rows.task.state",
       "rows.task.approval_id",
@@ -5307,6 +5336,7 @@
       "mail.spam_reason",
       "mail.spam_percent",
       "mail.can_not_spam",
+      "mail.unsubscribed_rule_id",
       "mail_list",
       "mail_list.count",
       "mail_list.total_count",
@@ -5950,6 +5980,7 @@
       "mail.spam_reason",
       "mail.spam_percent",
       "mail.can_not_spam",
+      "mail.unsubscribed_rule_id",
       "mail_list",
       "mail_list.count",
       "mail_list.total_count",
@@ -6451,6 +6482,7 @@
       "rows.spam_reason",
       "rows.spam_percent",
       "rows.can_not_spam",
+      "rows.unsubscribed_rule_id",
       "days",
       "days.day",
       "days.count",
@@ -6676,6 +6708,7 @@
       "unsubscribe.can_send",
       "unsubscribe.approval_id",
       "unsubscribe.error_id",
+      "unsubscribed_rule_id",
       "notice",
       "notice.number",
       "notice.change",
@@ -7060,6 +7093,132 @@
       "page.record_list": "page.records"
     }
   },
+  "mailRules": {
+    "params": [],
+    "actions": {
+      "cancelPreview": {
+        "params": []
+      },
+      "clearError": {
+        "params": []
+      },
+      "leave": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "leave",
+            "kind": "bool"
+          }
+        ]
+      },
+      "loadMore": {
+        "params": []
+      },
+      "preview": {
+        "params": [
+          {
+            "name": "rule_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "turnOff": {
+        "params": [
+          {
+            "name": "rule_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "turnOn": {
+        "params": [
+          {
+            "name": "rule_id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "rules",
+      "rules.key",
+      "rules.version",
+      "rules.id",
+      "rules.on",
+      "rules.can_turn_on",
+      "rules.can_turn_off",
+      "rules.not_here_id",
+      "rules.can_get_model",
+      "rules.working",
+      "rules.done_count",
+      "rules.today_count",
+      "rules.last_run_millis",
+      "rules.message_min_count",
+      "rules.window_days",
+      "rules.day_max_count",
+      "preview",
+      "preview.rule_id",
+      "preview.version",
+      "preview.read",
+      "preview.read.state",
+      "preview.read.stale",
+      "preview.read.can_retry",
+      "preview.read.refreshing",
+      "preview.read.updated_at_millis",
+      "preview.read.error_id",
+      "preview.read.error_device_name",
+      "preview.list",
+      "preview.list.count",
+      "preview.list.total_count",
+      "preview.list.has_older",
+      "preview.list.has_newer",
+      "preview.list.older",
+      "preview.list.newer",
+      "preview.list.reset",
+      "preview.list.edits",
+      "preview.list.edits.start",
+      "preview.list.edits.removed",
+      "preview.list.edits.added",
+      "preview.rows",
+      "preview.rows.key",
+      "preview.rows.version",
+      "preview.rows.name",
+      "preview.rows.address",
+      "preview.rows.verified",
+      "preview.rows.message_count",
+      "preview.rows.last_millis",
+      "preview.rows.leave",
+      "preview.leave_count",
+      "preview.today_count",
+      "preview.checked_count",
+      "preview.to_check_count",
+      "preview.can_turn_on",
+      "preview.working",
+      "error_id"
+    ],
+    "lists": {
+      "preview.list": "preview.rows"
+    }
+  },
   "mailSearch": {
     "params": [],
     "actions": {
@@ -7241,6 +7400,9 @@
       "countCleanup": {
         "params": []
       },
+      "countRules": {
+        "params": []
+      },
       "loadMore": {
         "params": []
       },
@@ -7312,6 +7474,8 @@
       "cleanup_read.error_id",
       "cleanup_read.error_device_name",
       "cleanup_count",
+      "can_rule",
+      "rules_on_count",
       "calendar_read",
       "calendar_read.state",
       "calendar_read.stale",
