@@ -116,36 +116,35 @@ func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
 		{name: "another network", next: token(sidecar.NewId().String(), clientId, deviceId, "second")},
 		{name: "signed out", next: ""},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
-			holds := func(byJwt string) {
-				api.mutex.Lock()
-				defer api.mutex.Unlock()
-				api.byJwt = byJwt
+		api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+		holds := func(byJwt string) {
+			api.mutex.Lock()
+			defer api.mutex.Unlock()
+			api.byJwt = byJwt
+		}
+		holds(token(networkId, clientId, deviceId, "first"))
+		daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+		id, err := sidecar.ParseId(networkId)
+		if err != nil {
+			t.Fatal(err)
+		}
+		daemon.networkId = id
+		daemon.set("online", "", 1)
+		daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+			if request.Method == sidecarControlMethodStatus {
+				holds(c.next)
 			}
-			holds(token(networkId, clientId, deviceId, "first"))
-			daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
-			id, err := sidecar.ParseId(networkId)
-			if err != nil {
-				t.Fatal(err)
-			}
-			daemon.networkId = id
-			daemon.set("online", "", 1)
-			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-				if request.Method == sidecarControlMethodStatus {
-					holds(c.next)
-				}
-				return nil, nil, false
-			}
-			daemon.start()
-			app := api.openDesktopSidecar(t.Context(), nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
-			if app != nil {
-				defer app.Close()
-			}
-			if opened := app != nil; opened != c.opens {
-				t.Fatalf("opened %t, want %t", opened, c.opens)
-			}
-		})
+			return nil, nil, false
+		}
+		daemon.start()
+		app := api.openDesktopSidecar(t.Context(), nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+		opened := app != nil
+		if opened {
+			app.Close()
+		}
+		if opened != c.opens {
+			t.Errorf("%s: opened %t, want %t", c.name, opened, c.opens)
+		}
 	}
 }
 

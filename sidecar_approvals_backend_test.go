@@ -33,6 +33,8 @@ type testApprovalsBackend struct {
 	previews []bool
 	// what a revocation answers, nil for a refusal
 	revoked *sidecarRevokeOutcome
+	// the proposals that this device's act leaves waiting for others
+	opens []*SidecarApprovalItem
 }
 
 func (self *testApprovalsBackend) set(items ...*SidecarApprovalItem) {
@@ -82,6 +84,7 @@ func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarAppro
 	self.decided = append(self.decided, item.ApprovalId.String()+" "+decision)
 	self.selections = append(self.selections, selected)
 	self.items = slices.DeleteFunc(self.items, func(each *SidecarApprovalItem) bool { return each.ApprovalId.Cmp(item.ApprovalId) == 0 })
+	self.items = append(self.items, self.opens...)
 	return "", nil
 }
 
@@ -101,6 +104,7 @@ func (self *testApprovalsBackend) revoke(ctx context.Context, planId sidecar.Id,
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.revoked != nil {
+		self.items = append(self.items, self.opens...)
 		return self.revoked, nil
 	}
 	return nil, sidecar.ErrSidecarDevicesPrecondition

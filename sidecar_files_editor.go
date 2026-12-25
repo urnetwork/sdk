@@ -7,17 +7,22 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/urnetwork/sidecar"
 )
 
 // A host displays the system picker and reports the selected destination
-// as {"kind":"share"|"folder"|"download","target":"..."}. A cancellation
-// returns an error. Content is base64, and any staging file is private.
+// as {"kind":"share"|"folder"|"download","target":"..."}. A picker the
+// person closed answers "", and an error is a copy that could not be made.
+// Content is base64, and any staging file is private.
 type SidecarFileHost interface {
 	Share(fileJson string) (string, error)
 	Export(fileJson string) (string, error)
 }
+
+// The person closed the picker, so nothing left and nothing failed.
+var errFilePickerClosed = fmt.Errorf("%w: the picker was closed", sidecar.ErrFileExportCanceled)
 
 // No contents or local path travel on the notification channel.
 type SidecarFilesListener interface{ OnFileEvent(eventJson string) }
@@ -255,11 +260,15 @@ func (self *SidecarFiles) exportWithHost(sessionId, action string, host SidecarF
 			pick = host.Share
 		}
 		reply, err := pick(string(data))
+		closed := err == nil && reply == ""
 		var destination sidecar.FileDestination
 		if err == nil && sidecarComputeDecode(reply, &destination) == nil && destination.Kind != "" {
 			report.Destination = &destination
 		}
 		answer, err = self.call("files.disclose", report)
+		if closed {
+			return "", errFilePickerClosed
+		}
 		if err != nil {
 			return "", err
 		}

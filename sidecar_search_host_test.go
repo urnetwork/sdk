@@ -267,6 +267,23 @@ func TestCapFromFreeSpace(t *testing.T) {
 	if host.mayRun(false) {
 		t.Error("a closed window still counts")
 	}
+	// the running core takes each window's cap, so a phone that fills up keeps less of all with no restart
+	free = 10 * 1024 * mib
+	settings := DefaultSidecarSettings()
+	settings.HostClass = SidecarHostClassIos
+	settings.Components.Add(SidecarComponentEvs)
+	local := newTestSidecarWorld(t).openWith(t, settings, &sidecarLocalOptions{
+		componentFactories:  map[string]sidecarComponentFactory{SidecarComponentEvs: testSearchEvsComponent},
+		searchFreeByteCount: func(dir string) (uint64, error) { return free, nil },
+	})
+	if got := local.Core().SearchAllCacheByteCount(); got != 256*mib {
+		t.Errorf("the core's cap at start: %d", got)
+	}
+	free = 500 * mib
+	local.searchHost.openWindow()()
+	if got := local.Core().SearchAllCacheByteCount(); got != 50*mib {
+		t.Errorf("the core's cap at a window: %d", got)
+	}
 	// statfs on this host answers something for a real directory
 	if _, err := sidecarFreeByteCount(t.TempDir()); err != nil {
 		t.Errorf("statfs here: %v", err)

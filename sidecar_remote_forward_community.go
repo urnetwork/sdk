@@ -72,6 +72,9 @@ func (self *sidecarRemoteForwardingCommunity) HandForwardingCommunity(ctx contex
 	if settings == nil {
 		settings = sidecar.DefaultForwardingCommunityHandSettings()
 	}
+	// The hand goes by the witness's clock and nobody waits for it: unsaid, the daemon would take each step for a
+	// person's request, and redial a store's holder that is away every few seconds on a device nobody uses.
+	ctx = sidecar.WithoutHolderWait(ctx)
 	// the daemon ends its hand at its RunTimeout; past it and a call's bound nobody answers any more
 	ctx, cancel := context.WithTimeout(ctx, settings.RunTimeout+self.backend.settings.CallTimeout)
 	defer cancel()

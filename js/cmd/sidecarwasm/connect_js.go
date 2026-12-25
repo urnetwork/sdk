@@ -104,7 +104,8 @@ func startPageConnect(network *pageNetwork) (pageComponent, error) {
 				return
 			case <-wake:
 			}
-			self.openReplica()
+			// a panic ends this opening alone, and the next event asks again
+			connect.HandleError(self.openReplica)
 		}
 	}()
 	return self, nil

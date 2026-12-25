@@ -30,6 +30,8 @@ type testForwardingCommunityDaemon struct {
 	pages     []*sidecar.DaemonForwardingCommunityPage
 	end       *sidecar.DaemonForwardingCommunityReply
 	steps     []*sidecar.DaemonForwardingCommunityParams
+	// how many of steps said that nobody waits for them
+	unwaitedCount int
 	// before the method: the daemon answers that it knows none
 	old bool
 }
@@ -51,6 +53,9 @@ func (self *testForwardingCommunityDaemon) answer(pin []byte) func(request testR
 			}
 			step := len(self.steps)
 			self.steps = append(self.steps, params)
+			if bytes.Contains(request.line, []byte(`"ur_unwaited":true`)) {
+				self.unwaitedCount += 1
+			}
 			if step < len(self.pages) {
 				return &sidecar.DaemonForwardingCommunityReply{Run: "run-1", Page: self.pages[step]}, nil, true
 			}
@@ -121,6 +126,10 @@ func TestRemoteForwardingCommunityCarriesTheDaemonsPages(t *testing.T) {
 	}
 	if len(daemon.steps) != 4 || daemon.steps[0].Run != "" || daemon.steps[0].Standing != nil {
 		t.Fatalf("the steps: %+v", daemon.steps)
+	}
+	// a hand by the witness's clock has no absent holder redialed soon (DESIGN 9.9's away row)
+	if daemon.unwaitedCount != len(daemon.steps) {
+		t.Errorf("%d of %d steps said that nobody waits for them", daemon.unwaitedCount, len(daemon.steps))
 	}
 	for _, step := range daemon.steps {
 		if step.Network != networkId.String() || step.Refusal != "" {

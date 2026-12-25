@@ -32,6 +32,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -44,9 +45,6 @@ const (
 	sidecarControlMethodAdminRolesPlan = "admin.roles.plan"
 	sidecarControlMethodAdminRolesSave = "admin.roles.save"
 )
-
-// The most pages of the member list a role's people are looked up in.
-const sidecarTeamOwnRoleMemberPageCount = 20
 
 // The member device's side of a team's own roles.
 type sidecarTeamOwnRoleCore interface {
@@ -171,7 +169,8 @@ type sidecarTeamOwnRolePlanAnswer struct {
 }
 
 // The members of emails, from the server's member list: those of the first pages that hold them all. A person with no
-// membership yet is a refusal that names them.
+// membership yet is a refusal that names them, and so is one on none of the pages read of a list that goes on, who may
+// well be a member.
 func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (map[string]sidecar.Id, *sidecarTeamRefusal) {
 	members := map[string]sidecar.Id{}
 	missing := func() []string {
@@ -181,7 +180,7 @@ func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (m
 		})
 	}
 	after := ""
-	for range sidecarTeamOwnRoleMemberPageCount {
+	for range self.settings.OwnRoleMemberPageCount {
 		page := &sidecarTeamMembersPage{}
 		if _, refusal := self.callMemberRoute(ctx, nil, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
 			return api.teamMembersFor(ctx, after, session)
@@ -201,10 +200,11 @@ func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (m
 			return members, nil
 		}
 		if !page.More || len(page.Members) == 0 {
-			break
+			return nil, sidecarTeamRequestRefusal("the team has no member " + strings.Join(missing(), ", ") + ": invite them first")
 		}
 	}
-	return nil, sidecarTeamRequestRefusal("the team has no member " + strings.Join(missing(), ", ") + ": invite them first")
+	return nil, sidecarTeamRequestRefusal(fmt.Sprintf("the first %d pages of the team's member list, the most a role's change reads, do not hold %s",
+		self.settings.OwnRoleMemberPageCount, strings.Join(missing(), ", ")))
 }
 
 // The change's plan, its people's members looked up where the signing device asks for them.
