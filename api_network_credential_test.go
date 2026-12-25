@@ -35,6 +35,10 @@ const (
 	// the network credential when the API holds one, else none: never the
 	// client token (apiSessionRenewingRoutes)
 	sendsNetworkIfHeld
+	// the captured member's own sign-in, on a route that takes any credential
+	// and answers by who asks: never the client token, and refused without a
+	// sign-in as an admin call is
+	sendsSignIn
 )
 
 const (
@@ -168,7 +172,7 @@ func installTestDeviceByJwt(t *testing.T, api *Api, localState *LocalState, clie
 
 func (self sentCredential) byJwt(networkJwt string, currentJwt string) string {
 	switch self {
-	case sendsNetwork, sendsNetworkIfHeld:
+	case sendsNetwork, sendsNetworkIfHeld, sendsSignIn:
 		return networkJwt
 	case sendsCurrent:
 		return currentJwt
@@ -1004,6 +1008,26 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamCheckout(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamBilling", "GET /network/team-billing", "/network/team-billing", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamBilling(ctx)
+			return err
+		}},
+		{"teamSeatsQuote", "POST /network/team-seats-quote", "/network/team-seats-quote", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSeatsQuote(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSeats", "POST /network/team-seats", "/network/team-seats", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSeats(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamCharges", "GET /network/team-charges", "/network/team-charges", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamCharges(ctx, api.captureTeamMemberSession(), nil)
+			return err
+		}},
+		{"teamChargesChange", "POST /network/team-charges", "/network/team-charges", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamCharges(ctx, api.captureTeamMemberSession(), []byte("{}"))
+			return err
+		}},
 		{"teamNetworkSwitch", "POST /auth/network-switch", "/auth/network-switch", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamNetworkSwitch(ctx, []byte("{}"))
 			return err
@@ -1031,7 +1055,7 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamInviteAccept(ctx, []byte("{}"))
 			return err
 		}},
-		{"teamInviteJoins", "GET /network/member-invite-joins", "/network/member-invite-joins", sendsNetwork, func(ctx context.Context, api *Api) error {
+		{"teamInviteJoins", "GET /network/member-invite-joins", "/network/member-invite-joins", sendsSignIn, func(ctx context.Context, api *Api) error {
 			_, err := api.teamInviteJoins(ctx, credentialTestUserId, api.captureTeamMemberSession())
 			return err
 		}},
@@ -1146,7 +1170,7 @@ func TestEveryApiCallSendsTheCredentialItsRouteNeeds(t *testing.T) {
 			if admin && request.byJwt == clientJwt {
 				t.Fatal("an admin route carried the client token")
 			}
-			if !admin && c.sends != sendsNetworkIfHeld && request.byJwt == networkJwt {
+			if !admin && c.sends != sendsNetworkIfHeld && c.sends != sendsSignIn && request.byJwt == networkJwt {
 				t.Fatal("a client route carried the network credential")
 			}
 			if c.sends == sendsNetworkIfHeld && request.byJwt == clientJwt {
@@ -1176,7 +1200,7 @@ func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 			method, _, _ := strings.Cut(c.route, " ")
 			err := c.call(ctx, api)
 			request, sent := takeRecordedRequest(t, requests)
-			if c.sends == sendsNetwork {
+			if c.sends == sendsNetwork || c.sends == sendsSignIn {
 				if !errors.Is(err, ErrNetworkCredentialRequired) {
 					t.Fatalf("err = %v, want ErrNetworkCredentialRequired", err)
 				}
