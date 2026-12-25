@@ -320,6 +320,44 @@ func TestSidecarTeamGroupSharesTheDraft(t *testing.T) {
 	})
 }
 
+// A save takes what it saved out of the draft, also where its page closed before the
+// save ended, and leaves what the person changed on another page meanwhile.
+func TestSidecarTeamRulesSaveLeavesWhatCameAfter(t *testing.T) {
+	for _, closes := range []bool{false, true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTeamRulesSource()
+			rules := openTestTeamRulesView(t, ownerCtx, source)
+			group := openTestTeamGroupView(t, ownerCtx, source, "group:ops")
+			rules.RemoveRule("rule-db")
+			rules.Review()
+			sidecarViewSettle()
+			hold := make(chan struct{})
+			source.set(func(source *testTeamSource) { source.hold = hold })
+			rules.ConfirmChange(rules.GetSnapshot().Change.Id)
+			sidecarViewSettle()
+			group.AddPerson("ivy@fleet.example")
+			if closes {
+				rules.Close()
+			}
+			sidecarViewSettle()
+			close(hold)
+			sidecarViewSettle()
+			if !slices.Equal(source.saved, []string{"rules"}) {
+				t.Fatalf("saved %q", source.saved)
+			}
+			edits := group.current().draft
+			if edits.empty() || len(edits.edits) != 1 || edits.edits[0].act != sidecarTeamRulesEditPersonAdd {
+				t.Errorf("closed %t: the draft after the save is %+v", closes, group.GetSnapshot().Draft)
+			}
+			if !closes {
+				if snapshot := rules.GetSnapshot(); snapshot.Change.StateId != SidecarTeamRulesStepDone || snapshot.Draft.EditCount != 1 {
+					t.Errorf("the page that saved shows %+v, %+v", snapshot.Change, snapshot.Draft)
+				}
+			}
+		})
+	}
+}
+
 // A policy that can't be saved as it would be says why, and each repair is an edit
 // of the draft that works the change out again. A hard warning waits for its yes.
 func TestSidecarTeamRulesBlockedChange(t *testing.T) {

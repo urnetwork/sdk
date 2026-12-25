@@ -667,16 +667,17 @@ func (self *sidecarTeamRulesChanger[S]) confirm(id int64) {
 	saving := *change
 	saving.step = SidecarTeamRulesStepSaving
 	self.set(&saving)
+	key := self.keyOf(self.view.current())
 	sidecarViewSend(self.view, &self.sends, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, saving.save(ctx, saving.plan.digest)
-	}, func(_ struct{}, err error) {
+		err := saving.save(ctx, saving.plan.digest)
 		if err == nil {
-			// saved, whatever became of the page since
-			self.forget(saving.draft)
-		} else {
-			// a draft that another page changed meanwhile
-			defer self.takeUp()
+			// here, since a page that closed meanwhile hears nothing of it
+			self.drafts.saved(key, saving.draft)
 		}
+		return struct{}{}, err
+	}, func(_ struct{}, err error) {
+		// what is left of the draft, with what another page changed meanwhile
+		defer self.takeUp()
 		if held := self.current(); held == nil || held.id != id {
 			// the person signed out meanwhile
 			return

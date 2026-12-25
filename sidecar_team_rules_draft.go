@@ -539,6 +539,35 @@ func (self *sidecarTeamRulesDraft) sent(rules []*sidecarTeamAccessRule) []*sidec
 	return append(edits, removals...)
 }
 
+// The draft without what saved has, which the policy has now. Where a rule stood below
+// one that saved added, it is the last of its kind.
+func (self *sidecarTeamRulesDraft) without(saved *sidecarTeamRulesDraft) *sidecarTeamRulesDraft {
+	added := map[int64]bool{}
+	for _, edit := range saved.edits {
+		if edit.act == sidecarTeamRulesEditAdd {
+			added[edit.id] = true
+		}
+	}
+	return self.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit {
+		kept := edits[:0]
+		for _, edit := range edits {
+			if slices.Contains(saved.edits, edit) || added[edit.at.addedId] {
+				continue
+			}
+			if edit.after != nil && added[edit.after.addedId] {
+				if edit.act == sidecarTeamRulesEditMove {
+					continue
+				}
+				last := *edit
+				last.after, last.atEnd = nil, true
+				edit = &last
+			}
+			kept = append(kept, edit)
+		}
+		return kept
+	})
+}
+
 // The drafts that a Sidecar holds while the app runs, by member. Safe for
 // concurrent use; the zero value holds none.
 type sidecarTeamRulesDrafts struct {
@@ -581,6 +610,23 @@ func (self *sidecarTeamRulesDrafts) change(change func(drafts map[string]*sideca
 	for _, changed := range self.callbacks().Get() {
 		changed()
 	}
+}
+
+// Takes what a save of draft put into the policy out of the draft under key. What the
+// person changed on another page while it was saved stays.
+func (self *sidecarTeamRulesDrafts) saved(key string, draft *sidecarTeamRulesDraft) {
+	if draft.empty() {
+		return
+	}
+	self.change(func(drafts map[string]*sidecarTeamRulesDraft) {
+		held := drafts[key]
+		if held.empty() {
+			return
+		}
+		if drafts[key] = held.without(draft); drafts[key].empty() {
+			delete(drafts, key)
+		}
+	})
 }
 
 // Keeps draft under key, or forgets the one there where it says nothing.
