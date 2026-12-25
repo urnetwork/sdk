@@ -204,7 +204,7 @@ func TestABrowserGoesOnWithoutALostDevice(t *testing.T) {
 	ctx := context.Background()
 	migration := testServedOffer()
 	source := newSidecarStorageMoveServedSource(nil)
-	if _, err := source.goOnWithout(ctx, migration); err != error(errSidecarViewUnavailable) {
+	if _, err := source.goOnWithout(ctx, migration, nil); err != error(errSidecarViewUnavailable) {
 		t.Error("a browser that isn't set up:", err)
 	}
 
@@ -218,11 +218,11 @@ func TestABrowserGoesOnWithoutALostDevice(t *testing.T) {
 		"no answer":       {broken, nil},
 	} {
 		var withoutId sidecar.Id
-		source.without = func(ctx context.Context, migrationId sidecar.Id) error {
+		source.without = func(ctx context.Context, migrationId sidecar.Id, leave ...sidecar.Id) error {
 			withoutId = migrationId
 			return test.err
 		}
-		result, err := source.goOnWithout(ctx, migration)
+		result, err := source.goOnWithout(ctx, migration, nil)
 		if withoutId != sidecar.Id(migration.MigrationId.id) {
 			t.Errorf("%s: %s", name, withoutId)
 		}

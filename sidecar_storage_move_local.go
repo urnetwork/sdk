@@ -32,6 +32,7 @@ func (self *sidecarStorageLocalBackend) moveOfCore(ctx context.Context, record *
 	migration.Phase = sidecarMigrationPhaseOf(string(record.Stage))
 	migration.KeptByteCount, migration.KeptCount = record.KeptByteCount, record.KeptCount
 	migration.WaitsForCount, migration.trashNames, migration.reconnectNames = int64(view.WaitsForCount), record.TrashNames, record.ReconnectNames
+	migration.depositingNames, migration.readerNames = record.DepositingNames, record.ReaderNames
 	if record.Stage == sidecar.StorageMoveStageCleaning && record.State == sidecar.SidecarMigrationRunning {
 		// everything has moved: what is left to clean here is nobody's concern
 		migration.State, migration.Running = string(sidecar.SidecarMigrationDone), false
@@ -129,9 +130,11 @@ func (self *sidecarStorageLocalBackend) pauseSession(ctx context.Context, migrat
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageLocalBackend) goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	if err := self.local.StorageMoves().GoOnWithout(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed, self.check); err != nil {
-		return nil, sidecarStorageLocalErr(err)
+func (self *sidecarStorageLocalBackend) goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error) {
+	err := self.local.StorageMoves().GoOnWithout(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed, self.check, sidecarStorageLeaveOf(leave)...)
+	if err != nil {
+		err = sidecarStorageLocalErrLeft(err)
+		return nil, err
 	}
 	return self.moveElsewhere(ctx), nil
 }

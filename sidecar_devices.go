@@ -29,7 +29,10 @@ const (
 	SidecarCodeRevokeSince      = "REVOKE_SINCE"
 	SidecarCodeRevokeParksSelf  = "REVOKE_PARKS_SELF"
 	SidecarCodeRevokeStale      = "REVOKE_STALE"
-	SidecarCodeRevokeRefused    = "REVOKE_REFUSED"
+	// the network's storage still moves from the device: go on without it (the storage page), or remove it as lost or
+	// stolen (SidecarRevokeCompromise)
+	SidecarCodeRevokeMoving  = "REVOKE_MOVING"
+	SidecarCodeRevokeRefused = "REVOKE_REFUSED"
 	// §5.4's, as elsewhere: the sidecar is locked or unenrolled.
 	SidecarCodeFailedPrecondition = "FAILED_PRECONDITION"
 	// Nothing was signed: URnetwork or the daemon could not be reached, the Sidecar closed, or the device holds no

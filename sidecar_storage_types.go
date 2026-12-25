@@ -133,6 +133,10 @@ type SidecarMigration struct {
 	trashNames     []string
 	closedName     string
 	reconnectNames []string
+	// the agents among them that can't deliver into this device's folders until then
+	depositingNames []string
+	// who can read this device's folders once they're there, by the network's rules
+	readerNames []string
 }
 
 // One device's part of a move to a plan's hosted storage. Immutable.

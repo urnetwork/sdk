@@ -195,6 +195,7 @@ var sidecarRevokeCodes = []string{
 	SidecarCodeRevokeSince,
 	SidecarCodeRevokeParksSelf,
 	SidecarCodeRevokeStale,
+	SidecarCodeRevokeMoving,
 	SidecarCodeRevokeRefused,
 }
 

@@ -115,8 +115,12 @@ func (self *testMoveSource) useMobileData(ctx context.Context, migration *Sideca
 	return self.act(ctx, "mobile data")
 }
 
-func (self *testMoveSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
-	return self.act(ctx, "go on without "+migration.DriverName)
+func (self *testMoveSource) goOnWithout(ctx context.Context, migration *SidecarMigration, leave []*Id) (*SidecarResult, error) {
+	act := "go on without " + migration.DriverName
+	for _, repoId := range leave {
+		act += " leave " + repoId.String()
+	}
+	return self.act(ctx, act)
 }
 
 func (self *testMoveSource) answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error) {
@@ -545,6 +549,58 @@ func TestSidecarStorageMoveAsksOnTheSecondDevice(t *testing.T) {
 		page.settled()
 		connect.AssertEqual(t, page.source.acts, []string{"approve second"})
 	}, asked)
+}
+
+// The ask that comes once more names who can read the device's folders, and the yes to
+// one that didn't name them is none.
+func TestSidecarStorageMoveAsksAgainForReaders(t *testing.T) {
+	asked := testMigration("running", func(migration *SidecarMigration) {
+		migration.Reason, migration.PartId, migration.InApp = sidecarMigrationUpgrade, sidecarMigrationPartAsk, true
+		migration.reconnectNames, migration.depositingNames = []string{"codex"}, []string{"codex"}
+	})
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		move := page.app.read().Move
+		connect.AssertEqual(t, []any{move.DepositingNames.getAll(), move.ReaderNames.Len()}, []any{[]string{"codex"}, 0})
+		page.source.show(testMigrationLater(asked, func(migration *SidecarMigration) { migration.readerNames = []string{"backup agent"} }))
+		shown := page.settled().Move
+		connect.AssertEqual(t, shown.ReaderNames.getAll(), []string{"backup agent"})
+		page.StartMove(move.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+		page.StartMove(shown.PlanVersion, "")
+		page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"approve second"})
+	}, asked)
+}
+
+// Going on without a device names what can't be kept, and only the yes to those names
+// gives them up.
+func TestSidecarStorageMoveNamesWhatItLeaves(t *testing.T) {
+	lost := testMigration("running", func(migration *SidecarMigration) {
+		migration.Reason, migration.Lost, migration.DriverName = sidecarMigrationUpgrade, true, "laptop"
+	})
+	brokenId, keylessId := NewId(), NewId()
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		move := page.app.read().Move
+		connect.AssertEqual(t, []any{move.StepId, move.Left.Len()}, []any{SidecarStorageMoveStepLost, 0})
+		page.source.set(func() {
+			page.source.result = &SidecarResult{Code: "STORAGE_INCOMPLETE", left: &sidecarStorageLeftRepos{repoIds: []*Id{brokenId}, keylessIds: []*Id{keylessId}}}
+		})
+		page.GoOnWithout(move.PlanVersion)
+		snapshot := page.settled()
+		shown := snapshot.Move
+		connect.AssertEqual(t, []any{snapshot.NoticeId, snapshot.ActId, shown.Left.Len()}, []any{SidecarStorageNoticeNone, "", 2})
+		connect.AssertEqual(t, []any{shown.Left.Get(0).Key, shown.Left.Get(0).Keyless}, []any{brokenId.String(), false})
+		connect.AssertEqual(t, []any{shown.Left.Get(1).Key, shown.Left.Get(1).Keyless}, []any{keylessId.String(), true})
+
+		page.GoOnWithout(move.PlanVersion)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 1)
+		page.source.set(func() { page.source.result = &SidecarResult{Ok: true} })
+		page.GoOnWithout(shown.PlanVersion)
+		page.settled()
+		connect.AssertEqual(t, page.source.acts[1], "go on without laptop leave "+brokenId.String()+" leave "+keylessId.String())
+	}, lost)
 }
 
 // The page names the repo whose changes wait while the move does, and before the yes

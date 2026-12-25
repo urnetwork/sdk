@@ -68,6 +68,12 @@ const (
 	SidecarGoAppAreaModels    = "models"
 	// connections to the network's own devices
 	SidecarGoAppAreaDial = "dial"
+	// a permission for a host of the internet
+	SidecarGoAppAreaInternet = "internet"
+	// a permission for a name of the network that the app listens on
+	SidecarGoAppAreaListen = "listen"
+	// what a file that connects or listens has in its own list
+	SidecarGoAppAreaNet = "net"
 	// one this app does not know, by its name in Area
 	SidecarGoAppAreaOther = "other"
 )

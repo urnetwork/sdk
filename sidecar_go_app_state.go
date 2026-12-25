@@ -101,7 +101,7 @@ func sidecarGoAppAreaOf(area string) (areaId string, name string) {
 	switch area {
 	case SidecarGoAppAreaTls, SidecarGoAppAreaEvs, SidecarGoAppAreaMail, SidecarGoAppAreaCalendars, SidecarGoAppAreaSearch,
 		SidecarGoAppAreaFetch, SidecarGoAppAreaRecord, SidecarGoAppAreaDns, SidecarGoAppAreaAgents, SidecarGoAppAreaEnclaves,
-		SidecarGoAppAreaModels, SidecarGoAppAreaDial:
+		SidecarGoAppAreaModels, SidecarGoAppAreaDial, SidecarGoAppAreaInternet, SidecarGoAppAreaListen, SidecarGoAppAreaNet:
 		return area, ""
 	}
 	return SidecarGoAppAreaOther, sidecarViewLine(area)

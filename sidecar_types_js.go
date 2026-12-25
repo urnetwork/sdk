@@ -88,6 +88,8 @@ type SidecarResult struct {
 
 	// why the person's check did not pass, for the screens' controllers: a SidecarPresenceKey* value, "" for none
 	presenceId string
+	// what can't be kept, beside the refusal to go on without the device of a move
+	left *sidecarStorageLeftRepos
 }
 
 // Answers once, with a result or an error (sdk/api.go's callbacks).

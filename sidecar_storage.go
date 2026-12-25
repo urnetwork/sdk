@@ -120,6 +120,8 @@ const (
 type sidecarStorageRefusal struct {
 	code    string
 	message string
+	// goOnWithout's alone
+	left *sidecarStorageLeftRepos
 }
 
 // The code and message.
@@ -222,7 +224,7 @@ type sidecarStorageBackend interface {
 	// network's storage is outside it.
 	lookForTeam(ctx context.Context) (*SidecarMigration, error)
 	useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
-	goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error)
 	answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error)
 	pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	approveSecond(ctx context.Context, migrationId *Id) (*SidecarMigration, error)

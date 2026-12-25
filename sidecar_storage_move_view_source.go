@@ -121,8 +121,8 @@ func (self *sidecarStorageMoveSource) approveSecond(ctx context.Context, migrati
 }
 
 // See sidecarStorageMoveViewSource.
-func (self *sidecarStorageMoveSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+func (self *sidecarStorageMoveSource) goOnWithout(ctx context.Context, migration *SidecarMigration, leave []*Id) (*SidecarResult, error) {
 	return self.act(ctx, func(storage *SidecarStorage, callback SidecarResultCallback) {
-		storage.Migrations().goOnWithout(migration.MigrationId, callback)
+		storage.Migrations().goOnWithout(migration.MigrationId, leave, callback)
 	})
 }

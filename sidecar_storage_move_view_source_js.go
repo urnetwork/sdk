@@ -38,8 +38,8 @@ func newSidecarStorageMovePageSource(owner *Sidecar) *sidecarStorageMoveServedSo
 		status := core.StorageStatus()
 		return status.Mode == string(sidecar.StorageModeIsland) && status.HolderThis
 	}
-	source.without = func(ctx context.Context, migrationId sidecar.Id) error {
-		return sidecarStorageMovePresenceError(moves.GoOnWithout(ctx, migrationId, sidecar.SidecarActConfirmed, owner.PagePresenceCheck(ctx)))
+	source.without = func(ctx context.Context, migrationId sidecar.Id, leave ...sidecar.Id) error {
+		return sidecarStorageMovePresenceError(moves.GoOnWithout(ctx, migrationId, sidecar.SidecarActConfirmed, owner.PagePresenceCheck(ctx), leave...))
 	}
 	return source
 }

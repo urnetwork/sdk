@@ -201,7 +201,7 @@ func (self *testStorageBackend) useMobileData(ctx context.Context, migrationId *
 	return self.migrateAct("mobile data", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }
 
-func (self *testStorageBackend) goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+func (self *testStorageBackend) goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error) {
 	return self.migrateAct("go on without", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }
 

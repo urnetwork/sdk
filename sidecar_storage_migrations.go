@@ -147,9 +147,10 @@ func (self *SidecarMigrations) useMobileData(migrationId *Id, callback SidecarRe
 }
 
 // Goes on without the device that did the moving, which leaves the network.
-func (self *SidecarMigrations) goOnWithout(migrationId *Id, callback SidecarResultCallback) {
+// leave names what can't be kept, as the refusal before it did.
+func (self *SidecarMigrations) goOnWithout(migrationId *Id, leave []*Id, callback SidecarResultCallback) {
 	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
-		return self.storage.backend.goOnWithout(ctx, migrationId)
+		return self.storage.backend.goOnWithout(ctx, migrationId, leave)
 	})
 }
 
@@ -406,6 +407,8 @@ type sidecarControlStorageMigration struct {
 	ClosedName        string                    `json:"closed_name,omitempty"`
 	TrashNames        []string                  `json:"trash_names,omitempty"`
 	ReconnectNames    []string                  `json:"reconnect_names,omitempty"`
+	DepositingNames   []string                  `json:"depositing_names,omitempty"`
+	ReaderNames       []string                  `json:"reader_names,omitempty"`
 	Plan              string                    `json:"plan,omitempty"`
 	Stage             string                    `json:"stage,omitempty"`
 	KeptByteCount     int64                     `json:"kept_byte_count,omitempty"`
@@ -443,6 +446,20 @@ type sidecarControlStorageMigrationsReply struct {
 type sidecarControlStorageMigrateReply struct {
 	Migration *sidecarControlStorageMigration `json:"migration,omitempty"`
 	Refusal   *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
+	// beside storage.go_on_without's refusal: what can't be kept
+	Left []*sidecarControlStorageLeft `json:"left,omitempty"`
+}
+
+type sidecarControlStorageLeft struct {
+	RepoId  *Id  `json:"repo_id"`
+	Keyless bool `json:"keyless,omitempty"`
+}
+
+// storage.go_on_without's params.
+type sidecarControlStorageGoOnWithoutParams struct {
+	Network   string `json:"network,omitempty"`
+	Migration string `json:"migration"`
+	Leave     []*Id  `json:"leave,omitempty"`
 }
 
 // storage.migrate's params.
@@ -556,6 +573,7 @@ func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigratio
 	migration.closedName = self.ClosedName
 	migration.KeptByteCount, migration.KeptCount = self.KeptByteCount, self.KeptCount
 	migration.WaitsForCount, migration.trashNames, migration.reconnectNames = self.WaitsForCount, self.TrashNames, self.ReconnectNames
+	migration.depositingNames, migration.readerNames = self.DepositingNames, self.ReaderNames
 	migration.IncludedByteCount, migration.MonthNanoUsd, migration.NeedNanoUsd = self.IncludedByteCount, self.MonthNanoUsd, self.NeedNanoUsd
 	migration.RepoCount, migration.MovedRepoCount = self.RepoCount, self.FinishedRepoCount
 	migration.HeardMillis, migration.Lost, migration.LostChanges = self.HeardAtMs, self.Lost, self.LostChanges
@@ -598,11 +616,25 @@ func (self *sidecarStorageRemoteBackend) useMobileData(ctx context.Context, migr
 }
 
 // See sidecarStorageBackend. The answer has no migration where our servers list none any more.
-func (self *sidecarStorageRemoteBackend) goOnWithout(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	params := &sidecarControlStorageMigrationParams{Network: self.network(), Migration: migrationId.String()}
+func (self *sidecarStorageRemoteBackend) goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error) {
+	params := &sidecarControlStorageGoOnWithoutParams{Network: self.network(), Migration: migrationId.String(), Leave: leave}
 	reply := &sidecarControlStorageMigrateReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodStorageGoOnWithout, params, true, reply); err != nil {
 		return nil, err
+	}
+	if reply.Refusal != nil && 0 < len(reply.Left) {
+		left := &sidecarStorageLeftRepos{}
+		for _, repo := range reply.Left {
+			switch {
+			case repo == nil || repo.RepoId == nil:
+				return nil, reply.Refusal.refusal()
+			case repo.Keyless:
+				left.keylessIds = append(left.keylessIds, repo.RepoId)
+			default:
+				left.repoIds = append(left.repoIds, repo.RepoId)
+			}
+		}
+		return nil, &sidecarStorageRefusal{code: reply.Refusal.Code, message: reply.Refusal.Message, left: left}
 	}
 	if err := reply.Refusal.refusal(); err != nil {
 		return nil, err

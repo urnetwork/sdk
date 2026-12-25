@@ -101,7 +101,7 @@ type sidecarStorageMoveServedSource struct {
 	holds func() bool
 	// goes on without the device of a move; nil in a browser that is no device of the
 	// network, which removes nobody
-	without  func(ctx context.Context, migrationId sidecar.Id) error
+	without  func(ctx context.Context, migrationId sidecar.Id, leave ...sidecar.Id) error
 	settings *sidecarStorageMoveServedSettings
 
 	stateLock sync.Mutex
@@ -225,13 +225,22 @@ func (self *sidecarStorageMoveServedSource) look(ctx context.Context) (*SidecarM
 	return offer, nil
 }
 
-func (self *sidecarStorageMoveServedSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+// What the person goes on without too, as the core takes it.
+func sidecarStorageLeaveOf(leave []*Id) []sidecar.Id {
+	repoIds := []sidecar.Id{}
+	for _, repoId := range leave {
+		repoIds = append(repoIds, sidecar.Id(repoId.id))
+	}
+	return repoIds
+}
+
+func (self *sidecarStorageMoveServedSource) goOnWithout(ctx context.Context, migration *SidecarMigration, leave []*Id) (*SidecarResult, error) {
 	if self.without == nil {
 		return nil, errSidecarViewUnavailable
 	}
-	err := self.without(ctx, sidecar.Id(migration.MigrationId.id))
+	err := self.without(ctx, sidecar.Id(migration.MigrationId.id), sidecarStorageLeaveOf(leave)...)
 	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
-		return &SidecarResult{Code: refusal.Code, Message: refusal.Message}, nil
+		return &SidecarResult{Code: refusal.Code, Message: refusal.Message, left: sidecarStorageLeftOf(err)}, nil
 	}
 	if err != nil {
 		return nil, err

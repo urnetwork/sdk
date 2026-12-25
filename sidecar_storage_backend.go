@@ -164,6 +164,16 @@ func sidecarStorageLocalErr(err error) error {
 	return err
 }
 
+// The same, with what a move can't keep beside the refusal to go on without its device.
+func sidecarStorageLocalErrLeft(err error) error {
+	left := sidecarStorageLeftOf(err)
+	err = sidecarStorageLocalErr(err)
+	if refusal := (*sidecarStorageRefusal)(nil); left != nil && errors.As(err, &refusal) {
+		refusal.left = left
+	}
+	return err
+}
+
 // Runs act as local work, or answers errSidecarStorageClosed once the Sidecar closed.
 func (self *sidecarStorageLocalBackend) work(act func() error) error {
 	if self.beginWork != nil {

@@ -354,6 +354,14 @@ type SidecarStorageMove struct {
 	// let in, which the person connects again afterwards
 	TrashNames     *StringList `json:"trash_names"`
 	ReconnectNames *StringList `json:"reconnect_names"`
+	// those of ReconnectNames that can't deliver into this device's folders until then
+	DepositingNames *StringList `json:"depositing_names"`
+	// step ask, which can come once more after a yes: who can read this device's folders
+	// once they're there, by the network's rules
+	ReaderNames *StringList `json:"reader_names"`
+	// step lost, after a GoOnWithout that was refused for them: what the device brought
+	// that can't be kept. The next GoOnWithout goes on without these too. Empty for none
+	Left *SidecarStorageMoveLeftRowList `json:"left"`
 	// step moving: a SidecarStorageMovePhase* value
 	PhaseId string `json:"phase_id"`
 	// what stays on the device because it couldn't be read or compared, 0 for nothing
@@ -376,6 +384,26 @@ type SidecarStorageMove struct {
 	NeedNanoUsd int64 `json:"need_nano_usd"`
 	// lost: changes to the network could be missing too, and not files alone
 	LostChanges bool `json:"lost_changes"`
+}
+
+// A repo that can't be kept without the device that brought it. Immutable.
+type SidecarStorageMoveLeftRow struct {
+	// its id
+	Key string `json:"key"`
+	// "" where this device doesn't know it
+	Name string `json:"name"`
+	// only that device can read it. Else its copy isn't whole, or it's someone else's own
+	Keyless bool `json:"keyless"`
+}
+
+type SidecarStorageMoveLeftRowList struct {
+	exportedList[*SidecarStorageMoveLeftRow]
+}
+
+func NewSidecarStorageMoveLeftRowList() *SidecarStorageMoveLeftRowList {
+	return &SidecarStorageMoveLeftRowList{
+		exportedList: *newExportedList[*SidecarStorageMoveLeftRow](),
+	}
 }
 
 // A repo that meets one of the destination's, for the person to choose.
@@ -506,7 +534,7 @@ type sidecarStorageMoveViewSource interface {
 	// nothing records, or nil when nothing of the storage is outside it
 	look(ctx context.Context) (*SidecarMigration, error)
 	useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
-	goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
+	goOnWithout(ctx context.Context, migration *SidecarMigration, leave []*Id) (*SidecarResult, error)
 	answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error)
 	pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
@@ -825,6 +853,13 @@ func (self *sidecarMoveReading) setTeam() {
 	for _, name := range migration.reconnectNames {
 		move.ReconnectNames.Add(sidecarShownName(name))
 	}
+	move.DepositingNames, move.ReaderNames = NewStringList(), NewStringList()
+	for _, name := range migration.depositingNames {
+		move.DepositingNames.Add(sidecarShownName(name))
+	}
+	for _, name := range migration.readerNames {
+		move.ReaderNames.Add(sidecarShownName(name))
+	}
 	move.PhaseId = migration.Phase
 	move.KeptByteCount, move.KeptCount = migration.KeptByteCount, migration.KeptCount
 	move.KeepOpen = migration.InApp && migration.Driver && !migration.HeldElsewhere
@@ -943,6 +978,14 @@ func (self *sidecarMoveReading) setPlan() {
 		for _, name := range self.move.ReconnectNames.getAll() {
 			add(name)
 		}
+		add("depositing")
+		for _, name := range self.move.DepositingNames.getAll() {
+			add(name)
+		}
+		add("readers")
+		for _, name := range self.move.ReaderNames.getAll() {
+			add(name)
+		}
 	}
 	if self.move.StepId == SidecarStorageMoveStepOffer || self.move.StepId == SidecarStorageMoveStepLost {
 		// what the person reads there has its sizes, its price and its times in it
@@ -1011,6 +1054,9 @@ type sidecarStorageMoveViewState struct {
 	places      []*SidecarStorageMovePlace
 	plan        [sha256.Size]byte
 	planVersion int64
+	// what the move of leftKey can't keep without its device, nil for nothing known
+	left    *sidecarStorageLeftRepos
+	leftKey string
 
 	clash        sidecarMoveClash
 	clashVersion int64
@@ -1274,6 +1320,14 @@ func (self *sidecarStorageMoveViewState) show(now *sidecarMoveReading) {
 	self.clash = now.clash
 }
 
+// What the move of key can't keep without its device, nil for nothing known.
+func (self *sidecarStorageMoveViewState) leftOf(key string) *sidecarStorageLeftRepos {
+	if self.left == nil || self.leftKey != key {
+		return nil
+	}
+	return self.left
+}
+
 // Whether other asks the same of the person.
 func (self *sidecarMoveClash) asksAs(other *sidecarMoveClash) bool {
 	return self.shown == other.shown && slices.Equal(self.choiceIds, other.choiceIds)
@@ -1431,7 +1485,9 @@ func (self *SidecarStorageMoveViewController) UseMobileData(key string) {
 }
 
 // Goes on without the device that did the moving, as the person read it at
-// planVersion. That device leaves the network, and what was on it alone is gone.
+// planVersion. That device leaves the network, and what was on it alone is gone. Where
+// not all that it brought can be kept, this is refused with Left, and the same call with
+// the new version gives that up too.
 func (self *SidecarStorageMoveViewController) GoOnWithout(planVersion int64) {
 	self.do(func() {
 		now := self.moveNow()
@@ -1443,8 +1499,20 @@ func (self *SidecarStorageMoveViewController) GoOnWithout(planVersion int64) {
 			self.take()
 			return
 		}
+		left := self.current().leftOf(now.move.Key)
 		self.act(SidecarStorageMoveActGoOnWithout, func(ctx context.Context) (*SidecarResult, error) {
-			return self.source.goOnWithout(ctx, now.migration)
+			result, err := self.source.goOnWithout(ctx, now.migration, left.all())
+			if err != nil || result == nil || result.left == nil {
+				return result, err
+			}
+			self.do(func() {
+				self.change(func(state *sidecarStorageMoveViewState) {
+					state.left, state.leftKey = result.left, now.move.Key
+					state.planVersion += 1
+				})
+			})
+			// Left says it, and no notice beside it
+			return &SidecarResult{Ok: true}, nil
 		})
 	})
 }
@@ -1539,6 +1607,17 @@ func (self *SidecarStorageMoveViewController) GetSnapshotSince(version int64) *S
 		move.Places.addAll(state.places...)
 		move.Devices = NewSidecarStorageMoveDeviceRowList()
 		move.Devices.addAll(state.devices...)
+		move.Left = NewSidecarStorageMoveLeftRowList()
+		if left := state.leftOf(move.Key); left != nil && move.StepId == SidecarStorageMoveStepLost {
+			names := map[string]string{}
+			for _, row := range state.window.rows {
+				names[row.Key] = row.Name
+			}
+			for i, repoId := range left.all() {
+				key := repoId.String()
+				move.Left.Add(&SidecarStorageMoveLeftRow{Key: key, Name: names[key], Keyless: len(left.repoIds) <= i})
+			}
+		}
 		snapshot.Move = &move
 	}
 	if len(state.clash.choiceIds) != 0 {
