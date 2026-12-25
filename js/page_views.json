@@ -23,7 +23,7 @@
       "stopTurn"
     ],
     "left_out": {
-      "stopAskingAway": "only a run of this browser's own agents can be told so",
+      "stopAskingAway": "a request's own card says it (agentApprovals): this thread shows none",
       "abort": "stopTurn says in the snapshot what became of it",
       "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
@@ -87,7 +87,12 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself"
+      "closeChange": "a browser tells the network nothing of itself",
+      "makeEnclave": "an enclave is made on a device that can check its chip",
+      "cancelEnclave": "an enclave is made on a device that can check its chip",
+      "stopEnclave": "an enclave is stopped on a device of the person's",
+      "confirmStopEnclave": "an enclave is stopped on a device of the person's",
+      "cancelStopEnclave": "an enclave is stopped on a device of the person's"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
@@ -439,7 +444,8 @@
       "search",
       "setBurnedOpen",
       "setNewInboxSettings",
-      "setProfileName"
+      "setProfileName",
+      "turnOnMailRules"
     ],
     "left_out": {
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
@@ -517,11 +523,14 @@
     "unversioned": [
       "burn",
       "closeAddressRotation",
+      "closeEnd",
       "dismissTask",
       "hideUses",
       "loadMoreLogins",
       "openAddressRotation",
+      "putBack",
       "refresh",
+      "reviewEnd",
       "rotateAddress",
       "searchLogins",
       "setPaused",
@@ -691,7 +700,7 @@
     "lists": {"domain_list": "domains", "page.record_list": "page.records"}
   },
   "mailTools": {
-    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
   "mailCleanup": {
@@ -709,7 +718,11 @@
     ]
   },
   "mailBlocked": {
-    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+    "unversioned": ["keep", "loadMore", "refresh", "search", "setFilter", "show", "unblock"]
+  },
+  "mailRules": {
+    "unversioned": ["cancelPreview", "clearError", "leave", "loadMore", "preview", "refresh", "turnOff"],
+    "lists": {"preview.list": "preview.rows"}
   },
   "mailIndexer": {
     "unversioned": [
@@ -780,6 +793,11 @@
       "sendAnyway": "a result is sent from the computer that found it"
     }
   },
+  "modelTiers": {
+    "unversioned": [
+      "refresh", "setTier", "openCompany", "closeCompany", "clearError"
+    ]
+  },
   "modelSettings": {
     "unversioned": [
       "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
@@ -790,11 +808,56 @@
       "allow.list": "allow.rows"
     }
   },
+  "teamRoles": {
+    "unversioned": [
+      "closeChange", "closeRole", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "loadOlderHolders", "namePerson", "openRole",
+      "refresh", "removeCheck", "review", "setChangeUnderstood", "setHolderQuery", "setQuery"
+    ],
+    "lists": {"holders": "holder_rows"}
+  },
+  "teamGroup": {
+    "unversioned": [
+      "addPerson", "closeChange", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "refresh", "removeCheck", "removePerson", "review",
+      "setChangeUnderstood", "setChoices", "setQuery", "undoPerson"
+    ]
+  },
+  "teamRoleEdit": {
+    "unversioned": [
+      "cancelRightsChange", "cancelTurnOn", "closeChange", "confirmChange", "confirmRightsChange", "confirmTurnOn", "discardDraft", "dropDeparted",
+      "leaveRole", "newRole", "openRightsChange", "openRole", "openTurnOn", "refresh", "removeCheck", "removeRole", "restoreRole", "review",
+      "setChangeUnderstood", "setForDevices", "setForPeople", "setName", "setRangeSize", "setRight", "setRightHolder"
+    ]
+  },
+  "teamRules": {
+    "unversioned": [
+      "addRule", "addRulePart", "cancelSign", "check", "closeChange", "closeRule", "confirmChange", "confirmSign", "discardDraft", "dropDeparted",
+      "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openOwnSessions", "openSign",
+      "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
+      "setPort", "setProtocol", "setQuery", "setRole", "setRuleApproverCount", "setRuleChoices", "setRuleExpires", "setRuleMaxDuration", "setRuleName",
+      "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
+    ]
+  },
+  "teamPeople": {
+    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh"],
+    "left_out": {
+      "cancelRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "confirmRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "loadNewer": "the page lists the people by its own sign-in",
+      "loadOlder": "the page lists the people by its own sign-in",
+      "openPerson": "the page says whom it opens, by the address that its own sign-in reads (openNamedPerson)",
+      "openRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "setAtNewest": "the page lists the people by its own sign-in",
+      "setQuery": "the page lists the people by its own sign-in"
+    }
+  },
+  "teamDeletion": {
+    "unversioned": ["cancel", "confirm", "open", "setName"]
+  },
   "goApps": {
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
   },
   "fileEditor": {
-    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine"],
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine", "type"],
     "left_out": {
       "edit": "the page gives each change as a range",
       "exportTo": "a page writes to no folder",

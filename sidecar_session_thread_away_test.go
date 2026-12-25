@@ -163,7 +163,8 @@ func TestSidecarThreadStopAskingOutlivesTheScreen(t *testing.T) {
 	})
 }
 
-// A session on another device is followed by a link, which can't take the person's word yet.
+// A thread that follows a session on another device shows no request, so it offers nothing: on ur.io the request's own card does
+// (sidecar_agent_approvals_away.go).
 func TestSidecarThreadOfALinkOffersNoStopAsking(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		thread := newSidecarTestThread(t)

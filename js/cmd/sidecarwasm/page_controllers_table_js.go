@@ -81,6 +81,8 @@ func (self pageControllerListener) MailReceivingChanged() { self() }
 
 func (self pageControllerListener) MailRecordsChanged() { self() }
 
+func (self pageControllerListener) MailRulesChanged() { self() }
+
 func (self pageControllerListener) MailSearchChanged() { self() }
 
 func (self pageControllerListener) MailToolsChanged() { self() }
@@ -94,6 +96,8 @@ func (self pageControllerListener) ModelPickerViewChanged() { self() }
 func (self pageControllerListener) ModelProvidersViewChanged() { self() }
 
 func (self pageControllerListener) ModelSettingsViewChanged() { self() }
+
+func (self pageControllerListener) ModelTiersViewChanged() { self() }
 
 func (self pageControllerListener) ModelTuningChanged() { self() }
 
@@ -151,6 +155,18 @@ func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
 
+func (self pageControllerListener) TeamDeletionChanged() { self() }
+
+func (self pageControllerListener) TeamGroupChanged() { self() }
+
+func (self pageControllerListener) TeamPeopleChanged() { self() }
+
+func (self pageControllerListener) TeamRoleEditChanged() { self() }
+
+func (self pageControllerListener) TeamRolesChanged() { self() }
+
+func (self pageControllerListener) TeamRulesChanged() { self() }
+
 func (self pageControllerListener) TemplateResultsChanged() { self() }
 
 func (self pageControllerListener) TemplatesChanged() { self() }
@@ -201,8 +217,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"agentApprovals": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"retry":    nil,
-			"setAgent": {{"agent_id", pageControllerArgText}},
+			"retry":          nil,
+			"setAgent":       {{"agent_id", pageControllerArgText}},
+			"stopAskingAway": {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
@@ -220,6 +237,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Retry()
 					case "setAgent":
 						controller.SetAgent(args.text("agent_id"))
+					case "stopAskingAway":
+						controller.StopAskingAway(args.text("key"), args.integer("version"))
 					}
 					return nil, nil
 				},
@@ -857,6 +876,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setBurnedOpen":        {{"open", pageControllerArgBool}},
 			"setNewInboxSettings":  {{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}},
 			"setProfileName":       {{"name", pageControllerArgText}},
+			"turnOnMailRules":      nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBurnerHomeViewController(nil)
@@ -904,6 +924,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetNewInboxSettings(args.text("display_name"), args.bool("in_all_inboxes"))
 					case "setProfileName":
 						controller.SetProfileName(args.text("name"))
+					case "turnOnMailRules":
+						controller.TurnOnMailRules()
 					}
 					return nil, nil
 				},
@@ -1047,6 +1069,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"search":     {{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}},
 			"show":       {{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}},
 			"showLine":   {{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}},
+			"type":       {{"words", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenFileEditorViewController(nil)
@@ -1084,6 +1107,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Show(args.text("words"), args.text("agent"), args.bool("exact"))
 					case "showLine":
 						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
+					case "type":
+						controller.Type(args.text("words"))
 					}
 					return nil, nil
 				},
@@ -1526,10 +1551,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailBlocked": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"keep":      {{"key", pageControllerArgText}, {"keep", pageControllerArgBool}},
 			"loadMore":  nil,
 			"refresh":   nil,
 			"search":    {{"query", pageControllerArgText}},
 			"setFilter": {{"filter", pageControllerArgText}},
+			"show":      {{"filter", pageControllerArgText}},
 			"unblock":   {{"key", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1544,6 +1571,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "keep":
+						controller.Keep(args.text("key"), args.bool("keep"))
 					case "loadMore":
 						controller.LoadMore()
 					case "refresh":
@@ -1552,6 +1581,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Search(args.text("query"))
 					case "setFilter":
 						controller.SetFilter(args.text("filter"))
+					case "show":
+						controller.Show(args.text("filter"))
 					case "unblock":
 						controller.Unblock(args.text("key"))
 					}
@@ -1565,11 +1596,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"burn":                 {{"label", pageControllerArgText}},
 			"closeAddressRotation": nil,
+			"closeEnd":             nil,
 			"dismissTask":          nil,
+			"endLogin":             {{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 			"hideUses":             nil,
 			"loadMoreLogins":       nil,
 			"openAddressRotation":  nil,
+			"putBack":              {{"entry_id", pageControllerArgText}},
 			"refresh":              nil,
+			"reviewEnd":            {{"entry_id", pageControllerArgText}},
 			"rotateAddress":        {{"label", pageControllerArgText}},
 			"searchLogins":         {{"query", pageControllerArgText}},
 			"setPaused":            {{"paused", pageControllerArgBool}},
@@ -1594,16 +1629,24 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Burn(args.text("label"))
 					case "closeAddressRotation":
 						controller.CloseAddressRotation()
+					case "closeEnd":
+						controller.CloseEnd()
 					case "dismissTask":
 						controller.DismissTask()
+					case "endLogin":
+						controller.EndLogin(args.text("entry_id"), args.integer("version"))
 					case "hideUses":
 						controller.HideUses()
 					case "loadMoreLogins":
 						controller.LoadMoreLogins()
 					case "openAddressRotation":
 						controller.OpenAddressRotation()
+					case "putBack":
+						controller.PutBack(args.text("entry_id"))
 					case "refresh":
 						controller.Refresh()
+					case "reviewEnd":
+						controller.ReviewEnd(args.text("entry_id"))
 					case "rotateAddress":
 						controller.RotateAddress(args.text("label"))
 					case "searchLogins":
@@ -2171,6 +2214,52 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"mailRules": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelPreview": nil,
+			"clearError":    nil,
+			"leave":         {{"key", pageControllerArgText}, {"leave", pageControllerArgBool}},
+			"loadMore":      nil,
+			"preview":       {{"rule_id", pageControllerArgText}},
+			"refresh":       nil,
+			"turnOff":       {{"rule_id", pageControllerArgText}},
+			"turnOn":        {{"rule_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailRulesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelPreview":
+						controller.CancelPreview()
+					case "clearError":
+						controller.ClearError()
+					case "leave":
+						controller.Leave(args.text("key"), args.bool("leave"))
+					case "loadMore":
+						controller.LoadMore()
+					case "preview":
+						controller.Preview(args.text("rule_id"))
+					case "refresh":
+						controller.Refresh()
+					case "turnOff":
+						controller.TurnOff(args.text("rule_id"))
+					case "turnOn":
+						controller.TurnOn(args.text("rule_id"), args.integer("version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"mailSearch": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -2224,6 +2313,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		params: nil,
 		actions: map[string]pageControllerParams{
 			"countCleanup": nil,
+			"countRules":   nil,
 			"loadMore":     nil,
 			"refresh":      nil,
 			"search":       {{"query", pageControllerArgText}},
@@ -2243,6 +2333,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "countCleanup":
 						controller.CountCleanup()
+					case "countRules":
+						controller.CountRules()
 					case "loadMore":
 						controller.LoadMore()
 					case "refresh":
@@ -2543,6 +2635,48 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetResidencyRule(args.text("rule"))
 					case "setTeeOnly":
 						controller.SetTeeOnly(args.bool("tee_only"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"modelTiers": {
+		params: pageControllerParams{{"locale", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":       {{"text_version", pageControllerArgInteger}},
+			"clearError":   nil,
+			"closeCompany": nil,
+			"openCompany":  {{"key", pageControllerArgText}},
+			"refresh":      nil,
+			"setTier":      {{"tier_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelTiersViewController(nil, args.text("locale"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("text_version"))
+					case "clearError":
+						controller.ClearError()
+					case "closeCompany":
+						controller.CloseCompany()
+					case "openCompany":
+						controller.OpenCompany(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setTier":
+						controller.SetTier(args.text("tier_id"), args.bool("on"))
 					}
 					return nil, nil
 				},
@@ -4367,6 +4501,464 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.ShowNewest()
 					case "showUnread":
 						controller.ShowUnread()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamDeletion": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancel":  {{"id", pageControllerArgInteger}},
+			"confirm": {{"id", pageControllerArgInteger}},
+			"open":    {{"network_name", pageControllerArgText}},
+			"setName": {{"id", pageControllerArgInteger}, {"name", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamDeletionViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancel":
+						controller.Cancel(args.integer("id"))
+					case "confirm":
+						controller.Confirm(args.integer("id"))
+					case "open":
+						controller.Open(args.text("network_name"))
+					case "setName":
+						controller.SetName(args.integer("id"), args.text("name"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamGroup": {
+		params: pageControllerParams{{"role_key", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"addPerson":           {{"email", pageControllerArgText}},
+			"closeChange":         {{"id", pageControllerArgInteger}},
+			"confirmChange":       {{"id", pageControllerArgInteger}},
+			"discardDraft":        nil,
+			"dropDeparted":        {{"id", pageControllerArgInteger}},
+			"loadOlder":           nil,
+			"refresh":             nil,
+			"removeCheck":         {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"removePerson":        {{"key", pageControllerArgText}},
+			"review":              nil,
+			"setChangeUnderstood": {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
+			"setChoices":          {{"query", pageControllerArgText}},
+			"setQuery":            {{"query", pageControllerArgText}},
+			"undoPerson":          {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamGroupViewController(nil, args.text("role_key"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addPerson":
+						controller.AddPerson(args.text("email"))
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
+					case "discardDraft":
+						controller.DiscardDraft()
+					case "dropDeparted":
+						controller.DropDeparted(args.integer("id"))
+					case "loadOlder":
+						controller.LoadOlder()
+					case "refresh":
+						controller.Refresh()
+					case "removeCheck":
+						controller.RemoveCheck(args.integer("id"), args.text("key"))
+					case "removePerson":
+						controller.RemovePerson(args.text("key"))
+					case "review":
+						controller.Review()
+					case "setChangeUnderstood":
+						controller.SetChangeUnderstood(args.integer("id"), args.bool("understood"))
+					case "setChoices":
+						controller.SetChoices(args.text("query"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "undoPerson":
+						controller.UndoPerson(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamPeople": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelRoleChange":  {{"id", pageControllerArgInteger}},
+			"chooseRole":        {{"id", pageControllerArgInteger}, {"role_id", pageControllerArgText}},
+			"closePerson":       nil,
+			"confirmRoleChange": {{"id", pageControllerArgInteger}},
+			"openNamedPerson":   {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
+			"openRoleChange":    {{"member_id", pageControllerArgText}},
+			"refresh":           nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamPeopleViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelRoleChange":
+						controller.CancelRoleChange(args.integer("id"))
+					case "chooseRole":
+						controller.ChooseRole(args.integer("id"), args.text("role_id"))
+					case "closePerson":
+						controller.ClosePerson()
+					case "confirmRoleChange":
+						controller.ConfirmRoleChange(args.integer("id"))
+					case "openNamedPerson":
+						controller.OpenNamedPerson(args.text("member_id"), args.text("email"))
+					case "openRoleChange":
+						controller.OpenRoleChange(args.text("member_id"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamRoleEdit": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelRightsChange":  {{"id", pageControllerArgInteger}},
+			"cancelTurnOn":        {{"id", pageControllerArgInteger}},
+			"closeChange":         {{"id", pageControllerArgInteger}},
+			"confirmChange":       {{"id", pageControllerArgInteger}},
+			"confirmRightsChange": {{"id", pageControllerArgInteger}},
+			"confirmTurnOn":       {{"id", pageControllerArgInteger}},
+			"discardDraft":        nil,
+			"dropDeparted":        {{"id", pageControllerArgInteger}},
+			"leaveRole":           nil,
+			"newRole":             nil,
+			"openRightsChange":    nil,
+			"openRole":            {{"key", pageControllerArgText}},
+			"openTurnOn":          nil,
+			"refresh":             nil,
+			"removeCheck":         {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"removeRole":          nil,
+			"restoreRole":         nil,
+			"review":              nil,
+			"setChangeUnderstood": {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
+			"setForDevices":       {{"on", pageControllerArgBool}},
+			"setForPeople":        {{"on", pageControllerArgBool}},
+			"setName":             {{"name", pageControllerArgText}},
+			"setRangeSize":        {{"size", pageControllerArgInteger}},
+			"setRight":            {{"right_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setRightHolder":      {{"member_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamRoleEditViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelRightsChange":
+						controller.CancelRightsChange(args.integer("id"))
+					case "cancelTurnOn":
+						controller.CancelTurnOn(args.integer("id"))
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
+					case "confirmRightsChange":
+						controller.ConfirmRightsChange(args.integer("id"))
+					case "confirmTurnOn":
+						controller.ConfirmTurnOn(args.integer("id"))
+					case "discardDraft":
+						controller.DiscardDraft()
+					case "dropDeparted":
+						controller.DropDeparted(args.integer("id"))
+					case "leaveRole":
+						controller.LeaveRole()
+					case "newRole":
+						controller.NewRole()
+					case "openRightsChange":
+						controller.OpenRightsChange()
+					case "openRole":
+						controller.OpenRole(args.text("key"))
+					case "openTurnOn":
+						controller.OpenTurnOn()
+					case "refresh":
+						controller.Refresh()
+					case "removeCheck":
+						controller.RemoveCheck(args.integer("id"), args.text("key"))
+					case "removeRole":
+						controller.RemoveRole()
+					case "restoreRole":
+						controller.RestoreRole()
+					case "review":
+						controller.Review()
+					case "setChangeUnderstood":
+						controller.SetChangeUnderstood(args.integer("id"), args.bool("understood"))
+					case "setForDevices":
+						controller.SetForDevices(args.bool("on"))
+					case "setForPeople":
+						controller.SetForPeople(args.bool("on"))
+					case "setName":
+						controller.SetName(args.text("name"))
+					case "setRangeSize":
+						controller.SetRangeSize(args.integer("size"))
+					case "setRight":
+						controller.SetRight(args.text("right_id"), args.bool("on"))
+					case "setRightHolder":
+						controller.SetRightHolder(args.text("member_id"), args.bool("on"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamRoles": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"closeChange":         {{"id", pageControllerArgInteger}},
+			"closeRole":           nil,
+			"confirmChange":       {{"id", pageControllerArgInteger}},
+			"discardDraft":        nil,
+			"dropDeparted":        {{"id", pageControllerArgInteger}},
+			"loadOlder":           nil,
+			"loadOlderHolders":    nil,
+			"namePerson":          {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
+			"openRole":            {{"key", pageControllerArgText}},
+			"refresh":             nil,
+			"removeCheck":         {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"review":              nil,
+			"setChangeUnderstood": {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
+			"setHolderQuery":      {{"query", pageControllerArgText}},
+			"setQuery":            {{"query", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamRolesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
+					case "closeRole":
+						controller.CloseRole()
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
+					case "discardDraft":
+						controller.DiscardDraft()
+					case "dropDeparted":
+						controller.DropDeparted(args.integer("id"))
+					case "loadOlder":
+						controller.LoadOlder()
+					case "loadOlderHolders":
+						controller.LoadOlderHolders()
+					case "namePerson":
+						controller.NamePerson(args.text("member_id"), args.text("email"))
+					case "openRole":
+						controller.OpenRole(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "removeCheck":
+						controller.RemoveCheck(args.integer("id"), args.text("key"))
+					case "review":
+						controller.Review()
+					case "setChangeUnderstood":
+						controller.SetChangeUnderstood(args.integer("id"), args.bool("understood"))
+					case "setHolderQuery":
+						controller.SetHolderQuery(args.text("query"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamRules": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"addRule":              {{"kind_id", pageControllerArgText}},
+			"addRulePart":          {{"field_id", pageControllerArgText}, {"text", pageControllerArgText}},
+			"cancelSign":           {{"id", pageControllerArgInteger}},
+			"check":                nil,
+			"closeChange":          {{"id", pageControllerArgInteger}},
+			"closeRule":            nil,
+			"confirmChange":        {{"id", pageControllerArgInteger}},
+			"confirmSign":          {{"id", pageControllerArgInteger}},
+			"discardDraft":         nil,
+			"dropDeparted":         {{"id", pageControllerArgInteger}},
+			"editRule":             {{"key", pageControllerArgText}},
+			"keepConflict":         {{"key", pageControllerArgText}},
+			"keepRule":             nil,
+			"loadOlder":            nil,
+			"moveRule":             {{"key", pageControllerArgText}, {"after_key", pageControllerArgText}},
+			"moveRuleDown":         {{"key", pageControllerArgText}},
+			"moveRuleUp":           {{"key", pageControllerArgText}},
+			"namePerson":           {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
+			"openOwnSessions":      {{"on", pageControllerArgBool}},
+			"openSign":             {{"key", pageControllerArgText}},
+			"refresh":              nil,
+			"removeCheck":          {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
+			"removeRule":           {{"key", pageControllerArgText}},
+			"removeRulePart":       {{"field_id", pageControllerArgText}, {"text", pageControllerArgText}},
+			"review":               nil,
+			"setAsker":             {{"key", pageControllerArgText}},
+			"setAskerQuery":        {{"query", pageControllerArgText}},
+			"setChangeUnderstood":  {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
+			"setHost":              {{"key", pageControllerArgText}},
+			"setHostQuery":         {{"query", pageControllerArgText}},
+			"setPort":              {{"port", pageControllerArgInteger}},
+			"setProtocol":          {{"protocol_id", pageControllerArgText}},
+			"setQuery":             {{"query", pageControllerArgText}},
+			"setRole":              {{"key", pageControllerArgText}},
+			"setRuleApproverCount": {{"count", pageControllerArgInteger}},
+			"setRuleChoices":       {{"field_id", pageControllerArgText}, {"query", pageControllerArgText}},
+			"setRuleExpires":       {{"expires_millis", pageControllerArgInteger}},
+			"setRuleMaxDuration":   {{"duration_millis", pageControllerArgInteger}},
+			"setRuleName":          {{"name", pageControllerArgText}},
+			"setRuleNote":          {{"note", pageControllerArgText}},
+			"setRuleWay":           {{"way_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"startPolicy":          nil,
+			"undoRule":             {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamRulesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addRule":
+						controller.AddRule(args.text("kind_id"))
+					case "addRulePart":
+						controller.AddRulePart(args.text("field_id"), args.text("text"))
+					case "cancelSign":
+						controller.CancelSign(args.integer("id"))
+					case "check":
+						controller.Check()
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
+					case "closeRule":
+						controller.CloseRule()
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
+					case "confirmSign":
+						controller.ConfirmSign(args.integer("id"))
+					case "discardDraft":
+						controller.DiscardDraft()
+					case "dropDeparted":
+						controller.DropDeparted(args.integer("id"))
+					case "editRule":
+						controller.EditRule(args.text("key"))
+					case "keepConflict":
+						controller.KeepConflict(args.text("key"))
+					case "keepRule":
+						controller.KeepRule()
+					case "loadOlder":
+						controller.LoadOlder()
+					case "moveRule":
+						controller.MoveRule(args.text("key"), args.text("after_key"))
+					case "moveRuleDown":
+						controller.MoveRuleDown(args.text("key"))
+					case "moveRuleUp":
+						controller.MoveRuleUp(args.text("key"))
+					case "namePerson":
+						controller.NamePerson(args.text("member_id"), args.text("email"))
+					case "openOwnSessions":
+						controller.OpenOwnSessions(args.bool("on"))
+					case "openSign":
+						controller.OpenSign(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "removeCheck":
+						controller.RemoveCheck(args.integer("id"), args.text("key"))
+					case "removeRule":
+						controller.RemoveRule(args.text("key"))
+					case "removeRulePart":
+						controller.RemoveRulePart(args.text("field_id"), args.text("text"))
+					case "review":
+						controller.Review()
+					case "setAsker":
+						controller.SetAsker(args.text("key"))
+					case "setAskerQuery":
+						controller.SetAskerQuery(args.text("query"))
+					case "setChangeUnderstood":
+						controller.SetChangeUnderstood(args.integer("id"), args.bool("understood"))
+					case "setHost":
+						controller.SetHost(args.text("key"))
+					case "setHostQuery":
+						controller.SetHostQuery(args.text("query"))
+					case "setPort":
+						controller.SetPort(args.integer("port"))
+					case "setProtocol":
+						controller.SetProtocol(args.text("protocol_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setRole":
+						controller.SetRole(args.text("key"))
+					case "setRuleApproverCount":
+						controller.SetRuleApproverCount(args.integer("count"))
+					case "setRuleChoices":
+						controller.SetRuleChoices(args.text("field_id"), args.text("query"))
+					case "setRuleExpires":
+						controller.SetRuleExpires(args.integer("expires_millis"))
+					case "setRuleMaxDuration":
+						controller.SetRuleMaxDuration(args.integer("duration_millis"))
+					case "setRuleName":
+						controller.SetRuleName(args.text("name"))
+					case "setRuleNote":
+						controller.SetRuleNote(args.text("note"))
+					case "setRuleWay":
+						controller.SetRuleWay(args.text("way_id"), args.bool("on"))
+					case "startPolicy":
+						controller.StartPolicy()
+					case "undoRule":
+						controller.UndoRule(args.text("key"))
 					}
 					return nil, nil
 				},

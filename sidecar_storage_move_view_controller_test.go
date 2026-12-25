@@ -27,6 +27,10 @@ type testMoveSource struct {
 	actErr    error
 	// what the act leaves
 	then func()
+	// what a look finds
+	offer     *SidecarMigration
+	lookErr   error
+	lookCount int
 }
 
 func (self *testMoveSource) set(change func()) {
@@ -86,6 +90,36 @@ func (self *testMoveSource) pause(ctx context.Context, migration *SidecarMigrati
 
 func (self *testMoveSource) resume(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
 	return self.act(ctx, "resume")
+}
+
+func (self *testMoveSource) look(ctx context.Context) (look *SidecarMigration, err error) {
+	if err := sidecarViewWait(ctx, time.Second); err != nil {
+		return nil, err
+	}
+	self.set(func() {
+		self.lookCount += 1
+		look, err = self.offer, self.lookErr
+	})
+	return
+}
+
+func (self *testMoveSource) useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "mobile data")
+}
+
+func (self *testMoveSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "go on without "+migration.DriverName)
+}
+
+func (self *testMoveSource) answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error) {
+	if remove {
+		return self.act(ctx, "remove "+migration.WaitsForName)
+	}
+	return self.act(ctx, "keep "+migration.WaitsForName)
+}
+
+func (self *testMoveSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "pause "+migration.WaitsForName)
 }
 
 // A move of sam-phone's island to nas, with what change makes of it.
@@ -328,10 +362,10 @@ func TestSidecarStorageMoveClashes(t *testing.T) {
 		connect.AssertEqual(t, len(page.source.acts), 1)
 
 		// a device that may not answer is told of it and not asked
-		elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver = false })
 		for _, phone := range []bool{false, true} {
+			elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver, migration.DriverPhone = false, phone })
 			page.source.set(func() {
-				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}, phone: phone}
+				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}}
 			})
 			page.Refresh()
 			snapshot := page.settled()
@@ -388,17 +422,6 @@ func TestSidecarStorageMoveElsewhere(t *testing.T) {
 		page.settled()
 		connect.AssertEqual(t, len(page.source.acts), 0)
 
-		// a phone's own store waits: the page says so, and offers nothing
-		page.source.set(func() {
-			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{pending}, phone: true}
-		})
-		page.Refresh()
-		move = page.settled().Move
-		connect.AssertEqual(t, move.NotHereId, SidecarStorageMoveNotHerePhone)
-		connect.AssertEqual(t, move.CanStart || move.CanPause || move.CanResume, false)
-		page.StartMove(move.PlanVersion, "")
-		page.settled()
-		connect.AssertEqual(t, len(page.source.acts), 0)
 	}, held)
 }
 

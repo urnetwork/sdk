@@ -24,6 +24,7 @@ package sdk
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/urnetwork/connect"
 )
@@ -123,20 +124,25 @@ func (self *Api) GetAccountSignInRequiredCause() string {
 }
 
 // Records that a request asks the server to revoke the session of the
-// credential it carries, before the request is sent: the server may enforce
-// it even when the answer is lost. The record names only that session, so it
-// can only withhold a cause from that session's rejections, and it is kept.
+// credential it carries, or that of this device's client (deviceSessionId),
+// before the request is sent: the server may enforce it even when the answer
+// is lost. The record names only that session, so it can only withhold a cause
+// from that session's rejections, and it is kept.
 func (self *Api) noteSelfRevocation(sentByJwt string, sessionId *Id) {
 	if sessionId == nil {
 		return
 	}
-	sentSessionId := credentialSessionId(sentByJwt)
-	if sentSessionId == nil || *sentSessionId != sessionId.toConnectId() {
-		return
+	revoked := sessionId.toConnectId()
+	names := func(byJwt string) bool {
+		named := credentialSessionId(byJwt)
+		return named != nil && *named == revoked
 	}
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	self.selfRevokedSessionId = sentSessionId
+	if !names(sentByJwt) && !(names(self.byJwt) && samePerson(sentByJwt, self.byJwt)) || slices.Contains(self.selfRevokedSessionIds, revoked) {
+		return
+	}
+	self.selfRevokedSessionIds = append(self.selfRevokedSessionIds, revoked)
 }
 
 // Records that the server confirmed the deletion of a network this API asked
@@ -179,17 +185,14 @@ func (self *Api) networkEndedWithLock(rejectedByJwt string, cause string) bool {
 	return rejectedOk && heldOk && rejected == held
 }
 
-// Whether rejectedByJwt carries the session this API asked the server to
+// Whether rejectedByJwt carries a session this API asked the server to
 // revoke itself (noteSelfRevocation). Its rejection is that sign-out,
 // whichever answer comes first: a rejection of another request can land after
 // the server enforced the revoke and before the revoke's own answer. Callers
 // hold mutex.
 func (self *Api) selfRevokedWithLock(rejectedByJwt string) bool {
-	if self.selfRevokedSessionId == nil {
-		return false
-	}
 	sessionId := credentialSessionId(rejectedByJwt)
-	return sessionId != nil && *sessionId == *self.selfRevokedSessionId
+	return sessionId != nil && slices.Contains(self.selfRevokedSessionIds, *sessionId)
 }
 
 // The cause a confirmed rejection of the sent credential carries, for a caller

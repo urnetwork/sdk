@@ -413,6 +413,7 @@ func (self *sidecarThreadPageRead) setResult(row *SidecarThreadRow, node *sideca
 		tool.OutputByteCount = byteCount
 	}
 	sidecarThreadSetDetails(tool, message.Details)
+	self.pages.live.mails.setMail(row, message.ToolName, message.CommandTool, message.Details)
 	if part := node.parts["/message/details/diff"]; part != nil && !part.omitted && tool.Diff == nil {
 		diff, _, err := self.wholeText(node, "/message/details/diff", "")
 		if err != nil {

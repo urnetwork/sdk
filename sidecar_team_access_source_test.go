@@ -90,7 +90,7 @@ func TestSidecarTeamRemoteAccessMethods(t *testing.T) {
 	// a daemon from before them has no page to show
 	daemon.replies = map[string]any{}
 	_, err = core.teamAccess(context.Background())
-	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewNotBuilt {
+	if refusal := sidecarTeamErrorOf(sidecarTeamAccessError(err)); refusal.code != SidecarViewUpdateRequired {
 		t.Errorf("an older daemon: %v is %q", err, refusal.code)
 	}
 }
@@ -172,7 +172,17 @@ type testTeamAccessCore struct {
 	plan   *sidecarControlTeamSessionsPlanReply
 	// what a plan of edits answers
 	rulesPlan *sidecar.AclPolicyEditPlan
-	err       error
+	// what a plan of turning own roles on answers
+	rolesOnPlan *sidecar.SidecarRolesOnPlan
+	err         error
+}
+
+func (self *testTeamAccessCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	return self.rolesOnPlan, self.err
+}
+
+func (self *testTeamAccessCore) turnRolesOn(ctx context.Context, digest string) error {
+	return self.err
 }
 
 func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
