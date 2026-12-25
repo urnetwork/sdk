@@ -493,11 +493,11 @@ func (self *SidecarModelTuningViewController) make(act string, method string, pa
 	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, self.source.act(ctx, method, params)
 	}, func(_ struct{}, err error) {
-		self.change(func(state *sidecarModelTuningState) { state.act = "" })
 		if err != nil {
 			self.failed(act, err)
 			return
 		}
+		self.change(func(state *sidecarModelTuningState) { state.act = "" })
 		if done != nil {
 			done()
 		}
@@ -516,26 +516,35 @@ func (self *SidecarModelTuningViewController) begin(act string) bool {
 	return true
 }
 
+// Ends the act that is under way and says why it was not done, in one step: a page that
+// sees it end without a failure takes it for done.
 func (self *SidecarModelTuningViewController) failed(act string, err error) {
+	reason, detail := sidecarTuningFailure(err)
+	self.change(func(state *sidecarModelTuningState) {
+		state.act = ""
+		state.failedAct, state.failedReason, state.failedDetail = act, reason, detail
+	})
+	// what is so now, whoever made it so
+	self.modelReader.ask(false)
+}
+
+func sidecarTuningFailure(err error) (reason string, detail string) {
 	var readError *sidecarReadError
 	var refusal *sidecarControlError
 	var there *sidecarTuningRefusal
 	switch {
 	case errors.As(err, &there):
-		self.fail(act, there.reason, sidecarShownText(there.detail))
+		return there.reason, sidecarShownText(there.detail)
 	case errors.Is(err, errSidecarViewLeft), errors.As(err, &readError) && (readError.state == SidecarReadNotAllowed || readError.id == SidecarThreadLinkDenied):
-		self.fail(act, SidecarTuningNotAllowed, "")
+		return SidecarTuningNotAllowed, ""
 	case readError != nil && (readError.id == SidecarThreadLinkNotAnswering || readError.id == SidecarThreadLinkStopped):
-		self.fail(act, SidecarTuningUnreachable, "")
+		return SidecarTuningUnreachable, ""
 	case sidecarIsOffline(err):
-		self.fail(act, SidecarTuningOffline, "")
+		return SidecarTuningOffline, ""
 	case errors.As(err, &refusal):
-		self.fail(act, SidecarTuningFailed, sidecarShownText(refusal.Message))
-	default:
-		self.fail(act, SidecarTuningFailed, "")
+		return SidecarTuningFailed, sidecarShownText(refusal.Message)
 	}
-	// what is so now, whoever made it so
-	self.modelReader.ask(false)
+	return SidecarTuningFailed, ""
 }
 
 func (self *SidecarModelTuningViewController) fail(act string, reason string, detail string) {
@@ -656,11 +665,11 @@ func (self *SidecarModelTuningViewController) send(digest string, secretConfirme
 }
 
 func (self *SidecarModelTuningViewController) sent(tuningId string, answer *sidecar.SupportSendAnswer, err error) {
-	self.change(func(state *sidecarModelTuningState) { state.act = "" })
 	var refusal *sidecarControlError
 	var readError *sidecarReadError
 	switch {
 	case errors.Is(err, errSidecarViewLeft):
+		self.change(func(state *sidecarModelTuningState) { state.act = "" })
 		return
 	case errors.As(err, &refusal), errors.As(err, &readError), errors.Is(err, errSidecarRemoteNotSent):
 		// nothing went
@@ -670,6 +679,7 @@ func (self *SidecarModelTuningViewController) sent(tuningId string, answer *side
 		}
 		return
 	}
+	self.change(func(state *sidecarModelTuningState) { state.act = "" })
 	if self.current().sendOpen != tuningId {
 		// the person closed the page meanwhile: Support's own screen says what came of it
 		return

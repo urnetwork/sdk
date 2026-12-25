@@ -3507,6 +3507,7 @@ public interface Raw extends Library {
   void urnet_sidecar_mail_records_view_controller_stop(long a0);
   void urnet_sidecar_mail_records_view_controller_stop_managing(long a0, String a1);
   void urnet_sidecar_mail_records_view_controller_turn_off_here(long a0);
+  void urnet_sidecar_mail_records_view_controller_turn_off_mail(long a0);
   void urnet_sidecar_mail_records_view_controller_turn_on_here(long a0);
   void urnet_sidecar_mail_records_view_controller_turn_on_mail(long a0);
   long urnet_sidecar_mail_rules_view_controller_add_listener(long a0, urnet_sidecar_mail_rules_cb a1, Pointer a2);

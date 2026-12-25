@@ -77,6 +77,10 @@ type sidecarBridgeSettings struct {
 	QueryWait time.Duration
 	// the most characters of a search
 	QueryRuneCount int
+	// how often an enclave on its way to another state is asked for
+	EnclaveInterval time.Duration
+	// how often the price beside New enclave is asked for while the page is shown
+	OfferInterval time.Duration
 }
 
 func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
@@ -88,6 +92,9 @@ func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
 		ReadInterval:   time.Second,
 		QueryWait:      200 * time.Millisecond,
 		QueryRuneCount: 200,
+		// a machine takes a minute or two to start
+		EnclaveInterval: 2 * time.Second,
+		OfferInterval:   time.Minute,
 	}
 }
 
@@ -371,6 +378,8 @@ type sidecarBridgeSource interface {
 	hidePort(ctx context.Context, proto string, port int64, hide bool) error
 	labelPort(ctx context.Context, proto string, port int64, text string, serviceType string) error
 	confirmDevice(ctx context.Context) error
+
+	sidecarBridgeHoldsSource
 }
 
 // A port of this device in the state. Two are the same when they are equal.
@@ -497,8 +506,11 @@ type sidecarBridgeState struct {
 	read        sidecarRead
 	networkName string
 	block       string
-	answer      *sidecarBridgeAnswer
-	live        sidecarBridgeLive
+	// the lists as they were answered, and with what is on the devices
+	base     *sidecarBridgeAnswer
+	answer   *sidecarBridgeAnswer
+	holdings *sidecarBridgeHoldings
+	live     sidecarBridgeLive
 
 	// as the person typed them, one for each list
 	devicesQuery   string
@@ -516,6 +528,11 @@ type sidecarBridgeState struct {
 	rule          sidecarBridgeRuleState
 	use           *sidecarBridgeUse
 	change        *sidecarBridgeChange
+
+	// whether this device can make an enclave
+	makesEnclaves bool
+	making        sidecarBridgeMake
+	stop          sidecarBridgeStop
 }
 
 // What the two lists read their pages from, which is set on the view's goroutine
@@ -682,6 +699,23 @@ type SidecarBridgeViewController struct {
 	ruleAsks       sidecarViewAsks
 	sends          sidecarViewSends
 	nextId         int64
+
+	// what is on the devices that state.answer has
+	joined    *sidecarBridgeHoldings
+	harnesses sidecarBridgePart
+	attached  sidecarBridgePart
+	goApps    sidecarBridgePart
+	cards     sidecarBridgePart
+	cardWaits sidecarViewAsks
+	makesAsks sidecarViewAsks
+	offerAsks sidecarViewAsks
+	tierWaits sidecarViewAsks
+	madeWaits sidecarViewAsks
+	// each by itself: a confirmation can stand for minutes, and what takes it back
+	// can't wait for it
+	makeSends sidecarViewSends
+	takeBacks sidecarViewSends
+	stops     sidecarViewSends
 }
 
 // The endpoints of the network of the person signed in to api. Close it with the
@@ -692,7 +726,7 @@ func (self *Sidecar) OpenBridgeViewController(api *Api) *SidecarBridgeViewContro
 
 func newSidecarBridgeViewController(ctx context.Context, source sidecarBridgeSource, member sidecarViewMember, settings *sidecarBridgeSettings) *SidecarBridgeViewController {
 	self := &SidecarBridgeViewController{source: source, settings: settings, pages: &sidecarBridgePages{}}
-	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarBridgeState{}, sidecarViewHooks[sidecarBridgeState]{
+	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarBridgeState{holdings: &sidecarBridgeHoldings{}}, sidecarViewHooks[sidecarBridgeState]{
 		member: member,
 		left: func(state *sidecarBridgeState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotReady}, time.Time{})
@@ -745,6 +779,7 @@ func (self *SidecarBridgeViewController) start() {
 	}))
 	self.readDisclosure()
 	self.readList(false)
+	self.startHolds()
 }
 
 // Reads the lists, asked or because they changed. While one read is out, any
@@ -761,7 +796,7 @@ func (self *SidecarBridgeViewController) readList(asked bool) {
 	if !asked && !self.readAt.IsZero() {
 		wait = max(self.settings.ReadInterval-time.Since(self.readAt), 0)
 	}
-	held := self.current().answer
+	held := self.current().base
 	sidecarViewAsk(self.sidecarView, &self.reads, func(ctx context.Context) (*sidecarBridgeAnswer, error) {
 		if 0 < wait {
 			if err := sidecarViewWait(ctx, wait); err != nil {
@@ -793,7 +828,7 @@ func (self *SidecarBridgeViewController) take(answer *sidecarBridgeAnswer, err e
 		hidden := false
 		self.change(func(state *sidecarBridgeState) {
 			if hidden = state.read.fail(err, self.answeredAt); hidden {
-				state.answer = nil
+				state.base, state.answer = nil, nil
 				state.devices = sidecarWindow[SidecarBridgeDeviceRow]{}
 				state.endpoints = sidecarWindow[SidecarBridgeEntryRow]{}
 			}
@@ -806,20 +841,46 @@ func (self *SidecarBridgeViewController) take(answer *sidecarBridgeAnswer, err e
 	}
 	self.answeredAt = time.Now()
 	name, block := self.source.network()
-	last := self.current().answer
+	another := self.current().base != answer
+	self.change(func(state *sidecarBridgeState) {
+		sidecarReadAnswered(state, func(state *sidecarBridgeState) *sidecarRead { return &state.read }, self.answeredAt, func() bool {
+			state.networkName, state.block = name, block
+			return len(answer.Devices) == 0
+		})
+	})
+	self.join(answer)
+	if another {
+		// an enclave that was let in has a device now
+		self.asking(true, self.readCards)
+	}
+}
+
+// Shows the lists as they were answered, with what is on the devices.
+func (self *SidecarBridgeViewController) join(base *sidecarBridgeAnswer) {
+	state := self.current()
+	last := state.answer
+	answer := last
+	if base != state.base || self.joined != state.holdings {
+		answer = base.with(state.holdings)
+		self.joined = state.holdings
+	}
+	scope := state.scope
+	if device := answer.device(scope.deviceId); device != nil {
+		// a device that is found to be an enclave of the person's goes by its key
+		scope.deviceId = device.key
+	}
 	self.pages.set(func() {
 		if self.pages.answer != nil && self.pages.answer != answer {
 			self.pages.placeBefore = self.pages.answer.placeOf
 		}
 		self.pages.answer = answer
+		if state.endpointsOpen {
+			self.pages.scope = scope
+		}
 	})
 	self.change(func(state *sidecarBridgeState) {
-		sidecarReadAnswered(state, func(state *sidecarBridgeState) *sidecarRead { return &state.read }, self.answeredAt, func() bool {
-			state.answer = answer
-			state.networkName, state.block = name, block
-			return len(answer.Devices) == 0
-		})
-		if state.endpointsOpen && state.scope.deviceId != "" && answer.device(state.scope.deviceId) == nil {
+		state.base, state.answer, state.scope = base, answer, scope
+		if state.endpointsOpen && scope.deviceId != "" && answer.device(scope.deviceId) == nil {
 			// the device whose page is open has gone
 			state.closeEndpoints()
 		}
@@ -960,6 +1021,7 @@ func (self *SidecarBridgeViewController) askDevices(asked bool) {
 func (self *SidecarBridgeViewController) Refresh() {
 	self.do(func() {
 		self.readDisclosure()
+		self.readHolds()
 		if self.current().live.following {
 			self.askDevices(true)
 		} else {
@@ -1124,14 +1186,19 @@ func (self *SidecarBridgeViewController) show(scope sidecarBridgeScope) {
 	self.endpoints.openNewest()
 }
 
-// Shows a device's endpoints. Nothing for a device that is not listed.
+// Shows a device's endpoints, by the key of its row or its sidecar id. Nothing for a
+// device that is not listed.
 func (self *SidecarBridgeViewController) OpenDevice(deviceId string) {
 	self.do(func() {
-		if answer := self.current().answer; answer != nil && answer.device(deviceId) != nil {
+		answer := self.current().answer
+		if answer == nil {
+			return
+		}
+		if device := answer.device(deviceId); device != nil {
 			self.change(func(state *sidecarBridgeState) {
 				state.endpointsQuery = ""
 			})
-			self.show(sidecarBridgeScope{deviceId: deviceId})
+			self.show(sidecarBridgeScope{deviceId: device.key})
 		}
 	})
 }
@@ -1210,7 +1277,7 @@ func (self *SidecarBridgeViewController) UseEntry(key string, version int64, act
 			state.use = use
 		})
 		deviceId := device.Sidecar
-		held := state.answer
+		held := state.base
 		sidecarViewAsk(self.sidecarView, &self.useAsks, func(ctx context.Context) (*sidecarBridgeAnswer, error) {
 			return self.readAnswer(ctx, held)
 		}, func(answer *sidecarBridgeAnswer, err error) {
@@ -1433,6 +1500,9 @@ func (self *SidecarBridgeViewController) GetSnapshotSince(version int64) *Sideca
 	if state.answer != nil {
 		self.addAnswer(snapshot, state)
 	}
+	if state.makesEnclaves {
+		snapshot.NewEnclave = state.making.snapshot()
+	}
 	if use := state.use; use != nil {
 		snapshot.Use = &SidecarBridgeUse{Id: use.id, Key: use.key, ActId: use.act, StateId: use.step, Text: use.text}
 	}
@@ -1459,6 +1529,10 @@ func (self *SidecarBridgeViewController) addAnswer(snapshot *SidecarBridgeSnapsh
 	if device := answer.device(state.scope.deviceId); device != nil {
 		snapshot.Device = device.row()
 		snapshot.EndpointsSizeId = sidecarSizeOf(len(device.shown))
+		snapshot.Enclave = state.enclaveSnapshot()
+		for i := range device.harnesses {
+			snapshot.Harnesses.Add(device.harnesses[i].row())
+		}
 		if device.Whose == sidecarBridgeThisDevice {
 			snapshot.Local = self.local(answer).snapshot()
 		}
