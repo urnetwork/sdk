@@ -44,10 +44,11 @@
 //	                          what to do first, and that the member's devices keep what they had downloaded
 //	RemoveMember(json)        {"member_id", "lose_inboxes"}, the person having confirmed the plan: refused as inbox_keys,
 //	                          with nothing done and the plan beside it, while a shared inbox would lose its keys with
-//	                          the member's devices, unless lose_inboxes says the person read that and removes the member
-//	                          all the same. A plan that can't be read, as with ur daemon down, refuses it the same way
-//	                          with no plan, the message saying why; then POST /network/member-remove, the
-//	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
+//	                          the member's devices, or a repo what they moved into it, unless lose_inboxes says the
+//	                          person read that and removes the member all the same. A plan that can't be read, as
+//	                          with ur daemon down, refuses it the same way with no plan, the message saying why; then
+//	                          POST /network/member-remove, the server's denial at once, with what it ended; then the
+//	                          MemberRevoke, which is the removal,
 //	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
 //	                          already goes straight to the signature, and one the verified log does not hold, as an
 //	                          invited one no admin device admitted yet, is owed none; a signature that fails answers signature_owed,
@@ -124,11 +125,13 @@ const sidecarTeamNoSuchMemberMessage = "No such member of the team."
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
 
-// What RemoveMember answers, nothing done, while a shared inbox would lose its keys with the member's devices.
+// What RemoveMember answers, nothing done, while a shared inbox would lose its keys with the member's devices, or a repo
+// what they moved into it.
 const sidecarTeamCodeInboxKeys = "inbox_keys"
 
-// What a removal answers where this device can't tell whether a shared inbox would lose its keys, the cause after it.
-const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox would lose its keys for good with the member's devices. Try again later, or remove the member all the same. The cause: "
+// What a removal answers where this device can't tell whether a shared inbox would lose its keys, or a repo what the
+// member's devices moved into it, the cause after it.
+const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox would lose its keys for good with the member's devices, or a repo what they moved into it. Try again later, or remove the member all the same. The cause: "
 
 // The error object a route's answer may carry: a code where the route names one, and its message.
 type sidecarTeamRouteError struct {
