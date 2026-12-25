@@ -22,13 +22,14 @@ func newTestOwnSessionsSource() *testTeamAccessSource {
 		}
 		return &sidecarTeamRulesPlan{
 			removed: []string{"everyone's own", "one group's own"}, digest: "plan-off",
-			leftOut: []sidecarTeamLeftOut{{record: "service_settings", memberId: "member-ben"}},
+			leftOut: []sidecarTeamLeftOut{{record: SidecarTeamRecordServices, memberId: "member-ben"}},
+			pending: []sidecarTeamLeftOut{{record: SidecarTeamRecordPolicy, memberId: "member-ben"}},
 		}, nil
 	}
 	return source
 }
 
-// The person sees each rule that goes and what is left out, confirms, and that plan
+// The person sees each rule that goes, what is left out and what else comes in force, confirms, and that plan
 // is saved, once; the switch moves with the policy and not before it.
 func TestSidecarTeamOwnSessionsSavesThePlanShown(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -42,7 +43,8 @@ func TestSidecarTeamOwnSessionsSavesThePlanShown(t *testing.T) {
 		change := view.GetSnapshot().Change
 		if change == nil || change.StateId != SidecarTeamRulesStepConfirm || change.ChangeId != SidecarTeamRulesOwnSessionsOff ||
 			!slices.Equal(change.Removed.getAll(), []string{"everyone's own", "one group's own"}) || change.Added.Len() != 0 ||
-			change.LeftOut.Len() != 1 || change.LeftOut.Get(0).Signer.Email != "ben@fleet.example" {
+			change.LeftOut.Len() != 1 || change.LeftOut.Get(0).RecordId != SidecarTeamRecordServices || change.LeftOut.Get(0).Signer.Email != "ben@fleet.example" ||
+			change.Pending.Len() != 1 || change.Pending.Get(0).RecordId != SidecarTeamRecordPolicy || change.Pending.Get(0).Signer.Email != "ben@fleet.example" {
 			t.Fatalf("the change is %+v", change)
 		}
 		if len(source.saved) != 0 {
