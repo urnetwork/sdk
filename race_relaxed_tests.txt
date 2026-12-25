@@ -50,4 +50,5 @@
 . TestMemoryBoundScratchDeviceTrafficWindowEpochsIos
 . TestMemoryBrakePoolTrimEdgesCostASampleNothing
 . TestMemoryBrakeSampleAtTheFloorAllocatesNothing
+. TestStore2SyntheticHolderRouteKeepsSignedHistoryAcrossRestart
 . TestUploadLogsZipMemoryIsTheZipsWriterAndBuffers
