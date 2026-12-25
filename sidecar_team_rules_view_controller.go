@@ -543,10 +543,17 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 	if book := state.book; book != nil {
 		query := sidecarTeamAccessQuery(state.query)
 		var reach map[*sidecarTeamAccessRule]bool
+		// how a rule of the draft names the role's holders
+		names := []string{state.roleKey}
 		if role := book.roles[state.roleKey]; role != nil {
 			reach = map[*sidecarTeamAccessRule]bool{}
 			for _, i := range role.reach {
 				reach[book.sidecarTeamAccess.rules[i]] = true
+			}
+			for _, own := range book.ownRoles {
+				if sidecarTeamOwnRoleKey(own.id) == state.roleKey {
+					names = append(names, own.group, own.tag)
+				}
 			}
 		} else {
 			// the policy has the role no more, so its rules are none to choose by
@@ -565,7 +572,7 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 			}
 		}
 		for _, entry := range state.laid.entries {
-			if reach != nil && !(entry.rule != nil && reach[entry.rule]) && !slices.Contains(entry.now().from, state.roleKey) {
+			if reach != nil && !(entry.rule != nil && reach[entry.rule]) && !slices.ContainsFunc(entry.now().from, func(from string) bool { return slices.Contains(names, from) }) {
 				continue
 			}
 			if !whole {

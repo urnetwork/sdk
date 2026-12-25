@@ -481,6 +481,25 @@ func TestSidecarTeamRulesForgetsARoleThatIsGone(t *testing.T) {
 	})
 }
 
+// The rules of one of the Team's own roles have those that the draft adds for its group
+// among them.
+func TestSidecarTeamRulesOfAnOwnRoleShowTheDraft(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamOwnRolesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.SetRole(sidecarTeamOwnRoleKey(testTeamOwnRoleId))
+		view.AddRule(SidecarTeamAccessRuleGrant)
+		view.AddRulePart(SidecarTeamRuleFieldFrom, "group:ops")
+		view.AddRulePart(SidecarTeamRuleFieldTo, "tag:db")
+		view.SetRuleWay("dial", true)
+		view.KeepRule()
+		sidecarViewSettle()
+		if marks := view.marks(); !slices.Equal(marks, []string{"draft:1 added"}) || view.GetSnapshot().Draft.EditCount != 1 {
+			t.Errorf("of the role it shows %q", marks)
+		}
+	})
+}
+
 // A thousand rules and five hundred people: the page opens in one read with a window
 // of rows, an edit sends the rows that it changed and asks nobody, and so does a
 // letter typed into the choices.
