@@ -25,7 +25,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
