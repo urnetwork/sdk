@@ -293,6 +293,25 @@ func TestSidecarStorageRestoreTakesTheWordsAgain(t *testing.T) {
 	}
 }
 
+// Where a new recovery code is what is left, the 12 words are asked no more, and the restore isn't over.
+func TestSidecarStorageRestoreEndsWithANewCode(t *testing.T) {
+	testStorageRestoreShown(t, SidecarStorageRestoreNewCode, func(t *testing.T, page *testStorageRestorePage) {
+		if now := page.settled(); now.StateId != SidecarStorageRestoreNewCode || !now.Begun || now.Offered || now.CanGiveUp {
+			t.Fatalf("shown as %+v", now)
+		}
+		page.GoOn(testStorageRestoreWords)
+		if now := page.settled(); now.ActId != "" || len(page.asked()) != 0 {
+			t.Fatalf("the words went on: %+v, asked %q", now, page.asked())
+		}
+		// the new code closes the request, and the storage is as any other
+		page.source.set(func() { page.source.value = sidecarStorageRestoreReading{stateId: SidecarStorageRestoreNone} })
+		page.Refresh()
+		if now := page.settled(); now.StateId != SidecarStorageRestoreNone || now.Begun {
+			t.Fatalf("after the new code: %+v", now)
+		}
+	})
+}
+
 // A page that is hidden lets go of the files: a check or a restore that reads them stops, and the export is picked again.
 func TestSidecarStorageRestoreLetsTheFilesGoWithThePage(t *testing.T) {
 	testStorageRestoreShown(t, SidecarStorageRestoreStopped, func(t *testing.T, page *testStorageRestorePage) {
@@ -681,6 +700,7 @@ func TestSidecarStorageRestoreWaitOfTheAppHost(t *testing.T) {
 		{sidecarStorageRestoreReading{stateId: SidecarStorageRestoreUnfiled}, SidecarWaitingRestoreWords},
 		{sidecarStorageRestoreReading{stateId: SidecarStorageRestoreLapsed}, SidecarWaitingRestoreWords},
 		{sidecarStorageRestoreReading{stateId: SidecarStorageRestoreAdmitted}, SidecarWaitingRestoreWords},
+		{sidecarStorageRestoreReading{stateId: SidecarStorageRestoreNewCode}, SidecarWaitingRestoreWords},
 	} {
 		if got := sidecarStorageRestoreWaitOf(&c.reading); got != c.want {
 			t.Errorf("%s %q: %q, not %q", c.reading.stateId, c.reading.actId, got, c.want)

@@ -105,6 +105,8 @@ func sidecarStorageRestoreStateOf(phase sidecar.StorageRestoreAlonePhase, status
 	switch {
 	case status == nil:
 		return SidecarStorageRestoreNone
+	case status.Admitted && status.NeedsNewCode:
+		return SidecarStorageRestoreNewCode
 	case status.Admitted:
 		return SidecarStorageRestoreAdmitted
 	case status.Lapsed:
