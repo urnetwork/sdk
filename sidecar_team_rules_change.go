@@ -49,6 +49,15 @@ const (
 	SidecarTeamOwnSessionsEnclavesOff = "enclaves_off"
 )
 
+// Where the switch for approving with a computer's own unlock stands
+// (SidecarTeamComputerUnlock.StateId).
+const (
+	SidecarTeamUnlockOn = "on"
+	// off, but for what some rules let people ask for
+	SidecarTeamUnlockSome = "some"
+	SidecarTeamUnlockOff  = "off"
+)
+
 // Why the person can't turn it here (SidecarTeamOwnSessions.EditReasonId), beside
 // a role's or an offline Team's reason and SidecarTeamOwnSessionsEnclavesOff: the
 // Team has the rules that every Team has, and no policy of its own to change.
@@ -58,6 +67,8 @@ const SidecarTeamRulesNoPolicy = "no_policy"
 const (
 	SidecarTeamRulesOwnSessionsOn  = "own_sessions_on"
 	SidecarTeamRulesOwnSessionsOff = "own_sessions_off"
+	SidecarTeamRulesUnlockOn       = "computer_unlock_on"
+	SidecarTeamRulesUnlockOff      = "computer_unlock_off"
 	// the person's edits of the rules, or of a group's people
 	SidecarTeamRulesEdits  = "rules_edit"
 	SidecarTeamRulesPeople = "group_people"
@@ -125,6 +136,10 @@ const (
 // the network's config.
 const SidecarTeamRulesErrorDevice = "not_config_writer"
 
+// Of a switch: a test in the policy fails, which refuses any save until somebody
+// changes the test or the rule.
+const SidecarTeamRulesErrorTests = "tests_fail"
+
 // The switch for people's own Bot sessions.
 type SidecarTeamOwnSessions struct {
 	// a SidecarTeamOwnSessions* value, "" where an older daemon does not say
@@ -133,9 +148,35 @@ type SidecarTeamOwnSessions struct {
 	EditReasonId string `json:"edit_reason_id"`
 }
 
-// Settings that a save leaves out, since the one who signed them may not.
+// The switch for approving a request of an agent on the person's own computer with
+// that computer's unlock: Windows Hello, Touch ID or the password, for one request at
+// a time (owner decision 1151). Once it is off, no request that is open then takes an
+// unlock either: it stays open for another device of the person.
+type SidecarTeamComputerUnlock struct {
+	// a SidecarTeamUnlock* value, "" where an older daemon does not say
+	StateId string `json:"state_id"`
+	// why the person can't turn it here, "" where they can. With
+	// SidecarTeamRulesNoPolicy each person decides on their own computer
+	EditReasonId string `json:"edit_reason_id"`
+	// how many rules that let people ask for something say otherwise than the switch:
+	// with on they take no unlock, with some they do. The switch leaves them alone
+	RuleCount int64 `json:"rule_count"`
+}
+
+// What of the Team's settings somebody changed (SidecarTeamLeftOut.RecordId).
+const (
+	SidecarTeamRecordServices = "service_settings"
+	SidecarTeamRecordVersions = "versioning_rules"
+	// the access rules, with all that belongs to them
+	SidecarTeamRecordPolicy = "policy.hujson"
+	// the addresses that the Team has on Bridge, and the shares it gave with them
+	SidecarTeamRecordBridge = "bridge/block"
+)
+
+// Settings that a save leaves out, since the one who signed or saved them may not
+// change them, or that it puts in force with its own.
 type SidecarTeamLeftOut struct {
-	// service_settings or versioning_rules
+	// a SidecarTeamRecord* value
 	RecordId string                    `json:"record_id"`
 	Signer   *SidecarTeamAccessSubject `json:"signer"`
 }
@@ -232,15 +273,18 @@ type SidecarTeamRulesPersonList struct {
 type SidecarTeamRulesChange struct {
 	Id int64 `json:"id"`
 	// what it does: SidecarTeamRulesOwnSessionsOn, SidecarTeamRulesOwnSessionsOff,
-	// SidecarTeamRulesEdits, SidecarTeamRulesPeople or SidecarTeamRulesStart
+	// SidecarTeamRulesUnlockOn, SidecarTeamRulesUnlockOff, SidecarTeamRulesEdits, SidecarTeamRulesPeople or SidecarTeamRulesStart
 	ChangeId string `json:"change_id"`
 	// a SidecarTeamRulesStep* value
 	StateId string `json:"state_id"`
 	// the rules that the save of a switch adds and takes out, as the policy writes
 	// them
-	Added   *StringList             `json:"added"`
-	Removed *StringList             `json:"removed"`
+	Added   *StringList `json:"added"`
+	Removed *StringList `json:"removed"`
+	// what others changed: LeftOut is dropped by the save, and Pending, which isn't in
+	// force yet, comes in force with it
 	LeftOut *SidecarTeamLeftOutList `json:"left_out"`
+	Pending *SidecarTeamLeftOutList `json:"pending"`
 	ErrorId string                  `json:"error_id"`
 	// of SidecarTeamErrorPresence: a SidecarPresenceKey* value, "" where it is not known
 	PresenceId string `json:"presence_id"`
@@ -277,10 +321,13 @@ type sidecarTeamRulesPlan struct {
 	added   []string
 	removed []string
 	leftOut []sidecarTeamLeftOut
+	pending []sidecarTeamLeftOut
 	// names the plan at its save, "" where there is nothing to save
 	digest string
 	// this device can show the change and not save it
 	previewOnly bool
+	// of a switch: how many of the policy's own tests fail, which refuse its save
+	failedTests int
 
 	// of edits
 	unchanged bool
@@ -341,6 +388,9 @@ type sidecarTeamRulesWriter interface {
 	planOwnSessions(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error)
 	// saves the plan that digest names, and nothing else
 	saveOwnSessions(ctx context.Context, on bool, digest string) error
+	// the same of the switch for approving with a computer's own unlock
+	planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error)
+	saveComputerUnlock(ctx context.Context, on bool, digest string) error
 	// works out edits, with the members behind the addresses that they name
 	planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error)
 	saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error
@@ -372,6 +422,9 @@ type sidecarTeamRulesChangeState struct {
 	before     *sidecarTeamAccess
 	understood bool
 	save       func(ctx context.Context, digest string) error
+	// of a switch: whether the policy has it as it was to be saved, nil where it had so
+	// before
+	made func(access *sidecarTeamAccess) bool
 	// what was saved of the draft, once it was confirmed
 	saved *sidecarTeamRulesSave
 	// as it is drawn
@@ -397,27 +450,50 @@ func (self *sidecarTeamRulesChangeState) saves() *sidecarTeamRulesSave {
 
 // Whether a save that ended without an answer was made after all, as access has it.
 func (self *sidecarTeamRulesChangeState) turnedOutMade(access *sidecarTeamAccess) bool {
-	return self.step == SidecarTeamRulesStepFailed && self.saved != nil && sidecarTeamRulesMayBeMade(self.errorId) &&
-		len(self.saved.edits) != 0 && len(self.saved.madeIn(access)) == len(self.saved.edits)
+	if self.step != SidecarTeamRulesStepFailed || self.saved == nil || !sidecarTeamRulesMayBeMade(self.errorId) {
+		return false
+	}
+	if self.made != nil {
+		return self.made(access)
+	}
+	return len(self.saved.edits) != 0 && len(self.saved.madeIn(access)) == len(self.saved.edits)
+}
+
+// Why the person can't turn a switch of the policy that stands at stateId, "" where they
+// can. The book is read.
+func (self *sidecarTeamRulesState) switchReason(stateId string) string {
+	reasonId := SidecarTeamNotUnread
+	if self.facts != nil {
+		reasonId = self.facts.standing.not(sidecarTeamActEditRules)
+	}
+	switch {
+	case self.book == nil:
+	case stateId == "":
+		return SidecarViewUpdateRequired
+	case reasonId != "":
+	case stateId == SidecarTeamOwnSessionsEnclavesOff:
+		return SidecarTeamOwnSessionsEnclavesOff
+	case !self.book.hasDocument:
+		return SidecarTeamRulesNoPolicy
+	}
+	return reasonId
 }
 
 func (self *sidecarTeamRulesState) ownSessions() *SidecarTeamOwnSessions {
-	shown := &SidecarTeamOwnSessions{EditReasonId: SidecarTeamNotUnread}
-	if self.facts != nil {
-		shown.EditReasonId = self.facts.standing.not(sidecarTeamActEditRules)
+	shown := &SidecarTeamOwnSessions{}
+	if self.book != nil {
+		shown.StateId = self.book.ownSessions
 	}
-	if book := self.book; book != nil {
-		shown.StateId = book.ownSessions
-		switch {
-		case shown.StateId == "":
-			shown.EditReasonId = SidecarViewUpdateRequired
-		case shown.EditReasonId != "":
-		case shown.StateId == SidecarTeamOwnSessionsEnclavesOff:
-			shown.EditReasonId = SidecarTeamOwnSessionsEnclavesOff
-		case !book.hasDocument:
-			shown.EditReasonId = SidecarTeamRulesNoPolicy
-		}
+	shown.EditReasonId = self.switchReason(shown.StateId)
+	return shown
+}
+
+func (self *sidecarTeamRulesState) computerUnlock() *SidecarTeamComputerUnlock {
+	shown := &SidecarTeamComputerUnlock{}
+	if self.book != nil {
+		shown.StateId, shown.RuleCount = self.book.computerUnlock, self.book.unlockRuleCount
 	}
+	shown.EditReasonId = self.switchReason(shown.StateId)
 	return shown
 }
 
@@ -435,11 +511,15 @@ func (self *sidecarTeamAccessBook) subjects(memberIds []string, deviceIds []stri
 	return list, int64(len(memberIds) + len(deviceIds))
 }
 
+func (self *sidecarTeamAccessBook) leftOut(record sidecarTeamLeftOut) *SidecarTeamLeftOut {
+	return &SidecarTeamLeftOut{RecordId: record.record, Signer: self.subject(record.memberId, record.deviceId)}
+}
+
 // A change as it is drawn. book is nil where the policy isn't read.
 func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *SidecarTeamRulesChange {
 	shown := &SidecarTeamRulesChange{
 		Id: self.id, ChangeId: self.changeId, StateId: self.step, ErrorId: self.errorId, PresenceId: self.presenceId, Understood: self.understood, NeedsUnderstood: self.hard(), CanConfirm: self.canConfirm(),
-		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{}, Items: &SidecarTeamRulesChangeItemList{},
+		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{}, Pending: &SidecarTeamLeftOutList{}, Items: &SidecarTeamRulesChangeItemList{},
 		Gains: &SidecarTeamRulesEffectList{}, Loses: &SidecarTeamRulesEffectList{}, Warnings: &SidecarTeamRulesWarningList{}, People: &SidecarTeamRulesPersonList{},
 		Problems: &SidecarTeamRuleProblemList{}, Failed: &SidecarTeamRulesFailedCheckList{}, Departed: NewStringList(),
 	}
@@ -452,7 +532,10 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 	}
 	shown.Added, shown.Removed, shown.Departed = sidecarTeamAccessTexts(plan.added), sidecarTeamAccessTexts(plan.removed), sidecarTeamAccessTexts(plan.departed)
 	for _, record := range plan.leftOut {
-		shown.LeftOut.Add(&SidecarTeamLeftOut{RecordId: record.record, Signer: book.subject(record.memberId, record.deviceId)})
+		shown.LeftOut.Add(book.leftOut(record))
+	}
+	for _, record := range plan.pending {
+		shown.Pending.Add(book.leftOut(record))
 	}
 	for _, item := range plan.items {
 		shown.Items.Add(item)
@@ -618,6 +701,8 @@ func (self *sidecarTeamRulesChanger[S]) open(change sidecarTeamRulesChangeState,
 			next.step = SidecarTeamRulesStepChanged
 		case plan.previewOnly:
 			next.step, next.plan, next.errorId = SidecarTeamRulesStepFailed, plan, SidecarTeamRulesErrorDevice
+		case plan.failedTests != 0:
+			next.step, next.plan, next.errorId = SidecarTeamRulesStepFailed, plan, SidecarTeamRulesErrorTests
 		default:
 			next.step, next.plan = SidecarTeamRulesStepConfirm, plan
 		}
@@ -827,16 +912,46 @@ func (self *SidecarTeamRulesViewController) OpenOwnSessions(on bool) {
 		if self.changes.saving() || self.current().ownSessions().EditReasonId != "" {
 			return
 		}
-		changeId := SidecarTeamRulesOwnSessionsOff
+		changeId, stateId := SidecarTeamRulesOwnSessionsOff, SidecarTeamOwnSessionsOff
 		if on {
-			changeId = SidecarTeamRulesOwnSessionsOn
+			changeId, stateId = SidecarTeamRulesOwnSessionsOn, SidecarTeamOwnSessionsOn
 		}
-		self.changes.open(sidecarTeamRulesChangeState{changeId: changeId, save: func(ctx context.Context, digest string) error {
+		self.openSwitch(changeId, func(access *sidecarTeamAccess) bool { return access.ownSessions == stateId }, func(ctx context.Context, digest string) error {
 			return self.writer.saveOwnSessions(ctx, on, digest)
-		}}, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
+		}, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
 			return self.writer.planOwnSessions(ctx, on)
 		})
 	})
+}
+
+// Works out what turning the switch for approving with a computer's own unlock
+// changes, and shows it to be confirmed.
+func (self *SidecarTeamRulesViewController) OpenComputerUnlock(on bool) {
+	self.do(func() {
+		if self.changes.saving() || self.current().computerUnlock().EditReasonId != "" {
+			return
+		}
+		changeId, stateId := SidecarTeamRulesUnlockOff, SidecarTeamUnlockOff
+		if on {
+			changeId, stateId = SidecarTeamRulesUnlockOn, SidecarTeamUnlockOn
+		}
+		self.openSwitch(changeId, func(access *sidecarTeamAccess) bool { return access.computerUnlock == stateId }, func(ctx context.Context, digest string) error {
+			return self.writer.saveComputerUnlock(ctx, on, digest)
+		}, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
+			return self.writer.planComputerUnlock(ctx, on)
+		})
+	})
+}
+
+// Works out the change of a switch. stands says whether a policy has it as asked, which
+// tells what became of a save without an answer, unless it stands so already.
+func (self *SidecarTeamRulesViewController) openSwitch(changeId string, stands func(access *sidecarTeamAccess) bool, save func(ctx context.Context, digest string) error,
+	plan func(ctx context.Context) (*sidecarTeamRulesPlan, error)) {
+	change := sidecarTeamRulesChangeState{changeId: changeId, save: save}
+	if book := self.current().book; book != nil && !stands(book.sidecarTeamAccess) {
+		change.made = stands
+	}
+	self.changes.open(change, plan)
 }
 
 // Saves the change that is shown, once.

@@ -243,6 +243,14 @@ func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool,
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamCoreSource) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamCoreSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

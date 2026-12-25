@@ -148,7 +148,7 @@ func TestSidecarTeamRulesSaveWithoutAnAnswerIsUnknown(t *testing.T) {
 	} {
 		core.err = fmt.Errorf("save: %w", each.err)
 		for name, err := range map[string]error{
-			"the rules": source.saveRules(t.Context(), nil, nil, "ab"), "the switch": source.saveOwnSessions(t.Context(), true, "ab"),
+			"the rules": source.saveRules(t.Context(), nil, nil, "ab"), "the switch": source.saveOwnSessions(t.Context(), true, "ab"), "the unlock": source.saveComputerUnlock(t.Context(), true, "ab"),
 		} {
 			if code := sidecarTeamErrorOf(err).code; err == nil || code != each.want {
 				t.Errorf("%s: %v is %q, want %q", name, each.err, code, each.want)
@@ -227,6 +227,14 @@ func (self *testTeamAccessCore) saveOwnSessions(ctx context.Context, on bool, di
 	return self.err
 }
 
+func (self *testTeamAccessCore) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	return &sidecarTeamRulesPlan{digest: "ab"}, self.err
+}
+
+func (self *testTeamAccessCore) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	return self.err
+}
+
 func (self *testTeamAccessCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
 	return self.rulesPlan, self.err
 }
@@ -284,12 +292,14 @@ func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
 	signerId, memberId := sidecar.Id{4}, sidecar.Id{5}
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
 		sidecarControlMethodTeamSessionsPlan: &sidecar.DaemonTeamSessionsPlanReply{From: SidecarTeamOwnSessionsOff, To: SidecarTeamOwnSessionsOn,
-			Added: []string{"a rule"}, Digest: "ab", LeftOut: []*sidecar.ConfigLeftOutRecord{{Record: "service_settings", SignerId: signerId, MemberId: &memberId}}},
+			Added: []string{"a rule"}, Digest: "ab", LeftOut: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordServices, SignerId: signerId, MemberId: &memberId}},
+			Pending: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordPolicy, SignerId: signerId, MemberId: &memberId}}},
 		sidecarControlMethodTeamSessionsSave: &sidecar.DaemonTeamSessionsSaveReply{N: 7},
 	}}
 	core := &sidecarTeamRemoteCore{remote: daemon}
 	plan, err := core.planOwnSessions(context.Background(), true)
-	if err != nil || plan.Digest != "ab" || len(plan.Added) != 1 || plan.LeftOut[0].SignerId != signerId {
+	if err != nil || plan.Digest != "ab" || len(plan.Added) != 1 || plan.LeftOut[0].SignerId != signerId ||
+		len(plan.Pending) != 1 || plan.Pending[0].Record != SidecarTeamRecordPolicy {
 		t.Fatalf("the plan is %+v, %v", plan, err)
 	}
 	if err := core.saveOwnSessions(context.Background(), true, "ab"); err != nil {
@@ -313,6 +323,7 @@ func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
 		sidecar.ErrAclPolicyRole: SidecarTeamErrorRole, sidecar.ErrConfigWriterNotWriter: SidecarTeamRulesErrorDevice,
 		sidecar.ErrAclSaveUnconfirmed: SidecarTeamErrorChanged, sidecar.ErrAclSaveStale: SidecarTeamErrorChanged,
 		sidecar.ErrAclAttachEnclavesOff: SidecarTeamOwnSessionsEnclavesOff, sidecar.ErrAclAttachNoDocument: SidecarTeamRulesNoPolicy,
+		sidecar.ErrAclUnlockNoPolicy: SidecarTeamRulesNoPolicy,
 	} {
 		for where, refused := range map[string]error{"here": err, "by a daemon": &sidecarControlError{Message: err.Error()}} {
 			if code := sidecarTeamErrorOf(sidecarTeamRulesError(refused)).code; code != want {
@@ -323,6 +334,46 @@ func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
 	connect.AssertEqual(t,
 		[]string{SidecarTeamOwnSessionsOn, SidecarTeamOwnSessionsSome, SidecarTeamOwnSessionsOff, SidecarTeamOwnSessionsEnclavesOff},
 		[]string{sidecar.AclAttachOn, sidecar.AclAttachSome, sidecar.AclAttachOff, sidecar.AclAttachEnclavesOff})
+	connect.AssertEqual(t,
+		[]string{SidecarTeamRecordServices, SidecarTeamRecordVersions, SidecarTeamRecordPolicy, SidecarTeamRecordBridge},
+		[]string{sidecar.ConfigHeadServiceSettingsPath, sidecar.ConfigHeadVersioningRulesPath, sidecar.ConfigHeadPolicyPath, sidecar.ConfigHeadBridgeBlockPath})
+}
+
+// The switch for a computer's own unlock by the daemon's methods: its plan is a read, its save the person's confirmed act
+// that names the plan, and an answer about another change than the one asked for is none.
+func TestSidecarTeamRemoteComputerUnlockMethods(t *testing.T) {
+	signerId, memberId := sidecar.Id{4}, sidecar.Id{5}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecar.DaemonMethodApprovalsUnlockPolicy: &sidecar.DaemonApprovalsUnlockPolicyReply{State: sidecar.AclUnlockOn, Change: &sidecar.DaemonApprovalsUnlockPolicyChange{
+			Digest: "ab", FailedTests: 1, LeftOut: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordServices, SignerId: signerId, MemberId: &memberId}},
+			Pending: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordPolicy, SignerId: signerId, MemberId: &memberId}}}},
+		sidecar.DaemonMethodApprovalsUnlockSet: &sidecar.DaemonApprovalsUnlockPolicyReply{State: sidecar.AclUnlockOff},
+	}}
+	core := &sidecarTeamRemoteCore{remote: daemon}
+	plan, err := core.planComputerUnlock(context.Background(), false)
+	if err != nil || plan.digest != "ab" || plan.failedTests != 1 || plan.unchanged || plan.previewOnly || len(plan.leftOut) != 1 || plan.leftOut[0].record != SidecarTeamRecordServices ||
+		len(plan.pending) != 1 || plan.pending[0].record != SidecarTeamRecordPolicy {
+		t.Fatalf("the plan is %+v, %v", plan, err)
+	}
+	if err := core.saveComputerUnlock(context.Background(), false, "ab"); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 2)
+	for i, digest := range []string{"", "ab"} {
+		params := &sidecar.DaemonApprovalsUnlockPolicyParams{}
+		decoder := json.NewDecoder(bytes.NewReader(calls[i].params))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(params); err != nil || calls[i].confirmed != (i == 1) || params.On == nil || *params.On || params.Digest != digest || params.Network != "the paired network" {
+			t.Errorf("call %d, confirmed %t: %+v, %v", i, calls[i].confirmed, params, err)
+		}
+	}
+	if plan, err = core.planComputerUnlock(context.Background(), true); err != nil || plan.digest != "" {
+		t.Errorf("an answer about another change: %+v, %v", plan, err)
+	}
+	connect.AssertEqual(t,
+		[]string{SidecarTeamUnlockOn, SidecarTeamUnlockSome, SidecarTeamUnlockOff},
+		[]string{string(sidecar.AclUnlockOn), string(sidecar.AclUnlockSome), string(sidecar.AclUnlockOff)})
 }
 
 // A plan says what the policy has afterwards of each rule that the edits write, without the comments that the core shows
@@ -339,8 +390,10 @@ func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
 		{Act: sidecar.AclPolicyEditRuleRemove, Edit: 2, Before: "{ gone }"},
 		// what a person who left was taken out of
 		{Act: sidecar.AclPolicyEditRuleSet, Edit: 3, Before: "{ theirs }", After: "{ }"},
-	}}, edits)
+	}, Pending: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordBridge, SignerId: sidecar.Id{4}}}}, edits)
 	connect.AssertEqual(t, plan.texts, map[int64]string{7: "{ set }", 8: "{ added }"})
+	// what others changed and the save puts in force too
+	connect.AssertEqual(t, plan.pending, []sidecarTeamLeftOut{{record: SidecarTeamRecordBridge, deviceId: sidecar.Id{4}.String()}})
 }
 
 // A Team of more people than the server lists at once is read to its last page, once each: the pages name everybody that

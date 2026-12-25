@@ -165,7 +165,8 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	if item.Kind == SidecarApprovalKindAdmission {
 		meanings = append(meanings, sidecar.ApprovalAdmissionMeaning())
 	}
-	meanings = append(meanings, sidecar.ApprovalRecoveryMeanings(item.Kind, item.StopBy, item.Alone, sidecarMillisOf(item.ActivatesAfter), claims.MemberMine)...)
+	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
+	meanings = append(meanings, recovery.Meanings()...)
 	if len(meanings) != 0 {
 		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
 	}

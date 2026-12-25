@@ -233,19 +233,18 @@ type SidecarMailDomainPage struct {
 	CanFix bool `json:"can_fix"`
 	// the person may set up and change its mail
 	CanChange bool `json:"can_change"`
-	// they may in the app: a page that sends no request to the network only shows a
-	// custom domain's mail
-	InApp bool `json:"in_app"`
 
-	RecordList     *SidecarListWindow        `json:"record_list"`
-	Records        *SidecarMailDnsRecordList `json:"records"`
-	CanSearch      bool                      `json:"can_search"`
-	Query          string                    `json:"query"`
-	Events         *SidecarMailDnsEventList  `json:"events"`
-	NeedsSetUp     bool                      `json:"needs_set_up"`
-	CanAddDelivery bool                      `json:"can_add_delivery"`
-	Host           *SidecarMailHost          `json:"host"`
-	Policy         *SidecarMailPolicy        `json:"policy"`
+	RecordList *SidecarListWindow        `json:"record_list"`
+	Records    *SidecarMailDnsRecordList `json:"records"`
+	CanSearch  bool                      `json:"can_search"`
+	Query      string                    `json:"query"`
+	Events     *SidecarMailDnsEventList  `json:"events"`
+	// SetUpDomain and AddDelivery are offered. A domain that doesn't point its mail at
+	// URnetwork yet has neither before Host is allowed
+	NeedsSetUp     bool               `json:"needs_set_up"`
+	CanAddDelivery bool               `json:"can_add_delivery"`
+	Host           *SidecarMailHost   `json:"host"`
+	Policy         *SidecarMailPolicy `json:"policy"`
 	// the step up that is suggested, by itself once there is one; nil for none, and
 	// after CloseStep until the page is shown again
 	Step            *SidecarMailPolicyStep `json:"step"`
@@ -631,11 +630,6 @@ func (self *sidecarMailRecordsState) admin() bool {
 	return self.book.changesMail()
 }
 
-// The person changes a custom domain's mail, on this device.
-func (self *sidecarMailRecordsState) changesDomains() bool {
-	return self.admin() && !self.book.domainsInApp
-}
-
 func (self *sidecarMailRecordsState) canTurnOn() bool {
 	return self.mail == SidecarNetworkMailOff && self.unfinished == nil && self.admin() && !self.task.running()
 }
@@ -678,12 +672,11 @@ func (self *sidecarMailRecordsState) page(
 	held *sidecarWindow[SidecarMailDnsRecord],
 	settings *sidecarMailRecordsSettings,
 ) *SidecarMailDomainPage {
-	canChange := domain.canChange(self.changesDomains())
+	canChange := domain.canChange(self.admin())
 	page := &SidecarMailDomainPage{
 		Domain:    domain.row(),
 		CanFix:    domain.canFix() && self.canAct(),
 		CanChange: canChange && self.canAct(),
-		InApp:     !canChange && domain.canChange(self.admin()),
 		Records:   NewSidecarMailDnsRecordList(),
 		CanSearch: settings.LargeCount <= len(domain.records),
 		Query:     self.query,
@@ -703,8 +696,10 @@ func (self *sidecarMailRecordsState) page(
 	if !canChange {
 		return page
 	}
-	page.NeedsSetUp = domain.needsDelegation()
-	page.CanAddDelivery = domain.canIncludeDelivery()
+	if needsSetUp := domain.needsDelegation(); !needsSetUp || self.host.ready() {
+		page.NeedsSetUp = needsSetUp
+		page.CanAddDelivery = domain.canIncludeDelivery()
+	}
 	page.CanStopManaging = page.Policy.Managed && self.canAct()
 	page.Host = &SidecarMailHost{State: SidecarMailHostLoading}
 	switch {
@@ -1045,7 +1040,7 @@ func (self *SidecarMailRecordsViewController) workOut(state *sidecarMailRecordsS
 func (self *SidecarMailRecordsViewController) readHost() {
 	state := self.current()
 	domain := state.shown()
-	if !self.showing || domain == nil || !domain.canChange(state.changesDomains()) {
+	if !self.showing || domain == nil || !domain.canChange(state.admin()) {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.hostAsks, func(ctx context.Context) (*sidecarDeskMailHost, error) {
@@ -1190,7 +1185,7 @@ func (self *SidecarMailRecordsViewController) CloseStep() {
 func (self *SidecarMailRecordsViewController) readStep(says bool) {
 	state := self.current()
 	domain := state.shown()
-	if !self.showing || state.stepClosed || domain == nil || !domain.canStep(state.changesDomains()) {
+	if !self.showing || state.stepClosed || domain == nil || !domain.canStep(state.admin()) {
 		return
 	}
 	self.change(func(state *sidecarMailRecordsState) {
@@ -1670,7 +1665,7 @@ func (self *SidecarMailRecordsViewController) StopManaging(domain string) {
 func (self *SidecarMailRecordsViewController) changing(domain string) *sidecarDeskDomain {
 	state := self.current()
 	shown := state.shown()
-	if shown == nil || shown.domain != domain || !shown.canChange(state.changesDomains()) || !state.canAct() {
+	if shown == nil || shown.domain != domain || !shown.canChange(state.admin()) || !state.canAct() {
 		return nil
 	}
 	return shown

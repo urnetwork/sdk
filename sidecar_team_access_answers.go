@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -138,8 +139,9 @@ func sidecarTeamRulesEditingOf(edits []*sidecarTeamRulesEdit, members map[string
 func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTeamRulesEdit) *sidecarTeamRulesPlan {
 	plan := &sidecarTeamRulesPlan{
 		texts:  map[int64]string{},
-		digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut), unchanged: read.Unchanged,
-		conflict: len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
+		digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut), pending: sidecarTeamLeftOutOf(read.Pending),
+		unchanged: read.Unchanged,
+		conflict:  len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
 	}
 	for _, change := range read.Changes {
 		if change == nil {
@@ -242,10 +244,25 @@ func sidecarTeamRulesError(err error) error {
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
 	case is(sidecar.ErrAclAttachEnclavesOff):
 		return &sidecarTeamError{code: SidecarTeamOwnSessionsEnclavesOff}
-	case is(sidecar.ErrAclAttachNoDocument), is(sidecar.ErrAclPolicyEditNoDocument):
+	case is(sidecar.ErrAclAttachNoDocument), is(sidecar.ErrAclPolicyEditNoDocument), is(sidecar.ErrAclUnlockNoPolicy):
 		return &sidecarTeamError{code: SidecarTeamRulesNoPolicy}
 	}
 	return sidecarTeamAccessError(err)
+}
+
+// The core's plan of turning the switch for a computer's own unlock, with the core's word that nothing would change.
+func sidecarTeamUnlockPlanOf(plan *sidecar.AclSavePlan, unchanged bool, err error) (*sidecarTeamRulesPlan, error) {
+	if err != nil {
+		return nil, err
+	}
+	worked := &sidecarTeamRulesPlan{
+		digest: hex.EncodeToString(plan.Digest[:]), unchanged: unchanged, previewOnly: plan.PreviewOnly,
+		leftOut: sidecarTeamLeftOutOf(plan.LeftOut), pending: sidecarTeamLeftOutOf(plan.Pending),
+	}
+	if plan.Tests != nil {
+		worked.failedTests = len(plan.Tests.Failures)
+	}
+	return worked, nil
 }
 
 // What a refused save of the rules says. One that a daemon or a time limit left without an answer may have been made; one
@@ -305,6 +322,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 	access := &sidecarTeamAccess{
 		stateNumber: read.N, timeMillis: read.TimeMs, hasDocument: read.HasDocument, emails: map[string]string{},
 		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), oneOwner: read.OneOwner, ownSessions: read.OwnSessions,
+		computerUnlock: string(read.ComputerUnlock), unlockRuleCount: int64(read.ComputerUnlockRules),
 		testCount: int64(len(read.Tests)), keptKeys: read.Kept,
 		ownRolesOn: read.OwnRolesOn, mayGive: read.MayGiveRights, notSignable: read.RightsNotSignable,
 	}

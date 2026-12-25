@@ -484,7 +484,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 	if migration.Message == "" {
 		migration.Message = self.JobError
 	}
-	if self.LogStep != "" || 0 < self.RepoCount || 0 < len(self.Devices) {
+	if self.Stage != "" || self.LogStep != "" || 0 < self.RepoCount || 0 < len(self.Devices) {
 		self.boundMove(migration)
 	}
 	for _, choice := range self.Choices {
@@ -587,15 +587,6 @@ func (self *sidecarStorageRemoteBackend) lookForTeam(ctx context.Context) (*Side
 	offer.Blocked, offer.BlockedName = reply.Blocked, reply.BlockedName
 	offer.NeedByteCount, offer.NeedsSecond = reply.NeedByteCount, reply.NeedsSecond
 	return offer, nil
-}
-
-// An offer of which nothing is known but that it stands.
-func newSidecarMigrationOffer() *SidecarMigration {
-	return &SidecarMigration{
-		Reason: sidecarMigrationUpgrade, State: "pending", PartId: sidecarMigrationPartOffer, RoomByteCount: -1,
-		Destination: SidecarStorageStoreHosted, Driver: true,
-		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
-	}
 }
 
 // See sidecarStorageBackend: a daemon's move never waits for a connection that costs nothing.

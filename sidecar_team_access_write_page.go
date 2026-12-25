@@ -67,7 +67,7 @@ func (self *sidecarTeamAccessPageSource) planOwnSessions(ctx context.Context, on
 	plan := &sidecarTeamRulesPlan{added: change.Added, removed: change.Removed}
 	if change.Save != nil {
 		plan.digest, plan.previewOnly = hex.EncodeToString(change.Save.Digest[:]), change.Save.PreviewOnly
-		plan.leftOut = sidecarTeamLeftOutOf(change.Save.LeftOut)
+		plan.leftOut, plan.pending = sidecarTeamLeftOutOf(change.Save.LeftOut), sidecarTeamLeftOutOf(change.Save.Pending)
 	}
 	return plan, nil
 }
@@ -85,6 +85,37 @@ func (self *sidecarTeamAccessPageSource) saveOwnSessions(ctx context.Context, on
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
 	defer cancel()
 	_, err = core.SaveAclAttach(ctx, on, [sha256.Size]byte(planned), sidecar.SidecarActConfirmed)
+	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamAccessPageSource) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
+	core, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPagePlanTimeout)
+	defer cancel()
+	plan, err := sidecarTeamUnlockPlanOf(core.PlanApprovalUnlockSwitch(ctx, on))
+	if err != nil {
+		return nil, sidecarTeamRulesError(err)
+	}
+	return plan, nil
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamAccessPageSource) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	core, err := self.core()
+	if err != nil {
+		return err
+	}
+	planned, err := hex.DecodeString(digest)
+	if err != nil || len(planned) != sha256.Size {
+		return sidecarTeamRulesError(sidecar.ErrAclSaveUnconfirmed)
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
+	defer cancel()
+	_, err = core.SaveApprovalUnlockSwitch(ctx, on, [sha256.Size]byte(planned), sidecar.SidecarActConfirmed)
 	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
 }
 
