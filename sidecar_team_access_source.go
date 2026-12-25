@@ -50,7 +50,8 @@ func (self *sidecarTeamLocalCore) planOwnSessions(ctx context.Context, on bool) 
 	}
 	plan := &sidecarControlTeamSessionsPlanReply{Added: change.Added, Removed: change.Removed}
 	if change.Save != nil {
-		plan.Digest, plan.PreviewOnly, plan.LeftOut = hex.EncodeToString(change.Save.Digest[:]), change.Save.PreviewOnly, change.Save.LeftOut
+		plan.Digest, plan.PreviewOnly = hex.EncodeToString(change.Save.Digest[:]), change.Save.PreviewOnly
+		plan.LeftOut, plan.Pending = change.Save.LeftOut, change.Save.Pending
 	}
 	return plan, nil
 }
@@ -120,6 +121,7 @@ type sidecarControlTeamSessionsPlanReply struct {
 	Digest      string                         `json:"digest,omitempty"`
 	PreviewOnly bool                           `json:"preview_only,omitempty"`
 	LeftOut     []*sidecar.ConfigLeftOutRecord `json:"left_out,omitempty"`
+	Pending     []*sidecar.ConfigLeftOutRecord `json:"pending,omitempty"`
 }
 
 type sidecarControlTeamSessionsSaveParams struct {
@@ -286,7 +288,8 @@ func (self *sidecarTeamCoreSource) planOwnSessions(ctx context.Context, on bool)
 		return nil, sidecarTeamRulesError(err)
 	}
 	return &sidecarTeamRulesPlan{
-		added: read.Added, removed: read.Removed, digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut),
+		added: read.Added, removed: read.Removed, digest: read.Digest, previewOnly: read.PreviewOnly,
+		leftOut: sidecarTeamLeftOutOf(read.LeftOut), pending: sidecarTeamLeftOutOf(read.Pending),
 	}, nil
 }
 

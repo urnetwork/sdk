@@ -18,6 +18,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -291,9 +292,14 @@ func newSidecarProgramViewController(
 			self.reviewer.stop()
 		},
 	})
+	// The runs are a section of the page: an app asks for the older ones at its end and
+	// for nothing at its start, so a run that is shown is never dropped for them. The
+	// page came with all of them.
+	runSettings := *listSettings
+	runSettings.RowLimit = math.MaxInt
 	self.runs = newSidecarList(self.sidecarView, sidecarListConfig[sidecarProgramState, SidecarProgramRun]{
 		source:      self.held,
-		settings:    listSettings,
+		settings:    &runSettings,
 		windowOf:    func(state *sidecarProgramState) *sidecarWindow[SidecarProgramRun] { return &state.runs },
 		readOf:      func(state *sidecarProgramState) *sidecarRead { return &state.runsRead },
 		compare:     compareSidecarProgramRuns,
@@ -452,9 +458,13 @@ func (self *SidecarProgramViewController) Refresh() {
 	})
 }
 
-// Reads the runs before those held, as the person comes near the last.
+// Adds the runs before those held, as the person comes near the last. The newest
+// ones stay, and a new run still goes in before them.
 func (self *SidecarProgramViewController) LoadOlderRuns() {
-	self.do(self.runs.loadOlder)
+	self.do(func() {
+		self.runs.loadOlder()
+		self.runs.setAtNewest(true)
+	})
 }
 
 func (self *SidecarProgramViewController) LoadNewerRuns() {

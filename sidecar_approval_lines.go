@@ -406,16 +406,17 @@ const (
 const (
 	// A device that waits to join the network, which is no request of the record (ApprovalAdmissionMeaning).
 	SidecarApprovalNoteDoesAdmitDevice = "does_admit_device"
-	// A recovery that somebody started (sidecar.ApprovalRecoveryMeanings): whose code it was, the person's own or
+	// A recovery that somebody started (sidecar.ApprovalRecovery): whose code it was, the person's own or
 	// another's; what becomes of it and who can stop it, for an Owner's, whose code lets one device in by itself, for an
-	// Owner's that takes the other signatures too, and for anybody else's; and when its device gets in at the earliest,
-	// with the value time.
-	SidecarApprovalNoteDoesRecoverMine   = "does_recover_mine"
-	SidecarApprovalNoteDoesRecoverAsk    = "does_recover_ask"
-	SidecarApprovalNoteDoesRecoverOwner  = "does_recover_owner"
-	SidecarApprovalNoteDoesRecoverCosign = "does_recover_cosign"
-	SidecarApprovalNoteDoesRecoverSigned = "does_recover_signed"
-	SidecarApprovalNoteDoesRecoverFrom   = "does_recover_from"
+	// Owner's that takes the other signatures too, and for anybody else's; that this device can't stop it, since the same
+	// code let it in; and when the new one gets in at the earliest, with the value time.
+	SidecarApprovalNoteDoesRecoverMine     = "does_recover_mine"
+	SidecarApprovalNoteDoesRecoverAsk      = "does_recover_ask"
+	SidecarApprovalNoteDoesRecoverOwner    = "does_recover_owner"
+	SidecarApprovalNoteDoesRecoverCosign   = "does_recover_cosign"
+	SidecarApprovalNoteDoesRecoverSigned   = "does_recover_signed"
+	SidecarApprovalNoteDoesRecoverSameCode = "does_recover_same_code"
+	SidecarApprovalNoteDoesRecoverFrom     = "does_recover_from"
 	// The program's schedule asks, whatever the act is.
 	SidecarApprovalNoteDoesScheduled = "does_scheduled"
 	// Mail: it is sent, an address is made, a list is left, and mail goes to a server that can't prove who it is.

@@ -138,8 +138,9 @@ func sidecarTeamRulesEditingOf(edits []*sidecarTeamRulesEdit, members map[string
 func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTeamRulesEdit) *sidecarTeamRulesPlan {
 	plan := &sidecarTeamRulesPlan{
 		texts:  map[int64]string{},
-		digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut), unchanged: read.Unchanged,
-		conflict: len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
+		digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut), pending: sidecarTeamLeftOutOf(read.Pending),
+		unchanged: read.Unchanged,
+		conflict:  len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
 	}
 	for _, change := range read.Changes {
 		if change == nil {
