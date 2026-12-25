@@ -122,6 +122,10 @@ func TestStorageMovesAreListedAndThePersons(t *testing.T) {
 	call(`"op":"app_storage_migrate",`+named+`,"confirmed":true`, sidecar.StorageRefusalClashOpen, `move 9 into "" true`)
 	mover.err = sidecar.ErrStorageStoreUnreachable
 	call(`"op":"app_storage_migrations"`, "unavailable", "")
+	// a store found with two histories is told as that, also where the other store is out of reach beside it
+	mover.err = errors.Join(sidecar.ErrStorageStoreUnreachable, sidecar.ErrEvsHeadForked)
+	call(`"op":"app_storage_migrate",`+named+`,"confirmed":true`, "unverified", `move 9 into "" true`)
+	call(`"op":"app_storage_migrations"`, "unverified", "")
 	mover.err = errors.New("an error of nobody's")
 	call(`"op":"app_storage_pause",`+named+`,"confirmed":true`, "failed", "pause 9 true")
 
