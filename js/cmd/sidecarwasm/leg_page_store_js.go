@@ -32,9 +32,9 @@ const (
 	pageStoreReserveByteCount = 64 * 1024 * 1024
 	// The store's program as worker.js knows it, and worker.js's functions: one that starts a program or answers that it
 	// runs, and one that it calls when a program ended.
-	pageStoreProgramName       = "store"
-	pageProgramFunctionName    = "urnetworkSidecarProgram"
-	pageProgramEndFunctionName = "urnetworkSidecarProgramEnded"
+	pageStoreProgramName         = "store"
+	pageProgramStartFunctionName = "urnetworkSidecarProgram"
+	pageProgramEndFunctionName   = "urnetworkSidecarProgramEnded"
 )
 
 // Gives a person's Sidecar the disk of the stores in this browser, kept under instance, the person's in this network, and
@@ -78,7 +78,7 @@ var pageStoreProgram = sync.OnceValue(func() *sidecar.StorageProgramPage {
 
 // Waits until worker.js has the program running, and names why it doesn't.
 func runPageProgram(ctx context.Context, name string) error {
-	run := js.Global().Get(pageProgramFunctionName)
+	run := js.Global().Get(pageProgramStartFunctionName)
 	if run.Type() != js.TypeFunction {
 		return sidecar.ErrStorageUnsupported
 	}
