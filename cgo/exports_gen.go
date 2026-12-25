@@ -34691,6 +34691,13 @@ func urnet_quit_loses_enclave() C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_quit_stops_mail
+func urnet_quit_stops_mail() C.bool {
+	defer cgoGuard("urnet_quit_stops_mail")
+	r0 := sdk.QuitStopsMail()
+	return C.bool(r0)
+}
+
 //export urnet_record_tunnel_recovery_stage
 func urnet_record_tunnel_recovery_stage(stage *C.char, result *C.char, intended C.bool, consumerPresent C.bool, hasLocation C.bool, providerCount C.int64_t, generation C.int64_t) *C.char {
 	defer cgoGuard("urnet_record_tunnel_recovery_stage")
