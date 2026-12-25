@@ -135,7 +135,7 @@ type SidecarRevokeItem struct {
 	// park, void, stands, reseal, key or lose: what goes with the device for good, which holds no revocation.
 	Effect string `json:"effect"`
 	// What the row names: device, delegation, recovery_binding, key, evs_share, grant, confirmation and so on; of a lose
-	// row inbox, or moved, a repo whose moved in history nobody else may sign for.
+	// row inbox, or moved, a repo the device moved something into, which another device now has to sign for.
 	Kind string `json:"kind"`
 	// A device's or key's name, or an EvsShare's repo; of a moved row waiting, nobody, others or unread, then the repo's
 	// name. Of an inbox row group or admin, then whose keys its mail is left with: nobody, none; waiting, unknown, since its
