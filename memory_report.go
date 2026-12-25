@@ -487,10 +487,10 @@ func (self *DeviceLocal) memoryReportView() memoryReportDeviceView {
 	if settings != nil {
 		view.Profile = memoryReportProfile{
 			DeviceTargetByteCount:     settings.MemoryTargetByteCount,
-			RuntimeReserveByteCount:   settings.RuntimeReserveByteCount,
-			RuntimeSoftLimitByteCount: settings.RuntimeSoftLimitByteCount,
+			RuntimeReserveByteCount:   int64(settings.RuntimeReserveByteCount),
+			RuntimeSoftLimitByteCount: int64(settings.RuntimeSoftLimitByteCount),
 			DialLedgerByteCount:       int64(deviceConnectLedgerByteCount(settings)),
-			SendSequenceByteCount:     settings.SendSequenceMemoryByteCount,
+			SendSequenceByteCount:     int64(settings.SendSequenceMemoryByteCount),
 		}
 	}
 	view.Profile.BrakeEngageByteCount = view.Brake.EngageByteCount
