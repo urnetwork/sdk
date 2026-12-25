@@ -496,8 +496,8 @@ func (self *SidecarHarness) managedAct(id, operation string, params, reading any
 
 // Whether err is the word of the view, or of its daemon, that the host is dialed again and nothing was sent.
 func sidecarManagedReconnects(err error) bool {
-	var rpcErr *sidecar.DaemonRpcError
-	return errors.Is(err, sidecar.ErrHarnessRemoteReconnecting) || errors.As(err, &rpcErr) && rpcErr.Message == sidecar.ErrHarnessRemoteReconnecting.Error()
+	var refusal *sidecarControlError
+	return errors.Is(err, sidecar.ErrHarnessRemoteReconnecting) || errors.As(err, &refusal) && refusal.Message == sidecar.ErrHarnessRemoteReconnecting.Error()
 }
 
 // Only the originating view may answer this request. A local answer
