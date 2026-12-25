@@ -12,8 +12,10 @@ package sdk
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // The one template that has a model that drafts.
@@ -35,6 +37,8 @@ type SidecarTemplate struct {
 	Task string `json:"task"`
 	// it can have a model that drafts beside its agents (SetDraftModel)
 	CanDraft bool `json:"can_draft"`
+	// it can write a first skill for a library instead (SetTeach)
+	CanTeach bool `json:"can_teach"`
 	// of its archive, which is signed with this release
 	Sha256 string `json:"sha256"`
 
@@ -124,9 +128,37 @@ const (
 	// there is no agents' enclave: CreateNanoUsd is what one costs
 	SidecarTemplateNoRunner = "no_runner"
 	SidecarTemplateNoModel  = "no_model"
+	// too few tasks use the library to measure a skill for it
+	SidecarTemplateTeachTooFew = "too_few_tasks"
+	// nothing in the repository uses it, or there is a skill for it already
+	SidecarTemplateTeachNotUsed  = "library_not_used"
+	SidecarTemplateTeachHasSkill = "has_skill"
 	// the core does not say
 	SidecarTemplateUnavailable = "unavailable"
 )
+
+// What teaching a library would do. Nothing in it is a promise that the skill will
+// help. Immutable.
+type SidecarTemplateTeachPlan struct {
+	// untrusted, and where a pull request would put its skill
+	Library    string      `json:"library"`
+	SkillPaths *StringList `json:"skill_paths"`
+	// the tasks: of merged pull requests that use it, and the person's own
+	MinedCount int `json:"mined_count"`
+	OwnCount   int `json:"own_count"`
+	// how they are divided, and how many it takes to measure on
+	DraftedFromCount int `json:"drafted_from_count"`
+	MeasuredOnCount  int `json:"measured_on_count"`
+	NeededCount      int `json:"needed_count"`
+	// of all, and what they may cost with the skill's writing, 0 when it is blocked
+	RunCount    int   `json:"run_count"`
+	CostNanoUsd int64 `json:"cost_nano_usd"`
+	// the run's budget where the cost is over it: it asks once before it goes past.
+	// 0 when it won't ask
+	AsksOverNanoUsd int64 `json:"asks_over_nano_usd"`
+	// the folder of the repository for tasks of the person's own
+	OwnTasksPath string `json:"own_tasks_path"`
+}
 
 // What installing, updating or changing a template would do. Immutable.
 type SidecarTemplatePlan struct {
@@ -174,6 +206,8 @@ type SidecarTemplatePlan struct {
 	DraftModel   string `json:"draft_model"`
 	DraftLabel   string `json:"draft_label"`
 	DraftNanoUsd int64  `json:"draft_nano_usd"`
+	// nil when it measures what the repository has. DraftModel writes the skill
+	Teach *SidecarTemplateTeachPlan `json:"teach"`
 
 	RunBudgetNanoUsd   int64 `json:"run_budget_nano_usd"`
 	MonthBudgetNanoUsd int64 `json:"month_budget_nano_usd"`
@@ -211,8 +245,9 @@ type sidecarTemplateOffer struct {
 	version   string
 	installed string
 	proposal  bool
-	// of its drafts now, "" for none
+	// of its drafts now, "" for none, and the library it teaches
 	draftModel string
+	library    string
 }
 
 // A text that can be shown as it is on one line, and goes back to the core as it
@@ -315,6 +350,7 @@ func newSidecarTemplates(encoded []byte) (*SidecarTemplateList, bool) {
 		}
 		template.When = template.trigger.shown("")
 		template.CanDraft = template.Key == sidecarDraftTemplateKey
+		template.CanTeach = template.CanDraft
 		keys[template.Key] = true
 		list.Add(template)
 	}
@@ -349,17 +385,18 @@ func newSidecarTemplateOffer(page sidecarJsonObject, programId string, isDrafts 
 	offer.entryId, _ = object.id("entry_id")
 	offer.version = object.plainText("version")
 	offer.repository = object.plainText("repository")
-	if offer.entryId == "" || !sidecarRepositoryPathFits(offer.repository) {
+	offer.library, _ = object.text("library")
+	offer.draftModel, _ = object.text("draft_model")
+	if offer.entryId == "" || !sidecarRepositoryPathFits(offer.repository) || object.has("draft_model") && !sidecarModelNameFits(offer.draftModel) ||
+		object.has("library") && (!sidecarLibraryFits(offer.library) || offer.draftModel == "") {
 		return nil
 	}
 	if isDrafts {
 		draftProgramId, _ := object.id("program_id")
 		offer.templateId = sidecarDraftTemplateKey
 		offer.installed = offer.version
-		offer.draftModel, _ = object.text("draft_model")
 		if !own || program.flag("schedule_paused") || !actions.Contains("schedule") || draftProgramId != programId ||
-			sidecarVersionParts(offer.version) == nil || !strings.HasSuffix(origin, " "+offer.version+", unchanged") ||
-			object.has("draft_model") && !sidecarModelNameFits(offer.draftModel) {
+			sidecarVersionParts(offer.version) == nil || !strings.HasSuffix(origin, " "+offer.version+", unchanged") {
 			return nil
 		}
 		return offer
@@ -413,10 +450,19 @@ func newSidecarTemplatePlan(encoded []byte, template *SidecarTemplate, request s
 	if offer != nil && (plan.Repository != offer.repository || template.Version != offer.version) || !sidecarRepositoryPathFits(plan.Repository) {
 		return nil, errSidecarReview
 	}
-	if !plan.setDrafts(object, request, held.ask) || !plan.setAgents(object, request, offer != nil, held.ask) {
+	teachReason, teachRead := plan.setTeach(object, request, offer)
+	if !teachRead || !plan.setDrafts(object, request, held.ask) || !plan.setAgents(object, request, offer != nil, held.ask) {
 		return nil, errSidecarReview
 	}
 	runnerId, _ := object.id("runner_id")
+	if teachReason != "" && object.flag("can_install") {
+		// A program that is there goes on: with a skill of the library's in the
+		// repository it measures that one
+		if offer == nil {
+			return nil, errSidecarReview
+		}
+		plan.Teach = nil
+	}
 	if isDrafts {
 		return held, plan.checkDrafts(object, offer, runnerId)
 	}
@@ -432,6 +478,8 @@ func newSidecarTemplatePlan(encoded []byte, template *SidecarTemplate, request s
 		}
 	case object.flag("proposal"):
 		plan.Blocked = SidecarTemplateProposalOnly
+	case teachReason != "":
+		plan.Blocked = teachReason
 	case plan.Checks.Len() == 0:
 		plan.Blocked = SidecarTemplateNoChecks
 	case plan.MissingPins.Len() != 0:
@@ -444,6 +492,63 @@ func newSidecarTemplatePlan(encoded []byte, template *SidecarTemplate, request s
 		plan.Blocked = SidecarTemplateUnavailable
 	}
 	return held, nil
+}
+
+// A library as a person names it, on one line.
+func sidecarLibraryFits(library string) bool {
+	return sidecarPlainText(library) != "" && utf8.RuneCountInString(library) <= 200
+}
+
+// What teaching the library that was asked for would do, or the one the program
+// teaches, and why it can't, "" where it can. False for figures that don't agree.
+func (self *SidecarTemplatePlan) setTeach(object sidecarJsonObject, request sidecarJsonObject, offer *sidecarTemplateOffer) (reason string, ok bool) {
+	library, _ := request.text("library")
+	if offer != nil {
+		library = offer.library
+	}
+	object = object.object("teach")
+	if object == nil {
+		return "", library == ""
+	}
+	teach := &SidecarTemplateTeachPlan{Library: object.plainText("library"), OwnTasksPath: object.plainText("tasks_path")}
+	reason, _ = object.text("reason")
+	counts := map[string]int64{}
+	for _, name := range []string{"mined", "own", "drafted_from", "measured_on", "needed", "runs"} {
+		count, read := object.count(name)
+		if !read || math.MaxInt32 < count {
+			return "", false
+		}
+		counts[name] = count
+	}
+	var pathsRead, costRead, asksRead bool
+	teach.SkillPaths, pathsRead = object.uniqueNames("paths")
+	teach.CostNanoUsd, costRead = object.count("nano_usd")
+	teach.AsksOverNanoUsd, asksRead = object.countOrNone("asks_over_nano_usd")
+	all := counts["mined"] + counts["own"]
+	if library == "" || teach.Library != library || !self.Template.CanTeach || !sidecarRepositoryPathFits(teach.OwnTasksPath) || !pathsRead || !costRead || !asksRead ||
+		slices.ContainsFunc(teach.SkillPaths.getAll(), func(path string) bool { return !sidecarSkillPathFits(path) }) ||
+		counts["drafted_from"] != all/4 || counts["measured_on"] != all-all/4 || counts["needed"] == 0 {
+		return "", false
+	}
+	teach.MinedCount, teach.OwnCount = int(counts["mined"]), int(counts["own"])
+	teach.DraftedFromCount, teach.MeasuredOnCount, teach.NeededCount = int(counts["drafted_from"]), int(counts["measured_on"]), int(counts["needed"])
+	teach.RunCount = int(counts["runs"])
+	arms := counts["drafted_from"] + 2*counts["measured_on"]
+	switch reason {
+	case "":
+		if counts["measured_on"] < counts["needed"] || counts["runs"] == 0 || counts["runs"]%arms != 0 || teach.CostNanoUsd == 0 ||
+			teach.AsksOverNanoUsd != 0 && teach.AsksOverNanoUsd != self.RunBudgetNanoUsd || (teach.AsksOverNanoUsd != 0) != (self.RunBudgetNanoUsd < teach.CostNanoUsd) {
+			return "", false
+		}
+	case SidecarTemplateTeachTooFew, SidecarTemplateTeachNotUsed, SidecarTemplateTeachHasSkill:
+		if counts["runs"] != 0 || teach.CostNanoUsd != 0 || teach.AsksOverNanoUsd != 0 || reason == SidecarTemplateTeachTooFew && counts["needed"] <= counts["measured_on"] {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	self.Teach = teach
+	return reason, true
 }
 
 // The model that drafts, as it was chosen: its own recipient and its own price.
