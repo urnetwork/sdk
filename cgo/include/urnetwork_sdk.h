@@ -3439,6 +3439,7 @@ void urnet_file_editor_view_controller_edit(uint64_t self, const char* text, int
 void urnet_file_editor_view_controller_export(uint64_t self, bool share);
 void urnet_file_editor_view_controller_find(uint64_t self, const char* query, bool advance);
 char* urnet_file_editor_view_controller_get_snapshot(uint64_t self);
+void urnet_file_editor_view_controller_hand_over(uint64_t self, const char* path, bool share);
 void urnet_file_editor_view_controller_history(uint64_t self, bool forward);
 void urnet_file_editor_view_controller_save(uint64_t self, const char* choice);
 void urnet_file_editor_view_controller_search(uint64_t self, const char* words, bool names_only);
@@ -10735,6 +10736,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   import_export_millis?: number
  *   import_kept_count?: number
  *   import_unkept_count?: number
+ *   not_open?: string
  *   holder_reachable?: boolean
  *   migration_pending?: boolean
  *   migration_byte_count?: number

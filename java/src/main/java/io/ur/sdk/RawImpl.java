@@ -1109,6 +1109,7 @@ public final class RawImpl implements Raw {
     void urnet_file_editor_view_controller_export(long a0, byte a1);
     void urnet_file_editor_view_controller_find(long a0, String a1, byte a2);
     Pointer urnet_file_editor_view_controller_get_snapshot(long a0);
+    void urnet_file_editor_view_controller_hand_over(long a0, String a1, byte a2);
     void urnet_file_editor_view_controller_history(long a0, byte a1);
     void urnet_file_editor_view_controller_save(long a0, String a1);
     void urnet_file_editor_view_controller_search(long a0, String a1, byte a2);
@@ -1215,9 +1216,9 @@ public final class RawImpl implements Raw {
     byte urnet_local_state_set_connect_location(long a0, String a1, PointerByReference a2);
     byte urnet_local_state_set_control_ip_family_policy(long a0, long a1, PointerByReference a2);
     byte urnet_local_state_set_default_location(long a0, String a1, PointerByReference a2);
-    byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2);
   }
   public interface Part4 extends Library {
+    byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2);
     byte urnet_local_state_set_dns_resolver_settings(long a0, String a1, PointerByReference a2);
     byte urnet_local_state_set_extender_gossip_mode(long a0, String a1, PointerByReference a2);
     byte urnet_local_state_set_fixed_ip_backup(long a0, String a1, PointerByReference a2);
@@ -1517,9 +1518,9 @@ public final class RawImpl implements Raw {
     void urnet_provider_status_view_controller_start(long a0);
     void urnet_provider_status_view_controller_stop(long a0);
     void urnet_proxy_device_cancel(long a0);
-    void urnet_proxy_device_close(long a0);
   }
   public interface Part5 extends Library {
+    void urnet_proxy_device_close(long a0);
     long urnet_proxy_device_get_device(long a0);
     byte urnet_proxy_device_get_done(long a0);
     Pointer urnet_proxy_device_get_proxy_config_result(long a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_enclaves_egress_plan(long a0, String a1, String a2, PointerByReference a3);
     byte urnet_sidecar_enclaves_grant_mailbox(long a0, byte a1, PointerByReference a2);
     Pointer urnet_sidecar_enclaves_held(long a0, String a1, PointerByReference a2);
-    Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1);
   }
   public interface Part6 extends Library {
+    Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1);
     byte urnet_sidecar_enclaves_keeper(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_enclaves_launch_plan(long a0, String a1, PointerByReference a2);
@@ -2121,6 +2122,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_programs_run_by(long a0, String a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sidecar_programs_schedule(long a0, String a1, PointerByReference a2);
+  }
+  public interface Part7 extends Library {
     Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
     byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
   }
@@ -2423,6 +2426,8 @@ public final class RawImpl implements Raw {
     void urnet_wallet_view_controller_stop(long a0);
     void urnet_wallet_view_controller_validate_address(long a0, String a1, String a2, Raw.urnet_validate_address_cb a3, Pointer a4);
     byte urnet_websocket_device_rpc_listener_close(long a0, PointerByReference a1);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_x_sign_in_attempt_encode(long a0);
     Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2);
   }
@@ -2725,6 +2730,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1);
     Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2);
     Pointer urnet_parse_checkout_redirect(String a0, PointerByReference a1);
+  }
+  public interface Part9 extends Library {
     Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
     Pointer urnet_parse_hotspot_proxy_devices_link(String a0);
   }
@@ -3968,6 +3975,7 @@ public final class RawImpl implements Raw {
   public void urnet_file_editor_view_controller_export(long a0, byte a1) { part3.urnet_file_editor_view_controller_export(a0, a1); }
   public void urnet_file_editor_view_controller_find(long a0, String a1, byte a2) { part3.urnet_file_editor_view_controller_find(a0, a1, a2); }
   public Pointer urnet_file_editor_view_controller_get_snapshot(long a0) { return part3.urnet_file_editor_view_controller_get_snapshot(a0); }
+  public void urnet_file_editor_view_controller_hand_over(long a0, String a1, byte a2) { part3.urnet_file_editor_view_controller_hand_over(a0, a1, a2); }
   public void urnet_file_editor_view_controller_history(long a0, byte a1) { part3.urnet_file_editor_view_controller_history(a0, a1); }
   public void urnet_file_editor_view_controller_save(long a0, String a1) { part3.urnet_file_editor_view_controller_save(a0, a1); }
   public void urnet_file_editor_view_controller_search(long a0, String a1, byte a2) { part3.urnet_file_editor_view_controller_search(a0, a1, a2); }
@@ -4074,7 +4082,7 @@ public final class RawImpl implements Raw {
   public byte urnet_local_state_set_connect_location(long a0, String a1, PointerByReference a2) { return part3.urnet_local_state_set_connect_location(a0, a1, a2); }
   public byte urnet_local_state_set_control_ip_family_policy(long a0, long a1, PointerByReference a2) { return part3.urnet_local_state_set_control_ip_family_policy(a0, a1, a2); }
   public byte urnet_local_state_set_default_location(long a0, String a1, PointerByReference a2) { return part3.urnet_local_state_set_default_location(a0, a1, a2); }
-  public byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2) { return part3.urnet_local_state_set_device_local_key_material(a0, a1, a2); }
+  public byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2) { return part4.urnet_local_state_set_device_local_key_material(a0, a1, a2); }
   public byte urnet_local_state_set_dns_resolver_settings(long a0, String a1, PointerByReference a2) { return part4.urnet_local_state_set_dns_resolver_settings(a0, a1, a2); }
   public byte urnet_local_state_set_extender_gossip_mode(long a0, String a1, PointerByReference a2) { return part4.urnet_local_state_set_extender_gossip_mode(a0, a1, a2); }
   public byte urnet_local_state_set_fixed_ip_backup(long a0, String a1, PointerByReference a2) { return part4.urnet_local_state_set_fixed_ip_backup(a0, a1, a2); }
@@ -4374,7 +4382,7 @@ public final class RawImpl implements Raw {
   public void urnet_provider_status_view_controller_start(long a0) { part4.urnet_provider_status_view_controller_start(a0); }
   public void urnet_provider_status_view_controller_stop(long a0) { part4.urnet_provider_status_view_controller_stop(a0); }
   public void urnet_proxy_device_cancel(long a0) { part4.urnet_proxy_device_cancel(a0); }
-  public void urnet_proxy_device_close(long a0) { part4.urnet_proxy_device_close(a0); }
+  public void urnet_proxy_device_close(long a0) { part5.urnet_proxy_device_close(a0); }
   public long urnet_proxy_device_get_device(long a0) { return part5.urnet_proxy_device_get_device(a0); }
   public byte urnet_proxy_device_get_done(long a0) { return part5.urnet_proxy_device_get_done(a0); }
   public Pointer urnet_proxy_device_get_proxy_config_result(long a0) { return part5.urnet_proxy_device_get_proxy_config_result(a0); }
@@ -4674,7 +4682,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_enclaves_egress_plan(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_enclaves_egress_plan(a0, a1, a2, a3); }
   public byte urnet_sidecar_enclaves_grant_mailbox(long a0, byte a1, PointerByReference a2) { return part5.urnet_sidecar_enclaves_grant_mailbox(a0, a1, a2); }
   public Pointer urnet_sidecar_enclaves_held(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_enclaves_held(a0, a1, a2); }
-  public Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1) { return part5.urnet_sidecar_enclaves_indexer_shape(a0, a1); }
+  public Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1) { return part6.urnet_sidecar_enclaves_indexer_shape(a0, a1); }
   public byte urnet_sidecar_enclaves_keeper(long a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sidecar_enclaves_keeper(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sidecar_enclaves_keeper_plan(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_enclaves_launch_plan(long a0, String a1, PointerByReference a2) { return part6.urnet_sidecar_enclaves_launch_plan(a0, a1, a2); }

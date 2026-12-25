@@ -7,6 +7,7 @@ package sdk
 // sidecar_forward_setup_test.go's, which every app leg builds.
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
 
@@ -19,7 +20,8 @@ import (
 
 // A remote-mode app's setup runs through its daemon: the daemon's witness says what is due, bridge.forwarding.setup
 // takes the component's public keys and answers the hand-off, which the app relays to its component, confirmed only
-// by the person's confirmation.
+// by the person's confirmation. The daemon hears that nobody waits for a setup the app runs by itself, so it redials no
+// absent holder soon for it, and that somebody may for the one the person confirmed.
 func TestDesktopPathThroughControl(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
@@ -61,9 +63,27 @@ func TestDesktopPathThroughControl(t *testing.T) {
 	if channel.handOffCount() != 1 || channel.handOffs[0].GetForwardClientJwt() != "synthetic-forward-jwt" {
 		t.Fatal("the daemon's hand-off did not reach the component")
 	}
+	if err := remote.runForwardingSetup(true); err != nil {
+		t.Fatal(err)
+	}
+	setupCount := 0
 	for _, request := range daemon.seen() {
-		if request.Method == sidecar.DaemonMethodForwardingSetup && request.UrConfirmed {
-			t.Error("a setup the person did not confirm went confirmed")
+		if request.Method != sidecar.DaemonMethodForwardingSetup && request.Method != sidecar.DaemonMethodForwardingWitness {
+			continue
 		}
+		// each run asks for the witness and then for the setup
+		confirmed := 0 < setupCount
+		if request.Method == sidecar.DaemonMethodForwardingSetup {
+			setupCount += 1
+			if request.UrConfirmed != confirmed {
+				t.Errorf("setup %d went confirmed %t", setupCount, request.UrConfirmed)
+			}
+		}
+		if unwaited := bytes.Contains(request.line, []byte(`"ur_unwaited":true`)); unwaited == confirmed {
+			t.Errorf("%s of a run confirmed %t said %t that nobody waits", request.Method, confirmed, unwaited)
+		}
+	}
+	if setupCount != 2 {
+		t.Errorf("%d setups reached the daemon", setupCount)
 	}
 }

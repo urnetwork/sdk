@@ -162,11 +162,13 @@ type sidecarControlSupportParams struct {
 	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
 	Agents          string                       `json:"agents,omitempty"`
 	AgentLogs       string                       `json:"agent_logs,omitempty"`
-	// support.auto_preview: one of the support log's codes; support.auto_set: on or off, one agent by name, the days
-	Code  string `json:"code,omitempty"`
-	Auto  string `json:"auto,omitempty"`
-	Agent string `json:"agent,omitempty"`
-	Days  int    `json:"days,omitempty"`
+	// support.auto_preview: one of the support log's codes; support.auto_set: on or off, one agent by name, the days,
+	// and the network's indexer enclave in place of the person's own
+	Code    string `json:"code,omitempty"`
+	Auto    string `json:"auto,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	Days    int    `json:"days,omitempty"`
+	Indexer bool   `json:"indexer,omitempty"`
 	// support.state_watch: the revision the caller last read, 0 for none; support.watch: the one its last reply named, 0
 	// to begin now
 	Revision uint64 `json:"revision,omitempty"`
