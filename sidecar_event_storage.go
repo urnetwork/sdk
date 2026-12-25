@@ -40,7 +40,18 @@ type SidecarStorageStatus struct {
 	QueuedCount        int32  `json:"queued_count,omitempty"`
 	// Changes made for a store that left this device, which its own cannot take in: they stay on it, and ExportLeft
 	// writes them out.
-	LeftCount          int32  `json:"left_count,omitempty"`
+	LeftCount int32 `json:"left_count,omitempty"`
+	// A repo whose branches come over from a store that left this device, by the name it has here, which its other
+	// changes wait for, and how that goes: "moving" at the first try, else why the last one ended, "slow", "disk_full" or
+	// "again", each tried again; "" for none.
+	MovingRepo string `json:"moving_repo,omitempty"`
+	MovingWait string `json:"moving_wait,omitempty"`
+	// An import that brought a repo of the store back to an older history than this device had read: when its export was
+	// taken, 0 for none, how many files' later versions this device keeps aside, which LeftCount counts too, and how
+	// many it knew of and does not hold.
+	ImportExportMillis int64  `json:"import_export_millis,omitempty"`
+	ImportKeptCount    int32  `json:"import_kept_count,omitempty"`
+	ImportUnkeptCount  int32  `json:"import_unkept_count,omitempty"`
 	HolderReachable    bool   `json:"holder_reachable,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
 	MigrationByteCount int64  `json:"migration_byte_count,omitempty"`
@@ -86,6 +97,11 @@ type sidecarControlEventStorage struct {
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
 	Left            int    `json:"left,omitempty"`
+	MovingRepo      string `json:"moving_repo,omitempty"`
+	MovingWait      string `json:"moving_wait,omitempty"`
+	ImportExportMs  int64  `json:"import_export_ms,omitempty"`
+	ImportKept      int    `json:"import_kept,omitempty"`
+	ImportUnkept    int    `json:"import_unkept,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
@@ -129,6 +145,11 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
 		LeftCount:          int32(min(max(self.Left, 0), math.MaxInt32)),
+		MovingRepo:         self.MovingRepo,
+		MovingWait:         self.MovingWait,
+		ImportExportMillis: self.ImportExportMs,
+		ImportKeptCount:    int32(min(max(self.ImportKept, 0), math.MaxInt32)),
+		ImportUnkeptCount:  int32(min(max(self.ImportUnkept, 0), math.MaxInt32)),
 		HolderReachable:    self.HolderReachable,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,

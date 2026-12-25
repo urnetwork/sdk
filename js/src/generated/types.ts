@@ -1415,6 +1415,11 @@ export interface SidecarStorageStatus {
   cache_cap_byte_count?: number;
   queued_count?: number;
   left_count?: number;
+  moving_repo?: string;
+  moving_wait?: string;
+  import_export_millis?: number;
+  import_kept_count?: number;
+  import_unkept_count?: number;
   holder_reachable?: boolean;
   migration_pending?: boolean;
   migration_byte_count?: number;
