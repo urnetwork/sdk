@@ -21,6 +21,8 @@ type fileViewSelection struct {
 	Host      string `json:"host,omitempty"`
 	DraftId   string `json:"draft_id,omitempty"`
 	NamesOnly bool   `json:"names_only,omitempty"`
+	// Opens a file the editor can't take for Share and Export alone. No selection on screen has it.
+	HandOver bool `json:"hand_over,omitempty"`
 }
 
 // The caller supplies the current session. A repository URL means the same file in every session, and the session it is

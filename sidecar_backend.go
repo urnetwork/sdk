@@ -796,71 +796,45 @@ func (self *sidecarRemoteBackend) dialOwn(ctx context.Context) (sidecarControlCh
 // the answer, as at a daemon's restart, reads offline, as the shared one's does, and one that the app's own Close ended
 // reads closed; a daemon's refusal is its own. A backend that opens no session of its own takes the shared one's.
 func sidecarCallApart(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) error {
-	apart, err := sidecarOpenApart(ctx, remote)
-	if err != nil {
-		return err
-	}
-	defer apart.close()
-	return apart.call(ctx, method, params, confirmed, result)
+	return sidecarCallsApart(ctx, remote, func(call sidecarControlCall) error {
+		return call(ctx, method, params, confirmed, result)
+	})
 }
 
-// What sends calls to the daemon: a backend, or a session of its own.
-type sidecarCaller interface {
-	call(ctx context.Context, method string, params any, confirmed bool, result any) error
-}
+// One call to the daemon, as a backend's and a control session's are.
+type sidecarControlCall func(ctx context.Context, method string, params any, confirmed bool, result any) error
 
-// A session of its own for one act, whose calls all go on it: the daemon ends an act of two calls with the session that
-// began it (§5.8). Its calls read as sidecarCallApart's.
-type sidecarApart struct {
-	remote sidecarBackend
-	// nil where the backend opens no session of its own, and the calls go on its shared one
-	channel sidecarControlChannel
-}
-
-// Opens one, or answers why no daemon does. The caller closes it.
-func sidecarOpenApart(ctx context.Context, remote sidecarBackend) (*sidecarApart, error) {
-	apart := &sidecarApart{remote: remote}
+// See sidecarCallApart: work's calls, one after another, on one session of their own, which the daemon holds an act of
+// several calls to. The session ends with work.
+func sidecarCallsApart(ctx context.Context, remote sidecarBackend, work func(call sidecarControlCall) error) error {
 	dialer, ok := remote.(interface {
 		dialOwn(ctx context.Context) (sidecarControlChannel, error)
 	})
 	if !ok {
-		return apart, nil
+		return work(remote.call)
 	}
 	channel, err := dialer.dialOwn(ctx)
 	if err != nil {
-		return nil, apart.ended(err)
+		return sidecarSessionEndedErr(remote, err)
 	}
-	apart.channel = channel
-	return apart, nil
+	defer channel.close()
+	return work(func(ctx context.Context, method string, params any, confirmed bool, result any) error {
+		err := channel.call(ctx, method, params, confirmed, result)
+		var refusal *sidecarControlError
+		if err == nil || errors.As(err, &refusal) {
+			return err
+		}
+		return sidecarSessionEndedErr(remote, err)
+	})
 }
 
-// What a session that is gone reads as.
-func (self *sidecarApart) ended(err error) error {
-	if own, ok := self.remote.(*sidecarRemoteBackend); ok && own.ctx.Err() != nil {
-		// the daemon may answer still: nothing is said of it
+// What a call answers whose own control session did not open or ended before the answer, with err, no refusal of the
+// daemon's: offline, or closed once the app's own Close ended it, since the daemon may answer still.
+func sidecarSessionEndedErr(remote sidecarBackend, err error) error {
+	if own, ok := remote.(*sidecarRemoteBackend); ok && own.ctx.Err() != nil {
 		return errSidecarRemoteClosed
 	}
 	return errors.Join(errSidecarRemoteOffline, err)
-}
-
-// See sidecarCaller.
-func (self *sidecarApart) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
-	if self.channel == nil {
-		return self.remote.call(ctx, method, params, confirmed, result)
-	}
-	err := self.channel.call(ctx, method, params, confirmed, result)
-	var refusal *sidecarControlError
-	if err == nil || errors.As(err, &refusal) {
-		return err
-	}
-	return self.ended(err)
-}
-
-// Ends the session.
-func (self *sidecarApart) close() {
-	if self.channel != nil {
-		self.channel.close()
-	}
 }
 
 // One call within timeout, dialing a session when none is open. A session that fails is dropped and the backend reads

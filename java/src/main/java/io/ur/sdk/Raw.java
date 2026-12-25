@@ -2020,6 +2020,7 @@ public interface Raw extends Library {
   void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_connected_apps(long a0);
   long urnet_sidecar_connections(long a0);
+  Pointer urnet_sidecar_device_clock(long a0, PointerByReference a1);
   Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
   Pointer urnet_sidecar_enclave_bash(long a0, String a1, String a2, PointerByReference a3);
   long urnet_sidecar_enclaves(long a0);
@@ -2136,6 +2137,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_compute_answer_overrun(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_compute_balance(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_buy_credits(long a0, long a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_compute_charge_mismatches(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_charges(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_checkout(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_compute_not_now(long a0, String a1, PointerByReference a2);
@@ -2393,6 +2395,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_inbox_list(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_read(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_report_spam(long a0, String a1, byte a2, PointerByReference a3);
+  Pointer urnet_sidecar_mail_inbox_save_attachment(long a0, String a1, long a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_mail_inbox_search(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_sends(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_inbox_set_spam_report_settings(long a0, String a1, PointerByReference a2);
@@ -2638,8 +2641,10 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_own_roles(long a0, PointerByReference a1);
   Pointer urnet_sidecar_team_plan_change_role(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_plan_own_role(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_plan_policy(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_plan_remove_idp(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_policy(long a0, PointerByReference a1);
   Pointer urnet_sidecar_team_quote_seats(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_team_refresh(long a0);
   Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
@@ -2650,6 +2655,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_save_own_role(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_save_policy(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_seats(long a0, PointerByReference a1);
   void urnet_sidecar_team_set_api(long a0, long a1);

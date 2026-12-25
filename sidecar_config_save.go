@@ -1,10 +1,11 @@
 //go:build !ios_extension && !js
 
-// A person's save of what a whole network goes by, and the acts that sign: over the paired daemon each takes a session
-// of its own (sidecarCallApart), bounded by CallTimeout of the daemon's own work (sidecar.WithRequestTimeout). Such an
-// act may wait with an end of its own, for the person at the daemon's prompt or for a base another device is to sign
-// first (DESIGN.md §5.8), and the daemon says so while it does. On the shared session it would hold the app's other calls
-// back as long, and a plain bound would tell the person that the daemon does not answer while their act goes on and lands.
+// A person's save of what a whole network goes by: over the paired daemon it takes a session of its own
+// (sidecarCallApart), bounded by CallTimeout of the daemon's own work (sidecar.WithRequestTimeout), as the acts that sign
+// are by the times their screens give them. A save may wait with an end of its own, for a base another device is to sign
+// first or for the person at the daemon's prompt (DESIGN.md §5.8), and the daemon says so while it does. On the shared
+// session it would hold the app's other calls back as long, and a plain bound would tell the person that the daemon does
+// not answer while their save goes on and lands.
 
 package sdk
 

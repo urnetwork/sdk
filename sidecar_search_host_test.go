@@ -290,6 +290,55 @@ func TestCapFromFreeSpace(t *testing.T) {
 	}
 }
 
+// A phone's cap outlives a window whose read of free space failed, and what the cap let in does not lower it: either
+// would evict every all at the window's end. What others take of the space still does.
+func TestCapHoldsWhatItLetIn(t *testing.T) {
+	const mib = 1024 * 1024
+	ios, _ := sidecarHostClassOf(SidecarHostClassIos)
+	free, kept := uint64(1000*mib), int64(0)
+	var readErr error
+	host := newSidecarSearchHost(ios, t.TempDir(), func(dir string) (uint64, error) { return free, readErr }, nil)
+	host.apply(sidecar.DefaultSidecarSettings())
+	host.allKeptByteCount = func() int64 { return kept }
+	capAt := func(when string, want int64) {
+		t.Helper()
+		host.openWindow()()
+		if got := host.lastAllCacheByteCount(); got != want {
+			t.Errorf("the cap %s: %d, want %d", when, got, want)
+		}
+	}
+	capAt("before anything is kept", 100*mib)
+	free, kept = free-95*mib, 95*mib
+	capAt("with 95 MiB kept under it", 100*mib)
+	readErr = errors.New("statfs failed")
+	capAt("at a read that failed", 100*mib)
+	readErr, free = nil, 405*mib
+	capAt("once others took 500 MiB", 50*mib)
+}
+
+// An app's first start opens the host before its state directory is there, so free space reads as unknown: the core has
+// the cap once it runs, and not only from the first background window on.
+func TestCapIsReadOnceTheStateDirectoryIsThere(t *testing.T) {
+	const mib = 1024 * 1024
+	made := false
+	settings := DefaultSidecarSettings()
+	settings.HostClass = SidecarHostClassIos
+	settings.Components.Add(SidecarComponentEvs)
+	local := newTestSidecarWorld(t).openWith(t, settings, &sidecarLocalOptions{
+		componentFactories: map[string]sidecarComponentFactory{SidecarComponentEvs: testSearchEvsComponent},
+		searchFreeByteCount: func(dir string) (uint64, error) {
+			if !made {
+				made = true
+				return 0, errors.New("no such directory")
+			}
+			return 500 * mib, nil
+		},
+	})
+	if got := local.Core().SearchAllCacheByteCount(); got != 50*mib || local.searchHost.lastAllCacheByteCount() != got {
+		t.Errorf("the core's cap after a first start: %d, the host's %d", got, local.searchHost.lastAllCacheByteCount())
+	}
+}
+
 // SetForeground reaches the backend at each change and the class rule: a phone in the foreground may run and in the
 // background may not, a desktop always may, and the VPN never counts (owner decision 197). On the core it goes to
 // Sidecar.SetSearchForeground once the core has it (SEARCH-M10-33).

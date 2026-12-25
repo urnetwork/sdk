@@ -1386,19 +1386,21 @@ func TestRemoteForwardingRelay(t *testing.T) {
 // The names and shapes this sdk spells for the js leg are the daemon's own.
 func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 	names := map[string]string{
-		sidecarControlMethodPair:              sidecar.DaemonMethodPair,
-		sidecarControlMethodEnrollment:        sidecar.DaemonMethodSidecarEnrollment,
-		sidecarControlMethodForwardingSetup:   sidecar.DaemonMethodForwardingSetup,
-		sidecarControlMethodForwardingWitness: sidecar.DaemonMethodForwardingWitness,
-		sidecarControlMethodEvents:            sidecar.DaemonMethodEvents,
-		sidecarControlEventKindState:          string(sidecar.SidecarEventState),
-		sidecarRemoteStateLocked:              string(sidecar.SidecarStateLocked),
-		sidecarRemoteStateUnenrolled:          string(sidecar.SidecarStateUnenrolled),
-		sidecarRemoteStateOffline:             string(sidecar.SidecarStateOffline),
-		sidecarRemoteStateOnline:              string(sidecar.SidecarStateOnline),
-		sidecarRemoteStateRevoked:             string(sidecar.SidecarStateRevoked),
-		sidecarRemoteReasonSigned:             string(sidecar.SidecarReasonSigned),
-		sidecarRemoteReasonRefused:            string(sidecar.SidecarReasonRefused),
+		sidecarControlMethodPair:                sidecar.DaemonMethodPair,
+		sidecarControlMethodEnrollment:          sidecar.DaemonMethodSidecarEnrollment,
+		sidecarControlMethodForwardingSetup:     sidecar.DaemonMethodForwardingSetup,
+		sidecarControlMethodForwardingWitness:   sidecar.DaemonMethodForwardingWitness,
+		sidecarControlMethodForwardingCommunity: sidecar.DaemonMethodForwardingCommunity,
+		sidecarControlMethodForwardingChanges:   sidecar.DaemonMethodForwardingChanges,
+		sidecarControlMethodEvents:              sidecar.DaemonMethodEvents,
+		sidecarControlEventKindState:            string(sidecar.SidecarEventState),
+		sidecarRemoteStateLocked:                string(sidecar.SidecarStateLocked),
+		sidecarRemoteStateUnenrolled:            string(sidecar.SidecarStateUnenrolled),
+		sidecarRemoteStateOffline:               string(sidecar.SidecarStateOffline),
+		sidecarRemoteStateOnline:                string(sidecar.SidecarStateOnline),
+		sidecarRemoteStateRevoked:               string(sidecar.SidecarStateRevoked),
+		sidecarRemoteReasonSigned:               string(sidecar.SidecarReasonSigned),
+		sidecarRemoteReasonRefused:              string(sidecar.SidecarReasonRefused),
 	}
 	for own, daemons := range names {
 		if own != daemons {
@@ -1432,6 +1434,12 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		{"setup params", &sidecarControlForwardingSetupParams{Network: "a-network", Keys: []byte{1, 2}, ConfirmAfterRevocation: true}, &sidecar.DaemonForwardingSetupParams{}, &sidecarControlForwardingSetupParams{}},
 		{"setup reply", &sidecarControlForwardingSetupReply{HandOff: []byte{3}}, &sidecar.DaemonForwardingSetupReply{}, &sidecarControlForwardingSetupReply{}},
 		{"witness params", &sidecarControlNetworkParams{Network: "a-network"}, &sidecar.DaemonForwardingWitnessParams{}, &sidecarControlNetworkParams{}},
+		{"community params", &sidecarControlForwardingCommunityParams{Network: "a-network", Run: "a-run", Standing: &sidecarControlForwardingCommunityStanding{Community: true,
+			Hosted: true, Tip: []byte{5}, Heads: [][]byte{{6}}, Wanted: []byte{7}, NewestGeneration: 8, PageByteCount: 9}, Refusal: "why"}, &sidecar.DaemonForwardingCommunityParams{}, &sidecarControlForwardingCommunityParams{}},
+		{"community reply", &sidecarControlForwardingCommunityReply{Run: "a-run", Page: &sidecarControlForwardingCommunityPage{SignedGenesis: []byte{1}, Entries: [][]byte{{2}},
+			Rows: [][]byte{{3}}, Heads: [][]byte{{4}}, Gkm: [][]byte{{5}}, GkmGroup: []byte{6}, Paired: [][]byte{{7}}}, Incomplete: []string{"log"}, Cause: "why"}, &sidecar.DaemonForwardingCommunityReply{}, &sidecarControlForwardingCommunityReply{}},
+		{"changes params", &sidecarControlForwardingChangesParams{Network: "a-network", After: 3}, &sidecar.DaemonForwardingChangesParams{}, &sidecarControlForwardingChangesParams{}},
+		{"changes reply", &sidecarControlForwardingChangesReply{Change: 4}, &sidecar.DaemonForwardingChangesReply{}, &sidecarControlForwardingChangesReply{}},
 		{"events params", &sidecarControlEventsParams{After: "a-cursor", WaitMs: 20000}, &sidecar.DaemonEventsParams{}, &sidecarControlEventsParams{}},
 		{"events reply", &sidecarControlEventsReply{Events: []*sidecarControlEvent{testFullControlEvent(t)}, Cursor: "a-cursor", Gap: true}, &sidecar.DaemonEventsReply{}, &sidecarControlEventsReply{}},
 		{"witness reply", &sidecarControlForwardingWitnessReply{Pin: []byte{4}, Witnessed: true, Fork: true, SetupDue: "due"}, &sidecar.DaemonForwardingWitnessReply{}, &sidecarControlForwardingWitnessReply{}},
@@ -1628,5 +1636,50 @@ func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
 	}
 	if requestCount != len(actions) {
 		t.Fatal("the reopened team did not send both routes")
+	}
+}
+
+// Each call on a control session of its own, which the app's own Close ends in its middle or before it, says that the
+// sidecar is closed and not that no daemon answers, as the calls on the shared session do.
+func TestSidecarOwnSessionCallsAcrossClose(t *testing.T) {
+	for name, call := range map[string]func(ctx context.Context, remote *sidecarRemoteBackend) error{
+		"a look at a run's questions": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			view := &SidecarHarness{args: &sidecarComputeArgs{ctx: ctx, remote: remote}}
+			_, err := view.PendingQuestions(sidecar.NewId().String(), sidecar.NewId().String())
+			return err
+		},
+		"an enclave's act": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			return newSidecarEnclaves(&sidecarComputeArgs{ctx: ctx, remote: remote}).act(ctx, "enclave.change", nil, nil)
+		},
+		"a Community hand-off": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			_, err := (&sidecarRemoteForwardingCommunity{backend: remote}).HandForwardingCommunity(ctx, sidecar.NewId(), nil, nil)
+			return err
+		},
+		"a search": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			source := &sidecarSearchRemoteSource{
+				backend: &sidecarSearchRemoteBackend{remote: remote, settings: defaultSidecarSearchSettings()},
+				params:  &sidecarControlSearchParams{}, pageSize: 1,
+			}
+			_, _, _, err := source.next(ctx)
+			return err
+		},
+	} {
+		callCount := 0
+		var remote *sidecarRemoteBackend
+		remote = newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+			return &tool1ControlProbe{invoke: func(context.Context, string, any, bool, any) error {
+				callCount += 1
+				remote.close()
+				return errors.New("synthetic: the session ended")
+			}}, nil
+		}, defaultSidecarRemoteSettings(), nil, nil)
+		for _, when := range []string{"in its middle", "before it"} {
+			if err := call(t.Context(), remote); !errors.Is(err, errSidecarRemoteClosed) || errors.Is(err, errSidecarRemoteOffline) {
+				t.Errorf("%s, closed %s: %v", name, when, err)
+			}
+		}
+		if callCount != 1 {
+			t.Errorf("%s: the daemon was called %d times", name, callCount)
+		}
 	}
 }

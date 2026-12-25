@@ -135,13 +135,15 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 
 	team := &SidecarTeam{ctx: ctx, settings: &sidecarTeamSettings{CallTimeout: callTimeout}}
 	teamCore := &sidecarTeamRemoteCore{remote: remote}
-	inTeam := func(call func(ctx context.Context) error) func() error {
+	within := func(bounded func() (context.Context, context.CancelFunc), call func(ctx context.Context) error) func() error {
 		return func() error {
-			callCtx, cancel := team.callCtx()
+			callCtx, cancel := bounded()
 			defer cancel()
 			return call(callCtx)
 		}
 	}
+	inTeam := func(call func(ctx context.Context) error) func() error { return within(team.callCtx, call) }
+	signing := func(call func(ctx context.Context) error) func() error { return within(team.signCtx, call) }
 	awaited := func(answer func(callback connect.ApiCallback[error])) error {
 		answers := make(chan error, 1)
 		answer(connect.NewApiCallback[error](func(result error, err error) {
@@ -174,24 +176,28 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	memory.idShowns["synthetic"] = &sidecarDisclosureShown{version: 1, locale: "en"}
 
 	saves := map[string]func() error{
-		sidecarControlMethodAdminMemberAct: inTeam(func(ctx context.Context) error {
+		sidecarControlMethodAdminMemberAct: signing(func(ctx context.Context) error {
 			_, err := teamCore.signMemberRevoke(ctx, sidecar.NewId(), false)
 			return err
 		}),
-		sidecarControlMethodAdminDelegationRevoke: inTeam(func(ctx context.Context) error {
+		sidecarControlMethodAdminDelegationRevoke: signing(func(ctx context.Context) error {
 			_, err := teamCore.endPreApproval(ctx, []byte("a pre-approval"))
 			return err
 		}),
-		sidecarControlMethodAdminMemberRole: inTeam(func(ctx context.Context) error {
+		sidecarControlMethodAdminMemberRole: signing(func(ctx context.Context) error {
 			_, err := teamCore.changeMemberRole(ctx, sidecar.NewId(), bridge.MemberRole_MEMBER_ROLE_MEMBER, false)
 			return err
 		}),
-		sidecarControlMethodAdminMemberCosign: inTeam(func(ctx context.Context) error {
+		sidecarControlMethodAdminMemberCosign: signing(func(ctx context.Context) error {
 			_, err := teamCore.cosignMemberProposal(ctx, "a proposal", "an effect")
 			return err
 		}),
 		sidecarControlMethodAdminRolesSave: inTeam(func(ctx context.Context) error {
 			_, err := teamCore.saveOwnRole(ctx, &sidecar.TeamRoleRequest{})
+			return err
+		}),
+		sidecarControlMethodAclPush: inTeam(func(ctx context.Context) error {
+			_, err := teamCore.savePolicy(ctx, &sidecar.AclPolicyRequest{})
 			return err
 		}),
 		sidecarControlMethodTlsSetRoutes: inTeam(func(ctx context.Context) error {
@@ -219,11 +225,11 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 		sidecarControlMethodIndexerRetire:    inMail(func(ctx context.Context) error { return mailRemote.setReceiverEnabled(ctx, false) }),
 		sidecarControlMethodStoragePairFinish: func() error {
 			answers := make(chan error, 1)
-			storage.run1(func(ctx context.Context) error {
+			storage.run1(func(err error) { answers <- err }, func(ctx context.Context) error {
 				_, err := storageRemote.presenceAct(ctx, sidecarControlMethodStoragePairBegin, &sidecarControlStoragePairParams{},
 					sidecarControlMethodStoragePairFinish, nil)
 				answers <- err
-				return err
+				return nil
 			})
 			return <-answers
 		},

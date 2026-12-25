@@ -42,6 +42,8 @@ type sidecarTeamCore interface {
 	sidecarTeamRoleCore
 	// the team's own roles (sidecar_team_own_roles.go)
 	sidecarTeamOwnRoleCore
+	// the network's policy document (sidecar_team_policy.go)
+	sidecarTeamPolicyCore
 	// The network this Sidecar is a member device of, false while it knows none.
 	networkId() (connect.Id, bool)
 	// Where this device stands with that network's log (sidecar_team_join.go).
@@ -478,6 +480,24 @@ func (self *sidecarTeamRemoteCore) followedNetworkId() (connect.Id, bool) {
 	return connect.Id(networkId.id), true
 }
 
+// The network the team's calls name to the daemon, which may host several: the one this Sidecar follows, whose members
+// its api lists. "" while none is known, for the only one the daemon hosts.
+func (self *sidecarTeamRemoteCore) followedNetwork() string {
+	networkId, ok := self.followedNetworkId()
+	if !ok {
+		return ""
+	}
+	return networkId.String()
+}
+
+// The params of a call that takes the network alone, nil where none is known.
+func (self *sidecarTeamRemoteCore) networkParams() any {
+	if network := self.followedNetwork(); network != "" {
+		return &sidecarControlNetworkParams{Network: network}
+	}
+	return nil
+}
+
 // See sidecarTeamCore: the daemon answers no verified config's members here.
 func (self *sidecarTeamRemoteCore) signedMembers() (sidecarTeamSignedMembers, bool) {
 	return nil, false
@@ -530,11 +550,13 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 	return plan, nil
 }
 
-// See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI.
+// See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI, on a session of
+// its own: the daemon's own prompt may ask them for a presence check, and the shared session answers the app's other calls
+// meanwhile.
 func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	reply := &sidecarControlMemberRevokeActReply{}
 	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), LoseInboxes: loseInboxes}
-	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminMemberAct, params, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
 		return nil, sidecarTeamRemoteMemberErr(err)
 	}
 	return self.waits(ctx, &sidecarTeamRevocation{EntryVersion: reply.EntryVersion, ProposalId: reply.ProposalId, Pending: reply.Pending}), nil
@@ -611,7 +633,7 @@ func (self *sidecarTeamRemoteCore) preApprovals() []*sidecar.DelegationState {
 // See sidecarTeamCore: the Confirm method of ur admin delegations revoke, sent confirmed, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
 	params := &sidecarControlDelegationRevokeParams{DelegationId: hex.EncodeToString(delegationId)}
-	return false, sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminDelegationRevoke, params, nil)
+	return false, sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminDelegationRevoke, params, true, nil)
 }
 
 // A closed Sidecar's side: it knows no network and signs nothing.

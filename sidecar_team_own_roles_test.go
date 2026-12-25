@@ -169,6 +169,26 @@ func TestSidecarTeamOwnRoleLookupTellsAnUnreadListFromNoMember(t *testing.T) {
 	connect.AssertEqual(t, pageCount, 2)
 }
 
+// Two members under one email are nobody's to choose between: the change is refused, as ur acl push refuses it, and the
+// signing device is not told the one that came last.
+func TestSidecarTeamOwnRoleLookupRefusesTwoMembersOfOneEmail(t *testing.T) {
+	daemon := &testOwnRolesDaemon{needs: []string{"lena@team-test.example"}, testAuthFeaturesDaemon: testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{},
+	}}}
+	server := newTeamTestServer()
+	server.set("GET /network/members", 0, `{"members":[{"member_id":"`+teamTestMemberId+`","email":"lena@team-test.example","role":"admin"},`+
+		`{"member_id":"`+teamTestOtherMemberId+`","email":"Lena@team-test.example","role":"member"}]}`)
+	team, _, _ := newTestTeamWithApi(t, server, &sidecarTeamRemoteCore{remote: daemon}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	answer := teamTestAnswerOf(t)(team.PlanOwnRole(`{"name":"contractors","add_people":["lena@team-test.example"]}`))
+	message, _ := answer["message"].(string)
+	if answer["ok"] == true || answer["code"] != sidecarTeamCodeRequest || !strings.Contains(message, "more than one member as lena@team-test.example") {
+		t.Errorf("two members of one email: %v", answer)
+	}
+	if calls := daemon.taken(); len(calls) != 1 {
+		t.Errorf("the signing device was asked %d times, the second with a member nobody chose", len(calls))
+	}
+}
+
 // A change reads the same through JSON as the plan of it, and one that is none is refused before anything is asked.
 func TestSidecarTeamOwnRoleRequest(t *testing.T) {
 	request := &sidecar.TeamRoleRequest{}

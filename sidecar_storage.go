@@ -58,6 +58,9 @@ import (
 type sidecarStorageSettings struct {
 	// The bound of one act or one read of one part: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
+	// ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The least time from one read's end to the next, so a burst of storage events reads once: 1 s. Non-positive
 	// reads again at once.
 	RefreshMinInterval time.Duration
@@ -72,6 +75,7 @@ type sidecarStorageSettings struct {
 func defaultSidecarStorageSettings() *sidecarStorageSettings {
 	return &sidecarStorageSettings{
 		CallTimeout:         30 * time.Second,
+		PresenceTimeout:     2 * time.Minute,
 		RefreshMinInterval:  1 * time.Second,
 		ExportPollInterval:  1 * time.Second,
 		MessageMaxByteCount: 512,
@@ -412,7 +416,8 @@ func (self *SidecarStorage) run() {
 			return
 		case <-self.wake:
 		}
-		self.read()
+		// a read that panics changes nothing, and the next one goes on
+		trace(self.read)
 		if 0 < self.settings.RefreshMinInterval {
 			select {
 			case <-self.ctx.Done():
@@ -433,20 +438,21 @@ func (self *SidecarStorage) Refresh() {
 	})
 }
 
-// One read of every part: the status first, since the others' refusals depend on its mode.
+// One read of every part: the status first, since the others' refusals depend on its mode. A part whose read panics is
+// unavailable, as one whose read fails.
 func (self *SidecarStorage) read() {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
 	defer cancel()
 	unavailable := []*sidecarStorageUnavailable{}
-	status, err := self.backend.status(ctx)
+	status, err := traceWithReturnError(func() (*SidecarStorageStatus, error) { return self.backend.status(ctx) })
 	if err != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartStatus, err))
 	}
-	migrations, migrationsErr := self.backend.migrations(ctx)
+	migrations, migrationsErr := traceWithReturnError(func() ([]*SidecarMigration, error) { return self.backend.migrations(ctx) })
 	if migrationsErr != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartMigrations, migrationsErr))
 	}
-	pairings, pairingsErr := self.backend.pairings(ctx)
+	pairings, pairingsErr := traceWithReturnError(func() (*sidecarStoragePairings, error) { return self.backend.pairings(ctx) })
 	if pairingsErr != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartPairings, pairingsErr))
 	}
@@ -646,15 +652,46 @@ func (self *SidecarStorage) Pairings() *SidecarPairings {
 	return self.pairingsView
 }
 
-// Runs call within CallTimeout of its own work on a goroutine of its own and answers once.
-func (self *SidecarStorage) run1(call func(ctx context.Context) error) {
+// Runs call within CallTimeout, away from the caller. call answers the app's callback itself and returns nil. One that
+// panics has answered nothing, so fault answers with the panic: an app that waits for an answer always gets one.
+func (self *SidecarStorage) run1(fault func(err error), call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout, fault, call)
+}
+
+// run1 for an act that may stop for the person's presence check, whose time is beside the call's.
+func (self *SidecarStorage) runSigned(fault func(err error), call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout+self.settings.PresenceTimeout, fault, call)
+}
+
+// See run1: timeout is of the act's own work (sidecar_config_save.go).
+func (self *SidecarStorage) runWithin(timeout time.Duration, fault func(err error), call func(ctx context.Context) error) {
 	go func() {
-		ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
+		ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, timeout)
 		defer cancel()
-		trace(func() {
-			_ = call(ctx)
-		})
+		if err := traceWithError(func() error { return call(ctx) }); err != nil {
+			trace(func() {
+				fault(err)
+			})
+		}
 	}()
+}
+
+// run1's fault for an act: err as callback's answer. The act may have gone before it panicked, so the state is read
+// again, as after any other answer. A read's fault reads nothing again: a screen that asks at each change would go round.
+func (self *SidecarStorage) faultOf(callback SidecarResultCallback) func(err error) {
+	return func(err error) {
+		self.answer(callback, "", err)
+		self.Refresh()
+	}
+}
+
+// run1's fault for a typed read: err as callback's answer, nil for no callback.
+func sidecarStorageReadFaultOf[T any](storage *SidecarStorage, callback interface{ Result(result *T, err error) }) func(err error) {
+	return func(err error) {
+		if callback != nil {
+			callback.Result(nil, storage.errOf(err))
+		}
+	}
 }
 
 // Answers callback once with err's result: a refusal as an answer, Ok for none, a fault as the error. value is the
@@ -699,7 +736,7 @@ func (self *SidecarStorage) errOf(err error) error {
 
 // The network's storage now (storage.status). Its answer also takes the state's place.
 func (self *SidecarStorage) Status(callback SidecarStorageStatusCallback) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(sidecarStorageReadFaultOf[SidecarStorageStatus](self, callback), func(ctx context.Context) error {
 		status, err := self.backend.status(ctx)
 		if err == nil {
 			self.applyStatus(status)
@@ -727,7 +764,7 @@ func (self *SidecarStorage) SetCap(byteCount int64, callback SidecarResultCallba
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a cap is 0 for none or a positive byte count"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setCap(ctx, choice, byteCount)
 		if err == nil {
 			self.applyStatus(status)
@@ -749,7 +786,7 @@ func (self *SidecarStorage) SetFormat2(on bool, purge bool, drop bool, callback 
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store deletes replaced or removed content only with storage format 2 on"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setFormat2(ctx, sidecarStorageFormat2{on: on, purge: purge, drop: drop})
 		if err == nil {
 			self.applyStatus(status)
@@ -772,7 +809,7 @@ func (self *SidecarStorage) SetCacheCap(byteCount int64, callback SidecarResultC
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a cache cap is 0 for none, -1 for the default or a positive byte count"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setCache(ctx, choice, byteCount)
 		if err == nil {
 			self.applyStatus(status)
@@ -799,7 +836,7 @@ func (self *SidecarStorage) keepOffline(repoId *Id, keep *bool, callback Sidecar
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "name a repo"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		kept, err := self.backend.keepOffline(ctx, repoId, keep)
 		self.answer(callback, strconv.FormatBool(kept), err)
 		return nil
@@ -818,7 +855,7 @@ func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callba
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.runSigned(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setStoreIndexer(ctx, sidecarId, enclaveId, self.signer)
 		if err == nil {
 			self.applyStatus(status)
@@ -951,7 +988,7 @@ func (self sidecarStorageLeft) message() string {
 // Gives up the store Import brought back, until the 12 words took it into use: its copy on this device is deleted and
 // the export stays as it is (storage.import with give_up, confirmed).
 func (self *SidecarStorage) GiveUpImport(callback SidecarResultCallback) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		self.answer(callback, "", self.backend.giveUpImport(ctx))
 		return nil
 	})
@@ -961,7 +998,7 @@ func (self *SidecarStorage) GiveUpImport(callback SidecarResultCallback) {
 // in the app's UI, kept in §5.9's storage.state; the backup host applies it to the island's directory. STORAGE_REFUSED
 // on any other host, and on a phone whose store is not its own island.
 func (self *SidecarStorage) SetBackup(enabled bool, callback SidecarResultCallback) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setBackup(ctx, enabled)
 		if err == nil {
 			self.applyStatus(status)

@@ -109,6 +109,7 @@ test("the page Worker's Go tests pass on the sidecar_page leg, and the sidecar_h
     "TestPageLegRegistersItsComputePart",
     "TestPageLegWorkerOpensWithItsCompute",
     "TestPagePartsFailClosed",
+    "TestPagePartsOutliveAPanic",
     "TestPageLegRegistersItsConnectPart",
     "TestPageLegWorkerOpensWithItsConnect",
     "TestPageConnectOpensTheBrowsersSocket",

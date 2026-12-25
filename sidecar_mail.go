@@ -76,6 +76,9 @@ type sidecarMailSettings struct {
 	// The bound of one call that answers through a callback: 30 s, a confirmed designation's signing and filing
 	// included.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that signs a statement and may stop for one:
+	// 2 min, past the 60 s ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The bound of GetAliases and GetReceiverCoverage, which answer on the caller's thread: 10 s.
 	ReadTimeout time.Duration
 	// How often the book, while a listener is held, reads its state to tell a change another device made
@@ -97,6 +100,7 @@ type sidecarMailSettings struct {
 func defaultSidecarMailSettings() *sidecarMailSettings {
 	return &sidecarMailSettings{
 		CallTimeout:          30 * time.Second,
+		PresenceTimeout:      2 * time.Minute,
 		ReadTimeout:          10 * time.Second,
 		BookRefreshInterval:  30 * time.Second,
 		InboxRefreshInterval: 30 * time.Second,
@@ -367,9 +371,19 @@ func (self *Sidecar) GetMail() *SidecarMail {
 // Runs call on a goroutine of its own within CallTimeout and answers callback once with what it answers, or with
 // call's panic as the error.
 func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
+	sidecarMailAnswerWithin(self, self.settings.CallTimeout, call, callback)
+}
+
+// The time of an act that signs signatures statements, each of which may stop for the person's presence check.
+func (self *SidecarMail) signTimeout(signatures int) time.Duration {
+	return time.Duration(max(1, signatures)) * (self.settings.CallTimeout + self.settings.PresenceTimeout)
+}
+
+// sidecarMailAnswer within timeout of the call's own work (sidecar_config_save.go).
+func sidecarMailAnswerWithin[T any](self *SidecarMail, timeout time.Duration, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
+			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, timeout)
 			defer cancel()
 			return call(ctx), nil
 		})
