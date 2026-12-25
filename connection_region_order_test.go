@@ -11,8 +11,6 @@ package sdk
 
 import (
 	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -100,29 +98,28 @@ func TestConnectionRegionOrderTableCoversEveryRegion(t *testing.T) {
 	}
 }
 
-// Every language the apps ship (the localizations store's LOCALES) has its
-// order in the table: a language added to the store fails here until the
-// table is generated again. The store is read beside the sdk, as its other
-// checkouts are.
+// Every language the apps ship (the localizations store's LOCALES, as the
+// sdk pins them) has its order in the table: a pin moved to a store with a
+// new language fails here until the table is generated again. It reads the pin
+// (AUTHZ-CLIENT.md, "The localizations LOCALES pin"), never the localizations
+// beside the sdk, so a localizations merge alone does not change the verdict.
 func TestConnectionRegionOrderTableCoversEveryShippedLanguage(t *testing.T) {
-	source, err := os.ReadFile(filepath.Join("..", "localizations", "gen", "store.mjs"))
-	if os.IsNotExist(err) {
-		t.Skip("the localizations store is not beside the sdk")
-	}
+	raw, err := os.ReadFile("testdata/localizations-locales-pin.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	match := regexp.MustCompile(`(?s)export const LOCALES = \[(.*?)\];`).FindSubmatch(source)
-	if match == nil {
-		t.Fatal("the store names no LOCALES")
+	locales := []string{}
+	for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		if !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "localizations ") {
+			locales = append(locales, line)
+		}
 	}
-	locales := regexp.MustCompile(`"([^"]+)"`).FindAllSubmatch(match[1], -1)
-	if len(locales) == 0 {
-		t.Fatal("the store's LOCALES are empty")
+	if len(locales) < 20 {
+		t.Fatalf("the pin ships %d languages: %v", len(locales), locales)
 	}
 	for _, locale := range locales {
-		if _, ok := connectionRegionOrders[strings.ToLower(string(locale[1]))]; !ok {
-			t.Errorf("the table has no order for the shipped language %s: generate the table again", locale[1])
+		if _, ok := connectionRegionOrders[strings.ToLower(locale)]; !ok {
+			t.Errorf("the table has no order for the shipped language %s: generate the table again", locale)
 		}
 	}
 }

@@ -81,10 +81,12 @@ func waitTransportDone(t *testing.T, transport migratablePlatformTransport) {
 	transport.Close()
 }
 
-// With family urls the provider runs the v4-pinned, v6-pinned and standby
-// transports as one group, and the standby is held while the pins dial.
+// With family urls a providing provider runs the v4-pinned, v6-pinned and
+// standby transports as one group, and the standby is held while the pins
+// dial.
 func TestDeviceLocalProviderTransportGroupWithFamilyUrls(t *testing.T) {
 	provider := newTestFamilyProvider(t, "wss://connect-v4.test.invalid", "wss://connect-v6.test.invalid")
+	provider.provideMode = ProvideModeNetwork
 	transport := provider.newProviderPlatformTransport(
 		provider.auth,
 		provider.targetMode,
@@ -166,6 +168,7 @@ func TestDeviceLocalProviderTransportGroupNilStrategySettings(t *testing.T) {
 	// loopback literals: the defaults a nil source falls back to resolve a
 	// host name through the system resolver, which a test must never reach
 	provider := newTestFamilyProvider(t, "wss://127.0.0.1:1", "wss://[::1]:1")
+	provider.provideMode = ProvideModeNetwork
 	provider.clientStrategySettings = nil
 	transport := provider.newProviderPlatformTransport(
 		provider.auth,
@@ -240,10 +243,13 @@ func TestCanMakeBeforeBreakAcrossTransportKinds(t *testing.T) {
 	}
 }
 
-// A resident migration builds a full replacement group; when it does not
-// connect in time the old carrier stays current and the group is joined.
+// A providing provider's resident migration builds a full replacement group;
+// when it does not connect in time the old carrier stays current and the
+// group is joined.
 func TestDeviceLocalProviderMigrationBuildsGroupAndKeepsOldOnTimeout(t *testing.T) {
 	provider := newTestFamilyProvider(t, "wss://connect-v4.test.invalid", "wss://connect-v6.test.invalid")
+	provider.provideMode = ProvideModeNetwork
+	provider.platformTransportFamily = true
 	oldTransport := newFakeMigratablePlatformTransport(provider.auth, true)
 	provider.platformTransport = oldTransport
 	provider.migrateConnectTimeout = 500 * time.Millisecond
@@ -296,6 +302,7 @@ func TestDeviceLocalProviderMigrationBuildsGroupAndKeepsOldOnTimeout(t *testing.
 // installed on the pins and the standby alike), and Close joins the group.
 func TestDeviceLocalProviderSetByJwtAndCloseReachGroup(t *testing.T) {
 	provider := newTestFamilyProvider(t, "wss://connect-v4.test.invalid", "wss://connect-v6.test.invalid")
+	provider.provideMode = ProvideModeNetwork
 	provider.platformTransport = provider.newProviderPlatformTransport(
 		provider.auth,
 		provider.targetMode,
@@ -360,8 +367,9 @@ func TestDeviceLocalGetProviderFamilyTransportStatus(t *testing.T) {
 }
 
 // The readout crosses the device rpc: the remote reads through to the local
-// provider (the test space derives family urls, so both pins exist), and a
-// remote with no service degrades to the last known readout, else unknown.
+// provider (the test space derives family urls, and the provider builds its
+// group while it does not provide, so both pins exist), and a remote with no
+// service degrades to the last known readout, else unknown.
 func TestDeviceRemoteProviderFamilyTransportStatus(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -377,6 +385,8 @@ func TestDeviceRemoteProviderFamilyTransportStatus(t *testing.T) {
 	clientId := connect.NewId()
 	instanceId := NewId()
 	settings := defaultDeviceRpcSettings()
+	deviceLocalSettings := testDeviceLocalSettingsRpc()
+	deviceLocalSettings.ProviderFamilyTransportsWhileNotProviding = true
 
 	deviceLocal, err := newDeviceLocalWithOverrides(
 		networkSpace,
@@ -385,7 +395,7 @@ func TestDeviceRemoteProviderFamilyTransportStatus(t *testing.T) {
 		"",
 		"",
 		instanceId,
-		testDeviceLocalSettingsRpc(),
+		deviceLocalSettings,
 		clientId,
 	)
 	if err != nil {

@@ -60,6 +60,60 @@ fi
     printf 'SDK gofmt gate: %d tracked Go files are gofmt-clean, %d generated skipped\n' $#checked_go_files $#generated_go_files
 ) || exit $?
 
+# The pins (AUTHZ-CLIENT.md, "The server route pin", "The connect spec pin" and
+# "The localizations LOCALES pin"). The route tests compare the sdk with the
+# server at its pinned commit, the js client is generated from the pinned copy
+# of connect's spec, and the region order table from the pinned LOCALES; none
+# reads the checkout beside the sdk (the agent key wire tests read the server
+# repository beside it, but only at the route pin's commit, with git). For each
+# pin, in the repository beside the sdk:
+# - verify fails the suite when the pin is not what its tool writes at the
+#   pin's own commit: a pin edited by hand, or a commit moved without its pin.
+#   A commit's content never changes, so no merge beside the sdk changes this
+#   verdict. When that repository is missing or lacks the commit, verify cannot
+#   tell, and the suite goes on.
+# - check only reports whether that repository, at its HEAD, has moved past the
+#   pin; the suite goes on whatever it finds. In RUN-ALL and the nightly the
+#   server, connect and localizations beside the sdk are their main.
+# The tools are built, not run with go run, which turns every failure into
+# exit 1: here verify's 1 (the pin is broken) and 2 (cannot tell) differ.
+(
+    cd "$sdk_dir" || exit $?
+    pin_tools=$(mktemp -d) || exit $?
+    broken=0
+    pin_report() {
+        local tool=$1 name=$2 repository_flag=$3 repository=$4 reader=$5
+        if [[ ! -d tools/$tool ]]; then
+            echo "SDK $name: there is no tools/$tool, so the pin was not checked"
+            return
+        fi
+        if ! go build -o "$pin_tools/$tool" "./tools/$tool"; then
+            echo "SDK $name: tools/$tool does not build, so the pin cannot be verified" >&2
+            broken=1
+            return
+        fi
+        "$pin_tools/$tool" "$repository_flag" "$repository" verify
+        case $? in
+            0) ;;
+            1)
+                echo "SDK $name: the pin is not what tools/$tool writes at its own commit (above); move it with the tool, not by hand" >&2
+                broken=1
+                ;;
+            *)
+                echo "SDK $name: $repository could not verify the pin (above), so the suite goes on"
+                ;;
+        esac
+        if ! "$pin_tools/$tool" "$repository_flag" "$repository" check; then
+            echo "SDK $name: $repository is not in step with the pin, or could not be checked (above); $reader only the pin, so the suite goes on"
+        fi
+    }
+    pin_report serverroutepin "server route pin" -server "${sdk_dir:h}/server" "the route tests read"
+    pin_report connectspecpin "connect spec pin" -connect "${sdk_dir:h}/connect" "the js client and its checks read"
+    pin_report localespin "localizations LOCALES pin" -localizations "${sdk_dir:h}/localizations" "the region order table and its test read"
+    rm -rf "$pin_tools"
+    exit $broken
+) || exit $?
+
 # root sdk module
 # Run the public-surface smoke on its own so a load/constructor regression is
 # reported before the longer race-enabled suite. The full command below runs it
@@ -73,6 +127,36 @@ go test "${sdk_test_runtime_args[@]}" -timeout 0 -v -race "$@" ./...
 if [[ $? != 0 ]]; then
     exit 1
 fi
+
+# Run the race-relaxed tests next, without -race, each package directory in
+# its own process. The race detector doubles goroutine stacks, drops a quarter
+# of sync.Pool puts and adds its own allocations, so these tests skip or relax
+# their memory ceilings, heap bounds and deadlines under -race, and only a run
+# without it judges them. race_relaxed_tests.txt lists them, and
+# TestRaceRelaxedTestsRunWithoutRace keeps the list complete. -race=false
+# overrides a -race in GOFLAGS. It goes before the script's arguments, since a
+# -args among them hands what follows to the test binary, so a -race among
+# the arguments still wins.
+race_relaxed_list="$sdk_dir/race_relaxed_tests.txt"
+typeset -A race_relaxed_dir_names
+if [[ -f "$race_relaxed_list" ]]; then
+    while IFS=' ' read -r test_dir test_name || [[ -n "$test_dir" ]]; do
+        [[ -n "$test_dir" && "$test_dir" != \#* ]] || continue
+        race_relaxed_dir_names[$test_dir]+="${race_relaxed_dir_names[$test_dir]:+|}$test_name"
+    done < "$race_relaxed_list"
+fi
+# the sdk has race-relaxed tests, so finding none there means the list broke;
+# a module without the list, as the launcher's own test fixtures are, has none
+if (( ${#race_relaxed_dir_names} == 0 )) && [[ "$(cd "$sdk_dir" && go list -m)" == github.com/urnetwork/sdk ]]; then
+    echo "SDK race-relaxed test list names no tests: $race_relaxed_list" >&2
+    exit 1
+fi
+for d in ${(ok)race_relaxed_dir_names}; do
+    (
+        cd "$sdk_dir/$d" || exit $?
+        go test "${sdk_test_runtime_args[@]}" -timeout 0 -v -race=false -run "^(${race_relaxed_dir_names[$d]})\$" "$@"
+    ) || exit $?
+done
 
 # Match the test command's package-loading flags. Go applies GOFLAGS itself,
 # including test-only flags that go list correctly ignores. Consume test flag
@@ -129,9 +213,9 @@ for mod in "$sdk_dir"/*(N/); do
 done
 
 # js package: the committed OpenAPI client and TypeScript types must match the
-# connect spec beside the sdk and the sdk's Go types (check_generated), then the
-# package tests (node --test via the package script): fetch_retry + the wasm
-# surface guard
+# sdk's pinned copy of the connect spec (js/connect-spec-pin) and the sdk's Go
+# types (check_generated), then the package tests (node --test via the package
+# script): fetch_retry + the wasm surface guard
 if [[ -f js/package.json ]]; then
     pushd js
     make check_generated

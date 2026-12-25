@@ -1,3 +1,5 @@
+//go:build cgo
+
 // The balance's Pro and jwt refresh decision (sdk SubscriptionProTracker)
 // through the real c abi, as the desktop balance stores call it (support inbox
 // 8211): a claim that disagrees with the server asks for one refresh, the same

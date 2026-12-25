@@ -15,6 +15,13 @@ func (self *viewControllerManager) CloseConnectViewController(vc *ConnectViewCon
 	}
 }
 
+// Closes a pill stack controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) CloseConnectPillStackViewController(vc *ConnectPillStackViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}
+
 func (self *viewControllerManager) CloseContractViewController(vc *ContractViewController) {
 	if vc != nil {
 		self.CloseViewController(vc)
@@ -129,5 +136,12 @@ func (self *viewControllerManager) CloseCryptoInvoiceViewController(vc *CryptoIn
 func (self *viewControllerManager) CloseFileEditorViewController(view *FileEditorViewController) {
 	if view != nil {
 		self.CloseViewController(view)
+	}
+}
+
+// Closes a plan change controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) ClosePlanChangeViewController(vc *PlanChangeViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
 	}
 }

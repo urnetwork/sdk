@@ -1,9 +1,10 @@
+//go:build !ios_extension
+
 package sdk
 
 import (
 	"context"
 	"fmt"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -150,60 +151,4 @@ func TestConnectGridBoundedOverRpcUnableToConnect(t *testing.T) {
 			t.Errorf("grid point set is growing: early=%d last=%d samples=%v", early, last, samples)
 		}
 	}
-}
-
-// rpcLeakTestGenerator simulates "unable to connect" against real timescales: an
-// unlimited supply of fresh candidates. A third of clients fail creation
-// immediately (unreachable), the rest get clients with no transports whose
-// evaluation ping times out (default 30s).
-type rpcLeakTestGenerator struct {
-	clientCount atomic.Int64
-}
-
-func (self *rpcLeakTestGenerator) NextDestinations(count int, excludeDestinations []connect.MultiHopId, rankMode string) (map[connect.MultiHopId]connect.DestinationStats, error) {
-	next := map[connect.MultiHopId]connect.DestinationStats{}
-	for range count {
-		next[connect.RequireMultiHopId(connect.NewId())] = connect.DestinationStats{
-			EstimatedBytesPerSecond: connect.ByteCount(0),
-			Tier:                    0,
-		}
-	}
-	return next, nil
-}
-
-func (self *rpcLeakTestGenerator) NewClientArgs() (*connect.MultiClientGeneratorClientArgs, error) {
-	return &connect.MultiClientGeneratorClientArgs{
-		ClientId:   connect.NewId(),
-		ClientAuth: nil,
-	}, nil
-}
-
-func (self *rpcLeakTestGenerator) RemoveClientArgs(args *connect.MultiClientGeneratorClientArgs) {
-}
-
-func (self *rpcLeakTestGenerator) RemoveClientWithArgs(client *connect.Client, args *connect.MultiClientGeneratorClientArgs) {
-}
-
-func (self *rpcLeakTestGenerator) NewClientSettings() *connect.ClientSettings {
-	settings := connect.DefaultClientSettings()
-	settings.SendBufferSettings.SequenceBufferSize = 0
-	settings.SendBufferSettings.AckBufferSize = 0
-	settings.ReceiveBufferSettings.SequenceBufferSize = 0
-	settings.ForwardBufferSettings.SequenceBufferSize = 0
-	return settings
-}
-
-func (self *rpcLeakTestGenerator) NewClient(ctx context.Context, args *connect.MultiClientGeneratorClientArgs, clientSettings *connect.ClientSettings) (*connect.Client, error) {
-	n := self.clientCount.Add(1)
-	if n%3 == 0 {
-		// unreachable: client creation fails immediately
-		return nil, fmt.Errorf("test client unreachable")
-	}
-	// reachable to create, but no transports: the evaluation ping goes nowhere
-	client := connect.NewClient(ctx, args.ClientId, connect.NewNoContractClientOob(), clientSettings)
-	return client, nil
-}
-
-func (self *rpcLeakTestGenerator) FixedDestinationSize() (int, bool) {
-	return 0, false
 }

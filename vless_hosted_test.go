@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // A hosted (cloud) device never takes VLESS, which is not cloud safe: a VLESS

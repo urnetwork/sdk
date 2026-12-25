@@ -9,6 +9,7 @@ declare global {
     URnetworkNewSidecarRemote: any;
     URnetworkNewSidecarLocal: any;
     URnetworkNewLocationsViewController: any;
+    URnetworkSetCountryNamer: any;
     URnetworkNewAccountHost: any;
     URnetworkNewReferralCodeEntry: any;
     URnetworkColorHex: any;
@@ -193,6 +194,9 @@ export function getWasmGlobals() {
     URnetworkNewSidecarRemote: runtimeGlobal.URnetworkNewSidecarRemote,
     URnetworkNewSidecarLocal: runtimeGlobal.URnetworkNewSidecarLocal,
     URnetworkNewLocationsViewController: runtimeGlobal.URnetworkNewLocationsViewController,
+    // the page's names for countries, which every location search matches
+    // beside the server's (sdk/js/main.go SetCountryNamer)
+    URnetworkSetCountryNamer: runtimeGlobal.URnetworkSetCountryNamer,
     URnetworkNewAccountHost: runtimeGlobal.URnetworkNewAccountHost,
     // the sign-up form's referral code field (sdk/js/referral_code_entry.go)
     URnetworkNewReferralCodeEntry: runtimeGlobal.URnetworkNewReferralCodeEntry,

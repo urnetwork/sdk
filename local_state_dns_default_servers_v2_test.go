@@ -214,8 +214,11 @@ func TestOpenDnsEraDefaultDnsListsLoadWithoutOpenDnsOnDevice(t *testing.T) {
 // new servers follow: Cloudflare's second address, then DNS.SB's two.
 func TestOpenDnsEraDefaultDnsListKeepsSavedOrder(t *testing.T) {
 	localState := &LocalState{localStorageDir: t.TempDir()}
+	// the plain list's own toggle on: with no server under any toggle that is
+	// on, the record names no resolver and loads as URnetwork's default
 	testingWriteOpenDnsEraDnsResolverSettings(t, localState.localStorageDir, &DnsResolverSettings{
 		EnableRemoteDoh: true,
+		EnableRemoteDns: true,
 		RemoteDnsIpv4:   testing_stringList("9.9.9.9", "208.67.222.222", "1.1.1.1"),
 	})
 	persisted := localState.GetDnsResolverSettings()
@@ -259,6 +262,8 @@ func TestOldDefaultDnsListsPutUnfilteredQuad9InItsPlace(t *testing.T) {
 			want:  []string{"2620:fe::10", "2606:4700:4700::1111", "2606:4700:4700::1001", "2a09::", "2a11::"}},
 	}
 	for _, c := range cases {
+		// a plain list's own toggle on: with no server under any toggle that
+		// is on, the record names no resolver and loads as URnetwork's default
 		settings := &DnsResolverSettings{EnableRemoteDoh: true}
 		switch c.list {
 		case "RemoteDohUrlsIpv4":
@@ -266,8 +271,10 @@ func TestOldDefaultDnsListsPutUnfilteredQuad9InItsPlace(t *testing.T) {
 		case "RemoteDohUrlsIpv6":
 			settings.RemoteDohUrlsIpv6 = testing_stringList(c.saved...)
 		case "RemoteDnsIpv4":
+			settings.EnableRemoteDns = true
 			settings.RemoteDnsIpv4 = testing_stringList(c.saved...)
 		case "RemoteDnsIpv6":
+			settings.EnableRemoteDns = true
 			settings.RemoteDnsIpv6 = testing_stringList(c.saved...)
 		}
 		localState := &LocalState{localStorageDir: t.TempDir()}

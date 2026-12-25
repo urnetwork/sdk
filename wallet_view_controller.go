@@ -212,7 +212,9 @@ func (vc *WalletViewController) ValidateAddress(
 			func(result *WalletValidateAddressResult, err error) {
 
 				if err != nil {
-					deviceLog(vc.device).Infof("[wvc]error validating address %s on %s: %s", address, blockchain, err)
+					// the address is whatever was typed, and the server's answer
+					// may repeat it: neither is logged
+					deviceLog(vc.device).Infof("[wvc]error validating an address on %s: %s", blockchain, apiErrorLogCategory(err))
 					callback.SendResult(false)
 					return
 				}

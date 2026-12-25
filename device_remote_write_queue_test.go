@@ -140,6 +140,8 @@ func deviceRemoteWriteCalls(remote *DeviceRemote) []deviceRemoteWriteCall {
 		{name: "SetProvideExtender", call: func(r *DeviceRemote) { r.SetProvideExtender(false) }},
 		{name: "SetProvideExtenderPortMapping", call: func(r *DeviceRemote) { r.SetProvideExtenderPortMapping(false) }},
 		{name: "SetProvideShareLimits", call: func(r *DeviceRemote) { r.SetProvideShareLimits(NewProvideShareLimits(1024*1024, 0)) }},
+		{name: "SetProvideShareMaxBytesPerSecond", call: func(r *DeviceRemote) { r.SetProvideShareMaxBytesPerSecond(2 * 1024 * 1024) }},
+		{name: "SetProvideShareMonthlyByteCount", call: func(r *DeviceRemote) { r.SetProvideShareMonthlyByteCount(8 * 1024 * 1024 * 1024) }},
 		{name: "SetTransportSettings", call: func(r *DeviceRemote) { r.SetTransportSettings(transportSettings) }},
 		{name: "SetProviderTransportSettings", call: func(r *DeviceRemote) { r.SetProviderTransportSettings(providerTransportSettings) }},
 		{name: "SetReliabilitySettings", call: func(r *DeviceRemote) { r.SetReliabilitySettings(reliabilitySettings) }},

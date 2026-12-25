@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // The payout wallet disconnect calls through the actual transport against a
 // local fake server, and the rule the apps use to offer it.
 package sdk

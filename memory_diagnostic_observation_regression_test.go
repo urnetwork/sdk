@@ -16,7 +16,7 @@ import (
 func TestTransferDiagnosticRuntimeRetainsActualProfileRate(t *testing.T) {
 	device, _ := transferMemoryTestDevice(t, 32*1024*1024)
 	device.transferDiagStats = &connect.P2pDataPlaneStats{}
-	device.memorySampler = &mobileMemorySampler{}
+	device.memorySampler = newMobileMemorySampler()
 	previousRate := runtime.MemProfileRate
 	runtime.MemProfileRate = 65536
 	defer func() { runtime.MemProfileRate = previousRate }()

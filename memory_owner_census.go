@@ -4,6 +4,8 @@ package sdk
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"os"
 	"runtime"
 	"time"
@@ -117,7 +119,11 @@ func (self *DeviceLocal) WriteMemoryOwnerCensus(path string) error {
 		return err
 	}
 	report := self.memoryOwnerCensusReport()
-	writeErr := json.NewEncoder(file).Encode(report)
+	// json.Encoder's bytes, streamed through an encoder whose buffer stops at
+	// 4 KiB, as the memory report's are (memory_report.go): json.Encoder grew
+	// a pooled buffer to the whole json, and grew it again once the pool was
+	// empty
+	writeErr := jsonv2.MarshalEncode(jsontext.NewEncoder(file, json.DefaultOptionsV1()), report)
 	closeErr := file.Close()
 	if writeErr != nil {
 		return writeErr

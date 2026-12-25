@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // One close-to-line rule and one Earnings tile for every app (owner,

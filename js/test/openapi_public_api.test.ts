@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 // The committed client is the public api of the spec of record,
 // connect/api/bringyour.yml, as ur.io publishes it: no operation the spec
@@ -8,11 +8,11 @@ import { existsSync, readFileSync } from "node:fs";
 // document reaches. This reads the spec by its block layout (top-level keys
 // at column 0, paths and component sections at 2, methods, path-level keys
 // and component entries at 4, operation keys at 6), apart from the
-// generator's yaml walk, so the two have to agree. Without connect beside
-// sdk there is nothing to compare to and the checks are skipped.
+// generator's yaml walk, so the two have to agree. It reads the sdk's pinned
+// copy of the spec (connect-spec-pin/bringyour.yml), never a connect
+// checkout (AUTHZ-CLIENT.md, "The connect spec pin").
 
-const specUrl = new URL("../../../connect/api/bringyour.yml", import.meta.url);
-const skip = existsSync(specUrl) ? false : "connect/api/bringyour.yml is not checked out beside sdk";
+const specUrl = new URL("../connect-spec-pin/bringyour.yml", import.meta.url);
 const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 const METHODS = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
@@ -88,7 +88,7 @@ function publicApi(spec: string) {
   return { internal, schemas: schemas.filter(name => reached.has(`schemas/${name}`)) };
 }
 
-test("the committed client has no operation the spec of record marks x-internal", { skip }, () => {
+test("the committed client has no operation the spec of record marks x-internal", () => {
   const { internal } = publicApi(readFileSync(specUrl, "utf8"));
   assert.ok(0 < internal.length, "the layout read found no x-internal operation: the spec's layout changed, update this test");
   const client = read("../src/generated/client.ts");
@@ -98,7 +98,7 @@ test("the committed client has no operation the spec of record marks x-internal"
   assert.deepEqual(shipped.map(op => op.operation), [], `${shipped.length} of ${internal.length} x-internal operations ship in the client`);
 });
 
-test("the committed client declares exactly the schemas the public api reaches", { skip }, () => {
+test("the committed client declares exactly the schemas the public api reaches", () => {
   const { schemas } = publicApi(readFileSync(specUrl, "utf8"));
   const types = read("../src/generated/openapi.ts");
   const declared = [...types.matchAll(/^export (?:interface|type) (\w+)/gm)].map(match => match[1])

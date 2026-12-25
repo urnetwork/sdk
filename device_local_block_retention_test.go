@@ -20,12 +20,20 @@ import (
 // Exercise the production history/conversion path without a network, SDK
 // worker tree, UI bridge or changing a security decision. Time advances inside
 // a synctest bubble, not by relaxing the production five-minute window.
+// A listener keeps the rows the objects a screen shares; with none they are
+// packed (device_local_traffic_window_memory.go).
 func newBlockRetentionDevice() *DeviceLocal {
-	return &DeviceLocal{
+	device := &DeviceLocal{
 		settings:                         DefaultDeviceLocalSettings(),
 		blockActionWindowChangeListeners: connect.NewCallbackList[BlockActionWindowChangeListener](),
 	}
+	device.AddBlockActionWindowChangeListener(blockRetentionListener{})
+	return device
 }
+
+type blockRetentionListener struct{}
+
+func (self blockRetentionListener) BlockActionWindowChanged(*BlockActionWindow) {}
 
 func blockRetentionInput(count, ipCount int, now time.Time) []*connect.BlockAction {
 	rows := make([]*connect.BlockAction, count)
@@ -45,7 +53,7 @@ func blockRetentionInput(count, ipCount int, now time.Time) []*connect.BlockActi
 func weakBlockRetentionRows(device *DeviceLocal) []weak.Pointer[BlockAction] {
 	out := make([]weak.Pointer[BlockAction], len(device.blockActions))
 	for i, row := range device.blockActions {
-		out[i] = weak.Make(row)
+		out[i] = weak.Make(row.blockAction)
 	}
 	return out
 }

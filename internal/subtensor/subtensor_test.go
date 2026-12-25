@@ -1034,8 +1034,12 @@ func testBlockChain(t *testing.T, head uint64, landing map[uint64][]string, even
 			return hexPrefixed(hash[:]), nil
 		},
 		"chain_getBlock": func(params []any) (any, error) {
-			body := map[string]any{"extrinsics": landing[numberOf(params[0])]}
-			return map[string]any{"block": body}, nil
+			extrinsics := landing[numberOf(params[0])]
+			if extrinsics == nil {
+				// a block with no transaction holds its time
+				extrinsics = []string{hexPrefixed([]byte{9, 9})}
+			}
+			return map[string]any{"block": map[string]any{"extrinsics": extrinsics}}, nil
 		},
 		"state_getStorage": func(params []any) (any, error) {
 			return events[numberOf(params[1])], nil
@@ -1079,6 +1083,51 @@ func TestWaitOutcomeReadsTheFinalizedResult(t *testing.T) {
 	}
 	if outcome.AlphaFee == nil || outcome.AlphaFee.AlphaRao != 150_000_000 || outcome.AlphaFee.TaoRao != 640_000 {
 		t.Fatalf("alpha fee %+v", outcome.AlphaFee)
+	}
+}
+
+// A block that comes back with nothing in it isn't one an endpoint has: every block holds
+// its time. It's asked for again, and not taken for one the transaction isn't in.
+func TestWaitOutcomeAsksAgainForABlockThatCameBackEmpty(t *testing.T) {
+	meta := runtime486Metadata(t)
+	raw := []byte{1, 2, 3, 4}
+	events := &testEvents{}
+	events.add(1, 0, 0, testDispatchInfo())
+	rpc := testBlockChain(t, 102, map[uint64][]string{
+		101: {hexPrefixed([]byte{9, 9}), hexPrefixed(raw)},
+	}, map[uint64]string{101: events.encode()})
+	whole := rpc.answers["chain_getBlock"]
+	empty := []any{nil, map[string]any{"block": map[string]any{"extrinsics": []string{}}}}
+	rpc.answers["chain_getBlock"] = func(params []any) (any, error) {
+		if 0 < len(empty) {
+			answer := empty[0]
+			empty = empty[1:]
+			return answer, nil
+		}
+		return whole(params)
+	}
+	outcome, err := NewChain(rpc).WaitOutcome(context.Background(), meta, blake2b.Sum256(raw), WaitOptions{FirstBlock: 101, LastBlock: 101, Poll: time.Second, Sleep: testNoSleep})
+	if err != nil || !outcome.Success || outcome.Block.Number != 101 {
+		t.Fatalf("%+v %v", outcome, err)
+	}
+}
+
+// Which refusals leave it open whether the same transaction went through.
+func TestSubmitRefusalMayHaveLanded(t *testing.T) {
+	for _, row := range []struct {
+		refusal SubmitRefusal
+		want    bool
+	}{
+		{SubmitRefusal{Code: 1010, Data: `"Transaction is outdated"`}, true},
+		{SubmitRefusal{Code: 1010, Data: `"Stale"`}, true},
+		{SubmitRefusal{Code: 1012}, true},
+		{SubmitRefusal{Code: 1014}, false},
+		{SubmitRefusal{Code: 1010, Data: `"Transaction has a bad signature"`}, false},
+		{SubmitRefusal{Code: 1010, Data: `"Custom error: 3"`}, false},
+	} {
+		if got := row.refusal.MayHaveLanded(); got != row.want {
+			t.Errorf("%+v: %v, want %v", row.refusal, got, row.want)
+		}
 	}
 }
 

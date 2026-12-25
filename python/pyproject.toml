@@ -11,6 +11,11 @@ requires-python = ">=3.10"
 license = "MPL-2.0"
 authors = [{name = "URnetwork", email = "support@ur.io"}]
 
+[project.scripts]
+# the one-line local egress for agents (DESIGN-COMPUTE §51.13): standard library
+# only, in its own package so it never loads the native SDK
+urnetwork-egress = "urnetwork_egress:main"
+
 [project.urls]
 Homepage = "https://ur.io/docs/getting-started-sdk"
 Repository = "https://github.com/urnetwork/sdk"

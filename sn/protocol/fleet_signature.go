@@ -8,10 +8,11 @@ package protocol
 // on those platforms the app process runs the checks and the extension only signs.
 
 import (
-	"crypto/ed25519"
 	"errors"
 
 	"github.com/ChainSafe/go-schnorrkel"
+
+	connectprotocol "github.com/urnetwork/connect/protocol"
 )
 
 // VerifyFleetHotkeyAuthorization parses a signed message and checks the
@@ -55,7 +56,8 @@ func VerifyWalletSignature(publicKey [32]byte, message string, signature []byte)
 	candidates := [][]byte{[]byte("<Bytes>" + message + "</Bytes>"), []byte(message)}
 	if signature[63]&0x80 == 0 {
 		for _, candidate := range candidates {
-			if ed25519.Verify(ed25519.PublicKey(publicKey[:]), candidate, signature) {
+			// a small-order coldkey verifies forged signatures, so it never verifies
+			if connectprotocol.VerifyEd25519(publicKey[:], candidate, signature) {
 				return true
 			}
 		}

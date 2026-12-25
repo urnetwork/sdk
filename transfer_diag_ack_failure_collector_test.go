@@ -110,7 +110,7 @@ func TestTransferDiagAckRouteFailureCollectorRetainsRetiredOwner(t *testing.T) {
 		defer cancel()
 		device, _ := transferMemoryTestDevice(t, 32*1024*1024)
 		device.transferDiagStats = &connect.P2pDataPlaneStats{}
-		device.memorySampler = &mobileMemorySampler{}
+		device.memorySampler = newMobileMemorySampler()
 		generator := &ackFailureCollectorGenerator{
 			device: device, destination: connect.RequireMultiHopId(connect.NewId()),
 			attempt: make(chan ackFailureCollectorAttempt, 1), release: make(chan struct{}), completed: make(chan error, 1),

@@ -5,9 +5,11 @@ clean:
 	rm -rf dist
 	rm -rf build
 
-# The OpenAPI spec of record, beside sdk in the monoroot. Override with
+# The sdk's pinned copy of connect's api/bringyour.yml (connect-spec-pin,
+# AUTHZ-CLIENT.md "The connect spec pin"), never a connect checkout, so a
+# connect merge alone changes neither the client nor its check. Override with
 # OPENAPI_SPEC=path to generate from another copy.
-OPENAPI_SPEC ?= ../../connect/api/bringyour.yml
+OPENAPI_SPEC ?= connect-spec-pin/bringyour.yml
 
 # Generate TypeScript types from Go structs, and the api client from the
 # OpenAPI spec
@@ -15,7 +17,7 @@ generate_types: generate_openapi
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_types.go;
 
-# Generate src/generated/openapi.ts + client.ts from the OpenAPI spec. The
+# Generate src/generated/openapi.ts + client.ts from the pinned spec. The
 # output is committed so npm consumers build without connect; this target
 # fails (clearly) when the spec is missing.
 generate_openapi:
@@ -52,7 +54,16 @@ check_views:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_views.go -check;
 
-check_generated: check_openapi check_types check_lag check_views
+# Generate the vectors that hold src/lag's own crypto to Go's
+generate_crypto_parity:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_crypto_parity.go;
+
+check_crypto_parity:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_crypto_parity.go -check;
+
+check_generated: check_openapi check_types check_lag check_views check_crypto_parity
 
 # Build the WASM binary and the Go JS runtime support file.
 #
@@ -173,7 +184,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:

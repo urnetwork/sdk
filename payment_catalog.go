@@ -102,11 +102,19 @@ const (
 
 // ported from mmm/ur.io react/src/app/screens/Subscription.jsx normStore. The
 // web copy has a family for solana alone; here every one-time crypto market is
-// one family, the market of every coin this sdk knows (crypto_pay.go).
+// one family, the market of every coin this sdk knows (crypto_pay.go). Each
+// compiles on first use, so none is carried from init (the ios network
+// extension's memory budget).
 var (
-	subscriptionStoreStripeRe = &lazyRegexp{expression: `stripe`}
-	subscriptionStoreAppleRe  = &lazyRegexp{expression: `apple|itunes|ios|app.?store`}
-	subscriptionStoreGoogleRe = &lazyRegexp{expression: `google|play|android`}
+	subscriptionStoreStripeRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`stripe`)
+	})
+	subscriptionStoreAppleRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`apple|itunes|ios|app.?store`)
+	})
+	subscriptionStoreGoogleRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`google|play|android`)
+	})
 	subscriptionStoreCryptoRe = sync.OnceValue(func() *regexp.Regexp {
 		markets := []string{}
 		for _, coin := range cryptoAssetCoins {
@@ -135,11 +143,11 @@ func ClassifySubscriptionStore(store string) string {
 		return ""
 	case s == SubscriptionStoreGift:
 		return SubscriptionStoreGift
-	case subscriptionStoreStripeRe.MatchString(s):
+	case subscriptionStoreStripeRe().MatchString(s):
 		return SubscriptionStoreStripe
-	case subscriptionStoreAppleRe.MatchString(s):
+	case subscriptionStoreAppleRe().MatchString(s):
 		return SubscriptionStoreApple
-	case subscriptionStoreGoogleRe.MatchString(s):
+	case subscriptionStoreGoogleRe().MatchString(s):
 		return SubscriptionStoreGoogle
 	case subscriptionStoreCryptoRe().MatchString(s):
 		return SubscriptionStoreCrypto

@@ -10,6 +10,16 @@ import (
 	"github.com/urnetwork/connect"
 )
 
+// Discovery is held by the owning context, before any identity, carrier or
+// provider can be created. Untagged, as its users are: the h3 window policy
+// tests, this fixture and the client defaults tests.
+type heldH3PolicyDiscovery struct{}
+
+func (*heldH3PolicyDiscovery) FindProviders2(ctx context.Context, _ string, _ *connect.FindProviders2Args) (*connect.FindProviders2Result, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
 // One provider owns every budget and its standing pin store/fallback NAT.
 // The caller creates the Client and active provider NAT from these settings,
 // joins them, and only then checks closure. No limit is reconstructed from

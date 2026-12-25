@@ -189,7 +189,7 @@ func TestLogLinesWithoutASecretStayAsTheyAre(t *testing.T) {
 // Every name takes each of its places, however it is written.
 func TestLogSecretNamesAreReadInEveryPlace(t *testing.T) {
 	redactor := testingLogRedactor(t)
-	for name, kind := range logSecretNameKinds {
+	for name, kind := range logSecretNameKinds() {
 		if logSecretNameMaxLength < len(name) || strings.ContainsAny(name, "_-ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
 			t.Errorf("%s can't be looked up", name)
 		}

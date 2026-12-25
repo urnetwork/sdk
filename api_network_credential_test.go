@@ -82,12 +82,214 @@ func credentialTestRegistrationArgs() *RegisterNetworkClientArgs {
 	}
 }
 
+type recordedApiRequest struct {
+	method string
+	path   string
+	// the bearer, or "" for none
+	byJwt string
+}
+
+// An API on a local server that records the credential of every request.
+func newCredentialRecordingApi(t *testing.T) (context.Context, *Api, chan recordedApiRequest) {
+	t.Helper()
+	requests := make(chan recordedApiRequest, 64)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- recordedApiRequest{
+			method: r.Method,
+			path:   r.URL.Path,
+			byJwt:  strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "),
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	})
+	ctx, api := newTestApi(t, handler)
+	return ctx, api, requests
+}
+
+// The request a completed call sent. The handler records a request before it
+// answers, so a completed call's request is already in the channel.
+func takeRecordedRequest(t *testing.T, requests chan recordedApiRequest) (recordedApiRequest, bool) {
+	t.Helper()
+	select {
+	case request := <-requests:
+		return request, true
+	default:
+		return recordedApiRequest{}, false
+	}
+}
+
+func credentialTestJwt(t *testing.T, claims gojwt.MapClaims) string {
+	t.Helper()
+	now := time.Now()
+	claims["iat"] = now.Unix()
+	claims["exp"] = now.Add(30 * 24 * time.Hour).Unix()
+	token, err := gojwt.NewWithClaims(gojwt.SigningMethodNone, claims).SignedString(gojwt.UnsafeAllowNoneSignatureType)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+// the network's sign-in token: no client_id
+func credentialTestNetworkJwt(t *testing.T, networkId string) string {
+	return credentialTestJwt(t, gojwt.MapClaims{
+		"network_id":   networkId,
+		"user_id":      credentialTestUserId,
+		"network_name": "credential-test",
+	})
+}
+
+// a device's client token. The marker tells refreshed tokens apart.
+func credentialTestClientJwt(t *testing.T, networkId string, marker string) string {
+	return credentialTestJwt(t, gojwt.MapClaims{
+		"network_id":   networkId,
+		"user_id":      credentialTestUserId,
+		"network_name": "credential-test",
+		"client_id":    credentialTestClientId,
+		"device_id":    credentialTestDeviceId,
+		"marker":       marker,
+	})
+}
+
+// Installs a device's client token the way DeviceLocal and DeviceRemote do:
+// prepare under the auth locks, then publish the device as the owner.
+func installTestDeviceByJwt(t *testing.T, api *Api, localState *LocalState, clientJwt string, instanceId *Id) *deviceAuthPublicationGate {
+	t.Helper()
+	owner := newDeviceAuthPublicationGate()
+	prepared, err := api.prepareDeviceAuth(localState, clientJwt, instanceId, time.Now(), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := api.setDeviceByJwt(prepared, owner, connect.DefaultLogger()); err != nil {
+		t.Fatal(err)
+	}
+	return owner
+}
+
+func (self sentCredential) byJwt(networkJwt string, currentJwt string) string {
+	switch self {
+	case sendsNetwork, sendsNetworkIfHeld:
+		return networkJwt
+	case sendsCurrent:
+		return currentJwt
+	case sendsExplicit:
+		return credentialTestExplicitByJwt
+	default:
+		return ""
+	}
+}
+
+// With no credential at all an admin call is refused too, rather than sent
+// without one.
+func TestAdminCallsAreRefusedWithoutAnyCredential(t *testing.T) {
+	_, api, requests := newCredentialRecordingApi(t)
+	connect.AssertEqual(t, api.HasNetworkCredential(), false)
+	err := awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) { api.NetworkDelete(cb) })
+	if !errors.Is(err, ErrNetworkCredentialRequired) {
+		t.Fatalf("err = %v, want ErrNetworkCredentialRequired", err)
+	}
+	if request, sent := takeRecordedRequest(t, requests); sent {
+		t.Fatalf("an admin request was sent with no credential: %+v", request)
+	}
+}
+
+// An API that holds only the network credential (a sign-in before the device
+// starts, an account page, a backend) sends it on every route, as before.
+func TestNetworkCredentialAloneIsSentOnEveryRoute(t *testing.T) {
+	ctx, api, requests := newCredentialRecordingApi(t)
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(networkJwt)
+	for _, call := range []func() error{
+		func() error {
+			return awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) { api.NetworkDelete(cb) })
+		},
+		func() error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionBalanceResult]) { api.SubscriptionBalance(cb) })
+		},
+		func() error {
+			_, err := api.AuthNetworkClientSyncWithContext(ctx, &AuthNetworkClientArgs{})
+			return err
+		},
+	} {
+		_ = call()
+		request, ok := takeRecordedRequest(t, requests)
+		if !ok {
+			t.Fatal("no request was sent")
+		}
+		connect.AssertEqual(t, request.byJwt, networkJwt)
+	}
+}
+
+// An API key is a network credential: kept beside the device's client token
+// and sent on the admin routes.
+func TestApiKeyIsKeptAsTheNetworkCredential(t *testing.T) {
+	_, api, requests := newCredentialRecordingApi(t)
+	apiKey := apiKeyPrefix + "credential-test-key"
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	api.SetByJwt(apiKey)
+	installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+
+	_ = awaitApiCall(func(cb connect.ApiCallback[*NetworkClientsResult]) { api.GetNetworkClients(cb) })
+	request, ok := takeRecordedRequest(t, requests)
+	if !ok {
+		t.Fatal("no request was sent")
+	}
+	connect.AssertEqual(t, request.byJwt, apiKey)
+}
+
+// An add-sign-in's verify (POST /auth/verify) renews the sign-in's session
+// when it carries the sign-in: the server reads the optional bearer
+// (2026-11-18), where one sent with the device's client token, or none, had a
+// session signed in that nothing used, counted against the account's cap. So
+// the verify carries the network credential the API holds, and otherwise
+// none: never a client token, which is not the account's sign-in. A sign-in's
+// own verify, signed out, carries nothing.
+func TestAuthVerifyCarriesTheSignInItRenewsNeverAClientToken(t *testing.T) {
+	verify := func(api *Api) error {
+		return awaitApiCall(func(cb connect.ApiCallback[*AuthVerifyResult]) {
+			api.AuthVerify(&AuthVerifyArgs{UserAuth: "person@example.com", VerifyCode: "123456"}, cb)
+		})
+	}
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+
+	for _, c := range []struct {
+		name  string
+		setup func(api *Api)
+		want  string
+	}{
+		{"a device with the account's sign-in", func(api *Api) {
+			api.SetByJwt(networkJwt)
+			installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+		}, networkJwt},
+		{"the account's sign-in alone", func(api *Api) { api.SetByJwt(networkJwt) }, networkJwt},
+		{"a device without the account's sign-in", func(api *Api) {
+			installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+		}, ""},
+		{"signed out", func(api *Api) {}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, api, requests := newCredentialRecordingApi(t)
+			c.setup(api)
+			if err := verify(api); err != nil {
+				t.Fatal(err)
+			}
+			request, ok := takeRecordedRequest(t, requests)
+			if !ok {
+				t.Fatal("no request was sent")
+			}
+			connect.AssertEqual(t, request.path, "/auth/verify")
+			connect.AssertEqual(t, request.byJwt, c.want)
+		})
+	}
+}
+
 func apiCredentialCases() []apiCredentialCase {
 	keyClientId, err := ParseId(credentialTestKeyClientId)
 	if err != nil {
 		panic(err)
 	}
-	cases := []apiCredentialCase{
+	return append([]apiCredentialCase{
 		// sign-in and public routes
 		{"AuthLogin", "POST /auth/login", "/auth/login", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthLoginResult]) { api.AuthLogin(&AuthLoginArgs{}, cb) })
@@ -358,7 +560,7 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"postLogsZip", "POST /log/%s/upload", "/log/feedback-1/upload", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*UploadLogsResult]) {
-				api.postLogsZip("feedback-1", strings.NewReader("logs"), cb)
+				api.postLogsZip("feedback-1", strings.NewReader("logs"), nil, cb)
 			})
 		}},
 		{"AccountPreferencesGet", "GET /preferences", "/preferences", sendsCurrent, func(ctx context.Context, api *Api) error {
@@ -472,6 +674,16 @@ func apiCredentialCases() []apiCredentialCase {
 				api.StripePaymentSheet(&StripePaymentSheetArgs{}, cb)
 			})
 		}},
+		{"SubscriptionPlanChangePreview", "POST /subscription/stripe/plan-change/preview", "/subscription/stripe/plan-change/preview", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionPlanChangePreviewResult]) {
+				api.SubscriptionPlanChangePreview(&SubscriptionPlanChangePreviewArgs{}, cb)
+			})
+		}},
+		{"SubscriptionPlanChange", "POST /subscription/stripe/plan-change", "/subscription/stripe/plan-change", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionPlanChangeResult]) {
+				api.SubscriptionPlanChange(&SubscriptionPlanChangeArgs{}, cb)
+			})
+		}},
 		{"StripePrices", "GET /subscription/stripe/prices", "/subscription/stripe/prices", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*StripePricesResult]) { api.StripePrices("", cb) })
 		}},
@@ -485,16 +697,6 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"SnHead", "GET /sn/head", "/sn/head", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*SnHeadResult]) { api.SnHead(cb) })
-		}},
-		// the Protocol leaderboard: public with optional auth, and the
-		// caller's detail
-		{"SnTop", "GET /sn/top", "/sn/top", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SnTopResult]) {
-				api.SnTop(&SnTopArgs{Limit: 50, Filter: SnTopFilterAll}, cb)
-			})
-		}},
-		{"SnTopMe", "GET /sn/top/me", "/sn/top/me", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SnTopMeResult]) { api.SnTopMe(cb) })
 		}},
 		{"SnPoolClaimSyncWithContext", "GET /sn/pool/claim", "/sn/pool/claim", sendsCurrent, func(ctx context.Context, api *Api) error {
 			_, err := api.SnPoolClaimSyncWithContext(ctx, &SnPoolClaimArgs{Epoch: 7})
@@ -591,25 +793,6 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.SnGetWalletSyncWithContext(ctx)
 			return err
 		}},
-		// the claim relay (sn_claim_relay.go): the network's coldkeys, which
-		// its claims only ever pay. The apps show it and tap Claim now on a
-		// device
-		{"SnClaimRelay", "GET /sn/claim-relay", "/sn/claim-relay", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SnClaimRelayResult]) { api.SnClaimRelay(cb) })
-		}},
-		{"SnClaimRelaySyncWithContext", "GET /sn/claim-relay", "/sn/claim-relay", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.SnClaimRelaySyncWithContext(ctx)
-			return err
-		}},
-		{"SnClaimRelayClaimNow", "POST /sn/claim-relay/claim-now", "/sn/claim-relay/claim-now", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SnClaimRelayClaimNowResult]) {
-				api.SnClaimRelayClaimNow(&SnClaimRelayClaimNowArgs{}, cb)
-			})
-		}},
-		{"SnClaimRelayClaimNowSyncWithContext", "POST /sn/claim-relay/claim-now", "/sn/claim-relay/claim-now", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.SnClaimRelayClaimNowSyncWithContext(ctx, &SnClaimRelayClaimNowArgs{})
-			return err
-		}},
 
 		// App admin routes: the apps sent these with the device's client token
 		{"GetNetworkSessions", "GET /network/sessions", "/network/sessions", sendsNetwork, func(ctx context.Context, api *Api) error {
@@ -669,22 +852,6 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"AuthEmailChangeCancel", "POST /auth/email-change/cancel", "/auth/email-change/cancel", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthEmailChangeCancelResult]) { api.AuthEmailChangeCancel(cb) })
-		}},
-		// the payout wallet disconnect (api_sn_wallet_disconnect.go): network
-		// credential only
-		{"SnWalletDisconnectCode", "POST /sn/wallet/disconnect-code", "/sn/wallet/disconnect-code", sendsNetwork, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SnWalletDisconnectCodeResult]) { api.SnWalletDisconnectCode(cb) })
-		}},
-		{"SnWalletDisconnectCodeSyncWithContext", "POST /sn/wallet/disconnect-code", "/sn/wallet/disconnect-code", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.SnWalletDisconnectCodeSyncWithContext(ctx)
-			return err
-		}},
-		{"SnWalletDisconnect", "POST /sn/wallet/disconnect", "/sn/wallet/disconnect", sendsNetwork, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SnWalletDisconnectResult]) { api.SnWalletDisconnect("123456", cb) })
-		}},
-		{"SnWalletDisconnectSyncWithContext", "POST /sn/wallet/disconnect", "/sn/wallet/disconnect", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.SnWalletDisconnectSyncWithContext(ctx, "123456")
-			return err
 		}},
 		{"GenerateSeedphrase", "POST /auth/generate-seedphrase", "/auth/generate-seedphrase", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*GenerateSeedphraseResult]) {
@@ -941,105 +1108,7 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamClients(ctx)
 			return err
 		}},
-	}
-	return append(cases, nativeApiCredentialCases...)
-}
-
-type recordedApiRequest struct {
-	method string
-	path   string
-	// the bearer, or "" for none
-	byJwt string
-}
-
-// An API on a local server that records the credential of every request.
-func newCredentialRecordingApi(t *testing.T) (context.Context, *Api, chan recordedApiRequest) {
-	t.Helper()
-	requests := make(chan recordedApiRequest, 64)
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests <- recordedApiRequest{
-			method: r.Method,
-			path:   r.URL.Path,
-			byJwt:  strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "),
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("{}"))
-	})
-	ctx, api := newTestApi(t, handler)
-	return ctx, api, requests
-}
-
-// The request a completed call sent. The handler records a request before it
-// answers, so a completed call's request is already in the channel.
-func takeRecordedRequest(t *testing.T, requests chan recordedApiRequest) (recordedApiRequest, bool) {
-	t.Helper()
-	select {
-	case request := <-requests:
-		return request, true
-	default:
-		return recordedApiRequest{}, false
-	}
-}
-
-func credentialTestJwt(t *testing.T, claims gojwt.MapClaims) string {
-	t.Helper()
-	now := time.Now()
-	claims["iat"] = now.Unix()
-	claims["exp"] = now.Add(30 * 24 * time.Hour).Unix()
-	token, err := gojwt.NewWithClaims(gojwt.SigningMethodNone, claims).SignedString(gojwt.UnsafeAllowNoneSignatureType)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
-}
-
-// the network's sign-in token: no client_id
-func credentialTestNetworkJwt(t *testing.T, networkId string) string {
-	return credentialTestJwt(t, gojwt.MapClaims{
-		"network_id":   networkId,
-		"user_id":      credentialTestUserId,
-		"network_name": "credential-test",
-	})
-}
-
-// a device's client token. The marker tells refreshed tokens apart.
-func credentialTestClientJwt(t *testing.T, networkId string, marker string) string {
-	return credentialTestJwt(t, gojwt.MapClaims{
-		"network_id":   networkId,
-		"user_id":      credentialTestUserId,
-		"network_name": "credential-test",
-		"client_id":    credentialTestClientId,
-		"device_id":    credentialTestDeviceId,
-		"marker":       marker,
-	})
-}
-
-// Installs a device's client token the way DeviceLocal and DeviceRemote do:
-// prepare under the auth locks, then publish the device as the owner.
-func installTestDeviceByJwt(t *testing.T, api *Api, localState *LocalState, clientJwt string, instanceId *Id) *deviceAuthPublicationGate {
-	t.Helper()
-	owner := newDeviceAuthPublicationGate()
-	prepared, err := api.prepareDeviceAuth(localState, clientJwt, instanceId, time.Now(), owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := api.setDeviceByJwt(prepared, owner, connect.DefaultLogger()); err != nil {
-		t.Fatal(err)
-	}
-	return owner
-}
-
-func (self sentCredential) byJwt(networkJwt string, currentJwt string) string {
-	switch self {
-	case sendsNetwork, sendsNetworkIfHeld:
-		return networkJwt
-	case sendsCurrent:
-		return currentJwt
-	case sendsExplicit:
-		return credentialTestExplicitByJwt
-	default:
-		return ""
-	}
+	}, apiCredentialNoExtensionCases()...)
 }
 
 // Every SDK call on an API that holds both credentials, as the apps' does once
@@ -1129,64 +1198,6 @@ func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 			connect.AssertEqual(t, request.byJwt, c.sends.byJwt("", clientJwt))
 		})
 	}
-}
-
-// With no credential at all an admin call is refused too, rather than sent
-// without one.
-func TestAdminCallsAreRefusedWithoutAnyCredential(t *testing.T) {
-	_, api, requests := newCredentialRecordingApi(t)
-	connect.AssertEqual(t, api.HasNetworkCredential(), false)
-	err := awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) { api.NetworkDelete(cb) })
-	if !errors.Is(err, ErrNetworkCredentialRequired) {
-		t.Fatalf("err = %v, want ErrNetworkCredentialRequired", err)
-	}
-	if request, sent := takeRecordedRequest(t, requests); sent {
-		t.Fatalf("an admin request was sent with no credential: %+v", request)
-	}
-}
-
-// An API that holds only the network credential (a sign-in before the device
-// starts, an account page, a backend) sends it on every route, as before.
-func TestNetworkCredentialAloneIsSentOnEveryRoute(t *testing.T) {
-	ctx, api, requests := newCredentialRecordingApi(t)
-	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
-	api.SetByJwt(networkJwt)
-	for _, call := range []func() error{
-		func() error {
-			return awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) { api.NetworkDelete(cb) })
-		},
-		func() error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionBalanceResult]) { api.SubscriptionBalance(cb) })
-		},
-		func() error {
-			_, err := api.AuthNetworkClientSyncWithContext(ctx, &AuthNetworkClientArgs{})
-			return err
-		},
-	} {
-		_ = call()
-		request, ok := takeRecordedRequest(t, requests)
-		if !ok {
-			t.Fatal("no request was sent")
-		}
-		connect.AssertEqual(t, request.byJwt, networkJwt)
-	}
-}
-
-// An API key is a network credential: kept beside the device's client token
-// and sent on the admin routes.
-func TestApiKeyIsKeptAsTheNetworkCredential(t *testing.T) {
-	_, api, requests := newCredentialRecordingApi(t)
-	apiKey := apiKeyPrefix + "credential-test-key"
-	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
-	api.SetByJwt(apiKey)
-	installTestDeviceByJwt(t, api, nil, clientJwt, nil)
-
-	_ = awaitApiCall(func(cb connect.ApiCallback[*NetworkClientsResult]) { api.GetNetworkClients(cb) })
-	request, ok := takeRecordedRequest(t, requests)
-	if !ok {
-		t.Fatal("no request was sent")
-	}
-	connect.AssertEqual(t, request.byJwt, apiKey)
 }
 
 // §7.4's stage 2 routes are network administration: an app holding its network
@@ -1371,52 +1382,5 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		if request, sent := takeRecordedRequest(t, deviceRequests); sent {
 			t.Errorf("%s was sent without the network credential: %+v", route, request)
 		}
-	}
-}
-
-// An add-sign-in's verify (POST /auth/verify) renews the sign-in's session
-// when it carries the sign-in: the server reads the optional bearer
-// (2026-11-18), where one sent with the device's client token, or none, had a
-// session signed in that nothing used, counted against the account's cap. So
-// the verify carries the network credential the API holds, and otherwise
-// none: never a client token, which is not the account's sign-in. A sign-in's
-// own verify, signed out, carries nothing.
-func TestAuthVerifyCarriesTheSignInItRenewsNeverAClientToken(t *testing.T) {
-	verify := func(api *Api) error {
-		return awaitApiCall(func(cb connect.ApiCallback[*AuthVerifyResult]) {
-			api.AuthVerify(&AuthVerifyArgs{UserAuth: "person@example.com", VerifyCode: "123456"}, cb)
-		})
-	}
-	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
-	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
-
-	for _, c := range []struct {
-		name  string
-		setup func(api *Api)
-		want  string
-	}{
-		{"a device with the account's sign-in", func(api *Api) {
-			api.SetByJwt(networkJwt)
-			installTestDeviceByJwt(t, api, nil, clientJwt, nil)
-		}, networkJwt},
-		{"the account's sign-in alone", func(api *Api) { api.SetByJwt(networkJwt) }, networkJwt},
-		{"a device without the account's sign-in", func(api *Api) {
-			installTestDeviceByJwt(t, api, nil, clientJwt, nil)
-		}, ""},
-		{"signed out", func(api *Api) {}, ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			_, api, requests := newCredentialRecordingApi(t)
-			c.setup(api)
-			if err := verify(api); err != nil {
-				t.Fatal(err)
-			}
-			request, ok := takeRecordedRequest(t, requests)
-			if !ok {
-				t.Fatal("no request was sent")
-			}
-			connect.AssertEqual(t, request.path, "/auth/verify")
-			connect.AssertEqual(t, request.byJwt, c.want)
-		})
 	}
 }

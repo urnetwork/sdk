@@ -23,9 +23,6 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The platforms whose apps build DeviceLocal windows.
-var appWindowExitTimersTestPlatforms = []string{"ios", "android", "darwin", "windows", "linux"}
-
 // MULTIFIX3's root cause: every app platform built its windows with
 // connect's 30 s send-ack lifetime, so a never-acking exit held its flows for
 // 30 s while the device's link delivered. Each builds them with the app's

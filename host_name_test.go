@@ -2,61 +2,131 @@ package sdk
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
-func TestCollapseHostNames(t *testing.T) {
+// Alert 224: a rule made from activity holds the exact hosts seen, and the
+// matcher matches them only by those names. Shown as "*.<parent>", they read
+// as a wildcard that would also take new subdomains. Exact hosts must show as
+// themselves, whatever else is in the set.
+func TestCollapseHostNamesShowsExactHostsExactly(t *testing.T) {
 	cases := []struct {
-		name string
 		in   []string
 		want []string
 	}{
 		{
-			"base plus subdomains -> base absorbed into *.base (*.a matches a)",
-			[]string{"example.com", "a.example.com", "b.example.com"},
-			[]string{"*.example.com"},
+			[]string{"split.example", "a.split.example", "b.split.example"},
+			[]string{"a.split.example", "b.split.example", "split.example"},
 		},
 		{
-			"base and one subdomain -> base absorbed (the itunes case)",
-			[]string{"itunes.apple.com", "x.itunes.apple.com"},
-			[]string{"*.itunes.apple.com"},
+			[]string{"media.split.example", "x.media.split.example"},
+			[]string{"media.split.example", "x.media.split.example"},
 		},
 		{
-			"subdomains WITHOUT the base -> never invent *.base",
-			[]string{"a.example.com", "b.example.com"},
-			[]string{"a.example.com", "b.example.com"},
+			[]string{"split.example", "a.split.example", "c.a.split.example"},
+			[]string{"a.split.example", "c.a.split.example", "split.example"},
 		},
 		{
-			"nested collapses to the most specific ancestor; bases absorbed into wildcards",
-			[]string{"example.com", "a.example.com", "c.a.example.com"},
-			[]string{"*.a.example.com", "*.example.com"},
-		},
-		{
-			"no ancestor in set -> unchanged; never *.tld",
-			[]string{"x.foo.com", "y.bar.com"},
-			[]string{"x.foo.com", "y.bar.com"},
-		},
-		{
-			"label-aligned only: xample.com is not an ancestor of a.example.com",
-			[]string{"a.example.com", "xample.com"},
-			[]string{"a.example.com", "xample.com"},
-		},
-		{
-			"dedup, case-insensitive, trailing dot, base absorbed",
-			[]string{"Example.com.", "example.com", "A.Example.com"},
-			[]string{"*.example.com"},
-		},
-		{
-			"multiple bases absorbed into their wildcards; a lone base with no subdomains stays",
-			[]string{"foo.com", "a.foo.com", "bar.net", "b.bar.net", "lone.org"},
-			[]string{"*.bar.net", "*.foo.com", "lone.org"},
+			[]string{"a.split.example", "b.split.example"},
+			[]string{"a.split.example", "b.split.example"},
 		},
 	}
 	for _, c := range cases {
 		got := CollapseHostNames(c.in)
 		if !slices.Equal(got, c.want) {
-			t.Errorf("%s:\n  CollapseHostNames(%v)\n  = %v\n  want %v", c.name, c.in, got, c.want)
+			t.Errorf("CollapseHostNames(%v)\n  = %v\n  want %v", c.in, got, c.want)
 		}
+		for _, name := range got {
+			if strings.HasPrefix(name, "*") && !slices.Contains(c.in, name) {
+				t.Errorf("CollapseHostNames(%v) shows %q, a wildcard the set doesn't hold", c.in, name)
+			}
+		}
+	}
+}
+
+// A wildcard the user typed is shown as typed, next to any exact hosts.
+func TestCollapseHostNamesKeepsTypedWildcards(t *testing.T) {
+	cases := []struct {
+		in   []string
+		want []string
+	}{
+		{
+			[]string{"*.split.example"},
+			[]string{"*.split.example"},
+		},
+		{
+			[]string{"**.split.example", "*.other.example"},
+			[]string{"**.split.example", "*.other.example"},
+		},
+		{
+			[]string{"*.split.example", "split.example", "v5.split.example"},
+			[]string{"*.split.example", "split.example", "v5.split.example"},
+		},
+	}
+	for _, c := range cases {
+		got := CollapseHostNames(c.in)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("CollapseHostNames(%v)\n  = %v\n  want %v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestCollapseHostNamesNormalizes(t *testing.T) {
+	got := CollapseHostNames([]string{"Split.example.", "split.example", " A.Split.example ", "", "a.split.example"})
+	want := []string{"a.split.example", "split.example"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("CollapseHostNames = %v, want %v", got, want)
+	}
+}
+
+// The rule editor opened from activity offers "*.<base>" as an explicit
+// choice: once per base, never for an address, a range, a wildcard, a single
+// label or a bare public suffix, and not for a base a wildcard already covers.
+func TestHostWildcardChoices(t *testing.T) {
+	cases := []struct {
+		in   []string
+		want []string
+	}{
+		{
+			[]string{"v5-rotating.split.example", "p9.split.example", "split.example"},
+			[]string{"*.split.example"},
+		},
+		{
+			[]string{"a.b.split.example", "cdn.other.co.uk", "192.0.2.7", "2001:db8::7", "198.51.100.0/24"},
+			[]string{"*.other.co.uk", "*.split.example"},
+		},
+		{
+			[]string{"*.split.example", "v5.split.example", "**.other.example", "x.other.example"},
+			[]string{},
+		},
+		{
+			[]string{"localhost", "co.uk", "", "*.x.example"},
+			[]string{},
+		},
+		{
+			[]string{"V5.Split.Example."},
+			[]string{"*.split.example"},
+		},
+	}
+	for _, c := range cases {
+		got := HostWildcardChoices(c.in)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("HostWildcardChoices(%v)\n  = %v\n  want %v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestHostWildcardChoicesList(t *testing.T) {
+	hosts := NewStringList()
+	hosts.Add("v5.split.example")
+	hosts.Add("192.0.2.7")
+	got := HostWildcardChoicesList(hosts).getAll()
+	if !slices.Equal(got, []string{"*.split.example"}) {
+		t.Fatalf("HostWildcardChoicesList = %v", got)
+	}
+	if HostWildcardChoicesList(nil).Len() != 0 {
+		t.Fatal("HostWildcardChoicesList(nil) should be empty")
 	}
 }
 

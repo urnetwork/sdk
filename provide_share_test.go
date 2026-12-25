@@ -13,6 +13,11 @@ import (
 	"github.com/urnetwork/connect"
 )
 
+func (self *deviceLocalProvideShare) setLimits(limits ProvideShareLimits) error {
+	_, err := self.changeLimits(newProvideShareLimitsChange(&limits))
+	return err
+}
+
 func TestProvideSharePeriodIsTheCalendarMonth(t *testing.T) {
 	cases := []struct {
 		now   time.Time

@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"hash"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/urnetwork/connect"
 )
@@ -30,11 +32,18 @@ const (
 // The patterns the redactor rewrites. Everything else in a line -- timestamps,
 // the file:line header, component tags, counters, message text -- is left
 // exactly as written, so a redacted bundle is still readable as a log.
+//
+// Each compiles on first use: a process that never redacts a log does not
+// carry them from init (the ios network extension's memory budget).
 var (
 	// dotted-quad with an optional :port
-	redactIPv4Pattern = &lazyRegexp{expression: `\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d{1,5})?`}
+	redactIPv4Pattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d{1,5})?`)
+	})
 	// uuid, the shape of client, network, device and instance ids
-	redactUUIDPattern = &lazyRegexp{expression: `\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`}
+	redactUUIDPattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`)
+	})
 	// ipv6, bracketed with an optional :port or bare, with an optional zone
 	// and an optional trailing dotted quad for the ipv4-mapped forms.
 	//
@@ -60,11 +69,12 @@ var (
 	// these anchors did to "dial 2001:db8::1: connection refused" and
 	// "{Ip:2001:db8::1 Port:443}", the two commonest address shapes in a Go
 	// network log.
-	redactIPv6Pattern = &lazyRegexp{
-		expression: `\[[0-9a-fA-F:.]{2,45}` + addrZone + `\](?::\d{1,5})?` +
-			`|\b` + addrGroup + `(?:(?::{1,2}` + addrPart + `){1,7}(?:::|\b)|::)` + addrZone +
-			`|::` + addrPart + `(?::{1,2}` + addrPart + `){0,6}\b` + addrZone,
-	}
+	redactIPv6Pattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(
+			`\[[0-9a-fA-F:.]{2,45}` + addrZone + `\](?::\d{1,5})?` +
+				`|\b` + addrGroup + `(?:(?::{1,2}` + addrPart + `){1,7}(?:::|\b)|::)` + addrZone +
+				`|::` + addrPart + `(?::{1,2}` + addrPart + `){0,6}\b` + addrZone)
+	})
 
 	// the byte-slice renderings, which carry neither a dot nor a colon and so
 	// are invisible to both patterns above.
@@ -106,7 +116,9 @@ var (
 	// is masked as an address rather than as an id. That is the safe
 	// direction, and a bundle where an id reads as <addr:...> is a labelling
 	// wart, not a leak.
-	redactAddrBytesPattern = &lazyRegexp{expression: `\[\d{1,3}(?: \d{1,3}){3,15}\]`}
+	redactAddrBytesPattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`\[\d{1,3}(?: \d{1,3}){3,15}\]`)
+	})
 )
 
 // matchAddr resolves one candidate match to the address it renders, in any of
@@ -461,12 +473,12 @@ func (self *logRedactor) redactAddrs(text []byte) []byte {
 // hex group ending on a colon.
 func replaceAddrs(line string, patterns logAddrPatterns, mask func(string) string) string {
 	if patterns.byteList {
-		line = redactAddrBytesPattern.ReplaceAllStringFunc(line, mask)
+		line = redactAddrBytesPattern().ReplaceAllStringFunc(line, mask)
 	}
 	if patterns.ipv6 {
 		// from the start of an address whose first group is glued onto the
 		// word before it
-		line = replaceAddrMatches(line, line, redactIPv6Pattern, gluedIPv6Start, mask)
+		line = replaceAddrMatches(line, line, redactIPv6Pattern(), gluedIPv6Start, mask)
 	}
 	if patterns.ipv4 {
 		line = replaceIPv4Addrs(line, mask)
@@ -479,7 +491,7 @@ func replaceAddrs(line string, patterns logAddrPatterns, mask func(string) strin
 // start moves its start to, unless start is nil. The search goes on where the
 // text a match covered ends, as from the start of a text, so an address right
 // after one it grew over is found as the server's and the lb's scans find it.
-func replaceAddrMatches(line string, search string, pattern *lazyRegexp, start func(line string, from int, start int, end int) int, mask func(string) string) string {
+func replaceAddrMatches(line string, search string, pattern *regexp.Regexp, start func(line string, from int, start int, end int) int, mask func(string) string) string {
 	var replaced strings.Builder
 	copied := 0
 	for copied < len(line) {
@@ -803,7 +815,7 @@ func gluedIPv6Start(line string, from int, start int, end int) int {
 // and only where a quad is left (hasQuadRun), so a line whose quads the
 // pattern found, as most are, is searched once.
 func replaceIPv4Addrs(line string, mask func(string) string) string {
-	line = replaceAddrMatches(line, line, redactIPv4Pattern, nil, mask)
+	line = replaceAddrMatches(line, line, redactIPv4Pattern(), nil, mask)
 	if !hasQuadRun(line) {
 		return line
 	}
@@ -813,7 +825,7 @@ func replaceIPv4Addrs(line string, mask func(string) string) string {
 			unglued[i] = ' '
 		}
 	}
-	return replaceAddrMatches(line, string(unglued), redactIPv4Pattern, nil, mask)
+	return replaceAddrMatches(line, string(unglued), redactIPv4Pattern(), nil, mask)
 }
 
 // Whether line holds a run of digits and dots with three dots, as every

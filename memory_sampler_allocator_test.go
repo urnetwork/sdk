@@ -24,7 +24,7 @@ func TestMobileAllocatorClassReaderDoesNotAllocate(t *testing.T) {
 }
 
 func TestMobileAllocatorClassesSurvivePrimitiveRingAndJSON(t *testing.T) {
-	device := &DeviceLocal{memorySampler: &mobileMemorySampler{}}
+	device := &DeviceLocal{memorySampler: newMobileMemorySampler()}
 	device.memorySampler.record(mobileMemorySample{
 		GoHeapAllocByteCount:  101,
 		GoHeapUnusedByteCount: 103,

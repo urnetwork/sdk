@@ -121,6 +121,11 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 		vc := sdk.NewAccountDeletionViewControllerWithApi(ctx, api)
 		return jsAccountDeletionViewController(vc, vc.Close)
 	})
+	// the screen that changes a monthly card plan to yearly
+	m["openPlanChangeViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc := sdk.NewPlanChangeViewController(api)
+		return jsPlanChangeViewController(vc, vc.Close)
+	})
 
 	// openSidecarViewController(name, args?): a sidecar screen's controller over the api
 	// alone (account_controllers.go); null for a name account_views.json lacks

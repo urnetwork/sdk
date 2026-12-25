@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The localization key ids the dns preset surface hands the screens must be

@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // Fast DNS on connect with a preset (connect ADBLOCK3RD decision 5, C7):

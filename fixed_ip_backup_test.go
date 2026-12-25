@@ -32,6 +32,29 @@ func testingInstalledFixedIpBackup(localState *LocalState) *connect.ProviderSpec
 	return toConnectPerformanceProfile(profile).FixedIpBackup
 }
 
+// Whether two connect specs name the same target.
+func providerSpecsMatch(a *connect.ProviderSpec, b *connect.ProviderSpec) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	idsMatch := func(a *connect.Id, b *connect.Id) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return *a == *b
+	}
+	return idsMatch(a.ClientId, b.ClientId) &&
+		idsMatch(a.LocationId, b.LocationId) &&
+		idsMatch(a.LocationGroupId, b.LocationGroupId) &&
+		a.BestAvailable == b.BestAvailable
+}
+
+// A pointer to a copy of value. Untagged, as its users are: the fixed ip tests
+// and the advanced settings tests (device_local_advanced_test.go).
+func ptr[T any](value T) *T {
+	return &value
+}
+
 // An exit, a place (a country, region or city) and a collection can each be
 // the backup: each is kept as chosen, and reaches the Fixed IP profile and the
 // connection as the same kind.
@@ -89,23 +112,6 @@ func TestFixedIpBackupTakesAnExitAPlaceOrACollection(t *testing.T) {
 			t.Fatalf("%s: the connection gets %+v, want %+v", c.name, got, c.want)
 		}
 	}
-}
-
-// Whether two connect specs name the same target.
-func providerSpecsMatch(a *connect.ProviderSpec, b *connect.ProviderSpec) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	idsMatch := func(a *connect.Id, b *connect.Id) bool {
-		if a == nil || b == nil {
-			return a == b
-		}
-		return *a == *b
-	}
-	return idsMatch(a.ClientId, b.ClientId) &&
-		idsMatch(a.LocationId, b.LocationId) &&
-		idsMatch(a.LocationGroupId, b.LocationGroupId) &&
-		a.BestAvailable == b.BestAvailable
 }
 
 // Best available, and anything else that names no exit, place or collection,

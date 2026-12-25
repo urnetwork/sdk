@@ -33,7 +33,9 @@ package sdk
 
 import (
 	"net/mail"
+	"regexp"
 	"strings"
+	"sync"
 )
 
 // What the login's email or phone field holds (UserAuthClassification.Kind).
@@ -53,12 +55,15 @@ const (
 
 // The shape of an email address the login sends. Each domain label starts and
 // ends with a letter or digit, and the last is 2 letters or more, or an
-// internationalized label.
-var userAuthEmailPattern = &lazyRegexp{
-	expression: `^[A-Za-z0-9._%+-]+@` +
-		`([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+` +
-		`([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])$`,
-}
+// internationalized label. Compiled on first use, so it is not carried from
+// init (the ios network extension's memory budget).
+var userAuthEmailPattern = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(
+		`^[A-Za-z0-9._%+-]+@` +
+			`([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+` +
+			`([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])$`,
+	)
+})
 
 // The login's email or phone field, as Continue reads it.
 type UserAuthClassification struct {
@@ -107,7 +112,7 @@ func userAuthKindFor(userAuth string) string {
 // Whether `userAuth`, trimmed, is an email address the login sends.
 func isUserAuthEmail(userAuth string) bool {
 	email := strings.TrimSpace(userAuth)
-	if !userAuthEmailPattern.MatchString(email) {
+	if !userAuthEmailPattern().MatchString(email) {
 		return false
 	}
 	// as the server reads it: net/mail refuses a local part with a dot at

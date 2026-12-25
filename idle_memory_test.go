@@ -2,61 +2,67 @@ package sdk
 
 import (
 	"runtime/debug"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
+// The bubble's clock moves only once the trimmer and the test both wait, so the
+// activity always lands inside the quiet epoch it interrupts.
 func TestIdleMemoryTrimmerWaitsForCompleteQuietEpoch(t *testing.T) {
-	stop := make(chan struct{})
-	activity := make(chan struct{}, 1)
-	trimmed := make(chan time.Time, 2)
-	done := make(chan struct{})
-	const quietDelay = 50 * time.Millisecond
-	go func() {
-		defer close(done)
-		runIdleMemoryTrimmer(stop, activity, quietDelay, func() {
-			trimmed <- time.Now()
-		})
-	}()
-	defer func() {
-		close(stop)
+	synctest.Test(t, func(t *testing.T) {
+		stop := make(chan struct{})
+		activity := make(chan struct{}, 1)
+		trimmed := make(chan time.Time, 2)
+		done := make(chan struct{})
+		const quietDelay = 50 * time.Millisecond
+		go func() {
+			defer close(done)
+			runIdleMemoryTrimmer(stop, activity, quietDelay, func() {
+				trimmed <- time.Now()
+			})
+		}()
+		defer func() {
+			close(stop)
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("idle memory trimmer did not stop")
+			}
+		}()
+
+		time.Sleep(30 * time.Millisecond)
+		activityAt := time.Now()
+		activity <- struct{}{}
 		select {
-		case <-done:
-		case <-time.After(time.Second):
-			t.Fatal("idle memory trimmer did not stop")
+		case at := <-trimmed:
+			t.Fatalf("trim ran only %s after activity", at.Sub(activityAt))
+		case <-time.After(30 * time.Millisecond):
 		}
-	}()
 
-	time.Sleep(30 * time.Millisecond)
-	activityAt := time.Now()
-	activity <- struct{}{}
-	select {
-	case at := <-trimmed:
-		t.Fatalf("trim ran only %s after activity", at.Sub(activityAt))
-	case <-time.After(30 * time.Millisecond):
-	}
-
-	select {
-	case at := <-trimmed:
-		if elapsed := at.Sub(activityAt); elapsed < quietDelay {
-			t.Fatalf("trim ran only %s after activity, want at least %s", elapsed, quietDelay)
+		select {
+		case at := <-trimmed:
+			if elapsed := at.Sub(activityAt); elapsed < quietDelay {
+				t.Fatalf("trim ran only %s after activity, want at least %s", elapsed, quietDelay)
+			}
+		case <-time.After(4 * quietDelay):
+			t.Fatal("trim did not run after a complete quiet epoch")
 		}
-	case <-time.After(4 * quietDelay):
-		t.Fatal("trim did not run after a complete quiet epoch")
-	}
 
-	select {
-	case <-trimmed:
-		t.Fatal("trim repeated without new activity")
-	case <-time.After(2 * quietDelay):
-	}
+		select {
+		case <-trimmed:
+			t.Fatal("trim repeated without new activity")
+		case <-time.After(2 * quietDelay):
+		}
 
-	activity <- struct{}{}
-	select {
-	case <-trimmed:
-	case <-time.After(4 * quietDelay):
-		t.Fatal("new activity did not arm another quiet epoch")
-	}
+		activity <- struct{}{}
+		select {
+		case <-trimmed:
+		case <-time.After(4 * quietDelay):
+			t.Fatal("new activity did not arm another quiet epoch")
+		}
+	})
 }
 
 func TestPacketStatsTrafficActivityThreshold(t *testing.T) {
@@ -97,7 +103,7 @@ func TestMobileMemoryReclaimerGatesTargetFlightAndCooldown(t *testing.T) {
 		cooldown:                time.Minute,
 		now:                     func() time.Time { return now },
 		sample:                  func() mobileMemoryReclaimSnapshot { return snapshot },
-		reclaim:                 func() { reclaimCount += 1 },
+		reclaim:                 func(bool) { reclaimCount += 1 },
 	}
 
 	snapshot = mobileMemoryReclaimSnapshot{runtimeByteCount: 20}
@@ -125,6 +131,42 @@ func TestMobileMemoryReclaimerGatesTargetFlightAndCooldown(t *testing.T) {
 	if got := reclaimer.attempt(); got.outcome != mobileMemoryReclaimed || reclaimCount != 3 {
 		t.Fatalf("physical-pressure result = %+v count=%d", got, reclaimCount)
 	}
+}
+
+// A quiet reclaim that kept the caches ran, and within its cooldown the process
+// passes its physical line. The reclaim that drops the caches used to wait for
+// the rest of that minute; it has its own cooldown now.
+func TestMobileMemoryReclaimerPhysicalPressureDoesNotWaitForAReclaimThatKeptTheCaches(t *testing.T) {
+	now := time.Unix(100, 0)
+	snapshot := mobileMemoryReclaimSnapshot{runtimeByteCount: 21}
+	var shedCaches []bool
+	reclaimer := &mobileMemoryReclaimer{
+		targetByteCount:         func() int64 { return 20 },
+		physicalTargetByteCount: func() int64 { return 40 },
+		maxPoolOutstanding:      2,
+		quietRetry:              mobileIdleMemoryTrimRetryDelay,
+		cooldown:                time.Minute,
+		now:                     func() time.Time { return now },
+		sample:                  func() mobileMemoryReclaimSnapshot { return snapshot },
+		reclaim:                 func(shed bool) { shedCaches = append(shedCaches, shed) },
+	}
+	assertAttempt := func(want mobileMemoryReclaimResult, wantShedCaches ...bool) {
+		t.Helper()
+		if got := reclaimer.attempt(); got != want || !slices.Equal(shedCaches, wantShedCaches) {
+			t.Fatalf("attempt = %+v after the reclaims %v, want %+v after %v", got, shedCaches, want, wantShedCaches)
+		}
+	}
+
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimed}, false)
+	now = now.Add(10 * time.Second)
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimCooldown, retryAfter: 50 * time.Second}, false)
+	snapshot.physicalByteCount = 41
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimed}, false, true)
+	// a reclaim that dropped the caches holds off every other one
+	now = now.Add(10 * time.Second)
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimCooldown, retryAfter: 50 * time.Second}, false, true)
+	snapshot.physicalByteCount = 0
+	assertAttempt(mobileMemoryReclaimResult{outcome: mobileMemoryReclaimCooldown, retryAfter: 50 * time.Second}, false, true)
 }
 
 func TestMobileMemoryPressureRearmsOnlyAfterMaterialAboveTargetDrop(t *testing.T) {
@@ -278,50 +320,52 @@ func TestMobilePhysicalPressureWaitsForTrimmerStartup(t *testing.T) {
 }
 
 func TestIdleMemoryTrimmerRetriesDeferredMaintenance(t *testing.T) {
-	stop := make(chan struct{})
-	activity := make(chan struct{}, 1)
-	attempts := make(chan int, 2)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		count := 0
-		runIdleMemoryTrimmerWithRetry(
-			stop,
-			activity,
-			10*time.Millisecond,
-			func() time.Duration {
-				count += 1
-				attempts <- count
-				if count == 1 {
-					return 10 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		stop := make(chan struct{})
+		activity := make(chan struct{}, 1)
+		attempts := make(chan int, 2)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			count := 0
+			runIdleMemoryTrimmerWithRetry(
+				stop,
+				activity,
+				10*time.Millisecond,
+				func() time.Duration {
+					count += 1
+					attempts <- count
+					if count == 1 {
+						return 10 * time.Millisecond
+					}
+					return 0
+				},
+			)
+		}()
+		defer func() {
+			close(stop)
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("retry trimmer did not stop")
+			}
+		}()
+		for want := 1; want <= 2; want += 1 {
+			select {
+			case got := <-attempts:
+				if got != want {
+					t.Fatalf("attempt = %d, want %d", got, want)
 				}
-				return 0
-			},
-		)
-	}()
-	defer func() {
-		close(stop)
-		select {
-		case <-done:
-		case <-time.After(time.Second):
-			t.Fatal("retry trimmer did not stop")
+			case <-time.After(time.Second):
+				t.Fatalf("maintenance attempt %d did not run", want)
+			}
 		}
-	}()
-	for want := 1; want <= 2; want += 1 {
 		select {
 		case got := <-attempts:
-			if got != want {
-				t.Fatalf("attempt = %d, want %d", got, want)
-			}
-		case <-time.After(time.Second):
-			t.Fatalf("maintenance attempt %d did not run", want)
+			t.Fatalf("maintenance repeated after success: %d", got)
+		case <-time.After(30 * time.Millisecond):
 		}
-	}
-	select {
-	case got := <-attempts:
-		t.Fatalf("maintenance repeated after success: %d", got)
-	case <-time.After(30 * time.Millisecond):
-	}
+	})
 }
 
 // The device audit's premerge provider held 2,309 to 2,359 pool owners flat
@@ -339,7 +383,7 @@ func TestMobileMemoryReclaimerReclaimsUnderSettledOwnership(t *testing.T) {
 		cooldown:           time.Minute,
 		now:                func() time.Time { return now },
 		sample:             func() mobileMemoryReclaimSnapshot { return snapshot },
-		reclaim:            func() { reclaimCount += 1 },
+		reclaim:            func(bool) { reclaimCount += 1 },
 	}
 
 	// First quiet attempt: many owners, no prior observation. Defer once.

@@ -280,6 +280,9 @@ func TestDeviceRemoteLaterProfileWriteWaitsForTheNextSync(t *testing.T) {
 		2,
 	)
 	deviceRemote := testingAppRemote(t, app, dialer)
+	// the later write goes in the sync of a second session, which the test
+	// holds. Read once the first sync is released
+	deviceRemote.settings.SyncFollowUpMaxCount = 0
 
 	speed := &PerformanceProfile{WindowType: WindowTypeSpeed, WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4}}
 	deviceRemote.SetPerformanceProfile(speed)
@@ -780,6 +783,8 @@ func TestDeviceRemoteWritesQueuedDuringASyncStayTheAnswerOverItsReply(t *testing
 	}
 	rpcSettings := defaultDeviceRpcSettings()
 	rpcSettings.DisableLogging = true
+	// the writes go in the sync of a second session, which the test holds
+	rpcSettings.SyncFollowUpMaxCount = 0
 	deviceRemote, err := newDeviceRemoteWithOverrides(networkSpace, byJwt, NewId(), rpcSettings, connect.NewId(), dialer)
 	if err != nil {
 		t.Fatal(err)

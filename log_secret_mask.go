@@ -37,6 +37,7 @@ package sdk
 import (
 	"bytes"
 	"encoding/base64"
+	"sync"
 )
 
 type logSecretKind int
@@ -60,106 +61,111 @@ const (
 
 // The names, in lower case without "_" and "-", so that auth_code, authCode and
 // AuthCode are one.
-var logSecretNameKinds = map[string]logSecretKind{
-	"adoptcode":                 logSecretKindWords,
-	"adoptsecret":               logSecretKindAny,
-	"authcode":                  logSecretKindAny,
-	"awssecretaccesskey":        logSecretKindAny,
-	"balancecode":               logSecretKindAny,
-	"clientkeyseed":             logSecretKindAny,
-	"clientprivatekey":          logSecretKindAny,
-	"clientsecret":              logSecretKindAny,
-	"codeverifier":              logSecretKindAny,
-	"currentcode":               logSecretKindAny,
-	"envsecret":                 logSecretKindAny,
-	"ephemeralkeysecret":        logSecretKindAny,
-	"extenderkeyseedhex":        logSecretKindAny,
-	"extendermeasurementkeypem": logSecretKindAny,
-	"httpsecret":                logSecretKindAny,
-	"invitebearer":              logSecretKindAny,
-	"keybase64":                 logSecretKindAny,
-	"keyseed":                   logSecretKindAny,
-	"mnemonic":                  logSecretKindWords,
-	"newcode":                   logSecretKindAny,
-	"onetimecode":               logSecretKindAny,
-	"passphrase":                logSecretKindWords,
-	"passwd":                    logSecretKindAny,
-	"password":                  logSecretKindAny,
-	"passwordhistory":           logSecretKindList,
-	"paymentintentclientsecret": logSecretKindAny,
-	"presharedkey":              logSecretKindAny,
-	"privatekey":                logSecretKindAny,
-	"providesecretkey":          logSecretKindAny,
-	"providesecretkeybase64":    logSecretKindAny,
-	"providetlsprivatekeypem":   logSecretKindAny,
-	"recoverycode":              logSecretKindWords,
-	"resetcode":                 logSecretKindAny,
-	"scimbearer":                logSecretKindAny,
-	"secretaccesskey":           logSecretKindAny,
-	"secretbase32":              logSecretKindAny,
-	"seedhex":                   logSecretKindAny,
-	"seedphrase":                logSecretKindWords,
-	"setupintentclientsecret":   logSecretKindAny,
-	"setupsecret":               logSecretKindAny,
-	"sharecode":                 logSecretKindWords,
-	"tlscryptv2key":             logSecretKindAny,
-	"verifycode":                logSecretKindAny,
-	"wgpresharedkey":            logSecretKindAny,
+// This table and the ones below are built on first use: what a package init
+// allocates counts against the ios network extension
+// (TestIosExtensionInitAllocationBudget).
+var logSecretNameKinds = sync.OnceValue(func() map[string]logSecretKind {
+	return map[string]logSecretKind{
+		"adoptcode":                 logSecretKindWords,
+		"adoptsecret":               logSecretKindAny,
+		"authcode":                  logSecretKindAny,
+		"awssecretaccesskey":        logSecretKindAny,
+		"balancecode":               logSecretKindAny,
+		"clientkeyseed":             logSecretKindAny,
+		"clientprivatekey":          logSecretKindAny,
+		"clientsecret":              logSecretKindAny,
+		"codeverifier":              logSecretKindAny,
+		"currentcode":               logSecretKindAny,
+		"envsecret":                 logSecretKindAny,
+		"ephemeralkeysecret":        logSecretKindAny,
+		"extenderkeyseedhex":        logSecretKindAny,
+		"extendermeasurementkeypem": logSecretKindAny,
+		"httpsecret":                logSecretKindAny,
+		"invitebearer":              logSecretKindAny,
+		"keybase64":                 logSecretKindAny,
+		"keyseed":                   logSecretKindAny,
+		"mnemonic":                  logSecretKindWords,
+		"newcode":                   logSecretKindAny,
+		"onetimecode":               logSecretKindAny,
+		"passphrase":                logSecretKindWords,
+		"passwd":                    logSecretKindAny,
+		"password":                  logSecretKindAny,
+		"passwordhistory":           logSecretKindList,
+		"paymentintentclientsecret": logSecretKindAny,
+		"presharedkey":              logSecretKindAny,
+		"privatekey":                logSecretKindAny,
+		"providesecretkey":          logSecretKindAny,
+		"providesecretkeybase64":    logSecretKindAny,
+		"providetlsprivatekeypem":   logSecretKindAny,
+		"recoverycode":              logSecretKindWords,
+		"resetcode":                 logSecretKindAny,
+		"scimbearer":                logSecretKindAny,
+		"secretaccesskey":           logSecretKindAny,
+		"secretbase32":              logSecretKindAny,
+		"seedhex":                   logSecretKindAny,
+		"seedphrase":                logSecretKindWords,
+		"setupintentclientsecret":   logSecretKindAny,
+		"setupsecret":               logSecretKindAny,
+		"sharecode":                 logSecretKindWords,
+		"tlscryptv2key":             logSecretKindAny,
+		"verifycode":                logSecretKindAny,
+		"wgpresharedkey":            logSecretKindAny,
 
-	"accesstoken":       logSecretKindGenerated,
-	"apikey":            logSecretKindGenerated,
-	"authjwt":           logSecretKindGenerated,
-	"authkey":           logSecretKindGenerated,
-	"authtoken":         logSecretKindGenerated,
-	"awssessiontoken":   logSecretKindGenerated,
-	"byclientjwt":       logSecretKindGenerated,
-	"byjwt":             logSecretKindGenerated,
-	"childjwt":          logSecretKindGenerated,
-	"clientkey":         logSecretKindGenerated,
-	"clientsignature":   logSecretKindGenerated,
-	"devicecode":        logSecretKindGenerated,
-	"encryptionkey":     logSecretKindGenerated,
-	"ephemeralkey":      logSecretKindGenerated,
-	"hotkeysignature":   logSecretKindGenerated,
-	"idtoken":           logSecretKindGenerated,
-	"jwt":               logSecretKindGenerated,
-	"purchasetoken":     logSecretKindGenerated,
-	"refreshtoken":      logSecretKindGenerated,
-	"secret":            logSecretKindGenerated,
-	"secretkey":         logSecretKindGenerated,
-	"sessiontoken":      logSecretKindGenerated,
-	"signature":         logSecretKindGenerated,
-	"signedproxyid":     logSecretKindGenerated,
-	"signingkey":        logSecretKindGenerated,
-	"sockettoken":       logSecretKindGenerated,
-	"statustoken":       logSecretKindGenerated,
-	"subjecttoken":      logSecretKindGenerated,
-	"token":             logSecretKindGenerated,
-	"totp":              logSecretKindGenerated,
-	"totpsecret":        logSecretKindGenerated,
-	"usertoken":         logSecretKindGenerated,
-	"walletsignature":   logSecretKindGenerated,
-	"xaccesstoken":      logSecretKindGenerated,
-	"xamzsecuritytoken": logSecretKindGenerated,
-	"xamzsignature":     logSecretKindGenerated,
-	"xapikey":           logSecretKindGenerated,
-	"xgoogsignature":    logSecretKindGenerated,
+		"accesstoken":       logSecretKindGenerated,
+		"apikey":            logSecretKindGenerated,
+		"authjwt":           logSecretKindGenerated,
+		"authkey":           logSecretKindGenerated,
+		"authtoken":         logSecretKindGenerated,
+		"awssessiontoken":   logSecretKindGenerated,
+		"byclientjwt":       logSecretKindGenerated,
+		"byjwt":             logSecretKindGenerated,
+		"childjwt":          logSecretKindGenerated,
+		"clientkey":         logSecretKindGenerated,
+		"clientsignature":   logSecretKindGenerated,
+		"devicecode":        logSecretKindGenerated,
+		"encryptionkey":     logSecretKindGenerated,
+		"ephemeralkey":      logSecretKindGenerated,
+		"hotkeysignature":   logSecretKindGenerated,
+		"idtoken":           logSecretKindGenerated,
+		"jwt":               logSecretKindGenerated,
+		"purchasetoken":     logSecretKindGenerated,
+		"refreshtoken":      logSecretKindGenerated,
+		"secret":            logSecretKindGenerated,
+		"secretkey":         logSecretKindGenerated,
+		"sessiontoken":      logSecretKindGenerated,
+		"signature":         logSecretKindGenerated,
+		"signedproxyid":     logSecretKindGenerated,
+		"signingkey":        logSecretKindGenerated,
+		"sockettoken":       logSecretKindGenerated,
+		"statustoken":       logSecretKindGenerated,
+		"subjecttoken":      logSecretKindGenerated,
+		"token":             logSecretKindGenerated,
+		"totp":              logSecretKindGenerated,
+		"totpsecret":        logSecretKindGenerated,
+		"usertoken":         logSecretKindGenerated,
+		"walletsignature":   logSecretKindGenerated,
+		"xaccesstoken":      logSecretKindGenerated,
+		"xamzsecuritytoken": logSecretKindGenerated,
+		"xamzsignature":     logSecretKindGenerated,
+		"xapikey":           logSecretKindGenerated,
+		"xgoogsignature":    logSecretKindGenerated,
 
-	"authorization":      logSecretKindAuthorization,
-	"proxyauthorization": logSecretKindAuthorization,
-	"cookie":             logSecretKindCookie,
-	"setcookie":          logSecretKindCookie,
+		"authorization":      logSecretKindAuthorization,
+		"proxyauthorization": logSecretKindAuthorization,
+		"cookie":             logSecretKindCookie,
+		"setcookie":          logSecretKindCookie,
 
-	// an oauth return's code, the pay page's client secret, a hosted proxy's signed
-	// id, and what others' links call their keys and signatures
-	"auth":  logSecretKindLinkParameter,
-	"code":  logSecretKindLinkParameter,
-	"cs":    logSecretKindLinkParameter,
-	"key":   logSecretKindLinkParameter,
-	"proxy": logSecretKindLinkParameter,
-	"pwd":   logSecretKindLinkParameter,
-	"sig":   logSecretKindLinkParameter,
-}
+		// an oauth return's code, the pay page's client secret, a hosted proxy's signed
+		// id, and what others' links call their keys and signatures
+		"auth":  logSecretKindLinkParameter,
+		"code":  logSecretKindLinkParameter,
+		"cs":    logSecretKindLinkParameter,
+		"key":   logSecretKindLinkParameter,
+		"proxy": logSecretKindLinkParameter,
+		"pwd":   logSecretKindLinkParameter,
+		"sig":   logSecretKindLinkParameter,
+	}
+})
 
 // The longest name as it is written, with its separators.
 const logSecretNameMaxLength = 32
@@ -178,30 +184,38 @@ const logSecretUserMaxLength = 256
 const logSignedProxyIdLength = 58
 
 // Words that stand for no value.
-var logSecretNoValues = map[string]bool{
-	"<nil>": true, "empty": true, "expired": true, "false": true, "invalid": true,
-	"missing": true, "nil": true, "none": true, "null": true, "required": true,
-	"true": true, "undefined": true, "unset": true,
-}
+var logSecretNoValues = sync.OnceValue(func() map[string]bool {
+	return map[string]bool{
+		"<nil>": true, "empty": true, "expired": true, "false": true, "invalid": true,
+		"missing": true, "nil": true, "none": true, "null": true, "required": true,
+		"true": true, "undefined": true, "unset": true,
+	}
+})
 
 // Words that go on with a sentence, as in "password: must have 12 characters":
 // they count only after a space.
-var logSecretSentenceWords = map[string]bool{
-	"can": true, "cannot": true, "changed": true, "didn": true, "doesn": true,
-	"expected": true, "failed": true, "incorrect": true, "is": true, "isn": true,
-	"must": true, "not": true, "refused": true, "rejected": true, "too": true,
-	"unchanged": true, "was": true, "wasn": true, "wrong": true,
-}
+var logSecretSentenceWords = sync.OnceValue(func() map[string]bool {
+	return map[string]bool{
+		"can": true, "cannot": true, "changed": true, "didn": true, "doesn": true,
+		"expected": true, "failed": true, "incorrect": true, "is": true, "isn": true,
+		"must": true, "not": true, "refused": true, "rejected": true, "too": true,
+		"unchanged": true, "was": true, "wasn": true, "wrong": true,
+	}
+})
 
 // What a Set-Cookie header says of its cookie, in lower case.
-var logSecretCookieAttributes = map[string]bool{
-	"domain": true, "expires": true, "max-age": true, "path": true, "priority": true, "samesite": true,
-}
+var logSecretCookieAttributes = sync.OnceValue(func() map[string]bool {
+	return map[string]bool{
+		"domain": true, "expires": true, "max-age": true, "path": true, "priority": true, "samesite": true,
+	}
+})
 
 // The schemes of an Authorization header whose credential is one word.
-var logSecretSchemes = map[string]bool{
-	"apikey": true, "basic": true, "bearer": true, "negotiate": true, "token": true,
-}
+var logSecretSchemes = sync.OnceValue(func() map[string]bool {
+	return map[string]bool{
+		"apikey": true, "basic": true, "bearer": true, "negotiate": true, "token": true,
+	}
+})
 
 // The bytes a secret is looked for at: what stands between a name and its
 // value, and a byte of each secret that is found by its form.
@@ -427,7 +441,7 @@ func isLogNextField(nameFirst byte, value []byte, separator byte) bool {
 }
 
 func isLogSecretSentenceWord(value []byte) bool {
-	return logSecretSentenceWords[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
+	return logSecretSentenceWords()[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
 }
 
 type logSecretPlace int
@@ -488,7 +502,7 @@ func logSecretNameKindOf(name []byte) logSecretKind {
 			n += 1
 		}
 	}
-	return logSecretNameKinds[string(plain[:n])]
+	return logSecretNameKinds()[string(plain[:n])]
 }
 
 func isLogSecretNameByte(b byte) bool {
@@ -513,7 +527,7 @@ func isLogSecretValue(kind logSecretKind, value []byte) bool {
 	switch kind {
 	case logSecretKindAny, logSecretKindWords:
 		// a private key's first marker is none: its key is masked by its lines
-		return 0 < len(value) && !isLogMask(value) && string(value) != "-----BEGIN" && !logSecretNoValues[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
+		return 0 < len(value) && !isLogMask(value) && string(value) != "-----BEGIN" && !logSecretNoValues()[logSecretWordOf(value, make([]byte, 0, logSecretNameMaxLength))]
 	}
 	return isLogSecretGenerated(value)
 }
@@ -881,7 +895,7 @@ func logAuthorizationSecret(text []byte, start int) (int, int) {
 	}
 	end := logStructValueEndAny(text, start)
 	scheme := logSecretWordOf(text[start:end], make([]byte, 0, logSecretNameMaxLength))
-	if logSecretSchemes[scheme] && end < len(text) && text[end] == ' ' {
+	if logSecretSchemes()[scheme] && end < len(text) && text[end] == ' ' {
 		for start = end; start < len(text) && text[start] == ' '; start += 1 {
 		}
 		end = logStructValueEndAny(text, start)
@@ -929,7 +943,7 @@ func logCookieSecret(text []byte, from int, i int) (int, int) {
 	for from < nameStart && i-nameStart <= logSecretNameMaxLength && isLogSecretNameByte(text[nameStart-1]) {
 		nameStart -= 1
 	}
-	if logSecretCookieAttributes[logSecretWordOf(text[nameStart:i], make([]byte, 0, logSecretNameMaxLength))] {
+	if logSecretCookieAttributes()[logSecretWordOf(text[nameStart:i], make([]byte, 0, logSecretNameMaxLength))] {
 		return -1, -1
 	}
 	start := i + 1

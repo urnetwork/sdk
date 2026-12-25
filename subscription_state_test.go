@@ -2,8 +2,9 @@ package sdk
 
 // Tests of the subscription state (subscription_state.go): the vectors the
 // TypeScript twin replays too (js/test/subscription_state_vectors.json), the
-// Pro-ending notice among them (subscription_state_pro_ending.go), the
-// details' wire shape, and the trial reminder's plan.
+// Pro-ending notice (subscription_state_pro_ending.go) and the other-plan
+// notice (subscription_state_other_plan.go) among them, the details' wire
+// shape, and the trial reminder's plan.
 
 import (
 	"encoding/json"
@@ -20,7 +21,9 @@ type subscriptionStateVector struct {
 	Details            json.RawMessage `json:"details"`
 	// the crypto term's own notice is on the screen (ProEndingBannerShows)
 	CryptoTermNoticeOnScreen bool `json:"crypto_term_notice_on_screen"`
-	Want                     struct {
+	// the Id of the other-plan notice closed last (OtherPlanNoticeShows)
+	ClosedOtherPlanId string `json:"closed_other_plan_id"`
+	Want              struct {
 		PaymentFailed *struct {
 			Store            string `json:"store"`
 			FailTimeMillis   int64  `json:"fail_time_millis"`
@@ -51,6 +54,18 @@ type subscriptionStateVector struct {
 		// at now: ProEndingBannerShows and ProEndingNotificationDue
 		ProEndingBannerShows     bool `json:"pro_ending_banner_shows"`
 		ProEndingNotificationDue bool `json:"pro_ending_notification_due"`
+		OtherPlan                *struct {
+			Id           string `json:"id"`
+			Store        string `json:"store"`
+			RenewalOff   bool   `json:"renewal_off"`
+			MessageKey   string `json:"message_key"`
+			CancelUrl    string `json:"cancel_url"`
+			CancelOnUrIo bool   `json:"cancel_on_ur_io"`
+		} `json:"other_plan"`
+		// OtherPlanNoticeShows
+		OtherPlanShows bool `json:"other_plan_shows"`
+		// GuestSignIn*, left out for ""
+		GuestSignIn string `json:"guest_sign_in"`
 	} `json:"want"`
 }
 
@@ -91,7 +106,9 @@ func TestSubscriptionStateVectors(t *testing.T) {
 				t.Fatalf("%s: details %v", vector.Name, err)
 			}
 		}
-		state := SubscriptionStateFor(balance, details, vector.CryptoPaySupported, now.UnixMilli())
+		// as in a build sold in no app store, on any platform this test runs on
+		// (TestOtherPlanNoticeInAppStoreBuilds has the others)
+		state := subscriptionStateFor(balance, details, vector.CryptoPaySupported, "", vector.ClosedOtherPlanId, now.UnixMilli())
 
 		want := vector.Want
 		if state.TrialKnown != want.TrialKnown {
@@ -144,6 +161,22 @@ func TestSubscriptionStateVectors(t *testing.T) {
 		if got := ProEndingNotificationDue(state.ProEnding, now.UnixMilli()); got != want.ProEndingNotificationDue {
 			t.Errorf("%s: pro ending notification due %t, want %t", vector.Name, got, want.ProEndingNotificationDue)
 		}
+		switch {
+		case want.OtherPlan == nil && state.OtherPlan != nil:
+			t.Errorf("%s: other plan %+v, want none", vector.Name, state.OtherPlan)
+		case want.OtherPlan != nil && state.OtherPlan == nil:
+			t.Errorf("%s: no other plan, want %+v", vector.Name, want.OtherPlan)
+		case want.OtherPlan != nil:
+			if got := *state.OtherPlan; got != OtherPlanNotice(*want.OtherPlan) {
+				t.Errorf("%s: other plan %+v, want %+v", vector.Name, got, *want.OtherPlan)
+			}
+		}
+		if got := OtherPlanNoticeShows(state.OtherPlan, vector.ClosedOtherPlanId); got != want.OtherPlanShows {
+			t.Errorf("%s: other plan shows %t, want %t", vector.Name, got, want.OtherPlanShows)
+		}
+		if state.GuestSignIn != want.GuestSignIn {
+			t.Errorf("%s: guest sign-in %q, want %q", vector.Name, state.GuestSignIn, want.GuestSignIn)
+		}
 	}
 }
 
@@ -178,6 +211,31 @@ func TestSubscriptionDetailAutoRenewWire(t *testing.T) {
 		}
 		if back.AutoRenew != c.wantRenew || back.AutoRenewKnown != c.wantKnown {
 			t.Errorf("%s round trip %s: renew %t known %t", c.wire, encoded, back.AutoRenew, back.AutoRenewKnown)
+		}
+	}
+}
+
+// A month bought beside other paid time says so (paid_ahead), also after this
+// sdk encodes the detail for the c abi. An older server sends no field.
+func TestSubscriptionDetailPaidAheadWire(t *testing.T) {
+	for wire, want := range map[string]bool{
+		`{"store":"stripe","cadence":"monthly","paid_ahead":true}`: true,
+		`{"store":"stripe","cadence":"monthly"}`:                   false,
+	} {
+		var detail SubscriptionDetail
+		if err := json.Unmarshal([]byte(wire), &detail); err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(&detail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back SubscriptionDetail
+		if err := json.Unmarshal(encoded, &back); err != nil {
+			t.Fatal(err)
+		}
+		if detail.PaidAhead != want || back.PaidAhead != want {
+			t.Errorf("%s: paid ahead %t, after a round trip %t, want %t", wire, detail.PaidAhead, back.PaidAhead, want)
 		}
 	}
 }

@@ -3,7 +3,7 @@
 Default installation after the first registry publication:
 
 ```text
-pip install urnetwork-sdk
+pip install urnetwork
 ```
 
 Build a local package with `make -C sdk/python` and verify it with

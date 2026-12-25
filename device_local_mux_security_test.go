@@ -161,6 +161,11 @@ func TestDeviceLocalMuxSecurityLoadStability(t *testing.T) {
 		settings.GeneratorFunc = func(specs []*connect.ProviderSpec) connect.MultiClientGenerator {
 			return generator
 		}
+		// the reclaim fill below sends 40,000 new flows at once to build the
+		// policy's flow table, of which the flow opener rate admits a bucket
+		// (device_local_flow_opener.go); this test is of the table the policy
+		// keeps, not of the admission before it
+		settings.flowOpenerRate = nil
 
 		device, err := newDeviceLocalWithOverrides(
 			networkSpace, byJwt, "", "", "", NewId(), settings, connect.NewId(),

@@ -27,10 +27,47 @@ type apiIdempotencyMessageTestCall struct {
 	resumesItsKey bool
 }
 
+// A test api whose server answers the call's path with answer, and every
+// other path 404; the account routes send the network credential, which the
+// api holds once signed in.
+func newApiIdempotencyMessageTestApi(t *testing.T, path string, answer func(w http.ResponseWriter, r *http.Request)) (context.Context, *Api) {
+	ctx, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != path {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		io.Copy(io.Discard, r.Body)
+		answer(w, r)
+	}))
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	return ctx, api
+}
+
+// Answers that another copy of the request is in progress.
+func apiIdempotencyMessageTestInProgress(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	fmt.Fprint(w, `{"error":"synthetic","code":"idempotency_in_progress"}`)
+}
+
+// The error of an asynchronous api call's callback. A minute bounds a call to
+// a local server, whose retries inside the call wait a second each
+// (connect.DefaultIdempotentOperationSettings).
+func apiIdempotencyMessageTestAwait[R any](t *testing.T, results chan connect.ApiCallbackResult[R]) error {
+	t.Helper()
+	select {
+	case result := <-results:
+		return result.Error
+	case <-time.After(time.Minute):
+		t.Fatal("the api call never called back")
+		return nil
+	}
+}
+
 // The sign-in, password reset, email change, disconnect code, auth code and
 // feedback calls.
 func apiIdempotencyMessageTestCalls(t *testing.T) []*apiIdempotencyMessageTestCall {
-	return []*apiIdempotencyMessageTestCall{
+	return append([]*apiIdempotencyMessageTestCall{
 		{
 			name:   "sign-in",
 			path:   "/auth/login-with-password",
@@ -70,15 +107,6 @@ func apiIdempotencyMessageTestCalls(t *testing.T) []*apiIdempotencyMessageTestCa
 			},
 		},
 		{
-			name:   "disconnect code",
-			path:   "/sn/wallet/disconnect-code",
-			answer: `{"sent_to":["s…@example.com"],"expires_at_millis":1791244800000}`,
-			call: func(ctx context.Context, api *Api) error {
-				_, err := api.SnWalletDisconnectCodeSyncWithContext(ctx)
-				return err
-			},
-		},
-		{
 			name:   "auth code",
 			path:   "/auth/code-create",
 			answer: `{"auth_code":"synthetic","duration_minutes":5,"uses":1}`,
@@ -98,30 +126,7 @@ func apiIdempotencyMessageTestCalls(t *testing.T) []*apiIdempotencyMessageTestCa
 				return apiIdempotencyMessageTestAwait(t, results)
 			},
 		},
-	}
-}
-
-// A test api whose server answers the call's path with answer, and every
-// other path 404; the account routes send the network credential, which the
-// api holds once signed in.
-func newApiIdempotencyMessageTestApi(t *testing.T, path string, answer func(w http.ResponseWriter, r *http.Request)) (context.Context, *Api) {
-	ctx, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != path {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		io.Copy(io.Discard, r.Body)
-		answer(w, r)
-	}))
-	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
-	return ctx, api
-}
-
-// Answers that another copy of the request is in progress.
-func apiIdempotencyMessageTestInProgress(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusConflict)
-	fmt.Fprint(w, `{"error":"synthetic","code":"idempotency_in_progress"}`)
+	}, apiIdempotencyMessageNoExtensionTestCalls()...)
 }
 
 // One call of a sign-in, a password reset, an email change, a disconnect
@@ -167,19 +172,5 @@ func TestApiMessageAndCodeCallsRetryTheirUnknownOutcomeWithTheirKey(t *testing.T
 				t.Errorf("%s: keys %q, want the retries inside the call to repeat its key and the call made again to carry a new one", c.name, seen)
 			}
 		}()
-	}
-}
-
-// The error of an asynchronous api call's callback. A minute bounds a call to
-// a local server, whose retries inside the call wait a second each
-// (connect.DefaultIdempotentOperationSettings).
-func apiIdempotencyMessageTestAwait[R any](t *testing.T, results chan connect.ApiCallbackResult[R]) error {
-	t.Helper()
-	select {
-	case result := <-results:
-		return result.Error
-	case <-time.After(time.Minute):
-		t.Fatal("the api call never called back")
-		return nil
 	}
 }

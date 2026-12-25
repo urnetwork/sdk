@@ -16,9 +16,12 @@ package sdk
 // reads the points itself. The controller reads them (Refresh: the load, the
 // reload and the retry), keeps the last answer's sums, and keeps a load state
 // in which a failed reload keeps the figures shown: only a failure with
-// nothing shown is a failure (AccountPointsLoad*). It is the field group a
-// future EarningsViewController owns. Methods are safe for concurrent use;
-// snapshot listeners hear the changes in order, coalesced, from one goroutine.
+// nothing shown is a failure (AccountPointsLoad*). Points more than the sdk
+// keeps in one list (api_list_page.go) are the one failure that drops the
+// figures shown, since every read refuses the same while the points are that
+// many (AccountPointsLoadTooLong). It is the field group a future
+// EarningsViewController owns. Methods are safe for concurrent use; snapshot
+// listeners hear the changes in order, coalesced, from one goroutine.
 
 import (
 	"context"
@@ -48,6 +51,12 @@ const (
 	AccountPointsLoadLoaded = "loaded"
 	// the reads failed with nothing shown: the failure, with Try again
 	AccountPointsLoadFailed = "failed"
+	// the points are more than the sdk keeps in one list, so the read
+	// refused them whole (ApiErrorKindListTooLong): no figures, the last
+	// answer's dropped too, since they no longer count every point and every
+	// read refuses the same while the points are that many. The screen says
+	// the points history is too long to sum here; Refresh reads again.
+	AccountPointsLoadTooLong = "too_long"
 )
 
 // The points, in points, by event. Net counts every point, an event this sdk
@@ -222,7 +231,8 @@ func (self *AccountPointsViewController) AddSnapshotListener(listener AccountPoi
 }
 
 // The points one payment paid out, by event, from the last answer
-// (AccountPointsPaymentSumsOf); none before a read answers.
+// (AccountPointsPaymentSumsOf); none before a read answers, and none while the
+// points are too long (AccountPointsLoadTooLong).
 func (self *AccountPointsViewController) GetPaymentPoints(accountPaymentId *Id) *AccountPointsSums {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -240,7 +250,7 @@ func (self *AccountPointsViewController) Refresh() {
 		}
 		self.refreshing = true
 		// the retry after a failure loads again: Try again turns to loading
-		if self.load == AccountPointsLoadFailed {
+		if self.load == AccountPointsLoadFailed || self.load == AccountPointsLoadTooLong {
 			self.load = AccountPointsLoadLoading
 		}
 		self.updateSnapshotWithLock()
@@ -265,7 +275,8 @@ func (self *AccountPointsViewController) requestAccountPoints(callback GetAccoun
 }
 
 // A read ended: an answer, none or more points, replaces the sums; a failure
-// keeps them (AccountPointsLoadAfterRead).
+// keeps them (AccountPointsLoadAfterRead), except points too many to keep in
+// one list, which drop them (AccountPointsLoadTooLong).
 func (self *AccountPointsViewController) readEnded(result *AccountPointsResult, err error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -274,11 +285,19 @@ func (self *AccountPointsViewController) readEnded(result *AccountPointsResult, 
 		return
 	}
 	answered := err == nil && result != nil
-	if answered {
+	switch {
+	case answered:
 		self.points = result.AccountPoints
 		self.sums = *AccountPointsSumsOf(result.AccountPoints)
+		self.load = AccountPointsLoadAfterRead(self.load, true)
+	case ApiErrorKindFor(err) == ApiErrorKindListTooLong:
+		// the last answer's figures no longer count every point
+		self.points = nil
+		self.sums = AccountPointsSums{}
+		self.load = AccountPointsLoadTooLong
+	default:
+		self.load = AccountPointsLoadAfterRead(self.load, false)
 	}
-	self.load = AccountPointsLoadAfterRead(self.load, answered)
 	self.updateSnapshotWithLock()
 }
 

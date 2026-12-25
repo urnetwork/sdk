@@ -119,6 +119,9 @@ type Api struct {
 	networkRenewer                  *apiNetworkCredentialRenewer
 	// SignOut's budgets; tests change them before signing out
 	signOutSettings *apiSignOutSettings
+	// the bounds of the paged list walks (api_list_page.go); tests change
+	// them before reading
+	listPageSettings *apiListPageSettings
 	// the versioned registrations this API completed or has out
 	// (api_client_registration.go)
 	clientRegistrations *apiClientRegistrations
@@ -127,6 +130,9 @@ type Api struct {
 	// it in memory only); guarded by mutex
 	accountSignInNoticePending bool
 	accountSignInNoticeStore   *LocalState
+	// the LocalState that keeps the other-plan notice the user closed
+	// (local_state_other_plan.go); guarded by mutex
+	closedOtherPlanNoticeStore *LocalState
 	// the operations whose POSTs carry an idempotency key: one per call of a
 	// keyed route, which the app makes for each action it starts; inside the
 	// call, a request whose outcome is unknown is retried with the call's key
@@ -233,6 +239,7 @@ func newApi(
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
 		signOutSettings:                 defaultApiSignOutSettings(),
+		listPageSettings:                defaultApiListPageSettings(),
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
 		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
@@ -758,10 +765,13 @@ type AuthWalletChallengeCallback connect.ApiCallback[*AuthWalletChallengeResult]
 type AuthWalletChallengeArgs struct {
 	WalletAddress string     `json:"wallet_address,omitempty"`
 	Blockchain    Blockchain `json:"blockchain,omitempty"`
-	// Purpose is informational: the ur.io wallet bridge sends "connect" when
-	// the challenge proves a subnet claim wallet (POST /sn/wallet) rather than
-	// a sign-in. The server pins the challenge to the blockchain and address
-	// only; the miner CLI sends the same value so the request matches the app.
+	// Purpose "connect" (BittensorWalletPurposeConnect) asks for a subnet
+	// payout wallet challenge (POST /sn/wallet) and "add"
+	// (BittensorWalletPurposeAdd, for a wallet of any chain) for adding the
+	// wallet as a sign-in (POST /auth/add-auth). The server issues each only to
+	// the network whose credential the request carries, and those routes take
+	// no other. Every other purpose, or none, gets a sign-in challenge, which
+	// neither route takes, and neither of those challenges signs anyone in.
 	Purpose string `json:"purpose,omitempty"`
 }
 
@@ -795,7 +805,9 @@ func (self *Api) AuthWalletChallenge(authWalletChallenge *AuthWalletChallengeArg
 
 // AuthWalletChallengeSyncWithContext is the blocking form, for CLI callers
 // that fetch a challenge to sign locally (the miner's `provider wallet set`).
-// The route is public: the jwt is not needed and is sent only when one is set.
+// The route is public for a sign-in challenge; a payout wallet or add
+// challenge (purpose "connect" or "add") needs the network's credential, so
+// set it first.
 //
 //gomobile:noexport
 func (self *Api) AuthWalletChallengeSyncWithContext(ctx context.Context, args *AuthWalletChallengeArgs) (*AuthWalletChallengeResult, error) {
@@ -1330,6 +1342,17 @@ type AuthNetworkClientError struct {
 	// host serves OpenVPN right now; nothing was created and neither the cap
 	// nor the creation rate was spent: try again in a few minutes
 	OpenVpnUnavailable bool `json:"openvpn_unavailable,omitempty"`
+	// the hosted proxy creation rate refused: the seconds until the network may
+	// create again, 1 to 60. 0 for the active proxy cap, which time does not
+	// free, and for any other refusal
+	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
+	// why a plan refused the request, where the flags above do not say:
+	// AuthNetworkClientReasonProxyProRequired for a hosted proxy that needs Pro
+	// (HostedProxiesStatusForRefusal says what to show). Decide on it before the
+	// flags: UpgradeRequired is set beside it and ClientLimitExceeded is not,
+	// since no freed slot lifts it. Empty for any other refusal, and from a
+	// server before it.
+	Reason string `json:"reason,omitempty"`
 	// SessionErrorCodeLimitReached: the network holds its cap of active
 	// sessions and the new client's session would go over it
 	// (api_session_limit.go); else empty
@@ -1337,7 +1360,7 @@ type AuthNetworkClientError struct {
 	Message string `json:"message"`
 	// What an app offers for this refusal, set by the sdk from the fields
 	// above and never sent by the server (client_limit_status.go):
-	// ClientLimitPromptUpgrade with UpgradeRequired,
+	// ClientLimitPromptUpgrade with UpgradeRequired or the Reason above,
 	// ClientLimitPromptRemoveClient for a client limit no upgrade lifts, and
 	// ClientLimitPromptNone for any other refusal.
 	ClientLimitPrompt string `json:"client_limit_prompt,omitempty"`
@@ -1452,6 +1475,11 @@ type NetworkClientsResult struct {
 	// listing fills it, and a server before it never does (see
 	// pro_features_status.go)
 	Plan *NetworkProxiesPlan `json:"plan,omitempty"`
+	// the network's live warning for a hosted proxy that tried to send email
+	// over SMTP's port 25; only the /network/proxies listing fills it, while
+	// the warning is live, and a server before it never does (see
+	// hosted_smtp_warning.go)
+	SmtpWarning *NetworkProxiesSmtpWarning `json:"smtp_warning,omitempty"`
 }
 
 type NetworkClientInfo struct {
@@ -1590,8 +1618,10 @@ type NetworkClientConnection struct {
 }
 
 // The network's devices, the whole list, read a page at a time so no answer
-// grows with the network (api_list_page.go). For one device, such as this
-// device's name, read it alone with GetNetworkClient.
+// grows with the network (api_list_page.go). A list longer than the sdk keeps
+// in one list is refused whole, with no result: ApiErrorKindFor reads the
+// error as ApiErrorKindListTooLong. For one device, such as this device's
+// name, read it alone with GetNetworkClient.
 func (self *Api) GetNetworkClients(callback GetNetworkClientsCallback) {
 	go connect.HandleError(func() {
 		result, err := self.readNetworkClients(self.ctx, self.GetByJwt())
@@ -2379,6 +2409,13 @@ type SubscriptionBalanceResult struct {
 	 * False from an older server.
 	 */
 	Guest bool `json:"guest,omitempty"`
+	// GuestCanPay - the server takes a guest's payment before a sign-in is
+	// added (GuestSignInFor). Sent while Guest is true; false from an older
+	// server, which refuses it.
+	GuestCanPay bool `json:"guest_can_pay,omitempty"`
+	// PaidWithoutSignIn - the network has no login method and holds something
+	// it paid for, so it is asked to add one.
+	PaidWithoutSignIn bool `json:"paid_without_sign_in,omitempty"`
 
 	// ----- the onboarding plan fields (onboarding_api.go) -----
 	// PriceTier is the caller's regional price tier (an estimate unless the
@@ -2429,6 +2466,48 @@ type SubscriptionBalanceResult struct {
 	// (SubscriptionState.PaymentFailed). nil when no payment is failing, and
 	// from an older server.
 	PaymentPastDue *PaymentPastDue `json:"payment_past_due,omitempty"`
+
+	// ----- a crypto payment beside another plan -----
+	// CryptoOtherPlan is the other plan of a network whose crypto payment was
+	// credited while that plan renewed: we turned its renewal off, or the user
+	// has to. Apps show the other-plan notice from it
+	// (SubscriptionState.OtherPlan). nil when there is nothing to say, and from
+	// an older server.
+	CryptoOtherPlan *CryptoOtherPlan `json:"crypto_other_plan,omitempty"`
+	// CardOtherPlan is the same after a card payment: the plan that renewed
+	// when it was credited.
+	CardOtherPlan *CryptoOtherPlan `json:"card_other_plan,omitempty"`
+
+	// ----- buying more Pro while Pro runs -----
+	// PaidTimeEnd is when a year bought now with a card or a coin would start,
+	// RFC 3339, while time already paid for pushes it back; "" when nothing
+	// does (only a trial, a grant or a grace period is left), and from an older
+	// server.
+	PaidTimeEnd string `json:"paid_time_end,omitempty"`
+	// StoreOverlapAdded - the server adds the days an App Store or Google Play
+	// year runs beside time already paid for to that time's end, so no paid
+	// time is lost. False from an older server.
+	StoreOverlapAdded bool `json:"store_overlap_added,omitempty"`
+}
+
+// The plan beside a credited crypto or card payment
+// (SubscriptionBalanceResult.CryptoOtherPlan and CardOtherPlan).
+type CryptoOtherPlan struct {
+	// the store that bills it: stripe | apple | google | gamma
+	Store string `json:"store"`
+	// it is a free trial
+	Trial bool `json:"trial,omitempty"`
+	// true: we turned its renewal off because of the payment. false: it still
+	// renews, and only the user can stop it.
+	RenewalOff bool `json:"renewal_off"`
+	// when the payment was credited, RFC 3339
+	CreditTime string `json:"credit_time"`
+	// when its paid time or trial ends, RFC 3339; while it renews, also its
+	// next charge
+	EndTime string `json:"end_time,omitempty"`
+	// where the user cancels it: the store's subscription page, and ur.io's
+	// Manage subscription for stripe
+	ManageUrl string `json:"manage_url,omitempty"`
 }
 
 // A payment that did not go through, which the store is retrying
@@ -3729,7 +3808,9 @@ type AccountPointsResult struct {
 type GetAccountPointsCallback connect.ApiCallback[*AccountPointsResult]
 
 // The network's points, every one, read a page at a time so no answer grows
-// with the points (api_list_page.go).
+// with the points (api_list_page.go). Points more than the sdk keeps in one
+// list are refused whole, with no result: ApiErrorKindFor reads the error as
+// ApiErrorKindListTooLong.
 func (self *Api) GetAccountPoints(callback GetAccountPointsCallback) {
 	go connect.HandleError(func() {
 		result, err := self.readAccountPoints(self.ctx, self.GetByJwt())
@@ -4305,6 +4386,9 @@ type StripeCreatePaymentIntentResult struct {
 
 type StripePaymentIntentCallback connect.ApiCallback[*StripeCreatePaymentIntentResult]
 
+// CreateStripePaymentIntent answers an ephemeral key of the network's Stripe
+// customer, which uses its saved payment methods, so it is sent with the
+// network credential (apiAdminRouteAccess).
 func (self *Api) CreateStripePaymentIntent(args *StripeCreatePaymentIntentArgs, callback StripePaymentIntentCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
@@ -4441,16 +4525,19 @@ type UploadLogsResult struct {
 type UploadLogsCallback connect.ApiCallback[*UploadLogsResult]
 
 // Posts one zip of log files to the feedback with feedbackId. uploadLogs builds
-// the zip (Api.UploadLogs, DeviceLocal.UploadLogs).
+// the zip (Api.UploadLogs, DeviceLocal.UploadLogs). The post holds its memory
+// in memory's ledger while it runs, waiting for it first, and gives it back
+// before callback gets its result (nil for none: log_upload_memory.go).
 func (self *Api) postLogsZip(
 	feedbackId string,
 	body io.Reader,
+	memory *uploadLogsMemory,
 	callback UploadLogsCallback,
 ) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithStreamFunction(
 			self.ctx,
-			self.getHttpPostStreamRaw(),
+			memory.countPost(self.getHttpPostStreamRaw()),
 			fmt.Sprintf("%s/log/%s/upload", self.apiUrl, feedbackId),
 			body,
 			self.GetByJwt(),
@@ -5179,13 +5266,19 @@ func (self *Api) RevokeProxyOpenVpnProfilesSync(args *RevokeProxyOpenVpnProfiles
 
 type CreateApiKeyArgs struct {
 	Name string `json:"name"`
+	// creates an agent key with this policy (api_agent_key.go). Nil creates an
+	// API key as before, with no caps, live until it is deleted.
+	Agent *AgentKeyPolicyArgs `json:"agent,omitempty"`
 }
 
 type CreateApiKeyResult struct {
-	Id     *Id       `json:"id,omitempty"`
-	ApiKey string    `json:"api_key,omitempty"`
-	Name   string    `json:"name,omitempty"`
-	Error  *ApiError `json:"error,omitempty"`
+	Id     *Id    `json:"id,omitempty"`
+	ApiKey string `json:"api_key,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// the new agent key's policy as the server keeps it; nil for an API key
+	// without one
+	Agent *AgentKeyPolicy `json:"agent,omitempty"`
+	Error *ApiError       `json:"error,omitempty"`
 }
 
 type CreateApiKeyCallback connect.ApiCallback[*CreateApiKeyResult]
@@ -5194,7 +5287,8 @@ type CreateApiKeyCallback connect.ApiCallback[*CreateApiKeyResult]
 // operation: a request whose answer is lost is retried with the call's
 // idempotency key, and is answered with the key it minted, rather than minting
 // a second and leaving the first live with nobody holding it. A user who tries
-// again calls again, with a new key.
+// again calls again, with a new key. An agent key (Agent) mints no keys: the
+// server answers it 403.
 func (self *Api) CreateApiKey(args *CreateApiKeyArgs, callback CreateApiKeyCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(

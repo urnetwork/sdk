@@ -28,6 +28,12 @@ func BittensorConvertSubmit(settings *SnChainSettings, mnemonic string, estimate
 // bittensorConvertSubmitFor is the exported submit, and every result it gives
 // carries the disclaimer.
 func bittensorConvertSubmitFor(ctx context.Context, settings *SnChainSettings, mnemonic string, estimate *BittensorConvertEstimateResult) *BittensorConvertSubmission {
+	return bittensorConvertSubmitWith(ctx, settings, mnemonic, estimate, nil)
+}
+
+// bittensorConvertSubmitWith is the submit for a caller that keeps the submission
+// before it is sent (bittensorChainEngine.convertSubmitWith).
+func bittensorConvertSubmitWith(ctx context.Context, settings *SnChainSettings, mnemonic string, estimate *BittensorConvertEstimateResult, beforeSend func(submission *BittensorConvertSubmission) bool) *BittensorConvertSubmission {
 	submission := func() *BittensorConvertSubmission {
 		signer, err := bittensorSignerFromPhrase(mnemonic)
 		if err != nil {
@@ -38,7 +44,7 @@ func bittensorConvertSubmitFor(ctx context.Context, settings *SnChainSettings, m
 		if snErr != nil {
 			return &BittensorConvertSubmission{Error: snErr}
 		}
-		return engine.convertSubmit(ctx, signer, estimate)
+		return engine.convertSubmitWith(ctx, signer, estimate, beforeSend)
 	}()
 	submission.FundsDisclaimer = bittensorConvertFundsDisclaimer
 	return submission

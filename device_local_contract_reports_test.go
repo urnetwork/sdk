@@ -210,7 +210,7 @@ func TestDeviceContractTrackerBuildsOnlyListenedReports(t *testing.T) {
 
 // An emit with no listened report allocates nothing, where it built a stats
 // report and a details entry for every contract before. With every report
-// listened, it builds them all.
+// listened, it builds them all, the details of each contract that changed.
 func TestDeviceContractTrackerWithoutListenersBuildsNoReports(t *testing.T) {
 	tracker := newDeviceContractTracker()
 	us := connect.NewId()
@@ -237,7 +237,15 @@ func TestDeviceContractTrackerWithoutListenersBuildsNoReports(t *testing.T) {
 	if allocations := emit(deviceContractReports{}); allocations != 0 {
 		t.Fatalf("an emit without listeners allocated %.0f objects", allocations)
 	}
-	if allocations := emit(testing_everyContractReport()); allocations < float64(len(events)) {
+	if allocations := testing.AllocsPerRun(50, func() {
+		now = now.Add(time.Second)
+		for _, contracts := range []map[connect.Id]*deviceContractState{tracker.egressContracts, tracker.ingressContracts} {
+			for _, state := range contracts {
+				state.detailsChanged = true
+			}
+		}
+		tracker.emit(now, testing_everyContractReport())
+	}); allocations < float64(len(events)) {
 		t.Fatalf("an emit with every report listened allocated only %.0f objects for %d contracts", allocations, len(events))
 	}
 }
@@ -332,6 +340,10 @@ func TestDeviceLocalContractStatsBuildsOnlyForListeners(t *testing.T) {
 		t.Fatalf("an emit with a details listener allocated only %.0f objects", allocations)
 	}
 	collector.take()
+	// every contract moves bytes before this emit, so it reports them all
+	for _, event := range events {
+		event.UsedByteCount += 1000
+	}
 	update()
 	received := collector.take()
 	if want := testing_sortedContractDetails(device.GetEgressContractDetails()); len(received) != len(events) || !reflect.DeepEqual(received, want) {
@@ -344,5 +356,95 @@ func TestDeviceLocalContractStatsBuildsOnlyForListeners(t *testing.T) {
 	}
 	if received := collector.take(); len(received) != 0 {
 		t.Fatalf("a removed listener got %d details", len(received))
+	}
+}
+
+// An emit calls each details listener once for each contract it reports, and
+// each call is an rpc to an app in another process. It reports the contracts
+// that changed since the last emit, with the final zero bit rate and the close
+// among the changes, and never one that stood still; the getters list them all.
+func TestDeviceContractTrackerReportsOnlyChangedContracts(t *testing.T) {
+	epoch := time.Second
+	now := time.Date(2026, 12, 19, 2, 0, 0, 0, time.UTC)
+	tracker := newDeviceContractTracker()
+
+	const stillCount = 50
+	us := connect.NewId()
+	event := func(contractId connect.Id, receive bool, used ByteCount, delta ByteCount, open bool) *connect.ContractStatsEvent {
+		path := connect.TransferPath{SourceId: us, DestinationId: connect.NewId()}
+		if receive {
+			path = path.Reverse()
+		}
+		return &connect.ContractStatsEvent{
+			ContractId:         contractId,
+			Receive:            receive,
+			Path:               path,
+			TransferByteCount:  1000000,
+			UsedByteCount:      used,
+			UsedByteCountDelta: delta,
+			Open:               open,
+		}
+	}
+	// one emit's reports as the details listeners are called with them
+	step := func(name string, events []*connect.ContractStatsEvent, wantEgress int, wantIngress int) (egress []*ContractDetails, ingress []*ContractDetails) {
+		t.Helper()
+		now = now.Add(epoch)
+		var egressDetails, ingressDetails *ContractDetailsList
+		if events != nil {
+			_, _, egressDetails, ingressDetails = tracker.updateAt(now, events, epoch, testing_everyContractReport())
+		} else {
+			_, _, egressDetails, ingressDetails = tracker.flushPendingAt(now, epoch, testing_everyContractReport())
+		}
+		if egressDetails != nil {
+			egress = egressDetails.getAll()
+		}
+		if ingressDetails != nil {
+			ingress = ingressDetails.getAll()
+		}
+		if len(egress) != wantEgress || len(ingress) != wantIngress {
+			t.Fatalf("%s reported %d send and %d receive contracts, want %d and %d", name, len(egress), len(ingress), wantEgress, wantIngress)
+		}
+		return
+	}
+
+	movingId := connect.NewId()
+	opened := []*connect.ContractStatsEvent{event(movingId, false, 0, 0, true)}
+	for range stillCount {
+		opened = append(opened,
+			event(connect.NewId(), false, 1000, 1000, true),
+			event(connect.NewId(), true, 1000, 1000, true),
+		)
+	}
+	step("the first emit", opened, stillCount+1, stillCount)
+
+	used := ByteCount(0)
+	for range 10 {
+		used += 10000
+		egress, _ := step("a transfer on one contract", []*connect.ContractStatsEvent{event(movingId, false, used, 10000, true)}, 1, 0)
+		if egress[0].ContractId.toConnectId() != movingId || egress[0].ContractUsedByteCount != used || egress[0].ContractBitRate != 80000 {
+			t.Fatalf("the moving contract was reported as %+v", egress[0])
+		}
+	}
+
+	// an update inside the epoch is gated, and the flush carries it out
+	used += 10000
+	if _, _, egressDetails, _ := tracker.updateAt(now.Add(epoch/2), []*connect.ContractStatsEvent{event(movingId, false, used, 10000, true)}, epoch, testing_everyContractReport()); egressDetails != nil {
+		t.Fatal("an update inside the epoch was reported")
+	}
+	if egress, _ := step("the flush of a gated update", nil, 1, 0); egress[0].ContractUsedByteCount != used {
+		t.Fatalf("the gated update was reported as %+v", egress[0])
+	}
+	if egress, _ := step("the end of the transfer", nil, 1, 0); egress[0].ContractBitRate != 0 {
+		t.Fatalf("the idle contract was reported as %+v", egress[0])
+	}
+	step("an idle device", nil, 0, 0)
+	step("an event with nothing new", []*connect.ContractStatsEvent{event(movingId, false, used, 0, true)}, 0, 0)
+
+	if egress, _ := step("a close", []*connect.ContractStatsEvent{event(movingId, false, used, 0, false)}, 1, 0); egress[0].Status != ContractStatusClosed {
+		t.Fatalf("the closed contract was reported as %+v", egress[0])
+	}
+	step("the emit after a close", nil, 0, 0)
+	if egressCount, ingressCount := tracker.details(false).Len(), tracker.details(true).Len(); egressCount != stillCount || ingressCount != stillCount {
+		t.Fatalf("the getters list %d send and %d receive contracts, want %d of each", egressCount, ingressCount, stillCount)
 	}
 }

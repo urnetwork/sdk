@@ -76,6 +76,40 @@ func TestMobileSnFleetClaimIsBound(t *testing.T) {
 			// the one Top 200 notification's moment, which every app schedules
 			"public final native long getRemindAtMillis();",
 		}},
+		// the screens every app draws
+		{javaPath("SnFleetClaimViewController.java"), []string{
+			"public SnFleetClaimViewController(Device device, SnFleetClaimStore store) {",
+			"public SnFleetClaimViewController(NetworkSpace networkSpace, SnFleetClaimStore store) {",
+			"public native Sub addListener(SnFleetClaimListener listener);",
+			"public native SnFleetClaimSnapshot getSnapshot();",
+			"public native void setDevice(Device device);",
+			"public native void clearDevice();",
+			"public native void setScreenVisible(boolean visible);",
+			"public native void checkNow();",
+			"public native void tap();",
+			"public native void submitWalletSignature(String signature);",
+			"public native void leave();",
+			"public native void rejoin();",
+			"public native void close();",
+		}},
+		{javaPath("SnFleetClaimSnapshot.java"), []string{
+			"public final native String getScreen();",
+			"public final native long getRemindAtMillis();",
+			"public final native boolean getRemindKnown();",
+			"public final native String getFundsDisclaimer();",
+		}},
+		{javaPath("BittensorConvertViewController.java"), []string{
+			"public BittensorConvertViewController(Device device, BittensorLocalKeyStore store) {",
+			"public BittensorConvertViewController(NetworkSpace networkSpace, BittensorLocalKeyStore store) {",
+			"public native Sub addListener(BittensorConvertListener listener);",
+			"public native BittensorConvertSnapshot getSnapshot();",
+			"public native void setAmount(String text);",
+			"public native void useMax();",
+			"public native void confirm();",
+			"public native void startOver();",
+			"public native void checkNow();",
+			"public native void close();",
+		}},
 		{javaPath("SnFleetDeviceLeaveOutcome.java"), []string{
 			"public final native String getFundsDisclaimer();",
 		}},
@@ -86,6 +120,8 @@ func TestMobileSnFleetClaimIsBound(t *testing.T) {
 			"public native String loadSnFleetDeviceState();",
 			"public native boolean saveSnFleetDeviceState(String stateJson);",
 			"public native void snFleetDeviceChecked(SnFleetDeviceCheckResult result);",
+			"public native void snFleetClaimChanged(SnFleetClaimSnapshot snapshot);",
+			"public native void bittensorConvertChanged(BittensorConvertSnapshot snapshot);",
 		}},
 		{filepath.Join(objcDirectory, "src", "gobind", "Sdk.objc.h"), []string{
 			"- (nullable instancetype)init:(SdkApi* _Nullable)api settings:(SdkSnChainSettings* _Nullable)settings store:(id<SdkSnFleetClaimStore> _Nullable)store;",
@@ -101,6 +137,12 @@ func TestMobileSnFleetClaimIsBound(t *testing.T) {
 			"- (void)leave:(id<SdkSnFleetDeviceLeaveCallback> _Nullable)callback;",
 			"- (BOOL)reset:(NSError* _Nullable* _Nullable)error;",
 			"@property (nonatomic) int64_t remindAtMillis;",
+			"- (nullable instancetype)init:(id<SdkDevice> _Nullable)device store:(id<SdkSnFleetClaimStore> _Nullable)store;",
+			"- (nullable instancetype)initForNetworkSpace:(SdkNetworkSpace* _Nullable)networkSpace store:(id<SdkSnFleetClaimStore> _Nullable)store;",
+			"- (nullable instancetype)init:(id<SdkDevice> _Nullable)device store:(id<SdkBittensorLocalKeyStore> _Nullable)store;",
+			"- (nullable instancetype)initForNetworkSpace:(SdkNetworkSpace* _Nullable)networkSpace store:(id<SdkBittensorLocalKeyStore> _Nullable)store;",
+			"- (void)submitWalletSignature:(NSString* _Nullable)signature;",
+			"- (void)setAmount:(NSString* _Nullable)text;",
 		}},
 	}
 	for _, file := range files {

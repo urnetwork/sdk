@@ -252,34 +252,6 @@ func TestDeviceRemoteLateReadDoesNotReplaceANewerBlockerWrite(t *testing.T) {
 	}
 }
 
-// The user picks a dns preset while a read of the old settings is in flight.
-func TestDeviceRemoteLateReadDoesNotReplaceANewerDnsSettingsWrite(t *testing.T) {
-	testingWithDnsPresetCatalog(t)
-	networkSpace, _ := newSavedSettingsTestSpace(t)
-	localState := networkSpace.GetAsyncLocalState().GetLocalState()
-	remote, backend, release := newLateReadRemote(t, networkSpace)
-	backend.dns = newDnsResolverSettingsRpc(&DnsResolverSettings{})
-
-	written := newSavedSettingsTestPresetDnsSettings(t)
-	testingLateRead(t, remote, backend, release, func() {
-		remote.GetDnsResolverSettings()
-	}, func() {
-		remote.SetDnsResolverSettings(written)
-	})
-	waitForSavedSettingsTestSaves(t, networkSpace)
-
-	// the settings carry a personal id: compared, never printed
-	remote.stateLock.Lock()
-	known := remote.lastKnownState.DnsResolverSettings.Get(nil)
-	remote.stateLock.Unlock()
-	if known == nil || known.toDnsResolverSettings().PresetId != written.PresetId {
-		t.Error("the read's answer from before the write replaced it in what the remote knows")
-	}
-	if saved := localState.GetDnsResolverSettings(); saved == nil || saved.PresetId != written.PresetId {
-		t.Error("the read's answer from before the write was saved over it")
-	}
-}
-
 // The device's report of a change, made while a read of the older value is in
 // flight.
 func TestDeviceRemoteLateReadDoesNotReplaceANewerReport(t *testing.T) {

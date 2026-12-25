@@ -168,7 +168,10 @@ func newGatedDeviceRemote(t *testing.T) (*DeviceLocal, *DeviceRemote, *deviceRpc
 	t.Cleanup(deviceRemote.Close)
 	// the gate opens before the remote closes, so nothing it held outlives the test
 	t.Cleanup(gate.open)
-	deviceRemote.Sync()
+	// The remote dials as it is made, so no Sync: one that lands after the run
+	// loop took its first sync request replaces that session as soon as it is
+	// up, and the session the test then holds is the next one, whose sync the
+	// gate holds and which carries the test's first calls instead of their rpcs
 	if !deviceRemote.waitForSync(10 * time.Second) {
 		t.Fatal("the remote did not sync with the device process")
 	}
@@ -510,27 +513,34 @@ func TestDeviceRemoteGetterReadsOneAtATimeAndOnceMoreAfterACallDuringIt(t *testi
 func TestDeviceRemoteBackgroundReadHandoff(t *testing.T) {
 	const key = "DeviceLocalRpc.GetRouteLocal"
 	remote := &DeviceRemote{backgroundKeyAgains: map[string]bool{key: false}}
-	queue := func(work func()) {
+	queue := func(work func() bool) {
 		remote.stateLock.Lock()
 		defer remote.stateLock.Unlock()
 		deviceRemoteBackgroundWithLock(remote, key, work)
 	}
 
-	if !remote.runBackgroundRead(key, func() {
+	if !remote.runBackgroundRead(key, func() bool {
 		for range 2 {
-			queue(func() { t.Error("a second worker started during the read") })
+			queue(func() bool {
+				t.Error("a second worker started during the read")
+				return false
+			})
 		}
+		return false
 	}) {
 		t.Fatal("the worker dropped a call made during the read")
 	}
-	if remote.runBackgroundRead(key, func() {}) {
+	if remote.runBackgroundRead(key, func() bool { return false }) {
 		t.Fatal("the coalesced calls started more than one additional read")
 	}
 
 	// The retiring worker has no further run. A caller already holding
 	// the next turn must be able to start its own worker.
 	reads := 0
-	queue(func() { reads += 1 })
+	queue(func() bool {
+		reads += 1
+		return false
+	})
 	remote.backgroundWorkers.Wait()
 	if reads != 1 {
 		t.Fatalf("the next caller started %d reads, want one", reads)
@@ -545,7 +555,7 @@ func TestDeviceRemoteBackgroundReadInterrupted(t *testing.T) {
 		remote := &DeviceRemote{backgroundKeyAgains: map[string]bool{key: true}, closed: closed}
 		ended := deviceRemoteBackgroundRuns(remote, key)
 		if closed {
-			if remote.runBackgroundRead(key, func() {}) {
+			if remote.runBackgroundRead(key, func() bool { return false }) {
 				t.Fatal("a closed remote scheduled another run")
 			}
 		} else {
@@ -555,7 +565,7 @@ func TestDeviceRemoteBackgroundReadInterrupted(t *testing.T) {
 						t.Fatalf("unexpected read failure %v", failure)
 					}
 				}()
-				remote.runBackgroundRead(key, func() { panic("interrupted") })
+				remote.runBackgroundRead(key, func() bool { panic("interrupted") })
 			}()
 		}
 		if _, running := remote.backgroundKeyAgains[key]; running {

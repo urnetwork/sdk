@@ -1,3 +1,5 @@
+//go:build cgo
+
 // The payout key's flow through the real c abi: what a desktop app reads of the card and the screen is
 // json with the sdk's names, and the words have no way out while hidden. The store's callbacks need a
 // host to implement them, so a port's own tests carry those; with none, the flow reads as a store that

@@ -980,14 +980,18 @@ func TestDeviceRemoteReliabilityOfflineQueueAndRestartReapply(t *testing.T) {
 	connect.AssertEqual(t, resetSettings.AffinityMaxTimeMillis, int64(60_000))
 }
 
-// The verdict removal counters reach the sdk's metrics cell for cell: each of
-// the 18 (verdict, destinations, signal) cells lands in its own field.
+// The removal counters reach the sdk's metrics cell for cell: each of the 24
+// (reason, destinations, signal) cells lands in its own field. Beside a connect
+// that does not count unhealthy removals, those six read zero.
 func TestReliabilityMetricsCarryVerdictRemovals(t *testing.T) {
 	snapshot := &connect.ReliabilityMetricsSnapshot{}
 	reasons := []connect.VerdictRemovalReason{
 		connect.VerdictRemovalNoSendAck,
 		connect.VerdictRemovalNoReceiveAck,
 		connect.VerdictRemovalNoReceiveSyn,
+	}
+	if int(verdictRemovalUnhealthy) < len(snapshot.VerdictRemovals) {
+		reasons = append(reasons, verdictRemovalUnhealthy)
 	}
 	// a distinct value per cell
 	value := uint64(1)
@@ -1010,10 +1014,17 @@ func TestReliabilityMetricsCarryVerdictRemovals(t *testing.T) {
 		metrics.NoReceiveSynRemovals1Silent, metrics.NoReceiveSynRemovals1Signaled,
 		metrics.NoReceiveSynRemovals2Silent, metrics.NoReceiveSynRemovals2Signaled,
 		metrics.NoReceiveSynRemovals3Silent, metrics.NoReceiveSynRemovals3Signaled,
+		metrics.UnhealthyRemovals1Silent, metrics.UnhealthyRemovals1Signaled,
+		metrics.UnhealthyRemovals2Silent, metrics.UnhealthyRemovals2Signaled,
+		metrics.UnhealthyRemovals3Silent, metrics.UnhealthyRemovals3Signaled,
 	}
 	for i, count := range got {
-		if count != int64(i+1) {
-			t.Fatalf("verdict removal field %d = %d, want %d: %+v", i, count, i+1, metrics)
+		want := int64(i + 1)
+		if int64(value) <= want {
+			want = 0
+		}
+		if count != want {
+			t.Fatalf("removal field %d = %d, want %d: %+v", i, count, want, metrics)
 		}
 	}
 }

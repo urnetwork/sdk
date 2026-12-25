@@ -1,6 +1,8 @@
 package sdk
 
 import (
+	"runtime"
+	"runtime/metrics"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -189,5 +191,73 @@ func TestAutomaticTrimSkipsForcedCollectionForTrivialRefill(t *testing.T) {
 			after.PacketPoolRetainedByteCount,
 			mib,
 		)
+	}
+}
+
+// The non-GC stops of the world so far: runtime.ReadMemStats is one, a
+// runtime/metrics read is none.
+func runtimeNonGcStopCount(t *testing.T) uint64 {
+	t.Helper()
+	samples := []metrics.Sample{{Name: "/sched/pauses/total/other:seconds"}}
+	metrics.Read(samples)
+	if samples[0].Value.Kind() != metrics.KindFloat64Histogram {
+		t.Fatal("the runtime does not report its non-GC stops of the world")
+	}
+	total := uint64(0)
+	for _, count := range samples[0].Value.Float64Histogram().Counts {
+		total += count
+	}
+	return total
+}
+
+// The storm sampler's 250 ms read stops the world zero times; GetMemoryStats,
+// which it replaced, stops it once per call. A stop elsewhere in the process
+// could land in one attempt; one inside the read would add 400 to each.
+func TestRuntimeMemoryStatsNeverStopTheWorld(t *testing.T) {
+	before := runtimeNonGcStopCount(t)
+	for range 4 {
+		GetMemoryStats()
+	}
+	if stops := runtimeNonGcStopCount(t) - before; stops < 4 {
+		t.Fatalf("4 GetMemoryStats calls stopped the world %d times; the count cannot see ReadMemStats", stops)
+	}
+	for attempt := 1; ; attempt++ {
+		before := runtimeNonGcStopCount(t)
+		for range 400 {
+			GetRuntimeMemoryStats()
+		}
+		stops := runtimeNonGcStopCount(t) - before
+		if stops == 0 {
+			break
+		}
+		if attempt == 3 {
+			t.Fatalf("400 GetRuntimeMemoryStats calls stopped the world %d times", stops)
+		}
+	}
+}
+
+// The metrics-only read reports the detailed getter's total, live heap,
+// stacks, goroutines, starting stack and limit, and allocates nothing.
+func TestRuntimeMemoryStatsMatchMemoryStatsWithoutAllocation(t *testing.T) {
+	runtime.GC()
+	cycles := GetMemoryStats().GCCycleCount
+	var stats RuntimeMemoryStats
+	readRuntimeMemoryStats(&stats)
+	detailed := GetMemoryStats()
+	if stats.TotalRuntimeByteCount <= 0 || stats.HeapLiveByteCount <= 0 || stats.StackInuseByteCount <= 0 ||
+		stats.GcScanStackByteCount <= 0 || stats.GoroutineCount <= 0 || stats.StackStartingByteCount <= 0 ||
+		stats.MemoryLimitByteCount != detailed.MemoryLimitByteCount ||
+		stats.StackStartingByteCount != detailed.StackStartingByteCount {
+		t.Fatalf("runtime memory stats = %+v, detailed %+v", stats, detailed)
+	}
+	// with no collection between the reads, the live heap is the same GC's
+	if detailed.GCCycleCount == cycles && stats.HeapLiveByteCount != detailed.HeapLiveByteCount {
+		t.Fatalf("live heap = %d, detailed %d", stats.HeapLiveByteCount, detailed.HeapLiveByteCount)
+	}
+	if allocations := testing.AllocsPerRun(25, func() { readRuntimeMemoryStats(&stats) }); allocations != 0 {
+		t.Fatalf("runtime memory stats allocations/run = %.2f, want 0", allocations)
+	}
+	if exported := GetRuntimeMemoryStats(); exported.TotalRuntimeByteCount <= 0 {
+		t.Fatalf("exported runtime memory stats = %+v", exported)
 	}
 }

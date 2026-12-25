@@ -6,14 +6,13 @@ package sdk
 // exit_class and the reasons exit_class and ip_changed, the residential
 // no-supply refusal, and find-providers2's exit_class with its refusal. As for
 // the unique exit (proxy_unique_exit_json_test.go), each json name is pinned
-// here, and TestResidentialLockWireMatchesTheConnectSpec reads the spec beside
-// the sdk, so an option or value the spec gains without the sdk fails there.
+// here, and TestResidentialLockWireMatchesTheConnectSpec reads the sdk's
+// pinned copy of the spec, so an option or value the spec gains without the
+// sdk fails there when the pin moves.
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -186,21 +185,10 @@ func TestFindProviders2ExitClassWireNames(t *testing.T) {
 	}
 }
 
-// Reads the connect spec beside the sdk read-only, as js's check_generated
-// does. Without one it skips with a note on stderr, so the skip is never
-// silent.
+// Reads the sdk's pinned copy of the connect spec, as js's check_generated
+// does, never the connect beside the sdk.
 func TestResidentialLockWireMatchesTheConnectSpec(t *testing.T) {
-	specPath := filepath.Join("..", "connect", "api", "bringyour.yml")
-	specBytes, err := os.ReadFile(specPath)
-	if err != nil {
-		message := fmt.Sprintf("the residential lock's spec check needs connect beside the sdk (%s): %s", specPath, err)
-		fmt.Fprintf(os.Stderr, "NOTE: %s; skipping (check out ../connect to run it)\n", message)
-		t.Skip(message)
-	}
-	var spec map[string]any
-	if err := yaml.Unmarshal(specBytes, &spec); err != nil {
-		t.Fatal(err)
-	}
+	spec := readConnectSpecPin(t)
 	schemas := testSpecMap(t, spec, "components", "schemas")
 
 	// every proxy_config option of the spec has its sdk field
@@ -242,6 +230,25 @@ func TestResidentialLockWireMatchesTheConnectSpec(t *testing.T) {
 	})
 	findProviders2Error := testSpecMap(t, schemas, "FindProviders2Result", "properties", "error", "properties")
 	testAssertJsonNamesCover(t, reflect.TypeFor[FindProviders2Error](), testSpecKeys(findProviders2Error))
+}
+
+// The sdk's pinned copy of connect's api/bringyour.yml (AUTHZ-CLIENT.md, "The
+// connect spec pin"), from the sdk repo.
+const connectSpecPinPath = "js/connect-spec-pin/bringyour.yml"
+
+// The pinned spec, parsed. It is never the connect beside the sdk, so a
+// connect merge alone does not change the verdict of a test that reads it.
+func readConnectSpecPin(t *testing.T) map[string]any {
+	t.Helper()
+	specBytes, err := os.ReadFile(connectSpecPinPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec map[string]any
+	if err := yaml.Unmarshal(specBytes, &spec); err != nil {
+		t.Fatal(err)
+	}
+	return spec
 }
 
 // testSpecMap walks the spec's mappings by key.

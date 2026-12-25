@@ -4,22 +4,17 @@ package sdk
 // proxy/OPENVPN.md): proxy_config's enable_openvpn and openvpn_transport, the
 // create's openvpn_unavailable refusal, the profile in the create's answer and
 // in a new profile's, the listing's public fields, and the revoke. Each json
-// name is pinned here, and TestOpenVpnWireMatchesTheConnectSpec reads the spec
-// beside the sdk, so a field or value the spec gains without the sdk fails
-// there.
+// name is pinned here, and TestOpenVpnWireMatchesTheConnectSpec reads the
+// sdk's pinned copy of the spec, so a field or value the spec gains without
+// the sdk fails there when the pin moves.
 
 import (
 	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/urnetwork/connect"
 )
@@ -397,21 +392,10 @@ func TestOpenVpnProfileWireNames(t *testing.T) {
 	}
 }
 
-// Reads the connect spec beside the sdk read-only, as js's check_generated
-// does. Without one it skips with a note on stderr, so the skip is never
-// silent.
+// Reads the sdk's pinned copy of the connect spec, as js's check_generated
+// does, never the connect beside the sdk.
 func TestOpenVpnWireMatchesTheConnectSpec(t *testing.T) {
-	specPath := filepath.Join("..", "connect", "api", "bringyour.yml")
-	specBytes, err := os.ReadFile(specPath)
-	if err != nil {
-		message := fmt.Sprintf("the OpenVPN spec check needs connect beside the sdk (%s): %s", specPath, err)
-		fmt.Fprintf(os.Stderr, "NOTE: %s; skipping (check out ../connect to run it)\n", message)
-		t.Skip(message)
-	}
-	var spec map[string]any
-	if err := yaml.Unmarshal(specBytes, &spec); err != nil {
-		t.Fatal(err)
-	}
+	spec := readConnectSpecPin(t)
 	schemas := testSpecMap(t, spec, "components", "schemas")
 	transports := []string{OpenVpnTransportUdp, OpenVpnTransportTcp}
 

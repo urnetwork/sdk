@@ -53,12 +53,12 @@ const (
 	apiRouteAccessNetwork
 )
 
-// The App admin and Network only classes of server api/route_authz.go, keyed
-// the same way ("METHOD pattern"). Every other route takes any credential.
-// TestApiAdminRoutesMatchTheServer compares the two tables when the server
-// checkout is beside the sdk, so a route the server adds to either class fails
-// there until it is listed here. A route no sdk call sends yet is listed too,
-// so a later call to it carries the network credential from its first request.
+// apiAdminRouteAccess is the App admin and Network only classes of server
+// api/route_authz.go, keyed the same way ("METHOD pattern"). Every other route
+// takes any credential. TestApiAdminRoutesMatchTheServer compares the two
+// tables at the pinned server commit (testdata/server-route-pin.txt). A route
+// no sdk call sends yet is listed too, so a later call to it carries the
+// network credential from its first request.
 var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /lag/drift-test":                     apiRouteAccessNetwork,
 	"POST /lag/drift-test":                    apiRouteAccessNetwork,
@@ -112,6 +112,15 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /account/change-name":            apiRouteAccessAppAdmin,
 	"POST /account/claim-name":             apiRouteAccessAppAdmin,
 	"GET /account/balance-codes":           apiRouteAccessAppAdmin,
+	// purchases paid with the network's own money: an ephemeral key of the
+	// network's Stripe customer, which uses its saved payment methods, and the
+	// network's Gamma deposit. App admin on the server since 2026-12-15
+	// (server AUTHZ1.md section 12)
+	"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
+	"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
+	"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
+	"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
+	"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,
 
 	"POST /auth/network-refresh":            apiRouteAccessNetwork,
 	"GET /stats/providers":                  apiRouteAccessNetwork,
@@ -140,15 +149,19 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /subscription/details":             apiRouteAccessNetwork,
 	"POST /subscription/cancel":             apiRouteAccessNetwork,
 	"POST /subscription/resume":             apiRouteAccessNetwork,
-	"POST /device/add":                      apiRouteAccessNetwork,
-	"POST /device/create-share-code":        apiRouteAccessNetwork,
-	"GET /device/share-code/([^/]+)/qr.png": apiRouteAccessNetwork,
-	"POST /device/share-status":             apiRouteAccessNetwork,
-	"POST /device/confirm-share":            apiRouteAccessNetwork,
-	"GET /device/associations":              apiRouteAccessNetwork,
-	"POST /device/remove-association":       apiRouteAccessNetwork,
-	"POST /device/set-association-name":     apiRouteAccessNetwork,
-	"POST /sn/wallet/network-consent":       apiRouteAccessNetwork,
+	// the change of a monthly card plan to yearly: what it costs, and the
+	// charge (plan_change_api.go)
+	"POST /subscription/stripe/plan-change/preview": apiRouteAccessNetwork,
+	"POST /subscription/stripe/plan-change":         apiRouteAccessNetwork,
+	"POST /device/add":                              apiRouteAccessNetwork,
+	"POST /device/create-share-code":                apiRouteAccessNetwork,
+	"GET /device/share-code/([^/]+)/qr.png":         apiRouteAccessNetwork,
+	"POST /device/share-status":                     apiRouteAccessNetwork,
+	"POST /device/confirm-share":                    apiRouteAccessNetwork,
+	"GET /device/associations":                      apiRouteAccessNetwork,
+	"POST /device/remove-association":               apiRouteAccessNetwork,
+	"POST /device/set-association-name":             apiRouteAccessNetwork,
+	"POST /sn/wallet/network-consent":               apiRouteAccessNetwork,
 	// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
 	// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
 	"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,
@@ -170,8 +183,12 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /account/api-key":             apiRouteAccessNetwork,
 	"POST /account/api-key/remove":      apiRouteAccessNetwork,
 	"GET /account/api-keys":             apiRouteAccessNetwork,
-	"POST /oauth/authorize":             apiRouteAccessNetwork,
-	"POST /oauth/consent":               apiRouteAccessNetwork,
+	// agent keys: the one-switch revoke, the caps, and each key's usage
+	"POST /account/api-key/revoke": apiRouteAccessNetwork,
+	"POST /account/api-key/policy": apiRouteAccessNetwork,
+	"GET /account/usage":           apiRouteAccessNetwork,
+	"POST /oauth/authorize":        apiRouteAccessNetwork,
+	"POST /oauth/consent":          apiRouteAccessNetwork,
 	// Pay with Gamma's automatic charge switches
 	"GET /pay/gamma/settings":       apiRouteAccessNetwork,
 	"POST /pay/gamma/settings":      apiRouteAccessNetwork,
@@ -276,7 +293,9 @@ type apiAdminRoutePattern struct {
 }
 
 // the admin routes with a path parameter, matched the way the server's router
-// matches a route (an anchored regexp)
+// matches a route (an anchored regexp). Compiled on first use, so they are not
+// carried from init (the ios network extension's memory budget). Read-only once
+// returned.
 var apiAdminRoutePatterns = sync.OnceValue(func() []apiAdminRoutePattern {
 	patterns := []apiAdminRoutePattern{}
 	for route, access := range apiAdminRouteAccess {

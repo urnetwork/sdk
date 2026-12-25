@@ -1,0 +1,44 @@
+{
+  "name": "@urnetwork/egress",
+  "version": "0.0.0-dev",
+  "description": "An HTTP and a SOCKS5 proxy on localhost whose connections leave through URnetwork, signed in with an agent key",
+  "license": "MPL-2.0",
+  "author": "URnetwork <support@ur.io> (https://ur.io)",
+  "type": "module",
+  "bin": {
+    "egress": "cli.js"
+  },
+  "exports": "./egress.js",
+  "files": [
+    "cli.js",
+    "egress.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/urnetwork/sdk",
+    "directory": "egress/npm"
+  },
+  "bugs": {
+    "url": "https://github.com/urnetwork/sdk/issues"
+  },
+  "homepage": "https://github.com/urnetwork/sdk/tree/main/egress#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "cp ../../LICENSE LICENSE",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "urnetwork",
+    "proxy",
+    "socks5",
+    "agent",
+    "egress"
+  ]
+}

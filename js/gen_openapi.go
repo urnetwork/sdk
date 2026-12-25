@@ -7,9 +7,13 @@
  *   go run gen_openapi.go -check     # exit 1 when the committed output is stale
  *   go run gen_openapi.go -spec PATH # read another copy of the spec
  *
- * The spec of record is connect/api/bringyour.yml, read relative to the sdk
- * repo in the monoroot (../../connect/api/bringyour.yml from sdk/js). The
- * output is committed so npm consumers build without connect.
+ * The spec of record is connect/api/bringyour.yml. The sdk generates from its
+ * pinned copy of it, connect-spec-pin/bringyour.yml (from sdk/js), byte for
+ * byte connect's at the commit in connect-spec-pin/pin.txt, never from a
+ * connect checkout: a connect merge alone changes neither the output nor
+ * -check's verdict. go run ./tools/connectspecpin (from the sdk repo) moves
+ * the pin (AUTHZ-CLIENT.md, "The connect spec pin"). The output is committed
+ * so npm consumers build without connect.
  *
  * The client is the public api, as ur.io publishes the spec
  * (mmm ur.io/react/scripts/publishable-spec.mjs): an operation marked
@@ -48,7 +52,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const defaultSpecPath = "../../connect/api/bringyour.yml"
+const defaultSpecPath = "connect-spec-pin/bringyour.yml"
 
 const typesOutPath = "src/generated/openapi.ts"
 const clientOutPath = "src/generated/client.ts"
@@ -62,8 +66,8 @@ func main() {
 	if err != nil {
 		abs, _ := filepath.Abs(*specPath)
 		fail("cannot read the OpenAPI spec at %s (%s): %v\n"+
-			"  the spec of record lives in the connect repo (connect/api/bringyour.yml);\n"+
-			"  check out connect beside sdk in the monoroot, or pass -spec PATH / OPENAPI_SPEC=PATH",
+			"  the sdk's pinned copy of connect/api/bringyour.yml is connect-spec-pin/bringyour.yml;\n"+
+			"  run from sdk/js, or pass -spec PATH / OPENAPI_SPEC=PATH",
 			*specPath, abs, err)
 	}
 

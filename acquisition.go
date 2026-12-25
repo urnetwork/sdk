@@ -28,8 +28,10 @@ package sdk
 
 import (
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -49,12 +51,24 @@ const (
 	networkAcquisitionIdRunLength = 16
 )
 
+// Each compiles on first use: a process that never records an acquisition
+// does not carry them from init (the ios network extension's memory budget).
 var (
-	networkAcquisitionValuePattern       = &lazyRegexp{expression: `^[a-z0-9._-]{1,64}$`}
-	networkAcquisitionHostPattern        = &lazyRegexp{expression: `^[a-z0-9.-]+$`}
-	networkAcquisitionHostLabelPattern   = &lazyRegexp{expression: `^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`}
-	networkAcquisitionPathSegmentPattern = &lazyRegexp{expression: `^[a-z0-9._~-]+$`}
-	networkAcquisitionUuidPattern        = &lazyRegexp{expression: `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`}
+	networkAcquisitionValuePattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^[a-z0-9._-]{1,64}$`)
+	})
+	networkAcquisitionHostPattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^[a-z0-9.-]+$`)
+	})
+	networkAcquisitionHostLabelPattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	})
+	networkAcquisitionPathSegmentPattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^[a-z0-9._~-]+$`)
+	})
+	networkAcquisitionUuidPattern = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	})
 )
 
 // Top-level domains that name no public site.
@@ -213,7 +227,7 @@ func normalizeNetworkAcquisitionChannel(channel string) string {
 // Whether a value or a path segment reads as an id or a token: a UUID, or a
 // run of 16 or more letters and digits with a digit among them.
 func networkAcquisitionLooksLikeId(text string) bool {
-	if networkAcquisitionUuidPattern.MatchString(text) {
+	if networkAcquisitionUuidPattern().MatchString(text) {
 		return true
 	}
 	runs := strings.FieldsFunc(text, func(r rune) bool {
@@ -231,7 +245,7 @@ func networkAcquisitionLooksLikeId(text string) bool {
 // [a-z0-9._-] that do not read as an id; "" otherwise.
 func normalizeNetworkAcquisitionValue(value string) string {
 	text := strings.Join(strings.FieldsFunc(strings.ToLower(value), unicode.IsSpace), "_")
-	if !networkAcquisitionValuePattern.MatchString(text) || networkAcquisitionLooksLikeId(text) {
+	if !networkAcquisitionValuePattern().MatchString(text) || networkAcquisitionLooksLikeId(text) {
 		return ""
 	}
 	return text
@@ -243,7 +257,7 @@ func normalizeNetworkAcquisitionReferrerHost(host string) string {
 	text := strings.ToLower(strings.TrimSpace(host))
 	text = strings.TrimSuffix(text, ".")
 	text = strings.TrimPrefix(text, "www.")
-	if text == "" || networkAcquisitionHostMaxLength < len(text) || !networkAcquisitionHostPattern.MatchString(text) {
+	if text == "" || networkAcquisitionHostMaxLength < len(text) || !networkAcquisitionHostPattern().MatchString(text) {
 		return ""
 	}
 	labels := strings.Split(text, ".")
@@ -251,7 +265,7 @@ func normalizeNetworkAcquisitionReferrerHost(host string) string {
 		return ""
 	}
 	for _, label := range labels {
-		if !networkAcquisitionHostLabelPattern.MatchString(label) {
+		if !networkAcquisitionHostLabelPattern().MatchString(label) {
 			return ""
 		}
 	}
@@ -289,7 +303,7 @@ func normalizeNetworkAcquisitionLandingPath(pathname string) string {
 		if networkAcquisitionPathMaxSegments <= len(segments) {
 			break
 		}
-		if segment == "." || segment == ".." || !networkAcquisitionPathSegmentPattern.MatchString(segment) {
+		if segment == "." || segment == ".." || !networkAcquisitionPathSegmentPattern().MatchString(segment) {
 			break
 		}
 		kept := segment

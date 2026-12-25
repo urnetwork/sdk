@@ -1,3 +1,5 @@
+//go:build cgo
+
 // The device settings json through the real c abi: a c host reads the
 // defaults, edits the provider extender controls (EXTENDER.md G1, F3) or the
 // strict window handover's off switch (CPUOPT3 D2) and builds a device from

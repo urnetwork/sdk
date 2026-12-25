@@ -386,10 +386,12 @@ func DecodeRevert(data []byte) string {
 		if sel == errorStringSelector && len(data) >= 4+64 {
 			body := data[4:]
 			offset := new(big.Int).SetBytes(body[:32])
-			if offset.IsInt64() && offset.Int64()+32 <= int64(len(body)) {
+			// Both come from the endpoint, so they are held to the bytes that
+			// are left: adding to them first can overflow.
+			if offset.IsInt64() && offset.Int64() <= int64(len(body)-32) {
 				start := offset.Int64()
 				length := new(big.Int).SetBytes(body[start : start+32])
-				if length.IsInt64() && start+32+length.Int64() <= int64(len(body)) {
+				if length.IsInt64() && length.Int64() <= int64(len(body)-32)-start {
 					return string(body[start+32 : start+32+length.Int64()])
 				}
 			}

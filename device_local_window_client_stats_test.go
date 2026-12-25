@@ -195,6 +195,48 @@ func TestDeviceLocalWindowClientSettingsCarryTheIdleRefillHoldOnlyWhenTheHostSet
 	}
 }
 
+// The cold hold is the proxy service's opt-in: every platform default leaves
+// the host's record of user traffic unset, so app windows form in full as
+// they start, and a host that sets it hands it to every multi client of the
+// device.
+func TestDeviceLocalWindowClientSettingsCarryTheColdHoldOnlyWhenTheHostSetsIt(t *testing.T) {
+	for name, deviceLocalSettings := range map[string]*DeviceLocalSettings{
+		"default":    DefaultDeviceLocalSettings(),
+		"low memory": DefaultLowMemoryDeviceLocalSettings(),
+		"android":    defaultDeviceLocalSettingsForPlatform("android"),
+		"ios":        defaultDeviceLocalSettingsForPlatform("ios"),
+		"windows":    defaultDeviceLocalSettingsForPlatform("windows"),
+		"linux":      defaultDeviceLocalSettingsForPlatform("linux"),
+		"darwin":     defaultDeviceLocalSettingsForPlatform("darwin"),
+	} {
+		if deviceLocalSettings.UserTrafficCarried != nil {
+			t.Errorf("%s: the default settings read a host's record of user traffic", name)
+		}
+		settings := connect.DefaultMultiClientSettings()
+		applyDeviceLocalWindowClientSettings(settings, deviceLocalSettings)
+		if settings.UserTrafficCarried != nil {
+			t.Errorf("%s: the device's multi clients hold their windows cold without the host", name)
+		}
+
+		carried := false
+		deviceLocalSettings.UserTrafficCarried = func() bool {
+			return carried
+		}
+		settings = connect.DefaultMultiClientSettings()
+		applyDeviceLocalWindowClientSettings(settings, deviceLocalSettings)
+		if settings.UserTrafficCarried == nil {
+			t.Fatalf("%s: the host's record of user traffic did not reach the multi clients", name)
+		}
+		if settings.UserTrafficCarried() {
+			t.Errorf("%s: the multi clients read traffic the host did not record", name)
+		}
+		carried = true
+		if !settings.UserTrafficCarried() {
+			t.Errorf("%s: the multi clients read something other than the host's record", name)
+		}
+	}
+}
+
 // A device with no multi client ignores the host's activity signal.
 func TestDeviceLocalNoteUserActivityWithoutAMultiClient(t *testing.T) {
 	(&DeviceLocal{}).NoteUserActivity()

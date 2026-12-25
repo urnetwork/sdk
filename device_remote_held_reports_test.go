@@ -7,29 +7,56 @@
 // from before the tap.
 //
 // The device is a real one over its real rpc. The writer is held between two
-// writes by a listener it tells, and a report has landed once the remote hears
-// a change the device made after it, so every ordering is a barrier, never a
-// timing. Timers only bound a broken run.
+// writes by a listener it tells, and also ahead of the first when the device
+// reports it, so the second is queued before the device has the first. A report
+// has landed once the remote hears a change the device made after it, so every
+// ordering is a barrier, never a timing. Timers only bound a broken run.
 package sdk
 
 import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/urnetwork/connect"
 )
 
-// Holds the goroutine that tells it route local, which is the remote's writer
-// for a write made while the rpc is live, until released.
+// Holds the goroutine that tells it route local until released, for each tell
+// it is armed for: the writer's, as it ends the route local write the test
+// makes next. Any other tell passes. A connection's sync replays route local to
+// the remote, which tells a listener that registered since the last report
+// (registering forgets what was told) on the goroutine that lands every report
+// of that connection; held there, no report after it would land.
 type testingWriterHold struct {
-	entered chan struct{}
-	release chan struct{}
+	stateLock sync.Mutex
+	armed     int
+	entered   chan struct{}
+	release   chan struct{}
+}
+
+// The next route local tell is held.
+func (self *testingWriterHold) arm() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.armed += 1
 }
 
 func (self *testingWriterHold) RouteLocalChanged(routeLocal bool) {
+	hold := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.armed == 0 {
+			return false
+		}
+		self.armed -= 1
+		return true
+	}()
+	if !hold {
+		return
+	}
 	self.entered <- struct{}{}
 	<-self.release
 }
@@ -75,7 +102,8 @@ func newTestingHeldReports(t *testing.T) *testingHeldReports {
 		t.Fatal(err)
 	}
 	t.Cleanup(deviceRemote.Close)
-	deviceRemote.Sync()
+	// the remote dials and syncs as it is made, and the writes the test
+	// queues go over that connection through the writer, not in a sync
 	if !deviceRemote.waitForSync(30 * time.Second) {
 		t.Fatal("the remote did not sync")
 	}
@@ -119,7 +147,7 @@ func (self *testingHeldReports) reportsLanded(t *testing.T) {
 // Makes the app's two writes and lands what the device reports between them:
 // the device applied `first` and made `deviceChange`, and `second` is queued.
 // Runs `whileQueued` there, then delivers `second` and lands what the device
-// reports of it.
+// reports of it. Both writes are queued before the writer delivers `first`.
 func (self *testingHeldReports) reportWhileWriteQueued(
 	t *testing.T,
 	first func(deviceRemote *DeviceRemote),
@@ -128,16 +156,41 @@ func (self *testingHeldReports) reportWhileWriteQueued(
 	whileQueued func(),
 ) {
 	t.Helper()
+	// a route local write the writer is held in as it ends
+	holdWriter := func() {
+		self.writerHold.arm()
+		self.deviceRemote.SetRouteLocal(!self.deviceRemote.GetRouteLocal())
+	}
+	writerHeld := func() {
+		select {
+		case <-self.writerHold.entered:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the writer did not reach the write ahead of the queued one")
+		}
+	}
 	if first != nil {
-		first(self.deviceRemote)
+		// the device reports `first` as soon as it has it, so the writer is
+		// held ahead of it until `second` is queued too
+		holdWriter()
+		writerHeld()
+		func() {
+			// also when a check ends the test, so the writer joins
+			defer func() { self.writerHold.release <- struct{}{} }()
+			// the device's report of that route local write lands first. A
+			// report lands as the device sends it, after the write ends, and
+			// one that lands after the next route local write ends tells the
+			// value from before it, which would be held in place of the
+			// writer's tell
+			self.reportsLanded(t)
+			first(self.deviceRemote)
+			holdWriter()
+			second(self.deviceRemote)
+		}()
+	} else {
+		holdWriter()
+		second(self.deviceRemote)
 	}
-	self.deviceRemote.SetRouteLocal(!self.deviceRemote.GetRouteLocal())
-	second(self.deviceRemote)
-	select {
-	case <-self.writerHold.entered:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the writer did not reach the write ahead of the queued one")
-	}
+	writerHeld()
 	func() {
 		// also when a check ends the test, so the writer joins
 		defer func() { self.writerHold.release <- struct{}{} }()

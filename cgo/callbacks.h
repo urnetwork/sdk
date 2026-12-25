@@ -34,6 +34,8 @@ typedef void (*urnet_allow_foreground_change_cb)(void* user_data, bool allow_for
 void urnet_invoke_allow_foreground_change(urnet_allow_foreground_change_cb cb, void* user_data, bool allow_foreground);
 typedef void (*urnet_allow_product_updates_cb)(void* user_data, bool p0);
 void urnet_invoke_allow_product_updates(urnet_allow_product_updates_cb cb, void* user_data, bool p0);
+typedef void (*urnet_app_split_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_app_split(urnet_app_split_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_appearance_change_cb)(void* user_data, const char* appearance);
 void urnet_invoke_appearance_change(urnet_appearance_change_cb cb, void* user_data, const char* appearance);
 typedef void (*urnet_auth_code_create_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -72,6 +74,8 @@ typedef void (*urnet_auth_wallet_challenge_cb)(void* user_data, const char* resu
 void urnet_invoke_auth_wallet_challenge(urnet_auth_wallet_challenge_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_bittensor_convert_estimate_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_bittensor_convert_estimate(urnet_bittensor_convert_estimate_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_bittensor_convert_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_bittensor_convert(urnet_bittensor_convert_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_bittensor_convert_receipt_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_bittensor_convert_receipt(urnet_bittensor_convert_receipt_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_bittensor_convert_submit_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -138,6 +142,8 @@ typedef void (*urnet_connect_change_cb)(void* user_data, bool connect_enabled);
 void urnet_invoke_connect_change(urnet_connect_change_cb cb, void* user_data, bool connect_enabled);
 typedef void (*urnet_connect_location_change_cb)(void* user_data, const char* location_json);
 void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, void* user_data, const char* location_json);
+typedef void (*urnet_connect_pill_stack_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_connect_pill_stack(urnet_connect_pill_stack_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_connect_snapshot_cb)(void* user_data, const char* snapshot_json);
 void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_connect_start_gate_cb)(void* user_data);
@@ -154,6 +160,8 @@ typedef void (*urnet_contract_stats_change_cb)(void* user_data, const char* cont
 void urnet_invoke_contract_stats_change(urnet_contract_stats_change_cb cb, void* user_data, const char* contract_stats_json);
 typedef void (*urnet_contract_status_change_cb)(void* user_data, const char* contract_status_json);
 void urnet_invoke_contract_status_change(urnet_contract_status_change_cb cb, void* user_data, const char* contract_status_json);
+typedef char* (*urnet_country_namer_cb)(void* user_data, const char* country_code);
+char* urnet_invoke_country_namer(urnet_country_namer_cb cb, void* user_data, const char* country_code);
 typedef void (*urnet_crash_report_cb)(void* user_data, const char* snapshot_json);
 void urnet_invoke_crash_report(urnet_crash_report_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_create_account_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -236,6 +244,8 @@ typedef void (*urnet_get_account_points_cb)(void* user_data, const char* result_
 void urnet_invoke_get_account_points(urnet_get_account_points_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_get_account_wallets_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_get_account_wallets(urnet_get_account_wallets_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_get_api_key_usage_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_get_api_key_usage(urnet_get_api_key_usage_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_get_by_client_jwt_cb)(void* user_data, const char* result, bool ok_param);
 void urnet_invoke_get_by_client_jwt(urnet_get_by_client_jwt_cb cb, void* user_data, const char* result, bool ok_param);
 typedef void (*urnet_get_by_jwt_cb)(void* user_data, const char* result, bool ok_param);
@@ -366,6 +376,8 @@ typedef void (*urnet_performance_profile_change_cb)(void* user_data, const char*
 void urnet_invoke_performance_profile_change(urnet_performance_profile_change_cb cb, void* user_data, const char* performance_profile_json);
 typedef int64_t (*urnet_physical_footprint_source_cb)(void* user_data);
 int64_t urnet_invoke_physical_footprint_source(urnet_physical_footprint_source_cb cb, void* user_data);
+typedef void (*urnet_plan_change_cb)(void* user_data);
+void urnet_invoke_plan_change(urnet_plan_change_cb cb, void* user_data);
 typedef void (*urnet_points_leaderboard_cb)(void* user_data);
 void urnet_invoke_points_leaderboard(urnet_points_leaderboard_cb cb, void* user_data);
 typedef void (*urnet_post_quantum_identity_cb)(void* user_data);
@@ -440,6 +452,8 @@ typedef void (*urnet_remove_network_client_cb)(void* user_data, const char* resu
 void urnet_invoke_remove_network_client(urnet_remove_network_client_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_remove_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_remove_wallet(urnet_remove_wallet_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_revoke_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_revoke_api_key(urnet_revoke_api_key_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_revoke_proxy_open_vpn_profiles_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_revoke_proxy_open_vpn_profiles(urnet_revoke_proxy_open_vpn_profiles_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_rotate_proxy_exit_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -456,6 +470,8 @@ typedef void (*urnet_session_operation_cb)(void* user_data, uint64_t result, con
 void urnet_invoke_session_operation(urnet_session_operation_cb cb, void* user_data, uint64_t result, const char* err_param);
 typedef void (*urnet_session_sign_out_cb)(void* user_data, uint64_t p0, const char* p1);
 void urnet_invoke_session_sign_out(urnet_session_sign_out_cb cb, void* user_data, uint64_t p0, const char* p1);
+typedef void (*urnet_set_api_key_policy_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_set_api_key_policy(urnet_set_api_key_policy_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_set_emoji_tag_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_set_emoji_tag(urnet_set_emoji_tag_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_set_network_leaderboard_public_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -876,6 +892,8 @@ typedef void (*urnet_sn_epoch_cb)(void* user_data, const char* result_json, cons
 void urnet_invoke_sn_epoch(urnet_sn_epoch_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sn_fleet_claim_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sn_fleet_claim(urnet_sn_fleet_claim_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sn_fleet_claim_listener_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_sn_fleet_claim_listener(urnet_sn_fleet_claim_listener_cb cb, void* user_data, const char* snapshot_json);
 typedef char* (*urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb)(void* user_data, const char* network_id);
 char* urnet_invoke_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase(urnet_sn_fleet_claim_store_load_sn_fleet_coldkey_phrase_cb cb, void* user_data, const char* network_id);
 typedef char* (*urnet_sn_fleet_claim_store_load_sn_fleet_hotkey_seed_cb)(void* user_data, const char* network_id);
@@ -932,6 +950,10 @@ typedef void (*urnet_sn_wallet_disconnect_recheck_cb)(void* user_data, const cha
 void urnet_invoke_sn_wallet_disconnect_recheck(urnet_sn_wallet_disconnect_recheck_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_solana_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_solana_payment_intent(urnet_solana_payment_intent_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_split_rules_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_split_rules(urnet_split_rules_cb cb, void* user_data, const char* snapshot_json);
+typedef void (*urnet_split_tunnel_adapter_cb)(void* user_data, const char* plan_json);
+void urnet_invoke_split_tunnel_adapter(urnet_split_tunnel_adapter_cb cb, void* user_data, const char* plan_json);
 typedef void (*urnet_stripe_create_checkout_session_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_stripe_create_checkout_session(urnet_stripe_create_checkout_session_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_stripe_create_customer_portal_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -960,8 +982,14 @@ typedef void (*urnet_subscription_details_cb)(void* user_data, const char* resul
 void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_subscription_jwt_out_of_sync_cb)(void* user_data, bool server_is_pro);
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro);
+typedef void (*urnet_subscription_plan_change_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_subscription_plan_change(urnet_subscription_plan_change_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_subscription_plan_change_preview_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_subscription_plan_change_preview(urnet_subscription_plan_change_preview_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_subscription_state_cb)(void* user_data);
 void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data);
+typedef void (*urnet_system_stop_notice_cb)(void* user_data);
+void urnet_invoke_system_stop_notice(urnet_system_stop_notice_cb cb, void* user_data);
 typedef void (*urnet_throughput_cb)(void* user_data);
 void urnet_invoke_throughput(urnet_throughput_cb cb, void* user_data);
 typedef void (*urnet_transport_delay_change_cb)(void* user_data, const char* delay_json);

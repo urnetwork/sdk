@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -103,6 +104,21 @@ func blockerUpdateTestDevice(t *testing.T, fixture *testingAuthClientShape, bloc
 	return device
 }
 
+// Waits for the live device's updater to apply an update. The device's join
+// gives an applied update back (releaseTrafficState), so what the update does
+// is judged before it.
+func blockerUpdateTestAwaitApplied(t *testing.T, device *DeviceLocal) {
+	t.Helper()
+	timeout := time.After(30 * time.Second)
+	for device.MemoryUsed().BlockerByteCount == 0 {
+		select {
+		case <-time.After(5 * time.Millisecond):
+		case <-timeout:
+			t.Fatal("the fetched update was not applied")
+		}
+	}
+}
+
 type blockerUpdateTestGet struct {
 	requestUrl string
 	byJwt      string
@@ -196,12 +212,13 @@ func TestDeviceLocalBlockerUpdateWiring(t *testing.T) {
 	}
 	connect.AssertEqual(t, "", get.byJwt)
 
-	// the device's join ends the updater after the check it is in, so the
-	// swap and the cache are in place once it returns
-	testingJoinPreferenceDevice(t, device)
+	blockerUpdateTestAwaitApplied(t, device)
 	connect.AssertEqual(t, true, device.blocker.Enabled())
 	connect.AssertEqual(t, true, device.blocker.BlockHost("network-only.example"))
 	connect.AssertEqual(t, true, device.blocker.BlockHost("sub.network-only.example"))
+	// the device's join ends the updater after the check it is in, so the
+	// cache and the next check time are in place once it returns
+	testingJoinPreferenceDevice(t, device)
 	cached, err := os.ReadFile(filepath.Join(fixture.localState.localStorageDir, "blocker_update.bin"))
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +227,103 @@ func TestDeviceLocalBlockerUpdateWiring(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(fixture.localState.localStorageDir, "blocker_update_check")); err != nil {
 		t.Fatalf("no next check time kept: %v", err)
 	}
+}
+
+// The applied update is counted in the device's memory: MemoryUsed, as the
+// apps read it (json, through the c abi's urnet_device_local_memory_used),
+// reports the bytes its file holds as BlockerByteCount, at least the file and
+// inside TotalByteCount, while the blocker is on. Before, the copy the blocker
+// kept was charged to nothing and the reports left it out.
+func TestDeviceLocalMemoryUsedCountsTheAppliedBlockerUpdate(t *testing.T) {
+	privateKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))
+	version := time.Now().Add(time.Hour).Unix()
+	file := blockerUpdateTestFile(t, privateKey, version, []string{"network-only.example"})
+
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	fetched := make(chan struct{}, 8)
+	fixture.api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if !strings.Contains(requestUrl, "/blocker/") {
+			return nil, errors.New("no network in this test")
+		}
+		fetched <- struct{}{}
+		// a fresh body per fetch, as the api transport reads it
+		return bytes.Clone(file), nil
+	})
+	device := blockerUpdateTestDevice(t, fixture, blockerUpdateTestTrusted(privateKey))
+	// the usage as the apps read it
+	readUsage := func() (blockerByteCount int64, totalByteCount int64) {
+		encoded, err := json.Marshal(device.MemoryUsed())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(encoded, &fields); err != nil {
+			t.Fatal(err)
+		}
+		blocker, _ := fields["BlockerByteCount"].(float64)
+		total, _ := fields["TotalByteCount"].(float64)
+		return int64(blocker), int64(total)
+	}
+	if blockerByteCount, _ := readUsage(); blockerByteCount != 0 {
+		t.Fatalf("the built-in list is counted as %d bytes", blockerByteCount)
+	}
+
+	if err := device.SetAutoSave(true); err != nil {
+		t.Fatal(err)
+	}
+	device.SetBlockerEnabled(true)
+	select {
+	case <-fetched:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no fetch after the blocker was turned on")
+	}
+	blockerUpdateTestAwaitApplied(t, device)
+	connect.AssertEqual(t, true, device.blocker.BlockHost("network-only.example"))
+
+	blockerByteCount, totalByteCount := readUsage()
+	if blockerByteCount < int64(len(file)) {
+		t.Fatalf("the applied %d-byte update is counted as %d bytes", len(file), blockerByteCount)
+	}
+	if totalByteCount < blockerByteCount {
+		t.Fatalf("the total %d leaves out the update's %d bytes", totalByteCount, blockerByteCount)
+	}
+}
+
+// A closed device gives back the update its blocker applied: joined, it counts
+// no byte of the file and its blocker, still on, reads the built-in list. The
+// cached file stays for the next device. Root cause: the updater ended with
+// the device and left the blocker the update, so a closed device held and
+// counted the file, up to 2 MiB, for as long as an app referenced it.
+func TestDeviceLocalCloseGivesBackTheAppliedBlockerUpdate(t *testing.T) {
+	privateKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))
+	version := time.Now().Add(time.Hour).Unix()
+	file := blockerUpdateTestFile(t, privateKey, version, []string{"network-only.example"})
+
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	fixture.api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if !strings.Contains(requestUrl, "/blocker/") {
+			return nil, errors.New("no network in this test")
+		}
+		return bytes.Clone(file), nil
+	})
+	device := blockerUpdateTestDevice(t, fixture, blockerUpdateTestTrusted(privateKey))
+	device.SetBlockerEnabled(true)
+	blockerUpdateTestAwaitApplied(t, device)
+	connect.AssertEqual(t, true, device.blocker.BlockHost("network-only.example"))
+
+	testingJoinPreferenceDevice(t, device)
+	if usage := device.MemoryUsed(); usage.BlockerByteCount != 0 {
+		t.Errorf("CLOSED_DEVICE_COUNTED: the closed device counts %d bytes of the blocker's update, want none", usage.BlockerByteCount)
+	}
+	connect.AssertEqual(t, false, device.blocker.BlockHost("network-only.example"))
+	connect.AssertEqual(t, true, device.GetBlockerEnabled())
+	cached, err := os.ReadFile(filepath.Join(fixture.localState.localStorageDir, "blocker_update.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, true, bytes.Equal(file, cached))
 }
 
 // A hosted device or a space without local state gets no updater, even with a
@@ -235,7 +349,7 @@ func TestDeviceLocalBlockerUpdaterGate(t *testing.T) {
 		cancel()
 		done := make(chan struct{})
 		go func() {
-			device.lifecycleWorkers.Wait()
+			device.waitLifecycleWorkers()
 			close(done)
 		}()
 		select {

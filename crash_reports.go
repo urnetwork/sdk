@@ -75,9 +75,10 @@ type crashReportSettings struct {
 	// The oldest report kept, by the time it happened. A report the user
 	// agreed to send that could not be sent within it goes too.
 	MaxAge time.Duration
-	// The largest report, its json as sent, in bytes. A larger one keeps
-	// only the threads the system attributed the crash or hang to; one
-	// larger still is not kept.
+	// The largest report, its json as sent, in bytes, within the server's
+	// bound on what it stores of it (server model CrashReportSettings
+	// MaxReportByteCount, 256 KiB). A larger one keeps the threads that fit,
+	// those that say what happened first (crashReportCallStacks).
 	ReportMaxByteCount int
 	// A MetricKit payload larger than this, in bytes, is not read. One with
 	// the call stacks of a crash is tens of KiB.
@@ -114,9 +115,10 @@ type crashReportSettings struct {
 // A new value on every call, with the one default of each bound.
 func defaultCrashReportSettings() *crashReportSettings {
 	return &crashReportSettings{
-		MaxReportCount:         10,
-		MaxAge:                 14 * 24 * time.Hour,
-		ReportMaxByteCount:     256 * 1024,
+		MaxReportCount: 10,
+		MaxAge:         14 * 24 * time.Hour,
+		// 1 KiB under the server's, which counts what it stores around a report
+		ReportMaxByteCount:     255 * 1024,
 		PayloadMaxByteCount:    16 * 1024 * 1024,
 		MaxCallStackCount:      64,
 		MaxFrameCount:          4096,
@@ -175,6 +177,8 @@ type crashReportCallStack struct {
 	// the thread the system attributes the crash or hang to
 	ThreadAttributed bool                `json:"thread_attributed"`
 	Frames           []*crashReportFrame `json:"frames"`
+	// the main thread; not sent
+	main bool
 }
 
 type crashReportFrame struct {
@@ -185,6 +189,30 @@ type crashReportFrame struct {
 	Offset      uint64              `json:"offset"`
 	SampleCount int                 `json:"sample_count,omitempty"`
 	SubFrames   []*crashReportFrame `json:"sub_frames,omitempty"`
+}
+
+// Whether the report says anything of what happened: a fact of the exception,
+// the signal or the termination, how long a hang took, or a frame of a binary.
+// The app, the os and the device alone say where, and nothing can be done with
+// that: the server refuses such a report (server model
+// CrashReport.saysWhatHappened).
+func (self *crashReport) saysWhatHappened() bool {
+	if self.ExceptionType != nil || self.ExceptionCode != "" || self.Signal != nil ||
+		self.ExceptionName != "" || self.ExceptionClass != "" ||
+		self.TerminationReason != "" || self.HangDuration != "" {
+		return true
+	}
+	return slices.ContainsFunc(self.CallStacks, func(callStack *crashReportCallStack) bool {
+		return crashReportFramesNameABinary(callStack.Frames)
+	})
+}
+
+// Whether a frame names its binary, by name or uuid: an offset alone is into
+// nothing.
+func crashReportFramesNameABinary(frames []*crashReportFrame) bool {
+	return slices.ContainsFunc(frames, func(frame *crashReportFrame) bool {
+		return frame.BinaryName != "" || frame.BinaryUuid != "" || crashReportFramesNameABinary(frame.SubFrames)
+	})
 }
 
 // The report's content without its id, which the store remembers to keep
@@ -352,10 +380,13 @@ func (self *CrashReportStore) AddMetricKitDiagnosticPayload(payloadJson string, 
 	return self.add(reports, happenedMillis)
 }
 
-// Keeps each report the store does not have and has not handled, then holds
-// the bounds. happenedMillis is when they happened; 0 for now. Returns the
-// number kept.
+// Keeps each report that says what happened (saysWhatHappened) and that the
+// store does not have and has not handled, then holds the bounds.
+// happenedMillis is when they happened; 0 for now. Returns the number kept.
 func (self *CrashReportStore) add(reports []*crashReport, happenedMillis int64) int {
+	reports = slices.DeleteFunc(slices.Clone(reports), func(report *crashReport) bool {
+		return !report.saysWhatHappened()
+	})
 	if len(reports) == 0 {
 		return 0
 	}
@@ -814,55 +845,62 @@ func metricKitCrashReport(
 	if perThread, ok := jsonBool(callStackTree["callStackPerThread"]); ok {
 		report.CallStackPerThread = perThread
 	}
-	callStacks := jsonArray(callStackTree["callStacks"])
-	report.CallStacks, report.Truncated = crashReportCallStacks(callStacks, false, settings)
+	report.CallStacks, report.Truncated = crashReportCallStacks(kind, jsonArray(callStackTree["callStacks"]), settings)
 
 	content, err := json.Marshal(report)
 	if err != nil {
 		return nil
 	}
-	if settings.ReportMaxByteCount < len(content) {
-		// only the threads the crash or hang is attributed to
-		report.CallStacks, _ = crashReportCallStacks(callStacks, true, settings)
-		report.Truncated = true
-		content, err = json.Marshal(report)
-		if err != nil || settings.ReportMaxByteCount < len(content) {
-			return nil
-		}
+	// the store gives the report its id after this (add)
+	maxByteCount := settings.ReportMaxByteCount - crashReportIdHexLength
+	if maxByteCount < len(content) && !report.keepCallStacksWithin(maxByteCount) {
+		return nil
 	}
 	return report
 }
 
-// The call stacks of a call stack tree within the bounds: the threads the
-// crash or hang is attributed to first, and they take the frame budget first;
-// only them when attributedOnly. truncated says whether a stack or frame was
-// left out.
-func crashReportCallStacks(callStacks []json.RawMessage, attributedOnly bool, settings *crashReportSettings) ([]*crashReportCallStack, bool) {
+// The call stacks of a call stack tree within the bounds, those that say what
+// happened first: of a crash the threads it is attributed to, then the main
+// thread; of a hang the main thread, which is what hung, then the threads it is
+// attributed to, which can be others that ran meanwhile. The rest follow in the
+// payload's order. The bounds take from the end. truncated says whether a stack
+// or frame was left out.
+func crashReportCallStacks(kind string, callStacks []json.RawMessage, settings *crashReportSettings) ([]*crashReportCallStack, bool) {
 	type rawCallStack struct {
 		attributed bool
+		main       bool
 		frames     []json.RawMessage
 	}
-	var attributed, others []rawCallStack
+	var ordered []rawCallStack
 	for _, callStackValue := range callStacks {
 		callStack := jsonObject(callStackValue)
 		if callStack == nil {
 			continue
 		}
 		threadAttributed, _ := jsonBool(callStack["threadAttributed"])
-		raw := rawCallStack{attributed: threadAttributed, frames: jsonArray(callStack["callStackRootFrames"])}
-		if threadAttributed {
-			attributed = append(attributed, raw)
-		} else {
-			others = append(others, raw)
+		ordered = append(ordered, rawCallStack{
+			attributed: threadAttributed,
+			main:       isCrashReportMainThread(callStack["callStackRootFrames"]),
+			frames:     jsonArray(callStack["callStackRootFrames"]),
+		})
+	}
+	rank := func(raw rawCallStack) int {
+		first, second := raw.attributed, raw.main
+		if kind == CrashReportKindHang {
+			first, second = second, first
 		}
+		switch {
+		case first:
+			return 0
+		case second:
+			return 1
+		}
+		return 2
 	}
+	slices.SortStableFunc(ordered, func(a rawCallStack, b rawCallStack) int {
+		return rank(a) - rank(b)
+	})
 	truncated := false
-	ordered := slices.Clone(attributed)
-	if attributedOnly {
-		truncated = 0 < len(others)
-	} else {
-		ordered = append(ordered, others...)
-	}
 	if settings.MaxCallStackCount < len(ordered) {
 		ordered = ordered[:settings.MaxCallStackCount]
 		truncated = true
@@ -870,7 +908,7 @@ func crashReportCallStacks(callStacks []json.RawMessage, attributedOnly bool, se
 	stacks := []*crashReportCallStack{}
 	frameCount := 0
 	for _, raw := range ordered {
-		stack := &crashReportCallStack{ThreadAttributed: raw.attributed}
+		stack := &crashReportCallStack{ThreadAttributed: raw.attributed, main: raw.main}
 		var framesTruncated bool
 		stack.Frames, frameCount, framesTruncated = crashReportFrames(raw.frames, 1, frameCount, false, settings)
 		if framesTruncated {
@@ -879,6 +917,96 @@ func crashReportCallStacks(callStacks []json.RawMessage, attributedOnly bool, se
 		stacks = append(stacks, stack)
 	}
 	return stacks, truncated
+}
+
+// What names a thread's outermost frame, read in one pass: a frame's json
+// holds every frame under it.
+type crashReportThreadFrame struct {
+	BinaryName string                    `json:"binaryName"`
+	SubFrames  []*crashReportThreadFrame `json:"subFrames"`
+}
+
+// Whether a thread's outermost frame is the dynamic linker's, which starts the
+// main thread; the others start in the thread library. A hang's tree has its
+// outermost frame first, a crash's stack has it last.
+func isCrashReportMainThread(rootFrames json.RawMessage) bool {
+	const linker = "dyld"
+	var frames []*crashReportThreadFrame
+	// a value of another type leaves its frame unnamed, and the rest is read
+	_ = json.Unmarshal(rootFrames, &frames)
+	first := true
+	for 0 < len(frames) && frames[0] != nil {
+		frame := frames[0]
+		if (first || len(frame.SubFrames) == 0) && frame.BinaryName == linker {
+			return true
+		}
+		first = false
+		frames = frame.SubFrames
+	}
+	return false
+}
+
+// Keeps the call stacks whose json fits a report of maxByteCount bytes, in
+// order, and marks the report truncated. They are kept whole, except that the
+// main thread or an attributed one larger than what is left keeps the branches
+// that hold most of its samples. False when the thread that says most, the
+// first, does not fit even so: such a report is not kept.
+func (self *crashReport) keepCallStacksWithin(maxByteCount int) bool {
+	callStacks := self.CallStacks
+	self.Truncated = true
+	self.CallStacks = []*crashReportCallStack{}
+	content, err := json.Marshal(self)
+	if err != nil {
+		return false
+	}
+	byteCount := len(content)
+	keep := func(stack *crashReportCallStack) bool {
+		content, err := json.Marshal(stack)
+		if err != nil {
+			return false
+		}
+		// the stack and the comma after it
+		stackByteCount := len(content) + 1
+		if maxByteCount < byteCount+stackByteCount {
+			return false
+		}
+		byteCount += stackByteCount
+		self.CallStacks = append(self.CallStacks, stack)
+		return true
+	}
+	for i, stack := range callStacks {
+		if keep(stack) || !stack.main && !stack.ThreadAttributed {
+			continue
+		}
+		kept := false
+		for minSampleCount := 2; !kept; minSampleCount *= 2 {
+			heaviest := *stack
+			heaviest.Frames = crashReportFramesSampled(stack.Frames, minSampleCount)
+			if len(heaviest.Frames) == 0 {
+				break
+			}
+			kept = keep(&heaviest)
+		}
+		if !kept && i == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// The frames sampled at least minSampleCount times, each with those under it
+// that were. A frame is sampled at least as often as the frames under it.
+func crashReportFramesSampled(frames []*crashReportFrame, minSampleCount int) []*crashReportFrame {
+	var out []*crashReportFrame
+	for _, frame := range frames {
+		if frame.SampleCount < minSampleCount {
+			continue
+		}
+		sampled := *frame
+		sampled.SubFrames = crashReportFramesSampled(frame.SubFrames, minSampleCount)
+		out = append(out, &sampled)
+	}
+	return out
 }
 
 // The frames of one level of a call stack tree within the bounds, and the
