@@ -10,6 +10,13 @@ package sdk
 // Everything here is an id, a number or somebody's own words. The apps have the
 // text.
 
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"sync"
+)
+
 // What a row of the list names beside a device's address (SidecarBridgeHold.KindId).
 const (
 	SidecarBridgeHoldHarness = "harness"
@@ -170,4 +177,304 @@ type SidecarBridgeNewEnclave struct {
 	MadeKey string `json:"made_key"`
 	// a SidecarComputeError* value, "" for none
 	ErrorId string `json:"error_id"`
+}
+
+// How many things a row of the list names of a device before it counts the rest.
+const sidecarBridgeHoldCount = 2
+
+// A harness on a device as it was read. Two are the same when they are equal.
+type sidecarBridgeHarness struct {
+	// given by count
+	version int64
+	// the device's sidecar id, or an enclave's own key
+	deviceKey string
+	// its own among its device's
+	key string
+	// "" for the device's own
+	name          string
+	text          string
+	statusId      string
+	agentCount    int
+	tierId        string
+	openId        string
+	harnessKey    string
+	agentId       string
+	runId         string
+	attachedRunId string
+	// when it last said something, unix milliseconds, 0 for not known
+	usedMillis int64
+}
+
+// Whether the device's row names it: a connected harness, or the device's own once
+// it has agents. An enclave is one harness, which its row says of itself.
+func (self *sidecarBridgeHarness) held() bool {
+	return self.name != "" || 0 < self.agentCount
+}
+
+// The more used one first: what asks the person, what works, then by when it last
+// said something.
+func compareSidecarBridgeHarnesses(a sidecarBridgeHarness, b sidecarBridgeHarness) int {
+	busy := func(harness *sidecarBridgeHarness) int {
+		switch harness.statusId {
+		case SidecarBridgeHarnessWaiting:
+			return 2
+		case SidecarHarnessWorking:
+			return 1
+		}
+		return 0
+	}
+	return cmp.Or(cmp.Compare(busy(&b), busy(&a)), cmp.Compare(b.usedMillis, a.usedMillis), strings.Compare(a.name, b.name), strings.Compare(a.key, b.key))
+}
+
+func (self *sidecarBridgeHarness) row() *SidecarBridgeHarness {
+	return &SidecarBridgeHarness{
+		Key: self.key, Version: self.version, Name: self.name, Text: self.text, StatusId: self.statusId, AgentCount: self.agentCount,
+		TierId: self.tierId, OpenId: self.openId, HarnessKey: self.harnessKey, AgentId: self.agentId, RunId: self.runId,
+		AttachedRunId: self.attachedRunId,
+	}
+}
+
+// A Go app that runs on a device.
+type sidecarBridgeGoApp struct {
+	deviceId string
+	name     string
+	// when it started, unix milliseconds
+	usedMillis int64
+}
+
+// An enclave of this person's as its card has it. Two are the same when they are
+// equal.
+type sidecarBridgeCard struct {
+	// given by count
+	version int64
+	id      string
+	// of its admitted device, "" before that
+	sidecarId   string
+	incarnation int64
+	name        string
+	// a SidecarBridgeEnclave* value
+	stateId     string
+	machine     string
+	providerId  string
+	tierId      string
+	tierOff     bool
+	hourNanoUsd int64
+	address     string
+	privateName string
+	canStop     bool
+}
+
+// The key of an enclave's row, which is the same one from the tap that makes it on.
+func sidecarBridgeEnclaveKey(id string) string {
+	return "enclave:" + id
+}
+
+// Whether the enclave becomes something else by itself, so its card is read again.
+func (self *sidecarBridgeCard) moves() bool {
+	return self.stateId == SidecarBridgeEnclaveStarting || self.stateId == SidecarBridgeEnclaveStopping
+}
+
+// What is on the devices, each part read by itself. Immutable: a part that was read
+// is another slice.
+type sidecarBridgeHoldings struct {
+	// of the devices' and enclaves' own
+	harnesses []sidecarBridgeHarness
+	// the connected ones
+	attached []sidecarBridgeHarness
+	goApps   []sidecarBridgeGoApp
+	cards    []sidecarBridgeCard
+}
+
+// Gives each harness and enclave its version: the one it has in held where it is the
+// same there, and otherwise one above last. It answers the last one given.
+func (self *sidecarBridgeHoldings) count(held *sidecarBridgeHoldings, last int64) int64 {
+	harnessesOf := func(harnesses []sidecarBridgeHarness, heldHarnesses []sidecarBridgeHarness) []sidecarBridgeHarness {
+		byKey := map[string]*sidecarBridgeHarness{}
+		for i := range heldHarnesses {
+			byKey[heldHarnesses[i].deviceKey+"/"+heldHarnesses[i].key] = &heldHarnesses[i]
+		}
+		counted := slices.Clone(harnesses)
+		for i := range counted {
+			harness := &counted[i]
+			harness.version = 0
+			if same := byKey[harness.deviceKey+"/"+harness.key]; same != nil {
+				harness.version = same.version
+				if *harness == *same {
+					continue
+				}
+			}
+			last += 1
+			harness.version = last
+		}
+		return counted
+	}
+	self.harnesses, self.attached = harnessesOf(self.harnesses, held.harnesses), harnessesOf(self.attached, held.attached)
+	self.cards = slices.Clone(self.cards)
+	for i := range self.cards {
+		card := &self.cards[i]
+		card.version = 0
+		if same := held.card(card.id); same != nil {
+			card.version = same.version
+			if *card == *same {
+				continue
+			}
+		}
+		last += 1
+		card.version = last
+	}
+	return last
+}
+
+func (self *sidecarBridgeHoldings) equal(other *sidecarBridgeHoldings) bool {
+	return slices.Equal(self.harnesses, other.harnesses) && slices.Equal(self.attached, other.attached) &&
+		slices.Equal(self.goApps, other.goApps) && slices.Equal(self.cards, other.cards)
+}
+
+func (self *sidecarBridgeHoldings) card(id string) *sidecarBridgeCard {
+	for i := range self.cards {
+		if self.cards[i].id == id {
+			return &self.cards[i]
+		}
+	}
+	return nil
+}
+
+// Whether an enclave is on its way to another state.
+func (self *sidecarBridgeHoldings) moves() bool {
+	return slices.ContainsFunc(self.cards, func(card sidecarBridgeCard) bool { return card.moves() })
+}
+
+// The answer with what is on its devices. A device that has something is another
+// value, and the rest are the answer's own. The person's enclaves come after their
+// devices, by name, each once: at its device's row, or as one of its own while the
+// network does not list it. The answer itself where there is nothing.
+func (self *sidecarBridgeAnswer) with(holdings *sidecarBridgeHoldings) *sidecarBridgeAnswer {
+	if len(holdings.harnesses)+len(holdings.attached)+len(holdings.goApps)+len(holdings.cards) == 0 {
+		return self
+	}
+	joined := *self
+	joined.Devices = make([]*sidecarBridgeDevice, 0, len(self.Devices)+len(holdings.cards))
+	joined.placeOf = make(map[string]int, len(self.Devices)+2*len(holdings.cards))
+	held := map[string]*sidecarBridgeDevice{}
+	// a device's own copy, by its sidecar id
+	of := func(sidecarId string) *sidecarBridgeDevice {
+		device := held[sidecarId]
+		if device == nil && sidecarId != "" {
+			if listed := self.device(sidecarId); listed != nil {
+				copied := *listed
+				device = &copied
+				held[sidecarId] = device
+			}
+		}
+		return device
+	}
+	enclaves := make([]*sidecarBridgeDevice, 0, len(holdings.cards))
+	byKey := map[string]*sidecarBridgeDevice{}
+	isEnclave := map[string]bool{}
+	for i := range holdings.cards {
+		card := &holdings.cards[i]
+		device := of(card.sidecarId)
+		if device == nil || device.enclave != nil {
+			device = &sidecarBridgeDevice{Name: card.name, PrivateName: card.privateName, Address: card.address, Whose: sidecarBridgeTagged}
+		} else {
+			isEnclave[card.sidecarId] = true
+		}
+		device.key, device.enclave = sidecarBridgeEnclaveKey(card.id), card
+		byKey[device.key] = device
+		enclaves = append(enclaves, device)
+	}
+	for _, harness := range slices.Concat(holdings.harnesses, holdings.attached) {
+		device := byKey[harness.deviceKey]
+		if device == nil {
+			device = of(harness.deviceKey)
+		}
+		if device != nil {
+			device.harnesses = append(device.harnesses, harness)
+		}
+	}
+	for _, goApp := range holdings.goApps {
+		if device := of(goApp.deviceId); device != nil {
+			device.goApps = append(device.goApps, goApp.name)
+		}
+	}
+	add := func(device *sidecarBridgeDevice) {
+		slices.SortStableFunc(device.harnesses, compareSidecarBridgeHarnesses)
+		joined.placeOf[device.key] = len(joined.Devices)
+		if device.Sidecar != "" {
+			joined.placeOf[device.Sidecar] = len(joined.Devices)
+		}
+		joined.Devices = append(joined.Devices, device)
+	}
+	slices.SortStableFunc(enclaves, func(a *sidecarBridgeDevice, b *sidecarBridgeDevice) int {
+		return cmp.Or(strings.Compare(a.enclave.name, b.enclave.name), strings.Compare(a.key, b.key))
+	})
+	addEnclaves := sync.OnceFunc(func() {
+		for _, device := range enclaves {
+			add(device)
+		}
+	})
+	for _, device := range self.Devices {
+		if isEnclave[device.Sidecar] {
+			continue
+		}
+		if device.Whose != sidecarBridgeThisDevice && device.Whose != sidecarBridgeOwn {
+			addEnclaves()
+		}
+		if copied := held[device.Sidecar]; copied != nil {
+			device = copied
+		}
+		add(device)
+	}
+	addEnclaves()
+	return &joined
+}
+
+// What the row names beside the device's address, and how many more there are: an
+// enclave says that it is one, then the harnesses in their order, then the public
+// names.
+func (self *sidecarBridgeDevice) holds() (*SidecarBridgeHoldList, int) {
+	list, more := &SidecarBridgeHoldList{}, 0
+	add := func(kind string, text string) {
+		if list.Len() < sidecarBridgeHoldCount {
+			list.Add(&SidecarBridgeHold{KindId: kind, Text: text})
+		} else {
+			more += 1
+		}
+	}
+	if self.enclave != nil {
+		add(SidecarBridgeHoldEnclave, "")
+	}
+	// two sessions of one harness are named once
+	harnessNames := map[string]bool{}
+	for i := range self.harnesses {
+		harness := &self.harnesses[i]
+		if harness.held() && (self.enclave == nil || harness.name != "") && !harnessNames[harness.name] {
+			harnessNames[harness.name] = true
+			add(SidecarBridgeHoldHarness, harness.name)
+		}
+	}
+	names := map[string]bool{}
+	for i := range self.shown {
+		if name := sidecarViewLine(self.shown[i].Name); self.shown[i].section == SidecarBridgeSectionPublic && name != "" && !names[name] {
+			names[name] = true
+			add(SidecarBridgeHoldName, name)
+		}
+	}
+	return list, more
+}
+
+// Sets what the row says of what is on the device.
+func (self *sidecarBridgeDevice) addHolds(row *SidecarBridgeDeviceRow) {
+	row.Holds, row.HoldsMoreCount = self.holds()
+	row.GoApps = NewStringList()
+	for _, name := range self.goApps {
+		if row.GoApps.Len() < sidecarBridgeHoldCount {
+			row.GoApps.Add(name)
+		} else {
+			row.GoAppsMoreCount += 1
+		}
+	}
+	if self.enclave != nil {
+		row.EnclaveStateId, row.TierId, row.TierOff = self.enclave.stateId, self.enclave.tierId, self.enclave.tierOff
+	}
 }

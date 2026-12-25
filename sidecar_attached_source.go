@@ -223,6 +223,8 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 			whenBusy:   choice.WhenBusy,
 			busy:       choice.Busy,
 			closed:     choice.Closed,
+
+			updatedMillis: choice.UpdatedMs,
 		}
 		if notice := choice.Disclosure; notice != nil {
 			offer.notice = &sidecarAttachedNotice{

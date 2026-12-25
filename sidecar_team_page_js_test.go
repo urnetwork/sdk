@@ -33,6 +33,8 @@ type testTeamPageServer struct {
 	// the status that the settings are refused with, 0 for none
 	refuses int
 	posted  []string
+	// what the network's mail switch is answered, nil for {}
+	switched func(route string) ([]byte, error)
 	// what a call was answered nothing for
 	unknown []string
 }
@@ -77,7 +79,11 @@ func (self *testTeamPageServer) get(_ context.Context, url string, _ string) ([]
 func (self *testTeamPageServer) post(_ context.Context, url string, _ []byte, _ string) ([]byte, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.posted = append(self.posted, strings.TrimPrefix(url, testTeamPageUrl))
+	route := strings.TrimPrefix(url, testTeamPageUrl)
+	self.posted = append(self.posted, route)
+	if self.switched != nil {
+		return self.switched(route)
+	}
 	return []byte(`{}`), nil
 }
 

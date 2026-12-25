@@ -1535,6 +1535,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH "does_push"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH_AGAIN "does_push_again"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RAISE_BUDGET "does_raise_budget"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_OWNER "does_recover_owner"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_RECOVER_SIGNED "does_recover_signed"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_REPLACE_COMMITS "does_replace_commits"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULE "does_schedule"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULED "does_scheduled"
@@ -2913,6 +2915,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_START_AGAIN "start_again"
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_STEP "step"
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_STOP "stop_managing"
+#define URNET_SIDECAR_MAIL_RECORDS_ACT_TURN_OFF "turn_off"
 #define URNET_SIDECAR_MAIL_RECORDS_ACT_TURN_ON "turn_on"
 #define URNET_SIDECAR_MAIL_RECORD_CHECKING "checking"
 #define URNET_SIDECAR_MAIL_RECORD_DELIVERY "delivery"
@@ -9403,6 +9406,7 @@ void urnet_sidecar_mail_records_view_controller_start_again(uint64_t self, const
 void urnet_sidecar_mail_records_view_controller_stop(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_stop_managing(uint64_t self, const char* domain);
 void urnet_sidecar_mail_records_view_controller_turn_off_here(uint64_t self);
+void urnet_sidecar_mail_records_view_controller_turn_off_mail(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_turn_on_here(uint64_t self);
 void urnet_sidecar_mail_records_view_controller_turn_on_mail(uint64_t self);
 
@@ -16229,6 +16233,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   signatures_needed?: number
  *   invite?: SidecarApprovalInvite | null
  *   refusal_id?: string
+ *   stop_by?: string
+ *   alone?: boolean
  *   claimed_device_name?: string
  *   claimed_member_email?: string
  *   claimed_member_mine?: boolean
@@ -17016,6 +17022,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   receiver: SidecarMailReceiver | null
  *   indexer: string
  *   indexer_ask: string
+ *   turned_off: boolean
+ *   starts_at_millis: number
  *   storage_full: boolean
  *   rules: SidecarMailRules | null
  *   create: SidecarAddressForm | null
@@ -20224,6 +20232,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   can_stop: boolean
  *   approval_id: string
  *   ends_at_millis: number
+ *   starts_at_millis: number
  *   address: string
  *   address_count: number
  *   receiver_name: string
@@ -20289,11 +20298,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   read: SidecarReadState | null
  *   mail_state: string
  *   can_turn_on: boolean
+ *   turned_off: boolean
+ *   can_turn_off: boolean
+ *   own_domains: StringList | null
  *   unfinished: SidecarMailUnfinished | null
  *   here_state: string
  *   can_turn_off_here: boolean
  *   can_turn_on_here: boolean
  *   others: string
+ *   starts_at_millis: number
  *   indexer: string
  *   receiver: SidecarMailReceiver | null
  *   checking: boolean
@@ -24427,6 +24440,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   needed_count: number
  *   ends_millis: number
  *   recovery_wait: boolean
+ *   recovery_owner: boolean
  *   reason_id: string
  *   completes: boolean
  *   needs_owner: boolean

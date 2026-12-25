@@ -298,20 +298,20 @@
   },
   "templates": {
     "unversioned": [
-      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
-      "setZone", "review", "closeFile", "back"
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
     ]
   },
   "templateUpdate": {
     "unversioned": [
-      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
-      "setZone", "review", "closeFile", "back"
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
     ]
   },
   "templateDrafts": {
     "unversioned": [
-      "refresh", "choose", "setRepository", "setEvery", "setTime", "setDay", "setHours",
-      "setZone", "review", "closeFile", "back"
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
     ]
   },
   "skills": {
@@ -666,36 +666,37 @@
   },
   "mailRecords": {
     "unversioned": [
+      "addDelivery",
+      "allowHost",
       "applyFix",
       "checkNow",
+      "closeCopy",
       "closeFix",
+      "closeStep",
+      "copyStep",
       "dismissTask",
       "loadMoreDomains",
       "loadMoreRecords",
+      "manageDomain",
       "openFix",
+      "openStep",
+      "openedProvider",
+      "protectDomain",
       "refresh",
       "replaceKey",
       "searchDomains",
       "searchRecords",
+      "setUpDomain",
       "showDomain",
       "skipKey",
       "startAgain",
+      "stopManaging",
       "turnOffHere",
       "turnOnHere",
       "turnOnMail"
     ],
     "left_out": {
-      "addDelivery": "a custom domain's mail is changed in the app",
-      "allowHost": "a custom domain's mail is changed in the app",
-      "closeCopy": "a custom domain's mail is changed in the app",
-      "closeStep": "a custom domain's mail is changed in the app",
-      "copyStep": "a custom domain's mail is changed in the app",
-      "manageDomain": "a custom domain's mail is changed in the app",
-      "openStep": "a custom domain's mail is changed in the app",
-      "openedProvider": "a custom domain's mail is changed in the app",
-      "protectDomain": "a custom domain's mail is changed in the app",
-      "setUpDomain": "a custom domain's mail is changed in the app",
-      "stopManaging": "a custom domain's mail is changed in the app"
+      "turnOffMail": "the page does it with the person's own sign-in: the account's networkMail"
     },
     "lists": {"domain_list": "domains", "page.record_list": "page.records"}
   },

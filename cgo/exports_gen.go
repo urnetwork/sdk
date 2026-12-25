@@ -53482,6 +53482,16 @@ func urnet_sidecar_mail_records_view_controller_turn_off_here(self C.uint64_t) {
 	self_.TurnOffHere()
 }
 
+//export urnet_sidecar_mail_records_view_controller_turn_off_mail
+func urnet_sidecar_mail_records_view_controller_turn_off_mail(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_turn_off_mail")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_turn_off_mail")
+	if !ok {
+		return
+	}
+	self_.TurnOffMail()
+}
+
 //export urnet_sidecar_mail_records_view_controller_turn_on_here
 func urnet_sidecar_mail_records_view_controller_turn_on_here(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_mail_records_view_controller_turn_on_here")
