@@ -2126,8 +2126,6 @@ public final class RawImpl implements Raw {
   public interface Part7 extends Library {
     Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
     byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
-  }
-  public interface Part7 extends Library {
     byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5);
     Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2);
@@ -2430,8 +2428,6 @@ public final class RawImpl implements Raw {
   public interface Part8 extends Library {
     Pointer urnet_x_sign_in_attempt_encode(long a0);
     Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2);
-  }
-  public interface Part8 extends Library {
     Pointer urnet_x_sign_in_attempt_get_nonce(long a0);
     Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0);
     Pointer urnet_x_sign_in_attempt_get_state(long a0);
@@ -2734,8 +2730,6 @@ public final class RawImpl implements Raw {
   public interface Part9 extends Library {
     Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
     Pointer urnet_parse_hotspot_proxy_devices_link(String a0);
-  }
-  public interface Part9 extends Library {
     Pointer urnet_parse_id(String a0, PointerByReference a1);
     Pointer urnet_parse_play_install_referrer(String a0);
     Pointer urnet_parse_vless_link(String a0);
@@ -4982,8 +4976,8 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sidecar_programs_run(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_programs_run_by(long a0, String a1, String a2, String a3, PointerByReference a4) { return part6.urnet_sidecar_programs_run_by(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_programs_schedule(long a0, String a1, PointerByReference a2) { return part6.urnet_sidecar_programs_schedule(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part6.urnet_sidecar_programs_set_instructions(a0, a1, a2, a3, a4, a5, a6); }
-  public byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part6.urnet_sidecar_programs_set_pick(a0, a1, a2, a3, a4, a5, a6); }
+  public Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part7.urnet_sidecar_programs_set_instructions(a0, a1, a2, a3, a4, a5, a6); }
+  public byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part7.urnet_sidecar_programs_set_pick(a0, a1, a2, a3, a4, a5, a6); }
   public byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5) { return part7.urnet_sidecar_programs_set_single_attempt(a0, a1, a2, a3, a4, a5); }
   public Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_programs_share(a0, a1, a2); }
   public Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_programs_show(a0, a1, a2); }
@@ -5282,8 +5276,8 @@ public final class RawImpl implements Raw {
   public void urnet_wallet_view_controller_stop(long a0) { part7.urnet_wallet_view_controller_stop(a0); }
   public void urnet_wallet_view_controller_validate_address(long a0, String a1, String a2, Raw.urnet_validate_address_cb a3, Pointer a4) { part7.urnet_wallet_view_controller_validate_address(a0, a1, a2, a3, a4); }
   public byte urnet_websocket_device_rpc_listener_close(long a0, PointerByReference a1) { return part7.urnet_websocket_device_rpc_listener_close(a0, a1); }
-  public Pointer urnet_x_sign_in_attempt_encode(long a0) { return part7.urnet_x_sign_in_attempt_encode(a0); }
-  public Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2) { return part7.urnet_x_sign_in_attempt_finish(a0, a1, a2); }
+  public Pointer urnet_x_sign_in_attempt_encode(long a0) { return part8.urnet_x_sign_in_attempt_encode(a0); }
+  public Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2) { return part8.urnet_x_sign_in_attempt_finish(a0, a1, a2); }
   public Pointer urnet_x_sign_in_attempt_get_nonce(long a0) { return part8.urnet_x_sign_in_attempt_get_nonce(a0); }
   public Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0) { return part8.urnet_x_sign_in_attempt_get_return_scheme(a0); }
   public Pointer urnet_x_sign_in_attempt_get_state(long a0) { return part8.urnet_x_sign_in_attempt_get_state(a0); }
@@ -5582,8 +5576,8 @@ public final class RawImpl implements Raw {
   public Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1) { return part8.urnet_parse_bittensor_challenge_message(a0, a1); }
   public Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2) { return part8.urnet_parse_bittensor_wallet_return(a0, a1, a2); }
   public Pointer urnet_parse_checkout_redirect(String a0, PointerByReference a1) { return part8.urnet_parse_checkout_redirect(a0, a1); }
-  public Pointer urnet_parse_client_events_json(String a0, PointerByReference a1) { return part8.urnet_parse_client_events_json(a0, a1); }
-  public Pointer urnet_parse_hotspot_proxy_devices_link(String a0) { return part8.urnet_parse_hotspot_proxy_devices_link(a0); }
+  public Pointer urnet_parse_client_events_json(String a0, PointerByReference a1) { return part9.urnet_parse_client_events_json(a0, a1); }
+  public Pointer urnet_parse_hotspot_proxy_devices_link(String a0) { return part9.urnet_parse_hotspot_proxy_devices_link(a0); }
   public Pointer urnet_parse_id(String a0, PointerByReference a1) { return part9.urnet_parse_id(a0, a1); }
   public Pointer urnet_parse_play_install_referrer(String a0) { return part9.urnet_parse_play_install_referrer(a0); }
   public Pointer urnet_parse_vless_link(String a0) { return part9.urnet_parse_vless_link(a0); }

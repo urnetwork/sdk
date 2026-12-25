@@ -6747,6 +6747,7 @@ struct SidecarStorageStatus {
 	std::optional<int32_t> import_unkept_count;
 	std::optional<std::string> not_open;
 	std::optional<bool> holder_reachable;
+	std::optional<bool> holder_unasked;
 	std::optional<bool> migration_pending;
 	std::optional<int64_t> migration_byte_count;
 	std::optional<int32_t> migration_count;
@@ -30035,6 +30036,9 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.holder_reachable) {
 		j["holder_reachable"] = *v.holder_reachable;
 	}
+	if (v.holder_unasked) {
+		j["holder_unasked"] = *v.holder_unasked;
+	}
 	if (v.migration_pending) {
 		j["migration_pending"] = *v.migration_pending;
 	}
@@ -30256,6 +30260,11 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.holder_reachable = std::move(tmp);
+	}
+	if (auto it = j.find("holder_unasked"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.holder_unasked = std::move(tmp);
 	}
 	if (auto it = j.find("migration_pending"); it != j.end() && !it->is_null()) {
 		bool tmp{};
