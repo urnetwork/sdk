@@ -215,6 +215,38 @@ func TestSidecarAppHostSignsOutInThePersonsOwnPlace(t *testing.T) {
 	})
 }
 
+// An enrollment that was cut off names nobody until it is done. Where none is under way nobody can be asked, and the page
+// hears so; where one is, the sign-out waits for it.
+func TestSidecarAppHostAnswersASignOutOfACutOffEnrollment(t *testing.T) {
+	cutOff := sidecarAppCore{stateId: "unenrolled", enrolled: true}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		results := host.signsOut(true, false)
+		role := host.openedWith(cutOff)
+		connect.AssertEqual(t, (<-results).Code, SidecarSignOutNotOpen)
+		host.requireSignOutOnFile()
+		// the refusal changed nothing: it is set up to its end now
+		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
+		connect.AssertEqual(t, host.GetSnapshot().SignedOut, false)
+	})
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetForeground(true)
+		role := host.openedWith(cutOff)
+		source := &sidecarAppSignOutSource{host: host.SidecarAppHost}
+		if owner, err := source.opened(); owner != nil || err != nil {
+			t.Fatalf("while it is set up: %v, %v", owner, err)
+		}
+		results := host.signsOut(true, false)
+		host.platform.settledSet(func() {})
+		connect.AssertEqual(t, len(results), 0)
+		role.enrolls[0](&SidecarResult{Code: "refused", Message: "synthetic"}, nil)
+		connect.AssertEqual(t, (<-results).Code, SidecarSignOutNotOpen)
+		if owner, err := source.opened(); owner != nil || !errors.Is(err, errSidecarSignOutNotOpen) {
+			t.Fatalf("after its refusal: %v, %v", owner, err)
+		}
+	})
+}
+
 // A keychain that stays locked refuses it, and doesn't let the page wait for good.
 func TestSidecarAppHostSignsOutOnlyUnlocked(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
