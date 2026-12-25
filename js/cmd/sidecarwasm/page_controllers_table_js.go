@@ -95,6 +95,8 @@ func (self pageControllerListener) ModelProvidersViewChanged() { self() }
 
 func (self pageControllerListener) ModelSettingsViewChanged() { self() }
 
+func (self pageControllerListener) ModelTiersViewChanged() { self() }
+
 func (self pageControllerListener) ModelTuningChanged() { self() }
 
 func (self pageControllerListener) NewCategoryChanged() { self() }
@@ -2598,6 +2600,48 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetResidencyRule(args.text("rule"))
 					case "setTeeOnly":
 						controller.SetTeeOnly(args.bool("tee_only"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"modelTiers": {
+		params: pageControllerParams{{"locale", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"accept":       {{"text_version", pageControllerArgInteger}},
+			"clearError":   nil,
+			"closeCompany": nil,
+			"openCompany":  {{"key", pageControllerArgText}},
+			"refresh":      nil,
+			"setTier":      {{"tier_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenModelTiersViewController(nil, args.text("locale"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("text_version"))
+					case "clearError":
+						controller.ClearError()
+					case "closeCompany":
+						controller.CloseCompany()
+					case "openCompany":
+						controller.OpenCompany(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setTier":
+						controller.SetTier(args.text("tier_id"), args.bool("on"))
 					}
 					return nil, nil
 				},

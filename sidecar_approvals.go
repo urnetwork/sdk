@@ -1024,14 +1024,6 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 	return item
 }
 
-// The bound id of a core id, nil for the zero id.
-func sidecarIdOfValue(id sidecar.Id) *Id {
-	if id == (sidecar.Id{}) {
-		return nil
-	}
-	return newId([16]byte(id))
-}
-
 // A cleanup list as an item carries it.
 func sidecarCleanupListOf(list *sidecar.SidecarCleanupList) *SidecarCleanupList {
 	bound := &SidecarCleanupList{
