@@ -69,6 +69,8 @@ const (
 	sidecarBridgeBadgeHidden    = "hidden"
 	sidecarBridgeKindTls        = "tls"
 	sidecarBridgeThisDevice     = "this_device"
+	sidecarBridgeOwn            = "own"
+	sidecarBridgeTagged         = "tagged"
 	sidecarBridgeListVersion    = 1
 )
 
@@ -156,6 +158,14 @@ type sidecarBridgeDevice struct {
 	// what is shown of the entries, subnets and local devices, in the order
 	// shown
 	shown []sidecarBridgeEntry
+
+	// names it in the app: Sidecar, or for an enclave of this person's its own key.
+	// One the network does not list yet has no Sidecar
+	key string
+	// what is on it, by with
+	harnesses []sidecarBridgeHarness
+	goApps    []string
+	enclave   *sidecarBridgeCard
 }
 
 func (self *sidecarBridgeDevice) withheld() string {
@@ -213,7 +223,7 @@ type sidecarBridgeAnswer struct {
 	Devices           []*sidecarBridgeDevice `json:"devices"`
 	SubnetsIncomplete bool                   `json:"subnets_incomplete"`
 
-	// each device's place in the answer's order, by its id
+	// each device's place in the answer's order, by its id and by its key
 	placeOf map[string]int
 	// of what is shown, by section and for SidecarBridgeFilterBlocked
 	counts map[string]int
@@ -241,6 +251,7 @@ func sidecarBridgeAnswerOf(listJson []byte, held *sidecarBridgeAnswer) (*sidecar
 			return nil, fmt.Errorf("bridge: a device listed twice")
 		}
 		answer.placeOf[device.Sidecar] = i
+		device.key = device.Sidecar
 		device.show()
 		answer.total += len(device.shown)
 		for j := range device.shown {
@@ -303,7 +314,7 @@ func sidecarBridgeCompare(a *sidecarBridgeEntry, aPlace int, b *sidecarBridgeEnt
 	)
 }
 
-// The device of id, nil for none.
+// The device of an id or a key, nil for none.
 func (self *sidecarBridgeAnswer) device(id string) *sidecarBridgeDevice {
 	if place, ok := self.placeOf[id]; ok {
 		return self.Devices[place]
@@ -325,7 +336,7 @@ func (self *sidecarBridgeAnswer) entry(deviceId string, key string) (*sidecarBri
 
 // What the page by endpoint, or a device's, shows of an answer.
 type sidecarBridgeScope struct {
-	// "" for every device's
+	// a device's key, "" for every device's
 	deviceId string
 	// a section, SidecarBridgeFilterBlocked, or "" for all
 	filter string
@@ -374,7 +385,7 @@ func (self *sidecarBridgeAnswer) matches(scope sidecarBridgeScope) *sidecarBridg
 	// each device's are in order, so a section at a time is in order too
 	for _, section := range sidecarBridgeSections {
 		for i, device := range self.Devices {
-			if scope.deviceId != "" && scope.deviceId != device.Sidecar {
+			if scope.deviceId != "" && scope.deviceId != device.key {
 				continue
 			}
 			for j := range device.shown {
@@ -395,7 +406,7 @@ func (self *sidecarBridgeMatches) at(i int) (*sidecarBridgeDevice, *sidecarBridg
 // A device as its row says it.
 func (self *sidecarBridgeDevice) row() *SidecarBridgeDeviceRow {
 	row := &SidecarBridgeDeviceRow{
-		Key:            self.Sidecar,
+		Key:            self.key,
 		Name:           sidecarViewLine(self.Name),
 		PrivateName:    sidecarViewLine(self.PrivateName),
 		Address:        sidecarViewLine(self.Address),
@@ -406,9 +417,8 @@ func (self *sidecarBridgeDevice) row() *SidecarBridgeDeviceRow {
 		SubnetCount:    int64(len(self.Subnets)),
 		LanDeviceCount: int64(len(self.LanDevices)),
 		OffersNothing:  self.offersNothing(),
-		Holds:          &SidecarBridgeHoldList{},
-		GoApps:         NewStringList(),
 	}
+	self.addHolds(row)
 	row.StatusId, row.WaitingId = self.status()
 	if self.closed() {
 		row.SubnetCount, row.LanDeviceCount = 0, 0

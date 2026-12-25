@@ -646,6 +646,29 @@ func TestSidecarTuningFailures(t *testing.T) {
 	})
 }
 
+// An act that was not done ends and says so in one step, so that no app sees it end as
+// one that was.
+func TestSidecarTuningEndsAFailedActInOneStep(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		page := newSidecarTestTuningPage(t, ownerCtx, newSidecarTestTuning())
+		page.Start()
+		page.settle()
+		stateCount := int64(0)
+		page.do(func() {
+			page.begin(SidecarTuningActStop)
+			// the read that follows an act is out already
+			page.modelReader.ask(false)
+			before := page.GetSnapshot().Version
+			page.failed(SidecarTuningActStop, errSidecarRemoteOffline)
+			stateCount = page.GetSnapshot().Version - before
+		})
+		page.checkFailed(SidecarTuningActStop, SidecarTuningOffline)
+		if stateCount != 1 {
+			t.Fatalf("it ends in %d states", stateCount)
+		}
+	})
+}
+
 // A page that is hidden follows nothing, and has the tunings again when it is
 // back.
 func TestSidecarTuningStopsFollowing(t *testing.T) {

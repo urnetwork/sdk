@@ -109,6 +109,9 @@ func (self *sidecarMailReceivingPageSource) read(ctx context.Context) (reading *
 		if !receiver.ApprovalEndTime.IsZero() {
 			reading.endsAtMillis = receiver.ApprovalEndTime.UnixMilli()
 		}
+		if !receiver.ServeTime.IsZero() {
+			reading.startsAtMillis = receiver.ServeTime.UnixMilli()
+		}
 		if core, _ := self.owner.viewBackends(); core != nil {
 			if identity := core.Identity(); identity != nil {
 				reading.deviceId = fmt.Sprintf("%x", identity.SidecarId.Bytes())
