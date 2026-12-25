@@ -21,6 +21,7 @@ package sdk
 //     people look for it.
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -556,6 +557,110 @@ type sidecarTeamRulesSave struct {
 	// the exact text that the policy has then of each rule that they add or change, by
 	// the edit's serial
 	texts map[int64]string
+	// the policy that it was worked out from
+	before *sidecarTeamAccess
+}
+
+// How often each rule is among rules, by sidecarTeamRuleTextKey.
+func sidecarTeamRuleCounts(rules []*sidecarTeamAccessRule) map[string]int {
+	counts := make(map[string]int, len(rules))
+	for _, rule := range rules {
+		counts[sidecarTeamRuleTextKey(rule.kind, rule.text)] += 1
+	}
+	return counts
+}
+
+// The edits that access has and the policy before didn't. A save is one step, so it is all
+// of them once it is each that can be told from a policy: where a rule stands, and what
+// repairs another edit, can't.
+func (self *sidecarTeamRulesSave) madeIn(access *sidecarTeamAccess) []*sidecarTeamRulesEdit {
+	if self.before == nil || access.stateNumber <= self.before.stateNumber {
+		// another page can hold an older policy than the one before the save
+		return nil
+	}
+	before, now := sidecarTeamRuleCounts(self.before.rules), sidecarTeamRuleCounts(access.rules)
+	came := func(edit *sidecarTeamRulesEdit) bool {
+		text := self.texts[edit.serial]
+		key := sidecarTeamRuleTextKey(edit.kind, text)
+		return text != "" && before[key] < now[key]
+	}
+	went := func(edit *sidecarTeamRulesEdit) bool {
+		key := sidecarTeamRuleTextKey(edit.kind, edit.at.text)
+		return now[key] < before[key]
+	}
+	soughtCount, made := 0, []*sidecarTeamRulesEdit{}
+	for _, edit := range self.edits {
+		is := false
+		switch edit.act {
+		case sidecarTeamRulesEditAdd:
+			is = came(edit)
+		case sidecarTeamRulesEditSet:
+			is = came(edit) && went(edit)
+		case sidecarTeamRulesEditRemove:
+			is = went(edit)
+		default:
+			if has, told := self.before.has(edit); has || !told {
+				continue
+			}
+			is, _ = access.has(edit)
+		}
+		if soughtCount += 1; is {
+			made = append(made, edit)
+		}
+	}
+	if len(made) == soughtCount && soughtCount != 0 {
+		return self.edits
+	}
+	return made
+}
+
+// Whether the policy has what edit does to a role or to a group's person. told is false
+// for an edit of something else.
+func (self *sidecarTeamAccess) has(edit *sidecarTeamRulesEdit) (has bool, told bool) {
+	switch edit.act {
+	case sidecarTeamRulesEditRoleAdd:
+		return self.ownRole(edit.role.id) != nil, true
+	case sidecarTeamRulesEditRoleSet:
+		role, wanted := self.ownRole(edit.role.id), *edit.role
+		wanted.name = strings.Trim(wanted.name, " ")
+		return role != nil && *role.fields() == wanted, true
+	case sidecarTeamRulesEditRoleRemove:
+		return self.ownRole(edit.role.id) == nil, true
+	case sidecarTeamRulesEditPersonAdd:
+		return self.inGroup(edit.group, edit.email), true
+	case sidecarTeamRulesEditPersonRemove:
+		return !self.inGroup(edit.group, edit.email), true
+	}
+	return false, false
+}
+
+// The Team's own role with id, nil for none.
+func (self *sidecarTeamAccess) ownRole(id string) *sidecarTeamOwnRole {
+	for _, role := range self.ownRoles {
+		if role.builtIn == "" && role.id == id {
+			return role
+		}
+	}
+	return nil
+}
+
+// Whether the group with key, or the one of the own role with it, has the address.
+func (self *sidecarTeamAccess) inGroup(key string, email string) bool {
+	if id, own := strings.CutPrefix(key, sidecarTeamOwnRoleKey("")); own {
+		role := self.ownRole(id)
+		if role == nil {
+			return false
+		}
+		key = role.group
+	}
+	for _, group := range self.roles {
+		if group.key == key {
+			return slices.ContainsFunc(group.people, func(person *sidecarTeamAccessPerson) bool {
+				return strings.EqualFold(cmp.Or(person.email, self.emails[person.memberId]), email)
+			})
+		}
+	}
+	return false
 }
 
 // The draft without what save put into the policy. What another page changed meanwhile
@@ -644,7 +749,10 @@ type sidecarTeamRulesDrafts struct {
 	stateLock sync.Mutex
 	drafts    map[string]*sidecarTeamRulesDraft
 	// what saves added, by the edit's serial: a page can have such a rule open still
-	added     map[int64]*sidecarTeamRulesAdded
+	added map[int64]*sidecarTeamRulesAdded
+	// the saves that the policy may have by now, by member: those on their way, and those
+	// that ended without an answer
+	open      map[string][]*sidecarTeamRulesSave
 	listeners *connect.CallbackList[func()]
 }
 
@@ -685,18 +793,93 @@ func (self *sidecarTeamRulesDrafts) change(change func(drafts map[string]*sideca
 		}
 		change(self.drafts)
 	}()
+	self.tell()
+}
+
+func (self *sidecarTeamRulesDrafts) tell() {
 	for _, changed := range self.callbacks().Get() {
 		changed()
 	}
 }
 
+// A save of the draft under key begins.
+func (self *sidecarTeamRulesDrafts) saves(key string, save *sidecarTeamRulesSave) {
+	if key == "" || len(save.edits) == 0 {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.open == nil {
+		self.open = map[string][]*sidecarTeamRulesSave{}
+	}
+	self.open[key] = append(self.open[key], save)
+}
+
+// A save was refused, so the policy has nothing by it.
+func (self *sidecarTeamRulesDrafts) refused(key string, save *sidecarTeamRulesSave) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	left := slices.DeleteFunc(self.open[key], func(open *sidecarTeamRulesSave) bool { return open == save })
+	if len(left) == 0 {
+		delete(self.open, key)
+	} else {
+		self.open[key] = left
+	}
+}
+
+// Whether only the policy can say what is in it of the draft under key.
+func (self *sidecarTeamRulesDrafts) isOpen(key string) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return len(self.open[key]) != 0
+}
+
+// Takes what access has of the saves that are open out of the draft under key, and
+// answers whether it has any.
+func (self *sidecarTeamRulesDrafts) settle(key string, access *sidecarTeamAccess) bool {
+	settled := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		settled, left := false, []*sidecarTeamRulesSave{}
+		for _, save := range self.open[key] {
+			made := save.madeIn(access)
+			if len(made) == 0 {
+				left = append(left, save)
+				continue
+			}
+			settled = true
+			self.takeOutWithLock(key, &sidecarTeamRulesSave{edits: made, texts: save.texts})
+			if len(made) < len(save.edits) {
+				// somebody else can have made these
+				rest := *save
+				rest.edits = slices.DeleteFunc(slices.Clone(save.edits), func(edit *sidecarTeamRulesEdit) bool { return slices.Contains(made, edit) })
+				left = append(left, &rest)
+			}
+		}
+		if len(left) == 0 {
+			delete(self.open, key)
+		} else {
+			self.open[key] = left
+		}
+		return settled
+	}()
+	if settled {
+		self.tell()
+	}
+	return settled
+}
+
 // Takes what save put into the policy out of the draft under key. What the person
-// changed on another page meanwhile stays.
+// changed on another page meanwhile stays. The saves before it are settled: it was
+// planned over a policy that had nothing of them, and one that comes after it is refused.
 func (self *sidecarTeamRulesDrafts) saved(key string, save *sidecarTeamRulesSave) {
 	if len(save.edits) == 0 {
 		return
 	}
-	self.change(func(drafts map[string]*sidecarTeamRulesDraft) { self.takeOutWithLock(key, save) })
+	self.change(func(drafts map[string]*sidecarTeamRulesDraft) {
+		delete(self.open, key)
+		self.takeOutWithLock(key, save)
+	})
 }
 
 func (self *sidecarTeamRulesDrafts) takeOutWithLock(key string, save *sidecarTeamRulesSave) {
