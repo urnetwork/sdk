@@ -480,10 +480,10 @@ func TestSidecarTeamMemberInviteClassifiesCurrentVerdicts(t *testing.T) {
 		replace bool
 	}{
 		{label: "role", status: http.StatusForbidden, code: sidecarTeamCodeRole},
-		{label: "gateway", status: http.StatusBadGateway, code: sidecarTeamCodeAmbiguousInvite},
-		{label: "missing bearer", code: sidecarTeamCodeAmbiguousInvite},
-		{label: "escaped reflection", code: sidecarTeamCodeAmbiguousInvite},
-		{label: "incomplete", status: http.StatusUnauthorized, code: sidecarTeamCodeAmbiguousInvite},
+		{label: "gateway", status: http.StatusBadGateway, code: sidecarTeamCodeAmbiguous},
+		{label: "missing bearer", code: sidecarTeamCodeAmbiguous},
+		{label: "escaped reflection", code: sidecarTeamCodeAmbiguous},
+		{label: "incomplete", status: http.StatusUnauthorized, code: sidecarTeamCodeAmbiguous},
 		{label: "current rejection", status: http.StatusUnauthorized, code: sidecarTeamCodeSignedOut, ends: true},
 		{label: "rejection callback republishes POST", status: http.StatusUnauthorized, code: sidecarTeamCodeSessionChanged, ends: true, replace: true},
 	} {

@@ -1012,6 +1012,96 @@ func TestSidecarTeamStateHoldsNoCredentialAnActionAnswered(t *testing.T) {
 	}
 }
 
+// An Owner reads what an IdP's removal would do, names among it, before removing it, and the plan changes nothing. The
+// removal answers the same, and the state holds neither the IdP nor its SCIM bearer any more. The server's refusal comes
+// in its own words, and a removal whose answer is lost says that the IdP may be gone, never that it stayed.
+func TestSidecarTeamPlansAndRemovesAnIdp(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("POST /network/idp", 0, `{"idp_id":"`+teamTestIdpId+`"}`)
+	server.set("POST /network/scim-token", 0, `{"scim_bearer":"ur-scim-removebearer","scim_url":"https://api.example/scim/v2/remove/","scim_on":true}`)
+	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	connect.AssertEqual(t, teamTestAnswerOf(t)(team.AddIdp(`{"issuer":"https://idp.example","client_id":"team-test","client_auth":"private_key_jwt"}`))["ok"], true)
+	connect.AssertEqual(t, teamTestAnswerOf(t)(team.SetScimToken(`{}`))["ok"], true)
+
+	const route = "POST /network/idp-remove"
+	request := `{"idp_id":"` + teamTestIdpId + `"}`
+	served := func(removed bool) string {
+		return fmt.Sprintf(`{"removed":%t,"providers":[],"sso_required":false,"scim_removed":true,"freed_member_count":2,"lapsed_member_count":1,"more_members":true,"members":[`+
+			`{"member_id":"`+teamTestOtherMemberId+`","email":"priya@team-test.example","role":"member","access":"open","reauth_deadline":"2026-12-07T12:00:00Z"},`+
+			`{"member_id":"`+teamTestMemberId+`","role":"admin","access":"over","reauth_deadline":"2026-11-07T12:00:00Z"}]}`, removed)
+	}
+	bodies := func() (bodies []string) {
+		for _, seen := range server.take() {
+			if seen.method+" "+seen.path == route {
+				bodies = append(bodies, seen.body)
+			}
+		}
+		return
+	}
+	check := func(answerJson string, err error, removed bool) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer := &sidecarTeamIdpRemoveAnswer{}
+		if err := json.Unmarshal([]byte(answerJson), answer); err != nil {
+			t.Fatal(err)
+		}
+		if !answer.Ok || answer.Removed != removed || !answer.ScimRemoved || answer.OpenCount != 2 || answer.BoundedCount != 0 || answer.OverCount != 1 || !answer.MoreMembers ||
+			answer.Providers == nil || len(answer.Members) != 2 {
+			t.Fatalf("answered %s", answerJson)
+		}
+		open, over := answer.Members[0], answer.Members[1]
+		if open.MemberId.String() != teamTestOtherMemberId || open.Email != "priya@team-test.example" || open.Role != "member" || open.Access != "open" ||
+			open.ReauthDeadlineMillis != time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC).UnixMilli() || over.Access != "over" || over.Email != "" {
+			t.Fatalf("the members: %s", answerJson)
+		}
+	}
+	server.take()
+
+	server.set(route, 0, served(false))
+	planJson, err := team.PlanRemoveIdp(request)
+	check(planJson, err, false)
+	connect.AssertEqual(t, bodies(), []string{`{"idp_id":"` + teamTestIdpId + `","plan":true}`})
+	if state := teamTestRead(t, team); state.Idp == nil || state.Scim == nil || !state.Scim.On {
+		t.Fatalf("the plan changed the state: %+v %+v", state.Idp, state.Scim)
+	}
+
+	for _, lost := range []teamTestAnswer{{status: http.StatusBadGateway, body: "bad gateway"}, {body: `{"removed":`}, {body: served(false)}} {
+		server.set(route, lost.status, lost.body)
+		answer := teamTestAnswerOf(t)(team.RemoveIdp(request))
+		if answer["ok"] != false || answer["code"] != sidecarTeamCodeAmbiguous || !strings.Contains(answer["message"].(string), "may be removed already") {
+			t.Errorf("a lost answer %+v answered %+v", lost, answer)
+		}
+	}
+	server.set(route, http.StatusForbidden, "Only the team's Owners may remove its IdPs.")
+	if answer := teamTestAnswerOf(t)(team.RemoveIdp(request)); answer["code"] != sidecarTeamCodeRole {
+		t.Errorf("an Admin's removal answered %+v", answer)
+	}
+	server.set(route, 0, `{"removed":false,"providers":[{"idp_id":"`+teamTestIdpId+`","issuer":"https://idp.example","client_id":"team-test","client_auth":"private_key_jwt"}],`+
+		`"sso_required":true,"error":{"message":"Stop requiring it before you remove it."}}`)
+	for _, run := range []func(string) (string, error){team.PlanRemoveIdp, team.RemoveIdp} {
+		answer := teamTestAnswerOf(t)(run(request))
+		if providers, _ := answer["providers"].([]any); answer["ok"] != false || answer["code"] != sidecarTeamCodeRefused || answer["sso_required"] != true || len(providers) != 1 ||
+			answer["message"] != "Stop requiring it before you remove it." {
+			t.Errorf("a refused removal answered %+v", answer)
+		}
+	}
+	if state := teamTestRead(t, team); state.Idp == nil {
+		t.Fatal("a refused removal took the IdP out of the state")
+	}
+
+	bodies()
+	server.set(route, 0, served(true))
+	removedJson, err := team.RemoveIdp(request)
+	check(removedJson, err, true)
+	connect.AssertEqual(t, bodies(), []string{request})
+	if state := teamTestRead(t, team); state.Idp != nil || state.Scim == nil || state.Scim.On || state.Scim.Url != "" {
+		t.Fatalf("the state after the removal: %+v %+v", state.Idp, state.Scim)
+	}
+}
+
 // CreateTeam upgrades this Sidecar's own network into a team in place (owner decision 854): the Api keeps the sign-in
 // the server re-minted as the Owner's membership in place of the one the call carried, in its LocalState too, so the
 // state reads the team at once with no switch, and the answer never carries the token; a re-minted token naming
@@ -1128,6 +1218,8 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 		{sidecarTeamCodeRequest, func() (string, error) { return team.CreateOauthClient(`{"scopes":[]}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.RevokeOauthClient(`{}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.AddIdp(`{"issuer":"https://idp.example"}`) }},
+		{sidecarTeamCodeRequest, func() (string, error) { return team.PlanRemoveIdp(`{}`) }},
+		{sidecarTeamCodeRequest, func() (string, error) { return team.RemoveIdp(`{}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.SetSsoRequired(`{}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.AddDomain(`{"domain":" "}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.AddAuditWebhook(`{}`) }},

@@ -42607,11 +42607,13 @@ public:
 	std::string ownRoles() const;
 	std::string planChangeRole(const std::string& request_json) const;
 	std::string planOwnRole(const std::string& request_json) const;
+	std::string planRemoveIdp(const std::string& request_json) const;
 	std::string planRemoveMember(const std::string& request_json) const;
 	std::string quoteSeats(const std::string& request_json) const;
 	void refresh() const;
 	std::string removeAuditWebhook(const std::string& request_json) const;
 	std::string removeDomain(const std::string& request_json) const;
+	std::string removeIdp(const std::string& request_json) const;
 	std::string removeMember(const std::string& request_json) const;
 	std::string removeSeats(const std::string& request_json) const;
 	std::string revokeAuthKey(const std::string& request_json) const;
@@ -68020,6 +68022,14 @@ inline std::string SidecarTeam::planOwnRole(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::planRemoveIdp(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_plan_remove_idp(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::planRemoveMember(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_plan_remove_member(handle(), request_json.c_str(), &err_c);
@@ -68050,6 +68060,14 @@ inline std::string SidecarTeam::removeAuditWebhook(const std::string& request_js
 inline std::string SidecarTeam::removeDomain(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_remove_domain(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::removeIdp(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_remove_idp(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
