@@ -88,3 +88,54 @@ func TestDeferredComponentsOutliveAPanicInAttachingOne(t *testing.T) {
 		t.Errorf("after the next pass %v wait", waiting)
 	}
 }
+
+// A component that panics as the core attaches it, and again as it is closed for that.
+type testClosePanickingSidecarComponent struct {
+	testPanickingSidecarComponent
+}
+
+func (self *testClosePanickingSidecarComponent) Close() {
+	panic(errors.New("a second synthetic panic"))
+}
+
+// A component whose close panics after its attachment did is refused like any other: the pass goes on to the ones after
+// it, and the next pass builds it.
+func TestDeferredComponentsOutliveAPanicInClosingOne(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	settings := DefaultSidecarSettings()
+	settings.HostClass = SidecarHostClassAndroid
+	settings.Components.Add(SidecarComponentMail)
+	settings.Components.Add(SidecarComponentEvs)
+	var canBuild, panicked atomic.Bool
+	local := world.openWith(t, settings, &sidecarLocalOptions{componentFactories: map[string]sidecarComponentFactory{
+		SidecarComponentMail: func(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
+			if !canBuild.Load() {
+				return nil, errSidecarComponentNotEnrolled
+			}
+			if panicked.CompareAndSwap(false, true) {
+				return &testClosePanickingSidecarComponent{}, nil
+			}
+			return &testSidecarComponent{name: SidecarComponentMail, closed: make(chan struct{})}, nil
+		},
+		SidecarComponentEvs: func(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
+			if !canBuild.Load() {
+				return nil, errSidecarComponentNotEnrolled
+			}
+			return &testSidecarComponent{name: SidecarComponentEvs, closed: make(chan struct{})}, nil
+		},
+	}})
+	canBuild.Store(true)
+	pass := func() (waiting []string, err error) {
+		err = traceWithError(func() error {
+			waiting = local.addDeferredComponents(local.Core())
+			return nil
+		})
+		return waiting, err
+	}
+	if waiting, err := pass(); err != nil || !slices.Equal(waiting, []string{SidecarComponentMail}) || local.component(SidecarComponentEvs) == nil {
+		t.Errorf("after the panics %v wait, the pass ended with %v, and the component after stands: %t", waiting, err, local.component(SidecarComponentEvs) != nil)
+	}
+	if waiting, err := pass(); err != nil || len(waiting) != 0 || local.component(SidecarComponentMail) == nil {
+		t.Errorf("after the next pass %v wait, and it ended with %v", waiting, err)
+	}
+}

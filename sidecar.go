@@ -531,7 +531,8 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 		_, err := local.AddComponent(component)
 		return err
 	}); err != nil {
-		component.Close()
+		// one that panics here too is refused all the same, or the names after it would wait for nothing
+		connect.HandleError(component.Close)
 		return err
 	}
 	self.stateLock.Lock()
