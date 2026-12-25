@@ -99,7 +99,7 @@ func (self *sidecarTeamRemoteCore) planPolicy(ctx context.Context, request *side
 // See sidecarTeamPolicyCore: a Confirm method, sent confirmed.
 func (self *sidecarTeamRemoteCore) savePolicy(ctx context.Context, request *sidecar.AclPolicyRequest) (*sidecar.AclPolicySaveAnswer, error) {
 	reply := &sidecar.AclPolicySaveAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAclPush, self.policyRequestOf(request), true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAclPush, self.policyRequestOf(request), reply); err != nil {
 		return nil, err
 	}
 	return reply, nil

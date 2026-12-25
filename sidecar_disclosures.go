@@ -613,7 +613,7 @@ func ackSidecarNetworkDisclosure(args *sidecarComputeArgs, memory *sidecarDisclo
 		params := &sidecarControlDisclosureNetworkActParams{
 			Network: sidecarSupportNetwork(args.remote), Id: id, Version: shown.version, Locale: shown.locale, Revision: shown.revision,
 		}
-		if err := args.remote.call(ctx, sidecarControlMethodDisclosureAckNetwork, params, true, reply); err != nil {
+		if err := sidecarConfigSaveApart(ctx, args.remote, sidecarControlMethodDisclosureAckNetwork, params, reply); err != nil {
 			return err
 		}
 		if err := sidecarDisclosureRefusal(reply); err != nil {
@@ -637,7 +637,7 @@ func removeSidecarNetworkDisclosure(args *sidecarComputeArgs, memory *sidecarDis
 	case args.remote != nil:
 		reply := &sidecarControlDisclosureActReply{}
 		params := &sidecarControlDisclosureRemoveParams{Network: sidecarSupportNetwork(args.remote), Id: id}
-		if err := args.remote.call(ctx, sidecarControlMethodDisclosureRemoveNetwork, params, true, reply); err != nil {
+		if err := sidecarConfigSaveApart(ctx, args.remote, sidecarControlMethodDisclosureRemoveNetwork, params, reply); err != nil {
 			return err
 		}
 		if err := sidecarDisclosureRefusal(reply); err != nil {

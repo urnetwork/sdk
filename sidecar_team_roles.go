@@ -67,6 +67,8 @@ type sidecarTeamRoleRequest struct {
 	Role     string `json:"role"`
 	// ChangeRole's: the person read that the admin inbox may lose its keys.
 	LoseInboxes bool `json:"lose_inboxes,omitempty"`
+	// The daemon's params' alone: followedNetwork's, whatever the app's own JSON said.
+	Network string `json:"network,omitempty"`
 }
 
 // A role change's plan.
@@ -121,6 +123,8 @@ type sidecarTeamProposals struct {
 type sidecarTeamCosignRequest struct {
 	ProposalId string `json:"proposal_id"`
 	Effect     string `json:"effect"`
+	// The daemon's params' alone, as sidecarTeamRoleRequest's.
+	Network string `json:"network,omitempty"`
 }
 
 // What a cosign did.
@@ -227,7 +231,7 @@ func (self *sidecarTeamLocalCore) cosignMemberProposal(ctx context.Context, prop
 // See sidecarTeamRoleCore.
 func (self *sidecarTeamRemoteCore) planMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole) (*sidecarTeamRolePlan, error) {
 	plan := &sidecarTeamRolePlan{}
-	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role)}
+	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), Network: self.followedNetwork()}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberRolePlan, params, false, plan); err != nil {
 		return nil, err
 	}
@@ -237,7 +241,7 @@ func (self *sidecarTeamRemoteCore) planMemberRole(ctx context.Context, memberId 
 // See sidecarTeamRoleCore: a Confirm method, sent confirmed, on a session of its own, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	reply := &sidecarTeamRevocation{}
-	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), LoseInboxes: loseInboxes}
+	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), LoseInboxes: loseInboxes, Network: self.followedNetwork()}
 	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberRole, params, true, reply); err != nil {
 		return nil, err
 	}
@@ -247,7 +251,7 @@ func (self *sidecarTeamRemoteCore) changeMemberRole(ctx context.Context, memberI
 // See sidecarTeamRoleCore.
 func (self *sidecarTeamRemoteCore) memberProposals(ctx context.Context) ([]*sidecarTeamProposal, error) {
 	reply := &sidecarTeamProposals{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberProposals, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberProposals, self.networkParams(), false, reply); err != nil {
 		return nil, err
 	}
 	return reply.Proposals, nil
@@ -256,7 +260,7 @@ func (self *sidecarTeamRemoteCore) memberProposals(ctx context.Context) ([]*side
 // See sidecarTeamRoleCore: a Confirm method, sent confirmed, on a session of its own, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) cosignMemberProposal(ctx context.Context, proposalId string, effect string) (*sidecarTeamCosign, error) {
 	reply := &sidecarTeamCosign{}
-	params := &sidecarTeamCosignRequest{ProposalId: proposalId, Effect: effect}
+	params := &sidecarTeamCosignRequest{ProposalId: proposalId, Effect: effect, Network: self.followedNetwork()}
 	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberCosign, params, true, reply); err != nil {
 		return nil, err
 	}

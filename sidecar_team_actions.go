@@ -163,14 +163,15 @@ func (self *SidecarTeam) routeRefusal(routeError *sidecarTeamRouteError) *sideca
 	return &sidecarTeamRefusal{Code: code, Message: self.boundedMessage(routeError.Message)}
 }
 
-// A context within CallTimeout of the team's.
+// A context within CallTimeout of the team's: of the action's own work, not of its save's wait for a base another device
+// is to sign first (sidecar_config_save.go).
 func (self *SidecarTeam) callCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	return sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 }
 
 // callCtx for a signature that may stop for the person's presence check, whose time is beside the call's.
 func (self *SidecarTeam) signCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(self.ctx, self.settings.CallTimeout+self.settings.PresenceTimeout)
+	return sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout+self.settings.PresenceTimeout)
 }
 
 // One route call with the Api the app set, its answer decoded into result: the refusal, nil once the route answered.
@@ -1025,7 +1026,7 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecar.Id, maxUses int, aut
 		return "", nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
 	}
 	settings := self.settings.PreApproval
-	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout+self.settings.PresenceTimeout+settings.LandTimeout+settings.DeliverTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout+self.settings.PresenceTimeout+settings.LandTimeout+settings.DeliverTimeout)
 	defer cancel()
 	authKey, delegationId, err := self.core.preApproveAuthKey(ctx, &sidecar.PreApprovalArgs{
 		AuthKey:  bearer,
