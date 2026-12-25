@@ -546,6 +546,19 @@ func TestSnNetworkConsentMapsForbiddenToNetworkOwnerOnly(t *testing.T) {
 	}
 }
 
+// The server's 403 to an owner's sign-in that is too old for the act: the person
+// signs in again, and no owner is told that only the owner may.
+func TestSnNetworkConsentTellsAnOldSignInFromAnotherPersons(t *testing.T) {
+	server := newSnConsentServer(t)
+	server.submit = answer(http.StatusForbidden, `{"error":"Sign in again to do this.","code":"sign_in_again"}`)
+	ctx, api, _ := newSnConsentOwnerApi(t, server)
+	_, err := api.SnNetworkConsentSubmitSyncWithContext(ctx, bittensorTestAliceSs58, snConsentTestMessage(t, bittensorTestAliceSs58, 43, 65578, nil), bittensorTestSignature)
+	requireSnConsentErrorCode(t, err, SnErrorCodeNotSent)
+	if kind := ApiErrorKindFor(err); kind != ApiErrorKindNotSent {
+		t.Fatalf("kind = %q", kind)
+	}
+}
+
 // CONSENT §7: the server's refusal of an expired message is challenge_expired.
 func TestSnNetworkConsentMapsTheExpiredRefusal(t *testing.T) {
 	server := newSnConsentServer(t)

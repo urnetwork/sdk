@@ -2748,6 +2748,71 @@
       "login_list": "logins"
     }
   },
+  "computeSpend": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      },
+      "setWindow": {
+        "params": [
+          {
+            "name": "window",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "window",
+      "spend_day_count",
+      "first_charge_day",
+      "spend_nano_usd",
+      "spend_refunded_nano_usd",
+      "saved_nano_usd",
+      "days",
+      "days.day",
+      "days.amount_nano_usd",
+      "services",
+      "services.service",
+      "services.amount_nano_usd",
+      "services.refunded_nano_usd",
+      "services.model_count",
+      "services.search_count",
+      "models",
+      "models.key",
+      "models.name",
+      "models.amount_nano_usd",
+      "models.refunded_nano_usd",
+      "models.cached_basis_points",
+      "models.cache_write_tokens",
+      "agent_read",
+      "agent_read.state",
+      "agent_read.stale",
+      "agent_read.can_retry",
+      "agent_read.refreshing",
+      "agent_read.updated_at_millis",
+      "agent_read.error_id",
+      "agent_read.error_device_name",
+      "agents",
+      "agents.key",
+      "agents.name",
+      "agents.amount_nano_usd",
+      "agents.refunded_nano_usd",
+      "agents.cached_basis_points",
+      "agents.cache_write_tokens",
+      "agents_recent_only"
+    ]
+  },
   "connections": {
     "params": [],
     "actions": {

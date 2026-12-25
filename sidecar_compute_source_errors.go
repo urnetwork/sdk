@@ -6,6 +6,7 @@ package sdk
 // compute tell a screen (sidecar_compute_errors.go).
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -45,6 +46,31 @@ type sidecarComputeRefusal struct {
 	Code         string `json:"code"`
 	RetryAfterMs uint32 `json:"retry_after_ms,omitempty"`
 	MaxNanoUsd   int64  `json:"max_nano_usd,omitempty"`
+}
+
+// The refusal reply's shape, the daemon's DaemonComputeRefusalReply.
+type sidecarComputeRefusalReply struct {
+	Refusal *sidecarComputeRefusal `json:"refusal"`
+}
+
+// The refusal a remote answer is, nil for any other answer.
+func sidecarComputeRemoteRefusal(answer string) *sidecarComputeRefusal {
+	reply := &sidecarComputeRefusalReply{}
+	if json.Unmarshal([]byte(answer), reply) == nil && reply.Refusal != nil && reply.Refusal.Code != "" {
+		return reply.Refusal
+	}
+	return nil
+}
+
+// An answer of Compute()'s as reply, or the refusal it is.
+func sidecarComputeReadJson(word string, err error, reply any) error {
+	if err != nil {
+		return sidecarComputePlansReadError(err)
+	}
+	if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
+		return sidecarComputePlansReadError(&sidecarComputeRefusalError{code: refusal.Code})
+	}
+	return json.Unmarshal([]byte(word), reply)
 }
 
 // What a read's error tells the sheet.

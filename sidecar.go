@@ -448,18 +448,47 @@ func newSidecarLocal(
 // when it is set: at a restart the keychain's opening, by the Unlock above or the app's own, gives the core its
 // identity with no EnrollWithDevice to build them, and a component that needs the identity, tls among them, waits for
 // it (TLS-M8-01). A first enrollment builds them in EnrollWithDevice as well; whichever comes second finds none left.
+// What the device's closed store refused is built once it opens.
 func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar, built func()) {
 	didBuild := func() bool {
 		defer self.localWork.Done()
 		if _, err := awaitSidecarIdentity(self.ctx, local); err != nil {
 			return false
 		}
+		_, err := local.OpenMemberReplica(self.ctx)
 		self.addDeferredComponents(local)
+		if errors.Is(err, sidecar.ErrStorageStoreUnreachable) {
+			self.localWork.Add(1)
+			go self.addDeferredComponentsOnceStoreOpens(local)
+		}
 		return true
 	}()
 	if didBuild && built != nil {
 		built()
 	}
+}
+
+// Builds the components that still wait, and the member replica, once this device's store opens, unless the Sidecar ends
+// first. A restore from an export that was cut keeps the store closed, over a restart too, until the person goes on with
+// it or gives it up, and what comes then reads the network's log through the replica.
+func (self *Sidecar) addDeferredComponentsOnceStoreOpens(local *sidecar.Sidecar) {
+	defer self.localWork.Done()
+	changed := make(chan struct{}, 1)
+	remove := local.AddEventCallback(func(sidecar.SidecarEvent) {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	defer remove()
+	for local.CurrentStore().Err() != nil {
+		select {
+		case <-changed:
+		case <-self.ctx.Done():
+			return
+		}
+	}
+	self.addDeferredComponents(local)
 }
 
 // Builds name's component by its factory and attaches it to local, keeping it by name. A factory's refusal, its

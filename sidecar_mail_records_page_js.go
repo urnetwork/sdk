@@ -25,6 +25,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -99,7 +100,8 @@ func (self *sidecarPageDns) ask(ctx context.Context, name string, request any, a
 	switch {
 	case err != nil:
 		return &sidecarMailRefusal{code: sidecarMailCodeUnavailable, unknown: true, cause: err}
-	case status == http.StatusUnauthorized, status == http.StatusForbidden && sidecarPageDnsAsksSignIn(reply):
+	case status == http.StatusUnauthorized, sidecarTeamAsksSignIn(&connect.HttpStatusError{StatusCode: status, Body: reply}):
+		// a limited sign-in: nothing was done, and the same press works after a recent one
 		return &sidecarMailRefusal{code: SidecarTeamErrorSignInAgain}
 	case status == http.StatusForbidden:
 		return &sidecarMailRefusal{code: SidecarMailErrorRecordsRole}
@@ -112,15 +114,6 @@ func (self *sidecarPageDns) ask(ctx context.Context, name string, request any, a
 		return &sidecarMailRefusal{code: sidecarMailCodeUnavailable, unknown: true, cause: err}
 	}
 	return nil
-}
-
-// Whether a refusal only asks for a recent sign-in in the place of the page's limited
-// one (owner decision 1356): nothing was done, and the same press works after it.
-func sidecarPageDnsAsksSignIn(reply []byte) bool {
-	refusal := struct {
-		Code string `json:"code"`
-	}{}
-	return json.Unmarshal(reply, &refusal) == nil && refusal.Code == SidecarTeamErrorSignInAgain
 }
 
 // What the network's zone says now of the domain's one mail host.
