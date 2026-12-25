@@ -156,6 +156,9 @@ func sidecarPendingApprovalsPresentationOf(pending *sidecar.MemberPendingApprova
 			SafetyNumber: row.SafetyNumber,
 			Decisions:    newSidecarDecisionList(row.Decisions),
 		}
+		if row.Proposal != nil {
+			item.Text, item.Outcome, item.ExpiresMillis = row.Proposal.Text, row.Proposal.Outcome, sidecarMillisOf(row.Proposal.NotAfter)
+		}
 		card := &sidecarPendingApprovalCard{SidecarApprovalItem: item, Position: row.Position}
 		if row.Kind == sidecar.SidecarApprovalCleanup ||
 			((row.Kind == sidecar.SidecarApprovalAdmission || row.Kind == sidecar.SidecarApprovalAdmissionAlarm) && row.SafetyNumber == "") {

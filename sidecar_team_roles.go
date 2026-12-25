@@ -13,7 +13,7 @@
 //	                          the admin set by no Owner, or another such change still waiting
 //	ChangeRole(json)          the same request, the person having confirmed the plan: signs the AdminSet or MemberAdmit
 //	                          under the app's presence check where the log covers it. change.proposal_id says it waits
-//	                          for the other admins. Refused as inbox_keys, with the plan, while the admin inbox would lose
+//	                          for the other admins, and change.waits for whom and until when, in words. Refused as inbox_keys, with the plan, while the admin inbox would lose
 //	                          its keys with the role, unless lose_inboxes says the person read that and goes on
 //	MemberProposals()         the open changes to the team's people, a role's or a removal's, for each admin's app: whose
 //	                          role goes from what to what (no new_role for a removal), who signed, how many it takes, when
@@ -163,9 +163,9 @@ func (self *sidecarTeamLocalCore) changeMemberRole(ctx context.Context, memberId
 	if change == nil {
 		return nil, sidecar.ErrSidecarActState
 	}
-	return &sidecarTeamRevocation{
+	return self.waits(&sidecarTeamRevocation{
 		EntryVersion: change.Entry.GetVersion(), ProposalId: hex.EncodeToString(change.ProposalId), Pending: change.Pending,
-	}, nil
+	}), nil
 }
 
 // See sidecarTeamRoleCore.
@@ -228,7 +228,7 @@ func (self *sidecarTeamRemoteCore) changeMemberRole(ctx context.Context, memberI
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberRole, params, true, reply); err != nil {
 		return nil, err
 	}
-	return reply, nil
+	return self.waits(ctx, reply), nil
 }
 
 // See sidecarTeamRoleCore.

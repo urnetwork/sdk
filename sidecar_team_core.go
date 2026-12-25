@@ -151,6 +151,10 @@ type sidecarTeamRevocation struct {
 	EntryVersion uint64 `json:"entry_version,omitempty"`
 	// §7.9's proposal id, lowercase hex, while other admins' cosigns are owed.
 	ProposalId string `json:"proposal_id,omitempty"`
+	// With proposal_id: that the change has not taken effect, whose signatures it waits for and until when, in words, and
+	// when it lapses. Empty where they could not be read now; GetPending lists them (kind proposal).
+	Waits         string `json:"waits,omitempty"`
+	ExpiresMillis int64  `json:"expires_millis,omitempty"`
 	// Signed and kept, its post going again.
 	Pending bool `json:"pending,omitempty"`
 }
@@ -281,7 +285,25 @@ func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId
 	if revocation.ProposalId != nil {
 		bound.ProposalId = hex.EncodeToString(revocation.ProposalId)
 	}
-	return bound, nil
+	return self.waits(bound), nil
+}
+
+// The change with what its proposal waits for, from this device's approvals, or as it is.
+func (self *sidecarTeamLocalCore) waits(change *sidecarTeamRevocation) *sidecarTeamRevocation {
+	if change.ProposalId == "" {
+		return change
+	}
+	items, err := self.local.PendingApprovals()
+	if err != nil {
+		return change
+	}
+	for _, item := range items {
+		if item.Kind == sidecar.SidecarApprovalProposal && item.Proposal != nil && hex.EncodeToString(item.ProposalId) == change.ProposalId {
+			change.Waits, change.ExpiresMillis = item.Proposal.Text, sidecarMillisOf(item.Proposal.NotAfter)
+			break
+		}
+	}
+	return change
 }
 
 // One verified config state's members.
@@ -515,7 +537,25 @@ func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberI
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
 		return nil, sidecarTeamRemoteMemberErr(err)
 	}
-	return &sidecarTeamRevocation{EntryVersion: reply.EntryVersion, ProposalId: reply.ProposalId, Pending: reply.Pending}, nil
+	return self.waits(ctx, &sidecarTeamRevocation{EntryVersion: reply.EntryVersion, ProposalId: reply.ProposalId, Pending: reply.Pending}), nil
+}
+
+// See sidecarTeamLocalCore: the same from the daemon's approvals.
+func (self *sidecarTeamRemoteCore) waits(ctx context.Context, change *sidecarTeamRevocation) *sidecarTeamRevocation {
+	if change.ProposalId == "" {
+		return change
+	}
+	reply := &sidecarControlApprovalsReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodApprovalsList, nil, false, reply); err != nil {
+		return change
+	}
+	for _, item := range reply.Items {
+		if item != nil && item.Kind == SidecarApprovalKindProposal && item.ProposalId == change.ProposalId {
+			change.Waits, change.ExpiresMillis = item.Text, item.NotAfterMs
+			break
+		}
+	}
+	return change
 }
 
 // The daemon's refusal carries the core's error as its words alone: ErrMemberPlanNoMember where they are that error's,

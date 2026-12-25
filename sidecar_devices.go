@@ -68,6 +68,11 @@ const (
 	SidecarApprovalKindAccessRequest = "access_request"
 	// Another AdminSet member's device revocation proposal this device may cosign (§5.6).
 	SidecarApprovalKindRevocationProposal = "revocation_proposal"
+	// An act this device's person signed that waits for other Owners or Admins, or how it ended: a device's revocation, a
+	// member's removal or role, a recovery code (§5.6). Its Text says which, for whom it waits and until when; it takes no
+	// decision while it waits, and deny takes the notice away once it ended. Also a revocation, a removal or a change of
+	// the Owners and Admins that waited for nobody and was refused or lapsed after its act said that it goes again.
+	SidecarApprovalKindProposal = "proposal"
 	// An admin device's cleanup list near config_admissions' cap (§7.10's cleanup row).
 	SidecarApprovalKindAdmissionsNearCap = "admissions_near_cap"
 )

@@ -62,6 +62,7 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -162,7 +163,7 @@ type SidecarApprovalItem struct {
 	SidecarId *Id `json:"sidecar_id,omitempty"`
 	// The member it is about.
 	MemberId *Id `json:"member_id,omitempty"`
-	// recovery_window and revocation_proposal: §7.9's 32-byte proposal_id.
+	// recovery_window, revocation_proposal and proposal: §7.9's 32-byte proposal_id.
 	ProposalId []byte `json:"proposal_id,omitempty"`
 	// The entry that opened it: where an alarm's revoke answer revokes from, which PreviewRevokeDevice previews as a
 	// compromise from this sinceN.
@@ -187,8 +188,13 @@ type SidecarApprovalItem struct {
 	// request: how this device signs it, device or presence (this sidecar's own request); empty where it signs none.
 	Channel string `json:"channel,omitempty"`
 	// request: the action as the core built it, with the agent's own words under their untrusted heading (§16.6),
-	// printable, for a person. Never a field to act on.
+	// printable, for a person. Never a field to act on. proposal: what the act is, that it waits, for whom and until
+	// when, or how it ended.
 	Text string `json:"text,omitempty"`
+	// proposal: waiting, effective, lapsed, vetoed, refused, or closed where this device was away and cannot tell.
+	Outcome string `json:"outcome,omitempty"`
+	// proposal: when it lapses without the signatures it takes, in unix milliseconds.
+	ExpiresMillis int64 `json:"expires_millis,omitempty"`
 	// request: why this device shows it refused and takes no approval of it; empty for none.
 	Refused string `json:"refused,omitempty"`
 	// request: this device's person answered it, and the answer has not gone out yet: the app says so beside the item,
@@ -977,6 +983,12 @@ func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected [
 			value, err := self.backend.decide(ctx, item, decision, selected, self.signer)
 			// a statement signed and kept is a decision made, whatever its post's answer
 			decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
+			if err == nil && decision == SidecarDecisionRevoke && item.source == sidecarApprovalSourceAuthority && item.SidecarId != nil {
+				// an AdminSet member's device is revoked once others signed too
+				return self.waitsResult(ctx, value, func(waiting *SidecarApprovalItem) bool {
+					return waiting.SidecarId != nil && waiting.SidecarId.id == item.SidecarId.id
+				})
+			}
 			return sidecarApprovalsResultOf(value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
@@ -1103,6 +1115,11 @@ func (self *SidecarApprovals) RevokeDevice(planId *Id, revokeKeys *SidecarRevoke
 				}
 			}
 			self.wakeListeners()
+			if err == nil && outcome != nil && 0 < len(outcome.proposalId) {
+				return self.waitsResult(ctx, value, func(waiting *SidecarApprovalItem) bool {
+					return bytes.Equal(waiting.ProposalId, outcome.proposalId)
+				})
+			}
 			return sidecarApprovalsResultOf(value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
@@ -1209,6 +1226,24 @@ var sidecarRevokeCodes = []string{
 // The daemon's FAILED_PRECONDITION, §5.8's network-scoped call with no network to act on.
 const sidecarControlCodeFailedPrecondition = -32004
 
+// The result of an act this device signed: where one that match takes waits for other Owners or Admins, its Value names
+// the proposal and its Message says for whom it waits and until when. An act's words are read back from the pending
+// list, and one that cannot be read now answers value alone.
+func (self *SidecarApprovals) waitsResult(ctx context.Context, value string, match func(waiting *SidecarApprovalItem) bool) *SidecarResult {
+	result := sidecarApprovalsResultOf(value, nil)
+	items, _, err := self.backend.pending(ctx, false)
+	if err != nil {
+		return result
+	}
+	for _, item := range items {
+		if item.Kind == SidecarApprovalKindProposal && item.Outcome == sidecar.SidecarProposalWaiting && match(item) {
+			result.Value, result.Message = sidecarAuthorityPendingPrefix+hex.EncodeToString(item.ProposalId), item.Text
+			break
+		}
+	}
+	return result
+}
+
 // A result for a call that answered value or err: Ok on success, and on statements signed and kept whose post goes
 // again (ErrSidecarActPending), which is a decision made; else a refusal with its code. approval_pending:<id> is
 // sidecarResultOf's.
@@ -1302,6 +1337,9 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 			JoinsAs:      coreItem.JoinsAs,
 			Decisions:    newSidecarDecisionList(coreItem.Decisions),
 			source:       sidecarApprovalSourceAuthority,
+		}
+		if coreItem.Proposal != nil {
+			item.Text, item.Outcome, item.ExpiresMillis = coreItem.Proposal.Text, coreItem.Proposal.Outcome, sidecarMillisOf(coreItem.Proposal.NotAfter)
 		}
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
@@ -1552,6 +1590,10 @@ type sidecarControlApprovalItem struct {
 	Position     uint64   `json:"position,omitempty"`
 	SafetyNumber string   `json:"safety_number,omitempty"`
 	JoinsAs      string   `json:"joins_as,omitempty"`
+	ProposalId   string   `json:"proposal_id,omitempty"`
+	Outcome      string   `json:"outcome,omitempty"`
+	NotAfterMs   int64    `json:"not_after_ms,omitempty"`
+	Text         string   `json:"text,omitempty"`
 	Decisions    []string `json:"decisions"`
 }
 
@@ -1786,8 +1828,12 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Position:     int64(replyItem.Position),
 			SafetyNumber: replyItem.SafetyNumber,
 			JoinsAs:      replyItem.JoinsAs,
-			Decisions:    newSidecarDecisionList(replyItem.Decisions),
-			source:       sidecarApprovalSourceAuthority,
+			Outcome:      replyItem.Outcome, ExpiresMillis: replyItem.NotAfterMs, Text: replyItem.Text,
+			Decisions: newSidecarDecisionList(replyItem.Decisions),
+			source:    sidecarApprovalSourceAuthority,
+		}
+		if proposalId, err := hex.DecodeString(replyItem.ProposalId); err == nil && 0 < len(proposalId) {
+			item.ProposalId = proposalId
 		}
 		if preview && replyItem.Kind == sidecar.SidecarApprovalCleanup {
 			list := &sidecarControlCleanupListReply{}

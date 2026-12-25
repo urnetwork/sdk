@@ -76,6 +76,8 @@ func TestSidecarTeamRolesAreTheDaemonsAnswers(t *testing.T) {
 		// what may hold the change is read again before it is signed
 		{sidecarControlMethodAdminMemberRolePlan, false, role},
 		{sidecarControlMethodAdminMemberRole, true, role},
+		// whom the change waits for
+		{sidecarControlMethodApprovalsList, false, ""},
 		{sidecarControlMethodAdminMemberProposals, false, ""},
 		{sidecarControlMethodAdminMemberCosign, true, approve},
 	} {

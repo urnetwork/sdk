@@ -1728,6 +1728,8 @@ export interface SidecarPairing {
   number?: string;
   confirmed?: boolean;
   peer_confirmed?: boolean;
+  filing_pending?: boolean;
+  not_filed?: boolean;
   receiver?: boolean;
   unpaired_by_peer?: boolean;
   hand_off_pending?: boolean;
