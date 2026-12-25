@@ -90,7 +90,7 @@ func Await(value js.Value, method string, args ...any) (js.Value, error) {
 func AwaitPromise(promise js.Value) (js.Value, error) {
 	answers := make(chan answer, 1)
 	var resolved, rejected js.Func
-	answer := func(value answer) {
+	settle := func(value answer) {
 		select {
 		case answers <- value:
 		default:
@@ -101,7 +101,7 @@ func AwaitPromise(promise js.Value) (js.Value, error) {
 		if 0 < len(args) {
 			value = args[0]
 		}
-		answer(answer{value: value})
+		settle(answer{value: value})
 		return nil
 	})
 	rejected = js.FuncOf(func(this js.Value, args []js.Value) any {
@@ -109,7 +109,7 @@ func AwaitPromise(promise js.Value) (js.Value, error) {
 		if 0 < len(args) {
 			reason = args[0]
 		}
-		answer(answer{err: NewCallError(reason)})
+		settle(answer{err: NewCallError(reason)})
 		return nil
 	})
 	defer resolved.Release()

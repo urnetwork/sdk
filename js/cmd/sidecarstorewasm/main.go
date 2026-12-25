@@ -6,7 +6,7 @@
 // storage_program.go). worker.js starts it the first time a browser needs a store (sidecar-store.wasm).
 //
 // It has no keys and no network of its own. What the rest of the Sidecar registers at its start is left out of the build
-// (cmd/storeinits), since the store needs none of it and it is most of the core.
+// (cmd/packwasm's -inits, which the Makefile names), since the store needs none of it and it is most of the core.
 package main
 
 import (

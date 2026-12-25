@@ -140,7 +140,9 @@ build_sidecar_page_wasm:
 #
 # sidecar-store.wasm: a person's own storage in the browsers that hold one.
 build_sidecar_store_wasm: PROGRAM := sidecar-store
-build_sidecar_store_wasm: PROGRAM_TAGS := sidecar_page,sidecar_store
+build_sidecar_store_wasm: PROGRAM_TAGS := sidecar_page
+# the rules of the config log, by which a store judges. Nothing else that the core's root registers is a store's
+build_sidecar_store_wasm: PROGRAM_FLAGS := -inits 'github.com/urnetwork/sidecar=config_*,acl_*,bridge_statement*,!acl_compute_view.go'
 build_sidecar_store_wasm: PROGRAM_MAIN := ./cmd/sidecarstorewasm
 
 # sidecar-proof.wasm: the proof that lets a mail leave URnetwork. In quotes, by which a release finds an import path and
@@ -153,7 +155,7 @@ build_sidecar_store_wasm build_sidecar_proof_wasm:
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	mkdir -p wasm; \
-	go run ./cmd/packwasm build -o wasm/$(PROGRAM).wasm -unpacked wasm/$(PROGRAM).unpacked.wasm -- \
+	go run ./cmd/packwasm build -o wasm/$(PROGRAM).wasm -unpacked wasm/$(PROGRAM).unpacked.wasm $(PROGRAM_FLAGS) -- \
 		-tags $(PROGRAM_TAGS) -trimpath \
 		-ldflags "-s -w -X github.com/urnetwork/sidecar.Version=$${WARP_VERSION}" $(PROGRAM_MAIN)
 

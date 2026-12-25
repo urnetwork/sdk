@@ -681,7 +681,7 @@ func (self *DiskRoot) Lock(name string) (io.Closer, error) {
 		}
 	}
 	if err != nil {
-		self.disk.releaseLock(heldName)
+		self.Disk.releaseLock(heldName)
 		return nil, opfsError(err)
 	}
 	self.lockName, self.aside = name, js.Undefined()
@@ -1029,7 +1029,7 @@ func (self *opfsDirectory) Next(count int) ([]sidecar.StorageDirectoryEntry, err
 	})
 	defer answered.Release()
 	refused = js.FuncOf(func(this js.Value, args []js.Value) any {
-		answers <- newCallError(args[0])
+		answers <- NewCallError(args[0])
 		return nil
 	})
 	defer refused.Release()
