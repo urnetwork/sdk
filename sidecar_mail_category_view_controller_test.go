@@ -15,6 +15,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -61,6 +63,11 @@ type testMailVault struct {
 	secretReads []string
 	codeReads   int
 	writes      []string
+
+	// the end of the login, its review and where its act is
+	endReview  sidecar.MailLoginEndReview
+	endSteps   sidecar.MailLoginEndState
+	endReviews int
 }
 
 func newTestMailVault() *testMailVault {

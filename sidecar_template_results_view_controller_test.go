@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -274,6 +275,167 @@ func TestTemplateReportSaysWhatWasMeasured(t *testing.T) {
 		connect.AssertEqual(t, 281, draft.Effect.MinimumPoints)
 		connect.AssertEqual(t, []string{"rule", "draft"}, []string{draft.Lines.Get(0).Text, draft.Lines.Get(1).Text})
 	})
+}
+
+// The report of a skill, whose drafts change its description and then its text. A sample for the apps' own pictures.
+func testTemplateSkillReport() map[string]any {
+	page := testTemplateReport()
+	measured := page["report"].(map[string]any)
+	plan := measured["preview"].(map[string]any)
+	plan["path"], plan["skill"], plan["rarely_opened_below"] = ".agents/skills/widgets/SKILL.md", "widgets", 0.5
+	openings := func(opened int, known int, all int, gain float64) map[string]any {
+		return map[string]any{"opened": opened, "known": known, "not_known": all - known, "gain": gain}
+	}
+	arms := measured["arms"].([]any)
+	arms[1].(map[string]any)["openings"] = openings(1, 5, 6, -0.25)
+	arms[2].(map[string]any)["openings"] = openings(4, 6, 6, 0.1)
+	measured["verdict"] = "rarely opened"
+	draft := page["drafts"].([]any)[0].(map[string]any)
+	draft["change"].(map[string]any)["path"] = plan["path"]
+	before, after := testTemplateScores(), testTemplateScores()
+	before["openings"], after["openings"] = openings(0, 3, 3, 0), openings(3, 3, 3, 0)
+	draft["before"], draft["after"] = before, after
+	draft["report"].(map[string]any)["scope"] = "its description"
+	draft["report"].(map[string]any)["preview"].(map[string]any)["rarelyOpenedBelow"] = 0.5
+	page["dropped_drafts"] = 1
+	return page
+}
+
+// The report of a library's first skill, or of one that was never measured.
+func testTemplateTeachReport(state string) map[string]any {
+	page := testTemplateReport()
+	delete(page, "drafts")
+	measured := page["report"].(map[string]any)
+	plan := measured["preview"].(map[string]any)
+	names := []string{}
+	for i := range 9 {
+		names = append(names, "task "+string(rune('A'+i)))
+	}
+	measured["tasks"] = names
+	maps.Copy(plan, map[string]any{"path": ".agents/skills/widgetkit/SKILL.md", "skill": "widgetkit", "library": "github.com/acme/widgetkit", "rarely_opened_below": 0.5,
+		"arms": 2, "tasks": 9, "total_runs": 3 * (3 + 2*9)})
+	arms := measured["arms"].([]any)[:2]
+	arms[1].(map[string]any)["openings"] = map[string]any{"opened": 9, "known": 27, "not_known": 0, "gain": 0.4}
+	teach := map[string]any{"state": state, "drafted_from": []string{"task X", "task Y", "task Z"}}
+	if state == SidecarTemplateTeachMeasured {
+		measured["verdict"], measured["low"], measured["high"], measured["gain"] = "helps", 0.2, 0.8, 0.5
+		teach["changes"] = []any{map[string]any{"path": plan["path"], "action": "new", "after": "rule"}, map[string]any{"path": ".claude/skills/widgetkit/SKILL.md", "action": "new", "after": "rule"}}
+		teach["addition"] = map[string]any{"pull": "#9", "ci": "green"}
+	} else {
+		arms = arms[:1]
+		measured["verdict"], plan["rule_sha256"] = "", strings.Repeat("0", 64)
+	}
+	measured["arms"] = arms
+	page["teach"] = teach
+	return page
+}
+
+func testTemplateReportOf(t *testing.T, page map[string]any) *SidecarTemplateReport {
+	t.Helper()
+	encoded, err := json.Marshal(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newSidecarTemplateReport(encoded, testTemplateProgram)
+}
+
+// A skill has its rate, and a rule file has none. A run with no record is said beside the rate and is not in it.
+func TestTemplateReportSaysHowOftenASkillWasOpened(t *testing.T) {
+	rule := testTemplateReportOf(t, testTemplateReport())
+	connect.AssertEqual(t, true, rule.AlwaysRead)
+	connect.AssertEqual(t, true, rule.Scores.Get(1).Openings == nil)
+	report := testTemplateReportOf(t, testTemplateSkillReport())
+	if report == nil {
+		t.Fatal("the report was refused")
+	}
+	connect.AssertEqual(t, []string{"widgets", SidecarTemplateRarelyOpened}, []string{report.Skill, report.Effect.Verdict})
+	connect.AssertEqual(t, false, report.AlwaysRead)
+	connect.AssertEqual(t, true, report.Scores.Get(0).Openings == nil)
+	connect.AssertEqual(t, SidecarTemplateOpenings{OpenedCount: 1, KnownCount: 5, NotKnownCount: 1, Rare: true, HasGain: true, GainPoints: -25}, *report.Scores.Get(1).Openings)
+	connect.AssertEqual(t, SidecarTemplateOpenings{OpenedCount: 4, KnownCount: 6, HasGain: true, GainPoints: 10}, *report.Scores.Get(2).Openings)
+	draft := report.Drafts.Get(0)
+	connect.AssertEqual(t, SidecarTemplateDraftDescription, draft.KindId)
+	connect.AssertEqual(t, false, draft.ForAgents)
+	connect.AssertEqual(t, SidecarTemplateOpenings{OpenedCount: 3, KnownCount: 3}, *draft.After.Openings)
+	connect.AssertEqual(t, true, draft.Before.Openings.Rare)
+	connect.AssertEqual(t, 1, report.DroppedDraftCount)
+
+	measured := func(page map[string]any) map[string]any { return page["report"].(map[string]any) }
+	arm := func(page map[string]any, i int) map[string]any {
+		return measured(page)["arms"].([]any)[i].(map[string]any)
+	}
+	helps := testTemplateSkillReport()
+	measured(helps)["verdict"], measured(helps)["low"] = "helps", 0.001
+	if report := testTemplateReportOf(t, helps); report == nil || !report.Effect.ClearerDescription {
+		t.Error("a skill that helps and is rarely opened doesn't ask for a clearer description")
+	}
+	for name, change := range map[string]func(page map[string]any){
+		"a rate for no skill":               func(page map[string]any) { arm(page, 0)["openings"] = arm(page, 1)["openings"] },
+		"no rate for a skill":               func(page map[string]any) { delete(arm(page, 2), "openings") },
+		"runs that are missing":             func(page map[string]any) { arm(page, 1)["openings"].(map[string]any)["not_known"] = 0 },
+		"more opened than known":            func(page map[string]any) { arm(page, 1)["openings"].(map[string]any)["opened"] = 6 },
+		"rarely opened, though opened":      func(page map[string]any) { arm(page, 1)["openings"].(map[string]any)["opened"] = 3 },
+		"three drafts":                      func(page map[string]any) { page["dropped_drafts"] = 2 },
+		"a removal of one rarely opened":    func(page map[string]any) { page["removal"] = map[string]any{"pull": "#1", "ci": "green"} },
+		"a library with nothing taught":     func(page map[string]any) { measured(page)["preview"].(map[string]any)["library"] = "widgetkit" },
+		"a rule file that is rarely opened": func(page map[string]any) { delete(measured(page)["preview"].(map[string]any), "skill") },
+	} {
+		page := testTemplateSkillReport()
+		change(page)
+		if testTemplateReportOf(t, page) != nil {
+			t.Errorf("%s was shown", name)
+		}
+	}
+	description := testTemplateReport()
+	description["drafts"].([]any)[0].(map[string]any)["report"].(map[string]any)["scope"] = "its description"
+	if testTemplateReportOf(t, description) != nil {
+		t.Error("a rule file got a draft of its description")
+	}
+}
+
+// A library's first skill: one that helps waits with its pull request, and where nothing was measured nothing is claimed.
+func TestTemplateReportSaysWhatWasTaught(t *testing.T) {
+	report := testTemplateReportOf(t, testTemplateTeachReport(SidecarTemplateTeachMeasured))
+	if report == nil {
+		t.Fatal("the report was refused")
+	}
+	connect.AssertEqual(t, []string{"github.com/acme/widgetkit", "widgetkit", SidecarTemplateTeachMeasured, SidecarTemplateHelps, "#9"},
+		[]string{report.Library, report.Skill, report.TeachStateId, report.Effect.Verdict, report.Addition.Name})
+	connect.AssertEqual(t, true, report.Effect.ClearerDescription)
+	connect.AssertEqual(t, []int{2, 3, 9}, []int{report.Scores.Len(), report.DraftedFrom.Len(), report.Tasks.Len()})
+	connect.AssertEqual(t, SidecarDiffLine{Kind: SidecarDiffAdded, Text: "rule"}, SidecarDiffLine{Kind: report.SkillLines.Get(0).Kind, Text: report.SkillLines.Get(0).Text})
+	for _, state := range []string{SidecarTemplateTeachNotNeeded, SidecarTemplateTeachDropped} {
+		report := testTemplateReportOf(t, testTemplateTeachReport(state))
+		if report == nil {
+			t.Fatal(state, "was refused")
+		}
+		connect.AssertEqual(t, state, report.TeachStateId)
+		connect.AssertEqual(t, true, report.Effect == nil && report.SkillLines == nil && report.Addition == nil && report.Sha256 == "")
+		connect.AssertEqual(t, 1, report.Scores.Len())
+	}
+	teach := func(page map[string]any) map[string]any { return page["teach"].(map[string]any) }
+	for name, change := range map[string]func(page map[string]any){
+		"a skill written from what measured it": func(page map[string]any) { teach(page)["drafted_from"] = []string{"task A", "task Y", "task Z"} },
+		"too large a part to write from": func(page map[string]any) {
+			teach(page)["drafted_from"] = []string{"task W", "task X", "task Y", "task Z"}
+		},
+		"another file than the one measured": func(page map[string]any) { teach(page)["changes"].([]any)[0].(map[string]any)["after"] = "other" },
+		"a file that is no skill":            func(page map[string]any) { teach(page)["changes"].([]any)[1].(map[string]any)["path"] = "Makefile" },
+		"a pull request for one that doesn't help": func(page map[string]any) {
+			page["report"].(map[string]any)["verdict"] = "no detectable difference"
+		},
+		"an unknown state":         func(page map[string]any) { teach(page)["state"] = "soon" },
+		"a skill that wasn't kept": func(page map[string]any) { teach(page)["state"] = SidecarTemplateTeachDropped },
+		"no library": func(page map[string]any) {
+			delete(page["report"].(map[string]any)["preview"].(map[string]any), "library")
+		},
+	} {
+		page := testTemplateTeachReport(SidecarTemplateTeachMeasured)
+		change(page)
+		if testTemplateReportOf(t, page) != nil {
+			t.Errorf("%s was shown", name)
+		}
+	}
 }
 
 func TestTemplateReportRefusesOneThatContradictsItself(t *testing.T) {

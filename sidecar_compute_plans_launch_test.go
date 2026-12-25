@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 func testComputeSeller(provider string, shape string, hourNanoUsd int64) sidecarComputeSeller {
@@ -287,6 +288,9 @@ func (self *testComputePlansSource) indexerShape(ctx context.Context) (string, e
 func (self *testComputePlansSource) machines(ctx context.Context) ([]sidecarComputeMachine, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.machinesErr != nil {
+		return nil, self.machinesErr
+	}
 	return self.machineRows, nil
 }
 
@@ -585,6 +589,39 @@ func TestSidecarComputeCloudsAreComparedForATapAlone(t *testing.T) {
 			// as after a payment for the month
 			holder.vc.do(func() { holder.vc.openEnclave(SidecarComputeSheetTask, false) })
 			check("a sheet that came back", false, 2)
+		}
+	})
+}
+
+// A network that keeps its own log is rented no cloud computer of ours: the sheet says so in the place of the sellers and
+// on its button, as no failed read, and still shows the clouds the person connected.
+func TestSidecarComputeNoRoomForANetworkWithItsOwnLog(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := testComputeEnclaveSource()
+		source.machinesErr = errSidecarComputeNoRoom
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+		holder.openTask()
+		sidecarViewSettle()
+		snapshot := holder.vc.GetSnapshot()
+		if snapshot.Launch == nil || snapshot.Sellers.Len() != 0 || snapshot.Launch.SellersReason != SidecarComputeReasonNoRoom ||
+			snapshot.Button.Reason != SidecarComputeReasonNoRoom || snapshot.Button.Act != SidecarComputeActReview {
+			t.Fatalf("the sheet of a free network: %+v, button %+v", snapshot.Launch, snapshot.Button)
+		}
+		source.stateLock.Lock()
+		source.cloudRows = []sidecarComputeCloudOffer{{
+			cloud: SidecarCloudGoogle, regionClaim: "us-central1", shape: "cpu-1", label: "A1", holder: "Google Cloud",
+			disclosure: "Your devices check everything it boots", hourNanoUsd: 9_000_000,
+		}}
+		source.stateLock.Unlock()
+		holder.vc.Refresh()
+		sidecarViewSettle()
+		if snapshot = holder.vc.GetSnapshot(); snapshot.Sellers.Len() != 1 || snapshot.Launch.SellersReason != "" {
+			t.Fatalf("the person's own cloud: %d rows, %+v", snapshot.Sellers.Len(), snapshot.Launch)
+		}
+		// the core's word and the daemon's are the same answer
+		if !sidecarComputeNoRoom(sidecar.ErrEnclaveOwnStorage) || !sidecarComputeNoRoom(&sidecarControlError{Reason: "own_storage"}) ||
+			sidecarComputeNoRoom(&sidecarControlError{Message: "own_storage"}) || sidecarComputeNoRoom(nil) {
+			t.Fatal("the core's answer isn't told")
 		}
 	})
 }

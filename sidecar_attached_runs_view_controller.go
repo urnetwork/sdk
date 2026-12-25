@@ -329,7 +329,7 @@ func (self *SidecarAttachedRunsViewController) GetSnapshotSince(version int64) *
 		QueuedCount:   facts.counts[SidecarAttachedFilterQueued],
 		EndedCount:    facts.counts[SidecarAttachedFilterEnded],
 		Rows:          NewSidecarAttachedRunList(),
-		CanSearch:     self.settings.SearchRowCount <= facts.runCount,
+		CanSearch:     self.settings.SearchRowCount <= facts.runCount || now.query != "" || now.filter != "",
 		Query:         now.query,
 		Filter:        now.filter,
 		NoMatch:       now.read.answered && now.window.empty() && 0 < facts.runCount,
@@ -364,7 +364,7 @@ func (self *SidecarAttachedRunsViewController) sendOf(state *sidecarAttachedRuns
 	shown.ModelName = sidecarModelShownName(nil, send.model)
 	shown.WhenBusy = send.whenBusy
 	shown.SessionCount = len(send.rows)
-	shown.CanSearch = self.settings.SearchRowCount <= len(send.rows)
+	shown.CanSearch = self.settings.SearchRowCount <= len(send.rows) || send.query != ""
 	shown.Query = send.query
 	shown.Harnesses.addAll(send.harnesses...)
 	words := strings.ToLower(strings.TrimSpace(send.query))

@@ -428,6 +428,40 @@ func TestSidecarMemorySwitch(t *testing.T) {
 	})
 }
 
+// An act that failed ends and says so in one step, so that no app sees it end as one
+// that was made.
+func TestSidecarMemoryEndsAFailedActInOneStep(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		page := newSidecarTestMemoryPage(t, ownerCtx, newSidecarTestMemory(3))
+		page.Start()
+		page.settle()
+		// how many states an act's end makes
+		ends := func(err error) int64 {
+			t.Helper()
+			act := &sidecarMemoryAct{id: SidecarMemoryActChange, key: "entry-000000"}
+			stateCount := int64(0)
+			page.do(func() {
+				page.change(func(state *sidecarMemoryState) {
+					state.act, state.actKey = act.id, act.key
+					state.failedAct, state.failedKey, state.failedReason = "", "", ""
+				})
+				before := page.GetSnapshot().Version
+				page.made(act, nil, err)
+				stateCount = page.GetSnapshot().Version - before
+			})
+			page.settle()
+			return stateCount
+		}
+		made := ends(nil)
+		page.checkOutcome(SidecarMemoryActChange, "")
+		failed := ends(errors.New("no"))
+		page.checkOutcome(SidecarMemoryActChange, SidecarMemoryFailed)
+		if snapshot := page.settle(); made != failed || snapshot.FailedKey != "entry-000000" {
+			t.Fatalf("a failed act ends in %d states and one that was made in %d, %+v", failed, made, *snapshot)
+		}
+	})
+}
+
 // One press asks for the browser's key at most once: an act that lost to another
 // device's change after it, or that the person didn't confirm, isn't made again.
 func TestSidecarMemoryAsksForTheKeyOnce(t *testing.T) {

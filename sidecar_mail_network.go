@@ -22,6 +22,8 @@ type sidecarNetworkMailBackend interface {
 type sidecarNetworkMail struct {
 	// SidecarNetworkMailOn, Off or Unknown
 	state string
+	// An Owner or Admin turned it off for the whole network, so only their own act turns it on again (sidecar_mail_switch.go)
+	turnedOff bool
 	// nil for nothing
 	unfinished *sidecarDeskMailUnfinished
 }
@@ -59,6 +61,7 @@ func (self *sidecarMailCoreBackend) networkMail(ctx context.Context) (*sidecarNe
 		return nil, errSidecarMailReadEmpty
 	}
 	mail := &sidecarNetworkMail{state: sidecarNetworkMailState(status.Enabled, status.Network != nil)}
+	mail.turnedOff = mail.state == SidecarNetworkMailOff && !status.Network.TurnedOffTime.IsZero()
 	if unfinished := status.Unfinished; unfinished != nil {
 		mail.unfinished = &sidecarDeskMailUnfinished{id: unfinished.RepoId.String(), device: unfinished.Device, mayReplace: unfinished.MayReplace}
 	}
@@ -93,9 +96,10 @@ func (self *sidecarMailCoreBackend) enableNetworkMail(ctx context.Context, over 
 // Use the daemon's existing mail.status and mail.enable. A malformed or absent reply never confirms a change.
 func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context) (*sidecarNetworkMail, error) {
 	var status *struct {
-		Enabled      *bool `json:"enabled"`
-		NetworkKnown *bool `json:"network_known"`
-		Unfinished   *struct {
+		Enabled             *bool `json:"enabled"`
+		NetworkKnown        *bool `json:"network_known"`
+		TurnedOffTimeMillis int64 `json:"turned_off_time_ms"`
+		Unfinished          *struct {
 			RepoId     string `json:"repo_id"`
 			Device     string `json:"device"`
 			MayReplace bool   `json:"may_replace"`
@@ -109,6 +113,7 @@ func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context) (*sidecar
 		return nil, errSidecarMailReadEmpty
 	}
 	mail := &sidecarNetworkMail{state: sidecarNetworkMailState(*status.Enabled, *status.NetworkKnown)}
+	mail.turnedOff = mail.state == SidecarNetworkMailOff && status.TurnedOffTimeMillis != 0
 	if unfinished := status.Unfinished; unfinished != nil && unfinished.RepoId != "" {
 		mail.unfinished = &sidecarDeskMailUnfinished{id: unfinished.RepoId, device: unfinished.Device, mayReplace: unfinished.MayReplace}
 	}

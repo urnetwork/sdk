@@ -36,6 +36,9 @@ type sidecarPageCore struct {
 	// the page's own way to the network's API, nil for none, set before a controller
 	// opens
 	network SidecarPageNetwork
+	// what the Worker's agents ask the person to type in private, nil where they are
+	// asked nothing here, set before a controller opens
+	inputs *SidecarPageInputs
 	// the Worker's remote control, nil where it has none, and this Sidecar's views by
 	// it (sidecar_harness_page.go)
 	harnesses    sidecar.HarnessPageRemote
@@ -69,8 +72,6 @@ type SidecarPageNetwork interface {
 	// refusal's too. An error of a change leaves open whether it was made.
 	Ask(ctx context.Context, name string, body []byte) (int, []byte, error)
 }
-
-var errSidecarPageNetwork = errors.New("the page sends no request to the network")
 
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
 
@@ -124,17 +125,11 @@ func (self *Sidecar) SetPageNetwork(network SidecarPageNetwork) {
 	self.network = network
 }
 
-// See SidecarPageNetwork.
-func (self *Sidecar) askPageNetwork(ctx context.Context, name string, body []byte) (int, []byte, error) {
-	network := func() SidecarPageNetwork {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return self.network
-	}()
-	if network == nil {
-		return 0, nil, errSidecarPageNetwork
-	}
-	return network.Ask(ctx, name, body)
+// Nil where the page makes no request.
+func (self *Sidecar) pageNetwork() SidecarPageNetwork {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.network
 }
 
 func (self *Sidecar) pagePresence() SidecarPagePresence {

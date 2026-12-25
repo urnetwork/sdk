@@ -589,6 +589,15 @@ type SidecarMailSize struct {
 	Unit string `json:"unit"`
 }
 
+// What a send uploads, which the core gives in whole MB.
+func sidecarMailUploadOf(byteCount int64) *SidecarMailSize {
+	size := sidecarMailSizeOf(byteCount, true)
+	if size.Tenths%10 == 0 {
+		size.FractionDigitCount = 0
+	}
+	return size
+}
+
 // A size in the smallest unit that holds it under a thousand. A message's size
 // is rounded up, and the most that a domain takes down, so a message over it
 // never reads as if it fit.

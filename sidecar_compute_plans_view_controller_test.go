@@ -42,6 +42,7 @@ type testComputePlansSource struct {
 	// T67's (sidecar_compute_plans_launch_test.go)
 	enclaveRows []sidecarComputeEnclave
 	machineRows []sidecarComputeMachine
+	machinesErr error
 	disclosed   bool
 	launchErr   error
 	launchRuns  bool
@@ -1428,6 +1429,38 @@ func TestSidecarComputeProofIsReportedAgainAfterARestart(t *testing.T) {
 			connect.AssertEqual(t, snapshot.Purchase.MoneyMoved, SidecarComputeMoneyYes)
 			connect.AssertEqual(t, snapshot.Purchase.ErrorId, test.errorId)
 			connect.AssertEqual(t, len(source.reported), 1)
+		}
+	})
+}
+
+// The store's own sheet can stop the screen. A proof that comes meanwhile, and one
+// whose report was on its way, are reported at the next start without the app
+// handing them over once more.
+func TestSidecarComputeProofIsReportedAfterAStop(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, stopsFirst := range []bool{true, false} {
+			source := newTestComputePlansSource(testComputeCatalog())
+			source.reportAnswer = func(report int) (status string, finalize string, err error) {
+				return PurchaseReportStatusPending, "keep", nil
+			}
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
+			handoff := holder.openStoreSheet()
+			if stopsFirst {
+				holder.vc.Stop()
+			}
+			holder.vc.ReportPurchase(nil, "google_play", "proof-1", "compute.mini.monthly", "{}")
+			holder.vc.HandoffDone(handoff.HandoffId, SidecarComputeHandoffBuyInStore, SidecarComputeOutcomeDone)
+			synctest.Wait()
+			holder.vc.Stop()
+			synctest.Wait()
+			source.set(func(source *testComputePlansSource) {
+				source.reportAnswer = func(report int) (status string, finalize string, err error) {
+					return PurchaseReportStatusCredited, "acknowledge", nil
+				}
+			})
+			holder.vc.Start()
+			connect.AssertEqual(t, holder.take(SidecarComputeHandoffAcknowledge).ProofId, "proof-1")
+			connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.Plan, "mini")
 		}
 	})
 }

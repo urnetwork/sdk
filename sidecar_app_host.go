@@ -335,6 +335,7 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
+	goAppsHidden bool
 	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
@@ -500,6 +501,12 @@ func (self *sidecarAppSession) mayRun() bool {
 	return self.shown || self.core != nil && self.core.stateId == SidecarAppHostUnenrolled
 }
 
+// Whether its enrollment was cut off before it named anybody, and none is under way that would. A sign-out then has nobody
+// to ask.
+func (self *sidecarAppSession) isCutOff() bool {
+	return !self.shown && self.core != nil && self.core.stateId == SidecarAppHostUnenrolled && !self.enrolling && !self.using
+}
+
 // What was refused is asked again, and the page says that it is. One that is under way is not doubled.
 func (self *sidecarAppSession) enrollAnew() {
 	self.endEnrollWait()
@@ -525,6 +532,8 @@ type sidecarAppSignInAsk struct {
 	account *sidecarAppAccount
 	asked   bool
 	actId   string
+	// the server could not be asked: the next try of the person asks again
+	failed bool
 }
 
 // A paused Sidecar's leave to run for one window: end once the core gave it.
@@ -770,7 +779,14 @@ func (self *SidecarAppHost) SignInChanged() {
 
 // Takes where the state of this sign-in's person is.
 func (self *SidecarAppHost) placeWithLock(place sidecarAppPlace) {
+	signOut := self.signOutWithLock()
 	self.place = place
+	if signOut != nil && signOut.asked && !signOut.begun && signOut.record.instance != place.instance {
+		// the state of an earlier build isn't this person's: their sign-out goes on in their own place
+		delete(self.signOuts, signOut.record.instance)
+		signOut.record.instance = place.instance
+		self.signOuts[place.instance] = signOut
+	}
 	if _, ok := self.enrolled[place.instance]; !ok && place.instance != "" {
 		self.enrolled[place.instance] = place.enrolledUnder
 	}
@@ -907,6 +923,9 @@ func (self *SidecarAppHost) Retry() {
 func (self *SidecarAppHost) retryWithLock() {
 	self.retryErasesWithLock()
 	self.retrySignOutsWithLock()
+	if ask := self.signInAsk; ask != nil && ask.failed {
+		self.signInAsk = &sidecarAppSignInAsk{account: ask.account, actId: ask.actId}
+	}
 	session := self.session
 	if session == nil {
 		return
@@ -1013,6 +1032,14 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// Shows nothing of Go apps in this app, also of those on the person's other devices: the pages of Go apps, their logs and
+// what the compiler keeps read as unavailable, none can be made, FileEditorView.CanBuildGoApp stays false, and an engine that
+// SetGoAppEngineHost gives is not used. For a build that comes without them, which calls it once, as it starts: a page that
+// is open keeps what it opened with. A request to publish still comes to the approvals, as from any other device.
+func (self *SidecarAppHost) SetGoAppsHidden(hidden bool) {
+	self.serve(func(services *sidecarAppServices) { services.goAppsHidden = hidden })
 }
 
 // The engine that runs the person's local models in the app (NewSidecarLocalEngine), nil for none. Set as the app starts,
@@ -1635,6 +1662,7 @@ func (self *SidecarAppHost) askSignInWithLock() {
 			self.update(func() {
 				switch {
 				case err != nil:
+					ask.failed = true
 				case guest:
 					ask.actId = SidecarAppHostActAddSignIn
 				default:

@@ -301,9 +301,15 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		// a device is let in only by a number the person compared
 		detail.CanApprove = false
 	}
+	meanings := []*sidecar.ApprovalNote{}
 	if item.Kind == SidecarApprovalKindAdmission {
-		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalAdmissionMeaning()}, nil)
+		meanings = append(meanings, sidecar.ApprovalAdmissionMeaning())
 	}
+	meanings = append(meanings, sidecar.ApprovalRecoveryMeanings(item.Kind, item.StopBy, item.Alone, item.ActivatesAfterMillis, item.ClaimedMemberMine)...)
+	if len(meanings) != 0 {
+		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
+	}
+
 	card := &sidecarApprovalCard{proof: item}
 	if len(item.ProposalId) != 0 {
 		detail.addField(SidecarApprovalFieldProposal, hex.EncodeToString(item.ProposalId))

@@ -23,6 +23,9 @@
       "storeSubscription": "a browser has no store"
     }
   },
+  "networkMail": {
+    "unversioned": ["turnOff", "turnOn"]
+  },
   "connectedApps": {
     "unversioned": [
       "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"

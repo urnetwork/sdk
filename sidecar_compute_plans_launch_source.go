@@ -39,11 +39,18 @@ func (self *sidecarComputePlansCoreSource) enclaves(ctx context.Context) ([]side
 
 func (self *sidecarComputePlansCoreSource) indexerShape(ctx context.Context) (string, error) {
 	shape, err := self.owner.Enclaves().IndexerShape()
+	if sidecarComputeNoRoom(err) {
+		// the clouds the person connected are compared for the same machine
+		return sidecar.DefaultEnclaveIndexerShapeSettings().DefaultShapeId, nil
+	}
 	return shape, sidecarComputePlansReadError(err)
 }
 
 func (self *sidecarComputePlansCoreSource) machines(ctx context.Context) ([]sidecarComputeMachine, error) {
 	word, err := self.owner.Enclaves().Machines()
+	if sidecarComputeNoRoom(err) {
+		return nil, errSidecarComputeNoRoom
+	}
 	if err != nil {
 		return nil, sidecarComputePlansReadError(err)
 	}
@@ -128,6 +135,13 @@ func (self *sidecarComputePlansCoreSource) launchPlan(ctx context.Context, spec 
 		return nil, sidecarComputePlansActError(err, false)
 	}
 	return sidecarComputeLaunchPlanOf(word)
+}
+
+// Whether the core rents this network no cloud computer, since the network keeps its
+// own log.
+func sidecarComputeNoRoom(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, sidecar.ErrEnclaveOwnStorage) || errors.As(err, &refusal) && refusal.Reason == sidecar.DaemonReasonOwnStorage
 }
 
 // The core's refusal of an enclave by its privacy tier: the page is to be accepted

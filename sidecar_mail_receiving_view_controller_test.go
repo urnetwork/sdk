@@ -196,6 +196,21 @@ func TestSidecarMailReceivingAsksOnAPressAlone(t *testing.T) {
 	})
 }
 
+// While its key is new the page says when mail comes in, and no more once it does.
+func TestSidecarMailReceivingSaysWhenMailComesIn(t *testing.T) {
+	testMailReceivingPageShown(t, testMailReceivingOffer(func(reading *sidecarMailReceivingReading) {
+		reading.running, reading.startsAtMillis = true, 7000
+	}), func(t *testing.T, page *testMailReceivingPage) {
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.StateId, SidecarMailReceivingStarting)
+		connect.AssertEqual(t, snapshot.StartsAtMillis, int64(7000))
+		page.source.say(func(reading *sidecarMailReceivingReading) { reading.serving, reading.startsAtMillis = true, 0 })
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.StateId, SidecarMailReceivingOn)
+		connect.AssertEqual(t, snapshot.StartsAtMillis, int64(0))
+	})
+}
+
 // Why a press went no further, until the next one.
 func TestSidecarMailReceivingSaysWhyAPressFailed(t *testing.T) {
 	testMailReceivingPageShown(t, testMailReceivingOffer(nil), func(t *testing.T, page *testMailReceivingPage) {

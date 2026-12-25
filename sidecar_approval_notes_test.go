@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -517,6 +518,45 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 	admitted := sidecarApprovalCardOf(admission, map[sidecar.Id]string{waiting: "dana laptop"})
 	if notes := testApprovalNoteLines(admitted.detail.Meanings); admitted.row.DeviceName != "dana laptop" || admitted.row.AtMillis != 7 || len(notes) != 1 || !strings.HasPrefix(notes[0], SidecarApprovalNoteDoesAdmitDevice+"|") {
 		t.Errorf("a waiting device: %+v, %q", admitted.row, notes)
+	}
+	// a recovery says whose code it was, what becomes of it, who can stop it, also where this device can't, and from when
+	// its device can get in; so does its admission, beside what every admission says
+	const mine, ask, from = SidecarApprovalNoteDoesRecoverMine, SidecarApprovalNoteDoesRecoverAsk, SidecarApprovalNoteDoesRecoverFrom
+	window, admission := SidecarApprovalKindRecoveryWindow, SidecarApprovalKindAdmission
+	approve, deny := []string{SidecarDecisionApprove}, []string{SidecarDecisionApprove, SidecarDecisionDeny}
+	for _, each := range []struct {
+		kind      string
+		stopBy    string
+		alone     bool
+		at        int64
+		mine      bool
+		decisions []string
+		noteIds   []string
+	}{
+		{kind: window, stopBy: "owner", alone: true, at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverOwner, from}},
+		{kind: window, stopBy: "owner", alone: true, at: 9, mine: true, decisions: deny, noteIds: []string{mine, SidecarApprovalNoteDoesRecoverOwner, from}},
+		{kind: window, stopBy: "owner", at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverCosign, from}},
+		{kind: window, stopBy: "admin", at: 9, decisions: approve, noteIds: []string{ask, SidecarApprovalNoteDoesRecoverSigned, from}},
+		{kind: admission, at: 9, decisions: approve, noteIds: []string{SidecarApprovalNoteDoesAdmitDevice, ask, from}},
+		// an older core
+		{kind: window, decisions: deny},
+	} {
+		recovery := &SidecarApprovalItem{ApprovalId: newId([16]byte(sidecar.NewId())), Kind: each.kind, SidecarId: newId([16]byte(waiting)), ClaimedMemberMine: each.mine,
+			StopBy: each.stopBy, Alone: each.alone, ActivatesAfterMillis: each.at, Decisions: newSidecarDecisionList(each.decisions)}
+		card := sidecarApprovalCardOf(recovery, nil)
+		noteIds := []string{}
+		for _, note := range card.detail.Meanings.getAll() {
+			noteIds = append(noteIds, note.Id)
+		}
+		if !slices.Equal(noteIds, each.noteIds) || card.detail.CanDeny != slices.Contains(each.decisions, SidecarDecisionDeny) {
+			t.Errorf("a %s that %q stops: %q, deny %t, want %q", each.kind, each.stopBy, noteIds, card.detail.CanDeny, each.noteIds)
+		}
+		// whose it is said to be comes later than the rest, and closes no open card
+		said := *recovery
+		said.ClaimedMemberMine = !each.mine
+		if later := sidecarApprovalCardOf(&said, nil); !reflect.DeepEqual(later.detail.unclaimed(), card.detail.unclaimed()) {
+			t.Errorf("a %s that %q stops isn't the same once its person is known", each.kind, each.stopBy)
+		}
 	}
 	calendar := testApprovalRequest("change it")
 	calendar.Calendar = &SidecarCalendarApprovalCards{Events: NewSidecarCalendarApprovalCardList()}
