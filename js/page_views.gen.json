@@ -1821,6 +1821,14 @@
           }
         ]
       },
+      "goOn": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          }
+        ]
+      },
       "openCompact": {
         "params": []
       },
@@ -1904,6 +1912,7 @@
       "session.name",
       "session.state",
       "session.running",
+      "session.cut_off",
       "session.tainted",
       "session.task_id",
       "session.strength_id",
@@ -1934,6 +1943,7 @@
       "can_send",
       "can_queue",
       "can_stop",
+      "can_go_on",
       "sending_mode",
       "notice",
       "notice.id",
@@ -3257,6 +3267,9 @@
       "rows.request.closed",
       "rows.request.timeout_millis",
       "rows.request.is_delivery_review",
+      "rows.request.purpose",
+      "rows.request.choices",
+      "rows.request.maybe_charged",
       "rows.plan",
       "rows.plan.goal",
       "rows.plan.new_goal",
@@ -3465,6 +3478,9 @@
       "waiting.request.closed",
       "waiting.request.timeout_millis",
       "waiting.request.is_delivery_review",
+      "waiting.request.purpose",
+      "waiting.request.choices",
+      "waiting.request.maybe_charged",
       "waiting.plan",
       "waiting.plan.goal",
       "waiting.plan.new_goal",
@@ -4746,6 +4762,9 @@
       "send": {
         "params": []
       },
+      "sendAgain": {
+        "params": []
+      },
       "setFrom": {
         "params": [
           {
@@ -4907,6 +4926,7 @@
       "refused",
       "error_id",
       "maybe_sent",
+      "again",
       "can_send",
       "can_edit",
       "can_discard",
@@ -4961,6 +4981,7 @@
       "sent.can_cancel",
       "sent.cancelling",
       "sent.cancel_error_id",
+      "sent.can_send_again",
       "sent.can_remove"
     ]
   },
@@ -5670,7 +5691,13 @@
       "notice.undoes",
       "notice.can_undo",
       "notice.not_learned",
-      "notice.error_id"
+      "notice.error_id",
+      "trash",
+      "trash.state",
+      "trash.since_millis",
+      "trash.unerased_count",
+      "trash.elsewhere",
+      "trash.device_name"
     ]
   },
   "mailMessage": {
@@ -7710,12 +7737,27 @@
   "modelTuning": {
     "params": [
       {
+        "name": "device_key",
+        "kind": "text"
+      },
+      {
         "name": "model",
         "kind": "text"
       }
     ],
     "actions": {
+      "begin": {
+        "params": [
+          {
+            "name": "limit_text",
+            "kind": "text"
+          }
+        ]
+      },
       "clearFailed": {
+        "params": []
+      },
+      "closeStart": {
         "params": []
       },
       "goBack": {
@@ -7726,8 +7768,39 @@
           }
         ]
       },
+      "goOn": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          },
+          {
+            "name": "limit_text",
+            "kind": "text"
+          }
+        ]
+      },
+      "openStart": {
+        "params": []
+      },
       "refresh": {
         "params": []
+      },
+      "stopTuning": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "use": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -7740,6 +7813,9 @@
       "read.updated_at_millis",
       "read.error_id",
       "read.error_device_name",
+      "device_key",
+      "device_name",
+      "unreachable",
       "name",
       "full_name",
       "state",
@@ -7764,6 +7840,7 @@
       "progress.used",
       "progress.limit",
       "progress.likely_nano_usd",
+      "progress.most_nano_usd",
       "pause_id",
       "until_millis",
       "can_go_on",
@@ -7815,6 +7892,7 @@
       "start.limit",
       "start.limit_text",
       "start.can_start",
+      "can_forget",
       "busy_name",
       "send",
       "send.read",
@@ -8863,6 +8941,10 @@
       "page.times.not_starting",
       "page.times.skipped",
       "page.times.skipped_at_millis",
+      "page.times.failed",
+      "page.times.failed_at_millis",
+      "page.times.interrupted",
+      "page.times.paused_for",
       "page.times.month_saving_nano_usd",
       "page.links",
       "page.links.key",
@@ -11814,6 +11896,7 @@
       "requests.code",
       "requests.reason",
       "requests.buyer",
+      "requests.maybe_charged",
       "requests.provider_key",
       "requests.provider_key_name",
       "requests.provider_key_stop",
@@ -12127,6 +12210,9 @@
       "rows.request.closed",
       "rows.request.timeout_millis",
       "rows.request.is_delivery_review",
+      "rows.request.purpose",
+      "rows.request.choices",
+      "rows.request.maybe_charged",
       "rows.plan",
       "rows.plan.goal",
       "rows.plan.new_goal",
@@ -12335,6 +12421,9 @@
       "waiting.request.closed",
       "waiting.request.timeout_millis",
       "waiting.request.is_delivery_review",
+      "waiting.request.purpose",
+      "waiting.request.choices",
+      "waiting.request.maybe_charged",
       "waiting.plan",
       "waiting.plan.goal",
       "waiting.plan.new_goal",
@@ -12564,6 +12653,7 @@
       "rows.here",
       "rows.agent_id",
       "rows.in_use_here",
+      "rows.cut_off",
       "rows.current",
       "rows.context_tokens",
       "rows.context_window",
@@ -13904,6 +13994,7 @@
       "where.grace_id",
       "where.grace_ends_at_millis",
       "where_not_known",
+      "joined_after_start_over",
       "part",
       "part.id",
       "part.used_byte_count",
@@ -16315,6 +16406,14 @@
       "refresh": {
         "params": []
       },
+      "setDevice": {
+        "params": [
+          {
+            "name": "device_key",
+            "kind": "text"
+          }
+        ]
+      },
       "setQuery": {
         "params": [
           {
@@ -16335,6 +16434,15 @@
       "read.error_id",
       "read.error_device_name",
       "runs_here",
+      "devices",
+      "devices.key",
+      "devices.name",
+      "devices.status",
+      "devices.denied_by",
+      "devices_denied_by",
+      "device_key",
+      "device_name",
+      "unreachable",
       "query",
       "groups",
       "groups.key",

@@ -331,14 +331,16 @@ type sidecarAppRole interface {
 	unlock(answer func(*SidecarResult, error))
 	// counts as a use of its keychain, and opens one that the idle time closed
 	use(answer func(*SidecarResult, error))
-	// signs its device out by what the person agreed to (Sidecar.signOut)
-	signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
+	// signs its device out of the network by what the person agreed to (Sidecar.signOut)
+	signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
 	setForwardingDevice(device Device)
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
 	checkClock()
 	// has work that its end would cut
 	busy() bool
+	// is making an enclave that its end would lose
+	losesEnclave() bool
 	// reads the network's log now
 	askLog()
 	setForeground(on bool)
@@ -382,6 +384,9 @@ type sidecarAppPlatform interface {
 	// goes on with one the core has marked, with nothing else in the state, and says whether the state is out of that
 	// network. May take as long as it needs
 	finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error)
+	// the storage in every state here but the one in the place except, by its files alone; partial where one doesn't read.
+	// May take as long as it needs
+	leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error)
 	// asks the server whether the device's account is a guest's, with no way to sign in
 	readGuest(device Device, answer func(guest bool, err error))
 	now() time.Time
@@ -582,6 +587,8 @@ type SidecarAppHost struct {
 	deletionListeners *connect.CallbackList[func()]
 	// the sign-outs, by the instance of the state (sidecar_app_host_sign_out.go)
 	signOuts map[string]*sidecarAppSignOut
+	// the sign-in that the app may leave without a question, nil for none (sidecar_app_host_leave.go)
+	leavingAccount *sidecarAppAccount
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -614,6 +621,7 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 		signOuts:          map[string]*sidecarAppSignOut{},
 	}
 	self.snapshot = self.snapshotWithLock()
+	setSidecarSignOutAsker(self, true)
 	return self
 }
 
@@ -967,6 +975,12 @@ func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
 }
 
+// What has the system ask the person for this Mac's own unlock and its approval key, nil for none (SidecarPersonUnlock). A
+// Mac app sets it once, as it starts. A phone app sets none: its own key approves.
+func (self *SidecarAppHost) SetPersonUnlock(personUnlock SidecarPersonUnlock) {
+	setSidecarPersonUnlock(personUnlock)
+}
+
 // The person's language, a BCP 47 tag, as the app starts and at each change of it: disclosures are read in it.
 func (self *SidecarAppHost) SetLocale(languageTag string) {
 	self.serve(func(services *sidecarAppServices) { services.locale = languageTag })
@@ -982,6 +996,7 @@ func (self *SidecarAppHost) serve(change func(services *sidecarAppServices)) {
 
 // Ends the host for good. The Sidecar closes and keeps its state.
 func (self *SidecarAppHost) Close() {
+	setSidecarSignOutAsker(self, false)
 	self.setShell(nil)
 	self.update(func() {
 		self.closed = true
@@ -1015,6 +1030,18 @@ func (self *SidecarAppHost) endWithLock() {
 // Whether the open Sidecar has work that ending the app now would cut: an agent's turn. Mail that is on its way goes on
 // by itself at the next start. Asked, not told: the snapshot says nothing of it.
 func (self *SidecarAppHost) IsBusy() bool {
+	return self.askRole(sidecarAppRole.busy)
+}
+
+// Whether quitting the app now loses an enclave that is being made in the person's own cloud: from its evidence until it
+// is let in and set up, also while it waits for an Owner or Admin. It is the one thing a Mac app asks about before it
+// quits (owner decision 1260). Anything else goes on, or says that it stopped, at the next start.
+func (self *SidecarAppHost) QuitLosesEnclave() bool {
+	return self.askRole(sidecarAppRole.losesEnclave)
+}
+
+// Asks the open Sidecar, with no lock held; false for none.
+func (self *SidecarAppHost) askRole(ask func(role sidecarAppRole) bool) bool {
 	role := func() sidecarAppRole {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -1026,8 +1053,8 @@ func (self *SidecarAppHost) IsBusy() bool {
 	if role == nil {
 		return false
 	}
-	busy, _ := traceWithReturn(role.busy)
-	return busy
+	answer, _ := traceWithReturn(func() bool { return ask(role) })
+	return answer
 }
 
 func (self *SidecarAppHost) endPauseTimerWithLock() {
@@ -1245,6 +1272,9 @@ func (self *SidecarAppHost) openedWithLock(session *sidecarAppSession, role side
 		session.openRefusal = &sidecarAppRefusal{message: err.Error()}
 		return
 	}
+	if owner := role.sidecar(); owner != nil {
+		owner.leftByOthers = self.eachLeftStorage
+	}
 	session.role = role
 	// whose it is comes first
 	self.step(func() { role.listen(func() { self.read(session, nil) }) })
@@ -1329,7 +1359,8 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			// it is open and names nobody: "Try again" opens it anew
 			session.openRefusal = &sidecarAppRefusal{}
 		}
-		if core.stateId != SidecarAppHostUnenrolled && self.enrolledHereWithLock() {
+		if core.stateId != SidecarAppHostUnenrolled && core.start != SidecarNetworkStartReturn && self.enrolledHereWithLock() {
+			// one that asks for its own client back runs meanwhile, and asks again after a refusal
 			session.enrollRefusal = nil
 		}
 		if core.stateId != SidecarAppHostLocked {

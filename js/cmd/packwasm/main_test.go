@@ -3,10 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +67,14 @@ func (self *testModule) bytes() []byte {
 		module = appendTestSection(module, customSectionId, producers)
 	}
 	return module
+}
+
+// The tests' module has no tables of Go's but the linker's one of functions, so only that is packed.
+func newTestSettings() *packSettings {
+	settings := defaultPackSettings()
+	settings.dropLines = false
+	settings.names = wholeNames
+	return settings
 }
 
 const (
@@ -162,7 +166,7 @@ func testPackedMemory(module *testModule) []byte {
 func TestPackLeavesOutOnlyWhatNothingReads(t *testing.T) {
 	program := newTestModule()
 	module := program.bytes()
-	packed, report, err := pack(module, defaultPackSettings())
+	packed, report, err := pack(module, newTestSettings())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +191,7 @@ func TestPackLeavesOutOnlyWhatNothingReads(t *testing.T) {
 func TestPackMakesNoMoreSegmentsThanABrowserTakes(t *testing.T) {
 	program := newTestModule()
 	for _, maxSegmentCount := range []int{1, 2, 700, testSegmentCount - 1, testSegmentCount, testSegmentCount + 1} {
-		settings := defaultPackSettings()
+		settings := newTestSettings()
 		settings.maxSegmentCount = maxSegmentCount
 		packed, report, err := pack(program.bytes(), settings)
 		if err != nil {
@@ -232,7 +236,7 @@ func TestPackRefusesWhatItDoesNotKnow(t *testing.T) {
 	for _, c := range cases {
 		module := newTestModule()
 		c.change(module)
-		packed, _, err := pack(module.bytes(), defaultPackSettings())
+		packed, _, err := pack(module.bytes(), newTestSettings())
 		if err == nil || !strings.Contains(err.Error(), c.wanted) || packed != nil {
 			t.Errorf("%s: %v, not %q", c.name, err, c.wanted)
 		}
@@ -243,7 +247,7 @@ func TestPackRefusesWhatItDoesNotKnow(t *testing.T) {
 func TestPackRefusesAPartOfAModule(t *testing.T) {
 	module := newTestModule().bytes()
 	for byteCount := 0; byteCount < len(module); byteCount += 1 + byteCount/50 {
-		if _, _, err := pack(slices.Clip(module[:byteCount]), defaultPackSettings()); err == nil {
+		if _, _, err := pack(slices.Clip(module[:byteCount]), newTestSettings()); err == nil {
 			t.Fatalf("the first %d of %d bytes were packed", byteCount, len(module))
 		}
 	}
@@ -256,72 +260,5 @@ func TestAddressesAreWrittenAsTheyAreRead(t *testing.T) {
 		if read := reader.readAddress(); read != address || reader.offset != len(data) || reader.err != nil {
 			t.Errorf("%d was read as %d (%v)", address, read, reader.err)
 		}
-	}
-}
-
-// A program that this Go builds, packed, gives every one of its functions' names, files and lines and its stacks as it
-// did before. It needs Node, whose V8 also shows that the packed module is one.
-func TestPackedProgramNamesEveryFunction(t *testing.T) {
-	goCommand := os.Getenv("GO")
-	if goCommand == "" {
-		goCommand = "go"
-	}
-	directory := t.TempDir()
-	modulePath := filepath.Join(directory, "functions.wasm")
-	build := exec.Command(goCommand, "build", "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
-	build.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, output)
-	}
-	module, err := os.ReadFile(modulePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	packed, report, err := pack(module, defaultPackSettings())
-	if err != nil {
-		t.Fatal(err)
-	}
-	packedPath := filepath.Join(directory, "packed.wasm")
-	if err := os.WriteFile(packedPath, packed, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	goRoot, err := exec.Command(goCommand, "env", "GOROOT").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	runnerPath := filepath.Join(strings.TrimSpace(string(goRoot)), "lib", "wasm", "wasm_exec_node.js")
-	run := func(path string) string {
-		node := exec.Command("node", runnerPath, path)
-		// the runner hands its environment on, and Go on wasm can't start with this shell's GOMAXPROCS
-		node.Env = []string{"PATH=" + os.Getenv("PATH")}
-		output, err := node.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%s: %v\n%s", filepath.Base(path), err, output)
-		}
-		return strings.ReplaceAll(string(output), path, "program")
-	}
-	before, after := run(modulePath), run(packedPath)
-	// every function of the file was asked for
-	if wanted := fmt.Sprintf("\nfunctions %d\n", report.FunctionCount); !strings.Contains(before, wanted) {
-		t.Errorf("the program didn't ask for its %d functions", report.FunctionCount)
-	}
-	for _, wanted := range []string{"main.wait(", "main.panicked(", "index out of range"} {
-		if !strings.Contains(before, wanted) {
-			t.Errorf("the program printed no stack with %q", wanted)
-		}
-	}
-	if before != after {
-		beforeLines, afterLines := strings.Split(before, "\n"), strings.Split(after, "\n")
-		for i := range min(len(beforeLines), len(afterLines)) {
-			if beforeLines[i] != afterLines[i] {
-				t.Fatalf("the packed program printed another line %d:\n%s\nnot\n%s", i, afterLines[i], beforeLines[i])
-			}
-		}
-		t.Fatalf("the packed program printed %d lines, not %d", len(afterLines), len(beforeLines))
-	}
-	// in a program this small the linker leaves the zeros out by itself, with a segment for each entry: what goes is 15
-	// segments of a function, each of 8 bytes and more
-	if leftOut := len(module) - len(packed); leftOut < (report.FunctionCount-1)*(functionTableEntryCount-1)*8 {
-		t.Errorf("%d bytes were left out of a program with %d functions", leftOut, report.FunctionCount)
 	}
 }

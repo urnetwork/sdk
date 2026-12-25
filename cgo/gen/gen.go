@@ -378,21 +378,23 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetup": true,
 	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
 	// its reads and its listeners.
-	"SidecarApprovalsViewController":      true,
-	"SidecarAutoApprovalsViewController":  true,
-	"SidecarCloudMachinesViewController":  true,
-	"SidecarCloudSetupViewController":     true,
-	"SidecarConnectionsViewController":    true,
-	"SidecarDisclosuresViewController":    true,
-	"SidecarGitViewController":            true,
-	"SidecarKeptViewController":           true,
-	"SidecarOtherDevicesViewController":   true,
-	"SidecarShellViewController":          true,
-	"SidecarStorageMoveViewController":    true,
-	"SidecarStoragePairingViewController": true,
-	"SidecarStorageViewController":        true,
-	"SidecarSupportFormViewController":    true,
-	"SidecarSupportViewController":        true,
+	"SidecarApprovalsViewController":       true,
+	"SidecarAutoApprovalsViewController":   true,
+	"SidecarCloudMachinesViewController":   true,
+	"SidecarCloudSetupViewController":      true,
+	"SidecarCloudUnfinishedViewController": true,
+	"SidecarConnectionsViewController":     true,
+	"SidecarDisclosuresViewController":     true,
+	"SidecarGitViewController":             true,
+	"SidecarKeptViewController":            true,
+	"SidecarOtherDevicesViewController":    true,
+	"SidecarPresenceKeyViewController":     true,
+	"SidecarShellViewController":           true,
+	"SidecarStorageMoveViewController":     true,
+	"SidecarStoragePairingViewController":  true,
+	"SidecarStorageViewController":         true,
+	"SidecarSupportFormViewController":     true,
+	"SidecarSupportViewController":         true,
 	// the Linux app's system service (linux_service_view_controller.go)
 	"LinuxServiceViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
@@ -448,15 +450,13 @@ var skipTypes = map[string]string{
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
-	// a phone's own presence key in its security chip (sidecar_presence_key.go) and its page: on a desktop the daemon
-	// asks, with the computer's own authenticator
-	"SidecarPresenceKeyHost":           "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyAnswer":         "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyViewController": "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyViewListener":   "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeySnapshot":       "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyRow":            "a phone's own presence key (gomobile only)",
-	"SidecarPresenceKeyRowList":        "a phone's own presence key (gomobile only)",
+	"SidecarLeftStorage":          "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageList":      "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageCallback":  "what other people left on a phone (gomobile only)",
+	// a phone's own presence key in its security chip (sidecar_presence_key.go): on a desktop the daemon asks, with the
+	// computer's own authenticator, and the key's page is over the daemon's
+	"SidecarPresenceKeyHost":   "a phone's own presence key (gomobile only)",
+	"SidecarPresenceKeyAnswer": "a phone's own presence key (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -526,10 +526,9 @@ var skipFuncPatterns = []*regexp.Regexp{
 }
 
 var skipMethods = map[string]string{
-	"SidecarFiles.AttachEditorWithHost":     "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
-	"Sidecar.SetFileHost":                   "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
-	"Sidecar.OpenPresenceKeyViewController": "a phone's own presence key (gomobile only)",
-	"SidecarDaemon.SetStarter":              "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
+	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"SidecarDaemon.SetStarter":          "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
 	// A JSON copy cannot carry the SDK's private comparison evidence.
 	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item; use urnet_sidecar_approvals_review_delivery",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's

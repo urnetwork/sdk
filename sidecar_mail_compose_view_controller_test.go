@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The screen a message is written on, and an app whose fields run ahead of it:
@@ -542,6 +544,12 @@ func TestMailComposeComesBack(t *testing.T) {
 		if now = compose.act(compose.typeIn(sidecarMailFieldText, "other")); now.Refused || now.ErrorId != "" {
 			t.Errorf("changed it is %+v", now)
 		}
+		// the computer was busy: surely not sent, and Send as it is may go
+		compose.act(compose.Send)
+		post.answer(t, &sidecarMailRefusal{code: "MAIL_BUSY"})
+		if now = compose.act(); !now.Refused || now.ErrorId != "MAIL_BUSY" || now.MaybeSent || now.Locked || !now.CanSend {
+			t.Errorf("busy it is %+v", now)
+		}
 		compose.act(compose.Send)
 		post.answer(t, &sidecarMailRefusal{code: "MAIL_REFUSED"})
 		if now = compose.act(); !now.MaybeSent || !now.Refused {
@@ -785,6 +793,100 @@ func testMailComposeTakesBackWhatWaits(t *testing.T, lost bool) {
 			t.Errorf("taken back it is %s", sidecarTestJson(t, now.Sent))
 		}
 	})
+}
+
+// A domain that never said whether it took a message is no failure, and nothing sends
+// it again but the person: a message of its own, to that domain's recipients alone,
+// that says it could arrive twice until it went.
+func TestMailComposeSendsAgainOnlyWhatWasNeverConfirmed(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		post := newTestMailPost()
+		post.outcomes["SEND-1"] = []*sidecarDeskOutcome{{domain: "plain.example", outcome: SidecarMailOutcomeUnconfirmed}, {domain: "chunking.example", outcome: SidecarMailOutcomeSent}}
+		compose := newTestMailCompose(t, ctx, post)
+		compose.act(compose.Start, func() { compose.Write(testMailSam) })
+		if now := compose.act(compose.SendAgain); now.Again || now.StartNumber != 1 {
+			t.Errorf("a message that did not go is written again: %+v", now)
+		}
+		compose.act(compose.typeIn(sidecarMailFieldTo, testMailFamily+",a@Plain.example,"), compose.typeIn(sidecarMailFieldCc, "c@chunking.example,"),
+			compose.typeIn(sidecarMailFieldBcc, "b@plain.example,"), compose.typeIn(sidecarMailFieldSubject, "s"), compose.typeIn(sidecarMailFieldText, "t"), compose.Send)
+		post.answer(t, nil)
+		sent := compose.act()
+		if sent.Sent == nil || sent.Sent.State != SidecarMailOutboxUnconfirmed || !sent.Sent.CanSendAgain || !sent.Sent.CanRemove || sent.Sent.CanCancel ||
+			sent.Sent.Domains.Get(0).Outcome != SidecarMailOutcomeUnconfirmed {
+			t.Fatalf("it is %s", sidecarTestJson(t, sent.Sent))
+		}
+		if compose.rest(); post.sending() != 0 {
+			t.Error("it was sent again by itself")
+		}
+
+		// also on a screen that never showed it as a form
+		opened := newTestMailComposeOn(t, ctx, post, compose.desk, compose.outbox)
+		opened.act(opened.Start, func() { opened.Continue(sent.Key) })
+		for name, screen := range map[string]*testMailCompose{"where it was written": compose, "opened from the Outbox": opened} {
+			screen.takeChecks()
+			now := screen.act(screen.SendAgain, screen.SendAgain)
+			if now.State != SidecarMailComposeStateForm || now.Key == sent.Key || !now.Again || !now.MaybeSent || !now.CanSend || !now.CanDiscard || now.From != testMailSam ||
+				testMailEntered(now.To) != "a@Plain.example" || testMailEntered(now.Cc) != "" || testMailEntered(now.Bcc) != "b@plain.example" {
+				t.Fatalf("%s: written again it is %s", name, sidecarTestJson(t, now))
+			}
+			screen.checkFields(name, "", "", "", "s", "t")
+			if checks := screen.takeChecks(); len(checks) != 1 || checks[0].key != now.Key || post.sending() != 0 {
+				t.Errorf("%s: %d checks, %d sends", name, len(checks), post.sending())
+			}
+		}
+
+		// left as it is, it stays, and says so when it is opened again
+		again := opened.app.read()
+		opened.act(opened.Close)
+		if sends := compose.outbox.current().sends; len(sends) != 2 || sends[0].key != again.Key || sends[0].state() != SidecarMailOutboxMaybeSent ||
+			sends[1].state() != SidecarMailOutboxUnconfirmed {
+			t.Fatalf("the Outbox holds %+v", sends)
+		}
+		opened = newTestMailComposeOn(t, ctx, post, compose.desk, compose.outbox)
+		if now := opened.act(opened.Start, func() { opened.Continue(again.Key) }); !now.Again || !now.MaybeSent {
+			t.Errorf("opened again it is %+v", now)
+		}
+		opened.act(opened.typeIn(sidecarMailFieldText, "more"), opened.Send)
+		post.answer(t, &sidecarMailRefusal{code: "MAIL_INVALID"})
+		if now := opened.act(); !now.Again || !now.Refused {
+			t.Errorf("refused it is %+v", now)
+		}
+		// a try that may have gone itself is what the person looks for first
+		opened.act(opened.Send)
+		post.answer(t, &sidecarMailRefusal{code: "MAIL_REFUSED"})
+		if now := opened.act(); now.Again || !now.MaybeSent || !now.Refused {
+			t.Errorf("not known it is %+v", now)
+		}
+		opened.act(opened.Send)
+		if posted := post.answer(t, nil); posted.draft.key != again.Key || !slices.Equal(posted.draft.to, []string{"a@Plain.example"}) || len(posted.draft.cc) != 0 || posted.draft.text != "more" {
+			t.Errorf("sent is %+v", posted.draft)
+		}
+		post.do(func() { post.outcomes["SEND-4"] = testMailOutcome(SidecarMailOutcomeSent) })
+		post.sendChanged("SEND-4")
+		if now := opened.act(); now.State != SidecarMailComposeStateSent || now.Again || now.Sent.State != SidecarMailOutboxSent || now.Sent.CanSendAgain {
+			t.Errorf("sent it is %s", sidecarTestJson(t, now))
+		}
+	})
+}
+
+// What is written again never says that a file goes with it which the device let go.
+func TestMailSendAgainNamesTheFilesThatAreGone(t *testing.T) {
+	form := testMailForm("a@plain.example")
+	form.files = []*sidecar.MailDraftFile{{Id: sidecar.NewId(), Name: "one.pdf"}}
+	send := sidecarMailSend{stage: SidecarMailOutboxSent, form: form, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeUnconfirmed)}}
+	if again := send.againForm(); again == nil || len(again.files) != 0 || !slices.Equal(again.missing, []string{"one.pdf"}) || len(form.files) != 1 || len(form.missing) != 0 {
+		t.Errorf("written again it is %+v, the first %+v", again, form)
+	}
+	for name, other := range map[string]sidecarMailSend{
+		"no form of it here": {stage: SidecarMailOutboxSent, form: form, outcomes: send.outcomes, headOnly: true},
+		"not gone out":       {stage: SidecarMailOutboxWaiting, form: form, outcomes: send.outcomes},
+		"not read":           {stage: SidecarMailOutboxSent, form: form},
+		"refused":            {stage: SidecarMailOutboxSent, form: form, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeRefused)}},
+	} {
+		if other.againForm() != nil {
+			t.Errorf("%s: it can be sent again", name)
+		}
+	}
 }
 
 // A queued message says who sends it, and what is not known is not said.

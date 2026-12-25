@@ -17,6 +17,22 @@ import (
 	"github.com/urnetwork/sidecar/tuning"
 )
 
+// Has the person's other devices answered for this app's tunings (the core's
+// DESIGN-COMPUTE.md, 55.16), from the first call on. Not on a phone, which
+// takes no link from them.
+func (self *Sidecar) serveTunings(local *sidecar.Sidecar) {
+	if self.hostClass != nil && self.hostClass.foregroundOnly {
+		return
+	}
+	local.SetHarnessTune(func(ctx context.Context, call *sidecar.HarnessTuneCall) (*sidecar.HarnessTuneReply, error) {
+		here := self.tuningHere()
+		if here == nil {
+			return &sidecar.HarnessTuneReply{Refusal: sidecar.HarnessTuneRefusalNone}, nil
+		}
+		return here.service.Remote(ctx, here.target, call)
+	})
+}
+
 // How long a wait for a change takes at most before it answers all the same.
 const sidecarTuningHereWait = 10 * time.Second
 

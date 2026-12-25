@@ -1020,8 +1020,12 @@ func TestMailListTellsATrashInNoOtherFolder(t *testing.T) {
 		if snapshot := list.act(); snapshot.Folder != SidecarMailFolderArchive || snapshot.Trash != nil {
 			t.Fatalf("%s says %+v of the trash", snapshot.Folder, snapshot.Trash)
 		}
-		if reads := testMailHeld(box, &box.trashReads); reads != 1 {
-			t.Fatalf("the trash was asked %d times", reads)
+		// what was asked in Trash has answered, too late, and here nothing asks again as the mail changes
+		asked := testMailHeld(box, &box.trashReads)
+		box.tell(false)
+		time.Sleep(10 * time.Minute)
+		if snapshot := list.act(); asked == 0 || snapshot.Trash != nil || testMailHeld(box, &box.trashReads) != asked {
+			t.Fatalf("%s says %+v of the trash, asked %d times and then %d", snapshot.Folder, snapshot.Trash, asked, testMailHeld(box, &box.trashReads))
 		}
 	})
 }

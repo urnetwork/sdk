@@ -723,6 +723,50 @@ inline constexpr const char* LicenseAppWindows = "windows";
 inline constexpr const char* LicenseKindData = "data";
 inline constexpr const char* LicenseKindFont = "font";
 inline constexpr const char* LicenseKindSoftware = "software";
+inline constexpr const char* LinuxServiceActionInstall = "install";
+inline constexpr const char* LinuxServiceActionNone = "";
+inline constexpr const char* LinuxServiceActionReopen = "reopen";
+inline constexpr const char* LinuxServiceActionStart = "start";
+inline constexpr const char* LinuxServiceActionUpdate = "update";
+inline constexpr const char* LinuxServiceActionUpdateApp = "update_app";
+inline constexpr const char* LinuxServiceErrorCheck = "check";
+inline constexpr const char* LinuxServiceErrorDownload = "download";
+inline constexpr const char* LinuxServiceErrorInstall = "install";
+inline constexpr const char* LinuxServiceErrorNoAnswer = "no_answer";
+inline constexpr const char* LinuxServiceErrorNoWindow = "no_window";
+inline constexpr const char* LinuxServiceErrorNone = "";
+inline constexpr const char* LinuxServiceErrorNotReleased = "not_released";
+inline constexpr const char* LinuxServiceNeedConnect = "connect";
+inline constexpr const char* LinuxServiceNeedUnlock = "unlock";
+inline constexpr const char* LinuxServiceReasonBuild = "build";
+inline constexpr const char* LinuxServiceReasonGroup = "group";
+inline constexpr const char* LinuxServiceReasonNoSystemd = "no_systemd";
+inline constexpr const char* LinuxServiceReasonNone = "";
+inline constexpr const char* LinuxServiceReasonSystem = "system";
+inline constexpr const char* LinuxServiceSessionAppOlder = "app_older";
+inline constexpr const char* LinuxServiceSessionDiffers = "differs";
+inline constexpr const char* LinuxServiceSessionMissing = "missing";
+inline constexpr const char* LinuxServiceSessionOk = "ok";
+inline constexpr const char* LinuxServiceSessionOther = "other";
+inline constexpr const char* LinuxServiceSessionRefused = "refused";
+inline constexpr const char* LinuxServiceSessionServiceOlder = "service_older";
+inline constexpr const char* LinuxServiceSessionStale = "stale";
+inline constexpr const char* LinuxServiceStateMissing = "missing";
+inline constexpr const char* LinuxServiceStateNewer = "newer";
+inline constexpr const char* LinuxServiceStateNoPrompt = "no_prompt";
+inline constexpr const char* LinuxServiceStateOlder = "older";
+inline constexpr const char* LinuxServiceStateReady = "ready";
+inline constexpr const char* LinuxServiceStateRefused = "refused";
+inline constexpr const char* LinuxServiceStateReopen = "reopen";
+inline constexpr const char* LinuxServiceStateStopped = "stopped";
+inline constexpr const char* LinuxServiceStateUnknown = "unknown";
+inline constexpr const char* LinuxServiceStepAbout = "about";
+inline constexpr const char* LinuxServiceStepCommand = "command";
+inline constexpr const char* LinuxServiceStepDone = "done";
+inline constexpr const char* LinuxServiceStepDownloading = "downloading";
+inline constexpr const char* LinuxServiceStepInstalling = "installing";
+inline constexpr const char* LinuxServiceStepPackage = "package";
+inline constexpr const char* LinuxServiceStepPassword = "password";
 inline constexpr const char* LocalNotificationKindReengageReminder = "reengage.reminder";
 inline constexpr const char* LocalNotificationKindTrialReminder = "trial.reminder";
 inline constexpr int64_t LocalStateSealKeyAbsent = 3;
@@ -786,8 +830,11 @@ inline constexpr const char* NetworkMenuLineDevice = "device";
 inline constexpr const char* NetworkMenuLineDevicesFailed = "devices_failed";
 inline constexpr const char* NetworkMenuLineGroup = "group";
 inline constexpr const char* NetworkMenuLineLeftOpen = "left_open";
+inline constexpr const char* NetworkMenuLineLeftOpenKept = "left_open_kept";
+inline constexpr const char* NetworkMenuLineLeftOpenKeptUnread = "left_open_kept_unread";
 inline constexpr const char* NetworkMenuLineLeftOpenLoading = "left_open_loading";
 inline constexpr const char* NetworkMenuLineLeftOpenNone = "left_open_none";
+inline constexpr const char* NetworkMenuLineLeftOpenOther = "left_open_other";
 inline constexpr const char* NetworkMenuLineLeftOpenUnavailable = "left_open_unavailable";
 inline constexpr const char* NetworkMenuLineListener = "listener";
 inline constexpr const char* NetworkMenuLineLoading = "loading";
@@ -2455,6 +2502,7 @@ inline constexpr const char* SidecarGoAppLogOut = "out";
 inline constexpr const char* SidecarGoAppPhaseCompile = "compile";
 inline constexpr const char* SidecarGoAppPhaseModules = "modules";
 inline constexpr const char* SidecarGoAppPhaseNone = "";
+inline constexpr const char* SidecarGoAppPhasePrepare = "prepare";
 inline constexpr const char* SidecarGoAppPhaseTools = "tools";
 inline constexpr const char* SidecarGoAppPlaceDevice = "device";
 inline constexpr const char* SidecarGoAppPlaceEnclave = "enclave";
@@ -2554,6 +2602,10 @@ inline constexpr const char* SidecarLeftOpenEffectQuestion = "question";
 inline constexpr const char* SidecarLeftOpenEffectStash = "stash";
 inline constexpr const char* SidecarLeftOpenEffectStep = "step";
 inline constexpr const char* SidecarLeftOpenFinish = "finish";
+inline constexpr const char* SidecarLeftOpenKeptNone = "none";
+inline constexpr const char* SidecarLeftOpenKeptUnknown = "";
+inline constexpr const char* SidecarLeftOpenKeptUnread = "unread";
+inline constexpr const char* SidecarLeftOpenKeptWork = "kept";
 inline constexpr const char* SidecarLeftOpenNeedAnswer = "answer";
 inline constexpr const char* SidecarLeftOpenNeedAnswers = "answers";
 inline constexpr const char* SidecarLeftOpenNeedNone = "";
@@ -2870,6 +2922,13 @@ inline constexpr const char* SidecarMailToolsAvailable = "available";
 inline constexpr const char* SidecarMailToolsChecking = "checking";
 inline constexpr const char* SidecarMailToolsNone = "";
 inline constexpr const char* SidecarMailToolsUnavailable = "unavailable";
+inline constexpr const char* SidecarMailTrashBusy = "busy";
+inline constexpr const char* SidecarMailTrashClock = "clock";
+inline constexpr const char* SidecarMailTrashEmptied = "";
+inline constexpr const char* SidecarMailTrashFailed = "failed";
+inline constexpr const char* SidecarMailTrashOffline = "offline";
+inline constexpr const char* SidecarMailTrashQueued = "queued";
+inline constexpr const char* SidecarMailTrashUnreadable = "unreadable";
 inline constexpr const char* SidecarMailUnsubscribeFailed = "failed";
 inline constexpr const char* SidecarMailUnsubscribeNone = "";
 inline constexpr const char* SidecarMailUnsubscribeOffered = "offered";
@@ -4038,6 +4097,7 @@ inline constexpr const char* SidecarTeamRowCustomDomain = "custom_domain";
 inline constexpr const char* SidecarTeamRowDevices = "devices";
 inline constexpr const char* SidecarTeamRowIdentityProvider = "identity_provider";
 inline constexpr const char* SidecarTeamRowOauthClients = "oauth_clients";
+inline constexpr const char* SidecarTeamRowOwnKeys = "own_keys";
 inline constexpr const char* SidecarTeamRowPeople = "people";
 inline constexpr const char* SidecarTeamRowRoles = "roles";
 inline constexpr const char* SidecarTeamRowWaiting = "waiting";
@@ -4662,6 +4722,7 @@ class ExtenderViewController;
 class FeedbackViewController;
 class FileEditorViewController;
 class InsufficientBalanceNoticeQuietTime;
+class LinuxServiceViewController;
 class LocalAuthStateSnapshot;
 class LocalState;
 class LocalStateKeyMaterialReadResult;
@@ -4743,6 +4804,7 @@ class SidecarGitViewController;
 class SidecarGoAppLogViewController;
 class SidecarGoAppViewController;
 class SidecarGoAppsViewController;
+class SidecarGoCompilerViewController;
 class SidecarHarness;
 class SidecarHarnessPreferences;
 class SidecarHarnessRuns;
@@ -5158,6 +5220,7 @@ struct LeaderboardEarner;
 struct LeaderboardError;
 struct LeaderboardResult;
 struct LicenseInfo;
+struct LinuxServiceSnapshot;
 struct PublicAccountApiKey;
 struct ListApiKeysResult;
 struct TrialStatus;
@@ -5491,6 +5554,7 @@ struct SidecarGoAppRun;
 struct SidecarGoAppSource;
 struct SidecarGoAppSnapshot;
 struct SidecarGoAppsSnapshot;
+struct SidecarGoCompilerSnapshot;
 struct SidecarHarnessAgentRow;
 struct SidecarHarnessHere;
 struct SidecarHarnessKey;
@@ -5587,6 +5651,7 @@ struct SidecarMailIndexerSearch;
 struct SidecarMailStoreOffer;
 struct SidecarMailIndexerSnapshot;
 struct SidecarMailNotice;
+struct SidecarMailTrash;
 struct SidecarMailListSnapshot;
 struct SidecarMailMatch;
 struct SidecarMailMessage;
@@ -5895,6 +5960,8 @@ struct SidecarTeamJoinOpening;
 struct SidecarTeamJoinSnapshot;
 struct SidecarTeamLeftOut;
 struct SidecarTeamNetworkRow;
+struct SidecarTeamOwnKeysChange;
+struct SidecarTeamOwnKeys;
 struct SidecarTeamOwnSessions;
 struct SidecarTeamPersonRow;
 struct SidecarTeamPerson;
@@ -9188,6 +9255,23 @@ struct LicenseInfo {
 	std::string Text{};
 };
 
+struct LinuxServiceSnapshot {
+	int64_t version{};
+	std::string state{};
+	std::string action{};
+	std::string reason{};
+	bool connect_banner{};
+	bool unlock_banner{};
+	bool open{};
+	std::string need{};
+	std::string step{};
+	int64_t percent{};
+	std::string error_id{};
+	std::string command{};
+	std::string package_path{};
+	bool by_hand{};
+};
+
 struct PublicAccountApiKey {
 	std::optional<std::string> id;
 	std::string name{};
@@ -9584,6 +9668,8 @@ struct NetworkMenuRow {
 	int64_t WorkCount{};
 	int64_t ProblemCount{};
 	bool Amber{};
+	std::string KeptId{};
+	int64_t KeptCount{};
 	std::string CopyText{};
 	std::string ScreenId{};
 	std::string TargetId{};
@@ -9614,6 +9700,9 @@ struct NetworkMenuSnapshot {
 	int64_t ThreadWork{};
 	int64_t ThreadProblems{};
 	bool ThreadAmber{};
+	std::string KeptId{};
+	int64_t KeptCount{};
+	bool NothingLeft{};
 	int64_t ThreadVersion{};
 	std::optional<NetworkMenuRowList> Rows;
 	int64_t Version{};
@@ -12771,6 +12860,7 @@ struct SidecarGoAppBuild {
 	std::string phase_id{};
 	int64_t done_count{};
 	int64_t total_count{};
+	bool preparing{};
 	int64_t tools_byte_count{};
 	bool asks_tools{};
 	std::string cannot_build_id{};
@@ -12951,6 +13041,7 @@ struct SidecarGoAppRun {
 	std::string error_text{};
 	bool idle{};
 	bool can_stop{};
+	bool slow{};
 };
 
 struct SidecarGoAppSource {
@@ -13024,6 +13115,16 @@ struct SidecarGoAppsSnapshot {
 	std::optional<SidecarGoAppRowList> rows;
 	bool can_make{};
 	std::optional<SidecarGoAppMake> make;
+};
+
+struct SidecarGoCompilerSnapshot {
+	int64_t version{};
+	std::optional<SidecarReadState> read;
+	int64_t kept_byte_count{};
+	bool can_remove{};
+	bool removing{};
+	std::string error_id{};
+	std::string error_text{};
 };
 
 struct SidecarHarnessAgentRow {
@@ -13416,6 +13517,9 @@ struct SidecarLeftOpenSnapshot {
 	int64_t problem_count{};
 	bool amber{};
 	bool has_reminder{};
+	std::string kept_id{};
+	int64_t kept_count{};
+	bool nothing_left{};
 	int64_t waiting_count{};
 	int64_t closed_count{};
 	int64_t dropped_count{};
@@ -13988,6 +14092,7 @@ struct SidecarMailDomainPage {
 	std::optional<SidecarMailDomainRow> domain;
 	bool can_fix{};
 	bool can_change{};
+	bool in_app{};
 	std::optional<SidecarListWindow> record_list;
 	std::optional<SidecarMailDnsRecordList> records;
 	bool can_search{};
@@ -14209,6 +14314,14 @@ struct SidecarMailNotice {
 	std::string error_id{};
 };
 
+struct SidecarMailTrash {
+	std::string state{};
+	int64_t since_millis{};
+	int64_t unerased_count{};
+	bool elsewhere{};
+	std::string device_name{};
+};
+
 struct SidecarMailListSnapshot {
 	int64_t version{};
 	std::string place{};
@@ -14231,6 +14344,7 @@ struct SidecarMailListSnapshot {
 	bool paused{};
 	bool unreadable{};
 	std::optional<SidecarMailNotice> notice;
+	std::optional<SidecarMailTrash> trash;
 };
 
 struct SidecarMailMatch {
@@ -16517,6 +16631,7 @@ struct SidecarRunRequest {
 	std::string code{};
 	std::string reason{};
 	std::string buyer{};
+	bool maybe_charged{};
 	std::string provider_key{};
 	std::string provider_key_name{};
 	std::string provider_key_stop{};
@@ -17972,6 +18087,20 @@ struct SidecarTeamNetworkRow {
 	bool current{};
 };
 
+struct SidecarTeamOwnKeysChange {
+	int64_t id{};
+	bool allowed{};
+	std::string state_id{};
+	std::string error_id{};
+};
+
+struct SidecarTeamOwnKeys {
+	bool allowed{};
+	bool some{};
+	std::string reason_id{};
+	std::optional<SidecarTeamOwnKeysChange> change;
+};
+
 struct SidecarTeamOwnSessions {
 	std::string state_id{};
 	std::string edit_reason_id{};
@@ -18243,6 +18372,7 @@ struct SidecarTeamSnapshot {
 	std::optional<SidecarTeamAttentionList> attention;
 	std::optional<SidecarTeamSectionList> sections;
 	std::optional<SidecarTeamCharges> charges;
+	std::optional<SidecarTeamOwnKeys> own_keys;
 	bool show_add{};
 	std::string add_reason_id{};
 	bool show_join{};
@@ -18583,6 +18713,7 @@ struct SidecarThreadRequestView {
 	bool closed{};
 	int64_t timeout_millis{};
 	bool is_delivery_review{};
+	bool maybe_charged{};
 };
 
 struct SidecarThreadResultView {
@@ -20632,6 +20763,8 @@ void to_json(nlohmann::json& j, const LeaderboardResult& v);
 void from_json(const nlohmann::json& j, LeaderboardResult& v);
 void to_json(nlohmann::json& j, const LicenseInfo& v);
 void from_json(const nlohmann::json& j, LicenseInfo& v);
+void to_json(nlohmann::json& j, const LinuxServiceSnapshot& v);
+void from_json(const nlohmann::json& j, LinuxServiceSnapshot& v);
 void to_json(nlohmann::json& j, const PublicAccountApiKey& v);
 void from_json(const nlohmann::json& j, PublicAccountApiKey& v);
 void to_json(nlohmann::json& j, const ListApiKeysResult& v);
@@ -21304,6 +21437,8 @@ void to_json(nlohmann::json& j, const SidecarGoAppSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarGoAppSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarGoAppsSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarGoAppsSnapshot& v);
+void to_json(nlohmann::json& j, const SidecarGoCompilerSnapshot& v);
+void from_json(const nlohmann::json& j, SidecarGoCompilerSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarHarnessAgentRow& v);
 void from_json(const nlohmann::json& j, SidecarHarnessAgentRow& v);
 void to_json(nlohmann::json& j, const SidecarHarnessHere& v);
@@ -21496,6 +21631,8 @@ void to_json(nlohmann::json& j, const SidecarMailIndexerSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarMailIndexerSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarMailNotice& v);
 void from_json(const nlohmann::json& j, SidecarMailNotice& v);
+void to_json(nlohmann::json& j, const SidecarMailTrash& v);
+void from_json(const nlohmann::json& j, SidecarMailTrash& v);
 void to_json(nlohmann::json& j, const SidecarMailListSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarMailListSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarMailMatch& v);
@@ -22112,6 +22249,10 @@ void to_json(nlohmann::json& j, const SidecarTeamLeftOut& v);
 void from_json(const nlohmann::json& j, SidecarTeamLeftOut& v);
 void to_json(nlohmann::json& j, const SidecarTeamNetworkRow& v);
 void from_json(const nlohmann::json& j, SidecarTeamNetworkRow& v);
+void to_json(nlohmann::json& j, const SidecarTeamOwnKeysChange& v);
+void from_json(const nlohmann::json& j, SidecarTeamOwnKeysChange& v);
+void to_json(nlohmann::json& j, const SidecarTeamOwnKeys& v);
+void from_json(const nlohmann::json& j, SidecarTeamOwnKeys& v);
 void to_json(nlohmann::json& j, const SidecarTeamOwnSessions& v);
 void from_json(const nlohmann::json& j, SidecarTeamOwnSessions& v);
 void to_json(nlohmann::json& j, const SidecarTeamPersonRow& v);
@@ -34803,6 +34944,71 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, LicenseInfo& v) {
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const LinuxServiceSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	j["state"] = v.state;
+	j["action"] = v.action;
+	j["reason"] = v.reason;
+	j["connect_banner"] = v.connect_banner;
+	j["unlock_banner"] = v.unlock_banner;
+	j["open"] = v.open;
+	j["need"] = v.need;
+	j["step"] = v.step;
+	j["percent"] = v.percent;
+	j["error_id"] = v.error_id;
+	j["command"] = v.command;
+	j["package_path"] = v.package_path;
+	j["by_hand"] = v.by_hand;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, LinuxServiceSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("connect_banner"); it != j.end() && !it->is_null()) {
+		it->get_to(v.connect_banner);
+	}
+	if (auto it = j.find("unlock_banner"); it != j.end() && !it->is_null()) {
+		it->get_to(v.unlock_banner);
+	}
+	if (auto it = j.find("open"); it != j.end() && !it->is_null()) {
+		it->get_to(v.open);
+	}
+	if (auto it = j.find("need"); it != j.end() && !it->is_null()) {
+		it->get_to(v.need);
+	}
+	if (auto it = j.find("step"); it != j.end() && !it->is_null()) {
+		it->get_to(v.step);
+	}
+	if (auto it = j.find("percent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.percent);
+	}
+	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_id);
+	}
+	if (auto it = j.find("command"); it != j.end() && !it->is_null()) {
+		it->get_to(v.command);
+	}
+	if (auto it = j.find("package_path"); it != j.end() && !it->is_null()) {
+		it->get_to(v.package_path);
+	}
+	if (auto it = j.find("by_hand"); it != j.end() && !it->is_null()) {
+		it->get_to(v.by_hand);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const PublicAccountApiKey& v) {
 	j = nlohmann::json::object();
 	if (v.id) {
@@ -36558,6 +36764,8 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const NetworkMenuRow& v) {
 	j["WorkCount"] = v.WorkCount;
 	j["ProblemCount"] = v.ProblemCount;
 	j["Amber"] = v.Amber;
+	j["KeptId"] = v.KeptId;
+	j["KeptCount"] = v.KeptCount;
 	j["CopyText"] = v.CopyText;
 	j["ScreenId"] = v.ScreenId;
 	j["TargetId"] = v.TargetId;
@@ -36620,6 +36828,12 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, NetworkMenuRow& v) 
 	if (auto it = j.find("Amber"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Amber);
 	}
+	if (auto it = j.find("KeptId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.KeptId);
+	}
+	if (auto it = j.find("KeptCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.KeptCount);
+	}
 	if (auto it = j.find("CopyText"); it != j.end() && !it->is_null()) {
 		it->get_to(v.CopyText);
 	}
@@ -36667,6 +36881,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const NetworkMenuSnapshot& 
 	j["ThreadWork"] = v.ThreadWork;
 	j["ThreadProblems"] = v.ThreadProblems;
 	j["ThreadAmber"] = v.ThreadAmber;
+	j["KeptId"] = v.KeptId;
+	j["KeptCount"] = v.KeptCount;
+	j["NothingLeft"] = v.NothingLeft;
 	j["ThreadVersion"] = v.ThreadVersion;
 	if (v.Rows) {
 		j["Rows"] = *v.Rows;
@@ -36753,6 +36970,15 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, NetworkMenuSnapshot
 	}
 	if (auto it = j.find("ThreadAmber"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ThreadAmber);
+	}
+	if (auto it = j.find("KeptId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.KeptId);
+	}
+	if (auto it = j.find("KeptCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.KeptCount);
+	}
+	if (auto it = j.find("NothingLeft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NothingLeft);
 	}
 	if (auto it = j.find("ThreadVersion"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ThreadVersion);
@@ -51437,6 +51663,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarGoAppBuild& v)
 	j["phase_id"] = v.phase_id;
 	j["done_count"] = v.done_count;
 	j["total_count"] = v.total_count;
+	j["preparing"] = v.preparing;
 	j["tools_byte_count"] = v.tools_byte_count;
 	j["asks_tools"] = v.asks_tools;
 	j["cannot_build_id"] = v.cannot_build_id;
@@ -51461,6 +51688,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarGoAppBuild& 
 	}
 	if (auto it = j.find("total_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.total_count);
+	}
+	if (auto it = j.find("preparing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.preparing);
 	}
 	if (auto it = j.find("tools_byte_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.tools_byte_count);
@@ -52172,6 +52402,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarGoAppRun& v) {
 	j["error_text"] = v.error_text;
 	j["idle"] = v.idle;
 	j["can_stop"] = v.can_stop;
+	j["slow"] = v.slow;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarGoAppRun& v) {
 	if (!j.is_object()) {
@@ -52206,6 +52437,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarGoAppRun& v)
 	}
 	if (auto it = j.find("can_stop"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_stop);
+	}
+	if (auto it = j.find("slow"); it != j.end() && !it->is_null()) {
+		it->get_to(v.slow);
 	}
 }
 
@@ -52565,6 +52799,47 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarGoAppsSnapsh
 		SidecarGoAppMake tmp{};
 		it->get_to(tmp);
 		v.make = std::move(tmp);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarGoCompilerSnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	if (v.read) {
+		j["read"] = *v.read;
+	}
+	j["kept_byte_count"] = v.kept_byte_count;
+	j["can_remove"] = v.can_remove;
+	j["removing"] = v.removing;
+	j["error_id"] = v.error_id;
+	j["error_text"] = v.error_text;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarGoCompilerSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("read"); it != j.end() && !it->is_null()) {
+		SidecarReadState tmp{};
+		it->get_to(tmp);
+		v.read = std::move(tmp);
+	}
+	if (auto it = j.find("kept_byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kept_byte_count);
+	}
+	if (auto it = j.find("can_remove"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_remove);
+	}
+	if (auto it = j.find("removing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.removing);
+	}
+	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_id);
+	}
+	if (auto it = j.find("error_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_text);
 	}
 }
 
@@ -54191,6 +54466,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarLeftOpenSnapsh
 	j["problem_count"] = v.problem_count;
 	j["amber"] = v.amber;
 	j["has_reminder"] = v.has_reminder;
+	j["kept_id"] = v.kept_id;
+	j["kept_count"] = v.kept_count;
+	j["nothing_left"] = v.nothing_left;
 	j["waiting_count"] = v.waiting_count;
 	j["closed_count"] = v.closed_count;
 	j["dropped_count"] = v.dropped_count;
@@ -54249,6 +54527,15 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarLeftOpenSnap
 	}
 	if (auto it = j.find("has_reminder"); it != j.end() && !it->is_null()) {
 		it->get_to(v.has_reminder);
+	}
+	if (auto it = j.find("kept_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kept_id);
+	}
+	if (auto it = j.find("kept_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kept_count);
+	}
+	if (auto it = j.find("nothing_left"); it != j.end() && !it->is_null()) {
+		it->get_to(v.nothing_left);
 	}
 	if (auto it = j.find("waiting_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.waiting_count);
@@ -56684,6 +56971,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailDomainPage
 	}
 	j["can_fix"] = v.can_fix;
 	j["can_change"] = v.can_change;
+	j["in_app"] = v.in_app;
 	if (v.record_list) {
 		j["record_list"] = *v.record_list;
 	}
@@ -56722,6 +57010,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailDomainPa
 	}
 	if (auto it = j.find("can_change"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_change);
+	}
+	if (auto it = j.find("in_app"); it != j.end() && !it->is_null()) {
+		it->get_to(v.in_app);
 	}
 	if (auto it = j.find("record_list"); it != j.end() && !it->is_null()) {
 		SidecarListWindow tmp{};
@@ -57696,6 +57987,35 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailNotice& 
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailTrash& v) {
+	j = nlohmann::json::object();
+	j["state"] = v.state;
+	j["since_millis"] = v.since_millis;
+	j["unerased_count"] = v.unerased_count;
+	j["elsewhere"] = v.elsewhere;
+	j["device_name"] = v.device_name;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailTrash& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("since_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.since_millis);
+	}
+	if (auto it = j.find("unerased_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.unerased_count);
+	}
+	if (auto it = j.find("elsewhere"); it != j.end() && !it->is_null()) {
+		it->get_to(v.elsewhere);
+	}
+	if (auto it = j.find("device_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_name);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailListSnapshot& v) {
 	j = nlohmann::json::object();
 	j["version"] = v.version;
@@ -57734,6 +58054,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailListSnapsh
 	j["unreadable"] = v.unreadable;
 	if (v.notice) {
 		j["notice"] = *v.notice;
+	}
+	if (v.trash) {
+		j["trash"] = *v.trash;
 	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailListSnapshot& v) {
@@ -57818,6 +58141,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailListSnap
 		SidecarMailNotice tmp{};
 		it->get_to(tmp);
 		v.notice = std::move(tmp);
+	}
+	if (auto it = j.find("trash"); it != j.end() && !it->is_null()) {
+		SidecarMailTrash tmp{};
+		it->get_to(tmp);
+		v.trash = std::move(tmp);
 	}
 }
 
@@ -68069,6 +68397,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarRunRequest& v)
 	j["code"] = v.code;
 	j["reason"] = v.reason;
 	j["buyer"] = v.buyer;
+	j["maybe_charged"] = v.maybe_charged;
 	j["provider_key"] = v.provider_key;
 	j["provider_key_name"] = v.provider_key_name;
 	j["provider_key_stop"] = v.provider_key_stop;
@@ -68146,6 +68475,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarRunRequest& 
 	}
 	if (auto it = j.find("buyer"); it != j.end() && !it->is_null()) {
 		it->get_to(v.buyer);
+	}
+	if (auto it = j.find("maybe_charged"); it != j.end() && !it->is_null()) {
+		it->get_to(v.maybe_charged);
 	}
 	if (auto it = j.find("provider_key"); it != j.end() && !it->is_null()) {
 		it->get_to(v.provider_key);
@@ -74544,6 +74876,60 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamNetworkR
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamOwnKeysChange& v) {
+	j = nlohmann::json::object();
+	j["id"] = v.id;
+	j["allowed"] = v.allowed;
+	j["state_id"] = v.state_id;
+	j["error_id"] = v.error_id;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamOwnKeysChange& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.id);
+	}
+	if (auto it = j.find("allowed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.allowed);
+	}
+	if (auto it = j.find("state_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state_id);
+	}
+	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_id);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamOwnKeys& v) {
+	j = nlohmann::json::object();
+	j["allowed"] = v.allowed;
+	j["some"] = v.some;
+	j["reason_id"] = v.reason_id;
+	if (v.change) {
+		j["change"] = *v.change;
+	}
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamOwnKeys& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("allowed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.allowed);
+	}
+	if (auto it = j.find("some"); it != j.end() && !it->is_null()) {
+		it->get_to(v.some);
+	}
+	if (auto it = j.find("reason_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason_id);
+	}
+	if (auto it = j.find("change"); it != j.end() && !it->is_null()) {
+		SidecarTeamOwnKeysChange tmp{};
+		it->get_to(tmp);
+		v.change = std::move(tmp);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamOwnSessions& v) {
 	j = nlohmann::json::object();
 	j["state_id"] = v.state_id;
@@ -75692,6 +76078,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarTeamSnapshot& 
 	if (v.charges) {
 		j["charges"] = *v.charges;
 	}
+	if (v.own_keys) {
+		j["own_keys"] = *v.own_keys;
+	}
 	j["show_add"] = v.show_add;
 	j["add_reason_id"] = v.add_reason_id;
 	j["show_join"] = v.show_join;
@@ -75764,6 +76153,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarTeamSnapshot
 		SidecarTeamCharges tmp{};
 		it->get_to(tmp);
 		v.charges = std::move(tmp);
+	}
+	if (auto it = j.find("own_keys"); it != j.end() && !it->is_null()) {
+		SidecarTeamOwnKeys tmp{};
+		it->get_to(tmp);
+		v.own_keys = std::move(tmp);
 	}
 	if (auto it = j.find("show_add"); it != j.end() && !it->is_null()) {
 		it->get_to(v.show_add);
@@ -77218,6 +77612,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarThreadRequestV
 	j["closed"] = v.closed;
 	j["timeout_millis"] = v.timeout_millis;
 	j["is_delivery_review"] = v.is_delivery_review;
+	j["maybe_charged"] = v.maybe_charged;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarThreadRequestView& v) {
 	if (!j.is_object()) {
@@ -77257,6 +77652,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarThreadReques
 	}
 	if (auto it = j.find("is_delivery_review"); it != j.end() && !it->is_null()) {
 		it->get_to(v.is_delivery_review);
+	}
+	if (auto it = j.find("maybe_charged"); it != j.end() && !it->is_null()) {
+		it->get_to(v.maybe_charged);
 	}
 }
 
@@ -84129,6 +84527,7 @@ using IsRemovingWalletListener = std::function<void(bool p0)>;
 using IsSendingFeedbackListener = std::function<void(bool p0)>;
 using JwtRefreshListener = std::function<void(std::string jwt)>;
 using KillSwitchNoticeListener = std::function<void()>;
+using LinuxServiceListener = std::function<void()>;
 using ListApiKeysCallback = std::function<void(std::optional<ListApiKeysResult> result, std::optional<std::string> err_param)>;
 using LocalOverrideAppIdsListener = std::function<void()>;
 using LocalStateSaveListener = std::function<void(DeviceLocalSaveResult result)>;
@@ -84277,6 +84676,7 @@ using SidecarGitViewListener = std::function<void()>;
 using SidecarGoAppChangeListener = std::function<void()>;
 using SidecarGoAppLogChangeListener = std::function<void()>;
 using SidecarGoAppsChangeListener = std::function<void()>;
+using SidecarGoCompilerChangeListener = std::function<void()>;
 using SidecarHarnessListener = std::function<void(std::string event_json)>;
 using SidecarHarnessRunsListener = std::function<void()>;
 using SidecarHarnessWorkListener = std::function<void(std::string state_json)>;
@@ -85913,6 +86313,22 @@ public:
 };
 #endif
 
+class LinuxServiceViewController final : public detail::Handle {
+public:
+	LinuxServiceViewController() = default;
+	explicit LinuxServiceViewController(uint64_t h) : detail::Handle(h) {}
+	void act() const;
+	Sub addListener(LinuxServiceListener listener) const;
+	void close() const;
+	void dismiss() const;
+	std::optional<LinuxServiceSnapshot> getSnapshot() const;
+	void open(const std::string& need) const;
+	bool require(const std::string& need) const;
+	void setSession(const std::string& session, const std::string& service_version) const;
+	void start() const;
+	void stop() const;
+};
+
 class LocalAuthStateSnapshot final : public detail::Handle {
 public:
 	LocalAuthStateSnapshot() = default;
@@ -86737,6 +87153,7 @@ public:
 	SidecarGoAppLogViewController openGoAppLogViewController(const Api& api, const std::string& key) const;
 	SidecarGoAppViewController openGoAppViewController(const Api& api, const std::string& key) const;
 	SidecarGoAppsViewController openGoAppsViewController(const Api& api) const;
+	SidecarGoCompilerViewController openGoCompilerViewController(const Api& api) const;
 	SidecarSessionThreadViewController openHarnessThreadViewController(const Api& api, const std::string& harness_id, const std::string& agent_id, const std::string& run_id) const;
 	SidecarHarnessesViewController openHarnessesViewController(const Api& api) const;
 	SidecarHumanInputViewController openHumanInputViewController() const;
@@ -87508,6 +87925,7 @@ public:
 	void takeBackStartOverWithPass(const uint8_t* pass, int32_t pass_len, SidecarResultCallback callback) const;
 	void unlock(const std::string& pass) const;
 	void unlockWithRecoveryCode(const uint8_t* words, int32_t words_len, SidecarResultCallback callback) const;
+	bool urInstalled() const;
 };
 
 class SidecarDeletedNetworkViewController final : public detail::Handle {
@@ -87742,6 +88160,20 @@ public:
 	void makeGoApp(const std::string& name) const;
 	void refresh() const;
 	void setSearch(const std::string& search) const;
+	void start() const;
+	void stop() const;
+};
+
+class SidecarGoCompilerViewController final : public detail::Handle {
+public:
+	SidecarGoCompilerViewController() = default;
+	explicit SidecarGoCompilerViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarGoCompilerChangeListener listener) const;
+	void close() const;
+	std::optional<SidecarGoCompilerSnapshot> getSnapshot() const;
+	std::optional<SidecarGoCompilerSnapshot> getSnapshotSince(int64_t version) const;
+	void refresh() const;
+	void remove() const;
 	void start() const;
 	void stop() const;
 };
@@ -88300,6 +88732,7 @@ public:
 	void stop() const;
 	void undo(int64_t number) const;
 	void unsubscribe() const;
+	void unsubscribeFrom(const std::string& id) const;
 };
 
 class SidecarMailOutboxViewController final : public detail::Handle {
@@ -89855,13 +90288,16 @@ public:
 	void cancelDeletion(int64_t id) const;
 	void close() const;
 	void closeCharges(int64_t id) const;
+	void closeOwnKeys(int64_t id) const;
 	void confirmCharges(int64_t id) const;
 	void confirmDeletion(int64_t id, SidecarTeamDeletedListener listener) const;
+	void confirmOwnKeys(int64_t id) const;
 	std::optional<SidecarTeamSnapshot> getSnapshot() const;
 	std::optional<SidecarTeamSnapshot> getSnapshotSince(int64_t version) const;
 	void openCharges(bool allowed) const;
 	void openDeletion() const;
 	void openNetworks() const;
+	void openOwnKeys(bool allowed) const;
 	void refresh() const;
 	void setDeletionName(int64_t id, const std::string& name) const;
 	void start() const;
@@ -90490,6 +90926,8 @@ void retained_jwt_refresh(void* user_data, const char* jwt);
 void oneshot_jwt_refresh(void* user_data, const char* jwt);
 void retained_kill_switch_notice(void* user_data);
 void oneshot_kill_switch_notice(void* user_data);
+void retained_linux_service(void* user_data);
+void oneshot_linux_service(void* user_data);
 void retained_list_api_keys(void* user_data, const char* result_json, const char* err_param);
 void oneshot_list_api_keys(void* user_data, const char* result_json, const char* err_param);
 void retained_local_override_app_ids(void* user_data);
@@ -90765,6 +91203,8 @@ void retained_sidecar_go_app_log_change(void* user_data);
 void oneshot_sidecar_go_app_log_change(void* user_data);
 void retained_sidecar_go_apps_change(void* user_data);
 void oneshot_sidecar_go_apps_change(void* user_data);
+void retained_sidecar_go_compiler_change(void* user_data);
+void oneshot_sidecar_go_compiler_change(void* user_data);
 void retained_sidecar_harness(void* user_data, const char* event_json);
 void oneshot_sidecar_harness(void* user_data, const char* event_json);
 void retained_sidecar_harness_runs(void* user_data);
@@ -95216,6 +95656,26 @@ URNETWORK_SDK_INLINE void oneshot_kill_switch_notice(void* user_data) {
 	delete f;
 }
 
+URNETWORK_SDK_INLINE void retained_linux_service(void* user_data) {
+	auto* f = static_cast<LinuxServiceListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+URNETWORK_SDK_INLINE void oneshot_linux_service(void* user_data) {
+	auto* f = static_cast<LinuxServiceListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 URNETWORK_SDK_INLINE void retained_list_api_keys(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ListApiKeysCallback*>(user_data);
 	try {
@@ -98793,6 +99253,26 @@ URNETWORK_SDK_INLINE void retained_sidecar_go_apps_change(void* user_data) {
 }
 URNETWORK_SDK_INLINE void oneshot_sidecar_go_apps_change(void* user_data) {
 	auto* f = static_cast<SidecarGoAppsChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+URNETWORK_SDK_INLINE void retained_sidecar_go_compiler_change(void* user_data) {
+	auto* f = static_cast<SidecarGoCompilerChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+URNETWORK_SDK_INLINE void oneshot_sidecar_go_compiler_change(void* user_data) {
+	auto* f = static_cast<SidecarGoCompilerChangeListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -110703,6 +111183,50 @@ URNETWORK_SDK_INLINE void IoLoop::close() const {
 	urnet_io_loop_close(handle());
 }
 #endif
+URNETWORK_SDK_INLINE void LinuxServiceViewController::act() const {
+	urnet_linux_service_view_controller_act(handle());
+}
+URNETWORK_SDK_INLINE Sub LinuxServiceViewController::addListener(LinuxServiceListener listener) const {
+	std::shared_ptr<LinuxServiceListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<LinuxServiceListener>(std::move(listener));
+	}
+	Sub r(urnet_linux_service_view_controller_add_listener(handle(), listener_fn ? &detail::retained_linux_service : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+URNETWORK_SDK_INLINE void LinuxServiceViewController::close() const {
+	urnet_linux_service_view_controller_close(handle());
+}
+URNETWORK_SDK_INLINE void LinuxServiceViewController::dismiss() const {
+	urnet_linux_service_view_controller_dismiss(handle());
+}
+URNETWORK_SDK_INLINE std::optional<LinuxServiceSnapshot> LinuxServiceViewController::getSnapshot() const {
+	char* r_c = urnet_linux_service_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LinuxServiceSnapshot>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE void LinuxServiceViewController::open(const std::string& need) const {
+	urnet_linux_service_view_controller_open(handle(), need.c_str());
+}
+URNETWORK_SDK_INLINE bool LinuxServiceViewController::require(const std::string& need) const {
+	bool r = urnet_linux_service_view_controller_require(handle(), need.c_str());
+	return r;
+}
+URNETWORK_SDK_INLINE void LinuxServiceViewController::setSession(const std::string& session, const std::string& service_version) const {
+	urnet_linux_service_view_controller_set_session(handle(), session.c_str(), service_version.c_str());
+}
+URNETWORK_SDK_INLINE void LinuxServiceViewController::start() const {
+	urnet_linux_service_view_controller_start(handle());
+}
+URNETWORK_SDK_INLINE void LinuxServiceViewController::stop() const {
+	urnet_linux_service_view_controller_stop(handle());
+}
 URNETWORK_SDK_INLINE bool LocalAuthStateSnapshot::getAccountSignInRequired() const {
 	bool r = urnet_local_auth_state_snapshot_get_account_sign_in_required(handle());
 	return r;
@@ -114189,6 +114713,10 @@ URNETWORK_SDK_INLINE SidecarGoAppsViewController Sidecar::openGoAppsViewControll
 	SidecarGoAppsViewController r(urnet_sidecar_open_go_apps_view_controller(handle(), api.handle()));
 	return r;
 }
+URNETWORK_SDK_INLINE SidecarGoCompilerViewController Sidecar::openGoCompilerViewController(const Api& api) const {
+	SidecarGoCompilerViewController r(urnet_sidecar_open_go_compiler_view_controller(handle(), api.handle()));
+	return r;
+}
 URNETWORK_SDK_INLINE SidecarSessionThreadViewController Sidecar::openHarnessThreadViewController(const Api& api, const std::string& harness_id, const std::string& agent_id, const std::string& run_id) const {
 	SidecarSessionThreadViewController r(urnet_sidecar_open_harness_thread_view_controller(handle(), api.handle(), harness_id.c_str(), agent_id.c_str(), run_id.c_str()));
 	return r;
@@ -116958,6 +117486,10 @@ URNETWORK_SDK_INLINE void SidecarDaemon::unlockWithRecoveryCode(const uint8_t* w
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_daemon_unlock_with_recovery_code(handle(), words, words_len, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+URNETWORK_SDK_INLINE bool SidecarDaemon::urInstalled() const {
+	bool r = urnet_sidecar_daemon_ur_installed(handle());
+	return r;
+}
 URNETWORK_SDK_INLINE Sub SidecarDeletedNetworkViewController::addListener(SidecarDeletedNetworkListener listener) const {
 	std::shared_ptr<SidecarDeletedNetworkListener> listener_fn;
 	if (listener) {
@@ -117785,6 +118317,48 @@ URNETWORK_SDK_INLINE void SidecarGoAppsViewController::start() const {
 }
 URNETWORK_SDK_INLINE void SidecarGoAppsViewController::stop() const {
 	urnet_sidecar_go_apps_view_controller_stop(handle());
+}
+URNETWORK_SDK_INLINE Sub SidecarGoCompilerViewController::addListener(SidecarGoCompilerChangeListener listener) const {
+	std::shared_ptr<SidecarGoCompilerChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarGoCompilerChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_go_compiler_view_controller_add_listener(handle(), listener_fn ? &detail::retained_sidecar_go_compiler_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+URNETWORK_SDK_INLINE void SidecarGoCompilerViewController::close() const {
+	urnet_sidecar_go_compiler_view_controller_close(handle());
+}
+URNETWORK_SDK_INLINE std::optional<SidecarGoCompilerSnapshot> SidecarGoCompilerViewController::getSnapshot() const {
+	char* r_c = urnet_sidecar_go_compiler_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarGoCompilerSnapshot>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE std::optional<SidecarGoCompilerSnapshot> SidecarGoCompilerViewController::getSnapshotSince(int64_t version) const {
+	char* r_c = urnet_sidecar_go_compiler_view_controller_get_snapshot_since(handle(), version);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarGoCompilerSnapshot>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE void SidecarGoCompilerViewController::refresh() const {
+	urnet_sidecar_go_compiler_view_controller_refresh(handle());
+}
+URNETWORK_SDK_INLINE void SidecarGoCompilerViewController::remove() const {
+	urnet_sidecar_go_compiler_view_controller_remove(handle());
+}
+URNETWORK_SDK_INLINE void SidecarGoCompilerViewController::start() const {
+	urnet_sidecar_go_compiler_view_controller_start(handle());
+}
+URNETWORK_SDK_INLINE void SidecarGoCompilerViewController::stop() const {
+	urnet_sidecar_go_compiler_view_controller_stop(handle());
 }
 URNETWORK_SDK_INLINE void SidecarHarness::abort(const std::string& agent_id) const {
 	urnet_sidecar_harness_abort(handle(), agent_id.c_str());
@@ -120026,6 +120600,9 @@ URNETWORK_SDK_INLINE void SidecarMailMessageViewController::undo(int64_t number)
 }
 URNETWORK_SDK_INLINE void SidecarMailMessageViewController::unsubscribe() const {
 	urnet_sidecar_mail_message_view_controller_unsubscribe(handle());
+}
+URNETWORK_SDK_INLINE void SidecarMailMessageViewController::unsubscribeFrom(const std::string& id) const {
+	urnet_sidecar_mail_message_view_controller_unsubscribe_from(handle(), id.c_str());
 }
 URNETWORK_SDK_INLINE Sub SidecarMailOutboxViewController::addListener(SidecarMailOutboxListener listener) const {
 	std::shared_ptr<SidecarMailOutboxListener> listener_fn;
@@ -125242,6 +125819,9 @@ URNETWORK_SDK_INLINE void SidecarTeamViewController::close() const {
 URNETWORK_SDK_INLINE void SidecarTeamViewController::closeCharges(int64_t id) const {
 	urnet_sidecar_team_view_controller_close_charges(handle(), id);
 }
+URNETWORK_SDK_INLINE void SidecarTeamViewController::closeOwnKeys(int64_t id) const {
+	urnet_sidecar_team_view_controller_close_own_keys(handle(), id);
+}
 URNETWORK_SDK_INLINE void SidecarTeamViewController::confirmCharges(int64_t id) const {
 	urnet_sidecar_team_view_controller_confirm_charges(handle(), id);
 }
@@ -125254,6 +125834,9 @@ URNETWORK_SDK_INLINE void SidecarTeamViewController::confirmDeletion(int64_t id,
 		retain(listener_fn);
 	}
 	urnet_sidecar_team_view_controller_confirm_deletion(handle(), id, listener_fn ? &detail::retained_sidecar_team_deleted : nullptr, listener_fn.get());
+}
+URNETWORK_SDK_INLINE void SidecarTeamViewController::confirmOwnKeys(int64_t id) const {
+	urnet_sidecar_team_view_controller_confirm_own_keys(handle(), id);
 }
 URNETWORK_SDK_INLINE std::optional<SidecarTeamSnapshot> SidecarTeamViewController::getSnapshot() const {
 	char* r_c = urnet_sidecar_team_view_controller_get_snapshot(handle());
@@ -125279,6 +125862,9 @@ URNETWORK_SDK_INLINE void SidecarTeamViewController::openDeletion() const {
 }
 URNETWORK_SDK_INLINE void SidecarTeamViewController::openNetworks() const {
 	urnet_sidecar_team_view_controller_open_networks(handle());
+}
+URNETWORK_SDK_INLINE void SidecarTeamViewController::openOwnKeys(bool allowed) const {
+	urnet_sidecar_team_view_controller_open_own_keys(handle(), allowed);
 }
 URNETWORK_SDK_INLINE void SidecarTeamViewController::refresh() const {
 	urnet_sidecar_team_view_controller_refresh(handle());
@@ -126728,6 +127314,7 @@ std::string normalizeEmailChangeCode(const std::string& code);
 std::string normalizeProductUpdatesEmail(const std::string& email);
 std::string normalizeReferralCode(const std::string& code);
 void noteCantReachClosed();
+LinuxServiceViewController openLinuxServiceViewController(const std::string& app_version);
 std::optional<ConnectedProviderLocationList> orderConnectedProviderLocations(const std::optional<ConnectedProviderLocationList>& locations);
 std::optional<BittensorChallengeMessage> parseBittensorChallengeMessage(const std::string& message);
 std::optional<BittensorWalletReturn> parseBittensorWalletReturn(const std::string& uri, const std::string& redirect_link);
@@ -126760,6 +127347,7 @@ std::string publicIdentityKeyHash(const uint8_t* public_key, int32_t public_key_
 int64_t purchaseReportBackoffMillis(int64_t attempt);
 std::string purchaseReportErrorCode(const std::optional<VerifyStorePurchaseResult>& result);
 std::string purchaseReportStoreId(const std::optional<VerifyStorePurchaseResult>& result, const std::string& reported_id);
+bool quitLosesEnclave();
 std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 std::optional<RedeemedBalanceCodeList> redeemedBalanceCodesOf(const std::optional<GetNetworkRedeemedBalanceCodesResult>& list_result);
 std::optional<StringList> reengageReasons();
@@ -129149,6 +129737,10 @@ URNETWORK_SDK_INLINE std::string normalizeReferralCode(const std::string& code) 
 URNETWORK_SDK_INLINE void noteCantReachClosed() {
 	urnet_note_cant_reach_closed();
 }
+URNETWORK_SDK_INLINE LinuxServiceViewController openLinuxServiceViewController(const std::string& app_version) {
+	LinuxServiceViewController r(urnet_open_linux_service_view_controller(app_version.c_str()));
+	return r;
+}
 URNETWORK_SDK_INLINE std::optional<ConnectedProviderLocationList> orderConnectedProviderLocations(const std::optional<ConnectedProviderLocationList>& locations) {
 	std::string locations_json;
 	const char* locations_c = nullptr;
@@ -129424,6 +130016,10 @@ URNETWORK_SDK_INLINE std::string purchaseReportStoreId(const std::optional<Verif
 	}
 	char* r_c = urnet_purchase_report_store_id(result_c, reported_id.c_str());
 	return detail::takeString(r_c);
+}
+URNETWORK_SDK_INLINE bool quitLosesEnclave() {
+	bool r = urnet_quit_loses_enclave();
+	return r;
 }
 URNETWORK_SDK_INLINE std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {
 	char* r_c = urnet_record_tunnel_recovery_stage(stage.c_str(), result.c_str(), intended, consumer_present, has_location, provider_count, generation);
