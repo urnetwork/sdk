@@ -158,6 +158,7 @@ func TestDeviceForwardingCommunityCarriesThePageAndTheStanding(t *testing.T) {
 	testExtenderProvideDeviceProcess(t, deviceRemote, extension)
 	page := &DeviceRemoteForwardingCommunity{
 		NetworkId:     connect.NewId(),
+		GenesisSha256: bytes.Repeat([]byte{7}, sha256.Size),
 		SignedGenesis: []byte("genesis"),
 		Entries:       [][]byte{[]byte("entry 1"), []byte("entry 2")},
 		Rows:          [][]byte{[]byte("rows")},
@@ -173,7 +174,8 @@ func TestDeviceForwardingCommunityCarriesThePageAndTheStanding(t *testing.T) {
 	extension.stateLock.Lock()
 	carried := extension.pages
 	extension.stateLock.Unlock()
-	if len(carried) != 1 || carried[0].NetworkId != page.NetworkId || !bytes.Equal(carried[0].SignedGenesis, page.SignedGenesis) ||
+	if len(carried) != 1 || carried[0].NetworkId != page.NetworkId || !bytes.Equal(carried[0].GenesisSha256, page.GenesisSha256) ||
+		!bytes.Equal(carried[0].SignedGenesis, page.SignedGenesis) ||
 		!slices.EqualFunc(carried[0].Entries, page.Entries, bytes.Equal) || !slices.EqualFunc(carried[0].Rows, page.Rows, bytes.Equal) ||
 		!slices.EqualFunc(carried[0].Heads, page.Heads, bytes.Equal) || !slices.EqualFunc(carried[0].Gkm, page.Gkm, bytes.Equal) ||
 		!bytes.Equal(carried[0].GkmGroup, page.GkmGroup) || !slices.EqualFunc(carried[0].Paired, page.Paired, bytes.Equal) {
@@ -316,6 +318,14 @@ func TestDeviceForwardingCommunityTakesTheRolesPagesInTheComponent(t *testing.T)
 	if err := rpc.ForwardingCommunity(&DeviceRemoteForwardingCommunity{NetworkId: networkId, SignedGenesis: []byte("another genesis")}, &standing); !errors.Is(err, sidecar.ErrForwarderCommunityRefused) {
 		t.Fatalf("a page off the anchor: %v", err)
 	}
+	// a page that names the log it is of: another store's is refused though it carries nothing, the anchored one's answers
+	// the standing
+	if _, err := device.forwardingCommunity(&DeviceRemoteForwardingCommunity{NetworkId: networkId, GenesisSha256: bytes.Repeat([]byte{7}, sha256.Size)}); !errors.Is(err, sidecar.ErrForwarderCommunityRefused) {
+		t.Fatalf("another store's page: %v", err)
+	}
+	if standing, err := device.forwardingCommunity(&DeviceRemoteForwardingCommunity{NetworkId: networkId, GenesisSha256: forward.pending().GetGenesisSha256()}); err != nil || !standing.Community {
+		t.Fatalf("the anchored store's page: %+v, %v", standing, err)
+	}
 	if _, err := device.forwardingCommunity(&DeviceRemoteForwardingCommunity{NetworkId: connect.NewId()}); err == nil {
 		t.Fatal("a network with no role took a page")
 	}
@@ -351,6 +361,8 @@ type testingCommunityCore struct {
 	page      *sidecar.ForwarderCommunityPage
 	runs      int
 	standings []*sidecar.ForwarderCommunityStanding
+	// the parts each run says did not go
+	incomplete []string
 	// signaled after each run whose pages went whole, when set
 	handed chan struct{}
 }
@@ -371,6 +383,10 @@ func (self *testingCommunityCore) HandForwardingCommunity(ctx context.Context, n
 	if !standing.Community {
 		return result, sidecar.ErrForwardingCommunityIncomplete
 	}
+	if len(self.incomplete) != 0 {
+		result.Incomplete = self.incomplete
+		return result, sidecar.ErrForwardingCommunityIncomplete
+	}
 	if self.handed != nil {
 		self.handed <- struct{}{}
 	}
@@ -381,8 +397,12 @@ func (self *testingCommunityCore) HandForwardingCommunity(ctx context.Context, n
 type testingCommunityChannel struct {
 	*testingForwardingChannel
 	standing *DeviceRemoteForwardingCommunityStanding
-	pages    []*DeviceRemoteForwardingCommunity
-	calls    []string
+	// refuses every page, when set
+	refusal error
+	pages   []*DeviceRemoteForwardingCommunity
+	calls   []string
+	// signaled at each page, when set
+	asked chan struct{}
 }
 
 func (self *testingCommunityChannel) forwardingCommunity(page *DeviceRemoteForwardingCommunity) (*DeviceRemoteForwardingCommunityStanding, error) {
@@ -390,6 +410,13 @@ func (self *testingCommunityChannel) forwardingCommunity(page *DeviceRemoteForwa
 	defer self.stateLock.Unlock()
 	self.pages = append(self.pages, page)
 	self.calls = append(self.calls, "community")
+	select {
+	case self.asked <- struct{}{}:
+	default:
+	}
+	if self.refusal != nil {
+		return nil, self.refusal
+	}
 	return self.standing, nil
 }
 
@@ -416,6 +443,7 @@ func testingCommunitySidecar(t *testing.T, core sidecarForwardingSetupCore, devi
 
 // A component takes no page before api told it that the network is a Community one, a moment after it has its keys. The
 // role then goes again after a short wait, and at once when the network's log moves, neither waiting for the next witness.
+// The pin goes once the pages did: the component would find one past its log withheld from it.
 func TestCommunityPagesFollowTheComponentAndTheLog(t *testing.T) {
 	core := &testingCommunityCore{
 		testingSetupCore: &testingSetupCore{networkId: sidecar.Id(connect.NewId()), witnessPin: &bridge.AuthPin{Version: 5}},
@@ -424,6 +452,7 @@ func TestCommunityPagesFollowTheComponentAndTheLog(t *testing.T) {
 	channel := &testingCommunityChannel{
 		testingForwardingChannel: &testingForwardingChannel{witnessed: make(chan struct{}, 1)},
 		standing:                 &DeviceRemoteForwardingCommunityStanding{PageByteCount: 1024 * 1024},
+		asked:                    make(chan struct{}, 1),
 	}
 	local := testingCommunitySidecar(t, core, channel)
 	settings := local.forwardingState().settings
@@ -446,11 +475,17 @@ func TestCommunityPagesFollowTheComponentAndTheLog(t *testing.T) {
 			t.Fatalf("%s never came", what)
 		}
 	}
-	await(channel.witnessed, "the witness of a run whose pages did not go")
+	await(channel.asked, "the first run")
+	await(channel.asked, "the run after it")
 	channel.stateLock.Lock()
+	early := slices.Contains(channel.calls, "witness")
 	channel.standing = &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1024 * 1024}
 	channel.stateLock.Unlock()
+	if early {
+		t.Error("a pin went to a component that took none of its log")
+	}
 	await(core.handed, "the pages after api told the component")
+	await(channel.witnessed, "the witness after its pages")
 	for _, callback := range core.changeCallbacks.Get() {
 		callback()
 	}
@@ -515,6 +550,44 @@ func TestDeviceForwardingCommunityHandedBeforeTheWitness(t *testing.T) {
 	}
 	if olderCore.runs != 0 || len(older.witnesses) != 1 {
 		t.Fatalf("an older component: %d runs, %d witnesses", olderCore.runs, len(older.witnesses))
+	}
+}
+
+// The pin waits where the log it names did not go: at a component that refuses the pages, as one still anchored in the
+// log of a store this device left does (owner decision 816), and at one that took a part of the log. It goes with the
+// log where another part is left to the next run.
+func TestForwardingWitnessWaitsForTheLogItNames(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		refusal    error
+		incomplete []string
+		witnessed  bool
+	}{
+		{name: "another store's component", refusal: sidecar.ErrForwarderCommunityRefused},
+		{name: "a part of the log", incomplete: []string{"log", "paired"}},
+		{name: "the log without its paired devices", incomplete: []string{"paired"}, witnessed: true},
+	} {
+		core := &testingCommunityCore{
+			testingSetupCore: &testingSetupCore{networkId: sidecar.Id(connect.NewId()), witnessPin: &bridge.AuthPin{Version: 5}},
+			page:             &sidecar.ForwarderCommunityPage{}, incomplete: c.incomplete,
+		}
+		channel := &testingCommunityChannel{
+			testingForwardingChannel: &testingForwardingChannel{},
+			standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1024 * 1024}, refusal: c.refusal,
+		}
+		local := testingCommunitySidecar(t, core, channel)
+		if went := local.sendForwardingWitness(t.Context()); went != c.witnessed || slices.Contains(channel.calls, "witness") != c.witnessed {
+			t.Errorf("%s: the witness went %t, the component's calls %v", c.name, went, channel.calls)
+		}
+		if !local.forwardingState().undone() {
+			t.Errorf("%s: nothing is left to the next run", c.name)
+		}
+
+		// once the pages go whole, the pin follows, unless it went before
+		channel.refusal, core.incomplete = nil, nil
+		if went := local.sendForwardingWitness(t.Context()); went == c.witnessed || len(channel.witnesses) != 1 {
+			t.Errorf("%s, then whole: the witness went %t, %d in all", c.name, went, len(channel.witnesses))
+		}
 	}
 }
 

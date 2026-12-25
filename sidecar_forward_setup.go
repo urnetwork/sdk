@@ -34,7 +34,9 @@
 //	          what the component lacks of the log, its bases' rows and heads, gkm's statements and the paired devices'
 //	          signed answers, so a narrowing reaches the component at the role's next run. Pro and Team hand nothing;
 //	          a run the component did not take whole leaves the rest to the next, the component keeping its last state;
-//	          a fork found hands nothing
+//	          a fork found hands nothing. The pin waits with a log that did not go, as at a component that has not yet
+//	          heard api's marker, or that still follows the store this device left until its hand-off
+//	          (owner decision 816): it would find the pin withheld from it, or off its log
 //
 // The core's setup refuses where its host installed no setup sources (ErrForwardingSetupUnavailable), which an app
 // host's core does not yet compose (its config follower, gkm and statement poster, as for evs): the run reports it and
@@ -657,7 +659,9 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	}
 	if !fork && pin != nil {
 		// a Community network's pages first, so the component holds what the pin names
-		self.handForwardingCommunity(ctx, core, device, networkId)
+		if !self.handForwardingCommunity(ctx, core, device, networkId) {
+			return false
+		}
 	}
 	moved := func() bool {
 		forwarding.stateLock.Lock()
@@ -682,9 +686,9 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 }
 
 // One run of the Community hand-off (the file's community row): the core's pages to device's component for networkId,
-// where the core and the device both answer it. Answers the run's result, nil where none ran or it failed before
-// the component answered.
-func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarForwardingSetupCore, device deviceForwardingChannel, networkId sidecar.Id) *sidecar.ForwardingCommunityHandResult {
+// where the core and the device both answer it. Answers whether the witness may follow it: no page was due, or the log's
+// went, whatever other part did not.
+func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarForwardingSetupCore, device deviceForwardingChannel, networkId sidecar.Id) bool {
 	forwarding := self.forwardingState()
 	keep := func(err error) {
 		forwarding.stateLock.Lock()
@@ -712,7 +716,7 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	channel, deviceTakes := device.(deviceForwardingCommunityChannel)
 	if !coreHands || !deviceTakes {
 		keep(nil)
-		return nil
+		return true
 	}
 	result, err := communityCore.HandForwardingCommunity(ctx, networkId, forwarding.settings.Community, func(ctx context.Context, page *sidecar.ForwarderCommunityPage) (*sidecar.ForwarderCommunityStanding, error) {
 		carried, err := channel.forwardingCommunity(deviceRemoteForwardingCommunityOf(connect.Id(networkId), page))
@@ -726,7 +730,7 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	if core == nil && result != nil && result.Standing != nil && result.Standing.Community {
 		self.followForwardingCommunity(ctx)
 	}
-	return result
+	return err == nil || result.LogHanded()
 }
 
 // The person's confirmation in the app, after bridge_alarm forwarding_revoked, that forwarding may be set up again in

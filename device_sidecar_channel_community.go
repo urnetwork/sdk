@@ -45,6 +45,9 @@ var (
 // bindings, as every RPC message type is.
 type DeviceRemoteForwardingCommunity struct {
 	NetworkId connect.Id
+	// The Genesis chain of the log the page is of, by which the component refuses another store's; empty from an app
+	// before it.
+	GenesisSha256 []byte
 	// The Signed Genesis, verbatim, in the first page of a component that holds none.
 	SignedGenesis []byte
 	// The log's entries, consecutive, and each base's rows among them.
