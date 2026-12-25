@@ -181,18 +181,6 @@ func defaultSidecarSupportViewSettings() *sidecarSupportViewSettings {
 	}
 }
 
-// One file of a message: its name and size, never its bytes.
-type SidecarSupportFile struct {
-	Name string `json:"name"`
-	// text, png or jpeg; "" for one that is not sent yet
-	TypeId    string `json:"type_id"`
-	ByteCount int64  `json:"byte_count"`
-	// a file the person is attaching: what names it here, and where the app keeps
-	// its copy
-	Key  string `json:"key"`
-	Path string `json:"path"`
-}
-
 type SidecarSupportFileList struct {
 	exportedList[*SidecarSupportFile]
 }

@@ -50,10 +50,13 @@ const (
 	SidecarBotHoldNone = ""
 	// it takes one task at a time, which is reviewed first
 	SidecarBotHoldReview = "review"
-	// the team's rule, or the person's, is for models in a TEE alone
-	SidecarBotHoldTeam    = "team"
-	SidecarBotHoldTeeOnly = "tee_only"
-	SidecarBotHoldRefused = "refused"
+	// the team's rule is for models in a TEE alone
+	SidecarBotHoldTeam = "team"
+	// the privacy tier Not private is off, which an attached session always has: by
+	// the person, or by the network, whose switch the person can't turn
+	SidecarBotHoldTierOff     = "tier_off"
+	SidecarBotHoldTeamTierOff = "team_tier_off"
+	SidecarBotHoldRefused     = "refused"
 )
 
 // How a message goes (SidecarBotRunSnapshot.SendingMode).
@@ -186,9 +189,14 @@ type SidecarBotRunModel struct {
 	ShortName string `json:"short_name"`
 	// a SidecarBotModelSeen* value
 	Seen string `json:"seen"`
+	// its pill (a SidecarModelTier* value), "" where the list says none, such as a model on this device
+	TierId string `json:"tier_id"`
 	// a SidecarBotHold* value, and the model on this device that can be used instead, "" for none
 	HoldReason string `json:"hold_reason"`
 	LocalModel string `json:"local_model"`
+	// a private model that URnetwork sells: after Stop it may still finish its answer, and the person pays for all it
+	// writes. The app says so beside Stop (bot_run_stop_charged)
+	StopCharged bool `json:"stop_charged"`
 }
 
 // What the next session starts with.
@@ -356,9 +364,11 @@ type sidecarBotRunModels struct {
 	// the model that this device is best for
 	recommended string
 	// a rule that holds for every model
-	teamFloor  bool
-	teeOnly    bool
-	unreadable bool
+	teamFloor bool
+	// the tier Not private is off, and by the network
+	tierOff     bool
+	teamTierOff bool
+	unreadable  bool
 	// nil for a person who has a model
 	noModel *SidecarNoModel
 }
@@ -733,8 +743,10 @@ func (self *sidecarBotRunState) holdReason() string {
 		return SidecarBotHoldRefused
 	case self.models.teamFloor || entry != nil && entry.refused == SidecarBotHoldTeam:
 		return SidecarBotHoldTeam
-	case self.models.teeOnly || entry != nil && entry.refused == SidecarBotHoldTeeOnly:
-		return SidecarBotHoldTeeOnly
+	case self.models.teamTierOff:
+		return SidecarBotHoldTeamTierOff
+	case self.models.tierOff || entry != nil && entry.refused == SidecarBotHoldTierOff:
+		return SidecarBotHoldTierOff
 	case entry == nil || !entry.usable:
 		return SidecarBotHoldRefused
 	}
@@ -794,6 +806,10 @@ func (self *sidecarBotRunState) shownModel() *SidecarBotRunModel {
 	}
 	if entry != nil {
 		shown.Seen = entry.seen
+		if entry.listed != nil {
+			shown.TierId = sidecarModelTierIdOf(entry.listed.Tier)
+			shown.StopCharged = entry.listed.Kind == sidecar.InferCatalogKindTee
+		}
 	}
 	if shown.HoldReason != SidecarBotHoldNone && self.modelsCurrent {
 		shown.LocalModel = self.models.localOffer()

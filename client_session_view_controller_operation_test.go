@@ -206,10 +206,10 @@ func TestClientSessionBulkActionCreatesFreshOperationAfterCompletion(t *testing.
 
 // After a restart of an app that keeps no sign-in to the account, this computer
 // has two sessions: its client's, of an earlier sign-in, and the account pages'.
-// Both are shown as this one's, a sign-out of everything else names the client's
-// for the server to keep, and a sign-out of either ends both.
+// They are listed as one, a sign-out of everything else names the client's for the
+// server to keep, and this computer's own sign-out ends both.
 func TestClientSessionsOfADeviceWithAnEarlierSignIn(t *testing.T) {
-	for _, act := range []string{"others", "current", "device"} {
+	for _, act := range []string{"others", "current"} {
 		fixture := newClientSessionOperationTestFixture(t)
 		deviceSessionId, otherSessionId := NewId(), NewId()
 		func() {
@@ -252,11 +252,11 @@ func TestClientSessionsOfADeviceWithAnEarlierSignIn(t *testing.T) {
 		vc := fixture.controller
 		vc.refresh()
 		listed := vc.GetSnapshot().Sessions
-		if listed.Len() != 3 {
+		if listed.Len() != 2 {
 			t.Fatalf("%s: listed %d", act, listed.Len())
 		}
 		for i := range listed.Len() {
-			if info := listed.Get(i); info.Current != (info.SessionId.Cmp(otherSessionId) != 0) {
+			if info := listed.Get(i); info.SessionId.Cmp(deviceSessionId) == 0 || info.Current != (info.SessionId.Cmp(otherSessionId) != 0) {
 				t.Errorf("%s: session %d is this computer's: %t", act, i, info.Current)
 			}
 		}
@@ -268,9 +268,6 @@ func TestClientSessionsOfADeviceWithAnEarlierSignIn(t *testing.T) {
 		case "current":
 			wantRevokedIds = append(wantRevokedIds, deviceSessionId.String(), fixture.currentSessionId.String())
 			vc.revoke(fixture.currentSessionId, false)
-		case "device":
-			wantRevokedIds = append(wantRevokedIds, deviceSessionId.String(), fixture.currentSessionId.String())
-			vc.revoke(deviceSessionId, false)
 		}
 		awaitClientSessionOperationTestSignal(t, fixture.completed)
 		stateLock.Lock()

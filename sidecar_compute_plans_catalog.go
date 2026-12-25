@@ -59,8 +59,11 @@ type sidecarComputePlan struct {
 	name           string
 	monthNanoUsd   int64
 	computeCredits int64
-	appleProductId string
-	playProductId  string
+	// what lies with URnetwork without credit, a Team's for each paid seat; 0 for
+	// none, or not said
+	storageByteCount int64
+	appleProductId   string
+	playProductId    string
 }
 
 // The compute plan being paid for.
@@ -151,6 +154,8 @@ type sidecarComputeCatalog struct {
 	credits     *sidecarComputeCreditPrices
 	sellers     []sidecarComputeSeller
 	shapeMonths []sidecarComputeShapeMonth
+	// the privacy tiers of the sellers, as the core says them
+	tierIds sidecarModelTierIds
 	// 0 when the catalog has no price
 	storageGbMonthNanoUsd int64
 	searchNanoUsd         int64

@@ -46,6 +46,7 @@ import (
 	"errors"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -138,13 +139,17 @@ type pageNetwork struct {
 	// the person's database; nil for a quick burner
 	database *indexedDb
 	instance *sidecar.SidecarInstance
-	local    *sidecar.Sidecar
+	// local's host; nil in a test of a part that asks it nothing
+	host  *pageHost
+	local *sidecar.Sidecar
 	// what signs local out, which is local but in a test
 	signsOut   pageSignsOut
 	worker     *sidecarworker.Worker
 	supportLog *pageSupportLog
 	tlsGroup   *sidecarworker.TlsGroupGate
 	unlockOnce sync.Once
+	// its core was told that the network was deleted
+	deleted atomic.Bool
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
 	// the parts the leg registers, started once the network opened; none for a quick burner
@@ -269,7 +274,8 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
 	applyPageStore(settings, sidecar.SidecarInstanceForMember(networkId, memberId), memberDevice)
 	supportLog := newPageSupportLog(settings, memberDevice)
-	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
+	host := &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}
+	local, tlsGroup, err := newPageSidecar(self.ctx, host, settings)
 	if err != nil {
 		supportLog.Close()
 		instance.Close()
@@ -283,6 +289,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		settings:     settings,
 		database:     database,
 		instance:     instance,
+		host:         host,
 		local:        local,
 		signsOut:     local,
 		supportLog:   supportLog,

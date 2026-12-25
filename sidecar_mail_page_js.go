@@ -143,6 +143,15 @@ func (self *sidecarMailOwnerSource) askSecret(ctx context.Context, entryId strin
 	return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
 }
 
+// What ends logins in the page: the core in its Worker, or a paired receiver behind
+// it.
+func (self *sidecarMailOwnerSource) loginEnds(mail *SidecarMail) (sidecarMailLoginEndBackend, error) {
+	if backend, ok := mail.backend.(sidecarMailLoginEndBackend); ok {
+		return backend, nil
+	}
+	return nil, errSidecarMailUnavailable
+}
+
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
 	return sidecarMailRefusalOf(errSidecarMailNotLanded("change a login's password"))

@@ -41,6 +41,9 @@ const (
 	SidecarStorageNoticeRefused = "refused"
 	// it may have been done: what is shown once read again says
 	SidecarStorageNoticeCheck = "check"
+	// nothing was done: it asks for the person's unlock, and no window of this computer
+	// can ask for its password (as SidecarSetUpErrorNoUnlock)
+	SidecarStorageNoticeNoUnlock = "no_unlock"
 )
 
 // How an export goes (SidecarStorageExport.StateId).
@@ -92,6 +95,13 @@ type SidecarStorageSnapshot struct {
 	Sync *SidecarStorageSync `json:"sync"`
 	// nil while this device's storage doesn't move
 	Moving *SidecarStorageMoving `json:"moving"`
+	// what is stored with our servers, and what the plan includes of it without credit,
+	// 0 for not known: "3.2 GB of 10 GB included"
+	HostedByteCount   int64 `json:"hosted_byte_count"`
+	IncludedByteCount int64 `json:"included_byte_count"`
+	// the plan includes storage with our servers and this person's is on their own
+	// device: "Move to URnetwork" opens the move's page, which calls LookForPro
+	CanMoveToHosted bool `json:"can_move_to_hosted"`
 	// "Storage full on nas", "" while it is not
 	FullHolderName string `json:"full_holder_name"`
 	// nil where this device's store goes into no backup
@@ -357,6 +367,8 @@ func (self *SidecarStorageViewController) act(actId string, act func(ctx context
 // What to say of an act by its answer: nothing of one that was done.
 func sidecarStorageNoticeOf(result *SidecarResult, err error) (noticeId string, text string) {
 	switch {
+	case err == nil && result != nil && result.Code == SidecarStorageNoticeNoUnlock:
+		return SidecarStorageNoticeNoUnlock, ""
 	case err != nil || result == nil || result.Code == SidecarCodeUnavailable:
 		return SidecarStorageNoticeCheck, ""
 	case result.Ok:

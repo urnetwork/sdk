@@ -87,7 +87,12 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself"
+      "closeChange": "a browser tells the network nothing of itself",
+      "makeEnclave": "an enclave is made on a device that can check its chip",
+      "cancelEnclave": "an enclave is made on a device that can check its chip",
+      "stopEnclave": "an enclave is stopped on a device of the person's",
+      "confirmStopEnclave": "an enclave is stopped on a device of the person's",
+      "cancelStopEnclave": "an enclave is stopped on a device of the person's"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
@@ -134,6 +139,23 @@
       "setPerson": "add keys in the app on a phone or computer",
       "setRepositoryKey": "add keys in the app on a phone or computer"
     }
+  },
+  "providerKeys": {
+    "unversioned": [
+      "refresh", "clearError", "openKey", "readTerms", "choose", "remove", "checkAgain", "tryAgain", "cancel", "setModelQuery", "moreModels", "setModel",
+      "addModel", "setModelPrice", "setModelWindow", "setLimit", "setNoLimit"
+    ],
+    "left_out": {
+      "submitKey": "a page never has the key: it is typed in the key origin's own frame",
+      "connect": "it leads to the key's field, which the key origin's frame doesn't have yet",
+      "replace": "it leads to the key's field, which the key origin's frame doesn't have yet",
+      "addAddress": "it leads to the key's field, which the key origin's frame doesn't have yet",
+      "submitAddress": "it leads to the key's field, which the key origin's frame doesn't have yet",
+      "setAllowed": "another program of a computer is allowed on that computer"
+    }
+  },
+  "programNotices": {
+    "unversioned": ["told"]
   },
   "botRun": {
     "unversioned": [
@@ -369,6 +391,20 @@
     },
     "before_admission": "it shows how this browser is let in"
   },
+  "humanInput": {
+    "unversioned": ["dismissEnded"],
+    "left_out": {
+      "submit": "takes what was typed as bytes; the frame's enter is the page's"
+    },
+    "frame": {
+      "decline": "the sheet that shows the request has the button that refuses it",
+      "enter": "what the person types for an agent is theirs alone"
+    }
+  },
+  "deletedNetwork": {
+    "unversioned": ["erase", "dismiss"],
+    "after_deletion": "it erases what this browser keeps of a network that is gone"
+  },
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
@@ -408,7 +444,8 @@
       "search",
       "setBurnedOpen",
       "setNewInboxSettings",
-      "setProfileName"
+      "setProfileName",
+      "turnOnMailRules"
     ],
     "left_out": {
       "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
@@ -486,11 +523,14 @@
     "unversioned": [
       "burn",
       "closeAddressRotation",
+      "closeEnd",
       "dismissTask",
       "hideUses",
       "loadMoreLogins",
       "openAddressRotation",
+      "putBack",
       "refresh",
+      "reviewEnd",
       "rotateAddress",
       "searchLogins",
       "setPaused",
@@ -753,6 +793,11 @@
       "sendAnyway": "a result is sent from the computer that found it"
     }
   },
+  "modelTiers": {
+    "unversioned": [
+      "refresh", "setTier", "openCompany", "closeCompany", "clearError"
+    ]
+  },
   "modelSettings": {
     "unversioned": [
       "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
@@ -762,6 +807,51 @@
     "lists": {
       "allow.list": "allow.rows"
     }
+  },
+  "teamRoles": {
+    "unversioned": [
+      "closeChange", "closeRole", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "loadOlderHolders", "namePerson", "openRole",
+      "refresh", "removeCheck", "review", "setChangeUnderstood", "setHolderQuery", "setQuery"
+    ],
+    "lists": {"holders": "holder_rows"}
+  },
+  "teamGroup": {
+    "unversioned": [
+      "addPerson", "closeChange", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "refresh", "removeCheck", "removePerson", "review",
+      "setChangeUnderstood", "setChoices", "setQuery", "undoPerson"
+    ]
+  },
+  "teamRoleEdit": {
+    "unversioned": [
+      "cancelRightsChange", "cancelTurnOn", "closeChange", "confirmChange", "confirmRightsChange", "confirmTurnOn", "discardDraft", "dropDeparted",
+      "leaveRole", "newRole", "openRightsChange", "openRole", "openTurnOn", "refresh", "removeCheck", "removeRole", "restoreRole", "review",
+      "setChangeUnderstood", "setForDevices", "setForPeople", "setName", "setRangeSize", "setRight", "setRightHolder"
+    ]
+  },
+  "teamRules": {
+    "unversioned": [
+      "addRule", "addRulePart", "cancelSign", "check", "closeChange", "closeRule", "confirmChange", "confirmSign", "discardDraft", "dropDeparted",
+      "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openOwnSessions", "openSign",
+      "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
+      "setPort", "setProtocol", "setQuery", "setRole", "setRuleApproverCount", "setRuleChoices", "setRuleExpires", "setRuleMaxDuration", "setRuleName",
+      "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
+    ]
+  },
+  "teamPeople": {
+    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh"],
+    "left_out": {
+      "cancelRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "confirmRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "loadNewer": "the page lists the people by its own sign-in",
+      "loadOlder": "the page lists the people by its own sign-in",
+      "openPerson": "the page says whom it opens, by the address that its own sign-in reads (openNamedPerson)",
+      "openRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "setAtNewest": "the page lists the people by its own sign-in",
+      "setQuery": "the page lists the people by its own sign-in"
+    }
+  },
+  "teamDeletion": {
+    "unversioned": ["cancel", "confirm", "open", "setName"]
   },
   "goApps": {
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]

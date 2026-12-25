@@ -3,10 +3,12 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"strings"
 	"syscall/js"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sdk"
 )
@@ -127,4 +129,37 @@ func TestAccountControllersOfTheComputePlans(t *testing.T) {
 			t.Errorf("a browser may ask for %s", action)
 		}
 	}
+}
+
+// Support's form opens for whoever is signed in, names the web app and its version, and waits for a message.
+func TestAccountControllerOfTheSupportForm(t *testing.T) {
+	networkSpace := sdk.NewUrlsNetworkSpace("https://api.example", "wss://connect.example")
+	defer networkSpace.Close()
+	part := func(text string) string { return base64.RawURLEncoding.EncodeToString([]byte(text)) }
+	networkSpace.GetApi().SetByJwt(part(`{"alg":"none"}`) + "." + part(`{"network_id":"network","user_id":"person"}`) + "." + part("signature"))
+
+	form := openAccountController(networkSpace.GetApi(), accountControllerOpeners, "supportForm", testAccountControllerArgs(`{"app_version":"2026.12.3-1"}`))
+	if form.IsNull() {
+		t.Fatal("the form does not open")
+	}
+	defer form.Call("close")
+	form.Call("start")
+	shows := func(attached string, canSend bool) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			snapshot := form.Call("getSnapshot")
+			if snapshot.Get("attached").String() == attached && snapshot.Get("can_send").Bool() == canSend {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("not %q, %t: %s", attached, canSend, js.Global().Get("JSON").Call("stringify", snapshot).String())
+			}
+		}
+	}
+	shows("start: unknown, app: web 2026.12.3-1", false)
+	form.Call("act", "setReason", testAccountControllerArgs(`{"help_reason_id":"failed"}`))
+	form.Call("act", "setDraft", testAccountControllerArgs(`{"text":"Bot does not open."}`))
+	shows("start: failed, app: web 2026.12.3-1", true)
+	form.Call("act", "setOffline", testAccountControllerArgs(`{"offline":true}`))
+	shows("start: failed, app: web 2026.12.3-1", false)
 }

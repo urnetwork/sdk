@@ -69,7 +69,9 @@ type sidecarDeskBook struct {
 	categories []*sidecarDeskCategory
 	// the logins under no category
 	entries []*sidecarDeskSite
-	people  []*sidecarDeskPerson
+	// the ones in Trash, the last deleted first
+	trash  []*sidecarDeskTrashed
+	people []*sidecarDeskPerson
 	// each part that could not be read, with the refusal's code
 	unavailable map[string]string
 	// the source has neither the mail tools and settings nor the blocking of
@@ -163,6 +165,14 @@ type sidecarDeskSite struct {
 	burned        bool
 }
 
+// A login in Trash, and when it is deleted for good.
+type sidecarDeskTrashed struct {
+	entryId    string
+	name       string
+	address    string
+	endsMillis int64
+}
+
 type sidecarDeskPerson struct {
 	memberId  string
 	role      string
@@ -211,6 +221,8 @@ type sidecarDeskStatus struct {
 	offHere          bool
 	// a SidecarMailIndexer* value
 	indexer string
+	// nil where the network's rules let the person have an address
+	rules *sidecarDeskRules
 	// where the trash isn't emptied as promised, nil where it is
 	trash *sidecarDeskTrash
 }
@@ -495,6 +507,16 @@ func (self *sidecarDeskBook) category(label string) *sidecarDeskCategory {
 		}
 	}
 	return nil
+}
+
+// The category an address is of, one it has now or had before, nil for none.
+func (self *sidecarDeskBook) categoryOf(address string) *sidecarDeskCategory {
+	_, domain, _ := strings.Cut(strings.ToLower(address), "@")
+	label, zone, _ := strings.Cut(domain, ".")
+	if own := self.zone(); label == "" || own != "" && !strings.EqualFold(zone, own) {
+		return nil
+	}
+	return self.category(label)
 }
 
 // What opens logins with no category to open them from, where a category's label

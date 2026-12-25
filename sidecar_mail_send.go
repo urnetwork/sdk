@@ -116,6 +116,9 @@ type SidecarSendDomain struct {
 	// CheckSend: BDAT's proofs, or a DATA send's parts at the proving host's measured rate, plus through an outbox the
 	// wait for a prover host, in milliseconds.
 	ExpectedDelayMillis int64 `json:"expected_delay_millis,omitempty"`
+	// About what this device uploads to send the message, in whole MB; 0 for not known, or where another device sends
+	// it: CheckSend, and a result's queued.
+	UploadByteCount int64 `json:"upload_byte_count,omitempty"`
 	// GetSendResult: sent, queued, deferred, too_large, refused, tls_refused or failed.
 	Outcome string `json:"outcome,omitempty"`
 	// GetSendResult, deferred: how long the queue holds the message from the result's write, in milliseconds.
@@ -268,6 +271,7 @@ func sidecarSendCheckDomainsOf(check *sidecar.SmtpSendCheck) *SidecarSendDomainL
 			CapByteCount:        sidecarSendByteCountOf(domainCheck.CapByteCount),
 			Prediction:          sidecarSendPredictionOf(domainCheck.Prediction),
 			ExpectedDelayMillis: max(domainCheck.ExpectedDelay.Milliseconds(), 0),
+			UploadByteCount:     sidecarSendByteCountOf(domainCheck.UploadByteCount),
 		}
 		domain.Copy = sidecarSendCheckCopy(domain)
 		list.Add(domain)
@@ -293,6 +297,8 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 		case SidecarSendOutcomeTooLarge:
 			domain.ByteCount = sidecarSendByteCountOf(outcome.ByteCount)
 			domain.CapByteCount = sidecarSendByteCountOf(outcome.CapByteCount)
+		case SidecarSendOutcomeQueued:
+			domain.UploadByteCount = sidecarSendByteCountOf(outcome.UploadByteCount)
 		case SidecarSendOutcomeDeferred:
 			// retry_after_ms counts from the result's write; with no write time, from this read, the nearest known
 			retryAfter := max(outcome.RetryAfter, 0)
@@ -628,6 +634,7 @@ type sidecarControlMailDomainCheck struct {
 	ByteCount           uint64 `json:"byte_count"`
 	CapByteCount        uint64 `json:"cap_byte_count"`
 	ExpectedDelayMillis int64  `json:"expected_delay_ms"`
+	UploadByteCount     uint64 `json:"upload_byte_count,omitempty"`
 	Prediction          uint32 `json:"prediction"`
 }
 
@@ -639,12 +646,13 @@ func (self *sidecarControlMailSendCheckReply) smtpSendCheck() *sidecar.SmtpSendC
 			continue
 		}
 		check.Domains = append(check.Domains, &sidecar.SmtpDomainCheck{
-			Domain:        domain.Domain,
-			Mode:          sidecar.SmtpMode(domain.Mode),
-			ByteCount:     domain.ByteCount,
-			CapByteCount:  domain.CapByteCount,
-			ExpectedDelay: sidecarControlMillisDuration(domain.ExpectedDelayMillis),
-			Prediction:    sidecar.SmtpCheckPrediction(domain.Prediction),
+			Domain:          domain.Domain,
+			Mode:            sidecar.SmtpMode(domain.Mode),
+			ByteCount:       domain.ByteCount,
+			CapByteCount:    domain.CapByteCount,
+			ExpectedDelay:   sidecarControlMillisDuration(domain.ExpectedDelayMillis),
+			UploadByteCount: domain.UploadByteCount,
+			Prediction:      sidecar.SmtpCheckPrediction(domain.Prediction),
 		})
 	}
 	return check
@@ -666,6 +674,7 @@ type sidecarControlMailDomainOutcome struct {
 	RetryAfterMillis int64  `json:"retry_after_ms"`
 	UpdateTimeMillis int64  `json:"update_time_ms"`
 	TlsLevel         uint32 `json:"tls_level"`
+	UploadByteCount  uint64 `json:"upload_byte_count,omitempty"`
 }
 
 // The core's result the reply carries, its domains in order, an update time of 0 or less unknown.
@@ -676,14 +685,15 @@ func (self *sidecarControlMailSendResultReply) smtpSendResult() *sidecar.SmtpSen
 			continue
 		}
 		outcome := &sidecar.SmtpDomainOutcome{
-			Domain:       domain.Domain,
-			Mode:         sidecar.SmtpMode(domain.Mode),
-			ByteCount:    domain.ByteCount,
-			CapByteCount: domain.CapByteCount,
-			Outcome:      sidecar.SmtpOutcomeKind(domain.Outcome),
-			ReplyCode:    domain.ReplyCode,
-			RetryAfter:   sidecarControlMillisDuration(domain.RetryAfterMillis),
-			TlsLevel:     sidecar.SmtpTlsLevel(domain.TlsLevel),
+			Domain:          domain.Domain,
+			Mode:            sidecar.SmtpMode(domain.Mode),
+			ByteCount:       domain.ByteCount,
+			CapByteCount:    domain.CapByteCount,
+			Outcome:         sidecar.SmtpOutcomeKind(domain.Outcome),
+			ReplyCode:       domain.ReplyCode,
+			RetryAfter:      sidecarControlMillisDuration(domain.RetryAfterMillis),
+			TlsLevel:        sidecar.SmtpTlsLevel(domain.TlsLevel),
+			UploadByteCount: domain.UploadByteCount,
 		}
 		if 0 < domain.UpdateTimeMillis {
 			outcome.UpdateTime = time.UnixMilli(domain.UpdateTimeMillis)
