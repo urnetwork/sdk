@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -69,11 +70,13 @@ func (self *testEnclaveKeyDaemon) call(ctx context.Context, method string, param
 
 // One launch's world: the app's sign-in, its api's answer, and a launch that asks the relay for its key.
 type testEnclaveKeyLaunch struct {
-	team     *SidecarTeam
-	relay    *sidecar.EnclaveKeyRelay
-	daemon   *testEnclaveKeyDaemon
-	review   *sidecar.EnclaveLaunchReview
-	answer   func() ([]byte, error)
+	team   *SidecarTeam
+	relay  *sidecar.EnclaveKeyRelay
+	daemon *testEnclaveKeyDaemon
+	review *sidecar.EnclaveLaunchReview
+	answer func() ([]byte, error)
+	// called as the launch names its command, nil for nothing
+	naming   func()
 	sent     []string
 	launches int
 	key      string
@@ -121,6 +124,9 @@ func (self *testEnclaveKeyLaunch) run(ctx context.Context, args *sidecarComputeA
 		command, err := sidecar.EnclaveIndexerKeyCommand(self.review.EnclaveId, nil)
 		if err != nil {
 			return err
+		}
+		if self.naming != nil {
+			self.naming()
 		}
 		body, err := self.relay.RunAdminCommand(ctx, command)
 		if err != nil {
@@ -235,8 +241,22 @@ func TestSidecarEnclaveLaunchOutlivesAPanicInItsKey(t *testing.T) {
 	}
 }
 
+// A core that panics as it is asked for its network, once it is told to.
+type testPanickingTeamCore struct {
+	*testTeamCore
+	panics atomic.Bool
+}
+
+func (self *testPanickingTeamCore) networkId() (connect.Id, bool) {
+	if self.panics.Load() {
+		panic(errors.New("a synthetic panic"))
+	}
+	return self.testTeamCore.networkId()
+}
+
 // A panic after the launch named its command is answered as no key too: the launch ends at once with its own refusal and
-// that reason, on the app's own core and on ur daemon, and does not wait out the relay's time for an answer.
+// that reason, on the app's own core and on ur daemon, and does not wait out the relay's time for an answer. One in the
+// api's transport, whose text can hold the request's, ends it as soon, and is told as a failed request.
 func TestSidecarEnclaveLaunchHearsOfAPanicInMakingItsKey(t *testing.T) {
 	for name, argsOf := range map[string]func(*testEnclaveKeyLaunch) *sidecarComputeArgs{
 		"the app's own core": func(test *testEnclaveKeyLaunch) *sidecarComputeArgs {
@@ -246,18 +266,36 @@ func TestSidecarEnclaveLaunchHearsOfAPanicInMakingItsKey(t *testing.T) {
 			return &sidecarComputeArgs{remote: test.daemon}
 		},
 	} {
-		test := newTestEnclaveKeyLaunch(t)
-		test.answer = func() ([]byte, error) { panic(errors.New("a synthetic panic")) }
-		args := argsOf(test)
-		args.team = func() *SidecarTeam { return test.team }
-		ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
-		err := test.run(ctx, args)
-		if ctx.Err() != nil {
-			t.Errorf("%s: the launch waited on after the panic", name)
-		}
-		cancel()
-		if !errors.Is(err, sidecar.ErrEnclaveKeyUnanswered) || !strings.Contains(err.Error(), "a synthetic panic") || len(test.sent) != 1 || test.key != "" {
-			t.Errorf("%s: the launch answered %v after %q", name, err, test.sent)
+		for _, inTransport := range []bool{false, true} {
+			test := newTestEnclaveKeyLaunch(t)
+			sentCount := 0
+			if inTransport {
+				test.answer = func() ([]byte, error) { panic(errors.New("a synthetic panic")) }
+				sentCount = 1
+			} else {
+				core := &testPanickingTeamCore{testTeamCore: &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true}}
+				api := test.team.currentApi()
+				test.team = newTestTeam(t, core)
+				func() {
+					// not by SetApi, whose refresh would ask the core as well
+					test.team.stateLock.Lock()
+					defer test.team.stateLock.Unlock()
+					test.team.api = api
+				}()
+				test.naming = func() { core.panics.Store(true) }
+			}
+			args := argsOf(test)
+			args.team = func() *SidecarTeam { return test.team }
+			ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+			err := test.run(ctx, args)
+			if ctx.Err() != nil {
+				t.Errorf("%s, in the transport %t: the launch waited on after the panic", name, inTransport)
+			}
+			cancel()
+			if !errors.Is(err, sidecar.ErrEnclaveKeyUnanswered) || strings.Contains(err.Error(), "a synthetic panic") == inTransport ||
+				errors.Is(err, errSidecarEnclaveKeySignIn) != inTransport || len(test.sent) != sentCount || test.key != "" {
+				t.Errorf("%s, in the transport %t: the launch answered %v after %q", name, inTransport, err, test.sent)
+			}
 		}
 	}
 }
