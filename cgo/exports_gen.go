@@ -33625,6 +33625,21 @@ func urnet_sidecar_compute_buy_credits(self C.uint64_t, usd C.int64_t, method *C
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_compute_charge_mismatches
+func urnet_sidecar_compute_charge_mismatches(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_charge_mismatches")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_charge_mismatches")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ChargeMismatches()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_compute_charges
 func urnet_sidecar_compute_charges(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_compute_charges")
