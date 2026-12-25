@@ -58,6 +58,9 @@ type ProxyViewController struct {
 	started bool
 	status  *HotspotProxyStatus
 	devices *HotspotProxyDevices
+	// the reads of the two, the devices the listener hears among them
+	statusReads  numberedReads
+	devicesReads numberedReads
 	// the device a link named, which the screen shows first; "" for none
 	focusDeviceId string
 	// the screen showed the focus device while started (in GetDevices or
@@ -108,7 +111,7 @@ func (self *ProxyViewController) run() {
 	defer eventSub.Close()
 	// seeded after the subscribes, so a change in between is not missed
 	self.statusChanged()
-	self.setDevices(self.device.GetHotspotProxyDevices())
+	self.readDevices()
 
 	var devicesSub Sub
 	defer func() {
@@ -129,8 +132,8 @@ func (self *ProxyViewController) run() {
 			devicesSub = self.device.AddHotspotProxyDevicesChangeListener(&proxyViewControllerDevicesListener{
 				vc: self,
 			})
-			// seeded after the subscribe
-			self.setDevices(self.device.GetHotspotProxyDevices())
+			// seeded after the subscribe; a change heard during the read stays
+			self.readDevices()
 		case !started && devicesSub != nil:
 			devicesSub.Close()
 			devicesSub = nil
@@ -239,10 +242,18 @@ func (self *ProxyViewController) AddProxyDeviceEventListener(listener ProxyDevic
 
 // Reads the device's status and tells the listeners when it changed.
 func (self *ProxyViewController) statusChanged() {
+	read := func() uint64 {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.statusReads.begin()
+	}()
 	status := self.device.GetHotspotProxyStatus()
 	changed := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.statusReads.stores(read) {
+			return false
+		}
 		if reflect.DeepEqual(self.status, status) {
 			return false
 		}
@@ -254,12 +265,33 @@ func (self *ProxyViewController) statusChanged() {
 	}
 }
 
-// Keeps the devices and tells the listeners when they changed.
+func (self *ProxyViewController) beginDevicesRead() uint64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.devicesReads.begin()
+}
+
+// Asks the device for its devices.
+func (self *ProxyViewController) readDevices() {
+	read := self.beginDevicesRead()
+	self.setReadDevices(read, self.device.GetHotspotProxyDevices())
+}
+
+// Keeps the devices the listener heard.
 func (self *ProxyViewController) setDevices(devices *HotspotProxyDevices) {
+	self.setReadDevices(self.beginDevicesRead(), devices)
+}
+
+// Keeps the devices, unless a later read's are kept, and tells the listeners
+// when they changed.
+func (self *ProxyViewController) setReadDevices(read uint64, devices *HotspotProxyDevices) {
 	devices = copyHotspotProxyDevices(devices)
 	changed := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.devicesReads.stores(read) {
+			return false
+		}
 		if reflect.DeepEqual(self.devices, devices) {
 			return false
 		}
