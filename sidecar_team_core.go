@@ -111,10 +111,12 @@ type sidecarTeamRevokePlan struct {
 	KeepsNote string `json:"keeps_note"`
 }
 
-// One shared inbox a removal may lose the keys of (sidecar.InboxKeys), as the daemon's plan names it too.
+// One shared inbox or the Team's record, which a removal may lose the keys of (sidecar.InboxKeys), as the daemon's plan
+// names it too.
 type sidecarTeamRevokeInbox struct {
 	RepoId *Id `json:"repo_id"`
-	// group or admin, or moved: no inbox, a repo that would lose what the leaving devices moved into it
+	// group or admin; record, the Team's record; or moved: no inbox, a repo that would lose what the leaving devices moved
+	// into it
 	Inbox string `json:"inbox"`
 	// waiting, nobody or others; in a sign-out unhanded too, and of a moved repo unread
 	Keys string `json:"keys"`
@@ -348,6 +350,8 @@ type sidecarControlMemberInviteLinkParams struct {
 	InviteBearer string `json:"invite_bearer"`
 	Role         string `json:"role"`
 	ExpireMillis int64  `json:"expire_ms"`
+	// followedNetwork's
+	Network string `json:"network,omitempty"`
 }
 
 type sidecarControlMemberInviteLinkReply struct {
@@ -357,6 +361,8 @@ type sidecarControlMemberInviteLinkReply struct {
 // admin.delegations.revoke's params, as urDelegationRevokeParams names them, for one that parks nothing.
 type sidecarControlDelegationRevokeParams struct {
 	DelegationId string `json:"delegation_id"`
+	// followedNetwork's
+	Network string `json:"network,omitempty"`
 }
 
 // admin.members.plan's and admin.members.act's params, as urMemberRevokeParams names them; the daemon reads params
@@ -365,6 +371,8 @@ type sidecarControlMemberRevokeParams struct {
 	MemberId *Id `json:"member_id"`
 	// The act's alone.
 	LoseInboxes bool `json:"lose_inboxes,omitempty"`
+	// followedNetwork's
+	Network string `json:"network,omitempty"`
 }
 
 // admin.members.plan's reply, as urMemberRevokePlanReply names it.
@@ -480,6 +488,24 @@ func (self *sidecarTeamRemoteCore) followedNetworkId() (connect.Id, bool) {
 	return connect.Id(networkId.id), true
 }
 
+// The network the team's calls name to the daemon, which may host several: the one this Sidecar follows, whose members
+// its api lists. "" while none is known, for the only one the daemon hosts.
+func (self *sidecarTeamRemoteCore) followedNetwork() string {
+	networkId, ok := self.followedNetworkId()
+	if !ok {
+		return ""
+	}
+	return networkId.String()
+}
+
+// The params of a call that takes the network alone, nil where none is known.
+func (self *sidecarTeamRemoteCore) networkParams() any {
+	if network := self.followedNetwork(); network != "" {
+		return &sidecarControlNetworkParams{Network: network}
+	}
+	return nil
+}
+
 // See sidecarTeamCore: the daemon answers no verified config's members here.
 func (self *sidecarTeamRemoteCore) signedMembers() (sidecarTeamSignedMembers, bool) {
 	return nil, false
@@ -506,7 +532,7 @@ func (self *sidecarTeamRemoteCore) socketKeyOverdueSinceMs(ctx context.Context) 
 // See sidecarTeamCore.
 func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberId sidecar.Id) (*sidecarTeamRevokePlan, error) {
 	reply := &sidecarControlMemberRevokePlanReply{}
-	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId))}
+	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), Network: self.followedNetwork()}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberPlan, params, false, reply); err != nil {
 		return nil, sidecarTeamRemoteMemberErr(err)
 	}
@@ -537,7 +563,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 // meanwhile.
 func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	reply := &sidecarControlMemberRevokeActReply{}
-	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), LoseInboxes: loseInboxes}
+	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), LoseInboxes: loseInboxes, Network: self.followedNetwork()}
 	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
 		return nil, sidecarTeamRemoteMemberErr(err)
 	}
@@ -589,7 +615,7 @@ func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId si
 
 // See sidecarTeamCore: the daemon's device is the one the invitee's first device then asks.
 func (self *sidecarTeamRemoteCore) inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error) {
-	params := &sidecarControlMemberInviteLinkParams{InviteBearer: issue.Bearer, Role: role, ExpireMillis: issue.ExpireTime.UnixMilli()}
+	params := &sidecarControlMemberInviteLinkParams{InviteBearer: issue.Bearer, Role: role, ExpireMillis: issue.ExpireTime.UnixMilli(), Network: self.followedNetwork()}
 	reply := &sidecarControlMemberInviteLinkReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberInviteLink, params, false, reply); err != nil {
 		return "", err
@@ -614,7 +640,7 @@ func (self *sidecarTeamRemoteCore) preApprovals() []*sidecar.DelegationState {
 
 // See sidecarTeamCore: the Confirm method of ur admin delegations revoke, sent confirmed, as signMemberRevoke's is.
 func (self *sidecarTeamRemoteCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
-	params := &sidecarControlDelegationRevokeParams{DelegationId: hex.EncodeToString(delegationId)}
+	params := &sidecarControlDelegationRevokeParams{DelegationId: hex.EncodeToString(delegationId), Network: self.followedNetwork()}
 	return false, sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminDelegationRevoke, params, true, nil)
 }
 

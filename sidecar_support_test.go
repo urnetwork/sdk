@@ -114,6 +114,55 @@ func TestSidecarSupportLogWaitsForTheInstanceToOpen(t *testing.T) {
 	}
 }
 
+// A ring that could not go to disk when the instance opened, for want of room say, goes there once it can, with the app's
+// start in it: an app runs for days, and its instance opens once.
+func TestSidecarSupportLogIsTriedAgainUntilItWrites(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	awaitTestSupportLogWriting(t, local)
+
+	stateDir := t.TempDir()
+	settings := sidecar.DefaultSidecarSettings()
+	settings.Support.OpenRetryInterval = time.Millisecond
+	log := openSidecarSupportLog(stateDir, settings)
+	if log == nil {
+		t.Fatal("no ring opened")
+	}
+	defer log.close()
+	// a file in its directory's place refuses the ring as a full disk does
+	directory := sidecar.SupportLogDirectory(stateDir)
+	if err := os.WriteFile(directory, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log.startWhenOpen(t.Context(), local.instance)
+	select {
+	case <-log.writing:
+		t.Fatal("the ring writes with no directory")
+	default:
+	}
+	if err := os.Remove(directory); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-log.writing:
+	case <-time.After(testSidecarTimeout):
+		t.Fatalf("the ring did not begin writing in %v once it could", testSidecarTimeout)
+	}
+	bundle, err := log.log.Bundle(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := 0
+	for _, event := range bundle.Document.Events {
+		if event.Component == "app" && event.Code == "started" {
+			started += 1
+		}
+	}
+	if started != 1 {
+		t.Fatalf("%d app.started once the ring wrote", started)
+	}
+}
+
 // A Sidecar closed before its instance opens writes nothing of its ring, the app's start and stop included
 // (DESIGN-COMPUTE §28.7): the order in which a test that closes without waiting for the ring finds no app.started and
 // no app.stopped on disk. A locked key store holds the instance shut through the close.

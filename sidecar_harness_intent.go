@@ -76,11 +76,7 @@ func (self *SidecarHarness) setPreferences(request *sidecar.HarnessInstructionsS
 // the app's other calls go on meanwhile on the shared one, and is bounded by that wait and CallTimeout together: a
 // daemon that answers nothing holds the person's save no longer.
 func sidecarSaveApart(ctx context.Context, remote sidecarBackend, method string, params any) error {
-	callTimeout := defaultSidecarRemoteSettings().CallTimeout
-	if backend, ok := remote.(*sidecarRemoteBackend); ok {
-		callTimeout = backend.settings.CallTimeout
-	}
-	saveCtx, cancel := context.WithTimeout(ctx, sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout+callTimeout)
+	saveCtx, cancel := context.WithTimeout(ctx, sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout+sidecarCallTimeoutOf(remote))
 	defer cancel()
 	return sidecarCallApart(saveCtx, remote, method, params, true, &json.RawMessage{})
 }
@@ -158,7 +154,7 @@ func (self *SidecarHarness) lookRemote(params *sidecarControlHarnessEventsParams
 	defer cancel()
 	channel, err := dialer.dialOwn(ctx)
 	if err != nil {
-		return errors.Join(errSidecarRemoteOffline, err)
+		return sidecarSessionEndedErr(remote, err)
 	}
 	defer channel.close()
 	err = channel.call(ctx, sidecarControlMethodHarnessEvents, params, true, reply)
@@ -166,7 +162,7 @@ func (self *SidecarHarness) lookRemote(params *sidecarControlHarnessEventsParams
 	if err == nil || errors.As(err, &refusal) {
 		return err
 	}
-	return errors.Join(errSidecarRemoteOffline, err)
+	return sidecarSessionEndedErr(remote, err)
 }
 
 // Submit the person's choices to their exact agent, run and question.

@@ -22395,6 +22395,16 @@ func urnet_file_editor_view_controller_get_snapshot(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_file_editor_view_controller_get_snapshot")
 }
 
+//export urnet_file_editor_view_controller_hand_over
+func urnet_file_editor_view_controller_hand_over(self C.uint64_t, path *C.char, share C.bool) {
+	defer cgoGuard("urnet_file_editor_view_controller_hand_over")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_hand_over")
+	if !ok {
+		return
+	}
+	self_.HandOver(goString(path), bool(share))
+}
+
 //export urnet_file_editor_view_controller_history
 func urnet_file_editor_view_controller_history(self C.uint64_t, forward C.bool) {
 	defer cgoGuard("urnet_file_editor_view_controller_history")
@@ -33618,6 +33628,21 @@ func urnet_sidecar_compute_buy_credits(self C.uint64_t, usd C.int64_t, method *C
 		return nil
 	}
 	r0, err := self_.BuyCredits(int64(usd), goString(method))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_compute_charge_mismatches
+func urnet_sidecar_compute_charge_mismatches(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_compute_charge_mismatches")
+	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_charge_mismatches")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ChargeMismatches()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

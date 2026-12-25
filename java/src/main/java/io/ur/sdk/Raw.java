@@ -1493,6 +1493,7 @@ public interface Raw extends Library {
   void urnet_file_editor_view_controller_export(long a0, byte a1);
   void urnet_file_editor_view_controller_find(long a0, String a1, byte a2);
   Pointer urnet_file_editor_view_controller_get_snapshot(long a0);
+  void urnet_file_editor_view_controller_hand_over(long a0, String a1, byte a2);
   void urnet_file_editor_view_controller_history(long a0, byte a1);
   void urnet_file_editor_view_controller_save(long a0, String a1);
   void urnet_file_editor_view_controller_search(long a0, String a1, byte a2);
@@ -2137,6 +2138,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_compute_answer_overrun(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_compute_balance(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_buy_credits(long a0, long a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_compute_charge_mismatches(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_charges(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_checkout(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_compute_not_now(long a0, String a1, PointerByReference a2);

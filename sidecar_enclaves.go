@@ -63,7 +63,7 @@ func (self *SidecarEnclaves) act(ctx context.Context, method string, params any,
 	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
 		return errors.Join(errSidecarEnclaveUnanswered, err)
 	}
-	return errors.Join(errSidecarRemoteOffline, err)
+	return sidecarSessionEndedErr(self.args.remote, err)
 }
 
 // The daemon uses the network selected by this backend. All actions
