@@ -6,7 +6,7 @@ package sdk
 // approval key itself (sidecar_approvals_unlock_app.go).
 
 func setSidecarPersonUnlock(host SidecarPersonUnlock) {
-	sidecarAppUnlock.set(host)
+	sidecarAppUnlockAsker.set(host)
 }
 
 // How a Mac app approves what its own agent asks; nil for a phone's class, which a test on
