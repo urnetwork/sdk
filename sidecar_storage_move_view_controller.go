@@ -100,7 +100,8 @@ const (
 	SidecarStorageMoveWaitsForPayment = "payment"
 	// another admin
 	SidecarStorageMoveWaitsForApproval = "approval"
-	// the end of the sessions that run on this device, which changes over then
+	// the end of the sessions that run on this device, which changes over then:
+	// WaitsForName is the first of WaitsForCount, and PauseSession ends its answer
 	SidecarStorageMoveWaitsForSession = "session"
 	// the person's answer about WaitsForName, which was removed on this device and still
 	// stands in the network's list (AnswerRemovedDevice)
@@ -170,6 +171,7 @@ const (
 	SidecarStorageMoveActGoOnWithout = "go_on_without"
 	// AnswerRemovedDevice
 	SidecarStorageMoveActRemovedDevice = "removed_device"
+	SidecarStorageMoveActPauseSession  = "pause_session"
 )
 
 // Why a move can't be run from here (SidecarStorageMove.NotHereId).
@@ -334,8 +336,15 @@ type SidecarStorageMove struct {
 	SupportId string `json:"support_id"`
 	// what it waits for, a SidecarStorageMoveWaitsFor* value
 	WaitsForId string `json:"waits_for_id"`
-	// the device that it asks about (removed_device)
-	WaitsForName string `json:"waits_for_name"`
+	// the device that it asks about (removed_device), or the first session that it
+	// waits for (session) and how many there are
+	WaitsForName  string `json:"waits_for_name"`
+	WaitsForCount int64  `json:"waits_for_count"`
+	// this device's own part, empty for none: what is in its trash and can't be
+	// restored once it has changed over; and the agents and servers that it alone had
+	// let in, which the person connects again afterwards
+	TrashNames     *StringList `json:"trash_names"`
+	ReconnectNames *StringList `json:"reconnect_names"`
 	// step moving: a SidecarStorageMovePhase* value
 	PhaseId string `json:"phase_id"`
 	// what stays on the device because it couldn't be read or compared, 0 for nothing
@@ -488,6 +497,7 @@ type sidecarStorageMoveViewSource interface {
 	useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error)
+	pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 }
 
 // The key of what is offered, before it is a move of an id.
@@ -787,7 +797,14 @@ func (self *sidecarMoveReading) setTeam() {
 	move.BlockedId = migration.Blocked
 	move.BlockedName = sidecarShownName(migration.BlockedName)
 	move.WaitsForId = migration.WaitsFor
-	move.WaitsForName = sidecarShownName(migration.WaitsForName)
+	move.WaitsForName, move.WaitsForCount = sidecarShownName(migration.WaitsForName), migration.WaitsForCount
+	move.TrashNames, move.ReconnectNames = NewStringList(), NewStringList()
+	for _, name := range migration.trashNames {
+		move.TrashNames.Add(sidecarShownName(name))
+	}
+	for _, name := range migration.reconnectNames {
+		move.ReconnectNames.Add(sidecarShownName(name))
+	}
 	move.PhaseId = migration.Phase
 	move.KeptByteCount, move.KeptCount = migration.KeptByteCount, migration.KeptCount
 	move.KeepOpen = migration.InApp && migration.Driver && !migration.HeldElsewhere
@@ -822,7 +839,7 @@ func (self *sidecarMoveReading) setTeam() {
 		case SidecarStorageMoveWaitsForNone, SidecarStorageMoveWaitsForRoom, SidecarStorageMoveWaitsForServer, SidecarStorageMoveWaitsForCredit,
 			SidecarStorageMoveWaitsForPayment, SidecarStorageMoveWaitsForApproval:
 		default:
-			move.WaitsForId, move.WaitsForName = SidecarStorageMoveWaitsForDevice, ""
+			move.WaitsForId, move.WaitsForName, move.WaitsForCount = SidecarStorageMoveWaitsForDevice, "", 0
 		}
 	}
 	if move.Waits {
@@ -1407,6 +1424,18 @@ func (self *SidecarStorageMoveViewController) AnswerRemovedDevice(key string, re
 		self.act(SidecarStorageMoveActRemovedDevice, func(ctx context.Context) (*SidecarResult, error) {
 			return self.source.answerRemovedDevice(ctx, now.migration, remove)
 		})
+	})
+}
+
+// Ends the answer of the session that the move of key waits for, as Stop does in the
+// session: the person can go on in it once this device has changed over.
+func (self *SidecarStorageMoveViewController) PauseSession(key string) {
+	self.do(func() {
+		if now := self.moveNow(); now != nil && now.move.Key == key && !now.move.NotHere && now.move.WaitsForId == SidecarStorageMoveWaitsForSession {
+			self.act(SidecarStorageMoveActPauseSession, func(ctx context.Context) (*SidecarResult, error) {
+				return self.source.pauseSession(ctx, now.migration)
+			})
+		}
 	})
 }
 
