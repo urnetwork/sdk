@@ -584,6 +584,41 @@ func TestSidecarStorageExportReportsProgressOneAtATime(t *testing.T) {
 	}
 }
 
+// A backend whose acts on files panic.
+type testPanickingStorageBackend struct {
+	*testStorageBackend
+}
+
+func (self *testPanickingStorageBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
+	panic(errors.New("a synthetic panic"))
+}
+
+func (self *testPanickingStorageBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
+	panic(errors.New("a synthetic panic"))
+}
+
+func (self *testPanickingStorageBackend) exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error) {
+	panic(errors.New("a synthetic panic"))
+}
+
+// An act on files that panics is answered as a fault, and the app goes on: an export is told as failed, and the next one
+// runs.
+func TestSidecarStorageAnswersAFileActThatPanics(t *testing.T) {
+	storage := newTestStorage(t, &testPanickingStorageBackend{testStorageBackend: newTestStorageBackend()}, nil)
+	for name, act := range map[string]func(dir string, callback SidecarResultCallback){
+		"import": storage.Import, "export of a left store": storage.ExportLeft, "export": storage.Export, "next export": storage.Export,
+	} {
+		callback := newTestEvsCallback[*SidecarResult]()
+		act("/x", callback)
+		if result, err := callback.await(t); err == nil || result != nil || err.Error() != "a synthetic panic" {
+			t.Errorf("%s: %+v, %v", name, result, err)
+		}
+	}
+	if state := testStorageStateOf(t, storage); state.Export == nil || state.Export.State != sidecarStorageExportFailed {
+		t.Errorf("the export's state: %s", storage.State())
+	}
+}
+
 // A folder seam that refuses every call.
 type testStorageFolders struct{}
 
