@@ -134,6 +134,23 @@ build_sidecar_page_wasm:
 	fi
 	$(MAKE) check_wasm
 
+# Build a program that ur.io loads beside sidecar_page.wasm once a page needs it (mmm's sidecar.ur.io/v1/loader.js), packed
+# the same way, with the file that it is packed from. cmd/packwasm takes an earlier build of both away first. The program
+# runs on build_sidecar_page_wasm's wasm_exec.js.
+#
+# sidecar-store.wasm: a person's own storage in the browsers that hold one.
+build_sidecar_store_wasm: PROGRAM := sidecar-store
+build_sidecar_store_wasm: PROGRAM_TAGS := sidecar_page,sidecar_store
+build_sidecar_store_wasm: PROGRAM_MAIN := ./cmd/sidecarstorewasm
+
+build_sidecar_store_wasm:
+	set -e; \
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	mkdir -p wasm; \
+	go run ./cmd/packwasm build -o wasm/$(PROGRAM).wasm -unpacked wasm/$(PROGRAM).unpacked.wasm -- \
+		-tags $(PROGRAM_TAGS) -trimpath \
+		-ldflags "-s -w -X github.com/urnetwork/sidecar.Version=$${WARP_VERSION}" $(PROGRAM_MAIN)
+
 # Verify the packaged wasm_exec.js is byte-identical to the building toolchain's
 # copy, so a committed or published glue can never skew from the wasm it loads.
 # The wasm binary itself is paired by construction (built and copied in the same
@@ -173,7 +190,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:
