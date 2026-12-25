@@ -20837,6 +20837,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   finished?: boolean
  *   clash_id?: string (uuid) | null
  *   message?: string
+ *   whole_arrival?: boolean
  */
 
 /* SidecarMigrationRepoList (json):
@@ -23949,6 +23950,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   waits_for_id: string
  *   waits_for_name: string
  *   waits_for_count: number
+ *   closed_name: string
  *   trash_names: StringList | null
  *   reconnect_names: StringList | null
  *   phase_id: string
@@ -24015,6 +24017,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   object_count: number
  *   byte_count: number
  *   history: boolean
+ *   whole_arrival: boolean
  *   choice_id: string
  *   text: string
  */

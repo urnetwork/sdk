@@ -15492,6 +15492,7 @@ struct SidecarMigrationRepo {
 	std::optional<bool> finished;
 	std::optional<std::string> clash_id;
 	std::optional<std::string> message;
+	std::optional<bool> whole_arrival;
 };
 
 struct SidecarMigration {
@@ -18308,6 +18309,7 @@ struct SidecarStorageMove {
 	std::string waits_for_id{};
 	std::string waits_for_name{};
 	int64_t waits_for_count{};
+	std::string closed_name{};
 	std::optional<StringList> trash_names;
 	std::optional<StringList> reconnect_names;
 	std::string phase_id{};
@@ -18346,6 +18348,7 @@ struct SidecarStorageMoveRepoRow {
 	int64_t object_count{};
 	int64_t byte_count{};
 	bool history{};
+	bool whole_arrival{};
 	std::string choice_id{};
 	std::string text{};
 };
@@ -62659,6 +62662,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMigrationRepo&
 	if (v.message) {
 		j["message"] = *v.message;
 	}
+	if (v.whole_arrival) {
+		j["whole_arrival"] = *v.whole_arrival;
+	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMigrationRepo& v) {
 	if (!j.is_object()) {
@@ -62717,6 +62723,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMigrationRep
 		std::string tmp{};
 		it->get_to(tmp);
 		v.message = std::move(tmp);
+	}
+	if (auto it = j.find("whole_arrival"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.whole_arrival = std::move(tmp);
 	}
 }
 
@@ -75296,6 +75307,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMove& v
 	j["waits_for_id"] = v.waits_for_id;
 	j["waits_for_name"] = v.waits_for_name;
 	j["waits_for_count"] = v.waits_for_count;
+	j["closed_name"] = v.closed_name;
 	if (v.trash_names) {
 		j["trash_names"] = *v.trash_names;
 	}
@@ -75455,6 +75467,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMove&
 	if (auto it = j.find("waits_for_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.waits_for_count);
 	}
+	if (auto it = j.find("closed_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.closed_name);
+	}
 	if (auto it = j.find("trash_names"); it != j.end() && !it->is_null()) {
 		StringList tmp{};
 		it->get_to(tmp);
@@ -75567,6 +75582,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMoveRep
 	j["object_count"] = v.object_count;
 	j["byte_count"] = v.byte_count;
 	j["history"] = v.history;
+	j["whole_arrival"] = v.whole_arrival;
 	j["choice_id"] = v.choice_id;
 	j["text"] = v.text;
 }
@@ -75597,6 +75613,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMoveR
 	}
 	if (auto it = j.find("history"); it != j.end() && !it->is_null()) {
 		it->get_to(v.history);
+	}
+	if (auto it = j.find("whole_arrival"); it != j.end() && !it->is_null()) {
+		it->get_to(v.whole_arrival);
 	}
 	if (auto it = j.find("choice_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.choice_id);

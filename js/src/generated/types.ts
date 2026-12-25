@@ -2803,6 +2803,7 @@ export interface SidecarMigrationRepo {
   finished?: boolean;
   clash_id?: string | null;
   message?: string;
+  whole_arrival?: boolean;
 }
 
 export interface SidecarMigrationClash {
@@ -6734,6 +6735,7 @@ export interface SidecarStorageMove {
   waits_for_id: string;
   waits_for_name: string;
   waits_for_count: number;
+  closed_name: string;
   trash_names: string[] | null;
   reconnect_names: string[] | null;
   phase_id: string;
@@ -6778,6 +6780,7 @@ export interface SidecarStorageMoveRepoRow {
   object_count: number;
   byte_count: number;
   history: boolean;
+  whole_arrival: boolean;
   choice_id: string;
   text: string;
 }
