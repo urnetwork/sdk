@@ -183,15 +183,16 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	}
 }
 
-// An app on its own island finds the note it just wrote, on a phone and on a desktop, once its person turned on the
-// store's second format in the storage settings: the index's files are of that format, and a store a device holds takes
-// format 1 until then (§11.13.1's Format 2 table; HOME-9).
+// An app on its own island finds the note it just wrote, once its person turned on the store's second format in the
+// storage settings: the index's files are of that format, and a store a device holds takes format 1 until then
+// (§11.13.1's Format 2 table; HOME-9). Here on a phone.
 func TestSdkIslandFindsItsOwnNote(t *testing.T) {
-	for _, hostClass := range []string{SidecarHostClassIos, SidecarHostClassDesktop} {
-		t.Run(hostClass, func(t *testing.T) {
-			testSdkIslandFindsItsOwnNote(t, hostClass)
-		})
-	}
+	testSdkIslandFindsItsOwnNote(t, SidecarHostClassIos)
+}
+
+// The same on a desktop.
+func TestSdkIslandFindsItsOwnNoteOnADesktop(t *testing.T) {
+	testSdkIslandFindsItsOwnNote(t, SidecarHostClassDesktop)
 }
 
 func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
