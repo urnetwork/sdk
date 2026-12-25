@@ -207,6 +207,10 @@
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
   },
+  "update": {
+    "unversioned": ["refresh"],
+    "before_admission": "a page that is too old can't see that this browser was admitted"
+  },
   "leftOpen": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "setLooking", "search", "openItem", "openProblem", "openWork",
@@ -325,7 +329,9 @@
   },
   "storageRestore": {
     "unversioned": [
+      "cancel",
       "check",
+      "giveUp",
       "goOn",
       "refresh",
       "restore"
@@ -754,43 +760,80 @@
     }
   },
   "teamRoles": {
-    "unversioned": ["closeRole", "loadOlder", "loadOlderHolders", "namePerson", "openRole", "refresh", "setHolderQuery", "setQuery"],
+    "unversioned": [
+      "closeChange", "closeRole", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "loadOlderHolders", "namePerson", "openRole",
+      "refresh", "removeCheck", "review", "setChangeUnderstood", "setHolderQuery", "setQuery"
+    ],
     "lists": {"holders": "holder_rows"}
+  },
+  "teamGroup": {
+    "unversioned": [
+      "addPerson", "closeChange", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "refresh", "removeCheck", "removePerson", "review",
+      "setChangeUnderstood", "setChoices", "setQuery", "undoPerson"
+    ]
+  },
+  "teamRoleEdit": {
+    "unversioned": [
+      "cancelRightsChange", "cancelTurnOn", "closeChange", "confirmChange", "confirmRightsChange", "confirmTurnOn", "discardDraft", "dropDeparted",
+      "leaveRole", "newRole", "openRightsChange", "openRole", "openTurnOn", "refresh", "removeCheck", "removeRole", "restoreRole", "review",
+      "setChangeUnderstood", "setForDevices", "setForPeople", "setName", "setRangeSize", "setRight", "setRightHolder"
+    ]
   },
   "teamRules": {
     "unversioned": [
-      "check", "loadOlder", "namePerson", "refresh", "setAsker", "setAskerQuery", "setHost", "setHostQuery", "setPort",
-      "setProtocol", "setQuery", "setRole"
+      "addRule", "addRulePart", "cancelSign", "check", "closeChange", "closeRule", "confirmChange", "confirmSign", "discardDraft", "dropDeparted",
+      "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openOwnSessions", "openSign",
+      "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
+      "setPort", "setProtocol", "setQuery", "setRole", "setRuleApproverCount", "setRuleChoices", "setRuleExpires", "setRuleMaxDuration", "setRuleName",
+      "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
+    ]
+  },
+  "teamPeople": {
+    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh"],
+    "left_out": {
+      "cancelRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "confirmRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "loadNewer": "the page lists the people by its own sign-in",
+      "loadOlder": "the page lists the people by its own sign-in",
+      "openPerson": "the page says whom it opens, by the address that its own sign-in reads (openNamedPerson)",
+      "openRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "setAtNewest": "the page lists the people by its own sign-in",
+      "setQuery": "the page lists the people by its own sign-in"
+    }
+  },
+  "teamDeletion": {
+    "unversioned": ["cancel", "confirm", "open", "setName"]
+  },
+  "goApps": {
+    "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
+  },
+  "fileEditor": {
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine"],
+    "left_out": {
+      "edit": "the page gives each change as a range",
+      "exportTo": "a page writes to no folder",
+      "getText": "the snapshot has it",
+      "getView": "the snapshot has it",
+      "namedFiles": "the thread's own",
+      "showDraft": "no page of ur.io lists drafts"
+    }
+  },
+  "goApp": {
+    "unversioned": [
+      "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
+      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
+      "withdraw"
     ],
     "left_out": {
-      "addRule": "a browser reads the Team's access rules and changes none",
-      "addRulePart": "a browser reads the Team's access rules and changes none",
-      "closeChange": "a browser reads the Team's access rules and changes none",
-      "closeRule": "a browser reads the Team's access rules and changes none",
-      "confirmChange": "a browser reads the Team's access rules and changes none",
-      "discardDraft": "a browser reads the Team's access rules and changes none",
-      "dropDeparted": "a browser reads the Team's access rules and changes none",
-      "editRule": "a browser reads the Team's access rules and changes none",
-      "keepConflict": "a browser reads the Team's access rules and changes none",
-      "keepRule": "a browser reads the Team's access rules and changes none",
-      "moveRule": "a browser reads the Team's access rules and changes none",
-      "moveRuleDown": "a browser reads the Team's access rules and changes none",
-      "moveRuleUp": "a browser reads the Team's access rules and changes none",
-      "openOwnSessions": "a browser reads the Team's access rules and changes none",
-      "removeCheck": "a browser reads the Team's access rules and changes none",
-      "removeRule": "a browser reads the Team's access rules and changes none",
-      "removeRulePart": "a browser reads the Team's access rules and changes none",
-      "review": "a browser reads the Team's access rules and changes none",
-      "setChangeUnderstood": "a browser reads the Team's access rules and changes none",
-      "setRuleApproverCount": "a browser reads the Team's access rules and changes none",
-      "setRuleChoices": "a browser reads the Team's access rules and changes none",
-      "setRuleExpires": "a browser reads the Team's access rules and changes none",
-      "setRuleMaxDuration": "a browser reads the Team's access rules and changes none",
-      "setRuleName": "a browser reads the Team's access rules and changes none",
-      "setRuleNote": "a browser reads the Team's access rules and changes none",
-      "setRuleWay": "a browser reads the Team's access rules and changes none",
-      "startPolicy": "a browser reads the Team's access rules and changes none",
-      "undoRule": "a browser reads the Team's access rules and changes none"
+      "openPlaces": "a page keeps nothing running on another device (T77)",
+      "pickPlace": "a page keeps nothing running on another device (T77)",
+      "runOn": "a page keeps nothing running on another device (T77)"
+    },
+    "lists": {
+      "faults.list": "faults.rows"
     }
+  },
+  "goAppLog": {
+    "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
   }
 }

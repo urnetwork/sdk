@@ -217,6 +217,8 @@ func sidecarStandingReadingOf(reading *sidecar.StandingApprovalsReading, agentNa
 			row.BlockedId = SidecarStandingBlockedDevice
 		case approval.AdminEnds:
 			row.BlockedId = SidecarStandingBlockedAdmin
+		case approval.ApproverEnds:
+			row.BlockedId = SidecarStandingBlockedApprover
 		case approval.EndsOn != nil:
 			row.BlockedId = SidecarStandingBlockedElsewhere
 			row.EndsOnDeviceName = sidecarViewLine(approval.EndsOnName)

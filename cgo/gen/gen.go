@@ -270,6 +270,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarDeletedNetworkViewController": true,
 	"SidecarSignOutViewController":        true,
 	"SidecarKeptStorageViewController":    true,
+	// Settings, Approvals: what a person approved that lasts
+	"SidecarStandingApprovalsViewController": true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
@@ -397,6 +399,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorageViewController":         true,
 	"SidecarSupportFormViewController":     true,
 	"SidecarSupportViewController":         true,
+	"SidecarUpdateViewController":          true,
 	// the Linux app's system service (linux_service_view_controller.go)
 	"LinuxServiceViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
@@ -737,7 +740,29 @@ func loadWithConfig(config packages.Config) (*gen, error) {
 			g.deviceType = named
 		}
 	}
+	g.controllersAreHandles()
 	return g, nil
+}
+
+// Every exported struct named …ViewController with exported methods is a handle, also one that behavioralTypes doesn't
+// name: as data it would be an empty record in the C interface, and a page that no app can open.
+func (g *gen) controllersAreHandles() {
+	for _, name := range g.scope.Names() {
+		object, ok := g.scope.Lookup(name).(*types.TypeName)
+		if !ok || !object.Exported() || !strings.HasSuffix(name, "ViewController") {
+			continue
+		}
+		if _, ok := object.Type().Underlying().(*types.Struct); !ok {
+			continue
+		}
+		methods := types.NewMethodSet(types.NewPointer(object.Type()))
+		for i := range methods.Len() {
+			if methods.At(i).Obj().Exported() {
+				behavioralTypes[name] = true
+				break
+			}
+		}
+	}
 }
 
 // One importer preserves canonical type identity across the export graph.

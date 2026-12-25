@@ -9,7 +9,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { encodeMessage } from "../message.mjs";
 import { build, openEngine } from "./build.mjs";
 
 const folder = process.env.GO_APPS_TOOLCHAIN ?? "";
@@ -35,15 +34,14 @@ test("a program that asks its app by the bridge's package is built, and gets its
   const main = 'package main\n\nimport (\n\t"context"\n\t"fmt"\n\n\t"github.com/urnetwork/sidecar/ur"\n)\n\nfunc main() {\n\tinfo, err := ur.Info(context.Background())\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tfmt.Println(info.Name)\n}\n';
   const built = await build(folder, { "go.mod": goMod, "main.go": main });
   assert.deepEqual([built.message, built.faults], [undefined, undefined]);
-  assert.deepEqual(built.modules, ["ur.app"]);
+  assert.deepEqual(built.modules, ["ur.device"]);
   const calls = [];
-  const engine = openEngine(folder, async (head) => {
-    calls.push(`${head.area}.${head.name}`);
-    // the package reads an answer as a message: the length of its head, the head, the bytes
-    return new Uint8Array(encodeMessage({ name: "Notes", bridgeVersion: 1 }));
+  const engine = openEngine(folder, undefined, async ({ area, call }) => {
+    calls.push(`${area}.${call}`);
+    return { result: { name: "Notes" } };
   });
-  const ended = await engine.run({ type: "start", args: ["app"], areas: [["ur.app", ["info", "cancel"]]] }, built.file);
-  assert.deepEqual([ended.reason, ended.code, ended.printed[1], calls], ["exited", 0, "Notes\n", ["ur.app.info"]]);
+  const ended = await engine.run({ type: "start", args: ["app"], areas: [], pipeAreas: ["ur.device"] }, built.file);
+  assert.deepEqual([ended.reason, ended.code, ended.printed[1], calls], ["exited", 0, "Notes\n", ["ur.device.info"]]);
 });
 
 test("a fault of the source comes with its file and line", { skip }, async () => {

@@ -37,6 +37,8 @@ type sidecarPageCore struct {
 	// it (sidecar_harness_page.go)
 	harnesses    sidecar.HarnessPageRemote
 	harnessViews *sidecarManagedHarnesses
+	// the editor's listeners. No picker is a platform's here (sidecar_file_editor_page.go)
+	fileUi sidecarFileUi
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
 	sidecarPageMail

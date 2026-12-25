@@ -1,15 +1,22 @@
-// The bridge of a Go app in a web engine, in its event form (sidecar DESIGN-COMPUTE.md section 58, CO-196): a call goes
-// out with an id and returns at once, and its answer comes back by calling the file's own export. Between calls the file
-// has the engine to itself for as long as it runs, so no engine needs shared memory, threads or a call that blocks.
+// The bridge of a Go app in a web engine, in its event form (sidecar DESIGN-COMPUTE.md section 58, CO-196): whatever the
+// file asks for goes out and returns at once, and what comes back comes by calling the file's own export. Between calls the
+// file has the engine to itself for as long as it runs, so no engine needs shared memory, threads or a call that blocks.
 //
-// What the file exports: ur_start(), ur_done(id, code, byteCount), ur_wake(). What it imports beside its areas:
-// ur.rt idle(due), which the runtime calls as the last thing before one of those three returns, and ur.rt take(id, pointer,
-// byteCount), which copies an answer into the file's memory. An answer waits for that only until its ur_done returns: every
-// goroutine has run by then, the one that asked too, and a host that kept more could be filled. The areas' own functions
-// all have one form, (id, pointer, byteCount), the request's bytes.
+// What every file exports: ur_start() and ur_wake(). What it imports: ur.rt idle(due), which the runtime calls as the last
+// thing before one of the exports returns.
+//
+// A Go app reaches its own device and sidecar by the pipe (pipe.mjs). It imports ur.pipe write(pointer, byteCount), for
+// whole frames, ur.pipe read(pointer, byteCount), which answers how much it copied, and an open(stream) for each area that
+// it uses. It exports ur_data(byteCount), which is called with frames that wait, and reads all of them before it returns.
+//
+// The driver of ur.io's builds, a program of ours, makes calls instead. Its area's functions all have one form, (id,
+// pointer, byteCount), the request's bytes, and an answer comes by its export ur_done(id, code, byteCount), which copies it
+// with ur.rt take(id, pointer, byteCount). An answer waits for that only until its ur_done returns: every goroutine has run
+// by then, the one that asked too, and a host that kept more could be filled.
 //
 // One bridge serves one instance and is used from one thread. It never calls the file from inside one of the file's calls.
 
+import { Pipe } from "./pipe.mjs";
 import { ProgramExit } from "./wasi.mjs";
 
 // setTimeout's own limit; a later timer is looked at again then.
@@ -23,12 +30,27 @@ export const BridgeCode = {
 };
 
 export class Bridge {
-  // `areas` is a map of an import module's name to a set of its functions' names. `send(call)` hands a call on, with a copy
-  // of its bytes. `idled()` is called each time the file has come to wait, and `ended(result)` once, when it has ended by
-  // itself.
-  constructor({ areas, send, ended, idled = () => {}, maxOpenCallCount = 4096, maxOpenByteCount = 32 * 1024 * 1024 }) {
+  // `areas` is a map of an import module's name to a set of its functions' names, for calls, and `send(call)` hands a call
+  // on, with a copy of its bytes. `pipeAreas` are the import modules that open a stream; `opened(area, stream)` and
+  // `sendFrames(frames)` hand on what the file does with the pipe. `idled()` is called each time the file has come to wait,
+  // and `ended(result)` once, when it has ended by itself.
+  constructor({
+    areas = new Map(),
+    send = () => {},
+    pipeAreas = [],
+    opened = () => {},
+    sendFrames = () => {},
+    ended,
+    idled = () => {},
+    maxOpenCallCount = 4096,
+    maxOpenByteCount = 32 * 1024 * 1024,
+  }) {
     this.areas = areas;
     this.send = send;
+    this.pipeAreas = pipeAreas;
+    this.pipe = new Pipe({ opened, send: sendFrames });
+    // the frames that wait for the file
+    this.arrived = new Uint8Array(0);
     this.ended = ended;
     this.idled = idled;
     this.maxOpenCallCount = maxOpenCallCount;
@@ -65,7 +87,33 @@ export class Bridge {
         modules[area][name] = (id, pointer, byteCount) => this.call(area, name, id >>> 0, pointer >>> 0, byteCount >>> 0);
       }
     }
+    if (0 < this.pipeAreas.length) {
+      modules["ur.pipe"] = {
+        write: (pointer, byteCount) => this.pipe.write(this.memoryAt(pointer >>> 0, byteCount >>> 0)),
+        read: (pointer, byteCount) => this.read(pointer >>> 0, byteCount >>> 0),
+      };
+      for (const area of this.pipeAreas) {
+        modules[area] = { open: (stream) => this.pipe.open(area, stream >>> 0) };
+      }
+    }
     return modules;
+  }
+
+  // A part of the file's memory, good until the file runs on.
+  memoryAt(pointer, byteCount) {
+    const { buffer } = this.exports.memory;
+    if (buffer.byteLength < pointer + byteCount) {
+      throw new BridgeError("a place lies outside of the file's memory");
+    }
+    return new Uint8Array(buffer, pointer, byteCount);
+  }
+
+  // Copies the next of what waits in the pipe into the file's memory.
+  read(pointer, byteCount) {
+    const part = this.arrived.subarray(0, byteCount);
+    this.memoryAt(pointer, part.byteLength).set(part);
+    this.arrived = this.arrived.subarray(part.byteLength);
+    return part.byteLength;
   }
 
   // A file that breaks these rules is broken or hostile, and an errno it could overlook would hide that: it ends.
@@ -125,6 +173,21 @@ export class Bridge {
     this.taking = null;
   }
 
+  // Hands the file frames from the app.
+  receive(frames) {
+    if (this.done) {
+      return;
+    }
+    this.pipe.receive(frames);
+    this.arrived = frames;
+    this.enter(() => {
+      this.exports.ur_data(frames.byteLength);
+      if (0 < this.arrived.byteLength) {
+        throw new BridgeError("the file left bytes in the pipe");
+      }
+    });
+  }
+
   // Lets the file run until all of its goroutines wait, then sees what it waits for.
   enter(run) {
     if (this.done) {
@@ -146,13 +209,14 @@ export class Bridge {
       this.running = false;
     }
     this.idled();
+    this.pipe.idle();
     if (0 < this.refused.length && this.refusing === null) {
       this.refuse();
     }
     if (0n <= this.due) {
       const millis = Number((this.due + NANOS_PER_MILLI - 1n) / NANOS_PER_MILLI);
       this.timer = setTimeout(() => this.enter(() => this.exports.ur_wake()), Math.min(millis, MAX_TIMER_MILLIS));
-    } else if (this.openCalls.size === 0) {
+    } else if (this.openCalls.size === 0 && this.pipe.streamCount === 0) {
       this.finish({ reason: "deadlock" });
     }
   }
@@ -165,8 +229,10 @@ export class Bridge {
     }, 0);
   }
 
+  // What the file wrote before its end still goes out.
   finish(result) {
     this.stop();
+    this.pipe.flush();
     this.ended(result);
   }
 
