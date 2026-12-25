@@ -125,9 +125,10 @@ func TestWindowIdentityStoreRestoresOnlyFirstDestinationGeneration(t *testing.T)
 	}
 }
 
-// A replacement load can still be waiting when the device joins. The
-// previous snapshot must be gone by then and a new owner's write must stand.
-func TestDeviceLocalJoinFinishesWindowIdentityClear(t *testing.T) {
+// A replacement load can still be waiting when the device joins. The previous
+// snapshot stays, as for any window closed before it loaded, and a new owner's
+// write must stand.
+func TestDeviceLocalJoinLeavesWindowIdentitiesToTheNextOwner(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	fixture.startLocal(t)
 	device := fixture.localDevice
@@ -145,8 +146,8 @@ func TestDeviceLocalJoinFinishesWindowIdentityClear(t *testing.T) {
 	if err := device.CloseAndWait(join); err != nil {
 		t.Fatal(err)
 	}
-	if identities := store.LoadWindowClientIdentities(); len(identities) != 0 {
-		t.Error("device joined with its previous destination snapshot still present")
+	if identities := store.LoadWindowClientIdentities(); len(identities) != 1 {
+		t.Error("device join cleared a snapshot that no window replaced")
 	}
 	next := testWindowIdentity(t)
 	store.StoreWindowClientIdentities([]*connect.WindowClientIdentity{next})
