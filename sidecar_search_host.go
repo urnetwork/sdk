@@ -13,7 +13,7 @@
 //	free       a phone keeps all only below min(256 MiB, a tenth of the free space on StateDir's volume), read by
 //	           statfs at start and passed in the core's settings (plan-SDK-small-readings #14); a phone whose free
 //	           space cannot be read keeps no all, since the core reads a cap of 0 as none. Each RunBackgroundSync reads
-//	           it again; the running core takes a new cap at its next start, since it reads its settings without a lock
+//	           it again and gives the running core the new cap, which that window's end evicts to
 //	policy     SetPolicy overrides the mode for all, for a repo or every repo; "" restores the host's default. It is
 //	           kept in §5.9's non-derived search state, which DropCache and cache eviction keep, never in the config
 //	           repo, and never set through MCP (an app's call, which the person's settings make)
@@ -63,7 +63,7 @@ type sidecarSearchHost struct {
 	appBackground bool
 	// OS windows in progress
 	windowCount int
-	// the cap the last read of free space gave, which the core took at start
+	// the cap the last read of free space gave, which the core has
 	allCacheByteCount int64
 }
 
@@ -147,13 +147,16 @@ func (self *sidecarSearchHost) mayRun(wake bool) bool {
 		(self.core == nil || !self.core.ForegroundPaused())
 }
 
-// Opens a window, answering what closes it.
+// Opens a window, answering what closes it. The core has the cap of the free space now before the window's work.
 func (self *sidecarSearchHost) openWindow() func() {
 	allCacheByteCount := self.readAllCacheByteCount()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.windowCount += 1
 	self.allCacheByteCount = allCacheByteCount
+	if self.core != nil {
+		self.core.SetSearchAllCacheByteCount(allCacheByteCount)
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {

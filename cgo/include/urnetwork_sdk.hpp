@@ -6865,6 +6865,7 @@ struct SidecarHumanInputSnapshot {
 	std::string Label{};
 	std::string Egress{};
 	int64_t NotAfterMs{};
+	bool Unverified{};
 	std::optional<SidecarHumanInputFieldList> Fields;
 };
 
@@ -30880,6 +30881,7 @@ inline void to_json(nlohmann::json& j, const SidecarHumanInputSnapshot& v) {
 	j["Label"] = v.Label;
 	j["Egress"] = v.Egress;
 	j["NotAfterMs"] = v.NotAfterMs;
+	j["Unverified"] = v.Unverified;
 	if (v.Fields) {
 		j["Fields"] = *v.Fields;
 	}
@@ -30932,6 +30934,9 @@ inline void from_json(const nlohmann::json& j, SidecarHumanInputSnapshot& v) {
 	}
 	if (auto it = j.find("NotAfterMs"); it != j.end() && !it->is_null()) {
 		it->get_to(v.NotAfterMs);
+	}
+	if (auto it = j.find("Unverified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Unverified);
 	}
 	if (auto it = j.find("Fields"); it != j.end() && !it->is_null()) {
 		SidecarHumanInputFieldList tmp{};

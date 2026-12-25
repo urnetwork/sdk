@@ -338,6 +338,10 @@ func (self *pageStorageActs) export(ctx context.Context, raw []byte, files js.Va
 		return pageStorageReply(args["id"], pageStorageCodeRunning, nil)
 	}
 	defer self.fileLock.Unlock()
+	if self.ctx.Err() != nil {
+		// the acts closed after this call found them: the staging directory may be the next page's by now
+		return pageStorageReply(args["id"], sidecarworker.CodeCancelled, nil)
+	}
 	view, err := self.exportTo(ctx, into, files)
 	if err != nil {
 		return pageStorageReply(args["id"], pageStorageCode(err), nil)

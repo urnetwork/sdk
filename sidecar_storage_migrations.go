@@ -178,7 +178,8 @@ func sidecarStorageMigrationOfJob(state *sidecar.StorageMigrationJobState) *Side
 
 // An act's answer: the migration after it, or its refusal.
 func sidecarStorageMigrationAnswer(state *sidecar.StorageMigrationJobState, err error) (*SidecarMigration, error) {
-	if errors.Is(err, sidecar.ErrSidecarNoIdentity) || errors.Is(err, sidecar.ErrStorageStoreUnreachable) {
+	if !sidecar.EvsForkFound(err) && (errors.Is(err, sidecar.ErrSidecarNoIdentity) || errors.Is(err, sidecar.ErrStorageStoreUnreachable)) {
+		// a store found with two histories is told as that, also where the other store is out of reach beside it
 		return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationNotOpen}
 	}
 	if err != nil {
