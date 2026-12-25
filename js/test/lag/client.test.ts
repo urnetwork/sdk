@@ -230,7 +230,7 @@ test("a session pings from hello until close()", { timeout: 20_000 }, async () =
   });
 });
 
-test("a load runs the download, then the upload, while the pings go on", { timeout: 30_000 }, async () => {
+test("a load runs the download, then the upload, while the pings go on", { timeout: 30_000 }, async (t) => {
   await withMock({ uploadBytesPerSecond: 16 << 20 }, async (mock) => {
     // when the page made its first upload socket, and sent the upload message
     let firstUploadSocketAt: number | undefined;
@@ -292,11 +292,13 @@ test("a load runs the download, then the upload, while the pings go on", { timeo
     assert.ok(downloadProgress.every((event) => event.durationMs === 1000));
     assertProgressTime(downloadProgress, 1000);
 
-    // upload: four streams of whole 64 KiB messages, verified; its sockets
-    // began to open shortly before the download's window ended, so before
-    // the upload message, to wait for it at the extender (how punctually,
-    // and how soon one gets there, is up to this machine)
-    assert.ok(firstUploadSocketAt !== undefined && uploadMessageAt !== undefined && firstUploadSocketAt < uploadMessageAt, "no upload socket was opened before the upload message");
+    // upload: four streams of whole 64 KiB messages, verified. When the page
+    // made its first socket holds this machine's pauses too, so it is only
+    // printed; that the sockets start to open 250 ms and two round trips
+    // before the download's window ends, ahead of the upload message, is
+    // checked on a clock of the test's own (counting.test.ts).
+    assert.ok(firstUploadSocketAt !== undefined && uploadMessageAt !== undefined);
+    t.diagnostic(`the page made its first upload socket ${(uploadMessageAt - firstUploadSocketAt).toFixed(0)} ms before the upload message`);
     assert.equal(record.mismatch, false);
     assert.equal(record.uploadStreams, 4);
     assert.equal(result.upload.streams, 4);
