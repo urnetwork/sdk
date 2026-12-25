@@ -3872,6 +3872,10 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		// MultiClientSettings.CPingJitter), as its transports do
 		// (windowPlatformTransportSettings); apps keep the aligned pings
 		settings.CPingJitter = settings.CPingRestTimeout
+		// a hosted device's connections say their own receive window from the
+		// start (connect MultiClientSettings.DownloadStartWindowByteCount); apps
+		// keep connect's default
+		settings.DownloadStartWindowByteCount = 0
 	}
 	// an app's windows leave a stalled exit in seconds while the device's
 	// link delivers (app_window_exit_timers.go)
