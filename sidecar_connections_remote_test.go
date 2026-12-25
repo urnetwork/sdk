@@ -225,6 +225,19 @@ func TestSidecarConnectionsSignInRefusedByTheDaemon(t *testing.T) {
 	}
 }
 
+// A service the network's policy refuses is refused before the page in the words the core in process says it in, which the
+// app shows the person.
+func TestSidecarConnectionsRefusalKeepsTheDaemonsWords(t *testing.T) {
+	refusal := testSidecarConnectionRefusal(string(sidecar.ServiceCodeRefused))
+	refusal.Refusal.Message = "the network's policy does not let its members connect this service"
+	owner := &Sidecar{remote: &testConnectionsRemote{testModelsDaemon: newTestModelsDaemon(nil), reply: refusal}}
+	owner.SetConnectHost(&testSidecarConnectHost{})
+	inProcess := &sidecar.ServiceError{Code: sidecar.ServiceCodeRefused, Message: refusal.Refusal.Message}
+	if err := owner.Connections().Connect(`{"service":"google"}`, nil); !errors.Is(err, inProcess) || err.Error() != inProcess.Error() {
+		t.Fatalf("a service the policy refuses: %v, want %v", err, inProcess)
+	}
+}
+
 // Keeping a connection and disconnecting one go to the daemon as the person's confirmed acts, a disconnect over the links
 // its plan named; a token the provider did not end is the core's own error.
 func TestSidecarConnectionsActThroughTheDaemon(t *testing.T) {

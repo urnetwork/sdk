@@ -48,6 +48,10 @@ func actRemoteSidecarConnections(ctx context.Context, remote sidecarBackend, met
 
 // The error of a refusal with nothing done, which the core's own error of it is found in.
 func sidecarConnectionsRefused(refusal *sidecar.DaemonConnectionRefusalReply) error {
+	if refusal.Refusal.Message != "" && refusal.Refusal.Code != sidecar.ComputeDisclosureCodeRequired {
+		// a connected service's refusal, with the words for the person's screen
+		return &sidecar.ServiceError{Code: sidecar.ServiceErrorCode(refusal.Refusal.Code), Message: refusal.Refusal.Message}
+	}
 	refused := &sidecarConnectionsRefusalError{code: refusal.Refusal.Code}
 	switch refusal.Refusal.Code {
 	case sidecar.ComputeDisclosureCodeRequired:
