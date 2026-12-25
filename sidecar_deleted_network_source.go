@@ -94,7 +94,7 @@ func (self *sidecarOwnDeletedSource) deleted() (sidecarDeletedNetwork, bool) {
 	case remote != nil:
 		id = sidecarBackendNetwork(remote)
 	}
-	return sidecarDeletedNetwork{id: id, kindId: self.kindId, name: sidecarShownText(self.networkName)}, id != ""
+	return sidecarDeletedNetwork{id: id, networkId: id, kindId: self.kindId, name: sidecarShownText(self.networkName)}, id != ""
 }
 
 // See sidecarDeletedNetworkSource.
@@ -138,7 +138,7 @@ func (self *sidecarOwnDeletedSource) erase(id string, done func(err error)) {
 			changed()
 		}
 	}
-	network := sidecarDeletedNetwork{id: id, kindId: self.kindId, name: sidecarShownText(self.networkName), erase: sidecarDeletedNetworkEraseRuns}
+	network := sidecarDeletedNetwork{id: id, networkId: id, kindId: self.kindId, name: sidecarShownText(self.networkName), erase: sidecarDeletedNetworkEraseRuns}
 	running := network
 	set(&running)
 	go func() {
