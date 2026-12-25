@@ -2912,6 +2912,210 @@
       "notice_id"
     ]
   },
+  "fileEditor": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": [
+          {
+            "name": "discard",
+            "kind": "bool"
+          }
+        ]
+      },
+      "checkpoint": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "draft_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "copied": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          },
+          {
+            "name": "kind",
+            "kind": "text"
+          }
+        ]
+      },
+      "editRange": {
+        "params": [
+          {
+            "name": "text_revision",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          },
+          {
+            "name": "cursor",
+            "kind": "integer"
+          }
+        ]
+      },
+      "export": {
+        "params": [
+          {
+            "name": "share",
+            "kind": "bool"
+          }
+        ]
+      },
+      "find": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          },
+          {
+            "name": "advance",
+            "kind": "bool"
+          }
+        ]
+      },
+      "history": {
+        "params": [
+          {
+            "name": "forward",
+            "kind": "bool"
+          }
+        ]
+      },
+      "save": {
+        "params": [
+          {
+            "name": "choice",
+            "kind": "text"
+          }
+        ]
+      },
+      "search": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          },
+          {
+            "name": "names_only",
+            "kind": "bool"
+          }
+        ]
+      },
+      "show": {
+        "params": [
+          {
+            "name": "words",
+            "kind": "text"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "exact",
+            "kind": "bool"
+          }
+        ]
+      },
+      "showLine": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "agent",
+            "kind": "text"
+          },
+          {
+            "name": "line",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "view",
+      "view.version",
+      "view.closed",
+      "view.path",
+      "view.words",
+      "view.names_only",
+      "view.cards",
+      "view.cards.key",
+      "view.cards.name",
+      "view.cards.path",
+      "view.cards.location",
+      "view.cards.preview",
+      "view.cards.why",
+      "view.cards.read_only",
+      "view.cards.writer",
+      "view.cards.changed_at_millis",
+      "view.cards.byte_count",
+      "view.cards.draft_ids",
+      "view.more_count",
+      "view.coverage",
+      "view.file",
+      "view.file.path",
+      "view.file.read_only",
+      "view.file.state",
+      "view.file.writer",
+      "view.file.changed_at_millis",
+      "view.file.edit_byte_count",
+      "view.conflict",
+      "view.conflict.writer",
+      "view.conflict.changed_at_millis",
+      "view.conflict.changes",
+      "view.conflict.changes.kind",
+      "view.conflict.changes.text",
+      "view.conflict.changes.count",
+      "view.text_revision",
+      "view.cursor",
+      "view.find",
+      "view.match_count",
+      "view.waiter",
+      "view.busy",
+      "view.failed",
+      "view.offline",
+      "view.dirty",
+      "view.editable",
+      "view.can_undo",
+      "view.can_redo",
+      "view.can_save",
+      "view.can_discard",
+      "view.can_export",
+      "view.can_search",
+      "view.can_advance",
+      "text",
+      "keep_text",
+      "copy",
+      "copy.file",
+      "copy.name",
+      "copy.share"
+    ]
+  },
   "git": {
     "params": [],
     "actions": {
@@ -3009,6 +3213,565 @@
       "new_key.former_device_names",
       "new_key.repository_names",
       "new_key.host_names"
+    ]
+  },
+  "goApp": {
+    "params": [
+      {
+        "name": "key",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "addModules": {
+        "params": []
+      },
+      "allowTools": {
+        "params": [
+          {
+            "name": "byte_count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "answer": {
+        "params": [
+          {
+            "name": "question_key",
+            "kind": "text"
+          },
+          {
+            "name": "digest",
+            "kind": "text"
+          },
+          {
+            "name": "access_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "build": {
+        "params": []
+      },
+      "cancelBuild": {
+        "params": []
+      },
+      "cancelRun": {
+        "params": []
+      },
+      "confirmRun": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissError": {
+        "params": []
+      },
+      "dismissTools": {
+        "params": []
+      },
+      "findFaults": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "filtered",
+            "kind": "bool"
+          }
+        ]
+      },
+      "keepPermission": {
+        "params": [
+          {
+            "name": "permission_key",
+            "kind": "text"
+          },
+          {
+            "name": "kept",
+            "kind": "bool"
+          }
+        ]
+      },
+      "keepRunning": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadMoreFaults": {
+        "params": []
+      },
+      "openChange": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "open",
+            "kind": "bool"
+          }
+        ]
+      },
+      "publish": {
+        "params": [
+          {
+            "name": "question_key",
+            "kind": "text"
+          },
+          {
+            "name": "digest",
+            "kind": "text"
+          },
+          {
+            "name": "audience_id",
+            "kind": "text"
+          },
+          {
+            "name": "duration_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "run": {
+        "params": []
+      },
+      "setDayBudget": {
+        "params": [
+          {
+            "name": "usd",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPublish": {
+        "params": [
+          {
+            "name": "question_key",
+            "kind": "text"
+          },
+          {
+            "name": "digest",
+            "kind": "text"
+          },
+          {
+            "name": "audience_id",
+            "kind": "text"
+          },
+          {
+            "name": "duration_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "stopGoApp": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "withdraw": {
+        "params": [
+          {
+            "name": "permission_key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "key",
+      "name",
+      "folder",
+      "agent_name",
+      "state_id",
+      "since_millis",
+      "runs",
+      "runs.device_id",
+      "runs.device_name",
+      "runs.place_id",
+      "runs.this_device",
+      "runs.state_id",
+      "runs.since_millis",
+      "runs.seen_at_millis",
+      "runs.error_text",
+      "runs.idle",
+      "runs.can_stop",
+      "runs.slow",
+      "addresses",
+      "addresses.host",
+      "addresses.url",
+      "addresses.audience_id",
+      "addresses.strangers",
+      "addresses.expires_at_millis",
+      "goes_on_without",
+      "other_names",
+      "data_here",
+      "log_device_id",
+      "log_device_name",
+      "publish_refused",
+      "publisher_names",
+      "primary_id",
+      "build_primary_id",
+      "can_build",
+      "can_cancel_build",
+      "can_run",
+      "can_stop",
+      "can_run_on",
+      "build",
+      "build.phase_id",
+      "build.done_count",
+      "build.total_count",
+      "build.preparing",
+      "build.tools_byte_count",
+      "build.asks_tools",
+      "build.cannot_build_id",
+      "build.faulty",
+      "build.missing_imports",
+      "build.missing_modules",
+      "build.error_text",
+      "file",
+      "file.byte_count",
+      "file.go_version",
+      "file.built_at_millis",
+      "file.source_moved",
+      "file.has_hole",
+      "file.is_older_go",
+      "sources",
+      "sources.path",
+      "sources.address",
+      "sources.byte_count",
+      "source_count",
+      "no_source",
+      "faults",
+      "faults.count",
+      "faults.size",
+      "faults.groups",
+      "faults.groups.path",
+      "faults.groups.count",
+      "faults.can_search",
+      "faults.search",
+      "faults.path",
+      "faults.filtered",
+      "faults.found",
+      "faults.list",
+      "faults.list.count",
+      "faults.list.total_count",
+      "faults.list.has_older",
+      "faults.list.has_newer",
+      "faults.list.older",
+      "faults.list.newer",
+      "faults.list.reset",
+      "faults.list.edits",
+      "faults.list.edits.start",
+      "faults.list.edits.removed",
+      "faults.list.edits.added",
+      "faults.rows",
+      "faults.rows.key",
+      "faults.rows.version",
+      "faults.rows.path",
+      "faults.rows.address",
+      "faults.rows.line",
+      "faults.rows.column",
+      "faults.rows.message",
+      "faults.rows.missing_import",
+      "questions",
+      "questions.key",
+      "questions.digest",
+      "questions.kind_id",
+      "questions.device_name",
+      "questions.area",
+      "questions.area.id",
+      "questions.area.name",
+      "questions.thing",
+      "questions.access_ids",
+      "questions.can_answer",
+      "questions.approval_id",
+      "questions.host",
+      "questions.audience_ids",
+      "questions.audience_id",
+      "questions.durations_millis",
+      "questions.duration_millis",
+      "questions.strangers",
+      "questions.ends_with_app",
+      "questions.can_run_on",
+      "review",
+      "review.digest",
+      "review.areas",
+      "review.areas.id",
+      "review.areas.name",
+      "review.needs_budget",
+      "review.agent_name",
+      "review.rebuilt",
+      "review.changes",
+      "review.changes.path",
+      "review.changes.kind_id",
+      "review.changes.added_count",
+      "review.changes.removed_count",
+      "review.changes.lines",
+      "review.changes.lines.kind",
+      "review.changes.lines.text",
+      "review.changes.lines.count",
+      "review.permissions",
+      "review.permissions.key",
+      "review.permissions.area",
+      "review.permissions.area.id",
+      "review.permissions.area.name",
+      "review.permissions.thing",
+      "review.permissions.access_id",
+      "review.permissions.device_name",
+      "review.permissions.expires_at_millis",
+      "review.permissions.kept",
+      "places",
+      "places.read",
+      "places.read.state",
+      "places.read.stale",
+      "places.read.can_retry",
+      "places.read.refreshing",
+      "places.read.updated_at_millis",
+      "places.read.error_id",
+      "places.read.error_device_name",
+      "places.digest",
+      "places.places",
+      "places.places.device_id",
+      "places.places.device_name",
+      "places.places.place_id",
+      "places.places.online",
+      "places.places.running",
+      "places.places.can_pick",
+      "places.places.picked",
+      "places.hosts",
+      "places.can_run_on",
+      "places.data_here",
+      "places.can_move_data",
+      "permissions",
+      "permissions.key",
+      "permissions.area",
+      "permissions.area.id",
+      "permissions.area.name",
+      "permissions.thing",
+      "permissions.access_id",
+      "permissions.device_name",
+      "permissions.expires_at_millis",
+      "permissions.kept",
+      "withdraw_stops",
+      "spends",
+      "day_budget_nano_usd",
+      "day_budget_usd",
+      "spent_today_nano_usd",
+      "acts",
+      "acts.key",
+      "acts.at_millis",
+      "acts.area",
+      "acts.area.id",
+      "acts.area.name",
+      "acts.call",
+      "acts.thing",
+      "acts.outcome_id",
+      "has_more_acts",
+      "making_id",
+      "making_key",
+      "stopping",
+      "starting_device_id",
+      "failed_id",
+      "error_id",
+      "error_text"
+    ],
+    "lists": {
+      "faults.list": "faults.rows"
+    }
+  },
+  "goAppLog": {
+    "params": [
+      {
+        "name": "key",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "loadNewer": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "openNewest": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setDevice": {
+        "params": [
+          {
+            "name": "device_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "device_id",
+      "tail_count",
+      "has_more",
+      "can_search",
+      "search",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.number",
+      "rows.at_millis",
+      "rows.stream_id",
+      "rows.text"
+    ]
+  },
+  "goApps": {
+    "params": [],
+    "actions": {
+      "dismissMake": {
+        "params": []
+      },
+      "loadOlder": {
+        "params": []
+      },
+      "makeGoApp": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setSearch": {
+        "params": [
+          {
+            "name": "search",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "count",
+      "size",
+      "needs_you_count",
+      "groups",
+      "groups.id",
+      "groups.count",
+      "groups.urgent",
+      "can_search",
+      "search",
+      "found",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.group_id",
+      "rows.state_id",
+      "rows.since_millis",
+      "rows.seen_at_millis",
+      "rows.question_count",
+      "rows.idle",
+      "rows.building",
+      "rows.on_this_device",
+      "rows.device_names",
+      "rows.host",
+      "rows.more_host_count",
+      "rows.agent_name",
+      "rows.has_hole",
+      "can_make",
+      "make",
+      "make.name",
+      "make.making",
+      "make.error_id",
+      "make.error_text",
+      "make.key"
     ]
   },
   "harnessThread": {

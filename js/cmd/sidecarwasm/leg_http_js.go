@@ -27,7 +27,7 @@ func applyPageComputeUrl(settings *sidecar.SidecarSettings, computeUrl string) {
 }
 
 // Nothing: this leg runs no storage service, so its device holds no store.
-func applyPageStore(settings *sidecar.SidecarSettings, instance string) {
+func applyPageStore(settings *sidecar.SidecarSettings, instance string, memberDevice bool) {
 }
 
 // Nothing: there is none to remove.
