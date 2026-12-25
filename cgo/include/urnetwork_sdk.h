@@ -4088,6 +4088,7 @@ uint64_t urnet_sidecar_compute(uint64_t self);
 void urnet_sidecar_confirm_forwarding_setup(uint64_t self, const char* network_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_connected_apps(uint64_t self);
 uint64_t urnet_sidecar_connections(uint64_t self);
+char* urnet_sidecar_device_clock(uint64_t self, char** out_error);
 char* urnet_sidecar_disclosures(uint64_t self, char** out_error);
 char* urnet_sidecar_enclave_bash(uint64_t self, const char* enclave, const char* command, char** out_error);
 uint64_t urnet_sidecar_enclaves(uint64_t self);
@@ -4842,8 +4843,10 @@ char* urnet_sidecar_team_networks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_own_roles(uint64_t self, char** out_error);
 char* urnet_sidecar_team_plan_change_role(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_own_role(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_plan_policy(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_idp(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_policy(uint64_t self, char** out_error);
 char* urnet_sidecar_team_quote_seats(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
 char* urnet_sidecar_team_remove_audit_webhook(uint64_t self, const char* request_json, char** out_error);
@@ -4854,6 +4857,7 @@ char* urnet_sidecar_team_remove_seats(uint64_t self, const char* request_json, c
 char* urnet_sidecar_team_revoke_auth_key(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_revoke_oauth_client(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_save_own_role(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_save_policy(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_scim_changes(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_seats(uint64_t self, char** out_error);
 void urnet_sidecar_team_set_api(uint64_t self, uint64_t api);
@@ -10166,6 +10170,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Label: string
  *   Egress: string
  *   NotAfterMs: number
+ *   Unverified: boolean
  *   Fields: SidecarHumanInputFieldList | null
  */
 
@@ -10470,6 +10475,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   RescanPending: boolean
  *   TeamDeliveryPending: boolean
  *   Unreached: string
+ *   Caveats: SidecarPrivacyCaveatList | null
+ *   ExportCount: number
+ *   NeverLeft: boolean
  *   Questions: number
  *   Run: string
  *   Entries: SidecarPrivacyRowList | null
@@ -10717,6 +10725,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cache_cap_byte_count?: number
  *   queued_count?: number
  *   left_count?: number
+ *   refused_count?: number
+ *   refused_repo?: string
+ *   refused_path?: string
+ *   refused_code?: string
  *   moving_repo?: string
  *   moving_wait?: string
  *   import_export_millis?: number

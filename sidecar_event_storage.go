@@ -41,6 +41,13 @@ type SidecarStorageStatus struct {
 	// Changes made for a store that left this device, which the storage it uses now does not hold: they stay on the
 	// device, and ExportLeft writes them out.
 	LeftCount int32 `json:"left_count,omitempty"`
+	// Files and messages this device queued that ended refused in the last week with nobody waiting for the answer: it
+	// sends none of them again. Then the newest's repo by the name it has here, "" for none known, its path, "" for a
+	// message, and its code: EVS_QUEUE_UNCERTAIN where it may have arrived, so that the person asks before sending again.
+	RefusedCount int32  `json:"refused_count,omitempty"`
+	RefusedRepo  string `json:"refused_repo,omitempty"`
+	RefusedPath  string `json:"refused_path,omitempty"`
+	RefusedCode  string `json:"refused_code,omitempty"`
 	// A repo whose branches come over from a store that left this device, by the name it has here, which its other
 	// changes wait for, and how that goes: "moving" at the first try, else why the last one ended, "slow", "disk_full" or
 	// "again", each tried again; "" for none.
@@ -97,6 +104,10 @@ type sidecarControlEventStorage struct {
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
 	Left            int    `json:"left,omitempty"`
+	Refused         int    `json:"refused,omitempty"`
+	RefusedRepo     string `json:"refused_repo,omitempty"`
+	RefusedPath     string `json:"refused_path,omitempty"`
+	RefusedCode     string `json:"refused_code,omitempty"`
 	MovingRepo      string `json:"moving_repo,omitempty"`
 	MovingWait      string `json:"moving_wait,omitempty"`
 	ImportExportMs  int64  `json:"import_export_ms,omitempty"`
@@ -145,6 +156,10 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
 		LeftCount:          int32(min(max(self.Left, 0), math.MaxInt32)),
+		RefusedCount:       int32(min(max(self.Refused, 0), math.MaxInt32)),
+		RefusedRepo:        self.RefusedRepo,
+		RefusedPath:        self.RefusedPath,
+		RefusedCode:        self.RefusedCode,
 		MovingRepo:         self.MovingRepo,
 		MovingWait:         self.MovingWait,
 		ImportExportMillis: self.ImportExportMs,

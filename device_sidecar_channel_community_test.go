@@ -153,7 +153,7 @@ func TestDeviceForwardingCommunityCarriesThePageAndTheStanding(t *testing.T) {
 	head := (sidecar.ForwarderCommunityBase{Version: 4, Chain: [sha256.Size]byte{4}}).Bytes()
 	wanted := (sidecar.ForwarderCommunityBase{Version: 8, Chain: [sha256.Size]byte{8}}).Bytes()
 	extension := &testingForwardingCommunityRpc{standing: &DeviceRemoteForwardingCommunityStanding{
-		Community: true, Tip: tip, Heads: [][]byte{head}, Wanted: wanted, NewestGeneration: 3, PageByteCount: 1 << 20,
+		Community: true, Tip: tip, Heads: [][]byte{head}, Wanted: wanted, NewestGeneration: 3, PageByteCount: 1024 * 1024,
 	}}
 	testExtenderProvideDeviceProcess(t, deviceRemote, extension)
 	page := &DeviceRemoteForwardingCommunity{
@@ -423,7 +423,7 @@ func TestCommunityPagesFollowTheComponentAndTheLog(t *testing.T) {
 	}
 	channel := &testingCommunityChannel{
 		testingForwardingChannel: &testingForwardingChannel{witnessed: make(chan struct{}, 1)},
-		standing:                 &DeviceRemoteForwardingCommunityStanding{PageByteCount: 1 << 20},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{PageByteCount: 1024 * 1024},
 	}
 	local := testingCommunitySidecar(t, core, channel)
 	settings := local.forwardingState().settings
@@ -448,7 +448,7 @@ func TestCommunityPagesFollowTheComponentAndTheLog(t *testing.T) {
 	}
 	await(channel.witnessed, "the witness of a run whose pages did not go")
 	channel.stateLock.Lock()
-	channel.standing = &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1 << 20}
+	channel.standing = &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1024 * 1024}
 	channel.stateLock.Unlock()
 	await(core.handed, "the pages after api told the component")
 	for _, callback := range core.changeCallbacks.Get() {
@@ -473,7 +473,7 @@ func TestDeviceForwardingCommunityHandedBeforeTheWitness(t *testing.T) {
 	wanted := sidecar.ForwarderCommunityBase{Version: 3, Chain: [sha256.Size]byte{3}}
 	channel := &testingCommunityChannel{
 		testingForwardingChannel: &testingForwardingChannel{},
-		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, Tip: tip, Wanted: wanted.Bytes(), NewestGeneration: 2, PageByteCount: 1 << 20},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, Tip: tip, Wanted: wanted.Bytes(), NewestGeneration: 2, PageByteCount: 1024 * 1024},
 	}
 	local := testingCommunitySidecar(t, core, channel)
 	if !local.sendForwardingWitness(context.Background()) {
@@ -527,7 +527,7 @@ func TestDeviceForwardingCommunityHandedAtAPairing(t *testing.T) {
 	}
 	local := testingCommunitySidecar(t, core, &testingCommunityChannel{
 		testingForwardingChannel: &testingForwardingChannel{},
-		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1 << 20},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1024 * 1024},
 	})
 	local.forwardingState().settings.WitnessInterval = time.Hour
 	ctx, cancel := context.WithCancel(t.Context())

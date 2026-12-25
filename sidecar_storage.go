@@ -850,12 +850,15 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 			return
 		}
 		self.update(func(*sidecarStorageState) {})
-		result, err := self.backend.export(self.ctx, dir, folders, func(progress *sidecarStorageExport) {
-			self.update(func(*sidecarStorageState) {
-				self.export = &sidecarStorageExport{
-					State: progress.State, ObjectCount: progress.ObjectCount, ByteCount: progress.ByteCount,
-					WrittenByteCount: progress.WrittenByteCount, KeptByteCount: progress.KeptByteCount, dir: dir,
-				}
+		// a panic is an export that failed, so the next one may run and the caller hears of this one
+		result, err := traceWithReturnError(func() (*sidecarStorageExport, error) {
+			return self.backend.export(self.ctx, dir, folders, func(progress *sidecarStorageExport) {
+				self.update(func(*sidecarStorageState) {
+					self.export = &sidecarStorageExport{
+						State: progress.State, ObjectCount: progress.ObjectCount, ByteCount: progress.ByteCount,
+						WrittenByteCount: progress.WrittenByteCount, KeptByteCount: progress.KeptByteCount, dir: dir,
+					}
+				})
 			})
 		})
 		self.update(func(*sidecarStorageState) {
@@ -896,7 +899,10 @@ func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 	folders := self.folders
 	self.stateLock.Unlock()
 	go trace(func() {
-		restored, err := self.backend.importExport(self.ctx, dir, folders)
+		// a panic is answered as the fault it is
+		restored, err := traceWithReturnError(func() (string, error) {
+			return self.backend.importExport(self.ctx, dir, folders)
+		})
 		self.answer(callback, restored, err)
 	})
 }
@@ -908,7 +914,10 @@ func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 // be read, the result is Ok with a Message that says how many are not in the folder.
 func (self *SidecarStorage) ExportLeft(dir string, callback SidecarResultCallback) {
 	go trace(func() {
-		left, err := self.backend.exportLeft(self.ctx, dir)
+		// a panic is answered as the fault it is
+		left, err := traceWithReturnError(func() (sidecarStorageLeft, error) {
+			return self.backend.exportLeft(self.ctx, dir)
+		})
 		result, err := self.resultOf(left.dir, err)
 		if err == nil && result.Ok {
 			result.Message = left.message()

@@ -2037,6 +2037,7 @@ urnet_sidecar_connections_services <- SidecarConnections.Services
 urnet_sidecar_connections_services_with_disclosures <- SidecarConnections.ServicesWithDisclosures
 urnet_sidecar_connections_to_replace <- SidecarConnections.ToReplace
 urnet_sidecar_connections_use_here <- SidecarConnections.UseHere
+urnet_sidecar_device_clock <- Sidecar.DeviceClock
 urnet_sidecar_directory_announce_repo <- SidecarDirectory.AnnounceRepo
 urnet_sidecar_directory_get <- SidecarDirectory.Get
 urnet_sidecar_directory_get_repo_id <- SidecarDirectory.GetRepoId
@@ -2556,8 +2557,10 @@ urnet_sidecar_team_networks <- SidecarTeam.Networks
 urnet_sidecar_team_own_roles <- SidecarTeam.OwnRoles
 urnet_sidecar_team_plan_change_role <- SidecarTeam.PlanChangeRole
 urnet_sidecar_team_plan_own_role <- SidecarTeam.PlanOwnRole
+urnet_sidecar_team_plan_policy <- SidecarTeam.PlanPolicy
 urnet_sidecar_team_plan_remove_idp <- SidecarTeam.PlanRemoveIdp
 urnet_sidecar_team_plan_remove_member <- SidecarTeam.PlanRemoveMember
+urnet_sidecar_team_policy <- SidecarTeam.Policy
 urnet_sidecar_team_quote_seats <- SidecarTeam.QuoteSeats
 urnet_sidecar_team_refresh <- SidecarTeam.Refresh
 urnet_sidecar_team_remove_audit_webhook <- SidecarTeam.RemoveAuditWebhook
@@ -2568,6 +2571,7 @@ urnet_sidecar_team_remove_seats <- SidecarTeam.RemoveSeats
 urnet_sidecar_team_revoke_auth_key <- SidecarTeam.RevokeAuthKey
 urnet_sidecar_team_revoke_oauth_client <- SidecarTeam.RevokeOauthClient
 urnet_sidecar_team_save_own_role <- SidecarTeam.SaveOwnRole
+urnet_sidecar_team_save_policy <- SidecarTeam.SavePolicy
 urnet_sidecar_team_scim_changes <- SidecarTeam.ScimChanges
 urnet_sidecar_team_seats <- SidecarTeam.Seats
 urnet_sidecar_team_set_api <- SidecarTeam.SetApi
