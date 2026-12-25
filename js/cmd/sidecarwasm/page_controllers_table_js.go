@@ -185,8 +185,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"agentApprovals": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"retry":    nil,
-			"setAgent": {{"agent_id", pageControllerArgText}},
+			"retry":          nil,
+			"setAgent":       {{"agent_id", pageControllerArgText}},
+			"stopAskingAway": {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
@@ -204,6 +205,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Retry()
 					case "setAgent":
 						controller.SetAgent(args.text("agent_id"))
+					case "stopAskingAway":
+						controller.StopAskingAway(args.text("key"), args.integer("version"))
 					}
 					return nil, nil
 				},
