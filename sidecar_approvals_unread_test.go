@@ -202,18 +202,19 @@ func TestPendingListenerDropsAnotherNetworksList(t *testing.T) {
 	approvals.wakeListeners()
 	listener.next(t, 0)
 
-	// and a device whose identity became known as it read is told from the one that logs in after it
+	// and a device whose identity became known as it read is told from the one that logs in after it. That login comes as
+	// the same read ends: one that an event asks for in between would know the first device from its start
 	backend.stateLock.Lock()
 	first := backend.of.network
 	backend.err = nil
 	backend.midRead = func() {
 		backend.of.sidecarId, backend.midRead = NewId().String(), nil
 	}
+	backend.afterRead = func() {
+		backend.of, backend.err = sidecarApprovalsReader{network: first, sidecarId: NewId().String()}, sidecar.ErrSidecarActNoAuthority
+	}
 	backend.stateLock.Unlock()
 	listener.next(t, 1)
-	backend.stateLock.Lock()
-	backend.of, backend.err = sidecarApprovalsReader{network: first, sidecarId: NewId().String()}, sidecar.ErrSidecarActNoAuthority
-	backend.stateLock.Unlock()
 	approvals.wakeListeners()
 	listener.next(t, 0)
 }
@@ -239,6 +240,14 @@ func TestApprovalsReaderFollowsAnUnpairedDaemon(t *testing.T) {
 	}
 	if !(sidecarApprovalsReader{network: first.String()}).movedTo(approvals.reader()) {
 		t.Error("another network of the daemon's reads as the same")
+	}
+
+	// an app that paired itself follows the network it bound, whichever the daemon names first
+	backend.stateLock.Lock()
+	backend.networkId = newId([16]byte(first))
+	backend.stateLock.Unlock()
+	if network := approvals.reader().network; network != first.String() || approvals.network() != network {
+		t.Errorf("the network the app bound: %q, and calls name %q", network, approvals.network())
 	}
 }
 

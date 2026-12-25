@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
@@ -131,6 +132,17 @@ func configurePageBurnerComponents(registrations []*pageComponentRegistration, s
 	return nil
 }
 
+// What start makes on network: nil for a part that refuses, or panics, which leaves the others and their network running.
+func startPageComponent(start func(network *pageNetwork) (pageComponent, error), network *pageNetwork) pageComponent {
+	var started pageComponent
+	connect.HandleError(func() {
+		if component, err := start(network); err == nil {
+			started = component
+		}
+	})
+	return started
+}
+
 // Starts each part a quick burner takes, in order; one that does not start is recorded and the rest start regardless.
 func startPageBurnerComponents(registrations []*pageComponentRegistration, network *pageNetwork) []*pageComponentEntry {
 	entries := []*pageComponentEntry{}
@@ -139,7 +151,7 @@ func startPageBurnerComponents(registrations []*pageComponentRegistration, netwo
 			continue
 		}
 		entry := &pageComponentEntry{name: registration.name}
-		if component, err := registration.startBurner(network); err == nil && component != nil {
+		if component := startPageComponent(registration.startBurner, network); component != nil {
 			entry.component, entry.started = component, true
 		}
 		entries = append(entries, entry)
@@ -155,7 +167,7 @@ func startPageComponents(registrations []*pageComponentRegistration, network *pa
 		entry := &pageComponentEntry{name: registration.name}
 		if registration.start == nil {
 			entry.started = true
-		} else if component, err := registration.start(network); err == nil && component != nil {
+		} else if component := startPageComponent(registration.start, network); component != nil {
 			entry.component = component
 			entry.started = true
 		}
@@ -164,11 +176,12 @@ func startPageComponents(registrations []*pageComponentRegistration, network *pa
 	return entries
 }
 
-// Closes the parts that started, in reverse order.
+// Closes the parts that started, in reverse order. One that panics as it closes keeps neither the parts before it nor the
+// network's Sidecar, which closes after them, from ending.
 func closePageComponents(entries []*pageComponentEntry) {
 	for index := len(entries) - 1; 0 <= index; index -= 1 {
 		if entry := entries[index]; entry.component != nil {
-			entry.component.Close()
+			connect.HandleError(entry.component.Close)
 		}
 	}
 }
