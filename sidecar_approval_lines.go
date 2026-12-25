@@ -408,8 +408,8 @@ const (
 	SidecarApprovalNoteDoesAdmitDevice = "does_admit_device"
 	// A recovery that somebody started (sidecar.ApprovalRecovery): whose code it was, the person's own or
 	// another's; what becomes of it and who can stop it, for an Owner's, whose code lets one device in by itself, for an
-	// Owner's that takes the other signatures too, and for anybody else's; that this device can't stop it, since the same
-	// code let it in; and when the new one gets in at the earliest, with the value time.
+	// Owner's that takes the other signatures too, and for anybody else's; that this device can't stop it, since a
+	// code of the same person's let it in; and when the new one gets in at the earliest, with the value time.
 	SidecarApprovalNoteDoesRecoverMine     = "does_recover_mine"
 	SidecarApprovalNoteDoesRecoverAsk      = "does_recover_ask"
 	SidecarApprovalNoteDoesRecoverOwner    = "does_recover_owner"
