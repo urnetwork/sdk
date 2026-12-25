@@ -1894,6 +1894,7 @@ EXPORTS
 	urnet_purchase_report_error_code
 	urnet_purchase_report_store_id
 	urnet_quit_loses_enclave
+	urnet_quit_stops_mail
 	urnet_record_tunnel_recovery_stage
 	urnet_redeemed_balance_codes_of
 	urnet_reengage_in_app_auto_connect_offer_accepted
