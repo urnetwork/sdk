@@ -227,7 +227,12 @@ func TestSidecarDaemonSignOutLeavesTheirOwnUrAlone(t *testing.T) {
 	test.daemon.start()
 	test.hold.start()
 	for _, ask := range []func(){test.view.Ask, test.view.AskIfAnythingIsLost, test.view.TryAgain} {
+		before := test.view.GetSnapshot().Version
 		ask()
+		test.eventually("an answer to what was asked last", func() bool {
+			snapshot := test.view.GetSnapshot()
+			return before < snapshot.Version && snapshot.StepId == SidecarSignOutStepFailed
+		})
 		snapshot := test.untilStep(SidecarSignOutStepFailed, SidecarSignOutNotHere)
 		if snapshot.UnsavedId != "" || test.hold.MaySignOut() {
 			t.Errorf("it asks %+v", snapshot)

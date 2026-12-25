@@ -298,9 +298,15 @@ func testEachCoreEventLeaf(t *testing.T, check func(leaf string, event *sidecar.
 // on the way, whatever TestEveryEventKindMaps's list of names says, and a field the core adds fails here the day it
 // lands until the binding carries it.
 func TestEveryCoreEventFieldReachesTheBoundEvent(t *testing.T) {
+	// the core's own: a mode that isn't known is shown as none (SidecarStorageState.ShownMode), and that a restored store
+	// is locked is asked by the start of a network there
+	own := []string{"Storage.ModeUnknown", "Storage.HolderRestored"}
 	leaves := []string{}
 	testEachCoreEventLeaf(t, func(leaf string, event *sidecar.SidecarEvent, base *sidecar.SidecarEvent) {
 		leaves = append(leaves, leaf)
+		if slices.Contains(own, leaf) {
+			return
+		}
 		if reflect.DeepEqual(newSidecarEventOf(event), newSidecarEventOf(base)) {
 			t.Errorf("the core's event's %s reaches nothing of the bound event", leaf)
 		}
