@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The person's calendar links and events for the apps, never a link's secret (DESIGN-COMPUTE §15.3, §23). Created as a
 // shell by CSURF-M11-01, with its type and its constructor; MAILCAL's tasks add its methods here. The links' part is

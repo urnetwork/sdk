@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // AN-7's native Calendar listener. A single refresh follows the original verified member and client generation
 // while a listener is held. The local Calendar methods wake it after their successful mutations. A bounded refresh

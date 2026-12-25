@@ -625,7 +625,8 @@ func messagePoolMemoryTargetsForPlatform(
 //   - scales the remaining memory-dominant connect defaults (receive
 //     windows, socket buffers, cache bounds) for objects constructed after
 //     this call
-//   - sets the go runtime soft memory limit
+//   - sets the go runtime soft memory limit, which is lifted while a desktop
+//     app runs ur's daemon in its process (go_memory_limit.go)
 //
 // call this at process start. It deliberately does NOT size per-device
 // memory: each DeviceLocal's target is passed explicitly where the device
@@ -645,7 +646,7 @@ func SetMemoryLimit(limit int64) {
 		connect.WarmMessagePools()
 	}
 	connect.SetMemoryBudget(limit)
-	debug.SetMemoryLimit(limit)
+	setGoMemoryLimit(limit)
 	startMobileIdleMemoryTrimmer()
 }
 

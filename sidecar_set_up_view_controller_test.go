@@ -45,6 +45,8 @@ type testSetUpSource struct {
 	// what the log says later of a code that was unknown
 	later string
 	bound string
+	// the code the start was told of
+	startWords string
 }
 
 func (self *testSetUpSource) set(change func()) {
@@ -74,8 +76,9 @@ func (self *testSetUpSource) opening(ctx context.Context) (opening *sidecarSetUp
 	return
 }
 
-func (self *testSetUpSource) startNetwork(ctx context.Context) error {
+func (self *testSetUpSource) startNetwork(ctx context.Context, words string) error {
 	self.call("start")
+	self.set(func() { self.startWords = words })
 	return self.startErr
 }
 

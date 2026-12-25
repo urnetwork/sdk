@@ -40,7 +40,8 @@ func pagePresenceNames(save string) bool {
 	switch sidecar.HarnessSave(save) {
 	case "", sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn,
 		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline, sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer,
-		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy:
+		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
+		sidecar.HarnessSaveAccessRule:
 		return true
 	}
 	return false

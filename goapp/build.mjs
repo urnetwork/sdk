@@ -40,14 +40,14 @@ function wrap(name) {
 
 const bundle = (names, tail) => `"use strict";\nconst modules = {};\n${names.map(wrap).join("")}${tail}`;
 
-const workerSource = bundle(["wasi", "module", "bridge", "message", "worker"], `
-const engine = new modules.worker.EngineWorker((buffer) => self.postMessage(buffer, [buffer]));
+const workerSource = bundle(["wasi", "module", "loops", "bridge", "message", "worker"], `
+const engine = new modules.worker.EngineWorker((buffer) => self.postMessage(buffer, [buffer]), { endsLate: self.name === "endsLate" });
 self.onmessage = ({ data }) => engine.receive(data);
 `);
 
 const pageSource = bundle(["message", "page"], `
 const workerUrl = URL.createObjectURL(new Blob([document.getElementById("worker").textContent], { type: "text/javascript" }));
-modules.page.connect(window, () => new Worker(workerUrl));
+modules.page.connect(window, (name = "") => new Worker(workerUrl, { name }));
 `);
 
 export function buildEngine() {

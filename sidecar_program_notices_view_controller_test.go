@@ -245,3 +245,27 @@ func TestProgramNoticesOfADaemon(t *testing.T) {
 	connect.AssertEqual(t, fmt.Sprintf(`program.finishes {%s"acknowledge":[{"program":%q,"run":%q,"agent":%q,"reason":"goal_done","goal_revision":3}]} false`,
 		network, testProgramId(1), testProgramId(21), testProgramId(9)), backend.calls[len(backend.calls)-1])
 }
+
+// A schedule's notice opens its program and names no agent. A run's own notice that
+// names none isn't shown.
+func TestProgramNoticesTellOfSchedules(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		ofSchedule := func(run int, reason string) *sidecar.ProgramFinishNotice {
+			notice := testProgramFinish(run, reason, 0)
+			notice.AgentId = sidecar.Id{}
+			return notice
+		}
+		source := &testProgramNoticesSource{held: []*sidecar.ProgramFinishNotice{
+			ofSchedule(21, SidecarProgramNoticeScheduleFailed), ofSchedule(22, SidecarProgramNoticeSchedulePaused), ofSchedule(23, SidecarProgramNoticeFailed),
+		}}
+		app := newTestProgramNoticesApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		connect.AssertEqual(t, []string{"Report schedule_failed", "Report schedule_paused"}, app.settle())
+		first := app.vc.GetSnapshot().Notices.Get(0)
+		connect.AssertEqual(t, []string{testProgramId(1), testProgramId(21), ""}, []string{first.ProgramId, first.RunId, first.AgentId})
+		app.vc.Told(first.Key)
+		connect.AssertEqual(t, []string{"Report schedule_paused"}, app.settle())
+		connect.AssertEqual(t, []string{testProgramId(21)}, source.settled)
+	})
+}

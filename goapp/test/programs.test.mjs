@@ -10,7 +10,7 @@ import { buildGo } from "./build-go.mjs";
 const decode = (bytes) => new TextDecoder().decode(bytes);
 
 // Runs a file as a Go app, echoing its calls. Answers its end, with what it printed.
-function runApp(file, { args = ["app"], areas = [["ur.echo", ["echo"]]] } = {}) {
+function runApp(file, { args = ["app"], areas = [["ur.echo", ["echo"]]], ...options } = {}) {
   return new Promise((resolve) => {
     const printed = { 1: "", 2: "" };
     const calls = [];
@@ -25,15 +25,18 @@ function runApp(file, { args = ["app"], areas = [["ur.echo", ["echo"]]] } = {}) 
       } else if (head.type === "ended") {
         resolve({ ...head, printed, callCount: calls.length });
       }
-    });
+    }, options);
     worker.receive(encodeMessage({ type: "start", run: 1, args, areas }, file));
   });
 }
 
 test("a Go app's goroutines call the host and each gets its own answer", async () => {
-  const ended = await runApp(buildGo("echo", ["-buildmode=c-shared"]));
-  assert.equal(ended.printed[1], "1000 calls one by one\n1000 calls of 1 KB, 50 at a time\n");
-  assert.deepEqual([ended.reason, ended.code, ended.callCount], ["exited", 0, 2000]);
+  // and the same where its loops look up now and then
+  for (const endsLate of [false, true]) {
+    const ended = await runApp(buildGo("echo", ["-buildmode=c-shared"]), { endsLate });
+    assert.equal(ended.printed[1], "1000 calls one by one\n1000 calls of 1 KB, 50 at a time\n");
+    assert.deepEqual([ended.reason, ended.code, ended.callCount], ["exited", 0, 2000]);
+  }
 });
 
 test("a hostile Go app finds nothing that isn't its own", async () => {
@@ -43,7 +46,9 @@ test("a hostile Go app finds nothing that isn't its own", async () => {
 });
 
 test("a program that uses net/http serves itself", async () => {
-  const ended = await runApp(buildGo("web"));
-  assert.equal(ended.printed[1], "1000 requests, 7890 bytes\n");
-  assert.equal(ended.code, 0);
+  for (const endsLate of [false, true]) {
+    const ended = await runApp(buildGo("web"), { endsLate });
+    assert.equal(ended.printed[1], "1000 requests, 7890 bytes\n");
+    assert.equal(ended.code, 0);
+  }
 });

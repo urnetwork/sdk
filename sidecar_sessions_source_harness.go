@@ -87,6 +87,7 @@ func (self *sidecarSessionsOpenedHarness) agents() []sidecarSessionAgent {
 			name:          sidecarSessionLine(state.Name),
 			runId:         state.Run,
 			running:       state.Running,
+			cutOff:        state.CutOff && !state.Running,
 			contextTokens: state.ContextTokens,
 			contextWindow: state.ContextWindow,
 		})

@@ -13,9 +13,10 @@
 //	                               its member has another role, and endpoints, each with its name (tls/<port>/<host>),
 //	                               host, port, url, published (this device publishes it), granted and agreed (the
 //	                               network's rules grant it, every grant alike), audience, app_mode, open_routes,
-//	                               visitor_pays, expires_ms, and its routes ([{prefix, mode}], "/" required where the
-//	                               table sets none) and invites as this device compiled them. A read that failed lists
-//	                               no endpoints and carries unavailable's code and message
+//	                               visitor_pays, charges_pending (visitors' paying was turned off here, and what they
+//	                               agreed to pay has not ended yet), expires_ms, and its routes ([{prefix, mode}],
+//	                               "/" required where the table sets none) and invites as this device compiled them.
+//	                               A read that failed lists no endpoints and carries unavailable's code and message
 //	Refresh()                      reads the names again in the background; the listeners hear a change
 //	AddListener(listener)          OnTlsSignInChanged once a read differs from the one before: after Refresh, an
 //	                               action, a change of network, and every RefreshInterval while a listener is held;
@@ -31,8 +32,9 @@
 //	                               "sign_in": "saved", "charges_ended"?}. Turning visitors' paying off from ask or
 //	                               required ends every visitor's charge at the endpoint at api (QD-1868) with the
 //	                               person's network credential that Connected apps holds (its SetApi), and answers
-//	                               charges_ended once api has; until then charges_pending, and the same call again
-//	                               finishes it
+//	                               charges_ended once api has. Until then it answers charges_pending and goes on
+//	                               asking api by itself, at growing intervals, as long as the Sidecar runs and the
+//	                               name's charges_pending stands; the same call again asks at once
 //
 // The writes are the person's confirmed act in the app's UI (D-CORE-13): the local core gets SidecarActConfirmed, and
 // the daemon the Confirm call sent confirmed. Each acts only on a name the latest read lists for the network the
@@ -59,7 +61,7 @@
 //	                   no longer takes it; nothing was filed
 //	charges_pending    SetSignIn turned visitors' paying off, and api has not ended the endpoint's charges yet: no
 //	                   network credential (Connected apps' SetApi), one of another network, or api did not answer;
-//	                   the same call again finishes it
+//	                   it goes on asking api by itself, and the same call again asks at once
 //	wrong_network      the network changed while the call ran, before the save (the core's or the daemon's
 //	                   refusal: nothing was saved) or after it, or the daemon acts on no network of that id
 //	unsupported        the daemon predates these methods
@@ -111,15 +113,21 @@ type sidecarTlsSignInSettings struct {
 	// pay: its copy of the network's settings comes a moment after this device's. A non-positive wait asks once.
 	ChargesEndWait     time.Duration
 	ChargesEndInterval time.Duration
+	// How long after SetSignIn answered charges_pending api is asked again in the background, and the bound that this
+	// wait doubles up to.
+	ChargesLeftInterval    time.Duration
+	ChargesLeftMaxInterval time.Duration
 }
 
 // The screen's normal call bound and refresh cadence, Connected apps' own.
 func defaultSidecarTlsSignInSettings() sidecarTlsSignInSettings {
 	return sidecarTlsSignInSettings{
-		CallTimeout:        30 * time.Second,
-		RefreshInterval:    time.Minute,
-		ChargesEndWait:     15 * time.Second,
-		ChargesEndInterval: time.Second,
+		CallTimeout:            30 * time.Second,
+		RefreshInterval:        time.Minute,
+		ChargesEndWait:         15 * time.Second,
+		ChargesEndInterval:     time.Second,
+		ChargesLeftInterval:    15 * time.Second,
+		ChargesLeftMaxInterval: 5 * time.Minute,
 	}
 }
 
@@ -214,6 +222,15 @@ type sidecarTlsSignInRefile struct {
 	serverNames  []string
 	port         int
 	chargesToEnd bool
+}
+
+// The charges that a change of a name left for api to end. Immutable.
+type sidecarTlsSignInCharges struct {
+	scope    sidecarTlsSignInScope
+	endpoint *sidecar.TlsSignInEndpoint
+	refile   *sidecarTlsSignInRefile
+	// what the change was made with, nil for none: a screen lets go of it as the change answers
+	api *Api
 }
 
 // POST /oauth/endpoint-charges-end's body and answer (server oauth/charge_grant.go).
@@ -505,6 +522,8 @@ type SidecarTlsSignIn struct {
 	// state is a read that succeeded under stateScope, which an action checks its name against
 	stateRead bool
 	listeners map[*sidecarTlsSignInListen]struct{}
+	// by name, each with one worker that asks api again (endChargesLeft)
+	chargesLeft map[string]*sidecarTlsSignInCharges
 
 	removeLocalWatch func()
 }
@@ -602,7 +621,7 @@ func newSidecarTlsSignInWith(ctx context.Context, owner *Sidecar, core sidecarTl
 		ctx: ctx, cancel: cancel, core: core, settings: settings, after: after,
 		wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
 		owner: owner, network: network, state: sidecarTlsSignInEmptyState(), stateJson: sidecarTlsSignInEmptyStateJson,
-		listeners: map[*sidecarTlsSignInListen]struct{}{},
+		listeners: map[*sidecarTlsSignInListen]struct{}{}, chargesLeft: map[string]*sidecarTlsSignInCharges{},
 	}
 	go connect.HandleError(func() {
 		defer tlsSignIn.close()
@@ -630,6 +649,7 @@ func (self *SidecarTlsSignIn) close() {
 				listens = append(listens, listen)
 			}
 			clear(self.listeners)
+			clear(self.chargesLeft)
 			return removeLocalWatch
 		}()
 		if removeLocalWatch != nil {
@@ -1104,10 +1124,19 @@ func (self *SidecarTlsSignIn) SetSignIn(name string, audience string, visitorsPa
 			return sidecarTlsSignInJson(&sidecarTlsSignInAnswer{Ok: true, SignIn: sidecarTlsSignInSaved})
 		}
 		// off: api ends every visitor's charge at the endpoint, and only then is it effective (QD-1868)
-		if refusal := self.endCharges(ctx, call.scope.networkId, refile.serverNames, refile.port); refusal != nil {
+		session := self.chargeSession()
+		left := &sidecarTlsSignInCharges{scope: call.scope, endpoint: endpoint, refile: refile}
+		if session != nil {
+			left.api = session.api
+		}
+		if refusal := self.endCharges(ctx, session, call.scope.networkId, refile, self.settings.ChargesEndWait); refusal != nil {
+			self.leaveCharges(name, left)
 			return sidecarTlsSignInJson(refusal)
 		}
 		err = self.core.chargesEnded(ctx, call.scope.networkId, endpoint, refile.grantId)
+		if err != nil {
+			self.leaveCharges(name, left)
+		}
 		if answer := self.afterWrite(call, err); answer != nil {
 			return sidecarTlsSignInJson(answer)
 		}
@@ -1182,13 +1211,97 @@ func (self *SidecarTlsSignIn) waitChargesEnd(ctx context.Context) bool {
 	}
 }
 
-// Ends every visitor's charge at the endpoint, each of serverNames on port, at api under the person's network sign-in
-// for networkId (QD-1868): nil once api answered for each, else charges_pending, whose same call again finishes it.
-func (self *SidecarTlsSignIn) endCharges(ctx context.Context, networkId string, serverNames []string, port int) *sidecarTlsSignInAnswer {
+// Leaves the charges of name to its worker, which it starts where none runs.
+func (self *SidecarTlsSignIn) leaveCharges(name string, left *sidecarTlsSignInCharges) {
+	started := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closedWithLock() {
+			return true
+		}
+		_, started := self.chargesLeft[name]
+		self.chargesLeft[name] = left
+		return started
+	}()
+	if !started {
+		go connect.HandleError(func() {
+			self.endChargesLeft(name)
+		})
+	}
+}
+
+// Asks api again to end the charges that a change of name left, at growing intervals, until none are left, whoever
+// ended them, or the network changed.
+func (self *SidecarTlsSignIn) endChargesLeft(name string) {
+	interval := self.settings.ChargesLeftInterval
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.after(interval):
+		}
+		interval = min(2*interval, self.settings.ChargesLeftMaxInterval)
+		left := func() *sidecarTlsSignInCharges {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			left := self.chargesLeft[name]
+			if left == nil || self.closedWithLock() || self.scopeWithLock() != left.scope {
+				delete(self.chargesLeft, name)
+				return nil
+			}
+			return left
+		}()
+		if left == nil || self.endChargesOnce(name, left) && self.dropCharges(name, left) {
+			return
+		}
+	}
+}
+
+// Whether left is still the newest of name, which then has none left. A change made meanwhile left newer ones.
+func (self *SidecarTlsSignIn) dropCharges(name string, left *sidecarTlsSignInCharges) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.chargesLeft[name] != left {
+		return false
+	}
+	delete(self.chargesLeft, name)
+	return true
+}
+
+// One more try to end what is left of name's charges, true once none are.
+func (self *SidecarTlsSignIn) endChargesOnce(name string, left *sidecarTlsSignInCharges) bool {
+	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	defer cancel()
+	read, err := self.core.state(ctx, left.scope.networkId)
+	if err != nil || read == nil {
+		return false
+	}
+	if !slices.ContainsFunc(read.Endpoints, func(endpoint *sidecar.TlsSignInEndpoint) bool {
+		return endpoint != nil && endpoint.Name == name && endpoint.ChargesPending
+	}) {
+		// ended by another call, or the name is unpublished, or visitors are asked to pay again
+		self.Refresh()
+		return true
+	}
+	session := self.chargeSession()
+	if session == nil && left.api != nil {
+		session = left.api.captureTeamMemberSession()
+	}
+	if self.endCharges(ctx, session, left.scope.networkId, left.refile, 0) != nil {
+		return false
+	}
+	err = self.core.chargesEnded(ctx, left.scope.networkId, left.endpoint, left.refile.grantId)
+	self.afterWrite(sidecarTlsSignInCall{scope: left.scope}, err)
+	return err == nil
+}
+
+// Ends every visitor's charge at the endpoint, each server name of refile on its port, at api under session, the
+// person's network sign-in, for networkId (QD-1868): nil once api answered for each, else charges_pending. It asks
+// again for up to wait while api's copy of the settings still asks visitors to pay.
+func (self *SidecarTlsSignIn) endCharges(ctx context.Context, session *apiTeamMemberSession, networkId string, refile *sidecarTlsSignInRefile, wait time.Duration) *sidecarTlsSignInAnswer {
 	pending := func(message string) *sidecarTlsSignInAnswer {
 		return sidecarTlsSignInRefusal(sidecarTlsSignInCodeChargesPending, message)
 	}
-	session := self.chargeSession()
 	if session == nil {
 		return pending("Visitors pay nothing for new connections now. Sign in under Connected apps, then change it again here to end the charges visitors already agreed to.")
 	}
@@ -1197,13 +1310,13 @@ func (self *SidecarTlsSignIn) endCharges(ctx context.Context, networkId string, 
 	if !valid || claims["client_id"] != nil || credentialNetworkId == "" || !strings.EqualFold(credentialNetworkId, networkId) {
 		return pending("The sign-in under Connected apps is not this network's own. Sign in to this network, then change it again here.")
 	}
-	if len(serverNames) == 0 || port <= 0 {
+	if len(refile.serverNames) == 0 || refile.port <= 0 {
 		return pending("The name's endpoint could not be read. Change it again here.")
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, self.settings.ChargesEndWait)
+	waitCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	for _, host := range serverNames {
-		body, err := json.Marshal(&apiEndpointChargesEndArgs{Host: host, Port: port})
+	for _, host := range refile.serverNames {
+		body, err := json.Marshal(&apiEndpointChargesEndArgs{Host: host, Port: refile.port})
 		if err != nil {
 			return pending("The charges could not be ended yet. Change it again here.")
 		}

@@ -156,6 +156,8 @@ type SidecarSessionRow struct {
 	// the agent here that holds it, "" for none
 	AgentId   string `json:"agent_id"`
 	InUseHere bool   `json:"in_use_here"`
+	// the app closed while that agent was at work, and nothing went on since
+	CutOff bool `json:"cut_off"`
 	// the bot shows it now
 	Current bool `json:"current"`
 	// of the current session alone: the tokens of its context and of the model's window, and the one of the other in

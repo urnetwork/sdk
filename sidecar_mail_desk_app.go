@@ -3,32 +3,21 @@
 package sdk
 
 // sidecar_mail_desk_app.go -- what the mail screens ask of the app around this
-// Sidecar's mail: its store on the device, its Team, and a request that leaves for
-// a list's own server. The page's Worker has none of them
-// (sidecar_mail_desk_page_js.go).
+// Sidecar's mail: its store on the device, and its Team. The page's Worker has
+// neither (sidecar_mail_page_js.go).
 
 import (
 	"context"
 	"encoding/json"
 	"slices"
-	"strings"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
-// What the codes of an Unsubscribe's own refusals begin with.
-const sidecarMailUnsubscribeCodePrefix = "MAIL_UNSUBSCRIBE_"
-
-// The device has the mail tools and settings, and the blocking of senders.
-const sidecarMailHasTools = true
-
 // The person's own device shows what a login holds
 // (SidecarMailCategorySnapshot.SecretsBlocked).
 const sidecarMailSecretsBlocked = ""
-
-// A device asks a list's own server to stop its mail.
-const sidecarMailUnsubscribes = true
 
 // The most pages of the Team's people read for their names: 4, the server's
 // thousand to a page.
@@ -114,49 +103,6 @@ func (self *sidecarMailOwnerSource) setSendWhenApproved(ctx context.Context, on 
 		return errSidecarViewLeft
 	}
 	return store.setSendWhenApproved(networkId, memberId, on)
-}
-
-// See sidecarMailDeskSource: the person's tap, which the daemon takes confirmed.
-func (self *sidecarMailOwnerSource) unsubscribe(ctx context.Context, id string) (string, error) {
-	ref, err := sidecar.ParseMailMessageRef(id)
-	if err != nil {
-		return "", sidecarMailRefusalOf(err)
-	}
-	mail, err := self.mail(ctx)
-	if err != nil {
-		return "", sidecarMailRefusalOf(err)
-	}
-	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
-	defer cancel()
-	backend, err := mail.readBackend()
-	if err != nil {
-		return "", sidecarMailRefusalOf(err)
-	}
-	unsubscriber, ok := backend.(sidecarMailUnsubscribeBackend)
-	if !ok {
-		return "", sidecarMailRefusalOf(errSidecarMailNotLanded("unsubscribe from a list"))
-	}
-	result, err := unsubscriber.unsubscribe(callCtx, ref)
-	if err != nil {
-		refusal := sidecarMailRefusalOf(err)
-		if code := sidecarMailUnsubscribeCodeOf(err); strings.HasPrefix(code, sidecarMailUnsubscribeCodePrefix) {
-			refusal = &sidecarMailRefusal{code: code}
-		}
-		return "", refusal
-	}
-	if result == nil {
-		return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
-	}
-	switch result.State {
-	case sidecar.MailUnsubscribeStateSent:
-		return SidecarMailUnsubscribeSent, nil
-	case sidecar.MailUnsubscribeStateQueued:
-		return SidecarMailUnsubscribeQueued, nil
-	case sidecar.MailUnsubscribeStateRefused:
-		return SidecarMailUnsubscribeRefused, nil
-	}
-	// a state this app does not know is no claim that it went out
-	return "", &sidecarMailRefusal{code: sidecarMailCodeUnsubscribeUncertain, unknown: true}
 }
 
 // See sidecarMailPeopleSource: with no Team standing the person is alone, as far

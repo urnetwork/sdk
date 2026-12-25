@@ -420,6 +420,30 @@ func TestProgramScheduleRefusesWhatWasNotAsked(t *testing.T) {
 	}
 }
 
+// A schedule that is saved again as it is, as a paused one is to go on, takes
+// nothing away and says nothing of it.
+func TestProgramScheduleSavedAsItIsNarrowsNothing(t *testing.T) {
+	options, ok := testScheduleDraft().options()
+	if !ok {
+		t.Fatal("the form isn't whole")
+	}
+	for _, test := range []struct{ narrows, unchanged, shown bool }{
+		{}, {narrows: true, shown: true}, {narrows: true, unchanged: true},
+	} {
+		review := testScheduleReview(options, "handle")
+		review["narrows"], review["unchanged"] = test.narrows, test.unchanged
+		encoded, err := json.Marshal(review)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held, err := newSidecarProgramScheduleReview(encoded, testProgramId(1), options, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		connect.AssertEqual(t, test.shown, held.shown.Narrows)
+	}
+}
+
 // A disclosure is accepted only in the version the review names, once its text
 // is there to read.
 func TestProgramScheduleNeedsTheTextOfTheVersionNamed(t *testing.T) {

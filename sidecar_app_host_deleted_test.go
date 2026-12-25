@@ -25,7 +25,7 @@ func (self *testAppHost) restart() *testAppHost {
 		SidecarAppHost: newSidecarAppHost(DefaultSidecarAppHostSettings(), platform), t: self.t, platform: platform, shell: &testAppShell{open: true}, device: self.device,
 	}
 	next.setShell(next.shell)
-	self.t.Cleanup(next.Close)
+	self.t.Cleanup(next.end)
 	return next
 }
 

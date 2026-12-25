@@ -17,6 +17,9 @@ package sdk
 //   - What the person changes shows at once, here and on the other screens: a
 //     message that leaves the folder leaves the list. Where the change did not
 //     happen the message comes back as it was.
+//   - Trash says where the device whose mail this is does not empty it as
+//     promised, why, and what the person can do. It asks as Trash opens or is
+//     read again.
 //   - A group's list belongs to one group's repo. It is dropped when the screen
 //     hides, and as the book stops holding that group.
 
@@ -57,6 +60,42 @@ const (
 	SidecarMailLabelOpportunistic = "opportunistic"
 	SidecarMailLabelMember        = "member"
 )
+
+// Why messages in Trash that are past their 30 days are still there
+// (SidecarMailTrash.State). Keep these untyped so gomobile exports them on every
+// app platform.
+const (
+	// all are gone, but for those UnerasedCount counts
+	SidecarMailTrashEmptied = ""
+	// the device's clock is ahead: the person sets it right
+	SidecarMailTrashClock = "clock"
+	// the device has not reached our servers: the person connects it
+	SidecarMailTrashOffline = "offline"
+	// an erasure waits for its turn, and goes on by itself
+	SidecarMailTrashBusy = "busy"
+	// a change waits on the device for the network's storage: the person turns on
+	// the device that holds it
+	SidecarMailTrashQueued = "queued"
+	// a part of the mailbox can't be read there: an update of the app may help
+	SidecarMailTrashUnreadable = "unreadable"
+	// anything else, tried again every few minutes
+	SidecarMailTrashFailed = "failed"
+)
+
+// Where Trash is not emptied as promised. It is about the device whose mail this
+// is: this one, or the receiver it is paired with.
+type SidecarMailTrash struct {
+	// a SidecarMailTrash* value
+	State string `json:"state"`
+	// since when messages past their 30 days stay, 0 where State is ""
+	SinceMillis int64 `json:"since_millis"`
+	// the deleted messages that could not be erased completely, tried again every
+	// day
+	UnerasedCount int `json:"unerased_count"`
+	// the device is another one, and its name, "" where it is not known
+	Elsewhere  bool   `json:"elsewhere"`
+	DeviceName string `json:"device_name"`
+}
 
 // Called when the list changed. Read GetSnapshotSince; the call says nothing
 // more, and comes on a Go thread.
@@ -208,6 +247,8 @@ type SidecarMailListSnapshot struct {
 	// some of the mail here cannot be read on this device
 	Unreadable bool               `json:"unreadable"`
 	Notice     *SidecarMailNotice `json:"notice"`
+	// in the Trash folder alone, nil where it is emptied as promised
+	Trash *SidecarMailTrash `json:"trash"`
 }
 
 type sidecarMailListSettings struct {
@@ -234,6 +275,8 @@ type sidecarMailListState struct {
 	book   *sidecarDeskBook
 	unread *sidecarDeskUnread
 	notice *SidecarMailNotice
+	// of the Trash folder, nil in any other
+	trash *sidecarDeskTrash
 
 	today sidecarMailToday
 }
@@ -252,8 +295,9 @@ type SidecarMailListViewController struct {
 	readRevision int64
 	// the changes seen, by number: the row as it was, nil where this list did not
 	// hold it
-	changes map[int64]*sidecarMailListChange
-	dayAsks sidecarViewAsks
+	changes   map[int64]*sidecarMailListChange
+	dayAsks   sidecarViewAsks
+	trashAsks sidecarViewAsks
 }
 
 // A change as this list took it.
@@ -469,6 +513,7 @@ func (self *SidecarMailListViewController) Refresh() {
 			self.open(self.current().place, self.current().scope)
 		} else {
 			self.list.refresh(true)
+			self.readTrash()
 		}
 	})
 }
@@ -534,6 +579,7 @@ func (self *SidecarMailListViewController) start() {
 	case state.read.failed:
 		self.list.refresh(false)
 	}
+	self.readTrash()
 	self.followDesk()
 }
 
@@ -542,12 +588,15 @@ func (self *SidecarMailListViewController) open(place string, scope sidecarMailS
 	if self.list != nil {
 		self.list.asks.drop()
 	}
+	// asked again as the list is read; until then Trash's answer isn't this one's
+	self.trashAsks.drop()
 	self.change(func(state *sidecarMailListState) {
 		state.place = place
 		state.scope = scope
 		state.read = sidecarRead{}
 		state.rows = sidecarWindow[SidecarMailRow]{}
 		state.note = sidecarMailPagesNote{}
+		state.trash = nil
 	})
 	self.pages = newSidecarMailPages(self.source, self.settings.Pages, scope, func() []*SidecarMailRow {
 		return self.current().rows.rows
@@ -582,6 +631,23 @@ func (self *SidecarMailListViewController) open(place string, scope sidecarMailS
 	self.readIfChanged()
 }
 
+// Asks whether Trash is emptied, where it shows. An answer that does not come
+// leaves what it said last.
+func (self *SidecarMailListViewController) readTrash() {
+	if self.current().scope.folder != SidecarMailFolderTrash {
+		self.trashAsks.drop()
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.trashAsks, self.source.readStatus, func(status *sidecarDeskStatus, err error) {
+		if err != nil || status == nil {
+			return
+		}
+		self.change(func(state *sidecarMailListState) {
+			state.trash = status.trash
+		})
+	})
+}
+
 // Reads the list where the mail changed since it was read. The desk's revision
 // is 0 until it is heard, and rises as it is heard again.
 func (self *SidecarMailListViewController) readIfChanged() {
@@ -591,6 +657,7 @@ func (self *SidecarMailListViewController) readIfChanged() {
 	}
 	self.readRevision = revision
 	self.list.open()
+	self.readTrash()
 }
 
 // Takes what the desk says now.
@@ -871,6 +938,12 @@ func (self *sidecarMailListState) snapshot() *SidecarMailListSnapshot {
 	}
 	for _, chip := range self.chips() {
 		snapshot.Chips.Add(chip)
+	}
+	if self.trash != nil {
+		snapshot.Trash = &SidecarMailTrash{State: self.trash.left, SinceMillis: self.trash.sinceMillis, UnerasedCount: self.trash.unerasedCount}
+		if self.book != nil && self.book.place != nil && self.book.place.mode == sidecarDeskPlacePaired {
+			snapshot.Trash.Elsewhere, snapshot.Trash.DeviceName = true, sidecarMailLine(self.book.place.receiver)
+		}
 	}
 	if self.book != nil {
 		snapshot.Receiver = self.book.place.receiverOf(snapshot.Read)

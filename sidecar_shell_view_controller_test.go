@@ -486,6 +486,9 @@ type testShellOwner struct {
 	reads       int
 	// the unread read waits for this, when it is set
 	hold chan struct{}
+
+	updateAnswer bool
+	updateErr    error
 }
 
 func (self *testShellOwner) listen(changed sidecarShellChanged) []Sub {
@@ -526,6 +529,10 @@ func (self *testShellOwner) sync(ctx context.Context) (SidecarShellSync, bool) {
 
 func (self *testShellOwner) warning() string {
 	return self.warningId
+}
+
+func (self *testShellOwner) updateRequired(ctx context.Context) (bool, error) {
+	return self.updateAnswer, self.updateErr
 }
 
 func testShellCount(count int64) sidecarShellCount {
@@ -626,6 +633,46 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		connect.AssertEqual(t, testShellBadge(snapshot, "support"), int64(0))
 		connect.AssertEqual(t, snapshot.Bar.KindId, "none")
 		connect.AssertEqual(t, snapshot.WarningId, SidecarShellWarningNone)
+	})
+}
+
+// The line that asks for a newer version comes with the Sidecar's word, stays while the word can't be read, and goes
+// with it.
+func TestSidecarShellSaysThatTheNetworkNeedsANewerVersion(t *testing.T) {
+	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
+		owner := &testShellOwner{updateAnswer: true}
+		vc.Start()
+		vc.attach(owner)
+		synctest.Wait()
+		if vc.GetSnapshot().UpdateRequired {
+			t.Error("a shell that isn't open asks for an update")
+		}
+		source.answer(t, true, nil)
+		if !vc.GetSnapshot().UpdateRequired {
+			t.Error("the shell doesn't ask for an update")
+		}
+		owner.updateAnswer, owner.updateErr = false, errors.New("no answer")
+		owner.changed.update()
+		synctest.Wait()
+		if !vc.GetSnapshot().UpdateRequired {
+			t.Error("a read that failed took the line away")
+		}
+		owner.updateErr = nil
+		owner.changed.update()
+		synctest.Wait()
+		if vc.GetSnapshot().UpdateRequired {
+			t.Error("the line stays after the update")
+		}
+		owner.updateAnswer = true
+		owner.changed.update()
+		synctest.Wait()
+		tells := owner.changed
+		vc.attach(nil)
+		tells.update()
+		synctest.Wait()
+		if vc.GetSnapshot().UpdateRequired {
+			t.Error("the line stays with no Sidecar")
+		}
 	})
 }
 

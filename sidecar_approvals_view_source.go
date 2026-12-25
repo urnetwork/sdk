@@ -125,7 +125,7 @@ const sidecarApprovalPresenceChannel = "presence"
 
 func (self *sidecarApprovalCard) asksOwnKey() bool {
 	item, ok := self.proof.(*SidecarApprovalItem)
-	return ok && item.Channel == sidecarApprovalPresenceChannel && self.row.CanDecide
+	return ok && item.Channel == sidecarApprovalPresenceChannel && !item.AsksUnlock && self.row.CanDecide
 }
 
 // Offers nothing of an item that this device can't sign for, for want of a presence key: statusId says why.
@@ -164,9 +164,13 @@ func (self *sidecarApprovalsCoreSource) decide(ctx context.Context, card *sideca
 	for _, index := range eventIndexes {
 		selected = append(selected, uint32(index))
 	}
-	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
+	item, timeout := card.proof.(*SidecarApprovalItem), approvals.settings.CallTimeout
+	if item.AsksUnlock && decision == SidecarDecisionApprove {
+		timeout = approvals.approveTimeout()
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return sidecarApprovalAnswerOf(approvals.decideShown(ctx, card.proof.(*SidecarApprovalItem), decision, selected)), nil
+	return sidecarApprovalAnswerOf(approvals.decideShown(ctx, item, decision, selected)), nil
 }
 
 func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
@@ -186,6 +190,10 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 			outcomeId = SidecarApprovalsOutcomeNotHere
 		case SidecarCodeUnavailable:
 			outcomeId = SidecarApprovalsOutcomeUnknown
+		default:
+			if SidecarUnlockKindOf(result.Code) != SidecarUnlockKindNone {
+				return sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeUnlock, unlockId: result.Code}
+			}
 		}
 	}
 	answer := sidecarApprovalAnswer{outcomeId: outcomeId}
@@ -284,6 +292,10 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		CanApprove:    offers(SidecarDecisionApprove),
 		CanDeny:       offers(SidecarDecisionDeny),
 		CanRevoke:     offers(SidecarDecisionRevoke),
+
+		AsksUnlock: item.AsksUnlock,
+		UnlockCode: item.Code,
+		AsksKey:    item.AsksKey,
 	}
 	if (item.Kind == SidecarApprovalKindAdmission || item.Kind == SidecarApprovalKindAdmissionAlarm) && detail.SafetyNumber == "" {
 		// a device is let in only by a number the person compared
@@ -306,6 +318,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		}
 	}
 	detail.addPage(item.Page, names, item.Refused != "")
+	detail.addUnlockRefusal(item)
 	if item.Cleanup != nil {
 		detail.AsksPresence = item.Cleanup.Presence
 		for _, worker := range item.Cleanup.Workers.getAll() {

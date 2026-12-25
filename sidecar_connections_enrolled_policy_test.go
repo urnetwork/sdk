@@ -12,7 +12,6 @@ package sdk
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -20,14 +19,13 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/crypto/ssh"
-
+	"github.com/urnetwork/connect/releasesig"
 	"github.com/urnetwork/sidecar"
 )
 
-// A release of the test's own and the compute policy its certified key signed.
+// A release of the test's own and the compute policy its keys signed.
 type testSidecarConnectionsRelease struct {
-	releaseKeys []ssh.PublicKey
+	releaseKeys releasesig.Keys
 	document    []byte
 	signature   []byte
 	version     uint64
@@ -65,45 +63,32 @@ func testSidecarConnectionsGoogle() map[string]any {
 	}
 }
 
-// A fresh release key, a compute-policy key it certified for an hour either side of now, and a policy listing Google
-// with connect:google's text in English and French, built as the pipeline builds one and signed by that key.
-func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelease {
+// Fresh release keys of both kinds, which no shipped build pins.
+func newTestComputePolicyKeys(t *testing.T) *sidecar.ComputePolicySigningKeys {
 	t.Helper()
-	key := func() ssh.Signer {
-		_, private, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		signer, err := ssh.NewSignerFromKey(private)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return signer
-	}
-	release, policyKey := key(), key()
-	now := time.Now()
-	certificate := &ssh.Certificate{
-		Key:             policyKey.PublicKey(),
-		Serial:          1,
-		CertType:        ssh.UserCert,
-		KeyId:           "sdk connections test " + sidecar.ComputePolicyNamespace,
-		ValidPrincipals: []string{sidecar.ComputePolicyNamespace},
-		ValidAfter:      uint64(now.Add(-time.Hour).Unix()),
-		ValidBefore:     uint64(now.Add(time.Hour).Unix()),
-		Permissions:     ssh.Permissions{CriticalOptions: map[string]string{}, Extensions: map[string]string{}},
-	}
-	if err := certificate.SignCert(rand.Reader, release); err != nil {
+	var seed [32]byte
+	if _, err := rand.Read(seed[:]); err != nil {
 		t.Fatal(err)
 	}
-	signer, err := ssh.NewCertSigner(certificate, policyKey)
+	keys, err := sidecar.NewComputePolicySigningKeys(seed)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return keys
+}
+
+// Fresh release keys, and a policy listing Google with connect:google's text in English and French, built as the
+// pipeline builds one and signed by those keys.
+func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelease {
+	t.Helper()
+	release := newTestComputePolicyKeys(t)
+	releaseKeys := release.Public()
+	now := time.Now()
 	services, err := json.Marshal([]map[string]any{testSidecarConnectionsGoogle()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := sidecar.NewComputePolicyBuilder(&sidecar.ComputePolicyBuilderArgs{ReleaseKeys: []ssh.PublicKey{release.PublicKey()}})
+	builder := sidecar.NewComputePolicyBuilder(&sidecar.ComputePolicyBuilderArgs{ReleaseKeys: &releaseKeys})
 	build, err := builder.Build(&sidecar.ComputePolicyBuildArgs{SignedAt: now, Changes: &sidecar.ComputePolicyChangeSet{
 		Services: services,
 		Disclosures: []*sidecar.ComputePolicyDisclosureChange{{Change: sidecar.ComputePolicyDisclosureFact, Disclosure: &sidecar.ComputePolicyDisclosure{
@@ -121,11 +106,11 @@ func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelea
 	if err != nil {
 		t.Fatalf("the test policy does not build: %v", err)
 	}
-	signature, err := sidecar.ComputeSshsigSign(rand.Reader, signer, sidecar.ComputePolicyNamespace, build.Document)
+	signatures, err := release.Sign(rand.Reader, sidecar.ComputePolicyNamespace, now, build.Document)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &testSidecarConnectionsRelease{releaseKeys: []ssh.PublicKey{release.PublicKey()}, document: build.Document, signature: signature,
+	return &testSidecarConnectionsRelease{releaseKeys: releaseKeys, document: build.Document, signature: signatures[0],
 		version: build.Policy.Version}
 }
 

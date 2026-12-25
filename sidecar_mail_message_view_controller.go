@@ -467,11 +467,23 @@ func (self *SidecarMailMessageViewController) Change(change string) {
 // Asks the list that sent the message to stop: the person's tap, and with it
 // their confirmation.
 func (self *SidecarMailMessageViewController) Unsubscribe() {
+	self.do(self.unsubscribe)
+}
+
+// Unsubscribe for a page that may be behind: nothing where another message shows
+// than the one with id.
+func (self *SidecarMailMessageViewController) UnsubscribeFrom(id string) {
 	self.do(func() {
-		if state := self.current(); state.unsubscribeOf().CanSend {
-			self.desk.unsubscribe(state.id)
+		if self.current().id == id {
+			self.unsubscribe()
 		}
 	})
+}
+
+func (self *SidecarMailMessageViewController) unsubscribe() {
+	if state := self.current(); state.unsubscribeOf().CanSend {
+		self.desk.unsubscribe(state.id)
+	}
 }
 
 // Undo, on the notice with number.

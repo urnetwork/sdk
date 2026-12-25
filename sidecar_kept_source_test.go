@@ -151,6 +151,30 @@ func TestSidecarKeptOverTheDaemon(t *testing.T) {
 	}
 }
 
+// The count is the daemon's, and what it can't tell is an error and never none.
+func TestSidecarKeptCountOverTheDaemon(t *testing.T) {
+	count, refused := 3, error(nil)
+	source := testKeptOverADaemon(t, func(method string, confirmed bool, params json.RawMessage) (any, *sidecar.DaemonRpcError) {
+		if method != sidecar.DaemonMethodKeptCount || confirmed {
+			t.Errorf("%s, confirmed %t", method, confirmed)
+		}
+		if refused != nil {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: refused.Error()}
+		}
+		return &sidecar.DaemonKeptReply{Count: count}, nil
+	})
+	for _, want := range []int{3, 0} {
+		count = want
+		if told, err := source.count(t.Context()); err != nil || told != want {
+			t.Errorf("%d: %d, %v", want, told, err)
+		}
+	}
+	refused = sidecar.ErrHarnessKeptUnread
+	if told, err := source.count(t.Context()); err == nil || told != 0 || (sidecarLeftOpenKept{failed: true}).after(told, err).id != SidecarLeftOpenKeptUnread {
+		t.Errorf("unread: %d, %v", told, err)
+	}
+}
+
 // A daemon that is older than the methods shows why and changes nothing, and
 // neither does a Sidecar with no backend yet.
 func TestSidecarKeptOverAnOlderDaemon(t *testing.T) {
@@ -161,7 +185,13 @@ func TestSidecarKeptOverAnOlderDaemon(t *testing.T) {
 	if _, err := source.folders(t.Context()); !errors.As(err, &readError) || *readError != (sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotBuilt}) {
 		t.Errorf("%v", err)
 	}
+	if count, err := source.count(t.Context()); err == nil || (sidecarLeftOpenKept{failed: true}).after(count, err).id != SidecarLeftOpenKeptUnread {
+		t.Errorf("a count of an older daemon: %d, %v", count, err)
+	}
 	unset := &sidecarKeptHarnessSource{owner: &Sidecar{}}
+	if count, err := unset.count(context.Background()); (sidecarLeftOpenKept{}).after(count, err) != (sidecarLeftOpenKept{}) {
+		t.Errorf("a count with no backend: %d, %v", count, err)
+	}
 	if _, err := unset.folders(context.Background()); !errors.Is(err, errSidecarViewUnavailable) {
 		t.Errorf("no backend: %v", err)
 	}

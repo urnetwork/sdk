@@ -424,6 +424,13 @@ type sidecarTeamOverviewSource interface {
 	charges(ctx context.Context, memberId string) (*sidecarTeamChargesNow, error)
 	// Has it pay or not, once, and the value that is so after.
 	setCharges(ctx context.Context, memberId string, allowed bool) (bool, error)
+	// Whether the Team's rules let its members use provider keys of their own
+	// (sidecar_team_own_keys.go).
+	ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow, error)
+	// Has them let it or not, once.
+	setOwnKeys(ctx context.Context, allowed bool) error
+	// Tells that the rules changed, until the answer closes.
+	listenOwnKeys(changed func()) Sub
 	// Deletes target. The server checks the role, the name and the membership
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error

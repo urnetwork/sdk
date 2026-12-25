@@ -92,7 +92,7 @@ type sidecarModelsPull struct {
 
 // A listener for one pull: its status as JSON, the daemon's models.pull reply's shape (the root's InferPullStatus):
 // {"name", "state": running, done or failed, "progress": the file in hand by chunks done and bytes (CO-49), "error":
-// its "code" (download_corrupt naming its "chunk", download_unavailable, download_no_space, model_refused, canceled or
+// its "code" (download_corrupt naming its "chunk", download_unavailable, download_absent, download_no_space, model_refused, canceled or
 // pull_failed) and "message"}. Told in order, at each chunk, file or phase, and once at its end.
 type SidecarModelsPullListener interface {
 	OnPull(statusJson string)

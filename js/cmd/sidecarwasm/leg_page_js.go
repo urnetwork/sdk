@@ -26,6 +26,10 @@ import (
 	"net/http"
 	"net/url"
 
+	// The web's certificate authorities, which a page's own TLS through the egress checks a site against: a browser gives
+	// its page none. A mail sender's fetch of another domain's MTA-STS policy is one (the core's smtp_mtasts_egress.go).
+	_ "golang.org/x/crypto/x509roots/fallback"
+
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"

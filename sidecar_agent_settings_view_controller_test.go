@@ -534,6 +534,13 @@ func TestSidecarAgentDigestAndApprovalsOfTheCoresAnswer(t *testing.T) {
 	approvals, err := sidecarAgentApprovalsOf("[" + policy + "]")
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, approvals, newTestAgentSettingsSource().approvalRows)
+	// one that names its approval is that approval alone
+	approvals, err = sidecarAgentApprovalsOf("[" + strings.Replace(policy, `"standing":true`, `"standing":true,"approval_id":"a1","allowed_ms":7`, 1) + "]")
+	connect.AssertEqual(t, err, nil)
+	named := newTestAgentSettingsSource().approvalRows[0]
+	named.approvalId, named.allowedMs = "a1", 7
+	connect.AssertEqual(t, approvals, []sidecarAgentApproval{named})
+	connect.AssertEqual(t, named.key() == newTestAgentSettingsSource().approvalRows[0].key(), false)
 	for _, bad := range []string{
 		policy + "," + policy, strings.Replace(policy, `"merge"`, `"squash"`, 1), strings.Replace(policy, `"pkg"`, `" "`, 1),
 		strings.Replace(policy, `"main"`, `"ma\nin"`, 1), strings.Replace(policy, `"standing":true`, `"standing":true,"other":1`, 1),

@@ -19,6 +19,11 @@ func (self *Sidecar) OpenCloudMachinesViewController(api *Api) *SidecarCloudMach
 	return newSidecarCloudMachinesViewController(self.ctx, nil, sidecarCloudNoSource{}, defaultSidecarViewSettings())
 }
 
+// Opens the line that an unfinished enclave is left in the person's own cloud.
+func (self *Sidecar) OpenCloudUnfinishedViewController(api *Api) *SidecarCloudUnfinishedViewController {
+	return newSidecarCloudUnfinishedViewController(self.ctx, nil, sidecarCloudNoSource{}, defaultSidecarViewSettings())
+}
+
 type sidecarCloudNoSource struct{}
 
 func (self sidecarCloudNoSource) reading(ctx context.Context) (*sidecarCloudSetupReading, error) {
@@ -90,4 +95,12 @@ func (self sidecarCloudNoSource) resize(ctx context.Context, key string, sizeId 
 
 func (self sidecarCloudNoSource) delete(ctx context.Context, key string, withStore bool) error {
 	return errSidecarViewUnavailable
+}
+
+func (self sidecarCloudNoSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
+	return errSidecarViewUnavailable
+}
+
+func (self sidecarCloudNoSource) unfinished(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	return nil, errSidecarViewUnavailable
 }

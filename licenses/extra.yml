@@ -346,6 +346,1607 @@ entries:
     copyright: Copyright 2020 The JetBrains Mono Project Authors
     text_file: texts/OFL-1.1.txt
 
+  # The Go compiler and linker, which the apps carry so that Go apps can be built
+  # on the device (goapp/pack.mjs, and ur.io's scripts/stage-go-toolchain.mjs).
+  # Go's own license is the "Go standard library" entry's; parts of both programs
+  # come from Inferno, whose notice has to go along with every copy.
+  - name: Inferno utilities, in the Go compiler and linker
+    kind: software
+    origin: vendored
+    apps: [android, apple, windows, linux, web]
+    url: https://go.dev/src/cmd/internal/obj/
+    spdx: MIT
+    copyright: Copyright © 1994-1999 Lucent Technologies Inc. All rights reserved.
+    notice: |-
+      Portions Copyright © 1995-1997 C H Forsyth (forsyth@terzarima.net)
+      Portions Copyright © 1997-1999 Vita Nuova Limited
+      Portions Copyright © 2000-2008 Vita Nuova Holdings Limited (www.vitanuova.com)
+      Portions Copyright © 2004,2006 Bruce Ellis
+      Portions Copyright © 2005-2007 C H Forsyth (forsyth@terzarima.net)
+      Revisions Copyright © 2000-2007 Vita Nuova Holdings Limited (www.vitanuova.com). All rights reserved.
+      Revisions Copyright © 2000-2008 Lucent Technologies Inc. and others
+      Portions Copyright © 2009, 2016 The Go Authors. All rights reserved.
+    text_file: texts/MIT.txt
+
+  # The engine for AI models on the device, which the Android and Apple apps carry as its publisher builds it
+  # (android/app/app/local-engine.gradle, apple/app/URnetworkLocalEngine; sidecar DESIGN-COMPUTE.md section 6.5).
+  - name: LiteRT-LM
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/Apache-2.0.txt
+
+  # The code inside that library. The texts are the publisher's, from the licenses folder of the release's
+  # litert_lm_c_api-1.2.0.zip, one entry for each file there, without the HTML. The folder serves all six platforms and
+  # doesn't say which library holds what, so both apps name all of it but two:
+  #   - grtelinux_header_extensions (GPL-2.0), headers of the publisher's own Linux toolchain. Neither the notices of its
+  #     Android package of the same version nor those of its iPhone framework have it.
+  #   - dxc, Microsoft's compiler for DirectX, with a GPL-2.0 build script. It is in neither of those two lists either.
+  # A new version of the engine needs this part written again from its own archive.
+  - name: "Abseil (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/Abseil.txt
+  - name: "ahash (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/ahash.txt
+  - name: "aho-corasick (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND Unlicense
+    text_file: texts/litert-lm/aho-corasick.txt
+  - name: "allocator-api2 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "android_system_properties (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/android_system_properties.txt
+  - name: "antlr4rust (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/antlr4rust.txt
+  - name: "anyhow (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "apple_support (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "arbitrary (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/arbitrary.txt
+  - name: "base64 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/base64.txt
+  - name: "bit-set (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/bit-set.txt
+  - name: "bit-vec (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/bit-set.txt
+  - name: "blobby (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/blobby.txt
+  - name: "block-buffer (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/blobby.txt
+  - name: "block-padding (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/blobby.txt
+  - name: "BoringSSL (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-3-Clause
+    text_file: texts/litert-lm/BoringSSL.txt
+  - name: "Brotli (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/Brotli.txt
+  - name: "bytemuck (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Zlib
+    text_file: texts/litert-lm/bytemuck.txt
+  - name: "bytemuck_derive (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Zlib
+    text_file: texts/litert-lm/bytemuck.txt
+  - name: "byteorder (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND Unlicense
+    text_file: texts/litert-lm/aho-corasick.txt
+  - name: "c-ares (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND BSD-3-Clause AND ISC
+    text_file: texts/litert-lm/c-ares.txt
+  - name: "castaway (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/castaway.txt
+  - name: "cfg-if (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/cfg-if.txt
+  - name: "chacha20 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/chacha20.txt
+  - name: "chrono (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/chrono.txt
+  - name: "cipher (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/cipher.txt
+  - name: "cmov (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/cmov.txt
+  - name: "compact_str (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/compact_str.txt
+  - name: "const-oid (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/const-oid.txt
+  - name: "core-foundation-sys (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/core-foundation-sys.txt
+  - name: "cpu_feature (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-2-Clause
+    text_file: texts/litert-lm/cpu_feature.txt
+  - name: "cpufeatures (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/cpufeatures.txt
+  - name: "cpuinfo (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-2-Clause
+    text_file: texts/litert-lm/cpuinfo.txt
+  - name: "crossbeam-deque (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/crossbeam-deque.txt
+  - name: "crossbeam-epoch (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/crossbeam-deque.txt
+  - name: "crossbeam-utils (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/crossbeam-deque.txt
+  - name: "crubit (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Unicode-DFS-2016
+    text_file: texts/litert-lm/crubit.txt
+  - name: "CrunchyCrypt (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "crypto-common (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/crypto-common.txt
+  - name: "ctutils (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/ctutils.txt
+  - name: "cxx (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "cxxbridge-macro (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "daachorse (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "Darts-clone (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-2-Clause
+    text_file: texts/litert-lm/Darts-clone.txt
+  - name: "dary_heap (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "dawn (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-3-Clause
+    text_file: texts/litert-lm/dawn.txt
+  - name: "derive_arbitrary (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/arbitrary.txt
+  - name: "derive_builder (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/derive_builder.txt
+  - name: "derive_builder_macro (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/derive_builder.txt
+  - name: "derivre (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/derivre.txt
+  - name: "digest (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/digest.txt
+  - name: "DirectX-Headers (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/DirectX-Headers.txt
+  - name: "Eigen3 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSD-3-Clause AND MPL-2.0
+    text_file: texts/litert-lm/Eigen3.txt
+  - name: "either (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/either.txt
+  - name: "equivalent (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/equivalent.txt
+  - name: "esaxx-rs (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/esaxx-rs.txt
+  - name: "fancy-regex (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/fancy-regex.txt
+  - name: "FlatBuffers (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "foldhash (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Zlib
+    text_file: texts/litert-lm/foldhash.txt
+  - name: "FP16 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/FP16.txt
+  - name: "FXdiv (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/FXdiv.txt
+  - name: "gemmlowp (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "generic-array (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/generic-array.txt
+  - name: "getrandom (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/getrandom.txt
+  - name: "gloop (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "golangprotobufv2 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/golangprotobufv2.txt
+  - name: "hashbrown (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/hashbrown.txt
+  - name: "highway (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-3-Clause
+    text_file: texts/litert-lm/highway.txt
+  - name: "HighwayHash (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "html-escape (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/html-escape.txt
+  - name: "hybrid-array (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/cmov.txt
+  - name: "iana-time-zone (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/iana-time-zone.txt
+  - name: "ICU4C (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause AND Unicode-3.0
+    text_file: texts/litert-lm/ICU4C.txt
+  - name: "indexmap (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/indexmap.txt
+  - name: "inout (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/inout.txt
+  - name: "itertools (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/either.txt
+  - name: "itoa (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "json (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/json.txt
+  - name: "KhronosOpenGLheaders (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/KhronosOpenGLheaders.txt
+  - name: "KissFFT (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause AND Unlicense
+    text_file: texts/litert-lm/KissFFT.txt
+  - name: "KleidiAI (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-3-Clause
+    text_file: texts/litert-lm/KleidiAI.txt
+  - name: "lazy_static (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/lazy_static.txt
+  - name: "legacy_libcxx_sort (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/legacy_libcxx_sort.txt
+  - name: "libc (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/libc.txt
+  - name: "libcap (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/libcap.txt
+  - name: "libm (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSD-2-Clause AND ISC
+    text_file: texts/litert-lm/libm.txt
+  - name: "libunwind (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND BSD-2-Clause
+    text_file: texts/litert-lm/libunwind.txt
+  - name: "liburing (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/liburing.txt
+  - name: "libz-rs-sys (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Zlib
+    text_file: texts/litert-lm/libz-rs-sys.txt
+  - name: "llguidance (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/derivre.txt
+  - name: "lock_api (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/lock_api.txt
+  - name: "log (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/log.txt
+  - name: "lz4 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-2-Clause
+    text_file: texts/litert-lm/lz4.txt
+  - name: "macro_rules_attribute (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Zlib
+    text_file: texts/litert-lm/macro_rules_attribute.txt
+  - name: "macro_rules_attribute-proc_macro (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Zlib
+    text_file: texts/litert-lm/macro_rules_attribute.txt
+  - name: "md-5 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/md-5.txt
+  - name: "MediaPipe (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND ISC
+    text_file: texts/litert-lm/MediaPipe.txt
+  - name: "minijinja (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "minimal-lexical (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSD-3-Clause
+    text_file: texts/litert-lm/minimal-lexical.txt
+  - name: "minizip (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Zlib
+    text_file: texts/litert-lm/minizip.txt
+  - name: "ml_drift (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "monostate (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "monostate-impl (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "murmur3 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/murmur3.txt
+  - name: "neon2sse (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/neon2sse.txt
+  - name: "nom (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/nom.txt
+  - name: "num-traits (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/log.txt
+  - name: "odml (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSD-3-Clause
+    text_file: texts/litert-lm/odml.txt
+  - name: "once_cell (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/lazy_static.txt
+  - name: "OouraFFT (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: LicenseRef-OouraFFT
+    text_file: texts/litert-lm/OouraFFT.txt
+  - name: "opencl_headers (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "parking_lot (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/lock_api.txt
+  - name: "parking_lot_core (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/lock_api.txt
+  - name: "paste (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "pastey (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "perf_data_converter (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/perf_data_converter.txt
+  - name: "perfetto (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-3-Clause
+    text_file: texts/litert-lm/perfetto.txt
+  - name: "ppv-lite86 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/ppv-lite86.txt
+  - name: "program_image_remapper (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "ProtocolBuffers (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/ProtocolBuffers.txt
+  - name: "ProtocolBuffersforJava (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/ProtocolBuffersforJava.txt
+  - name: "pthreadpool (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-2-Clause
+    text_file: texts/litert-lm/pthreadpool.txt
+  - name: "rand (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/rand.txt
+  - name: "rand_chacha (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/rand.txt
+  - name: "rand_core (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/rand_core.txt
+  - name: "rayon (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/rayon.txt
+  - name: "rayon-cond (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/rayon-cond.txt
+  - name: "rayon-core (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/rayon.txt
+  - name: "RE2 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/RE2.txt
+  - name: "regex (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/regex.txt
+  - name: "regex-automata (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/log.txt
+  - name: "regex-syntax (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Unicode-DFS-2016
+    text_file: texts/litert-lm/regex-syntax.txt
+  - name: "Riegeli (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "rules_cc (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "rules_rust (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "rules_swift (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "RustlibzbindingsGooglepatch (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Zlib
+    text_file: texts/litert-lm/RustlibzbindingsGooglepatch.txt
+  - name: "rustversion (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "ruy (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "ryu (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSL-1.0
+    text_file: texts/litert-lm/ryu.txt
+  - name: "SafeInt (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/SafeInt.txt
+  - name: "scopeguard (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/scopeguard.txt
+  - name: "self_cell (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "serde (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "serde_core (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "serde_derive (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "serde_json (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "sha1 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/sha1.txt
+  - name: "sha3 (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/sha3.txt
+  - name: "slinky (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/slinky.txt
+  - name: "smallvec (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/smallvec.txt
+  - name: "spirv_headers (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/spirv_headers.txt
+  - name: "spirv_tools (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-3-Clause
+    text_file: texts/litert-lm/spirv_tools.txt
+  - name: "splitfile (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "spm_precompiled (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "src (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSD-3-Clause
+    text_file: texts/litert-lm/src.txt
+  - name: "static_assertions (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "stb (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND Unlicense
+    text_file: texts/litert-lm/stb.txt
+  - name: "strum (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/strum.txt
+  - name: "strum_macros (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/strum.txt
+  - name: "subtle (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/subtle.txt
+  - name: "TCMalloc (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/Abseil.txt
+  - name: "TensorFlow (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND BSD-2-Clause
+    text_file: texts/litert-lm/TensorFlow.txt
+  - name: "thiserror (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "thiserror-impl (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/allocator-api2.txt
+  - name: "Tink (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "tinyvec (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Zlib
+    text_file: texts/litert-lm/tinyvec.txt
+  - name: "tokenizers (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/tokenizers.txt
+  - name: "tokenizers_cpp (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0
+    text_file: texts/litert-lm/apple_support.txt
+  - name: "toktrie (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/derivre.txt
+  - name: "typed-arena (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/typed-arena.txt
+  - name: "typenum (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/typenum.txt
+  - name: "tzdatabase (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/tzdatabase.txt
+  - name: "unicode-normalization (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND Unicode-3.0
+    text_file: texts/litert-lm/unicode-normalization.txt
+  - name: "unicode-segmentation (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/unicode-segmentation.txt
+  - name: "unicode_categories (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/unicode_categories.txt
+  - name: "UTF (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: ISC
+    text_file: texts/litert-lm/UTF.txt
+  - name: "utf8_range (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/utf8_range.txt
+  - name: "uuid (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/uuid.txt
+  - name: "vulkan_headers (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/vulkan_headers.txt
+  - name: "vulkan_utility_libraries (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/vulkan_utility_libraries.txt
+  - name: "windows-link (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/windows-link.txt
+  - name: "X.Org (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND BSD-2-Clause AND ISC
+    text_file: texts/litert-lm/X.Org.txt
+  - name: "XCBlibrary (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND ISC
+    text_file: texts/litert-lm/XCBlibrary.txt
+  - name: "XNNPACK (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-3-Clause
+    text_file: texts/litert-lm/XNNPACK.txt
+  - name: "xxhash (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: BSD-2-Clause
+    text_file: texts/litert-lm/xxhash.txt
+  - name: "zerocopy (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSD-2-Clause
+    text_file: texts/litert-lm/zerocopy.txt
+  - name: "zerocopy-derive (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT AND BSD-2-Clause
+    text_file: texts/litert-lm/zerocopy.txt
+  - name: "zeroize (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/zeroize.txt
+  - name: "zeroize_derive (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Apache-2.0 AND MIT
+    text_file: texts/litert-lm/chacha20.txt
+  - name: "Zippy (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND BSD-3-Clause
+    text_file: texts/litert-lm/Zippy.txt
+  - name: "zlib (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Zlib
+    text_file: texts/litert-lm/RustlibzbindingsGooglepatch.txt
+  - name: "zlib-rs (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: Zlib
+    text_file: texts/litert-lm/libz-rs-sys.txt
+  - name: "zmij (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT
+    text_file: texts/litert-lm/zmij.txt
+  - name: "Zstandard (in LiteRT-LM)"
+    version: v0.21.0
+    kind: software
+    origin: vendored
+    apps: [android, apple]
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    spdx: MIT AND BSD-3-Clause
+    text_file: texts/litert-lm/Zstandard.txt
+
 # Go modules the collector does not list (each needs an entry above that
 # credits it instead)
 skip_go_modules: []

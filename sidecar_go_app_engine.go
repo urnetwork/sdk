@@ -64,10 +64,13 @@ const (
 	goAppEngineClosed      = "closed"
 	goAppEngineLost        = "lost"
 	goAppEngineUnsupported = "unsupported"
+	// closed here, with a program that was stopped
+	goAppEngineStopped = "stopped"
 )
 
 var (
 	errGoAppEngineLost        = errors.New("the web engine ended")
+	errGoAppEngineStopped     = fmt.Errorf("%w with the program that was stopped", errGoAppEngineLost)
 	errGoAppEngineUnsupported = errors.New("this device's web engine is too old for Go apps")
 	errGoAppToolsGone         = errors.New("the Go tools aren't in this browser. Build again to download them")
 )
@@ -309,10 +312,14 @@ func (self *goAppWebEngine) close() {
 func (self *goAppWebEngine) endError() error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.endReason == goAppEngineUnsupported {
+	switch self.endReason {
+	case goAppEngineStopped:
+		return errGoAppEngineStopped
+	case goAppEngineUnsupported:
 		return errGoAppEngineUnsupported
+	default:
+		return errGoAppEngineLost
 	}
-	return errGoAppEngineLost
 }
 
 func (self *goAppWebEngine) send(head *goAppMessageHead, content []byte) error {
@@ -325,7 +332,7 @@ func (self *goAppWebEngine) send(head *goAppMessageHead, content []byte) error {
 }
 
 // Sends a run's first message and reads the page's until the run has ended, handing each other one to handle. When ctx ends
-// first, the program is stopped, and its error is the cause. Holds runLock.
+// first, the program is stopped and the engine closed, and its error is the cause. Holds runLock.
 func (self *goAppWebEngine) run(ctx context.Context, head *goAppMessageHead, content []byte, handle func(message goAppEngineMessage)) (goAppEngineMessage, error) {
 	self.runId += 1
 	runId := self.runId
@@ -348,6 +355,9 @@ func (self *goAppWebEngine) run(ctx context.Context, head *goAppMessageHead, con
 				// of an earlier run
 			case message.head.Type == "ended":
 				if done == nil {
+					// WebKit answers a stop and lets the program run on, with its memory, until its page is gone
+					self.end(goAppEngineStopped)
+					self.close()
 					return goAppEngineMessage{}, context.Cause(ctx)
 				}
 				return message, nil
@@ -363,6 +373,7 @@ func (self *goAppWebEngine) run(ctx context.Context, head *goAppMessageHead, con
 			defer timer.Stop()
 			stopTimeout = timer.C
 		case <-stopTimeout:
+			self.end(goAppEngineStopped)
 			self.close()
 			return goAppEngineMessage{}, context.Cause(ctx)
 		case <-self.ended:

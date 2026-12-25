@@ -9,6 +9,7 @@ package sdk
 // the policy it was made on stands.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,7 +18,9 @@ import (
 )
 
 // Where adding the rule is (SidecarBridgeRule.StepId), beside
-// SidecarBridgeStepWorking and SidecarBridgeStepFailed. Empty before anything.
+// SidecarBridgeStepWorking and SidecarBridgeStepFailed. On ur.io's page also
+// SidecarSaveNoKey and SidecarSaveNotConfirmed, after which nothing was added.
+// Empty before anything.
 const (
 	SidecarBridgeRuleAdded = "added"
 	// the policy moved, or the plan lapsed: nothing was added, and this is the
@@ -192,6 +195,7 @@ func (self *SidecarBridgeViewController) AddRule(id string) {
 			step := SidecarBridgeStepFailed
 			switch {
 			case err != nil:
+				step = cmp.Or(sidecarSaveKeyReason(err), step)
 			case result == "added":
 				step = SidecarBridgeRuleAdded
 			case result == "stale":

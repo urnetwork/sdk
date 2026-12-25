@@ -1,6 +1,7 @@
 // The page of a web engine: it owns the Worker, passes messages between it and the app, and ends it (sidecar
 // DESIGN-COMPUTE.md section 58). It runs nothing of a Go app itself, so its thread is always free: an app that never yields
-// holds the Worker alone, and `stop` ends that within the engine's own time for it.
+// holds the Worker alone, and `stop` ends that within the engine's own time for it. WebKit answers for a program that it lets
+// run on: the iPhone's and the Mac's app closes the web view after a stop, and on ur.io loops.mjs sees to it.
 //
 // The page speaks for itself in these messages:
 //   ready   {version, toolsByteCount} to the app, once: the version of these messages, and on ur.io what is still to be
@@ -162,7 +163,10 @@ export function connect(window, createWorker) {
       }
       window.removeEventListener("message", join);
       const [port, files] = event.ports;
+      // every browser on an iPhone is WebKit too, and says the same
+      const endsLate = window.navigator?.vendor === "Apple Computer, Inc.";
       const page = open((buffer) => port.postMessage(buffer, [buffer]), {
+        createWorker: () => createWorker(endsLate ? "endsLate" : ""),
         sendFiles: (buffer) => files.postMessage(buffer),
         toolsByteCount: event.data.toolsByteCount,
       });

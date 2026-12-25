@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A keeper review is made on the sponsor's own device. The app can
 // display an unverified proposal, but only a current appointment or an

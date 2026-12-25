@@ -4,8 +4,9 @@ package sdk
 
 // sidecar_model_tuning_source.go -- where the tuning's pages have their tunings
 // from: the daemon of a computer with ur, the app itself where it hosts its own
-// Sidecar (sidecar_tuning_here.go), or, in a page of a browser, the core alone,
-// which knows the person's settings and runs none.
+// Sidecar (sidecar_tuning_here.go), another computer of the person
+// (sidecar_tuning_there.go), or, in a page of a browser, the core alone, which
+// knows the person's settings and runs none.
 
 import (
 	"context"
@@ -26,13 +27,16 @@ type sidecarTuningSource interface {
 	models(ctx context.Context) ([]*tuning.ModelView, error)
 	// the model with this name, nil for none
 	model(ctx context.Context, name string) (*tuning.ModelView, error)
-	// tells the tunings now and after each change, until ctx ends
+	// tells the tunings now and after each change, until ctx ends, and nil once
+	// another computer that has them doesn't answer
 	watch(ctx context.Context, tell func(status *tuning.StatusView))
 	estimate(ctx context.Context, model string) (*tuning.EstimateView, error)
 	file(ctx context.Context, id string, withName bool) (*tuning.FileView, error)
 	// one act of the person, with params for its method
 	act(ctx context.Context, method string, params *tuning.Params) error
 	send(ctx context.Context, params *tuning.Params) (*sidecar.SupportSendAnswer, error)
+	// the person asks again for what a source has refused by itself since
+	again()
 }
 
 type sidecarTuningBackend struct {
@@ -96,12 +100,17 @@ func (self *sidecarTuningBackend) model(ctx context.Context, name string) (*tuni
 	if err != nil {
 		return nil, err
 	}
-	for _, view := range views {
-		if sidecarTunedModelIs(view.Model, name) {
-			return view, nil
-		}
+	return sidecarTunedModelIn(views, name), nil
+}
+
+func (self *sidecarTuningBackend) again() {}
+
+// The one of views that has this name, with or without an effort, nil for none.
+func sidecarTunedModelIn(views []*tuning.ModelView, name string) *tuning.ModelView {
+	if i := slices.IndexFunc(views, func(view *tuning.ModelView) bool { return sidecarTunedModelIs(view.Model, name) }); 0 <= i {
+		return views[i]
 	}
-	return nil, nil
+	return nil
 }
 
 func (self *sidecarTuningBackend) estimate(ctx context.Context, model string) (*tuning.EstimateView, error) {
@@ -125,6 +134,8 @@ func (self *sidecarTuningBackend) act(ctx context.Context, method string, params
 		named := *params
 		named.Network = sidecarBackendNetwork(self.remote)
 		return sidecarTuningError(self.remote.call(ctx, method, &named, true, nil))
+	case self.core != nil && method == tuning.MethodUse && params.Row != nil:
+		return sidecarTuningError(self.core.SetHarnessTunedElsewhere(ctx, params.Model, params.Row, &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}))
 	case self.core != nil && method == tuning.MethodBack:
 		return sidecarTuningError(self.core.SetHarnessTuned(ctx, params.Model, nil, &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}))
 	}
@@ -173,7 +184,8 @@ func sidecarTuningError(err error) error {
 	case errors.Is(err, sidecar.ErrHarnessConfigRefused), errors.Is(err, sidecar.ErrHarnessPersonOnly):
 		return &sidecarReadError{state: SidecarReadNotAllowed}
 	case errors.Is(err, sidecar.ErrHarnessConfigNoVault):
-		return &sidecarReadError{state: SidecarReadUnavailable}
+		// or one that is only on its way, as the cause says
+		return &sidecarReadError{state: SidecarReadUnavailable, cause: err}
 	}
 	return err
 }

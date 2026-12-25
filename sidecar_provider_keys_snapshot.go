@@ -449,7 +449,7 @@ func (self *sidecarProviderKeysState) addChoices(shown *SidecarProviderKeyStep, 
 	step := self.step
 	shown.ListState, shown.ChosenCount, shown.CanSave = step.listState, len(step.chosen), 0 < len(step.chosen) && !step.amountWrong()
 	shown.NoLimit, shown.LimitNanoUsd = step.limit.NoLimit, step.limit.LimitNanoUsd
-	if !step.limit.NoLimit {
+	if 0 < step.limit.LimitNanoUsd {
 		shown.LimitText = sidecarUsdText(step.limit.LimitNanoUsd)
 	}
 	chosen := make(map[string]*sidecarProviderKeyChosen, len(step.chosen))

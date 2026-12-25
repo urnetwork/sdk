@@ -52,6 +52,9 @@ type SidecarGoAppRun struct {
 	// it asks whether it is still needed: Keep or Stop
 	Idle    bool `json:"idle"`
 	CanStop bool `json:"can_stop"`
+	// it runs slowly there, since that device's ur interprets Go apps and doesn't
+	// compile them: one line says so
+	Slow bool `json:"slow"`
 }
 
 type SidecarGoAppRunList struct {
@@ -179,6 +182,9 @@ type SidecarGoAppBuild struct {
 	// modules. A TotalCount of 0 is not known
 	DoneCount  int64 `json:"done_count"`
 	TotalCount int64 `json:"total_count"`
+	// PhaseId is SidecarGoAppPhasePrepare and nobody is building: Build and Run
+	// stay as they are, a build waits for the rest, and CancelBuild ends it
+	Preparing bool `json:"preparing"`
 	// the first build here downloads so much before it starts, 0 for nothing or
 	// for a size that is not known yet, and until it is known CanBuild is false
 	ToolsByteCount int64 `json:"tools_byte_count"`

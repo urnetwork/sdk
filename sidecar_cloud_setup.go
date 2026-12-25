@@ -296,6 +296,8 @@ type sidecarCloudCreate struct {
 type sidecarControlCloudStackParams struct {
 	Network string      `json:"network,omitempty"`
 	StackId *sidecar.Id `json:"stack_id,omitempty"`
+	// of cloud.stacks: only the enclaves that can no longer be finished, from the network's record, asking no cloud
+	UnfinishedOnly bool `json:"unfinished_only,omitempty"`
 }
 
 type sidecarControlCloudPlanParams struct {
@@ -319,6 +321,8 @@ type sidecarControlCloudDeleteParams struct {
 	Network     string     `json:"network,omitempty"`
 	StackId     sidecar.Id `json:"stack_id"`
 	DeleteStore bool       `json:"delete_store,omitempty"`
+	// the person says they deleted it in the cloud's own console
+	Removed bool `json:"removed,omitempty"`
 }
 
 type sidecarControlCloudSignInBeginParams struct {
@@ -941,14 +945,22 @@ func (self *SidecarCloudSetup) Status(callback SidecarCloudResourceListCallback)
 
 // Every credential's stack from either backend, refused whole where one is not of its form.
 func (self *SidecarCloudSetup) statuses(ctx context.Context) ([]*sidecar.CloudStackStatus, error) {
+	return self.statusesOf(ctx, false)
+}
+
+// Those of the enclaves alone that can no longer be finished, with unfinishedOnly. That asks no cloud, so a page can
+// each time it opens. A daemon that is older answers every stack, which its own Unfinished then sorts out.
+func (self *SidecarCloudSetup) statusesOf(ctx context.Context, unfinishedOnly bool) ([]*sidecar.CloudStackStatus, error) {
 	wizard, remote, err := self.backend()
 	if err != nil {
 		return nil, err
 	}
 	var statuses []*sidecar.CloudStackStatus
 	if remote != nil {
-		params := &sidecarControlCloudStackParams{Network: sidecarSupportNetwork(remote)}
+		params := &sidecarControlCloudStackParams{Network: sidecarSupportNetwork(remote), UnfinishedOnly: unfinishedOnly}
 		err = remote.call(ctx, sidecarControlMethodCloudStacks, params, false, &statuses)
+	} else if unfinishedOnly {
+		statuses, err = wizard.UnfinishedStacks(ctx)
 	} else {
 		statuses, err = wizard.Stacks(ctx)
 	}
@@ -1036,6 +1048,16 @@ func (self *SidecarCloudSetup) Delete(resourceId *Id, withStore bool, callback S
 		return wizard.Delete(ctx, stackId, withStore)
 	}, func(network string, stackId sidecar.Id) (string, any) {
 		return sidecarControlMethodCloudDelete, &sidecarControlCloudDeleteParams{Network: network, StackId: stackId, DeleteStore: withStore}
+	})
+}
+
+// Takes a stack off the network's record that the person deleted in the cloud's own console, where the cloud lets this
+// device in no more (CLOUD_ACCESS_REMOVED). Where it still does, this deletes as Delete does.
+func (self *SidecarCloudSetup) DeleteRemoved(resourceId *Id, withStore bool, callback SidecarResultCallback) {
+	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
+		return wizard.DeleteRemoved(ctx, stackId, withStore)
+	}, func(network string, stackId sidecar.Id) (string, any) {
+		return sidecarControlMethodCloudDelete, &sidecarControlCloudDeleteParams{Network: network, StackId: stackId, DeleteStore: withStore, Removed: true}
 	})
 }
 

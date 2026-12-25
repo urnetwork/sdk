@@ -12,9 +12,14 @@ package sdk
 // recovery among them. Its devices have no names: those are sealed until this device
 // is let in.
 //
-// The words come as one text of Restore and GoOn, from the field that ur.io's key
-// origin draws, and never from the page. A code is made of them at once, and they
-// are kept nowhere. Which word was wrong is never said.
+// The words come as one text of Restore and GoOn: in ur.io from the field that its key
+// origin draws, and never from the page. A code is made of them at once, and they are
+// kept nowhere. Which word was wrong is never said.
+//
+// A restore belongs to the core and not to the page (sidecar's
+// storage_recover_alone_run.go). In an app it goes on when the page closes, and a page
+// that opens again shows how far it is. One that was cut goes on with the same export,
+// or is given up, which removes what it wrote and nothing else.
 
 import (
 	"context"
@@ -40,7 +45,7 @@ const (
 	SidecarStorageRestoreStopped = "stopped"
 	// restored, and the words are entered again to begin the wait
 	SidecarStorageRestoreUnfiled = "unfiled"
-	// the page wasn't open in the days the request stood: the words ask again, and the wait starts over
+	// the store wasn't open in the days the request stood: the words ask again, and the wait starts over
 	SidecarStorageRestoreLapsed = "lapsed"
 	// restored, and this device waits to be let in: AdmitsAtMillis
 	SidecarStorageRestoreWaiting = "waiting"
@@ -54,9 +59,11 @@ const (
 	SidecarStorageRestoreActCheck   = "check"
 	SidecarStorageRestoreActRestore = "restore"
 	SidecarStorageRestoreActGoOn    = "go_on"
+	SidecarStorageRestoreActGiveUp  = "give_up"
 )
 
-// Why the last act did nothing (SidecarStorageRestoreSnapshot.ErrorId).
+// Why the last act did nothing (SidecarStorageRestoreSnapshot.ErrorId): the core's own ids (sidecar's
+// StorageRestoreAloneReasonOf).
 const (
 	SidecarStorageRestoreErrorNone = ""
 	// words the export does not know: another person's, or got after it was made
@@ -73,9 +80,13 @@ const (
 	SidecarStorageRestoreErrorKnown = "known"
 	// the store holds something, or another tab or program has it open
 	SidecarStorageRestoreErrorInUse = "in_use"
+	// a restore of another export, or by other words, stopped here: that one goes on, or is given up
+	SidecarStorageRestoreErrorOtherExport = "other_export"
 	// no export of this network, or a damaged one
 	SidecarStorageRestoreErrorFiles = "files"
-	// the store has no room for it
+	// the system doesn't let the folder be read, or not in the way a restore needs
+	SidecarStorageRestoreErrorFolder = "folder"
+	// the disk has no room for it
 	SidecarStorageRestoreErrorNoRoom = "no_room"
 	// anything else: it may be tried again
 	SidecarStorageRestoreErrorRetry = "retry"
@@ -107,6 +118,12 @@ type SidecarStorageRestoreExport struct {
 	// how many members its network had. Above 1 it is not restored this way
 	MemberCount int64 `json:"member_count"`
 	HasCode     bool  `json:"has_code"`
+	// how much it holds, what the restore still writes, and what the disk has free, -1 where nobody knows. Without room
+	// it isn't restored
+	ByteCount     int64 `json:"byte_count"`
+	NeedByteCount int64 `json:"need_byte_count"`
+	FreeByteCount int64 `json:"free_byte_count"`
+	HasRoom       bool  `json:"has_room"`
 	// if it is restored now: from when this device may be let in, and the time by
 	// which the app has to have been opened once after that
 	AdmitsAtMillis int64 `json:"admits_at_millis"`
@@ -119,6 +136,11 @@ type SidecarStorageRestoreSnapshot struct {
 	Read    *SidecarReadState `json:"read"`
 	// a SidecarStorageRestore* value
 	StateId string `json:"state_id"`
+	// draw "Restore from an export" on the first set-up page
+	Offered bool `json:"offered"`
+	// a restore has begun and isn't over, so this page stands in place of the set-up and of every other page of the
+	// sidecar. The app host says it too: SidecarWaitingRestore
+	Begun bool `json:"begun"`
 	// the export that was picked and checked whole, nil for none
 	Export *SidecarStorageRestoreExport `json:"export"`
 	// while waiting: from when this device may be let in, and the time by which the
@@ -129,13 +151,57 @@ type SidecarStorageRestoreSnapshot struct {
 	ActId      string `json:"act_id"`
 	ErrorId    string `json:"error_id"`
 	ErrorActId string `json:"error_act_id"`
+	// how far the check or the restore is, a total of 0 for not known yet, and whether Cancel ends it
+	DoneByteCount  int64 `json:"done_byte_count"`
+	TotalByteCount int64 `json:"total_byte_count"`
+	CanCancel      bool  `json:"can_cancel"`
+	// a restore that stopped: when the export was made that goes on with it, 0 for not known, what lies here of it, and
+	// whether GiveUp removes that. The page asks once more, with the size
+	StoppedExportMillis int64 `json:"stopped_export_millis"`
+	StoppedByteCount    int64 `json:"stopped_byte_count"`
+	CanGiveUp           bool  `json:"can_give_up"`
+	// the picked folder is still read: the app keeps its access to it. False too before the page's first answer, when a
+	// restore from before it may run
+	HoldsFolder bool `json:"holds_folder"`
 }
 
-// Where a restore stands, as this device's store says.
+// Where a restore stands, as this device's store and the core's run say.
 type sidecarStorageRestoreReading struct {
 	stateId  string
 	admitsAt time.Time
 	lapsesAt time.Time
+	// with SidecarStorageRestoreStopped
+	stoppedExportAt  time.Time
+	stoppedByteCount int64
+	// what runs, for this page or a page before it, and what it found
+	actId          string
+	doneByteCount  int64
+	totalByteCount int64
+	export         *SidecarStorageRestoreExport
+	// why the last act that ran did nothing
+	err      error
+	errActId string
+}
+
+// Whether a restore has begun here and isn't over.
+func (self *sidecarStorageRestoreReading) begun() bool {
+	switch self.stateId {
+	case SidecarStorageRestoreStopped, SidecarStorageRestoreUnfiled, SidecarStorageRestoreLapsed, SidecarStorageRestoreWaiting, SidecarStorageRestoreAdmitted:
+		return true
+	}
+	return self.actId == SidecarStorageRestoreActRestore
+}
+
+// How long to wait for the next look at a restore that waits for its days, false where nothing changes by itself. The dates
+// pass without a word from the core, and a timer counts no time that the device slept, so the looks are never far apart.
+func (self *sidecarStorageRestoreReading) nextLook(now time.Time) (time.Duration, bool) {
+	switch {
+	case self.stateId != SidecarStorageRestoreWaiting:
+		return 0, false
+	case now.Before(self.admitsAt):
+		return min(self.admitsAt.Sub(now)+time.Second, 10*time.Minute), true
+	}
+	return time.Minute, true
 }
 
 // Whether an export may be picked now.
@@ -154,8 +220,16 @@ type sidecarStorageRestoreSource interface {
 	// restores the export that was checked last. Both erase code
 	restore(ctx context.Context, code *sidecar.RecoveryCode) error
 	goOn(ctx context.Context, code *sidecar.RecoveryCode) error
-	// lets go of the checked export and its files, and stops a restore that reads them
-	close()
+	// waits for the end of what runs already, and answers as it does
+	await(ctx context.Context) error
+	// ends what runs
+	cancel()
+	// removes what a stopped restore wrote
+	giveUp(ctx context.Context) error
+	// the page is hidden, or closed. An app's checked export stays while its page is hidden, and that is what kept says: a
+	// person looks up their words in another app. It goes with the page that holds it, and in ur.io, where the files go
+	// too, a restore that reads them stops. Without holds the export is another page's
+	leave(closed bool, holds bool) (kept bool)
 	// a SidecarStorageRestoreError* value
 	errorId(err error) string
 }
@@ -175,7 +249,13 @@ type SidecarStorageRestoreViewController struct {
 	told   sidecarViewFold
 
 	// the goroutine's own
+	// a reading was answered since the page opened
+	hasRead bool
+	// the core's export is this page's, which checked it or found it as it opened. The first set-up page opens this
+	// controller too, to offer the way in, and holds none
+	holds    bool
 	readings sidecarViewAsks
+	looks    sidecarViewAsks
 	checks   sidecarViewAsks
 	acts     sidecarViewSends
 }
@@ -205,6 +285,7 @@ func (self *SidecarStorageRestoreViewController) AddListener(listener SidecarSto
 }
 
 func (self *SidecarStorageRestoreViewController) start() {
+	self.hasRead = false
 	ctx, cancel := context.WithCancel(self.ctx)
 	self.keep(newSub(cancel))
 	go self.source.follow(ctx, func() {
@@ -213,12 +294,14 @@ func (self *SidecarStorageRestoreViewController) start() {
 	self.ask(false)
 }
 
-// The picked files go with the page, and a restore that still reads them stops: the
-// same export picked again goes on with it.
+// Hidden, or closed. In ur.io the picked files go with either, and the same export picked again goes on.
 func (self *SidecarStorageRestoreViewController) stop() {
-	self.source.close()
+	isKept := self.source.leave(self.ctx.Err() != nil, self.holds)
+	self.holds = self.holds && isKept
 	self.change(func(state *sidecarStorageRestoreViewState) {
-		state.export = nil
+		if !isKept {
+			state.export = nil
+		}
 		if state.actId == SidecarStorageRestoreActCheck {
 			state.actId = SidecarStorageRestoreActNone
 		}
@@ -240,10 +323,58 @@ func (self *SidecarStorageRestoreViewController) ask(asked bool) {
 			}
 			sidecarReadAnswered(state, sidecarStorageRestoreReadOf, time.Now(), func() bool {
 				state.reading = *reading
+				if self.holds && state.actId == "" && reading.actId == "" {
+					// what the core has: after a check that went on while the page was hidden, with its room anew after a
+					// give-up, and none once it is restored or its files went
+					state.export = reading.export
+				}
 				return false
 			})
 		})
+		if err == nil {
+			self.pickUp(reading)
+			self.lookLater(reading)
+		}
 	})
+}
+
+func (self *SidecarStorageRestoreViewController) lookLater(reading *sidecarStorageRestoreReading) {
+	wait, isSet := reading.nextLook(time.Now())
+	if !isSet {
+		self.looks.drop()
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.looks, func(ctx context.Context) (bool, error) {
+		return true, sidecarViewWait(ctx, wait)
+	}, func(_ bool, err error) {
+		if err == nil {
+			self.ask(false)
+		}
+	})
+}
+
+// Goes on with what runs already as the page opens, and says why the last act without a page did nothing.
+func (self *SidecarStorageRestoreViewController) pickUp(reading *sidecarStorageRestoreReading) {
+	isFirst := !self.hasRead
+	self.hasRead = true
+	if !isFirst || self.current().actId != "" {
+		return
+	}
+	if reading.actId == "" {
+		if reading.export != nil {
+			// a page before this one is hidden, or was closed as it was checked
+			self.holds = true
+			self.change(func(state *sidecarStorageRestoreViewState) { state.export = reading.export })
+		}
+		if reading.err != nil {
+			self.end(reading.errActId, reading.err)
+		}
+		return
+	}
+	self.holds = true
+	self.begin(reading.actId)
+	self.change(func(state *sidecarStorageRestoreViewState) { state.export = reading.export })
+	self.send(reading.actId, self.source.await)
 }
 
 func sidecarStorageRestoreReadOf(state *sidecarStorageRestoreViewState) *sidecarRead {
@@ -259,6 +390,7 @@ func (self *SidecarStorageRestoreViewController) Check(file string) {
 		if !state.reading.takesExport() || state.actId != "" && state.actId != SidecarStorageRestoreActCheck {
 			return
 		}
+		self.holds = true
 		self.begin(SidecarStorageRestoreActCheck)
 		self.change(func(state *sidecarStorageRestoreViewState) { state.export = nil })
 		sidecarViewAsk(self.sidecarView, &self.checks, func(ctx context.Context) (*SidecarStorageRestoreExport, error) {
@@ -276,7 +408,7 @@ func (self *SidecarStorageRestoreViewController) Check(file string) {
 // known only later, and the snapshot says it.
 func (self *SidecarStorageRestoreViewController) Restore(words string) bool {
 	return self.act(SidecarStorageRestoreActRestore, words, self.source.restore, func(state sidecarStorageRestoreViewState) bool {
-		return state.reading.takesExport() && state.export != nil
+		return state.reading.takesExport() && state.export != nil && state.export.HasRoom
 	})
 }
 
@@ -311,16 +443,51 @@ func (self *SidecarStorageRestoreViewController) act(
 			return
 		}
 		self.begin(actId)
-		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
-			return true, act(ctx, code)
-		}, func(done bool, err error) {
-			self.end(actId, err)
-			if !self.stopped {
-				self.ask(false)
-			}
-		})
+		self.send(actId, func(ctx context.Context) error { return act(ctx, code) })
 	})
 	return true
+}
+
+// Runs act, which has begun as actId, past the page's end, and reads again after it.
+func (self *SidecarStorageRestoreViewController) send(actId string, act func(ctx context.Context) error) {
+	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
+		return true, act(ctx)
+	}, func(done bool, err error) {
+		self.end(actId, err)
+		if !self.stopped {
+			self.ask(false)
+		}
+	})
+}
+
+// Ends the check or the restore that runs. A restore stops, and the same export goes on with it.
+func (self *SidecarStorageRestoreViewController) Cancel() {
+	self.do(func() {
+		if state := self.current(); state.canCancel() {
+			self.source.cancel()
+		}
+	})
+}
+
+// Gives up a restore that stopped: what it wrote is removed from this device, and nothing else. An export that is shown stays
+// and can be restored then, or another is picked, or the device is set up anew. The page asks for it only once the person said
+// yes to the size.
+func (self *SidecarStorageRestoreViewController) GiveUp() {
+	self.do(func() {
+		if state := self.current(); !state.canGiveUp() {
+			return
+		}
+		self.begin(SidecarStorageRestoreActGiveUp)
+		self.send(SidecarStorageRestoreActGiveUp, self.source.giveUp)
+	})
+}
+
+func (self *sidecarStorageRestoreViewState) canCancel() bool {
+	return self.actId == SidecarStorageRestoreActCheck || self.actId == SidecarStorageRestoreActRestore
+}
+
+func (self *sidecarStorageRestoreViewState) canGiveUp() bool {
+	return self.actId == "" && self.reading.stateId == SidecarStorageRestoreStopped
 }
 
 func (self *SidecarStorageRestoreViewController) begin(actId string) {
@@ -335,8 +502,8 @@ func (self *SidecarStorageRestoreViewController) end(actId string, err error) {
 		if state.actId == actId {
 			state.actId = SidecarStorageRestoreActNone
 		}
-		if err != nil {
-			state.errorId, state.errorAct = self.source.errorId(err), actId
+		if errorId := self.source.errorId(err); errorId != SidecarStorageRestoreErrorNone {
+			state.errorId, state.errorAct = errorId, actId
 		}
 	})
 }
@@ -349,7 +516,7 @@ func (self *SidecarStorageRestoreViewController) GetSnapshot() *SidecarStorageRe
 // The snapshot since version, which is whole: it has no list that grows.
 func (self *SidecarStorageRestoreViewController) GetSnapshotSince(version int64) *SidecarStorageRestoreSnapshot {
 	state, nowVersion, _ := self.since(version)
-	return &SidecarStorageRestoreSnapshot{
+	snapshot := &SidecarStorageRestoreSnapshot{
 		Version:        nowVersion,
 		Read:           state.read.snapshot(),
 		StateId:        state.reading.stateId,
@@ -359,7 +526,22 @@ func (self *SidecarStorageRestoreViewController) GetSnapshotSince(version int64)
 		ActId:          state.actId,
 		ErrorId:        state.errorId,
 		ErrorActId:     state.errorAct,
+
+		Offered:   state.reading.stateId == SidecarStorageRestoreReady,
+		Begun:     state.reading.begun() || state.actId == SidecarStorageRestoreActRestore,
+		CanCancel: state.canCancel(),
+		CanGiveUp: state.canGiveUp(),
+		// a restore reads on without the page's own export, and nothing reads it once it is restored
+		HoldsFolder: state.export != nil && state.reading.takesExport() || state.canCancel(),
 	}
+	if state.canCancel() && state.reading.actId == state.actId {
+		snapshot.DoneByteCount, snapshot.TotalByteCount = state.reading.doneByteCount, state.reading.totalByteCount
+	}
+	if state.reading.stateId == SidecarStorageRestoreStopped {
+		snapshot.StoppedExportMillis = sidecarStorageRestoreMillis(state.reading.stoppedExportAt)
+		snapshot.StoppedByteCount = state.reading.stoppedByteCount
+	}
+	return snapshot
 }
 
 func sidecarStorageRestoreMillis(at time.Time) int64 {

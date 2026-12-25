@@ -105,6 +105,7 @@ const (
 	sidecarMailErrorNoMailbox  = "MAIL_NO_MAILBOX"
 	sidecarMailErrorInvalid    = "MAIL_INVALID"
 	sidecarMailErrorRefused    = "MAIL_REFUSED"
+	sidecarMailErrorBusy       = "MAIL_BUSY"
 	sidecarMailErrorOnReceiver = "MAIL_ON_RECEIVER"
 )
 

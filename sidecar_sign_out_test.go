@@ -61,6 +61,8 @@ func TestSignOutResultHasTheRefusalsCode(t *testing.T) {
 		{err: sidecar.ErrSidecarLogoutStorageUnknown, code: SidecarSignOutAsksUnknown},
 		{err: sidecar.ErrSidecarNoIdentity, code: SidecarSignOutNotEnrolled},
 		{err: sidecar.ErrSidecarNoKeptStorage, code: SidecarKeptStorageAbsent},
+		{err: sidecar.ErrSidecarKeptStorageShared, code: SidecarKeptStorageShared},
+		{err: sidecar.ErrSidecarKeptStorageUnread, code: SidecarKeptStorageUnread},
 		{err: sidecar.ErrSidecarStoreLocked, code: SidecarSignOutLocked},
 		{err: sidecar.ErrSidecarLogoutPending, code: SidecarSignOutOffline},
 		{err: sidecar.ErrSidecarLogoutUnverified, code: SidecarSignOutOffline},
@@ -88,11 +90,19 @@ func TestSignOutIsNotTheDaemonsApps(t *testing.T) {
 		t.Fatalf("%+v", *storage)
 	}
 	callback, results := testSidecarResultCallback()
-	owner.signOut(true, false, callback)
+	owner.signOut(testAppNetworkId, true, false, callback)
 	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
 		t.Fatalf("%+v", *result)
 	}
 	owner.DeleteKeptStorage(NewId(), callback)
+	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
+		t.Fatalf("%+v", *result)
+	}
+	owner.KeptStorageContents("a", asked)
+	if storage := <-asked; storage != nil {
+		t.Fatalf("%+v", *storage)
+	}
+	owner.DeleteKeptStorageByKey("a", callback)
 	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
 		t.Fatalf("%+v", *result)
 	}

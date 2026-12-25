@@ -214,6 +214,43 @@ func TestDetectUnicodeSpdx(t *testing.T) {
 	}
 }
 
+// The local engine's library holds code with Unicode's data. The reviewed components pass with those terms and no other
+// entry does.
+func TestCheckPolicyLocalEngineUnicode(t *testing.T) {
+	const mit = "MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software."
+	engine := entry{
+		Name: "unicode-normalization (in LiteRT-LM)", Version: "v0.21.0", Kind: "software", Origin: "extra",
+		Apps: []string{"android", "apple"}, Spdx: "MIT AND Unicode-3.0",
+	}
+	text := mit + "\n-----\n\n" + unicode17License
+	for _, test := range []struct {
+		name      string
+		edit      func(*entry)
+		text      string
+		wantError string
+	}{
+		{"as reviewed", func(e *entry) {}, text, ""},
+		{"another component", func(e *entry) { e.Name = "fixture (in LiteRT-LM)" }, text, "only for the reviewed Sidecar Go module entry"},
+		{"another app", func(e *entry) { e.Apps = []string{"linux"} }, text, "only for the reviewed Sidecar Go module entry"},
+		{"terms the text lacks", func(e *entry) {}, mit, "have to name Unicode-3.0"},
+		{"terms left out of the expression", func(e *entry) { e.Spdx = "MIT" }, text, "have to name Unicode-3.0"},
+		{"a forbidden licence beside them", func(e *entry) { e.Spdx = "GPL-2.0-only AND Unicode-3.0" }, text, "GPL-2.0-only"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e := engine
+			test.edit(&e)
+			err := checkPolicy([]*entry{&e}, func(*entry) string { return test.text })
+			if test.wantError == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), test.wantError) {
+				t.Errorf("checkPolicy = %v, want an error containing %q", err, test.wantError)
+			}
+		})
+	}
+}
+
 func TestCheckPolicySidecarUnicode(t *testing.T) {
 	const mpl = "Mozilla Public License Version 2.0\n\nThis license refers to the GNU General Public License."
 	const stockNotice = `The verifier is under the Apache License, Version 2.0.

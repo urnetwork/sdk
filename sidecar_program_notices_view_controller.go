@@ -3,8 +3,9 @@
 package sdk
 
 // sidecar_program_notices_view_controller.go -- when a program the member asked
-// about finished (DESIGN-UI T14, Q-UI-99): one system notification for each, whose
-// words the app writes in the person's language.
+// about finished (DESIGN-UI T14, Q-UI-99), and when a program's schedule failed or
+// paused on this device, which is told to every member (DESIGN-COMPUTE 29.10): one
+// system notification for each, whose words the app writes in the person's language.
 //
 //   - A finish is told once. The app calls Told after the system took the
 //     notification; until then the same notice, with the same key, is given again,
@@ -27,14 +28,32 @@ const (
 	SidecarProgramNoticeDone    = "goal_done"
 	SidecarProgramNoticeStopped = "stopped"
 	SidecarProgramNoticeFailed  = "failed"
+	// a scheduled run failed after one that didn't. The schedule goes on
+	SidecarProgramNoticeScheduleFailed = "schedule_failed"
+	// a schedule runs no more until the person has done what its program says
+	// (SidecarProgramTimes.PausedFor)
+	SidecarProgramNoticeSchedulePaused = "schedule_paused"
 )
 
-// A program that finished. Immutable.
+// Whether a notice for reason can be shown, and is about the program's schedule. A
+// newer core's reason waits for an app that has words for it.
+func sidecarProgramNoticeKnown(reason string) (known bool, ofSchedule bool) {
+	switch reason {
+	case SidecarProgramNoticeDone, SidecarProgramNoticeStopped, SidecarProgramNoticeFailed:
+		return true, false
+	case SidecarProgramNoticeScheduleFailed, SidecarProgramNoticeSchedulePaused:
+		return true, true
+	}
+	return false, false
+}
+
+// A program that finished, or whose schedule needs the person. Immutable.
 type SidecarProgramNotice struct {
 	// names the notification
 	Key       string `json:"key"`
 	ProgramId string `json:"program_id"`
-	// what opens the run (T10)
+	// what opens the run (T10). AgentId is "" where it is about the schedule: that
+	// opens the program (T14), whose schedule says why
 	RunId   string `json:"run_id"`
 	AgentId string `json:"agent_id"`
 	// untrusted, "" where it could not be read: say that a program finished
@@ -147,13 +166,16 @@ func (self *SidecarProgramNoticesViewController) read(ctx context.Context) ([]*S
 	names := map[sidecar.Id]string{}
 	notices := []*SidecarProgramNotice{}
 	for _, one := range finishes {
-		if one == nil || one.ProgramId == (sidecar.Id{}) || one.RunId == (sidecar.Id{}) || one.AgentId == (sidecar.Id{}) {
+		if one == nil || one.ProgramId == (sidecar.Id{}) || one.RunId == (sidecar.Id{}) {
 			continue
 		}
-		reason := string(one.Reason)
-		if reason != SidecarProgramNoticeDone && reason != SidecarProgramNoticeStopped && reason != SidecarProgramNoticeFailed {
-			// a newer core's: it waits for an app that has words for it
+		reason, agentId := string(one.Reason), ""
+		known, ofSchedule := sidecarProgramNoticeKnown(reason)
+		if !known || !ofSchedule && one.AgentId == (sidecar.Id{}) {
 			continue
+		}
+		if !ofSchedule {
+			agentId = one.AgentId.String()
 		}
 		name, ok := names[one.ProgramId]
 		if !ok {
@@ -162,7 +184,7 @@ func (self *SidecarProgramNoticesViewController) read(ctx context.Context) ([]*S
 		}
 		notices = append(notices, &SidecarProgramNotice{
 			Key:       fmt.Sprintf("%s %s %d", one.RunId, reason, one.GoalRevision),
-			ProgramId: one.ProgramId.String(), RunId: one.RunId.String(), AgentId: one.AgentId.String(),
+			ProgramId: one.ProgramId.String(), RunId: one.RunId.String(), AgentId: agentId,
 			Name: name, Reason: reason, notice: one,
 		})
 	}

@@ -123,22 +123,11 @@ func (self *sidecarMailOwnerSource) setSendWhenApproved(ctx context.Context, on 
 	return errSidecarViewLeft
 }
 
-// A browser may not ask a list's own server, so the screens do not offer it.
-const sidecarMailUnsubscribes = false
-
-// See sidecarMailDeskSource.
-func (self *sidecarMailOwnerSource) unsubscribe(ctx context.Context, id string) (string, error) {
-	return "", sidecarMailRefusalOf(errSidecarMailNotLanded("unsubscribe from a list"))
-}
-
 // See sidecarMailPeopleSource. The page asks nobody for the Team's people, so the
 // person is alone as far as it can tell.
 func (self *sidecarMailOwnerSource) readTeam(ctx context.Context, memberIds []string) (*sidecarDeskTeam, error) {
 	return &sidecarDeskTeam{standing: self.owner.core != nil && self.owner.core.Directory() != nil}, nil
 }
-
-// The core does not build its blocking or its linked calendars for a browser.
-const sidecarMailHasTools = false
 
 // What a login holds, its codes among them, stays in the key origin: ur.io's own
 // script, which whoever serves the page can change, never has it (§18.8).

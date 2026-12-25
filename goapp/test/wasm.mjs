@@ -11,9 +11,10 @@ const TYPES = [
   [[I32, I32, I32], [I32]], // 3: ur.rt take
   [[I32], []], // 4: proc_exit
   [[I32, I32, I32, I32], [I32]], // 5: fd_write
+  [[], [I32]], // 6: sched_yield
 ];
 
-export const TYPE = { none: 0, call: 1, idle: 2, take: 3, exit: 4, write: 5 };
+export const TYPE = { none: 0, call: 1, idle: 2, take: 3, exit: 4, write: 5, yield: 6 };
 
 export const op = {
   end: [0x0b],

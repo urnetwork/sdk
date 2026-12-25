@@ -294,6 +294,8 @@ func (self *sidecarAppPhone) after(wait time.Duration, call func()) (cancel func
 type sidecarAppLocal struct {
 	owner *Sidecar
 	sub   Sub
+	// where a restore from an export stands, nil before listen
+	restore *sidecarAppRestoreWatch
 	// what it was given last; the host gives one thing at a time
 	served sidecarAppServices
 }
@@ -307,6 +309,7 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		core.closed = local.Closed()
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
+	core.restore = self.restore.waitId()
 	core.logUnread = self.owner.logUnread()
 	if core.waitingBy == SidecarWaitingRemoved && core.stateId != SidecarAppHostRevoked {
 		// the log says so before the core has verified it, which takes keys that never come
@@ -338,8 +341,8 @@ func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
 	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
 }
 
-func (self *sidecarAppLocal) signOut(deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
-	self.owner.signOut(deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
+func (self *sidecarAppLocal) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+	self.owner.signOut(networkId, deleteStorage, keepUnreadableStorage, connect.NewApiCallback[*SidecarResult](answer))
 }
 
 func (self *sidecarAppLocal) use(answer func(*SidecarResult, error)) {
@@ -388,6 +391,9 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 	if services.goAppEngines != served.goAppEngines {
 		self.owner.SetGoAppEngineHost(services.goAppEngines)
 	}
+	if services.localEngine != served.localEngine {
+		self.owner.SetLocalInferenceHost(services.localEngine)
+	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
 	}
@@ -406,6 +412,11 @@ func (self *sidecarAppLocal) checkClock() {
 func (self *sidecarAppLocal) busy() bool {
 	local, _ := self.owner.backends()
 	return local != nil && local.Working()
+}
+
+func (self *sidecarAppLocal) losesEnclave() bool {
+	local, _ := self.owner.backends()
+	return local != nil && local.EndingLosesEnclave()
 }
 
 func (self *sidecarAppLocal) setForeground(on bool) {
@@ -439,13 +450,16 @@ func (self *sidecarAppEvents) SidecarEventReceived(event *SidecarEvent) {
 }
 
 func (self *sidecarAppLocal) listen(changed func()) {
+	self.restore = newSidecarAppRestoreWatch(self.owner, changed)
 	self.sub = self.owner.AddEventListener(&sidecarAppEvents{changed: changed})
+	self.restore.start()
 }
 
 func (self *sidecarAppLocal) close(closed func()) {
 	if self.sub != nil {
 		self.sub.Close()
 	}
+	self.restore.close()
 	self.owner.CloseWithCallback(sidecarAppAnswer(func(*SidecarResult, error) { closed() }))
 }
 

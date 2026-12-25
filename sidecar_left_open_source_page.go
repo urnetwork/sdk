@@ -67,6 +67,17 @@ func (self *sidecarPageLeftOpenThreads) review(ctx context.Context) (*sidecar.Th
 	return page.harness.ThreadReview(ctx)
 }
 
+// See sidecarLeftOpenThreads. A page's sessions leave no folder (sidecar's harness_workspace_js.go).
+func (self *sidecarPageLeftOpenThreads) keptCount(ctx context.Context) (int, error) {
+	return 0, nil
+}
+
+// See sidecarLeftOpenThreads. A page is no device that is asked for one.
+func (self *sidecarPageLeftOpenThreads) watchNoneHeld(told func(none bool)) Sub {
+	told(true)
+	return newSub(func() {})
+}
+
 // See sidecarLeftOpenThreads.
 func (self *sidecarPageLeftOpenThreads) deviceNames(ctx context.Context) map[string]string {
 	page, err := sidecarPageHarnessOf(self.owner)

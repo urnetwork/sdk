@@ -19,7 +19,7 @@ package sdk
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
-//	GET  /network/member-invite-joins    teamInviteJoins(after)
+//	GET  /network/member-invite-joins    teamInviteJoins(after, session)
 //	POST /network/member-remove          teamMemberRemove
 //	GET  /network/auth-keys              teamAuthKeys
 //	POST /network/auth-keys              teamAuthKeyCreate
@@ -233,12 +233,13 @@ func (self *Api) teamInviteAccept(ctx context.Context, requestBody []byte) ([]by
 }
 
 // GET /network/member-invite-joins?after=<sidecar_id>: a page of the invited devices that ask to be let in, unverified.
-func (self *Api) teamInviteJoins(ctx context.Context, after string) ([]byte, error) {
+// A device's token reads the joins of its own member's invites alone, so the call sends the captured member's sign-in.
+func (self *Api) teamInviteJoins(ctx context.Context, after string, session *apiTeamMemberSession) ([]byte, error) {
 	query := url.Values{}
 	if after != "" {
 		query.Set("after", after)
 	}
-	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/member-invite-joins", self.apiUrl), query))
+	return session.send(ctx, teamRequestUrl(fmt.Sprintf("%s/network/member-invite-joins", self.apiUrl), query), nil)
 }
 
 // POST /network/member-remove {member_id}: the server's denial at once, the MemberRevoke owed to an admin device.

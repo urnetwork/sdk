@@ -25,6 +25,7 @@
 // One program runs at a time. A tool leaves its compiled module and the files it was given here, for the next one.
 
 import { Bridge, failure } from "./bridge.mjs";
+import { yieldInLoops } from "./loops.mjs";
 import { decodeMessage, encodeMessage } from "./message.mjs";
 import { ModuleError, checkImports, joinBytes, limitMemory, limitMemoryStream } from "./module.mjs";
 import { MemoryFiles, ProgramExit, WASI_FUNCTION_NAMES, WasiHost } from "./wasi.mjs";
@@ -87,9 +88,11 @@ class Output {
 }
 
 export class EngineWorker {
-  // `send(buffer)` passes one encoded message to the app and may take the buffer over.
-  constructor(send) {
+  // `send(buffer)` passes one encoded message to the app and may take the buffer over. `endsLate` is set where the web
+  // engine ends a Worker only when its program calls JavaScript (loops.mjs).
+  constructor(send, { endsLate = false } = {}) {
     this.sendBuffer = send;
+    this.endsLate = endsLate;
     this.arriving = new Map();
     // why a file that was asked for didn't come, by name
     this.missing = new Map();
@@ -261,7 +264,11 @@ export class EngineWorker {
   async runApp(head, bytes) {
     const startTime = performance.now();
     const maxMemoryByteCount = head.maxMemoryByteCount ?? DEFAULT_MEMORY_BYTE_COUNT;
-    const module = await (head.module ? this.module(head.module, maxMemoryByteCount) : WebAssembly.compile(limitMemory(bytes, maxMemoryByteCount)));
+    const compile = () => {
+      const file = limitMemory(bytes, maxMemoryByteCount);
+      return WebAssembly.compile(this.endsLate ? yieldInLoops(file) : file);
+    };
+    const module = await (head.module ? this.module(head.module, maxMemoryByteCount) : compile());
     const areas = new Map((head.areas ?? []).map(([area, names]) => [area, new Set(names)]));
     const used = checkImports(
       module,

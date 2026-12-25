@@ -16,6 +16,30 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+func TestSidecarTeamOwnKeysOfTheCoresAnswer(t *testing.T) {
+	members := &sidecar.MemberProviderKeys{Allowed: sidecar.MemberProviderKeysSome, Reason: sidecar.MemberProviderKeysNotDevice}
+	now, err := sidecarTeamOwnKeysOf(members, nil)
+	if err != nil || *now != (sidecarTeamOwnKeysNow{allowed: true, some: true, reason: SidecarTeamNotHere}) {
+		t.Errorf("it is %+v, %v", now, err)
+	}
+	// a network that takes no such rules isn't one whose rules this device couldn't read, here or through the daemon
+	for _, test := range []struct {
+		err    error
+		absent bool
+	}{
+		{sidecar.ErrAuthFeatureOff, true},
+		{&sidecarControlError{Message: sidecar.ErrAuthFeatureOff.Error()}, true},
+		{&sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}, true},
+		{sidecar.ErrComputePolicyUnread, false},
+		{&sidecarControlError{Message: sidecar.ErrComputePolicyUnread.Error()}, false},
+	} {
+		now, err := sidecarTeamOwnKeysOf(nil, test.err)
+		if test.absent != (err == nil && now != nil && now.absent) || !test.absent && err == nil {
+			t.Errorf("%v: it is %+v, %v", test.err, now, err)
+		}
+	}
+}
+
 func TestSidecarProviderKeysWireMatchesTheDaemon(t *testing.T) {
 	draft := sidecar.ProviderKeyDraft{Provider: "custom", Label: "work", Address: "https://models.example.net/v1", Key: []byte(testProviderKeyTyped), Unchecked: true}
 	for _, test := range []struct {
@@ -62,6 +86,14 @@ func TestSidecarProviderKeysWireMatchesTheDaemon(t *testing.T) {
 		{
 			own: sidecarControlMethodProviderKeyRemove, daemon: sidecar.DaemonMethodProviderKeyRemove, confirm: true,
 			params: &sidecarProviderKeySlugParams{Network: "acme", Slug: "workkey"}, into: &sidecar.DaemonProviderKeySlugParams{},
+		},
+		{
+			own: sidecarControlMethodProviderKeyMembers, daemon: sidecar.DaemonMethodProviderKeyMembers,
+			params: &sidecarProviderKeyListParams{Network: "acme"}, into: &sidecar.DaemonProviderKeyListParams{},
+		},
+		{
+			own: sidecarControlMethodProviderKeySetMembers, daemon: sidecar.DaemonMethodProviderKeySetMembers, confirm: true,
+			params: &sidecarTeamOwnKeysParams{Network: "acme", Allowed: true}, into: &sidecar.DaemonProviderKeyMembersParams{},
 		},
 	} {
 		connect.AssertEqual(t, test.own, test.daemon)

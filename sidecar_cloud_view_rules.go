@@ -163,6 +163,11 @@ type SidecarCloudMachine struct {
 	MonthlyMicros int64  `json:"monthly_micros"`
 	ErrorId       string `json:"error_id"`
 	ErrorText     string `json:"error_text"`
+	// an enclave whose making was cut off where it can't go on, as when the app was
+	// closed: it stays in the person's cloud, and may cost money there, until they
+	// delete it. Its state is failed. It is listed from the network's own record, so
+	// it also shows while the cloud can't be read, and goes once Delete went through
+	IsUnfinished bool `json:"is_unfinished"`
 }
 
 // One cloud as the wizard lists it.

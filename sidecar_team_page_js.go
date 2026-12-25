@@ -272,6 +272,19 @@ func (self *sidecarTeamCoreSource) ask(ctx context.Context, invite string) error
 	return errSidecarTeamNotBuilt()
 }
 
+// See sidecarTeamOverviewSource. A browser that is no device of the network reads no rules and signs none.
+func (self *sidecarTeamCoreSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow, error) {
+	return &sidecarTeamOwnKeysNow{absent: true}, nil
+}
+
+func (self *sidecarTeamCoreSource) setOwnKeys(ctx context.Context, allowed bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) listenOwnKeys(changed func()) Sub {
+	return newSub(func() {})
+}
+
 // See sidecarTeamWaitingSource.
 func (self *sidecarTeamCoreSource) listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub {
 	return newSub(func() {})

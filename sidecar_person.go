@@ -5,10 +5,7 @@
 
 package sdk
 
-import (
-	"github.com/urnetwork/connect"
-	"github.com/urnetwork/sidecar"
-)
+import "github.com/urnetwork/connect"
 
 // The person a sign-in is: a member of a network.
 type sidecarPerson struct {
@@ -22,20 +19,9 @@ func sidecarPersonOf(byJwt string) (sidecarPerson, bool) {
 	if !ok {
 		return sidecarPerson{}, false
 	}
-	memberId, ok := sidecar.SidecarTokenMemberId(byJwt)
+	memberId, ok := credentialMemberId(byJwt)
 	if !ok {
 		return sidecarPerson{}, false
 	}
-	return sidecarPerson{networkId: networkId, memberId: connect.Id(memberId)}, true
-}
-
-// Whether enrollment names somebody else, enrolled or not: a start over that waits for its new device names who began it.
-func (self sidecarPerson) other(enrollment *sidecar.SidecarEnrollment) bool {
-	return enrollment.MemberId != "" && enrollment.MemberId != self.memberId.String()
-}
-
-// Whether enrollment is this person's. One that names no member is nobody's.
-func (self sidecarPerson) owns(enrollment *sidecar.SidecarEnrollment) bool {
-	return enrollment.Enrolled && enrollment.MemberId != "" && self.memberId != (connect.Id{}) &&
-		enrollment.MemberId == self.memberId.String()
+	return sidecarPerson{networkId: networkId, memberId: memberId}, true
 }

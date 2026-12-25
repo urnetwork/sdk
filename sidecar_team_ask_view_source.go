@@ -53,7 +53,7 @@ func (self *sidecarTeamCoreSource) ask(ctx context.Context, invite string) error
 }
 
 // What a failure of the member device's says, nil for none; other is the id of one
-// that says nothing of itself.
+// that says nothing of itself, whose cause stays behind it.
 func sidecarTeamAskError(err error, other string) error {
 	if err == nil {
 		return nil
@@ -72,5 +72,5 @@ func sidecarTeamAskError(err error, other string) error {
 		// this device is still being set up in the Team's network
 		return &sidecarTeamError{code: SidecarTeamErrorFailed}
 	}
-	return &sidecarTeamError{code: other}
+	return sidecarFixedError(&sidecarTeamError{code: other}, err)
 }

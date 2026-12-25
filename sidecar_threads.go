@@ -164,6 +164,10 @@ func (self *SidecarThreads) request(ctx context.Context, method string, p *sidec
 	case sidecar.ThreadDaemonPreview:
 		return sidecarThreadsEncode(h.PreviewThread(ctx, p.Choice))
 	case sidecar.ThreadDaemonPolicies:
+		// one that was taken back on another device ends here first
+		if err := h.SettleThreadFinishes(ctx); err != nil {
+			return "", err
+		}
 		return sidecarThreadsEncode(h.ThreadFinishPolicies())
 	case sidecar.ThreadDaemonAck:
 		return "", h.AcknowledgeThreadDigest(p.Notice)

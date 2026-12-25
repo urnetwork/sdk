@@ -145,6 +145,8 @@ var sidecarUnlockIds = map[string]string{
 	"unsupported":   SidecarUnlockUnsupported,
 	"failed":        SidecarUnlockFailed,
 	"keys_lost":     SidecarUnlockKeysLost,
+	"no_key":        SidecarUnlockNoKey,
+	"key_locked":    SidecarUnlockKeyLocked,
 }
 
 // What a screen shows where the daemon did not unlock for a call in scope, and for a

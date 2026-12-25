@@ -53,6 +53,17 @@ func (self *Sidecar) OpenCloudMachinesViewController(api *Api) *SidecarCloudMach
 	)
 }
 
+// Opens the line that an unfinished enclave is left in the person's own cloud, for a page elsewhere.
+func (self *Sidecar) OpenCloudUnfinishedViewController(api *Api) *SidecarCloudUnfinishedViewController {
+	member := newSidecarViewMember(self, api)
+	return newSidecarCloudUnfinishedViewController(
+		self.Support().ctx(),
+		member,
+		&sidecarCloudCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
+		defaultSidecarViewSettings(),
+	)
+}
+
 func (self *sidecarCloudCoreSource) setup() (*SidecarCloudSetup, error) {
 	if setup := self.owner.CloudSetup(); setup != nil {
 		return setup, nil
@@ -374,6 +385,9 @@ func sidecarCloudMachineOf(resource *SidecarCloudResource) *SidecarCloudMachine 
 
 func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloudMachine {
 	machine := sidecarCloudMachineOf(sidecarCloudResourceOf(status))
+	if status.Unfinished {
+		machine.IsUnfinished, machine.StateId = true, SidecarCloudMachineFailed
+	}
 	if record := status.Record; record != nil && sidecarCloudIsEnclave(record.Kind) {
 		machine.ConfidentialId = sidecar.CloudEnclaveMachine(record.Cloud, record.MachineType)
 	}
@@ -382,17 +396,28 @@ func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloud
 
 // See sidecarCloudMachinesViewSource.
 func (self *sidecarCloudCoreSource) machines(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	return self.machinesOf(ctx, false)
+}
+
+// See sidecarCloudUnfinishedViewSource.
+func (self *sidecarCloudCoreSource) unfinished(ctx context.Context) ([]*SidecarCloudMachine, error) {
+	return self.machinesOf(ctx, true)
+}
+
+func (self *sidecarCloudCoreSource) machinesOf(ctx context.Context, unfinishedOnly bool) ([]*SidecarCloudMachine, error) {
 	setup, err := self.setup()
 	if err != nil {
 		return nil, err
 	}
-	statuses, err := setup.statuses(ctx)
+	statuses, err := setup.statusesOf(ctx, unfinishedOnly)
 	if err != nil {
 		return nil, sidecarCloudReadErr(sidecarCloudRefusalOf(err))
 	}
 	machines := []*SidecarCloudMachine{}
 	for _, status := range statuses {
-		machines = append(machines, sidecarCloudMachineOfStatus(status))
+		if !unfinishedOnly || status.Unfinished {
+			machines = append(machines, sidecarCloudMachineOfStatus(status))
+		}
 	}
 	return machines, nil
 }
@@ -447,5 +472,12 @@ func (self *sidecarCloudCoreSource) resize(ctx context.Context, key string, size
 func (self *sidecarCloudCoreSource) delete(ctx context.Context, key string, withStore bool) error {
 	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
 		setup.Delete(id, withStore, callback)
+	})
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
+	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
+		setup.DeleteRemoved(id, withStore, callback)
 	})
 }

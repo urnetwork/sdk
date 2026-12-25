@@ -72,8 +72,9 @@ func NewSidecarPresenceKeyRowList() *SidecarPresenceKeyRowList {
 type SidecarPresenceKeySnapshot struct {
 	Version int64             `json:"version"`
 	Read    *SidecarReadState `json:"read"`
-	// SidecarPresenceKeyOk, SidecarPresenceKeyNone, SidecarPresenceKeyNoPasscode, SidecarPresenceKeyLost,
-	// SidecarPresenceKeyFailed, SidecarPresenceKeyAdding or SidecarPresenceKeyRemoving; "" until it is known
+	// SidecarPresenceKeyOk, SidecarPresenceKeyAdding or SidecarPresenceKeyRemoving; SidecarPresenceKeyNone where a key can
+	// be made; another SidecarPresenceKey* value for why none can, or can be used; "" until it is known. A later daemon may
+	// say one that this app does not know: it reads as SidecarPresenceKeyFailed
 	StateId string `json:"state_id"`
 	// this device's key signs until then, 0 for none
 	ExpiresAtMillis int64 `json:"expires_at_millis"`
@@ -291,11 +292,16 @@ func (self *SidecarPresenceKeyViewController) GetSnapshot() *SidecarPresenceKeyS
 	return snapshot
 }
 
-// Opens the approval keys of the member signed in to api. It is unavailable on a
-// device that keeps no key of its own, and shows nothing once they are not
-// signed in.
+// Opens the approval keys of the member signed in to api: the app's own key, or
+// where ur daemon has the Sidecar, inside the app or beside it, that computer's
+// (sidecar_presence_key_remote.go). It is unavailable on a device that keeps no
+// key of its own, and shows nothing once they are not signed in.
 func (self *Sidecar) OpenPresenceKeyViewController(api *Api) *SidecarPresenceKeyViewController {
 	member := newSidecarViewMember(self, api)
+	if local, remote := self.backends(); local == nil && remote != nil {
+		return newSidecarPresenceKeyViewController(self.Support().ctx(), member, &sidecarPresenceKeyRemoteSource{owner: self, member: member},
+			defaultSidecarViewSettings())
+	}
 	source := &sidecarPresenceKeyCoreSource{owner: self, member: member}
 	if signedIn, ok := member.(*sidecarViewSignedIn); ok {
 		source.person = signedIn.person

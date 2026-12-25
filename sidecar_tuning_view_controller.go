@@ -47,6 +47,14 @@ type sidecarTuningState struct {
 	read  sidecarRead
 	here  bool
 	query string
+	// where the tunings are: this device, or the other computer with this key
+	source      sidecarTuningSource
+	deviceKey   string
+	unreachable bool
+	devicesRead sidecarRead
+	// by their names
+	devices         []*SidecarTuningDevice
+	devicesDeniedBy string
 	// the models of the last answer, and how many there are with those that only a
 	// tuning here knows
 	models     []*tuning.ModelView
@@ -61,8 +69,14 @@ type sidecarTuningState struct {
 type SidecarTuningViewController struct {
 	*sidecarView[sidecarTuningState]
 	settings *sidecarTuningSettings
-	source   sidecarTuningSource
-	reader   *sidecarReader[sidecarTuningState, []*tuning.ModelView]
+	// this device's tunings
+	source sidecarTuningSource
+	reader *sidecarReader[sidecarTuningState, []*tuning.ModelView]
+	// nil where the page shows this device alone
+	devices       sidecarTuningDevices
+	devicesReader *sidecarReader[sidecarTuningState, *sidecarTuningDevicesAnswer]
+	// ends the wait for changes. For the view's goroutine alone
+	unfollow func()
 
 	// each model's newest tuning and its place among the rows, as the computer
 	// told last. For the view's goroutine alone
@@ -74,12 +88,28 @@ type SidecarTuningViewController struct {
 // ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenTuningViewController(api *Api) *SidecarTuningViewController {
 	source := newSidecarTuningSource(self, api)
-	return newSidecarTuningViewController(self.ctx, source, source, defaultSidecarTuningSettings())
+	controller := newSidecarTuningViewController(self.ctx, source, source, defaultSidecarTuningSettings())
+	controller.offerDevices(newSidecarTuningDevices(self, source))
+	return controller
+}
+
+// Has the page offer the person's other computers. Before Start.
+func (self *SidecarTuningViewController) offerDevices(devices sidecarTuningDevices) {
+	self.devices = devices
+	self.devicesReader = &sidecarReader[sidecarTuningState, *sidecarTuningDevicesAnswer]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarTuningState) *sidecarRead { return &state.devicesRead },
+		read:   devices.list,
+		set: func(state *sidecarTuningState, answer *sidecarTuningDevicesAnswer) bool {
+			state.devices, state.devicesDeniedBy = answer.devices, answer.deniedBy
+			return len(answer.devices) == 0
+		},
+	}
 }
 
 func newSidecarTuningViewController(ownerCtx context.Context, member sidecarViewMember, source sidecarTuningSource, settings *sidecarTuningSettings) *SidecarTuningViewController {
 	self := &SidecarTuningViewController{settings: settings, source: source, newest: map[string]*tuning.View{}}
-	self.sidecarView = newSidecarView(ownerCtx, settings.view, sidecarTuningState{here: source.runs(), rowLimit: settings.PageRowCount}, sidecarViewHooks[sidecarTuningState]{
+	self.sidecarView = newSidecarView(ownerCtx, settings.view, sidecarTuningState{here: source.runs(), source: source, rowLimit: settings.PageRowCount}, sidecarViewHooks[sidecarTuningState]{
 		member: member,
 		left: func(state *sidecarTuningState) {
 			state.read.hidden = SidecarReadNotAllowed
@@ -89,7 +119,9 @@ func newSidecarTuningViewController(ownerCtx context.Context, member sidecarView
 	self.reader = &sidecarReader[sidecarTuningState, []*tuning.ModelView]{
 		view:   self.sidecarView,
 		readOf: func(state *sidecarTuningState) *sidecarRead { return &state.read },
-		read:   self.source.models,
+		read: func(ctx context.Context) ([]*tuning.ModelView, error) {
+			return self.current().source.models(ctx)
+		},
 		set: func(state *sidecarTuningState, models []*tuning.ModelView) bool {
 			state.models = models
 			if !state.here {
@@ -110,11 +142,29 @@ func (self *SidecarTuningViewController) AddListener(listener SidecarTuningViewL
 
 // Reads the models, and hears of the tunings until the view stops.
 func (self *SidecarTuningViewController) follow() {
+	if self.devices != nil {
+		self.devicesReader.ask(true)
+		self.keep(self.devices.watch(func() {
+			self.do(func() {
+				if !self.stopped {
+					self.devicesReader.ask(false)
+				}
+			})
+		}))
+	}
+	self.followTunings()
+}
+
+// The same for the computer that the page looks at alone.
+func (self *SidecarTuningViewController) followTunings() {
+	source := self.current().source
+	source.again()
 	self.reader.ask(true)
 	ctx, cancel := context.WithCancel(self.ctx)
+	self.unfollow = cancel
 	self.keep(newSub(cancel))
 	go connect.HandleError(func() {
-		self.source.watch(ctx, func(status *tuning.StatusView) {
+		source.watch(ctx, func(status *tuning.StatusView) {
 			self.do(func() {
 				if ctx.Err() == nil {
 					self.told(status)
@@ -124,10 +174,18 @@ func (self *SidecarTuningViewController) follow() {
 	})
 }
 
-// Takes the tunings of this device, which come newest first. Only the rows of
-// those that changed are made again: a run ends every few seconds, and a page
-// can have hundreds of models.
+// Takes the tunings of the computer that the page looks at, which come newest
+// first. Only the rows of those that changed are made again: a run ends every few
+// seconds, and a page can have hundreds of models.
 func (self *SidecarTuningViewController) told(status *tuning.StatusView) {
+	if status == nil {
+		self.change(func(state *sidecarTuningState) { state.unreachable = true })
+		return
+	}
+	if self.current().unreachable {
+		self.change(func(state *sidecarTuningState) { state.unreachable = false })
+		self.reader.ask(false)
+	}
 	newest := map[string]*tuning.View{}
 	for _, view := range status.Tunings {
 		if view != nil && view.Subject != nil && newest[view.Subject.Model] == nil {
@@ -294,7 +352,41 @@ func sidecarTuningGoneModel(view *tuning.View) *tuning.ModelView {
 
 // Reads the models again, for the person's Retry or pull.
 func (self *SidecarTuningViewController) Refresh() {
-	self.do(func() { self.reader.ask(true) })
+	self.do(func() {
+		self.current().source.again()
+		if self.devicesReader != nil {
+			self.devicesReader.ask(true)
+		}
+		self.reader.ask(true)
+	})
+}
+
+// Shows the tunings of another computer of the person, by its Key in Devices, or
+// this device's for "". Their settings are the same on all of them.
+func (self *SidecarTuningViewController) SetDevice(deviceKey string) {
+	self.do(func() {
+		state := self.current()
+		if state.deviceKey == deviceKey || deviceKey != "" && !slices.ContainsFunc(state.devices, func(device *SidecarTuningDevice) bool { return device.Key == deviceKey }) {
+			return
+		}
+		source := self.source
+		if deviceKey != "" {
+			source = self.devices.source(deviceKey)
+		}
+		if self.unfollow != nil {
+			self.unfollow()
+		}
+		self.reader.drop()
+		self.newest = map[string]*tuning.View{}
+		self.change(func(state *sidecarTuningState) {
+			state.source, state.deviceKey, state.here, state.unreachable = source, deviceKey, source.runs(), false
+			state.read, state.models, state.rowLimit = sidecarRead{}, nil, self.settings.PageRowCount
+			self.show(state)
+		})
+		if self.unfollow != nil && !self.stopped {
+			self.followTunings()
+		}
+	})
 }
 
 // Shows the models whose names hold every word of query, "" for all of them.

@@ -54,6 +54,8 @@ const (
 	SidecarTeamRowBilling          = "billing"
 	// the switch that SidecarTeamSnapshot.Charges has
 	SidecarTeamRowCharges = "charges"
+	// the switch that SidecarTeamSnapshot.OwnKeys has
+	SidecarTeamRowOwnKeys = "own_keys"
 )
 
 // What waits for the person (SidecarTeamAttention.Id).
@@ -200,6 +202,8 @@ type SidecarTeamSnapshot struct {
 
 	// what the row SidecarTeamRowCharges shows, nil where there is none
 	Charges *SidecarTeamCharges `json:"charges"`
+	// what the row SidecarTeamRowOwnKeys shows, nil where there is none
+	OwnKeys *SidecarTeamOwnKeys `json:"own_keys"`
 
 	// Add to the team, the page's primary
 	ShowAdd     bool   `json:"show_add"`
@@ -254,6 +258,7 @@ type sidecarTeamViewState struct {
 	switching    *sidecarTeamSwitch
 	deletion     *sidecarTeamDeletion
 	charges      sidecarTeamChargesState
+	ownKeys      sidecarTeamOwnKeysState
 }
 
 // The controller. Safe for concurrent use.
@@ -265,6 +270,7 @@ type SidecarTeamViewController struct {
 	reading        *sidecarTeamReading[sidecarTeamViewState]
 	networkReader  *sidecarReader[sidecarTeamViewState, sidecarTeamNetworks]
 	chargesReader  *sidecarReader[sidecarTeamViewState, sidecarTeamChargesNow]
+	ownKeysReader  *sidecarReader[sidecarTeamViewState, sidecarTeamOwnKeysNow]
 	ownerAsks      sidecarViewAsks
 	switches       sidecarViewSends
 	deletions      sidecarViewSends
@@ -273,6 +279,8 @@ type SidecarTeamViewController struct {
 	chargesOf     string
 	chargesSends  sidecarViewSends
 	nextChargesId int64
+	ownKeysSends  sidecarViewSends
+	nextOwnKeysId int64
 }
 
 // The Team of the person signed in to api, on this device's sidecar. Close it
@@ -316,6 +324,7 @@ func newSidecarTeamViewController(ctx context.Context, source sidecarTeamOvervie
 		},
 	}
 	self.chargesReader = self.newChargesReader()
+	self.ownKeysReader = self.newOwnKeysReader()
 	return self
 }
 
@@ -327,6 +336,7 @@ func forgetSidecarTeamView(state *sidecarTeamViewState) {
 		state.waitingCount = 0
 		state.charges = sidecarTeamChargesState{}
 		state.checking = nil
+		state.ownKeys = sidecarTeamOwnKeysState{}
 	}
 	if state.networksRead.hidden != "" {
 		state.networks = sidecarTeamNetworks{}
@@ -340,6 +350,9 @@ func (self *SidecarTeamViewController) AddListener(listener SidecarTeamViewListe
 
 func (self *SidecarTeamViewController) start() {
 	self.chargesOf = ""
+	self.keep(self.source.listenOwnKeys(func() {
+		self.do(func() { self.readOwnKeys(true) })
+	}))
 	self.keep(self.source.listenWaiting(func(count int64) {
 		self.do(func() {
 			self.change(func(state *sidecarTeamViewState) {
@@ -377,6 +390,7 @@ func (self *SidecarTeamViewController) Refresh() {
 	self.do(func() {
 		self.reading.refresh()
 		self.readCharges(true)
+		self.readOwnKeys(true)
 		if self.current().networksRead.answered {
 			self.networkReader.ask(true)
 		}
@@ -567,6 +581,7 @@ func (self *SidecarTeamViewController) factsMoved(facts *sidecarTeamFacts) {
 	if memberId := self.current().chargesMemberId(); memberId != self.chargesOf {
 		self.chargesOf = memberId
 		self.readCharges(false)
+		self.readOwnKeys(false)
 	}
 	deletion := self.current().deletion
 	if deletion == nil || deletion.step == SidecarTeamStepSending || deletion.step == SidecarTeamStepDone {
@@ -703,9 +718,14 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		sidecarTeamRowOf(SidecarTeamRowDevices, facts.devices, facts.unread[sidecarTeamViewDevices]),
 		waitingRow,
 	)
+	var ownKeysRow *SidecarTeamRow
+	if snapshot.OwnKeys = self.ownKeysSnapshot(); snapshot.OwnKeys != nil {
+		ownKeysRow = &SidecarTeamRow{Id: SidecarTeamRowOwnKeys, Enabled: true, ReasonId: snapshot.OwnKeys.ReasonId}
+	}
 	section(SidecarTeamSectionAccess,
 		row(sidecarTeamActOwnKeys, SidecarTeamRowAuthKeys, facts.authKeys, sidecarTeamViewAuthKeys),
 		row(sidecarTeamActManageKeys, SidecarTeamRowOauthClients, facts.oauthClients, sidecarTeamViewOauthClients),
+		ownKeysRow,
 		row(sidecarTeamActReadRules, SidecarTeamRowRoles, sidecarTeamCount{}, ""),
 		row(sidecarTeamActReadRules, SidecarTeamRowAccessRules, sidecarTeamCount{}, ""),
 	)

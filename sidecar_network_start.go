@@ -19,13 +19,28 @@ const (
 	SidecarNetworkStartReturn = "return"
 )
 
-// A SidecarNetworkStart* value, "" for none. A daemon's is "".
+// A SidecarNetworkStart* value, "" for none. A daemon's is as of its last status.
 func (self *Sidecar) GetNetworkStart() string {
-	local, _ := self.backends()
-	if local == nil {
-		return ""
+	local, remote := self.backends()
+	if local != nil {
+		return string(local.NetworkStart())
 	}
-	return string(local.NetworkStart())
+	row, _ := sidecarNetworkRowOf(remote)
+	switch row.NetworkStart {
+	case SidecarNetworkStartAbsent, SidecarNetworkStartAsked, SidecarNetworkStartReturn:
+		return row.NetworkStart
+	}
+	return ""
+}
+
+// The daemon's status row of the followed network, false where remote has none.
+func sidecarNetworkRowOf(remote sidecarBackend) (sidecarControlNetworkStatus, bool) {
+	if rows, ok := remote.(interface {
+		networkRow() (sidecarControlNetworkStatus, bool)
+	}); ok {
+		return rows.networkRow()
+	}
+	return sidecarControlNetworkStatus{}, false
 }
 
 // Whether another device than this one started the network, and its sidecar id, "" while that isn't known.

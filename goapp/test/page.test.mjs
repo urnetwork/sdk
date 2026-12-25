@@ -32,6 +32,7 @@ function openPage(kind) {
   const messages = [];
   let waiting = null;
   const workers = [];
+  const workerNames = [];
   const arrived = (buffer) => {
     const { head, bytes } = decodeMessage(buffer);
     messages.push({ ...head, bytes });
@@ -59,7 +60,8 @@ function openPage(kind) {
     window.port = port1;
     window.offered = port2;
   }
-  connect(window, () => {
+  connect(window, (name) => {
+    workerNames.push(name);
     const worker = createWorker();
     workers.push(worker);
     return worker;
@@ -67,6 +69,7 @@ function openPage(kind) {
   return {
     window,
     workers,
+    workerNames,
     forms,
     send: (head, bytes) => send(encodeMessage(head, bytes)),
     next: async (type) => {
@@ -136,6 +139,7 @@ test("an app that sends buffers gets buffers, and one that sends base64 gets bas
 test("ur.io's frame takes one pair of ports, and only from the page around it", async () => {
   const page = openPage("port");
   const { window } = page;
+  window.navigator = { vendor: "Apple Computer, Inc." };
   // a frame that shares the site's origin runs nothing
   window.origin = "https://ur.io";
   const data = { type: "urEngine", toolsByteCount: 5 };
@@ -150,6 +154,8 @@ test("ur.io's frame takes one pair of ports, and only from the page around it", 
   window.offer({ source: window.parent, data, ports: [port.port2, port.port1] });
   page.send({ type: "start", run: 1, args: [] }, ends);
   assert.equal((await page.next("ended")).reason, "exited");
+  // the Worker is told of an engine that ends it late
+  assert.deepEqual(page.workerNames, ["endsLate"]);
   port.port1.close();
   await page.close();
 });

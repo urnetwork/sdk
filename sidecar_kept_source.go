@@ -62,6 +62,22 @@ func (self *sidecarKeptHarnessSource) folders(ctx context.Context) (*sidecarKept
 	return sidecarKeptReadingOf(reply.Kept), nil
 }
 
+// How many folders the page has, without a look into them. An ur that can't count them yet is one that can't tell: a
+// daemon's own app is of its version, so that is a moment during an update.
+func (self *sidecarKeptHarnessSource) count(ctx context.Context) (int, error) {
+	reply, err := self.call(ctx, sidecar.DaemonMethodKeptCount, false, sidecar.DaemonKeptParams{}, func(harness *sidecar.Harness, reply *sidecar.DaemonKeptReply) (err error) {
+		reply.Count, err = harness.KeptFolderCount(ctx)
+		return err
+	})
+	switch {
+	case err != nil:
+		return 0, err
+	case reply.Refusal != nil:
+		return 0, sidecarGitReadError(reply.Refusal)
+	}
+	return reply.Count, nil
+}
+
 // An act, as its end.
 func (self *sidecarKeptHarnessSource) end(ctx context.Context, method string, confirmed bool, params sidecar.DaemonKeptParams, act func(harness *sidecar.Harness, reply *sidecar.DaemonKeptReply) error) (*sidecarKeptEnd, error) {
 	reply, err := self.call(ctx, method, confirmed, params, act)

@@ -200,6 +200,30 @@ func (self *sidecarGoAppsDaemon) CancelBuild(ctx context.Context, key string) er
 	})
 }
 
+// PrepareBuild is no act of the person's: they opened a page.
+func (self *sidecarGoAppsDaemon) PrepareBuild(ctx context.Context, key string) error {
+	_, err := self.call(ctx, sidecar.DaemonMethodGoAppsPrepare, false, func(network string) any {
+		return &sidecar.DaemonGoAppsParams{Network: network, Key: key}
+	})
+	return err
+}
+
+func (self *sidecarGoAppsDaemon) CompilerKeptByteCount(ctx context.Context) (int64, error) {
+	reply, err := self.call(ctx, sidecar.DaemonMethodGoAppsKept, false, func(network string) any {
+		return &sidecar.DaemonGoAppsParams{Network: network}
+	})
+	if err != nil {
+		return 0, err
+	}
+	return reply.KeptByteCount, nil
+}
+
+func (self *sidecarGoAppsDaemon) RemoveCompilerKept(ctx context.Context) error {
+	return self.act(ctx, sidecar.DaemonMethodGoAppsKeptRemove, func(network string) any {
+		return &sidecar.DaemonGoAppsParams{Network: network}
+	})
+}
+
 func (self *sidecarGoAppsDaemon) Review(ctx context.Context, key string) (*sidecar.GoAppReview, error) {
 	reply, err := self.call(ctx, sidecar.DaemonMethodGoAppsReview, false, func(network string) any {
 		return &sidecar.DaemonGoAppsParams{Network: network, Key: key}

@@ -17,6 +17,9 @@ package sdk
 //   - A change made elsewhere to what the person edited drops that edit, and says
 //     so. Nothing is written over what was not shown.
 //   - A change that waits for an approval is made only once the person asks again.
+//   - Turned off, payment still costs the visitors whose connections are open until
+//     what they agreed to has ended. The device goes on ending it by itself, and the
+//     page says so until it has, however often it is closed and opened.
 
 import (
 	"context"
@@ -89,7 +92,7 @@ const (
 	// here again
 	SidecarBridgeSaveApproval = "approval"
 	// visitors pay nothing new, and what they agreed to has not ended yet: it is
-	// saved here again to end it
+	// saved here again to end it at once, and is done by itself once it has ended
 	SidecarBridgeSaveCharges = "charges"
 )
 
@@ -232,6 +235,9 @@ type SidecarBridgeSignInSnapshot struct {
 	CanSave bool `json:"can_save"`
 	// an edit was dropped, since it was changed elsewhere
 	EditDropped bool `json:"edit_dropped"`
+	// payment was turned off, and what visitors agreed to has not ended yet: the
+	// page says so, and has its Save, also with nothing edited
+	ChargesPending bool `json:"charges_pending"`
 
 	Save *SidecarBridgeSignInSave `json:"save"`
 }
@@ -252,6 +258,9 @@ type sidecarBridgeName struct {
 	ExpiresMs   int64                    `json:"expires_ms"`
 	Routes      []sidecarBridgeNameRoute `json:"routes"`
 	Invites     []string                 `json:"invites"`
+
+	// payment is off, and what visitors agreed to has not ended yet
+	ChargesPending bool `json:"charges_pending"`
 
 	// this device writes the network's rules, and where it does not, whether the
 	// person's role is why
@@ -535,11 +544,24 @@ func (self *SidecarBridgeSignInViewController) readName() {
 		if state.edits.invites != nil && !slices.Equal(name.Invites, last.Invites) {
 			state.edits.invites, state.dropped = nil, true
 		}
+		if save := state.save; save != nil && save.step == SidecarBridgeSaveCharges && name.VisitorPays == SidecarBridgePayOff && !name.ChargesPending {
+			// what visitors agreed to has ended since
+			state.save = save.ended()
+		}
 		if save := state.save; save != nil && !saving && !save.stands(name) {
 			// it is not what the person is about to save
 			state.save = nil
 		}
 	})
+}
+
+// The save once what it waited for has ended: the sign-in, which is written last.
+func (self *sidecarBridgeSave) ended() *sidecarBridgeSave {
+	ended := *self
+	ended.written = append(slices.Clip(self.written), SidecarBridgePartSignIn)
+	ended.edits.signIn = nil
+	ended.part, ended.step = "", SidecarBridgeStepDone
+	return &ended
 }
 
 // Whether a save can still be made as it is shown, now that the name is this one.
@@ -740,13 +762,26 @@ func (self *SidecarBridgeSignInViewController) RevertEdits() {
 	})
 }
 
+// What a save writes: what was edited, and the sign-in as it is while what visitors
+// agreed to has not ended yet, since saving it ends that.
+func (self *sidecarBridgeSignInState) toSave() sidecarBridgeEdits {
+	edits := self.edits
+	if name := self.name; edits.signIn == nil && name != nil && name.ChargesPending && name.fixed(time.Now()) == "" {
+		signIn := name.signIn()
+		edits.signIn = &signIn
+	}
+	return edits
+}
+
 func (self *sidecarBridgeSignInState) canSave() bool {
-	return self.name != nil && self.edits.any() && (self.edits.signIn == nil || self.edits.signIn.audience != "") &&
+	edits := self.toSave()
+	return self.name != nil && edits.any() && (edits.signIn == nil || edits.signIn.audience != "") &&
 		(self.save == nil || self.save.step != SidecarBridgeStepWorking)
 }
 
 // Shows the save of what was edited, to be confirmed. After one that waits for an
-// approval, or for charges to end, it shows the same save again.
+// approval, or for charges to end, it shows the same save again, also where nothing
+// is edited and the charges alone are left.
 func (self *SidecarBridgeSignInViewController) OpenSave() {
 	self.do(func() {
 		state := self.current()
@@ -756,8 +791,11 @@ func (self *SidecarBridgeSignInViewController) OpenSave() {
 		self.nextId += 1
 		signIn, _, _ := state.edits.over(state.name)
 		save := &sidecarBridgeSave{
-			id: self.nextId, name: state.name, edits: state.edits, step: SidecarBridgeStepConfirm,
-			endsCharges: signIn.pays == SidecarBridgePayOff && state.name.VisitorPays != SidecarBridgePayOff,
+			id: self.nextId, name: state.name, edits: state.toSave(), step: SidecarBridgeStepConfirm,
+			endsCharges: signIn.pays == SidecarBridgePayOff && (state.name.VisitorPays != SidecarBridgePayOff || state.name.ChargesPending),
+		}
+		if !state.edits.any() {
+			save.step, save.part = SidecarBridgeSaveCharges, SidecarBridgePartSignIn
 		}
 		self.setSave(save)
 	})
@@ -960,6 +998,7 @@ func (self *SidecarBridgeSignInViewController) GetSnapshot() *SidecarBridgeSignI
 		snapshot.RulesReasonId = SidecarBridgeRulesDevice
 	}
 	snapshot.FixedId = name.fixed(time.Now())
+	snapshot.ChargesPending = name.ChargesPending
 	signIn, routes, invites := state.edits.over(name)
 	snapshot.SignInOn = slices.Contains(sidecarBridgeSignInAudiences, signIn.audience)
 	snapshot.AudienceId, snapshot.VisitorsPayId = signIn.audience, signIn.pays

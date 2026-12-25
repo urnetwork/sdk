@@ -49,10 +49,17 @@ const (
 	// it goes on by itself at UntilMillis, 0 when that isn't known
 	SidecarTuningPausePlanLimit = "plan_limit"
 	SidecarTuningPauseBalance   = "balance"
+	// the person's own key reached the limit they set for it, or its account's at
+	// the provider
+	SidecarTuningPauseKeyLimit = "key_limit"
 	// the provider refused the model or the credential
 	SidecarTuningPauseRefused = "refused"
 	// the model gave no answer, however often it was asked
 	SidecarTuningPauseOutage = "outage"
+	// a call was lost that may have been paid: nothing asks again until GoOn
+	SidecarTuningPauseLost = "lost"
+	// another tuning runs. This one goes on by itself after it
+	SidecarTuningPauseTurn = "turn"
 	// this computer couldn't go on: its disk is full or ur is locked
 	SidecarTuningPauseComputer = "computer"
 )
@@ -73,8 +80,11 @@ const (
 	SidecarTuningStaleModel   = "model"
 	SidecarTuningStaleRelease = "release"
 	SidecarTuningStaleHarness = "harness"
-	// they were last changed on a device the person removed
+	// they were last changed on a device of the person that can no longer change
+	// them: one they removed, or one that is parked
 	SidecarTuningStaleDevice = "device"
+	// they were last changed by something else that isn't the person's device
+	SidecarTuningStaleOther = "other"
 )
 
 // One setting that differs from the release's.
@@ -131,8 +141,10 @@ type SidecarTuningProgress struct {
 	Charged bool  `json:"charged"`
 	Used    int64 `json:"used"`
 	Limit   int64 `json:"limit"`
-	// what the runs that follow probably cost, where Charged
+	// what the runs that follow probably cost, and the most they can, where
+	// Charged. Say both over the button that goes on
 	LikelyNanoUsd int64 `json:"likely_nano_usd"`
+	MostNanoUsd   int64 `json:"most_nano_usd"`
 }
 
 // The form that starts a tuning.
@@ -228,6 +240,13 @@ type SidecarTuningSend struct {
 type SidecarModelTuningSnapshot struct {
 	Version int64             `json:"version"`
 	Read    *SidecarReadState `json:"read"`
+	// the other computer whose tuning this is, as it was opened, and its name, ""
+	// for one without a name; both "" on this device. Name it beside the model and
+	// the cost where a tuning starts or goes on
+	DeviceKey  string `json:"device_key"`
+	DeviceName string `json:"device_name"`
+	// that computer doesn't answer now, and the page shows what it said last
+	Unreachable bool `json:"unreachable"`
 	// the model as it is shown, and as the core names it
 	Name     string `json:"name"`
 	FullName string `json:"full_name"`
@@ -263,7 +282,9 @@ type SidecarModelTuningSnapshot struct {
 	// OpenStart is allowed, and the form, nil while it is closed
 	CanOpenStart bool                `json:"can_open_start"`
 	Start        *SidecarTuningStart `json:"start"`
-	// another model is tuned on this computer now, and one runs at a time
+	// Forget is allowed: a tuning is removed on the computer that ran it
+	CanForget bool `json:"can_forget"`
+	// another model is tuned on that computer now, and one runs at a time
 	BusyName string             `json:"busy_name"`
 	Send     *SidecarTuningSend `json:"send"`
 	// the act under way, a SidecarTuningAct* value or ""
@@ -294,6 +315,7 @@ func (self *sidecarModelTuningState) snapshot(version int64) *SidecarModelTuning
 	snapshot := &SidecarModelTuningSnapshot{
 		Version: version, Read: self.read.snapshot(), State: self.page(),
 		Act: self.act, FailedAct: self.failedAct, FailedReason: self.failedReason, FailedDetail: self.failedDetail,
+		DeviceKey: self.deviceKey, DeviceName: self.deviceName, Unreachable: self.unreachable,
 	}
 	if self.read.hidden != "" || self.model == nil {
 		return snapshot
@@ -357,25 +379,33 @@ func sidecarTuningWhyNotOf(model *tuning.ModelView) string {
 	return model.WhyId
 }
 
+// Whether the computer whose tuning this is answers, and is one that the person
+// can tell: they agree to what it costs there.
+func (self *sidecarModelTuningState) isReached() bool {
+	return self.deviceKey == "" || !self.unreachable && self.deviceRead.answered && !self.deviceRead.empty
+}
+
 // Whether a tuning may start now: here, for a model that can be tuned, while none runs.
 func (self *sidecarModelTuningState) canStart() bool {
-	return self.here && self.act == "" && self.model != nil && self.model.Why == "" && self.told && self.page() != SidecarTuningRunning && self.busyModel == ""
+	return self.here && self.isReached() && self.act == "" && self.model != nil && self.model.Why == "" && self.told && self.page() != SidecarTuningRunning && self.busyModel == ""
 }
 
 func (self *sidecarModelTuningState) showTuning(shown *tuning.View, snapshot *SidecarModelTuningSnapshot) {
 	snapshot.TuningId = shown.Id.String()
+	snapshot.CanForget = self.deviceKey == "" && self.act == "" && shown.State != tuning.StateRunning
 	charged := shown.Subject.Charged()
 	progress := &SidecarTuningProgress{Runs: shown.Runs, Charged: charged, Used: int64(shown.Tries), Limit: int64(shown.Limit.Runs)}
 	if charged {
 		progress.Used, progress.Limit = sidecarTuningAmount(shown.SpentNanoUsd), sidecarTuningAmount(shown.Limit.NanoUsd)
 	}
 	if shown.Left != nil {
-		progress.LikelyRuns, progress.LikelySeconds, progress.LikelyNanoUsd = shown.Left.LikelyRuns, sidecarTuningAboutSeconds(shown.Left.LikelySeconds), sidecarTuningAboutAmount(shown.Left.LikelyNanoUsd)
+		progress.LikelyRuns, progress.LikelySeconds = shown.Left.LikelyRuns, sidecarTuningAboutSeconds(shown.Left.LikelySeconds)
+		progress.LikelyNanoUsd, progress.MostNanoUsd = sidecarTuningAboutAmount(shown.Left.LikelyNanoUsd), sidecarTuningAboutAmount(shown.Left.MostNanoUsd)
 	}
 	snapshot.Progress = progress
 	if shown.State == tuning.StatePaused {
 		snapshot.PauseId, snapshot.UntilMillis = string(shown.Pause), shown.UntilMs
-		snapshot.CanGoOn = self.act == "" && self.busyModel == "" && self.model.WhyId != SidecarTuningWhyNotGone
+		snapshot.CanGoOn = self.isReached() && self.act == "" && self.busyModel == "" && self.model.WhyId != SidecarTuningWhyNotGone
 		snapshot.NeedsLimit = shown.Pause == tuning.PauseLimit
 		snapshot.GoOnLimit = progress.Limit
 		if snapshot.NeedsLimit && shown.Left != nil {
@@ -397,15 +427,11 @@ func (self *sidecarModelTuningState) result(shown *tuning.View) *SidecarTuningRe
 	done := shown.State == tuning.StateDone
 	result := &SidecarTuningResult{
 		TuningId: shown.Id.String(), Verdict: string(found.Verdict), NothingFound: found.Reason == tuning.ReasonNothingFound, CarefulLost: found.Reason == tuning.ReasonCareful,
-		Settings: NewSidecarTuningSettingList(), CanSend: done && self.act == "", SentDay: sidecarShownText(shown.SentDay),
+		Settings: NewSidecarTuningSettingList(), CanSend: done && self.act == "" && self.deviceKey == "", SentDay: sidecarShownText(shown.SentDay),
 		CanUse: done && self.act == "" && found.Verdict == paired.Better && !self.uses(shown.Id.String()) && self.model.WhyId != SidecarTuningWhyNotGone,
 	}
 	if before, after := found.Release, found.Tuned; before != nil && after != nil {
-		settings := after.Settings
-		if after.Effort != before.Effort {
-			settings.Effort = after.Effort
-		}
-		result.Settings = sidecarTuningSettingsOf(settings)
+		result.Settings = sidecarTuningSettingsOf(sidecarTuningFound(found))
 		result.Runs, result.Solved, result.ByBefore = after.Runs, after.Passed, before.Passed
 		if 0 < after.Passed && 0 < before.Passed && 0 < before.Cost && 0 < before.ElapsedMs {
 			percent := func(after float64, before float64) int { return int(math.Round((after/before - 1) * 100)) }
@@ -430,6 +456,18 @@ func (self *sidecarModelTuningState) result(shown *tuning.View) *SidecarTuningRe
 	// proof that nothing was lost
 	result.CarefulIsRough = result.Careful != nil && found.Verdict == paired.Better
 	return result
+}
+
+// The settings that a tuning found, as its page shows them.
+func sidecarTuningFound(found *tuning.Result) sidecar.HarnessTunedSettings {
+	if found == nil || found.Release == nil || found.Tuned == nil {
+		return sidecar.HarnessTunedSettings{}
+	}
+	settings := found.Tuned.Settings
+	if found.Tuned.Effort != found.Release.Effort {
+		settings.Effort = found.Tuned.Effort
+	}
+	return settings
 }
 
 // Whether the settings of a tuning are in use and count.

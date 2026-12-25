@@ -4,9 +4,9 @@ package sdk
 
 // sidecar_bridge_page.go -- what ur.io's Bridge shows (owner decision 1165): the
 // network's lists as a browser may use them, and the rule that would open a
-// blocked endpoint, to read. A browser has no ports and sends nothing into the
-// network, so its own row is left out, an address is copied for a device that
-// runs URnetwork, and a public name alone opens.
+// blocked endpoint, which the person's passkey adds. A browser has no ports and
+// sends nothing into the network, so its own row is left out, an address is copied
+// for a device that runs URnetwork, and a public name alone opens.
 //
 // It is apart from the page's source (sidecar_bridge_view_source_js.go), which no
 // native test builds.
@@ -54,11 +54,13 @@ func sidecarBridgePageError(err error) error {
 	return err
 }
 
-// The rule that would open an endpoint, to read: it is added in an app.
-// TODO step 2 of owner decision 1165, Add this rule with the person's passkey.
-func sidecarBridgePagePlan(plan *sidecar.ListenersRulePlan) *sidecar.ListenersRulePlan {
+// The rule that would open an endpoint. The person's passkey adds it (owner decision
+// 1165), so a browser that holds none only shows it: it is added in an app.
+func sidecarBridgePagePlan(plan *sidecar.ListenersRulePlan, presenceHeld bool) *sidecar.ListenersRulePlan {
 	page := *plan
-	page.PlanId, page.MayEdit = "", false
+	if !presenceHeld {
+		page.PlanId, page.MayEdit = "", false
+	}
 	return &page
 }
 

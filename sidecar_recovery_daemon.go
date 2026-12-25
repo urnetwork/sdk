@@ -162,6 +162,11 @@ func (self *sidecarApprovalsRemoteBackend) bindRecoveryCode(ctx context.Context,
 	}
 	session := newSidecarRemoteSession(self.remote)
 	defer session.close()
+	return sidecarBindRecoveryCodeOn(ctx, session, scope, code, signer)
+}
+
+// The binding of code on session, which stays open: an unlock that the person gave in it for this code stands for it.
+func sidecarBindRecoveryCodeOn(ctx context.Context, session *sidecarRemoteSession, scope *sidecar.DaemonRecoveryScope, code *sidecar.RecoveryCode, signer SidecarPresenceSigner) (*sidecar.RecoveryRotation, error) {
 	anchor := &sidecar.DaemonRecoveryAnchorReply{}
 	if err := session.call(ctx, sidecar.DaemonMethodRecoveryAnchor, scope, false, anchor); err != nil {
 		return nil, sidecarRecoveryDaemonErr(err)

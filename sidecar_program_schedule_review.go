@@ -92,7 +92,8 @@ type SidecarProgramReviewTemplate struct {
 
 // The schedule as it will be approved. Immutable.
 type SidecarProgramScheduleTerms struct {
-	// it can only take away from what is allowed now
+	// it takes away from what is allowed now, and adds nothing. A schedule that is
+	// saved again as it is does neither
 	Narrows bool `json:"narrows"`
 	// what it allows that is not allowed now, in the daemon's words: shown first
 	Widens *StringList                    `json:"widens"`
@@ -273,7 +274,7 @@ func newSidecarProgramScheduleReview(encoded []byte, programId string, options s
 		Connections: NewSidecarProgramReviewLinkList(),
 		Finishes:    NewSidecarProgramFinishList(),
 		Cheapest:    schedule.flag("cheapest_by"),
-		Narrows:     object.flag("narrows"),
+		Narrows:     object.flag("narrows") && !object.flag("unchanged"),
 		Agents:      NewSidecarProgramReviewAgentList(),
 		scheduleId:  scheduleId,
 	}

@@ -40,7 +40,8 @@ func (self *testAppHost) requireSignOutOnFile(records ...sidecarAppSignOutRecord
 	self.t.Helper()
 	found := []sidecarAppSignOutRecord{}
 	self.platform.settledSet(func() { found = self.platform.phone.signOuts() })
-	connect.AssertEqual(self.t, found, records)
+	// no record given is a nil slice, and none on file an empty one
+	connect.AssertEqual(self.t, found, append([]sidecarAppSignOutRecord{}, records...))
 }
 
 func testAppSignOutRecord() sidecarAppSignOutRecord {

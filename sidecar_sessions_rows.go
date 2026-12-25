@@ -72,6 +72,7 @@ type sidecarSessionAgent struct {
 	name          string
 	runId         string
 	running       bool
+	cutOff        bool
 	contextTokens int64
 	contextWindow int64
 }
@@ -433,6 +434,7 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 		}
 		row.AgentId = agent.agentId
 		row.InUseHere = true
+		row.CutOff = agent.cutOff
 		row.Current = agent.agentId == self.currentAgentId
 		if row.Current && 0 <= agent.contextTokens && 0 < agent.contextWindow {
 			row.ContextTokens = agent.contextTokens

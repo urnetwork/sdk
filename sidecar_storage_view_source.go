@@ -31,7 +31,9 @@ func (self *sidecarStoragePageSource) reading() (*sidecarStorageReading, error) 
 	if view == nil {
 		return nil, err
 	}
-	return sidecarStorageReadingOf(view), err
+	reading := sidecarStorageReadingOf(view)
+	reading.joined = self.sidecarStorageCoreSource.owner.StorageStartId() == SidecarStorageStartJoined
+	return reading, err
 }
 
 func sidecarStorageReadingOf(view *sidecarStorageView) *sidecarStorageReading {

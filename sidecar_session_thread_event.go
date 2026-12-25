@@ -174,6 +174,8 @@ type sidecarThreadEvent struct {
 	DisclosureVersion int64           `json:"disclosureVersion"`
 	Timeout           int64           `json:"timeout"`
 	Work              json.RawMessage `json:"work"`
+	Purpose           string          `json:"purpose"`
+	Facts             json.RawMessage `json:"facts"`
 
 	// a review event's card, nil for one that does not hold together
 	review *SidecarThreadReviewView
@@ -774,6 +776,17 @@ func sidecarThreadRequestOf(event *sidecarThreadEvent) *SidecarThreadRequestView
 		DisclosureId:      event.DisclosureId,
 		DisclosureVersion: event.DisclosureVersion,
 		TimeoutMillis:     max(event.Timeout, 0),
+		Choices:           NewStringList(),
+	}
+	if choices, isKnown := sidecarRunRequestChoices[sidecar.HarnessUiPurpose(event.Purpose)]; isKnown {
+		request.Purpose = event.Purpose
+		for _, option := range event.Options {
+			request.Choices.Add(choices[option])
+		}
+		facts := sidecar.HarnessUiFacts{}
+		sidecarThreadDecode(event.Facts, &facts)
+		request.MaybeCharged = facts.MaybeCharged
+		request.Message = sidecarShownText(sidecarMessageBesideCharge(message, facts.MaybeCharged))
 	}
 	if strings.HasPrefix(event.Id, sidecarThreadDeliveryReviewPrefix) {
 		// its title is the review as JSON, and then what the person reads

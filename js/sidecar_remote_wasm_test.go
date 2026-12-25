@@ -203,8 +203,9 @@ func TestSidecarRemoteWasmReadsStatusOverThePort(t *testing.T) {
 	if sidecarId := remote.GetSidecarId(); sidecarId == nil || sidecarId.String() != testSidecarPortSidecarId {
 		t.Fatalf("the daemon's sidecar_id: %v", sidecarId)
 	}
-	// what crossed is JSON-RPC 2.0 and nothing more, which the native host holds a request to: status reads and the
-	// events long-poll, the long-poll holding its call past the cursor
+	// what crossed is JSON-RPC 2.0 and nothing more, which the native host holds a request to: status reads, the first of
+	// which alone says that the app reached the daemon, for its support log, and the events long-poll, the long-poll
+	// holding its call past the cursor
 	port.nextHeldEvents(t)
 	statusCount := 0
 	for _, posted := range port.posted {
@@ -215,8 +216,12 @@ func TestSidecarRemoteWasmReadsStatusOverThePort(t *testing.T) {
 		switch string(fields["method"]) {
 		case `"status"`:
 			statusCount += 1
-			if len(fields) != 3 || string(fields["jsonrpc"]) != `"2.0"` || len(fields["id"]) == 0 {
-				t.Fatalf("the request: %s", posted)
+			fieldCount, params := 3, ""
+			if statusCount == 1 {
+				fieldCount, params = 4, `{"app_reached":true}`
+			}
+			if len(fields) != fieldCount || string(fields["params"]) != params || string(fields["jsonrpc"]) != `"2.0"` || len(fields["id"]) == 0 {
+				t.Fatalf("status request %d: %s", statusCount, posted)
 			}
 		case `"events"`:
 			if len(fields) != 4 || string(fields["jsonrpc"]) != `"2.0"` || len(fields["id"]) == 0 {

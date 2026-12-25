@@ -11,6 +11,7 @@ var _ = []ViewController{
 	(*SidecarAutoApprovalsViewController)(nil),
 	(*SidecarCloudMachinesViewController)(nil),
 	(*SidecarCloudSetupViewController)(nil),
+	(*SidecarCloudUnfinishedViewController)(nil),
 	(*SidecarConnectionsViewController)(nil),
 	(*SidecarDisclosuresViewController)(nil),
 	(*SidecarOtherDevicesViewController)(nil),

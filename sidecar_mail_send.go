@@ -90,6 +90,9 @@ const (
 	SidecarSendOutcomeFailed     = "failed"
 	// A person took it back while it waited: never sent.
 	SidecarSendOutcomeCancelled = "cancelled"
+	// The MX got the whole message and its answer never came: it may have arrived or not. An end, since sending it again
+	// could deliver it twice, which only the person can decide.
+	SidecarSendOutcomeUnconfirmed = "unconfirmed"
 	// A kind this sdk does not know, which claims nothing: neither delivery nor failure.
 	SidecarSendOutcomeUnknown = "unknown"
 )
@@ -352,6 +355,8 @@ func sidecarSendOutcomeOf(kind sidecar.SmtpOutcomeKind) string {
 		return SidecarSendOutcomeFailed
 	case sidecar.SmtpOutcomeCancelled:
 		return SidecarSendOutcomeCancelled
+	case sidecar.SmtpOutcomeUnconfirmed:
+		return SidecarSendOutcomeUnconfirmed
 	}
 	return SidecarSendOutcomeUnknown
 }
@@ -422,6 +427,8 @@ func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 		return fmt.Sprintf("Couldn't send to %s.", domain.Domain)
 	case SidecarSendOutcomeCancelled:
 		return "Canceled. It wasn't sent."
+	case SidecarSendOutcomeUnconfirmed:
+		return fmt.Sprintf("We can't tell whether %s took this mail. Check with the recipient before you send it again: it could arrive twice.", domain.Domain)
 	}
 	return ""
 }

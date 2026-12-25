@@ -30,6 +30,8 @@ type testSignOutSource struct {
 	// what the sign-outs answer, the last one from then on
 	results []*SidecarResult
 	calls   []string
+	// whether the app may sign out by now
+	may bool
 }
 
 func (self *testSignOutSource) set(change func()) {
@@ -88,21 +90,29 @@ func (self *testSignOutSource) signOut(ctx context.Context, deleteStorage bool, 
 	return result, nil
 }
 
+func (self *testSignOutSource) answered() { self.set(func() { self.may = true }) }
+
 type testSignOutView struct {
 	*SidecarSignOutViewController
-	t *testing.T
+	t      *testing.T
+	source *testSignOutSource
 }
 
 func openTestSignOutView(t *testing.T, ownerCtx context.Context, source *testSignOutSource) *testSignOutView {
-	view := &testSignOutView{SidecarSignOutViewController: newSidecarSignOutViewController(ownerCtx, source), t: t}
+	source.set(func() { source.may = false })
+	view := &testSignOutView{SidecarSignOutViewController: newSidecarSignOutViewController(ownerCtx, source), t: t, source: source}
 	view.Start()
 	return view
 }
 
-// The step the page shows once nothing more happens by itself.
+// The step the page shows once nothing more happens by itself. The app may sign out from Done on, whichever way led there,
+// and not before.
 func (self *testSignOutView) step() string {
 	sidecarViewSettle()
-	return self.GetSnapshot().StepId
+	stepId, may := self.GetSnapshot().StepId, false
+	self.source.set(func() { may = self.source.may })
+	connect.AssertEqual(self.t, may, stepId == SidecarSignOutStepDone)
+	return stepId
 }
 
 func testSignOutRead(stateId string) sidecarSignOutRead {

@@ -55,6 +55,7 @@ func (self *sidecarSessionsPageHarness) agents() []sidecarSessionAgent {
 			name:          sidecarSessionLine(agent.Name()),
 			runId:         agent.Run().Id().String(),
 			running:       agent.Running(),
+			cutOff:        sidecar.HarnessAgentCutOff(agent),
 			contextTokens: tokens,
 			contextWindow: window,
 		})

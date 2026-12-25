@@ -110,19 +110,49 @@ func NewSidecarTuningGroupList() *SidecarTuningGroupList {
 	return &SidecarTuningGroupList{exportedList: *newExportedList[*SidecarTuningGroup]()}
 }
 
+// Another computer of the person, whose tunings the page can show. Immutable.
+type SidecarTuningDevice struct {
+	// for SetDevice and OpenModelTuningViewControllerOn
+	Key string `json:"key"`
+	// "" for one without a name
+	Name string `json:"name"`
+	// a SidecarHarness* status, and a SidecarHarnessDeniedBy* value, as on the
+	// harnesses screen
+	Status   string `json:"status"`
+	DeniedBy string `json:"denied_by"`
+}
+
+type SidecarTuningDeviceList struct {
+	exportedList[*SidecarTuningDevice]
+}
+
+func NewSidecarTuningDeviceList() *SidecarTuningDeviceList {
+	return &SidecarTuningDeviceList{exportedList: *newExportedList[*SidecarTuningDevice]()}
+}
+
 // What the tuning's page shows. Immutable.
 type SidecarTuningSnapshot struct {
 	Version int64 `json:"version"`
 	// empty where there is no model, or, where no tuning runs, none with the
 	// person's settings
 	Read *SidecarReadState `json:"read"`
-	// a tuning runs here: in this app, or in this computer's ur. Else the page says
-	// where one runs, and lists the settings in use alone
-	RunsHere bool                    `json:"runs_here"`
-	Query    string                  `json:"query"`
-	Groups   *SidecarTuningGroupList `json:"groups"`
-	List     *SidecarListWindow      `json:"list"`
-	Rows     *SidecarTuningRowList   `json:"rows"`
+	// a tuning runs where the page looks: in this app, in this computer's ur, or on
+	// the computer that was chosen. Else the page says where one runs, offers
+	// Devices, and lists the settings in use alone
+	RunsHere bool `json:"runs_here"`
+	// the person's other computers, by their names, and why none of them can be
+	// opened from here, as on the harnesses screen, "" for no such reason
+	Devices         *SidecarTuningDeviceList `json:"devices"`
+	DevicesDeniedBy string                   `json:"devices_denied_by"`
+	// the one that SetDevice chose, both "" for this device. Unreachable says that
+	// it doesn't answer now, and the page shows what it said last
+	DeviceKey   string                  `json:"device_key"`
+	DeviceName  string                  `json:"device_name"`
+	Unreachable bool                    `json:"unreachable"`
+	Query       string                  `json:"query"`
+	Groups      *SidecarTuningGroupList `json:"groups"`
+	List        *SidecarListWindow      `json:"list"`
+	Rows        *SidecarTuningRowList   `json:"rows"`
 	// the search found nothing among the models there are
 	NoMatch bool `json:"no_match"`
 }
@@ -142,6 +172,13 @@ func (self *sidecarTuningState) snapshot(version int64, held *sidecarTuningState
 	snapshot := &SidecarTuningSnapshot{
 		Version: version, Read: self.read.snapshot(), RunsHere: self.here, Query: self.query,
 		Groups: NewSidecarTuningGroupList(), Rows: NewSidecarTuningRowList(),
+		Devices: NewSidecarTuningDeviceList(), DevicesDeniedBy: self.devicesDeniedBy, DeviceKey: self.deviceKey, Unreachable: self.unreachable,
+	}
+	snapshot.Devices.addAll(self.devices...)
+	for _, device := range self.devices {
+		if device.Key == self.deviceKey {
+			snapshot.DeviceName = device.Name
+		}
 	}
 	var heldWindow *sidecarWindow[SidecarTuningRow]
 	if held != nil {
