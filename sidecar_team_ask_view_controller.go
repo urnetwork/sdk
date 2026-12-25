@@ -187,10 +187,10 @@ func (self *SidecarTeamAskViewController) lookAgain() {
 	ctx, cancel := context.WithCancel(self.ctx)
 	self.stopNext = cancel
 	go func() {
-		defer cancel()
 		if sidecarViewWait(ctx, self.settings.WaitInterval) != nil {
 			return
 		}
+		// it runs later: ctx has to stand until then
 		self.do(func() {
 			// one stopped, or replaced, meanwhile looks no more
 			if ctx.Err() == nil {

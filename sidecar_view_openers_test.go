@@ -41,11 +41,12 @@ var (
 	testOwnerCtxPattern = regexp.MustCompile(`^(self\.ctx|self\.Support\(\)\.ctx\(\)|source\.support\.ctx\(\))$`)
 	// the openers whose ctx is another, by file and argument, and why
 	testOpenersOfAnotherContext = map[string]string{
-		"sidecar_shell_keep_js.go api.ctx":               "the extension's shell keep ends with the Api, and no Sidecar is behind it",
-		"sidecar_connected_apps_view_api.go ctx":         "the page of an Api alone, and no Sidecar is behind it",
-		"sidecar_session_thread_source_link.go ownerCtx": "openSidecarLinkThread is given its Sidecar's ctx, which is checked where it is called",
-		"sidecar_kept_storage_view_controller.go ctx":    "its Sidecar's ctx, without the person's keychain",
-		"sidecar_deleted_network_source.go ctx":          "its Sidecar's ctx, without the person's keychain",
+		"sidecar_shell_keep_js.go api.ctx":                                                         "the extension's shell keep ends with the Api, and no Sidecar is behind it",
+		"sidecar_connected_apps_view_api.go ctx":                                                   "the page of an Api alone, and no Sidecar is behind it",
+		"sidecar_session_thread_source_link.go ownerCtx":                                           "openSidecarLinkThread is given its Sidecar's ctx, which is checked where it is called",
+		"sidecar_kept_storage_view_controller.go ctx":                                              "its Sidecar's ctx, without the person's keychain",
+		"sidecar_deleted_network_source.go ctx":                                                    "its Sidecar's ctx, without the person's keychain",
+		"sidecar_deleted_network_daemon.go context.WithValue(self.ctx, sidecarViewUserKey{}, nil)": "its daemon's ctx, without the person's keychain",
 	}
 )
 

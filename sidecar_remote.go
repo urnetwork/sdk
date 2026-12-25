@@ -231,6 +231,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			State:       erasure.State,
 			ObjectsLeft: erasure.ObjectsLeft,
 			BytesLeft:   erasure.BytesLeft,
+			Unreached:   timeOf(erasure.UnreachedMs),
 			NextTry:     timeOf(erasure.NextTryMs),
 			Finish:      timeOf(erasure.FinishMs),
 		}

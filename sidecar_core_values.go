@@ -131,12 +131,13 @@ func newSidecarEventOf(event *sidecar.SidecarEvent) *SidecarEvent {
 // The bound erasure of the core's.
 func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
 	return &SidecarErasure{
-		ErasureId:     newId([16]byte(erasure.ErasureId)),
-		State:         erasure.State,
-		ObjectsLeft:   erasure.ObjectsLeft,
-		BytesLeft:     erasure.BytesLeft,
-		NextTryMillis: sidecarMillisOf(erasure.NextTry),
-		FinishMillis:  sidecarMillisOf(erasure.Finish),
+		ErasureId:       newId([16]byte(erasure.ErasureId)),
+		State:           erasure.State,
+		ObjectsLeft:     erasure.ObjectsLeft,
+		BytesLeft:       erasure.BytesLeft,
+		UnreachedMillis: sidecarMillisOf(erasure.Unreached),
+		NextTryMillis:   sidecarMillisOf(erasure.NextTry),
+		FinishMillis:    sidecarMillisOf(erasure.Finish),
 	}
 }
 

@@ -602,10 +602,10 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 		t.Fatalf("Storage() %v", storage)
 	}
 
-	// the core's status, as its storage event would carry it
+	// the core's status, as its storage event would carry it: no plan is known here, so it names no mode
 	status := newTestEvsCallback[*SidecarStorageStatus]()
 	storage.Status(status)
-	if answered, err := status.await(t); err != nil || answered == nil || answered.Mode != string(local.Core().StorageMode()) {
+	if answered, err := status.await(t); err != nil || answered == nil || answered.Mode != "" {
 		t.Fatalf("status: %+v %v", answered, err)
 	}
 	// a desktop holds no island in an app's backup: the core refuses the switch, keeping nothing

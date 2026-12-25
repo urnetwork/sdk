@@ -248,7 +248,7 @@ func TestSidecarStorageViewSourceOverACore(t *testing.T) {
 		t.Fatal(err)
 	}
 	reading, err := source.reading()
-	if err != nil || reading == nil || reading.status.Mode != string(local.Core().StorageMode()) {
+	if err != nil || reading == nil || reading.status.Mode != string(local.Core().StorageStatus().ShownMode()) {
 		t.Fatalf("the core's storage: %+v %v", reading, err)
 	}
 	// a desktop holds no island in a phone's backup

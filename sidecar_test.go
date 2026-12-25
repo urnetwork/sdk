@@ -55,7 +55,7 @@ func (self *testSidecarWorld) open(t *testing.T) *Sidecar {
 func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, options *sidecarLocalOptions) *Sidecar {
 	t.Helper()
 	settings.StateDir = self.stateDir
-	local, err := newSidecarLocal(context.Background(), self.space, self.keyStore, nil, settings, options)
+	local, err := newTestSidecarLocal(context.Background(), self.space, self.keyStore, nil, settings, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +63,21 @@ func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, 
 		self.close(t, local)
 	})
 	return local
+}
+
+// What the tests' cores read their callers' processes from; nil takes the system's (sidecar_process_top_test.go).
+var testSidecarProcesses sidecar.ProcessTable
+
+// newSidecarLocal with the test's own processes, unless the test gives it others.
+func newTestSidecarLocal(ctx context.Context, space *NetworkSpace, keyStore SidecarKeyStore, signer SidecarPresenceSigner, settings *SidecarSettings, options *sidecarLocalOptions) (*Sidecar, error) {
+	own := *options
+	own.adjustCoreSettings = func(settings *sidecar.SidecarSettings) {
+		settings.Ingest.Processes = testSidecarProcesses
+		if options.adjustCoreSettings != nil {
+			options.adjustCoreSettings(settings)
+		}
+	}
+	return newSidecarLocal(ctx, space, keyStore, signer, settings, &own)
 }
 
 // Closes local and waits for it.
@@ -549,10 +564,13 @@ func TestNoSidecarTypeCrosses(t *testing.T) {
 	}
 }
 
-// No leg the sdk ships links mcp/, cli/ or sidecarctl (R-SDK-4), and the iOS extension's links of the sidecar module
+// No leg the sdk ships links mcp/, cli/ or sidecarctl (R-SDK-4) but the library of the Windows and Linux apps, which
+// holds ur's daemon (cgo/in_app_daemon.go; owner decisions 1226 and 1227) and so mcp/ and cli/, and the iOS extension's links of the sidecar module
 // only the forwarding role: sidecar/device and protocol/bridge, and the root and protocol, whose files the sidecar
 // module's ios_extension leg list holds (D-SDK-20, DESIGN-DETAILS 4.2.3; owner decision 197), which
 // TestSdkImportsTheSidecarModuleByRole's list rule checks file by file. The sidecar role is !ios_extension.
+//
+// The legs that hold it are sidecarDaemonLegNames.
 func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 	refused := []string{
 		"github.com/urnetwork/sidecar/mcp",
@@ -574,6 +592,9 @@ func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 		packages, _ := messagingBoundaryLegPackages(t, ".", leg)
 		for _, packagePath := range packages {
 			for _, root := range refused {
+				if slices.Contains(sidecarDaemonLegNames, leg.name) && strings.HasPrefix(root, sidecarImportModulePath+"/") {
+					continue
+				}
 				if packagePath == root || strings.HasPrefix(packagePath, root+"/") {
 					t.Errorf("%s links %s", leg.name, packagePath)
 				}

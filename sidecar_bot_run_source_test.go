@@ -159,7 +159,7 @@ func TestSidecarBotRunStopIsChargedForAPrivateModelOfOurs(t *testing.T) {
 		)
 	})
 	for name, charged := range map[string]bool{"sold-tee": true, "sold-direct": false, "own-key": false, "qwen-4b": false, "harness/claude/opus": false, "gone": false} {
-		state := &sidecarBotRunState{models: models, session: &sidecarBotRunAgent{runId: "run", model: name}}
+		state := &sidecarBotRunState{models: models, agentId: "agent", session: &sidecarBotRunAgent{agentId: "agent", runId: "run", model: name}}
 		if shown := state.shownModel(); shown == nil || shown.StopCharged != charged {
 			t.Errorf("%s: %+v", name, shown)
 		}

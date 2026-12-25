@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -30,8 +31,9 @@ func TestSidecarCloudLocalOffersBothAdapters(t *testing.T) {
 	}
 	callback, answer := testCloudCallback[*SidecarCloudResourceList](t)
 	setup.Status(callback)
-	if inventory, err := answer(); err != nil || inventory == nil || inventory.Len() != 0 {
-		t.Fatalf("the device has no credentials yet: %+v, %v", inventory, err)
+	// with no config verified yet, servers that only another device names must not look as if there were none
+	if inventory, err := answer(); inventory != nil || !errors.Is(err, sidecar.ErrSidecarActNoAuthority) {
+		t.Fatalf("the member's servers without a verified config: %+v, %v", inventory, err)
 	}
 	picker, ok := any(setup).(interface {
 		Projects(callback SidecarBytesCallback)

@@ -288,10 +288,12 @@ func TestSidecarShellAttachesASidecar(t *testing.T) {
 
 	owner := newSidecarShellOwner(local)
 	subs := owner.listen(sidecarShellChanged{
-		unread: func(unread sidecarShellUnread) {},
-		areas:  func(areas []SidecarShellArea) {},
-		bar:    func() {},
-		sync:   func() {},
+		unread:  func(unread sidecarShellUnread) {},
+		areas:   func(areas []SidecarShellArea) {},
+		bar:     func() {},
+		sync:    func() {},
+		warning: func() {},
+		update:  func() {},
 	})
 	defer func() {
 		for _, sub := range subs {

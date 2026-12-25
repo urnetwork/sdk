@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
@@ -111,6 +112,9 @@ func TestSidecarStartNetworkMintsOnTheAccountsSignIn(t *testing.T) {
 			return http.StatusBadRequest, nil
 		case "/network/remove-client":
 			return http.StatusOK, map[string]any{}
+		case "/sidecar/limits":
+			// a plan whose storage is hosted, so the network's store is there before its first device starts it
+			return http.StatusOK, &sidecar.QuotaLimits{Tier: "pro", Limits: map[string]int64{}}
 		}
 		return http.StatusNotFound, nil
 	}))
@@ -168,6 +172,18 @@ func TestSidecarStartNetworkMintsOnTheAccountsSignIn(t *testing.T) {
 		t.Fatalf("enrollment refused: %s", result.Message)
 	}
 	sidecarId := local.GetSidecarId().String()
+	storeOpens := func() {
+		t.Helper()
+		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(10 * time.Millisecond) {
+			if _, open := local.Core().NetworkStartStore(); open {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatal("the network's store is not known to be there")
+			}
+		}
+	}
+	storeOpens()
 
 	var refusal *sidecarChildMintRefusal
 	if err := local.startNetwork(ctx, api); !errors.As(err, &refusal) || refusal.code == SidecarCodeNetworkStartSignIn {

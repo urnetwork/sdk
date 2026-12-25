@@ -273,7 +273,7 @@ func newTestApprovalsSidecar(t *testing.T, signer SidecarPresenceSigner) (*Sidec
 	deviceApi.SetByJwt(dpopTestClientToken(t))
 	settings := DefaultSidecarSettings()
 	settings.StateDir = world.stateDir
-	local, err := newSidecarLocal(context.Background(), world.space, world.keyStore, signer, settings, &sidecarLocalOptions{
+	local, err := newTestSidecarLocal(context.Background(), world.space, world.keyStore, signer, settings, &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl = httpServer.URL
 			settings.PlatformUrl = "wss://127.0.0.1:1"

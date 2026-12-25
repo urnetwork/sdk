@@ -15,12 +15,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/protocol"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
@@ -198,8 +198,8 @@ func TestSidecarAppOwnRequestWithNoRule(t *testing.T) {
 	if result := approvals.decideShown(t.Context(), item, SidecarDecisionDeny, nil); !result.Ok {
 		t.Fatalf("a no: %+v", result)
 	}
-	decisions := log.decisions(t)
-	if len(decisions) != 1 || !decisions[0].Binds(request) || decisions[0].Decision.GetDecision() != uint32(protocol.ApprovalVerdict_APPROVAL_VERDICT_DENY) {
-		t.Errorf("the no: %+v", decisions)
+	// a no to one's own request takes it back
+	if decisions := log.decisions(t); len(decisions) != 0 || !slices.Equal(log.canceled, []sidecar.Id{request.ApprovalId()}) {
+		t.Errorf("the no: %+v, canceled %v", decisions, log.canceled)
 	}
 }

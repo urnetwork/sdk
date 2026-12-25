@@ -21,12 +21,14 @@ func TestNetworkMailSwitchIsAPersonsOwnSignIn(t *testing.T) {
 		name      string
 		networkId string
 		member    string
-		code      string
+		// the Sidecar's own network
+		ownId string
+		code  string
 	}{
-		{"team", network, teamTestMemberId, ""},
-		{"personal", network, "", ""},
-		{"wrong network", NewId().String(), teamTestMemberId, sidecarTeamCodeWrongNetwork},
-		{"a device's token", "", "", sidecarTeamCodeCredential},
+		{"team", network, teamTestMemberId, network, ""},
+		{"personal", network, "", network, ""},
+		{"wrong network", network, teamTestMemberId, NewId().String(), sidecarTeamCodeWrongNetwork},
+		{"a device's token", "", "", network, sidecarTeamCodeCredential},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			server := newTeamTestServer()
@@ -34,7 +36,7 @@ func TestNetworkMailSwitchIsAPersonsOwnSignIn(t *testing.T) {
 			if trial.networkId != "" {
 				jwt = teamTestNetworkJwt(t, trial.networkId, trial.member)
 			}
-			team, api, _ := newTestTeamWithApi(t, server, &testTeamCore{network: teamTestConnectId(t, network), networkKnown: true}, jwt)
+			team, api, _ := newTestTeamWithApi(t, server, &testTeamCore{network: teamTestConnectId(t, trial.ownId), networkKnown: true}, jwt)
 			server.set("POST /mail/disable", 200, `{"disabled":true}`)
 			server.set("POST /mail/enable-again", 200, `{"enabled_time":1710000000000}`)
 			for _, on := range []bool{false, true} {

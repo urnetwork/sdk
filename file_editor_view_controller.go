@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // One controller owns one screen and one enrollment. A single worker
 // orders open, draft, save and leave. Fast local edits never wait on I/O.

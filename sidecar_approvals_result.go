@@ -151,6 +151,10 @@ func sidecarApprovalsCodeOf(err error) string {
 // code or by the core's text, a REVOKE_ code or the core's approval errors by their text, else refused.
 func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 	message := refusal.Message
+	// why a device isn't let in says more than that the act's precondition fails
+	if reason := sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalIdOfText(message)); reason != "" {
+		return reason
+	}
 	if refusal.Code == sidecarControlCodeFailedPrecondition || strings.HasPrefix(message, SidecarCodeFailedPrecondition) {
 		return SidecarCodeFailedPrecondition
 	}
@@ -158,9 +162,6 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		if strings.Contains(message, code) {
 			return code
 		}
-	}
-	if reason := sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalIdOfText(message)); reason != "" {
-		return reason
 	}
 	texts := []struct {
 		err  error

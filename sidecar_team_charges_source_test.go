@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"net/http"
 	"testing"
 )
 
@@ -46,7 +47,12 @@ func TestSidecarTeamChargesReadsWhatTheServerSays(t *testing.T) {
 		if code := sidecarTeamErrorCodeOf(err); code != each.code || (now == nil) != (each.want == nil) || now != nil && *now != *each.want {
 			t.Errorf("%d %s: %+v, %q", each.status, each.body, now, code)
 		}
-		if requests := server.take(); len(requests) != 1 || requests[0].byJwt != networkJwt || requests[0].body != "" {
+		sent := 1
+		if each.status == http.StatusServiceUnavailable {
+			// a read is asked again once
+			sent = 2
+		}
+		if requests := server.take(); len(requests) != sent || requests[0].byJwt != networkJwt || requests[0].body != "" {
 			t.Errorf("%d: it sent %+v", each.status, requests)
 		}
 	}

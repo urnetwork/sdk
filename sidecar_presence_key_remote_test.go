@@ -97,6 +97,10 @@ func TestSidecarPresenceKeyRemoteChanges(t *testing.T) {
 		return
 	}
 
+	// which device this is comes with the daemon's status
+	if err := backend.refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if standing, err := source.standing(t.Context()); err != nil || standing.stateId != SidecarPresenceKeyOk || standing.key != "aa" {
 		t.Fatalf("the key stands at %+v, %v", standing, err)
 	}

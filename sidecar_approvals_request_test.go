@@ -41,8 +41,8 @@ import (
 )
 
 // The approval family's log as an approver's device reads it, requests the test files, each leaving the list once a
-// decision is filed on it. The embedded interface supplies ApproverLog's unexported log listing, which a cancel alone
-// calls and these tests never do.
+// decision or its cancel is filed on it. The embedded interface supplies ApproverLog's unexported log listing, which these
+// tests never call.
 type testRequestLog struct {
 	sidecar.ApproverLog
 	logId sidecar.Id
@@ -51,6 +51,7 @@ type testRequestLog struct {
 	pending    []*sidecar.RecordPendingApproval
 	pendingErr error
 	filed      [][]byte
+	canceled   []sidecar.Id
 }
 
 func (self *testRequestLog) Pending(ctx context.Context) ([]*sidecar.RecordPendingApproval, error) {
@@ -83,7 +84,24 @@ func (self *testRequestLog) FileDecision(ctx context.Context, logId sidecar.Id, 
 }
 
 func (self *testRequestLog) FileCancel(ctx context.Context, logId sidecar.Id, storedSigned []byte) (*sidecar.RecordEntryRef, error) {
-	return nil, sidecar.ErrRecordApprovalUnknown
+	signed, cancel := &bridge.Signed{}, &protocol.ApprovalCancel{}
+	if err := proto.Unmarshal(storedSigned, signed); err != nil {
+		return nil, err
+	}
+	if err := proto.Unmarshal(signed.GetBody(), cancel); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	waiting := len(self.pending)
+	self.pending = slices.DeleteFunc(self.pending, func(waiting *sidecar.RecordPendingApproval) bool {
+		return waiting.LogId == logId && bytes.Equal(waiting.Request.Request.GetApprovalId(), cancel.GetApprovalId())
+	})
+	if len(self.pending) == waiting {
+		return nil, sidecar.ErrRecordApprovalUnknown
+	}
+	self.canceled = append(self.canceled, sidecar.Id(cancel.GetApprovalId()))
+	return &sidecar.RecordEntryRef{LogId: logId, EntryId: sidecar.NewId()}, nil
 }
 
 func (self *testRequestLog) VaultRequest(ctx context.Context, approvalId sidecar.Id) (sidecar.Id, *sidecar.StoredApprovalRequest, error) {

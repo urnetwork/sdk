@@ -50,7 +50,7 @@ func TestLocalSidecarFeedsTheNetworksLabelTable(t *testing.T) {
 	settings.HostClass = role.class
 	settings.StateDir = role.world.stateDir
 	settings.Components.Add(SidecarComponentTls)
-	local, err := newSidecarLocal(context.Background(), role.world.space, role.world.keyStore, nil, settings, &sidecarLocalOptions{
+	local, err := newTestSidecarLocal(context.Background(), role.world.space, role.world.keyStore, nil, settings, &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl = role.coreUrl
 			settings.PlatformUrl = "wss://127.0.0.1:1"

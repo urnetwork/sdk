@@ -150,7 +150,7 @@ func (self *testAppPhone) open(account *sidecarAppAccount, instance string, kind
 	settings := self.sidecarSettings(instance, kindId)
 	// the core's part alone, with no component's listener
 	settings.Components = NewStringList()
-	owner, err := newSidecarLocal(context.Background(), self.world.space, self.world.keyStore, self.signer, settings, &sidecarLocalOptions{
+	owner, err := newTestSidecarLocal(context.Background(), self.world.space, self.world.keyStore, self.signer, settings, &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl, settings.PlatformUrl = self.apiUrl, "wss://127.0.0.1:1"
 		},

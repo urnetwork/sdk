@@ -87,7 +87,7 @@ func TestSidecarCloseCallbackAndReopenWaitForTeardown(t *testing.T) {
 	}
 	opened := make(chan openResult, 1)
 	go func() {
-		local, err := newSidecarLocal(t.Context(), world.space, world.keyStore, nil, settings, &sidecarLocalOptions{
+		local, err := newTestSidecarLocal(t.Context(), world.space, world.keyStore, nil, settings, &sidecarLocalOptions{
 			stateDirWaiting: sync.OnceFunc(func() { close(waiting) }),
 		})
 		opened <- openResult{local: local, err: err}
@@ -149,7 +149,7 @@ func TestSidecarFailedStartupReleasesStateDirectory(t *testing.T) {
 	settings.StateDir = world.stateDir
 	settings.Components.Add(SidecarComponentMail)
 	startFailure := errors.New("the test component could not start")
-	local, err := newSidecarLocal(t.Context(), world.space, world.keyStore, nil, settings, &sidecarLocalOptions{
+	local, err := newTestSidecarLocal(t.Context(), world.space, world.keyStore, nil, settings, &sidecarLocalOptions{
 		componentFactories: map[string]sidecarComponentFactory{
 			SidecarComponentMail: func(ctx context.Context, core *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
 				return nil, startFailure

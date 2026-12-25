@@ -149,6 +149,7 @@ func TestEveryMacosRowCompilesTheSdk(t *testing.T) {
 	if bindingStepCount == 0 || bindingStepCount != compileCount || bindingStepCount+compileCount != len(legs) {
 		t.Fatalf("CONTROL FAILED: %d macOS rows, %d binding steps and %d compiles, want each slice's two steps", len(legs), bindingStepCount, compileCount)
 	}
+	purego := testingPuregoWithoutCgo(t)
 	failures := make([]string, len(legs))
 	waitGroup := sync.WaitGroup{}
 	// a compile of the core takes about 6 GB
@@ -157,7 +158,7 @@ func TestEveryMacosRowCompilesTheSdk(t *testing.T) {
 		waitGroup.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			arguments := []string{"build", "-o", os.DevNull}
+			arguments := slices.Concat([]string{"build"}, purego, []string{"-o", os.DevNull})
 			if leg.tags != "" {
 				arguments = append(arguments, "-tags", leg.tags)
 			}

@@ -16,8 +16,8 @@ var storageEnginesBoundaryPackages = []string{
 	"github.com/urnetwork/sidecar/gkmservice",
 }
 
-// Each gomobile and C library build links a store's engines where it is a phone's app, and nowhere else: the network
-// extension runs in a memory budget no store fits, and a desktop's store is ur daemon's.
+// Each gomobile and C library build links a store's engines where it is a phone's app or holds ur's daemon, and nowhere
+// else: the network extension runs in a memory budget no store fits, and the Mac apps' store is ur daemon's.
 func TestOnlyThePhoneAppBuildsLinkTheStorageEngines(t *testing.T) {
 	phones := 0
 	for _, leg := range messagingBoundaryLegs {
@@ -29,6 +29,7 @@ func TestOnlyThePhoneAppBuildsLinkTheStorageEngines(t *testing.T) {
 		if wanted {
 			phones++
 		}
+		wanted = wanted || slices.Contains(sidecarDaemonLegNames, leg.name)
 		// what ships, without what its tests import
 		leg.test = false
 		packages, _ := messagingBoundaryLegPackages(t, ".", leg)

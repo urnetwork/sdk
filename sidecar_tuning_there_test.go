@@ -353,7 +353,7 @@ func TestSidecarTuningPageOfAnotherComputer(t *testing.T) {
 		page.settle()
 		page.OpenStart()
 		snapshot := page.settle()
-		if snapshot.DeviceKey != sidecarTestTuningDevice || snapshot.Start == nil || snapshot.Start.CanStart {
+		if snapshot.DeviceKey != sidecarTestTuningDevice || snapshot.CanOpenStart || snapshot.Start != nil {
 			t.Fatalf("a start on a computer that the person can't tell: %+v", *snapshot)
 		}
 		page.Begin("6.50")
@@ -363,7 +363,9 @@ func TestSidecarTuningPageOfAnotherComputer(t *testing.T) {
 		devices.devices = listed
 		devices.lock.Unlock()
 		page.Refresh()
-		if snapshot = page.settle(); snapshot.DeviceName != "desk" || !snapshot.Start.CanStart {
+		page.settle()
+		page.OpenStart()
+		if snapshot = page.settle(); snapshot.DeviceName != "desk" || snapshot.Start == nil || !snapshot.Start.CanStart {
 			t.Fatalf("%+v", *snapshot)
 		}
 		page.Begin("6.50")

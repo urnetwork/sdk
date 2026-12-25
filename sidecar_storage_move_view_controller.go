@@ -1036,6 +1036,17 @@ func (self *sidecarMoveRepoPages) set(rows []*SidecarStorageMoveRepoRow) {
 	self.rows = rows
 }
 
+// The names of the repos of the move, by key.
+func (self *sidecarMoveRepoPages) names() map[string]string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	names := map[string]string{}
+	for _, row := range self.rows {
+		names[row.Key] = row.Name
+	}
+	return names
+}
+
 // See sidecarListSource.
 func (self *sidecarMoveRepoPages) readPage(ctx context.Context, request *sidecarPageRequest[SidecarStorageMoveRepoRow]) (*sidecarPage[SidecarStorageMoveRepoRow], error) {
 	self.stateLock.Lock()
@@ -1057,6 +1068,8 @@ type sidecarStorageMoveViewState struct {
 	// what the move of leftKey can't keep without its device, nil for nothing known
 	left    *sidecarStorageLeftRepos
 	leftKey string
+	// their names by id, of every repo of the move and not the shown rows alone
+	leftNames map[string]string
 
 	clash        sidecarMoveClash
 	clashVersion int64
@@ -1505,9 +1518,10 @@ func (self *SidecarStorageMoveViewController) GoOnWithout(planVersion int64) {
 			if err != nil || result == nil || result.left == nil {
 				return result, err
 			}
+			names := self.pages.names()
 			self.do(func() {
 				self.change(func(state *sidecarStorageMoveViewState) {
-					state.left, state.leftKey = result.left, now.move.Key
+					state.left, state.leftKey, state.leftNames = result.left, now.move.Key, names
 					state.planVersion += 1
 				})
 			})
@@ -1609,13 +1623,9 @@ func (self *SidecarStorageMoveViewController) GetSnapshotSince(version int64) *S
 		move.Devices.addAll(state.devices...)
 		move.Left = NewSidecarStorageMoveLeftRowList()
 		if left := state.leftOf(move.Key); left != nil && move.StepId == SidecarStorageMoveStepLost {
-			names := map[string]string{}
-			for _, row := range state.window.rows {
-				names[row.Key] = row.Name
-			}
 			for i, repoId := range left.all() {
 				key := repoId.String()
-				move.Left.Add(&SidecarStorageMoveLeftRow{Key: key, Name: names[key], Keyless: len(left.repoIds) <= i})
+				move.Left.Add(&SidecarStorageMoveLeftRow{Key: key, Name: state.leftNames[key], Keyless: len(left.repoIds) <= i})
 			}
 		}
 		snapshot.Move = &move

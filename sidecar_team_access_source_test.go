@@ -450,3 +450,17 @@ func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
 	server.set("GET /network/members?after="+ids[2], http.StatusInternalServerError, "")
 	named("without the last page", 2, "one", "two", "three", "")
 }
+
+// A waiting change that the apps have no words for says so and is signed on no page: a person's recovery code, and what
+// a newer daemon names.
+func TestSidecarTeamAccessChangeWithoutWords(t *testing.T) {
+	for change, words := range map[string]bool{
+		sidecar.TeamAccessChangeMemberRemove: true, sidecar.TeamAccessChangeRoleRights: true,
+		sidecar.TeamAccessChangeRecoveryCode: false, "a later kind": false,
+	} {
+		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd"}}})
+		if proposal := access.proposals[0]; proposal.shown != words || !words && proposal.notSignable(true) != SidecarTeamChangeNotShown {
+			t.Errorf("%s: shown %t, %q", change, proposal.shown, proposal.notSignable(true))
+		}
+	}
+}

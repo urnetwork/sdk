@@ -77,6 +77,10 @@ func (self *testAuthFeaturesDaemon) call(ctx context.Context, method string, par
 	if err != nil {
 		return err
 	}
+	if result == nil {
+		// as the client's: a call that wants no answer
+		return nil
+	}
 	return json.Unmarshal(replyJson, result)
 }
 

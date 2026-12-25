@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The server's refusal that a new sign-in lifts: 403 with the code sign_in_again (server session/limited_sign_in.go).

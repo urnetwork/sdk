@@ -443,7 +443,7 @@ type testSupportPagingChannel struct {
 }
 
 func (self *testSupportPagingChannel) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
-	if confirmed != (method == sidecarControlMethodSupportMarkRead) {
+	if confirmed != (method == sidecarControlMethodSupportMarkRead || method == sidecarControlMethodPair) {
 		return errors.New("unexpected Support confirmation")
 	}
 	switch method {

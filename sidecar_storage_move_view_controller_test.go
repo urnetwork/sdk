@@ -580,6 +580,13 @@ func TestSidecarStorageMoveNamesWhatItLeaves(t *testing.T) {
 		migration.Reason, migration.Lost, migration.DriverName = sidecarMigrationUpgrade, true, "laptop"
 	})
 	brokenId, keylessId := NewId(), NewId()
+	// more repos than the page shows at once, with the broken one at the end
+	for i := range 300 {
+		lost.Repos.Add(testMoveRepo(fmt.Sprintf("repo-%03d", i), "copied", 1))
+	}
+	broken := testMoveRepo("photos", "", 1)
+	broken.RepoId = brokenId
+	lost.Repos.Add(broken)
 	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
 		move := page.app.read().Move
 		connect.AssertEqual(t, []any{move.StepId, move.Left.Len()}, []any{SidecarStorageMoveStepLost, 0})
@@ -590,8 +597,8 @@ func TestSidecarStorageMoveNamesWhatItLeaves(t *testing.T) {
 		snapshot := page.settled()
 		shown := snapshot.Move
 		connect.AssertEqual(t, []any{snapshot.NoticeId, snapshot.ActId, shown.Left.Len()}, []any{SidecarStorageNoticeNone, "", 2})
-		connect.AssertEqual(t, []any{shown.Left.Get(0).Key, shown.Left.Get(0).Keyless}, []any{brokenId.String(), false})
-		connect.AssertEqual(t, []any{shown.Left.Get(1).Key, shown.Left.Get(1).Keyless}, []any{keylessId.String(), true})
+		connect.AssertEqual(t, *shown.Left.Get(0), SidecarStorageMoveLeftRow{Key: brokenId.String(), Name: "photos"})
+		connect.AssertEqual(t, *shown.Left.Get(1), SidecarStorageMoveLeftRow{Key: keylessId.String(), Keyless: true})
 
 		page.GoOnWithout(move.PlanVersion)
 		page.settled()

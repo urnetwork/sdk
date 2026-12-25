@@ -160,6 +160,10 @@ func (self *SidecarAppHost) networkDeleted(account *sidecarAppAccount) {
 	known := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if account.sameSignIn(self.account) {
+			// its network may have got a name or become a Team since the sign-in
+			account = self.account
+		}
 		return self.deletions[place.instance] != nil
 	}()
 	if known {

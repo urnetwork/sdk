@@ -203,11 +203,11 @@ func TestMailSecretRefusalsReadAsTheirReason(t *testing.T) {
 		defer daemon.stateLock.Unlock()
 		value = "a synthetic password"
 	}()
-	source, err := os.ReadFile(filepath.Join("..", "sidecar", "mail_secret_wire.go"))
+	source, err := os.ReadFile(filepath.Join("..", "sidecar", "person_unlock_reason.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, match := range regexp.MustCompile(`PersonUnlockReason = "([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
+	for _, match := range regexp.MustCompile(`PersonUnlock[A-Za-z]+ PersonUnlockReason = "([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
 		known := sidecar.PersonUnlockReason(match[1])
 		id := ask(string(known))
 		if ids[id] || SidecarUnlockKindOf(id) == SidecarUnlockKindNone {

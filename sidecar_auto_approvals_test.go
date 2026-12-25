@@ -125,7 +125,7 @@ func (self *testAutoApprovalsChannel) call(ctx context.Context, method string, p
 	var reply any
 	switch method {
 	case sidecarControlMethodPair:
-		if confirmed || string(encoded) != `{"child_jwt":"synthetic approval settings pairing"}` {
+		if !confirmed || string(encoded) != `{"child_jwt":"synthetic approval settings pairing"}` {
 			return errors.New("the pairing sent unexpected parameters")
 		}
 		self.generation += 1
