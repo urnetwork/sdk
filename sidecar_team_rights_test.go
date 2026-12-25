@@ -56,7 +56,6 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 	browser := func(role string) *sidecarTeamStanding {
 		return &sidecarTeamStanding{member: true, role: role, signsNothing: true}
 	}
-	readsAlone := func(standing *sidecarTeamStanding) { standing.readsAlone = true }
 	for _, test := range []struct {
 		name     string
 		standing *sidecarTeamStanding
@@ -80,9 +79,6 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 		{"a browser reads no rules", browser(SidecarTeamRoleOwner), sidecarTeamActReadRules, SidecarTeamNotHere, false},
 		{"a browser makes keys", browser(SidecarTeamRoleMember), sidecarTeamActOwnKeys, "", true},
 		{"a browser reads who bills", browser(SidecarTeamRoleBillingAdmin), sidecarTeamActBuySeats, "", true},
-		{"a browser that is a device reads the rules", with(readsAlone), sidecarTeamActReadRules, "", true},
-		{"a browser that is a device changes no rule", with(readsAlone), sidecarTeamActEditRules, SidecarTeamNotHere, false},
-		{"a browser that is a device manages no key", with(readsAlone), sidecarTeamActManageKeys, SidecarTeamNotHere, false},
 		{"a browser deletes no team", browser(SidecarTeamRoleOwner), sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
 	} {
 		if not, sees := test.standing.not(test.act), test.standing.sees(test.act); not != test.not || sees != test.sees {

@@ -2,21 +2,17 @@
 
 package sdk
 
-// sidecar_team_access_source_page.go -- a Team's roles and access rules in ur.io's page Worker, to read: the policy
-// that the Worker's own core verified, as a member device of the Team has it (sidecar_team_access_source.go).
+// sidecar_team_access_source_page.go -- a Team's roles and access rules in ur.io's page Worker: the policy that the
+// Worker's own core verified, as a member device of the Team has it (sidecar_team_access_source.go). Its changes are in
+// sidecar_team_access_write_page.go.
 //
-//   - It changes nothing and signs nothing: a page is told not_here for each of those acts. Whoever controls what the
-//     key origin serves acts as the member there (DESIGN.md's list of risks), and whether that may reach who
-//     administers a Team is the owner's to decide.
 //   - The Worker has no Api, so a person whom the policy names by id alone has no address here. The page knows the
-//     Team's people from its own sign-in and says their addresses (NamePerson). They are shown and searched, and
-//     nothing is decided by them.
+//     Team's people from its own sign-in and says their addresses (NamePerson).
 //   - Every other screen of a Team is the page's, over its sign-in (sidecar_team_page_js.go).
 
 import (
 	"context"
 	"maps"
-	"slices"
 	"sync"
 	"time"
 
@@ -24,24 +20,16 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The most people whose addresses the page may say.
-const sidecarTeamPagePeopleCount = 5000
-
 // See sidecarTeamAccessSource. Every other source of a Team's screens is none here. Safe for concurrent use.
 type sidecarTeamAccessPageSource struct {
 	sidecarTeamNoSource
 	owner *Sidecar
-
-	stateLock sync.Mutex
-	// the addresses that the page said, by member id
-	emails map[string]string
-	// who hears a change, by the listener's own number
-	listeners  map[int]func()
-	listenedId int
+	// hears the person ask for a new look
+	asked *connect.CallbackList[func()]
 }
 
 func newSidecarTeamViewSource(owner *Sidecar, api *Api) *sidecarTeamAccessPageSource {
-	return &sidecarTeamAccessPageSource{owner: owner, emails: map[string]string{}, listeners: map[int]func(){}}
+	return &sidecarTeamAccessPageSource{owner: owner, asked: connect.NewCallbackList[func()]()}
 }
 
 // The view ends with the enrollment of the Worker's core.
@@ -73,21 +61,14 @@ func (self *sidecarTeamAccessPageSource) config() *sidecar.ConfigClient {
 // See sidecarTeamSource. The core has its config some time after it opened, and each of its events is a time to look.
 func (self *sidecarTeamAccessPageSource) listen(changed func()) Sub {
 	follow := &sidecarTeamAccessPageListen{source: self, changed: changed}
-	events := self.owner.AddEventListener(follow)
-	id := func() int {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		self.listenedId += 1
-		self.listeners[self.listenedId] = changed
-		return self.listenedId
-	}()
+	events, names := self.owner.AddEventListener(follow), self.owner.teamNames.listen(changed)
+	askedId := self.asked.Add(changed)
 	follow.follow()
 	return newSub(func() {
+		self.asked.Remove(askedId)
+		names.Close()
 		events.Close()
 		follow.close()
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		delete(self.listeners, id)
 	})
 }
 
@@ -164,13 +145,15 @@ func (self *sidecarTeamAccessPageSource) facts() (*sidecarTeamFacts, time.Time) 
 		memberId:  connect.Id(memberId).String(),
 		team:      true,
 		standing: sidecarTeamStanding{
-			member: true, readsConfig: true, readsAlone: true, offline: core.Status().State == sidecar.SidecarStateOffline,
+			member: true, readsConfig: true, offline: core.Status().State == sidecar.SidecarStateOffline,
 		},
 		unread: map[string]*sidecarTeamError{},
 	}
 	if row := state.Member(memberId); row != nil {
 		facts.standing.role, facts.standing.roleSigned = sidecarMailRoleWord(row.GetRole()), true
 	}
+	_, stamp := self.owner.teamNames.all()
+	facts.peopleStamp = 1 + state.Pin().GetVersion() + stamp
 	return facts, time.Now()
 }
 
@@ -185,9 +168,8 @@ func (self *sidecarTeamAccessPageSource) access(ctx context.Context) (*sidecarTe
 		return nil, sidecarTeamAccessError(err)
 	}
 	access := sidecarTeamAccessOf(read)
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	maps.Copy(access.emails, self.emails)
+	names, _ := self.owner.teamNames.all()
+	maps.Copy(access.emails, names)
 	return access, nil
 }
 
@@ -210,41 +192,18 @@ func (self *sidecarTeamAccessPageSource) check(ctx context.Context, question *si
 
 // See sidecarTeamSource: the policy is held here, so looking again is all there is.
 func (self *sidecarTeamAccessPageSource) refresh() {
-	self.stateLock.Lock()
-	listeners := slices.Collect(maps.Values(self.listeners))
-	self.stateLock.Unlock()
-	for _, listener := range listeners {
-		listener()
+	for _, changed := range self.asked.Get() {
+		changed()
 	}
 }
 
-// Takes a person's address as the page knows it. One that is no member's id, and one past the most, is left out.
-func (self *sidecarTeamAccessPageSource) namePerson(memberId string, email string) {
-	id, err := connect.ParseId(memberId)
-	if err != nil || email == "" {
-		return
-	}
-	named := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		last, known := self.emails[id.String()]
-		if last == email || !known && sidecarTeamPagePeopleCount <= len(self.emails) {
-			return false
-		}
-		self.emails[id.String()] = email
-		return true
-	}()
-	if named {
-		self.refresh()
-	}
-}
-
-// Says the address of one of the Team's people, as the page's own sign-in reads it (sidecarTeamAccessPageSource).
+// Says the address of one of the Team's people, as the page's own sign-in reads it, for every page of the Team
+// (sidecar_team_page_names.go).
 func (self *SidecarTeamRolesViewController) NamePerson(memberId string, email string) {
-	self.reading.source.(*sidecarTeamAccessPageSource).namePerson(memberId, email)
+	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
 }
 
-// Says the address of one of the Team's people, as the page's own sign-in reads it (sidecarTeamAccessPageSource).
+// Says the address of one of the Team's people (SidecarTeamRolesViewController.NamePerson).
 func (self *SidecarTeamRulesViewController) NamePerson(memberId string, email string) {
-	self.reading.source.(*sidecarTeamAccessPageSource).namePerson(memberId, email)
+	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
 }

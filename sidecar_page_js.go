@@ -40,6 +40,8 @@ type sidecarPageCore struct {
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
 	sidecarPageMail
+	// who the Team's people are, as the page says it (sidecar_team_page_names.go)
+	teamNames sidecarTeamPageNames
 }
 
 // The key that this browser's authenticator holds for the device, which the page's
