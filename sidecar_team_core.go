@@ -42,6 +42,8 @@ type sidecarTeamCore interface {
 	sidecarTeamRoleCore
 	// the team's own roles (sidecar_team_own_roles.go)
 	sidecarTeamOwnRoleCore
+	// the network's policy document (sidecar_team_policy.go)
+	sidecarTeamPolicyCore
 	// The network this Sidecar is a member device of, false while it knows none.
 	networkId() (connect.Id, bool)
 	// Where this device stands with that network's log (sidecar_team_join.go).

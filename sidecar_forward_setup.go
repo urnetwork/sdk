@@ -150,6 +150,8 @@ type sidecarForwarding struct {
 	communityUndone bool
 	// what was logged last of pages that did not go whole, so a cause is said once, "" after a whole run
 	communityCause string
+	// a wait for the daemon's changes is under way (sidecar_remote_forward_changes.go)
+	communityFollowed bool
 	// while another signer's revocation waits for the person: when its alarm goes again, and the wait before that; zero
 	// for none raised
 	revokedAlarmAt   time.Time
@@ -701,6 +703,9 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	})
 	// a part not handed waits for the next run (result.Incomplete), the component keeping its last state meanwhile
 	keep(err)
+	if core == nil && result != nil && result.Standing != nil && result.Standing.Community {
+		self.followForwardingCommunity(ctx)
+	}
 	return result
 }
 
