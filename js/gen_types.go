@@ -502,7 +502,6 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarComputeRequestRow{},
 		sdk.SidecarComputeLaunch{},
 		sdk.SidecarComputeLaunchTerms{},
-		sdk.SidecarComputeDisclosure{},
 		sdk.SidecarComputeEnclaveRow{},
 		sdk.SidecarComputeSellerRow{},
 		sdk.SidecarComputeHandoff{},

@@ -4471,8 +4471,6 @@ def bind(lib):
     lib.urnet_sidecar_attached_runs_view_controller_resend.restype = None
     lib.urnet_sidecar_attached_runs_view_controller_retry.argtypes = [c_uint64]
     lib.urnet_sidecar_attached_runs_view_controller_retry.restype = None
-    lib.urnet_sidecar_attached_runs_view_controller_retry_disclosure.argtypes = [c_uint64]
-    lib.urnet_sidecar_attached_runs_view_controller_retry_disclosure.restype = None
     lib.urnet_sidecar_attached_runs_view_controller_search.argtypes = [c_uint64, c_char_p, c_char_p]
     lib.urnet_sidecar_attached_runs_view_controller_search.restype = None
     lib.urnet_sidecar_attached_runs_view_controller_search_sessions.argtypes = [c_uint64, c_char_p]
@@ -4491,8 +4489,6 @@ def bind(lib):
     lib.urnet_sidecar_attached_runs_view_controller_stop_run.restype = None
     lib.urnet_sidecar_attached_runs_view_controller_switch_to.argtypes = [c_uint64, c_char_p, c_char_p]
     lib.urnet_sidecar_attached_runs_view_controller_switch_to.restype = None
-    lib.urnet_sidecar_attached_runs_view_controller_understand.argtypes = [c_uint64, c_int64]
-    lib.urnet_sidecar_attached_runs_view_controller_understand.restype = None
     lib.urnet_sidecar_auto_approval_settings_review_get_settings_json.argtypes = [c_uint64]
     lib.urnet_sidecar_auto_approval_settings_review_get_settings_json.restype = c_void_p
     lib.urnet_sidecar_auto_approvals_history.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -4961,8 +4957,6 @@ def bind(lib):
     lib.urnet_sidecar_compute_plans_view_controller_choose_seller.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_close.argtypes = [c_uint64]
     lib.urnet_sidecar_compute_plans_view_controller_close.restype = None
-    lib.urnet_sidecar_compute_plans_view_controller_disclosure_shown.argtypes = [c_uint64, c_char_p, c_int64]
-    lib.urnet_sidecar_compute_plans_view_controller_disclosure_shown.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_dismiss.argtypes = [c_uint64]
     lib.urnet_sidecar_compute_plans_view_controller_dismiss.restype = None
     lib.urnet_sidecar_compute_plans_view_controller_get_snapshot.argtypes = [c_uint64]
@@ -6685,8 +6679,6 @@ def bind(lib):
     lib.urnet_sidecar_model_picker_view_controller_set_show_all.restype = None
     lib.urnet_sidecar_model_picker_view_controller_set_task.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_model_picker_view_controller_set_task.restype = None
-    lib.urnet_sidecar_model_picker_view_controller_set_tee_only.argtypes = [c_uint64, c_bool]
-    lib.urnet_sidecar_model_picker_view_controller_set_tee_only.restype = None
     lib.urnet_sidecar_model_picker_view_controller_start.argtypes = [c_uint64]
     lib.urnet_sidecar_model_picker_view_controller_start.restype = None
     lib.urnet_sidecar_model_picker_view_controller_stop.argtypes = [c_uint64]
@@ -6777,8 +6769,6 @@ def bind(lib):
     lib.urnet_sidecar_model_settings_view_controller_set_residency_place.restype = None
     lib.urnet_sidecar_model_settings_view_controller_set_residency_rule.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_model_settings_view_controller_set_residency_rule.restype = None
-    lib.urnet_sidecar_model_settings_view_controller_set_tee_only.argtypes = [c_uint64, c_bool]
-    lib.urnet_sidecar_model_settings_view_controller_set_tee_only.restype = None
     lib.urnet_sidecar_model_settings_view_controller_start.argtypes = [c_uint64]
     lib.urnet_sidecar_model_settings_view_controller_start.restype = None
     lib.urnet_sidecar_model_settings_view_controller_stop.argtypes = [c_uint64]
