@@ -159,9 +159,10 @@ func (self *SidecarTeam) routeRefusal(routeError *sidecarTeamRouteError) *sideca
 	return &sidecarTeamRefusal{Code: code, Message: self.boundedMessage(routeError.Message)}
 }
 
-// A context within CallTimeout of the team's.
+// A context within CallTimeout of the team's: of the action's own work, not of its save's wait for a base another device
+// is to sign first (sidecar_config_save.go).
 func (self *SidecarTeam) callCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	return sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 }
 
 // One route call with the Api the app set, its answer decoded into result: the refusal, nil once the route answered.

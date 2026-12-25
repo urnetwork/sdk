@@ -647,7 +647,7 @@ func (self *SidecarApprovals) callErr() error {
 func sidecarApprovalsAnswer[T any](self *SidecarApprovals, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 			defer cancel()
 			return call(ctx), nil
 		})
@@ -1988,12 +1988,18 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		network := self.network()
 		begin := &sidecarControlApprovalsDecideBeginParams{Network: network, ApprovalId: item.ApprovalId, Decision: decision}
 		reply := &sidecarControlApprovalsDecideReply{}
-		refusal, err := sidecarRemotePresenceAct(ctx, self.remote, network, sidecarControlMethodApprovalsDecideBegin, begin,
+		// the daemon may ask the person before it signs, so the act takes a session of its own (sidecar_config_save.go)
+		apart, err := sidecarOpenApart(ctx, self.remote)
+		if err != nil {
+			return "", err
+		}
+		defer apart.close()
+		refusal, err := sidecarRemotePresenceAct(ctx, apart, network, sidecarControlMethodApprovalsDecideBegin, begin,
 			sidecarControlMethodApprovalsDecideFinish, signer, reply)
 		var unknown *sidecarControlError
 		if errors.As(err, &unknown) && unknown.Code == sidecarControlCodeMethodNotFound {
 			params := &sidecarControlDecideParams{ApprovalId: item.ApprovalId, Decision: decision}
-			return "", self.remote.call(ctx, sidecarControlMethodApprovalsDecide, params, true, nil)
+			return "", apart.call(ctx, sidecarControlMethodApprovalsDecide, params, true, nil)
 		}
 		if err != nil {
 			return "", err
@@ -2048,7 +2054,7 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 func (self *sidecarApprovalsRemoteBackend) nameDevice(ctx context.Context, sidecarId sidecar.Id, name string) (string, error) {
 	reply := &sidecarControlDevicesNameReply{}
 	params := &sidecarControlDevicesNameParams{Network: self.network(), Device: sidecarId.String(), Name: name}
-	if err := self.remote.call(ctx, sidecarControlMethodDevicesName, params, true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodDevicesName, params, reply); err != nil {
 		return "", err
 	}
 	return reply.Name, nil
@@ -2107,12 +2113,19 @@ func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId si
 		params.RevokeKeyIds = append(params.RevokeKeyIds, hex.EncodeToString(keyId))
 	}
 	reply := &sidecarControlDevicesRevokeReply{}
-	refusal, err := sidecarRemotePresenceAct(ctx, self.remote, params.Network, sidecarControlMethodDevicesRevokeBegin, params,
+	// the daemon may ask the person, or sign for what the device moved, before it signs, so the act takes a session of its
+	// own (sidecar_config_save.go)
+	apart, err := sidecarOpenApart(ctx, self.remote)
+	if err != nil {
+		return nil, err
+	}
+	defer apart.close()
+	refusal, err := sidecarRemotePresenceAct(ctx, apart, params.Network, sidecarControlMethodDevicesRevokeBegin, params,
 		sidecarControlMethodDevicesRevokeFinish, signer, reply)
 	var unknown *sidecarControlError
 	if errors.As(err, &unknown) && unknown.Code == sidecarControlCodeMethodNotFound {
 		reply = &sidecarControlDevicesRevokeReply{}
-		err = self.remote.call(ctx, sidecarControlMethodDevicesRevoke, params, true, reply)
+		err = apart.call(ctx, sidecarControlMethodDevicesRevoke, params, true, reply)
 		refusal = nil
 	}
 	if err != nil {

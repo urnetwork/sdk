@@ -121,7 +121,7 @@ var errSidecarPresenceBeginReply = errors.New("the daemon's first call of the ac
 // errSidecarPresenceNoSigner, nothing signed.
 func sidecarRemotePresenceAct(
 	ctx context.Context,
-	remote sidecarBackend,
+	remote sidecarCaller,
 	network string,
 	beginMethod string,
 	beginParams any,

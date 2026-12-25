@@ -369,7 +369,7 @@ func (self *Sidecar) GetMail() *SidecarMail {
 func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 			defer cancel()
 			return call(ctx), nil
 		})
@@ -861,9 +861,9 @@ func (self *sidecarMailRemoteBackend) setReceiverEnabled(ctx context.Context, en
 	scope := int32(protocol.IndexerScope_INDEXER_SCOPE_MEMBER)
 	if enabled {
 		params := &sidecarControlIndexerParams{Scope: scope, Services: []int32{int32(protocol.IndexerService_INDEXER_SERVICE_MAIL)}}
-		return self.remote.call(ctx, sidecarControlMethodIndexerDesignate, params, true, nil)
+		return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerDesignate, params, nil)
 	}
-	return self.remote.call(ctx, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, true, nil)
+	return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, nil)
 }
 
 // mail.coverage's params and reply, as cli's daemon_mail.go names them.

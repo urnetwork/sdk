@@ -474,7 +474,13 @@ func (self *sidecarStorageRemoteBackend) startPairing(ctx context.Context, peerI
 // A two-call act's finish: its reply's refusal, or the pairing it names.
 func (self *sidecarStorageRemoteBackend) presenceAct(ctx context.Context, beginMethod string, params any, finishMethod string, signer SidecarPresenceSigner) (*sidecarControlStoragePairReply, error) {
 	reply := &sidecarControlStoragePairReply{}
-	refusal, err := sidecarRemotePresenceAct(ctx, self.remote, self.network(), beginMethod, params, finishMethod, signer, reply)
+	// the daemon may ask the person before it signs, so the act takes a session of its own (sidecar_config_save.go)
+	apart, err := sidecarOpenApart(ctx, self.remote)
+	if err != nil {
+		return nil, err
+	}
+	defer apart.close()
+	refusal, err := sidecarRemotePresenceAct(ctx, apart, self.network(), beginMethod, params, finishMethod, signer, reply)
 	if err != nil {
 		if errors.Is(err, errSidecarPresenceRefused) || errors.Is(err, errSidecarPresenceNoSigner) || errors.Is(err, errSidecarPresenceEvidence) {
 			// nothing was signed: the act lapses on the daemon

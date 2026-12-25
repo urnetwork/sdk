@@ -646,10 +646,10 @@ func (self *SidecarStorage) Pairings() *SidecarPairings {
 	return self.pairingsView
 }
 
-// Runs call within CallTimeout on a goroutine of its own and answers once.
+// Runs call within CallTimeout of its own work on a goroutine of its own and answers once.
 func (self *SidecarStorage) run1(call func(ctx context.Context) error) {
 	go func() {
-		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 		defer cancel()
 		trace(func() {
 			_ = call(ctx)

@@ -117,7 +117,7 @@ func (self *sidecarTeamRemoteCore) planOwnRole(ctx context.Context, request *sid
 // See sidecarTeamOwnRoleCore: a Confirm method, sent confirmed.
 func (self *sidecarTeamRemoteCore) saveOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRoleSaveAnswer, error) {
 	reply := &sidecar.TeamRoleSaveAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesSave, request, true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminRolesSave, request, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil

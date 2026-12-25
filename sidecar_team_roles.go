@@ -235,7 +235,7 @@ func (self *sidecarTeamRemoteCore) planMemberRole(ctx context.Context, memberId 
 func (self *sidecarTeamRemoteCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	reply := &sidecarTeamRevocation{}
 	params := &sidecarTeamRoleRequest{MemberId: newId([16]byte(memberId)), Role: sidecarTeamRoleWord(role), LoseInboxes: loseInboxes}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberRole, params, true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminMemberRole, params, reply); err != nil {
 		return nil, err
 	}
 	return self.waits(ctx, reply), nil
@@ -254,7 +254,7 @@ func (self *sidecarTeamRemoteCore) memberProposals(ctx context.Context) ([]*side
 func (self *sidecarTeamRemoteCore) cosignMemberProposal(ctx context.Context, proposalId string, effect string) (*sidecarTeamCosign, error) {
 	reply := &sidecarTeamCosign{}
 	params := &sidecarTeamCosignRequest{ProposalId: proposalId, Effect: effect}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberCosign, params, true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminMemberCosign, params, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
