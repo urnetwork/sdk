@@ -1158,6 +1158,17 @@ var (
 		"sidecar_go_app_build.go": {sidecarImportModulePath + "/goapp", sidecarImportModulePath + "/goappbuilder"},
 		// what the page's half keeps of the driver's settings, as it can't import it, is held against the driver's own
 		"sidecar_go_app_build_test.go": {sidecarImportModulePath + "/goapp"},
+		// a phone keeps its network's store by itself, which the core has no engines for
+		"sidecar_storage_engines_phone.go": {sidecarImportModulePath + "/storageengines"},
+	}
+	// The view controllers of tuning (sidecar DESIGN-COMPUTE.md section 55), beside the role's: its runs, and the comparison
+	// that says which of two models did better.
+	sidecarImportTuningPrefixes = []string{"sidecar_tuning_", "sidecar_model_tuning_"}
+	sidecarImportTuningAllowed  = []string{sidecarImportModulePath + "/tuning", sidecarImportModulePath + "/bench/paired"}
+	// Files outside of the root package, by path: a desktop app runs the services of ur in its own process, so its library
+	// links ur's command.
+	sidecarImportOtherFileAllowed = map[string][]string{
+		"cgo/in_app_daemon.go": {sidecarImportModulePath + "/cli"},
 	}
 	sidecarImportDeviceAllowed = []string{
 		sidecarImportModulePath,
@@ -1360,6 +1371,9 @@ func sidecarImportFindings(t *testing.T, repositoryRoot string, leg messagingBou
 				kind, allowed = "device", sidecarImportDeviceAllowed
 			case strings.HasPrefix(name, "sidecar"):
 				kind, allowed = "role", slices.Concat(sidecarImportRoleAllowed, sidecarImportRoleFileAllowed[name])
+				if slices.ContainsFunc(sidecarImportTuningPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
+					allowed = append(allowed, sidecarImportTuningAllowed...)
+				}
 			}
 		}
 		for _, spec := range parsed.Imports {
@@ -1373,6 +1387,8 @@ func sidecarImportFindings(t *testing.T, repositoryRoot string, leg messagingBou
 			switch {
 			case extension && kind == "role":
 				findings = append(findings, fmt.Sprintf("%s: %s imports %s, and a sidecar-role file carries !ios_extension, since the iOS extension runs forwarding alone", leg.name, relative, importPath))
+			case kind == "other" && !extension && slices.Contains(sidecarImportOtherFileAllowed[filepath.ToSlash(relative)], importPath):
+				allowedCounts["by path"] += 1
 			case kind == "other":
 				findings = append(findings, fmt.Sprintf("%s: %s imports %s, and only sidecar*.go and device_sidecar*.go of the root package import the sidecar module", leg.name, relative, importPath))
 			case kind == "role" && strings.HasSuffix(name, "_test.go") && slices.Contains(sidecarImportRoleTestAllowed, importPath):

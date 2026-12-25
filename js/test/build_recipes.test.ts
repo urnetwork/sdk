@@ -16,7 +16,7 @@ let root = "";
 before(() => { root = mkdtempSync(join(tmpdir(), "urnetwork-js-build-recipes-")); });
 after(() => { if (root) rmSync(root, { recursive: true, force: true }); });
 
-function fixture(compile: "fails" | "succeeds", files: Record<string, string>, pack: "fails" | "succeeds" = "succeeds") {
+function fixture(compile: "fails" | "succeeds", files: Record<string, string>) {
   const dir = mkdtempSync(join(root, "case-"));
   copyFileSync(join(jsDir, "Makefile"), join(dir, "Makefile"));
   mkdirSync(join(dir, "goroot/lib/wasm"), { recursive: true });
@@ -29,10 +29,10 @@ function fixture(compile: "fails" | "succeeds", files: Record<string, string>, p
   const build = compile === "fails"
     ? `echo "compile failed" >&2; exit 1`
     : `while [ $# -gt 0 ]; do if [ "$1" = -o ]; then printf 'fresh wasm\\n' > "$2"; exit 0; fi; shift; done; exit 2`;
-  // go run ./cmd/packwasm <in> <out>
-  const run = pack === "fails"
-    ? `echo "pack failed" >&2; exit 1`
-    : `[ "$2" = ./cmd/packwasm ] || exit 93; { printf 'packed '; cat "$3"; } > "$4"`;
+  // go run ./cmd/packwasm build -o <packed> -unpacked <unpacked> -- <go build's arguments>
+  const run = `[ "$2 $3 $4 $6 $8" = "./cmd/packwasm build -o -unpacked --" ] || exit 93; ` + (compile === "fails"
+    ? `echo "compile failed" >&2; exit 1`
+    : `printf 'packed wasm\\n' > "$5"; printf 'unpacked wasm\\n' > "$7"; shift 8; printf '%s\\n' "$*" > run.args`);
   mkdirSync(join(dir, "bin"));
   writeFileSync(join(dir, "bin/go"), `#!/bin/sh
 case "$1" in
@@ -93,25 +93,27 @@ test("a successful build_bundle packages the freshly built wasm", () => {
   assert.ok(existsSync(join(dir, "build/URnetworkSdkJs.zip")));
 });
 
-// What a release sums and serves of the page Worker's program is the packed file, and there is no other.
+// What a release sums and serves of the page Worker's program is the packed file. The one it comes from stays beside it,
+// for the names and lines of its errors.
 const wasmFiles = (dir: string) => readdirSync(join(dir, "wasm")).sort();
 
-test("build_sidecar_page_wasm leaves the packed program alone", () => {
+test("build_sidecar_page_wasm leaves the packed program and the one it comes from", () => {
   const dir = fixture("succeeds", { "wasm/sidecar_page.wasm": "stale wasm\n", "wasm/sidecar.wasm": "the other leg\n" });
-  const result = make(dir, "build_sidecar_page_wasm");
+  const result = make(dir, "build_sidecar_page_wasm", { WARP_VERSION: "2026.1.2-3" });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(readFileSync(join(dir, "wasm/sidecar_page.wasm"), "utf8"), "packed fresh wasm\n");
-  assert.deepEqual(wasmFiles(dir), ["sidecar.wasm", "sidecar_page.wasm", "wasm_exec.js"]);
+  assert.equal(readFileSync(join(dir, "wasm/sidecar_page.wasm"), "utf8"), "packed wasm\n");
+  assert.equal(readFileSync(join(dir, "wasm/sidecar_page.unpacked.wasm"), "utf8"), "unpacked wasm\n");
+  assert.deepEqual(wasmFiles(dir), ["sidecar.wasm", "sidecar_page.unpacked.wasm", "sidecar_page.wasm", "wasm_exec.js"]);
+  assert.equal(readFileSync(join(dir, "run.args"), "utf8"),
+    "-tags sidecar_page -trimpath -ldflags -s -w -X github.com/urnetwork/sidecar.Version=2026.1.2-3 ./cmd/sidecarwasm\n");
 });
 
-test("a program that is not packed or not compiled is no build_sidecar_page_wasm", () => {
-  for (const [compile, pack, said] of [["succeeds", "fails", /pack failed/], ["fails", "succeeds", /compile failed/]] as const) {
-    const dir = fixture(compile, { "wasm/sidecar_page.wasm": "stale wasm\n" }, pack);
-    const result = make(dir, "build_sidecar_page_wasm");
-    assert.notEqual(result.status, 0, `build_sidecar_page_wasm succeeded although ${said}`);
-    assert.match(result.stderr, said);
-    assert.deepEqual(wasmFiles(dir), []);
-  }
+test("a build_sidecar_page_wasm that fails leaves no earlier program", () => {
+  const dir = fixture("fails", { "wasm/sidecar_page.wasm": "stale wasm\n", "wasm/sidecar_page.unpacked.wasm": "stale wasm\n" });
+  const result = make(dir, "build_sidecar_page_wasm");
+  assert.notEqual(result.status, 0, "build_sidecar_page_wasm succeeded although its build failed");
+  assert.match(result.stderr, /compile failed/);
+  assert.deepEqual(wasmFiles(dir), []);
 });
 
 test("build_wasm owns cgo only for its wasm compile", () => {

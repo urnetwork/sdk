@@ -1,4 +1,4 @@
-# Becomes "$@", which is systemd-run, once an administrator has given the password (linux_service_install.go).
+# Becomes "$@", which is systemd-run, once an administrator has given the password (sidecar_linux_service_install.go).
 # systemd waits 25 seconds for a password, and polkit as long as the person takes. In a desktop's own session polkit
 # keeps the answer for this one process, so it is asked first and systemd doesn't ask again. In another session it keeps
 # none, and systemd asks alone: there is never a second window.
