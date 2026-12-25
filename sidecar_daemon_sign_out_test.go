@@ -296,7 +296,8 @@ func TestSidecarDaemonSignOutOfNoNetwork(t *testing.T) {
 // A yes given before another person signed in signs nobody out.
 func TestSidecarDaemonSignOutIsThePersonsWhoWasAsked(t *testing.T) {
 	test := newTestingSignOutDaemon(t, true)
-	defer test.close()
+	// the hold never starts here, so it has no loop to wait for
+	defer test.hold.Close()
 	test.daemon.start()
 	source := &sidecarDaemonSignOutSource{daemon: test.hold}
 	if _, err := source.read(t.Context()); err != nil {

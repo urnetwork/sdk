@@ -211,7 +211,8 @@ func TestSidecarDaemonPairingsAfterAStartRest(t *testing.T) {
 // the daemon's new row.
 func TestSidecarRemoteReadsTheRowAnEventMeans(t *testing.T) {
 	test := newTestingStartingDaemon(t, SidecarDaemonNetworkStartAbsent)
-	defer test.close()
+	// the hold never starts here, so it has no loop to wait for
+	defer test.hold.Close()
 	test.daemon.start()
 	rows := []sidecarControlNetworkStatus{}
 	var backend *sidecarRemoteBackend
