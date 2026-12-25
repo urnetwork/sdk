@@ -1472,6 +1472,7 @@ export interface SidecarSendDomain {
   cap_byte_count?: number;
   prediction?: string;
   expected_delay_millis?: number;
+  upload_byte_count?: number;
   outcome?: string;
   retry_after_millis?: number;
   retry_at_millis?: number;
@@ -8070,6 +8071,7 @@ export interface SidecarBotRunModel {
   name: string;
   short_name: string;
   seen: string;
+  tier_id: string;
   hold_reason: string;
   local_model: string;
   stop_charged: boolean;
