@@ -1821,6 +1821,13 @@ void urnet_invoke_sidecar_cloud_setup_view(urnet_sidecar_cloud_setup_view_cb cb,
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_cloud_unfinished_view(urnet_sidecar_cloud_unfinished_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
@@ -2403,6 +2410,13 @@ void urnet_invoke_sidecar_plans_plan_limit(urnet_sidecar_plans_plan_limit_cb cb,
 }
 
 void urnet_invoke_sidecar_plans_plans_changed(urnet_sidecar_plans_plans_changed_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_presence_key_view(urnet_sidecar_presence_key_view_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}

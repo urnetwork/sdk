@@ -1631,7 +1631,8 @@ func sortedApps(apps map[string]bool) []string {
 //   - a reviewed proprietary term (policyAcceptedRefs), with the reason it is
 //     acceptable;
 //   - the reviewed Unicode data notices in the Sidecar Go module entry
-//     (policyEntrySpdx), for UCD 17.0.0 and the regex-syntax aliases.
+//     (policyEntrySpdx), for UCD 17.0.0 and the regex-syntax aliases, and in
+//     the notices of the local engine's library (localEngineUnicode).
 //
 // Anything else fails closed: GPL, AGPL, SSPL, non-commercial or share-alike
 // terms, an unrecognized license, or an entry with no identified license. Each
@@ -1670,6 +1671,7 @@ var policyAcceptedRefs = map[string]string{
 	"LicenseRef-Play-Core-Software-Development-Kit-Terms-of-Service": "Google Play Core terms; permits distribution in Play apps",
 	"LicenseRef-Play-Integrity-API-Terms-of-Service":                 "Google Play Integrity terms; permits distribution in Play apps",
 	"LicenseRef-MaxMind-GeoLite2-EULA":                               "GeoLite2 EULA; requires the attribution notice, which every app shows",
+	"LicenseRef-OouraFFT":                                            "Ooura's FFT, in the local engine's library; permits use, copies and changes for any purpose, without a fee",
 	"LicenseRef-Public-Domain":                                       "public domain data (Natural Earth)",
 	"LicenseRef-Wintun-Prebuilt-Binaries":                            "WireGuard's prebuilt Wintun license; permits redistributing the signed DLL unmodified",
 }
@@ -1686,10 +1688,27 @@ var policyForbiddenTitles = []string{
 
 var gplNoticeRe = regexp.MustCompile(`(?i)under the terms of the GNU (Affero )?General Public License as published`)
 
+// The components of the local engine's library (extra.yml) whose notices carry
+// Unicode's terms for the data in them, and those terms. Both are permissive:
+// they ask that the notice goes along, which the entry's text does.
+var localEngineUnicode = map[string]string{
+	"crubit (in LiteRT-LM)":                "Unicode-DFS-2016",
+	"ICU4C (in LiteRT-LM)":                 "Unicode-3.0",
+	"regex-syntax (in LiteRT-LM)":          "Unicode-DFS-2016",
+	"unicode-normalization (in LiteRT-LM)": "Unicode-3.0",
+}
+
 // Once the Sidecar's Unicode documents and required SPDX terms are verified,
 // the ordinary policy still checks every other term in the entry.
 func policyEntrySpdx(e *entry, documents []string) (string, error) {
 	other, unicode := splitUnicodeLicenses(documents)
+	if spdx := localEngineUnicode[e.Name]; spdx != "" && e.Origin == "extra" && slices.Equal(e.Apps, []string{"android", "apple"}) {
+		rest, ok := strings.CutSuffix(e.Spdx, " AND "+spdx)
+		if !ok || len(unicode) != 1 || len(unicode[spdx]) == 0 {
+			return "", fmt.Errorf("its notices and its SPDX expression have to name %s", spdx)
+		}
+		return rest, nil
+	}
 	isSidecar := e.Name == sidecarModuleName
 	hasUnicode := len(unicode) > 0 || isSidecar && strings.Contains(other, sidecarUnicodeAsset)
 	for _, license := range sidecarUnicodeLicenses {
