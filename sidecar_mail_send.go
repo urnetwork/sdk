@@ -416,7 +416,7 @@ func sidecarSendTooLargeCopy(domain *SidecarSendDomain) string {
 func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 	switch domain.Outcome {
 	case SidecarSendOutcomeQueued:
-		return "Waiting for one of your computers to send it."
+		return "Waiting for another of your devices to send it."
 	case SidecarSendOutcomeDeferred:
 		return fmt.Sprintf("Sending again at %s.", sidecarSendTimeCopy(time.UnixMilli(domain.RetryAtMillis), now))
 	case SidecarSendOutcomeTooLarge:
