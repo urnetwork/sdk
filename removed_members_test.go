@@ -15,6 +15,8 @@ func TestRemovedMembersStayRemoved(t *testing.T) {
 	}{
 		// a diagnostic of a recovery rule that connect no longer has
 		{value: &DeviceLocal{}, methods: []string{"SetTransferDiagLaneRule", "TransferDiagLaneRule"}},
+		// a provider's extra send permission, which nothing turned on
+		{value: &DeviceLocalSettings{}, fields: []string{"ProviderSendBorrowByteCount"}},
 	} {
 		pointerType := reflect.TypeOf(removed.value)
 		for _, name := range removed.fields {

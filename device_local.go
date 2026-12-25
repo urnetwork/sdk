@@ -475,7 +475,6 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		lowMemoryLimitedWindowSizeFraction: 0.5,
 		defaultH1ReceiveCount:              clientSettings.ReceiveBufferSettings.H1SequenceBufferSize,
 		hasDefaultH1ReceiveCount:           true,
-		ProviderSendBorrowByteCount:        0,
 		// a strict window hands a drained slot to its replacement instead of
 		// building candidates its hard max refuses (see the field)
 		StrictWindowHandover: true,
@@ -943,14 +942,6 @@ type DeviceLocalSettings struct {
 	// A different H1 count is an explicit caller cap, including zero.
 	defaultH1ReceiveCount    int
 	hasDefaultH1ReceiveCount bool
-
-	// Extra retained-send permission, in bytes, while providing under a device
-	// transfer root. Non-positive disables; positive requests are capped at the
-	// provider's ordinary send ceiling, so at most one additional ceiling can
-	// borrow unused root capacity. The default preserves the existing profile.
-	// Client, NAT and receive limits stay unchanged; this is overlapping
-	// permission, not reserved memory or a guarantee of fair zero-wait access.
-	ProviderSendBorrowByteCount int64
 
 	// time to give up (drop) sending a packet to a destination
 	//
@@ -6117,29 +6108,10 @@ func (self *DeviceLocal) applyProvideMemorySharesWithLock(provideActive bool) {
 		if resendQueueBudget, receiveQueueBudget := self.provider.transferBudgets(); resendQueueBudget != nil {
 			// the floors keep the idle provider client's control sequences
 			// working while its pool is reallocated
-			resendByteCount := max(byteCountFraction(providerPairByteCount, 3, 7), 256*1024)
-			resendQueueBudget.SetTotalByteCount(resendByteCount)
+			resendQueueBudget.SetTotalByteCount(max(byteCountFraction(providerPairByteCount, 3, 7), 256*1024))
 			receiveQueueBudget.SetTotalByteCount(max(byteCountFraction(providerPairByteCount, 4, 7), 384*1024))
 			if self.transferMemory != nil && self.transferMemory.providerHeadRecovery != nil {
 				self.transferMemory.providerHeadRecovery.SetTotalByteCount(receiveQueueBudget.TotalByteCount())
-			}
-			if provideActive && self.transferMemory != nil &&
-				0 < self.transferMemory.providerShare &&
-				0 < self.settings.ProviderSendBorrowByteCount &&
-				resendQueueBudget.Parent() == self.transferMemory.provider {
-				// The ordinary ceilings were restored above, so repeated role
-				// application never compounds a previous loan. The same root
-				// charges every borrower and preserves already-admitted owners.
-				// The loan adds to the total set above, never one read back:
-				// the resend budget follows the root's live limit, so its
-				// TotalByteCount is that total already scaled by the memory
-				// brake's cut, and a write of it would apply the cut twice and
-				// keep it after the cut lifts. The provider share is a plain
-				// child, whose TotalByteCount is its own total.
-				borrowByteCount := min(self.settings.ProviderSendBorrowByteCount, resendByteCount)
-				self.transferMemory.provider.SetTotalByteCount(
-					self.transferMemory.provider.TotalByteCount() + borrowByteCount)
-				resendQueueBudget.SetTotalByteCount(resendByteCount + borrowByteCount)
 			}
 		}
 	}
