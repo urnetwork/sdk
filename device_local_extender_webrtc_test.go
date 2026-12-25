@@ -118,8 +118,7 @@ func TestDeviceLocalProviderExtenderServesTheWebRtcCarrierByDefault(t *testing.T
 // it for the webrtc test (connect/EXTENDER.md G3, S8). Observable: a role with webrtc
 // alone posts nothing with no connection, and posts the carrier once connected.
 func TestDeviceLocalProviderExtenderOffersWebRtcOnceItsClientIsConnected(t *testing.T) {
-	tcpPort := testFreeTcpPort(t)
-	testHoldTcpPort(t, tcpPort)
+	tcpPort, _ := testHoldTcpPort(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	client := connect.NewClientWithDefaults(ctx, connect.NewId(), connect.NewNoContractClientOob())

@@ -18,7 +18,7 @@ func testingSplitDevice(t *testing.T) *DeviceLocal {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	device, err := testing_newViewControllerDevice(ctx)
+	device, err := testing_newViewControllerDevice(t, ctx)
 	if err != nil {
 		t.Fatalf("new device: %v", err)
 	}

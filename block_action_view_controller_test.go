@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"sync"
+	"testing"
 
 	"github.com/urnetwork/connect"
 )
