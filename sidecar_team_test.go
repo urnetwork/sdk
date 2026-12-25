@@ -1515,7 +1515,7 @@ func TestSidecarTeamRemoteCoreEndsADelegation(t *testing.T) {
 	connect.AssertEqual(t, calls[0].confirmed, true)
 	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin_delegations.go"))
 	if !strings.Contains(cli["urMethodAdminDelegationRevoke"], strconv.Quote(sidecarControlMethodAdminDelegationRevoke)) ||
-		!strings.Contains(cli["urDelegationRevokeParams"], `json:"delegation_id"`) {
+		!strings.Contains(cli["urDelegationRevokeParams"], `json:"delegation_id"`) || !strings.Contains(cli["urDelegationRevokeParams"], `json:"network,omitempty"`) {
 		t.Error("ur admin delegations revoke's method or params moved")
 	}
 }
@@ -2074,10 +2074,10 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urMemberRevokeParams":     {`json:"member_id"`},
+		"urMemberRevokeParams":     {`json:"network,omitempty"`, `json:"member_id"`},
 		"urMemberRevokePlanReply":  {`json:"member_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
 		"urMemberRevokeActReply":   {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
-		"urMemberInviteLinkParams": {`json:"invite_bearer"`, `json:"role"`, `json:"expire_ms"`},
+		"urMemberInviteLinkParams": {`json:"network,omitempty"`, `json:"invite_bearer"`, `json:"role"`, `json:"expire_ms"`},
 		"urMemberInviteLinkReply":  {`json:"link"`},
 	} {
 		for _, field := range fields {
