@@ -110,6 +110,46 @@ func TestSidecarShellKeepsItsAnswerWithTheAccount(t *testing.T) {
 	connect.AssertEqual(t, bare.remembered(bare.signInId()), false)
 }
 
+// A desktop app keeps no sign-in to the account over a restart, only its device's client: the shell stays as it was for
+// that account, asks the server nothing, and asks again once the person signs in.
+func TestSidecarShellGoesByTheClientAlone(t *testing.T) {
+	storageDir := t.TempDir()
+	started := func(byJwt string) *sidecarShellApiSource {
+		api := newTestSidecarAvailabilityApi(t)
+		api.setSignUpStore(newLocalState(t.Context(), storageDir))
+		api.SetByJwt(byJwt)
+		api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+			t.Error("the server was asked with a client")
+			return nil, context.Canceled
+		})
+		return &sidecarShellApiSource{api: api}
+	}
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	first := started(clientJwt)
+	if first.signInId() == 0 {
+		t.Fatal("a device's client names no sign-in")
+	}
+	connect.AssertEqual(t, first.remembered(first.signInId()), false)
+
+	signedIn := started(networkJwt)
+	signedIn.remember(signedIn.signInId(), true)
+	restarted := started(clientJwt)
+	signInId := restarted.signInId()
+	connect.AssertEqual(t, restarted.remembered(signInId), true)
+	if _, err := restarted.available(t.Context(), signInId); err == nil {
+		t.Fatal("a device's client read the availability")
+	}
+	other := started(credentialTestClientJwt(t, credentialTestOtherNetworkId, "device"))
+	connect.AssertEqual(t, other.remembered(other.signInId()), false)
+
+	connect.AssertEqual(t, restarted.api.keepAccountSignIn(networkJwt, nil), AccountSignInKept)
+	if restarted.signInId() == signInId {
+		t.Fatal("the account's sign-in kept the id of the client's")
+	}
+	connect.AssertEqual(t, restarted.remembered(restarted.signInId()), true)
+}
+
 // The one line of ur.io's page, in place of a local state.
 type testShellKeep struct {
 	stateLock sync.Mutex

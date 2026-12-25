@@ -21,14 +21,28 @@ type sidecarShellKeep interface {
 	setSidecarAvailable(account string, available bool) error
 }
 
-// See sidecarShellSource: the generation of the network credential, which each sign-in and sign-out moves and a
-// renewal keeps. One that is signed out names none, whatever its generation.
-func (self *sidecarShellApiSource) signInId() int64 {
-	target := self.api.captureNetworkTarget()
-	if target.byJwt == "" {
-		return 0
+// Whose shell it is: the account's sign-in, by the generation of the network credential, which each sign-in and sign-out
+// moves and a renewal keeps. A device that works by its client alone (api_account_sign_in.go) is signed in to the same
+// account: its shell goes by the yes that was kept, since the server answers the account's sign-in alone. Signed out
+// there is none, whatever the generation.
+func (self *sidecarShellApiSource) signIn() (byJwt string, signInId int64) {
+	self.api.mutex.Lock()
+	defer self.api.mutex.Unlock()
+	generation := int64(self.api.networkByJwtGeneration)
+	if self.api.networkByJwt != "" {
+		return self.api.networkByJwt, generation
 	}
-	return int64(target.generation)
+	if credentialNamesClient(self.api.byJwt) {
+		// below zero, so it is never the account's sign-in of the same generation
+		return self.api.byJwt, -1 - generation
+	}
+	return "", 0
+}
+
+// See sidecarShellSource.
+func (self *sidecarShellApiSource) signInId() int64 {
+	_, signInId := self.signIn()
+	return signInId
 }
 
 // See sidecarShellSource. The read is bound to the captured sign-in from here to its answer.
@@ -47,15 +61,15 @@ func (self *sidecarShellApiSource) available(ctx context.Context, signInId int64
 // Where the yes is kept and whose it is, while signInId is held: nil and "" for an Api with no local state, whose shell
 // remembers nothing over a restart, and for a credential that names no network or nobody in it.
 func (self *sidecarShellApiSource) kept(signInId int64) (sidecarShellKeep, string) {
-	target := self.api.captureNetworkTarget()
-	if target.byJwt == "" || int64(target.generation) != signInId {
+	byJwt, held := self.signIn()
+	if byJwt == "" || held != signInId {
 		return nil, ""
 	}
-	networkId, ok := credentialNetworkId(target.byJwt)
+	networkId, ok := credentialNetworkId(byJwt)
 	if !ok {
 		return nil, ""
 	}
-	memberId, ok := credentialMemberId(target.byJwt)
+	memberId, ok := credentialMemberId(byJwt)
 	if !ok {
 		return nil, ""
 	}
