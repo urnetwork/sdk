@@ -793,6 +793,10 @@ func TestMailOutboxStatesAreInTheirOrder(t *testing.T) {
 		// what the person took back is no problem, and is not called sent
 		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeCancelled)}}, SidecarMailOutboxCancelled},
 		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeCancelled), testMailOutcome(SidecarMailOutcomeRefused)...)}}, SidecarMailOutboxProblem},
+		// it may have arrived: no failure, and nothing is on its way
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: testMailOutcome(SidecarMailOutcomeUnconfirmed)}}, SidecarMailOutboxUnconfirmed},
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeUnconfirmed), testMailOutcome(SidecarMailOutcomeQueued)...)}}, SidecarMailOutboxUnconfirmed},
+		{sidecarMailSend{stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: append(testMailOutcome(SidecarMailOutcomeUnconfirmed), testMailOutcome(SidecarMailOutcomeRefused)...)}}, SidecarMailOutboxProblem},
 	} {
 		if state := vector.send.state(); state != vector.state {
 			t.Errorf("%+v is %s", vector.send, state)
