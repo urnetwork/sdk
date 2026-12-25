@@ -354,6 +354,15 @@ func (self *sidecarTeamPlanPurchase) waits() bool {
 	return self.unsettled()
 }
 
+// Whether the service refused the store's proof for good. That the plan is on says
+// nothing of this payment then: another one paid for it.
+func (self *sidecarTeamPlanPurchase) refused() bool {
+	if self.state != SidecarComputePurchaseFailed || self.err == nil {
+		return false
+	}
+	return self.err.code == SidecarComputeErrorPaidOtherNetwork || self.err.code == SidecarComputeErrorPaidNotAccepted
+}
+
 type sidecarTeamSeatChange struct {
 	step  string
 	seats int64
@@ -565,7 +574,7 @@ func (self *SidecarTeamPlanViewController) CancelPurchase() {
 
 func (self *sidecarTeamPlanState) setBilling(billing *sidecarTeamBilling) {
 	self.billing = billing
-	if self.purchase.waits() && billing.has(self.purchase.seats) {
+	if self.purchase.waits() && !self.purchase.refused() && billing.has(self.purchase.seats) {
 		if self.purchase.money != SidecarComputeMoneyYes {
 			// it is on, which does not say who paid
 			self.purchase.money = SidecarComputeMoneyUnknown

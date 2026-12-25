@@ -606,6 +606,34 @@ func TestSidecarTeamPlanBuysFurtherSeatsBesideAStore(t *testing.T) {
 	})
 }
 
+// A store's payment that the service refused for good stays told as one that took
+// money, on a network whose plan is on by another payment. One that only waited goes
+// through with the read that shows the plan.
+func TestSidecarTeamPlanKeepsARefusedPaymentWhileThePlanIsOn(t *testing.T) {
+	refusals := map[string]string{
+		PurchaseReportStatusWrongNetwork: SidecarComputeErrorPaidOtherNetwork,
+		PurchaseReportStatusInvalid:      SidecarComputeErrorPaidNotAccepted,
+	}
+	for status, errorId := range refusals {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTeamPlanSource()
+			source.set(testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 3, used: 1, next: 3, least: 3, most: 1000}))
+			source.status = status
+			view := openTestTeamPlanView(t, ownerCtx, source, ClientDistributionWeb)
+			defer view.Close()
+			view.shown()
+			view.ReportPurchase(nil, "apple", "a-proof", testTeamPlanMonthProduct, "{}")
+			for range 2 {
+				purchase := view.shown().Purchase
+				connect.AssertEqual(t, purchase.StateId, SidecarComputePurchaseFailed)
+				connect.AssertEqual(t, purchase.MoneyMoved, SidecarComputeMoneyYes)
+				connect.AssertEqual(t, purchase.ErrorId, errorId)
+				view.Refresh()
+			}
+		})
+	}
+}
+
 // A role that has no billing sees none, a page's new sign-in is gone with the page,
 // and another person's sign-in ends it.
 func TestSidecarTeamPlanShowsItToThoseWhoMay(t *testing.T) {
