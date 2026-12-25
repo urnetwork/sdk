@@ -689,6 +689,27 @@ func TestSidecarSetUpLooksEndWithoutAStore(t *testing.T) {
 	}
 }
 
+// The page sends the person to sign in again. Back from there it reads anew, and they set up.
+func TestSidecarSetUpAfterANewSignIn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{mayErr: &sidecarSetUpFailure{id: SidecarSetUpErrorSignIn, err: errors.New("synthetic")}}
+		view := openTestSetUpView(t, ownerCtx, source)
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.SetUp()
+		view.Stop()
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.Start()
+		connect.AssertEqual(t, view.shown(), "intro sign_in")
+		view.Stop()
+		source.set(func() { source.may, source.mayErr = true, nil })
+		view.Start()
+		connect.AssertEqual(t, view.shown(), "intro")
+		view.SetUp()
+		connect.AssertEqual(t, view.shown(), "words")
+		view.Close()
+	})
+}
+
 // A core that doesn't answer for a while, as ur does while it begins again, ends no wait of a start that was asked for:
 // the log and the code come all the same. The page's own Sidecar, once closed, ends each.
 func TestSidecarSetUpWaitsThroughACoreThatDoesNotAnswer(t *testing.T) {

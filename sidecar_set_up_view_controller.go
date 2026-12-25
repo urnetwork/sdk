@@ -206,9 +206,15 @@ func newSidecarSetUpViewController(ctx context.Context, source sidecarSetUpSourc
 			*state = sidecarSetUpState{step: SidecarSetUpReading}
 		},
 		start: func() {
-			switch self.current().step {
+			switch state := self.current(); state.step {
 			case SidecarSetUpReading:
 				self.read()
+			case SidecarSetUpIntro:
+				if state.failure == SidecarSetUpErrorSignIn {
+					// the person may have signed in again meanwhile
+					self.change(func(state *sidecarSetUpState) { state.step, state.failure = SidecarSetUpReading, "" })
+					self.read()
+				}
 			case SidecarSetUpOtherFirst:
 				self.readName()
 			case SidecarSetUpDone:
