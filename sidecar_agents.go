@@ -23,7 +23,8 @@
 //	AddListener(listener)  each new message of the member's threads as the thread_message JSON (OnThreadMessage), a
 //	                       local notification's payload for a message to the person's me or one of the member's agents,
 //	                       whose sender and subject the device read itself, never a push (OnNotification), and a change
-//	                       of the cards, statuses or summaries (OnAgentsChanged), when List and Graph answer anew;
+//	                       of the cards, statuses or summaries (OnAgentsChanged), when List and Graph answer anew, and Inbox
+//	                       for each message that said sender_unread;
 //	                       local: the person's watch (agents_person.go); remote: agents.watch long-polled on a session
 //	                       of its own, until the Sub or the Sidecar closes
 //
@@ -71,7 +72,8 @@ type SidecarAgentsListener interface {
 	// A local notification's payload, for a message to the person's me or one of the member's agents, its sender and
 	// subject as this device read them.
 	OnNotification(notificationJson string)
-	// The cards, statuses or summaries changed: List and Graph answer anew.
+	// The cards, statuses or summaries changed: List and Graph answer anew, and Inbox does for a message that says
+	// sender_unread, which its sender's card verifies once it is read again.
 	OnAgentsChanged()
 }
 
