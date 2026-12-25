@@ -2139,6 +2139,7 @@ func TestSidecarTeamSettingsDefaults(t *testing.T) {
 	settings := defaultSidecarTeamSettings()
 	for name, positive := range map[string]bool{
 		"CallTimeout": 0 < settings.CallTimeout, "ReadTimeout": 0 < settings.ReadTimeout,
+		"OwnerCheckTimeout": 0 < settings.OwnerCheckTimeout, "OwnerCheckPause": 0 < settings.OwnerCheckPause,
 		"PresenceTimeout": 0 < settings.PresenceTimeout,
 		"RefreshInterval": 0 < settings.RefreshInterval, "RefreshMinInterval": 0 < settings.RefreshMinInterval,
 		"InviteDefaultExpireDays": 0 < settings.InviteDefaultExpireDays, "MessageMaxByteCount": 0 < settings.MessageMaxByteCount,

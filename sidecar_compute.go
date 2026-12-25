@@ -12,6 +12,8 @@
 //	Overruns(requestJson)   visible charges past their reservations and provider decisions
 //	AnswerOverrun(provider, answer)
 //	                        keep, stop or resume the provider shown in the app
+//	ChargeMismatches()      the charges that disagree with this device's own count, and each one's dispute (§6.7);
+//	                        remote: compute.mismatches
 //	Charges(requestJson)    a page of charges, every id named on this device; remote: compute.charges
 //	Statement(requestJson)  §9.13's statement of a month and its lots, its ids named on this device; remote:
 //	                        compute.statement
@@ -418,6 +420,7 @@ const (
 	sidecarControlMethodComputeRedeem        = "compute.redeem"
 	sidecarControlMethodComputeOverruns      = "compute.overruns"
 	sidecarControlMethodComputeAnswerOverrun = "compute.overruns.answer"
+	sidecarControlMethodComputeMismatches    = "compute.mismatches"
 	sidecarControlMethodComputeCharges       = "compute.charges"
 	sidecarControlMethodComputeStatement     = "compute.statement"
 	sidecarControlMethodComputeSpend         = "compute.spend"
