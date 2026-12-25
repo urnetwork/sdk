@@ -289,7 +289,26 @@ func (self *SidecarBridgeViewController) readOffer(wait time.Duration) {
 // Makes one more enclave on what stands beside the button, once the person
 // confirmed it on this device, or opens the form where the core says so. version is
 // that of the SidecarBridgeNewEnclave that was shown: on another one nothing is made.
-func (self *SidecarBridgeViewController) MakeEnclave(version int64) {}
+func (self *SidecarBridgeViewController) MakeEnclave(version int64) {
+	self.do(func() {
+		state := self.current()
+		making := state.making
+		switch {
+		case !state.makesEnclaves || making.enclaveId != "" || making.step == SidecarBridgeMakeConfirming || making.needsTiers:
+			// one is under way
+		case making.offer == nil:
+			self.openForm(SidecarBridgeFormUnread)
+		case making.version != version:
+			self.readOffer(0)
+		case making.offer.formId != "":
+			self.openForm(making.offer.formId)
+		case making.offer.needsTiers:
+			self.needTiers()
+		default:
+			self.makeOne(making.offer)
+		}
+	})
+}
 
 // Has the app open the form for a new machine, and nothing is made.
 func (self *SidecarBridgeViewController) openForm(formId string) {
@@ -410,7 +429,31 @@ func (self *SidecarBridgeViewController) takeMade(made *sidecarBridgeMade, err e
 }
 
 // Takes back a tap that waits: for the page of the privacy tiers, or for an answer.
-func (self *SidecarBridgeViewController) CancelEnclave() {}
+func (self *SidecarBridgeViewController) CancelEnclave() {
+	self.do(func() {
+		making := self.current().making
+		if making.needsTiers {
+			self.tierWaits.drop()
+			self.setMake(func(making *sidecarBridgeMake) {
+				making.needsTiers = false
+			})
+		}
+		if making.step == SidecarBridgeMakeFailed {
+			self.setMake(func(making *sidecarBridgeMake) {
+				making.step, making.errorId = "", ""
+			})
+		}
+		if making.enclaveId == "" {
+			return
+		}
+		// what waits for the answer hears that there is none any more
+		sidecarViewSend(self.sidecarView, &self.takeBacks, func(ctx context.Context) (bool, error) {
+			return true, self.source.takeBackEnclave(ctx, making.enclaveId)
+		}, func(bool, error) {
+			self.readCards()
+		})
+	})
+}
 
 // The enclave that the device whose page is open is, nil for none.
 func (self *sidecarBridgeState) openCard() *sidecarBridgeCard {
