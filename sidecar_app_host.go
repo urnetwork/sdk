@@ -773,7 +773,14 @@ func (self *SidecarAppHost) SignInChanged() {
 
 // Takes where the state of this sign-in's person is.
 func (self *SidecarAppHost) placeWithLock(place sidecarAppPlace) {
+	signOut := self.signOutWithLock()
 	self.place = place
+	if signOut != nil && signOut.asked && !signOut.begun && signOut.record.instance != place.instance {
+		// the state of an earlier build isn't this person's: their sign-out goes on in their own place
+		delete(self.signOuts, signOut.record.instance)
+		signOut.record.instance = place.instance
+		self.signOuts[place.instance] = signOut
+	}
 	if _, ok := self.enrolled[place.instance]; !ok && place.instance != "" {
 		self.enrolled[place.instance] = place.enrolledUnder
 	}

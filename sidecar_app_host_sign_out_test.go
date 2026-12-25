@@ -192,6 +192,29 @@ func TestSidecarAppHostAnswersASignOutWhoseSignInEnded(t *testing.T) {
 	}
 }
 
+// A sign-out that waits while an earlier build's state is asked whose it is goes on in the place this turns out to be.
+func TestSidecarAppHostSignsOutInThePersonsOwnPlace(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetDevice(nil)
+		host.platform.keepShared(t, testAppMemberId, testAppClientId)
+		host.SetDevice(host.device)
+		first := host.front("online", "")
+		host.SetDevice(newTestAppOtherMembersDevice())
+		results := host.signsOut(true, false)
+		connect.AssertEqual(t, host.platform.claims(), 0)
+		connect.AssertEqual(t, len(results), 0)
+		first.finishClose()
+		connect.AssertEqual(t, host.platform.claims(), 1)
+		connect.AssertEqual(t, host.lastOpen().instance, testAppOtherMembersInstance)
+		role := host.opened("offline", "")
+		role.answersSignOut(t, &SidecarResult{Ok: true})
+		connect.AssertEqual(t, (<-results).Ok, true)
+		host.requireSignOutOnFile(sidecarAppSignOutRecord{
+			NetworkId: testAppNetworkId, ClientId: testAppOtherClientId, Done: true, instance: testAppOtherMembersInstance,
+		})
+	})
+}
+
 // A keychain that stays locked refuses it, and doesn't let the page wait for good.
 func TestSidecarAppHostSignsOutOnlyUnlocked(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {

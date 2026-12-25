@@ -176,12 +176,6 @@ func (self *SidecarAppHost) beginSignOutWithLock(signOut *sidecarAppSignOut) {
 		})
 	case session.kindId == sidecarAppSessionApp && session.shown:
 		signOut.begun = true
-		if signOut.record.instance != session.instance {
-			// the place of an earlier build turned out to be the person's own
-			delete(self.signOuts, signOut.record.instance)
-			signOut.record.instance = session.instance
-			self.signOuts[session.instance] = signOut
-		}
 		role, record := session.role, signOut.record
 		self.step(func() {
 			if err := self.platform.keepSignOut(record); err != nil {
