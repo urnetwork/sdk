@@ -84,6 +84,9 @@ const (
 	// the sidecar in this person's place is another member's of the network, which asking again won't mend
 	SidecarAppHostOtherSignIn   = "other_sign_in"
 	SidecarAppHostEnrollRefused = "enroll_refused"
+	// the network is a Team that isn't paid for yet, and this would be its first device. Retry works once the Team plan is
+	// bought, and coming back to the app asks again by itself
+	SidecarAppHostTeamUnpaid = SidecarErrorTeamUnpaid
 	// it isn't set up and the phone has no network: it goes on by itself once there is one
 	SidecarAppHostNoConnection = "no_connection"
 	// the phone has a network, and the server didn't answer the set-up: it is asked again by itself
@@ -499,6 +502,12 @@ type sidecarAppSession struct {
 // Whether the core may be told to run. An unenrolled one runs nothing, and is enrolled for its own person alone.
 func (self *sidecarAppSession) mayRun() bool {
 	return self.shown || self.core != nil && self.core.stateId == SidecarAppHostUnenrolled
+}
+
+// Whether its enrollment was cut off before it named anybody, and none is under way that would. A sign-out then has nobody
+// to ask.
+func (self *sidecarAppSession) isCutOff() bool {
+	return !self.shown && self.core != nil && self.core.stateId == SidecarAppHostUnenrolled && !self.enrolling && !self.using
 }
 
 // What was refused is asked again, and the page says that it is. One that is under way is not doubled.
@@ -1769,7 +1778,7 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 	signOut := self.signOutWithLock()
 	snapshot.SignedOut = signOut != nil && signOut.record.Done
 	switch snapshot.ReasonId {
-	case SidecarAppHostOpenFailed, SidecarAppHostEnrollRefused, SidecarAppHostKeyStoreFailed, SidecarAppHostNoConnection, SidecarAppHostNoAnswer:
+	case SidecarAppHostOpenFailed, SidecarAppHostEnrollRefused, SidecarAppHostTeamUnpaid, SidecarAppHostKeyStoreFailed, SidecarAppHostNoConnection, SidecarAppHostNoAnswer:
 		snapshot.CanRetry = true
 	}
 	if snapshot.StateId == SidecarAppHostLocked {
@@ -1864,6 +1873,9 @@ func (self *SidecarAppHost) stateWithLock(session *sidecarAppSession) (stateId s
 		if refusal := session.enrollRefusal; refusal != nil {
 			if refusal.code == SidecarAppHostNotPreview {
 				return SidecarAppHostUnavailable, SidecarAppHostNotPreview, refusal.message
+			}
+			if refusal.code == SidecarErrorTeamUnpaid {
+				return SidecarAppHostUnavailable, SidecarAppHostTeamUnpaid, refusal.message
 			}
 			switch {
 			case session.enrollUnanswered && self.offline:

@@ -5,9 +5,10 @@
 //	go run ./cmd/packwasm stack <unpacked.wasm> < error.txt
 //
 // build is what a release runs (build.go): Go compiles one sort for all types (overlay.go), and pack takes out the lines of
-// the functions, their names (tables.go, names.go), and a table's unread bytes. A release keeps the unpacked file: stack finds
-// the names and lines of an error of the packed program in it (stack.go). With -keep-names a short name stays, which some
-// 3 MB of ur.io's page Worker are, so that a build of one's own names the functions in the browser's console by itself.
+// the functions, their names (tables.go, names.go), a table's unread bytes, and a table of points that nothing reads
+// (point_table.go). A release keeps the unpacked file: stack finds the names and lines of an error of the packed program in
+// it (stack.go). With -keep-names a short name stays, which some 3 MB of ur.io's page Worker are, so that a build of one's
+// own names the functions in the browser's console by itself.
 //
 // The unread bytes: Go's linker gives the runtime a table that leads from an address of the program to the function there
 // (runtime.findfunctab; cmd/link/internal/ld/pcln.go). It has an entry of 20 bytes for every 4 KiB of addresses. On wasm
@@ -435,6 +436,7 @@ func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 		address := tableAddress + functionIndex*functionByteCount
 		clear(memory[address+functionTableEntryByteCount : address+functionByteCount])
 	}
+	dropPointTable(memory)
 	if err := packGoTables(memory, functionCount, tableAddress, settings); err != nil {
 		return nil, nil, err
 	}

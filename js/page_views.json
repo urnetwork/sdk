@@ -178,7 +178,7 @@
   "attachedRuns": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "search", "openRun", "closeRun", "answer", "steer", "switchTo",
-      "stopRun", "send", "cancelSend", "searchSessions", "retryDisclosure"
+      "stopRun", "send", "cancelSend", "searchSessions"
     ]
   },
   "sessions": {
@@ -666,36 +666,36 @@
   },
   "mailRecords": {
     "unversioned": [
+      "addDelivery",
+      "allowHost",
       "applyFix",
       "checkNow",
+      "closeCopy",
       "closeFix",
+      "closeStep",
+      "copyStep",
       "dismissTask",
       "loadMoreDomains",
       "loadMoreRecords",
+      "manageDomain",
       "openFix",
+      "openStep",
+      "openedProvider",
+      "protectDomain",
       "refresh",
       "replaceKey",
       "searchDomains",
       "searchRecords",
+      "setUpDomain",
       "showDomain",
       "skipKey",
       "startAgain",
+      "stopManaging",
       "turnOffHere",
       "turnOnHere",
       "turnOnMail"
     ],
     "left_out": {
-      "addDelivery": "a custom domain's mail is changed in the app",
-      "allowHost": "a custom domain's mail is changed in the app",
-      "closeCopy": "a custom domain's mail is changed in the app",
-      "closeStep": "a custom domain's mail is changed in the app",
-      "copyStep": "a custom domain's mail is changed in the app",
-      "manageDomain": "a custom domain's mail is changed in the app",
-      "openStep": "a custom domain's mail is changed in the app",
-      "openedProvider": "a custom domain's mail is changed in the app",
-      "protectDomain": "a custom domain's mail is changed in the app",
-      "setUpDomain": "a custom domain's mail is changed in the app",
-      "stopManaging": "a custom domain's mail is changed in the app",
       "turnOffMail": "the page does it with the person's own sign-in: the account's networkMail"
     },
     "lists": {"domain_list": "domains", "page.record_list": "page.records"}
@@ -757,7 +757,7 @@
   "modelPicker": {
     "unversioned": [
       "refresh", "setTask", "setShowAll", "setQuery", "loadOlder", "toggleDetail", "openCombination", "closeCombination", "clearError", "cancelPick",
-      "setTeeOnly", "setAlternate"
+      "setAlternate"
     ],
     "left_out": {
       "setAnySeller": "no app draws other sellers' prices yet",
@@ -801,7 +801,7 @@
   },
   "modelSettings": {
     "unversioned": [
-      "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
+      "refresh", "clearError", "setDefault", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
       "cancelResidency", "saveResidency", "editAllowed", "cancelAllowed", "setAllowed", "setAllowedQuery",
       "loadMoreAllowed", "saveAllowed", "allowEvery", "openReset", "cancelReset", "openExits", "closeExits", "chooseExit"
     ],

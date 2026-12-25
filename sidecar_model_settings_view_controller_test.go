@@ -122,14 +122,15 @@ func TestSidecarModelSettingsOpenWithOneReadOfEach(t *testing.T) {
 // never read as no rule.
 func TestSidecarModelSettingsFailures(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{TeeOnly: true, McpReadRule: sidecar.ComputeModelRuleTeeOnly}))
+		private := []sidecar.ModelTier{sidecar.ModelTierEnterprise, sidecar.ModelTierLight}
+		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{Tiers: private, McpReadRule: sidecar.ComputeModelRuleTier}))
 		vc, _ := openTestModelSettings(ownerCtx, t, source)
-		connect.AssertEqual(t, []bool{vc.GetSnapshot().TeeOnly, vc.GetSnapshot().TeamTeeOnly}, []bool{true, false})
+		connect.AssertEqual(t, []any{vc.GetSnapshot().TiersOffCount, vc.GetSnapshot().TeamTeeOnly}, []any{1, false})
 		for _, settings := range []*sidecar.InferModelsSettings{
 			nil,
-			{McpReadRule: sidecar.ComputeModelRuleTeeOnly},
+			{McpReadRule: sidecar.ComputeModelRuleTier},
 			{Unreadable: true, McpReadRule: sidecar.ComputeModelRuleFloor},
-			{TeeOnly: true, McpReadRule: "on"},
+			{Tiers: private, McpReadRule: "on"},
 			{Placement: true, Residency: json.RawMessage(`{"allow":["US"],"deny":["DE"]}`)},
 			{Placement: true, Residency: json.RawMessage(`"EU"`)},
 			{Placement: true, NetworkResidency: json.RawMessage(`{"deny":[]}`)},
@@ -139,11 +140,11 @@ func TestSidecarModelSettingsFailures(t *testing.T) {
 			sidecarViewSettle()
 			snapshot := vc.GetSnapshot()
 			connect.AssertEqual(t, snapshot.Read.Stale, SidecarStaleRefreshFailed)
-			connect.AssertEqual(t, snapshot.TeeOnly, true)
+			connect.AssertEqual(t, snapshot.TiersOffCount, 1)
 		}
 		// what a team keeps to is its rule whatever the person's is
 		source.update(func(source *testModelsSource) {
-			source.settingsRead = &sidecar.InferModelsSettings{TeeOnly: true, McpReadRule: sidecar.ComputeModelRuleFloor}
+			source.settingsRead = &sidecar.InferModelsSettings{Tiers: private, McpReadRule: sidecar.ComputeModelRuleFloor}
 		})
 		vc.Refresh()
 		sidecarViewSettle()
@@ -155,7 +156,7 @@ func TestSidecarModelSettingsFailures(t *testing.T) {
 		vc.Refresh()
 		sidecarViewSettle()
 		connect.AssertEqual(t, []bool{vc.GetSnapshot().Unreadable, vc.GetSnapshot().CanChange}, []bool{true, false})
-		vc.SetTeeOnly(true)
+		vc.SetCacheLonger("off")
 		vc.SetDefault("gemma-3-1b", "")
 		vc.SetResidencyRule(SidecarModelResidencyCustodian)
 		vc.SaveResidency()
@@ -216,23 +217,22 @@ func TestSidecarModelSettingsSwitches(t *testing.T) {
 		connect.AssertEqual(t, vc.GetSnapshot().CanSetCache, true)
 		vc.SetCacheLonger("always")
 		vc.SetCacheLonger("auto")
-		vc.SetTeeOnly(false)
 		sidecarViewSettle()
 		connect.AssertEqual(t, source.counted("set"), 0)
-		vc.SetCacheLonger("off")
-		// the switch shows as it was set at once
+		// the choice shows as it was set at once
 		source.update(func(source *testModelsSource) { source.delay = time.Second })
-		vc.SetTeeOnly(true)
+		vc.SetCacheLonger("off")
 		synctest.Wait()
-		connect.AssertEqual(t, vc.GetSnapshot().TeeOnly, true)
+		connect.AssertEqual(t, vc.GetSnapshot().CacheLonger, "off")
 		sidecarViewSettle()
-		off, on := "off", true
-		connect.AssertEqual(t, source.changes, []*sidecar.InferModelsChange{{CacheLonger: &off}, {TeeOnly: &on}})
+		off := "off"
+		connect.AssertEqual(t, source.changes, []*sidecar.InferModelsChange{{CacheLonger: &off}})
+		// and goes back when it was not saved
 		source.update(func(source *testModelsSource) { source.setErr = errors.New("refused") })
-		vc.SetTeeOnly(false)
+		vc.SetCacheLonger("auto")
 		sidecarViewSettle()
-		connect.AssertEqual(t, vc.GetSnapshot().TeeOnly, true)
-		connect.AssertEqual(t, vc.GetSnapshot().ErrorAct, SidecarModelActTeeOnly)
+		connect.AssertEqual(t, vc.GetSnapshot().CacheLonger, "off")
+		connect.AssertEqual(t, vc.GetSnapshot().ErrorAct, SidecarModelActCache)
 
 		// an older daemon says neither the choice nor what it does
 		for _, settings := range []*sidecar.InferModelsSettings{{}, {CacheLonger: "off"}, {CacheLonger: "maybe", CacheLongerLine: "Something"}} {
@@ -654,14 +654,14 @@ func TestSidecarModelSettingsChooseExit(t *testing.T) {
 // search among the allowed ones reads nothing.
 func TestSidecarModelSettingsCosts(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{}))
+		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{CacheLonger: "auto", CacheLongerLine: "Where it pays"}))
 		entries := []*sidecar.InferModelsEntry{}
 		for _, row := range testManyModels(1_000) {
 			entries = append(entries, row.Worker)
 		}
 		source.listings[""] = &sidecar.InferModelsListing{Entries: entries}
 		vc, app := openTestModelSettings(ownerCtx, t, source)
-		vc.SetTeeOnly(true)
+		vc.SetCacheLonger("off")
 		sidecarViewSettle()
 		connect.AssertEqual(t, []int{source.counted("set"), source.counted("settings"), source.counted("models:")}, []int{1, 2, 2})
 		vc.EditAllowed()

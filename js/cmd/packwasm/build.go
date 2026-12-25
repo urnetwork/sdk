@@ -1,7 +1,8 @@
 package main
 
-// Builds a page's program as a release serves it: with one sort for all types (overlay.go), then packed. Everything that
-// builds the page's program calls this, so that what is measured and tested is what is served.
+// Builds a page's program as a release serves it: with one sort for all types (overlay.go) and without a table of points
+// (point_table.go), then packed. Everything that builds the page's program calls this, so that what is measured and tested
+// is what is served.
 
 import (
 	"errors"
@@ -53,7 +54,7 @@ func buildPage(args *buildArgs) (returnErr error) {
 	if err != nil {
 		return err
 	}
-	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", append([]string{"-o", unpackedPath}, args.goArgs...)...)
+	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", append([]string{"-o", unpackedPath}, withBuildTag(args.goArgs, pointTableTag)...)...)
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
 	if err := build.Run(); err != nil {
 		return fmt.Errorf("go build: %w", err)

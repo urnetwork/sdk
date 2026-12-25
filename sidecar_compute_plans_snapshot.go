@@ -337,6 +337,9 @@ type SidecarComputeLaunch struct {
 	// first.
 	Search      string `json:"search"`
 	SellerCount int64  `json:"seller_count"`
+	// Why the shape has no seller at all, whatever the search: SidecarComputeReasonNoSellers
+	// or SidecarComputeReasonNoRoom, "" while it has one or none was read yet.
+	SellersReason string `json:"sellers_reason"`
 	// The prices of the clouds the person connected were not read, since the
 	// sheet opened by itself: say so in the place of their rows, with Refresh.
 	CloudsWait bool `json:"clouds_wait"`
@@ -347,8 +350,6 @@ type SidecarComputeLaunch struct {
 	// over the sheet. Once it is accepted, here or on another device, the start goes
 	// on by itself with the terms shown. CancelStart is Not now.
 	NeedsTiers bool `json:"needs_tiers"`
-	// The text to read and accept first, nil for none.
-	Disclosure *SidecarComputeDisclosure `json:"disclosure"`
 }
 
 // How T67 lays out its offers.
@@ -378,19 +379,6 @@ type SidecarComputeLaunchTerms struct {
 	Restart bool `json:"restart"`
 	// a SidecarModelTier* value, "" where nothing says one
 	TierId string `json:"tier_id"`
-}
-
-// A provider's signed disclosure, in the language it was signed in. The app
-// says when it is on the screen (DisclosureShown).
-type SidecarComputeDisclosure struct {
-	Id           string      `json:"id"`
-	Version      int64       `json:"version"`
-	Label        string      `json:"label"`
-	Asks         string      `json:"asks"`
-	Summary      string      `json:"summary"`
-	ExposedLines *StringList `json:"exposed_lines"`
-	PrivateLines *StringList `json:"private_lines"`
-	Shown        bool        `json:"shown"`
 }
 
 type SidecarComputeEnclaveRow struct {
@@ -704,6 +692,9 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 		shown.Layout = SidecarComputeLayoutMedium
 	}
 	offers := market.offers(shape, restart)
+	if len(offers) == 0 && launch.read.answered && !launch.machinesFailed {
+		shown.SellersReason = launch.sellersReason()
+	}
 	search := strings.ToLower(strings.TrimSpace(launch.search))
 	for i := range offers {
 		offer := &offers[i]
@@ -746,14 +737,6 @@ func (self *sidecarComputePlansState) addLaunch(snapshot *SidecarComputePlansSna
 			Reserve: terms.reserveMonth, ReserveNanoUsd: terms.reserveNanoUsd, Restart: launch.restart,
 			TierId: self.launchTierId(terms.provider),
 		}
-	}
-	if disclosure := launch.disclosure; disclosure != nil {
-		shown.Disclosure = &SidecarComputeDisclosure{
-			Id: disclosure.id, Version: disclosure.version, Label: disclosure.label, Asks: disclosure.asks,
-			Summary: disclosure.summary, ExposedLines: NewStringList(), PrivateLines: NewStringList(), Shown: launch.disclosureShown,
-		}
-		shown.Disclosure.ExposedLines.addAll(disclosure.exposed...)
-		shown.Disclosure.PrivateLines.addAll(disclosure.private...)
 	}
 }
 

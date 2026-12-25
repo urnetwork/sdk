@@ -8,6 +8,7 @@ package sdk
 // source of a device does (sidecar_team_access_source.go).
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -134,14 +135,20 @@ func sidecarTeamRulesEditingOf(edits []*sidecarTeamRulesEdit, members map[string
 }
 
 // The core's plan in the page's own values.
-func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan) *sidecarTeamRulesPlan {
+func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTeamRulesEdit) *sidecarTeamRulesPlan {
 	plan := &sidecarTeamRulesPlan{
+		texts:  map[int64]string{},
 		digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut), unchanged: read.Unchanged,
 		conflict: len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
 	}
 	for _, change := range read.Changes {
 		if change == nil {
 			continue
+		}
+		if 0 <= change.Edit && change.Edit < len(edits) {
+			if text := sidecarTeamRuleWrittenBy(edits[change.Edit], change); text != "" {
+				plan.texts[edits[change.Edit].serial] = text
+			}
 		}
 		item := &SidecarTeamRulesChangeItem{
 			MarkId: SidecarTeamRulesMarkChanged, KindId: change.Kind, Before: sidecarShownText(change.Before), After: sidecarShownText(change.After),
@@ -198,6 +205,21 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan) *sidecarTeamRulesPl
 	return plan
 }
 
+// The exact text of the rule that edit adds or changes, once change is saved, "" for an edit that does neither. The
+// core shows a rule with the comments around it, which a change leaves as they are.
+func sidecarTeamRuleWrittenBy(edit *sidecarTeamRulesEdit, change *sidecar.AclPolicyEditChange) string {
+	switch {
+	case edit.act != change.Act:
+	case edit.act == sidecarTeamRulesEditAdd:
+		return change.After
+	case edit.act == sidecarTeamRulesEditSet:
+		if above, after, found := strings.Cut(change.Before, edit.at.text); found {
+			return strings.TrimSuffix(strings.TrimPrefix(change.After, above), after)
+		}
+	}
+	return ""
+}
+
 // Whether err is target, or a daemon's refusal that says so.
 func sidecarTeamAccessIs(err error, target error) bool {
 	var refusal *sidecarControlError
@@ -224,6 +246,22 @@ func sidecarTeamRulesError(err error) error {
 		return &sidecarTeamError{code: SidecarTeamRulesNoPolicy}
 	}
 	return sidecarTeamAccessError(err)
+}
+
+// What a refused save of the rules says. One that a daemon or a time limit left without an answer may have been made; one
+// that no daemon was there to take was not.
+func sidecarTeamRulesSaveError(err error) error {
+	said := sidecarTeamRulesError(err)
+	var refusal *sidecarTeamError
+	if said == nil || errors.As(said, &refusal) || errors.Is(err, errSidecarRemoteNotSent) {
+		return said
+	}
+	for _, unanswered := range []error{context.Canceled, context.DeadlineExceeded, errSidecarRemoteOffline, errSidecarRemoteClosed} {
+		if sidecarTeamAccessIs(err, unanswered) {
+			return &sidecarTeamError{code: SidecarTeamErrorUnknown}
+		}
+	}
+	return said
 }
 
 // What a failure of the core's says.

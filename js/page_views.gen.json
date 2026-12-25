@@ -7162,6 +7162,22 @@
   "mailRecords": {
     "params": [],
     "actions": {
+      "addDelivery": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
+      "allowHost": {
+        "params": [
+          {
+            "name": "review_id",
+            "kind": "text"
+          }
+        ]
+      },
       "applyFix": {
         "params": [
           {
@@ -7173,8 +7189,22 @@
       "checkNow": {
         "params": []
       },
+      "closeCopy": {
+        "params": []
+      },
       "closeFix": {
         "params": []
+      },
+      "closeStep": {
+        "params": []
+      },
+      "copyStep": {
+        "params": [
+          {
+            "name": "step_id",
+            "kind": "text"
+          }
+        ]
       },
       "dismissTask": {
         "params": []
@@ -7185,8 +7215,30 @@
       "loadMoreRecords": {
         "params": []
       },
+      "manageDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
       "openFix": {
         "params": []
+      },
+      "openStep": {
+        "params": []
+      },
+      "openedProvider": {
+        "params": []
+      },
+      "protectDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
       },
       "refresh": {
         "params": []
@@ -7219,6 +7271,18 @@
           }
         ]
       },
+      "setUpDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          },
+          {
+            "name": "with_delivery",
+            "kind": "bool"
+          }
+        ]
+      },
       "showDomain": {
         "params": [
           {
@@ -7243,6 +7307,14 @@
         "params": [
           {
             "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "stopManaging": {
+        "params": [
+          {
+            "name": "domain",
             "kind": "text"
           }
         ]

@@ -21,10 +21,12 @@ package sdk
 //     people look for it.
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -143,10 +145,13 @@ type sidecarTeamRuleAt struct {
 
 // One edit. Immutable.
 type sidecarTeamRulesEdit struct {
-	id   int64
-	act  string
-	kind string
-	at   sidecarTeamRuleAt
+	id int64
+	// the same in every version of the edit, and in no other one: a draft that is begun
+	// anew gives its ids again
+	serial int64
+	act    string
+	kind   string
+	at     sidecarTeamRuleAt
 	// what a new or changed rule says, and what a removed one said
 	fields *sidecarTeamRuleFields
 	// the rule that a new or moved one goes below, nil for the start of the list.
@@ -233,6 +238,9 @@ func (self *sidecarTeamRuleEntry) row() *SidecarTeamAccessRuleRow {
 // Whether both are one rule, as the policy or the draft has it now.
 func (self *sidecarTeamRuleEntry) is(other *sidecarTeamRuleEntry) bool {
 	a, b := self.at(), other.at()
+	if a.addedId != 0 && b.addedId != 0 {
+		return self.edit.serial == other.edit.serial
+	}
 	return a.addedId == b.addedId && a.text == b.text
 }
 
@@ -352,10 +360,14 @@ func (self *sidecarTeamRulesDraft) with(edited func(edits []*sidecarTeamRulesEdi
 	return next
 }
 
+var sidecarTeamRulesEditSerial atomic.Int64
+
 // The draft with edit at its end, under an id of its own.
 func (self *sidecarTeamRulesDraft) add(edit sidecarTeamRulesEdit) *sidecarTeamRulesDraft {
 	next := self.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit { return edits })
-	edit.id = next.nextId
+	if edit.id = next.nextId; edit.serial == 0 {
+		edit.serial = sidecarTeamRulesEditSerial.Add(1)
+	}
 	next.nextId += 1
 	next.edits = append(next.edits, &edit)
 	return next
@@ -521,10 +533,10 @@ func (self *sidecarTeamRulesDraft) sent(rules []*sidecarTeamAccessRule) []*sidec
 	}
 	texts := map[string]bool{}
 	for _, rule := range rules {
-		texts[rule.kind+"\x00"+rule.text] = true
+		texts[sidecarTeamRuleTextKey(rule.kind, rule.text)] = true
 	}
 	stands := func(edit *sidecarTeamRulesEdit, at *sidecarTeamRuleAt) bool {
-		return at == nil || at.addedId != 0 || texts[edit.kind+"\x00"+at.text]
+		return at == nil || at.addedId != 0 || texts[sidecarTeamRuleTextKey(edit.kind, at.text)]
 	}
 	edits, removals := []*sidecarTeamRulesEdit{}, []*sidecarTeamRulesEdit{}
 	for _, edit := range self.edits {
@@ -539,28 +551,186 @@ func (self *sidecarTeamRulesDraft) sent(rules []*sidecarTeamAccessRule) []*sidec
 	return append(edits, removals...)
 }
 
-// The draft without what saved has, which the policy has now. Where a rule stood below
-// one that saved added, it is the last of its kind.
-func (self *sidecarTeamRulesDraft) without(saved *sidecarTeamRulesDraft) *sidecarTeamRulesDraft {
-	added := map[int64]bool{}
-	for _, edit := range saved.edits {
-		if edit.act == sidecarTeamRulesEditAdd {
-			added[edit.id] = true
+// What a save puts into the policy. Immutable.
+type sidecarTeamRulesSave struct {
+	edits []*sidecarTeamRulesEdit
+	// the exact text that the policy has then of each rule that they add or change, by
+	// the edit's serial
+	texts map[int64]string
+	// the policy that it was worked out from
+	before *sidecarTeamAccess
+}
+
+// How often each rule is among rules, by sidecarTeamRuleTextKey.
+func sidecarTeamRuleCounts(rules []*sidecarTeamAccessRule) map[string]int {
+	counts := make(map[string]int, len(rules))
+	for _, rule := range rules {
+		counts[sidecarTeamRuleTextKey(rule.kind, rule.text)] += 1
+	}
+	return counts
+}
+
+// The edits that access has and the policy before didn't. A save is one step, so it is all
+// of them once it is each that can be told from a policy: where a rule stands, and what
+// repairs another edit, can't.
+func (self *sidecarTeamRulesSave) madeIn(access *sidecarTeamAccess) []*sidecarTeamRulesEdit {
+	if self.before == nil || access.stateNumber <= self.before.stateNumber {
+		// another page can hold an older policy than the one before the save
+		return nil
+	}
+	before, now := sidecarTeamRuleCounts(self.before.rules), sidecarTeamRuleCounts(access.rules)
+	came := func(edit *sidecarTeamRulesEdit) bool {
+		text := self.texts[edit.serial]
+		key := sidecarTeamRuleTextKey(edit.kind, text)
+		return text != "" && before[key] < now[key]
+	}
+	went := func(edit *sidecarTeamRulesEdit) bool {
+		key := sidecarTeamRuleTextKey(edit.kind, edit.at.text)
+		return now[key] < before[key]
+	}
+	soughtCount, made := 0, []*sidecarTeamRulesEdit{}
+	for _, edit := range self.edits {
+		is := false
+		switch edit.act {
+		case sidecarTeamRulesEditAdd:
+			is = came(edit)
+		case sidecarTeamRulesEditSet:
+			is = came(edit) && went(edit)
+		case sidecarTeamRulesEditRemove:
+			is = went(edit)
+		default:
+			if has, told := self.before.has(edit); has || !told {
+				continue
+			}
+			is, _ = access.has(edit)
+		}
+		if soughtCount += 1; is {
+			made = append(made, edit)
+		}
+	}
+	if len(made) == soughtCount && soughtCount != 0 {
+		return self.edits
+	}
+	return made
+}
+
+// Whether the policy has what edit does to a role or to a group's person. told is false
+// for an edit of something else.
+func (self *sidecarTeamAccess) has(edit *sidecarTeamRulesEdit) (has bool, told bool) {
+	switch edit.act {
+	case sidecarTeamRulesEditRoleAdd:
+		return self.ownRole(edit.role.id) != nil, true
+	case sidecarTeamRulesEditRoleSet:
+		role, wanted := self.ownRole(edit.role.id), *edit.role
+		wanted.name = strings.Trim(wanted.name, " ")
+		return role != nil && *role.fields() == wanted, true
+	case sidecarTeamRulesEditRoleRemove:
+		return self.ownRole(edit.role.id) == nil, true
+	case sidecarTeamRulesEditPersonAdd:
+		return self.inGroup(edit.group, edit.email), true
+	case sidecarTeamRulesEditPersonRemove:
+		return !self.inGroup(edit.group, edit.email), true
+	}
+	return false, false
+}
+
+// The Team's own role with id, nil for none.
+func (self *sidecarTeamAccess) ownRole(id string) *sidecarTeamOwnRole {
+	for _, role := range self.ownRoles {
+		if role.builtIn == "" && role.id == id {
+			return role
+		}
+	}
+	return nil
+}
+
+// Whether the group with key, or the one of the own role with it, has the address.
+func (self *sidecarTeamAccess) inGroup(key string, email string) bool {
+	if id, own := strings.CutPrefix(key, sidecarTeamOwnRoleKey("")); own {
+		role := self.ownRole(id)
+		if role == nil {
+			return false
+		}
+		key = role.group
+	}
+	for _, group := range self.roles {
+		if group.key == key {
+			return slices.ContainsFunc(group.people, func(person *sidecarTeamAccessPerson) bool {
+				return strings.EqualFold(cmp.Or(person.email, self.emails[person.memberId]), email)
+			})
+		}
+	}
+	return false
+}
+
+// The draft without what save put into the policy. What another page changed meanwhile
+// of a rule or a role that it added is a change of the one that the policy has now, so
+// that nothing is added twice, and an edit of a rule that it changed names the rule as
+// it is now. Where a rule stood below one that was added, it is the last of its kind.
+func (self *sidecarTeamRulesDraft) without(save *sidecarTeamRulesSave) *sidecarTeamRulesDraft {
+	// by the edit's serial, and the ids that a draft names them by
+	added, addedIds := map[int64]*sidecarTeamRulesEdit{}, map[int64]bool{}
+	rewritten, roles := map[string]*sidecarTeamRulesEdit{}, map[string]*sidecarTeamRulesEdit{}
+	for _, edit := range save.edits {
+		switch {
+		case edit.act == sidecarTeamRulesEditAdd:
+			added[edit.serial], addedIds[edit.id] = edit, true
+		case edit.act == sidecarTeamRulesEditSet && save.texts[edit.serial] != "":
+			rewritten[sidecarTeamRuleTextKey(edit.kind, edit.at.text)] = edit
+		case edit.act == sidecarTeamRulesEditRoleAdd:
+			roles[edit.role.id] = edit
 		}
 	}
 	return self.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit {
+		for _, edit := range edits {
+			switch {
+			case added[edit.serial] == nil:
+				// a rule of a draft begun since can have the id
+				delete(addedIds, edit.id)
+			case edit.act == sidecarTeamRulesEditAdd:
+				addedIds[edit.id] = true
+			}
+		}
 		kept := edits[:0]
 		for _, edit := range edits {
-			if slices.Contains(saved.edits, edit) || added[edit.at.addedId] {
+			if slices.Contains(save.edits, edit) || addedIds[edit.at.addedId] {
 				continue
 			}
-			if edit.after != nil && added[edit.after.addedId] {
-				if edit.act == sidecarTeamRulesEditMove {
+			next := *edit
+			if saved := rewritten[sidecarTeamRuleTextKey(edit.kind, edit.at.text)]; saved != nil {
+				if edit.act == sidecarTeamRulesEditSet && edit.fields.equal(saved.fields) {
 					continue
 				}
-				last := *edit
-				last.after, last.atEnd = nil, true
-				edit = &last
+				next.at.text = save.texts[saved.serial]
+			}
+			if after := edit.after; after != nil {
+				if addedIds[after.addedId] {
+					if edit.act == sidecarTeamRulesEditMove {
+						continue
+					}
+					next.after, next.atEnd = nil, true
+				} else if saved := rewritten[sidecarTeamRuleTextKey(edit.kind, after.text)]; saved != nil {
+					next.after = &sidecarTeamRuleAt{index: after.index, text: save.texts[saved.serial]}
+				}
+			}
+			switch saved := added[edit.serial]; {
+			case edit.act == sidecarTeamRulesEditAdd && saved != nil:
+				text := save.texts[saved.serial]
+				if text == "" || edit.fields.equal(saved.fields) {
+					continue
+				}
+				kept = slices.DeleteFunc(kept, func(before *sidecarTeamRulesEdit) bool {
+					return before.act == sidecarTeamRulesEditSet && before.kind == edit.kind && before.at.text == text
+				})
+				next.act, next.at, next.after, next.atEnd = sidecarTeamRulesEditSet, sidecarTeamRuleAt{text: text}, nil, false
+			case edit.act == sidecarTeamRulesEditRoleAdd && roles[edit.role.id] != nil:
+				if *edit.role == *roles[edit.role.id].role {
+					continue
+				}
+				next.act = sidecarTeamRulesEditRoleSet
+			}
+			if next != *edit {
+				edit = &next
 			}
 			kept = append(kept, edit)
 		}
@@ -568,12 +738,28 @@ func (self *sidecarTeamRulesDraft) without(saved *sidecarTeamRulesDraft) *sideca
 	})
 }
 
+// Names a rule by its kind and exact text.
+func sidecarTeamRuleTextKey(kind string, text string) string {
+	return kind + "\x00" + text
+}
+
 // The drafts that a Sidecar holds while the app runs, by member. Safe for
 // concurrent use; the zero value holds none.
 type sidecarTeamRulesDrafts struct {
 	stateLock sync.Mutex
 	drafts    map[string]*sidecarTeamRulesDraft
+	// what saves added, by the edit's serial: a page can have such a rule open still
+	added map[int64]*sidecarTeamRulesAdded
+	// the saves that the policy may have by now, by member: those on their way, and those
+	// that ended without an answer
+	open      map[string][]*sidecarTeamRulesSave
 	listeners *connect.CallbackList[func()]
+}
+
+// A rule that a save added, with the text that the policy has of it.
+type sidecarTeamRulesAdded struct {
+	edit *sidecarTeamRulesEdit
+	text string
 }
 
 func (self *sidecarTeamRulesDrafts) callbacks() *connect.CallbackList[func()] {
@@ -607,31 +793,138 @@ func (self *sidecarTeamRulesDrafts) change(change func(drafts map[string]*sideca
 		}
 		change(self.drafts)
 	}()
+	self.tell()
+}
+
+func (self *sidecarTeamRulesDrafts) tell() {
 	for _, changed := range self.callbacks().Get() {
 		changed()
 	}
 }
 
-// Takes what a save of draft put into the policy out of the draft under key. What the
-// person changed on another page while it was saved stays.
-func (self *sidecarTeamRulesDrafts) saved(key string, draft *sidecarTeamRulesDraft) {
-	if draft.empty() {
+// A save of the draft under key begins.
+func (self *sidecarTeamRulesDrafts) saves(key string, save *sidecarTeamRulesSave) {
+	if key == "" || len(save.edits) == 0 {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.open == nil {
+		self.open = map[string][]*sidecarTeamRulesSave{}
+	}
+	self.open[key] = append(self.open[key], save)
+}
+
+// A save was refused, so the policy has nothing by it.
+func (self *sidecarTeamRulesDrafts) refused(key string, save *sidecarTeamRulesSave) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	left := slices.DeleteFunc(self.open[key], func(open *sidecarTeamRulesSave) bool { return open == save })
+	if len(left) == 0 {
+		delete(self.open, key)
+	} else {
+		self.open[key] = left
+	}
+}
+
+// Whether only the policy can say what is in it of the draft under key.
+func (self *sidecarTeamRulesDrafts) isOpen(key string) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return len(self.open[key]) != 0
+}
+
+// Takes what access has of the saves that are open out of the draft under key, and
+// answers whether it has any.
+func (self *sidecarTeamRulesDrafts) settle(key string, access *sidecarTeamAccess) bool {
+	settled := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		settled, left := false, []*sidecarTeamRulesSave{}
+		for _, save := range self.open[key] {
+			made := save.madeIn(access)
+			if len(made) == 0 {
+				left = append(left, save)
+				continue
+			}
+			settled = true
+			self.takeOutWithLock(key, &sidecarTeamRulesSave{edits: made, texts: save.texts})
+			if len(made) < len(save.edits) {
+				// somebody else can have made these
+				rest := *save
+				rest.edits = slices.DeleteFunc(slices.Clone(save.edits), func(edit *sidecarTeamRulesEdit) bool { return slices.Contains(made, edit) })
+				left = append(left, &rest)
+			}
+		}
+		if len(left) == 0 {
+			delete(self.open, key)
+		} else {
+			self.open[key] = left
+		}
+		return settled
+	}()
+	if settled {
+		self.tell()
+	}
+	return settled
+}
+
+// Takes what save put into the policy out of the draft under key. What the person
+// changed on another page meanwhile stays. The saves before it are settled: it was
+// planned over a policy that had nothing of them, and one that comes after it is refused.
+func (self *sidecarTeamRulesDrafts) saved(key string, save *sidecarTeamRulesSave) {
+	if len(save.edits) == 0 {
 		return
 	}
 	self.change(func(drafts map[string]*sidecarTeamRulesDraft) {
-		held := drafts[key]
-		if held.empty() {
-			return
-		}
-		if drafts[key] = held.without(draft); drafts[key].empty() {
-			delete(drafts, key)
-		}
+		delete(self.open, key)
+		self.takeOutWithLock(key, save)
 	})
+}
+
+func (self *sidecarTeamRulesDrafts) takeOutWithLock(key string, save *sidecarTeamRulesSave) {
+	for _, edit := range save.edits {
+		if edit.act == sidecarTeamRulesEditAdd {
+			if self.added == nil {
+				self.added = map[int64]*sidecarTeamRulesAdded{}
+			}
+			self.added[edit.serial] = &sidecarTeamRulesAdded{edit: edit, text: save.texts[edit.serial]}
+		}
+	}
+	held := self.drafts[key]
+	if held.empty() {
+		return
+	}
+	if self.drafts[key] = held.without(save); self.drafts[key].empty() {
+		delete(self.drafts, key)
+	}
+}
+
+// What saves put into the policy of the rules that draft adds, nil for none: a page can
+// change its draft before it hears of a save.
+func (self *sidecarTeamRulesDrafts) addedWithLock(draft *sidecarTeamRulesDraft) *sidecarTeamRulesSave {
+	if draft.empty() {
+		return nil
+	}
+	save := &sidecarTeamRulesSave{texts: map[int64]string{}}
+	for _, edit := range draft.edits {
+		if added := self.added[edit.serial]; added != nil && edit.act == sidecarTeamRulesEditAdd {
+			save.edits = append(save.edits, added.edit)
+			save.texts[edit.serial] = added.text
+		}
+	}
+	if len(save.edits) == 0 {
+		return nil
+	}
+	return save
 }
 
 // Keeps draft under key, or forgets the one there where it says nothing.
 func (self *sidecarTeamRulesDrafts) keep(key string, draft *sidecarTeamRulesDraft) {
 	self.change(func(drafts map[string]*sidecarTeamRulesDraft) {
+		if added := self.addedWithLock(draft); added != nil {
+			draft = draft.without(added)
+		}
 		if draft.empty() {
 			delete(drafts, key)
 		} else {

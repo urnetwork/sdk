@@ -85,7 +85,7 @@ func (self *sidecarTeamAccessPageSource) saveOwnSessions(ctx context.Context, on
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
 	defer cancel()
 	_, err = core.SaveAclAttach(ctx, on, [sha256.Size]byte(planned), sidecar.SidecarActConfirmed)
-	return sidecarTeamPageError(err, sidecarTeamRulesError)
+	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
 }
 
 // See sidecarTeamRulesWriter.
@@ -104,7 +104,7 @@ func (self *sidecarTeamAccessPageSource) planRules(ctx context.Context, edits []
 	if err != nil {
 		return nil, sidecarTeamRulesError(err)
 	}
-	return sidecarTeamRulesPlanOf(read), nil
+	return sidecarTeamRulesPlanOf(read, edits), nil
 }
 
 // See sidecarTeamRulesWriter.
@@ -120,7 +120,7 @@ func (self *sidecarTeamAccessPageSource) saveRules(ctx context.Context, edits []
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
 	defer cancel()
 	_, err = core.SaveAclPolicyEdits(ctx, editing, digest, sidecar.SidecarActConfirmed)
-	return sidecarTeamPageError(err, sidecarTeamRulesError)
+	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
 }
 
 // See sidecarTeamRulesWriter.

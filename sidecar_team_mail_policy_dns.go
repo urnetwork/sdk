@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js && !sidecar_http
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 // Project only the public names needed by TM10. The credentialed network DNS
 // view proves the domain, zone, mail service and current mapping separately.
@@ -31,24 +31,6 @@ type sidecarTeamMailBinding struct {
 	version          uint64
 	target, policyId string
 	state            string
-}
-
-// Only canonical lowercase host names without a final dot can enter a disclosure.
-func (self *sidecarTeamSettings) mailPolicyName(name string) bool {
-	if len(name) > self.MailPolicyNameMaxBytes || !strings.Contains(name, ".") {
-		return false
-	}
-	for label := range strings.SplitSeq(name, ".") {
-		if label == "" || len(label) > self.MailPolicyLabelMaxBytes || label[0] == '-' || label[len(label)-1] == '-' {
-			return false
-		}
-		for _, ch := range label {
-			if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-') {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // Verification tokens are the 128-bit random values of QD-175.
@@ -106,9 +88,9 @@ func (self *sidecarTeamMailBinding) approved(row *sidecar.DnsCustomHost) bool {
 
 // A strict MX serves this verified domain only at its apex or below it.
 // Another verified domain can legitimately share the reserved policy owner.
-func (self *sidecarTeamMailZone) binding(settings *sidecarTeamSettings, network sidecar.Id, domain string) *sidecarTeamMailBinding {
+func (self *sidecarTeamMailZone) binding(limits *sidecarMailDomainLimits, network sidecar.Id, domain string) *sidecarTeamMailBinding {
 	if self.NetworkId != network || self.Version == nil || self.Label == "" || strings.Contains(self.Label, ".") ||
-		!strings.HasSuffix(self.Root, ".") || !settings.mailPolicyName(strings.TrimSuffix(self.Root, ".")) || !settings.mailPolicyName(domain) {
+		!strings.HasSuffix(self.Root, ".") || !limits.holdsName(strings.TrimSuffix(self.Root, ".")) || !limits.holdsName(domain) {
 		return nil
 	}
 	apex := self.Label + "." + self.Root
@@ -116,8 +98,8 @@ func (self *sidecarTeamMailZone) binding(settings *sidecarTeamSettings, network 
 		host: "mta-sts." + domain, owner: "mta-sts." + apex, version: *self.Version,
 		target: self.verification(domain), policyId: self.mailRevision(apex), state: "review",
 	}
-	if binding.target == "" || binding.policyId == "" || !settings.mailPolicyName(binding.host) ||
-		!settings.mailPolicyName(strings.TrimSuffix(binding.owner, ".")) {
+	if binding.target == "" || binding.policyId == "" || !limits.holdsName(binding.host) ||
+		!limits.holdsName(strings.TrimSuffix(binding.owner, ".")) {
 		return nil
 	}
 	for _, row := range self.CustomHosts {
@@ -132,7 +114,7 @@ func (self *sidecarTeamMailZone) binding(settings *sidecarTeamSettings, network 
 			row.Host != domain && !strings.HasSuffix(row.Host, "."+domain) {
 			continue
 		}
-		if binding.state == "approved" || row.CaaMode != sidecar.DnsCustomHostModeStrong || !settings.mailPolicyName(row.Host) {
+		if binding.state == "approved" || row.CaaMode != sidecar.DnsCustomHostModeStrong || !limits.holdsName(row.Host) {
 			return nil
 		}
 		binding.state = "strict"
