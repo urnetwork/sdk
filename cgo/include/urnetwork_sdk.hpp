@@ -6025,6 +6025,11 @@ struct SidecarApprovalNote;
 struct SidecarApprovalEvent;
 struct SidecarApprovalWorker;
 struct SidecarApprovalDetail;
+struct SidecarDeliveryField;
+struct SidecarDeliverySection;
+struct SidecarDeliveryAction;
+struct SidecarDeliveryReason;
+struct SidecarDeliveryReview;
 struct SidecarAgentApproval;
 struct SidecarAgentApprovalRow;
 struct SidecarReadState;
@@ -6057,11 +6062,6 @@ struct SidecarCalendarApprovalCard;
 struct SidecarCalendarApprovalCards;
 struct SidecarCleanupWorker;
 struct SidecarCleanupList;
-struct SidecarDeliveryField;
-struct SidecarDeliverySection;
-struct SidecarDeliveryAction;
-struct SidecarDeliveryReason;
-struct SidecarDeliveryReview;
 struct SidecarApprovalItem;
 struct SidecarApprovalRow;
 struct SidecarApprovalsSnapshot;
@@ -11715,6 +11715,43 @@ struct SidecarApprovalDetail {
 	bool can_revoke{};
 };
 
+struct SidecarDeliveryField {
+	std::string name{};
+	std::string value{};
+};
+
+struct SidecarDeliverySection {
+	std::string name{};
+	std::string title{};
+	std::optional<StringList> lines;
+};
+
+struct SidecarDeliveryAction {
+	std::string kind{};
+	std::optional<SidecarDeliveryFieldList> fields;
+	std::optional<SidecarDeliverySectionList> sections;
+	std::string subject{};
+	std::optional<StringList> text;
+};
+
+struct SidecarDeliveryReason {
+	std::string criterion{};
+	std::string finding{};
+	std::string evidence{};
+};
+
+struct SidecarDeliveryReview {
+	bool passed{};
+	std::string severity{};
+	std::string model{};
+	std::optional<SidecarDeliveryReasonList> reasons;
+	std::optional<SidecarDeliveryActionList> actions;
+	std::string action_text{};
+	std::optional<StringList> result;
+	int64_t created_millis{};
+	int64_t expires_millis{};
+};
+
 struct SidecarAgentApproval {
 	std::string key{};
 	int64_t version{};
@@ -11725,6 +11762,7 @@ struct SidecarAgentApproval {
 	std::optional<StringList> answer_devices;
 	bool answer_devices_more{};
 	std::string review_run_id{};
+	std::optional<SidecarDeliveryReview> review;
 	std::string deciding_id{};
 	std::string outcome_id{};
 	std::string outcome_text{};
@@ -12128,43 +12166,6 @@ struct SidecarCleanupList {
 	int32_t admission_cap{};
 	std::optional<SidecarCleanupWorkerList> workers;
 	std::optional<bool> presence;
-};
-
-struct SidecarDeliveryField {
-	std::string name{};
-	std::string value{};
-};
-
-struct SidecarDeliverySection {
-	std::string name{};
-	std::string title{};
-	std::optional<StringList> lines;
-};
-
-struct SidecarDeliveryAction {
-	std::string kind{};
-	std::optional<SidecarDeliveryFieldList> fields;
-	std::optional<SidecarDeliverySectionList> sections;
-	std::string subject{};
-	std::optional<StringList> text;
-};
-
-struct SidecarDeliveryReason {
-	std::string criterion{};
-	std::string finding{};
-	std::string evidence{};
-};
-
-struct SidecarDeliveryReview {
-	bool passed{};
-	std::string severity{};
-	std::string model{};
-	std::optional<SidecarDeliveryReasonList> reasons;
-	std::optional<SidecarDeliveryActionList> actions;
-	std::string action_text{};
-	std::optional<StringList> result;
-	int64_t created_millis{};
-	int64_t expires_millis{};
 };
 
 struct SidecarApprovalItem {
@@ -23326,6 +23327,16 @@ void to_json(nlohmann::json& j, const SidecarApprovalWorker& v);
 void from_json(const nlohmann::json& j, SidecarApprovalWorker& v);
 void to_json(nlohmann::json& j, const SidecarApprovalDetail& v);
 void from_json(const nlohmann::json& j, SidecarApprovalDetail& v);
+void to_json(nlohmann::json& j, const SidecarDeliveryField& v);
+void from_json(const nlohmann::json& j, SidecarDeliveryField& v);
+void to_json(nlohmann::json& j, const SidecarDeliverySection& v);
+void from_json(const nlohmann::json& j, SidecarDeliverySection& v);
+void to_json(nlohmann::json& j, const SidecarDeliveryAction& v);
+void from_json(const nlohmann::json& j, SidecarDeliveryAction& v);
+void to_json(nlohmann::json& j, const SidecarDeliveryReason& v);
+void from_json(const nlohmann::json& j, SidecarDeliveryReason& v);
+void to_json(nlohmann::json& j, const SidecarDeliveryReview& v);
+void from_json(const nlohmann::json& j, SidecarDeliveryReview& v);
 void to_json(nlohmann::json& j, const SidecarAgentApproval& v);
 void from_json(const nlohmann::json& j, SidecarAgentApproval& v);
 void to_json(nlohmann::json& j, const SidecarAgentApprovalRow& v);
@@ -23390,16 +23401,6 @@ void to_json(nlohmann::json& j, const SidecarCleanupWorker& v);
 void from_json(const nlohmann::json& j, SidecarCleanupWorker& v);
 void to_json(nlohmann::json& j, const SidecarCleanupList& v);
 void from_json(const nlohmann::json& j, SidecarCleanupList& v);
-void to_json(nlohmann::json& j, const SidecarDeliveryField& v);
-void from_json(const nlohmann::json& j, SidecarDeliveryField& v);
-void to_json(nlohmann::json& j, const SidecarDeliverySection& v);
-void from_json(const nlohmann::json& j, SidecarDeliverySection& v);
-void to_json(nlohmann::json& j, const SidecarDeliveryAction& v);
-void from_json(const nlohmann::json& j, SidecarDeliveryAction& v);
-void to_json(nlohmann::json& j, const SidecarDeliveryReason& v);
-void from_json(const nlohmann::json& j, SidecarDeliveryReason& v);
-void to_json(nlohmann::json& j, const SidecarDeliveryReview& v);
-void from_json(const nlohmann::json& j, SidecarDeliveryReview& v);
 void to_json(nlohmann::json& j, const SidecarApprovalItem& v);
 void from_json(const nlohmann::json& j, SidecarApprovalItem& v);
 void to_json(nlohmann::json& j, const SidecarApprovalRow& v);
@@ -45053,6 +45054,167 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarApprovalDeta
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryField& v) {
+	j = nlohmann::json::object();
+	j["name"] = v.name;
+	j["value"] = v.value;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryField& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("value"); it != j.end() && !it->is_null()) {
+		it->get_to(v.value);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliverySection& v) {
+	j = nlohmann::json::object();
+	j["name"] = v.name;
+	j["title"] = v.title;
+	if (v.lines) {
+		j["lines"] = *v.lines;
+	}
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliverySection& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("title"); it != j.end() && !it->is_null()) {
+		it->get_to(v.title);
+	}
+	if (auto it = j.find("lines"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.lines = std::move(tmp);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryAction& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	if (v.fields) {
+		j["fields"] = *v.fields;
+	}
+	if (v.sections) {
+		j["sections"] = *v.sections;
+	}
+	j["subject"] = v.subject;
+	if (v.text) {
+		j["text"] = *v.text;
+	}
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryAction& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("fields"); it != j.end() && !it->is_null()) {
+		SidecarDeliveryFieldList tmp{};
+		it->get_to(tmp);
+		v.fields = std::move(tmp);
+	}
+	if (auto it = j.find("sections"); it != j.end() && !it->is_null()) {
+		SidecarDeliverySectionList tmp{};
+		it->get_to(tmp);
+		v.sections = std::move(tmp);
+	}
+	if (auto it = j.find("subject"); it != j.end() && !it->is_null()) {
+		it->get_to(v.subject);
+	}
+	if (auto it = j.find("text"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.text = std::move(tmp);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryReason& v) {
+	j = nlohmann::json::object();
+	j["criterion"] = v.criterion;
+	j["finding"] = v.finding;
+	j["evidence"] = v.evidence;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryReason& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("criterion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.criterion);
+	}
+	if (auto it = j.find("finding"); it != j.end() && !it->is_null()) {
+		it->get_to(v.finding);
+	}
+	if (auto it = j.find("evidence"); it != j.end() && !it->is_null()) {
+		it->get_to(v.evidence);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryReview& v) {
+	j = nlohmann::json::object();
+	j["passed"] = v.passed;
+	j["severity"] = v.severity;
+	j["model"] = v.model;
+	if (v.reasons) {
+		j["reasons"] = *v.reasons;
+	}
+	if (v.actions) {
+		j["actions"] = *v.actions;
+	}
+	j["action_text"] = v.action_text;
+	if (v.result) {
+		j["result"] = *v.result;
+	}
+	j["created_millis"] = v.created_millis;
+	j["expires_millis"] = v.expires_millis;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryReview& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("passed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.passed);
+	}
+	if (auto it = j.find("severity"); it != j.end() && !it->is_null()) {
+		it->get_to(v.severity);
+	}
+	if (auto it = j.find("model"); it != j.end() && !it->is_null()) {
+		it->get_to(v.model);
+	}
+	if (auto it = j.find("reasons"); it != j.end() && !it->is_null()) {
+		SidecarDeliveryReasonList tmp{};
+		it->get_to(tmp);
+		v.reasons = std::move(tmp);
+	}
+	if (auto it = j.find("actions"); it != j.end() && !it->is_null()) {
+		SidecarDeliveryActionList tmp{};
+		it->get_to(tmp);
+		v.actions = std::move(tmp);
+	}
+	if (auto it = j.find("action_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action_text);
+	}
+	if (auto it = j.find("result"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.result = std::move(tmp);
+	}
+	if (auto it = j.find("created_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.created_millis);
+	}
+	if (auto it = j.find("expires_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.expires_millis);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarAgentApproval& v) {
 	j = nlohmann::json::object();
 	j["key"] = v.key;
@@ -45068,6 +45230,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarAgentApproval&
 	}
 	j["answer_devices_more"] = v.answer_devices_more;
 	j["review_run_id"] = v.review_run_id;
+	if (v.review) {
+		j["review"] = *v.review;
+	}
 	j["deciding_id"] = v.deciding_id;
 	j["outcome_id"] = v.outcome_id;
 	j["outcome_text"] = v.outcome_text;
@@ -45112,6 +45277,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarAgentApprova
 	}
 	if (auto it = j.find("review_run_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.review_run_id);
+	}
+	if (auto it = j.find("review"); it != j.end() && !it->is_null()) {
+		SidecarDeliveryReview tmp{};
+		it->get_to(tmp);
+		v.review = std::move(tmp);
 	}
 	if (auto it = j.find("deciding_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.deciding_id);
@@ -47034,167 +47204,6 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarCleanupList&
 		bool tmp{};
 		it->get_to(tmp);
 		v.presence = std::move(tmp);
-	}
-}
-
-URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryField& v) {
-	j = nlohmann::json::object();
-	j["name"] = v.name;
-	j["value"] = v.value;
-}
-URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryField& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
-		it->get_to(v.name);
-	}
-	if (auto it = j.find("value"); it != j.end() && !it->is_null()) {
-		it->get_to(v.value);
-	}
-}
-
-URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliverySection& v) {
-	j = nlohmann::json::object();
-	j["name"] = v.name;
-	j["title"] = v.title;
-	if (v.lines) {
-		j["lines"] = *v.lines;
-	}
-}
-URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliverySection& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
-		it->get_to(v.name);
-	}
-	if (auto it = j.find("title"); it != j.end() && !it->is_null()) {
-		it->get_to(v.title);
-	}
-	if (auto it = j.find("lines"); it != j.end() && !it->is_null()) {
-		StringList tmp{};
-		it->get_to(tmp);
-		v.lines = std::move(tmp);
-	}
-}
-
-URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryAction& v) {
-	j = nlohmann::json::object();
-	j["kind"] = v.kind;
-	if (v.fields) {
-		j["fields"] = *v.fields;
-	}
-	if (v.sections) {
-		j["sections"] = *v.sections;
-	}
-	j["subject"] = v.subject;
-	if (v.text) {
-		j["text"] = *v.text;
-	}
-}
-URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryAction& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
-		it->get_to(v.kind);
-	}
-	if (auto it = j.find("fields"); it != j.end() && !it->is_null()) {
-		SidecarDeliveryFieldList tmp{};
-		it->get_to(tmp);
-		v.fields = std::move(tmp);
-	}
-	if (auto it = j.find("sections"); it != j.end() && !it->is_null()) {
-		SidecarDeliverySectionList tmp{};
-		it->get_to(tmp);
-		v.sections = std::move(tmp);
-	}
-	if (auto it = j.find("subject"); it != j.end() && !it->is_null()) {
-		it->get_to(v.subject);
-	}
-	if (auto it = j.find("text"); it != j.end() && !it->is_null()) {
-		StringList tmp{};
-		it->get_to(tmp);
-		v.text = std::move(tmp);
-	}
-}
-
-URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryReason& v) {
-	j = nlohmann::json::object();
-	j["criterion"] = v.criterion;
-	j["finding"] = v.finding;
-	j["evidence"] = v.evidence;
-}
-URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryReason& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("criterion"); it != j.end() && !it->is_null()) {
-		it->get_to(v.criterion);
-	}
-	if (auto it = j.find("finding"); it != j.end() && !it->is_null()) {
-		it->get_to(v.finding);
-	}
-	if (auto it = j.find("evidence"); it != j.end() && !it->is_null()) {
-		it->get_to(v.evidence);
-	}
-}
-
-URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarDeliveryReview& v) {
-	j = nlohmann::json::object();
-	j["passed"] = v.passed;
-	j["severity"] = v.severity;
-	j["model"] = v.model;
-	if (v.reasons) {
-		j["reasons"] = *v.reasons;
-	}
-	if (v.actions) {
-		j["actions"] = *v.actions;
-	}
-	j["action_text"] = v.action_text;
-	if (v.result) {
-		j["result"] = *v.result;
-	}
-	j["created_millis"] = v.created_millis;
-	j["expires_millis"] = v.expires_millis;
-}
-URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarDeliveryReview& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("passed"); it != j.end() && !it->is_null()) {
-		it->get_to(v.passed);
-	}
-	if (auto it = j.find("severity"); it != j.end() && !it->is_null()) {
-		it->get_to(v.severity);
-	}
-	if (auto it = j.find("model"); it != j.end() && !it->is_null()) {
-		it->get_to(v.model);
-	}
-	if (auto it = j.find("reasons"); it != j.end() && !it->is_null()) {
-		SidecarDeliveryReasonList tmp{};
-		it->get_to(tmp);
-		v.reasons = std::move(tmp);
-	}
-	if (auto it = j.find("actions"); it != j.end() && !it->is_null()) {
-		SidecarDeliveryActionList tmp{};
-		it->get_to(tmp);
-		v.actions = std::move(tmp);
-	}
-	if (auto it = j.find("action_text"); it != j.end() && !it->is_null()) {
-		it->get_to(v.action_text);
-	}
-	if (auto it = j.find("result"); it != j.end() && !it->is_null()) {
-		StringList tmp{};
-		it->get_to(tmp);
-		v.result = std::move(tmp);
-	}
-	if (auto it = j.find("created_millis"); it != j.end() && !it->is_null()) {
-		it->get_to(v.created_millis);
-	}
-	if (auto it = j.find("expires_millis"); it != j.end() && !it->is_null()) {
-		it->get_to(v.expires_millis);
 	}
 }
 

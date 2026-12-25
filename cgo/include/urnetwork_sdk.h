@@ -16612,6 +16612,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   answer_devices: StringList | null
  *   answer_devices_more: boolean
  *   review_run_id: string
+ *   review: SidecarDeliveryReview | null
  *   deciding_id: string
  *   outcome_id: string
  *   outcome_text: string

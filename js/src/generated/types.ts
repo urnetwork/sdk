@@ -8141,6 +8141,7 @@ export interface SidecarAgentApproval {
   answer_devices: string[] | null;
   answer_devices_more: boolean;
   review_run_id: string;
+  review: SidecarDeliveryReview | null;
   deciding_id: string;
   outcome_id: string;
   outcome_text: string;
