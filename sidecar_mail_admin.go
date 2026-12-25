@@ -83,7 +83,7 @@ func readSidecarMailBookAdminInbox(ctx context.Context, backend sidecarMailBacke
 // Makes, finishes, moves or repairs the network's admin@ inbox (the file's comment).
 func (self *SidecarMailBook) CreateAdminInbox() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+		return self.actSigned(1, func(ctx context.Context) *sidecarMailBookAnswer {
 			admins, ok := self.mail.backend.(sidecarMailAdminInboxBackend)
 			if !ok {
 				return sidecarMailBookAnswerOf(errSidecarMailNotLanded("make the admin inbox"))

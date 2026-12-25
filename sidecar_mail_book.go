@@ -415,16 +415,30 @@ func sidecarMailBookDecode(requestJson string, request any) error {
 
 // A call's context within CallTimeout of the mail's, or the mail's own error once it is closed.
 func (self *SidecarMailBook) callCtx() (context.Context, context.CancelFunc, error) {
+	return self.callCtxWithin(self.mail.settings.CallTimeout)
+}
+
+func (self *SidecarMailBook) callCtxWithin(timeout time.Duration) (context.Context, context.CancelFunc, error) {
 	if err := self.mail.callErr(); err != nil {
 		return nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.CallTimeout)
+	ctx, cancel := context.WithTimeout(self.mail.ctx, timeout)
 	return ctx, cancel, nil
 }
 
 // Runs an action and answers it as JSON, telling the listeners once it changed something.
 func (self *SidecarMailBook) act(action func(ctx context.Context) *sidecarMailBookAnswer) (string, error) {
-	ctx, cancel, err := self.callCtx()
+	return self.actWithin(self.mail.settings.CallTimeout, action)
+}
+
+// act for one that signs signatures statements, each of which may stop for the person's presence check: a group's many
+// members each keep their own time.
+func (self *SidecarMailBook) actSigned(signatures int, action func(ctx context.Context) *sidecarMailBookAnswer) (string, error) {
+	return self.actWithin(self.mail.signTimeout(signatures), action)
+}
+
+func (self *SidecarMailBook) actWithin(timeout time.Duration, action func(ctx context.Context) *sidecarMailBookAnswer) (string, error) {
+	ctx, cancel, err := self.callCtxWithin(timeout)
 	if err != nil {
 		return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
 	}
@@ -998,7 +1012,7 @@ func (self *SidecarMailBook) CreateGroup(requestJson string) (string, error) {
 		if err := sidecarMailBookDecode(requestJson, request); err != nil || request.LocalPart == "" || slices.Contains(request.MemberIds, nil) {
 			return "", errSidecarMailBookRequest
 		}
-		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+		return self.actSigned(1+len(request.MemberIds), func(ctx context.Context) *sidecarMailBookAnswer {
 			repoId, err := self.mail.backend.createGroup(ctx, request.LocalPart, request.DisplayName, request.Private)
 			if err != nil {
 				return sidecarMailBookAnswerOf(err)
@@ -1033,7 +1047,7 @@ func (self *SidecarMailBook) AddGroupMembers(requestJson string) (string, error)
 			slices.Contains(request.MemberIds, nil) {
 			return "", errSidecarMailBookRequest
 		}
-		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+		return self.actSigned(len(request.MemberIds), func(ctx context.Context) *sidecarMailBookAnswer {
 			answer := sidecarMailBookAddMembers(request.MemberIds, func(memberId sidecar.Id) error {
 				return self.mail.backend.addGroupMember(ctx, request.Group, sidecar.Id(request.ExpectedRepoId), memberId)
 			})
@@ -1072,7 +1086,7 @@ func (self *SidecarMailBook) RemoveGroupMember(requestJson string) (string, erro
 		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Group == "" || request.MemberId == nil {
 			return "", errSidecarMailBookRequest
 		}
-		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+		return self.actSigned(1, func(ctx context.Context) *sidecarMailBookAnswer {
 			err := self.mail.backend.removeGroupMember(ctx, request.Group, sidecar.Id(request.ExpectedRepoId), sidecar.Id(request.MemberId.id))
 			return sidecarMailBookAnswerOf(err)
 		})
