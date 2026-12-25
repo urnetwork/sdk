@@ -20,7 +20,7 @@ type sidecarAttachedPageCalls struct {
 }
 
 func newSidecarAttachedSource(owner *Sidecar) sidecarAttachedSource {
-	return &sidecarAttachedRunsSource{sidecarAttachedCalls: &sidecarAttachedPageCalls{owner: owner}}
+	return &sidecarAttachedRunsSource{sidecarAttachedCalls: &sidecarAttachedPageCalls{owner: owner}, sidecarModelTiersOwner: &sidecarModelTiersOwner{owner: owner}}
 }
 
 // See sidecarAttachedCalls. The core tells of no change, so what it answers is compared, by a digest: the texts are not
