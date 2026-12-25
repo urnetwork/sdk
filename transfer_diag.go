@@ -586,6 +586,15 @@ func (self *DeviceLocal) TransferDiagDeferTimeoutResend() bool {
 	return self.transferDiagDeferTimeoutResend != nil && *self.transferDiagDeferTimeoutResend
 }
 
+// Deprecated: has no effect any more, since connect has no such recovery rule.
+// Removed with the next module path.
+func (self *DeviceLocal) SetTransferDiagLaneRule(enabled bool) {}
+
+// Deprecated: always false. Removed with the next module path.
+func (self *DeviceLocal) TransferDiagLaneRule() bool {
+	return false
+}
+
 // SetTransferDiagAllowDirect is the rig's relay-only control: while enabled,
 // the next window (connect after a disconnect) is built with direct mode
 // forced to allowDirect, superseding the performance profile and the

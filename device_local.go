@@ -1429,6 +1429,11 @@ type DeviceLocalSettings struct {
 	// field promoted from it) is absent on android/apple. Apps configure the
 	// client through the constructors and the setters on DeviceLocal instead.
 	connect.ClientSettings `json:"-"`
+
+	// Deprecated: has no effect any more. Removed with the next module path.
+	ProviderSendBorrowByteCount int64
+	// Deprecated: has no effect any more. Removed with the next module path.
+	ProviderFamilyTransportsWhileNotProviding bool
 }
 
 // compile check that DeviceLocal conforms to Device, device, and ViewControllerManager
