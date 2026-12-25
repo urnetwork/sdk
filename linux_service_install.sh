@@ -1,4 +1,4 @@
-# The one step of an install that runs as root (linux_service_install.go): <kind> <file> <sha256> <release code> <apt key>.
+# The one step of an install that runs as root (sidecar_linux_service_install.go): <kind> <file> <sha256> <release code> <apt key>.
 # Its output goes to the system's journal, as the unit urnetwork-install.
 set -eu
 kind=$1
