@@ -35,7 +35,7 @@ func sidecarNeedsModelTiers(err error) bool {
 func sidecarModelTierOffRefused(err error) bool {
 	var refused *sidecar.ComputeModelRefusedError
 	var refusal *sidecarControlError
-	return errors.As(err, &refused) && sidecarModelTierRule(refused.Rule) || errors.As(err, &refusal) && refusal.Reason == sidecarControlReasonTierOff
+	return errors.As(err, &refused) && refused.Rule == sidecar.ComputeModelRuleTier || errors.As(err, &refusal) && refusal.Reason == sidecarControlReasonTierOff
 }
 
 // The daemon's reason for a use whose privacy tier is off, as the core names it.

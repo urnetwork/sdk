@@ -83,9 +83,7 @@ func (self *testModelsDaemon) call(ctx context.Context, method string, params an
 			return &sidecarControlError{Code: -32001, Message: "models.set is a person's act, confirmed on /dev/tty or in an app"}
 		}
 		change := &sidecar.InferModelsChange{}
-		if err := json.Unmarshal(paramsJson, change); err == nil && change.TeeOnly != nil {
-			self.key.TeeOnly = *change.TeeOnly
-		} else if err == nil && change.Tiers != nil && !self.beforeTiers {
+		if err := json.Unmarshal(paramsJson, change); err == nil && change.Tiers != nil && !self.beforeTiers {
 			self.key.Tiers = *change.Tiers
 		}
 		reply = self.key

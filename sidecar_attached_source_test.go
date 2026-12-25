@@ -105,7 +105,7 @@ func TestSidecarAttachedSourceSends(t *testing.T) {
 }
 
 func TestSidecarAttachedSourceSaysWhyAWriteWasNotTaken(t *testing.T) {
-	refused := &sidecar.ComputeModelRefusedError{Rule: sidecar.ComputeModelRuleTeeOnly, Reason: "TEE only is on"}
+	refused := &sidecar.ComputeModelRefusedError{Rule: sidecar.ComputeModelRuleTier, Reason: "Not private is off"}
 	for name, test := range map[string]struct {
 		err     error
 		isLocal bool
@@ -115,7 +115,7 @@ func TestSidecarAttachedSourceSaysWhyAWriteWasNotTaken(t *testing.T) {
 		"stale":     {errors.New("stale"), true, SidecarAttachedFailedChanged, ""},
 		"daemon's":  {&sidecarControlError{Code: -32000, Message: "disclosure_required"}, false, SidecarAttachedFailedChanged, ""},
 		"withdrawn": {errors.New("withdrawal_pending"), true, SidecarAttachedFailedUnsure, ""},
-		"policy":    {refused, true, SidecarAttachedFailedOther, "tee_only"},
+		"policy":    {refused, true, SidecarAttachedFailedOther, "tier"},
 		"timeout":   {&sidecarControlError{Code: sidecarControlCodeTimeout, Message: "timeout"}, false, SidecarAttachedFailedUnsure, ""},
 		"not sent":  {errSidecarRemoteNotSent, false, SidecarAttachedFailedOffline, ""},
 		"cut off":   {errSidecarRemoteOffline, false, SidecarAttachedFailedUnsure, ""},

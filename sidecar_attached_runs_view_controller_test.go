@@ -677,10 +677,10 @@ func TestSidecarAttachedSendThatWasNotTaken(t *testing.T) {
 		source := newTestAttachedSource()
 		source.sessions = []*sidecarAttachedOffer{testAttachedOffer("one", "laptop", "high")}
 		screen := openTestAttached(t, ownerCtx, source)
-		source.set(func(source *testAttachedSource) { source.writeErr = &sidecarAttachedRefusal{code: "tee_only"} })
+		source.set(func(source *testAttachedSource) { source.writeErr = &sidecarAttachedRefusal{code: "tier"} })
 		screen.Send("", "small", "", "", "Read it")
 		send := screen.settled().Send
-		if send.Step != SidecarAttachedSendFailed || send.FailedCode != "tee_only" || !send.CanResend || send.Task != "Read it" {
+		if send.Step != SidecarAttachedSendFailed || send.FailedCode != "tier" || !send.CanResend || send.Task != "Read it" {
 			t.Fatalf("%+v", send)
 		}
 		// no answer came: the person looks at the runs first
