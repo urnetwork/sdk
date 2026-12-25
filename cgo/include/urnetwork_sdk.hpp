@@ -7118,6 +7118,9 @@ struct SidecarPrivacySnapshot {
 	bool RescanPending{};
 	bool TeamDeliveryPending{};
 	std::string Unreached{};
+	std::optional<SidecarPrivacyCaveatList> Caveats;
+	int64_t ExportCount{};
+	bool NeverLeft{};
 	int64_t Questions{};
 	std::string Run{};
 	std::optional<SidecarPrivacyRowList> Entries;
@@ -32301,6 +32304,11 @@ inline void to_json(nlohmann::json& j, const SidecarPrivacySnapshot& v) {
 	j["RescanPending"] = v.RescanPending;
 	j["TeamDeliveryPending"] = v.TeamDeliveryPending;
 	j["Unreached"] = v.Unreached;
+	if (v.Caveats) {
+		j["Caveats"] = *v.Caveats;
+	}
+	j["ExportCount"] = v.ExportCount;
+	j["NeverLeft"] = v.NeverLeft;
 	j["Questions"] = v.Questions;
 	j["Run"] = v.Run;
 	if (v.Entries) {
@@ -32351,6 +32359,17 @@ inline void from_json(const nlohmann::json& j, SidecarPrivacySnapshot& v) {
 	}
 	if (auto it = j.find("Unreached"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Unreached);
+	}
+	if (auto it = j.find("Caveats"); it != j.end() && !it->is_null()) {
+		SidecarPrivacyCaveatList tmp{};
+		it->get_to(tmp);
+		v.Caveats = std::move(tmp);
+	}
+	if (auto it = j.find("ExportCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ExportCount);
+	}
+	if (auto it = j.find("NeverLeft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NeverLeft);
 	}
 	if (auto it = j.find("Questions"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Questions);

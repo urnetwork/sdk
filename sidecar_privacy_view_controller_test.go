@@ -231,6 +231,105 @@ func TestSidecarPrivacySelection(t *testing.T) {
 	}
 }
 
+// A redaction's result names who was sent the value before, how many exports hold it, or that it never left, and the
+// next answer that redacts nothing takes it away (DESIGN-UI T39).
+func TestSidecarPrivacyRedactionResult(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	redact := func(decided *sidecar.RedactionDecided) *SidecarPrivacySnapshot {
+		t.Helper()
+		func() {
+			daemon.stateLock.Lock()
+			defer daemon.stateLock.Unlock()
+			daemon.replies[sidecar.RedactionsDaemonMethodRedact] = decided
+		}()
+		if err := view.Preview(view.GetSnapshot().Version, []byte("selection-only")); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.ConfirmPreview(view.GetSnapshot().Version, true); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	if before := view.GetSnapshot(); before.Caveats.Len() != 0 || before.ExportCount != 0 || before.NeverLeft {
+		t.Fatalf("a result before any redaction: %+v", before)
+	}
+	sent := redact(&sidecar.RedactionDecided{HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached,
+		Exports: []sidecar.RedactionExport{{DisclosureId: sidecar.NewId(), AtMs: 5}},
+		Caveats: []sidecar.RedactionCaveat{{Sent: sidecar.RedactionSentTo{Kind: sidecar.RedactionSentToModel, Provider: "Example Models", Model: "demo-large", Label: "none", AtMs: 5}, Rotate: true}}})
+	if sent.Caveats.Len() != 1 || sent.ExportCount != 1 || sent.NeverLeft || sent.Unreached == "" {
+		t.Fatalf("the result of a value that was sent: %+v", sent)
+	}
+	if caveat := sent.Caveats.Get(0); caveat.Provider != "Example Models" || caveat.Model != "demo-large" || caveat.Label != "none" || caveat.AtMs != 5 || !caveat.Rotate || caveat.Possible {
+		t.Fatalf("the result's caveat: %+v", caveat)
+	}
+	if err := view.Refresh(); err != nil || view.GetSnapshot().Caveats.Len() != 1 {
+		t.Fatalf("the result went with a refresh: %v", err)
+	}
+	if kept := redact(&sidecar.RedactionDecided{HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached, NeverLeft: true}); !kept.NeverLeft || kept.Caveats.Len() != 0 || kept.ExportCount != 0 {
+		t.Fatalf("the result of a value that never left: %+v", kept)
+	}
+	func() {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[sidecar.RedactionsDaemonMethodDecide] = &sidecar.RedactionDecided{}
+	}()
+	if err := view.Decide(view.GetSnapshot().Version, 0, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if after := view.GetSnapshot(); after.NeverLeft || after.Unreached != "" || after.Caveats.Len() != 0 {
+		t.Fatalf("a kept value took the last redaction's result: %+v", after)
+	}
+}
+
+// A redaction's result stands for its own value alone: a selection the person then leaves as it is, and a search for the
+// files of a value redacted earlier, show nothing of who was sent the newest one. Several values of one answer that went
+// to one place name it once.
+func TestSidecarPrivacyResultIsItsOwnValues(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	reply := func(method string, value any) {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[method] = value
+	}
+	caveat := sidecar.RedactionCaveat{Sent: sidecar.RedactionSentTo{Kind: sidecar.RedactionSentToModel, Provider: "Example Models", Model: "demo-large", AtMs: 5}}
+	other := sidecar.RedactionCaveat{Sent: sidecar.RedactionSentTo{Kind: sidecar.RedactionSentToModel, Provider: "Example Models", Model: "demo-large", AtMs: 6}}
+	reply(sidecar.RedactionsDaemonMethodRedact, &sidecar.RedactionDecided{EntryIds: []string{"newest"}, HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached,
+		Exports: []sidecar.RedactionExport{{DisclosureId: sidecar.NewId(), AtMs: 5}}, Caveats: []sidecar.RedactionCaveat{caveat, caveat, other}})
+	reply(sidecar.RedactionsDaemonMethodStores, &sidecar.RedactionStoresView{Stores: []*sidecar.RedactionStore{}, Checked: true})
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Entries: []*sidecar.RedactionEntry{
+		{Id: "newest", Rule: "redact", State: sidecar.RedactionStateRedact}, {Id: "earlier", Rule: "vendor", State: sidecar.RedactionStateRedact}}})
+	answer := func(confirm bool) *SidecarPrivacySnapshot {
+		t.Helper()
+		if err := view.Preview(view.GetSnapshot().Version, []byte("selection-only")); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.ConfirmPreview(view.GetSnapshot().Version, confirm); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	search := func(index int) *SidecarPrivacySnapshot {
+		t.Helper()
+		if err := view.SearchStores(view.GetSnapshot().Version, index); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	if redacted := answer(true); redacted.Caveats.Len() != 2 || redacted.ExportCount != 1 {
+		t.Fatalf("one place met twice and another read as %d, with %d exports", redacted.Caveats.Len(), redacted.ExportCount)
+	}
+	if own := search(0); own.Caveats.Len() != 2 || own.ExportCount != 1 || own.Unreached == "" {
+		t.Errorf("a search for the newest value's files took its result: %+v", own)
+	}
+	if earlier := search(1); earlier.Caveats.Len() != 0 || earlier.ExportCount != 0 || earlier.Unreached == "" {
+		t.Errorf("the files of a value redacted earlier stand beside the newest one's result: %+v", earlier)
+	}
+	answer(true)
+	if left := answer(false); left.Caveats.Len() != 0 || left.ExportCount != 0 || left.Unreached != "" {
+		t.Errorf("a selection left as it is shows the result of the one before: %+v", left)
+	}
+}
+
 // "Redact there too" is offered beside each file a redaction's answer names, sends the ids of the files the person chose
 // alone, and a stale view sends nothing (DESIGN-COMPUTE §37.13; D-SCRUB-8).
 func TestSidecarPrivacyStores(t *testing.T) {

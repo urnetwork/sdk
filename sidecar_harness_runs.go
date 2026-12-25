@@ -7,8 +7,8 @@
 // SidecarHarness's Runs, ExpireOldestBlobs, SetAutoExpire, PrunePlan and Prune, the common view controller of
 // DESIGN-UI.md's T9 (Sessions: every session newest first, each naming its agent, Join or Switch, Compact) and of
 // §15.4's history warning, over the Sidecar's storage view in process (the root's session_storage.go), or on the remote
-// backend over ur daemon's harness.runs, harness.runs_search, harness.runs_expire and harness.runs_auto_expire,
-// so both answer the same JSON.
+// backend over ur daemon's harness.runs, harness.runs_search, harness.runs_expire, harness.runs_auto_expire,
+// harness.runs_prune_plan and harness.runs_prune, so both answer the same JSON.
 //
 //	Runs(filterJson)           {agent?, agent_label?, run?, tree?, by_size?, query?}: the runs newest first, or largest first,
 //	                           each with its agent, model and label, the device that wrote it, the run it continues
@@ -27,8 +27,8 @@
 //	PrunePlan(specJson)        {run, scope: all|context|blobs} or {entries}: what a prune erases and what it cuts, the
 //	                           run's same_as nodes, the calls whose context it cuts and the runs that continue it,
 //	                           listed before the person confirms; nothing erased
-//	Prune(specJson)            the same spec, the entries the plan listed: erased, the person's act (RECORD.md section 8),
-//	                           in process only; the remote backend's daemon takes it through `ur record erase`
+//	Prune(specJson)            {entries, log?}: the entries the plan listed, erased: the person's act (RECORD.md section 8).
+//	                           A run is refused here, since one still open may have written more after the plan was read
 //
 // §15.3 lists Runs; ExpireOldestBlobs, SetAutoExpire, PrunePlan and Prune serve §15.4's warning, which §15.3 does not list
 // (proposed, reported). gomobile-safe: strings, bool and JSON.
@@ -51,9 +51,11 @@ const (
 	sidecarControlMethodHarnessRunsSearch     = "harness.runs_search"
 	sidecarControlMethodHarnessRunsExpire     = "harness.runs_expire"
 	sidecarControlMethodHarnessRunsAutoExpire = "harness.runs_auto_expire"
+	sidecarControlMethodHarnessRunsPrunePlan  = "harness.runs_prune_plan"
+	sidecarControlMethodHarnessRunsPrune      = "harness.runs_prune"
 )
 
-// A query completed after the daemon backend was rebound to another network.
+// A search or a prune's list that was read while the daemon backend was rebound to another network.
 var errSidecarHarnessSearchNetworkChanged = errors.New("harness: the session search's network changed")
 
 // harness.runs' params, as the daemon takes them (sidecar.HarnessRunsParams).
@@ -78,6 +80,12 @@ type sidecarControlHarnessRunsExpireParams struct {
 type sidecarControlHarnessRunsAutoExpireParams struct {
 	Network string `json:"network,omitempty"`
 	On      bool   `json:"on"`
+}
+
+// harness.runs_prune_plan's and harness.runs_prune's params (sidecar.HarnessRunsPruneParams).
+type sidecarControlHarnessRunsPruneParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.SessionPruneSpec
 }
 
 // What the run view runs over, beside the history: the Sidecar's storage view in process, or the daemon's methods.
@@ -180,11 +188,26 @@ func (self *sidecarHarnessRemoteHistory) SetAutoExpire(ctx context.Context, on b
 }
 
 func (self *sidecarHarnessRemoteHistory) PrunePlan(ctx context.Context, spec *sidecar.SessionPruneSpec) (*sidecar.SessionPrunePlan, error) {
-	return nil, errSidecarHarnessRemoteUnbuilt
+	plan := &sidecar.SessionPrunePlan{}
+	params := &sidecarControlHarnessRunsPruneParams{Network: self.harness.network(), SessionPruneSpec: *spec}
+	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessRunsPrunePlan, params, false, plan); err != nil {
+		return nil, err
+	}
+	// the person confirms these entries next, on the network the app is paired with then
+	if self.harness.network() != params.Network {
+		return nil, errSidecarHarnessSearchNetworkChanged
+	}
+	return plan, nil
 }
 
+// The app calls it only from the person's yes to the plan, which the daemon takes as confirmed.
 func (self *sidecarHarnessRemoteHistory) Prune(ctx context.Context, spec *sidecar.SessionPruneSpec) (*sidecar.SessionPruned, error) {
-	return nil, errSidecarHarnessRemoteUnbuilt
+	pruned := &sidecar.SessionPruned{}
+	params := &sidecarControlHarnessRunsPruneParams{Network: self.harness.network(), SessionPruneSpec: *spec}
+	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessRunsPrune, params, true, pruned); err != nil {
+		return nil, err
+	}
+	return pruned, nil
 }
 
 // This view's storage: the history's, which serves both.
@@ -318,6 +341,10 @@ func (self *SidecarHarness) Prune(specJson string) (string, error) {
 		spec, err := sidecarHarnessPruneSpec(specJson)
 		if err != nil {
 			return "", err
+		}
+		if spec.RunId != nil {
+			// what the person confirmed is the list, and an open run writes on
+			return "", errSidecarHarnessRequest
 		}
 		storage, err := self.storageOf()
 		if err != nil {
