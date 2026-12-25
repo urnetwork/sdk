@@ -18,7 +18,7 @@
 //	                      team's rules under it does (rules), and the digest SaveOwnRole takes back. A range is a prefix
 //	                      of the block or a size alone, /24 to /20, and a role made without one takes a free /24. The
 //	                      plan's address_moves reads "ready" where this change turns address moves on, which the person
-//	                      confirms with it, and is left out where it takes the last role away and turns nothing on.
+//	                      confirms with it, and is left out where it takes the last role away before addresses move.
 //	                      Refused in words for the person for each rule it breaks
 //	SaveOwnRole(json)     the same change with the plan's digest, the person having confirmed what the plan showed.
 //	                      Refused, to be planned again, once the team's rules, roles or addresses changed since
