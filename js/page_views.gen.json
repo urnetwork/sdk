@@ -18497,6 +18497,7 @@
       "waiting.needed_count",
       "waiting.ends_millis",
       "waiting.recovery_wait",
+      "waiting.recovery_owner",
       "waiting.reason_id",
       "waiting.completes",
       "waiting.needs_owner",
