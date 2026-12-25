@@ -253,6 +253,12 @@ func (self *AccountDeletionViewController) Current() bool {
 	return self.api != nil && self.ctx.Err() == nil && self.api.networkTargetCurrent(self.target)
 }
 
+// Whether the sheet's sign-in ended and no other took its place: the server
+// rejected its credential, so the person signs in again to go on.
+func (self *AccountDeletionViewController) signInEnded() bool {
+	return self.api != nil && self.ctx.Err() == nil && self.target.byJwt != "" && !self.api.HasNetworkCredential()
+}
+
 func (self *AccountDeletionViewController) AddAccountDeletionListener(listener AccountDeletionListener) Sub {
 	callbackId := self.listeners.Add(listener)
 	return newSub(func() {
@@ -452,6 +458,9 @@ func (self *AccountDeletionViewController) CancelPage(store string, callback Acc
 		url, errorId := self.cancelPage(subscription)
 		if !self.Current() {
 			url, errorId = "", AccountDeletionCancelPageErrorFailed
+			if subscription != nil && self.signInEnded() {
+				errorId = AccountDeletionCancelPageErrorSignInAgain
+			}
 		}
 		if callback != nil {
 			callback.Result(url, errorId)
