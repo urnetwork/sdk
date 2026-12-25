@@ -19,6 +19,8 @@
 // refuses with session_changed, closed or unavailable and publishes nothing. So does a lock another call holds at that
 // instant, in the SDK or the core, with session_changed or unavailable: nothing changed then, and the caller can read
 // again. IsOwnerForMemberWithApi answers one bool, which cannot say so, and reads again itself (sidecar_team_owner.go).
+// An invitation is sent once and its receipt comes once, so it makes its checks again itself too
+// (sidecar_team_member_invite.go).
 // A confirmed 401 ends exactly the captured credential, as any admin call's does, and only while the capture holds. A
 // read changes no Team state and tells no listener, and nothing here logs a request, an answer or a credential
 // (I-7, I-13).

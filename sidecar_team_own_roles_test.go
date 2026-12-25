@@ -141,6 +141,36 @@ func TestSidecarTeamOwnRolesAreTheDaemonsAnswers(t *testing.T) {
 	}
 }
 
+// A plan that does not say what its save does to the team's rules, the members its emails name among it, as an older ur
+// answers one, is shown to nobody and nothing is saved under it.
+func TestSidecarTeamOwnRolePlanWithoutItsRulesIsRefused(t *testing.T) {
+	digest := strings.Repeat("cd", 32)
+	role := &sidecar.TeamRoleAnswer{Name: "contractors", Range: "100.80.32.0/24"}
+	for name, plan := range map[string]*sidecar.TeamRolePlanAnswer{
+		"no rules":  {Digest: digest, Role: role},
+		"no digest": {Role: role, Rules: &sidecar.AclSavePreviewAnswer{}},
+	} {
+		daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+			sidecarControlMethodAdminRolesPlan: plan,
+			sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 12},
+		}}
+		team := newTestTeam(t, &sidecarTeamRemoteCore{remote: daemon})
+		answerOf := teamTestAnswerOf(t)
+		planned := answerOf(team.PlanOwnRole(`{"name":"contractors","range":"/23"}`))
+		if message, _ := planned["message"].(string); planned["ok"] == true || planned["plan"] != nil || !strings.Contains(message, "update ur") {
+			t.Errorf("%s: the plan answers %v", name, planned)
+		}
+		if saved := answerOf(team.SaveOwnRole(`{"name":"contractors","range":"/23","digest":"` + digest + `"}`)); saved["ok"] == true {
+			t.Errorf("%s: the save answers %v", name, saved)
+		}
+		for _, call := range daemon.taken() {
+			if call.method == sidecarControlMethodAdminRolesSave {
+				t.Errorf("%s: the daemon was asked to save", name)
+			}
+		}
+	}
+}
+
 // A role's person who is on none of the member pages read, of a list that goes on, may well be a member: the refusal
 // names them and does not say that they are none, and no more pages are read than the settings allow.
 func TestSidecarTeamOwnRoleLookupTellsAnUnreadListFromNoMember(t *testing.T) {
@@ -183,6 +213,25 @@ func TestSidecarTeamOwnRoleLookupRefusesTwoMembersOfOneEmail(t *testing.T) {
 	message, _ := answer["message"].(string)
 	if answer["ok"] == true || answer["code"] != sidecarTeamCodeRequest || !strings.Contains(message, "more than one member as lena@team-test.example") {
 		t.Errorf("two members of one email: %v", answer)
+	}
+	if calls := daemon.taken(); len(calls) != 1 {
+		t.Errorf("the signing device was asked %d times, the second with a member nobody chose", len(calls))
+	}
+}
+
+// So are two on two pages of the list: the pages after the one that names the email's first member are read as well.
+func TestSidecarTeamOwnRoleLookupRefusesTwoMembersOfOneEmailOnTwoPages(t *testing.T) {
+	daemon := &testOwnRolesDaemon{needs: []string{"lena@team-test.example"}, testAuthFeaturesDaemon: testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{},
+	}}}
+	server := newTeamTestServer()
+	server.set("GET /network/members", 0, `{"members":[{"member_id":"`+teamTestMemberId+`","email":"lena@team-test.example","role":"admin"}],"more":true}`)
+	server.set("GET /network/members?after="+teamTestMemberId, 0, `{"members":[{"member_id":"`+teamTestOtherMemberId+`","email":"Lena@team-test.example","role":"member"}]}`)
+	team, _, _ := newTestTeamWithApi(t, server, &sidecarTeamRemoteCore{remote: daemon}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	answer := teamTestAnswerOf(t)(team.PlanOwnRole(`{"name":"contractors","add_people":["lena@team-test.example"]}`))
+	message, _ := answer["message"].(string)
+	if answer["ok"] == true || answer["code"] != sidecarTeamCodeRequest || !strings.Contains(message, "more than one member as lena@team-test.example") {
+		t.Errorf("two members of one email on two pages: %v", answer)
 	}
 	if calls := daemon.taken(); len(calls) != 1 {
 		t.Errorf("the signing device was asked %d times, the second with a member nobody chose", len(calls))

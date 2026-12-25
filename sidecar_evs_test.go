@@ -703,18 +703,22 @@ func TestSidecarEvsFollowsThoughItsFirstLookPanics(t *testing.T) {
 	}
 }
 
-// A panic while evs follows the member replica ends the following alone: the app runs on, and a listener hears its repo.
+// A panic while evs follows the member replica ends neither the app nor what a listener hears already: the commits of its
+// repo go on reaching it while the following waits to start again.
 func TestSidecarEvsOutlivesAPanicInItsReplica(t *testing.T) {
 	backend := newTestSidecarEvsBackend()
 	evs := newTestSidecarEvs(t, backend, nil)
 	panicked := make(chan struct{})
 	watchCount := atomic.Int32{}
 	evs.watchReplica = func() (any, <-chan struct{}) {
-		if watchCount.Add(1) == 1 {
+		switch watchCount.Add(1) {
+		case 1:
 			// the replica the first listener finds, before anything follows it
 			return backend, nil
+		case 2:
+			// told once: the following starts again later, and panics again
+			defer close(panicked)
 		}
-		defer close(panicked)
 		panic(errors.New("a synthetic panic"))
 	}
 	repoId := testEvsRepoId(11)

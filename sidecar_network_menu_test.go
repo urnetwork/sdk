@@ -177,6 +177,8 @@ func TestNetworkMenuStorageReadout(t *testing.T) {
 		{state: `{"status":{"mode":"network","holder":"test store","queued_count":2}}`, want: networkMenuStorage{showSync: true, offline: true, holder: "test store", waitingCount: 2}},
 		{state: `{"status":{"mode":"network","holder":"test store"}}`, want: networkMenuStorage{showSync: true, offline: true, holder: "test store"}},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_reachable":true}}`},
+		{state: `{"status":{"mode":"network","holder":"test store","holder_unasked":true,"queued_count":2}}`, want: networkMenuStorage{showSync: true, holder: "test store", waitingCount: 2}},
+		{state: `{"status":{"mode":"network","holder":"test store","holder_unasked":true}}`},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_this":true}}`},
 		{state: `{"status":{"mode":"hosted","holder":"test store","queued_count":1}}`},
 		{state: `{"status":{"mode":"island","holder_this":true},"unavailable":[{"part":"status"}]}`},

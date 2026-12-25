@@ -10,7 +10,9 @@
 //	SetAutomaticReports(requestJson)  {"on": true, "agent": "release-bot", "days": 7}: agent empty for the network's,
 //	                                  days 0 for the default; off for the network ends every grant. The person's own
 //	                                  act, after the app said what a report holds and showed the preview; answers the
-//	                                  view; remote: the Confirm method support.auto_set
+//	                                  view; remote: the Confirm method support.auto_set. {"on": true, "indexer": true}
+//	                                  is an Owner's or Admin's for the network's indexer enclave alone, whose grant
+//	                                  the view's indexer shows with can_set, whether this device may change it
 //	PreviewAutomaticReports(code)     the exact reports that would go now, one for each failure the support log holds,
 //	                                  or for one code; nothing is sent; remote: support.auto_preview
 
@@ -66,6 +68,7 @@ func (self *SidecarSupport) SetAutomaticReports(requestJson string) (string, err
 		if remote != nil {
 			params := &sidecarControlSupportParams{
 				Network: sidecarSupportNetwork(remote), Auto: sidecarSupportSwitch(&args.On), Agent: args.Agent, Days: args.Days,
+				Indexer: args.Indexer,
 			}
 			// the person's own act in the app's UI, as support.auto_set asks
 			err = remote.call(self.ctx(), sidecarControlMethodSupportAutoSet, params, true, view)

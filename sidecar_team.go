@@ -90,6 +90,8 @@ type sidecarTeamSettings struct {
 	OwnerCheckTimeout time.Duration
 	// The wait before each check it makes again: 20 ms.
 	OwnerCheckPause time.Duration
+	// The wait before an invitation makes a check again that met a lock other work holds, within CallTimeout: 20 ms.
+	InviteCheckPause time.Duration
 	// While a listener is held, how often the state is read again for what other admins and devices changed: 60 s.
 	// Non-positive reads only on Refresh, an action, a new Api and the Sidecar's team events.
 	RefreshInterval time.Duration
@@ -127,6 +129,7 @@ func defaultSidecarTeamSettings() *sidecarTeamSettings {
 		ReadTimeout:                 30 * time.Second,
 		OwnerCheckTimeout:           3 * time.Second,
 		OwnerCheckPause:             20 * time.Millisecond,
+		InviteCheckPause:            20 * time.Millisecond,
 		RefreshInterval:             60 * time.Second,
 		RefreshMinInterval:          2 * time.Second,
 		InviteDefaultExpireDays:     7,
@@ -206,6 +209,8 @@ type SidecarTeam struct {
 	removeEventListener func()
 	// a test's look at each owner check that settled nothing, before its pause; nil outside tests
 	testingOwnerCheckUnsettled func()
+	// the same for each check of an invitation
+	testingInviteCheckUnsettled func()
 
 	stateLock sync.Mutex
 	api       *Api

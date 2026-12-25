@@ -105,14 +105,16 @@ func TestSidecarSupportAutomaticReportsRemote(t *testing.T) {
 	}
 	for request, want := range map[string]sidecarControlSupportParams{
 		`{"on":true,"agent":"release-bot","days":7}`: {Auto: "on", Agent: "release-bot", Days: 7},
-		`{"on":false}`: {Auto: "off"},
+		`{"on":false}`:                {Auto: "off"},
+		`{"on":true,"indexer":true}`:  {Auto: "on", Indexer: true},
+		`{"on":false,"indexer":true}`: {Auto: "off", Indexer: true},
 	} {
 		if _, err := support.SetAutomaticReports(request); err != nil {
 			t.Fatal(err)
 		}
 		call := daemon.last(t)
 		if took := testSupportParamsOf(t, call); call.method != sidecarControlMethodSupportAutoSet || !call.confirmed ||
-			took.Auto != want.Auto || took.Agent != want.Agent || took.Days != want.Days {
+			took.Auto != want.Auto || took.Agent != want.Agent || took.Days != want.Days || took.Indexer != want.Indexer {
 			t.Fatalf("%s called %+v confirmed %v", request, took, call.confirmed)
 		}
 	}
