@@ -29,6 +29,10 @@ type sidecarTeamAccessCore interface {
 	// digest names
 	planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error)
 	saveRules(ctx context.Context, editing *sidecar.AclPolicyEditing, digest string) error
+	// turning the Team's own roles on: what it does, and doing it as the plan of digest
+	// said
+	planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error)
+	turnRolesOn(ctx context.Context, digest string) error
 }
 
 func (self *sidecarTeamLocalCore) teamAccess(ctx context.Context) (*sidecar.TeamAccess, error) {
@@ -69,6 +73,14 @@ func (self *sidecarTeamLocalCore) saveRules(ctx context.Context, editing *sideca
 	return err
 }
 
+func (self *sidecarTeamLocalCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	return self.local.PlanTeamRolesOn(ctx)
+}
+
+func (self *sidecarTeamLocalCore) turnRolesOn(ctx context.Context, digest string) error {
+	return self.local.TurnTeamRolesOn(ctx, digest, sidecar.SidecarActConfirmed)
+}
+
 // The daemon's methods; TestSidecarTeamRemoteAccessMethodsMatchUr holds them and
 // their params to its source.
 const (
@@ -78,7 +90,15 @@ const (
 	sidecarControlMethodTeamSessionsSave = "team.access.sessions.save"
 	sidecarControlMethodTeamRulesPlan    = "team.access.edit.plan"
 	sidecarControlMethodTeamRulesSave    = "team.access.edit.save"
+	sidecarControlMethodTeamRolesOnPlan  = "team.roles.on.plan"
+	sidecarControlMethodTeamRolesOn      = "team.roles.on"
 )
+
+// Of both methods of turning own roles on; the second's has a digest.
+type sidecarControlTeamRolesOnParams struct {
+	Network string `json:"network,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+}
 
 // Of both methods of the rules' edits; the save's has a digest.
 type sidecarControlTeamRulesParams struct {
@@ -160,6 +180,20 @@ func (self *sidecarTeamRemoteCore) saveRules(ctx context.Context, editing *sidec
 	return self.remote.call(ctx, sidecarControlMethodTeamRulesSave, params, true, &struct{}{})
 }
 
+func (self *sidecarTeamRemoteCore) planRolesOn(ctx context.Context) (*sidecar.SidecarRolesOnPlan, error) {
+	plan := &sidecar.SidecarRolesOnPlan{}
+	if err := self.remote.call(ctx, sidecarControlMethodTeamRolesOnPlan, &sidecarControlTeamRolesOnParams{Network: self.network()}, false, plan); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// The Confirm method, sent confirmed.
+func (self *sidecarTeamRemoteCore) turnRolesOn(ctx context.Context, digest string) error {
+	params := &sidecarControlTeamRolesOnParams{Network: self.network(), Digest: digest}
+	return self.remote.call(ctx, sidecarControlMethodTeamRolesOn, params, true, &struct{}{})
+}
+
 // The core that reads the policy, for the sign-in that this view is of.
 func (self *sidecarTeamCoreSource) accessCore() (sidecarTeamAccessCore, error) {
 	if err := self.bound(); err != nil {
@@ -187,7 +221,39 @@ func (self *sidecarTeamCoreSource) access(ctx context.Context) (*sidecarTeamAcce
 	for id, email := range names {
 		access.emails[connect.Id(id).String()] = email
 	}
+	self.nameRest(ctx, access)
+	self.nameSigned(ctx, access)
 	return access, nil
+}
+
+// Names the people after the Team's first page, which is all that its own read lists: an
+// address that no list was seen to have counts as nobody's. A page that can't be read
+// ends it, and those after it stay unnamed.
+func (self *sidecarTeamCoreSource) nameRest(ctx context.Context, access *sidecarTeamAccess) {
+	state := self.team.viewStateOf(self.api)
+	if state == nil || !state.MembersMore || len(state.Members) == 0 {
+		return
+	}
+	after := ""
+	for _, member := range state.Members {
+		after = max(after, member.MemberId.String())
+	}
+	for {
+		page, err := self.people(ctx, after)
+		if err != nil {
+			return
+		}
+		for _, person := range page.people {
+			if person.email != "" {
+				access.emails[person.memberId] = person.email
+			}
+		}
+		last := page.lastId()
+		if !page.more || last <= after {
+			return
+		}
+		after = last
+	}
 }
 
 // See sidecarTeamAccessSource.
@@ -340,4 +406,30 @@ func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sideca
 		}
 	}
 	return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
+}
+
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamCoreSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
+	core, err := self.accessCore()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	read, err := core.planRolesOn(ctx)
+	if err != nil {
+		return nil, sidecarTeamRolesOnError(err)
+	}
+	return sidecarTeamRolesOnPlanOf(read)
+}
+
+// See sidecarTeamRightsWriter.
+func (self *sidecarTeamCoreSource) turnRolesOn(ctx context.Context, digest string) error {
+	core, err := self.accessCore()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	return sidecarTeamRolesOnError(core.turnRolesOn(ctx, digest))
 }

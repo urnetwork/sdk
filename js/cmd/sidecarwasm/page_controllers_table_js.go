@@ -193,8 +193,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"agentApprovals": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"retry":    nil,
-			"setAgent": {{"agent_id", pageControllerArgText}},
+			"retry":          nil,
+			"setAgent":       {{"agent_id", pageControllerArgText}},
+			"stopAskingAway": {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
@@ -212,6 +213,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Retry()
 					case "setAgent":
 						controller.SetAgent(args.text("agent_id"))
+					case "stopAskingAway":
+						controller.StopAskingAway(args.text("key"), args.integer("version"))
 					}
 					return nil, nil
 				},
@@ -1008,6 +1011,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"search":     {{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}},
 			"show":       {{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}},
 			"showLine":   {{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}},
+			"type":       {{"words", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenFileEditorViewController(nil)
@@ -1045,6 +1049,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Show(args.text("words"), args.text("agent"), args.bool("exact"))
 					case "showLine":
 						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
+					case "type":
+						controller.Type(args.text("words"))
 					}
 					return nil, nil
 				},

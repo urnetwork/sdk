@@ -75,6 +75,10 @@ const (
 	SidecarPresenceActUnpairDevice = "unpair_device"
 	SidecarPresenceActAddKey       = "add_key"
 	SidecarPresenceActRemoveKey    = "remove_key"
+	// subjectId is the role the person gets, a SidecarTeamRole* value
+	SidecarPresenceActChangeRole = "change_role"
+	// another admin's change: subjectId is what it does, a SidecarTeamChange* value
+	SidecarPresenceActSignChange = "sign_change"
 )
 
 // An act as the person is asked for it: a SidecarPresenceAct* value and what it is about, "" for none.

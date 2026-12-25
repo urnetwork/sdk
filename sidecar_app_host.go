@@ -26,6 +26,10 @@
 //	window    in the background the OS may grant a moment for a fill, a search or a wake, to a device this sign-in has
 //	          set up. A paused Sidecar runs the first and the last under a grant of its own; a search, which may take
 //	          minutes, has a small Sidecar without the listeners.
+//	sending   the proof of a mail outside the network is made on this phone (owner decision 1214), and a send that is cut
+//	          starts over the next time. An app that leaves the front while SendingMail stands asks its OS for time, gives
+//	          it with SetWindow(SidecarAppWindowSend) and lets go of it once SendingMail is false. Only the app's own
+//	          Sidecar runs under it, and none opens for it.
 //
 // It isn't a view controller: it has no screen, and it lives as long as the process does.
 
@@ -113,6 +117,7 @@ const (
 	SidecarAppWindowFill   = "fill"
 	SidecarAppWindowSearch = "search"
 	SidecarAppWindowWake   = "wake"
+	SidecarAppWindowSend   = "send"
 )
 
 // What the open Sidecar is for: the app, or a window in the background.
@@ -205,6 +210,9 @@ type SidecarAppHostSnapshot struct {
 	FillSessionId   int64 `json:"fill_session_id"`
 	SearchSessionId int64 `json:"search_session_id"`
 	WakeSessionId   int64 `json:"wake_session_id"`
+	// the app's Sidecar is sending a mail outside the network now: leaving the front, ask the OS for time, and give it
+	// with SidecarAppWindowSend. In front or not, it is false once nothing is being sent
+	SendingMail bool `json:"sending_mail"`
 	// what the app's Sidecar was opened for: its network, its device client and its instance, which is one person's in
 	// one network: what an app keeps beside the state goes by it
 	NetworkId string `json:"network_id"`
@@ -282,6 +290,8 @@ type sidecarAppCore struct {
 	restore string
 	// it was set up and never let in, as far as it can tell, and read nothing of its network's log yet
 	logUnread bool
+	// it is sending a mail outside the network now (MailClient.OutsideSending)
+	sendingMail bool
 	// it ended by itself: a start over was taken back, and the old device opens in another one
 	closed bool
 }
@@ -926,7 +936,7 @@ func (self *SidecarAppHost) SetUserUnlocked(unlocked bool) {
 func (self *SidecarAppHost) SetWindow(kindId string, budgetMillis int64) {
 	self.update(func() {
 		switch kindId {
-		case SidecarAppWindowFill, SidecarAppWindowSearch, SidecarAppWindowWake:
+		case SidecarAppWindowFill, SidecarAppWindowSearch, SidecarAppWindowWake, SidecarAppWindowSend:
 		default:
 			return
 		}
@@ -1449,7 +1459,7 @@ func (self *SidecarAppHost) followWithLock() {
 			self.step(func() { self.read(session, nil) })
 		}
 	}
-	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowWake} {
+	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowWake, SidecarAppWindowSend} {
 		until, open := self.windows[kindId]
 		held := session.grants[kindId]
 		switch {
@@ -1707,7 +1717,7 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 			snapshot.CoreStateId = session.core.stateId
 			snapshot.CoreReasonId = session.core.reasonId
 			if session.shown {
-				snapshot.SidecarId = session.core.sidecarId
+				snapshot.SidecarId, snapshot.SendingMail = session.core.sidecarId, session.core.sendingMail
 			}
 		}
 	}

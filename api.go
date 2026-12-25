@@ -88,9 +88,9 @@ type Api struct {
 	// credential, with that rejection's trusted cause, until a new login
 	signInRejected       bool
 	signInRejectionCause string
-	// the session this API asked the server to revoke while carrying one of
-	// its credentials: that session's revocation is not another device's
-	selfRevokedSessionId *connect.Id
+	// the sessions of its own credentials that this API asked the server to
+	// revoke: their revocation is not another device's
+	selfRevokedSessionIds []connect.Id
 	// the network whose deletion this API asked for and saw confirmed
 	selfDeletedNetworkId *connect.Id
 
