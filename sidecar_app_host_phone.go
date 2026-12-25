@@ -296,6 +296,8 @@ type sidecarAppLocal struct {
 	sub   Sub
 	// where a restore from an export stands, nil before listen
 	restore *sidecarAppRestoreWatch
+	// ends followSending
+	stopSending func()
 	// what it was given last; the host gives one thing at a time
 	served sidecarAppServices
 }
@@ -311,6 +313,9 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
 	core.restore = self.restore.waitId()
 	core.logUnread = self.owner.logUnread()
+	if mail := self.owner.attachedMail(); mail != nil {
+		core.sendingMail, _ = mail.OutsideSending()
+	}
 	if core.waitingBy == SidecarWaitingRemoved && core.stateId != SidecarAppHostRevoked {
 		// the log says so before the core has verified it, which takes keys that never come
 		core.stateId, core.reasonId = SidecarAppHostRevoked, ""
@@ -468,6 +473,36 @@ func (self *sidecarAppLocal) listen(changed func()) {
 	self.restore = newSidecarAppRestoreWatch(self.owner, changed)
 	self.sub = self.owner.AddEventListener(&sidecarAppEvents{changed: changed})
 	self.restore.start()
+	ctx, cancel := context.WithCancel(self.owner.ctx)
+	self.stopSending = cancel
+	go connect.HandleError(func() { self.followSending(ctx, changed) })
+}
+
+// Calls changed as a send outside the network begins and as the last one ends, until ctx ends. The mail that is
+// attached is asked anew at each change of the components.
+func (self *sidecarAppLocal) followSending(ctx context.Context, changed func()) {
+	wake := newSidecarAreasWake()
+	if notify := self.owner.componentsNotify; notify != nil {
+		defer notify.add(wake)()
+	}
+	told := false
+	for {
+		sending := false
+		var next <-chan struct{}
+		if mail := self.owner.attachedMail(); mail != nil {
+			sending, next = mail.OutsideSending()
+		}
+		if sending != told {
+			told = sending
+			changed()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		case <-next:
+		}
+	}
 }
 
 func (self *sidecarAppLocal) close(closed func()) {
@@ -475,6 +510,9 @@ func (self *sidecarAppLocal) close(closed func()) {
 		self.sub.Close()
 	}
 	self.restore.close()
+	if self.stopSending != nil {
+		self.stopSending()
+	}
 	self.owner.CloseWithCallback(sidecarAppAnswer(func(*SidecarResult, error) { closed() }))
 }
 
