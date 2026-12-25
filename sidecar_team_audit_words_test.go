@@ -33,12 +33,10 @@ var testTeamAuditServerActions = strings.Fields(`
 	restore.repo_not_reseeded restore.repo_under_reseed abuse.action abuse.lift
 	config.tick config.sidecar_revoke config.member_revoke config.admin_set config.member_admit
 	config.role_rights config.sponsor_set config.delegation config.authority_proposal config.authority_cosign
+	mail.disable mail.enable
 	mail.records.requested mail.records.fault mail.records.clear mail.records.repair
 	mail.records.connect.policy mail.records.manage.none mail.records.leave.reject mail.records.stop
 `)
-
-// Words of the server that have no sentence in the apps yet and are shown as they are.
-var testTeamAuditActionsWithoutSentence = strings.Fields(`mail.disable mail.enable`)
 
 func TestTeamAuditWords(t *testing.T) {
 	for _, action := range slices.Concat(testTeamAuditServerActions, testTeamAuditComingActions) {
@@ -154,8 +152,8 @@ func TestTeamAuditWordsOfTheServer(t *testing.T) {
 		}
 	}
 	for _, action := range found {
-		if word, _ := sidecarTeamAuditWord(action, "ok"); (word == "") != slices.Contains(testTeamAuditActionsWithoutSentence, action) {
-			t.Errorf("the server writes %s, whose sentence is %q", action, word)
+		if word, _ := sidecarTeamAuditWord(action, "ok"); word == "" {
+			t.Errorf("the server writes %s, which has no sentence", action)
 		}
 	}
 	for _, action := range testTeamAuditServerActions {
