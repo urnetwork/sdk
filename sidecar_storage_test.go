@@ -53,13 +53,24 @@ func newTestStorageBackend() *testStorageBackend {
 	}
 }
 
-// Records call and answers its error, if the test set one.
+// Records call and answers its error, if the test set one, or panics with it where it is a testStoragePanic.
 func (self *testStorageBackend) record(call string) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.calls = append(self.calls, call)
 	name, _, _ := strings.Cut(call, " ")
-	return self.errs[name]
+	err := self.errs[name]
+	if _, panics := err.(testStoragePanic); panics {
+		panic(err)
+	}
+	return err
+}
+
+// An error that a testStorageBackend's call panics with.
+type testStoragePanic struct{}
+
+func (self testStoragePanic) Error() string {
+	return "a synthetic panic"
 }
 
 func (self *testStorageBackend) setErr(name string, err error) {
@@ -616,6 +627,72 @@ func TestSidecarStorageAnswersAFileActThatPanics(t *testing.T) {
 	}
 	if state := testStorageStateOf(t, storage); state.Export == nil || state.Export.State != sidecarStorageExportFailed {
 		t.Errorf("the export's state: %s", storage.State())
+	}
+}
+
+// Whether act answers its callback with the panic its call ended in, and nothing else.
+func requireTestStorageFault[T any](t *testing.T, name string, act func(callback *testEvsCallback[*T])) {
+	t.Helper()
+	callback := newTestEvsCallback[*T]()
+	act(callback)
+	if result, err := callback.await(t); result != nil || !errors.Is(err, testStoragePanic{}) {
+		t.Errorf("%s: %+v, %v", name, result, err)
+	}
+}
+
+// Every call of a storage that panics is answered as the fault it is, so no screen waits for an answer that never comes.
+func TestSidecarStorageAnswersEveryCallThatPanics(t *testing.T) {
+	backend := newTestStorageBackend()
+	for _, name := range []string{
+		"status", "cap", "format2", "cache", "keep", "kept", "backup", "designate", "give",
+		"migrations", "migrate", "pause", "resume", "pairings", "open", "start", "confirm", "unpair",
+	} {
+		backend.setErr(name, testStoragePanic{})
+	}
+	storage := newSidecarStorageIdle(context.Background(), backend, nil, testStorageSettings())
+	t.Cleanup(storage.close)
+	migrations, pairings, id := storage.Migrations(), storage.Pairings(), NewId()
+	for name, act := range map[string]func(callback SidecarResultCallback){
+		"cap":               func(callback SidecarResultCallback) { storage.SetCap(1<<20, callback) },
+		"format 2":          func(callback SidecarResultCallback) { storage.SetFormat2(true, false, false, callback) },
+		"cache cap":         func(callback SidecarResultCallback) { storage.SetCacheCap(1<<20, callback) },
+		"keep offline":      func(callback SidecarResultCallback) { storage.SetKeepOffline(id, true, callback) },
+		"kept offline":      func(callback SidecarResultCallback) { storage.KeepsOffline(id, callback) },
+		"backup":            func(callback SidecarResultCallback) { storage.SetBackup(true, callback) },
+		"store indexer":     func(callback SidecarResultCallback) { storage.SetStoreIndexer(id, nil, callback) },
+		"give an import up": storage.GiveUpImport,
+		"migration":         func(callback SidecarResultCallback) { migrations.Start(id, nil, callback) },
+		"migration's pause": func(callback SidecarResultCallback) { migrations.Pause(id, callback) },
+		"migration resumed": func(callback SidecarResultCallback) { migrations.Resume(id, callback) },
+		"pairing opened":    pairings.Open,
+		"pairing confirmed": func(callback SidecarResultCallback) { pairings.Confirm(id, true, callback) },
+		"unpair":            func(callback SidecarResultCallback) { pairings.Unpair(id, callback) },
+	} {
+		requireTestStorageFault(t, name, func(callback *testEvsCallback[*SidecarResult]) { act(callback) })
+	}
+	requireTestStorageFault(t, "status", func(callback *testEvsCallback[*SidecarStorageStatus]) { storage.Status(callback) })
+	requireTestStorageFault(t, "migrations", func(callback *testEvsCallback[*SidecarMigrationList]) { migrations.List(callback) })
+	requireTestStorageFault(t, "candidates", func(callback *testEvsCallback[*SidecarDeviceList]) { pairings.Candidates(callback) })
+	requireTestStorageFault(t, "pairings", func(callback *testEvsCallback[*SidecarPairingList]) { pairings.List(callback) })
+	requireTestStorageFault(t, "pairing begun", func(callback *testEvsCallback[*SidecarPairing]) { pairings.Start(id, callback) })
+}
+
+// A part whose read panics is unavailable, as one whose read fails, and the next read finds it again.
+func TestSidecarStorageReadsOnPastAPartThatPanics(t *testing.T) {
+	for _, part := range []string{sidecarStoragePartStatus, sidecarStoragePartMigrations, sidecarStoragePartPairings} {
+		backend := newTestStorageBackend()
+		backend.setErr(part, testStoragePanic{})
+		storage := newTestStorage(t, backend, nil)
+		listener := newTestStorageListener()
+		storage.AddListener(listener)
+		storage.Refresh()
+		state := listener.awaitState(t, storage, func(state *testStorageState) bool { return state.unavailable(part) != nil })
+		if row := state.unavailable(part); len(state.Unavailable) != 1 || row.Message != (testStoragePanic{}).Error() {
+			t.Fatalf("%s: %s", part, storage.State())
+		}
+		backend.setErr(part, nil)
+		storage.Refresh()
+		listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && len(state.Unavailable) == 0 })
 	}
 }
 
