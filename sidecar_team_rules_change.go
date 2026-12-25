@@ -116,8 +116,8 @@ const (
 )
 
 // Why a change can't be saved here (SidecarTeamRulesChange.ErrorId), beside
-// SidecarTeamErrorRole and SidecarTeamErrorFailed: this device writes nothing of
-// the network's config.
+// SidecarTeamErrorRole, SidecarTeamErrorPresence and SidecarTeamErrorFailed: this
+// device writes nothing of the network's config.
 const SidecarTeamRulesErrorDevice = "not_config_writer"
 
 // The switch for people's own Bot sessions.
@@ -237,6 +237,8 @@ type SidecarTeamRulesChange struct {
 	Removed *StringList             `json:"removed"`
 	LeftOut *SidecarTeamLeftOutList `json:"left_out"`
 	ErrorId string                  `json:"error_id"`
+	// of SidecarTeamErrorPresence: a SidecarPresenceKey* value, "" where it is not known
+	PresenceId string `json:"presence_id"`
 
 	// of the person's own edits
 	Items *SidecarTeamRulesChangeItemList `json:"items"`
@@ -351,6 +353,8 @@ type sidecarTeamRulesChangeState struct {
 	step     string
 	plan     *sidecarTeamRulesPlan
 	errorId  string
+	// why the person's unlock did not work
+	presenceId string
 	// the draft it was worked out from, and the edits as they were sent
 	draft      *sidecarTeamRulesDraft
 	edits      []*sidecarTeamRulesEdit
@@ -405,7 +409,7 @@ func (self *sidecarTeamAccessBook) subjects(memberIds []string, deviceIds []stri
 // A change as it is drawn. book is nil where the policy isn't read.
 func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *SidecarTeamRulesChange {
 	shown := &SidecarTeamRulesChange{
-		Id: self.id, ChangeId: self.changeId, StateId: self.step, ErrorId: self.errorId, Understood: self.understood, NeedsUnderstood: self.hard(), CanConfirm: self.canConfirm(),
+		Id: self.id, ChangeId: self.changeId, StateId: self.step, ErrorId: self.errorId, PresenceId: self.presenceId, Understood: self.understood, NeedsUnderstood: self.hard(), CanConfirm: self.canConfirm(),
 		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{}, Items: &SidecarTeamRulesChangeItemList{},
 		Gains: &SidecarTeamRulesEffectList{}, Loses: &SidecarTeamRulesEffectList{}, Warnings: &SidecarTeamRulesWarningList{}, People: &SidecarTeamRulesPersonList{},
 		Problems: &SidecarTeamRuleProblemList{}, Failed: &SidecarTeamRulesFailedCheckList{}, Departed: NewStringList(),
@@ -611,7 +615,13 @@ func (self *sidecarTeamRulesChanger[S]) review() {
 	if slices.ContainsFunc(draft.edits, func(edit *sidecarTeamRulesEdit) bool { return edit.group == "" }) {
 		changeId = SidecarTeamRulesEdits
 	}
-	self.openEdits(changeId, draft, draft.sent(book.sidecarTeamAccess.rules), book.membersOf(draft))
+	edits := book.sentRoles(draft.sent(book.sidecarTeamAccess.rules))
+	if len(edits) == 0 {
+		// somebody else did all of it already
+		self.forget(draft)
+		return
+	}
+	self.openEdits(changeId, draft, edits, book.membersOf(draft))
 }
 
 func (self *sidecarTeamRulesChanger[S]) openEdits(changeId string, draft *sidecarTeamRulesDraft, edits []*sidecarTeamRulesEdit, members map[string]string) {
@@ -675,6 +685,7 @@ func (self *sidecarTeamRulesChanger[S]) confirm(id int64) {
 		ended.step = SidecarTeamRulesStepDone
 		if err != nil {
 			ended.step, ended.errorId = sidecarTeamRulesStep(err)
+			ended.presenceId = sidecarTeamErrorOf(err).presence()
 		}
 		self.set(&ended)
 		// the page shows what is in force now, whatever became of the save
@@ -799,7 +810,8 @@ func sidecarTeamRulesStep(err error) (step string, errorId string) {
 		switch refusal.code {
 		case SidecarTeamErrorChanged:
 			return SidecarTeamRulesStepChanged, ""
-		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy:
+		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy,
+			SidecarTeamErrorPresence:
 			return SidecarTeamRulesStepFailed, refusal.code
 		}
 	}

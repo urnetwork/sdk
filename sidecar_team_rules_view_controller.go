@@ -165,6 +165,9 @@ type SidecarTeamAccessRoleChange struct {
 	AfterRoleId  string `json:"after_role_id"`
 	// their devices, which tell who they are beside an address
 	Devices *SidecarTeamAccessSubjectList `json:"devices"`
+	// SidecarTeamAddressUnconfirmed where the server's list and the Team's rules don't
+	// name the same person by the address, else "". Such a change can't be signed
+	AddressId string `json:"address_id"`
 }
 
 type SidecarTeamAccessRoleChangeList struct {
@@ -188,6 +191,12 @@ type SidecarTeamAccessChange struct {
 	Roles        *SidecarTeamAccessRoleChangeList `json:"roles"`
 	NeededBefore int64                            `json:"needed_before"`
 	NeededAfter  int64                            `json:"needed_after"`
+	// of an own role's rights: its name, "" where the rules have no such role, what it
+	// may do before and after, and what each person gains and loses
+	RoleName     string                       `json:"role_name"`
+	RightsBefore *StringList                  `json:"rights_before"`
+	RightsAfter  *StringList                  `json:"rights_after"`
+	People       *SidecarTeamRightsPersonList `json:"people"`
 
 	// who signed, how many signatures count, and how many it takes
 	Signers     *SidecarTeamAccessSubjectList `json:"signers"`
@@ -306,6 +315,10 @@ type sidecarTeamRulesLaid struct {
 	byKey         map[string]*sidecarTeamRuleEntry
 	conflictCount int
 	editCount     int64
+	// the Team's own roles
+	roles []*sidecarTeamOwnRoleEntry
+	// a role of the draft has a name that can't be saved
+	unnamed bool
 }
 
 // The rules of book with draft in them; as they are where neither moved.
@@ -316,6 +329,11 @@ func (self *sidecarTeamRulesLaid) of(book *sidecarTeamAccessBook, draft *sidecar
 	laid := sidecarTeamRulesLaid{book: book, draft: draft, byKey: map[string]*sidecarTeamRuleEntry{}}
 	if book != nil {
 		laid.entries, laid.conflictCount = draft.lay(book.sidecarTeamAccess.rules)
+		roles, conflictCount := draft.layRoles(book.ownRoles)
+		laid.roles, laid.conflictCount = roles, laid.conflictCount+conflictCount
+		laid.unnamed = slices.ContainsFunc(roles, func(entry *sidecarTeamOwnRoleEntry) bool {
+			return (entry.mark == SidecarTeamRulesMarkAdded || entry.mark == SidecarTeamRulesMarkChanged) && laid.roleNameError(entry) != ""
+		})
 	}
 	for _, entry := range laid.entries {
 		laid.byKey[entry.key()] = entry
@@ -381,6 +399,8 @@ func sidecarTeamRulesDraftState(facts *sidecarTeamFacts, book *sidecarTeamAccess
 		shown.ReviewReasonId = SidecarTeamNotOffline
 	case 0 < shown.ConflictCount:
 		shown.ReviewReasonId = SidecarTeamRulesMarkConflict
+	case laid.unnamed:
+		shown.ReviewReasonId = SidecarTeamRulesRoleName
 	}
 	return shown
 }
@@ -417,7 +437,6 @@ func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAc
 		member: member,
 		left: func(state *sidecarTeamRulesState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
-			state.sign = nil
 		},
 		start: func() {
 			self.reading.start()
@@ -603,7 +622,13 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 	for _, role := range proposal.roles {
 		change.Roles.Add(&SidecarTeamAccessRoleChange{
 			Person: self.signedFor(role.memberId, ""), BeforeRoleId: role.before, AfterRoleId: role.after, Devices: self.devicesOf(role.memberId),
+			AddressId: self.addressId(role.memberId, self.emails[role.memberId]),
 		})
+	}
+	change.RightsBefore, change.RightsAfter = sidecarTeamAccessTexts(proposal.rightsBefore), sidecarTeamAccessTexts(proposal.rightsAfter)
+	change.People = self.rightsPeople(proposal.rightsMoved)
+	if role := self.roles[sidecarTeamOwnRoleKey(proposal.ownRoleId)]; role != nil {
+		change.RoleName = sidecarViewLine(role.name)
 	}
 	if proposal.neededBefore != proposal.neededAfter {
 		change.NeededBefore, change.NeededAfter = proposal.neededBefore, proposal.neededAfter
@@ -934,9 +959,9 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 		Rows:         rows,
 		Waiting:      state.waiting,
 		OwnSessions:  state.ownSessions(),
-		Sign:         state.sign.snapshot(),
 		Draft:        sidecarTeamRulesDraftState(state.facts, state.book, &state.laid),
 		KeptKeys:     NewStringList(),
+		Sign:         state.sign.snapshot(),
 	}
 	if state.change != nil {
 		snapshot.Change = state.change.shown

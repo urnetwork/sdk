@@ -180,7 +180,7 @@ type testTeamRolesView struct {
 func openTestTeamRolesView(t *testing.T, ownerCtx context.Context, source *testTeamAccessSource) *testTeamRolesView {
 	t.Helper()
 	self := &testTeamRolesView{member: &testTeamMember{}, roles: &sidecarTestHolder[SidecarTeamAccessRoleRow]{}, holders: &sidecarTestHolder[SidecarTeamAccessHolderRow]{}}
-	self.SidecarTeamRolesViewController = newSidecarTeamRolesViewController(ownerCtx, source, self.member)
+	self.SidecarTeamRolesViewController = newSidecarTeamRolesViewController(ownerCtx, source, source, self.member, &source.drafts)
 	self.app = &sidecarTestApp[SidecarTeamRolesSnapshot]{
 		t:         t,
 		since:     self.GetSnapshotSince,

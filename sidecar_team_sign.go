@@ -60,7 +60,8 @@ type sidecarTeamSignState struct {
 // whether their role signs such changes.
 func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 	switch {
-	case !self.shown:
+	case !self.shown, self.change == SidecarTeamChangeRoleRights && len(self.rightsMoved) == 0 && len(self.rightsBefore) == len(self.rightsAfter):
+		// rights that no row says are signed by nobody
 		return SidecarTeamChangeNotShown
 	case self.signed:
 		return SidecarTeamChangeSigned
@@ -74,7 +75,7 @@ func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 	switch self.change {
 	case SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke:
 		return SidecarTeamChangeOnApprovals
-	case SidecarTeamChangeRoles, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove:
+	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove:
 		if self.digest != "" {
 			return ""
 		}
@@ -90,6 +91,9 @@ func (self *sidecarTeamAccessProposal) memberIds() []string {
 	}
 	for _, role := range self.roles {
 		memberIds = append(memberIds, role.memberId)
+	}
+	for _, moved := range self.rightsMoved {
+		memberIds = append(memberIds, moved.memberId)
 	}
 	return memberIds
 }
