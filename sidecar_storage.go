@@ -671,16 +671,16 @@ func (self *SidecarStorage) runWithin(timeout time.Duration, fault func(err erro
 			trace(func() {
 				fault(err)
 			})
-			// the act may have gone before it panicked, so the state is read again, as after any other answer
-			self.Refresh()
 		}
 	}()
 }
 
-// run1's fault for an act: err as callback's answer.
+// run1's fault for an act: err as callback's answer. The act may have gone before it panicked, so the state is read
+// again, as after any other answer. A read's fault reads nothing again: a screen that asks at each change would go round.
 func (self *SidecarStorage) faultOf(callback SidecarResultCallback) func(err error) {
 	return func(err error) {
 		self.answer(callback, "", err)
+		self.Refresh()
 	}
 }
 

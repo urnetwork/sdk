@@ -133,7 +133,11 @@ func (self *SidecarPairings) Start(peerId *Id, callback SidecarPairingCallback) 
 		self.answerPairing(callback, nil, &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a peer is named"})
 		return
 	}
-	storage.run1(func(err error) { self.answerPairing(callback, nil, err) }, func(ctx context.Context) error {
+	fault := func(err error) {
+		self.answerPairing(callback, nil, err)
+		storage.Refresh()
+	}
+	storage.run1(fault, func(ctx context.Context) error {
 		pairing, err := storage.backend.startPairing(ctx, peerId)
 		self.answerPairing(callback, pairing, err)
 		storage.Refresh()
