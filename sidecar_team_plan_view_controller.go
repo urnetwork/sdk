@@ -450,10 +450,13 @@ func newSidecarTeamPlanViewController(
 		start: func() {
 			self.reader.ask(false)
 			self.readStore(false)
+			// a store's sheet over the app stops the screen, and its proof can come
+			// before the next start
+			for proofId, proof := range self.proofs {
+				self.report(proofId, proof)
+			}
 		},
 		stop: func() {
-			// the app hands every proof over again at the next start
-			clear(self.proofs)
 			self.storeReadId, self.storeRead = 0, nil
 			self.change(func(state *sidecarTeamPlanState) {
 				if state.change.step == SidecarTeamStepChecking {
