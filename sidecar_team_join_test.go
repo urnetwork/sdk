@@ -354,7 +354,7 @@ func TestSidecarTeamRemoteAdmissionMatchesUr(t *testing.T) {
 	}
 	for declaration, fields := range map[string][]string{
 		"urLoginAdmissionParams": {`json:"network_id,omitempty"`},
-		"urLoginAdmissionReply":  {`json:"admitted,omitempty"`, `json:"waiting,omitempty"`, `json:"safety_number,omitempty"`,
+		"urLoginAdmissionReply": {`json:"admitted,omitempty"`, `json:"waiting,omitempty"`, `json:"safety_number,omitempty"`,
 			`json:"approve_safety_number,omitempty"`},
 	} {
 		for _, field := range fields {
