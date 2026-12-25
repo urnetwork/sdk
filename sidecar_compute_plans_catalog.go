@@ -151,6 +151,8 @@ type sidecarComputeCatalog struct {
 	credits     *sidecarComputeCreditPrices
 	sellers     []sidecarComputeSeller
 	shapeMonths []sidecarComputeShapeMonth
+	// the privacy tiers of the sellers, as the core says them
+	tierIds sidecarModelTierIds
 	// 0 when the catalog has no price
 	storageGbMonthNanoUsd int64
 	searchNanoUsd         int64

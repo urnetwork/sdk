@@ -121,7 +121,10 @@ func (self *sidecarProviderKeysCoreSource) keys(ctx context.Context) (*sidecarPr
 	if err != nil {
 		return nil, sidecarProviderKeysReadError(err)
 	}
-	keys := &sidecarProviderKeys{keys: []*sidecar.ProviderKeyView{}, deviceNames: map[string]string{}}
+	keys := &sidecarProviderKeys{
+		keys: []*sidecar.ProviderKeyView{}, deviceNames: map[string]string{},
+		tierId: self.modelTierIds(ctx)[sidecarModelTierKeys].tierId,
+	}
 	names := self.deviceNames()
 	for _, view := range *views {
 		if view == nil || view.Slug == "" {

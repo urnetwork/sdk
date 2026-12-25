@@ -34,6 +34,9 @@ type SidecarModelPickRow struct {
 	Mentor string `json:"mentor"`
 	Role   string `json:"role"`
 	Local  bool   `json:"local"`
+	// a SidecarModelTier* value, a pair's the lower of its two, "" where nothing
+	// says one
+	TierId string `json:"tier_id"`
 	// it can't run now, so the type needs another
 	Unavailable bool `json:"unavailable"`
 }
@@ -49,10 +52,12 @@ func NewSidecarModelPickRowList() *SidecarModelPickRowList {
 // What runs without a pick.
 type SidecarModelDefault struct {
 	// a SidecarModelUses* value other than pick
-	Uses   string `json:"uses"`
-	Key    string `json:"key"`
-	Name   string `json:"name"`
-	Local  bool   `json:"local"`
+	Uses  string `json:"uses"`
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Local bool   `json:"local"`
+	// as SidecarModelPickRow's
+	TierId string `json:"tier_id"`
 	Effort string `json:"effort"`
 	// the efforts to choose from, none where it has one
 	Efforts     *StringList `json:"efforts"`
@@ -144,8 +149,10 @@ type SidecarModelAllowRow struct {
 	Provider     string      `json:"provider"`
 	ProviderName string      `json:"provider_name"`
 	Label        string      `json:"label"`
-	Local        bool        `json:"local"`
-	Allowed      bool        `json:"allowed"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId  string `json:"tier_id"`
+	Local   bool   `json:"local"`
+	Allowed bool   `json:"allowed"`
 	// how many names of the limit it takes: one for each effort
 	NameCount int `json:"name_count"`
 }
@@ -187,8 +194,10 @@ type SidecarModelResetRow struct {
 	Name    string `json:"name"`
 	Price   string `json:"price"`
 	Privacy string `json:"privacy"`
-	Local   bool   `json:"local"`
-	Free    bool   `json:"free"`
+	// as SidecarModelPickRow's
+	TierId string `json:"tier_id"`
+	Local  bool   `json:"local"`
+	Free   bool   `json:"free"`
 	// the line of each company that sees the work
 	Disclosures *StringList `json:"disclosures"`
 }
@@ -244,6 +253,10 @@ type SidecarModelSettingsSnapshot struct {
 	// one for each type of task, in the order shown
 	Picks        *SidecarModelPickRowList `json:"picks"`
 	DefaultModel *SidecarModelDefault     `json:"default_model"`
+
+	// how many privacy tiers are off, by the person or the network, beside the row
+	// that opens their page
+	TiersOffCount int `json:"tiers_off_count"`
 
 	TeeOnly bool `json:"tee_only"`
 	// the team keeps its work to models in a TEE or on a device
@@ -318,6 +331,7 @@ func (self *sidecarModelSettingsState) snapshot(version int64, held *sidecarMode
 	}
 	snapshot.CanChange = !rules.Unreadable
 	snapshot.Unreadable, snapshot.UnreadableReason = rules.Unreadable, sidecarShownText(rules.Reason)
+	snapshot.TiersOffCount = len(sidecarModelTiersOffOf(rules))
 	snapshot.TeeOnly, snapshot.TeamTeeOnly = rules.TeeOnly, rules.McpReadRule == sidecar.ComputeModelRuleFloor
 	if sidecarModelCacheOpen(rules) {
 		snapshot.CanSetCache, snapshot.CacheLonger, snapshot.CacheLine = true, rules.CacheLonger, sidecarShownText(rules.CacheLongerLine)
@@ -373,6 +387,14 @@ func (self *sidecarModelSettingsState) local(name string) bool {
 	return entry != nil && entry.Kind == sidecar.InferCatalogKindLocal
 }
 
+// The privacy tier of a model by its name, "" where the catalog says none.
+func (self *sidecarModelSettingsState) tierId(name string) string {
+	if entry := self.entry(name); entry != nil {
+		return sidecarModelTierIdOf(entry.Tier)
+	}
+	return ""
+}
+
 // The model that runs where a type has no pick.
 func (self *sidecarModelSettingsState) fallback(rules *sidecar.InferModelsSettings) (uses string, name string) {
 	switch {
@@ -389,7 +411,7 @@ func (self *sidecarModelSettingsState) pickRow(rules *sidecar.InferModelsSetting
 	if row.Key == "" {
 		uses, name := self.fallback(rules)
 		row.Uses, row.Key, row.Worker = uses, name, self.shownName(name)
-		row.Local, row.Unavailable = self.local(name), self.gone(name)
+		row.Local, row.Unavailable, row.TierId = self.local(name), self.gone(name), self.tierId(name)
 		return row
 	}
 	// a managed plan's task is a model on a machine, and is not in a pair
@@ -402,6 +424,10 @@ func (self *sidecarModelSettingsState) pickRow(rules *sidecar.InferModelsSetting
 	row.Worker, row.Mentor, row.Role = self.shownNameAndEffort(pair.Worker), self.shownNameAndEffort(pair.Mentor), pair.Role
 	row.Local = self.local(pair.Worker) && pair.Mentor == ""
 	row.Unavailable = self.gone(pair.Worker) || self.gone(pair.Mentor)
+	row.TierId = self.tierId(pair.Worker)
+	if pair.Mentor != "" {
+		row.TierId = sidecarModelTierLower(row.TierId, self.tierId(pair.Mentor))
+	}
 	return row
 }
 
@@ -415,7 +441,7 @@ func (self *sidecarModelSettingsState) shownNameAndEffort(name string) string {
 
 func (self *sidecarModelSettingsState) defaultRow(rules *sidecar.InferModelsSettings) *SidecarModelDefault {
 	uses, name := self.fallback(rules)
-	row := &SidecarModelDefault{Uses: uses, Key: name, Name: self.shownName(name), Local: self.local(name), Unavailable: self.gone(name), Efforts: NewStringList()}
+	row := &SidecarModelDefault{Uses: uses, Key: name, Name: self.shownName(name), Local: self.local(name), TierId: self.tierId(name), Unavailable: self.gone(name), Efforts: NewStringList()}
 	if entry := self.entry(name); entry != nil {
 		row.Key = entry.Name
 		row.Effort = sidecarModelEffortOf(entry, name)

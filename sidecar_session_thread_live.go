@@ -208,14 +208,15 @@ type sidecarThreadLive struct {
 	waitingVersion int64
 
 	// facts of the run the notes take up
-	running          bool
-	compacting       bool
-	compactingKey    string
-	closed           bool
-	runNanoUsd       int64
-	steering         []string
-	followUp         []string
-	labels           map[string]string
+	running       bool
+	compacting    bool
+	compactingKey string
+	closed        bool
+	runNanoUsd    int64
+	steering      []string
+	followUp      []string
+	// who ran each model of the run, as its last call was checked
+	servedBy         map[string]sidecarThreadServed
 	pendingNanoUsd   int64
 	pendingModel     string
 	meter            *sidecarThreadMeter
@@ -240,7 +241,7 @@ func newSidecarThreadLive(settings *sidecarThreadSettings) *sidecarThreadLive {
 func (self *sidecarThreadLive) forgetWithLock() {
 	self.itemPlaces, self.itemIds = map[string]int64{}, nil
 	self.calls, self.callIds = map[string]*sidecarThreadCallState{}, nil
-	self.labels = map[string]string{}
+	self.servedBy = map[string]sidecarThreadServed{}
 	self.runNanoUsd, self.meter, self.work = 0, nil, nil
 	self.pickWarningShown = false
 }
@@ -286,7 +287,7 @@ func (self *sidecarThreadLive) standWithLock(event *sidecarThreadEvent) {
 			self.meter = event.TurnMeter
 		}
 	case sidecarThreadEventAttestation:
-		self.setLabelWithLock(event)
+		self.setServedWithLock(event)
 	case sidecarThreadEventWork:
 		if work, ok := sidecarThreadWorkOf(event); ok {
 			self.work = &sidecarThreadWorkCursor{run: event.Run, revision: event.Revision, work: work}
@@ -544,11 +545,11 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 	case sidecarThreadEventWait:
 		self.waitWithLock(event)
 	case sidecarThreadEventAttestation:
-		self.setLabelWithLock(event)
+		self.setServedWithLock(event)
 		if held := self.noteWithLock(self.statusKey); held != nil && held.Status.Model == sidecarThreadWords(event.Model) {
 			row := held.copied()
 			status := *held.Status
-			status.Label = self.labels[status.Model]
+			status.setServed(self.servedBy[status.Model])
 			row.Status = &status
 			self.setNoteWithLock(row)
 		}
@@ -938,7 +939,7 @@ func (self *sidecarThreadLive) answeredWithLock(event *sidecarThreadEvent, messa
 	}
 	status.Model = cmp.Or(status.Model, self.pendingModel)
 	status.ModelName = sidecarModelShownName(nil, status.Model)
-	status.Label = self.labels[status.Model]
+	status.setServed(self.servedBy[status.Model])
 	status.setMeter(self.meter)
 	self.pendingNanoUsd, self.pendingModel = 0, ""
 	self.statusKey = self.addNoteWithLock(&SidecarThreadRow{Kind: SidecarThreadStatus, Status: status}, group, statusSub).Key
@@ -1359,11 +1360,32 @@ func (self *sidecarThreadLive) compactedWithLock(event *sidecarThreadEvent) {
 	}
 }
 
-func (self *sidecarThreadLive) setLabelWithLock(event *sidecarThreadEvent) {
+// Who ran a model, as the check of a call to it said.
+type sidecarThreadServed struct {
+	label        string
+	tierId       string
+	providerName string
+	holderText   string
+}
+
+func (self *sidecarThreadLive) setServedWithLock(event *sidecarThreadEvent) {
 	// a run uses a handful of models
-	if model := sidecarThreadWords(event.Model); self.labels[model] != "" || len(self.labels) < 64 {
-		self.labels[model] = sidecarThreadWords(event.Label)
+	model := sidecarThreadWords(event.Model)
+	if _, isHeld := self.servedBy[model]; !isHeld && 64 <= len(self.servedBy) {
+		return
 	}
+	served := sidecarThreadServed{
+		label: sidecarThreadWords(event.Label), tierId: sidecarModelTierIdOf(sidecar.ModelTier(event.Tier)),
+		holderText: sidecarThreadWords(event.Holder),
+	}
+	if event.Provider != "" {
+		served.providerName = sidecarThreadWords(sidecarModelProviderNameOf(event.Provider))
+	}
+	self.servedBy[model] = served
+}
+
+func (self *SidecarThreadStatusView) setServed(served sidecarThreadServed) {
+	self.Label, self.TierId, self.ProviderName, self.HolderText = served.label, served.tierId, served.providerName, served.holderText
 }
 
 // What calls cost: it is the last answer's until something came after it, and

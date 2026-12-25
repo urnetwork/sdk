@@ -513,6 +513,11 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarModelCombination{},
 		sdk.SidecarModelTagSource{},
 		sdk.SidecarModelSearchRow{},
+		// the privacy tiers' page (T86)
+		sdk.SidecarModelTiersSnapshot{},
+		sdk.SidecarModelTierRow{},
+		sdk.SidecarModelTierCompanyRow{},
+		sdk.SidecarModelTierCompanyPage{},
 		// the models' settings (T24, T49, T62)
 		sdk.SidecarModelSettingsSnapshot{},
 		sdk.SidecarModelTuningSnapshot{},

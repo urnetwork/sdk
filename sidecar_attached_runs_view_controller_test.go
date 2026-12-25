@@ -18,6 +18,7 @@ import (
 
 // The runs and sessions as a test says them. Safe for concurrent use.
 type testAttachedSource struct {
+	testModelTiersNeed
 	stateLock  sync.Mutex
 	calls      []string
 	held       []*sidecarAttachedRunRead

@@ -30,6 +30,7 @@ func (self *sidecarComputePlansCoreSource) enclaves(ctx context.Context) ([]side
 			enclaves = append(enclaves, sidecarComputeEnclave{
 				enclaveId: summary.EnclaveId.String(), name: summary.Name, state: summary.State, incarnation: int64(summary.Incarnation),
 				role: summary.Role, shape: summary.Shape, provider: summary.Provider, keeper: summary.Keeper != nil,
+				tierId: sidecarModelTierIdOf(summary.Tier), tierOff: summary.TierOff,
 			})
 		}
 	}
@@ -162,6 +163,9 @@ func (self *sidecarComputePlansCoreSource) launch(ctx context.Context, plan *sid
 		// this device checked the terms again before it did anything. A daemon's
 		// answer can be of a start that ran
 		return &sidecarComputeActError{id: SidecarComputeErrorTermsChanged, refused: true}
+	}
+	if sidecarNeedsModelTiers(err) {
+		return errSidecarModelTiersNeeded
 	}
 	// with no approval to ask for, nothing was started
 	return sidecarComputePlansActError(err, !errors.Is(err, sidecar.ErrSidecarGateDenied))

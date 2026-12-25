@@ -297,7 +297,7 @@ func (self *sidecarModelSettingsState) entry(name string) *sidecar.InferModelsEn
 func (self *sidecarModelSettingsState) defaultable(entry *sidecar.InferModelsEntry) bool {
 	rules := self.rules.open()
 	return rules != nil && entry.Unavailable == "" && sidecarModelAllowed(entry, rules.Allow) &&
-		(!rules.TeeOnly || sidecarModelTeeAllowed(entry)) &&
+		!sidecarModelTierIsOff(entry, rules) &&
 		(entry.Kind != sidecar.InferCatalogKindLocal || entry.Local != nil && entry.Local.State == sidecar.InferPullFileWhole)
 }
 
@@ -555,7 +555,7 @@ func (self *SidecarModelSettingsViewController) setAllow(allow *sidecarModelAllo
 		name := sidecarModelShownName(entry, "")
 		row := &SidecarModelAllowRow{
 			Key: entry.Name, Name: name, FullNames: sidecarModelFullNames(name, entry.Name), Provider: entry.Provider, ProviderName: sidecarShownText(sidecarModelProviderNameOf(entry.Provider)),
-			Label: string(entry.Label), Local: entry.Kind == sidecar.InferCatalogKindLocal, Allowed: allow.chosen[entry.Name], NameCount: len(sidecarModelNames(entry)),
+			Label: string(entry.Label), TierId: sidecarModelTierIdOf(entry.Tier), Local: entry.Kind == sidecar.InferCatalogKindLocal, Allowed: allow.chosen[entry.Name], NameCount: len(sidecarModelNames(entry)),
 		}
 		if before := held[row.Key]; before != nil {
 			row.Version = before.Version
@@ -704,6 +704,7 @@ func sidecarModelResetOf(ctx context.Context, source sidecarModelSettingsSource)
 			reset.picks[task] = entry.Id
 			row.Key, row.Name = entry.Id, sidecarModelRowName(entry)
 			row.Price, row.Privacy, row.Local, row.Free = sidecarShownText(entry.Price), sidecarShownText(entry.Privacy), entry.Local, entry.Free
+			row.TierId = sidecarModelTierIdOf(entry.Tier)
 			for _, member := range []*sidecar.InferModelsEntry{entry.Worker, entry.Mentor} {
 				if member != nil && member.DisclosureLine != "" {
 					row.Disclosures.Add(sidecarShownText(member.DisclosureLine))

@@ -749,6 +749,11 @@
       "sendAnyway": "a result is sent from the computer that found it"
     }
   },
+  "modelTiers": {
+    "unversioned": [
+      "refresh", "setTier", "openCompany", "closeCompany", "clearError"
+    ]
+  },
   "modelSettings": {
     "unversioned": [
       "refresh", "clearError", "setDefault", "setTeeOnly", "setCacheLonger", "setResidencyRule", "setResidencyPlace",

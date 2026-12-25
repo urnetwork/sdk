@@ -72,6 +72,8 @@ type SidecarMentorSuggestion struct {
 	Reason string `json:"reason"`
 	Tests  string `json:"tests"`
 	Price  string `json:"price"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 }
 
 // What a choice comes to. Immutable.
@@ -83,6 +85,9 @@ type SidecarMentorTerms struct {
 	// default, which pairs only models of one label
 	Label       string `json:"label"`
 	WorkerLabel string `json:"worker_label"`
+	// their privacy tiers, SidecarModelTier* values, "" where nothing says one
+	TierId       string `json:"tier_id"`
+	WorkerTierId string `json:"worker_tier_id"`
 
 	read *sidecarMentorRead
 }
@@ -377,6 +382,7 @@ func (self *sidecarMentorRead) suggestion() *SidecarMentorSuggestion {
 	suggestion := &SidecarMentorSuggestion{
 		Model: mentor.Worker.Name, Tag: sidecarShownText(strings.TrimSuffix(pair.Tag.Display, " · projected")), Projected: pair.Tag.Projected,
 		Reason: sidecarShownText(worker.SuggestedMentor.Reason), Price: sidecarShownText(mentor.Price),
+		TierId: sidecarModelTierIdOf(mentor.Tier),
 	}
 	if !pair.Tag.Projected && pair.Tag.Measured != "" && !worker.Tag.Projected && worker.Tag.Measured != "" && worker.Tag.Source == pair.Tag.Source {
 		suggestion.Tests = sidecarShownText(worker.SuggestedMentor.Tests)
@@ -396,7 +402,7 @@ func sidecarMentorRowSame(row *sidecar.InferPickerRow, other *sidecar.InferPicke
 	if row == nil || other == nil {
 		return row == other
 	}
-	return row.Price == other.Price && row.Worker.Name == other.Worker.Name && row.Worker.Label == other.Worker.Label &&
+	return row.Price == other.Price && row.Tier == other.Tier && row.Worker.Name == other.Worker.Name && row.Worker.Label == other.Worker.Label &&
 		row.Worker.DisclosureId == other.Worker.DisclosureId && sidecarEncodedSame(row.Worker.Remote, other.Worker.Remote)
 }
 
@@ -427,11 +433,12 @@ func (self *SidecarMentorViewController) termsOf(ctx context.Context, read *side
 		return nil, errSidecarReview
 	}
 	terms := review.shown
-	terms.Model, terms.Price = mentor.Worker.Name, sidecarShownText(mentor.Price)
+	terms.Model, terms.Price, terms.TierId = mentor.Worker.Name, sidecarShownText(mentor.Price), sidecarModelTierIdOf(mentor.Tier)
 	if read.agent == nil {
 		return review, nil
 	}
 	terms.Label, terms.WorkerLabel = string(mentor.Worker.Label), string(read.worker().Worker.Label)
+	terms.WorkerTierId = sidecarModelTierIdOf(read.worker().Tier)
 	if terms.Label != terms.WorkerLabel {
 		// the version is of the text the person will read
 		texts := self.source.disclosures(ctx, []string{mentor.Worker.DisclosureId})

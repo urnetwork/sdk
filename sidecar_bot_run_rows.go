@@ -36,10 +36,11 @@ func sidecarBotRunModelsOf(settings *sidecar.InferModelsSettings, listing *sidec
 		picks:        settings.Picks,
 		defaultModel: settings.Default,
 		teamFloor:    settings.McpReadRule == sidecar.ComputeModelRuleFloor,
-		teeOnly:      settings.TeeOnly || settings.McpReadRule == sidecar.ComputeModelRuleTeeOnly,
+		tierOff:      sidecarModelNotPrivateOff(settings) || sidecarModelTierRule(settings.McpReadRule),
+		teamTierOff:  sidecarModelNetworkNotPrivateOff(settings),
 	}
-	switch settings.McpReadRule {
-	case "", sidecar.ComputeModelRuleFloor, sidecar.ComputeModelRuleTeeOnly:
+	switch {
+	case settings.McpReadRule == "" || settings.McpReadRule == sidecar.ComputeModelRuleFloor || sidecarModelTierRule(settings.McpReadRule):
 		models.unreadable = settings.Unreadable
 	default:
 		// a rule that this version does not know
@@ -61,17 +62,17 @@ func sidecarBotRunModelsOf(settings *sidecar.InferModelsSettings, listing *sidec
 		if listed.Alias != "" {
 			entry.names = append(entry.names, listed.Alias)
 		}
-		switch listed.RefusedBy {
-		case "":
-		case sidecar.ComputeModelRuleFloor:
+		switch {
+		case listed.RefusedBy == "":
+		case listed.RefusedBy == sidecar.ComputeModelRuleFloor:
 			entry.refused = SidecarBotHoldTeam
-		case sidecar.ComputeModelRuleTeeOnly:
-			entry.refused = SidecarBotHoldTeeOnly
+		case sidecarModelTierRule(listed.RefusedBy):
+			entry.refused = SidecarBotHoldTierOff
 		default:
 			entry.refused = SidecarBotHoldRefused
 		}
 		entry.usable = !models.unreadable && listed.Unavailable == "" && listed.RefusedBy == "" &&
-			(entry.attached || sidecarModelAllowed(listed, settings.Allow) && (!models.teeOnly || sidecarModelTeeAllowed(listed)))
+			(entry.attached || sidecarModelAllowed(listed, settings.Allow) && !sidecarModelTierIsOff(listed, settings))
 		models.entries = append(models.entries, entry)
 		// it is recommended by any of its names
 		if listing.Recommended != "" && (listed.Name == listing.Recommended || slices.Contains(entry.names, listing.Recommended)) {

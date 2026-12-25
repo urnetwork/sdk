@@ -87,6 +87,9 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 		Name:   sidecarSessionLine(entry.Name),
 		Agents: NewSidecarHarnessAgentRowList(),
 	}
+	if entry.Kind == SidecarHarnessEnclave {
+		row.TierId, row.TierOff = sidecarModelTierIdOf(entry.Tier), entry.TierOff
+	}
 	target, ok := strings.CutPrefix(entry.Id, entry.Kind+":")
 	if !ok || target == "" || strings.ContainsFunc(target, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
 		return nil, false

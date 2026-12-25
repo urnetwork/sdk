@@ -230,6 +230,8 @@ type sidecarProviderKeys struct {
 	keys []*sidecar.ProviderKeyView
 	// the person's devices, by id
 	deviceNames map[string]string
+	// the privacy tier of all of them
+	tierId string
 }
 
 // What one model of a key was used for.

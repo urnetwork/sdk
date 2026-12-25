@@ -37,6 +37,9 @@ const (
 	SidecarRunRequestInput = "input"
 	// Acknowledge
 	SidecarRunRequestDisclosure = "disclosure"
+	// the page of the privacy tiers (SidecarModelTiersViewController), whose accepting ends it by itself, here or on
+	// another device. It waits also while nobody watches the run. Cancel is Not now
+	SidecarRunRequestModelTiers = "model_tiers"
 	// on the screen that connects a service. It ends here by itself
 	SidecarRunRequestConnect = "connect"
 )
@@ -120,6 +123,8 @@ type SidecarRunRequestOption struct {
 	InputNanoUsdPerMillion       int64  `json:"input_nano_usd_per_million"`
 	CachedInputNanoUsdPerMillion int64  `json:"cached_input_nano_usd_per_million"`
 	OutputNanoUsdPerMillion      int64  `json:"output_nano_usd_per_million"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 }
 
 type SidecarRunRequestOptionList struct {
@@ -500,7 +505,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 
 	shown.Options.addAll(request.options...)
 	switch request.kind {
-	case SidecarRunRequestConnect:
+	case SidecarRunRequestConnect, SidecarRunRequestModelTiers:
 	case SidecarRunRequestDisclosure:
 		shown.Disclosure = entry.disclosure
 		shown.DisclosureRead = entry.disclosureRead.snapshot()

@@ -116,6 +116,10 @@ type SidecarMailIndexerMachine struct {
 	Provider  string `json:"provider"`
 	Label     string `json:"label"`
 	Badge     string `json:"badge"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
+	// its tier is off, by the person or the network: it gets no new work
+	TierOff bool `json:"tier_off"`
 	// the provider's one line, always shown with the machine; "" for none read
 	Disclosure string `json:"disclosure"`
 	// 0 for not known. A month is 720 hours, as the reserve counts it
@@ -263,6 +267,8 @@ type sidecarDeskMachine struct {
 	provider    string
 	label       string
 	badge       string
+	tierId      string
+	tierOff     bool
 	disclosure  string
 	hourNanoUsd int64
 	keeperId    string
@@ -1027,6 +1033,7 @@ func (self *SidecarMailIndexerViewController) machineOf(state *sidecarMailIndexe
 	row := &SidecarMailIndexerMachine{
 		EnclaveId: machine.enclaveId, Name: sidecarMailLine(machine.name), Unreachable: machine.unreachable, StopCause: machine.stopCause,
 		Shape: machine.shape, Provider: machine.provider, Label: sidecarMailLine(machine.label), Badge: machine.badge,
+		TierId: machine.tierId, TierOff: machine.tierOff,
 		Disclosure: machine.disclosure, KeeperId: machine.keeperId, Task: task.snapshot(),
 	}
 	if machine.state != "unavailable" {
