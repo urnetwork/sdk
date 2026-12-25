@@ -34,6 +34,8 @@ import (
 type spaceStrategyFollowers struct {
 	lock       sync.Mutex
 	strategies map[*connect.ClientStrategy]bool
+	// the changes put on the space's own strategy so far (putInForce)
+	changeCount uint64
 }
 
 func (self *spaceStrategyFollowers) add(strategy *connect.ClientStrategy) {
@@ -57,9 +59,24 @@ func (self *spaceStrategyFollowers) list() []*connect.ClientStrategy {
 	return slices.Collect(maps.Keys(self.strategies))
 }
 
+// Counts a change that the space's own strategy has taken.
+func (self *spaceStrategyFollowers) changed() {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	self.changeCount += 1
+}
+
+func (self *spaceStrategyFollowers) changes() uint64 {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return self.changeCount
+}
+
 // Puts the space's settings in force on `strategy` and, until ctx ends, every
 // later change of them. A strategy the caller built from
-// derivedClientStrategySettings has the rest already.
+// derivedClientStrategySettings has the rest already; what a running space
+// changes is put on it here too, since a Sidecar that waits for its state
+// directory or its key store makes its strategy long after those settings.
 func (self *NetworkSpace) followClientStrategy(ctx context.Context, strategy *connect.ClientStrategy) {
 	if self == nil || self.clientStrategy == nil || strategy == nil {
 		return
@@ -69,48 +86,86 @@ func (self *NetworkSpace) followClientStrategy(ctx context.Context, strategy *co
 		self.strategyFollowers.remove(strategy)
 	})
 	// after it follows, so a change in between is put on it twice rather than missed
-	strategy.SetVlessConfigs(self.clientStrategy.VlessConfigs())
-	strategy.SetCustomExtenders(self.clientStrategy.CustomExtenders())
-	strategy.SetAlwaysUseExtenders(self.clientStrategy.AlwaysUseExtenders())
+	self.putInForce(strategy, func(strategy *connect.ClientStrategy) {
+		self.putInternalDohSettings(strategy)
+		self.putVlessConfigs(strategy)
+		self.putCustomExtenders(strategy)
+		self.putAlwaysUseExtenders(strategy)
+	})
 }
 
-// Calls `apply` with the space's strategy and each that follows it, with no
-// lock held.
-func (self *NetworkSpace) eachClientStrategy(apply func(strategy *connect.ClientStrategy)) {
-	if self.clientStrategy != nil {
-		apply(self.clientStrategy)
+// Has `put` read what the space's strategy holds and put it on `strategy`,
+// again where the space's changed meanwhile. Without that a change that came
+// between the read and the put was undone on `strategy` for good, by the
+// strategy that began to follow or by another change at the same time.
+func (self *NetworkSpace) putInForce(strategy *connect.ClientStrategy, put func(strategy *connect.ClientStrategy)) {
+	for {
+		changeCount := self.strategyFollowers.changes()
+		put(strategy)
+		if self.strategyFollowers.changes() == changeCount {
+			return
+		}
 	}
+}
+
+// Changes the space's strategy, then puts what it holds on each that follows
+// it, with no lock held.
+func (self *NetworkSpace) changeClientStrategies(change func(strategy *connect.ClientStrategy), put func(strategy *connect.ClientStrategy)) {
+	if self.clientStrategy == nil {
+		return
+	}
+	change(self.clientStrategy)
+	self.strategyFollowers.changed()
 	for _, strategy := range self.strategyFollowers.list() {
-		apply(strategy)
+		self.putInForce(strategy, put)
 	}
+}
+
+func (self *NetworkSpace) putInternalDohSettings(strategy *connect.ClientStrategy) {
+	// the same settings keep the lookups they have cached
+	if dohSettings := self.clientStrategy.DohSettings(); strategy.DohSettings() != dohSettings {
+		strategy.SetInternalDohSettings(dohSettings)
+	}
+}
+
+func (self *NetworkSpace) putVlessConfigs(strategy *connect.ClientStrategy) {
+	strategy.SetVlessConfigs(self.clientStrategy.VlessConfigs())
+}
+
+func (self *NetworkSpace) putCustomExtenders(strategy *connect.ClientStrategy) {
+	strategy.SetCustomExtenders(self.clientStrategy.CustomExtenders())
+}
+
+func (self *NetworkSpace) putAlwaysUseExtenders(strategy *connect.ClientStrategy) {
+	strategy.SetAlwaysUseExtenders(self.clientStrategy.AlwaysUseExtenders())
 }
 
 // See connect ClientStrategy.SetInternalDohSettings.
 func (self *NetworkSpace) setInternalDohSettings(values *NetworkSpaceValues) {
-	self.eachClientStrategy(func(strategy *connect.ClientStrategy) {
+	self.changeClientStrategies(func(strategy *connect.ClientStrategy) {
 		strategy.SetInternalDohSettings(spaceControlDohSettings(values))
-	})
+	}, self.putInternalDohSettings)
 }
 
 // See connect ClientStrategy.SetVlessConfigs.
 func (self *NetworkSpace) setVlessConfigs(vlessConfigs []*connect.VlessConfig) {
-	self.eachClientStrategy(func(strategy *connect.ClientStrategy) {
+	self.changeClientStrategies(func(strategy *connect.ClientStrategy) {
 		strategy.SetVlessConfigs(vlessConfigs)
-	})
+	}, self.putVlessConfigs)
 }
 
 // See connect ClientStrategy.SetCustomExtenders.
 func (self *NetworkSpace) setCustomExtenders(extenderIpSecrets map[netip.Addr]string) {
-	self.eachClientStrategy(func(strategy *connect.ClientStrategy) {
+	self.changeClientStrategies(func(strategy *connect.ClientStrategy) {
 		strategy.SetCustomExtenders(extenderIpSecrets)
-	})
+	}, self.putCustomExtenders)
 }
 
 // See connect ClientStrategy.SetAlwaysUseExtenders.
 func (self *NetworkSpace) setAlwaysUseExtenders(alwaysUseExtenders bool) {
-	self.eachClientStrategy(func(strategy *connect.ClientStrategy) {
+	self.changeClientStrategies(func(strategy *connect.ClientStrategy) {
 		strategy.SetAlwaysUseExtenders(alwaysUseExtenders)
-	})
+	}, self.putAlwaysUseExtenders)
 }
 
 // Puts the device's always use extenders on the strategy it dials by: the
