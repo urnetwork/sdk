@@ -941,6 +941,25 @@ func TestDropPreviewFigures(t *testing.T) {
 	}
 }
 
+// A finding that the store shows two histories keeps its own message where another error stands beside it: the holder's
+// name, an erased version or a key that is on its way would each say that nothing is wrong with the store.
+func TestSidecarEvsMessageHidesNoFork(t *testing.T) {
+	for _, beside := range []error{
+		&sidecar.EvsHolderOfflineError{Holder: "nas", Err: sidecar.ErrStorageHolderOffline},
+		sidecar.ErrEvsErased,
+		sidecar.ErrEvsFirstKeyWaits,
+	} {
+		alone := sidecarEvsMessageOf(beside)
+		for _, err := range []error{errors.Join(beside, sidecar.ErrEvsHeadForked), fmt.Errorf("%w: %w", sidecar.ErrEvsHeadForked, beside)} {
+			message := sidecarEvsMessageOf(err)
+			result := sidecarEvsResultOf("", err)
+			if message == alone || !strings.Contains(message, sidecar.ErrEvsHeadForked.Error()) || result.Ok || result.Code != "" || result.Message != message {
+				t.Errorf("%v is told as %q, and as a result %+v", err, message, result)
+			}
+		}
+	}
+}
+
 // A finding that the store shows two histories is told with its own message and no code, as it is alone, also where the
 // store's slow answer or its cancel ended the read beside it.
 func TestSidecarEvsCodeHidesNoFork(t *testing.T) {
