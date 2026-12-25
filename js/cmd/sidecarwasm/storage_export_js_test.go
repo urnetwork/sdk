@@ -78,7 +78,7 @@ func testPageStorageExportLeft(t *testing.T, exports *pageStorageExports) string
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testFakeOpfs(t).Call("files", "store/"+root.opfs.instance+"/network"+pageStorageExportSuffix).Call("join", ",").String()
+	return testFakeOpfs(t).Call("files", "store/"+root.Disk.Instance+"/network"+pageStorageExportSuffix).Call("join", ",").String()
 }
 
 // The files of a part, unpacked.
