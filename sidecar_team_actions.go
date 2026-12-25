@@ -66,8 +66,8 @@
 //	                          Delegation then fails is revoked. Over ur daemon it answers not_built. name, optional, never leaves the
 //	                          team's devices: it is filed under the new key's id in the network's encrypted config
 //	                          (QD-1763), from which the state names the key on every device that reads the config; the
-//	                          key stands where filing it failed, name_unsaved saying so. Over ur daemon a name answers
-//	                          not_built and makes no key
+//	                          key stands where filing it failed, name_unsaved saying so. Over a ur daemon from before
+//	                          the names a name answers not_built and makes no key
 //	RevokeAuthKey(json)       {"auth_key_id", "delegation_id"}, one at least: POST /network/auth-key-revoke, with whether a
 //	                          copy of a pre-approved key's bundle still admits until its Delegation ends; the key's name
 //	                          goes from the config too. delegation_id, which the state names beside the key, ends that
@@ -110,6 +110,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -979,8 +980,10 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 		if err != nil {
 			return self.answer(answer, sidecarTeamRequestRefusal(err.Error()))
 		}
-		if name != "" && !self.core.namesAuthKeys() {
-			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeNotBuilt, Message: errSidecarTeamAuthKeyNames.Error() + ": nothing was made"})
+		if name != "" {
+			if refusal := self.authKeyNameRefusal(); refusal != nil {
+				return self.answer(answer, refusal)
+			}
 		}
 		body, err := sidecarTeamBody(request)
 		if err != nil {
@@ -1064,6 +1067,21 @@ func (self *SidecarTeam) preApprovalRefusal(err error) *sidecarTeamRefusal {
 	return refusal
 }
 
+// Why a new key's name could not be filed, nil where it could: the key is then not made, since its secret is shown once.
+func (self *SidecarTeam) authKeyNameRefusal() *sidecarTeamRefusal {
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	err := self.core.authKeyNameRefusal(ctx)
+	if err == nil {
+		return nil
+	}
+	refusal := self.coreRefusal(fmt.Errorf("%w: nothing was made", err))
+	if errors.Is(err, errSidecarTeamAuthKeyNames) {
+		refusal.Code = sidecarTeamCodeNotBuilt
+	}
+	return refusal
+}
+
 // Files authKeyId's name in the network's encrypted config, or removes it for an empty one, in a call's own time.
 func (self *SidecarTeam) nameAuthKey(authKeyId *Id, name string) error {
 	ctx, cancel := self.callCtx()
@@ -1139,7 +1157,7 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 		} else {
 			answer.BundleStillAdmits = answer.Pending
 		}
-		if _, ok := self.core.authKeyNames()[sidecar.Id(request.AuthKeyId.id)]; ok {
+		if _, ok := self.core.authKeyNames(ctx)[sidecar.Id(request.AuthKeyId.id)]; ok {
 			// the key is ended either way; a name left behind labels nothing, and the config's bound drops it in time
 			_ = self.nameAuthKey(request.AuthKeyId, "")
 		}

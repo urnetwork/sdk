@@ -12,7 +12,8 @@
 //	remote  ur daemon: the paired network; no verified config, so a member's role is the server's mirror there; the
 //	        plan by admin.members.plan, unconfirmed, and the MemberRevoke by the Confirm method admin.members.act sent
 //	        confirmed, as ur admin members remove calls them (sidecar/cli/cmd_admin.go). Those methods name no network:
-//	        the daemon resolves its own, and a member id is one join's, so another network's plan finds no member
+//	        the daemon resolves its own, and a member id is one join's, so another network's plan finds no member. The
+//	        auth keys' names are the daemon's to list and to file (sidecar/daemon_auth_key_names.go)
 //
 // A role change, and the other admins' signature of one, go the same two ways (sidecar_team_roles.go).
 //
@@ -58,12 +59,13 @@ type sidecarTeamCore interface {
 	// Signs and posts the MemberRevoke of memberId, the person having confirmed it in the app's UI, and with loseInboxes
 	// the loss of the shared inboxes its plan holds the removal for.
 	signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error)
-	// The auth keys the network's encrypted config names, nil where this backend reads none.
-	authKeyNames() map[sidecar.Id]string
-	// Whether nameAuthKey can file a name, asked before the key it is for is made.
-	namesAuthKeys() bool
+	// The auth keys the network's encrypted config names, none where it could not be read.
+	authKeyNames(ctx context.Context) map[sidecar.Id]string
+	// Why nameAuthKey could not file a name, nil where it could, asked before the key it is for is made.
+	// errSidecarTeamAuthKeyNames where this backend files none.
+	authKeyNameRefusal(ctx context.Context) error
 	// Names authKeyId in the encrypted config, or removes its name for an empty one, the person having confirmed it in
-	// the app's UI. errSidecarTeamAuthKeyNames where this backend files none.
+	// the app's UI.
 	nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error
 	// The link of an invite api just made, by whose secret this device alone admits the invitee's first device.
 	inviteLink(ctx context.Context, issue *sidecar.MemberInviteIssue, role string) (string, error)
@@ -169,8 +171,9 @@ const sidecarTeamRemovedKeepsNote = "Their devices will get nothing new from thi
 // What a team core answers once its Sidecar is gone.
 var errSidecarTeamNoCore = errors.New("team: this Sidecar has no core, local or remote")
 
-// What a core that cannot file an auth key's name in the network's encrypted config answers.
-var errSidecarTeamAuthKeyNames = errors.New("team: this connection to ur daemon files no auth key names")
+// What a core that cannot file an auth key's name in the network's encrypted config answers: over a ur daemon from before
+// the methods that do.
+var errSidecarTeamAuthKeyNames = errors.New("team: this ur daemon files no auth key names; update URnetwork on this computer")
 
 // What a core that signs no pre-approved key's Delegation answers: over ur daemon, whose socket would hand the key's
 // bundle, which admits devices, to whatever program reaches it.
@@ -342,7 +345,26 @@ const (
 	sidecarControlMethodAdminMemberInviteLink = "admin.members.invite_link"
 	// ur admin delegations revoke's (sidecar/cli/cmd_admin_delegations.go)
 	sidecarControlMethodAdminDelegationRevoke = "admin.delegations.revoke"
+	// the auth keys' names (sidecar/daemon_auth_key_names.go); TestSidecarTeamNamesAuthKeysOverADaemon holds them to it
+	sidecarControlMethodAdminAuthKeyNames = "admin.auth_keys.names"
+	sidecarControlMethodAdminAuthKeyName  = "admin.auth_keys.name"
 )
+
+// admin.auth_keys.names' reply, as DaemonAuthKeyNamesReply names it.
+type sidecarControlAuthKeyNamesReply struct {
+	Names []*struct {
+		AuthKeyId *Id    `json:"auth_key_id"`
+		Name      string `json:"name"`
+	} `json:"names"`
+}
+
+// admin.auth_keys.name's params, as DaemonAuthKeyNameParams names them: an empty name takes the key's name back.
+type sidecarControlAuthKeyNameParams struct {
+	AuthKeyId *Id    `json:"auth_key_id"`
+	Name      string `json:"name,omitempty"`
+	// followedNetwork's
+	Network string `json:"network,omitempty"`
+}
 
 // admin.members.invite_link's params and reply, as urMemberInviteLinkParams and urMemberInviteLinkReply name them. Both
 // hold a credential.
@@ -389,14 +411,14 @@ type sidecarControlMemberRevokePlanReply struct {
 }
 
 // See sidecarTeamCore: the names of the head this device last verified.
-func (self *sidecarTeamLocalCore) authKeyNames() map[sidecar.Id]string {
+func (self *sidecarTeamLocalCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
 	names, _ := self.local.AuthKeyNames()
 	return names
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamLocalCore) namesAuthKeys() bool {
-	return true
+func (self *sidecarTeamLocalCore) authKeyNameRefusal(ctx context.Context) error {
+	return nil
 }
 
 // See sidecarTeamCore.
@@ -598,19 +620,41 @@ func sidecarTeamRemoteMemberErr(err error) error {
 	return err
 }
 
-// See sidecarTeamCore: ur daemon answers no config names here.
-func (self *sidecarTeamRemoteCore) authKeyNames() map[sidecar.Id]string {
-	return nil
+// See sidecarTeamCore: the names of the head the daemon's device last verified.
+func (self *sidecarTeamRemoteCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
+	names, _ := self.readAuthKeyNames(ctx)
+	return names
 }
 
-// See sidecarTeamCore.
-func (self *sidecarTeamRemoteCore) namesAuthKeys() bool {
-	return false
+// See sidecarTeamCore: a daemon that lists the names files them too.
+func (self *sidecarTeamRemoteCore) authKeyNameRefusal(ctx context.Context) error {
+	_, err := self.readAuthKeyNames(ctx)
+	return err
 }
 
-// See sidecarTeamCore: ur daemon has no method that files one.
+// The daemon's list of the names: errSidecarTeamAuthKeyNames from one that has none.
+func (self *sidecarTeamRemoteCore) readAuthKeyNames(ctx context.Context) (map[sidecar.Id]string, error) {
+	reply := &sidecarControlAuthKeyNamesReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodAdminAuthKeyNames, self.networkParams(), false, reply); err != nil {
+		var refusal *sidecarControlError
+		if errors.As(err, &refusal) && refusal.Code == sidecarControlCodeMethodNotFound {
+			return nil, errSidecarTeamAuthKeyNames
+		}
+		return nil, err
+	}
+	names := map[sidecar.Id]string{}
+	for _, named := range reply.Names {
+		if named != nil && named.AuthKeyId != nil {
+			names[sidecar.Id(named.AuthKeyId.id)] = named.Name
+		}
+	}
+	return names, nil
+}
+
+// See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI.
 func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
-	return errSidecarTeamAuthKeyNames
+	params := &sidecarControlAuthKeyNameParams{AuthKeyId: newId([16]byte(authKeyId)), Name: name, Network: self.followedNetwork()}
+	return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminAuthKeyName, params, nil)
 }
 
 // See sidecarTeamCore: the daemon's device is the one the invitee's first device then asks.
@@ -673,13 +717,13 @@ func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId si
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) authKeyNames() map[sidecar.Id]string {
+func (self *sidecarTeamNoCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
 	return nil
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) namesAuthKeys() bool {
-	return false
+func (self *sidecarTeamNoCore) authKeyNameRefusal(ctx context.Context) error {
+	return errSidecarTeamNoCore
 }
 
 // See sidecarTeamCore.
