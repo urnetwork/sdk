@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -141,4 +142,65 @@ func TestMailInboxSaveAttachmentRemoteCallsTheDaemon(t *testing.T) {
 	if calls != 3 {
 		t.Errorf("the daemon was asked %d times", calls)
 	}
+}
+
+// An attachment takes as long as its bytes do: neither the inbox's bound nor that of the app's other calls to its daemon,
+// which here every one of them passes at once, ends a save, and the app does not read its daemon as offline meanwhile. The
+// app's close ends one.
+func TestMailInboxSaveAttachmentHasNoCallBound(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecarControlMethodMailAttachment {
+			return nil, nil, false
+		}
+		return &sidecar.MailAttachmentSaved{Path: "/synthetic/film.mov", Name: "film.mov", ByteCount: 7}, nil, true
+	}
+	daemon.start()
+	remoteSettings := defaultSidecarRemoteSettings()
+	remoteSettings.CallTimeout = time.Nanosecond
+	remote, err := newSidecarRemote(context.Background(), nil, DefaultSidecarSettings(), &sidecarRemoteOptions{
+		dial: sidecarDaemonSocketDial(socketPath, testRemoteDaemonVersion), remoteSettings: remoteSettings, noStatusPoll: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testingCloseAndJoin(t, "remote", remote) })
+	settings := defaultSidecarMailSettings()
+	settings.CallTimeout = time.Nanosecond
+	mail := newSidecarMail(context.Background(), &sidecarMailRemoteBackend{remote: remote.remote}, settings)
+	t.Cleanup(mail.close)
+	message := testMailInboxMessage(1)
+	if answer := testMailAttachmentAnswer(t, mail.Inbox(), message.Id, 0); !answer.Ok || answer.Attachment == nil || answer.Attachment.Path != "/synthetic/film.mov" {
+		t.Fatalf("through the daemon: %+v", answer)
+	}
+
+	waiting := &testMailAttachmentWaiting{testMailReadBackend: newTestMailReadBackend(), asked: make(chan struct{})}
+	core := newSidecarMail(context.Background(), waiting, settings)
+	t.Cleanup(core.close)
+	inbox := core.Inbox()
+	go func() {
+		<-waiting.asked
+		core.close()
+	}()
+	if answer := testMailAttachmentAnswer(t, inbox, message.Id, 0); answer.Ok || answer.Code != sidecarMailCodeUnavailable || waiting.bounded {
+		t.Fatalf("in process, until the app closes: %+v, bounded %t", answer, waiting.bounded)
+	}
+	if answer := testMailAttachmentAnswer(t, inbox, message.Id, 0); answer.Ok || answer.Code != sidecarMailCodeUnavailable {
+		t.Fatalf("once it closed: %+v", answer)
+	}
+}
+
+// A read backend whose save goes on until its context ends, and which notes whether that has a deadline.
+type testMailAttachmentWaiting struct {
+	*testMailReadBackend
+	asked   chan struct{}
+	bounded bool
+}
+
+func (self *testMailAttachmentWaiting) saveAttachment(ctx context.Context, args *sidecar.MailAttachmentArgs, directory string) (*sidecar.MailAttachmentSaved, error) {
+	_, self.bounded = ctx.Deadline()
+	close(self.asked)
+	<-ctx.Done()
+	return nil, ctx.Err()
 }
