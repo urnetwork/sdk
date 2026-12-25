@@ -257,6 +257,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		ImportExportMs:  sidecarMillisOf(state.ImportExport),
 		ImportKept:      state.ImportKept,
 		ImportUnkept:    state.ImportUnkept,
+		NotOpen:         state.NotOpen,
 		HolderReachable: state.HolderReachable,
 		MigrationBytes:  state.MigrationBytes,
 		Migrations:      state.Migrations,
