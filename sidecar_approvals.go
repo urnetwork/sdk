@@ -532,6 +532,21 @@ func (self sidecarApprovalsReader) with(next sidecarApprovalsReader) sidecarAppr
 	return next
 }
 
+// Whose approvals the daemon lists for this app: the network the pairing bound, or the one it follows before any, as when
+// ur paired the daemon, and its device there.
+func (self *sidecarRemoteBackend) approvalsReader() sidecarApprovalsReader {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	reader := sidecarApprovalsReader{}
+	if networkId := self.followedWithLock(); networkId != nil {
+		reader.network = networkId.String()
+	}
+	if self.status.sidecarId != nil {
+		reader.sidecarId = self.status.sidecarId.String()
+	}
+	return reader
+}
+
 // SidecarApprovals on backend until ctx ends or close.
 func newSidecarApprovals(ctx context.Context, backend sidecarApprovalsBackend, settings *sidecarApprovalsSettings, signer SidecarPresenceSigner) *SidecarApprovals {
 	cancelCtx, cancel := context.WithCancel(ctx)
@@ -998,7 +1013,11 @@ func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected [
 			if err == nil && decision == SidecarDecisionRevoke && item.source == sidecarApprovalSourceAuthority && item.SidecarId != nil {
 				// an AdminSet member's device is revoked once others signed too
 				return self.waitsResult(ctx, value, func(waiting *SidecarApprovalItem) bool {
-					return waiting.SidecarId != nil && waiting.SidecarId.id == item.SidecarId.id
+					return waiting.SidecarId != nil && waiting.SidecarId.id == item.SidecarId.id &&
+						// one that waited before this answer is another act about the device, as an earlier revocation of it
+						!slices.ContainsFunc(items, func(before *SidecarApprovalItem) bool {
+							return before.Kind == SidecarApprovalKindProposal && bytes.Equal(before.ProposalId, waiting.ProposalId)
+						})
 				})
 			}
 			result := sidecarApprovalsResultOf(value, err)
@@ -1830,7 +1849,7 @@ type sidecarApprovalsRemoteBackend struct {
 	remote sidecarBackend
 }
 
-// The network the pairing bound, as a devices method's network argument.
+// See sidecarApprovalsBackend: whose items the daemon answers now, the zero reader of a backend that names none.
 func (self *sidecarApprovalsRemoteBackend) reader() sidecarApprovalsReader {
 	if named, ok := self.remote.(interface{ approvalsReader() sidecarApprovalsReader }); ok {
 		return named.approvalsReader()
@@ -1838,7 +1857,7 @@ func (self *sidecarApprovalsRemoteBackend) reader() sidecarApprovalsReader {
 	return sidecarApprovalsReader{}
 }
 
-// The network a call names, empty before a pairing.
+// The network the pairing bound, as a devices method's network argument, empty before a pairing.
 func (self *sidecarApprovalsRemoteBackend) network() string {
 	if named, ok := self.remote.(interface{ network() string }); ok {
 		return named.network()

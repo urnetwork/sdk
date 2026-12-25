@@ -85,14 +85,18 @@ type sidecarEvsSettings struct {
 	// Changes waiting for one listener's goroutine: 256. Past it a change is not queued, and the listener hears a gap
 	// for its repo once its queue has drained.
 	ChangeQueueCount int
+	// How long after a panic ended the following of the core's replicas it starts again: 10 seconds, so a panic that
+	// comes back each time costs little, and a store the device joined meanwhile is heard within it.
+	FollowRetryTimeout time.Duration
 }
 
 // The defaults, a fresh value each call.
 func defaultSidecarEvsSettings() *sidecarEvsSettings {
 	return &sidecarEvsSettings{
-		WriteMaxByteCount: 1024 * 1024,
-		ReadMaxByteCount:  4 * 1024 * 1024,
-		ChangeQueueCount:  256,
+		WriteMaxByteCount:  1024 * 1024,
+		ReadMaxByteCount:   4 * 1024 * 1024,
+		ChangeQueueCount:   256,
+		FollowRetryTimeout: 10 * time.Second,
 	}
 }
 
@@ -652,6 +656,11 @@ func sidecarEvsCodeOf(err error) string {
 
 // A refusal's message, for a person.
 func sidecarEvsMessageOf(err error) string {
+	if sidecar.EvsForkFound(err) {
+		// what was found, whatever ended the read beside it: the holder's name alone would say that a store that showed two
+		// histories is only away
+		return err.Error()
+	}
 	if errors.Is(err, sidecar.ErrEvsErased) {
 		return "this version was erased"
 	}
@@ -1104,7 +1113,19 @@ func (self *SidecarEvs) follow() {
 	}
 	self.followOnce.Do(func() {
 		bound, _ := self.watchReplica()
-		go self.followReplica(bound)
+		go func() {
+			// a panic ends neither the app nor the following. Which listeners had moved by then is not known, so it starts
+			// again from the first replica: each listener moves to the one that runs by then, with a gap
+			for connect.HandleError(func() {
+				self.followReplica(bound)
+			}) != nil {
+				select {
+				case <-self.ctx.Done():
+					return
+				case <-time.After(self.settings.FollowRetryTimeout):
+				}
+			}
+		}()
 	})
 }
 

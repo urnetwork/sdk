@@ -33,6 +33,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/urnetwork/connect"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -271,6 +273,12 @@ func newSidecarLocal(
 	if err := applySidecarServiceUrls(networkSpace, coreSettings); err != nil {
 		return nil, err
 	}
+	// the core dials as the app's own api calls and device do (network_space_strategy.go)
+	var spaceStrategySettings *connect.ClientStrategySettings
+	if networkSpace.clientStrategy != nil && networkSpace.clientStrategySettings != nil {
+		spaceStrategySettings = networkSpace.derivedClientStrategySettings()
+		coreSettings.Connect.ClientStrategySettings = spaceStrategySettings
+	}
 	// on Community this app's device holds its own island, served by these while the app is open (D-REPO-10)
 	coreSettings.Connect.StorageEngines = newSidecarStorageEngines(coreSettings.Storage.MemoryByteCount)
 	// the app's launches, once the signed policy pins a Cathedral room; no_enclave_provider until then (DESIGN-COMPUTE
@@ -308,6 +316,11 @@ func newSidecarLocal(
 	supportLog := openSidecarSupportLog(settings.StateDir, coreSettings)
 	keyStoreAdapter.support = supportLog
 	cancelCtx, cancel := context.WithCancel(ctx)
+	if spaceStrategySettings != nil && coreSettings.Connect.ClientStrategySettings == spaceStrategySettings {
+		coreSettings.Connect.ClientStrategyOpened = func(strategy *connect.ClientStrategy) {
+			networkSpace.followClientStrategy(cancelCtx, strategy)
+		}
+	}
 	instance, err := sidecar.NewSidecarInstance(cancelCtx, &sidecar.SidecarInstanceArgs{
 		Backend:   backend,
 		KeyStore:  keyStoreAdapter,
@@ -388,7 +401,7 @@ func newSidecarLocal(
 			self.Close()
 		}
 	}()
-	self.removeEventCallback = local.AddEventCallback(self.events.offer)
+	self.removeEventCallback = local.AddEventCallback(self.events.offerCore)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
@@ -426,9 +439,16 @@ func newSidecarLocal(
 	// nothing and leaves the core Locked or Unenrolled(keystore_lost); the app calls Unlock("") once it can answer
 	local.Unlock(nil)
 	self.localWork.Add(3)
-	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
-	go self.addDeferredComponentsAtStore(local)
-	go self.followApprovalNotices(local)
+	// a panic in one ends that work alone, not the app
+	go connect.HandleError(func() {
+		self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
+	})
+	go connect.HandleError(func() {
+		self.addDeferredComponentsAtStore(local)
+	})
+	go connect.HandleError(func() {
+		self.followApprovalNotices(local)
+	})
 	ready = true
 	return self, nil
 }
