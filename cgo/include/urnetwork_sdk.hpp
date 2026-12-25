@@ -6736,6 +6736,11 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> cache_cap_byte_count;
 	std::optional<int32_t> queued_count;
 	std::optional<int32_t> left_count;
+	std::optional<std::string> moving_repo;
+	std::optional<std::string> moving_wait;
+	std::optional<int64_t> import_export_millis;
+	std::optional<int32_t> import_kept_count;
+	std::optional<int32_t> import_unkept_count;
 	std::optional<bool> holder_reachable;
 	std::optional<bool> migration_pending;
 	std::optional<int64_t> migration_byte_count;
@@ -29985,6 +29990,21 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.left_count) {
 		j["left_count"] = *v.left_count;
 	}
+	if (v.moving_repo) {
+		j["moving_repo"] = *v.moving_repo;
+	}
+	if (v.moving_wait) {
+		j["moving_wait"] = *v.moving_wait;
+	}
+	if (v.import_export_millis) {
+		j["import_export_millis"] = *v.import_export_millis;
+	}
+	if (v.import_kept_count) {
+		j["import_kept_count"] = *v.import_kept_count;
+	}
+	if (v.import_unkept_count) {
+		j["import_unkept_count"] = *v.import_unkept_count;
+	}
 	if (v.holder_reachable) {
 		j["holder_reachable"] = *v.holder_reachable;
 	}
@@ -30154,6 +30174,31 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.left_count = std::move(tmp);
+	}
+	if (auto it = j.find("moving_repo"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.moving_repo = std::move(tmp);
+	}
+	if (auto it = j.find("moving_wait"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.moving_wait = std::move(tmp);
+	}
+	if (auto it = j.find("import_export_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.import_export_millis = std::move(tmp);
+	}
+	if (auto it = j.find("import_kept_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.import_kept_count = std::move(tmp);
+	}
+	if (auto it = j.find("import_unkept_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.import_unkept_count = std::move(tmp);
 	}
 	if (auto it = j.find("holder_reachable"); it != j.end() && !it->is_null()) {
 		bool tmp{};
