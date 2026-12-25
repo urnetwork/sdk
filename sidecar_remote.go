@@ -265,6 +265,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			ImportUnkept:    storage.ImportUnkept,
 			NotOpen:         storage.NotOpen,
 			HolderReachable: storage.HolderReachable,
+			HolderUnasked:   storage.HolderUnasked,
 			MigrationBytes:  storage.MigrationBytes,
 			Migrations:      storage.Migrations,
 			Migration:       storage.Migration,

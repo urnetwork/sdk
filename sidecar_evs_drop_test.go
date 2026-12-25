@@ -960,6 +960,18 @@ func TestSidecarEvsMessageHidesNoFork(t *testing.T) {
 	}
 }
 
+// A repo that a move has not brought to the hosted store yet is told as moving, under the code of a holder that is away,
+// and not by the holder's name, which the app shows as offline.
+func TestSidecarEvsMessageSaysThatARepoIsStillMoving(t *testing.T) {
+	for _, moving := range []bool{false, true} {
+		err := fmt.Errorf("reading: %w", &sidecar.EvsHolderOfflineError{Holder: "nas", Err: sidecar.ErrStorageHolderOffline, Moving: moving})
+		result := sidecarEvsResultOf("", err)
+		if result.Ok || result.Code != sidecar.EvsHolderOfflineCode || (result.Message == "nas") == moving || strings.Contains(result.Message, "still moving") != moving {
+			t.Errorf("moving %t is told as %+v", moving, result)
+		}
+	}
+}
+
 // A finding that the store shows two histories is told with its own message and no code, as it is alone, also where the
 // store's slow answer or its cancel ended the read beside it.
 func TestSidecarEvsCodeHidesNoFork(t *testing.T) {

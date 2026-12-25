@@ -72,16 +72,25 @@ func (self *sidecarTeamLocalCore) savePolicy(ctx context.Context, request *sidec
 // See sidecarTeamPolicyCore.
 func (self *sidecarTeamRemoteCore) policyDocument(ctx context.Context) (*sidecar.AclPolicyDocument, error) {
 	reply := &sidecar.AclPolicyDocument{}
-	if err := self.remote.call(ctx, sidecarControlMethodAclShow, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAclShow, self.networkParams(), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
 }
 
+// request as the daemon takes it: of the network this Sidecar follows, whatever the app's JSON named.
+func (self *sidecarTeamRemoteCore) policyRequestOf(request *sidecar.AclPolicyRequest) *sidecar.AclPolicyRequest {
+	named := *request
+	if network := self.followedNetwork(); network != "" {
+		named.Network = network
+	}
+	return &named
+}
+
 // See sidecarTeamPolicyCore.
 func (self *sidecarTeamRemoteCore) planPolicy(ctx context.Context, request *sidecar.AclPolicyRequest) (*sidecar.AclPolicyPlanAnswer, error) {
 	reply := &sidecar.AclPolicyPlanAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAclPushPlan, request, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAclPushPlan, self.policyRequestOf(request), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -90,7 +99,7 @@ func (self *sidecarTeamRemoteCore) planPolicy(ctx context.Context, request *side
 // See sidecarTeamPolicyCore: a Confirm method, sent confirmed.
 func (self *sidecarTeamRemoteCore) savePolicy(ctx context.Context, request *sidecar.AclPolicyRequest) (*sidecar.AclPolicySaveAnswer, error) {
 	reply := &sidecar.AclPolicySaveAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAclPush, request, true, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAclPush, self.policyRequestOf(request), true, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil

@@ -61,8 +61,10 @@ type SidecarStorageStatus struct {
 	ImportUnkeptCount  int32 `json:"import_unkept_count,omitempty"`
 	// Why the store this device holds did not open, "disk_full" or "again", each tried again; "" while it is open and for
 	// a store another device holds.
-	NotOpen            string `json:"not_open,omitempty"`
-	HolderReachable    bool   `json:"holder_reachable,omitempty"`
+	NotOpen         string `json:"not_open,omitempty"`
+	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	// The holder neither answered nor failed a dial since this device started: nobody knows yet whether it is offline.
+	HolderUnasked      bool   `json:"holder_unasked,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
 	MigrationByteCount int64  `json:"migration_byte_count,omitempty"`
 	MigrationCount     int32  `json:"migration_count,omitempty"`
@@ -118,6 +120,7 @@ type sidecarControlEventStorage struct {
 	ImportUnkept    int    `json:"import_unkept,omitempty"`
 	NotOpen         string `json:"not_open,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	HolderUnasked   bool   `json:"holder_unasked,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
 	Migration       string `json:"migration,omitempty"`
@@ -171,6 +174,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		ImportUnkeptCount:  int32(min(max(self.ImportUnkept, 0), math.MaxInt32)),
 		NotOpen:            self.NotOpen,
 		HolderReachable:    self.HolderReachable,
+		HolderUnasked:      self.HolderUnasked,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,
 		MigrationCount:     int32(min(max(self.Migrations, 0), math.MaxInt32)),

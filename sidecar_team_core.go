@@ -111,10 +111,12 @@ type sidecarTeamRevokePlan struct {
 	KeepsNote string `json:"keeps_note"`
 }
 
-// One shared inbox a removal may lose the keys of (sidecar.InboxKeys), as the daemon's plan names it too.
+// One shared inbox or the Team's record, which a removal may lose the keys of (sidecar.InboxKeys), as the daemon's plan
+// names it too.
 type sidecarTeamRevokeInbox struct {
 	RepoId *Id `json:"repo_id"`
-	// group or admin, or moved: no inbox, a repo that would lose what the leaving devices moved into it
+	// group or admin; record, the Team's record; or moved: no inbox, a repo that would lose what the leaving devices moved
+	// into it
 	Inbox string `json:"inbox"`
 	// waiting, nobody or others; in a sign-out unhanded too, and of a moved repo unread
 	Keys string `json:"keys"`
@@ -478,6 +480,24 @@ func (self *sidecarTeamRemoteCore) followedNetworkId() (connect.Id, bool) {
 		return connect.Id{}, false
 	}
 	return connect.Id(networkId.id), true
+}
+
+// The network the team's calls name to the daemon, which may host several: the one this Sidecar follows, whose members
+// its api lists. "" while none is known, for the only one the daemon hosts.
+func (self *sidecarTeamRemoteCore) followedNetwork() string {
+	networkId, ok := self.followedNetworkId()
+	if !ok {
+		return ""
+	}
+	return networkId.String()
+}
+
+// The params of a call that takes the network alone, nil where none is known.
+func (self *sidecarTeamRemoteCore) networkParams() any {
+	if network := self.followedNetwork(); network != "" {
+		return &sidecarControlNetworkParams{Network: network}
+	}
+	return nil
 }
 
 // See sidecarTeamCore: the daemon answers no verified config's members here.
