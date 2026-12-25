@@ -14,6 +14,8 @@ const names = [
   "TestStorageActsExportAsPartsAndReadThem",
   "TestStorageActsImportAPickedFolder",
   "TestStorageActsEndedExportLeavesNothing",
+  "TestStorageActsEndedAtOnceOpenNoStaging",
+  "TestPageStorageTellsASlowStoreFromACancel",
   "TestStorageActsAreThePersons",
   "TestStorageActsShowAJoinByItsNumber",
   "TestPageStoresAreAMemberDevicesAlone",

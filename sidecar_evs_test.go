@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -614,6 +615,34 @@ func TestSidecarEvsChangeListenerFiresOncePerCommit(t *testing.T) {
 	defer backend.stateLock.Unlock()
 	if backend.leaseCount[sidecar.Id(repoId.id)] != 1 || backend.leaseEnded[sidecar.Id(repoId.id)] != 1 || backend.leaseCount[sidecar.Id(other.id)] != 0 {
 		t.Errorf("leases %v, ended %v", backend.leaseCount, backend.leaseEnded)
+	}
+}
+
+// A panic while evs follows the member replica ends the following alone: the app runs on, and a listener hears its repo.
+func TestSidecarEvsOutlivesAPanicInItsReplica(t *testing.T) {
+	backend := newTestSidecarEvsBackend()
+	evs := newTestSidecarEvs(t, backend, nil)
+	panicked := make(chan struct{})
+	watchCount := atomic.Int32{}
+	evs.watchReplica = func() (any, <-chan struct{}) {
+		if watchCount.Add(1) == 1 {
+			// the replica the first listener finds, before anything follows it
+			return backend, nil
+		}
+		defer close(panicked)
+		panic(errors.New("a synthetic panic"))
+	}
+	repoId := testEvsRepoId(11)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	defer evs.AddRepoChangeListener(repoId, listener).Close()
+	select {
+	case <-panicked:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("evs never followed its replica")
+	}
+	testEvsWrite(t, evs, repoId, "file.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("the listener heard %+v", change)
 	}
 }
 
