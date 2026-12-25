@@ -46,7 +46,8 @@
 // signed Owner's or Admin's: on a local enrollment. Through ur daemon they stay unavailable (fail closed), since its
 // events cannot fence a later State against a role-only change (AN-124). DESIGN-UI.md's own roles with address
 // ranges (TM5, TM6) are read and changed apart from this state (sidecar_team_own_roles.go), an auth key taking a role by
-// its tag; the access-rule editor (TM7) is not designed yet. Safe for concurrent use.
+// its tag, and so is the network's policy document (sidecar_team_policy.go); the editor that shows its rules one by one
+// (TM7) is not designed yet. Safe for concurrent use.
 
 package sdk
 

@@ -41762,6 +41762,7 @@ public:
 	std::string badges() const;
 	SidecarCalendar calendar() const;
 	void checkClock() const;
+	std::string clockSkew() const;
 	void close() const;
 	void closeWithCallback(SidecarResultCallback callback) const;
 	SidecarCloudSetup cloudSetup() const;
@@ -42648,8 +42649,10 @@ public:
 	std::string ownRoles() const;
 	std::string planChangeRole(const std::string& request_json) const;
 	std::string planOwnRole(const std::string& request_json) const;
+	std::string planPolicy(const std::string& request_json) const;
 	std::string planRemoveIdp(const std::string& request_json) const;
 	std::string planRemoveMember(const std::string& request_json) const;
+	std::string policy() const;
 	std::string quoteSeats(const std::string& request_json) const;
 	void refresh() const;
 	std::string removeAuditWebhook(const std::string& request_json) const;
@@ -42660,6 +42663,7 @@ public:
 	std::string revokeAuthKey(const std::string& request_json) const;
 	std::string revokeOauthClient(const std::string& request_json) const;
 	std::string saveOwnRole(const std::string& request_json) const;
+	std::string savePolicy(const std::string& request_json) const;
 	std::string scimChanges(const std::string& request_json) const;
 	std::string seats() const;
 	void setApi(const Api& api) const;
@@ -63374,6 +63378,14 @@ inline SidecarCalendar Sidecar::calendar() const {
 inline void Sidecar::checkClock() const {
 	urnet_sidecar_check_clock(handle());
 }
+inline std::string Sidecar::clockSkew() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_clock_skew(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void Sidecar::close() const {
 	urnet_sidecar_close(handle());
 }
@@ -68063,6 +68075,14 @@ inline std::string SidecarTeam::planOwnRole(const std::string& request_json) con
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::planPolicy(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_plan_policy(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::planRemoveIdp(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_plan_remove_idp(handle(), request_json.c_str(), &err_c);
@@ -68074,6 +68094,14 @@ inline std::string SidecarTeam::planRemoveIdp(const std::string& request_json) c
 inline std::string SidecarTeam::planRemoveMember(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_plan_remove_member(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::policy() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_policy(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -68149,6 +68177,14 @@ inline std::string SidecarTeam::revokeOauthClient(const std::string& request_jso
 inline std::string SidecarTeam::saveOwnRole(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_save_own_role(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::savePolicy(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_save_policy(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

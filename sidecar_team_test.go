@@ -264,6 +264,19 @@ func (self *testTeamCore) saveOwnRole(ctx context.Context, request *sidecar.Team
 	return nil, errSidecarTeamNoCore
 }
 
+// The policy document is read and saved over the daemon in sidecar_team_policy_test.go, never on this core.
+func (self *testTeamCore) policyDocument(ctx context.Context) (*sidecar.AclPolicyDocument, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+func (self *testTeamCore) planPolicy(ctx context.Context, request *sidecar.AclPolicyRequest) (*sidecar.AclPolicyPlanAnswer, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+func (self *testTeamCore) savePolicy(ctx context.Context, request *sidecar.AclPolicyRequest) (*sidecar.AclPolicySaveAnswer, error) {
+	return nil, errSidecarTeamNoCore
+}
+
 func (self *testTeamCore) authKeyNames() map[sidecar.Id]string {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

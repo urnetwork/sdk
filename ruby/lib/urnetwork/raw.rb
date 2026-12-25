@@ -2012,6 +2012,7 @@ module URnetwork
       attach_function :urnet_sidecar_badges, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_check_clock, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_clock_skew, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_close_with_callback, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup, [:uint64], :uint64, blocking: true
@@ -2637,8 +2638,10 @@ module URnetwork
       attach_function :urnet_sidecar_team_own_roles, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_change_role, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_own_role, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_plan_policy, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_remove_idp, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_policy, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_quote_seats, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_remove_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2649,6 +2652,7 @@ module URnetwork
       attach_function :urnet_sidecar_team_revoke_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_revoke_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_save_own_role, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_save_policy, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_scim_changes, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_seats, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_set_api, [:uint64, :uint64], :void, blocking: true

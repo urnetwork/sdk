@@ -156,6 +156,8 @@ type sidecarForwarding struct {
 	revokedAlarmWait time.Duration
 	// the clock the alarm's waits are read on; time.Now, or a test's
 	now func() time.Time
+	// a wait for the daemon's changes is under way (sidecar_remote_forward_changes.go)
+	communityFollowed bool
 	// wakes the witness loop at once: a head_alarm the core raised, or a move the core tells of
 	wake chan struct{}
 	// tells the witness loop that a setup ended, so what is undone goes again after a wait
@@ -701,6 +703,9 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	})
 	// a part not handed waits for the next run (result.Incomplete), the component keeping its last state meanwhile
 	keep(err)
+	if core == nil && result != nil && result.Standing != nil && result.Standing.Community {
+		self.followForwardingCommunity(ctx)
+	}
 	return result
 }
 
